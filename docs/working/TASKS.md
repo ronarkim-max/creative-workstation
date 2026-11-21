@@ -5,7 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
-- [ ] ART-TIDEWELL-01 TD + TD-BACK-01(11-22 무인): TD 빌드 글·GLSL·되돌림 길 구현·시험 끝(`claude/art-td`) → `claude/artwork-tidewell`에 합침 · PC 진짜 TD에서 빌드 글 실행 + 밝기 → Max 잔향 확인(요청표 79) · "코드로/기능으로" 답(DECISION_REQUESTS TD-BACK-01)
+- [ ] ART-TIDEWELL-01 TD + TD-BACK-01(11-22 무인): TD 빌드 글·GLSL·되돌림 길 구현·시험 끝(`claude/art-td`) → `claude/artwork-tidewell`에 합침 · PC 진짜 TD에서 빌드 글 실행 + 밝기 → Max 잔향 확인(요청표 80) · "코드로/기능으로" 답(DECISION_REQUESTS TD-BACK-01)
 - [ ] MAT-NODES-01(11-21 19:09): 재질 노드 그래프 구현·시험 끝(`claude/mat-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 숫자 설정·색 램프·이미지·안쪽 그룹 편집은 안 함
 - [ ] NO-SOLARPUNK-01(11-21 19:09): 솔라펑크 예제·세계수 제거 끝(`claude/no-solarpunk`) → ui-r5에 합치기 · 전체 검사 · 새 시험 짓기(probe-build)를 실제 Blender·TD·Max에서 한 번(요청표 77)
 - [ ] GN-NODES-01(11-21 15:26): 구현·시험 끝(`claude/gn-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 재질 노드 그래프는 안 함
@@ -39,6 +39,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] STAB-MUSIC-185(11-22 무인 · `claude/stab-185`): 원인 확정·고침·단위 회귀 시험 끝 → ui-r5에 합침 · 전체 `npm run check` · 진짜 종단 #112를 부하 때 여러 번 · 다음 업데이트 파일에 넣음
 - [ ] KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01(11-21 14:36): 구현·시험(단위·e2e) 끝 → P22 업데이트 · PC에서 5분 짓기 결과가 뜨는지(빈 장면에서 · 뺀 Max 안 보임)
 - [ ] AI-TIME-5MIN-01(11-21 12:09): 구현·시험(fake) 끝 → 전체 검사 · 업데이트 · PC에서 5분 안에 답이 뜨는지
 - [ ] PICK-APPS-01(11-21 12:07): 구현·시험(fake) 끝(`claude/pick-apps`) → 합치기·전체 검사 · 업데이트에 넣기 · PC에서 Max를 끈 채 Max 체크 → 짓기 카드가 긴 부름 전에 묻는지 확인 · 이번 45분 실패의 Max 연결 원인은 따로 조사

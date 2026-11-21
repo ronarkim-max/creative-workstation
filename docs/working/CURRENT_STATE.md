@@ -4,10 +4,28 @@
 ## ART-TIDEWELL-01 TD 부분 + TD-BACK-01 TD → 앱 되돌림 (11-22 · `claude/art-td` · 무인 작업)
 - 파일: `integrations/artworks/tidewell/td/build_tidewell_td.py`(TD 네트워크 · GLSL 정본 TIDEWELL_GLSL) · `verify_glsl.cjs`(WebGL2 렌더 검증) · `desktop/td-back.cjs` · preload `tdBackListen`/`onTdBack` · `app/src/loop/td-back.ts` · `app/src/app/td-back-run.ts`·`td-back-section.tsx`('외부 연결' 판 안) · route-runner(/cw/td는 watch에서 뺌) · main.cjs 배선 한 줄.
 - 시험: python 7(test_tidewell_td — 가짜 TD + 진짜 UDP) · desktop 4(td-back.test.cjs — 파이썬이 TD 글 그대로 보냄 → 데스크톱 받기) · 단위 7 · e2e 1(td-back.spec.ts · 화면 봄) · GLSL: WebGL2 컴파일 + 피드백 48장 × 7판 렌더(PNG는 저장소 밖, 해시는 ARTWORK 문서 6절).
-- 찾은 한계·고침: TD → 앱 값 길이 `/cw/amount` 하나 + out_picture 위쪽 CHOP watch뿐 → 고리 4(TD 밝기 → Max 잔향) 불가 → TD-BACK-01(기존 TD 받기 노드 · Pd `[r cw_td_<이름>]`). FIX-OR-FEATURE-01은 무인이라 "코드로"로 분류 — 사용자 확인 요청(DECISION_REQUESTS TD-BACK-01 · 요청표 79).
+- 찾은 한계·고침: TD → 앱 값 길이 `/cw/amount` 하나 + out_picture 위쪽 CHOP watch뿐 → 고리 4(TD 밝기 → Max 잔향) 불가 → TD-BACK-01(기존 TD 받기 노드 · Pd `[r cw_td_<이름>]`). FIX-OR-FEATURE-01은 무인이라 "코드로"로 분류 — 사용자 확인 요청(DECISION_REQUESTS TD-BACK-01 · 요청표 80).
 - 전체 검사(이 가지, VM 부하 4~10 — 다른 작업자 Blender 렌더·e2e와 함께): typecheck·lint 통과 · 단위 2516/2520(실패 4 = 5초 시간 초과 cw.test 2·music-examples·music-rt-safety — **바탕 커밋 9944bb3에서도 같은 4개 실패**, 내 변경과 무관) · 데스크톱 node + python 231 모두 통과(shell.test가 새 IPC를 잡아 고침) · e2e 337/346 통과 · 2 건너뜀 · 실패 7은 따로 다시 돌려 모두 통과(js-box-wav는 두 번째에) · test-inventory 이름 맞음(빠짐 0 · 새로 0).
 - 남은 것(정직): **진짜 TouchDesigner에서 한 번도 안 돌림**(GLSL TOP 컴파일·파라미터 이름·Audio Spectrum 모양·frame DAT 매 프레임) · GLSL 입력은 대역 그림(진짜 Blender 렌더 위에서 다시 봐야 함) · II장 뿌연 막 · 반짝임 2px 점.
 - Philosophy fit: TD가 계산한 값을 이름 그대로 작품 구조의 받기 노드로 가져와 Max·Pd·Blender 쪽 법칙을 사람이 식으로 고칠 수 있게 함(매체 사이 양방향 — 빛 → 소리 길을 엶, 새 엔진·패널 없음) · 값이 안 오면 지어내지 않음 · 줄인 것 없음.
+
+## 지금(11-22 01:40 · NIGHT-ART-R4 무인 — 사용자 첨부 지시 11-22 00:55 · Ralph Loop)
+- 합친 가지 `claude/ui-r5`: VIEW3D-04 · WORLD-TIME-4 · MAT-NODES-01 · ARRANGE-2 · NO-SOLARPUNK-01 + AI-MUSIC-KEEP-01(AI가 지은 시퀀서를 Blender 단계가 덮지 않음·바로 넣은 것이 있으면 앱 안 단계 없는 최종 답도 받음) + 업데이트가 PC의 뺀 예제도 지움 + STREAM-FOLD-01·GIZMO-CAM-01.
+- 전체 `npm run check`(273ed16): 단위 2513 · 화면 343 통과(진짜 종단 2·실제 exe 4는 이 검사에서 건너뜀 — 아래 따로) · 시험 목록 일치. **완료**.
+- 진짜 종단(xvfb·Electron·bpy 5.3, `playwright.blend-real.config.ts`): TRACE-01이 P28 이후 회귀(결과 화면 왼쪽을 덮은 'TD 보내기' 고르기 칸이 물체 누름을 가로챔 — `document.elementFromPoint`로 확인) → STREAM-FOLD-01로 고침 → BLEND-ALL-01·#112·TRACE-01·MAT-NODES-01 통과 · CHAIN-01은 부하 중 1번 실패·단독 2/2 통과(**부하 민감 — 미해결 아님 확인 대기**).
+- P29 업데이트 파일(273ed16)을 PC에 만듦(`Renat-Table-Update-P29.exe`) — **설치 차단**: Renat Table이 켜져 있고 닫기는 자동 판정이 막음(요청표 79). STREAM-FOLD-01은 P29 뒤 커밋이라 다음 판에 들어감.
+- 실전 작품 ART-TIDEWELL-01: 콘셉트·구조·평가 기준 `docs/working/ARTWORK_TIDEWELL_20261122.md`(`claude/artwork-tidewell`) · Blender(`claude/art-blend`)·소리 Pd+Max(`claude/art-sound`)·TD+TD→앱 되돌림 길(`claude/art-td`) 포크 진행 중.
+
+## STAB-MUSIC-185 — 부하 때 음악 '정지'를 못 누르던 React #185 (11-22 · `claude/stab-185`)
+- 무엇: 진짜 종단 #112(부하 때)에서 재생 중 `Minified React error #185`(Maximum update depth exceeded)가 나며 화면이 멈춰 '정지'를 못 누름. 기록(`/home/claude/tmp-q/p112.log`)의 던진 자리 = `MusicTransport.onMessage → emit → forceStoreRerender → getRootForUpdatedFiber`.
+- 원인(코드로 확정 · 단위 재현): `app/src/app/rack-graphs.tsx`의 `LevelMeter`(홀드)·`MasterGraph`(LUFS 기록)·`ScopeView`(잔상)가 처리기 보고가 바뀔 때마다 **useEffect 안에서 setState**. 보고 구독은 useSyncExternalStore라 늘 동기 다시 그리기 → 동기 커밋은 effect를 바로 돌리므로 커밋이 끝날 때 갱신이 하나 더 남음 → React 19가 '중첩 갱신'으로 셈(react-dom `commitRoot`: 남은 lane이 있으면 nestedUpdateCount++, 남은 것 없는 커밋에서만 0). 평소에는 그 사이 보통 그리기가 돌아 0으로 돌아오지만, **화면 스레드가 막혔다 풀리며 밀린 보고 port 메시지가 연달아 처리되면** React 일정 작업이 그 뒤에 서서 51번을 넘고 다음 emit에서 #185를 던짐. 무한 되먹임이 아니라 '부하 때만'인 까닭이 이것.
+- 고침(근본 · 스로틀·덮어쓰기 아님): 세 곳을 effect 대신 **그리는 중에** 이전 값과 비교해 상태를 맞추는 `useAccumulate`(같은 파일 · React 문서의 '이전 prop으로 상태 조정' 방식)로 — 같은 그리기 안에서 끝나 커밋 뒤 남는 갱신이 없음. 뜻은 그대로(홀드 1.5초 · 기록 60칸 보고 하나에 한 칸 · 잔상 4겹).
+- 시험: 단위 4(`app/src/app/stab-music-185.test.tsx` — 진짜 React 19 + 진짜 musicTransport emit, 밀린 보고 120개를 한꺼번에: #185 없음·마지막 보고까지 그려짐 / 기록·홀드·잔상 뜻 그대로). **고침을 빼면 실패 확인**(원래 rack-graphs로 되돌리면 첫 시험 실패 · 스코프만 되돌려도 실패). 관련 단위 282 통과(부하로 시간 초과 2개는 다시 돌려 통과 — 이 변경과 무관한 loop 계산). e2e·진짜 종단 결과는 아래 줄.
+- e2e(가짜 사이드카·headless): 음악·랙·편곡·시퀀서·월드 타임라인·blend-link 34개 — 병렬로 처음 돌렸을 때(부하 평균 11) @realtime 4개 실패 → 같은 4개를 한 줄로 다시 돌려 통과(@realtime은 부하에 민감 · 이 변경의 오류 아님 — #185 흔적 없음). 진짜 종단 #112(xvfb·Electron·bpy · 부하 평균 8): **통과 · 화면 오류 0 · '정지' 눌림**(한 번 — 예전 실패는 부하 때 가끔이라 한 번 통과로 '다시 안 남'을 증명하지는 않음 · 증명은 단위 재현 시험). 전체 `npm run check`는 이 가지에서 안 돌림. `npm run arch`: 층 위반 0 · 값 순환 0(바뀐 것 없음).
+- 함께 고침(형식만): `e2e/loop-live-links.spec.ts`·`loop-quality.spec.ts`의 `HTMLDetailsElement`(e2e tsconfig에 DOM 형식이 없어 ui-r5에서 typecheck가 깨져 있었음 — STREAM-FOLD-01) → `{ open: boolean }`.
+- 해결 방식: FIX-OR-FEATURE-01 "코드로"(있는 기능의 결함 · 새 기능·UX 없음 — 사용자 11-22 00:55 사전 구두 승인 근거, DECISION_REQUESTS 같은 이름 줄).
+- 읽은 원문: 사용자 첨부 지시 전문(11-22 00:55) · AGENTS.md FIX-OR-FEATURE-01·PHILOSOPHY-OPS-01 · PROJECT_VISION · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE · R4_REMAINING 3-3·6·9절 · 이 문서 BLEND-QUALITY-01·GN-NODES-01 · p112.log.
+- Philosophy fit: 실시간 퍼포먼스 중 사람의 조작권(정지)을 지킴 · 미터·스코프는 여전히 진짜 보고 값만(정직한 표시) · 줄인 것 없음.
 
 ## VIEW3D-04 — 3D 화면 손잡이(돌리기·크기) · 여러 물체 함께 고치기 · 머리글 잘림 (11-21 19:09 · `claude/view3d-4`)
 - 파일: `app/src/app/blend-multi.ts`(계산 · 단위 9) · `blend-gizmo.tsx`(손잡이 그림 · 도구 단추) · blend-viewport.tsx(고르기·확정) · blend-stage.tsx/.css(함께 고른 것 · 숫자 띠를 머리글 밖으로) · blend-gl.ts(함께 고른 것 테두리) · blend-client.ts `dispatchBlendEdits`(편집 여럿 = 명령 하나) · 가짜 사이드카 `two`(둘째 물체 Rock).

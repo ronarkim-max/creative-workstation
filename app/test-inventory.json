@@ -3443,6 +3443,11 @@
     "unit src/loop/td-back.test.ts › TD-BACK-01 TD가 계산한 값 → 작품 받기 노드는 기존 TD 받기와 같은 노드·형식(/cw/td 경로) — 검사 통과 · 저장·열기 그대로 · 실행 취소 한 칸",
     "unit src/loop/td-back.test.ts › TD-BACK-01 TD가 계산한 값 → 작품 받기 노드로: 이미 있으면 그 노드 · 없으면 지켜본 범위로(범위가 한 점이면 0..1)",
     "unit src/loop/td-back.test.ts › TD-BACK-01 TD가 계산한 값 → 작품 받은 값 기억: 이름 규칙 · 유한한 수 · 32개까지 · 지켜본 범위 · 오래된 값은 지금 값 아님",
-    "unit src/loop/td-back.test.ts › TD-BACK-01 TD가 계산한 값 → 작품 작품이 쓰는지: 받기 노드 또는 Pd [r cw_td_<이름>] — 둘 다 없으면 받기를 켜지 않음"
+    "unit src/loop/td-back.test.ts › TD-BACK-01 TD가 계산한 값 → 작품 작품이 쓰는지: 받기 노드 또는 Pd [r cw_td_<이름>] — 둘 다 없으면 받기를 켜지 않음",
+    "e2e blend-view3d.spec.ts › GIZMO-CAM-01 장면 카메라 시점에서는 손잡이가 없음(자유 시점 기준 손잡이가 고르기 누름을 가로채지 않음) · 자유 시점으로 나오면 다시 보임",
+    "unit src/app/stab-music-185.test.tsx › STAB-MUSIC-185 밀린 처리기 보고에도 화면이 멈추지 않음 같은 뜻 그대로: LUFS 기록은 보고 하나에 한 칸(최대 60) · 다시 그려도 늘지 않음",
+    "unit src/app/stab-music-185.test.tsx › STAB-MUSIC-185 밀린 처리기 보고에도 화면이 멈추지 않음 마스터 LUFS 기록 + 트랙 미터 + 스코프: 보고 120개가 한꺼번에 와도 #185 없음 · 마지막 보고까지 그려짐",
+    "unit src/app/stab-music-185.test.tsx › STAB-MUSIC-185 밀린 처리기 보고에도 화면이 멈추지 않음 미터 홀드: 더 큰 피크는 바로 잡고 작은 피크로는 내려가지 않음(1.5초 안)",
+    "unit src/app/stab-music-185.test.tsx › STAB-MUSIC-185 밀린 처리기 보고에도 화면이 멈추지 않음 스코프 잔상: 새 표본마다 한 겹 · 최대 4겹 · 같은 표본은 겹치지 않음"
   ]
 }

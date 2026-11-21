@@ -17,6 +17,7 @@ test('STREAM-PICKER-REACH(real-app 1.10): 꽂힌 것이 없어도 TD로 보낼 �
   await page.goto('/?start=example')
   await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
   const box = page.getByRole('complementary', { name: 'TouchDesigner로 보내기' })
+  await box.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01: 접힌 고르기 칸을 펼침
   const pick = box.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
   await pick.getByRole('checkbox', { name: /바람/ }).check()
   await pick.getByRole('checkbox', { name: /3D 물체 움직임/ }).uncheck()
@@ -249,6 +250,7 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
   const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await plugs.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01: 접힌 고르기 칸을 펼침
   const pick = plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
   await expect(pick.getByRole('checkbox', { name: /3D 물체 움직임/ })).toBeChecked()
   await expect(pick.getByRole('checkbox', { name: /3D 물체 움직임/ })).toBeDisabled() // 하나는 남아야 함
@@ -289,6 +291,7 @@ test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내
   const drawer = page.getByRole('complementary', { name: '라이브러리' })
   await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
   const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await plugs.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01: 접힌 고르기 칸을 펼침
   const pick = plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
   await pick.getByRole('checkbox', { name: /바람/ }).check()
   await pick.getByRole('checkbox', { name: /실제 소리 변조 지수/ }).check()

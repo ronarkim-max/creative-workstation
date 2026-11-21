@@ -172,7 +172,8 @@ export function BlendViewport3D(p: ViewportProps) {
 
   // 손잡이(마우스만으로) — 자유 시점에서만. 옮기는 중에는 중심이 따라감 · 크기 상자는 하나만 골랐을 때 그 물체의 축을 따름
   const origin = pivot && !cam ? (tnow && tnow.kind === 'move' ? add(pivot, tnow.delta) : pivot) : null
-  const shape = origin && !(modal && !modal.gizmo) ? gizmoShape(view, origin, W, H, p.big ? 78 : 46, tool, sel.length === 1 ? localAxes(sel[0]!.x) : null) : null
+  // GIZMO-CAM-01: 장면 카메라 시점에서는 손잡이를 그리지 않음(고치기는 자유 시점에서만 — 자유 시점 기준으로 그린 손잡이가 엉뚱한 곳에서 고르기 누름을 가로챘음, TRACE-01 진짜 종단)
+  const shape = origin && !cam && !(modal && !modal.gizmo) ? gizmoShape(view, origin, W, H, p.big ? 78 : 46, tool, sel.length === 1 ? localAxes(sel[0]!.x) : null) : null
   const gizmoDown = (kind: TransformKind, a: Axis | null, e: React.PointerEvent<SVGElement>, via?: Via | 'ring') => {
     e.stopPropagation(); e.preventDefault(); const q = at(e); mouse.current = q; (e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     canvas.current?.focus({ preventScroll: true }) // 끄는 중 Esc(취소)를 받게

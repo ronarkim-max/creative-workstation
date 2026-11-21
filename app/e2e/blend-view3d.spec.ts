@@ -272,3 +272,28 @@ test('VIEW3D-04 여러 물체: Shift+누르기로 더 고르고 · A 모두 · A
   await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
   expect(errors).toEqual([])
 })
+
+test('GIZMO-CAM-01 장면 카메라 시점에서는 손잡이가 없음(자유 시점 기준 손잡이가 고르기 누름을 가로채지 않음) · 자유 시점으로 나오면 다시 보임', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(installFakeBlend, { camera: true })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
+  if (!(await row.isVisible())) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await row.click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
+  const vp = page.getByTestId('blend-viewport')
+  await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption('Cam.Front')
+  await expect(stage(page)).toHaveAttribute('data-blend-view', 'Cam.Front')
+  const box = (await vp.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2) // 카메라 시점에서 눌러 고르기
+  await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
+  await expect(page.getByTestId('blend-gizmo-x')).toHaveCount(0)
+  await expect(page.locator('svg.blend-gizmo')).toHaveCount(0)
+  // 끌어서 자유 시점으로 나오면 손잡이가 다시
+  const b2 = (await vp.boundingBox())!
+  await page.mouse.move(b2.x + 40, b2.y + 40); await page.mouse.down(); await page.mouse.move(b2.x + 120, b2.y + 70, { steps: 5 }); await page.mouse.up()
+  await expect(stage(page)).toHaveAttribute('data-blend-view', 'free')
+  await expect(page.getByTestId('blend-gizmo-x')).toBeVisible()
+})

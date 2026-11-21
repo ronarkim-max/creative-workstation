@@ -49,6 +49,7 @@ test('결과 계산 중 오류가 나도 멈추지 않는다: 한 바퀴를 건�
   await stage.focus(); await page.keyboard.press('l')
   await page.getByRole('complementary', { name: '라이브러리' }).locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
   const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await plugs.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01
   await plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' }).getByRole('checkbox', { name: /바람/ }).check()
   await plugs.getByRole('button', { name: 'TouchDesigner로 계속 보내기' }).click()
   await expect(page.getByTestId('stage-error')).toContainText('결과 계산 중 오류가 나서 이 바퀴는 건너뛰었어요: 일부러 낸 오류')
