@@ -74,6 +74,16 @@ class Receive(unittest.TestCase):
         self.assertEqual(self.value('sound'), 7.5)
         self.assertEqual(self.td.find('/cw_probe').fetch('last_sound'), 7.5)
 
+    def test_world_timeline_values_are_taken(self):
+        # WORLD-TIME-01: 앱의 월드 타임라인(초·박·템포·재생 중)이 /cw_probe의 world_* CHOP으로
+        for address, name, v in (('/cw/world/seconds', 'world_seconds', 12.5), ('/cw/world/beat', 'world_beat', 25.0), ('/cw/world/bpm', 'world_bpm', 96.0), ('/cw/world/playing', 'world_playing', 1.0)):
+            self.osc(address, [v])
+            self.assertEqual(self.value(name), v)
+        self.osc('/cw/world/bpm', [999.0])  # 범위 밖은 버림(자르지 않음)
+        self.assertEqual(self.value('world_bpm'), 96.0)
+        self.osc('/cw/world/other', [1.0])
+        self.assertIsNone(self.td.find('/cw_probe/world_other'))
+
     def test_out_of_range_and_odd_values_are_ignored_not_clamped(self):
         for address, args in (('/cw/sound', [20.5]), ('/cw/amount', [1.5]), ('/cw/amount', [float('nan')]), ('/cw/amount', [True]),
                               ('/cw/amount', [0.1, 0.2]), ('/cw/other', [0.5]), ('/cw/amount', ['0.5'])):

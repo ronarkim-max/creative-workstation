@@ -126,6 +126,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         const m = mesh(), zs = m.positions.filter((_, i) => i % 3 === 2)
         return { ...base, ok: true, type: 'evaluated', meshes: [m], measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
       }
+      if (req.type === 'frame') { const sec = (req as unknown as { seconds: number }).seconds; return { ...base, ok: true, type: 'framed', frame: 1 + Math.round(sec * 24), fps: 24, start: 1, end: 250 } } // WORLD-TIME-01
       if (req.type === 'invert') { const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
       if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)
         const e = (req as unknown as { engine?: string }).engine, engine = e === 'WORKBENCH' ? 'BLENDER_WORKBENCH' : e === 'EEVEE' ? 'BLENDER_EEVEE' : 'CYCLES'

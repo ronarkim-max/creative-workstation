@@ -201,6 +201,7 @@ export function describeXBuild(on: XReady, required: readonly XApp[] = []): { ap
     rules: [
       `앱이 TD·Max로 보낼 수 있는 신호: ${SIGNAL_ORDER.join(', ')} (sound = 결과에 이어진 첫 FM 소리의 변조 지수 0..20 · surface = 첫 3D 형태 출렁임 0..4 · swarm = 입자 정렬도 0..1) — 그 신호를 내는 앱 안 노드를 같이 지어야 값이 흐름`,
       '여러 프로그램을 쓰라는 요청이면 blender·td·max·pd 단계를 한 답에 함께 넣고, 서로 이어지게(앱 소리 → TD·Max 신호, 음악 박 → Blender, Blender 면적 → 앱 소리·Pd [r 이름], Pd 소리 → 앱 믹스) 짓기',
+      '월드 타임라인(WORLD-TIME-01 — 앱의 시계 하나가 모든 프로그램에 감): TouchDesigner /cw_probe의 world_seconds·world_beat·world_bpm·world_playing(OSC /cw/world/…) · Max OSC /cw/world/seconds·beat·bpm·playing · Pure Data [r cw_time] [r cw_beat] [r cw_bpm] [r cw_play] · Blender는 장면 프레임이 따라감(키프레임 애니메이션이 같이 감) — 시간에 맞춰 움직일 것은 이 이름을 읽게 지음',
       '이어지지 않은 앱(ready: false)의 단계는 넣어도 짓지 못함 — 그 부분은 앱 안 계산으로 대신하거나 {"unable": 이유}',
       ...(off.size ? [`사람이 이번에 쓰지 않기로 고른 앱: ${[...off].map((a) => XAPP_NAMES[a]).join('·')} — 그 앱 단계는 넣지 말고, 말도 꺼내지 말 것(연결 안 됨이라고 하지 않음)`] : []),
       ...(required.length ? [`required에 있는 앱(${required.map((a) => XAPP_NAMES[a]).join('·')})은 요청이 부른 이어진 앱 — 그 앱의 짓기 단계({"${required.join('": …}·{"')}": …})를 꼭 넣기. {"send"}는 그 앱 안에 아무것도 짓지 않음(값 하나를 보낼 뿐)`] : []),

@@ -1003,6 +1003,24 @@ class Sidecar:
         return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine, 'view': view,
                 'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {})}
 
+    # ---------- frame (WORLD-TIME-01): the app's world timeline sets the scene frame (view state, not an edit)
+    def frame(self, req):
+        '''World timeline -> scene frame. seconds (>= 0): frame = frame_start + round(seconds * fps). Or frame (int) directly.
+        Keyframed animation then shows at that time in evaluate/render. Nothing in the file's data is changed besides the current frame.'''
+        scene = self.scene_obj()
+        fps = float(scene.render.fps) / float(scene.render.fps_base or 1.0)
+        sec, fr = req.get('seconds'), req.get('frame')
+        if isinstance(sec, (int, float)) and not isinstance(sec, bool) and math.isfinite(sec) and 0 <= sec <= 1e7:
+            target = int(scene.frame_start) + int(round(float(sec) * fps))
+        elif isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:
+            target = fr
+        else:
+            raise Fail('bad-request', 'frame: seconds(0..1e7) 또는 frame(정수) 필요')
+        target = max(-1048574, min(1048574, target))
+        if int(scene.frame_current) != target:
+            scene.frame_set(target)
+        return {'type': 'framed', 'frame': int(scene.frame_current), 'fps': fps, 'start': int(scene.frame_start), 'end': int(scene.frame_end)}
+
     # ---------- state (MOMENT-01): the whole editable scene state, as plain data + a hash
     def state(self, req):
         '''Without path: the open scene as it is now (copy + edits applied in memory). With path: another .blend the host names
@@ -1088,11 +1106,11 @@ class Sidecar:
             if not isinstance(rid, int) or isinstance(rid, bool):
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
-            fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace,
+            fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace, 'frame': self.frame,
                   'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
             body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)

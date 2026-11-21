@@ -18,8 +18,8 @@
  */
 const path = require('node:path');
 
-const TYPES = Object.freeze(['open', 'close', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert', 'mcp']); // close = AI-FIRST-SCENE-01(앱이 연 사본을 닫음 — 다시 켜져도 다시 열지 않음) · mcp = AI-MCP-01(Blender MCP 소켓·기록·되돌리기 — 켜기·끄기·명령은 앱 본체만, 화면은 status·log·revert만) // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
-const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000 });
+const TYPES = Object.freeze(['open', 'close', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert', 'mcp', 'frame']); // frame = WORLD-TIME-01(월드 타임라인 → 장면 프레임 · 보는 자리) // close = AI-FIRST-SCENE-01(앱이 연 사본을 닫음 — 다시 켜져도 다시 열지 않음) · mcp = AI-MCP-01(Blender MCP 소켓·기록·되돌리기 — 켜기·끄기·명령은 앱 본체만, 화면은 status·log·revert만) // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
+const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000, frame: 15_000 });
 const MAX_RESTART = 3, RESTART_WINDOW_MS = 120_000, MAX_QUEUE = 64;
 const SCRIPT = 'blender_sidecar.py';
 
@@ -66,6 +66,7 @@ function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {
     if (req.engine !== undefined && !['WORKBENCH', 'EEVEE', 'CYCLES'].includes(req.engine)) return { error: 'render: engine은 WORKBENCH·EEVEE·CYCLES' }; // BLEND-QUALITY-01
   }
   if ((req.type === 'edit' || req.type === 'invert') && !Array.isArray(req.edits)) return { error: `${req.type}: edits 목록이 필요해요` };
+  if (req.type === 'frame' && !(typeof req.seconds === 'number' && Number.isFinite(req.seconds) && req.seconds >= 0) && !Number.isInteger(req.frame)) return { error: 'frame: seconds(0 이상) 또는 frame(정수)' };
   if (req.type === 'trace' && !['object', 'pick', 'ablate'].includes(req.what)) return { error: 'trace: what은 object·pick·ablate' };
   if (req.type === 'state' && req.path !== undefined && !abs(req.path, '.blend')) return { error: 'state: path는 절대 경로 .blend(읽기만)' };
   if (req.type === 'mcp') {

@@ -187,3 +187,11 @@ test('close(AI-FIRST-SCENE-01): 닫으면 status.opened가 비고, 실행기가 
   assert.equal(p.ok, true);
   assert.deepEqual(w.spawned.at(-1).p.got.map((x) => x.type), ['ping']); // 닫은 사본을 다시 열지 않음
 });
+
+test('WORLD-TIME-01 frame(월드 타임라인 → 장면 프레임): 초(0 이상) 또는 프레임 정수만 지나감', () => {
+  const ctx = { lastOpen: COPY, written: new Set() }, g1 = { work: 'w', seq: 1 };
+  assert.equal(vetRequest({ id: 1, type: 'frame', gen: g1, seconds: 2.5 }, ctx, () => true).error, undefined);
+  assert.equal(vetRequest({ id: 1, type: 'frame', gen: g1, frame: 49 }, ctx, () => true).error, undefined);
+  for (const bad of [{}, { seconds: -1 }, { seconds: Number.NaN }, { seconds: '2' }, { frame: 1.5 }])
+    assert.match(vetRequest({ id: 1, type: 'frame', gen: g1, ...bad }, ctx, () => true).error, /frame: seconds/);
+});

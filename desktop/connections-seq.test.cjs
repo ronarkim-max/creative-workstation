@@ -46,3 +46,19 @@ test('진짜 UDP: TD 포트(7401)로 순서대로 도착', async () => {
     assert.deepEqual(got.map((b) => b.readFloatBE(b.length - 4)), [1, 60, 0]);
   } finally { sock.close(); seq.closeSeqStream(); }
 });
+
+test('WORLD-TIME-01: 월드 타임라인 주소(/cw/world/seconds·beat·bpm·playing)는 보내고, 그 밖의 /cw/world/…·다른 주소는 거절', async () => {
+  const sock = dgram.createSocket('udp4');
+  const got = [];
+  await new Promise((res, rej) => { sock.once('error', rej); sock.bind(seq.SEQ_PORTS.max, '127.0.0.1', res); });
+  const done = new Promise((res) => sock.on('message', (m) => { got.push(m); if (got.length === 4) res(); }));
+  try {
+    const r = await seq.streamSeq({ target: 'max', messages: [{ address: '/cw/world/seconds', args: [2.5] }, { address: '/cw/world/beat', args: [5] }, { address: '/cw/world/bpm', args: [120] }, { address: '/cw/world/playing', args: [1] }] });
+    assert.equal(r.status, 'streamed-unconfirmed'); assert.equal(r.count, 4);
+    await Promise.race([done, new Promise((_r, j) => setTimeout(() => j(new Error('UDP 안 옴')), 2000))]);
+    assert.deepEqual(got.map((b) => b.toString('ascii', 0, b.indexOf(0))), ['/cw/world/seconds', '/cw/world/beat', '/cw/world/bpm', '/cw/world/playing']);
+    assert.deepEqual(got.map((b) => b.readFloatBE(b.length - 4)), [2.5, 5, 120, 1]);
+    for (const address of ['/cw/world/other', '/cw/world', '/cw/world/seconds/x', '/cw/amount'])
+      await assert.rejects(seq.streamSeq({ target: 'max', messages: [{ address, args: [1] }] }), /address must be/);
+  } finally { sock.close(); seq.closeSeqStream(); }
+});

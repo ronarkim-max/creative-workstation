@@ -9,6 +9,7 @@
 import { current } from 'immer'
 import { emptyMusic, musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
 import type { CompTimeline, LeaderKind, Project, TempoPoint, Timing } from './types.ts'
+import { worldLanesProblem } from './world-lanes.ts'
 
 export const LEADERS: readonly LeaderKind[] = ['app-result', 'app-audio', 'td', 'blender', 'live', 'max', 'free']
 export const MAX_TEMPO_POINTS = 64
@@ -18,7 +19,9 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 /** 시간축 검사(저장 형식·명령이 같은 규칙) — 문제 글 하나 또는 null */
 export function timelineProblem(v: unknown): string | null {
   if (!isRec(v)) return 'timeline must be an object'
-  if (Object.keys(v).sort().join() !== 'beatsPerBar,leader,loop,tempo,tempoOwner') return 'timeline needs exactly tempo, beatsPerBar, loop, leader, tempoOwner'
+  // WORLD-TIME-01: 값 레인(lanes)은 선택 칸 — 있으면 world-lanes.ts 규칙으로 검사
+  if (Object.keys(v).filter((k) => k !== 'lanes').sort().join() !== 'beatsPerBar,leader,loop,tempo,tempoOwner') return 'timeline needs exactly tempo, beatsPerBar, loop, leader, tempoOwner (+ optional lanes)'
+  if (v.lanes !== undefined) { const bad = worldLanesProblem(v.lanes); if (bad) return bad }
   if (!Array.isArray(v.tempo) || v.tempo.length < 1 || v.tempo.length > MAX_TEMPO_POINTS) return `tempo needs 1..${MAX_TEMPO_POINTS} points`
   let prev = -1
   for (const [i, p] of v.tempo.entries()) {
