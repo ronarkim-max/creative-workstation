@@ -16,7 +16,7 @@ export interface GnRef { object: string; modifier: string; group: string }
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 
 export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean }
-export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<'operation' | 'data_type' | 'domain', { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
+export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<'operation' | 'data_type' | 'domain', { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; /** GN-NODES-01(더하기만 — 옛 답에는 없음): 캔버스 절대 자리(Frame 안이어도) — 노드 그래프 배치가 씀 */ at?: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
 export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number }
 export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[] }

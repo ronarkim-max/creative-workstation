@@ -6,15 +6,18 @@
  * - 노출 입력: 작품 파라미터(param.set) — 매체 잇기·자동화가 같은 값을 쓴다
  * - 계산 중에는 편집을 막는다: 되돌리는 짝을 오래된 장면 값으로 만들지 않기 위해(정확한 Undo가 먼저)
  */
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { PrincipleMapPanel } from './principle-map-panel.tsx'
 import { mapOfGn } from '../loop/principle-map.ts'
 import { GnIsolatePicker } from './principle-isolate-picker.tsx'
 import type { GnGroup, GnRef, GnSocketRef, SidecarEdit } from '../loop/blend-sidecar.ts'
+import { sockKey as skey, sockLabel } from '../loop/blend-graph.ts'
+import { NODE_KINDS, type StructEdit } from '../model/blend-struct.ts'
+import { GnGraph, type GnActions } from './blend-node-graph.tsx'
 import { isBlendNode, MEASURE_LABEL } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { NodeId, Project } from '../model/types.ts'
-import { blendBridge, blendSync, dispatchBlendEdit, importBlendScene } from './blend-client.ts'
+import { blendBridge, blendSync, dispatchBlendEdit, dispatchStructEdit, importBlendScene } from './blend-client.ts'
 import { appNotice } from './app-notice.ts'
 import { gnRule } from '../loop/gn-rule.ts'
 import { exprVoiceNode } from '../loop/expr-voice.ts'
@@ -22,8 +25,7 @@ import { exprPictureNode } from '../loop/expr-picture.ts'
 import { blendTab } from './blend-tab.ts'
 
 const sref = (node: string, s: { name: string; index: number; dir: 'in' | 'out' }): GnSocketRef => ({ node, socket: s.name, dir: s.dir, index: s.index })
-const skey = (r: GnSocketRef) => `${r.node}\u0000${r.dir}\u0000${r.index}`
-const NW = 170, ROW = 18, HEAD = 22
+const freeName = (base: string, taken: (n: string) => boolean) => { if (!taken(base)) return base; for (let i = 1; i < 999; i++) { const n = `${base}.${String(i).padStart(3, '0')}`; if (!taken(n)) return n } return `${base}.${Date.now()}` }
 
 export function BlendGnEditor({ project, store }: { project: Project; store: DocumentStore }) {
   const target = useSyncExternalStore(blendTab.subscribe, blendTab.get)
@@ -32,7 +34,10 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
   const [from, setFrom] = useState(''), [to, setTo] = useState('')
   const [rendering, setRendering] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
-  const drag = useRef<GnSocketRef | null>(null)
+  const [pending, setPending] = useState(false), [done, setDone] = useState(''), [nodeType, setNodeType] = useState(NODE_KINDS[0]!.type)
+  const actRef = useRef<GnActions | null>(null)
+  // 노드 안 단추가 늘 지금 장면으로 움직이게: 그래프에는 바뀌지 않는 손잡이 하나만 넘김(매 그림마다 노드를 다시 만들지 않음)
+  const act = useMemo<GnActions>(() => ({ setInput: (...a) => actRef.current?.setInput(...a), mute: (...a) => actRef.current?.mute(...a), setting: (...a) => actRef.current?.setting(...a), remove: (...a) => actRef.current?.remove(...a), link: (...a) => actRef.current?.link(...a), unlink: (...a) => actRef.current?.unlink(...a), open: (g) => actRef.current?.open?.(g) }), [])
   const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
   const nodeId: NodeId | undefined = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
   const node = nodeId ? project.composition.nodes[nodeId] : undefined
@@ -40,13 +45,19 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
   const live = blendSync.live(nodeId), scene = live?.scene
   const objects = scene?.objects.filter((o) => o.modifiers.some((m) => m.group)) ?? []
   const objName = target?.nodeId === nodeId && objects.some((o) => o.name === target.object) ? target.object : objects[0]?.name
-  const obj = objects.find((o) => o.name === objName), mod = obj?.modifiers.find((m) => m.group)
-  const group: GnGroup | undefined = mod ? scene?.groups.find((g) => g.name === mod.group) : undefined
+  // GN-NODES-01: 장면 그래프에서 고른 GN 수정자(없으면 첫 GN 수정자) · 그룹 노드 안으로 들어간 길(path — 안쪽 그룹은 읽기만)
+  const obj = objects.find((o) => o.name === objName), mod = (target?.nodeId === nodeId && target.object === objName ? obj?.modifiers.find((m) => m.group && m.name === target.modifier) : undefined) ?? obj?.modifiers.find((m) => m.group)
+  const top: GnGroup | undefined = mod ? scene?.groups.find((g) => g.name === mod.group) : undefined
+  const path = (target?.nodeId === nodeId && target.object === objName ? target.path ?? [] : []).filter((g) => scene?.groups.some((q) => q.name === g))
+  const inner = path.length ? scene?.groups.find((g) => g.name === path[path.length - 1]) : undefined
+  const group: GnGroup | undefined = inner ?? top, ro = !!inner && inner !== top
   const ref: GnRef | null = obj && mod?.group ? { object: obj.name, modifier: mod.name, group: mod.group } : null
-  const busy = live?.state !== 'ready'
-  const send = (edit: SidecarEdit, inverse: SidecarEdit, label: string) => { const r = dispatchBlendEdit(store, nodeId, edit, inverse, label); setNote(r.ok ? '' : r.error.message) }
+  const busy = live?.state !== 'ready' || pending
+  const send = (edit: SidecarEdit, inverse: SidecarEdit, label: string) => { const r = dispatchBlendEdit(store, nodeId, edit, inverse, label); setNote(r.ok ? '' : r.error.message); setDone('') }
+  const run = (edit: StructEdit, label: string) => { setPending(true); setNote(''); setDone('')
+    void dispatchStructEdit(store, nodeId, edit, label).then((r) => { setPending(false); setDone(r.ok ? `${label} — 실행 취소 한 번으로 되돌려요` : `못 했어요 · ${r.why}`) }) }
   const link = (a: GnSocketRef, b: GnSocketRef) => {
-    if (!ref || !group) return
+    if (!ref || !group || ro) return
     const [o, i] = a.dir === 'out' ? [a, b] : [b, a]
     if (o.dir !== 'out' || i.dir !== 'in') { setNote('출력 소켓에서 입력 소켓으로 이어요'); return }
     if (group.links.some((l) => skey(l.to) === skey(i))) { setNote('그 입력은 이미 이어져 있어요 — 먼저 끊어요(되돌리기를 정확히 한 번으로)'); return }
@@ -64,16 +75,18 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
     <ul>{scene.missing.map((m) => <li key={'m' + m}>없음: {m}</li>)}{scene.unsupported.map((m) => <li key={'u' + m}>지원 안 함(읽기만): {m}</li>)}</ul></details> : null
   if (!scene || !group || !ref) return <section className="blend-gn" aria-label="내장 Blender Geometry Nodes 편집">{head}{gaps}<p className="muted">{scene ? '이 장면에는 Geometry Nodes 수정자가 달린 물체가 없어요.' : '장면을 읽는 중…'}</p></section>
 
-  // 그래프 배치: Blender 위치(y 위) → 화면(y 아래)
-  const xs = group.nodes.map((n) => n.location[0]), ys = group.nodes.map((n) => -n.location[1])
-  const x0 = Math.min(...xs) - 20, y0 = Math.min(...ys) - 20
-  const pos = new Map(group.nodes.map((n) => [n.name, { x: n.location[0] - x0, y: -n.location[1] - y0 }]))
-  const sockXY = (r: GnSocketRef) => { const p = pos.get(r.node)!, n = group.nodes.find((q) => q.name === r.node)!, list = r.dir === 'out' ? n.outputs : n.inputs, k = list.findIndex((s) => s.index === r.index)
-    return { x: p.x + (r.dir === 'out' ? NW : 0), y: p.y + HEAD + (r.dir === 'out' ? 0 : n.outputs.length * ROW) + k * ROW + ROW / 2 } }
-  const W = Math.max(...group.nodes.map((n) => pos.get(n.name)!.x)) + NW + 40
-  const H = Math.max(...group.nodes.map((n) => pos.get(n.name)!.y + HEAD + (n.inputs.length + n.outputs.length) * ROW)) + 40
   const outs = group.nodes.flatMap((n) => n.outputs.map((s) => sref(n.name, s))), ins = group.nodes.flatMap((n) => n.inputs.map((s) => sref(n.name, s)))
-  const label = (r: GnSocketRef) => `${r.node} · ${r.socket}`
+  const label = sockLabel
+  actRef.current = {
+    setInput: (n, sk, value) => { if (ref && !ro) send({ op: 'set-input', ref, node: n.name, socket: sk.index, value }, { op: 'set-input', ref, node: n.name, socket: sk.index, value: sk.value as number | number[] | boolean }, `GN 값: ${n.name}.${sk.name} = ${Array.isArray(value) ? value.join(', ') : value}`) },
+    mute: (n, mute) => { if (ref && !ro) run({ op: 'node-mute', ref, node: n.name, mute }, `노드 ${n.name} ${mute ? '끔' : '켬'}`) },
+    setting: (n, prop, value) => { if (ref && !ro) run({ op: 'node-setting', ref, node: n.name, prop, value }, `${n.name} ${prop} = ${value}`) },
+    remove: (n) => { if (ref && !ro) run({ op: 'node-remove', ref, node: n.name }, `노드 빼기: ${n.name}`) },
+    link,
+    unlink: (l) => { if (ref && !ro) send({ op: 'unlink', ref, from: l.from, to: l.to }, { op: 'link', ref, from: l.from, to: l.to }, `GN 끊기: ${label(l.from)} → ${label(l.to)}`) },
+    open: (g) => blendTab.enter(g),
+  }
+  const known = scene.groups.map((g) => g.name)
   const exposed = node.blend.exposed.filter((x) => x.ref.object === ref.object)
   const measures = live?.measures.filter((m) => m.object === ref.object) ?? []
 
@@ -104,39 +117,26 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
       return <label key={x.param} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{x.input}
         <input type="range" min={p.min} max={p.max} step={(p.max - p.min) / 200 || 0.01} value={p.base} disabled={busy} aria-label={`노출 입력 ${x.input}`} onChange={(e) => { const r = store.dispatch({ id: `blend-iface-${Date.now().toString(36)}`, label: `GN 노출 입력: ${x.input}`, origin: 'user', ops: [{ type: 'param.set', args: { nodeId, paramId: x.param, base: Number(e.target.value) } }] }); if (!r.ok) setNote(r.error.message) }} />
         <output>{p.base.toFixed(3)}</output></label> })}</fieldset>}
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} style={{ maxHeight: 420, background: '#15171c', borderRadius: 6 }} role="img" aria-label={`${group.name} 노드 그래프 — 출력 소켓에서 입력 소켓으로 끌어 잇기`}
-      onPointerUp={() => { drag.current = null }}>
-      {group.links.map((l) => { const a = sockXY(l.from), b = sockXY(l.to); return <path key={skey(l.from) + skey(l.to)} d={`M${a.x},${a.y} C${a.x + 60},${a.y} ${b.x - 60},${b.y} ${b.x},${b.y}`} stroke="#8ab" fill="none" strokeWidth={2} /> })}
-      {group.nodes.map((n) => { const p = pos.get(n.name)!, h = HEAD + (n.inputs.length + n.outputs.length) * ROW
-        return <g key={n.name} transform={`translate(${p.x},${p.y})`} data-gn-node={n.name}>
-          <rect width={NW} height={h} rx={5} fill="#262a33" stroke="#556" />
-          <text x={6} y={15} fill="#eef" fontSize={12} fontWeight={600}>{n.label || n.name}</text>
-          {[...n.outputs, ...n.inputs].map((s) => ({ s, r: sref(n.name, s) })).map(({ s, r }) => { const q = sockXY(r)
-            const v = typeof s.value === 'number' ? ` ${s.value.toFixed(3)}` : ''
-            return <g key={skey(r)}>
-              <text x={r.dir === 'out' ? NW - 10 : 10} y={q.y - p.y + 4} textAnchor={r.dir === 'out' ? 'end' : 'start'} fill="#bbc" fontSize={11}>{s.name}{r.dir === 'in' && !s.linked ? v : ''}</text>
-              <circle cx={r.dir === 'out' ? NW : 0} cy={q.y - p.y} r={5} fill={r.dir === 'out' ? '#7c9' : '#c97'} data-gn-socket={`${n.name}:${r.dir}:${s.index}`} style={{ cursor: 'crosshair' }}
-                onPointerDown={(e) => { if (busy) return; e.stopPropagation(); (e.currentTarget as Element).releasePointerCapture?.(e.pointerId); drag.current = r }}
-                onPointerUp={(e) => { e.stopPropagation(); const a = drag.current; drag.current = null; if (a && skey(a) !== skey(r)) link(a, r) }}><title>{label(r)}</title></circle>
-            </g> })}
-        </g> })}
-    </svg>
-    <fieldset><legend>노드 값(이어지지 않은 입력 — 고치면 실행 취소 한 번)</legend>
-      {group.nodes.map((n) => { const edit = n.inputs.filter((s) => s.editable && !s.linked && typeof s.value === 'number'); if (!edit.length) return null
-        return <div key={n.name} data-gn-values={n.name}><b>{n.label || n.name}</b>{edit.map((s) => <label key={s.index} style={{ marginLeft: 8 }}>{s.name}
-          <input type="number" step="any" defaultValue={s.value as number} key={`${s.value}`} disabled={busy} aria-label={`${n.name} ${s.name}`}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur() }}
-            onBlur={(e) => { const v = Number(e.currentTarget.value), old = s.value as number; if (!Number.isFinite(v) || v === old) return
-              send({ op: 'set-input', ref, node: n.name, socket: s.index, value: v }, { op: 'set-input', ref, node: n.name, socket: s.index, value: old }, `GN 값: ${n.name}.${s.name} = ${v}`) }} /></label>)}</div> })}
-    </fieldset>
-    <fieldset><legend>소켓 연결</legend>
-      <ul>{group.links.map((l) => <li key={skey(l.from) + skey(l.to)}>{label(l.from)} → {label(l.to)} <button disabled={busy} aria-label={`끊기 ${label(l.from)} → ${label(l.to)}`} onClick={() => send({ op: 'unlink', ref, from: l.from, to: l.to }, { op: 'link', ref, from: l.from, to: l.to }, `GN 끊기: ${label(l.from)} → ${label(l.to)}`)}>끊기</button></li>)}</ul>
+    <nav className="gn-crumbs" aria-label="지금 보는 곳(장면 › 물체 › 수정자 › 그룹)">
+      <button onClick={() => document.querySelector('[data-testid="blend-scene-graph"]')?.scrollIntoView({ block: 'center' })} title="아래 장면 그래프(물체 → 수정자 → 결과)로">장면</button>›<span>{ref.object}</span>›<span>{ref.modifier}</span>›
+      <button aria-current={path.length ? undefined : 'location'} disabled={!path.length} onClick={() => blendTab.leave(0)}>{ref.group}</button>
+      {path.map((g, i) => <span key={`${g}/${i}`}>›<button aria-current={i === path.length - 1 ? 'location' : undefined} disabled={i === path.length - 1} onClick={() => blendTab.leave(i + 1)}>{g}</button></span>)}
+      {ro && <b title="수정자가 직접 쓰는 그룹만 여기서 고쳐요 — 안쪽 그룹은 읽기만(값·연결을 보기만)">읽기만</b>}
+    </nav>
+    {!ro && <div className="gn-toolbar" role="group" aria-label="노드 더하기"><select aria-label="더할 노드" value={nodeType} onChange={(e) => setNodeType(e.target.value)}>{NODE_KINDS.map((k) => <option key={k.type} value={k.type}>{k.label}</option>)}</select>
+      <button disabled={busy} onClick={() => { const lab = NODE_KINDS.find((k) => k.type === nodeType)!.label.replace(/\(.*\)/, '').trim(), name = freeName(lab, (q) => group.nodes.some((x) => x.name === q))
+        const xs = group.nodes.map((n) => n.location[0]), ys = group.nodes.map((n) => n.location[1])
+        run({ op: 'node-add', ref, type: nodeType, name, location: [xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, ys.length ? Math.min(...ys) - 220 : 0] }, `노드 더하기: ${name}`) }}>노드 더하기</button>
+      <small className="muted">더한 노드는 그래프 아래쪽에 생겨요 — 소켓을 끌어 이어요 · 실제 Blender 구조(사이드카가 읽음)</small></div>}
+    <GnGraph group={group} ro={ro} busy={busy} act={act} known={known} />
+    {done && <p role="status" aria-label="구조 고치기 결과">{done}</p>}
+    {!ro && <fieldset><legend>키보드로 잇기(끌기의 대안)</legend>
       <div role="group" aria-label="키보드로 잇기" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         <select aria-label="이을 출력" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">출력 고르기</option>{outs.map((r) => <option key={skey(r)} value={skey(r)}>{label(r)}</option>)}</select>
         <select aria-label="이을 입력" value={to} onChange={(e) => setTo(e.target.value)}><option value="">입력 고르기</option>{ins.map((r) => <option key={skey(r)} value={skey(r)}>{label(r)}</option>)}</select>
         <button disabled={busy || !from || !to} onClick={() => { const a = outs.find((r) => skey(r) === from), b = ins.find((r) => skey(r) === to); if (a && b) link(a, b) }}>잇기</button>
       </div>
-    </fieldset>
+    </fieldset>}
     {measures.length > 0 && <p role="status" aria-label="3D에서 실제로 계산한 값">{measures.map((m) => `${MEASURE_LABEL[m.name]} ${m.value.toFixed(3)}`).join(' · ')}</p>}
     <div className="control-row"><button disabled={!live?.scene || live.state === 'opening' || live.state === 'error' || rendering} onClick={() => { setRendering(true); void blendSync.render(nodeId).then((u) => { setRendering(false); if (!u) setNote('렌더를 못 받았어요') }) }} title="지금 작품 상태 그대로 내장 Blender로 최종 렌더 한 장">{rendering ? '렌더 중…' : '최종 렌더'}</button>
       {live?.render && <span>렌더 {live.render.ms}ms</span>}</div>

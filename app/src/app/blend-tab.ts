@@ -4,14 +4,18 @@
  */
 import type { NodeId } from '../model/types.ts'
 
-export interface BlendTarget { nodeId: NodeId; object: string; n: number }
+/** modifier·path = GN-NODES-01: 장면 그래프에서 고른 GN 수정자 · 그 그룹 안에서 들어간 그룹 노드들의 그룹 이름(빵부스러기) */
+export interface BlendTarget { nodeId: NodeId; object: string; n: number; modifier?: string; path?: string[] }
 let target: BlendTarget | null = null, n = 0
 const listeners = new Set<() => void>(), viewers = new Set<(v: 'structure' | 'result') => void>()
 
 export const blendTab = {
   get: (): BlendTarget | null => target,
   /** '세부 수정' — 그 물체의 GN 그룹을 연다(구조 보기로) */
-  open(nodeId: NodeId, object: string) { target = { nodeId, object, n: ++n }; listeners.forEach((f) => f()); viewers.forEach((f) => f('structure')) },
+  open(nodeId: NodeId, object: string, modifier?: string) { target = { nodeId, object, n: ++n, ...(modifier ? { modifier } : {}) }; listeners.forEach((f) => f()); viewers.forEach((f) => f('structure')) },
+  /** GN-NODES-01: 그룹 노드 안으로(보기 전환·탭 요청 없이 — n 그대로) · depth까지 되돌아가기(0 = 수정자의 그룹) */
+  enter(group: string) { if (!target) return; target = { ...target, path: [...(target.path ?? []), group] }; listeners.forEach((f) => f()) },
+  leave(depth: number) { if (!target) return; target = { ...target, path: (target.path ?? []).slice(0, depth) }; listeners.forEach((f) => f()) },
   close() { if (!target) return; target = null; listeners.forEach((f) => f()) },
   subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
   /** App: 보기 전환 요청 듣기 */
