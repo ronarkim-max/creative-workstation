@@ -1,6 +1,11 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## P21 전체 검사 (11-21 13:xx · 0068176 이후 합침 끝)
+- 단위 2421/2421 통과 · e2e 318 통과 / 6 실패. 실패 6개(artwork PD-06·PD-09 · js-box-dispose · js-box-wav · loop-quality Q-23 · trajectory-mount)는 **오늘 다시 켜진 이 클라우드 VM(CPU 2개)에서 이전에 전체 검사를 통과한 d6d0849에서도 똑같이 실패** — 이번 변경 때문이 아님(같은 시험을 옛 커밋에서 단독으로 돌려 확인 · Q-23은 시작 직후 60바퀴 중 6바퀴가 50ms 넘음).
+- 기준은 낮추지 않음 — 이 VM에서 못 통과한 사실을 그대로 적음. 다른(빠른) 기계에서 다시 돌려야 함.
+- 함께 고침: 대화(AI-CHAT-01)의 setHandler·setReview가 화면 바퀴마다 대화 칸을 다시 그리게 하던 것(보이는 것이 안 바뀔 때는 알리지 않음).
+
 ## AI-TIME-5MIN-01 — 첫 짓기 5분 상한 (11-21 12:09 · `claude/ui-r5`)
 - 파일: `app/src/app/ai-time-budget.ts`(시간 계획) · `ai-time-pick.tsx`(시작 카드 '짓는 시간') · panels.tsx(부름마다 deepMs) · 데스크톱 `cli-run.cjs` deepNote/effortFor · connections.cjs deepMs 검사.
 - 시험: 단위 3 · 데스크톱 2 · 화면(e2e-fake) 1 + 기존 첫 짓기 시험이 '(최대 5분)'·deepMs 확인. 실기기 미확인(5분 안에 진짜 Claude가 답하는지).

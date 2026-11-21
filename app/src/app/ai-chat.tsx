@@ -34,9 +34,10 @@ export const aiChat = {
   push(role: ChatRole, text: string, extra: Partial<ChatMsg> = {}): number { const m = { id: ++seq, role, text, at: Date.now(), ...extra }; msgs = [...msgs, m].slice(-200); emit(); return m.id },
   patch(id: number, p: Partial<ChatMsg>) { msgs = msgs.map((m) => (m.id === id ? { ...m, ...p } : m)); emit() },
   clear() { msgs = []; emit() },
-  setHandler(h: typeof handler) { handler = h; emit() },
+  // 화면 바퀴마다 부르는 값이라 화면에 알리지 않음(보이는 것이 안 바뀜 — 알리면 바퀴마다 대화 칸이 다시 그려져 결과 계산이 느려짐 · Q-23 시험)
+  setHandler(h: typeof handler) { handler = h },
   /** 검토로 간 제안을 대화 안에서 적용·거부(작업 칸이 연결해 줌) — 없으면 null */
-  setReview(a: ChatActions | null) { actions = a; emit() },
+  setReview(a: ChatActions | null) { const changed = !!a !== !!actions; actions = a; if (changed) emit() }, // 단추가 생기고 없어질 때만 알림(같은 이유)
   review: () => actions,
   ready: () => !!handler,
   async send(text: string): Promise<void> {
