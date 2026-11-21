@@ -68,7 +68,7 @@ export interface BlendRangeMap { inMin: number; inMax: number; outMin: number; o
 export const BEAT_MATERIALS = ['envelope', 'rate-of-change', 'accumulation', 'period', 'density'] as const
 export type BeatMaterial = typeof BEAT_MATERIALS[number]
 export interface BlendLinkSpec {
-  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; score?: LinkScore; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] } | { kind: 'value'; label: string }; ref: GnRef; input: string; map: BlendRangeMap }[]
+  inputs: { id: string; source: { kind: 'step-envelope'; trackId: string; score?: LinkScore; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] } | { kind: 'value'; label: string }; ref: GnRef; input: string; /** I119-B: Blender 소켓 identifier(있으면 이름보다 먼저 — 이름이 바뀌어도 같은 입력) */ inputId?: string; map: BlendRangeMap }[]
   outputs: { id: string; measure: MeasureName; object: string; target: { trackId: string; moduleId: string; param: string }; map: BlendRangeMap }[]
 }
 
@@ -123,7 +123,7 @@ export function linksProblem(l: unknown): string | null {
   if (!Array.isArray(x.inputs) || !Array.isArray(x.outputs) || x.inputs.length > BLEND_LIMITS.links || x.outputs.length > BLEND_LIMITS.links) return `links.inputs·outputs(배열, 각 ${BLEND_LIMITS.links}개까지)`
   const ids = new Set<string>()
   for (const [i, a] of x.inputs.entries()) {
-    if (!a || !isText(a.id) || ids.has(a.id) || !refOk(a.ref) || !isText(a.input) || !mapOk(a.map)) return `links.inputs[${i}]`
+    if (!a || !isText(a.id) || ids.has(a.id) || !refOk(a.ref) || !isText(a.input) || !mapOk(a.map) || (a.inputId !== undefined && !isText(a.inputId, 128))) return `links.inputs[${i}]`
     ids.add(a.id)
     const src = a.source as { kind?: unknown; trackId?: unknown; score?: LinkScore; material?: unknown; decayTicks?: unknown; chance?: unknown; fadeBeats?: unknown; rate?: unknown; gateLoop?: unknown; label?: unknown } | undefined
     if (src?.kind === 'step-envelope') { if (!isText(src.trackId) || (src.score !== undefined && !validScore(src.score)) || (src.material !== undefined && !BEAT_MATERIALS.some(m => m === src.material)) || (src.rate !== undefined && !(isNum(src.rate) && src.rate >= 1 / 16 && src.rate <= 16)) || (src.gateLoop !== undefined && !(Array.isArray(src.gateLoop) && src.gateLoop.length === 4 && src.gateLoop.every((v) => typeof v === 'boolean'))) || (src.chance !== undefined && !(isNum(src.chance) && src.chance >= 0 && src.chance <= 1)) || (src.fadeBeats !== undefined && !(isNum(src.fadeBeats) && src.fadeBeats >= 0 && src.fadeBeats <= 256)) || (src.decayTicks !== undefined && !(isNum(src.decayTicks) && src.decayTicks > 0 && src.decayTicks <= 1e6))) return `links.inputs[${i}].source` }

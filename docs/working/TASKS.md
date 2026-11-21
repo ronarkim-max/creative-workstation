@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] I119-A·B(#119, 11-22 무인): 지연 사건 짝짓기·포트 한 표·같은 대상 재연결 구현·VM 시험 끝(`claude/i119-latency-ports`) → ui-r5에 합치기 · 전체 검사 · Windows·TD·Max 지연 실측(요청표 81) · 남음: 미해결 잇기를 후보로 바로 다시 고르는 단추(만들지 않음 — 필요하면 결정) · TD·Blender 다리·Max 다리가 안정 ID 주기 · 사건 장부를 진단 화면에
 - [ ] MAT-NODES-01(11-21 19:09): 재질 노드 그래프 구현·시험 끝(`claude/mat-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 숫자 설정·색 램프·이미지·안쪽 그룹 편집은 안 함
 - [ ] NO-SOLARPUNK-01(11-21 19:09): 솔라펑크 예제·세계수 제거 끝(`claude/no-solarpunk`) → ui-r5에 합치기 · 전체 검사 · 새 시험 짓기(probe-build)를 실제 Blender·TD·Max에서 한 번(요청표 77)
 - [ ] GN-NODES-01(11-21 15:26): 구현·시험 끝(`claude/gn-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 재질 노드 그래프는 안 함

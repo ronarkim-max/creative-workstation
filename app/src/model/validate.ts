@@ -246,6 +246,11 @@ export function validateProject(project: Project): ValidationIssue[] {
       const ok = b.program === 'midi' ? midiOk : b.program === 'mic' ? micOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
         : b.program === 'blender' || b.program === 'ableton' || b.program === 'max' || b.program === 'td-par' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
       if (!ok || (b.program !== 'midi' && b.program !== 'mic' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
+      // I119-B: 잇기 때 본 대상의 모습(선택) — 짧은 글만 · 값 종류는 number|boolean
+      const x = b.expect as Record<string, unknown> | undefined
+      if (x !== undefined && (typeof x !== 'object' || x === null || Array.isArray(x) || Object.keys(x).some((k) => !['uid', 'type', 'family', 'valueType'].includes(k))
+        || ['uid', 'type', 'family'].some((k) => x[k] !== undefined && (typeof x[k] !== 'string' || (x[k] as string).length > 128))
+        || (x.valueType !== undefined && x.valueType !== 'number' && x.valueType !== 'boolean'))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 대상 모습(expect)이 규칙에 맞지 않아요` })
     }
   }
   for (const message of linksProblems(linksOf(project))) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })

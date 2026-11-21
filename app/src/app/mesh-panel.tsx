@@ -9,7 +9,7 @@ function refusal(p: Project, id: string): string | undefined {
   return b?.program === 'ableton' && 'par' in b ? meshWrites.refusal(b.path, b.par) : undefined
 }
 const fmt = (v: number | null | undefined) => v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3)
-const STATUS: Record<string, string> = { sent: '보냄', waiting: '보내는 중', 'not-connected': '안 이어짐', refused: '거절됨', reading: '받는 중', 'no-value': '값 안 옴' }
+const STATUS: Record<string, string> = { sent: '보냄', waiting: '보내는 중', 'not-connected': '안 이어짐', refused: '거절됨', reading: '받는 중', 'no-value': '값 안 옴', unresolved: '미해결' }
 
 /**
  * MESH-01 결과 화면의 판: 이 작품의 잇기(어느 프로그램이 어느 프로그램을 움직이나)와 지금 흐르는 값, 프로그램을 지나 닫히는 고리.
@@ -38,8 +38,9 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
     <ul aria-label="잇기">{rows.map((r) => {
       const rl = meshLive.get(r.read), wl = meshLive.get(r.write)
       return <li key={r.key} data-link={`${r.from}>${r.to}`}><b>{MESH_NAMES[r.from]} → {MESH_NAMES[r.to]}</b>
-        <span>{c.nodes[r.read]!.label.replace(/^.*받기: /, '')} {fmt(rl?.raw)} → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{refusal(project, r.write) ? '막힘' : STATUS[wl?.status ?? rl?.status ?? 'waiting']}</small>
-          {refusal(project, r.write) && <small className="mesh-refusal" data-testid="mesh-refusal" role="note">{liveRefusalWords(refusal(project, r.write)!)}</small>}</span>
+        <span>{c.nodes[r.read]!.label.replace(/^.*받기: /, '')} {fmt(rl?.raw)} → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{refusal(project, r.write) ? '막힘' : STATUS[rl?.status === 'unresolved' ? 'unresolved' : wl?.status ?? rl?.status ?? 'waiting']}</small>
+          {refusal(project, r.write) && <small className="mesh-refusal" data-testid="mesh-refusal" role="note">{liveRefusalWords(refusal(project, r.write)!)}</small>}
+          {[rl, wl].map((x, i) => x?.status === 'unresolved' || x?.movedTo ? <small key={i} className="mesh-refusal" data-testid="mesh-unresolved" role="note">{x.status === 'unresolved' ? `미해결 — ${x.why}${x.candidates?.length ? ` · 후보: ${x.candidates.join(', ')}` : ''} · 구조에서 잇기를 다시 고르세요(보내지 않음)` : `${x.why} → ${x.movedTo}`}</small> : null)}</span>
         <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}</ul>
     {rows.some((r) => r.from === 'live') && !rows.some((r) => r.to === 'live') && <p className="muted" data-testid="mesh-live-note">Ableton Live는 지금 받기만 해요 — Live 노브를 돌리면 그물이 움직여요. Live로 값을 거듭 보내면 Live가 멈춰서(실제 PC에서 세 번) 원인을 찾을 때까지 보내지 않아요.</p>}

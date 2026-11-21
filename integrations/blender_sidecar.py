@@ -214,7 +214,9 @@ class Sidecar:
             mods = []
             for m in obj.modifiers:
                 g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
-                mods.append({'name': m.name, 'type': m.type, **({'group': g.name} if g is not None else {}), 'on': bool(m.show_viewport), 'render': bool(m.show_render)})
+                mods.append({'name': m.name, 'type': m.type, **({'group': g.name} if g is not None else {}), 'on': bool(m.show_viewport), 'render': bool(m.show_render),
+                             # I119-B: Blender's persistent modifier id (saved in the .blend, kept across rename) — absent on old Blender
+                             **({'uid': int(m.persistent_uid)} if isinstance(getattr(m, 'persistent_uid', None), int) else {})})
                 if g is not None and g.name not in seen:
                     seen.add(g.name)
                     groups.append(self._group(g, obj, m))
@@ -344,7 +346,8 @@ class Sidecar:
             if getattr(it, 'item_type', '') != 'SOCKET':
                 continue
             side = str(it.in_out)
-            entry = {'name': it.name, 'index': idx[side], 'type': str(getattr(it, 'socket_type', '')), 'dir': 'in' if side == 'INPUT' else 'out'}
+            entry = {'name': it.name, 'index': idx[side], 'type': str(getattr(it, 'socket_type', '')), 'dir': 'in' if side == 'INPUT' else 'out',
+                     'id': str(it.identifier)}  # I119-B: Blender's own socket identifier (kept in the .blend across rename / save / reopen) — the stable id links prefer
             idx[side] += 1
             if side == 'INPUT':
                 val = None
@@ -413,7 +416,7 @@ class Sidecar:
         edits = req.get('edits')
         if not isinstance(edits, list) or not edits:
             raise Fail('bad-request', 'edits 없음')
-        done = []
+        done, readback = [], []
         for e in edits:  # validate all first, then apply (all or nothing for bad requests)
             if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform') + se.STRUCT_OPS:
                 raise Fail('bad-request', '모르는 편집: %s' % (e.get('op') if isinstance(e, dict) else e))
@@ -456,6 +459,8 @@ class Sidecar:
                     _cas(_plain_value(cur), e['expect'], 'input %s' % name)
                 _mod_set(mod, item.identifier, _coerce(cur, e.get('value')))
                 done.append('input %s' % name)
+                if req.get('stamp') is True:  # I119-A: what the modifier now really holds (applied evidence = read back, not "we sent it")
+                    readback.append({'input': name, 'id': item.identifier, 'value': _value(_mod_get(mod, item.identifier))})
             else:
                 fn = self._node(tree, (e.get('from') or {}).get('node'))
                 tn = self._node(tree, (e.get('to') or {}).get('node'))
@@ -479,6 +484,8 @@ class Sidecar:
             else:
                 tree.update_tag()
         bpy.context.view_layer.update()
+        if readback:
+            return {'type': 'done', 'note': ' · '.join(done), 'readback': readback, 'appliedAt': round(time.perf_counter() * 1000, 3)}
         return {'type': 'done', 'note': ' · '.join(done)}
 
     @staticmethod
@@ -1555,7 +1562,7 @@ def main():
 
     def stdin_reader():
         for raw in sys.stdin:
-            work.put(('line', raw, None))
+            work.put(('line', (raw, time.perf_counter()), None))  # I119-A: when the line arrived (sidecar clock) — for stamp requests
         work.put(('eof', None, None))
     threading.Thread(target=stdin_reader, daemon=True).start()
     _out({'id': 0, 'gen': {'work': '', 'seq': 0}, 'ok': True, 'type': 'done', 'note': 'ready %s %s' % (VERSION, bpy.app.version_string)})
@@ -1569,7 +1576,8 @@ def main():
             except Exception as e:  # noqa: BLE001 - one command never kills the sidecar
                 reply.put_nowait({'status': 'error', 'message': '%s: %s' % (type(e).__name__, e)})
             continue
-        line = payload.strip()
+        raw, got = payload
+        line = raw.strip()
         if not line:
             continue
         if len(line) > MAX_LINE:
@@ -1585,6 +1593,12 @@ def main():
             continue
         if req.get('type') == 'quit':
             break
+        if req.get('stamp') is True:  # I119-A: stage stamps on this process's own clock (perf_counter ms) — the app pairs them with its own send/receive
+            t1 = time.perf_counter()
+            rep = car.handle(req)
+            rep['clk'] = {'clock': 'ext:blender-sidecar', 'recv': round(got * 1000, 3), 'start': round(t1 * 1000, 3), 'end': round(time.perf_counter() * 1000, 3)}
+            _out(rep)
+            continue
         _out(car.handle(req))
     if car.mcp_sock is not None:
         car.mcp_sock.stop()

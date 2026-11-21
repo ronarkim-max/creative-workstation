@@ -13,6 +13,7 @@ import { liveInputs } from '../loop/live-input.ts'
 import { APP_FED_TAG, isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
 import type { SimLive } from '../loop/sim-live.ts'
 import { ADAPTER_CAPS } from '../loop/adapter-caps.ts'
+import { meshTarget } from './mesh-resolve.ts'
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
 import type { ExternalResult } from './connections.ts'
 import './connections.ts'
@@ -33,7 +34,7 @@ const FRESH_MS = 2500
  * MeshNow.echo: the value read now equals what we sent there in the last ECHO_MS (most likely our own value coming back).
  * mesh.ts's first mesh never builds such a pair (LIVE-HANG); a person may — the panel can say so instead of hiding it.
  */
-export interface MeshNow { raw: number | null; sent: number | null; status: 'waiting' | 'sent' | 'not-connected' | 'refused' | 'reading' | 'no-value'; at: number; id?: string; loopback?: boolean; echo?: boolean }
+export interface MeshNow { raw: number | null; sent: number | null; status: 'waiting' | 'sent' | 'not-connected' | 'refused' | 'reading' | 'no-value' | 'unresolved'; at: number; id?: string; loopback?: boolean; echo?: boolean; /** I119-B: 미해결 이유·후보 경로(고르지 않음) · 옮겨진 대상 */ why?: string; candidates?: string[]; movedTo?: string }
 export const ECHO_MS = 1500
 
 /** the program value a binding points at (TD channels and TD values are different things: a td read is a channel, never a td-par value) */
@@ -213,7 +214,9 @@ export function useMeshRunner(sim?: SimLive) {
         const n = doc.composition.nodes[id]
         if (!isMeshRead(n)) continue
         any = true
-        const v = readRaw(n.external, t)
+        const tg = meshTarget(n.external) // I119-B: 같은 대상인가 — 아니면 그 값을 받지 않음(다른 물체의 값을 몰래 쓰지 않음)
+        if (!tg.ok) { next.set(id, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'no-value' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
+        const v = readRaw(tg.b, t)
         if (v !== null) raw.set(id, v)
         const loopback = loops.has(id)
         next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t, ...(loopback ? { loopback, echo: v !== null && isEcho(n.external, v, t) } : {}) })
@@ -223,7 +226,10 @@ export function useMeshRunner(sim?: SimLive) {
       for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined)) {
         const prev = last.get(w.nodeId), v = Math.round(w.value * 1e6) / 1e6
         const cur = now.get(w.nodeId)
-        next.set(w.nodeId, { raw: null, sent: v, status: cur?.status === 'sent' || cur?.status === 'not-connected' || cur?.status === 'refused' ? cur.status : 'waiting', at: t })
+        const tg = meshTarget(w.binding) // I119-B: 미해결이면 보내지 않고 이유 — 옮겨진 것(같은 ID)이 확인되면 새 경로로
+        if (!tg.ok) { next.set(w.nodeId, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'waiting' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
+        if (tg.b !== w.binding) w.binding = tg.b
+        next.set(w.nodeId, { raw: null, sent: v, ...(tg.r.state === 'moved' ? { movedTo: tg.r.path, why: tg.r.why } : {}), status: cur?.status === 'sent' || cur?.status === 'not-connected' || cur?.status === 'refused' ? cur.status : 'waiting', at: t })
         if (prev && Math.abs(prev.v - v) <= 1e-4 * Math.max(1, Math.abs(v)) && t - prev.at < 1000) continue
         // real-app 2026-11-08: Live가 10번/초 값 바꾸기 중 멈춤(응답 없음) — 원인 확정 전까지 Live로는 4번/초까지만, 1% 넘게 바뀔 때만(1초마다는 그대로)
         if (w.binding.program === 'ableton' && prev && t - prev.at < LIVE_MIN_MS) continue

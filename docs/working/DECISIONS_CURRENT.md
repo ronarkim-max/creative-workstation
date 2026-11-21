@@ -1,4 +1,11 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-11-22 — I119-A·B 지연 사건 짝짓기 · 포트 계약 · 같은 대상 재연결 (USER_STATED 이슈 #119 · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·수용 기준 원문 `I119_LATENCY_PORTS_20261122.md`
+- 지연: 사건 하나 = 세대+ID, 단계(input·send·recv·applied·done·shown)마다 시계 이름이 붙은 시각과 증거(sent·received·applied·readback·observed). 같은 시계 = 실측 · 다른 시계 = NTP 네 시각 어긋남이 있을 때만 '추정 ±RTT/2' · 없으면 모름(`loop/latency-events.ts`).
+- ASSUMPTION I119-JITTER: 지터 = 이웃 표본 차의 평균 절댓값(RFC 3550 평활 전) · p50/p95 = 가장 가까운 순위(표본에 있는 값만).
+- ASSUMPTION I119-PD-SPAN: 내장 Pd 구간 = 메시지 → 커널 출력 표본(표본 시계). 메인→처리기·출력 버퍼·스피커는 그 이름으로 부르지 않음.
+- 포트: 모든 로컬 포트 한 표 `desktop/port-table.cjs`(원본 상수 대조 · 충돌 0) · TD-BACK-01 7414는 가지 `claude/artwork-tidewell` 줄로 자리 잡음(겹침 없음). 외부 값 계약 `loop/port-contract.ts` — 예약(수신 쪽 그 시각 적용)은 **모두 false**(확인된 대상 없음).
+- ASSUMPTION I119-RESOLVE: 다시 열 때 안정 ID가 있으면 ID가 이김(옮겨졌으면 그 경로) · 없으면 경로+종류+값 종류 확인 · 경로가 없으면 **후보가 하나여도 고르지 않음**(이름만으로는 같은 대상의 증거가 아님 — 미해결로 보이고 사람이 다시 고름) · expect 없는 옛 작품은 예전 동작 · 구조를 아직 못 받았으면 expect 있는 잇기는 보내지 않고 기다림.
+- ASSUMPTION I119-GN-ID: 내장 Blender GN 입력은 Blender 소켓 identifier(`inputId`)로 다시 찾음(이름이 바뀌면 새 이름으로 보냄 · 작품 문서는 그대로).
 ## 2026-11-21 19:09 — MAT-NODES-01 내장 Blender 재질(셰이더) 노드 그래프 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 사이드카 read가 **장면 물체가 쓰는 재질**마다 실제 셰이더 노드 트리(노드·소켓·값·연결·설정·Frame·안쪽 그룹)를 줌(`matTrees` · 안쪽 그룹 `matGroups` · 60개 넘으면 `matSkipped`). 안 쓰는 재질은 안 읽음.
 - 화면: 구조 › 내장 Blender 탭 위 'Geometry Nodes | 재질 노드' 전환(재질 트리를 못 읽은 장면은 전환 줄 없이 옛 화면 그대로). 그래프는 GN과 **같은 캔버스·같은 컴포넌트**(GnGraph) — 새 엔진 없음. 장면 그래프의 재질 칸 옆 '노드' 단추로도 열림. 빵부스러기: 장면 › 물체 › 재질 › (안쪽 그룹 = 읽기만).

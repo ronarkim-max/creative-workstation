@@ -17,6 +17,7 @@ import { MUSIC_PPQ } from '../model/music.ts'
 import { musicTransport } from './music-shared.ts'
 import { blendTab } from './blend-tab.ts'
 import { blendLinkRun, playMusicOf, usableLinks } from './blend-link-run.ts'
+import { blendSync } from './blend-client.ts'
 
 let putN = 0
 const fmt = (v: number | undefined) => (v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(3))
@@ -68,15 +69,22 @@ function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: B
   </label>)}</>
 }
 
+/** I119-B: 잇는 순간의 Blender 소켓 identifier(장면이 그 이름의 입력을 하나만 가질 때만 — 다시 열 때 이름보다 먼저 봄) */
+function gnInputId(scene: { groups: { name: string; interface: { name: string; dir: string; id?: string }[] }[] } | null | undefined, group: string, input: string): { inputId?: string } {
+  const xs = scene?.groups.find((g) => g.name === group)?.interface.filter((i) => i.dir === 'in' && i.name === input) ?? []
+  return xs.length === 1 && xs[0]!.id ? { inputId: xs[0]!.id } : {}
+}
 export function BlendLinksPanel({ project, store }: { project: Project; store: DocumentStore }) {
   const view = useSyncExternalStore(blendLinkRun.subscribe, blendLinkRun.getView)
+  useSyncExternalStore(blendSync.subscribe, blendSync.version) // I119-B: 장면을 다시 읽으면 잇기 대조도 다시
   const selected = useSyncExternalStore(blendTab.subscribe, blendTab.get)?.nodeId
   const id = selected && isBlendNode(project.composition.nodes[selected]) ? selected
     : [...project.composition.nodeOrder].reverse().find((n) => isBlendNode(project.composition.nodes[n]))
   const node = id ? project.composition.nodes[id] : undefined
   const music = useMemo(() => playMusicOf(project), [project])
   if (!id || !isBlendNode(node)) return null
-  const links = node.blend.links ?? { inputs: [], outputs: [] }, { idle } = usableLinks(node, music)
+  const scene = blendSync.live(id)?.scene // I119-B: 읽은 장면과 대조(미해결이면 그 줄이 쉬고 이유)
+  const links = node.blend.links ?? { inputs: [], outputs: [] }, { idle } = usableLinks(node, music, scene)
   const put = (next: BlendLinkSpec, label: string) => { store.dispatch({ id: `blend-links-${++putN}`, label, origin: 'user', ops: [{ type: 'blend.links', args: { nodeId: id, links: next.inputs.length + next.outputs.length ? next : null } }] }) }
   const trackName = (tid: string) => (tid === 'ret' ? '리턴' : music.tracks.find((t) => t.id === tid)?.name ?? '(없는 트랙)')
   const modName = (tid: string, mid: string) => (tid === 'ret' ? music.ret.chain : music.tracks.find((t) => t.id === tid)?.chain)?.find((m) => m.id === mid)?.type ?? '(없는 모듈)'
@@ -102,7 +110,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
       const param = node.params.find((p) => p.id === exposed?.param)
       if ((!track && !seqOut) || !exposed || !param) return
       const source = seqOut ? { kind: 'value' as const, label: outValueLabel(seqOut) } : { kind: 'step-envelope' as const, trackId: track!.id }
-      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
+      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, ...gnInputId(scene, exposed.ref.group, exposed.input), map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
     }}>
       <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}{(music.outs ?? []).filter((o) => o.app === 'blender').map((o) => <option key={o.id} value={`out:${o.id}`}>Seq out · {o.name}</option>)}</select></label>
       <label>3D 입력 <select name="input">{node.blend.exposed.map((x) => <option key={x.param} value={x.param}>{x.ref.object} · {x.input}</option>)}</select></label>
