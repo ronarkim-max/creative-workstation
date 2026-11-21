@@ -170,3 +170,29 @@ test('AUTO-OPEN-01: 그 앱이 이미 켜져 있으면(다리는 아직 안 붙�
   const m = await r.start({ app: 'max' });
   assert.equal(m.status, 'launching'); assert.deepEqual(launches, ['max'], '켜져 있지 않은 앱은 켬');
 });
+
+test('TD-NO-MIN-01(PC 11-21 15:40 TD는 최소화되면 멈춰 다리가 안 붙음): TD는 /min 없이 · Max·Blender는 최소화', () => {
+  const calls = [];
+  const fakeSpawn = (cmd, args) => { calls.push(args); return { on() {}, unref() {} }; };
+  const go = windowsMinimizedLaunch(fakeSpawn, 'win32');
+  go('touchdesigner', 'C:\\T\\TouchDesigner.exe', []); go('max', 'C:\\M\\Max.exe', ['p.maxpat']);
+  assert.deepEqual(calls[0], ['/d', '/c', 'start', '""', 'C:\\T\\TouchDesigner.exe']);
+  assert.deepEqual(calls[1], ['/d', '/c', 'start', '""', '/min', 'C:\\M\\Max.exe', 'p.maxpat']);
+});
+
+test('NUDGE-01: 이미 켜져 있는데 6초 넘게 안 붙으면 한 번만 — TD는 창을 되살리고, Max는 다리 + 에이전트 패치를 엶(새 프로그램은 안 켬)', async () => {
+  const { windowsRestore } = require('./app-runner.cjs');
+  let t = 0; const restored = [], launched = [];
+  const r = createAppRunner({ env: {}, now: () => t, exists: () => true, integrations: 'C:\\I', prepareMax: () => ({ ok: true }),
+    probe: async () => false, running: () => true, reconnect: () => {}, launch: (app, exe, args) => launched.push([app, args]), restore: (app) => restored.push(app) });
+  await r.start({ app: 'touchdesigner' }); await r.start({ app: 'max' });
+  assert.equal(launched.length, 0); // 이미 켜져 있음 → 켜지 않음
+  t = 3000; await r.tick(); assert.deepEqual(restored, []);
+  t = 7000; await r.tick(); assert.deepEqual(restored, ['touchdesigner']); assert.equal(launched.length, 1); assert.equal(launched[0][0], 'max');
+  t = 12000; await r.tick(); assert.equal(restored.length, 1); assert.equal(launched.length, 1); // 한 번만
+  // 되살리기 명령: PowerShell로 최소화된 창만(초점은 안 뺏음)
+  const sp = []; windowsRestore((cmd, args) => { sp.push([cmd, args]); return { on() {}, unref() {} }; }, 'win32')('touchdesigner', 'C:\\T\\TouchDesigner.exe');
+  assert.match(sp[0][0], /powershell\.exe$/i); assert.match(sp[0][1].join(' '), /Get-Process -Name 'TouchDesigner'.*IsIconic.*ShowWindowAsync\(\$_\.MainWindowHandle, 4\)/);
+  assert.equal(windowsRestore(() => { throw new Error('x'); }, 'linux')('touchdesigner', '/x'), false);
+});
+
