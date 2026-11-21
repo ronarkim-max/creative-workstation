@@ -68,7 +68,7 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     expect(sent.find((s) => s.target === 'max')!.messages[1]).toEqual({ address: '/cw/world/beat', args: [2] })
     sent = []; vi.advanceTimersByTime(300); expect(sent).toEqual([]) // 안 움직이면 안 보냄
   })
-  it('Pure Data(앱 안): Pd 트랙마다 cw_time·cw_beat·cw_bpm·cw_play — 재생 중에만(소리 엔진이 켜져 있을 때) · Pd 트랙이 없으면 그렇다고', async () => {
+  it('Pure Data(앱 안): 재생 중에만 따라감(시계는 소리 엔진이 블록마다 — 여기서는 안 보냄) · Pd 트랙이 없으면 그렇다고', async () => {
     const store = createDocumentStore(createSeedProject())
     detach = worldRun.attach(store)
     worldClock.seek(1); vi.advanceTimersByTime(120)
@@ -83,8 +83,9 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     vi.spyOn(musicTransport, 'play').mockImplementation(async () => { musicTransport.state = 'playing' })
     vi.spyOn(musicTransport, 'heardTickSmooth').mockReturnValue(3 * 3840)
     worldClock.play(); await Promise.resolve(); vi.advanceTimersByTime(120)
-    expect(pd.mock.calls.slice(0, 4)).toEqual([[a.trackId, 'cw_time', 1.5], [a.trackId, 'cw_beat', 3], [a.trackId, 'cw_bpm', 120], [a.trackId, 'cw_play', 1]])
-    expect(worldRun.getView().pd.state).toBe('following')
+    // ART-TIDEWELL-01: 시계는 소리 엔진의 재생기가 블록마다 보냄(music-player pdClock) — 메인 스레드는 또 보내지 않음(늦은 값이 끼면 박이 뒤로 감)
+    expect(pd).not.toHaveBeenCalled()
+    expect(worldRun.getView().pd.state).toBe('following'); expect(worldRun.getView().pd.why).toContain('소리 엔진이 블록마다')
   })
   it('앱 안 Blender: 장면 노드가 있으면 월드 초를 장면 프레임으로(사이드카 frame) · 없으면 안 보냄', async () => {
     const store = createDocumentStore(createSeedProject())

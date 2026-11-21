@@ -15,6 +15,11 @@ import { addTrack, paintSteps } from '../src/model/music-edit.ts'
 import { emptyMusic, musicProblems } from '../src/model/music.ts'
 import { PD_DEFAULT_PATCH, fudiStatements, graphToFudi, pdProblems, type PdGraph } from '../src/model/music-pd.ts'
 import { renderMusic } from '../src/loop/music-render.ts'
+import { MusicPlayer } from '../src/loop/music-player.ts'
+import { musicDsp } from '../src/worklets/music-dsp.ts'
+import { withPd } from '../src/worklets/pd-kernel.ts'
+import { cardinalKernel, withCardinal } from '../src/worklets/cardinal-kernel.ts'
+import { cardinalRackKernel } from '../src/worklets/cardinal-rack.ts'
 
 // oxlint-disable-next-line no-explicit-any
 const mod = new (globalThis as any).WebAssembly.Module(readFileSync(resolve('src/worklets/pd/pd-lite.wasm'))) as object
@@ -122,5 +127,31 @@ describe('PD-LITE-01 앱 안 Pure Data(libpd wasm)', () => {
     expect(pdProblems({ patch: 'obj a b osc~;' }, 'p').length).toBe(1)
     expect(pdProblems({ patch: 'x', extra: 1 }, 'p').some((s) => s.includes('모르는 칸'))).toBe(true)
     expect(fudiStatements('msg 1 2 \\; a 1;obj 1 2 b;')).toEqual(['msg 1 2 \\; a 1', 'obj 1 2 b'])
+  })
+  it('ART-TIDEWELL-01 결함 고침: 월드 시계([r cw_beat]·cw_time·cw_bpm·cw_play)가 WAV 렌더에서도 블록마다 Pd에 감(예전: 메인 스레드만 보내 WAV에는 안 감 → 시간 따라 바뀌는 패치가 조용) · 정지하면 cw_play 0 · pdSends로 바깥 값([r cw_area])도', () => {
+    let k = 0; const id = (p: string) => `${p}c${++k}`
+    let m = addTrack(emptyMusic(), 'bass', id).music
+    // 주파수 = 200 + 100 × 박(cw_beat) · 크기 = cw_play × (1 + cw_area) × 0.1 — 시계가 안 오면 주파수 0(조용)
+    const patch = ['obj 10 10 r cw_beat', 'obj 10 40 expr 200+100*\\$f1', 'obj 10 70 osc~', 'obj 10 100 *~', 'obj 10 130 dac~', 'obj 100 10 r cw_play', 'obj 160 10 r cw_area', 'obj 100 40 expr \\$f1*(1+\\$f2)*0.1', 'obj 200 40 r cw_area',
+      'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 3 0', 'connect 3 0 4 0', 'connect 3 0 4 1', 'connect 5 0 7 0', 'connect 6 0 7 1', 'connect 7 0 3 1'].map((x) => `${x};`).join('\n')
+    m = { ...m, bpm: 120, bars: 2, tracks: m.tracks.map((t) => ({ ...t, pd: { patch } })) }
+    expect(pdProblems(m.tracks[0]!.pd, 'p')).toEqual([])
+    setPdModule(mod)
+    const r = renderMusic(m, { sampleRate: 48000 })
+    const tail = r.L.subarray(r.frames - 24000), head = r.L.subarray(2400, 26400) // 마지막 0.5초(박 7.5~8) · 처음 0.05~0.55초
+    expect(upCross(head)).toBeGreaterThan(95); expect(upCross(head)).toBeLessThan(140) // 200 + 100×(0.1..1.1)Hz × 0.5초
+    expect(upCross(tail)).toBeGreaterThan(470); expect(upCross(tail)).toBeLessThan(510) // 200 + 100×(7.5..8)Hz × 0.5초 ≈ 488
+    const base = rms(tail); expect(base).toBeGreaterThan(0.01) // cw_play 1이 옴(마스터 −6 dB 뒤)
+    const a = renderMusic(m, { sampleRate: 48000, pdSends: () => ({ cw_area: 1 }) })
+    expect(rms(a.L.subarray(a.frames - 24000)) / base).toBeCloseTo(2, 2) // 바깥 값(1 + cw_area)이 WAV에도 들어감
+    // 정지: 재생기가 Pd 트랙에 cw_play 0
+    const sent: [string, unknown][] = []
+    const player = new MusicPlayer(48000, () => { const d = musicDsp(48000, 0, (rr: number) => withPd(withCardinal(cardinalRackKernel(rr, () => null), cardinalKernel(rr, () => null)), pdKernel(rr, () => mod))); const orig = d.rackMessage; d.rackMessage = (t: string, x: unknown) => { sent.push([t, x]); return orig(t, x) }; return d })
+    player.play(m, 0, 0)
+    const L = new Float32Array(128), R = new Float32Array(128); player.process(L, R, 128, 0)
+    expect(sent.slice(0, 4).map(([, x]) => (x as { send: string }).send)).toEqual(['cw_time', 'cw_beat', 'cw_bpm', 'cw_play'])
+    sent.length = 0; player.stop()
+    expect(sent).toEqual([[m.tracks[0]!.id, { send: 'cw_play', v: 0 }]])
+    setPdModule(null)
   })
 })

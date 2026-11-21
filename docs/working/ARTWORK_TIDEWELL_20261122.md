@@ -51,3 +51,41 @@
 
 ## 6. 검증 기록
 (아래에 날짜·상태·근거로 쌓음)
+
+### 6-S 소리 부분(Pure Data + Max + 앱 시퀀서) — 2026-11-22 · 브랜치 `claude/art-sound` · Claude(무인)
+읽은 원문: 사용자 첨부 지시 전문(`d2277884-attachment.txt`) · 이 문서 1~5절 · `AGENTS.md` · `PROJECT_VISION.md` · 앱 Pd(`model/music-pd.ts`·`worklets/pd-kernel.ts`·`tools/pd-engine.test.ts`) · 월드 시계(`app/world-clock-run.ts`) · 재생기·WAV(`loop/music-player.ts`·`loop/music-render.ts`) · AI 편곡 말(`loop/ai-music-ops.ts`) · Max 다리(`ai-xbuild.ts` max 단계·`desktop/connections-osc.cjs`·`connections-seq.cjs` 포트 7405).
+
+**만든 것** (`integrations/artworks/tidewell/`, 정본 = 짓기 글 — 결과 파일은 글에서 다시 지어짐을 시험이 확인)
+| 파일 | 내용 |
+|---|---|
+| `pd/build_tidewell_pd.py` → `pd/tidewell.fudi`(앱 Pd 트랙 글) · `pd/tidewell.pd`(데스크톱 Pd) | 상자 755 · 선 1,222 · 58,867자(앱 한도 64,000). 바닐라 물체만. **모달 공명 뱅크** 2목소리 × 14모드 = `vcf~` 28개(비정수 배음비: 자유 막대 1·2.756·5.404·8.933·13.345 + 원판 1.594·2.136·3.501 …), 음표가 두 결정 목소리를 번갈아 침(앞 음의 울림이 남음). 기본 주파수 = 음표 × (1+3·면적)^-½, 성장값이 배음비를 늘임(R^(1+0.08g)), 감쇠 T60 = (1.6+5·면적) × 장 계수 × R^-기울기, 켜진 모드 수 = 장 I 2 · II 3+11·면적 · III 14 · IV 14→1(**아래부터** 빠져 마지막엔 가장 높은 반짝임만). **염수 그래뉼러** 6목소리(위로 미끄러지는 물방울 사인 + 대역 노이즈 지글거림, 장마다 밀도 0.9 s→26 ms 간격·음역·길이), 알갱이 일부가 공명 뱅크를 다시 울림. **동굴 저음 숨**(장 III). **8선 FDN 방**(하다마드 8×8 나비, 장마다 T60 3.4/3.8/5.8/7.5 s). 받는 것: `[r cw_pitch] [r cw_vel] [r cw_gate]`(트랙 음) · `[r cw_beat] [r cw_play]`(월드 시계) · `[r cw_area] [r cw_growth]`(0..1 — 받은 적 없으면 월드 시간에서 읽는 기본 곡선). 내보냄: `[s cw_out_resonance]`(공명 에너지 dB) · `[s cw_out_section]`(장). |
+| `max/build_tidewell_maxpat.py` → `max/tidewell_fdn.maxpat` | Max 9 JSON, 상자 233 · 선 299. FM 금속 배음 4목소리(변조비 √2·e·π·φ, 지수 엔벨로프) + **8선 FDN(하우스홀더 H = I − ¼·11ᵀ)**. UDP 7405(앱이 Max로 보내는 기존 포트)에서 `/cw/world/beat`·`/cw/world/playing`·`/cw/seq/tw_drip`·`/cw/seq/tw_strike`(시퀀서 출력 note)·`/cw/sound`·`/cw/surface`를 받음 → 장마다 FM 지수(1.5/3.5/7/2 × (0.5+소리))·T60(3.4/3.8/5.8/7.5 × (0.6+0.8·표면))·섞기. 7405를 다른 패치가 쓰면 `[s tidewell_in]`으로 넘겨도 같은 길. |
+| `project/build_music.ts` → `project/tidewell-music.json` | 앱 음악(72 BPM · 64마디 · 트랙 5: 물방울 틱(FM 퍼커션) · 결정 균열 · 염수 드론(osc+filter) · 심부 드론(FM) · Pd 결정 공명(위 패치)). 1단계 **app_music ops**(AI가 MCP로 보내는 말과 같은 함수 `applyMusicOps`): 템포·트랙·클립 15개(물방울: 장마다 1/16·1/32 스텝, **확률·미세 타이밍·세기**; Pd 트랙: 음표 150개 — 장 I 7 · II 52 · III 80 · IV 11). 2단계 사람 편집 함수(`setModuleParam`·`insertModule`·`updateTrack`·`setMaster`): 악기 값, 리턴 리버브(7.5 s), 믹서, 마스터 리미터 −1 dBTP, Pd 패치 달기, 시퀀서 출력 → Max(`tw_drip`·`tw_strike`). |
+| `tools/pd_render.ts` · `tools/analyze.py` | 진짜 libpd(wasm) 오프라인 렌더(블록마다 월드 시계 — 재생기와 같은 이름·주기) · 측정(표본·트루 피크 4배 보간, BS.1770 LUFS, 장별 중심 주파수·봉우리, 스펙트로그램) |
+
+**측정(실제로 돈 것 — VM, 오디오 장치 없음)**
+| 무엇 | 숫자 | 상태 |
+|---|---|---|
+| Pd 단독 64마디(진짜 libpd, 패치만) WAV 217.3 s · sha256 `1b53a6f3c04452693f1d2ba392e1e32dad3bdeb849b576819ff5af45516b8308` | 트루 피크 **−4.02 dBTP** · 통합 −17.2 LUFS · 장별 중심 **185 / 516 / 1,445 / 567 Hz** · 장별 LUFS −26.9 / −24.2 / −13.6 / −25.3 | 완료 |
+| 앱 엔진 전체 믹스(`renderMusic` = 실시간과 같은 재생기·엔진, 트랙 5 + 리턴 + 마스터) WAV 221.3 s(꼬리 8 s) · sha256 `6158321c5b5a3dc4daf255c877a8398a81582bfb9a85e61ba65a6109c5f31cc2` | 놓침 **0** · 적용 음 491 · 넘침 0 · 트루 피크 **−2.39 dBTP**(python) / −2.55(시험) · 통합 **−18.1 LUFS** · 장별 중심 **567 / 862 / 1,556 / 307 Hz** · 장별 LUFS −28.5 / −20.8 / −14.2 / −24.6 · 렌더 69 s(VM 2코어 공유) · 두 번 렌더해 같은 해시(결정적) | 완료 |
+| 형태 → 소리: `cw_area` 0.1 / 0.4 / 0.8, 110 Hz 음 | 기본 모드 **96.7 / 75.4 / 59.3 Hz**(식 96.5 / 74.2 / 59.7) — 0.4에서는 2번 모드(118 Hz)가 0.9 dB 더 셈 | 완료 |
+| Max·Pd FDN 수치 모의(numpy, 같은 길이·행렬·이득식·감쇠) | Max 하우스홀더 RT60 **2.92 / 3.24 / 4.97 / 6.40 s**(설계 3.4/3.8/5.8/7.5 — 감쇠 필터 때문에 약 14% 짧음) · Pd 하다마드 2.90 / 3.23 / 4.91 / 6.31 s | 완료(모의) |
+| Max 패치 실제 소리 | Max가 VM에 없음 — JSON·물체·선·입출구 번호 구조 시험만 | **미검증(PC)** |
+| 앱 안 실시간 재생(AudioWorklet)으로 들음 | 같은 재생기 코드(구조로 같음)지만 진짜 오디오 장치로는 안 들음 | 미검증(PC) |
+| 고리 2(Blender 면적 → Pd) 실제 Blender 값으로 | VM WAV에는 Blender가 없어 패치의 시간 곡선(TA·TG)을 씀. `cw_area` 효과는 위 측정(직접 값) | 부분 |
+
+반복 개선(스스로 평가 — 스펙트로그램·숫자): ① 첫 판: 중심 1.4 kHz 한 덩어리, 알갱이가 클릭(0.4 ms 어택), 4선 방이 금속성 → 8선·1.5 ms 어택. ② 한 목소리 뱅크는 새 음이 앞 울림을 다시 조율해 끊음 → 2목소리 번갈아. ③ 새 음마다 주파수가 15 ms 미끄러지는 동안 타격해 울림이 약 8 dB 약함 → 음표에서는 바로 옮김. ④ 재생 시작 직후 부드러운 이동(0→값 0.9~2.5 s)과 재생 문(1.5 s)으로 첫 음이 27 dB 작음 → 시작 30 ms는 점프. ⑤ 장 III가 저음 숨으로 −11.9 LUFS·중심 363 Hz(어두움) → 줄여 1,445 Hz. ⑥ 장 I·IV 중심이 같음(134/125 Hz) → IV는 모드가 아래부터 빠지고 굳은 결정의 가는 바스락거림 → 567 Hz. 품질 자기 평가: 사인 하나 수준은 아님(장 II 봉우리 8개 넘음, 비정수 모드 군·알갱이·잔향 층). 약점: 드론 트랙(삼각파+저역 필터)이 정적이고 '신스 패드'처럼 들릴 수 있음 · 장 I이 −28.5 LUFS로 매우 조용함(의도한 어둠이지만 재생 환경에 따라 안 들릴 수 있음) · 사람 귀로 들은 평가는 없음(VM).
+
+**제작 중 찾은 결함·한계**(최소 재현 · 원인 · 처리)
+1. **[앱 · 고침] WAV에 월드 시계가 Pd로 안 감.** 재현: `[r cw_beat]`로 주파수를 바꾸는 Pd 트랙을 `renderMusic` → 주파수 0(조용). 원인: 시계를 메인 스레드(`world-clock-run`, 약 20번/초)만 보냈고 WAV 길(같은 재생기)에는 없음 → 실시간과 WAV가 다른 소리, 화면이 멈추면 실시간 Pd 시계도 멈춤. 고침: 재생기(`loop/music-player.ts` `pdClock`)가 블록마다 소리 스레드에서 `cw_time·cw_beat·cw_bpm·cw_play`(정지 때 `cw_play 0`), 메인 스레드는 상태 줄만(늦은 값이 끼어 박이 뒤로 가지 않게). 회귀 시험: `tools/pd-engine.test.ts` "ART-TIDEWELL-01 결함 고침…"(고치기 전 코드로 돌리면 실패함을 확인).
+2. **[앱 · 고침] AI 편곡 말(app_music)이 확률·미세 타이밍·세기·게이트를 못 냄**(사람 스텝 칸에는 있음). `steps` 객체에 `prob`·`offset`·`vel`·`gate`(스텝 번호 → 값) — 같은 검사·범위. 시험: `music-arrange2.test.ts` "ART-TIDEWELL-01: 스텝 말에…". MCP 도구 설명(`desktop/ai-mcp-app.cjs`)도. (판단: 기존 기능 안의 코드 고침 — FIX-OR-FEATURE-01의 '코드로'에 해당한다고 보고 진행. 사용자가 '기능'으로 보면 되돌릴 수 있음.)
+3. **[앱 · 더함] WAV에 바깥 입력(Blender 면적 등 `[r 이름]` 값)을 넣는 길이 없음** → `renderMusic`의 `pdSends(tick)` 선택 칸(시험·스크립트용, 화면 없음). 실시간 pd-send와 같은 길(`dsp.rackMessage`).
+4. **[한계 · 안 고침 — 새 기능 판단은 사용자]** app_music ops에 악기 값·기존 트랙에 Pd 패치 달기·믹서/리턴/마스터·시퀀서 출력 말이 없음(편곡 2단계를 사람 편집 함수로 한 이유 — `build_music.ts` `GAPS`). 월드 타임라인 값 레인은 그래프 노드만 겨눔 → Pd 트랙 `[r 이름]`을 레인으로 못 움직임(패치가 `cw_beat`로 스스로 곡선을 읽게 함).
+5. **[위험 · 기록] 사용자 Pd 패치가 소리 스레드를 멈출 수 있음.** 재현: `[delay]`에 0 간격이 들어가는 되먹임 고리(이 작품 초판 — 첫 박 `cw_beat 0`에서 `[change]`가 첫 값을 안 내 간격이 0) → 같은 논리 시각에 끝없이 돎(4마디 렌더 > 120 s, 끝나지 않음). 이 패치는 고침(`[change -1]`, 간격 하한 8 ms). 앱 쪽 감시(처리기 시간 초과 시 Pd 트랙 끄기)는 없음 — 후속 후보.
+6. [패치 한도] 첫 2목소리 설계가 76,502자 → 앱 한도 64,000자 넘음 → 목소리 공통 값을 한 번만 계산해 58,867자.
+
+**시험**(이 브랜치에서 돈 것): `tools/artwork-tidewell.test.ts` 6개(통과 — 진짜 libpd·앱 엔진) · `tools/pd-engine.test.ts` 8개(통과) · `src/app/world-clock-run.test.ts`(통과, Pd 줄 시험 이름·뜻 바뀜) · `src/loop/music-arrange2.test.ts` 9개(통과) · `integrations/tests/test_tidewell_sound.py` 5개(통과) · `desktop` ai-mcp/app-work 시험(통과) · typecheck·lint 통과. **전체 `npm run check`(화면 시험 포함)는 이 무인 작업에서 안 돌림**(VM 2코어를 다른 작업과 나눔) — 병합 전 필요. `test-inventory.json`은 위 파일들의 실제 이름으로 맞춤(바뀐 이름 1 · 새 13).
+
+**재현**: `python3 integrations/artworks/tidewell/pd/build_tidewell_pd.py` · `python3 …/max/build_tidewell_maxpat.py` · `node …/project/build_music.ts` → 결과 파일이 같음(시험). WAV: `cd app && CW_TIDEWELL_OUT=<폴더> npx vitest run tools/artwork-tidewell.test.ts -t "전체 렌더"`(앱 엔진 믹스) · `node integrations/artworks/tidewell/tools/pd_render.ts <설정.json> <wav>`(Pd 단독) · 측정 `python3 …/tools/analyze.py <wav> --sections 0,12,32,48,64 --png <그림>`. WAV(약 85 MB)는 저장소 밖 `/home/claude/art-out/`(이 VM)에만 — 해시로 확인.
+
+**Philosophy fit**: 넓힌 것 — Pd 패치·Max 패치·편곡이 모두 짓기 글과 사람이 고칠 수 있는 구조(FUDI/maxpat/시퀀서 클립·스텝 칸)로 남음(직접 편집), 형태 → 소리 값이 실제 공명 주파수를 바꿈(측정), WAV = 실시간 구조 동일(시계를 소리 스레드로), AI 말로 확률·미세 타이밍까지. 줄인 것 없음. 정직한 추출: Max는 미검증(PC), Blender 값 대신 시간 곡선을 쓴 렌더임을 표시.

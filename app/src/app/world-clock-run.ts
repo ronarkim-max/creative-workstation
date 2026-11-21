@@ -4,7 +4,7 @@
  *     시퀀서 화면에서 재생해도 같은 시계(월드 시계가 재생기를 읽음).
  *  2) 따라가기: 월드 시간(초·박·템포·재생 중)을 다른 프로그램에 보냄 —
  *     앱 안 Blender: 장면 프레임 = 시작 프레임 + 초 × fps(사이드카 frame · 쉴 때만 · 약 8번/초) · TouchDesigner·Max: OSC /cw/world/seconds·beat·bpm·playing(약 20번/초)
- *     · Pure Data(앱 안): Pd 트랙마다 [r cw_time] [r cw_beat] [r cw_bpm] [r cw_play].
+ *     · Pure Data(앱 안): Pd 트랙마다 [r cw_time] [r cw_beat] [r cw_bpm] [r cw_play] — 소리 엔진의 재생기가 블록마다 보냄(이 실행기는 상태만 · ART-TIDEWELL-01).
  *     받았는지는 모름(UDP) — 상태에는 '보냄'과 '이어짐/안 이어짐'만 정직하게.
  * ASSUMPTION WORLD-RESULT-CLOCK: 결과 화면의 계산 시계(쉬지 않고 흐르는 초)는 그대로 둔다 — 월드 타임라인이 움직이는 것은 시퀀서·값 레인·다른 프로그램.
  */
@@ -97,7 +97,7 @@ class WorldRun {
     if (w.playing && w.loop && !this.playerLoops && w.positionBeats >= w.loop.startBeat + w.loop.lengthBeats) { worldClock.seek(w.loop.startBeat); w = worldClock.get() }
     const key = `${w.playing ? 1 : 0}|${w.positionBeats.toFixed(4)}|${w.bpm}`
     const changed = key !== this.lastSent
-    if (changed && now - this.lastOsc >= OSC_MS) { this.lastOsc = now; this.lastSent = key; this.sendOsc(w); this.sendPd(w) }
+    if (changed && now - this.lastOsc >= OSC_MS) { this.lastOsc = now; this.lastSent = key; this.sendOsc(w); this.pdRow() }
     else if (!changed) this.status()
     if (now - this.lastBlender >= BLENDER_MS && Math.abs(w.positionSeconds - this.lastBlenderSec) > 1e-4) { this.lastBlender = now; this.sendBlender(w) }
   }
@@ -124,12 +124,13 @@ class WorldRun {
         (e: unknown) => this.setRow(app, { state: 'off', why: e instanceof Error ? e.message : String(e) }))
     }
   }
-  private sendPd(w: WorldState) {
+  /** Pd 줄 상태만(보내기는 소리 엔진 — ART-TIDEWELL-01) */
+  private pdRow() {
     const tracks = this.doc()?.music?.tracks.filter((t) => t.pd) ?? []
     if (!tracks.length) { this.setRow('pd', { state: 'off', why: 'Pd 트랙이 없어요' }); return }
     if (musicTransport.state !== 'playing') { this.setRow('pd', { state: 'following', why: `Pd 트랙 ${tracks.length}개 — 재생 중에만 받아요(소리 엔진이 켜져 있을 때)` }); return }
-    for (const t of tracks) { musicTransport.pdSend(t.id, 'cw_time', w.positionSeconds); musicTransport.pdSend(t.id, 'cw_beat', w.positionBeats); musicTransport.pdSend(t.id, 'cw_bpm', w.bpm); musicTransport.pdSend(t.id, 'cw_play', w.playing ? 1 : 0) }
-    this.setRow('pd', { state: 'following', why: `Pd 트랙 ${tracks.length}개에 보냄([r cw_time] [r cw_beat] [r cw_bpm] [r cw_play])`, sent: this.view.pd.sent + 4 * tracks.length })
+    // ART-TIDEWELL-01: 보내기는 소리 엔진의 재생기(loop/music-player.ts pdClock)가 블록마다 한다 — 여기서 또 보내면 늦은(메인 스레드) 값이 끼어 박이 뒤로 감
+    this.setRow('pd', { state: 'following', why: `Pd 트랙 ${tracks.length}개 — 소리 엔진이 블록마다 보내요([r cw_time] [r cw_beat] [r cw_bpm] [r cw_play])`, sent: this.view.pd.sent + 4 * tracks.length })
   }
   private sendBlender(w: WorldState) {
     const p = this.doc(), node = p ? Object.values(p.composition.nodes).find(isBlendNode) : undefined
