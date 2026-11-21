@@ -131,7 +131,7 @@ export function pickRay(meshes: readonly EvaluatedMesh[], o: V3, d: V3): { objec
 
 // ── 공간 안 편집(G·R·S)
 /** 사이드카 평가가 물체마다 실어 주는 변환(더하기만 — 옛 답에는 없음): 부모 공간 값 + 세계 행렬(행 우선 16) + 세계 변화 → 부모 공간(행 우선 9) */
-export interface ObjXform { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; /** 키프레임이 있음(재생 때 값이 덮일 수 있음) */ animated?: boolean }
+export interface ObjXform { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; /** 키프레임이 있음(재생 때 값이 덮일 수 있음) */ animated?: boolean; /** VIEW3D-04: 조상 이름(가까운 것부터 — 사이드카 _xform) */ parents?: string[] }
 export type Axis = 'x' | 'y' | 'z'
 export type TransformKind = 'move' | 'rotate' | 'scale'
 export const AXIS: Record<Axis, V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }

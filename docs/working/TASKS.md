@@ -38,6 +38,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] FIX-MULTI-LANE(11-22 무인 · R4 남은 일 7번 · `claude/fix-multi-lane`): 부모·자식 이중 적용 · 장면 막대/XY/AI가 레인 값을 고칠 때 점 — 고침·단위·e2e·진짜 bpy 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · 남은 길(버전 가져오기·실험 채택·박자 적용)은 같은 alsoOps로
 - [ ] STAB-MUSIC-185(11-22 무인 · `claude/stab-185`): 원인 확정·고침·단위 회귀 시험 끝 → ui-r5에 합침 · 전체 `npm run check` · 진짜 종단 #112를 부하 때 여러 번 · 다음 업데이트 파일에 넣음
 - [ ] KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01(11-21 14:36): 구현·시험(단위·e2e) 끝 → P22 업데이트 · PC에서 5분 짓기 결과가 뜨는지(빈 장면에서 · 뺀 Max 안 보임)
 - [ ] AI-TIME-5MIN-01(11-21 12:09): 구현·시험(fake) 끝 → 전체 검사 · 업데이트 · PC에서 5분 안에 답이 뜨는지

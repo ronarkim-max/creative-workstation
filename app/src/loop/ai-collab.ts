@@ -1,4 +1,5 @@
 import type { Project } from '../model/types.ts'
+import { aiLaneTouch } from './lane-touch.ts'
 import { executeTransaction, type CommandState, type Op, type Transaction } from '../model/commands.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { applyProposal, createProposal, type Proposal } from '../model/session.ts'
@@ -245,7 +246,7 @@ export function adoptItems(store: DocumentStore, ctx: AIContext, items: readonly
   if (!ex.ok) return { ok: false, message: ex.error.message }
   const made = createProposal(current, tx, { readKeys: ctx.readKeys, scope: ex.entry.writeKeys })
   if (!made.ok) return { ok: false, message: made.error.message }
-  const r = applyProposal(store, made.proposal)
+  const r = applyProposal(store, made.proposal, { alsoOps: aiLaneTouch }) // WORLD-LANE-TOUCH: 타임라인이 잡은 값이면 그 자리에 점(같은 칸)
   return r.status === 'applied' ? { ok: true } : { ok: false, message: r.status === 'failed' ? r.error.message : r.message }
 }
 

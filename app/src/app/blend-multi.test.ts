@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { defaultView, originOf, toScreen, type ObjXform, type V3 } from './blend-orbit.ts'
-import { commitAbout, gizmoShape, localAxes, pivotOf, previewAbout, ringVia, shiftOf, transformAbout, type Sel } from './blend-multi.ts'
+import { commitAbout, gizmoShape, localAxes, pivotOf, previewAbout, previewsAbout, ringVia, shiftOf, transformAbout, transformRoots, type Sel } from './blend-multi.ts'
 
 const obj = (loc: V3, rz = 0, scl: V3 = [1, 1, 1]): ObjXform => { const c = Math.cos(rz), s = Math.sin(rz); return { location: [...loc], rotation: [0, 0, rz], scale: [...scl], mode: 'XYZ', matrix: [c * scl[0], -s * scl[1], 0, loc[0], s * scl[0], c * scl[1], 0, loc[1], 0, 0, scl[2], loc[2], 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
 const A: Sel = { object: 'A', x: obj([0, 0, 0]) }, B: Sel = { object: 'B', x: obj([2, 0, 0]) }
@@ -84,5 +84,37 @@ describe('VIEW3D-04 손잡이(돌리기 고리 · 크기 상자)', () => {
     const o = toScreen(view, [1, 0, 0], W, H)!
     const s = transformAbout('scale', null, view, [1, 0, 0], { x: o.x + 50, y: o.y }, { x: o.x + 150, y: o.y }, W, H)
     expect(s.factor).toBeCloseTo(3, 6)
+  })
+})
+
+describe('VIEW3D-04 부모·자식을 함께 골랐을 때(Blender: 고른 조상이 있는 자식은 변형에서 건너뜀 — 두 번 안 움직임)', () => {
+  // P(부모) · K(P의 자식 · 세계 (2,0,0)) · G(K의 자식 = P의 손자 · 세계 (4,0,0)) · B(남남 · 세계 (0,3,0))
+  const P: Sel = { object: 'P', x: obj([0, 0, 0]) }
+  const K: Sel = { object: 'K', x: { ...obj([2, 0, 0]), parents: ['P'] } }
+  const G: Sel = { object: 'G', x: { ...obj([4, 0, 0]), parents: ['K', 'P'] } }
+  const Bo: Sel = { object: 'Bo', x: obj([0, 3, 0]) }
+  const rz = { kind: 'rotate' as const, axis: 'z' as const, delta: [0, 0, 0] as V3, angle: Math.PI / 2, factor: 1, rotAxis: [0, 0, 1] as V3 }
+  it('부모+자식+손자를 고르면 부모만 고침 · 중심 = 부모 원점(건너뛴 것은 평균에서도 빠짐)', () => {
+    expect(transformRoots([K, P, G]).map((s) => s.object)).toEqual(['P'])
+    near(pivotOf([K, P, G])!, [0, 0, 0])
+    const c = commitAbout([K, P, G], rz); if ('why' in c) throw new Error(c.why)
+    expect(c.edits.map((e) => `${e.object}:${e.what}`)).toEqual(['P:rotation'])
+  })
+  it('손자와 할아버지만 골라도(가운데 K는 안 고름) 손자는 건너뜀 · 남남인 물체는 그대로 고침', () => {
+    expect(transformRoots([G, P, Bo]).map((s) => s.object)).toEqual(['P', 'Bo'])
+    const c = commitAbout([G, P, Bo], { ...rz, kind: 'move' as const, delta: [1, 0, 0] as V3 }); if ('why' in c) throw new Error(c.why)
+    expect(c.edits.map((e) => e.object)).toEqual(['P', 'Bo'])
+  })
+  it('자식만 고르면 그대로 고침(조상이 안 골라졌으면 건너뛰지 않음)', () => {
+    const c = commitAbout([K], { ...rz, kind: 'move' as const, delta: [1, 0, 0] as V3 }); if ('why' in c) throw new Error(c.why)
+    expect(c.edits.map((e) => e.object)).toEqual(['K'])
+  })
+  it('미리보기: 건너뛴 자식도 고른 조상과 같은 세계 움직임으로 따라감(한 번만)', () => {
+    const pv = previewsAbout([K, P], rz)
+    expect([...pv.keys()].sort()).toEqual(['K', 'P'])
+    near(applyM(pv.get('K')!, [2, 0, 0]), [0, 2, 0]) // 부모 원점 둘레 90° — 두 번(180°)이 아님
+    near(applyM(pv.get('P')!, [1, 0, 0]), [0, 1, 0])
+    const sx = previewsAbout([G, K, P], { ...rz, kind: 'scale' as const, axis: 'x' as const, factor: 2 }) // 손자도 맨 위 고른 조상(P)의 움직임 하나
+    expect(sx.get('G')).toBe(sx.get('P')); expect(sx.get('K')).toBe(sx.get('P'))
   })
 })

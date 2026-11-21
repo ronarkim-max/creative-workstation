@@ -15,7 +15,7 @@ import type { NodeId } from '../model/types.ts'
 import type { BlendCamera, EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { dispatchBlendEdits } from './blend-client.ts'
 import { BlendGizmo, GizmoTools } from './blend-gizmo.tsx'
-import { commitAbout, gizmoShape, localAxes, pivotOf, previewAbout, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
+import { commitAbout, gizmoShape, localAxes, pivotOf, previewsAbout, transformRoots, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
 import { createRenderer, type GlRenderer } from './blend-gl.ts'
 import { cameraFrameRect, pickTri, projectCamera } from './blend-view.ts'
 import { AXIS, add, axes, cameraMatrices, fitOfObjects, frameView, numpadView, orbit, pan, pickRay, projMatrix, rayAt, transformText, viewFromCamera, viewMatrix, zoom,
@@ -61,6 +61,8 @@ export function BlendViewport3D(p: ViewportProps) {
   const names = useMemo(() => (chosen ? [chosen, ...also.filter((n) => n !== chosen)] : []), [chosen, also])
   const sel = useMemo(() => names.map((object) => ({ object, x: xformOf(meshes, object) })).filter((s): s is Sel => !!s.x), [names, meshes])
   const pivot = useMemo(() => pivotOf(sel), [sel])
+  /** 실제로 고쳐지는 것(고른 조상이 있는 자식은 빠짐 — Blender) */
+  const roots = useMemo(() => transformRoots(sel), [sel])
   const camM = useMemo(() => (cam ? cameraMatrices(cam, W, H, p.fit) : null), [cam, W, H, p.fit])
   const nowOf = (m: Modal): TransformNow | null => (pivot && !cam ? transformAbout(m.kind, m.axis, view, pivot, m.start, m.now, W, H, m.via) : null)
   const tnow = modal ? nowOf(modal) : null
@@ -74,7 +76,7 @@ export function BlendViewport3D(p: ViewportProps) {
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph }
     const preview = new Map<string, Float32Array>()
     if (held) for (const [o, m] of held.ms) preview.set(o, m)
-    if (tnow && pivot) for (const s of sel) preview.set(s.object, previewAbout(s.x, tnow, pivot))
+    if (tnow && pivot) for (const [o, m] of previewsAbout(sel, tnow)) preview.set(o, m)
     r.draw(camM ? { ...camM, selected: chosen, also, preview, grid: true } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, also, preview, grid: true })
   })
   // 고치는 중에만 숫자 줄을 씀(끝난 뒤에는 건드리지 않음 — 확정이 남긴 알림 '못 고쳤어요…'를 지우지 않게)
@@ -101,7 +103,7 @@ export function BlendViewport3D(p: ViewportProps) {
     // 고른 물체 모두의 값이 작품 명령 하나(실행 취소 한 번) — 되돌리는 값은 지금 값
     const r = dispatchBlendEdits(p.store, p.nodeId, c.edits.map((e) => ({ edit: { op: 'set-transform', object: e.object, what: e.what, value: e.value }, inverse: { op: 'set-transform', object: e.object, what: e.what, value: e.before } })), `3D에서 ${name} · ${sel.length > 1 ? `물체 ${sel.length}개` : sel[0]!.object}`)
     if (!r.ok) { p.onStatus(`못 고쳤어요: ${r.error.message}`); return }
-    setHeld({ ms: new Map(sel.map((s) => [s.object, previewAbout(s.x, t, pivot)])), seq: p.evalSeq })
+    setHeld({ ms: previewsAbout(sel, t), seq: p.evalSeq })
     p.onStatus(sel.some((s) => s.x.animated) ? `${name} 넣음 — 키프레임이 있는 물체는 재생 때 값이 덮일 수 있어요` : null)
   }
   const startModal = (kind: TransformKind, axis: Axis | null, gizmo: boolean, from = mouse.current, via: Via | null = null) => {
@@ -173,7 +175,7 @@ export function BlendViewport3D(p: ViewportProps) {
   // 손잡이(마우스만으로) — 자유 시점에서만. 옮기는 중에는 중심이 따라감 · 크기 상자는 하나만 골랐을 때 그 물체의 축을 따름
   const origin = pivot && !cam ? (tnow && tnow.kind === 'move' ? add(pivot, tnow.delta) : pivot) : null
   // GIZMO-CAM-01: 장면 카메라 시점에서는 손잡이를 그리지 않음(고치기는 자유 시점에서만 — 자유 시점 기준으로 그린 손잡이가 엉뚱한 곳에서 고르기 누름을 가로챘음, TRACE-01 진짜 종단)
-  const shape = origin && !cam && !(modal && !modal.gizmo) ? gizmoShape(view, origin, W, H, p.big ? 78 : 46, tool, sel.length === 1 ? localAxes(sel[0]!.x) : null) : null
+  const shape = origin && !cam && !(modal && !modal.gizmo) ? gizmoShape(view, origin, W, H, p.big ? 78 : 46, tool, roots.length === 1 ? localAxes(roots[0]!.x) : null) : null
   const gizmoDown = (kind: TransformKind, a: Axis | null, e: React.PointerEvent<SVGElement>, via?: Via | 'ring') => {
     e.stopPropagation(); e.preventDefault(); const q = at(e); mouse.current = q; (e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     canvas.current?.focus({ preventScroll: true }) // 끄는 중 Esc(취소)를 받게

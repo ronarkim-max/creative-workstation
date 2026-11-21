@@ -6,6 +6,8 @@
  *    ASSUMPTION: 여러 물체에 축 묶은 크기는 '원점은 세계 축으로, 물체 크기 값은 그 물체의 같은 이름 축으로'(물체가 돌아가 있으면 Blender의 전역 축 크기와 모양이 다를 수 있음 — 기울기(shear)는 크기 값으로 못 담음).
  *  - 손잡이 끌기: 고리 = 잡은 점의 접선 방향으로 끈 길이 / 고리 반지름(고리가 옆으로 누워 보여도 됨) · 크기 상자 = 축의 화면 방향으로 끈 길이 / 축 길이.
  *  - 확정 = 물체마다 set-transform 한두 개 → 모두 한 작품 명령(실행 취소 한 번).
+ *  - 부모·자식을 함께 고르면(Blender transform_convert_object 'If parent selected, deselect'): 고른 조상이 있는 물체는 변형에서 건너뜀 —
+ *    부모를 따라 한 번만 움직임(예전에는 자기 값도 바뀌어 두 번). 중심도 남은 것들로(Blender도 건너뛴 것은 TransData에서 빠짐). 조상 = 사이드카 xform.parents.
  */
 import { AXIS, FOV, add, axes, commitValue, cross, dot, eye, mul, originOf, previewMatrix, sub, toScreen, transformFromMouse, unit,
   type Axis, type ObjXform, type OrbitView, type TransformKind, type TransformNow, type V3 } from './blend-orbit.ts'
@@ -16,11 +18,19 @@ export type GizmoTool = 'move' | 'rotate' | 'scale' | 'all'
 export type Via = { type: 'ring'; tx: number; ty: number; r: number } | { type: 'axis'; ux: number; uy: number; len: number }
 type Pt = { x: number; y: number }
 
+/** 실제로 고칠 것: 고른 것 중 조상이(몇 단계 위든) 함께 골라진 물체는 뺌 — 순서는 그대로 */
+export function transformRoots(sel: readonly Sel[]): Sel[] {
+  const names = new Set(sel.map((s) => s.object))
+  return sel.filter((s) => !(s.x.parents ?? []).some((a) => a !== s.object && names.has(a)))
+}
+/** 고른 것 중 가장 먼 고른 조상 = 실제로 고쳐지는 물체(없으면 자기 자신) */
+const rootOf = (s: Sel, byName: ReadonlyMap<string, Sel>): Sel => { let r = s; for (const a of s.x.parents ?? []) r = byName.get(a) ?? r; return r }
 export function pivotOf(sel: readonly Sel[]): V3 | null {
-  if (!sel.length) return null
+  const roots = transformRoots(sel)
+  if (!roots.length) return null
   let p: V3 = [0, 0, 0]
-  for (const s of sel) p = add(p, originOf(s.x))
-  return mul(p, 1 / sel.length)
+  for (const s of roots) p = add(p, originOf(s.x))
+  return mul(p, 1 / roots.length)
 }
 const at = (p: V3): ObjXform => ({ location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1], mode: 'XYZ', matrix: [1, 0, 0, p[0], 0, 1, 0, p[1], 0, 0, 1, p[2], 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] })
 
@@ -46,12 +56,19 @@ export function previewAbout(x: ObjXform, t: TransformNow, pivot: V3): Float32Ar
   m[12]! += s[0]; m[13]! += s[1]; m[14]! += s[2]
   return m
 }
+/** 고른 것 모두의 미리보기 — 건너뛴 자식은 고른 조상의 세계 움직임을 그대로(부모를 따라 한 번만) */
+export function previewsAbout(sel: readonly Sel[], t: TransformNow): Map<string, Float32Array> {
+  const pivot = pivotOf(sel), out = new Map<string, Float32Array>(); if (!pivot) return out
+  const byName = new Map(sel.map((s) => [s.object, s]))
+  for (const s of sel) { const r = rootOf(s, byName); let m = out.get(r.object); if (!m) { m = previewAbout(r.x, t, pivot); out.set(r.object, m) } out.set(s.object, m) }
+  return out
+}
 export interface XformEdit { object: string; what: 'location' | 'rotation' | 'scale'; value: V3; before: V3 }
 /** 확정: 고른 물체 모두의 set-transform 목록(값이 안 바뀌는 것은 뺌). 하나라도 못 하면 이유(아무것도 안 보냄 — 일부만 바뀌지 않게) */
 export function commitAbout(sel: readonly Sel[], t: TransformNow): { edits: XformEdit[] } | { why: string } {
   const pivot = pivotOf(sel); if (!pivot) return { why: '먼저 물체를 눌러 고르세요' }
   const out: XformEdit[] = [], changed = (c: { value: V3; before: V3 }) => c.value.some((v, i) => Math.abs(v - c.before[i]!) > 1e-9)
-  for (const s of sel) {
+  for (const s of transformRoots(sel)) {
     const c = commitValue(s.x, t)
     if ('why' in c) return { why: sel.length > 1 ? `${s.object}: ${c.why}` : c.why }
     if (changed(c)) out.push({ object: s.object, ...c })

@@ -103,5 +103,55 @@ class View3DMulti(unittest.TestCase):
                 self.assertAlmostEqual(x, y, places=4, msg=n)
 
 
+FAMILY = MAKE.replace("bpy.ops.wm.save_as_mainfile", """bpy.ops.mesh.primitive_cube_add(size=1, location=(-4, 0, 0.5)); dad = bpy.context.object; dad.name = 'Dad'; dad.rotation_euler = (0, 0, 0.4)
+bpy.ops.mesh.primitive_cube_add(size=0.5, location=(-4, 2, 0.5)); son = bpy.context.object; son.name = 'Son'; son.parent = dad; son.matrix_parent_inverse = dad.matrix_world.inverted()
+bpy.ops.mesh.primitive_cube_add(size=0.25, location=(-4, 3, 0.5)); gr = bpy.context.object; gr.name = 'Grand'; gr.parent = son; gr.matrix_parent_inverse = son.matrix_world.inverted()
+bpy.ops.wm.save_as_mainfile""", 1)
+
+
+@unittest.skipUnless(HAS_BPY and NODE, 'bpy(Blender 모듈)와 node가 있어야 돎')
+class View3DParentChild(View3DMulti):
+    """부모·자식·손자를 함께 골라 돌리기 — Blender처럼 자식은 건너뛰고 부모를 따라 한 번만 돎(예전: 자식이 자기 값도 바뀌어 두 번)."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='cw-view3d4-fam-')
+        cls.copy = os.path.join(cls.tmp, 'scene.blend')
+        subprocess.run([PY, '-c', FAMILY, cls.copy], check=True, capture_output=True, timeout=180)
+        cls.g = {'work': 'w1', 'seq': 1}
+        cls.first = run([{'id': 1, 'gen': cls.g, 'type': 'open', 'path': cls.copy}, {'id': 2, 'gen': cls.g, 'type': 'evaluate'}])[2]
+
+    test_rotate_three_objects_about_their_median_lands_in_real_blender = None
+    test_scale_two_objects_grows_each_and_spreads_them_from_the_pivot = None
+
+    def test_sidecar_gives_the_ancestor_chain(self):
+        by = {m['object']: m for m in self.first['meshes']}
+        self.assertEqual(by['Son']['xform'].get('parents'), ['Dad'])
+        self.assertEqual(by['Grand']['xform'].get('parents'), ['Son', 'Dad'])
+        self.assertNotIn('parents', by['Dad']['xform'])
+
+    def test_parent_child_and_grandchild_picked_together_move_once_like_blender(self):
+        names = ['Son', 'Dad', 'Grand', 'Box']  # Box: unrelated — still turns about the pivot
+        a = self.app(names, 'rotate')
+        self.assertIn('edits', a['out'], a)
+        edits, p = a['out']['edits'], a['pivot']
+        self.assertEqual(sorted({e['object'] for e in edits}), ['Box', 'Dad'])  # the child and grandchild keep their own values
+        before = {m['object']: m for m in self.first['meshes']}
+        o_dad, o_box = origin(before['Dad']), origin(before['Box'])
+        for got, w in zip(p, [(o_dad[i] + o_box[i]) / 2 for i in range(3)]):  # pivot = median of what really moves
+            self.assertAlmostEqual(got, w, places=5)
+        after, undone = self.apply(edits)
+        for n in ['Dad', 'Son', 'Grand', 'Box']:
+            o = origin(before[n])
+            d = [o[0] - p[0], o[1] - p[1], o[2] - p[2]]
+            want = [p[0] - d[1], p[1] + d[0], p[2] + d[2]]  # exactly +90° about world Z around the pivot — once (not 180° for the child)
+            for got, w in zip(origin(after[n]), want):
+                self.assertAlmostEqual(got, w, places=4, msg=n)
+            mb, ma = before[n]['xform']['matrix'], after[n]['xform']['matrix']
+            self.assertAlmostEqual(ma[0], -mb[4], places=4, msg=n)
+            self.assertAlmostEqual(ma[4], mb[0], places=4, msg=n)
+            for x, y in zip(undone[n]['positions'], before[n]['positions']):
+                self.assertAlmostEqual(x, y, places=4, msg=n)
+
+
 if __name__ == '__main__':
     unittest.main()

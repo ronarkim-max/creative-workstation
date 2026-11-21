@@ -152,3 +152,20 @@ export function touchWorldLane(tl: CompTimeline, id: string, beat: number, value
   const beatsRec = [...recorded.keys()], lo = Math.min(...beatsRec), hi = Math.max(...beatsRec)
   return edit(tl, id, (pts) => [...pts.filter((p) => p.beat < lo || p.beat > hi), ...beatsRec.map((b) => ({ beat: b, value: clamp(recorded.get(b)!), curve: 'linear' as const }))])
 }
+/** 값 고침 하나(노드 · 값 · 노드 단위 값) — 어디서 왔든(속성 노브 · 꽂힌 움직임 · 장면 막대 남기기 · XY 끌기 · AI 값 바꾸기) */
+export interface LaneTouchSet { nodeId: string; paramId: string; base: number }
+/**
+ * WORLD-LANE-TOUCH(ASSUMPTION · 사용자 확인 전 권장안): 고친 값 중 **켜진 레인이 잡은 값**마다 그 박(1/16박 격자)에 점을 넣은 시간축.
+ * 잡힌 값이 하나도 없으면 null(값만 고치면 됨). recorded(레인 id → 박→값)가 있으면 재생 중 끌기처럼 그 구간을 덮어씀(touchWorldLane).
+ * 화면·시계에 기대지 않음 — 박은 부르는 쪽이 줌(app/world-lane-touch.ts · loop/lane-touch.ts).
+ */
+export function touchHeldLanes(tl: CompTimeline | undefined, sets: readonly LaneTouchSet[], beat: number, recorded?: (laneId: string) => ReadonlyMap<number, number> | undefined): CompTimeline | null {
+  if (!tl) return null
+  let out: CompTimeline | null = null
+  for (const s of sets) {
+    const lane = holdingLane(tl, s.nodeId, s.paramId)
+    if (!lane || !(lane.max > lane.min) || !Number.isFinite(s.base)) continue
+    out = touchWorldLane(out ?? tl, lane.id, snapBeat(beat), Math.min(1, Math.max(0, (s.base - lane.min) / (lane.max - lane.min))), recorded?.(lane.id))
+  }
+  return out
+}
