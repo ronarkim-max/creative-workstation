@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-CHAT-01 — Claude와 대화하며 작품 만들기 (11-21 아침 · `claude/ui-r5`)
+- 사용자 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거" · 답 "그 칸의 기본 메인 설정 자체를 AI랑 채팅 … 결과창에서 띄워가지고". 결정 절: DECISIONS_CURRENT 같은 이름.
+- 파일: `app/src/app/ai-chat.tsx`(대화 상태·지시문·대화 칸·결과 화면 창) · panels.tsx `chatTurn`(구조 제안과 같은 검사·적용 길) · 데스크톱 `chat: true`(CHAT_SCHEMA: reply + steps 0개 허용 · 지시 8000자).
+- 시험: 단위 3 · 데스크톱 1(대화 모양·권한 그대로) · 화면 1(말만 → 바꿔 줘 바로 적용·빠르기 실제로 바뀜 → 지어낸 노드 거절 → 실행 취소로 원래 빠르기 → 작업 칸 맨 위 같은 기록). 등급 e2e-fake — 진짜 Claude 대화는 PC에서.
+- Philosophy fit: 말로 함께 짓는 새 작업 길(넓힘) · 예전 요청 방식 그대로 · 바뀐 것은 모두 검사·실행 취소. 줄인 것 없음.
+
 ## MOCK-REMOVE-01 — 화면에서 MOCK 전부 지우기 (11-20 밤 · `claude/mock-rm` → `claude/ui-r5`)
 - 사용자 23:26 "아예 우리 프로그램에서 MOCK를 삭제시켜" · 범위 답 "화면에서 전부 지우기 (권장)". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 한 것: 궤도 입자를 연결대로(`loop/orbit.ts` — force 입력 = controlAt) · plan 실행자 orbit · mock 표시·'(Mock)' 이름·MOCK 글자 제거(배지·결과 글·Inspector·구조 판정·신호·기록·매뉴얼) · 노드 목록에서 시연용 궤도 입자 종류 뺌 · AI 첫 짓기의 시연용 거르기 규칙 정리(이제 목록에 없음 → 쓰면 모르는 종류로 고쳐 물음).

@@ -35,6 +35,7 @@ import { firstBuildGraph, intentInstruction, intentObserver, intentParse } from 
 import { xReadyNow } from './ai-xbuild-run.ts'
 import { dropFirstScene, ensureFirstScene } from './ai-first-scene.ts'
 import { attachments } from './ai-attach.ts'
+import { aiChat, ChatBox, chatInstruction, readChatAnswer, ResultChat } from './ai-chat.tsx'
 import { AIRouterPanel } from './ai-router-panel.tsx'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
@@ -123,12 +124,13 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   /** 인터뷰 7라운드: 작은 변경은 바로 · 구조는 검토 · 실험 중엔 바로 · 설정. 바로도 같은 제안 경로(기준 판·충돌 검사) + 실행 취소 한 칸 */
-  const decide = (proposal: Proposal, description: string, runId?: string | null, parts?: PlanParts) => {
+  const decide = (proposal: Proposal, description: string, runId?: string | null, parts?: PlanParts): { applied: boolean; why: string } => {
     const m = aiApplyMode(proposal.transaction.ops, { inExperiment: store !== original, setting: applySetting })
-    if (m.mode === 'review') { setPending({ proposal, target: store, description: `${description}\n(${m.why})`, runId, parts }); setNotice(''); aiRuns.mark(runId, 'in-review', `검토로(${m.why})`); return }
+    if (m.mode === 'review') { setPending({ proposal, target: store, description: `${description}\n(${m.why})`, runId, parts }); setNotice(''); aiRuns.mark(runId, 'in-review', `검토로(${m.why})`); return { applied: false, why: m.why } }
     const r = applyProposal(store, proposal)
-    if (r.status === 'applied') { aiRuns.mark(runId, 'applied-direct', `바로 적용(${m.why})`);  setNotice(`바로 적용했어요 — ${m.why}. 실행 취소 한 번으로 되돌려요.\n${description}`); appNotice(`AI 제안을 바로 적용했어요(${m.why}) — 실행 취소로 되돌려요`) }
-    else { setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${r.status === 'failed' ? r.error.message : r.message} — 검토해 주세요)`, runId }); aiRuns.mark(runId, 'in-review', '바로 적용이 막혀 검토로') }
+    if (r.status === 'applied') { aiRuns.mark(runId, 'applied-direct', `바로 적용(${m.why})`);  setNotice(`바로 적용했어요 — ${m.why}. 실행 취소 한 번으로 되돌려요.\n${description}`); appNotice(`AI 제안을 바로 적용했어요(${m.why}) — 실행 취소로 되돌려요`); return { applied: true, why: m.why } }
+    const why = r.status === 'failed' ? r.error.message : r.message
+    setPending({ proposal, target: store, description: `${description}\n(바로 적용하려 했지만 ${why} — 검토해 주세요)`, runId }); aiRuns.mark(runId, 'in-review', '바로 적용이 막혀 검토로'); return { applied: false, why }
   }
   // CW-702: 구조 제안(노드 더하기·잇기·값). 답은 믿지 않는 입력 — ai-plan.ts가 검사·ID 생성, 틀리면 문제를 다시 주고 한 번 더(상한 2)
   const [retry, setRetry] = useState<RetryOffer | null>(null)
@@ -191,6 +193,38 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     }
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
+  // AI-CHAT-01(사용자 11-21 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거"): 대화 한 번 = 답 글 + (있으면) 바꿀 것 — 바꿀 것은 구조 제안과 같은 길(검사·고쳐 묻기·돌려 보기 → 바로/검토 · 실행 취소)
+  const chatTurn = async (text: string) => {
+    const bridge = window.creativeConnections
+    if (!bridge?.askLocalAIPlan) { aiChat.push('note', '이 실행본에서는 AI 대화를 쓸 수 없어요(데스크톱 앱에서 Claude 구독 CLI로)'); return }
+    if (busyRef.current || pending) { aiChat.push('note', '진행 중인 AI 요청이나 먼저 보여 드린 변경을 끝내 주세요(적용 또는 거부)'); return }
+    const history = aiChat.get().msgs
+    aiChat.push('me', text)
+    const wait = aiChat.push('ai', '생각 중', { pending: true })
+    busyRef.current = true; setAiBusy(true)
+    try {
+      const base = store.getCommittedState(), t0 = Date.now()
+      const req = buildRequest(base, null, worldNow(), webglCompiler(), selectedId ? [selectedId] : [])
+      const ask = chatInstruction(history, text)
+      let model: string | null = null, boundary: AIBoundary | null = null
+      const call = async (feedback: string | null) => { const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: req.graph, feedback, chat: true }); model = a.model; boundary = a.boundary ?? null; return a.content }
+      const firstRaw = await call(null)
+      const said = readChatAnswer(firstRaw)
+      if (!said) { aiChat.patch(wait, { role: 'note', text: '답 모양이 틀려서 못 읽었어요 — 한 번 더 말해 주세요', pending: false }); return }
+      aiChat.patch(wait, { text: said.reply || '(말 없이 바꿀 것만 보냈어요)', pending: false })
+      if (!said.steps) return
+      let used = false
+      const r = await planWithRepair(async (feedback) => { if (!used) { used = true; return firstRaw } return call(feedback) }, base, 3, undefined, req.observe, localAIError, req.parse)
+      const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal' })
+      if (!mounted.current) return
+      if (!r.outcome.ok) { aiChat.push('note', `말한 변경을 앱 검사가 받지 못했어요(${r.calls}번 시도) — 작품은 그대로예요: ${r.outcome.problems.slice(0, 3).join(' · ')}`); return }
+      const d = decide(r.outcome.proposal, `AI 대화 · ${r.outcome.summary}`, runId)
+      aiChat.push('note', d.applied ? `바꿨어요 — ${r.outcome.summary} · 실행 취소 한 번으로 되돌려요` : `바꿀 것이 커서 먼저 보여 드려요(${d.why}) — 아래 적용·거부`)
+    } catch (error) { aiChat.patch(wait, { role: 'note', text: localAIError(error), pending: false }) }
+    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+  }
+  useEffect(() => { aiChat.setHandler(chatTurn); return () => aiChat.setHandler(null) })
+  useEffect(() => { aiChat.setReview(pending ? { apply: () => apply(), reject: () => { aiRuns.mark(pending.runId, 'discarded', '거부(대화)'); setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.'); aiChat.push('note', '거부했어요 — 작품은 그대로예요') } } : null); return () => aiChat.setReview(null) })
   // 빈 작품에서 AI가 짓기(App의 시작 카드) — 새 작품으로 바뀐 뒤 한 번만. 같은 구조 제안 경로(검사·돌려 봄·검토)
   const tookPlan = useRef<number | null>(null)
   useEffect(() => {
@@ -273,7 +307,8 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     {review?.status === 'deferred' && <p>조절이 끝난 뒤 적용할 수 있습니다.</p>}
     <button onClick={() => { aiRuns.mark(pending.runId, 'discarded', '거부'); setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.') }}>거부</button><AIRunLog /></>
   return <section className="work-panels" aria-label="모의 AI와 실험"><AICollabHost store={store} /><AIBuildOverlay store={store} />
-    <FreePanel id="ai" title="AI 요청"><div><h2>AI 제안</h2><LocalModelPicker /><AIModelsPanel />
+    <ResultChat who={who} />
+    <FreePanel id="ai" title="AI 요청"><div><h2>AI 대화</h2><ChatBox who={who} /><h3 className="ai-other-head">다른 요청 방식</h3><LocalModelPicker /><AIModelsPanel />
       {context ? <p className="muted">문맥 AI 대화상자가 열려 있습니다. 요청과 검토는 대화상자에서 진행합니다.</p> : aiControls}
       <details><summary>모의 제안 시험</summary><button disabled={aiBusy || !!pending} onClick={propose}>선택 대상에 제안 만들기</button><p className="muted">실제 AI 아님 · 선택이 없으면 Mapper를 사용합니다.</p></details></div></FreePanel>
     <FreePanel id="experiment" title="실험 비교"><div><h2>실험 · 선택적 채택</h2><button disabled={!!experiment} onClick={() => onExperiment(forkExperiment(original))}>원본 보호 실험 만들기</button>

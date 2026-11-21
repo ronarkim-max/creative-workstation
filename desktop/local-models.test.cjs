@@ -119,3 +119,17 @@ test('AI-DEEP-01 · AI-ATTACH-01: 첫 짓기(deep)는 --effort max · 긴 지시
     assert.deepEqual(JSON.parse(fs.readFileSync(LOG, 'utf8')).args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']);
   } finally { c.setAttachStore(null); srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
 });
+
+test('AI-CHAT-01: 대화(chat)는 답 글(reply) 칸이 있고 바꿀 것이 없어도 되는 모양 · 긴 지시(대화 기록) 받음 · 틀린 값 거절', async () => {
+  const srv = http.createServer((req, res) => { res.end(JSON.stringify({ models: [] })) });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  try {
+    await c.setLocalModel({ model: 'cli:claude' });
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, chat: 'yes' }), /chat must be true/);
+    await c.askLocalAIPlan({ instruction: '대화 '.repeat(1200), graph: { nodes: [] }, feedback: null, chat: true });
+    const log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    const schema = JSON.parse(log.prompt.slice(log.prompt.indexOf('JSON Schema:\n') + 13, log.prompt.indexOf('\n\nRequest:')));
+    assert.deepEqual(schema.required, ['reply', 'summary', 'steps']); assert.equal(schema.properties.steps.minItems, 0);
+    assert.deepEqual(log.args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']); // 대화는 보통 부름과 같은 권한(깊게·첨부 아님)
+  } finally { srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
+});

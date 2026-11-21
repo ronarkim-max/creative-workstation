@@ -261,6 +261,8 @@ const PLAN_SCHEMA = {
   },
   required: ['summary', 'steps'],
 };
+// AI-CHAT-01(사용자 11-21 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거"): 대화 한 번 = 답 글(reply) + 바꿀 것(steps, 없으면 빈 목록)
+const CHAT_SCHEMA = { type: 'object', properties: { reply: { type: 'string', maxLength: 4000 }, summary: { type: 'string', maxLength: 1000 }, steps: { type: 'array', minItems: 0, maxItems: 64, items: { type: 'object' } } }, required: ['reply', 'summary', 'steps'] };
 const { PLAN_SYSTEM_PROMPT } = require('./plan-prompt.cjs'); // 구조 계획 지시문(파일 크기 상한 — 내용 그대로 옮김)
 /**
  * CW-701 비용·권한 경계(사용자 11-16 "깃허브에 설계된대로" — 마스터 플랜 CW-701 수용 조건 "비용/권한 경계를 제시"):
@@ -282,12 +284,13 @@ const setAttachStore = (a) => { attachStore = a; };
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
   // CW-707: 사람이 한 번 고른 구독 CLI로만 다시 시도(자동 아님 · 고른 모델은 그대로)
-  const { retryWith, deep, attachments, ...rest } = isPlainObject(input) ? input : {};
+  const { retryWith, deep, attachments, chat, ...rest } = isPlainObject(input) ? input : {};
+  if (chat !== undefined && chat !== true) throw new TypeError('chat must be true or absent');
   if (retryWith !== undefined && retryWith !== 'cli:claude' && retryWith !== 'cli:codex') throw new RangeError('retryWith must be cli:claude or cli:codex');
   if (deep !== undefined && deep !== true) throw new TypeError('deep must be true or absent');
   exactKeys(rest, ['instruction', 'graph', 'feedback'], 'AI plan request');
   // AI-DEEP-01: 첫 짓기(deep)는 긴 지시·긴 되묻기(이전 답 포함)를 받음 · AI-ATTACH-01: 첨부는 앱 관리 폴더의 이름만
-  const instruction = boundedString(input.instruction, deep ? 8000 : 2000, 'instruction');
+  const instruction = boundedString(input.instruction, deep || chat ? 8000 : 2000, 'instruction');
   const feedback = input.feedback === null ? null : boundedString(input.feedback, deep ? 40000 : 4000, 'feedback');
   if (attachments !== undefined && !attachStore) throw new Error('이 실행본은 첨부를 못 받아요');
   const attach = attachments === undefined ? null : attachStore.forCall(attachments);
@@ -297,7 +300,7 @@ async function askLocalAIPlan(input) {
   try {
     const model = retryWith ?? modelFor('plan');
     const reply = await postLocalAI({
-      model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      model, stream: false, format: chat ? CHAT_SCHEMA : PLAN_SCHEMA, keep_alive: '2m',
       ...thinkingOptions(model, 2048),
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
