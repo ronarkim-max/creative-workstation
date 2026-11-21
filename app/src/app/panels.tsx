@@ -224,7 +224,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   useEffect(() => { aiChat.setHandler(chatTurn); return () => aiChat.setHandler(null) })
-  useEffect(() => { aiChat.setReview(pending ? { apply: () => apply(), reject: () => { aiRuns.mark(pending.runId, 'discarded', '거부(대화)'); setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.'); aiChat.push('note', '거부했어요 — 작품은 그대로예요') } } : null); return () => aiChat.setReview(null) })
+  useEffect(() => { aiChat.setReview(pending?.description.startsWith('AI 대화 ·') ? { apply: () => apply(), reject: () => { aiRuns.mark(pending.runId, 'discarded', '거부(대화)'); setPending(null); setNotice('제안을 거부했습니다. 문서는 바뀌지 않았습니다.'); aiChat.push('note', '거부했어요 — 작품은 그대로예요') } } : null); return () => aiChat.setReview(null) })
   // 빈 작품에서 AI가 짓기(App의 시작 카드) — 새 작품으로 바뀐 뒤 한 번만. 같은 구조 제안 경로(검사·돌려 봄·검토)
   const tookPlan = useRef<number | null>(null)
   useEffect(() => {
