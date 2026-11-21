@@ -13,7 +13,9 @@ import type { DocumentStore } from '../model/history.ts'
 import type { LaneCurve } from '../model/music-seqtypes.ts'
 import { defaultTimeline } from '../model/timeline.ts'
 import type { CompTimeline, Project } from '../model/types.ts'
-import { addWorldLane, lanesOf, moveWorldLanePoint, removeWorldLane, removeWorldLanePoint, setWorldLanePoint, worldLaneParamAt, worldLaneValueAt, WORLD_LANE_MAX, type WorldLane } from '../model/world-lanes.ts'
+import { addWorldLane, lanesOf, setWorldLaneCurve, setWorldLanePoint, WORLD_LANE_MAX } from '../model/world-lanes.ts'
+import { LaneRow } from './world-lane-row.tsx'
+import { laneFocus } from './world-lane-touch.ts'
 import { barBeatText, beatsToSeconds, worldClock } from '../loop/world-clock.ts'
 import { transaction } from './editing.ts'
 import { musicStoreNow, subscribeMusicStore } from './music-store.ts'
@@ -23,7 +25,7 @@ import './world-timeline.css'
 
 const APP_NAME: Record<FollowApp, string> = { blender: 'Blender', td: 'TouchDesigner', max: 'Max', pd: 'Pure Data' }
 const fmtSec = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`
-const HEAD_W = 220, LANE_H = 64
+const HEAD_W = 220, NONE: readonly number[] = []
 
 export function WorldTimelineHost() {
   const store = useSyncExternalStore(subscribeMusicStore, musicStoreNow)
@@ -33,12 +35,16 @@ export function WorldTimelineHost() {
     const k = (e: KeyboardEvent) => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === '5') { e.preventDefault(); setOpen((o) => !o) } }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [])
+  // WORLD-TIME-4: 노브·노드 카드의 "그 레인으로 가기" → 칸을 열고 그 레인을 보임
+  const focus = useSyncExternalStore(laneFocus.subscribe, laneFocus.get)
+  const [seenFocus, setSeenFocus] = useState(focus?.n ?? 0)
+  if (focus && focus.n !== seenFocus) { setSeenFocus(focus.n); if (!open) setOpen(true) }
   const slot = useSlot()
   if (!store) return null
   const button = <button className="world-open" aria-pressed={open} onClick={() => setOpen(!open)} title="월드 타임라인 열기·닫기 · Alt+5" aria-keyshortcuts="Alt+5">타임라인</button>
   return <>
     {slot && createPortal(button, slot)}
-    {open && <WorldTimeline store={store} onClose={() => setOpen(false)} />}
+    {open && <WorldTimeline store={store} onClose={() => setOpen(false)} focus={focus} />}
   </>
 }
 /** 위 막대의 음악 단추 자리(같은 칸에 나란히) — 작업 화면이 시작된 뒤에만 있음 */
@@ -55,7 +61,7 @@ function useSlot(): HTMLElement | null {
 
 function useDoc(store: DocumentStore): Project { return useSyncExternalStore(store.subscribe, () => store.getSnapshot().document) }
 
-function WorldTimeline({ store, onClose }: { store: DocumentStore; onClose: () => void }) {
+function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClose: () => void; focus: { node: string; param?: string; n: number } | null }) {
   const p = useDoc(store)
   const w = useSyncExternalStore(worldClock.subscribe, worldClock.get)
   const follow = useSyncExternalStore(worldRun.subscribe, worldRun.getView)
@@ -64,6 +70,8 @@ function WorldTimeline({ store, onClose }: { store: DocumentStore; onClose: () =
   const [note, setNote] = useState('')
   const [pick, setPick] = useState('')
   const [curve, setCurve] = useState<LaneCurve>('linear')
+  const [grid, setGrid] = useState(0.25) // 눈금 맞춤(박) — 보기 상태
+  const [sel, setSel] = useState<{ lane: string; beats: number[] }>({ lane: '', beats: [] }) // 고른 점(한 레인) — 보기 상태
   const scroll = useRef<HTMLDivElement>(null)
   const tl = p.timeline, lanes = lanesOf(tl), bpb = w.beatsPerBar
   const lastPoint = Math.max(0, ...lanes.flatMap((l) => l.points.map((q) => q.beat)))
@@ -100,6 +108,7 @@ function WorldTimeline({ store, onClose }: { store: DocumentStore; onClose: () =
     setPick('')
   }
   const loopOn = !!tl?.loop
+  const selN = lanes.some((l) => l.id === sel.lane) ? sel.beats.length : 0
   const setLoop = (on: boolean, startBar?: number, bars?: number) => setTimeline((t) => {
     const { lanes: keep, ...rest } = t
     const loop = on ? { startBeat: Math.max(0, ((startBar ?? (t.loop ? t.loop.startBeat / t.beatsPerBar + 1 : Math.floor(w.positionBeats / bpb) + 1)) - 1) * t.beatsPerBar), lengthBeats: Math.max(1, bars ?? (t.loop ? t.loop.lengthBeats / t.beatsPerBar : 4)) * t.beatsPerBar } : null
@@ -140,7 +149,7 @@ function WorldTimeline({ store, onClose }: { store: DocumentStore; onClose: () =
           <span className="wt-playhead" aria-hidden="true" style={{ left: w.positionBeats * ppb }} />
         </div>
       </div>
-      {lanes.map((l) => <LaneRow key={l.id} lane={l} project={p} beat={w.positionBeats} ppb={ppb} width={width} curve={curve} setTimeline={setTimeline} />)}
+      {lanes.map((l) => <LaneRow key={l.id} lane={l} project={p} beat={w.positionBeats} ppb={ppb} width={width} curve={curve} grid={grid} setTimeline={setTimeline} sel={sel.lane === l.id ? sel.beats : NONE} onSel={(beats) => setSel({ lane: l.id, beats })} focused={!!focus && l.node === focus.node && (!focus.param || l.param === focus.param)} onNote={setNote} />)}
       {!lanes.length && <p className="wt-empty muted">값 레인이 없어요 — 아래에서 노드 값을 골라 더하면, 그 값이 시간에 따라 움직여요(재생하거나 눈금자를 끌어 보세요).</p>}
     </div>
     <footer className="wt-add">
@@ -149,60 +158,11 @@ function WorldTimeline({ store, onClose }: { store: DocumentStore; onClose: () =
         {free.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
       </select>
       <button onClick={addLane} disabled={!free.length}>레인 더하기</button>
-      <label>곡선 <select aria-label="새 점의 곡선" value={curve} onChange={(e) => setCurve(e.target.value as LaneCurve)}><option value="linear">직선</option><option value="smooth">부드럽게</option><option value="hold">계단</option></select></label>
-      <small className="muted">레인을 눌러 점 · 끌어 옮기기 · Alt+누르기 또는 Delete = 점 빼기 · 편집마다 실행 취소 한 칸</small>
+      <label>곡선 <select aria-label="새 점의 곡선" title="점에서 다음 점까지의 모양 — 점을 골라 두면 고른 점의 곡선이 바뀌어요" value={curve} onChange={(e) => { const c = e.target.value as LaneCurve; setCurve(c); if (selN) setTimeline((t) => setWorldLaneCurve(t, sel.lane, sel.beats, c), `타임라인 점 곡선 · ${c === 'hold' ? '계단' : c === 'smooth' ? '부드럽게' : '직선'}`) }}><option value="linear">직선</option><option value="smooth">부드럽게</option><option value="hold">계단</option></select></label>
+      <label>눈금 <select aria-label="눈금 맞춤" value={grid} onChange={(e) => setGrid(Number(e.target.value))}><option value={bpb}>마디</option><option value={1}>박</option><option value={0.5}>1/2박</option><option value={0.25}>1/4박</option><option value={0.0625}>1/16박</option></select></label>
+      {selN > 0 && <small data-testid="lane-selected">점 {selN}개 고름</small>}
+      <small className="muted">누르기 = 점 · 끌기 = 옮기기(고른 점 같이) · Shift+끌기 = 상자 고르기 · Ctrl+C/V 복사·붙이기 · Delete = 빼기 · 편집마다 실행 취소 한 칸</small>
       {note && <small role="status" className="wt-note">{note}</small>}
     </footer>
   </section>
-}
-
-function LaneRow({ lane: l, project, beat, ppb, width, curve, setTimeline }: { lane: WorldLane; project: Project; beat: number; ppb: number; width: number; curve: LaneCurve; setTimeline: (f: (t: CompTimeline) => CompTimeline, label: string) => boolean }) {
-  const node = project.composition.nodes[l.node], param = node?.params.find((q) => q.id === l.param)
-  const name = node && param ? `${node.label} · ${param.label}` : `${l.node} · ${l.param}(없는 노드 값 — 쉬는 레인)`
-  const now = worldLaneParamAt(l, beat)
-  const drag = useRef<{ from: number; beat: number; value: number } | null>(null)
-  const [ghost, setGhost] = useState<{ beat: number; value: number } | null>(null)
-  const at = (e: ReactPointerEvent<HTMLElement>, el: HTMLElement) => { const r = el.getBoundingClientRect(), b = Math.max(0, (e.clientX - r.left) / ppb); return { beat: e.shiftKey ? Math.round(b * 16) / 16 : Math.round(b * 4) / 4, value: Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height)) } }
-  const total = width / ppb, N = Math.min(2000, Math.max(64, Math.round(width / 4)))
-  const shown = ghost && drag.current ? { ...l, points: [...l.points.filter((q) => q.beat !== drag.current!.from && q.beat !== ghost.beat), { beat: ghost.beat, value: ghost.value, curve: l.points.find((q) => q.beat === drag.current!.from)?.curve ?? curve }].sort((a, b) => a.beat - b.beat) } : l
-  const line = Array.from({ length: N + 1 }, (_, i) => { const b = (i / N) * total, v = worldLaneValueAt(shown, b) ?? 0; return `${b * ppb},${(1 - v) * LANE_H}` }).join(' ')
-  const canvas = useRef<HTMLDivElement>(null)
-  return <div className="wt-row wt-lane" data-lane={l.id} data-node={l.node} data-param={l.param} data-points={l.points.length} data-now={now === null ? '' : now.toFixed(4)}>
-    <div className="wt-head">
-      <span className="wt-lane-name" title={name}>{name}</span>
-      <small data-testid="lane-now">{now === null ? '점 없음 — 노드 값 그대로' : `지금 ${Math.round(now * 1000) / 1000}`}</small>
-      <button aria-label={`${name} 레인 빼기`} onClick={() => setTimeline((t) => removeWorldLane(t, l.id), `타임라인 레인 빼기 · ${name}`)}>×</button>
-    </div>
-    <div className="wt-canvas" ref={canvas} style={{ width, height: LANE_H }} role="group" tabIndex={0} aria-label={`${name} 값 레인`} aria-description="누르기 = 점 · 점 끌기 = 옮기기 · Alt+누르기 = 점 빼기 · 키보드: Insert 또는 N = 재생 막대 자리에 지금 값으로 점(점에 초점을 두면 방향키로 옮김 · Delete로 뺌)"
-      onKeyDown={(e) => {
-        // CW-906: 누르기의 키보드 대안 — 재생 막대 자리에 지금 값(레인 값, 없으면 노드 값)으로 점 하나
-        if (e.target !== e.currentTarget || (e.key !== 'Insert' && e.key.toLowerCase() !== 'n')) return
-        e.preventDefault()
-        const v = worldLaneValueAt(l, beat) ?? (param && l.max > l.min ? (param.base - l.min) / (l.max - l.min) : 0.5)
-        setTimeline((t) => setWorldLanePoint(t, l.id, Math.round(beat * 4) / 4, v, curve), `타임라인 점 · ${name}`)
-      }}
-      onPointerDown={(e) => {
-        if (e.button !== 0 || e.target !== e.currentTarget && !(e.target instanceof SVGElement)) return
-        const q = at(e, e.currentTarget)
-        setTimeline((t) => setWorldLanePoint(t, l.id, q.beat, q.value, curve), `타임라인 점 · ${name}`)
-      }}>
-      <svg width={width} height={LANE_H} aria-hidden="true"><polyline points={line} fill="none" stroke="var(--accent, #ffd84a)" strokeWidth="1.5" /></svg>
-      {shown.points.map((q) => <button key={q.beat} className="wt-point" data-beat={q.beat} data-value={q.value} aria-label={`${name} 점 · ${q.beat}박 · ${Math.round((l.min + (l.max - l.min) * q.value) * 1000) / 1000}`} style={{ left: q.beat * ppb, top: (1 - q.value) * LANE_H }}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return
-          e.stopPropagation()
-          if (e.altKey) { setTimeline((t) => removeWorldLanePoint(t, l.id, q.beat), `타임라인 점 빼기 · ${name}`); return }
-          e.currentTarget.setPointerCapture(e.pointerId); drag.current = { from: q.beat, beat: q.beat, value: q.value }
-        }}
-        onPointerMove={(e) => { if (!drag.current || !canvas.current) return; const x = at(e, canvas.current); drag.current = { ...drag.current, ...x }; setGhost(x) }}
-        onPointerUp={() => { const d = drag.current; drag.current = null; setGhost(null); if (d && (d.beat !== d.from || Math.abs(d.value - q.value) > 0.004)) setTimeline((t) => moveWorldLanePoint(t, l.id, d.from, d.beat, d.value), `타임라인 점 옮기기 · ${name}`) }}
-        onKeyDown={(e) => {
-          const step = e.shiftKey ? 0.01 : 0.05
-          if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setTimeline((t) => removeWorldLanePoint(t, l.id, q.beat), `타임라인 점 빼기 · ${name}`) }
-          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setTimeline((t) => setWorldLanePoint(t, l.id, q.beat, q.value + (e.key === 'ArrowUp' ? step : -step), q.curve), `타임라인 점 · ${name}`) }
-          else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setTimeline((t) => moveWorldLanePoint(t, l.id, q.beat, q.beat + (e.key === 'ArrowRight' ? 0.25 : -0.25), q.value), `타임라인 점 옮기기 · ${name}`) }
-        }} />)}
-      <span className="wt-playhead" aria-hidden="true" style={{ left: beat * ppb }} />
-    </div>
-  </div>
 }

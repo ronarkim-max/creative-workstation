@@ -11,7 +11,8 @@ import type { LaneCurve } from './music-seqtypes.ts'
 import type { CompTimeline, Project } from './types.ts'
 
 export interface WorldLanePoint { beat: number; value: number; curve: LaneCurve }
-export interface WorldLane { id: string; node: string; param: string; min: number; max: number; points: WorldLanePoint[] }
+/** off(WORLD-TIME-4): 쉬는 레인 — 점은 남고 값은 건드리지 않음(다시 켜면 그대로). 없으면 켜짐 */
+export interface WorldLane { id: string; node: string; param: string; min: number; max: number; points: WorldLanePoint[]; off?: true }
 export const WORLD_LANE_MAX = 32
 export const WORLD_LANE_MAX_POINTS = 512
 
@@ -25,7 +26,8 @@ export function worldLanesProblem(v: unknown): string | null {
   const seen = new Set<string>(), targets = new Set<string>()
   for (const [i, l] of v.entries()) {
     const at = `lanes[${i}]`
-    if (!isRec(l) || Object.keys(l).sort().join() !== 'id,max,min,node,param,points') return `${at} needs exactly id, node, param, min, max, points`
+    if (!isRec(l) || Object.keys(l).filter((k) => k !== 'off').sort().join() !== 'id,max,min,node,param,points') return `${at} needs exactly id, node, param, min, max, points (and optional off)`
+    if (l.off !== undefined && l.off !== true) return `${at}.off must be true or absent`
     if (typeof l.id !== 'string' || !ID.test(l.id) || seen.has(l.id)) return `${at}.id must be a unique id`
     seen.add(l.id)
     if (typeof l.node !== 'string' || !l.node || l.node.length > 128 || typeof l.param !== 'string' || !l.param || l.param.length > 128) return `${at}.node/param must be names`
@@ -68,6 +70,7 @@ export function applyWorldLanes(p: Project, beat: number): Project {
   if (!lanes?.length) return p
   let nodes: Project['composition']['nodes'] | null = null
   for (const l of lanes) {
+    if (l.off) continue
     const v = worldLaneParamAt(l, beat), n = (nodes ?? p.composition.nodes)[l.node]
     if (v === null || !n) continue
     const k = n.params.findIndex((q) => q.id === l.param)
@@ -98,4 +101,54 @@ export function moveWorldLanePoint(tl: CompTimeline, id: string, fromBeat: numbe
   const l = lanesOf(tl).find((x) => x.id === id), p = l?.points.find((x) => x.beat === fromBeat)
   if (!l || !p) return tl
   return setWorldLanePoint(removeWorldLanePoint(tl, id, fromBeat), id, beat, value, p.curve)
+}
+
+// ------------------------------------------------------------ WORLD-TIME-4(사용자 2026-11-21 19:09 "아직 안된것 일단 구현하고"): 쉬기 · 여러 점 편집 · 눈금
+/** 이 노드 값을 지금 타임라인이 잡고 있는 레인(점이 있고 쉬지 않음) — 없으면 undefined */
+export const holdingLane = (tl: CompTimeline | undefined, node: string, param: string): WorldLane | undefined => lanesOf(tl).find((l) => l.node === node && l.param === param && !l.off && l.points.length > 0)
+export const laneFor = (tl: CompTimeline | undefined, node: string, param: string): WorldLane | undefined => lanesOf(tl).find((l) => l.node === node && l.param === param)
+/** 레인 쉬기/다시 켜기(점은 그대로) */
+export function setWorldLaneOff(tl: CompTimeline, id: string, off: boolean): CompTimeline {
+  return withLanes(tl, lanesOf(tl).map((l) => { if (l.id !== id) return l; const { off: _o, ...rest } = l; return off ? { ...rest, off: true as const } : rest }))
+}
+const GRID = 16
+const snapBeat = (b: number, grid = 1 / GRID) => { const g = grid > 0 ? grid : 1 / GRID; return Math.max(0, Math.round(Math.round(b / g) * g * GRID) / GRID) }
+export const snapWorldBeat = snapBeat
+const edit = (tl: CompTimeline, id: string, f: (pts: WorldLanePoint[]) => WorldLanePoint[]): CompTimeline =>
+  withLanes(tl, lanesOf(tl).map((l) => (l.id !== id ? l : { ...l, points: f(l.points).sort((a, b) => a.beat - b.beat).slice(0, WORLD_LANE_MAX_POINTS) })))
+/** 여러 점을 같이 옮김(박·값 차이만큼 · 박은 0 아래로 못 감 — 묶음이 같이 멈춤 · 값은 점마다 0..1에 잘림). 옮긴 점이 놓인 박의 다른 점은 옮긴 점으로 바뀜 */
+export function moveWorldLanePoints(tl: CompTimeline, id: string, beats: readonly number[], dBeat: number, dValue: number): CompTimeline {
+  const l = lanesOf(tl).find((x) => x.id === id); if (!l) return tl
+  const pick = new Set(beats), moving = l.points.filter((p) => pick.has(p.beat)); if (!moving.length) return tl
+  const d = Math.max(snapBeat(dBeat < 0 ? -dBeat : dBeat) * (dBeat < 0 ? -1 : 1), -moving[0]!.beat)
+  const moved = moving.map((p) => ({ ...p, beat: snapBeat(p.beat + d), value: Math.min(1, Math.max(0, Math.round((p.value + dValue) * 1000) / 1000)) }))
+  const taken = new Set(moved.map((p) => p.beat))
+  return edit(tl, id, (pts) => [...pts.filter((p) => !pick.has(p.beat) && !taken.has(p.beat)), ...moved])
+}
+/** 옮긴 뒤 그 점들이 놓일 박(고른 것을 따라가게) */
+export function movedBeats(l: Pick<WorldLane, 'points'>, beats: readonly number[], dBeat: number): number[] {
+  const pick = new Set(beats), moving = l.points.filter((p) => pick.has(p.beat)); if (!moving.length) return []
+  const d = Math.max(snapBeat(dBeat < 0 ? -dBeat : dBeat) * (dBeat < 0 ? -1 : 1), -moving[0]!.beat)
+  return moving.map((p) => snapBeat(p.beat + d))
+}
+export function removeWorldLanePoints(tl: CompTimeline, id: string, beats: readonly number[]): CompTimeline { const pick = new Set(beats); return edit(tl, id, (pts) => pts.filter((p) => !pick.has(p.beat))) }
+/** 고른 점들의 곡선(그 점에서 다음 점까지의 모양) 바꾸기 */
+export function setWorldLaneCurve(tl: CompTimeline, id: string, beats: readonly number[], curve: LaneCurve): CompTimeline { const pick = new Set(beats); return edit(tl, id, (pts) => pts.map((p) => (pick.has(p.beat) ? { ...p, curve } : p))) }
+/** 복사한 점들(첫 점 기준 간격 그대로)을 atBeat부터 붙임 — 같은 박의 점은 붙인 점으로 바뀜. 다른 레인에도 붙일 수 있음(값은 0..1 그대로) */
+export function pasteWorldLanePoints(tl: CompTimeline, id: string, copied: readonly WorldLanePoint[], atBeat: number): CompTimeline {
+  if (!copied.length) return tl
+  const first = Math.min(...copied.map((p) => p.beat)), at = snapBeat(atBeat)
+  const add = copied.map((p) => ({ beat: snapBeat(at + (p.beat - first)), value: Math.min(1, Math.max(0, p.value)), curve: p.curve })), taken = new Set(add.map((p) => p.beat))
+  return edit(tl, id, (pts) => [...pts.filter((p) => !taken.has(p.beat)), ...add])
+}
+/**
+ * 손으로 고친 값을 레인에 적음(ASSUMPTION WORLD-LANE-TOUCH): 그 박에 점 하나(곡선 = 바로 앞 점의 곡선, 없으면 직선).
+ * recorded가 있으면(재생 중 끌기) 그 박들 사이의 옛 점을 지우고 적힌 점들로 바꿈 — 덮어쓰기.
+ */
+export function touchWorldLane(tl: CompTimeline, id: string, beat: number, value01: number, recorded?: ReadonlyMap<number, number>): CompTimeline {
+  const l = lanesOf(tl).find((x) => x.id === id); if (!l) return tl
+  const clamp = (v: number) => Math.min(1, Math.max(0, Math.round(v * 1000) / 1000))
+  if (!recorded || recorded.size < 2) { const b = snapBeat(beat), prev = [...l.points].reverse().find((p) => p.beat <= b); return setWorldLanePoint(tl, id, b, value01, prev?.curve ?? 'linear') }
+  const beatsRec = [...recorded.keys()], lo = Math.min(...beatsRec), hi = Math.max(...beatsRec)
+  return edit(tl, id, (pts) => [...pts.filter((p) => p.beat < lo || p.beat > hi), ...beatsRec.map((b) => ({ beat: b, value: clamp(recorded.get(b)!), curve: 'linear' as const }))])
 }
