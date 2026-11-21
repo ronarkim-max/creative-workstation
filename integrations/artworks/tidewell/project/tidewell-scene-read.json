@@ -91,13 +91,15 @@
      "name": "Geometry",
      "index": 0,
      "type": "NodeSocketGeometry",
-     "dir": "out"
+     "dir": "out",
+     "id": "Socket_0"
     },
     {
      "name": "Growth",
      "index": 0,
      "type": "NodeSocketFloat",
      "dir": "in",
+     "id": "Socket_1",
      "value": 0.6000000238418579,
      "min": 0,
      "max": 1
@@ -107,6 +109,7 @@
      "index": 1,
      "type": "NodeSocketFloat",
      "dir": "in",
+     "id": "Socket_2",
      "value": 0.550000011920929,
      "min": 0,
      "max": 1
@@ -116,6 +119,7 @@
      "index": 2,
      "type": "NodeSocketFloat",
      "dir": "in",
+     "id": "Socket_3",
      "value": 0,
      "animated": true,
      "min": 0,
@@ -126,6 +130,7 @@
      "index": 3,
      "type": "NodeSocketInt",
      "dir": "in",
+     "id": "Socket_4",
      "value": 7,
      "min": 0,
      "max": 100000
@@ -139,13 +144,15 @@
      "name": "Geometry",
      "index": 0,
      "type": "NodeSocketGeometry",
-     "dir": "out"
+     "dir": "out",
+     "id": "Socket_0"
     },
     {
      "name": "Ripple",
      "index": 0,
      "type": "NodeSocketFloat",
      "dir": "in",
+     "id": "Socket_1",
      "value": 0.15000000596046448,
      "animated": true,
      "min": 0,
@@ -160,13 +167,15 @@
      "name": "Geometry",
      "index": 0,
      "type": "NodeSocketGeometry",
-     "dir": "out"
+     "dir": "out",
+     "id": "Socket_0"
     },
     {
      "name": "Roughness",
      "index": 0,
      "type": "NodeSocketFloat",
      "dir": "in",
+     "id": "Socket_1",
      "value": 1,
      "min": 0,
      "max": 2
@@ -176,6 +185,7 @@
      "index": 1,
      "type": "NodeSocketFloat",
      "dir": "in",
+     "id": "Socket_2",
      "value": 3,
      "min": 0,
      "max": 1000
