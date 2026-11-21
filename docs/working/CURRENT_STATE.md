@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## LIVE-BUILD-01 — 짓는 과정이 앱 위에 바로 뜨기 (11-21 아침 · `claude/live-build`, ui-r5 위)
+- 사용자 09:17 "만드는 도중에 계속 뭔가 조작을 하면은 내 프로그램 위에서 뭔가 생기고" · 09:20 "둘 다 하는 걸로 하자". 결정 절: DECISIONS_CURRENT 같은 이름.
+- 파일: `app/src/app/ai-live-work.ts`(바로 넣기 답·최종 답 확인·지금 판 검사) · `ai-first-scene.ts` placeFirstScene · `blend-client.ts` refresh·idle·nextGen · 데스크톱 `app-work-main.cjs`(cw:app-work-ask/answer) · `ai-mcp.cjs` app_ 도구 · `cli-run.cjs` DEEP_NOTE(조금씩 바로 · 시간 예산) · `connections.cjs` DEEP_SCHEMA(빈 단계 허용).
+- 시험: 단위 7(바로 넣기·거절·되돌리기·빈 단계 최종 답·지금 판 검사·장면 다시 읽기) · 데스크톱 3(다리·정책·안내) · 화면 2(짓는 동안 장면·노드가 뜸 → 빈 단계 답 → 실행 취소로 빈 작품 · 시간 초과여도 장면·노드 남음). 등급 e2e-fake — 진짜 Claude로 PC에서 확인 남음.
+- 고친 시험 하나: ai-first-scene '복구 질문' — 장면이 먼저 작품에 들어가 자동 저장이 짓는 동안 일어나므로, '직전 작업' 단추는 결과 보기에서 숨는 도구 띠에 있어 구조 보기에서 확인(예전 시험은 시간이 맞아 복구 질문이 잠깐 보여 통과했었음 — 기준은 그대로: 둘 중 하나로 되찾을 수 있어야 함).
+- Philosophy fit: 원본·되돌리기(끊겨도 잃지 않음 · 모든 바로 넣기가 실행 취소 한 칸) · 직접 편집 자유(짓는 동안 생긴 노드도 보통 노드) · 줄인 것 없음.
+
 ## AI-CHAT-01 — Claude와 대화하며 작품 만들기 (11-21 아침 · `claude/ui-r5`)
 - 사용자 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거" · 답 "그 칸의 기본 메인 설정 자체를 AI랑 채팅 … 결과창에서 띄워가지고". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 파일: `app/src/app/ai-chat.tsx`(대화 상태·지시문·대화 칸·결과 화면 창) · panels.tsx `chatTurn`(구조 제안과 같은 검사·적용 길) · 데스크톱 `chat: true`(CHAT_SCHEMA: reply + steps 0개 허용 · 지시 8000자).

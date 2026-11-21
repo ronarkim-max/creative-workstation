@@ -39,6 +39,20 @@ describe('blend client', () => {
     store.undo(); expect(store.getSnapshot().document.composition.nodes[id]).toBeUndefined()
   })
 
+  it('LIVE-BUILD-01 refresh: 쉴 때만 다시 읽고 평가(다시 열지 않음 — 그사이 MCP로 고친 장면 보존) · 도는 중이면 건너뜀 · nextGen은 세대를 올림', async () => {
+    const { id } = await imported()
+    const before = fake().log.length, seq0 = blendSync.live(id)!.evalSeq
+    expect(blendSync.refresh(id)).toBe(true)
+    expect(blendSync.refresh(id)).toBe(false) // 도는 중
+    await blendSync.idle(id)
+    const sent = fake().log.slice(before).map((r) => r.type)
+    expect(sent).toEqual(['read', 'evaluate'])
+    expect(blendSync.live(id)!.evalSeq).toBe(seq0 + 1)
+    expect(blendSync.refresh('node-none')).toBe(false)
+    const g1 = blendSync.nextGen(id)!, g2 = blendSync.nextGen(id)!
+    expect(g2.seq).toBeGreaterThan(g1.seq); expect(g1.work).toBe(id)
+  })
+
   it('value edit, unlink, then Undo×2 sends exact inverses in reverse and the mesh comes back', async () => {
     const { store, id } = await imported()
     const h0 = meshHash(blendSync.live(id)!.meshes)

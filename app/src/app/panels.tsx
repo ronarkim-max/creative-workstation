@@ -31,9 +31,10 @@ import { aiName, ga, setAIModel, useAIName } from './ai-name.ts'
 import { aiBuild } from './ai-build-progress.ts' // AI-BUILD-SHOW-01: 첫 짓기 진행·멈추기·바로 띄우기
 import { AIBuildOverlay } from './ai-build-overlay.tsx'
 import { buildAILabel, firstBuildApply } from './ai-first-build.ts'
-import { firstBuildGraph, intentInstruction, intentObserver, intentParse } from '../loop/ai-intent.ts'
+import { firstBuildGraph, intentInstruction } from '../loop/ai-intent.ts'
 import { xReadyNow } from './ai-xbuild-run.ts'
-import { dropFirstScene, ensureFirstScene } from './ai-first-scene.ts'
+import { dropFirstScene, ensureFirstScene, placeFirstScene } from './ai-first-scene.ts'
+import { beginLiveWork, liveFirstRequest } from './ai-live-work.ts'
 import { attachments } from './ai-attach.ts'
 import { aiChat, ChatBox, chatInstruction, readChatAnswer, ResultChat } from './ai-chat.tsx'
 import { AIRouterPanel } from './ai-router-panel.tsx'
@@ -147,6 +148,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       aiBuild.onStop(() => { stopped = true; void bridge.cancelLocalAI?.().catch(() => undefined) })
       void bridge.aiModels?.().then((st) => { if ('roles' in st) aiBuild.step({ ai: buildAILabel(st.roles.plan.model) }) }, () => undefined)
     }
+    let endLive: (() => void) | null = null
     setAiBusy(true); setNotice(first ? `${ga(aiName())} 작품을 짓고 있어요 — 다 되면 바로 화면에 띄워요.` : `${ga(aiName())} 구조 제안을 만들고 있습니다. 작품은 아직 바뀌지 않습니다.`)
     try {
       const base = store.getCommittedState()
@@ -158,11 +160,13 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       // AI-ATTACH-01: 붙인 파일의 준비(영상 장면 뽑기·소리 측정)가 끝난 뒤 부름 · .blend 첨부는 첫 장면으로 열림
       const att = first ? attachments.forBuild() : []
       if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
-      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); aiBuild.step({ phase: 'asking' }) }
-      const req = buildRequest(base, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request), fitNote = fitLine(req.fit)
+      // LIVE-BUILD-01(사용자 11-21 09:20 "둘 다"): 장면을 먼저 작품에 넣고(결과 화면에 · 끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣게(app_apply_steps) — 검사는 늘 지금 판에
+      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); endLive = beginLiveWork(store, placeFirstScene(store)); aiBuild.step({ phase: 'asking' }) }
+      const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request)
+      const lv = first ? liveFirstRequest(store, mk, (rows) => aiBuild.setRows(rows)) : null, req = lv ? lv.first : mk(base), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 받아 돌려 보고 확인(MOCK-REMOVE-01: 시연용 종류는 목록에서 없어짐)
       const graph = first ? firstBuildGraph(req.graph) : req.graph, ask = first ? `${text}\n${intentInstruction()}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
-      const parse = first ? intentParse(req.parse) : req.parse, observe = first ? intentObserver(base, req.observe, (rows) => aiBuild.setRows(rows)) : req.observe
+      const parse = lv ? lv.parse : req.parse, observe = lv ? lv.observe : req.observe
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()
@@ -170,12 +174,13 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
         // AI-DEEP-01(사용자 11-20 23:03 "깊게 생각해가지고"): 첫 짓기는 가장 깊은 생각·긴 시간(데스크톱 cli-run.cjs)
-        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first ? { deep: true as const } : {}), ...(att.length ? { attachments: att } : {}) }); model = a.model; boundary = a.boundary ?? null
-        if (first) req.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
+        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first ? { deep: true as const } : {}), ...(att.length ? { attachments: att } : {}) }); model = a.model; boundary = a.boundary ?? null
+        if (lv) lv.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
         if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
         return a.content
       }, base, 3, undefined, first ? (o) => { lastOk = o; aiBuild.step({ phase: 'observing' }); return observe(o) } : observe, localAIError, parse)
+      endLive?.(); endLive = null // 짓기 단계가 장면 세대를 앞지르지 않게 끝냄
       // CW-706 run manifest: 한 요청 = 한 줄(모델·경계·부름·시도·멈춘 이유·시간). 토큰은 다리가 모름
       const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal', ...(retryOf ? { retryOf } : {}) })
       if (!mounted.current) return
@@ -191,7 +196,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       if (first) { aiBuild.onStop(null); void dropFirstScene(); aiBuild.set({ status: 'failed', ai: buildAILabel(null), calls: tries, ms: Date.now() - t1, reason: message, stopped }) }
       if (mounted.current) { setNotice(message); onError(message) }
     }
-    finally { busyRef.current = false; if (mounted.current) setAiBusy(false) }
+    finally { endLive?.(); busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
   // AI-CHAT-01(사용자 11-21 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거"): 대화 한 번 = 답 글 + (있으면) 바꿀 것 — 바꿀 것은 구조 제안과 같은 길(검사·고쳐 묻기·돌려 보기 → 바로/검토 · 실행 취소)
   const chatTurn = async (text: string) => {

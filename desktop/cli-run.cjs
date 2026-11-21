@@ -18,10 +18,11 @@ const DEEP_NOTE = [
   'Work in passes before you answer:',
   '1. Study: read the request word by word, every attached file in ./attach (open each image/frame with Read and look closely), and what is already in the programs (MCP read tools).',
   '2. Concept: decide what the piece should feel and do — its materials, motion, sound, how the media drive each other — concretely, for this request only (no generic demo).',
-  '3. Build: make it rich and specific — enough nodes, laws (expressions), links and program steps to carry the concept, not a minimal sketch.',
+  '3. Build: make it rich and specific — enough nodes, laws (expressions), links and program steps to carry the concept, not a minimal sketch. Build IN PLACE as you go (LIVE-BUILD-01): app nodes with app_apply_steps a few steps at a time, the 3D scene with blender_execute_code in small pieces — the person watches each part appear in the app while you work.',
   '4. Check: read back what you built through the MCP tools (scene info, errors, objects) and compare with the request part by part.',
   '5. Refine: fix what is weak, generic, broken or missing, then check again. Repeat until it is genuinely good.',
-  'Only then answer with the JSON. Every claim in the summary must be true of what you built.',
+  'Time budget: aim to answer within about 30 minutes — at most two Check→Refine rounds, then answer. What you built in place stays even if time runs out, but only your JSON answer tells the person what you made, so always leave time for it.',
+  'Only then answer with the JSON (its steps hold only what is not already in the work; empty is fine if everything went in through app_apply_steps). Every claim in the summary must be true of what you built.',
 ].join('\n');
 
 /** Claude 인자: 지금 인자(ai-mcp-cli.claudeArgs) + deep이면 가장 깊은 생각 + 첨부가 있으면 작업 폴더에 갇힌 읽기 도구 */

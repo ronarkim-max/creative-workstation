@@ -19,7 +19,7 @@ import { addTrack } from '../model/music-edit.ts'
 import { PD_LINK_MODULE } from '../model/music-pd.ts'
 import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import { solarpunkExample, SOLARPUNK_INPUT, SOLARPUNK_REF } from '../loop/solarpunk-example.ts'
-import { adoptOpened, blendBridge, invertOnOpened, openBlendNode } from './blend-client.ts'
+import { adoptOpened, blendBridge, blendSync, invertOnOpened, openBlendNode } from './blend-client.ts'
 import { giveBackFirstScene, shortSceneName, takeFirstScene } from './ai-first-scene.ts'
 import type { GraphNode } from '../model/types.ts'
 import type { BlendSpec } from '../model/blend.ts'
@@ -41,7 +41,7 @@ const tagNow = () => `${Date.now().toString(36).slice(-6)}${Math.random().toStri
 /** 앱 안 Blender: 작품에 넣을 명령(한 칸에 함께) — 실패하면 이유 */
 export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[]; text: string; adopt: () => void } | { ok: false; why: string }> {
   // AI-FIRST-SCENE-01: 첫 짓기가 AI를 부르기 전에 연 장면이 있으면 그것(그사이 MCP로 고친 장면) — 없으면 지금 연다
-  let o: { node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen } | null = takeFirstScene()
+  let o: { node: GraphNode & { blend: BlendSpec }; scene: BlendScene; gen: Gen; placed?: boolean } | null = takeFirstScene()
   const pre = o // AI-SHOW-BLEND-01: 미리 연 장면 — 아래가 실패하면 돌려놓아 장면 노드로라도 작품에 들어가게
   const fail = (why: string) => { if (pre) giveBackFirstScene(pre); return { ok: false as const, why } }
   if (!o) {
@@ -49,7 +49,12 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
     if (f.ok !== true) return { ok: false, why: f.ok === 'cancel' ? '장면 열기를 그만뒀어요' : f.why }
     o = f
   }
-  const { node, scene, gen } = o
+  const { node, scene } = o
+  // LIVE-BUILD-01: 시작 때 작품에 넣은 장면이면 node.add 없이 · 구조 편집 되돌리기는 그 노드의 맞춤이 쉴 때 다음 세대로(도는 바퀴를 '늦음'으로 만들지 않게)
+  const placed = !!o.placed
+  if (placed) await blendSync.idle(node.id)
+  const gen = (placed ? blendSync.nextGen(node.id) : null) ?? o.gen
+  const add: Op[] = placed ? [] : [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }]
   // 기본 장면(배포본은 솔라펑크: Branches · CW_Branches · Spread)의 **진짜로 읽힌** 첫 노출 숫자 입력과 그 물체 면적으로 잇는다(이름을 지어내지 않음)
   const ex0 = node.blend.exposed.find((x) => x.input === SOLARPUNK_INPUT && x.ref.object === SOLARPUNK_REF.object) ?? node.blend.exposed[0]
   const ex = ex0 && scene.objects.some((x) => x.name === ex0.ref.object) ? ex0 : null
@@ -58,7 +63,7 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
     const inv0 = await invertOnOpened(gen, spec.edits)
     if (!inv0.ok) return fail(`구조 편집을 못 지어요: ${inv0.why}`)
     const ed: Op[] = spec.edits.map((edit, i) => ({ type: 'blend.edit', args: { nodeId: node.id, edit, inverse: inv0.inverses[i]! } }))
-    return { ok: true, ops: [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }, ...ed], text: `${shortSceneName(scene.file.name, 'solarpunk')} · 편집 ${spec.edits.length} · 이을 Geometry Nodes 숫자 입력이 없어 박·면적 잇기는 안 함`, adopt: () => adoptOpened(node.id, node.blend.asset.copy) }
+    return { ok: true, ops: [...add, ...ed], text: `${shortSceneName(scene.file.name, 'solarpunk')} · 편집 ${spec.edits.length} · 이을 Geometry Nodes 숫자 입력이 없어 박·면적 잇기는 안 함`, adopt: () => { if (!placed) adoptOpened(node.id, node.blend.asset.copy) } }
   }
   const { music, links } = solarpunkExample(newMusicId)
   const want = spec.beat ? music.tracks.find((t) => spec.beat!.track === 'kick' ? /킥|kick/i.test(t.name) : spec.beat!.track === 'hat' ? /햇|hat/i.test(t.name) : t.chain.some((m) => m.type === 'fm')) : null
@@ -71,15 +76,17 @@ export async function blenderOps(spec: XBlender): Promise<{ ok: true; ops: Op[];
   const edits: Op[] = spec.edits.map((edit, i) => ({ type: 'blend.edit', args: { nodeId: node.id, edit, inverse: inv.inverses[i]! } }))
   return {
     ok: true,
-    ops: [{ type: 'node.add', args: { node, position: { x: 80, y: 1200 } } }, { type: 'music.set', args: { music } }, { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
+    ops: [...add, { type: 'music.set', args: { music } }, { type: 'blend.links', args: { nodeId: node.id, links } }, ...edits],
     text: `${shortSceneName(scene.file.name, 'solarpunk')} · 편집 ${spec.edits.length} · 박 → ${ex.input} · ${ex.ref.object} 면적 → FM ${output.target.param}`,
-    adopt: () => adoptOpened(node.id, node.blend.asset.copy),
+    adopt: () => { if (!placed) adoptOpened(node.id, node.blend.asset.copy) },
   }
 }
 
 /** AI-FIRST-SCENE-01: 답에 Blender 단계가 없어도 첫 짓기가 연 장면은 작품에 '장면 노드'로 함께 넣는다(실행 취소 한 칸에 빠지면 사본도 닫힘) */
 export function firstSceneOps(): { ops: Op[]; text: string; adopt: () => void } | null {
   const o = takeFirstScene(); if (!o) return null
+  // LIVE-BUILD-01: 이미 작품에 넣었으면 더 넣을 것 없음(이미 맡음)
+  if (o.placed) return { ops: [], text: shortSceneName(o.scene.file.name, 'solarpunk'), adopt: () => undefined }
   return { ops: [{ type: 'node.add', args: { node: o.node, position: { x: 80, y: 1200 } } }], text: shortSceneName(o.scene.file.name, 'solarpunk'), adopt: () => adoptOpened(o.node.id, o.node.blend.asset.copy) }
 }
 
@@ -178,6 +185,8 @@ export async function buildOutside(spec: XBuild): Promise<{ apps: AppBuilt[]; un
 }
 
 /** 작품 한 칸: 앱 안 Blender 명령 + 앱 안 노드(AI) — 같은 실행 취소 한 칸 */
-export function dispatchWithBlender(store: DocumentStore, blender: Op[], ai: readonly Op[], label: string) {
+export function dispatchWithBlender(store: DocumentStore, blender: Op[], ai: readonly Op[], label: string): { ok: true } | { ok: false; error: { message: string } } {
+  // LIVE-BUILD-01: 장면도 노드도 이미 작품에 바로 들어가 남은 것이 없으면 넣지 않음(빈 칸을 만들지 않음 — 명령은 빈 거래를 거절)
+  if (!blender.length && !ai.length) return { ok: true }
   return store.dispatch({ id: `ai-xbuild-${tagNow()}`, label, origin: 'ai', ops: [...blender, ...ai] })
 }

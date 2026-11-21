@@ -20,3 +20,4 @@
 .ai-build-card table { table-layout: fixed; width: 100%; }
 .ai-build-card td, .ai-build-card th, .ai-build-card code, .ai-build-card pre { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
 .ai-build-mcp summary { cursor: pointer; }
+.ai-build-live { margin: 4px 0; padding-left: 18px; font-size: 12px; max-height: 9em; overflow: auto; overflow-wrap: anywhere; }

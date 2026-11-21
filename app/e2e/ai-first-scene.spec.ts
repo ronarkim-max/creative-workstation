@@ -77,7 +77,10 @@ test('AI-FIRST-SCENE-01 짓기 카드가 떠 있는 동안 \'저장하지 않은
   await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
   await card.getByRole('button', { name: '닫기' }).click()
   // 카드를 닫으면 다시 — 단, 그사이 새 작품이 자동 저장되면 기존 규칙(PROJECT-RECOVERY-01)대로 복구 작업은 '직전 작업'으로 옮겨져 거기서 되찾음(어느 쪽이든 잃지 않음)
-  await expect.poll(async () => (await recovery.isVisible()) || (await page.getByRole('button', { name: '직전 작업', exact: true }).isVisible())).toBe(true)
+  // LIVE-BUILD-01: 짓는 동안 장면이 먼저 작품에 들어가 자동 저장이 그사이 일어나므로 보통 '직전 작업' 쪽 — 그 단추는 결과 보기에서 도구 띠와 함께 숨으므로 구조 보기에서 확인
+  const prev = page.getByRole('button', { name: '직전 작업', exact: true })
+  await expect.poll(async () => (await recovery.isVisible()) || !!(await page.evaluate(() => localStorage.getItem('cw.autosave.previous.v1')))).toBe(true)
+  if (!(await recovery.isVisible())) { await page.getByRole('navigation', { name: '보기 방식' }).getByRole('button', { name: '구조', exact: true }).click(); await expect(prev).toBeVisible() }
 })
 
 test('AI-SHOW-BLEND-01 Blender 단계가 실패해도 미리 연 장면은 작품에 · 결과 화면 전체가 내장 Blender(MOCK 아님) · 누르면 실제 렌더 · 작게', async ({ page }) => {

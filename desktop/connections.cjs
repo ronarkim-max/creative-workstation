@@ -263,6 +263,8 @@ const PLAN_SCHEMA = {
 };
 // AI-CHAT-01(사용자 11-21 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거"): 대화 한 번 = 답 글(reply) + 바꿀 것(steps, 없으면 빈 목록)
 const CHAT_SCHEMA = { type: 'object', properties: { reply: { type: 'string', maxLength: 4000 }, summary: { type: 'string', maxLength: 1000 }, steps: { type: 'array', minItems: 0, maxItems: 64, items: { type: 'object' } } }, required: ['reply', 'summary', 'steps'] };
+// LIVE-BUILD-01: 첫 짓기(deep)는 MCP app_apply_steps로 이미 넣은 뒤라 남은 단계가 없을 수 있음 → 빈 목록도 됨(화면이 '실시간으로 넣은 것이 있을 때만' 받음)
+const DEEP_SCHEMA = { ...PLAN_SCHEMA, properties: { ...PLAN_SCHEMA.properties, steps: { ...PLAN_SCHEMA.properties.steps, minItems: 0 } } };
 const { PLAN_SYSTEM_PROMPT } = require('./plan-prompt.cjs'); // 구조 계획 지시문(파일 크기 상한 — 내용 그대로 옮김)
 /**
  * CW-701 비용·권한 경계(사용자 11-16 "깃허브에 설계된대로" — 마스터 플랜 CW-701 수용 조건 "비용/권한 경계를 제시"):
@@ -300,7 +302,7 @@ async function askLocalAIPlan(input) {
   try {
     const model = retryWith ?? modelFor('plan');
     const reply = await postLocalAI({
-      model, stream: false, format: chat ? CHAT_SCHEMA : PLAN_SCHEMA, keep_alive: '2m',
+      model, stream: false, format: chat ? CHAT_SCHEMA : deep ? DEEP_SCHEMA : PLAN_SCHEMA, keep_alive: '2m',
       ...thinkingOptions(model, 2048),
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },

@@ -320,6 +320,19 @@ export const blendSync = {
     } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
   },
   /** 시험용 */
+  /**
+   * LIVE-BUILD-01: 사이드카의 장면을 다시 읽고 평가(작품은 그대로) — AI가 Blender MCP로 장면을 고치는 동안 결과 화면이 따라오게.
+   * 이 노드가 지금 연 장면의 주인이고 맞춤이 쉬고 있을 때만(돌고 있으면 건너뜀 · 사본을 다시 열지 않음 = 그사이 고친 장면을 지우지 않음). 돌려줌: 시작했나
+   */
+  refresh(nodeId: NodeId): boolean {
+    const s = nodes.get(nodeId), b = blendBridge()
+    if (!s || !b || !s.want || s.running || openOwner !== nodeId || s.sentCopy !== s.want.node.blend.asset.copy) return false
+    s.schedule(s.want.node, b); return true
+  },
+  /** 맞춤이 쉴 때까지(LIVE-BUILD-01: 짓기가 장면에 구조 편집 되돌리기를 물을 때 — 도는 바퀴의 세대를 앞지르지 않게) */
+  async idle(nodeId: NodeId): Promise<void> { for (let i = 0; i < 50; i++) { const r = nodes.get(nodeId)?.running; if (!r) return; await r.catch(() => undefined) } },
+  /** 이 노드의 다음 세대(사이드카가 '늦음'으로 거절하지 않는 번호) — 쉴 때만 부름 */
+  nextGen(nodeId: NodeId): Gen | null { const s = nodes.get(nodeId); if (!s) return null; s.seq++; return s.gen() },
   reset() { nodes.clear(); openOwner = null; emit() },
 }
 

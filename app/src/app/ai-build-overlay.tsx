@@ -4,6 +4,7 @@
  * 새 패널이 아니라 떠 있는 카드 하나 — 닫으면 사라지고, 작품·실행 취소 기록은 일반 편집과 같다.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { listenAppWork } from './ai-live-work.ts'
 import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
@@ -33,6 +34,8 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
   useEffect(() => { if (!running) return; const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id) }, [running])
   const rows = useSyncExternalStore(aiBuild.subscribe, aiBuild.rows, aiBuild.rows)
   const scene = useSyncExternalStore(aiBuild.subscribe, aiBuild.scene, aiBuild.scene)
+  const live = useSyncExternalStore(aiBuild.subscribe, aiBuild.live, aiBuild.live)
+  useEffect(() => listenAppWork(), []) // LIVE-BUILD-01: AI의 app_apply_steps가 이 작품에 바로 넣음(첫 짓기 중에만 답함)
   const revision = useSyncExternalStore(store.subscribe, () => store.getSnapshot().committedRevision, () => store.getSnapshot().committedRevision)
   if (s.status === 'idle') return null
   const card = <section className="ai-build-card" role="region" aria-label="AI 짓기" aria-live="polite">
@@ -41,7 +44,8 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <p className="ai-build-step" data-testid="ai-build-step">{s.attempt}번째 시도 · {s.stopping ? '멈추는 중…' : PHASE_TEXT[s.phase]} · {secs(now - s.startedAt)}</p>
       <p className="muted">“{s.request.length > 80 ? `${s.request.slice(0, 80)}…` : s.request}”</p>
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
-      <p className="muted">다 되면 바로 화면에 띄워요. 멈추면 그때까지 검사를 통과한 답을 띄워요(없으면 빈 작품 그대로).</p>
+      {live.length > 0 && <ul className="ai-build-live muted" data-testid="ai-build-live" aria-label="짓는 동안 바로 생긴 것">{live.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+      <p className="muted">다 되면 바로 화면에 띄워요. 짓는 동안 생기는 것(3D 장면·앱 노드)은 바로 보이고, 멈추거나 끊겨도 그때까지 들어간 것은 남아요(실행 취소로 되돌림).</p>
       <IntentTable rows={rows} ctx={{ pending: true }} />
       <div className="ai-build-actions"><button onClick={() => aiBuild.stop()} disabled={s.stopping}>멈추기</button></div>
     </>}

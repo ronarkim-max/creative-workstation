@@ -6,6 +6,7 @@
  * - 그 밖의 AI 제안(AI 요청 칸 등)은 지금처럼 검토를 거친다 — 노션 'AI 변경 전에 계획 표시'의 예외는 이 첫 짓기 하나(사용자 결정).
  */
 import type { DocumentStore } from '../model/history.ts'
+import type { Op } from '../model/commands.ts'
 import { applyProposal } from '../model/session.ts'
 import type { PlanOutcome, RepairResult } from '../loop/ai-plan.ts'
 import { aiRuns } from '../loop/ai-run-log.ts'
@@ -13,7 +14,8 @@ import { aiBuild } from './ai-build-progress.ts'
 import { appNotice } from './app-notice.ts'
 import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
 import { blenderOps, buildOutside, dispatchWithBlender, firstSceneOps, mcpLine, withPdOps } from './ai-xbuild-run.ts'
-import { dropFirstScene } from './ai-first-scene.ts'
+import { dropFirstScene, scenePlaced } from './ai-first-scene.ts'
+import { isLiveOutcome } from './ai-live-work.ts'
 import { closeOpenedScene } from './blend-client.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
@@ -61,14 +63,17 @@ export function firstBuildApply(args: FirstArgs): void {
     return
   }
   const x = pick as XPlanOutcome & Ok
-  if (x.xbuild || x.xskipped?.length || x.sentMax?.length || x.sendNotes?.length) { void applyCross(x, { ...x0, ai }); return }
+  // LIVE-BUILD-01: 답이 '짓는 동안 바로 넣은 것' 전체를 다시 확인한 것이면 작품에 다시 넣지 않음(이미 들어 있음) — 남은 바깥 앱·장면 단계만
+  const live = isLiveOutcome(pick), aiOps = live ? [] : pick.ops
+  const keep = () => { if (!scenePlaced()) void closeOpenedScene() } // 작품에 이미 넣은 장면은 닫지 않음
+  if (x.xbuild || x.xskipped?.length || x.sentMax?.length || x.sendNotes?.length) { void applyCross(x, { ...x0, ai }, aiOps, keep); return }
   // AI-FIRST-SCENE-01: 미리 연 3D 장면이 있으면 앱 안 노드와 같은 한 칸에 '장면 노드'로 함께(실행 취소 한 번 = 빈 작품 · 사본 닫힘)
   const sc = firstSceneOps()
   if (sc) {
     sc.adopt()
-    const d = dispatchWithBlender(store, sc.ops, pick.ops, `${ai}가 지은 작품(3D 장면 포함)`)
-    if (!d.ok) { void closeOpenedScene(); aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x0.ms, reason: `넣으려 했지만 막혔어요: ${d.error.message}`, stopped }); return }
-  } else {
+    const d = dispatchWithBlender(store, sc.ops, aiOps, `${ai}가 지은 작품(3D 장면 포함)`)
+    if (!d.ok) { keep(); aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: x0.ms, reason: `넣으려 했지만 막혔어요: ${d.error.message}`, stopped }); return }
+  } else if (!live) {
     const res = applyProposal(store, pick.proposal)
     if (res.status !== 'applied') {
       const why = res.status === 'failed' ? res.error.message : res.message
@@ -87,7 +92,7 @@ export function firstBuildApply(args: FirstArgs): void {
  * AI-XBUILD-01: 세 프로그램 짓기가 든 첫 짓기 — 앱 안 Blender 명령 + 앱 안 노드를 한 칸에 넣고(Blender가 안 되면 앱 안 노드만 넣고 이유),
  * 그다음 TD·Max(MCP)와 신호를 짓고, 앱마다 무엇을 지었는지 카드에. 검사·돌려 봄은 이미 지났음(같은 답).
  */
-async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }): Promise<void> {
+async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }, aiOps: readonly Op[], keep: () => void): Promise<void> {
   const { store, r, stopped, ai } = a, apps: AppBuilt[] = []
   aiBuild.set({ status: 'running', ai, attempt: r.calls, phase: 'building', startedAt: Date.now() - a.ms, request: '', stopping: false })
   for (const sk of pick.xskipped ?? []) apps.push({ app: XAPP_NAMES[sk.app], status: 'skipped', text: sk.text })
@@ -105,12 +110,12 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   const pd = pdSpec ? withPdOps(withScene ? withScene.ops : [], pdSpec, musicOrEmpty(store.getSnapshot().document)) : null
   const inApp = pd?.ok ? pd.ops : withScene ? withScene.ops : null
   const label = `${ai}가 지은 작품(앱 안 ${[blend?.ok ? 'Blender' : sc ? 'Blender 장면' : '', pd?.ok ? 'Pd' : ''].filter(Boolean).join('·')} 포함)`
-  let res = inApp ? dispatchWithBlender(store, inApp, pick.ops, label) : null
+  let res = inApp ? dispatchWithBlender(store, inApp, aiOps, label) : null
   if (blend?.ok && res?.ok) apps.unshift({ app: XAPP_NAMES.blender, status: 'built', text: blend.text })
   else if (pick.xbuild?.blender) apps.unshift({ app: XAPP_NAMES.blender, status: 'failed', text: blend && !blend.ok ? blend.why : res && !res.ok ? res.error.message : '못 지었어요' })
   if (pdSpec) apps.push(pd?.ok && res?.ok ? { app: XAPP_NAMES.pd, status: 'built', text: pd.text } : { app: XAPP_NAMES.pd, status: 'failed', text: pd && !pd.ok ? pd.why : res && !res.ok ? res.error.message : '못 지었어요' })
-  if ((withScene && !res?.ok) || (blend && !blend.ok && !sc)) void closeOpenedScene() // 연 장면을 작품에 못 넣었으면 닫음
-  if (!res?.ok) {
+  if ((withScene && !res?.ok) || (blend && !blend.ok && !sc)) keep() // 연 장면을 작품에 못 넣었으면 닫음(이미 넣은 장면은 그대로)
+  if (!res?.ok && !isLiveOutcome(pick)) {
     const plain = applyProposal(store, pick.proposal)
     if (plain.status !== 'applied') { aiBuild.set({ status: 'failed', ai, calls: r.calls, ms: a.ms, reason: `넣으려 했지만 막혔어요: ${plain.status === 'failed' ? plain.error.message : plain.message}`, stopped }); return }
   }
