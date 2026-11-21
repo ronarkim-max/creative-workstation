@@ -7,7 +7,7 @@ const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 �
 // DEVICE-KIT-01: cw:device-note 는 device-log.cjs에 씀(CW_DEVICE_LOG가 없으면 아무것도 안 함 — device-log.test.cjs가 따로 시험)
 // WIN-KIT-01: cw:win-kit-bulk 는 win-kit.cjs가 시험 라이브러리 폴더에만 씀(시험 기록이 꺼져 있으면 { status: 'off' } — win-kit.test.cjs가 따로 시험)
 // AI-ATTACH-01: cw:attach-* 은 ai-attach.cjs가 처리(첨부 사본 — ai-attach.test.cjs가 따로 시험)
-const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:app-work-answer','cw:attach-derived','cw:attach-pick','cw:attach-read','cw:blend-analyze','cw:blend-import','cw:blend-render-image','cw:blend-request','cw:blend-reset','cw:blend-status','cw:device-note','cw:library-read','cw:library-write','cw:pd-answer','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat','cw:win-kit-bulk'];
+const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-auto-get','cw:app-auto-set','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:app-work-answer','cw:attach-derived','cw:attach-pick','cw:attach-read','cw:blend-analyze','cw:blend-import','cw:blend-render-image','cw:blend-request','cw:blend-reset','cw:blend-status','cw:device-note','cw:library-read','cw:library-write','cw:pd-answer','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat','cw:win-kit-bulk'];
 // 모양 검사를 main 안에서 하는 채널은 믿는 화면의 한 번 부름에 맞는 모양을 줌(모양이 틀리면 그 채널이 거절하는 게 맞음)
 const TRUSTED_INPUT={'cw:pd-answer':{id:1},'cw:app-work-answer':{id:1}}; // 묻지 않은 번호 → 버림({status:'ignored'})
 function shell(){

@@ -44,3 +44,18 @@ describe('APP-RUN-01 뒤에서 켜 두기 단추', () => {
     expect(screen.getByText(/데스크톱 앱에서만/)).toBeInTheDocument()
   })
 })
+
+describe('AUTO-OPEN-01 앱 켤 때 TD·Max도 켜기', () => {
+  it('기본 켬을 보이고, 끄면 저장(다음 실행부터)', async () => {
+    const appAutoSet = vi.fn(async ({ on }: { on: boolean }) => ({ status: 'saved', on }))
+    ;(window as unknown as { creativeConnections?: unknown }).creativeConnections = { appRunStart, appRunStop, appAutoGet: async () => ({ on: true }), appAutoSet }
+    render(<AppRunPanel />)
+    const box = await screen.findByRole('checkbox', { name: '앱 켤 때 TD·Max도 켜기' })
+    expect(box).toBeChecked()
+    await act(async () => { fireEvent.click(box) })
+    expect(appAutoSet).toHaveBeenCalledWith({ on: false })
+    expect(box).not.toBeChecked()
+    expect(screen.getByText('TD·Max는 직접 켤 때만')).toBeInTheDocument()
+    expect(appRunStart).not.toHaveBeenCalled()
+  })
+})

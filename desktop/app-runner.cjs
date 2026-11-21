@@ -45,6 +45,7 @@ const TICK_MS = 2000, LAUNCH_GRACE_MS = 45_000, RECONNECT_GRACE_MS = 10_000, MAX
  *  - probe(app) → Promise<boolean> (그 앱이 우리에게 붙어 있나)
  *  - reconnect(app) → void (우리 쪽 서버를 다시 듣게 — 앱 다리는 스스로 다시 붙음)
  *  - exists(file) → boolean · env · now() · integrations(폴더)
+ *  - running(app, exe) → boolean (선택 · AUTO-OPEN-01: 그 프로그램이 이미 켜져 있나 — 켜져 있으면 두 번째 창을 켜지 않음)
  */
 function createAppRunner(io) {
   const now = io.now || Date.now;
@@ -91,6 +92,10 @@ function createAppRunner(io) {
     const exe = exePath(app);
     const s = st.get(app);
     if (!exe) { set(app, { state: 'failed', detail: `${APPS[app].label} 실행 파일을 못 찾았어요(설치하지 않음 — ${APPS[app].exeEnv}로 경로를 줄 수 있어요)` }); return { status: 'not-installed', state: 'failed' }; }
+    // AUTO-OPEN-01: 그 앱이 이미 켜져 있으면(사람이 연 창 · 다리가 아직 안 붙음) 두 번째 창을 켜지 않는다 — 다리가 붙기를 기다리기만
+    let already = false;
+    try { already = !!(io.running && io.running(app, exe)); } catch { already = false; }
+    if (already) { set(app, { state: 'launching', since: now(), tries: (s.tries || 0) + 1, ownLaunch: false, detail: `${APPS[app].label}가 이미 켜져 있어요 — 새로 켜지 않고 다리가 붙기를 기다려요` }); return { status: 'running', state: 'launching' }; }
     try { io.launch(app, exe, APPS[app].args(io.integrations || '')); } catch (e) { set(app, { state: 'failed', detail: `켜지 못했어요: ${String(e && e.message || e).slice(0, 200)}` }); return { status: 'failed', state: 'failed' }; }
     set(app, { state: 'launching', since: now(), tries: (s.tries || 0) + 1, ownLaunch: true, detail: `최소화 창으로 켜는 중(${(s.tries || 0) + 1}번째)` });
     return { status: 'launching', state: 'launching' };

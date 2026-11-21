@@ -198,3 +198,26 @@ test('사이드카 관리자: 화면은 mcp status·log·revert만 — start·st
   }
   assert.ok(vetRequest({ type: 'mcp', action: 'rm', gen: g }, ctx, ex, { internal: true }).error);
 });
+
+test('AUTO-OPEN-01: 안 붙은 TD·Max는 깨워 보고 붙으면 그 도구를 · 못 붙은 앱은 이유와 함께 알림 · 고르기는 Claude 몫이라는 글', async () => {
+  car = fakeCar(); const hub = fakeHub();
+  const up = new Set(), woke = [];
+  const m = createAiMcp({ hub, ensure: async (t) => (up.has(t) ? { ok: true } : { ok: false, detail: `${t} 안 붙음` }), wake: async (t) => { woke.push(t); if (t === 'td') { up.add('td'); return { ok: true, woke: true }; } return { ok: false, detail: '이 컴퓨터에 설치되어 있지 않아요' }; }, car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare();
+  try {
+    assert.deepEqual(woke.sort(), ['max', 'td'], '안 붙은 둘 다 깨워 봄');
+    assert.ok(p.tools.some((t) => t.startsWith('td_')), 'TD는 깨운 뒤 붙어 도구가 생김');
+    assert.ok(!p.tools.some((t) => t.startsWith('max_')), 'Max는 못 붙어 도구 없음');
+    assert.match(p.note, /Choose the programs yourself/);
+    assert.match(p.note, /Not available right now[^\n]*Max \(이 컴퓨터에 설치되어 있지 않아요\)/);
+    assert.doesNotMatch(p.note, /Not available right now[^\n]*TouchDesigner/);
+  } finally { await p.finish(); }
+});
+
+test('AUTO-OPEN-01: 이미 붙어 있으면 깨우지 않음', async () => {
+  car = fakeCar(); const hub = fakeHub();
+  const woke = [];
+  const m = createAiMcp({ hub, ensure: async () => ({ ok: true }), wake: async (t) => { woke.push(t); return { ok: true }; }, car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare();
+  try { assert.deepEqual(woke, []); assert.doesNotMatch(p.note, /Not available right now[^\n]*(TouchDesigner|Max )/); assert.match(p.note, /Not available right now[^\n]*Pure Data/, '이 시험엔 Pd가 없음 — 그것만 알림'); } finally { await p.finish(); }
+});

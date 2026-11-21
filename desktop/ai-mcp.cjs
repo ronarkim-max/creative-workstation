@@ -154,9 +154,10 @@ print(json.dumps({'removed': n}))
  * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string}>} [o.ensure]  그 프로그램 안의 MCP 서버 켜기(다리가 켬)
  * @param {{ internal: (req: object) => Promise<any>, status: () => any }} [o.car]  앱 안 Blender 사이드카 관리자
  * @param {() => {command: string, env?: object} | null} o.node  프록시를 돌릴 node
+ * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string, woke?: boolean}>} [o.wake]  AUTO-OPEN-01: 안 붙은 TD·Max를 켜고 붙기를 기다림(app-autoopen.cjs)
  * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
-function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
+function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
   let last = null; // 마지막 부름의 기록(화면·되돌리기)
   let current = null; // 지금(또는 마지막) 부름 — 시험이 도구를 바로 부를 때(_run)
 
@@ -206,7 +207,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     } else out.app = { ok: false, why: '앱 작품 다리가 없어요' };
     for (const t of ['td', 'max']) {
       if (!hub || !ensure) { out[t] = { ok: false, why: 'MCP 허브가 없어요' }; continue; }
-      const e = await ensure(t).catch((x) => ({ ok: false, detail: x.message }));
+      let e = await ensure(t).catch((x) => ({ ok: false, detail: x.message }));
+      // AUTO-OPEN-01: 안 붙어 있으면 그 앱을 켜고 잠깐 기다린 뒤 다시(설치 안 됨·설정 꺼짐이면 이유만)
+      if (!e.ok && wake) { const w = await wake(t).catch((x) => ({ ok: false, detail: x.message })); e = w.ok ? await ensure(t).catch((x) => ({ ok: false, detail: x.message })) : { ok: false, detail: w.detail || e.detail }; }
       if (!e.ok) { out[t] = { ok: false, why: e.detail || '이어져 있지 않아요' }; continue; }
       const l = await hub({ server: t, list: true, schema: true }, t === 'td' ? 900000 : 60000).catch((x) => ({ ok: false, error: x.message }));
       if (!l || !l.ok) { out[t] = { ok: false, why: String((l && l.error) || '도구 목록을 못 받았어요').slice(0, 200) }; continue; }
@@ -278,6 +281,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push('- Max: max_* tools (our own patch; new objects need varname starting cwai_)');
     if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values for other programs go out through [s cw_out_<name>]`);
+    // AUTO-OPEN-01(사용자 11-21 09:24 "명령하지 않아도 … 알아서 블렌더, 터치 디자이너, 맥스, 퓨어 데이터 등등을 알아서 사용해서"): 고르기는 Claude 몫 · 지금 못 쓰는 앱은 이유와 함께 정직하게
+    const off = [['blender', 'Blender'], ['td', 'TouchDesigner'], ['max', 'Max'], ['pd', 'Pure Data']].filter(([k]) => av[k] && !av[k].ok).map(([k, n]) => `${n} (${String(av[k].why || '').slice(0, 100)})`);
+    l.push('Choose the programs yourself from what the request needs — the person does not have to name them: 3D scenes/objects/geometry → Blender; realtime or generative visuals → TouchDesigner; sound, synthesis, patching → Max or Pure Data; use several together when the piece spans media.');
+    if (off.length) l.push(`Not available right now (do not pretend to build there; say so in summary if the request needed it): ${off.join(' · ')}`);
     return `You have MCP tools (server "cw") that reach the user's real programs. ALWAYS use them: first read what is there, then build what the request asks in those programs, then answer with the JSON. A program the request names must get something built in it (MCP tools or its build step in graph.build) — a send step alone builds nothing.\n${l.join('\n')}\nThe person can undo everything you build there in one step.`;
   }
 

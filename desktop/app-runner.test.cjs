@@ -142,3 +142,17 @@ test('앱마다 뒤에서 켜는 방법이 적혀 있음(최소화 · 창 없는
   for (const a of Object.values(APPS)) assert.match(a.background, /최소화/);
   assert.match(APPS.blender.background, /-b/);
 });
+
+test('AUTO-OPEN-01: 그 앱이 이미 켜져 있으면(다리는 아직 안 붙음) 두 번째 창을 켜지 않고 기다림 · 다시 켜기 때도', async () => {
+  let t = 1000; const launches = [];
+  const r = createAppRunner({ now: () => t, env: {}, integrations: 'C:\\cw\\integrations', exists: () => true, launch: (app) => { launches.push(app); }, probe: async () => false, reconnect: () => {}, running: (app) => app === 'touchdesigner' });
+  const res = await r.start({ app: 'touchdesigner' });
+  assert.equal(res.status, 'running');
+  assert.equal(launches.length, 0);
+  const s = r.status().find((x) => x.app === 'touchdesigner');
+  assert.equal(s.ownLaunch, false); assert.match(s.detail, /이미 켜져 있어요/);
+  t += LAUNCH_GRACE_MS + 1; await r.tick();
+  assert.equal(launches.length, 0, '기다린 뒤 다시 켜기에서도 두 번째 창 없음');
+  const m = await r.start({ app: 'max' });
+  assert.equal(m.status, 'launching'); assert.deepEqual(launches, ['max'], '켜져 있지 않은 앱은 켬');
+});

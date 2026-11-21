@@ -50,6 +50,9 @@ export interface CreativeConnections {
   appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
   appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
   appRunStatus?(): Promise<AppRunStatus[]>
+  /** AUTO-OPEN-01: 앱 켤 때 TD·Max도 켜기(기본 켬) */
+  appAutoGet?(): Promise<{ on: boolean }>
+  appAutoSet?(input: { on: boolean }): Promise<{ status: 'saved' | 'rejected'; on?: boolean; detail?: string }>
   /** BLEND-EMBED-01(#112): 내장 Blender 실행기 — 요청·답 형식은 ../loop/blend-sidecar.ts. 없으면 status.state = 'missing' */
   blendStatus?(): Promise<BlendSidecarStatus>
   blendRequest?(input: import('../loop/blend-sidecar.ts').SidecarRequest): Promise<import('../loop/blend-sidecar.ts').SidecarReply>
