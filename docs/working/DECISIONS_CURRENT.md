@@ -1,4 +1,12 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-11-22 — I118 내장 WebGPU 입자 1~2단계: 점 밀어내기 규칙 · CPU↔GPU 대조 (USER_STATED 이슈 #118 · 구현 선택은 ASSUMPTION · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·실측 `I118_PARTICLES_20261122.md`
+- ASSUMPTION I118-WGSL: 첫 구현은 얇은 WebGPU/WGSL(Three.js WebGPURenderer+TSL 아님) — 앱에 three 없음 · CPU와 같은 연산 순서를 고정해야 대조가 뜻을 가짐 · 결과 화면 렌더러 교체는 범위 밖. 3단계에서 다시 비교.
+- ASSUMPTION I118-RULE: 오른손 XYZ(Y 위)·단위 없는 길이·[−bound, bound]³ 상자 · 중심 자리·radius ≤ 0·NaN = 힘 0 · 음수 세기 = 끌어당김 · 감쇠 k = exp(−damping·dt)를 호스트가 한 번 계산 · 반-암시 오일러 · 거울 반사 벽 · 요약 = 반경 안 비율.
+- ASSUMPTION I118-TOL: 합의 오차(사용자 합의 전 임시) 위치 1e-4 · 속도 1e-3 · 반경 안 수 차 ≤ 0.1% · id 어긋남 0. (SwiftShader 실측은 0.)
+- ASSUMPTION I118-CPU-MAX: WebGPU를 못 쓰면 CPU 길 1만 개까지(넘으면 앞 1만만 돌고 이유·상한을 글로, 저장값은 그대로).
+- 앱 `desktop/main.cjs`에 `--enable-unsafe-webgpu`를 넣지 않음(묶음 보안 경계) — 실제 GPU Windows에서 깃발 없이 되는지 요청표 83.
+- 기존 Vicsek 입자 노드(`loop/particles.ts`)의 계산기는 바꾸지 않음(이슈: 포트 의미·시간 계약 보존 · 벡터 힘은 별도 규칙).
+
 ## 2026-11-22 — WORLD-LANE-PD-01 월드 타임라인 레인이 앱 안 Pd `[r 이름]`을 겨눔 (ASSUMPTION · 사용자 확인 전 · 무인 작업) · 근거: ARTWORK_TIDEWELL 6-I 결함 1
 - 왜: 실전 작품 ART-TIDEWELL-01 고리 5(시간 → 소리) — 레인은 그래프 노드 값만 겨눠 Pd 패치 안 값을 시간에 따라 움직일 수 없었음(구조적 한계).
 - 길(새 엔진·패널·저장 형식 없음): 같은 레인 형식 `{ node: 'pd:<음악 트랙 id>', param: <받는 이름> }`. 시계 이름(cw_time·cw_beat·cw_bpm·cw_play)은 작품 검사가 막음. 값은 소리 엔진의 재생기가 블록마다 그 박의 레인 값(실시간과 WAV가 같은 길). 재생용 음악 식은 `loop/play-music.ts` 하나(예전 app 두 곳).

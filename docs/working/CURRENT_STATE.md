@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## I118 내장 WebGPU 입자 1~2단계(11-22 무인 · `claude/i118-particles` · R4 남은 일 9번)
+- 문서(수용 기준 원문 · 실측 표): `docs/working/I118_PARTICLES_20261122.md`.
+- 1단계(가능 여부, 실측): 이 VM은 GPU 없음 → `--enable-unsafe-webgpu`일 때만 SwiftShader 소프트웨어 어댑터(isFallbackAdapter) · 깃발 없으면 어댑터 null(headless-shell 153 · Electron 45.2.1/Chrome 156 둘 다). 앱에 깃발은 넣지 않음.
+- 2단계: CPU 기준 `loop/push-field.ts`(점 밀어내기 힘 · 결정론 · f32 흉내 · 경계 규칙 명시) + WGSL compute·instanced draw `app/push-field-gpu.ts` + 입구 `app/push-field-run.ts`(전역 `__cwPushField` — 화면 단추 없음). 대조: 2천·1만·5만 × 120단계, 2천 × 1,200단계 모두 위치·속도 차 **0**(SwiftShader) · 반경 안 수 같음 · id 어긋남 0. WebGPU를 못 쓰면 CPU 길(상한 1만, 이유·상한 글, 저장값 그대로).
+- 시험: 단위 push-field 8 · e2e push-field-gpu 1 · push-field-fallback 1 · typecheck·lint 통과. 전체 검사 결과는 커밋 메시지·보고에.
+- 안 한 것: 3단계(구조 보기 노드·결과 보기·고르기·Undo·저장·시간축·오디오) · 기존 Vicsek 입자 노드는 그대로 · Windows 실제 GPU 1만 실측(요청표 83) · Three.js TSL 비교는 3단계에서 다시.
+- 읽은 원문: 이슈 #118 본문(댓글 0) · 사용자 첨부 지시 전문 · AGENTS.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md · R4_REMAINING #118 줄·9번 · particles.ts·sim-live.ts·result-stage.tsx 전문 · expr-picture-render.ts 앞부분.
+- Philosophy fit: 새 표현 규모(1만~5만 입자 상태)를 여는 계산 길을 기존 규칙 값 모양(노드 params) 그대로 받게 만들어 직접 편집 자유를 유지 · 소프트웨어 어댑터를 실제 GPU라 부르지 않고 CPU 대체를 숨기지 않음(정직) · 기존 입자 작품·포트 의미 안 바꿈 · 줄인 것 없음.
+
 ## I119-A·B 지연 사건 짝짓기 · 포트 계약 · 같은 대상 재연결(11-22 무인 · `claude/i119-latency-ports` · R4 남은 일 3·4번)
 - 문서(수용 기준 원문 · 측정 · 상태): `docs/working/I119_LATENCY_PORTS_20261122.md`.
 - A: `loop/latency-events.ts`(사건 장부·증거 등급·NTP 어긋남 ±RTT/2·p50/p95·지터·누락/중복/고아) · 사이드카 `stamp`(자기 시계 시각 + 적용 뒤 실제 값 되읽기) · `loop/pd-latency.ts`(진짜 libpd wasm · 표본 시계) · `tools/latency-measure.ts` → `evidence/I119-20261122/measurements.json`.
