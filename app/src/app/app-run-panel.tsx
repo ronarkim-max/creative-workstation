@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { externalBlender } from '../loop/external-blender.ts'
 import { appRunStore, RUN_STATE_TEXT, type RunApp } from '../loop/app-run.ts'
+import { TdAuthRow } from './td-auth-row.tsx'
 
 const APPS: { app: RunApp; label: string }[] = [{ app: 'touchdesigner', label: 'TouchDesigner' }, { app: 'blender', label: 'Blender' }, { app: 'max', label: 'Max' }]
 
@@ -31,6 +32,7 @@ export function AppRunPanel() {
           : <button onClick={async () => { const r = await c.appRunStop!({ app }); setNote(r.detail ?? `${label}: ${r.status}`) }}>{label} 지키기 멈춤</button>}
       </li>
     })}</ul>
+    <TdAuthRow />
     {note && <p aria-live="polite" className="muted">{note}</p>}
   </section>
 }

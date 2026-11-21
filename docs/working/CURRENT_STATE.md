@@ -10,6 +10,11 @@
 ## AUTO-OPEN-01 — 앱 켤 때 TD·Max도 켜기 · Claude 부르기 전 깨우기 (11-21 · `claude/auto-open`)
 - 사용자 09:24·09:26(원문: DECISION_REQUESTS 같은 이름 절). 파일: `desktop/app-autoopen.cjs`(설정·시작 때 켜기·깨우기·tasklist 검사) · app-runner.cjs `running`(두 번째 창 막기) · ai-mcp.cjs `wake`·고르기 안내 글 · main.cjs 이음새 · 화면 `app-run-panel.tsx` 체크 상자.
 - 시험: 데스크톱 단위(가짜 실행기·시계) 7개 + 화면 단위 1개 · 관련 e2e 5개 통과. **실기기 미확인**(TD·Max가 PC에서 정말 켜지고 MCP가 붙는지 — 요청표 71).
+## TD-TOKEN-01 — TD MCP 허가를 암호화해 기억 (11-21 아침 · `claude/td-token`)
+- 사용자 09:50 "자꾸 … MCP 사용 허가라는 크롬 창을 … 자동으로 되게 못하나?" → 권장안 09:51 "권장하는 대로 하자". 결정 절: DECISIONS_CURRENT 같은 이름(메모리만 규칙을 바꿈).
+- 파일: `desktop/td-auth.cjs`(암호화 저장소) · `mcp-hub.cjs`(첫 줄로 넘김·store 줄 받음·forgetTd) · `connections-mcp.cjs` `tdAuth`·`setTdAuthStore` · main.cjs 한 줄 + IPC `cw:td-auth` · `integrations/mcp_hub.py`(set_auth·remember·거절 시 한 번 지우고 다시) · 화면 `app/src/app/td-auth-row.tsx`(앱 실행 칸 안).
+- 시험: python 6(fake-sdk + 진짜 SDK 모델 왕복 1) · 데스크톱 6(가짜 safeStorage — 평문 없음·못 쓰면 파일 없음·깨진 파일·지우기·허브 첫 줄·store 줄) · 단위 2. 진짜 DPAPI·진짜 TD 동의·재시작 확인은 PC에서(USER_ACTION_QUEUE 72).
+- Philosophy fit: 사람이 매번 허가 창을 누르는 수고를 줄임(편의) · 안전 절차는 켠 채 · 지우기 단추로 사람이 되돌림. 줄인 것 없음.
 
 ## AI-CHAT-01 — Claude와 대화하며 작품 만들기 (11-21 아침 · `claude/ui-r5`)
 - 사용자 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거" · 답 "그 칸의 기본 메인 설정 자체를 AI랑 채팅 … 결과창에서 띄워가지고". 결정 절: DECISIONS_CURRENT 같은 이름.

@@ -8,8 +8,20 @@ const { maxBridge } = require('./connections-live-max.cjs');
 
 // ---- BACKGROUND-BUILD-01 (사용자 2026-11-08 19:16): 앱이 MCP로 뒤에서 짓기 — 화면을 누르지 않음 ----
 const mcpHubModule = require('./mcp-hub.cjs');
-let mcpHub = null;
-const theHub = () => (mcpHub ??= mcpHubModule.createHub());
+let mcpHub = null, tdAuthStore = null;
+const theHub = () => (mcpHub ??= mcpHubModule.createHub({ auth: tdAuthStore }));
+/** TD-TOKEN-01: 데스크톱 본체가 암호화 저장소(desktop/td-auth.cjs)를 한 번 넘김 — 허브를 띄우기 전에 */
+function setTdAuthStore(store) { tdAuthStore = store || null; }
+/** TD-TOKEN-01 화면: {action:'status'} = 기억 상태 · {action:'forget'} = 'TD 허가 지우기'. 토큰 값은 답에 없음 */
+function tdAuth(input) {
+  const action = input && typeof input === 'object' ? input.action : undefined;
+  if (action !== 'status' && action !== 'forget') return { status: 'rejected', detail: "action은 'status' 또는 'forget'" };
+  if (action === 'forget') {
+    const had = mcpHub ? mcpHub.forgetTd() : (tdAuthStore ? tdAuthStore.forget() : false);
+    return { status: 'applied', detail: had ? 'TD 허가를 지웠어요 — 다음 연결 때 한 번 다시 허가해요' : '지울 TD 허가가 없었어요', ...(tdAuthStore ? tdAuthStore.status() : { mode: 'memory', text: '' }) };
+  }
+  return { status: 'ok', ...(tdAuthStore ? tdAuthStore.status() : { mode: 'memory', text: 'TD 허가는 메모리에만(앱을 켤 때마다 한 번 허가)' }) };
+}
 /** 짓기 대상: 다리(MCP 서버를 켜고 끔) · 허브의 서버 이름 · 코드 실행 도구 이름과 인자 이름. TD는 처음 한 번 TD 안 동의 창을 사람이 누른다. */
 const MCP_TARGETS = Object.freeze({
   // picture: after a build, check a NEW frame arrived (PK-02) · recover: the bridge knows {picture:'reset'|'status'}
@@ -286,4 +298,4 @@ async function mcpEnsure(target) {
   if (on.status === 'not-connected') return { ok: false, detail: notConnected(t) };
   return { ok: true };
 }
-module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

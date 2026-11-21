@@ -10,6 +10,13 @@
 - 앱 시작 3초 뒤 설치된 TD·Max만 최소화 창으로 켬(APP-RUN-01 관리자 그대로: 이미 붙어 있으면 이어 씀 · **이미 켜져 있으면 두 번째 창을 켜지 않음**(tasklist) · 앱의 다리 파일만 · 끄지 않음). 설정 '앱 켤 때 TD·Max도 켜기'(기본 켬, userData/app-autoopen.json).
 - Claude 부르기 직전 TD·Max MCP가 안 붙어 있으면 켜고 최대 45초 기다린 뒤 붙은 것만 도구로 줌. Claude에게: 요청을 보고 프로그램을 스스로 고를 것(3D→Blender · 실시간 영상→TD · 소리·패치→Max/Pd · 여러 매체면 같이) + 지금 못 쓰는 앱과 이유.
 - ASSUMPTION AUTO-OPEN-WAIT: 45초(TD 첫 켜기가 느림 — PC 실측 전 값). ASSUMPTION AUTO-OPEN-RUNNING: 사람이 이미 연 TD·Max(다른 작품)는 건드리지 않고 다리가 붙기만 기다림 — 그 창에 다리가 없으면 그 앱은 '못 씀'으로 Claude에게 알림.
+## 2026-11-21 09:51 — TD-TOKEN-01 TD MCP 허가를 암호화해 기억 (USER_APPROVED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
+- **바뀐 규칙:** 전에는 TDMCP OAuth 출입증을 허브 메모리에만(디스크에 안 씀 — 앱을 켤 때마다 브라우저 동의 창). 이제 출입증 + 등록된 앱 정보(client info — 없으면 다시 등록해 또 물음)를 **Electron safeStorage(Windows = DPAPI, 이 Windows 사용자만 풂)로 암호화해** `userData/td-mcp-auth.bin` 하나에 둔다(`desktop/td-auth.cjs`).
+- 암호화를 쓸 수 없으면 **평문으로 쓰지 않고** 예전처럼 메모리만 — 연결 칸에 그렇게 알림. 깨진 파일은 버리고 한 번 다시 허가.
+- 허브(`integrations/mcp_hub.py`)는 파일을 쓰지 않음: 첫 줄로 받고, 새 출입증을 받으면 앱에 돌려줌(앱이 암호화). 만료 → SDK가 갱신용 표로 조용히 갱신. 기억한 것이 TD에서 거절되면(등록이 사라짐 등) 한 번 지우고 다시 물음(TD가 꺼짐·사람이 시간 안에 안 누름은 지우지 않음).
+- '뒤에서 실행·연결 유지' 칸에 상태 한 줄 + 'TD 허가 지우기'. 값은 화면·기록·오류 글 어디에도 없음.
+- ASSUMPTION TD-TOKEN-REJECT: "거절됨" 판단 = 오류 이름에 OAuth 또는 글에 invalid_client·invalid_grant·unauthorized·401·invalid_token(시간 초과·연결 오류 제외). PC에서 TD를 다시 켠 뒤에도 기억한 등록이 통하는지는 아직 모름(USER_ACTION_QUEUE 72).
+- 줄인 창작 행위: 없음. 안전: 허가 절차는 그대로 켜 둠(②안 아님) — 다른 프로그램은 여전히 허가 없이 TD를 못 조작.
 
 ## 2026-11-21 08:53 — AI-CHAT-01 Claude와 대화하며 작품 만들기 (USER_APPROVED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 뜻(구현): 'AI 요청' 칸의 맨 위 기본 = Claude 대화(예전 요청 방식은 그 아래 '다른 요청 방식'에 그대로) · 결과 화면 오른쪽 아래 '대화'로 같은 대화를 떠 있는 창으로.

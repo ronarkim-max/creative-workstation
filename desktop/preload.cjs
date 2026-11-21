@@ -114,6 +114,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   mcpReady: () => ipcRenderer.invoke('cw:mcp-ready'),
   mcpUndo: payload => ipcRenderer.invoke('cw:mcp-undo', payload),
   mcpStatus: () => ipcRenderer.invoke('cw:mcp-status'),
+  tdAuth: (a) => ipcRenderer.invoke('cw:td-auth', a), // TD-TOKEN-01 {action:'status'|'forget'}
   blenderPlug: payload => ipcRenderer.invoke('cw:blender-plug', payload),
   blenderUnplug: payload => ipcRenderer.invoke('cw:blender-unplug', payload),
   blenderBranch: payload => ipcRenderer.invoke('cw:blender-branch', payload),

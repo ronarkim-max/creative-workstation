@@ -48,7 +48,11 @@ function findUv() {
 const UNKNOWN_TEXT = '보낸 뒤라 그 프로그램에서 어디까지 됐는지 몰라요';
 const LATE_KEEP = 20;
 
-function createHub({ spawnImpl = spawn } = {}) {
+/**
+ * TD-TOKEN-01: auth = desktop/td-auth.cjs 저장소(없으면 예전처럼 메모리만). 허브를 띄우자마자 첫 줄로 기억한 TD 허가를 넘기고
+ * ({"auth": {...}|null, "persist": bool}), 허브가 새 출입증을 받으면 {"store": "td-auth", "data": ...}로 돌려줘 암호화해 둔다. 값은 적지 않는다.
+ */
+function createHub({ spawnImpl = spawn, auth = null } = {}) {
   let child = null, buf = '', nextId = 1, hello = null, lastError = '', notice = '';
   const waiting = new Map();
   /** 시간 초과로 포기한 뒤에 온 답(최근 LATE_KEEP개) — 정말 끝났는지 나중에 알 수 있게(작업 기록·상태에 보임) */
@@ -61,6 +65,7 @@ function createHub({ spawnImpl = spawn } = {}) {
     if (!uv) { lastError = 'uv를 못 찾았어요(MCP 서버를 돌리는 도구)'; return false; }
     if (!fs.existsSync(server)) { lastError = `Blender MCP 서버 폴더가 없어요: ${server}`; return false; }
     child = spawnImpl(uv, ['run', '--directory', server, 'python', path.join(dir, 'mcp_hub.py')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1' } });
+    if (auth) { try { child.stdin.write(JSON.stringify({ auth: auth.load(), persist: !!auth.available() }) + '\n'); } catch { /* 허브가 바로 죽음 — exit가 알림 */ } }
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
       buf += chunk;
@@ -69,6 +74,7 @@ function createHub({ spawnImpl = spawn } = {}) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let msg; try { msg = JSON.parse(line); } catch { continue; }
         if (msg && msg.hello) { hello = msg; continue; }
+        if (msg && msg.store === 'td-auth') { if (auth) { try { auth.save(msg.data === null ? null : msg.data); } catch { /* 저장 실패 — 다음에 다시 허가 */ } } continue; }
         if (msg && typeof msg.notice === 'string') { notice = String(msg.text || msg.notice).slice(0, 200); continue; }
         const w = msg && waiting.get(msg.id);
         if (w) { waiting.delete(msg.id); clearTimeout(w.timer); w.resolve(msg); }
@@ -98,8 +104,14 @@ function createHub({ spawnImpl = spawn } = {}) {
       child.stdin.write(JSON.stringify({ id, ...body }) + '\n');
     });
   }
+  /** TD 허가 지우기: 저장한 것을 지우고, 허브가 떠 있으면 메모리의 것도 버리고 TD 연결을 끊게 함(다음 연결 때 다시 허가) */
+  function forgetTd() {
+    const had = auth ? auth.forget() : false;
+    if (child) { try { child.stdin.write(JSON.stringify({ auth: null, persist: !!(auth && auth.available()), drop: 'td' }) + '\n'); } catch { /* 이미 없음 */ } }
+    return had;
+  }
   function stop() { if (child) { try { child.stdin.end(); child.kill(); } catch { /* already gone */ } child = null; } }
-  return { request, stop, status: () => ({ running: !!child, ready: !!hello, lastError, notice, late: late.slice() }) };
+  return { request, stop, forgetTd, authStatus: () => (auth ? auth.status() : { mode: 'memory', text: 'TD 허가는 메모리에만(앱을 켤 때마다 한 번 허가)' }), status: () => ({ running: !!child, ready: !!hello, lastError, notice, late: late.slice() }) };
 }
 
 /** PK-18 안전 확인: 들어 있는 짓기는 모두 앱이 만든 시험 장면(into:'own') — 사용자 작품 파일 짓기는 MCP-COPY-01 사본 길 전에는 없다. */
