@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## I119-A·B 지연 사건 짝짓기 · 포트 계약 · 같은 대상 재연결(11-22 무인 · `claude/i119-latency-ports` · R4 남은 일 3·4번)
+- 문서(수용 기준 원문 · 측정 · 상태): `docs/working/I119_LATENCY_PORTS_20261122.md`.
+- A: `loop/latency-events.ts`(사건 장부·증거 등급·NTP 어긋남 ±RTT/2·p50/p95·지터·누락/중복/고아) · 사이드카 `stamp`(자기 시계 시각 + 적용 뒤 실제 값 되읽기) · `loop/pd-latency.ts`(진짜 libpd wasm · 표본 시계) · `tools/latency-measure.ts` → `evidence/I119-20261122/measurements.json`.
+- VM 실측(n=60): 내장 Blender 송신→답 p50 5.06 / p95 5.65 ms(그중 GN 평가 3.49 ms 실측, 전송 왕복 1 ms 안) · 내장 Pd 메시지→출력 표본 p50 0.63 / p95 1.25 ms(놓침 0) · UDP loopback p50 0.07 ms · FUDI TCP p50 0.06 ms · 누락·중복 0. **Windows·TD·Max 아님**.
+- B: 포트 한 표 `desktop/port-table.cjs`(19줄 · 충돌 0 · 7414 TD-BACK 자리 · 3000·9876 바깥 겹침 가능 표시) · 계약 `loop/port-contract.ts`(예약 전부 false) · 재연결 `loop/target-resolve.ts` + 그물 중계기(`app/mesh-resolve.ts`): 대상 종류·값 종류가 바뀌거나 없으면 '미해결' — 받지도 보내지도 않고 판에 이유·후보 · 내장 Blender GN 잇기는 소켓 identifier로 다시 찾음(이름 바뀜 → 새 이름).
+- 시험: 단위 latency-events 6 · target-resolve 11 · tools pd-latency 1 · port-contract 5 · mesh 5(기대값 고침) · desktop port-table 4(진짜 UDP loopback 포함) · python test_i119_sidecar 4(진짜 bpy: stamp·되읽기·소켓 ID가 이름 바꿈·저장·다시 열기에서 같음) · e2e i119-reopen 1(가짜 다리) + four-program 그대로.
+- 읽은 원문: 이슈 #119 본문(댓글 0) · 사용자 첨부 지시 전문 · AGENTS.md · PROJECT_VISION.md · R4_REMAINING #119 줄·9절 · latency.ts·time.ts·adapter-caps.ts·mesh-runner.ts·blend-link(-run).ts·pd-kernel.ts·connections-seq.cjs 전문/관련부 · TD-BACK-01 결정 줄(가지 claude/artwork-tidewell).
+- Philosophy fit: 정직한 추출 강화(보냄/받음/적용/관찰과 실측/추정/모름을 섞지 않음 · 스피커 시각이라 부르지 않음) · 원본 보호(다시 열 때 다른 물체에 조용히 쓰지 않음) · 창작 가능성 줄인 것 없음(옛 작품 그대로 열림 · 미해결은 그 잇기만 쉼). 줄인 것: 경로가 없을 때 후보 하나를 자동으로 잇지 않음(편의 ↓, 정확성 우선 — ASSUMPTION I119-RESOLVE).
+
 ## TRACE-01 진짜 종단 흔들림 진단(11-22 05:35)
 - 고친 것: TRACE-RACE-01 — 누른 뒤 React가 다음 그리기에서 `data-blend-chosen`을 바꾸는데 시험이 바로 읽어 빈 값을 읽었음(부하 때) → 정답 값까지 기다린 뒤 읽음(판정 기준 그대로).
 - 남은 것(**부하 민감 — 회귀 아님 확인**): 부하 평균 약 5일 때 고르기 칸 하나(Scatter·Floor 등)가 5초 기다려도 빈 값 · 같은 실패가 앞서 통과한 2dcc65e에서도 지금 부하로 재현됨(제품 변경과 무관). 누른 곳은 모두 3D 캔버스(`elementFromPoint`로 확인 — 덮는 칸 없음). 짐작: 새 장면의 평가 메시가 부하 때 늦게 다 와서 그 순간 광선이 맞을 물체가 없음 → **미해결·조사 필요**(R4_REMAINING 2번). 조용한 기계에서 다시.

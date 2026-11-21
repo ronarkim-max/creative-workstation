@@ -13,6 +13,7 @@
  * ASSUMPTION(Claude, 사용자 "구현 방식은 Claude가 정함"): 첫 그물의 길(아래 meshChoice)은 받은 구조에서 이을 수 있는 첫 것으로 고른 시작점.
  * 사람은 구조에서 받기·보내기·법칙을 더하고 지우고 바꾼다(같은 노드·잇기·실행 취소).
  */
+import { expectFrom } from './target-resolve.ts' // I119-B: 잇는 순간 본 대상의 모습(다시 열 때 대조)
 import type { ExternalBinding, GraphNode, NodeId, Project } from '../model/types.ts'
 import type { Op } from '../model/commands.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
@@ -148,8 +149,8 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
   if (!i.td) missing.td = 'TD 구조를 아직 못 받았어요(TD에 /cw_probe)'
   else if (!motion || !motionPar || !spin?.chans?.length) missing.td = 'TD /cw_probe에 motion(값)·spin(채널)이 없어요 — 새 /cw_probe가 필요해요'
   else {
-    writes.td = { b: { program: 'td-par', path: motion.path, par: motionPar.name, label: 'motion · 돌기 빠르기' }, label: 'motion · 돌기 빠르기', lo: 0, hi: 4 }
-    reads.td = { b: { program: 'td', path: spin.path, chan: spin.chans[0]! }, label: `spin · 쌓인 돌기(${spin.chans[0]})`, lo: 0, hi: 1 }
+    writes.td = { b: { program: 'td-par', path: motion.path, par: motionPar.name, label: 'motion · 돌기 빠르기', expect: expectFrom(motion, motionPar.name) }, label: 'motion · 돌기 빠르기', lo: 0, hi: 4 }
+    reads.td = { b: { program: 'td', path: spin.path, chan: spin.chans[0]!, expect: expectFrom(spin) }, label: `spin · 쌓인 돌기(${spin.chans[0]})`, lo: 0, hi: 1 }
   }
   // Max
   const mx = i.max?.ops ?? [], ruleIn = mx.find((o) => o.path === '/max/rule_in')
@@ -158,16 +159,16 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
   else if (!ruleIn || !out) missing.max = 'Max 패치에 규칙 자리(rule_in → 계산 → 숫자 상자)가 없어요'
   else {
     const r = maxRule(mx, out.inputs[0] ?? out.path), hz = 'error' in r ? null : r
-    writes.max = { b: { program: 'max', path: ruleIn.path, par: 'value', label: 'rule_in' }, label: 'rule_in(규칙 자리 입력)', lo: 0, hi: 1 }
-    reads.max = { b: { program: 'max', path: out.path, par: 'value', label: out.name }, label: `${out.path.split('/').pop()} · Max가 계산한 값${hz ? `(${hz.boxes.join(' → ')})` : ''}`, lo: 130.81, hi: 1046.5 }
+    writes.max = { b: { program: 'max', path: ruleIn.path, par: 'value', label: 'rule_in', expect: expectFrom(ruleIn, 'value') }, label: 'rule_in(규칙 자리 입력)', lo: 0, hi: 1 }
+    reads.max = { b: { program: 'max', path: out.path, par: 'value', label: out.name, expect: expectFrom(out, 'value') }, label: `${out.path.split('/').pop()} · Max가 계산한 값${hz ? `(${hz.boxes.join(' → ')})` : ''}`, lo: 130.81, hi: 1046.5 }
   }
   // Blender
   const bl = i.blender?.ops ?? [], probe = bl.find((o) => o.name === 'CW_Probe' && o.family === 'OBJ'), rot = parOf(probe, 'rotation_euler_z')
   if (!i.blender) missing.blender = externalBlender.get() ? 'Blender 구조를 아직 못 받았어요(Blender 켜기)' : BLENDER_OUTSIDE_MISSING
   else if (!probe || rot?.mode !== 'constant') missing.blender = 'Blender에 CW_Probe의 돌기(z) 값이 없어요'
   else {
-    writes.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z' }, label: 'CW_Probe · 돌기 z', lo: 0, hi: Math.PI * 2 }
-    reads.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z' }, label: 'CW_Probe · 실제 돌기 z', lo: 0, hi: Math.PI * 2 }
+    writes.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z', expect: expectFrom(probe, 'rotation_euler_z') }, label: 'CW_Probe · 돌기 z', lo: 0, hi: Math.PI * 2 }
+    reads.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z', expect: expectFrom(probe, 'rotation_euler_z') }, label: 'CW_Probe · 실제 돌기 z', lo: 0, hi: Math.PI * 2 }
   }
   // Live
   const lv = i.ableton?.ops ?? [], bridgeLike = /producer.?pal|cw.?bridge|creative.?workstation|ableton.?mcp/i
@@ -182,9 +183,9 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
   else {
     const lo = liveRange?.lo ?? 0, hi = liveRange?.hi ?? 1
     // 보내는 노브의 범위는 모름(Live watch는 받는 노브만 알려 줌) → 0..1(Live 장치 노브 대부분의 정규 범위 · ASSUMPTION)
-    if (other && LIVE_WRITE_SAFE) writes.live = { b: { program: 'ableton', path: knob.o.path, par: other.name, label: other.label }, label: other.label, lo: 0, hi: 1 }
+    if (other && LIVE_WRITE_SAFE) writes.live = { b: { program: 'ableton', path: knob.o.path, par: other.name, label: other.label, expect: expectFrom(knob.o, other.name) }, label: other.label, lo: 0, hi: 1 }
     else if (LIVE_WRITE_SAFE) missing.live = `${knob.label}만 있어요 — 받는 노브와 다른 보내는 노브가 필요해요(같은 노브에 넣으면 Live가 멈춤)`
-    reads.live = { b: { program: 'ableton', path: knob.o.path, par: knob.name, label: knob.label }, label: knob.label, lo, hi }
+    reads.live = { b: { program: 'ableton', path: knob.o.path, par: knob.name, label: knob.label, expect: expectFrom(knob.o, knob.name) }, label: knob.label, lo, hi }
   }
   return { reads, writes, missing }
 }

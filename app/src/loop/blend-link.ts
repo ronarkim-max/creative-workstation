@@ -62,7 +62,7 @@ export function stepEnvelope(music: MusicSection, trackId: string, tick: number,
 export type ControlSource =
   | { kind: 'step-envelope'; trackId: string; score?: LinkScore; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
   | { kind: 'value'; label: string } // 오디오 레벨·LFO 등 앱이 0..1로 넘겨 주는 값
-export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; map: RangeMap }
+export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; /** I119-B: Blender 소켓 identifier */ inputId?: string; map: RangeMap }
 export interface BlendOutputLink { id: string; measure: Measure['name']; object: string; target: { trackId: string | 'ret'; moduleId: string; param: string }; map: RangeMap }
 /** The four stored switches are indexed by absolute beat modulo four. */
 export function gateAtBeat(seed: number, linkId: string, src: Extract<ControlSource, { kind: 'step-envelope' }>, beat: number): boolean {

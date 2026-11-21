@@ -41,8 +41,8 @@ function built(c = meshChoice({ td, max, blender, ableton })) {
 describe('MESH-01 네 프로그램 그물', () => {
   it('받은 실제 구조로 받기·보내기 고르기: TD motion→spin · Max rule_in→freq · Blender 돌기 · Live 장치 노브(다리 장치 빼고)', () => {
     const c = meshChoice({ td, max, blender, ableton })
-    expect(c.writes.td?.b).toEqual({ program: 'td-par', path: '/cw_probe/motion', par: 'const0value', label: 'motion · 돌기 빠르기' })
-    expect(c.reads.td?.b).toEqual({ program: 'td', path: '/cw_probe/spin', chan: 'motion' })
+    expect(c.writes.td?.b).toEqual({ program: 'td-par', path: '/cw_probe/motion', par: 'const0value', label: 'motion · 돌기 빠르기', expect: { type: 'x', family: 'CHOP', valueType: 'number' } }) // I119-B: 잇는 순간 본 대상의 모습
+    expect(c.reads.td?.b).toEqual({ program: 'td', path: '/cw_probe/spin', chan: 'motion', expect: { type: 'x', family: 'CHOP' } })
     expect(c.writes.max?.b.path).toBe('/max/rule_in'); expect(c.reads.max?.b.path).toBe('/max/freq')
     expect(c.reads.live?.b).toMatchObject({ path: '/live/r0/d0', par: 'p1' })
     expect(c.writes.live).toBeUndefined() // LIVE-HANG: Live는 받기만(보내면 Live가 멈춤 — 실제 PC 세 번)
@@ -64,7 +64,7 @@ describe('MESH-01 네 프로그램 그물', () => {
     const only = meshStep(doc, new Map([[id('node-mesh-live-in'), 0.5]]), 0)
     expect(only.map((w) => w.binding.program)).toEqual([]) // TD 보내기는 Live와 Blender 둘 다 받아야 함
     const some = meshStep(doc, new Map([[id('node-mesh-td-in'), 2.25]]), 0)
-    expect(some).toEqual([{ nodeId: id('node-mesh-max-out'), binding: { program: 'max', path: '/max/rule_in', par: 'value', label: 'rule_in' }, value: 0.25 }]) // spin 2.25 → 소수 0.25
+    expect(some).toEqual([{ nodeId: id('node-mesh-max-out'), binding: { program: 'max', path: '/max/rule_in', par: 'value', label: 'rule_in', expect: { type: 'x', family: 'BOX', valueType: 'number' } }, value: 0.25 }]) // spin 2.25 → 소수 0.25
   })
   it('서로 움직임: 프로그램 반응(TD는 쌓고 · Max는 scale→mtof · Blender·Live는 받은 값 그대로)을 흉내 내 20바퀴 — 값이 돌며 계속 변하고 고리를 끊으면 멈춤', () => {
     const run = (cut: boolean) => {

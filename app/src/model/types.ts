@@ -186,7 +186,13 @@ export interface GraphNode {
   blend?: BlendSpec
 }
 
-export type ExternalBinding =
+/**
+ * I119-B(#119 B절 "저장·재열기나 세션 변경 때 같은 대상을 다시 연결한다. 안정 ID가 있으면 우선하고, 이름/경로로 찾는 경우에도 객체와 자료형을 확인한다"):
+ * 잇기를 만들 때 본 대상의 모습. 다시 열 때 지금 구조와 대조한다(loop/target-resolve.ts) — 다르거나 후보가 여럿이면 '미해결'로 쉬고 고르지 않는다.
+ * 없으면(옛 작품) 경로·값 이름만 본다(그대로 열림).
+ */
+export interface TargetExpect { /** 그 프로그램이 준 안정 ID(있을 때만) */ uid?: string; /** 연산자·물체 종류(TdOp.type) */ type?: string; family?: string; valueType?: 'number' | 'boolean' }
+export type ExternalBinding = (
   | { program: 'td'; path: string; chan: string }
   | { program: 'blender'; path: string; par: string; label: string }
   /** PD-08A A3: Live 세트의 값 하나를 작품 **입력**으로(kind 'source' · effect external-read에서만) */
@@ -199,6 +205,7 @@ export type ExternalBinding =
   | { program: 'midi'; path: string; par: string; label: string }
   /** MIC-INPUT-01(사용자 2026-11-12): 마이크에서 뽑은 숫자 하나를 작품 **입력**으로 — path = 'mic', par = 'level'(세기) | 'pitch'(음높이). 소리 자체는 문서에 없다 */
   | { program: 'mic'; path: string; par: string; label: string }
+) & { expect?: TargetExpect }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 

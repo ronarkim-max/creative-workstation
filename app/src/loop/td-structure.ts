@@ -7,7 +7,7 @@
  */
 import { editTabs } from './edit-tabs.ts'
 export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string; /** TEAR-SEPARATE-01: 키프레임 곡선 표본 [프레임, 값][] — Blender 움직임 단계(ANIM)에만 */ keys?: [number, number][]; /** MAP-02: 그 프로그램이 선언한 조절 범위(있을 때만) */ range?: [number, number] }
-export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[] }
+export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[]; /** I119-B: 그 프로그램의 안정 ID(보내는 다리만 — 없으면 이름·종류로만 확인) */ uid?: string }
 /** TD 스냅숏과 Blender 스냅숏이 같은 모양(Blender: family OBJ·MOD·COMP). */
 export interface TdStructure { v: 1; root: string; ops: TdOp[] }
 

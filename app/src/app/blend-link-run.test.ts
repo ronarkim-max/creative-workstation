@@ -97,6 +97,21 @@ describe('blend link runner', () => {
     store.undo(); blendLinkRun.setProject(store.getSnapshot().document); expect(blendLinkRun.view.nodeId).toBe(id)
   })
 
+  it('I119-B: 읽은 장면과 대조 — 같은 소켓 ID면 이름이 바뀌어도 새 이름으로 · 같은 이름이 다른 소켓이면 그 줄만 쉬고 미해결(고르지 않음)', async () => {
+    const { store, id, links } = await work()
+    const node = store.getSnapshot().document.composition.nodes[id]!
+    if (!isBlendNode(node)) throw new Error('no blend')
+    const withId: BlendLinkSpec = { ...links, inputs: [{ ...links.inputs[0]!, inputId: 'Socket_2' }] }
+    const n2 = { ...node, blend: { ...node.blend, links: withId } }, music = playMusicOf(store.getSnapshot().document)
+    const scene = (name: string, sid: string) => ({ groups: [{ name: 'Branch', nodes: [], links: [], interface: [{ id: sid, name, index: 0, type: 'NodeSocketFloat', dir: 'in' as const }] }] }) as unknown as Parameters<typeof usableLinks>[2]
+    const moved = usableLinks(n2, music, scene('Opening', 'Socket_2'))
+    expect(moved.links.inputs[0]?.input).toBe('Opening')
+    expect(moved.idle[links.inputs[0]!.id]).toBeUndefined()
+    const other = usableLinks(n2, music, scene('Spread', 'Socket_9'))
+    expect(other.links.inputs).toEqual([])
+    expect(other.idle[links.inputs[0]!.id]).toMatch(/^미해결 — .*다른 소켓/)
+    expect(usableLinks(n2, music, null).links.inputs[0]?.input).toBe('Spread') // 장면을 아직 안 읽었으면 예전처럼
+  })
   it('beatAreaOps: builds music + links only when the read scene really has Branches / CW_Branches / Spread / area', () => {
     const sc = GN_SCENE_SHAPE, g = sc.groups[0]!
     const node = blendSceneNode('n', { copy: 'a.blend', source: { name: 'a.blend', sha256: 'a'.repeat(64) }, blenderVersion: '5.3.0' }, [{ ref: { object: 'Branches', modifier: 'GeometryNodes', group: 'CW_Branches' }, iface: g.interface }], ['Branches'])
