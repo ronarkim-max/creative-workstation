@@ -16,6 +16,7 @@ import { structureStores } from '../loop/td-structure.ts'
 import { musicTransport } from './music-shared.ts'
 import { blendLinkRun, playMusicOf } from './blend-link-run.ts'
 import { blendSync } from './blend-client.ts'
+import { arrangePos } from './arrange-view-state.ts'
 
 export const TICKS_PER_BEAT = 3840
 const PULSE_MS = 33, OSC_MS = 50, BLENDER_MS = 120
@@ -33,6 +34,7 @@ class WorldRun {
   private unsubStore: (() => void) | null = null
   private timer: ReturnType<typeof setInterval> | null = null
   private startBeat = 0
+  private playerLoops = false
   private view: FollowView = INITIAL
   private subs = new Set<() => void>()
   private lastOsc = 0; private lastBlender = 0; private lastSent = ''; private blenderBusy = false; private lastBlenderSec = -1
@@ -49,11 +51,14 @@ class WorldRun {
   attach(store: DocumentStore): () => void {
     this.unsubStore?.(); this.store = store
     this.lastOsc = 0; this.lastBlender = 0; this.lastSent = ''; this.lastBlenderSec = -1; this.blenderBusy = false // 새로 물릴 때마다 보냄 기록을 비움
-    const sync = () => { const p = this.doc(); if (!p) return; const tl = p.timeline; worldClock.setTempo(tl?.tempo ?? [{ atBeat: 0, bpm: p.music?.bpm ?? p.timing?.bpm ?? 120 }], tl?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4, tl?.loop ?? null) }
+    const sync = () => { const p = this.doc(); if (!p) return; const tl = p.timeline; const ml = p.music?.loop
+      // ASSUMPTION WORLD-LOOP-ARR: 되풀이 구간은 작품의 timeline.loop가 먼저, 없으면 편곡의 music.loop(틱)를 그대로 보임 — 편곡 구간은 재생기가 샘플 단위로 넘김(playerLoops)
+      this.playerLoops = !tl?.loop && !!ml
+      worldClock.setTempo(tl?.tempo ?? [{ atBeat: 0, bpm: p.music?.bpm ?? p.timing?.bpm ?? 120 }], tl?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4, tl?.loop ?? (ml ? { startBeat: ml.from / TICKS_PER_BEAT, lengthBeats: (ml.to - ml.from) / TICKS_PER_BEAT } : null)) }
     this.unsubStore = store.subscribe(sync); sync()
     worldClock.setDriver({
       playing: () => musicTransport.state === 'playing' || musicTransport.state === 'starting',
-      positionBeats: () => (musicTransport.state === 'playing' ? Math.max(this.startBeat, musicTransport.heardTickSmooth() / TICKS_PER_BEAT) : musicTransport.state === 'starting' ? this.startBeat : null),
+      positionBeats: () => (musicTransport.state === 'playing' ? (this.playerLoops ? Math.max(0, musicTransport.heardTickSmooth() / TICKS_PER_BEAT) : Math.max(this.startBeat, musicTransport.heardTickSmooth() / TICKS_PER_BEAT)) : musicTransport.state === 'starting' ? this.startBeat : null),
       play: async (from) => {
         const p = this.doc(); if (!p) return
         this.startBeat = from
@@ -62,9 +67,21 @@ class WorldRun {
       stop: () => musicTransport.stop(),
     })
     // 시퀀서 화면에서 직접 재생을 시작하면 그 시작 자리를 모름 → 재생기가 켜지는 순간의 자리(0 이상)를 그대로 읽음
-    const unTransport = musicTransport.subscribe(() => { if (musicTransport.state !== 'playing' && musicTransport.state !== 'starting') this.startBeat = 0; worldClock.pulse() })
+    let rolling = false
+    const unTransport = musicTransport.subscribe(() => {
+      const on = musicTransport.state === 'playing' || musicTransport.state === 'starting'
+      if (!on) this.startBeat = 0
+      worldClock.pulse()
+      // ASSUMPTION WORLD-STOP-MARKER(에이블톤식): 멈추면 재생 선은 편곡의 시작 자리(arrangePos)로 돌아감 — 다시 재생하면 같은 자리부터(시퀀서의 예전 동작 그대로)
+      if (rolling && !on) { const b = arrangePos.get() / TICKS_PER_BEAT; if (Math.abs(worldClock.get().positionBeats - b) > 1e-6) worldClock.seek(b) }
+      rolling = on
+    })
+    // ARRANGE-01 ↔ 월드 시계(계약 1·2): 편곡의 재생 시작 자리(arrangePos · 틱)와 월드 시계의 잡아 둔 자리는 같은 수 — 멈춰 있을 때 어느 쪽에서 옮겨도 같이 감
+    const unArr = arrangePos.subscribe(() => { const w = worldClock.get(), b = arrangePos.get() / TICKS_PER_BEAT; if (!w.playing && Math.abs(w.positionBeats - b) > 1e-6) worldClock.seek(b) })
+    let wasRolling = false // 재생 → 멈춤으로 바뀌는 그 알림은 건너뜀(멈춘 자리가 시작 자리를 덮지 않게 — 아래 WORLD-STOP-MARKER가 되돌림)
+    const unClock = worldClock.subscribe(() => { const w = worldClock.get(), t = Math.round(w.positionBeats * TICKS_PER_BEAT), skip = wasRolling; wasRolling = w.playing; if (!w.playing && !skip && arrangePos.get() !== t) arrangePos.set(t) })
     this.timer ??= setInterval(() => this.frame(), PULSE_MS)
-    return () => { unTransport(); if (this.store === store) { this.unsubStore?.(); this.unsubStore = null; this.store = null; worldClock.setDriver(null); if (this.timer) { clearInterval(this.timer); this.timer = null } } }
+    return () => { unTransport(); unArr(); unClock(); if (this.store === store) { this.unsubStore?.(); this.unsubStore = null; this.store = null; worldClock.setDriver(null); if (this.timer) { clearInterval(this.timer); this.timer = null } } }
   }
 
   private frame() {
@@ -72,7 +89,7 @@ class WorldRun {
     let w = worldClock.get()
     const now = Date.now()
     // 반복 구간: 끝을 넘으면 처음으로(ASSUMPTION WORLD-LOOP-GAP: 재생기를 그 박부터 다시 켬 — 넘어가는 순간 아주 짧게 끊길 수 있음, 샘플 단위 이음매 아님)
-    if (w.playing && w.loop && w.positionBeats >= w.loop.startBeat + w.loop.lengthBeats) { worldClock.seek(w.loop.startBeat); w = worldClock.get() }
+    if (w.playing && w.loop && !this.playerLoops && w.positionBeats >= w.loop.startBeat + w.loop.lengthBeats) { worldClock.seek(w.loop.startBeat); w = worldClock.get() }
     const key = `${w.playing ? 1 : 0}|${w.positionBeats.toFixed(4)}|${w.bpm}`
     const changed = key !== this.lastSent
     if (changed && now - this.lastOsc >= OSC_MS) { this.lastOsc = now; this.lastSent = key; this.sendOsc(w); this.sendPd(w) }

@@ -9,6 +9,7 @@ import { worldClock } from '../loop/world-clock.ts'
 import { musicTransport } from './music-shared.ts'
 import { blendSync } from './blend-client.ts'
 import { worldRun } from './world-clock-run.ts'
+import { arrangePos } from './arrange-view-state.ts'
 
 type Sent = { target: string; messages: { address: string; args: number[] }[] }
 const G = globalThis as unknown as { creativeConnections?: unknown }
@@ -98,5 +99,34 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     worldClock.seek(2); vi.advanceTimersByTime(300); await Promise.resolve(); await Promise.resolve()
     expect(frame).toHaveBeenCalledWith('node-blend', 1)
     expect(worldRun.getView().blender).toMatchObject({ state: 'following' }); expect(worldRun.getView().blender.why).toContain('프레임 49')
+  })
+  it('ARRANGE-01 ↔ 월드 시계: 편곡의 시작 자리(arrangePos · 틱)와 월드 자리는 같은 수 — 어느 쪽에서 옮겨도 같이 가고, 멈추면 시작 자리로 돌아감(에이블톤식)', async () => {
+    const store = createDocumentStore(createSeedProject())
+    const emit = () => (musicTransport as unknown as { emit(): void }).emit()
+    const play = vi.spyOn(musicTransport, 'play').mockImplementation(async () => { musicTransport.state = 'playing'; emit() })
+    vi.spyOn(musicTransport, 'stop').mockImplementation(() => { musicTransport.state = 'off'; emit() })
+    detach = worldRun.attach(store)
+    arrangePos.set(8 * 3840); expect(worldClock.get().positionBeats).toBe(8) // 편곡 눈금자를 누름 → 월드 재생 선
+    worldClock.seek(12); expect(arrangePos.get()).toBe(12 * 3840) // 월드 타임라인에서 옮김 → 편곡 시작 자리
+    worldClock.play(); await Promise.resolve(); expect(play.mock.calls.at(-1)![1]).toBe(12 * 3840)
+    vi.spyOn(musicTransport, 'heardTickSmooth').mockReturnValue(20 * 3840); vi.advanceTimersByTime(40)
+    expect(worldClock.get()).toMatchObject({ playing: true, positionBeats: 20 }); expect(arrangePos.get()).toBe(12 * 3840) // 재생 중에는 시작 자리를 건드리지 않음
+    musicTransport.stop() // 시퀀서 화면의 정지 단추와 같은 길
+    expect(worldClock.get()).toMatchObject({ playing: false, positionBeats: 12 }); expect(arrangePos.get()).toBe(12 * 3840)
+    arrangePos.set(0)
+  })
+  it('편곡의 되풀이 구간(music.loop · 틱)이 월드 타임라인에 그대로 보이고, 넘기기는 재생기가 함(월드 시계가 다시 켜지 않음) · timeline.loop가 있으면 그것이 먼저', async () => {
+    const base = createSeedProject()
+    const music = { ...addTrack(base.music, 'kick', ((n) => (p: string) => `${p}-${++n}`)(0)).music, loop: { from: 4 * 3840, to: 12 * 3840 } }
+    const store = createDocumentStore({ ...base, music } as never)
+    const play = vi.spyOn(musicTransport, 'play').mockImplementation(async () => { musicTransport.state = 'playing' })
+    detach = worldRun.attach(store)
+    expect(worldClock.get().loop).toEqual({ startBeat: 4, lengthBeats: 8 })
+    worldClock.seek(4); worldClock.play(); await Promise.resolve(); const calls = play.mock.calls.length
+    vi.spyOn(musicTransport, 'heardTickSmooth').mockReturnValue(12.2 * 3840); vi.advanceTimersByTime(80)
+    expect(play.mock.calls.length).toBe(calls) // 다시 켜지 않음(재생기가 샘플 단위로 넘김)
+    const r = store.dispatch(tx([{ type: 'timeline.set', args: { timeline: { ...defaultTimeline(store.getSnapshot().document), loop: { startBeat: 0, lengthBeats: 2 } } } }]))
+    expect(r).toMatchObject({ ok: true })
+    expect(worldClock.get().loop).toEqual({ startBeat: 0, lengthBeats: 2 })
   })
 })
