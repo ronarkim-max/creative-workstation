@@ -45,6 +45,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 const DESKTOP_WRITES: Record<string, string> = {
   'ai-attach.cjs': '첫 짓기 첨부 사본(userData/ai-attach — 사람이 열기 창에서 고른 파일의 사본 · 뽑은 장면 PNG·측정 글 · 원본은 읽기만 — AI-ATTACH-01)',
   'app-autoopen.cjs': '앱 켤 때 TD·Max도 켜기 설정(userData/app-autoopen.json — 켬/끔 하나뿐(사람 설정) — AUTO-OPEN-01)',
+  'max-agent.cjs': 'Max MCP 에이전트 js 두 개·socket.io를 사람이 깐 maxmsp-mcp에서 앱 설치 폴더 integrations\\live-max로 복사(없거나 다를 때만 — MAX-AGENT-01)',
   'td-auth.cjs': 'TD 허가(TDMCP 출입증·등록 정보)의 암호화 사본 하나(userData/td-mcp-auth.bin — safeStorage/DPAPI · 암호화를 못 쓰면 쓰지 않음 — TD-TOKEN-01)',
   'ai-last-log.cjs': 'AI 계획 부름 디버그 기록(~/Documents/Creative-Workstation/logs/ai-last.json · 최근 5번 · 비밀 가림 · 그래프 전문 없음 — AI-XBUILD-MUST-01)',
   'bridge-home.cjs': 'TD 다리 스크립트의 고정 사본(~/Documents/Creative-Workstation/bridge · 지금 판 파일을 지문 확인해 채움 · 사람이 고친 파일은 덮지 않고 .new — CW-BRIDGE-HOME · 다리 코드뿐)',

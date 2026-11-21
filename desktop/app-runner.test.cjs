@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAppRunner, windowsMinimizedLaunch, APPS, LAUNCH_GRACE_MS, RECONNECT_GRACE_MS, MAX_RELAUNCH } = require('./app-runner.cjs');
 
-function rig({ up = {}, installed = true } = {}) {
+function rig({ up = {}, installed = true, prepareMax = false } = {}) {
   let t = 1000;
   const launches = [], reconnects = [];
   const r = createAppRunner({
@@ -15,6 +15,7 @@ function rig({ up = {}, installed = true } = {}) {
     launch: (app, exe, args) => { launches.push({ app, exe, args }); },
     probe: async (app) => !!up[app],
     reconnect: (app) => { reconnects.push(app); },
+    prepareMax,
   });
   return { r, launches, reconnects, up, advance: (ms) => { t += ms; } };
 }
@@ -39,11 +40,22 @@ test('이미 켜져 붙어 있으면 새로 켜지 않고 이어 붙음(attach)'
   assert.equal(k.launches.length, 0);
 });
 
-test('Max는 저장소 다리 패치만 엶', async () => {
-  const k = rig();
+test('Max는 저장소의 다리 + MCP 에이전트 패치만 엶(MAX-AGENT-01 — 다리만 있는 패치로는 Max MCP가 못 붙었음) · 켜기 전에 에이전트 파일 준비', async () => {
+  const prepared = [];
+  const k = rig({ prepareMax: (d) => { prepared.push(d); return { ok: true, copied: [], why: '' }; } });
   await k.r.start({ app: 'max' });
   assert.equal(k.launches.length, 1);
-  assert.match(k.launches[0].args[0], /creative_workstation_bridge\.maxpat$/);
+  assert.match(k.launches[0].args[0], /live-max[\\/]creative_workstation_max_mcp\.maxpat$/);
+  assert.equal(prepared.length, 1); assert.match(prepared[0], /live-max$/);
+});
+
+test('MAX-AGENT-01 openAgentPatch: 이미 켜진 Max에 앱 패치를 엶 · 에이전트 파일이 없으면 열지 않고 이유', () => {
+  const ok = rig({ prepareMax: () => ({ ok: true, copied: ['max_mcp.js'], why: '' }) });
+  assert.deepEqual(ok.r.openAgentPatch(), { ok: true, detail: 'Max에 다리 + MCP 에이전트 패치를 열었어요' });
+  assert.match(ok.launches[0].args[0], /creative_workstation_max_mcp\.maxpat$/);
+  const bad = rig({ prepareMax: () => ({ ok: false, copied: [], why: 'socket.io가 없어요' }) });
+  assert.deepEqual(bad.r.openAgentPatch(), { ok: false, detail: 'socket.io가 없어요' }); assert.equal(bad.launches.length, 0);
+  assert.equal(rig({ installed: false }).r.openAgentPatch().ok, false);
 });
 
 test('끊김 → reconnecting(우리 서버 다시 듣기) → 다시 붙으면 connected · 다시 켜지 않음', async () => {

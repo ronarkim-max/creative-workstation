@@ -32,8 +32,9 @@ const APPS = Object.freeze({
   max: Object.freeze({
     label: 'Max', exeEnv: 'CW_MAX_EXE',
     defaults: ["C:\\Program Files\\Cycling '74\\Max 9\\Max.exe"],
-    args: (integrations) => [path.join(integrations, 'live-max', 'creative_workstation_bridge.maxpat')],
-    background: '최소화 창으로 켬. Max는 창 없는 실행이 없음. 다리 패치만 엶(사람 작품 패치는 열지 않음)',
+    // MAX-AGENT-01: 다리 + Max MCP 에이전트 패치(creative_workstation_max_mcp.maxpat — 다리만 있는 패치로는 Max MCP가 붙지 못했음)
+    args: (integrations) => [path.join(integrations, 'live-max', 'creative_workstation_max_mcp.maxpat')],
+    background: '최소화 창으로 켬. Max는 창 없는 실행이 없음. 앱의 다리 + MCP 에이전트 패치만 엶(사람 작품 패치는 열지 않음)',
   }),
 });
 
@@ -96,9 +97,28 @@ function createAppRunner(io) {
     let already = false;
     try { already = !!(io.running && io.running(app, exe)); } catch { already = false; }
     if (already) { set(app, { state: 'launching', since: now(), tries: (s.tries || 0) + 1, ownLaunch: false, detail: `${APPS[app].label}가 이미 켜져 있어요 — 새로 켜지 않고 다리가 붙기를 기다려요` }); return { status: 'running', state: 'launching' }; }
+    if (app === 'max') prepareAgent(); // MAX-AGENT-01: 에이전트 js·socket.io를 패치 옆에(없을 때만)
     try { io.launch(app, exe, APPS[app].args(io.integrations || '')); } catch (e) { set(app, { state: 'failed', detail: `켜지 못했어요: ${String(e && e.message || e).slice(0, 200)}` }); return { status: 'failed', state: 'failed' }; }
     set(app, { state: 'launching', since: now(), tries: (s.tries || 0) + 1, ownLaunch: true, detail: `최소화 창으로 켜는 중(${(s.tries || 0) + 1}번째)` });
     return { status: 'launching', state: 'launching' };
+  }
+
+  function prepareAgent() {
+    if (io.prepareMax === false || !io.integrations) return null;
+    const f = io.prepareMax || ((liveMax) => require('./max-agent.cjs').prepareMaxAgent({ liveMax, src: require('./max-agent.cjs').maxmspDir(env) }));
+    try { return f(path.join(io.integrations, 'live-max')); } catch { return null; }
+  }
+  /**
+   * MAX-AGENT-01: 이미 켜진 Max(사람이 켰거나 다리만 연 판)에 앱의 다리 + 에이전트 패치를 연다 — Max는 같은 창(프로그램)에서 그 패치만 새로 엶.
+   * 사람 작품 패치는 건드리지 않음. 돌려줌: { ok, detail }
+   */
+  function openAgentPatch() {
+    const exe = exePath('max');
+    if (!exe) return { ok: false, detail: 'Max 실행 파일을 못 찾았어요' };
+    const prep = prepareAgent();
+    if (prep && !prep.ok) return { ok: false, detail: prep.why };
+    try { io.launch('max', exe, APPS.max.args(io.integrations || '')); } catch (e) { return { ok: false, detail: `패치를 열지 못했어요: ${String(e && e.message || e).slice(0, 200)}` }; }
+    return { ok: true, detail: 'Max에 다리 + MCP 에이전트 패치를 열었어요' };
   }
 
   let ticking = false;
@@ -138,7 +158,7 @@ function createAppRunner(io) {
   function dispose(clearIntervalFn = clearInterval) { if (timer) clearIntervalFn(timer); timer = null; listeners.clear(); }
   function onStatus(f) { listeners.add(f); return () => listeners.delete(f); }
 
-  return { start, stop, tick, status, run, dispose, onStatus, exePath };
+  return { start, stop, tick, status, run, dispose, onStatus, exePath, openAgentPatch };
 }
 
 /** Windows: 최소화 창으로 켜기(`start /min`). 다른 운영체제에서는 켜지 않음(이 세 앱의 다리는 Windows에서만 확인). */

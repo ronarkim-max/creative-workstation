@@ -53,10 +53,12 @@ function createAutoOpen(io) {
     io.runner.run();
     await io.runner.start({ app }).catch(() => null);
     const until = now() + waitMs;
-    let last = { ok: false, detail: '켜는 중' };
+    let last = { ok: false, detail: '켜는 중' }, opened = false;
     while (true) {
       last = await io.ensure(t).catch((e) => ({ ok: false, detail: e.message }));
       if (last.ok || now() >= until) break;
+      // MAX-AGENT-01: Max 다리는 붙었는데 MCP 에이전트가 없음(다리만 있는 패치가 열려 있음) → 다리 + 에이전트 패치를 한 번 열어 줌
+      if (t === 'max' && last.agent === false && !opened && io.runner.openAgentPatch) { opened = true; const o = io.runner.openAgentPatch(); if (!o.ok) { last = { ok: false, detail: o.detail }; break } }
       await sleep(WAKE_POLL_MS);
     }
     return last.ok ? { ok: true, woke: true } : { ok: false, detail: `켜 봤지만 ${Math.round(waitMs / 1000)}초 안에 붙지 않았어요(${String(last.detail || '').slice(0, 120)})` };

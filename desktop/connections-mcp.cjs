@@ -31,12 +31,13 @@ const MCP_TARGETS = Object.freeze({
 });
 /**
  * 다리가 안 붙었을 때 사람이 할 일 한 줄(11-19 PC 실측: Max가 켜져 있고 다른 패치가 열려 있는데 "Max 켜기"라고만 나와 무엇을 열지 몰랐음).
- * Max 다리는 integrations\live-max\creative_workstation_bridge.maxpat(앱의 'Max 켜기'가 이 패치를 엶 — 켜진 Max에도 열림). 그 패치가 Max 안 MCP도 켠다.
+ * Max 다리는 integrations\live-max\creative_workstation_max_mcp.maxpat(MAX-AGENT-01: 다리 + MCP 에이전트 · 앱의 'Max 켜기'가 이 패치를 엶 — 켜진 Max에도 열림).
+ * 예전에 가리키던 creative_workstation_bridge.maxpat에는 에이전트가 없어 Max MCP가 붙지 못했다.
  */
 function notConnected(t) {
   if (t.server !== 'max') return `${t.name} 다리 안 붙음 — ${t.name} 켜기`;
   const dir = mcpHubModule.integrationsDir();
-  const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_bridge.maxpat') : 'integrations\\live-max\\creative_workstation_bridge.maxpat';
+  const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_max_mcp.maxpat') : 'integrations\\live-max\\creative_workstation_max_mcp.maxpat';
   return `Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 ${patch} 열기`;
 }
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
@@ -296,6 +297,15 @@ async function mcpEnsure(target) {
   if (!t) return { ok: false, detail: `${target} MCP는 아직 이어지지 않았어요` };
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
   if (on.status === 'not-connected') return { ok: false, detail: notConnected(t) };
+  // MAX-AGENT-01: 다리가 붙어도 Max MCP 에이전트(127.0.0.1:5002)가 없으면 server.py가 바로 끝남("Connection closed") —
+  // 열렸는지 확인하고, 닫혀 있으면 죽은 서버를 붙이지 않고 이유를 돌려줌(agent: false → 깨우기가 에이전트 패치를 엶)
+  if (target === 'max') {
+    const open = await agentPortWait(10000);
+    if (!open) return { ok: false, agent: false, detail: 'Max MCP 에이전트(127.0.0.1:5002)가 안 켜져 있어요 — Max에 creative_workstation_max_mcp.maxpat이 열려 있지 않음' };
+  }
   return { ok: true };
 }
-module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+let agentPortWait = (ms) => require('./max-agent.cjs').waitPort(5002, ms);
+/** 시험용: 에이전트 포트 기다리기를 바꿈 */
+function setAgentPortWait(f) { agentPortWait = f || ((ms) => require('./max-agent.cjs').waitPort(5002, ms)); }
+module.exports = { setAgentPortWait, hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
