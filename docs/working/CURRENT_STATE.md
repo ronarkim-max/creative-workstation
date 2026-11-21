@@ -1,6 +1,10 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## TRACE-01 진짜 종단 흔들림 진단(11-22 05:35)
+- 고친 것: TRACE-RACE-01 — 누른 뒤 React가 다음 그리기에서 `data-blend-chosen`을 바꾸는데 시험이 바로 읽어 빈 값을 읽었음(부하 때) → 정답 값까지 기다린 뒤 읽음(판정 기준 그대로).
+- 남은 것(**부하 민감 — 회귀 아님 확인**): 부하 평균 약 5일 때 고르기 칸 하나(Scatter·Floor 등)가 5초 기다려도 빈 값 · 같은 실패가 앞서 통과한 2dcc65e에서도 지금 부하로 재현됨(제품 변경과 무관). 누른 곳은 모두 3D 캔버스(`elementFromPoint`로 확인 — 덮는 칸 없음). 짐작: 새 장면의 평가 메시가 부하 때 늦게 다 와서 그 순간 광선이 맞을 물체가 없음 → **미해결·조사 필요**(R4_REMAINING 2번). 조용한 기계에서 다시.
+
 ## 지금(11-22 01:40 · NIGHT-ART-R4 무인 — 사용자 첨부 지시 11-22 00:55 · Ralph Loop)
 - 합친 가지 `claude/ui-r5`: VIEW3D-04 · WORLD-TIME-4 · MAT-NODES-01 · ARRANGE-2 · NO-SOLARPUNK-01 + AI-MUSIC-KEEP-01(AI가 지은 시퀀서를 Blender 단계가 덮지 않음·바로 넣은 것이 있으면 앱 안 단계 없는 최종 답도 받음) + 업데이트가 PC의 뺀 예제도 지움 + STREAM-FOLD-01·GIZMO-CAM-01.
 - 전체 `npm run check`(273ed16): 단위 2513 · 화면 343 통과(진짜 종단 2·실제 exe 4는 이 검사에서 건너뜀 — 아래 따로) · 시험 목록 일치. **완료**.

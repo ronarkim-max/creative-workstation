@@ -346,6 +346,9 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
       const box = (await vp.boundingBox())!
       const [vw, vh] = (await stage(page).getAttribute('data-blend-size'))!.split('x').map(Number) as [number, number] // AI-SHOW-BLEND-01: 큰 화면이면 칸 크기가 그림 크기
       await page.mouse.click(box.x + (fx + p.x * fw) / vw * box.width, box.y + (fy + p.y * fh) / vh * box.height)
+      // TRACE-RACE-01: 누른 뒤 React가 다음 그리기에서 속성을 바꿈 — 부하 때 바로 읽으면 앞 값(빈 칸)을 읽었음. 정답 값이 될 때까지 기다린 뒤 읽음(판정은 그대로 정확히 같아야 함)
+      await expect(stage(page)).toHaveAttribute('data-blend-chosen', p.expect ?? '', { timeout: 5_000 }).catch(() => undefined)
+      await expect(stage(page)).toHaveAttribute('data-blend-source', p.source ?? '', { timeout: 2_000 }).catch(() => undefined)
       const got = (await stage(page).getAttribute('data-blend-chosen')) ?? '', source = (await stage(page).getAttribute('data-blend-source')) ?? ''
       picks.push({ scene: name, camera: p.camera, why: p.why, expect: p.expect, got, source, ok: got === (p.expect ?? '') && source === (p.source ?? '') })
     }
