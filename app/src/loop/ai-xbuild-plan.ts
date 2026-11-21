@@ -9,6 +9,10 @@ import { describeXBuild, hasXBuild, splitXBuild, XAPP_NAMES, type XApp, type XBu
 import { requiredApps, runMaxSends, type SentToMax } from './ai-xbuild-must.ts'
 
 export type { XApp }
+/** 짓는 동안 바로 넣은 것을 '앱 안 몫'으로 돌려주는 고리(app/ai-live-work.ts가 검) — 없거나 바로 넣은 것이 없으면 null */
+let liveRest: ((rest: string) => PlanOutcome | null) | null = null
+export const setLiveRest = (f: typeof liveRest): void => { liveRest = f }
+
 export type XPlanOutcome = PlanOutcome & { xbuild?: XBuild; xskipped?: XProblem[]; sentMax?: SentToMax[]; sendNotes?: string[] }
 
 /**
@@ -26,8 +30,10 @@ export function withXBuild<G extends object>(graph: G, parse: (raw: string, b: C
       if (!x.found) return sendsNow(parse(raw, b, makeId), raw, b, makeId)
       if (x.problems.length) return { ok: false, problems: x.problems.map((p) => `${XAPP_NAMES[p.app]} 짓기: ${p.text}`), failures: x.problems.map((p) => ({ code: 'bad-shape' as const, text: `${XAPP_NAMES[p.app]} 짓기: ${p.text}` })) }
       const restSteps = (JSON.parse(x.rest) as { steps: unknown[] }).steps
-      if (!restSteps.length) return { ok: false, problems: ['앱 안 노드도 하나 이상 지어 주세요 — 소리·그림이 Result에 닿아야 들리고 보이고, TD·Max로 보낼 신호도 앱 안 노드가 냄'], failures: [{ code: 'bad-shape', text: '앱 안 단계가 없어요' }] }
-      const o = sendsNow(parse(x.rest, b, makeId), x.rest, b, makeId)
+      // AI-MUSIC-KEEP-01: 앱 안 단계가 없어도, 짓는 동안 이미 바로 넣은 것(app_apply_steps·app_music)이 있으면 그것이 앱 안 몫(다시 묻지 않음)
+      const lo = restSteps.length ? null : liveRest?.(x.rest) ?? null
+      if (!restSteps.length && !lo) return { ok: false, problems: ['앱 안 노드도 하나 이상 지어 주세요 — 소리·그림이 Result에 닿아야 들리고 보이고, TD·Max로 보낼 신호도 앱 안 노드가 냄'], failures: [{ code: 'bad-shape', text: '앱 안 단계가 없어요' }] }
+      const o = lo ?? sendsNow(parse(x.rest, b, makeId), x.rest, b, makeId)
       if (!o.ok) return o
       // 이어지지 않은 앱의 단계는 짓지 않고 이유를 남김(나머지는 지음 — 거절이 아님)
       const spec: XBuild = { ...x.spec }, xskipped: XProblem[] = []

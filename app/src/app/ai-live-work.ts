@@ -8,6 +8,7 @@
  * - 최종 답이 남은 단계 없이 오면(모두 바로 넣었음), 바로 넣은 것 전체를 시작 판에서 다시 돌려 같은 검사·돌려 보기·요청 대응표에 건다(liveOutcome).
  * 3D 장면: 첫 짓기가 연 장면을 시작 때 작품에 넣고(ai-first-scene placeFirstScene), 짓는 동안 사이드카에서 다시 읽고 평가해(blendSync.refresh) 결과 화면이 따라온다.
  */
+import { setLiveRest } from '../loop/ai-xbuild-plan.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { executeTransaction, type CommandState, type Op } from '../model/commands.ts'
 import { createProposal } from '../model/session.ts'
@@ -110,6 +111,8 @@ export function liveOutcome(raw: string): LiveOutcome | Extract<PlanOutcome, { o
   const n = (t: Op['type']) => s.ops.filter((o) => o.type === t).length
   return { ok: true, live: true, proposal: made.proposal, ops: s.ops.slice(), blockedEdges: 0, summary: `짓는 동안 바로 넣음(${s.calls}번): 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개 · 값 ${n('param.set')}개${n('music.set') ? ` · 시퀀서 ${n('music.set')}번` : ''}` }
 }
+
+setLiveRest(liveOutcome)
 
 /**
  * 첫 짓기의 검사·돌려 보기를 **지금 작품**에 맞춤 — AI가 짓는 동안 작품이 바뀌므로(바로 넣음·장면) 요청을 시작 때 판에 묶어 두면 남은 단계가 틀린 판에 걸린다.

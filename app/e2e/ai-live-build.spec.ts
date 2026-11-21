@@ -120,3 +120,22 @@ test('ARRANGE-2 짓는 동안 AI가 app_music으로 트랙·클립을 놓음 →
   await expect(page.locator('.arr')).toHaveAttribute('data-end-tick', String(168 * 3840))
   await page.screenshot({ path: 'test-results/ai-music-build.png' })
 })
+
+test('AI-MUSIC-KEEP-01 AI가 app_music으로 지은 시퀀서는 최종 답에 Blender 단계가 있어도 예제 음악으로 덮이지 않음(그 음악에 박 → 장면 입력을 이음)', async ({ page }) => {
+  await fake(page)
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('킥에 맞춰 벌어지는 가지')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as W).__asked)).toBe(1)
+  const a = await ask(page, { op: 'music', ops: [{ op: 'track', preset: 'kick', name: 'e2e 킥', as: 'k' }, { op: 'clip', track: '$k', start: 0, length: 32, steps: 'x...x...x...x...' }, { op: 'clip', track: '$k', start: 64, length: 16, steps: 'x.x.x.x.x.x.x.x.' }] })
+  expect(a.ok, a.error).toBe(true)
+  const ids = JSON.parse(/새 id: (\{[^\n]+\})/.exec(a.text ?? '')![1]!) as Record<string, string>
+  await page.evaluate((ids) => (globalThis as unknown as W).__release({ summary: '킥과 가지', steps: [{ blender: { edits: [{ op: 'mod-add', object: 'Tree', type: 'SUBSURF', name: 'Smooth' }], beat: { track: 'kick', min: 0.1, max: 0.9 } } }], intent: [{ part: '킥', by: [ids.$k], behaves: 'periodic' }] }), ids)
+  await expect(card).toContainText('화면에 띄웠어요')
+  await expect.poll(() => saved(page), { timeout: 12_000 }).toContain('Smooth')
+  const doc = await saved(page)
+  expect(doc).toContain('e2e 킥') // AI가 지은 트랙이 그대로
+  await page.getByRole('button', { name: '음악', exact: true }).click()
+  await expect(page.locator('[data-arr-clip]')).toHaveCount(2) // 예제 음악(여러 트랙)으로 바뀌지 않음
+})
