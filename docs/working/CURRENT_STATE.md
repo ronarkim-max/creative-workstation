@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금(11-22 01:40 · NIGHT-ART-R4 무인 — 사용자 첨부 지시 11-22 00:55 · Ralph Loop)
+- 합친 가지 `claude/ui-r5`: VIEW3D-04 · WORLD-TIME-4 · MAT-NODES-01 · ARRANGE-2 · NO-SOLARPUNK-01 + AI-MUSIC-KEEP-01(AI가 지은 시퀀서를 Blender 단계가 덮지 않음·바로 넣은 것이 있으면 앱 안 단계 없는 최종 답도 받음) + 업데이트가 PC의 뺀 예제도 지움 + STREAM-FOLD-01·GIZMO-CAM-01.
+- 전체 `npm run check`(273ed16): 단위 2513 · 화면 343 통과(진짜 종단 2·실제 exe 4는 이 검사에서 건너뜀 — 아래 따로) · 시험 목록 일치. **완료**.
+- 진짜 종단(xvfb·Electron·bpy 5.3, `playwright.blend-real.config.ts`): TRACE-01이 P28 이후 회귀(결과 화면 왼쪽을 덮은 'TD 보내기' 고르기 칸이 물체 누름을 가로챔 — `document.elementFromPoint`로 확인) → STREAM-FOLD-01로 고침 → BLEND-ALL-01·#112·TRACE-01·MAT-NODES-01 통과 · CHAIN-01은 부하 중 1번 실패·단독 2/2 통과(**부하 민감 — 미해결 아님 확인 대기**).
+- P29 업데이트 파일(273ed16)을 PC에 만듦(`Renat-Table-Update-P29.exe`) — **설치 차단**: Renat Table이 켜져 있고 닫기는 자동 판정이 막음(요청표 79). STREAM-FOLD-01은 P29 뒤 커밋이라 다음 판에 들어감.
+- 실전 작품 ART-TIDEWELL-01: 콘셉트·구조·평가 기준 `docs/working/ARTWORK_TIDEWELL_20261122.md`(`claude/artwork-tidewell`) · Blender(`claude/art-blend`)·소리 Pd+Max(`claude/art-sound`)·TD+TD→앱 되돌림 길(`claude/art-td`) 포크 진행 중.
+
 ## VIEW3D-04 — 3D 화면 손잡이(돌리기·크기) · 여러 물체 함께 고치기 · 머리글 잘림 (11-21 19:09 · `claude/view3d-4`)
 - 파일: `app/src/app/blend-multi.ts`(계산 · 단위 9) · `blend-gizmo.tsx`(손잡이 그림 · 도구 단추) · blend-viewport.tsx(고르기·확정) · blend-stage.tsx/.css(함께 고른 것 · 숫자 띠를 머리글 밖으로) · blend-gl.ts(함께 고른 것 테두리) · blend-client.ts `dispatchBlendEdits`(편집 여럿 = 명령 하나) · 가짜 사이드카 `two`(둘째 물체 Rock).
 - 시험: 단위 9(blend-multi.test.ts) · e2e 2(blend-view3d.spec.ts — 가짜 사이드카: 고리·상자·흰 고리 끌기 → 요청 값 · Esc 취소 · 제목 안 잘림 / Shift+누르기·A·Alt+A · G와 고리가 둘 다에 = 요청 하나 · Undo 한 번) · **진짜 Blender(bpy 5.3) 2**(`integrations/tests/test_blender_view3d_multi.py`: 진짜 사이드카가 준 변환 → 앱의 commitAbout(node) → 그 목록을 요청 하나로 → 다시 평가한 세계 원점·축·메시가 중심 둘레 90°/2배 · 부모가 돌아간 Kid 포함 · 되돌리는 요청으로 처음 메시). 스크린샷 직접 확인(고리·모두·둘 고름).
