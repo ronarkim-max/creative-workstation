@@ -178,7 +178,7 @@ test('@realtime WORLD-TIME-4 ⑦ 진짜 Pd(libpd wasm)가 월드 값을 받음: 
   await play()
   await expect.poll(() => meter(page, 'FM 베이스'), { timeout: 20_000 }).toBeGreaterThan(0.01)
   await expect(tl(page).locator('[data-follow="pd"]')).toHaveAttribute('data-state', 'following')
-  await expect(tl(page).locator('[data-follow="pd"]')).toContainText('보냄')
+  await expect(tl(page).locator('[data-follow="pd"]')).toContainText('블록마다 보내요') // ART-TIDEWELL-01: Pd 시계는 소리 엔진이 블록마다 보냄(상태 글이 '보냄' → '블록마다 보내요'로 바뀜 — 7f24571 이후 이 시험만 옛 글을 기다렸음)
   await stop()
   expect(errors).toEqual([])
 })

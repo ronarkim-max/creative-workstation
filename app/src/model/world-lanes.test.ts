@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addWorldLane, applyWorldLanes, lanesOf, moveWorldLanePoint, removeWorldLane, removeWorldLanePoint, setWorldLanePoint, worldLaneParamAt, worldLanesProblem, worldLaneValueAt, type WorldLane } from './world-lanes.ts'
+import { addWorldLane, applyWorldLanes, pdLaneNames, pdLaneNode, pdLaneTarget, pdLanesOf, lanesOf, moveWorldLanePoint, removeWorldLane, removeWorldLanePoint, setWorldLanePoint, worldLaneParamAt, worldLanesProblem, worldLaneValueAt, type WorldLane } from './world-lanes.ts'
 import { defaultTimeline, timelineProblem } from './timeline.ts'
 import { createDocumentStore } from './history.ts'
 import { createSeedProject as exampleProject } from './seed.ts'
@@ -50,5 +50,19 @@ describe('WORLD-TIME-01 값 레인', () => {
     expect(p.composition.nodes[n.id]!.params[0]!.base).toBe(q.base) // 원본 그대로
     expect(applyWorldLanes({ ...p, timeline: { ...tl, lanes: [{ ...tl.lanes![0]!, min: q.min - 100, max: q.max + 100 }] } }, 8).composition.nodes[n.id]!.params[0]!.base).toBe(q.max)
     store.undo(); expect(store.getSnapshot().document.timeline).toBeUndefined()
+  })
+  it('ART-TIDEWELL-01 고리 5: 레인이 앱 안 Pd 트랙의 [r 이름]을 겨눔(node pd:<트랙> · param 받는 이름) — 검사·재생기에 실을 목록·패치의 받는 이름 · 그래프 노드 결과는 건드리지 않음', () => {
+    const pd = lane([{ beat: 0, value: 0.1, curve: 'linear' }, { beat: 48, value: 0.9, curve: 'hold' }], { node: pdLaneNode('tw-pd5'), param: 'cw_growth', min: 0, max: 1 })
+    expect(worldLanesProblem([pd])).toBeNull()
+    expect(pdLaneTarget(pd)).toEqual({ trackId: 'tw-pd5', name: 'cw_growth' })
+    expect(worldLanesProblem([{ ...pd, param: 'cw_beat' }])).toMatch(/Pd lane/) // 재생기가 늘 덮는 시계 이름은 못 겨눔
+    expect(worldLanesProblem([{ ...pd, param: '1bad' }])).toMatch(/Pd lane/)
+    expect(worldLanesProblem([{ ...pd, node: 'pd:' }])).toMatch(/Pd lane/)
+    const tl = { ...defaultTimeline(exampleProject()), lanes: [pd, { ...pd, id: 'wl-2', param: 'cw_area', off: true as const }, { ...pd, id: 'wl-3', param: 'cw_x', points: [] }] }
+    expect(timelineProblem(tl)).toBeNull()
+    expect(pdLanesOf(tl)).toEqual([{ track: 'tw-pd5', name: 'cw_growth', min: 0, max: 1, points: pd.points }]) // 쉬는 레인·점 없는 레인은 안 실음
+    expect(worldLaneParamAt(pdLanesOf(tl)[0]!, 24)).toBeCloseTo(0.5, 9)
+    const p = exampleProject(); expect(applyWorldLanes({ ...p, timeline: tl }, 24).composition).toBe(p.composition) // 그래프 노드가 아님 — 결과 계산 작품은 그대로
+    expect(pdLaneNames('obj 10 10 r cw_area;\nobj 1 1 receive cw_growth;\nobj 1 1 r cw_beat;\nobj 1 1 r cw_area;\nobj 1 1 s cw_out;\nobj 1 1 r~ sig;')).toEqual(['cw_area', 'cw_growth'])
   })
 })

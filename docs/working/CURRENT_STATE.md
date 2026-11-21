@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ART-TIDEWELL-01 통합 — 작품 파일 · 진짜 종단 · 월드 레인 → Pd (11-22 · `claude/art-int` · 무인 작업)
+- 파일: `integrations/artworks/tidewell/project/build_project.ts`(앱 명령만으로 → `tidewell.cw.json`) · `tidewell-scene-read.json` · `tools/area_track.ts` · `app/src/loop/play-music.ts`(재생용 음악 식 하나로) · `model/world-lanes.ts`(Pd 레인) · `loop/music-player.ts`(블록마다 Pd 레인) · `world-timeline.tsx`·`world-lane-row.tsx` · 시험 `e2e/artwork-tidewell-real.spec.ts`(진짜 Electron + bpy) · `tools/artwork-tidewell-project.test.ts` · `integrations/tests/test_tidewell_project.py`.
+- 결과(진짜 종단 통과 9.1분): 작품 파일 열기 → 고리 5(장 I→III 면적 24.43 → 1.82 · 레인 0.16 → 0.40) · 고리 1·2(재생 중 Growth 4값 → 진짜 면적 5값 → Pd `[r cw_area]`·FM 지수 5값 · 오디오 놓침 0) · E5 다섯 편집(GN·재질·클립·Pd 글·레인 점) → 실행 취소 8칸 → 저장 바이트 = 처음 작품 파일 · E7 저장 → 종료 → 다시 열기 같음(바이트) · 화면 오류 0. 앱 엔진 WAV(진짜 평가 면적을 Pd에): −2.56 dBTP · −18.15 LUFS. E8: 새 폴더에서 다시 지음 — Pd·Max·편곡 바이트 같음, .blend는 바이트 다르나 장면 상태 해시 같음.
+- 검사: typecheck·lint·arch 통과 · 단위 2538/2538 · node+python 245 · 화면 e2e 343 통과(실패 2: js-box-dispose 단독 통과 · trajectory-mount 바탕 커밋에서도 실패) · 진짜 종단 6 중 4 통과 + MAT 단독 통과 · **TRACE-01은 바탕 커밋 4f3f580에서도 같은 자리 실패**(합친 가지 회귀 — 미조사) · 시험 목록 갱신(새 9).
+- 고침: WORLD-LANE-PD-01(레인이 Pd `[r 이름]`을 겨눔 — 고치기 전 코드로 시험 실패 확인) · 멈춘 채 옮겨도 타임라인이 막대를 따라감 · world-timeline-4 ⑦ 옛 상태 글 기대(7f24571 뒤 회귀).
+- 남은 것(정직): **성능 병목** — 재생 중 잇기 한 바퀴 3~9초 · 화면 멈춤 최대 7.6초(잇기·월드 프레임마다 read 390 KB + 장면 전체 메시 9.9 MB JSON — ARTWORK 6-I 결함 2, 미수정) · 메모리 10분 시험 안 함 · 빈칸 5(sound → TD 저장 안 됨 · .blend가 작품 파일에 없음 · 레인 → Blender 노출 입력 안 감 · Max 숫자 상자 · Pd → 앱) · TD·Max·AI는 PC(요청표 81).
+- 읽은 원문: 첨부 지시 전문 · ARTWORK 문서 전체 · AGENTS.md · tidewell 폴더 전부 · blend-embed-real/blend-mat-real e2e · 레인·잇기·재생기·Pd 판 코드.
+- Philosophy fit: 시간 → 소리 길을 기존 레인 모델 안에서 엶(새 엔진·패널 없음 · 실시간 = WAV) · 다섯 매체 편집을 한 실행 취소 줄로 되돌림을 바이트로 확인 · 진짜 평가값/표본/시간 곡선을 구분해 적음 · 줄인 것 없음.
+
 ## ART-TIDEWELL-01 TD 부분 + TD-BACK-01 TD → 앱 되돌림 (11-22 · `claude/art-td` · 무인 작업)
 - 파일: `integrations/artworks/tidewell/td/build_tidewell_td.py`(TD 네트워크 · GLSL 정본 TIDEWELL_GLSL) · `verify_glsl.cjs`(WebGL2 렌더 검증) · `desktop/td-back.cjs` · preload `tdBackListen`/`onTdBack` · `app/src/loop/td-back.ts` · `app/src/app/td-back-run.ts`·`td-back-section.tsx`('외부 연결' 판 안) · route-runner(/cw/td는 watch에서 뺌) · main.cjs 배선 한 줄.
 - 시험: python 7(test_tidewell_td — 가짜 TD + 진짜 UDP) · desktop 4(td-back.test.cjs — 파이썬이 TD 글 그대로 보냄 → 데스크톱 받기) · 단위 7 · e2e 1(td-back.spec.ts · 화면 봄) · GLSL: WebGL2 컴파일 + 피드백 48장 × 7판 렌더(PNG는 저장소 밖, 해시는 ARTWORK 문서 6절).

@@ -152,3 +152,91 @@
 | 고리 4 빛·형태 → 소리 — **찾은 구조적 한계** | **결함 확인 → 고침(코드)** | 전: TD → 앱 값 길은 ① 7411 `/cw/amount` 0..1 한 값(→ Mapper Amount) ② 그림 다리 watch(앱이 고른 CHOP 8개까지, **out_picture 위쪽 스냅숏 안의 것만**). 최종 그림에서 잰 밝기·움직임처럼 out_picture **아래쪽**에서 계산하는 값, 이름 붙은 여러 값은 앱으로 올 수 없었음. |
 | TD-BACK-01 되돌림 길 | **완료(VM) · 진짜 TD 미검증** | TD frame DAT → OSC `/cw/td/<이름>` → 127.0.0.1:7414 → `desktop/td-back.cjs`(화면이 켤 때만 열림 · 이름 규칙 · 32개 · 30번/초 묶음) → 화면 `td-back-run.ts` → 기존 TD 받기 노드(MESH-01, external `{program:'td', path:'/cw/td', chan}`) → 법칙 → Max/Blender/Live 보내기 · 앱 안 Pd `[r cw_td_<이름>]`. 시험: 진짜 UDP(파이썬이 TD 글 그대로 보내고 데스크톱 받기 코드가 받음, desktop 4) · 단위 7(그물 계산: 밝기 0.25 → 법칙 → Max FDN 크기 0.6 · 저장·열기·실행 취소) · e2e 1(가짜 다리: 목록·받기 노드로·작품이 쓰면 받기 유지·실행 취소로 닫힘 · 화면 봄). |
 | E3 고리 4 실제 흐름 | **미검증(PC)** | 진짜 TD에서 frame DAT가 매 프레임 돌고 Max 잔향 크기가 TD 밝기를 따라가는지 — USER_ACTION_QUEUE 80. |
+
+### 6-I 통합 — 작품 파일 · 진짜 종단 · 측정 (2026-11-22 · 브랜치 `claude/art-int` · Claude(무인 — 사용자 사전 구두 승인 11-22 00:55))
+읽은 원문: 사용자 첨부 지시 전문(`d2277884-attachment.txt` 2·3·4절) · 이 문서 1~6절 전체(6-S 소리 · Blender · TD) · `AGENTS.md`(FIX-OR-FEATURE-01 · PHILOSOPHY-OPS-01) · `integrations/artworks/tidewell/` 전부(blender·pd·max·td·project·tools) · `app/e2e/blend-embed-real.spec.ts` · `blend-mat-real.spec.ts` · `loop/beat-area-example.ts` · `loop/blend-link.ts` · `app/world-clock-run.ts`·`world-timeline.tsx`·`world-lane-row.tsx` · `model/world-lanes.ts` · `model/blend.ts` · `app/blend-client.ts`·`blend-link-run.ts` · `loop/music-player.ts`·`music-render.ts` · `loop/td-back.ts`·`td-back.test.ts` · `app/pd-panel.tsx`.
+
+**작품 파일(Renat Table 프로젝트 원본)** — `integrations/artworks/tidewell/project/`
+| 파일 | 내용 |
+|---|---|
+| `build_project.ts` | 정본. **앱 명령(store.dispatch Op — 사람·AI와 같은 것)만** 5번(9 Op): ① node.add 내장 Blender 장면 노드(앱 가져오기와 같은 `blendSceneNode`, 사본 이름 = sha256.blend) ② music.set(소리 담당 64마디 편곡) ③ blend.links ④ timeline.set(72 BPM + Pd 성장 레인) ⑤ node.add×3 + edge.connect×2(TD 밝기 → 법칙 → Max). 작품 검사(validateProject) 통과해야 씀. |
+| `tidewell-scene-read.json` | 진짜 사이드카 `read`가 tidewell.blend에서 읽은 물체·수정자·그룹 인터페이스(지문 b558b811…). `--read`로 다시 읽음. |
+| `tidewell.cw.json` | 결과 작품 파일(151,933 B · sha256 `0c077e9d751301d362e54445f20e46a458b844ae9eddd1c2437c0694eef9d00d`). 앱 '열기'로 엶. |
+| `../tools/area_track.ts` | 작품의 고리 1을 64마디 내내 따라가며(월드 프레임 + 박 봉우리 → Growth) 진짜 Blender 평가 면적을 잼 → WAV의 Pd `[r cw_area]`. |
+
+**연결 구조(작품 파일 안 — 실제로 들어간 것)**
+| 고리 | 보내는 쪽 | 길(작품 안 이름) | 받는 쪽 | 범위 |
+|---|---|---|---|---|
+| 1 소리 → 형태 | 시퀀서 '물방울 틱' 박 봉우리(감쇠 2박) | blend.links `tw-drip-growth` | GN `TW_Crystal` · `Growth` | 0..1 → 0.05..0.95 |
+| 2 형태 → 소리 | Crystal 평가 면적(사이드카 evaluate) | `tw-area-pd` | Pd 트랙 '결정 공명' `[r cw_area]` | 0.3..55 → 0..1(곡선 0.5) |
+| 2 형태 → 소리 | 〃 | `tw-area-fm` | '심부 드론' FM 변조 지수 | 0.3..55 → 0.8..4.2(곡선 0.5) |
+| 4 빛 → 소리 | TD `/cw/td/brightness`(TD-BACK-01 받기 노드 `node-tw-td-bright`, 0..0.5) | 식 `0.3 + 0.6·x` | Max 보내기 `/max/tw_fdn_size` | 0.3..0.9 |
+| 5 시간 → 형태·빛 | 월드 타임라인 자리 | 사이드카 frame(1 + 초×24) | Blender 키: Dissolve · 빛 5 · 카메라 · Ripple | (Blender 쪽 키) |
+| 5 시간 → 소리 | 월드 타임라인 값 레인 `wl-tw-pd-growth`(점 7) | **이 작업에서 고친 길**(Pd 레인) | Pd `[r cw_growth]` | 0.04 → 0.16 → 0.68 → 0.92 → 0.40 → 0.78 → 0.86 |
+| 5 시간 → 소리 | 월드 박 | 소리 엔진이 블록마다 | Pd `[r cw_beat]`(장 I–IV) · Max `/cw/world/beat` | — |
+| 시퀀서 → Max | 물방울 · Pd 트랙 음 | music.outs(소리 담당) | Max `/cw/seq/tw_drip`·`tw_strike` | — |
+
+**빈칸(앱 기능이 모자라 작품 파일에 못 넣음 — 지어내지 않음, `build_project.ts` BLANKS)**
+1. 앱 소리 신호(sound) → TD 보내기는 앱 세션 상태(loop/stream.ts — 작품에 저장 안 됨) → 열 때마다 사람이 켬(고리 3).
+2. 작품 파일에 .blend가 안 들어감(사본 이름만) — 다른 컴퓨터에서는 먼저 같은 tidewell.blend를 가져와야 함(시험도 그렇게 함).
+3. 월드 레인이 **내장 Blender 노출 입력**(Growth·Dissolve)을 겨누면 결과 계산 사본에만 들어가고 사이드카로 안 감(blend-stage가 레인 전 작품으로 맞춤) → 이 작품은 Dissolve·빛·카메라를 Blender 키에 맡김(월드 프레임이 따라감). **미수정**(고치려면 레인 → 사이드카 값 길이 필요 — 아래 결함 4).
+4. TD 밝기 → Max 보내기는 Max 다리가 구조에서 찾는 숫자 상자 경로를 씀 — tidewell_fdn.maxpat는 OSC `/cw/surface`로 받으므로 PC에서 숫자 상자 `tw_fdn_size`를 더해야 닿음(미검증).
+5. Pd `[s cw_out_resonance]`·`[s cw_out_section]`(Pd → 앱)을 받는 길 없음.
+
+**찾은 결함과 처리**(최소 재현 → 원인 → 처리 · 고침을 빼면 시험이 실패하는지)
+1. **[구조적 한계 → 고침(코드로) · WORLD-LANE-PD-01]** 월드 레인이 그래프 노드 값만 겨눠 Pd `[r 이름]`을 시간에 따라 못 움직임(소리 담당 보고). 최소 재현: `[r cw_level] → sig~ → dac~` 패치 + 레인 → WAV 조용(받는 값 없음). 원인(Renat Table): 레인 모델의 겨누는 곳이 `composition.nodes`뿐, 재생기(소리 스레드)는 레인을 모름. 고침: 같은 레인 모델 안에서 겨누는 곳 하나 — `node: 'pd:<트랙 id>'` · `param: 받는 이름`(시계 이름 cw_time·beat·bpm·play는 검사로 막음). 재생용 음악(`loop/play-music.ts` — 예전 app 두 곳의 같은 식을 하나로)에 `pdLanes`를 싣고 재생기 `pdClock`이 **블록마다** 그 박의 값을 보냄 → 실시간 = WAV(같은 재생기). 화면: 기존 '레인 더하기' 고르기에 Pd 트랙의 `[r 이름]`이 같이 뜸(점 없이 더함 — 앱이 Pd의 지금 값을 모르므로) · 레인 이름 표시. 새 엔진·패널·저장 형식 없음(레인 형식 그대로). 시험: `tools/pd-engine.test.ts` "고리 5 결함 고침"(재생기에서 레인 부분을 끄면 **실패 확인**) · `world-lanes.test.ts` 1 · `artwork-tidewell-project.test.ts (c)`(진짜 Tidewell 패치: 레인 켬/쉼 → 소리 차이) · 진짜 종단(재생기에 레인 1개 실림 `pdLanes 1`). FIX-OR-FEATURE-01 근거: 사용자 11-22 00:55 사전 구두 승인 + 지시 3절 "근본적인 수정" + 호출자 지시("기존 레인 모델 안에서 … 코드로").
+2. **[성능 병목 — 미수정 · 원인 확정]** 재생 중 잇기 한 바퀴 왕복(RTT) **3.0~8.7초**(이 VM), 화면 스레드가 **최대 7.6초** 멈춤(재생 중 화면 한 장 찍기 34.6초). 오디오는 놓침 0(소리 스레드는 안 기다림 — 설계대로). 최소 재현: 사이드카에 tidewell.blend 열고 `read` = 390 KB · 장면 전체 `evaluate` = **9.9 MB JSON**(메시 4개 · 247k 삼각형 · Blender 평가 0.81 s) vs Crystal만 0.8 MB · 0.065 s. 원인(Renat Table): `blend-client.ts` NodeSync.round가 잇기 값 한 번마다(그리고 월드 프레임이 바뀔 때마다) **read + 전체 장면 메시 evaluate**를 하고 화면이 10 MB JSON을 풀어 다시 그림. 고칠 길(제안 · 다음 작업): 구조 편집이 없으면 read 건너뛰기 · 바뀌지 않은 물체 메시는 다시 보내지 않기(사이드카 계약에 '안 바뀜' 표시) — 사이드카 계약·뷰포트를 같이 바꾸는 일이라 이번 통합에서 하지 않음(되돌리기 비싼 변경 — 사용자/다음 R4 작업 판단).
+3. **[UX · 고침]** 멈춘 채 타임라인 자리를 옮기면(키보드로 박 220) 화면이 1~13마디에 머물러 재생 막대·점이 안 보였음 → 자리가 바뀌면 멈춰 있어도 따라감(`world-timeline.tsx` — 자리가 바뀔 때만 돌므로 손 스크롤은 덮지 않음).
+4. **[합침 회귀 · 고침(시험)]** `e2e/world-timeline-4.spec.ts` ⑦이 Pd 줄 상태 글 '보냄'을 기다림 — 소리 담당 커밋 7f24571이 글을 '블록마다 보내요'로 바꾼 뒤 이 가지에서 실패 → 기대 글을 지금 뜻으로.
+5. **[관찰 — 미수정]** 결과 보기에서는 저장 단추가 안 보임(부모 `display:none`) · 저장 글쇠(Ctrl+S) 없음 — 결과 화면에서 작품을 저장하려면 구조로 가야 함.
+6. **[관찰 — 미수정]** 58,867자 Pd 패치 글 칸을 통째로 다시 채우면(Playwright fill) 30초를 넘김 — 끝에 한 줄 치는 것은 0.9초. 큰 패치의 글 칸 편집이 느림(원인 미확정: textarea 배치 또는 화면 스레드 부하 — 결함 2와 겹침).
+7. **[관찰 — 미수정 · 판단 필요]** 잇기 박 봉우리(`stepEnvelope`)는 스텝 확률·미세 타이밍을 무시(악보의 스텝 기준) → 확률로 **안 들린** 물방울에도 결정이 맺힘. 들린 박만 따르게 하려면 재생기와 같은 씨앗 판정(cellGate)을 써야 함 — "소리 → 형태"의 뜻을 바꾸는 일이라 사용자 판단(FIX-OR-FEATURE-01).
+8. **[관찰]** 음악 편곡 보기에서 지금 자리(19마디)를 지나는 긴 클립이 보이지 않는 장면이 한 번 찍힘(그림 `tidewell-e5-pd-panel.png`) — 재현·원인 미확인.
+
+**측정(실제로 돈 것 · VM 2코어 · 진짜 Electron + 진짜 bpy 5.3 + 진짜 엔진/libpd · 오디오 장치는 가짜 출력)** — 숫자 원본 `app/.check/artwork-tidewell.json`(복사본 `/home/claude/art-out/integration/`)
+| 무엇 | 숫자 | 상태 |
+|---|---|---|
+| 가져오기 → 작품 파일 열기 → 장면 ready | 가져오기 3.3 s · 열기 → ready 11.8 s · GN 그룹 노드 203개 화면에 · 잇기 3줄 · 원본 지문 같음 | 완료 |
+| 고리 5(멈춤, 같은 Growth 0.6): 장 I 박 24 → III 박 152 | 프레임 481 → 3041 · Crystal 면적 **24.43 → 1.82**(Dissolve 꼭대기) · 메시 해시 다름 · Pd 성장 레인 0.16 → 0.40 · 장 II 박 72: 1441 · 24.36 · 0.60 · 장 IV 박 220: 4401 · 13.05 · 0.86 | 완료 |
+| 고리 1·2(재생, 장 II 박 71→103, 25초) | Growth 실시간 값 4가지(0.39..0.70) · 진짜 평가 면적 5가지(11.5..32.3) · Pd `[r cw_area]` 값 = 면적 맵(6자리 일치) · FM 지수(엔진이 쓰는 값) 5가지 2.34..3.40 · 보낸 7 · 답 6 · 합친 박 413 · 늦은 답 버림 0 · 오류 0 · RTT 마지막 8.7 s | 완료(값 흐름) · **부분**(갱신 간격 수 초 — 결함 2) |
+| 오디오 | 놓침 0 · 늦음 0 · 넘침 0(25초 재생 · 다시 켠 앱 10초 재생 55음) | 완료(VM) |
+| 메모리(25초 재생 앞뒤) | 화면 JS 힙 73 → 200 MB · 앱 프로세스 합 1.05 → 1.51 GB · 사이드카 RSS 1.72 → 1.44 GB | **미검증**(25초뿐 — 10분 누수 시험 안 함) |
+| E5 고치기 5가지 | ① GN `TW_PrimaryCount` Count 72 → 24: 메시 c86cbc08 → 637d370d ② 재질 `TW_CrystalMat` · Crystal BSDF IOR 1.544 → 1.33: 재질 지문 바뀜 ③ 물방울 II 클립 한 마디 뒤로(184320 → 199680틱) ④ Pd 패치 글 끝에 한 줄(상자 755 → 756) ⑤ 레인 점 박 88: 0.68 → 0.88 · 저장 sha 바뀜 | 완료 |
+| E5 실행 취소 8칸 | 메시·재질 지문 처음 · **저장한 작품 = 처음 작품 파일과 바이트까지 같음**(0c077e9d…) | 완료 |
+| E7 저장 → 앱 종료 → 다시 켜 열기 | 메시 637d370d = 637d370d · 다시 저장 sha 같음(f82f833a… — 편곡·잇기·레인·편집 기록 모두) · 다시 열기 → ready 26.0 s · 레인 점 0.88 그대로 · 잇기 3줄 | 완료 |
+| 화면 오류 | 0(pageerror) | 완료 |
+| 앱 엔진 WAV(작품 그대로 + Pd `[r cw_area]` = 진짜 Blender 평가 면적 128점, 2박마다) | 221.3 s · sha256 `bcd0f165784da995ac27c56872b7b37abffecaf8b2dc16840502e93a7fc52237` · 놓침 0 · 음 491 · 트루 피크 **−2.56 dBTP** · 통합 **−18.15 LUFS** · 장별 LUFS −26.95 / −20.56 / −14.22 / −25.67 · 중심 **407 / 811 / 1,569 / 277 Hz**(소리 담당의 시간 곡선판 567/862/1,556/307 — 장 I·IV가 실제 면적·레인으로 달라짐) · 렌더 26 s | **부분** — 면적은 진짜 평가값이지만 2박 표본(실시간은 평가가 끝날 때마다) · 면적 → FM 지수 잇기는 WAV에 안 들어감(연주 값 — renderMusic에 길 없음) |
+| 고리 1 면적 64마디(area_track) | 128점 · 32 s · 평가 평균 239 ms · 장별 면적 I 2.4..18.3 · II 13.6..28.1 · III 2.4..30.3 · IV 0.09..11.7 | 완료 |
+
+**직접 본 화면**(`/home/claude/art-out/integration/shots/` — 결과 화면 · 장면 카메라 'Cam' 시점 · 이 VM은 GPU가 없어 실시간 메시 보기(회색 Solid) — Cycles 그림 아님): 장 I(박 24) 카메라가 결정 다발 바로 앞, 굵은 육각 기둥이 화면을 채움 · 장 II(박 72) 위로 가지 친 결정 다발과 둔덕 · 장 III(박 152) 결정이 거의 녹아 사라지고 수면·벽만(면적 1.82와 맞음) · 장 IV(박 220) 카메라가 물러나 남은 결정이 둔덕 위에 굳음. 장마다 확실히 다름. 약점: 회색 메시 보기라 재질·빛·커스틱은 이 화면으로 판단 못 함(그건 art-blend Cycles 렌더) · 'TD 보내기' 판이 왼쪽 위를 늘 덮음 · '결과 계산이 느려요' 알림이 장면 위에 뜸(결함 2와 같은 원인).
+
+**E1~E8 상태(이 통합 시점)**
+| # | 상태 | 근거 |
+|---|---|---|
+| E1 형태 | **부분** | 진짜 Blender 구조·키·4장 카메라가 작품 파일로 열려 장마다 다른 화면(직접 봄) · 최종 해상도·애니메이션 렌더 없음(art-blend 저해상도 4장) |
+| E2 소리 | **완료(VM 측정)** · 귀로 안 들음 | 작품 파일 그대로 앱 엔진 WAV: 트루 피크 −2.56 dBTP · 장별 스펙트럼 다름 · 모달·그래뉼러·FDN·FM 층 · Max 패치 소리는 미검증(PC) |
+| E3 양방향 | 고리 1·2·5 **완료(VM)** · 3·4 **미검증(PC)** | 1·2: 재생 중 박 → Growth → 진짜 면적 → Pd 값·FM 지수(측정) · 5: 장 I→III 프레임·면적·메시·레인 값 · 3: sound → TD는 작품에 저장 못 함(빈칸 1) · 4: TD-BACK-01 그물 계산까지(단위) — 진짜 TD·Max 없음 |
+| E4 시간 전개 | **부분** | 같은 월드 시계로 Blender 프레임·Pd 박·레인이 바뀜(측정) · TD·Max는 PC |
+| E5 직접 편집 | **완료(VM)** · Max·TD 편집은 PC | GN 노드 값 · 재질 노드 · 시퀀서 클립 · Pd 패치 · 레인 점 → 결과 바뀜 → 실행 취소 8칸 → 처음(저장 바이트 같음) |
+| E6 AI 조작 | **미검증(PC)** | 진짜 Claude에게 이 작품 일부를 시키는 것은 PC 설치본 |
+| E7 성능·안정 | **부분** | 저장 → 종료 → 다시 열기 같음 · 오디오 놓침 0 · 화면 오류 0 · **화면 멈춤 최대 7.6 s(결함 2)** · 10분 메모리 시험 안 함 |
+| E8 재현 | **완료(VM)** — 아래 | 깨끗한 폴더에서 빌드 글만으로 다시 짓기 · 해시 비교 |
+
+**실전 검증 10문항(지시 2절) — VM에서 답할 수 있는 것**
+1 AI 조작 정확도: 미검증(PC — 이번 작품 파일은 앱 명령 함수로 지었고, AI 길(app_music ops)이 모자란 4가지는 6-S `GAPS`). 2 복잡한 지시 → 결과: 미검증(PC). 3 데이터 전달·동기·실시간: Blender ↔ 앱은 값이 정확히 흐름(맵 6자리 일치 · 늦은 답 0 · 순서 뒤집힘 0)이나 **갱신이 3~9초로 느림**(결함 2) · 오디오 안정. TD·Max는 PC. 4 복잡한 구조 편집: GN 203노드 그룹·재질 13노드·755상자 Pd·5트랙 편곡·레인에서 편집이 됨. 5 외부 결과를 앱에서 수정: 됨(Blender GN·재질 · Pd 글) — Max·TD는 PC. 6 부분 변경 검토: 실행 취소 칸마다 되돌아옴 · AI 결과 부분 채택은 PC(E6). 7 지연·CPU·메모리·글리치: 오디오 글리치 0 · 화면 멈춤 7.6 s · 메모리 25초 증가(누수 판정 안 함). 8 저장·종료·재실행: 같음(바이트). 9 연결 누락: 빈칸 1~5. 10 이점: 같은 시계·같은 Undo로 Blender 면적이 Pd 공명·FM을 바꾸고, 시간 한 줄이 Blender 키와 Pd를 함께 움직이며, 다섯 매체의 편집을 한 실행 취소 줄로 되돌림 — 각 도구를 따로 쓰면 OSC 배선·저장·되돌리기를 사람이 맞춰야 함. 단, 3D 갱신 속도는 따로 쓰는 Blender보다 느림(결함 2).
+
+**재현(E8)** — 깨끗한 폴더(`git clone` → 새 폴더, node_modules만 잇기)에서 차례로:
+```
+python3.13 integrations/artworks/tidewell/blender/build_tidewell.py <폴더>/tidewell.blend   # Blender 장면(진짜 bpy)
+python3 integrations/artworks/tidewell/pd/build_tidewell_pd.py                                # Pd 패치
+python3 integrations/artworks/tidewell/max/build_tidewell_maxpat.py                           # Max 패치
+node integrations/artworks/tidewell/project/build_music.ts                                    # 64마디 편곡
+CW_BLENDER_SIDECAR=python3.13 node integrations/artworks/tidewell/project/build_project.ts --read   # 장면 읽기 → 작품 파일
+```
+**재현 결과(실제로 함 · 커밋 c8820c2를 새 폴더에 clone)**: Pd `tidewell.fudi`·`tidewell.pd` · Max `tidewell_fdn.maxpat` · `tidewell-music.json` **바이트 같음**. `tidewell.blend`는 바이트가 다름(b558b811… → 4a4fe50c… — Blender 파일 그릇의 저장 시각·포인터) 그러나 사이드카 `state` 해시(편집 가능한 장면 상태 전체) **같음** `58f409f1…` · 박 72 프레임의 장면 전체 평가(면적·꼭짓점 8값) 같음(Crystal 24.364 · 11,220). 그 결과 장면 읽기·작품 파일은 **지문(sha256)과 사본 이름 두 곳만 다르고 나머지 같음**(지문을 바꿔 diff — 같음). 판정: **완료**(장면 내용 재현) — 작품 파일이 같은 사본 이름을 가리키려면 저장소의 tidewell.blend를 그대로 써야 함(새로 지은 .blend는 새 지문 → 새 작품 파일).
+진짜 종단: `cd app && CW_BLENDER_SIDECAR=<bpy python> CW_ELECTRON_LINUX_DIR=<electron> xvfb-run -a npx playwright test -c playwright.blend-real.config.ts artwork-tidewell-real` · WAV: `CW_BLENDER_SIDECAR=… node integrations/artworks/tidewell/tools/area_track.ts integrations/artworks/tidewell/project/tidewell.cw.json integrations/artworks/tidewell/blender/tidewell.blend <out>/area-track.json` → `cd app && CW_TIDEWELL_OUT=<out> CW_TIDEWELL_AREA=<out>/area-track.json npx vitest run tools/artwork-tidewell-project.test.ts -t "전체 WAV"` → `python3 integrations/artworks/tidewell/tools/analyze.py <out>/tidewell-project-mix.wav --sections 0,12,32,48,64`.
+
+**검사(이 가지 · VM 부하 5~6 — 다른 작업자와 함께)**: typecheck·lint 통과 · `npm run arch` 층 위반 0 · 값 순환 0 · 단위 **2538/2538** · 데스크톱 node + python **245 OK** · 화면 e2e **343 통과 · 3 건너뜀 · 실패 2**(js-box-dispose는 단독 다시 돌려 통과 · trajectory-mount는 단독에서도 시간 초과 — **바탕 커밋 4f3f580에서도 같은 시험이 시간 초과로 실패**, 이 변경과 무관) · 진짜 종단 전체(`playwright.blend-real.config.ts` 6개): ART-TIDEWELL-01 · BLEND-ALL-01 · #112 · CHAIN-01 통과 · MAT-NODES-01은 묶음 실행에서 실패 → 단독 통과 · TRACE-01 실패(아래 줄) · python(tidewell 4묶음 + world_frame) 통과 · `test-inventory.json` 실제 이름으로 갱신(새 9 · 없어진 0).
+- TRACE-01: 이 가지에서 두 번 실패(같은 자리 — 장면 가져오기 단추를 찾으려 `구조 고르기` 첫 단추를 누르다 30초 초과) · **바탕 커밋 4f3f580에서도 같은 자리에서 실패**(이 변경과 무관 — 합친 가지들 사이 회귀, 원인 미조사 · 다음 작업)
+
+**Philosophy fit**: 넓힌 것 — 월드 타임라인이 그래프 노드뿐 아니라 Pd 패치 안의 받는 이름까지 같은 레인으로 움직임(시간 → 소리 길을 엶 · 실시간 = WAV) · 작품 전체가 앱 명령으로만 지어져 결과에서 GN·재질·Pd·클립·레인까지 사람이 직접 고치고 한 줄 실행 취소로 되돌림(바이트로 확인) · 진짜 평가값과 시간 곡선을 구분해 적음(정직한 추출). 줄인 것 없음. 남긴 판단: 결함 2(성능 구조) · 결함 7(들린 박만 따를지) · 빈칸 1·3.

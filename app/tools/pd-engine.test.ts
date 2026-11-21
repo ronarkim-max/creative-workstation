@@ -154,4 +154,30 @@ describe('PD-LITE-01 앱 안 Pure Data(libpd wasm)', () => {
     expect(sent).toEqual([[m.tracks[0]!.id, { send: 'cw_play', v: 0 }]])
     setPdModule(null)
   })
+  it('ART-TIDEWELL-01 고리 5 결함 고침: 월드 타임라인 레인이 Pd [r 이름]을 움직임 — 재생기가 블록마다(실시간과 WAV가 같은 길) · 레인이 없으면(고치기 전과 같은 꼴) 값이 안 감', () => {
+    let k = 0; const id = (p: string) => `${p}l${++k}`
+    let m = addTrack(emptyMusic(), 'bass', id).music
+    // 크기 = cw_play × cw_level → sig~ → dac~(직류) — 레인 값이 그대로 소리 세기
+    const patch = ['obj 10 10 r cw_level', 'obj 10 40 r cw_play', 'obj 10 70 expr $f1*$f2', 'obj 10 100 sig~', 'obj 10 130 dac~', 'connect 0 0 2 0', 'connect 1 0 2 1', 'connect 2 0 3 0', 'connect 3 0 4 0', 'connect 3 0 4 1']
+      .map((x) => `${x.replace('$', '\\$')};`).join('\n')
+    m = { ...m, bpm: 120, bars: 2, master: { ...m.master, limiter: { on: false, ceiling: -1, release: 0.1 } }, tracks: m.tracks.map((t) => ({ ...t, chain: [], pd: { patch } })) }
+    expect(pdProblems(m.tracks[0]!.pd, 'p')).toEqual([])
+    setPdModule(mod)
+    const tid = m.tracks[0]!.id
+    const mean = (x: Float32Array) => { let s = 0; for (const v of x) s += v; return s / x.length }
+    // 레인 없음(고치기 전 모양): cw_level을 아무도 안 보냄 → 조용
+    const none = renderMusic(m, { sampleRate: 48000 })
+    expect(Math.abs(mean(none.L.subarray(none.frames - 4800)))).toBeLessThan(1e-4)
+    // 레인: 박 0 → 0.2 · 박 8 → 1(직선) — 2마디 = 8박
+    const lanes = [{ track: tid, name: 'cw_level', min: 0, max: 1, points: [{ beat: 0, value: 0.2, curve: 'linear' as const }, { beat: 8, value: 1, curve: 'linear' as const }] }]
+    const r = renderMusic({ ...m, pdLanes: lanes }, { sampleRate: 48000 })
+    const at = (beat: number) => mean(r.L.subarray(Math.round(beat * 24000) - 1200, Math.round(beat * 24000) + 1200)) // 120 BPM = 0.5초/박
+    const a2 = at(2), a6 = at(6)
+    expect(a2).toBeGreaterThan(0.01)
+    expect(a6 / a2).toBeCloseTo(0.8 / 0.4, 1) // 레인 값 0.4(박 2) → 0.8(박 6)의 비가 그대로(같은 이득)
+    // 다른 트랙을 겨눈 레인은 이 트랙에 안 감
+    const other = renderMusic({ ...m, pdLanes: [{ ...lanes[0]!, track: 'no-such' }] }, { sampleRate: 48000 })
+    expect(Math.abs(mean(other.L.subarray(other.frames - 4800)))).toBeLessThan(1e-4)
+    setPdModule(null)
+  })
 })

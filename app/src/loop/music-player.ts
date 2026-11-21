@@ -20,6 +20,7 @@ import type { MusicSection } from '../model/music.ts'
 import type { MusicDsp } from '../worklets/music-dsp.ts'
 import { EventIds, engineGraph, toEngineEvents } from './music-graph.ts'
 import { frameToTick, planRange, tickToFrame, type PlanEvent } from './music-plan.ts'
+import { worldLaneParamAt, type PdLane } from '../model/world-lanes.ts'
 
 /** 계획을 지금부터 이만큼(프레임) 앞까지 채움 · 남은 계획이 이보다 적으면 다시 채움 */
 export const PLAN_AHEAD = 2048
@@ -28,7 +29,9 @@ export const PLAN_REFILL = 1024
 export const MAX_CATCHUP_S = 2
 
 /** 재생기가 받는 음악 — 작품 음악 + (시간축이 있으면) 템포 지도(틱 = 박 × 3840, 첫 점 0틱). 저장 형식이 아님(재생 때 만든 것) */
-export type PlayMusic = MusicSection & { tempoMap?: readonly { tick: number; bpm: number }[] }
+export type PlayMusic = MusicSection & { tempoMap?: readonly { tick: number; bpm: number }[]
+  /** ART-TIDEWELL-01 고리 5: 월드 타임라인 값 레인 가운데 Pd [r 이름]을 겨눈 것(model/world-lanes.ts pdLanesOf) — 블록마다 그 박의 값을 보냄 */
+  pdLanes?: readonly PdLane[] }
 /** 그 틱의 템포(지도가 없으면 music.bpm) */
 export function tempoAtTick(m: PlayMusic, tick: number): number {
   let bpm = m.tempoMap?.[0]?.bpm ?? m.bpm
@@ -211,6 +214,13 @@ export class MusicPlayer {
     for (const id of this.pdIds) {
       this.dsp.rackMessage(id, { send: 'cw_time', v: sec }); this.dsp.rackMessage(id, { send: 'cw_beat', v: tick / 3840 })
       this.dsp.rackMessage(id, { send: 'cw_bpm', v: this.bpm }); this.dsp.rackMessage(id, { send: 'cw_play', v: 1 })
+    }
+    // 월드 타임라인 레인 → Pd [r 이름](ART-TIDEWELL-01 고리 5): 시계와 같은 블록·같은 박 — 실시간과 WAV가 같은 값
+    const lanes = m.pdLanes
+    if (lanes) for (const l of lanes) {
+      if (!this.pdIds.includes(l.track)) continue
+      const v = worldLaneParamAt(l, tick / 3840)
+      if (v !== null) this.dsp.rackMessage(l.track, { send: l.name, v })
     }
   }
 
