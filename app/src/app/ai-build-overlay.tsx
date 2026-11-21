@@ -8,6 +8,7 @@ import { listenAppWork } from './ai-live-work.ts'
 import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
+import { limitText } from './ai-time-budget.ts'
 import type { IntentRow } from '../loop/ai-intent.ts'
 import { intentStatus } from './ai-intent-outside.ts'
 import { AIMcpLine } from './ai-mcp-line.tsx'
@@ -41,7 +42,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
   const card = <section className="ai-build-card" role="region" aria-label="AI 짓기" aria-live="polite">
     {s.status === 'running' && <>
       <h2><span className="ai-build-spin" aria-hidden="true" />{s.ai}가 작품을 짓고 있어요</h2>
-      <p className="ai-build-step" data-testid="ai-build-step">{s.attempt}번째 시도 · {s.stopping ? '멈추는 중…' : PHASE_TEXT[s.phase]} · {secs(now - s.startedAt)}</p>
+      <p className="ai-build-step" data-testid="ai-build-step">{s.attempt}번째 시도 · {s.stopping ? '멈추는 중…' : PHASE_TEXT[s.phase]}{s.phase === 'asking' ? `(${limitText()})` : ''} · {secs(now - s.startedAt)}</p>
       <p className="muted">“{s.request.length > 80 ? `${s.request.slice(0, 80)}…` : s.request}”</p>
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       {live.length > 0 && <ul className="ai-build-live muted" data-testid="ai-build-live" aria-label="짓는 동안 바로 생긴 것">{live.map((l, i) => <li key={i}>{l}</li>)}</ul>}

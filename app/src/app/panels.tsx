@@ -38,6 +38,7 @@ import { beginLiveWork, liveFirstRequest } from './ai-live-work.ts'
 import { attachments } from './ai-attach.ts'
 import { aiChat, ChatBox, chatInstruction, readChatAnswer, ResultChat } from './ai-chat.tsx'
 import { AIRouterPanel } from './ai-router-panel.tsx'
+import { buildBudget } from './ai-time-budget.ts'
 import { AIModelsPanel } from './ai-models-panel.tsx'
 import { AICollabHost } from './ai-collab-host.tsx' // AI-COLLAB-01: 어디서든 같은 "AI와 함께" 창(문맥만 다름)
 
@@ -139,7 +140,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     const bridge = window.creativeConnections, text = override ?? (context ? contextInstruction : instruction)
     if (!bridge?.askLocalAIPlan || aiBusy || busyRef.current || pending || !text.trim()) return
     busyRef.current = true
-    // AI-BUILD-SHOW-01(사용자 11-18 21:58): 시작 화면 첫 짓기 — 보는 화면 한가운데 진행 · 멈추기 · 검사 통과한 답은 바로 띄움(그 밖의 제안은 지금처럼 검토)
+    // AI-BUILD-SHOW-01(11-18 21:58): 첫 짓기 — 화면 한가운데 진행 · 멈추기 · 검사 통과한 답은 바로 띄움
     let stopped = false, lastOk: Extract<PlanOutcome, { ok: true }> | null = null, tries = 0
     const t1 = Date.now()
     if (first) {
@@ -160,7 +161,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       // AI-ATTACH-01: 붙인 파일의 준비(영상 장면 뽑기·소리 측정)가 끝난 뒤 부름 · .blend 첨부는 첫 장면으로 열림
       const att = first ? attachments.forBuild() : []
       if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
-      // LIVE-BUILD-01(사용자 11-21 09:20 "둘 다"): 장면을 먼저 작품에 넣고(결과 화면에 · 끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣게(app_apply_steps) — 검사는 늘 지금 판에
+      // LIVE-BUILD-01(11-21 09:20): 장면을 먼저 작품에 넣고(끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣음 — 검사는 지금 판에
       if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); endLive = beginLiveWork(store, placeFirstScene(store)); aiBuild.step({ phase: 'asking' }) }
       const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? xReadyNow() : undefined, first?.request)
       const lv = first ? liveFirstRequest(store, mk, (rows) => aiBuild.setRows(rows)) : null, req = lv ? lv.first : mk(base), fitNote = fitLine(req.fit)
@@ -170,15 +171,17 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
       const t0 = Date.now()
+      const bud = first ? buildBudget(t1) : null
       const r = await planWithRepair(async (feedback) => {
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
+        const late = bud?.early(feedback); if (late) return late // AI-TIME-5MIN-01: 시간이 모자라면 앞 답
         tries++; if (first) aiBuild.step({ attempt: tries, phase: feedback ? 'repairing' : 'asking' })
         // AI-DEEP-01(사용자 11-20 23:03 "깊게 생각해가지고"): 첫 짓기는 가장 깊은 생각·긴 시간(데스크톱 cli-run.cjs)
-        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first ? { deep: true as const } : {}), ...(att.length ? { attachments: att } : {}) }); model = a.model; boundary = a.boundary ?? null
+        const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: lv ? firstBuildGraph(lv.graph()) : graph, feedback, ...(retryWith ? { retryWith } : {}), ...(first && bud ? { deep: true as const, deepMs: bud.ms() } : {}), ...(att.length ? { attachments: att } : {}) }); model = a.model; boundary = a.boundary ?? null
         if (lv) lv.noteMcp((await bridge.aiMcpLast?.().catch(() => null))?.writes) // AI-XBUILD-MUST-01: MCP로 실제로 지은 앱은 짓기 단계 없이도 됨
         if (first) aiBuild.step({ ai: buildAILabel(a.model), phase: 'checking' })
         if (stopped) throw new Error('AI 부르기를 사람이 멈췄어요')
-        return a.content
+        return bud ? bud.keep(a.content) : a.content
       }, base, 3, undefined, first ? (o) => { lastOk = o; aiBuild.step({ phase: 'observing' }); return observe(o) } : observe, localAIError, parse)
       endLive?.(); endLive = null // 짓기 단계가 장면 세대를 앞지르지 않게 끝냄
       // CW-706 run manifest: 한 요청 = 한 줄(모델·경계·부름·시도·멈춘 이유·시간). 토큰은 다리가 모름
@@ -198,7 +201,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     }
     finally { endLive?.(); busyRef.current = false; if (mounted.current) setAiBusy(false) }
   }
-  // AI-CHAT-01(사용자 11-21 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거"): 대화 한 번 = 답 글 + (있으면) 바꿀 것 — 바꿀 것은 구조 제안과 같은 길(검사·고쳐 묻기·돌려 보기 → 바로/검토 · 실행 취소)
+  // AI-CHAT-01(11-21 08:53): 대화 한 번 = 답 글 + 바꿀 것(구조 제안과 같은 검사·적용·실행 취소) — ai-chat.tsx
   const chatTurn = async (text: string) => {
     const bridge = window.creativeConnections
     if (!bridge?.askLocalAIPlan) { aiChat.push('note', '이 실행본에서는 AI 대화를 쓸 수 없어요(데스크톱 앱에서 Claude 구독 CLI로)'); return }

@@ -133,3 +133,18 @@ test('AI-CHAT-01: 대화(chat)는 답 글(reply) 칸이 있고 바꿀 것이 없
     assert.deepEqual(log.args, ['-p', '--output-format', 'text', '--permission-mode', 'plan']); // 대화는 보통 부름과 같은 권한(깊게·첨부 아님)
   } finally { srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
 });
+
+test('AI-TIME-5MIN-01: 첫 짓기에 5분을 주면 생각 medium · 지시문 5분 짓기 · deepMs는 deep와 함께 60초~45분만', async () => {
+  const srv = http.createServer((req, res) => { res.end(JSON.stringify({ models: [] })) });
+  await new Promise((r) => srv.listen(11434, '127.0.0.1', r));
+  try {
+    await c.setLocalModel({ model: 'cli:claude' });
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, deepMs: 300000 }), /deepMs/);
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, deep: true, deepMs: 1000 }), /deepMs/);
+    await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, deep: true, deepMs: 46 * 60000 }), /deepMs/);
+    await c.askLocalAIPlan({ instruction: '짓기', graph: { nodes: [] }, feedback: null, deep: true, deepMs: 300000 });
+    const log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
+    assert.equal(log.args[log.args.indexOf('--effort') + 1], 'medium');
+    assert.match(log.prompt, /QUICK BUILD — you have only 5 minutes/);
+  } finally { srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }
+});

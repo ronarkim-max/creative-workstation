@@ -12,25 +12,38 @@ const PAID = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'WebFetch', 
 const DEEP_TIMEOUT_MS = 45 * 60 * 1000;
 const READ_TOOLS = 'Read,Glob,Grep';
 
-/** 깊게 짓기 작업 순서(지시문에 덧붙임) — 앱이 확인하는 규칙은 그대로, 생각·확인의 양만 늘림 */
-const DEEP_NOTE = [
-  'DEEP BUILD — the person explicitly wants the highest quality and is willing to wait a long time (up to 45 minutes). Do not rush and do not settle for the first idea.',
-  'Work in passes before you answer:',
-  '1. Study: read the request word by word, every attached file in ./attach (open each image/frame with Read and look closely), and what is already in the programs (MCP read tools).',
-  '2. Concept: decide what the piece should feel and do — its materials, motion, sound, how the media drive each other — concretely, for this request only (no generic demo).',
-  '3. Build: make it rich and specific — enough nodes, laws (expressions), links and program steps to carry the concept, not a minimal sketch. Build IN PLACE as you go (LIVE-BUILD-01): app nodes with app_apply_steps a few steps at a time, the 3D scene with blender_execute_code in small pieces — the person watches each part appear in the app while you work.',
-  '4. Check: read back what you built through the MCP tools (scene info, errors, objects) and compare with the request part by part.',
-  '5. Refine: fix what is weak, generic, broken or missing, then check again. Repeat until it is genuinely good.',
-  'Time budget: aim to answer within about 30 minutes — at most two Check→Refine rounds, then answer. What you built in place stays even if time runs out, but only your JSON answer tells the person what you made, so always leave time for it.',
-  'Only then answer with the JSON (its steps hold only what is not already in the work; empty is fine if everything went in through app_apply_steps). Every claim in the summary must be true of what you built.',
-].join('\n');
+/**
+ * AI-TIME-5MIN-01(사용자 11-21 12:09 "테스트하는 중에는 45분이 아니라 5분 제한으로 해가지고 그 안에 만들게 하자. 퀄리티가 낮더라도."):
+ * 화면이 이번 부름에 줄 시간(deepMs)을 넘김 → 그 시간 안에 끊고, 생각 깊이와 지시문의 시간 계획을 그 시간에 맞춤.
+ * 생각 깊이: 7분 이하 medium · 20분 이하 high · 그 위 max (Claude Opus 최소 Medium — AGENTS.md 모델 결정).
+ */
+function deepMinutes(ms) { return Math.max(1, Math.round((ms || DEEP_TIMEOUT_MS) / 60000)) }
+function effortFor(ms) { const m = deepMinutes(ms); return m <= 7 ? 'medium' : m <= 20 ? 'high' : 'max' }
+/** 깊게 짓기 작업 순서(지시문에 덧붙임) — 앱이 확인하는 규칙은 그대로, 시간에 맞춰 생각·확인의 양을 정함 */
+function deepNote(ms) {
+  const m = deepMinutes(ms), short = m <= 7, answerBy = Math.max(1, m - (short ? 1 : 5))
+  return [
+    short
+      ? `QUICK BUILD — you have only ${m} minutes in total. The person accepts lower quality to get a result in time. Make one solid, specific piece; do not polish.`
+      : `DEEP BUILD — the person wants high quality and gives you up to ${m} minutes. Do not settle for the first idea.`,
+    'Work in passes before you answer:',
+    '1. Study: read the request word by word, every attached file in ./attach (open each image/frame with Read and look closely), and what is already in the programs (MCP read tools)' + (short ? ' — briefly.' : '.'),
+    '2. Concept: decide what the piece should feel and do — its materials, motion, sound, how the media drive each other — concretely, for this request only (no generic demo).',
+    '3. Build: make it specific to the request. Build IN PLACE as you go (LIVE-BUILD-01): app nodes with app_apply_steps a few steps at a time, the 3D scene with blender_execute_code in small pieces — the person watches each part appear in the app while you work. If a tool call fails, read its error and change the code; do not repeat the same failing call.',
+    short ? '4. Check once: read back what you built (scene info, errors) and fix only what is broken.' : '4. Check: read back what you built through the MCP tools (scene info, errors, objects) and compare with the request part by part.',
+    short ? '5. No refine rounds.' : '5. Refine: fix what is weak, generic, broken or missing, then check again.',
+    `Time budget: you MUST answer within about ${answerBy} minute${answerBy > 1 ? 's' : ''}${short ? '' : ' — at most two Check→Refine rounds'}. The app stops you at ${m} minutes; what you built in place stays, but only your JSON answer tells the person what you made, so always leave time for it.`,
+    'Only then answer with the JSON (its steps hold only what is not already in the work; empty is fine if everything went in through app_apply_steps). Every claim in the summary must be true of what you built.',
+  ].join('\n')
+}
+const DEEP_NOTE = deepNote(DEEP_TIMEOUT_MS)
 
 /** Claude 인자: 지금 인자(ai-mcp-cli.claudeArgs) + deep이면 가장 깊은 생각 + 첨부가 있으면 작업 폴더에 갇힌 읽기 도구 */
 function claudeArgsFor(base, mcp, opts) {
   const args = base(mcp);
   if (!opts || (!opts.deep && !opts.attach)) return args;
   const out = [...args];
-  if (opts.deep) out.push('--effort', 'max');
+  if (opts.deep) out.push('--effort', effortFor(opts.deepMs));
   if (opts.attach) {
     out.push('--restricted', '--tools', READ_TOOLS);
     const i = out.indexOf('--allowedTools');
@@ -48,7 +61,7 @@ function createCliRun(ctx) {
     if (opts.attach) { try { attachNote = opts.attach.stage(pathx.join(dir, 'attach')); } catch (e) { try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } return Promise.reject(new Error(`첨부를 준비하지 못했어요: ${e.message}`)); } }
     const sys = body.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
     const user = body.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
-    const prompt = `${sys}${mcp ? `\n\n${mcp.note}` : ''}${opts.deep ? `\n\n${DEEP_NOTE}` : ''}${attachNote ? `\n\n${attachNote}` : ''}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
+    const prompt = `${sys}${mcp ? `\n\n${mcp.note}` : ''}${opts.deep ? `\n\n${deepNote(opts.deepMs)}` : ''}${attachNote ? `\n\n${attachNote}` : ''}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
     const out = pathx.join(dir, 'last.txt');
     const args = id === 'cli:claude' ? claudeArgsFor(aiMcpCli.claudeArgs, mcp, opts) : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
     return new Promise((resolve, reject) => {
@@ -57,7 +70,7 @@ function createCliRun(ctx) {
       const child = spawn(win ? q(CLI_MODELS[id].bin) : CLI_MODELS[id].bin, win ? args.map(q) : args, { cwd: dir, shell: win, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
       let stdout = '', stderr = '', done = false;
       const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); stops.clear(stop); try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
-      const limit = opts.deep ? DEEP_TIMEOUT_MS : mcp ? aiMcpCli.CLI_MCP_TIMEOUT_MS : CLI_TIMEOUT_MS;
+      const limit = opts.deep ? (opts.deepMs || DEEP_TIMEOUT_MS) : mcp ? aiMcpCli.CLI_MCP_TIMEOUT_MS : CLI_TIMEOUT_MS;
       const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${limit / 1000}초 안에 답하지 않았어요`)); }, limit);
       const stop = () => { child.kill(); finish(new Error(STOPPED_TEXT)); }; stops.set(stop);
       child.stdout.on('data', (d) => { stdout += d; if (stdout.length > maxBytes * 4) { child.kill(); finish(new Error('AI 답이 너무 커요')); } });
@@ -74,4 +87,4 @@ function createCliRun(ctx) {
   };
 }
 
-module.exports = { createCliRun, claudeArgsFor, DEEP_NOTE, DEEP_TIMEOUT_MS, READ_TOOLS, PAID };
+module.exports = { createCliRun, claudeArgsFor, deepNote, effortFor, DEEP_NOTE, DEEP_TIMEOUT_MS, READ_TOOLS, PAID };

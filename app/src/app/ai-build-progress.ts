@@ -6,7 +6,7 @@
 import type { IntentRow } from '../loop/ai-intent.ts'
 
 export type BuildPhase = 'attach' | 'scene' | 'asking' | 'checking' | 'repairing' | 'observing' | 'building'
-export const PHASE_TEXT: Record<BuildPhase, string> = { attach: '붙인 파일 준비 중(영상 장면·소리 측정)', scene: '3D 장면 여는 중', asking: 'AI가 깊게 생각하며 짓는 중(오래 걸려요 · 최대 45분)', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
+export const PHASE_TEXT: Record<BuildPhase, string> = { attach: '붙인 파일 준비 중(영상 장면·소리 측정)', scene: '3D 장면 여는 중', asking: 'AI가 생각하며 짓는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
 
 export type BuildState =
   | { status: 'idle' }

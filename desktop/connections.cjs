@@ -286,10 +286,11 @@ const setAttachStore = (a) => { attachStore = a; };
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
   // CW-707: 사람이 한 번 고른 구독 CLI로만 다시 시도(자동 아님 · 고른 모델은 그대로)
-  const { retryWith, deep, attachments, chat, ...rest } = isPlainObject(input) ? input : {};
+  const { retryWith, deep, deepMs, attachments, chat, ...rest } = isPlainObject(input) ? input : {};
   if (chat !== undefined && chat !== true) throw new TypeError('chat must be true or absent');
   if (retryWith !== undefined && retryWith !== 'cli:claude' && retryWith !== 'cli:codex') throw new RangeError('retryWith must be cli:claude or cli:codex');
   if (deep !== undefined && deep !== true) throw new TypeError('deep must be true or absent');
+  if (deepMs !== undefined && (!deep || !Number.isInteger(deepMs) || deepMs < 60000 || deepMs > 2700000)) throw new RangeError('deepMs: deep와 함께 60000..2700000'); // AI-TIME-5MIN-01
   exactKeys(rest, ['instruction', 'graph', 'feedback'], 'AI plan request');
   // AI-DEEP-01: 첫 짓기(deep)는 긴 지시·긴 되묻기(이전 답 포함)를 받음 · AI-ATTACH-01: 첨부는 앱 관리 폴더의 이름만
   const instruction = boundedString(input.instruction, deep || chat ? 8000 : 2000, 'instruction');
@@ -308,7 +309,7 @@ async function askLocalAIPlan(input) {
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
       ],
-    }, deep || attach ? { deep: !!deep, attach } : undefined);
+    }, deep || attach ? { deep: !!deep, attach, ...(deepMs ? { deepMs } : {}) } : undefined);
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
     return { model, content, boundary: aiBoundary(model) };

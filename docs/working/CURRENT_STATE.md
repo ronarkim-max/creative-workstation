@@ -1,6 +1,10 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## AI-TIME-5MIN-01 — 첫 짓기 5분 상한 (11-21 12:09 · `claude/ui-r5`)
+- 파일: `app/src/app/ai-time-budget.ts`(시간 계획) · `ai-time-pick.tsx`(시작 카드 '짓는 시간') · panels.tsx(부름마다 deepMs) · 데스크톱 `cli-run.cjs` deepNote/effortFor · connections.cjs deepMs 검사.
+- 시험: 단위 3 · 데스크톱 2 · 화면(e2e-fake) 1 + 기존 첫 짓기 시험이 '(최대 5분)'·deepMs 확인. 실기기 미확인(5분 안에 진짜 Claude가 답하는지).
+- Philosophy fit: 결과를 빨리 보는 시험 흐름(사용자 지시) · 깊게 짓기는 45분으로 그대로 고를 수 있음 · 줄인 것: 기본 생각 깊이(5분에 맞춤 — 사용자 "퀄리티가 낮더라도").
 ## LIVE-BUILD-01 — 짓는 과정이 앱 위에 바로 뜨기 (11-21 아침 · `claude/live-build`, ui-r5 위)
 - 사용자 09:17 "만드는 도중에 계속 뭔가 조작을 하면은 내 프로그램 위에서 뭔가 생기고" · 09:20 "둘 다 하는 걸로 하자". 결정 절: DECISIONS_CURRENT 같은 이름.
 - 파일: `app/src/app/ai-live-work.ts`(바로 넣기 답·최종 답 확인·지금 판 검사) · `ai-first-scene.ts` placeFirstScene · `blend-client.ts` refresh·idle·nextGen · 데스크톱 `app-work-main.cjs`(cw:app-work-ask/answer) · `ai-mcp.cjs` app_ 도구 · `cli-run.cjs` DEEP_NOTE(조금씩 바로 · 시간 예산) · `connections.cjs` DEEP_SCHEMA(빈 단계 허용).
