@@ -848,6 +848,21 @@ class Refresh(unittest.TestCase):
         self.assertEqual(td.find('/cw_probe/pick_code').text, (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'))
         self.assertTrue(hasattr(td.find('/cw_probe/pick_code').module, 'trace'))
 
+    def test_refresh_upgrades_an_old_probe_with_missing_world_clock_chops_and_receive_rules(self):
+        # TD-PROBE-UPGRADE-01(PC 11-22): 옛 /cw_probe(world_* 없음 · 받기 규칙도 옛 글) → 새로고침으로 빠진 CHOP만 생기고 규칙은 새 글
+        td = build()
+        for name in ('world_seconds', 'world_beat', 'world_bpm', 'world_playing'):
+            td.find('/cw_probe/' + name).destroy()
+        td.find('/cw_probe/receive_callbacks').text = "LIMITS = {'/cw/amount': ('amount', 1.0)}\n"
+        td.find('/cw_probe/amount').par.value0 = 0.42  # 사람이 둔 값은 그대로
+        before = set(td.ops)
+        path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
+        td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/world_seconds', '/cw_probe/world_beat', '/cw_probe/world_bpm', '/cw_probe/world_playing'})
+        self.assertEqual(td.find('/cw_probe/world_bpm').par.value0.val, 120.0)
+        self.assertIn("'/cw/world/beat'", td.find('/cw_probe/receive_callbacks').text)
+        self.assertEqual(td.find('/cw_probe/amount').par.value0.val, 0.42)
+
 
 class BridgeHome(unittest.TestCase):
     """CW-BRIDGE-HOME(11-19, PC 실측 22:23): 시작 파일 안의 bridge_refresh가 TD를 열 때 고정 자리의 새 다리로 바꾼다(fake-sdk).
