@@ -51,3 +51,15 @@ export function retargetEdit(g: OneGraph, edgeId: string, from: OneEnd, to: OneE
 /** 핸들 id ↔ 단자 id(방향을 붙여 같은 이름의 입출력이 겹치지 않게) */
 export const handleOf = (dir: 'in' | 'out', port: string) => `${dir}:${port}`
 export const portOfHandle = (h: string | null | undefined) => (h ? h.replace(/^(in|out):/, '') : '')
+
+/**
+ * 잇는 중 가장자리 밀기(ONE-GRAPH-FIX): 캔버스 **안** 가장자리 띠(band px)에 손이 있을 때만 그쪽으로 화면을 민다(멀리 있는 단자까지 끌어 잇기).
+ * 캔버스 **밖**으로 나가면 = 놓아서 취소하려는 뜻이라 밀지 않는다 — React Flow 기본 autoPanOnConnect는 밖에서도 가장 빠르게 밀어서,
+ * 밖에 놓아 취소한 뒤 화면이 시간(그린 장 수)에 따라 아무만큼 밀려 있고, 가장자리 가까이 간 단자가 손 밑에서 빠져나갔다.
+ * x·y = 캔버스 왼쪽 위 기준 손 위치 · 답 = 이번 장에 옮길 화면 [dx, dy](React Flow panBy 방향: 왼쪽 가장자리 → +x).
+ */
+export function edgePan(x: number, y: number, w: number, h: number, speed = 15, band = 40): [number, number] {
+  if (!(x >= 0 && y >= 0 && x <= w && y <= h)) return [0, 0]
+  const v = (p: number, size: number) => p < band ? (band - p) / band : p > size - band ? -(p - (size - band)) / band : 0
+  return [v(x, w) * speed, v(y, h) * speed]
+}
