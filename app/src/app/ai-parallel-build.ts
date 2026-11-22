@@ -28,7 +28,14 @@ export function readPart(app: AppKey, r: { status: string; content?: string; why
   const built = Array.isArray(o.built) ? o.built.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 200)).slice(0, 12) : []
   return { app, status: 'done', needed: o.needed !== false, summary: typeof o.summary === 'string' ? o.summary.slice(0, 600) : '', built, writes, why: '' }
 }
-const line = (x: PartResult) => x.status !== 'done' ? `${NAME[x.app]}: 못 지음 — ${x.why}` : !x.needed ? `${NAME[x.app]}: 이 요청엔 안 씀` : `${NAME[x.app]}: ${x.built.length ? x.built.slice(0, 3).join(' · ') : x.summary || '지음'}`
+/**
+ * PC-PART-01(PC 11-22 12:05): 앱별 부름이 끝 답을 못 줘도(시간 초과·멈춤·오류) 그동안 그 앱 MCP로 **실제로 고친 것**이 있으면 '실패 — 못 지음'이 아니라
+ * '일부 지음' — 고친 것은 그 앱에 남아 있고 카드의 실행 취소가 되돌린다(KEEP-BUILT-01의 앱별 판). 고친 것이 0일 때만 '못 지음'.
+ */
+const partial = (x: PartResult) => x.status !== 'done' && x.writes > 0
+const why = (w: string) => /안에 답하지/.test(w) ? '시간 다 됨' : /사람이 멈췄/.test(w) ? '멈춤' : `끝 답 없음(${w.slice(0, 80)})`
+const partialText = (x: PartResult) => `${why(x.why)} · MCP로 ${x.writes}번 고침(남김 · 실행 취소로 되돌림)`
+const line = (x: PartResult) => partial(x) ? `${NAME[x.app]}: 일부 지음 — ${partialText(x)}` : x.status !== 'done' ? `${NAME[x.app]}: 못 지음 — ${x.why}` : !x.needed ? `${NAME[x.app]}: 이 요청엔 안 씀` : `${NAME[x.app]}: ${x.built.length ? x.built.slice(0, 3).join(' · ') : x.summary || '지음'}`
 
 /** 첫 짓기 시작 때(장면을 연 뒤) — 프로그램별 부름을 띄움. 띄웠으면 true(본래 부름은 앱 안만) */
 export function partsStart(request: string, ap: { apps?: AppKey[] } | null, startMs: number, minutes: number = aiTimeLimit.minutes(), now: () => number = Date.now): boolean {
@@ -56,7 +63,7 @@ export function partsReady(x: XReady): XReady { return cur ? { blender: false, t
 /** 지은 것이 있는 프로그램 수(KEEP-BUILT-01) */
 export const partsBuilt = (): number => (cur?.results ?? []).filter((x) => x.writes > 0 || (x.status === 'done' && x.needed && x.built.length > 0)).length
 /** 요청에 필요 없다고 한 프로그램은 카드에 안 씀(사용자 11-21 14:31 — 안 쓰는 앱 이야기로 시끄럽지 않게) */
-export const partsRows = (): AppBuilt[] => (cur?.results ?? []).filter((x) => x.status !== 'done' || x.needed).map((x) => ({ app: NAME[x.app], status: x.status !== 'done' ? 'failed' : !x.needed ? 'skipped' : x.writes > 0 || x.built.length ? 'built' : 'unknown', text: line(x).replace(/^[^:]+: /, '') }))
+export const partsRows = (): AppBuilt[] => (cur?.results ?? []).filter((x) => x.status !== 'done' || x.needed).map((x): AppBuilt => partial(x) ? { app: NAME[x.app], status: 'partial', text: partialText(x) } : ({ app: NAME[x.app], status: x.status !== 'done' ? 'failed' : !x.needed ? 'skipped' : x.writes > 0 || x.built.length ? 'built' : 'unknown', text: line(x).replace(/^[^:]+: /, '') }))
 export const partsSummary = (): string => (cur?.results ?? []).filter((x) => x.status === 'done' && x.needed && (x.writes > 0 || x.built.length)).map((x) => `${NAME[x.app]} ${x.built.length || x.writes}개`).join(' · ')
 
 /** 본래 부름이 끝난 뒤: 프로그램별 부름이 다 끝날 때까지 기다림(카드는 '짓는 중' 그대로 · 멈추기는 모두 끊음) */

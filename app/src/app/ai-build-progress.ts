@@ -17,7 +17,8 @@ export type BuildState =
       apps?: AppBuilt[]; mcp?: string; undoOutside?: () => Promise<string> }
   | { status: 'failed'; ai: string; calls: number; ms: number; reason: string; stopped: boolean }
 
-export interface AppBuilt { app: string; status: 'built' | 'skipped' | 'failed' | 'unknown'; text: string }
+/** partial(PC-PART-01) = 끝 답은 못 받았지만 그 앱 MCP로 실제로 고친 것이 남음 */
+export interface AppBuilt { app: string; status: 'built' | 'partial' | 'skipped' | 'failed' | 'unknown'; text: string }
 let state: BuildState = { status: 'idle' }
 /** AI-INTENT-01: 마지막으로 돌려 본 요청 대응표(요청 부분 → 만든 것 · 확인됨/안 됨). 새로 시작하면 비움 */
 let rows: readonly IntentRow[] = []

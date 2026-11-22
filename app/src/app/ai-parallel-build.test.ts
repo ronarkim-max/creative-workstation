@@ -42,4 +42,30 @@ describe('SPEED-PAR-01 ai-parallel-build', () => {
     expect(readPart('td', { status: 'done', content: 'not json' })).toMatchObject({ status: 'done', built: [], needed: true })
     expect(readPart('td', null)).toMatchObject({ status: 'error' })
   })
+  it('PC-PART-01: 앱별 부름이 시간 안에 끝 답을 못 줘도 MCP로 고친 것이 있으면 "일부 지음"(실패 아님) · 고친 것이 없을 때만 "실패 — 못 지음"', async () => {
+    const T = 'Claude (구독 · Claude Code CLI)가 137.548초 안에 답하지 않았어요'
+    const ans: Record<string, unknown> = {
+      blender: { status: 'error', app: 'blender', why: T, writes: { blender: 2 } },
+      td: { status: 'error', app: 'td', why: 'AI 부르기를 사람이 멈췄어요', writes: { td: 3 } },
+      pd: { status: 'error', app: 'pd', why: T, writes: { pd: 0 } },
+    }
+    setBridge({ askLocalAIPart: async (q: { app: string }) => ans[q.app] })
+    aiBuild.set({ status: 'running', ai: 'Claude', attempt: 1, phase: 'asking', startedAt: 0, request: 'x', stopping: false })
+    expect(partsStart('x', { apps: ['blender', 'td', 'pd'] }, 0)).toBe(true)
+    await partsDone()
+    expect(partsBuilt()).toBe(2)
+    expect(aiBuild.live()).toContain('Blender: 일부 지음 — 시간 다 됨 · MCP로 2번 고침(남김 · 실행 취소로 되돌림)')
+    expect(aiBuild.live()).toContain('TouchDesigner: 일부 지음 — 멈춤 · MCP로 3번 고침(남김 · 실행 취소로 되돌림)')
+    expect(aiBuild.live()).toContain(`Pure Data: 못 지음 — ${T}`)
+    partsFinish()
+    aiBuild.set({ status: 'applied', ai: 'Claude', calls: 1, ms: 1, summary: 's', revision: 1, problems: [], stopped: false, apps: [] })
+    const s = aiBuild.get()
+    expect(s.status === 'applied' && s.apps).toEqual([
+      { app: 'Blender', status: 'partial', text: '시간 다 됨 · MCP로 2번 고침(남김 · 실행 취소로 되돌림)' },
+      { app: 'TouchDesigner', status: 'partial', text: '멈춤 · MCP로 3번 고침(남김 · 실행 취소로 되돌림)' },
+      { app: 'Pure Data', status: 'failed', text: `못 지음 — ${T}` },
+    ])
+    // 다른 까닭(시간·멈춤이 아님)은 그 까닭을 짧게
+    expect(readPart('max', { status: 'error', why: 'CLI가 죽었어요', writes: { max: 1 } })).toMatchObject({ status: 'error', writes: 1 })
+  })
 })

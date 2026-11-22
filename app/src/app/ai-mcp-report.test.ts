@@ -29,4 +29,10 @@ describe('AI-MCP-01 카드 줄', () => {
     expect(await undoMcpToo()).toBeNull()
     expect(undo).toHaveBeenCalledTimes(1)
   })
+  it('PC-PART-01: Pd만 고쳤어도 카드 실행 취소가 되돌림 · 줄에 Pd 고친 수', async () => {
+    const undo = vi.fn(async () => ({ status: 'applied', ok: true, detail: 'Pd: 부름 전 패치로' }))
+    ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => ({ used: true, calls: 2, writes: { blender: 0, max: 0, td: 0, pd: 2 } }), aiMcpUndo: undo }
+    expect(await undoMcpToo()).toBe('Pd: 부름 전 패치로')
+    expect(mcpLineText({ used: true, calls: 2, writes: { blender: 0, max: 0, td: 0, pd: 2 } })).toContain('Pd 2번 고침')
+  })
 })
