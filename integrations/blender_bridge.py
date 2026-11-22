@@ -1175,6 +1175,27 @@ def _object_access(obj):
     return 'ADAPTER_ADDRESSABLE', True, None
 
 
+def _instancer(inst):
+    '''The object that MADE this instance (collection-instance empty, Geometry Nodes / particle host), original data.
+    Real Blender (checked with bpy 5.3.0, PK-06 2026-11-22): DepsgraphObjectInstance.parent is the instancer;
+    .instance_object is the object being instanced (e.g. KitCube inside the collection) — NOT the maker. Reading
+    instance_object made a collection instance answer "KitCube made by KitCube" and lose the empty that placed it.'''
+    maker = getattr(inst, 'parent', None)
+    return getattr(maker, 'original', maker) if maker is not None else None
+
+
+def _stored_object(obj, paths):
+    '''True when obj is a real object of the file (not a temporary evaluated one): in the structure the app has, or in bpy.data
+    under the same session uid.'''
+    if paths['obj'].get(obj.name):
+        return True
+    try:
+        stored = bpy.data.objects.get(obj.name)
+    except Exception:  # noqa: BLE001 - no data block list: only the structure counts
+        return False
+    return stored is not None and _uid(stored) == _uid(obj)
+
+
 def _cast(depsgraph, rec, origin, direction):
     '''Every visible instance of the depsgraph, in its local space. Returns (hits nearest first, shapes we cannot pick that
     the ray passes, truncated). The instance data is copied inside the loop (Blender reuses it while iterating).'''
@@ -1206,7 +1227,7 @@ def _cast(depsgraph, rec, origin, direction):
         corners = getattr(ob, 'bound_box', None)
         if corners is not None and not _box_hit(corners, local_origin, local_direction):
             continue
-        host = getattr(getattr(inst, 'instance_object', None), 'original', None) if is_instance else None
+        host = _instancer(inst) if is_instance else None
         try:
             found, location, normal, face = ob.ray_cast(local_origin, local_direction)
         except (RuntimeError, TypeError, ValueError, AttributeError):
@@ -1317,9 +1338,11 @@ def pick_in_frame(rec, u, v, scene, depsgraph, paths, edits, shape_rev, now):
                 'distance': round(hit['distance'], 6), 'matrix': hit['matrix'], 'basis': basis}
     if hit['instance']:
         host = hit['host']
-        # A geometry instance (no object of its own) answers original = the object that made it (ASSUMPTION A-PK06-API). If a real
-        # Blender gives some other temporary object carrying the maker's name, it is still not a source object: never invent one.
-        source = obj if host is None or (_uid(obj) != _uid(host) and obj.name != host.name and paths['obj'].get(obj.name)) else None
+        # A geometry instance (no object of its own) answers original = the object that made it (A-PK06-API — seen in real bpy 5.3.0:
+        # Object Info without 'As Instance' gives the GN host itself). Such a shape has no source object: never invent one.
+        # A source is a real stored object: one in the scene's structure, or one only in bpy.data (a collection that is not in the
+        # scene and is shown only through collection instances — then its path is None, said, not made up).
+        source = obj if host is None or (_uid(obj) != _uid(host) and obj.name != host.name and _stored_object(obj, paths)) else None
         hit_info['instance'] = {'host': getattr(host, 'name', None), 'hostPath': obj_path(host) if host is not None else None,
                                 'source': getattr(source, 'name', None), 'sourcePath': obj_path(source) if source is not None else None,
                                 'persistentId': hit['pid'], 'randomId': hit['rid']}
@@ -1730,7 +1753,7 @@ def analyze_blend(data, scene, depsgraph, paths, opts=None):
                 reply['limits']['instances'] = PICK_INSTANCES
                 break
             if getattr(inst, 'is_instance', False):
-                host = getattr(getattr(inst, 'instance_object', None), 'original', None)
+                host = _instancer(inst)
                 key = getattr(host, 'name', None)
                 if key:
                     instances[key] = instances.get(key, 0) + 1
