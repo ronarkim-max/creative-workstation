@@ -52,7 +52,7 @@ describe('AI-MAX-LINK-01 대화 → Max 값 잇기', () => {
     const o = chatParse(() => world(null))(answer([lfo]), b)
     expect(o.ok).toBe(true); expect((o as { sentMax?: unknown }).sentMax).toBeUndefined()
   })
-  it('내장 Blender 평가 면적에 이은 send는 보내기 노드로 짓지 않고 이유(그물이 계산 못 해 소리 없이 쉬게 되므로) — 제안으로 남김', () => {
+  it('BLEND-MAX-01(사용자 결정 11-23 ①(가)): 내장 Blender 평가 면적에 이은 send도 그물 보내기 노드로 지음 — 사이드카 값이 오기 전엔 쉬고, 온 지금 값을 보냄', () => {
     const p = aiCanvasProject()
     const n = blendSceneNode('node-blend-c', { copy: 'c.blend', source: { name: 'c.blend', sha256: 'c'.repeat(64) }, blenderVersion: '5.3.0' }, [], ['Crystal'])
     const st = createDocumentStore(p)
@@ -61,9 +61,12 @@ describe('AI-MAX-LINK-01 대화 → Max 값 잇기', () => {
     const b = st.getCommittedState()
     const o = chatParse(() => world(after))(answer([lfo, send('node-blend-c.m:Crystal:area')]), b)
     if (!o.ok) throw new Error(o.problems.join(' / '))
-    expect((o as { sentMax?: unknown }).sentMax).toBeUndefined()
-    expect((o as { sends?: unknown[] }).sends).toHaveLength(1)
-    expect((o as { sendNotes?: string[] }).sendNotes?.[0]).toMatch(/앱 계산으로 따라갈 수 없는 값/)
+    expect((o as { sentMax?: unknown[] }).sentMax).toHaveLength(1)
+    expect((o as { sendNotes?: string[] }).sendNotes ?? []).toEqual([])
+    expect(st.dispatch(o.proposal.transaction).ok).toBe(true)
+    const doc = st.getSnapshot().document, w = Object.values(doc.composition.nodes).find(isMeshWrite)!
+    expect(meshStep(doc, new Map(), 0, { live: new Map(), t: 1 })).toEqual([]) // 사이드카 값이 아직 없음 → 보내지 않음(0을 지어내지 않음)
+    expect(meshStep(doc, new Map(), 0, { live: new Map(), t: 1 }, new Map([['node-blend-c:m:Crystal:area', 3.25]]))).toEqual([{ nodeId: w.id, binding: w.external, value: 3.25 }])
   })
   it('Max MCP 줄(desktop): 월드 시계 주소·포트가 앱이 실제로 보내는 것과 같음 · 받는 상자는 진짜 Max 물체 이름', () => {
     const cjs = mcpBuild

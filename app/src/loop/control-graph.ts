@@ -26,6 +26,7 @@ import { WEK_PORTS, isWekNode, wekRun } from './wek-learn.ts'
 import { grooveAt, isGrooveNode } from './groove.ts'
 import { isRecordingNode, recordingAt } from './recording.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
+import { isBlendNode } from '../model/blend.ts'
 import type { GraphNode } from '../model/types.ts'
 
 /** CW-800 상태 식: prev·px를 쓰는 식 노드 — 결과 바퀴가 이어서 계산(sim-live step), 그래프는 지금 값(live)을 읽음 */
@@ -170,6 +171,9 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
       if (isGrooveNode(sn)) { sum += off?.has(src) ? 0 : grooveAt(sn, e!.source.portId, at); continue }
       if (isRecordingNode(sn)) { sum += off?.has(src) ? 0 : recordingAt(sn, at).value; continue }
       if (isOscNode(sn) || isFormNode(sn)) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
+      // BLEND-MAX-01(사용자 결정 11-23 ①(가)): 내장 Blender 장면의 잰 값 포트(m:<물체>:<값>) — 사이드카가 실제로 평가한 지금 값(live "id:port").
+      // 계산 지원(controlSupport)은 그대로 '못 함' — 소리 엔진은 이 값을 받지 않으므로 소리 쪽 판정·이유는 전과 같다. 값을 주는 곳은 그물(mesh.ts meshStep)뿐.
+      if (isBlendNode(sn)) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
       sum += out(src, at, depth)
     }
     return Number.isFinite(sum) ? sum : 0

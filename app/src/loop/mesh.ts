@@ -21,6 +21,7 @@ import { exprNode } from './templates.ts'
 import { controlAt, traceControl, type LiveValues } from './control-graph.ts'
 import { maxRule } from './max-to-expr.ts'
 import { BLENDER_OUTSIDE_MISSING, externalBlender } from './external-blender.ts'
+import { isBlendNode } from '../model/blend.ts'
 
 export type MeshProgram = 'live' | 'td' | 'max' | 'blender'
 export const MESH_NAMES: Record<MeshProgram, string> = { live: 'Ableton Live', td: 'TouchDesigner', max: 'Max', blender: 'Blender' }
@@ -58,27 +59,74 @@ export function normalizedRead(n: GraphNode, raw: number): number {
  * (appLive: SimLive의 지금 상태 값 + 그 시각). 위쪽에 아직 계산 못 하는 노드가 있거나 appLive가 없으면 보내지 않는다(0을 지어내지 않음).
  */
 export const APP_FED_TAG = 'app-fed'
-export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }): { nodeId: NodeId; binding: ExternalBinding; value: number }[] {
+export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): { nodeId: NodeId; binding: ExternalBinding; value: number }[] {
   const c = p.composition, live = new Map<NodeId, number>()
   for (const id of c.nodeOrder) { const n = c.nodes[id]; const v = raw.get(id); if (isMeshRead(n) && v !== undefined && Number.isFinite(v)) live.set(id, normalizedRead(n, v)) }
   const out: { nodeId: NodeId; binding: ExternalBinding; value: number }[] = []
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]
     if (!isMeshWrite(n)) continue
-    const feeds = upstreamReads(p, id)
-    if (!feeds.length && n.tags?.includes(APP_FED_TAG)) {
+    const feeds = upstreamReads(p, id), blends = upstreamBlendMeasures(p, id)
+    if (!feeds.length && !blends.length && n.tags?.includes(APP_FED_TAG)) {
       const tr = appLive ? traceControl(p, id, 'in') : null
       if (!appLive || !tr || !tr.nodes.length || tr.unsupported.size) continue
       const v = controlAt(p, id, 'in', appLive.t, undefined, appLive.live)
       if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
       continue
     }
-    if (!feeds.length || feeds.some((r) => !live.has(r))) continue
+    if (!feeds.length && !blends.length) continue
+    if (feeds.some((r) => !live.has(r))) continue
+    if (blends.length) {
+      // BLEND-MAX-01: 내장 Blender 잰 값 — 사이드카가 실제로 평가한 값이 다 와 있을 때만(없으면 쉼 — 0을 지어내지 않음) · 그 밖에 앱이 못 따라가는 노드가 끼면 쉼
+      if (meshFeedGap(p, id) || blends.some((b) => !Number.isFinite(blendNow?.get(blendKey(b)) ?? NaN))) continue
+      const fedNow = n.tags?.includes(APP_FED_TAG) && appLive ? appLive : null
+      const lv = new Map<string, number>(fedNow ? fedNow.live : [])
+      for (const [k, v] of live) lv.set(k, v)
+      for (const b of blends) lv.set(blendKey(b), blendNow!.get(blendKey(b))!)
+      const v = controlAt(p, id, 'in', fedNow ? fedNow.t : t, undefined, lv)
+      if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
+      continue
+    }
     const v = controlAt(p, id, 'in', t, undefined, live)
     if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
   }
   return out
 }
+
+/**
+ * BLEND-MAX-01(사용자 결정 11-23 08:12 ①(가) "그물이 Blender 값 읽기"): 내장 Blender 장면 노드의 잰 값 포트(`m:<물체>:<값>` — model/blend measurePort)에서
+ * 이 보내기로 연결대로 닿는 것. 그물 받기·장면 노드에서 멈춤(장면 노드의 입력은 잇기·작품 값이 모는 것 — 그물 계산이 아님).
+ * 값은 앱이 지어내지 않는다: 사이드카가 실제로 평가한 지금 값(blendNow, 키 = blendKey)이 있을 때만 보낸다.
+ */
+export interface BlendFeed { nodeId: NodeId; port: string }
+export const blendKey = (b: BlendFeed) => `${b.nodeId}:${b.port}`
+export const isMeasurePortId = (port: string) => port.startsWith('m:') && port.lastIndexOf(':') > 2
+/** `m:<물체>:<값>` → 물체·값(물체 이름에 ':'가 있어도 — 값 이름은 마지막 ':' 뒤) */
+export function parseMeasurePort(port: string): { object: string; measure: string } | null {
+  if (!isMeasurePortId(port)) return null
+  const k = port.lastIndexOf(':')
+  return { object: port.slice(2, k), measure: port.slice(k + 1) }
+}
+export function upstreamBlendMeasures(p: Project, id: NodeId): BlendFeed[] {
+  const c = p.composition, seen = new Set<NodeId>(), out: BlendFeed[] = [], got = new Set<string>()
+  const walk = (node: NodeId) => {
+    for (const eid of c.edgeOrder) {
+      const e = c.edges[eid]!; if (e.target.nodeId !== node) continue
+      const s = e.source.nodeId, sn = c.nodes[s]
+      if (isBlendNode(sn)) { if (isMeasurePortId(e.source.portId)) { const f = { nodeId: s, port: e.source.portId }, k = blendKey(f); if (!got.has(k)) { got.add(k); out.push(f) } } continue }
+      if (seen.has(s)) continue; seen.add(s)
+      if (!isMeshRead(sn)) walk(s)
+    }
+  }
+  walk(id)
+  return out
+}
+/** 이 보내기의 위쪽에 내장 Blender 잰 값·그물 받기 말고 앱이 따라 계산할 수 없는 노드가 있으면 그 이유(없으면 null) — 그물이 0을 섞어 보내지 않게 */
+export function meshFeedGap(p: Project, id: NodeId): string | null {
+  for (const [nid, why] of traceControl(p, id, 'in').unsupported) if (!isBlendNode(p.composition.nodes[nid])) return why
+  return null
+}
+
 /** 이 노드가 연결대로 그물 보내기(바깥 프로그램 쓰기)에 닿는가 — 그 자신이 보내기여도(결과가 아니라 바깥으로 가는 길) */
 export function reachesMeshWrite(p: Project, id: NodeId): boolean {
   const c = p.composition, seen = new Set<NodeId>([id]), queue = [id]
