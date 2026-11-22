@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 11-22 09:40~09:55 (설치본 P30 39c74da · 사용자가 Renat Table을 닫아 줌 09:36)
+- 설치: P24 → P30 업데이트 성공(update.log: '뺀 예제 지움: tree' · 'solarpunk-branches.blend'). 시작 카드에 솔라펑크·세계수 단추 없음(접근성 트리로 확인) — **완료(PC)**.
+- 진짜 Claude 첫 짓기(15분 · 넷 고름 · 요청 "지하 소금 동굴 … 네 프로그램이 같은 시계로"): Max만 '45초 안에 다리 안 붙음' → '빼고 계속' → **550초 · 3번 물음에 완료**. 바로 넣음 7번(노드 8·연결 16·값 13·시퀀서 2번) · AI가 MCP로 고친 장면을 작품에 남김(AI-BLEND-KEEP-01 PC 동작). Blender: 육각 결정 7개·재질·12프레임마다 자람 · TD: 0.5Hz 공통 박 LFO + /cw_probe/sound · Pd: metro 500 물방울 + [r cw_gate]. 요청 대응표 6줄 중 5줄 '확인됨'(결정 면적 → 높이 상관 0.95 · 같은 시계 확인), Max 줄 '안 됨'(뺐음). 남은 문제(카드가 정직하게 적음): 새 노드 둘이 결과에 안 닿음.
+- 찾은 결함: MAX-REATTACH-01(앱이 다시 켜지면 이미 켜진 Max 다리가 안 붙음 — 고치는 중) · PC-CARD-01(MCP 줄이 지은 Blender·TD까지 '사람이 뺌'으로 적음) · PC-SMALLBOX-01(작은 Blender 칸에서 손잡이 단추·시점 목록·제목이 겹침) — 고치는 중.
+- 미검증(PC): 작품 「조수정」 파일 열기·TD/Max 고리 3·4, E5 직접 편집 PC판, 성능 PERF-LINK-01 PC 숫자.
+
 ## I118 내장 WebGPU 입자 1~2단계(11-22 무인 · `claude/i118-particles` · R4 남은 일 9번)
 - 문서(수용 기준 원문 · 실측 표): `docs/working/I118_PARTICLES_20261122.md`.
 - 1단계(가능 여부, 실측): 이 VM은 GPU 없음 → `--enable-unsafe-webgpu`일 때만 SwiftShader 소프트웨어 어댑터(isFallbackAdapter) · 깃발 없으면 어댑터 null(headless-shell 153 · Electron 45.2.1/Chrome 156 둘 다). 앱에 깃발은 넣지 않음.
