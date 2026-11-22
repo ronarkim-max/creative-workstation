@@ -1,6 +1,6 @@
 /** RT-VIEW-01 RT4: 그림 비교 수치(rt-metrics.ts) 단위 — 합성 그림으로 뜻을 확인(같음=1/0 · 밝기만 다름 · 짜임 없음 · PNG 왕복). */
 import { describe, expect, it } from 'vitest'
-import { change, compare, decodePng, encodePng, resize, sideBySide, stack, toLab, type Img } from './rt-metrics.ts'
+import { change, compare, compareMasked, decodePng, encodePng, resize, sideBySide, stack, toLab, type Img } from './rt-metrics.ts'
 
 const W = 48, H = 27
 function make(f: (x: number, y: number) => [number, number, number], w = W, h = H): Img {
@@ -46,5 +46,18 @@ describe('RT-VIEW-01 RT4 그림 비교 수치', () => {
     expect(stack([s, s], 6).h).toBe(H * 2 + 6)
     expect(toLab(255, 255, 255)[0]).toBeCloseTo(100, 1)
     expect(change(a, a).dissim).toBeCloseTo(0, 6)
+  })
+})
+
+describe('RT-Q4 가리개 안 수치(결정만)', () => {
+  it('가리개 안이 평평한 판이면 퍼짐 비 ≈ 0 · 같은 무늬면 1 · 가리개 밖은 세지 않음', () => {
+    const mask = make((x) => (x < W / 2 ? [255, 255, 255] : [0, 0, 0]))
+    const ref = make(rock), flat = make((x, y) => (x < W / 2 ? [120, 140, 150] : rock(x, y)))
+    const outside = make((x, y) => (x < W / 2 ? rock(x, y) : [0, 0, 0]))
+    const same = compareMasked(ref, outside, mask)!
+    expect(same.pixels).toBe((W / 2) * H); expect(same.stdRatio).toBeCloseTo(1, 6); expect(same.dE).toBeCloseTo(0, 6)
+    const f = compareMasked(ref, flat, mask)!
+    expect(f.rt.std).toBeCloseTo(0, 6); expect(f.stdRatio).toBeLessThan(0.05); expect(f.detailRatio).toBeLessThan(0.05)
+    expect(compareMasked(ref, ref, make(() => [0, 0, 0]))).toBeNull()
   })
 })

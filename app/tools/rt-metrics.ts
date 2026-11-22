@@ -168,3 +168,26 @@ export function change(a: Img, b0: Img): { dissim: number; dE: number } {
   const c = compare(a, b0)
   return { dissim: 1 - c.ssim, dE: c.dE }
 }
+
+/** RT-Q4: 한 물체(예: 결정)만 덮는 가리개 안에서만 — 평균 휘도 · 휘도 퍼짐(표준편차 = 면마다 밝기 차이 · 평평한 판이면 0) · 밝은 화소 몫(> 0.6 — 모서리·반짝임) · 화소 ΔE 평균 · 잔 짜임(기울기) 비.
+ *  가리개 = 그 물체만 그린 실시간 그림(검은 바탕)에서 가장 밝은 채널 > `cut`(8비트) — 가림(앞 물체)은 무시(근사). 가리개 화소가 없으면 null. */
+export interface MaskedCompare { pixels: number; ref: { meanLuma: number; std: number; bright: number; detail: number }; rt: { meanLuma: number; std: number; bright: number; detail: number }; lumaRatio: number; stdRatio: number; detailRatio: number; dE: number }
+export function maskOf(only: Img, cut = 6): Uint8Array { const m = new Uint8Array(only.w * only.h); for (let i = 0; i < m.length; i++) m[i] = Math.max(only.rgb[i * 3]!, only.rgb[i * 3 + 1]!, only.rgb[i * 3 + 2]!) > cut ? 1 : 0; return m }
+export function compareMasked(ref: Img, rt0: Img, mask0: Img | Uint8Array): MaskedCompare | null {
+  const w = ref.w, h = ref.h, rt = resize(rt0, w, h)
+  const mask = mask0 instanceof Uint8Array ? mask0 : maskOf(resize(mask0, w, h))
+  const La = luma(ref), Lb = luma(rt)
+  const one = (L: Float32Array) => {
+    let n = 0, s = 0, s2 = 0, br = 0, d = 0, nd = 0
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!mask[i]) continue; const v = L[i]!; n++; s += v; s2 += v * v; if (v > 0.6) br++
+      if (x + 1 < w && y + 1 < h && mask[i + 1] && mask[i + w]) { d += Math.abs(L[i + 1]! - v) + Math.abs(L[i + w]! - v); nd++ } }
+    const mean = n ? s / n : 0
+    return { n, meanLuma: mean, std: n ? Math.sqrt(Math.max(0, s2 / n - mean * mean)) : 0, bright: n ? br / n : 0, detail: nd ? d / nd : 0 }
+  }
+  const A = one(La), B = one(Lb)
+  if (!A.n) return null
+  let dE = 0
+  for (let i = 0; i < mask.length; i++) if (mask[i]) { const [l1, a1, b1] = toLab(ref.rgb[i * 3]!, ref.rgb[i * 3 + 1]!, ref.rgb[i * 3 + 2]!), [l2, a2, b2] = toLab(rt.rgb[i * 3]!, rt.rgb[i * 3 + 1]!, rt.rgb[i * 3 + 2]!); dE += Math.hypot(l1 - l2, a1 - a2, b1 - b2) }
+  const strip = (o: typeof A) => ({ meanLuma: o.meanLuma, std: o.std, bright: o.bright, detail: o.detail })
+  return { pixels: A.n, ref: strip(A), rt: strip(B), lumaRatio: ratio(B.meanLuma, A.meanLuma), stdRatio: ratio(B.std, A.std), detailRatio: ratio(B.detail, A.detail), dE: dE / A.n }
+}

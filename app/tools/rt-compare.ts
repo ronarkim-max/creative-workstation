@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { change, compare, decodePng, encodePng, resize, sideBySide, stack, type Compare, type Img } from './rt-metrics.ts'
+import { change, compare, compareMasked, decodePng, encodePng, maskOf, resize, sideBySide, stack, type Compare, type Img, type MaskedCompare } from './rt-metrics.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = resolve(HERE, '../..')
 const TW = join(ROOT, 'integrations/artworks/tidewell')
@@ -101,7 +101,7 @@ async function bundlePage(renderer?: string): Promise<string> {
   return r.output[0]!.code!
 }
 
-export interface ChapterResult { chapter: number; frame: number; growth: number; metrics?: Compare; rt?: { uploadMs: number; drawMs: number; triangles: number; sceneLights: boolean; stats?: unknown }; skip?: string }
+export interface ChapterResult { chapter: number; frame: number; growth: number; metrics?: Compare; /** RT-Q4: 결정(Crystal)만 덮는 가리개 안 수치 */ crystal?: MaskedCompare | null; rt?: { uploadMs: number; drawMs: number; triangles: number; sceneLights: boolean; stats?: unknown }; skip?: string }
 
 export interface RunResult { out: string; results: ChapterResult[]; time: { pair: string; cycles: ReturnType<typeof change>; rt?: ReturnType<typeof change> }[]; skip?: string }
 export async function run(argv: readonly string[]): Promise<RunResult> {
@@ -152,7 +152,14 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
         writeFileSync(join(a.out, `ch${ch}_rt.png`), encodePng(rt)); copyFileSync(refs.get(ch)!, join(a.out, `ch${ch}_cycles.png`))
         const side = sideBySide(ref, rt); rows.push(side); writeFileSync(join(a.out, `ch${ch}_side.png`), encodePng(side))
         const metrics = compare(ref, rt)
-        results.push({ chapter: ch, frame, growth, metrics, rt: { uploadMs: Number(r.uploadMs), drawMs: Number(r.drawMs), triangles: Number(r.triangles), sceneLights: !!r.sceneLights, stats: r.stats ?? null } })
+        // RT-Q4: 결정만 그린 그림(다른 물체 숨김 · 같은 카메라·빛) = 가리개 → 결정 안에서만 휘도·퍼짐(면마다 밝기 차)·밝은 몫·ΔE
+        const objs = (r.objects as string[] | undefined) ?? [], others = objs.filter((o) => o !== 'Crystal')
+        let crystal: MaskedCompare | null = null
+        if (objs.includes('Crystal')) {
+          const mr = await page.evaluate(([u, w, h, t, hide]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, hide }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, others] as const)
+          if (!mr.error) { const mk = decodePng(Buffer.from(String(mr.png).split(',')[1]!, 'base64')); writeFileSync(join(a.out, `ch${ch}_crystal_only.png`), encodePng(mk)); crystal = compareMasked(ref, rt, maskOf(resize(mk, ref.w, ref.h), 24)) }
+        }
+        results.push({ chapter: ch, frame, growth, metrics, crystal, rt: { uploadMs: Number(r.uploadMs), drawMs: Number(r.drawMs), triangles: Number(r.triangles), sceneLights: !!r.sceneLights, stats: r.stats ?? null } })
       }
     } finally { await browser.close() }
   }
@@ -171,6 +178,8 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
     const m = r.metrics, worst = [...m.regions].sort((x, y) => y.dE - x.dE).slice(0, 2).map((x) => `${x.name} ${x.dE.toFixed(1)}`).join(', ')
     console.log(`${r.chapter} | ${f(m.ref.meanLuma)}/${f(m.rt.meanLuma)} (${f(m.lumaRatio, 2)}) | ${f(m.ssim)} | ${f(m.dE, 1)} | ${f(m.detailRatio, 2)} | ${f(m.chromaRatio, 2)} | ${worst} | ${f(r.rt?.drawMs, 0)}`)
   }
+  console.log('\n결정만(가리개 안) 장 | 화소 | 휘도 참조/실시간 (비) | 퍼짐 참조/실시간 (비 — 0이면 평평한 판) | 밝은 몫 참조/실시간 | 짜임 비 | ΔE')
+  for (const r of results) { const c = r.crystal; if (c) console.log(`${r.chapter} | ${c.pixels} | ${f(c.ref.meanLuma)}/${f(c.rt.meanLuma)} (${f(c.lumaRatio, 2)}) | ${f(c.ref.std)}/${f(c.rt.std)} (${f(c.stdRatio, 2)}) | ${f(c.ref.bright)}/${f(c.rt.bright)} | ${f(c.detailRatio, 2)} | ${f(c.dE, 1)}`) }
   for (const t of time) console.log(`시간 ${t.pair}: Cycles 1−SSIM ${f(t.cycles.dissim)} ΔE ${f(t.cycles.dE, 1)} · 실시간 ${t.rt ? `1−SSIM ${f(t.rt.dissim)} ΔE ${f(t.rt.dE, 1)}` : '-'}`)
   rmSync(work, { recursive: true, force: true })
   console.log(`\n→ ${a.out}`)

@@ -43,3 +43,6 @@
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-view-gizmo { top: 10px; right: 10px; }
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-note { left: 8px; top: 8px; bottom: auto; transform: none; font-size: 12px; }
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-error { position: static; }
+.blend-stage-viewpick { overflow-y: auto; min-width: 14em; box-sizing: border-box; background: rgba(20, 22, 28, .9); color: inherit; border: 1px solid rgba(255, 255, 255, .14); border-radius: 4px; font-size: 12px; padding: 1px; }
+.blend-stage-viewpick option { padding: 0 6px; line-height: 18px; }
+.blend-stage-viewpick option:checked { background: rgba(110, 150, 255, .35); }

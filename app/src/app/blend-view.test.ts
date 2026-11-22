@@ -1,7 +1,7 @@
 /** TRACE-01 뷰포트 계산: 눌린 점의 실제 깊이로 고르기 · 장면 카메라 투영(틀 좌표 = 사이드카 pick과 같은 뜻) · 인스턴스 원본 · 그림 차이. */
 import { describe, expect, it } from 'vitest'
 import type { BlendCamera, EvaluatedMesh } from '../loop/blend-sidecar.ts'
-import { cameraFrameRect, pickObject, pickTri, pictureDiff, projectCamera, projectMeshes, type ScreenTri } from './blend-view.ts'
+import { cameraFrameRect, cameraLabel, pickObject, pickTri, pictureDiff, projectCamera, projectMeshes, type ScreenTri } from './blend-view.ts'
 
 const quad = (object: string, x0: number, x1: number, y: number, z0: number, z1: number, extra: Partial<EvaluatedMesh> = {}): EvaluatedMesh => ({ object, positions: [x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1], indices: [0, 1, 2, 0, 2, 3], ...extra })
 // 위에서 내려다보는 직교 카메라(세계 행렬 = 단위 + z 10 — 카메라는 -Z를 봄), 틀 가로 8 × 세로 6
@@ -43,5 +43,13 @@ describe('TRACE-01 뷰포트 고르기', () => {
     expect(d.changedShare).toBeGreaterThan(0.05); expect(d.cells).toBe(72 * 48)
     expect(pictureDiff([], []).covered).toBe(0)
     expect(projectMeshes(a, 100, 100).length).toBe(2)
+  })
+})
+
+describe('RT-Q4 시점 목록 카메라 이름', () => {
+  it('보이는 글 = 접근성 이름 한 덩어리(장면 카메라 · 직교 표시)', () => {
+    expect(cameraLabel({ name: 'Cam', active: true, type: 'PERSP' })).toBe('Cam · 장면 카메라')
+    expect(cameraLabel({ name: 'Top', active: false, type: 'ORTHO' })).toBe('Top · 직교')
+    expect(cameraLabel({ name: 'B', active: false, type: 'PERSP' })).toBe('B')
   })
 })

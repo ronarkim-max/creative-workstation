@@ -17,7 +17,7 @@ import { isBlendNode } from '../model/blend.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendSync, type BlendLive } from './blend-client.ts'
 import { blendTab, shownBlendNode } from './blend-tab.ts'
-import { cameraFrameRect, fitOf, materialKey, meshHash } from './blend-view.ts'
+import { cameraFrameRect, cameraLabel, fitOf, materialKey, meshHash } from './blend-view.ts'
 import { BlendViewport3D } from './blend-viewport.tsx'
 import { FOV, cameraWorld, clipRange, startView, viewKey, type OrbitView } from './blend-orbit.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -43,6 +43,8 @@ export const blendStageSize = {
 }
 
 /** 그릴 크기(CSS 픽셀) — 칸 크기를 따라감(큰 화면·작은 칸 모두) */
+/** RT-Q4: 시점 목록 줄 수(늘 펼친 목록 — 2~4줄 · 넘으면 굴림) */
+const viewRows = (cameras: number) => Math.max(2, Math.min(4, 1 + cameras))
 function useBox(ref: React.RefObject<HTMLElement | null>): { w: number; h: number } {
   const [box, setBox] = useState(SMALL)
   useEffect(() => {
@@ -158,9 +160,11 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
     {live.error && <p role="alert" className="blend-stage-error">{live.error}</p>}
     <div className="blend-stage-tools">
       <label>시점
-        <select aria-label="뷰포트 시점" value={cam ? cam.name : ''} onChange={(e) => { setView(e.target.value); setChosen(null); setSource(null); setAlso([]) }}>
+        {/* RT-Q4(PC P38): 펼침 목록(combobox)이면 Windows UIA에 닫힌 동안 항목이 안 나와 agent-desktop select가 'No selection item matched' — 늘 펼친 목록(listbox · size)으로:
+            항목이 접근성 트리에 늘 있고(SelectionItem) 이름 = 보이는 글 한 덩어리 · 장면 카메라는 평가 답(cameras)과 같은 때 채워짐 */}
+        <select aria-label="뷰포트 시점" className="blend-stage-viewpick" size={viewRows(live.cameras.length)} style={{ height: viewRows(live.cameras.length) * 18 + 6 }} value={cam ? cam.name : ''} data-cameras={live.cameras.length} onChange={(e) => { setView(e.target.value); setChosen(null); setSource(null); setAlso([]) }}>
           <option value="">자유 시점(끌어서 둘러보기)</option>
-          {live.cameras.map((c) => <option key={c.name} value={c.name}>{c.name}{c.active ? ' · 장면 카메라' : ''}{c.type === 'ORTHO' ? ' · 직교' : ''}</option>)}
+          {live.cameras.map((c) => <option key={c.name} value={c.name}>{cameraLabel(c)}</option>)}
         </select></label>
       {mine && !cam && <button onClick={() => setMine(null)} title={start.from === 'camera' ? '처음 시점(장면 카메라 자리 — 전체 맞춤은 닫힌 공간 바깥이라)으로' : '전체가 보이는 처음 시점으로(Home)'}>전체 보기</button>}
       <div role="group" aria-label="물체 고르기(키보드)" className="blend-stage-objects">

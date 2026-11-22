@@ -145,8 +145,9 @@ void main(){
 export const RT_TRANS_FS = `${HEAD}${COMMON}
 in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint;
-uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
-vec3 viewOf(vec2 uv){ float z = texture(uDepth, uv).r * 2.0 - 1.0; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, z, 1.0); return p.xyz / p.w; }
+uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform highp sampler2D uBack; uniform float uBackOn; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
+vec3 viewAt(float d, vec2 uv){ vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
+vec3 viewOf(vec2 uv){ return viewAt(texture(uDepth, uv).r, uv); }
 vec2 uvOf(vec3 vp){ vec4 c = uProj * vec4(vp, 1.0); return c.xy / c.w * 0.5 + 0.5; }
 vec3 ssr(vec3 vp, vec3 rv, float lod, out float hit){
   hit = 0.0; if (uSsr <= 0) return vec3(0.0);
@@ -171,6 +172,8 @@ void main(){
   float nv = max(dot(n, v), 1e-4); vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal); vec3 F = F_schlick(f0, nv);
   vec2 suv = gl_FragCoord.xy / uScreen; vec3 vp = (uView * vec4(vW, 1.0)).xyz, vn = normalize(mat3(uView) * n), vv = normalize(-vp);
   float behind = viewOf(suv).z; float thick = clamp(vp.z - behind, 0.0, uThick);
+  // RT-Q4: 진짜 두께 = 투과 물체 **뒷면** 깊이(뒷면 깊이 그림 — 가장 먼 투과 겉면 · 불투명보다 앞까지)까지 — 예전엔 뒤 벽까지(늘 상한 0.25 m라 면마다 같은 두께)
+  if (uBackOn > 0.5) { float bd = texture(uBack, suv).r; if (bd > 0.0) { float far = max(viewAt(bd, suv).z, behind); if (far < vp.z - 1e-4) thick = clamp(vp.z - far, 0.0, uThick); } }
   float lod = clamp(a * 14.0, 0.0, 6.0);
   vec3 refr, inner = vec3(0.0); vec3 rdG = refract(-vv, vn, 1.0 / max(1.0001, ior));
   float ki = mix(0.06, 0.5, pow(1.0 - nv, 1.5));
@@ -198,7 +201,11 @@ void main(){
   vec3 sp = direct(vW, n, v, base, metal, rough, f0, 0.0, vec3(1.0), 1.0 - trans);
   vec3 dif = base * (1.0 - metal) * (1.0 - trans) * uWorld;
   vec3 em = uVE > 0.5 ? vE : uM[2].rgb;
-  vec3 col = (1.0 - F) * (transmitted + inscat) * trans + F * refl * (1.0 - rough * 0.5) + sp + glint + dif + em;
+  // RT-Q4: 결정 속 방출 — 방출은 겉면 양쪽(ASSUMPTION RT-Q4-EMIT2 · Cycles 방출은 양면)이라 굴절해 들어간 시선이 **안쪽 벽마다** 방출을 다시 봄 · 안쪽 되비침(비스듬할수록 — 임계각 40° 넘는 길은 전반사)으로 모여
+  // 되비친 몫의 등비 합 R/(1 − R·T)(매끈하면 정면 ≈ 0.04 · 비스듬할수록 0.9로 · 거친 겉면은 유리 안쪽 고른 되비침 ≈ 1 − (1 − R̄)/n² ≈ 0.62 쪽으로 반만 — 거칠기가 화소마다 흔들려 면 안에서도 밝기가 다름) — 모서리·끝·비스듬한 면이 밝고 정면은 덜(면마다 다른 밝기) · 예전엔 앞 겉면 방출 하나만 더해 어린(빛나는) 결정이 고른 하늘색 판(PC P38 프레임 471)
+  vec3 emIn = vec3(0.0);
+  if (!water) { float cosT = sqrt(max(0.0, 1.0 - (1.0 - nv * nv) / (ior * ior))), Rin = mix(mix(0.04, 0.9, pow(1.0 - nv, 1.2)), 0.62, 0.5 * smoothstep(0.05, 0.45, rough)); vec3 Tin = exp(-sigma * thick / max(0.25, cosT)); emIn = em * base * Tin * Rin / (1.0 - Rin * Tin); }
+  vec3 col = (1.0 - F) * (transmitted + inscat + emIn) * trans + F * refl * (1.0 - rough * 0.5) + sp + glint + dif + em;
   o = vec4(col, 1.0);
 }`
 
