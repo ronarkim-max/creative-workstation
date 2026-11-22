@@ -15,13 +15,13 @@ import { blendSync } from './blend-client.ts'
 import { fnv } from './blend-anim.ts'
 import { GeoScheduler, frameAtSeconds, sampleTracks, timePreview, withGeometry, type GeoJob, type RtSample, type RtTrack, type RtTracksReply } from './blend-rt-time.ts'
 
-/** 조각 크기(프레임) — 큰 장면(조수정 5120프레임)도 지금 자리 조각이 먼저 와서 끌기가 바로 됨 */
-export const TRACK_CHUNK = 512
+/** 조각 크기(프레임) — 큰 장면(조수정 5120프레임)도 지금 자리 조각이 먼저 와서 끌기가 바로 됨(조수정 VM: 512프레임 7.9 s → 256) · 쉴 때 이웃 조각을 하나씩 미리 */
+export const TRACK_CHUNK = 256
 const TRACK_KEYS = 4
 
 type Req = Record<string, unknown> & { type: string }
 interface TrackSet { key: string; fps: number; start: number; end: number; chunks: Map<number, RtTrack[]>; geometry: string[]; loading: Set<number>; failed: string | null; unsupported: boolean }
-export interface RtStatus { tracks: 'none' | 'loading' | 'ready' | 'unsupported' | 'error'; why: string; frame: number | null; geoFrame: number | null; geoTargets: number; fps: number; cached: number; key: string }
+export interface RtStatus { /** 지금 프레임의 트랙 표본이 있나(조각을 받는 중이면 false — 그동안은 평가 메시 그대로) */ sampled: boolean; tracks: 'none' | 'loading' | 'ready' | 'unsupported' | 'error'; why: string; frame: number | null; geoFrame: number | null; geoTargets: number; fps: number; cached: number; key: string }
 
 let rid = 2_000_000_000
 const ask = async (nodeId: NodeId, seq: number, body: Req): Promise<Record<string, unknown> | null> => {
@@ -42,7 +42,7 @@ class NodeRt {
   geo: GeoScheduler
   /** 지오메트리 메시의 지문(같으면 사이드카가 '같음'만 → 같은 객체를 다시 씀 · GPU 버퍼도) */
   lastGeo = new Map<string, EvaluatedMesh>()
-  status: RtStatus = { tracks: 'none', why: '', frame: null, geoFrame: null, geoTargets: 0, fps: 0, cached: 0, key: '' }
+  status: RtStatus = { sampled: false, tracks: 'none', why: '', frame: null, geoFrame: null, geoTargets: 0, fps: 0, cached: 0, key: '' }
   draws: number[] = []
   /** 편집 직후 사이드카가 그 편집을 받을 때까지(맞춤 바퀴) 기다리는 중 */
   settling: Promise<void> | null = null
@@ -128,6 +128,8 @@ class NodeRt {
     const s = this.set
     const chunk = s?.chunks.get(Math.floor((Math.max(s.start, Math.min(s.end, frame)) - s.start) / TRACK_CHUNK))
     const sample = chunk ? sampleTracks(chunk, frame) : null
+    // 쉴 때(지오메트리 평가가 없고 받는 조각이 없을 때) 이웃 조각을 하나씩 — 끌어 옆 장으로 가도 트랙이 이미 있게
+    if (chunk && s && !s.loading.size && !this.geo.busy()) { this.loadChunk(frame + TRACK_CHUNK); if (!s.loading.size) this.loadChunk(frame - TRACK_CHUNK) }
     let meshes = base as EvaluatedMesh[], geoFrame: number | null = null
     const targets = s?.geometry ?? []
     if (targets.length && this.key) {
@@ -144,12 +146,13 @@ class NodeRt {
 
   noteDraw(now: number) { this.draws.push(now); while (this.draws.length && now - this.draws[0]! > 1000) this.draws.shift() }
   refresh(frame: number | null, geoFrame: number | null, now: number) {
+    const sampled = this.last?.sample?.frame === frame && frame !== null
     const s = this.set
     const tracks: RtStatus['tracks'] = !s ? 'none' : s.unsupported ? 'unsupported' : s.chunks.size ? 'ready' : s.loading.size ? 'loading' : 'none'
     while (this.draws.length && now - this.draws[0]! > 1000) this.draws.shift()
-    const next: RtStatus = { tracks, why: s?.failed ?? '', frame, geoFrame, geoTargets: s?.geometry.length ?? 0, fps: this.draws.length, cached: this.geo.size, key: this.key }
+    const next: RtStatus = { sampled, tracks, why: s?.failed ?? '', frame, geoFrame, geoTargets: s?.geometry.length ?? 0, fps: this.draws.length, cached: this.geo.size, key: this.key }
     const o = this.status
-    if (o.tracks !== next.tracks || o.frame !== next.frame || o.geoFrame !== next.geoFrame || o.fps !== next.fps || o.geoTargets !== next.geoTargets || o.cached !== next.cached || o.key !== next.key) { this.status = next; this.emit() }
+    if (o.sampled !== next.sampled || o.tracks !== next.tracks || o.frame !== next.frame || o.geoFrame !== next.geoFrame || o.fps !== next.fps || o.geoTargets !== next.geoTargets || o.cached !== next.cached || o.key !== next.key) { this.status = next; this.emit() }
   }
 }
 

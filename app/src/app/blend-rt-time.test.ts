@@ -106,3 +106,18 @@ describe('RT-VIEW-01 RT3 GeoScheduler', () => {
     expect(jobs.length).toBe(1)
   })
 })
+
+describe('RT-VIEW-01 RT3 GeoScheduler 느린 평가', () => {
+  it('평가가 재생보다 느리면 지금 프레임을 쫓지 않고 답이 올 때의 프레임(평가 시간 × fps 앞)을 받음', async () => {
+    const { s, jobs, finish } = rig({ ahead: 2 })
+    s.fps = 24
+    s.want(100, 'k', true)
+    await finish(1000) // 첫 평가 1 s → 앞 = 24프레임
+    expect(jobs[0]!.job).toMatchObject({ frame: 124, why: 'ahead' }) // 지금 100은 받았고 1 s 뒤 = 124
+    s.want(110, 'k', true) // 재생이 감 — 110은 없음
+    await finish(1000)
+    expect(jobs[0]!.job.frame).not.toBe(110) // 늦을 지금 프레임을 쫓지 않음
+    expect(jobs[0]!.job).toMatchObject({ why: 'ahead' })
+    expect(jobs[0]!.job.frame).toBeGreaterThanOrEqual(110 + 24)
+  })
+})

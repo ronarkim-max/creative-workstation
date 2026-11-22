@@ -185,13 +185,18 @@ export class GeoScheduler {
   /** 다음 일: 지금 프레임 → (재생 중) 앞 프레임들 — 도는 동안 바뀐 지금 프레임만 따라감(그 사이 프레임은 건너뜀 = 늦은 것-이김) */
   private next(): GeoJob | null {
     const t = this.target; if (!t) return null
+    // 재생 중: 한 번 평가에 걸리는 시간만큼 앞(답이 올 때 지금이 될 프레임)부터 — 지금 프레임을 쫓으면 늘 늦어 아무것도 안 맞음
+    const lead = Math.max(1, Math.ceil(this.stats.avgMs / 1000 * (this.fps || 24)))
+    const inSpan = (f: number) => !this.span || (f >= this.span[0] && f <= this.span[1])
+    if (t.playing && !this.priority && this.stats.evaluated > 0 && lead > 1 && !this.has(t.frame, t.key)) {
+      for (let i = 0; i < Math.max(1, this.ahead); i++) { const f = t.frame + t.dir * (lead + i); if (!inSpan(f)) break; if (!this.has(f, t.key)) return { frame: f, key: t.key, why: 'ahead' } }
+      return null
+    }
     if (!this.has(t.frame, t.key)) return { frame: t.frame, key: t.key, why: this.priority ? 'edit' : 'now' }
     if (!t.playing || this.priority) return null
-    // 재생 중: 한 번 평가에 걸리는 시간만큼 앞(그때 지금이 될 프레임)부터 · 정해진 수까지
-    const lead = Math.max(1, Math.ceil(this.stats.avgMs / 1000 * (this.fps || 24)))
     for (let i = 0; i < this.ahead; i++) {
       const f = t.frame + t.dir * (lead + i)
-      if (this.span && (f < this.span[0] || f > this.span[1])) break
+      if (!inSpan(f)) break
       if (!this.has(f, t.key)) return { frame: f, key: t.key, why: 'ahead' }
     }
     return null
