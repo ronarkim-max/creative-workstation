@@ -21,7 +21,7 @@
  * 오디오 callback 안 교체·xrun 측정은 하지 않는다(코드 노드·DSP 컴파일이 생기는 P7 뒤, 실제 장치 측정은 사용자 PC — G3).
  * 적용 단위는 결과 바퀴(약 16ms)이며 샘플 정확 적용이 아니다.
  */
-import { executeTransaction, type Transaction } from '../model/commands.ts'
+import { executeTransaction, type Op, type Transaction } from '../model/commands.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { plan, type Plan } from './plan.ts'
@@ -71,7 +71,13 @@ export class ShadowRuntime {
    */
   readonly stallGap: number
   private readonly store: DocumentStore
-  constructor(store: DocumentStore, frameSlack = 1 / 30, stallGap = 0.25) { this.store = store; this.frameSlack = frameSlack; this.stallGap = stallGap }
+  /**
+   * 적용하는 **그 순간**에 덧붙일 명령(같은 칸 — 실행 취소 한 번). after = 지금 문서에 이 변경을 넣은 결과.
+   * 앱은 WORLD-LANE-TOUCH(사용자 확정 11-23 08:12 '그 자리에 점')를 줌: 타임라인이 잡은 값이면 적용하는 때의 재생 막대 자리에 점 —
+   * 준비할 때가 아니라 적용할 때 셈(그사이 바뀐 시간축 위 · 박자 경계의 자리).
+   */
+  private readonly also: ((after: Project, tx: Transaction) => Op[]) | undefined
+  constructor(store: DocumentStore, frameSlack = 1 / 30, stallGap = 0.25, also?: (after: Project, tx: Transaction) => Op[]) { this.store = store; this.frameSlack = frameSlack; this.stallGap = stallGap; this.also = also }
 
   list(): Ticket[] { return [...this.tickets.values()] }
   get(id: string): Ticket | undefined { return this.tickets.get(id) }
@@ -145,7 +151,9 @@ export class ShadowRuntime {
     const overlap = since.filter((k) => touched.has(k))
     if (overlap.length) { t.state = 'conflict'; t.conflictKeys = overlap; t.problem = '준비한 뒤 같은 곳이 바뀌어(사람 손 조작 등) 적용하지 않았어요'; return }
     // 겹치지 않는 변경은 그 사이 들어온 것 위에 다시 실행(바뀐 문서 기준) — 실패하면 원본 그대로
-    const r = this.store.dispatch(t.tx)
+    let tx = t.tx
+    if (this.also) { const ran = executeTransaction(this.store.getCommittedState(), tx), extra = ran.ok ? this.also(ran.state.document, tx) : []; if (extra.length) tx = { ...tx, ops: [...tx.ops, ...extra] } }
+    const r = this.store.dispatch(tx)
     if (!r.ok) { t.state = 'conflict'; t.problem = r.error.message; return }
     t.state = 'committed'; t.times.committed = { clock: 'result', value: now, epoch: 0 }
     if (t.target !== undefined) t.times.lateBy = Math.max(0, now - t.target)

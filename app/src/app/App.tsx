@@ -34,7 +34,7 @@ import { Inspector } from './inspector.tsx'
 import { attachJsBox } from './js-box.ts'
 import { transaction } from './editing.ts'
 import { laneTouchOps } from './world-lane-touch.ts'
-import { withLaneTouch } from '../loop/lane-touch.ts'
+import { laneTouchAfter, withLaneTouch } from '../loop/lane-touch.ts'
 import { DEFAULT_HISTORY_LIMIT } from '../model/history.ts'
 import { ScenePlayer } from '../loop/scene.ts'
 import { SceneBar, sceneMorph } from './scene-bar.tsx'
@@ -584,7 +584,7 @@ function WorkspaceApp() {
     if (!made.ok) return { status: 'error', message: made.error.message }
     const nowNodes = original.getCommittedState().document.composition.nodes
     const moved = picks.flatMap(c => { if (c.kind !== 'param') return []; const p = nowNodes[c.change.nodeId]?.params.find(x => x.id === c.change.paramId); return p && !Object.is(p.base, c.change.before) ? [c] : [] })
-    const r = applyProposal(original, made.proposal, confirm ? { confirmRevision: original.getCommittedState().revision } : {})
+    const r = applyProposal(original, made.proposal, { alsoOps: laneTouchAfter, ...(confirm ? { confirmRevision: original.getCommittedState().revision } : {}) }) // WORLD-LANE-TOUCH: 원래의 레인이 잡은 값이면 그 자리에 점
     if (r.status === 'applied') return { status: 'applied', message: `원래 작품으로 가져왔어요 · ${picks.length}개 · "원래"로 가서 실행 취소하면 되돌려요` }
     if (r.status === 'needs-confirmation') return { status: 'confirm', message: moved.length ? `원래 작품에서도 그새 바뀐 값이 있어요: ${moved.map(c => c.label).join(', ')}. 덮어쓸까요?` : '원래 작품이 그새 바뀌었어요. 그래도 가져올까요?' }
     return { status: 'error', message: r.status === 'failed' ? r.error.message : r.message }

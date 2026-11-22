@@ -20,6 +20,7 @@ import { ShadowRuntime, nextBoundary, type LatePolicy, type Ticket } from '../lo
 import { checkRequest, checkResult, type ScheduleRequestSchedule, type ScheduleResult } from '../loop/sched-msg.ts'
 import type { FmVoice } from './audio-engine.ts'
 import { resultClock } from './result-clock.ts'
+import { laneTouchAfter } from '../loop/lane-touch.ts'
 import type { ApplyWhen } from './shadow-apply.ts'
 
 /** 스위치(기본 꺼짐 — Windows 실기기 확인 전 실험) */
@@ -33,7 +34,8 @@ export function setSchedEngine(e: FmVoice | null) { engine = e }
 export function schedEngine(): FmVoice | null { return engine }
 
 const runtimes = new WeakMap<DocumentStore, ShadowRuntime>()
-const runtimeOf = (store: DocumentStore) => { let r = runtimes.get(store); if (!r) { r = new ShadowRuntime(store); runtimes.set(store, r) } return r }
+// WORLD-LANE-TOUCH(사용자 확정 11-23 08:12): 타임라인이 잡은 값이면 적용하는 순간의 재생 막대 자리에 점(같은 칸) — 없으면 레인이 예약한 값을 덮었음
+const runtimeOf = (store: DocumentStore) => { let r = runtimes.get(store); if (!r) { r = new ShadowRuntime(store, undefined, undefined, laneTouchAfter); runtimes.set(store, r) } return r }
 let seq = 0
 
 export interface AudioSchedule { ticket: Ticket; request: ScheduleRequestSchedule; text: string; cancel(): void }

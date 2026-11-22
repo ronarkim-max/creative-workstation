@@ -23,6 +23,7 @@ import { gnRule } from '../loop/gn-rule.ts'
 import { exprVoiceNode } from '../loop/expr-voice.ts'
 import { exprPictureNode } from '../loop/expr-picture.ts'
 import { blendTab, shownBlendNode } from './blend-tab.ts'
+import { paramSetOps } from './world-lane-touch.ts'
 
 const sref = (node: string, s: { name: string; index: number; dir: 'in' | 'out' }): GnSocketRef => ({ node, socket: s.name, dir: s.dir, index: s.index })
 const freeName = (base: string, taken: (n: string) => boolean) => { if (!taken(base)) return base; for (let i = 1; i < 999; i++) { const n = `${base}.${String(i).padStart(3, '0')}`; if (!taken(n)) return n } return `${base}.${Date.now()}` }
@@ -115,7 +116,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
     </details>
     {exposed.length > 0 && <fieldset><legend>노출 입력(작품 파라미터 — 음악·자동화와 같은 값)</legend>{exposed.map((x) => { const p = node.params.find((q) => q.id === x.param); if (!p) return null
       return <label key={x.param} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{x.input}
-        <input type="range" min={p.min} max={p.max} step={(p.max - p.min) / 200 || 0.01} value={p.base} disabled={busy} aria-label={`노출 입력 ${x.input}`} onChange={(e) => { const r = store.dispatch({ id: `blend-iface-${Date.now().toString(36)}`, label: `GN 노출 입력: ${x.input}`, origin: 'user', ops: [{ type: 'param.set', args: { nodeId, paramId: x.param, base: Number(e.target.value) } }] }); if (!r.ok) setNote(r.error.message) }} />
+        <input type="range" min={p.min} max={p.max} step={(p.max - p.min) / 200 || 0.01} value={p.base} disabled={busy} aria-label={`노출 입력 ${x.input}`} onChange={(e) => { const r = store.dispatch({ id: `blend-iface-${Date.now().toString(36)}`, label: `GN 노출 입력: ${x.input}`, origin: 'user', ops: paramSetOps(store, nodeId, x.param, Number(e.target.value)) }) /* WORLD-LANE-TOUCH: 타임라인이 잡은 값이면 그 자리에 점 */; if (!r.ok) setNote(r.error.message) }} />
         <output>{p.base.toFixed(3)}</output></label> })}</fieldset>}
     <nav className="gn-crumbs" aria-label="지금 보는 곳(장면 › 물체 › 수정자 › 그룹)">
       <button onClick={() => document.querySelector('[data-testid="blend-scene-graph"]')?.scrollIntoView({ block: 'center' })} title="아래 장면 그래프(물체 → 수정자 → 결과)로">장면</button>›<span>{ref.object}</span>›<span>{ref.modifier}</span>›

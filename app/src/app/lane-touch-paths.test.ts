@@ -7,10 +7,16 @@ import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { defaultTimeline } from '../model/timeline.ts'
 import { addWorldLane, lanesOf, setWorldLanePoint, touchHeldLanes } from '../model/world-lanes.ts'
-import { applyProposal, createProposal } from '../model/session.ts'
+import { applyProposal, createProposal, forkExperiment, proposalFromExperiment } from '../model/session.ts'
+import { firstArtworkProject } from '../loop/artwork.ts'
+import { ShadowRuntime } from '../loop/shadow.ts'
+import { resultClock } from './result-clock.ts'
+import { scheduleAt } from './shadow-apply.ts'
+import { scheduleOnAudio, setSchedEngine } from './sched-audio.ts'
+import type { FmVoice } from './audio-engine.ts'
 import { resourceKey, type Op } from '../model/commands.ts'
 import { worldClock } from '../loop/world-clock.ts'
-import { aiLaneTouch, withLaneTouch } from '../loop/lane-touch.ts'
+import { aiLaneTouch, applyAI, withLaneTouch } from '../loop/lane-touch.ts'
 import { transaction } from './editing.ts'
 import { laneTouchOps } from './world-lane-touch.ts'
 import { keepOps } from './scene-bar.tsx'
@@ -92,5 +98,68 @@ describe('R4-7 타임라인이 잡은 값을 노브 밖에서 고쳐도 그 자�
     worldClock.seek(4)
     expect(applyProposal(store, made.proposal, { alsoOps: aiLaneTouch }).status).toBe('applied')
     expect(pts(store, 'wl-a')).toEqual([[0, 0], [4, 0.3], [16, 1]])
+  })
+})
+
+/**
+ * 11-23 WORLD-LANE-TOUCH 남은 길(사용자 확정 11-23 08:12 '그 자리에 점'): 실험 채택 · 박자에 맞춰 적용(지금 길 · 샘플 정확 길).
+ * 버전 '이것만 가져오기'는 App 안 길이라 e2e(lane-touch-paths.spec.ts)가 봄. GN 노출 입력 막대는 paramSetOps(위 속성 노브와 같은 함수).
+ */
+describe('R4-7b 남은 길도 그 자리에 점', () => {
+  const on = { on: true, bpm: 120, beatsPerBar: 4 }
+  /** 결과 시계를 조금씩 돌려(멈춘 바퀴로 안 보이게) 끝날 때까지 */
+  const runUntil = (done: () => boolean, from: number) => { for (let t = from; t < from + 6 && !done(); t += 0.05) resultClock.tick(t) }
+  afterEach(() => { resultClock.stop(); setSchedEngine(null) })
+
+  it('실험 채택(선택한 값 채택 검토 → 적용): 원래의 레인이 잡은 값이면 적용하는 때의 자리에 점 · 한 칸', () => {
+    const { store, a } = setup(), ex = forkExperiment(store)
+    expect(ex.store.dispatch(transaction([set(a, 0.8)], '실험에서')).ok).toBe(true)
+    const made = proposalFromExperiment(ex, [{ nodeId: a.node.id, paramId: a.param.id }])
+    if (!made.ok) throw new Error(made.error.message)
+    worldClock.seek(6)
+    expect(applyAI(store, made.proposal).status).toBe('applied')
+    expect(pts(store, 'wl-a')).toEqual([[0, 0], [6, 0.8]])
+    store.undo(); expect(pts(store, 'wl-a')).toEqual([[0, 0]])
+  })
+
+  it('박자에 맞춰 적용(지금 길): 준비 때가 아니라 적용하는 순간의 자리에 점 · 값 + 점 = 한 칸 · 훅 없는 실행기는 값만(고치기 전 결함)', () => {
+    const { store, a } = setup()
+    worldClock.setDriver({ playing: () => playing, positionBeats: () => (playing ? beat : null), play: (x) => { beat = x; playing = true }, stop: () => { playing = false } })
+    worldClock.seek(2); worldClock.play(); worldClock.pulse()
+    resultClock.tick(1.1)
+    let done = ''
+    const r = scheduleAt(store, transaction([set(a, 0.6)], '예약'), 'bar', on, 'defer', (_t, text) => { done = text })
+    expect(r.ok).toBe(true)
+    beat = 8; worldClock.pulse() // 경계에 닿을 때 재생 막대는 8박
+    runUntil(() => done !== '', 1.15)
+    expect(done).toContain('적용했어요')
+    expect(pts(store, 'wl-a')).toEqual([[0, 0], [8, 0.6]])
+    store.undo(); expect(pts(store, 'wl-a')).toEqual([[0, 0]])
+    // 같은 실행기에 덧붙임 훅이 없으면(고치기 전): 값만 바뀌고 점이 없음 → 결과는 레인 값(0) 그대로
+    const bare = new ShadowRuntime(store), t = bare.prepare(transaction([set(a, 0.6)], '예약'), { requested: 0 })
+    bare.arm(t.id, { kind: 'now' }, 0); bare.tick(0)
+    expect(bare.get(t.id)!.state).toBe('committed')
+    expect(pts(store, 'wl-a')).toEqual([[0, 0]])
+  })
+
+  it('박자에 맞춰 적용(샘플 정확 길): 처리기가 적용했다고 알릴 때 그 자리에 점(같은 칸) — 레인이 처리기에 넘긴 값을 되덮지 않음', () => {
+    const p = firstArtworkProject(); p.composition.nodes['node-audio-fm']!.params.unshift({ id: 'ratio', label: '변조 비', base: 1, min: 0.01, max: 16 } as never)
+    const store = createDocumentStore(p)
+    const tl = setWorldLanePoint(addWorldLane(defaultTimeline(p), { id: 'wl-r', node: 'node-audio-fm', param: 'ratio', min: 0, max: 16, points: [] }), 'wl-r', 0, 0.0625, 'linear')
+    expect(store.dispatch(transaction([{ type: 'timeline.set', args: { timeline: tl } }], 'lane')).ok).toBe(true)
+    const listen = new Set<(id: string, m: Record<string, unknown>) => void>()
+    const e = { state: 'on', clockEpoch: 0, schedEngine: 'ready', getSampleSched: () => true, schedOn: () => true, getIds: () => ['node-audio-fm'], schedFrame: () => 48000, sampleRate: () => 48000,
+      onSched(f: (id: string, m: Record<string, unknown>) => void) { listen.add(f); return () => { listen.delete(f) } }, subscribe: () => () => undefined,
+      sendSched: () => true, schedHandoff: () => undefined, schedRelease: () => true }
+    setSchedEngine(e as unknown as FmVoice)
+    resultClock.tick(10.2); worldClock.seek(12)
+    let done = ''
+    const r = scheduleOnAudio(store, transaction([{ type: 'param.set', args: { nodeId: 'node-audio-fm', paramId: 'ratio', base: 4 } }], '변조 비'), 'beat', on as never, 'defer', (_t, text) => { done = text })
+    if (!r.ok) throw new Error(r.reason)
+    const q = r.schedule.request
+    for (const f of [...listen]) f('node-audio-fm', { v: 1, deferred: 0, reason: null, requestId: q.requestId, graphVersion: q.graphVersion, clockEpoch: 0, status: 'applied', targetFrame: q.targetFrame, actualFrame: q.targetFrame })
+    expect(done).toContain('실행 취소 한 칸')
+    expect(pts(store, 'wl-r')).toEqual([[0, 0.063], [12, 0.25]])
+    store.undo(); expect(pts(store, 'wl-r')).toEqual([[0, 0.063]])
   })
 })
