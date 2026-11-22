@@ -31,6 +31,7 @@
 | 결과 계산 한 바퀴 | `loop/sim-live.ts` `step` | 미리 보기·다시 돌리기·원인 실험·버전 비교·내보내기용 별도 엔진(전부 같은 함수) |
 | 글로 쓴 계산 | `model/expr.ts` 한 언어 → 해석기 · 닫힘 함수 · WebAssembly(소리) · GLSL(그림) | 조절·소리·그림마다 다른 언어 |
 | 자유 코드 실행 | `app/js-box-*.ts` 격리 상자 하나(화면용·내보내기/다시 계산용 두 손잡이) | 작업대·내보내기마다 다른 실행기 |
+| 3D 화면 그리기(11-22 PERF-LINK-01) | `app/blend-gl-remote.ts` → `blend-gl-worker.ts` 일꾼 하나(같은 blend-gl 그리기를 화면 스레드 밖에서) | 장면·기능마다 다른 그리기 엔진 |
 | 조각·궤적·다시 돌리기 | `loop/cut.ts`·`closure.ts`·`trajectory.ts` | Max 조각·TD 조각·앱 조각마다 다른 재현기 |
 | 원리 기록 | `loop/blend-toe-knowledge.ts` `KnowledgeRecord` 하나(Blender·TD·Max 공용) | 프로그램마다 원리 DB |
 | 라이브러리 저장 | `loop/library.ts` 한 파일(조각·외부 조각·도구·원리·조작기) | 종류마다 저장소 |
