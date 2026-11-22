@@ -1294,6 +1294,9 @@ class Sidecar:
         # previews (WORKBENCH·EEVEE) draw on a transparent film so the app's dark stage shows behind, like Blender's viewport;
         # the final Cycles render keeps the scene's own film setting. Restored after (the scene is unchanged).
         film = r.film_transparent
+        mb_keep = r.use_motion_blur
+        if req.get('motionBlur') is False:  # RT-VIEW-01(더하기만): 움직임 흐림만 이 한 장에서 끔(EEVEE는 흐림 단계마다 장면을 다시 그려 한 장 값이 약 2배 — 측정) · 뒤에 되돌림 · 답 look에 적힘
+            r.use_motion_blur = False
         if asked != 'CYCLES' and not anim:
             r.film_transparent = True
         # VIEW3D-01: preview look only — Solid shows the materials' real base colours, and a scene whose world is black gets a
@@ -1323,6 +1326,8 @@ class Sidecar:
             raise Fail('blender-error', '렌더 실패: %s' % e)
         finally:
             r.film_transparent = film
+            mb_used = bool(r.use_motion_blur)
+            r.use_motion_blur = mb_keep
             undo_look['restore']()
             if temp is not None:
                 scene.camera = keep_cam
@@ -1340,7 +1345,7 @@ class Sidecar:
                 'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {}),
                 **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {}), **({'frame': fr} if anim else {}), 'timing': timing,
                 # RT-VIEW-01 측정: 그 장면 설정이 한 장 값을 얼마나 키우는지(PC에서 숫자를 그대로 받으려고)
-                'look': {'motionBlur': bool(r.use_motion_blur), 'mbSteps': int(getattr(scene.eevee, 'motion_blur_steps', 1)),
+                'look': {'motionBlur': mb_used, 'mbSteps': int(getattr(scene.eevee, 'motion_blur_steps', 1)),
                          'volumeSamples': int(getattr(scene.eevee, 'volumetric_samples', 0)), 'volumeTile': str(getattr(scene.eevee, 'volumetric_tile_size', '')),
                          'volumeShadows': bool(getattr(scene.eevee, 'use_volumetric_shadows', False)), 'raytracing': bool(getattr(scene.eevee, 'use_raytracing', False)),
                          'shadowLights': sum(1 for o in scene.objects if o.type == 'LIGHT' and not o.hide_render and getattr(o.data, 'use_shadow', False))}}
