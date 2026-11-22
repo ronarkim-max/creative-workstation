@@ -32,7 +32,9 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
   const views = path.join(dir, 'views');
   // TIDE-ANIM-01: 애니메이션 렌더 프레임(anim-<열쇠>-<판>-f<프레임>.png)은 anim/에 — 열쇠·판(장면·설정이 바뀌면 새 판)마다 한 묶음, 가장 최근 ANIM_KEEP 묶음만 남김(원본·사람이 누른 렌더와 섞지 않음)
   const anim = path.join(dir, 'anim');
-  const baseOf = (name) => (typeof name === 'string' && name.startsWith('view-') ? views : typeof name === 'string' && name.startsWith('anim-') ? anim : renders);
+  // RT-VIEW-01: 절차 질감을 구운 그림(bake-<물체>-<열쇠>-<칸>.png)과 그 UV 메시(…-mesh.json)는 bake/에 — 같은 열쇠면 다시 굽지 않음(사이드카가 확인)
+  const bakes = path.join(dir, 'bake');
+  const baseOf = (name) => (typeof name === 'string' && name.startsWith('view-') ? views : typeof name === 'string' && name.startsWith('anim-') ? anim : typeof name === 'string' && name.startsWith('bake-') ? bakes : renders);
   const pruneAnim = (fresh) => {
     const set = (n) => /^(anim-.+)-f-?\d+\.png$/.exec(n)?.[1] ?? null;
     const mine = set(fresh); if (!mine) return;
@@ -103,7 +105,12 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
       try { fs.mkdirSync(base, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
       renderName = req.out; out = { ...req, out: abs };
     }
+    else if (req.type === 'bake') { // 화면은 폴더를 정하지 못함 — 늘 관리 폴더의 bake/
+      try { fs.mkdirSync(bakes, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
+      out = { ...req, dir: bakes };
+    } else if (req.type === 'evaluate' && req.enc === undefined) out = { ...req, enc: 'b64' }; // RT-VIEW-01: 메시를 base64 바이트로 받아 형식 배열로(JSON 숫자보다 작고 빠름)
     const reply = await car.request(out);
+    if (req.type === 'bake' && reply && reply.ok && reply.type === 'baked') return bakedNames(reply, bakes, fs);
     if (renderName && reply && reply.ok && reply.type === 'rendered') {
       if (baseOf(renderName) === views) pruneViews(renderName);
       else if (baseOf(renderName) === anim) { const k = renderName.replace(/-f-?\d+\.png$/, ''); if (animPruned !== k) { animPruned = k; pruneAnim(renderName); } } // 새 묶음의 첫 장에서 한 번
@@ -186,7 +193,38 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
  */
 function typedMeshes(reply) {
   if (!reply || !reply.ok || reply.type !== 'evaluated' || !Array.isArray(reply.meshes)) return reply;
-  return { ...reply, meshes: reply.meshes.map((m) => (m && Array.isArray(m.positions) ? { ...m, positions: Float32Array.from(m.positions), indices: Uint32Array.from(m.indices || []), ...(Array.isArray(m.normals) ? { normals: Float32Array.from(m.normals) } : {}) } : m)) };
+  return { ...reply, meshes: reply.meshes.map((m) => {
+    if (!m) return m;
+    const fm = typeof m.faceMaterial === 'string' ? { faceMaterial: fromB64(m.faceMaterial, Uint8Array) } : {}; // RT-VIEW-01: 삼각형마다 재질 칸
+    if (m.enc === 'b64' && typeof m.positions === 'string') { // RT-VIEW-01: 사이드카가 바이트(little-endian Float32·Uint32)로 보냄
+      const { enc: _e, ...rest } = m;
+      return { ...rest, ...fm, positions: fromB64(m.positions, Float32Array), indices: fromB64(m.indices || '', Uint32Array), ...(typeof m.normals === 'string' ? { normals: fromB64(m.normals, Float32Array) } : {}) };
+    }
+    return Array.isArray(m.positions) ? { ...m, ...fm, positions: Float32Array.from(m.positions), indices: Uint32Array.from(m.indices || []), ...(Array.isArray(m.normals) ? { normals: Float32Array.from(m.normals) } : {}) } : { ...m, ...fm };
+  }) };
 }
 
-module.exports = { typedMeshes, createBlendStore };
+/** base64 → 형식 배열(자기 버퍼에 복사 — 정렬 맞춤) */
+function fromB64(s, T) {
+  const b = Buffer.from(s, 'base64');
+  const out = new T(Math.floor(b.length / T.BYTES_PER_ELEMENT));
+  new Uint8Array(out.buffer).set(b.subarray(0, out.length * T.BYTES_PER_ELEMENT));
+  return out;
+}
+
+/** RT-VIEW-01: bake 답의 절대 경로 → 관리 폴더 안 이름(화면은 renderImage(이름)으로 그림을 받음) + UV 메시를 형식 배열로 붙임 */
+function bakedNames(reply, base, fs) {
+  const name = (p) => (typeof p === 'string' && path.dirname(p) === base ? path.basename(p) : null);
+  return { ...reply, bakes: (reply.bakes || []).map((b) => {
+    if (!b || !b.maps) return b;
+    const maps = Object.fromEntries(Object.entries(b.maps).map(([k, v]) => [k, name(v)]).filter(([, v]) => v));
+    let mesh = null;
+    try {
+      const j = JSON.parse(fs.readFileSync(b.mesh, 'utf8'));
+      mesh = { positions: Float32Array.from(j.positions), normals: Float32Array.from(j.normals), uvs: Float32Array.from(j.uvs), indices: Uint32Array.from(j.indices), ...(j.faceMaterial ? { faceMaterial: fromB64(j.faceMaterial, Uint8Array) } : {}) };
+    } catch { /* 메시 파일이 없으면 그림만 */ }
+    return { ...b, maps, mesh: mesh, meshFile: name(b.mesh) };
+  }) };
+}
+
+module.exports = { typedMeshes, bakedNames, fromB64, createBlendStore };
