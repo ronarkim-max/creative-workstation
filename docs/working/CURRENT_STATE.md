@@ -8,6 +8,15 @@
 - **부분(품질 부족 — PC 눈으로 확인)**: 결정이 **평평한 불투명 청록 판**(유리 굴절·면 반사·분산·속 금 안 보임), 둔덕·암벽이 **로우폴리 면**처럼 보임, 물은 거의 검음. Cycles 참조(renders/tidewell_ch2_f1760.png)와 차이 큼. → claude/rt-q2 에이전트(결정·유리·암벽 세부·물빛)에 PC 사진(/home/claude/pc-shots/, 저장소 밖)과 함께 맡김.
 - **실패(확인 못 함)** 재생·fps: 위 막대 '타임라인'을 눌러도 결과 화면 위에 재생 단추가 안 보임 → 전체 화면 장면(BLEND-FULL-01)이 덮었을 가능성 → claude/rt-q3 에이전트에 맡김(재생·위치 조절을 접근성 이름으로 · fps 글).
 
+## RT-PC-A11Y-01 전체 화면 장면 위 타임라인·재생을 이름 붙은 조작으로 · fps를 글로(11-23 · `claude/rt-q3` · 무인 · '코드로' 사전 승인)
+- 증상(PC P36, agent-desktop = UIA 트리만 — 키·마우스 없음): 작품이 멈춘 채 열리고, 위 막대 '타임라인'을 눌러도 칸이 안 열림(스크린샷: 단추가 안 눌린 모습). fps·품질 단계는 data 속성뿐이라 트리에서 못 읽음.
+- 원인(VM 재현 + 코드): ① 브라우저에서 마우스로는 열림(BLEND-FULL-01 CSS는 타임라인을 가리지 않음 — `position: fixed` z 60). '타임라인'은 눌림 단추(aria-pressed)라 Chromium UIA에서 **Invoke 없이 Toggle만** 내놓고, 여닫기가 토글이라 자동화의 누름이 두 번 들어오면 열렸다 바로 닫힘(보기 단추는 '그 보기로'라 두 번 와도 같음) — PC에서 둘 중 무엇인지는 미확인. ② 열리면 칸이 전체 화면 장면의 아래(시점·물체 줄·도구 줄)를 **덮었음**(VM 스크린샷으로 확인). ③ 옮기기는 눈금자(div role=slider — UIA 값 넣기 안 됨)뿐.
+- 고침: '타임라인' = 보통 단추(Invoke) · 상태는 설명 '열림/닫힘'·`data-open` · 0.35 s 안 두 번째 누름은 같은 누름 · 열린 칸 높이만큼 작업 화면을 줄임(`--world-timeline-h`) · 칸 머리에 범위 입력 **'재생 자리(박)'**(1박 걸음 · 값 글 `마디.박 · 분:초` · 범위 = 편곡 끝 + 8마디 — 눈금자도 편곡 끝까지) · 머리글 글 `실시간(근사) · NN fps · 높음|중간|낮음 · GPU x ms · 지오메트리 프레임 F` — fps는 렌더러가 재면 **지난 1초에 실제로 그린 장 수**(전에는 그리기 요청 수 — 소프트웨어 GL에서 8 fps라 했지만 실제 1장/s), 못 재면 예전 수. 새 단추·패널 없음.
+- PC 확인 절차: `RT_VIEW_CONTRACT_20261122.md` 맨 아래 "PC 확인 절차"(열기 → 재생 10 s → fps 글 → 48박(장 II 961)·128박(장 III 2561) 값 넣기 → 스크린샷).
+- 시험: e2e `rt-transport-a11y.spec.ts` 2(가짜 사이드카 + 장면 빛 렌더러: 전체 화면에서 열기·재생·멈추기 단추가 맨 위·장면 도구를 안 덮음·재생 중 fps·단계 글·범위 입력 값 넣기 → 그 프레임·지오메트리 프레임·화살표 1박 / 두 번 누름에도 열린 채·닫으면 높이 되돌림) · 단위 `blend-rt-clock.test.ts` 2 · 관련 blend-rt-time·blend-rt·world-timeline(-4)·lane-touch-paths·music-arrange e2e 통과 · 단위 blend-rt*/world* 47 통과 · typecheck·oxlint. 전체 `npm run check` 안 돌림(CHECK-BATCH-01). 스크린샷 직접 봄(`test-results/rt-a11y-play.png`). 진짜 Windows UIA는 미검증(PC 절차).
+- Philosophy fit: 사람(키보드)·자동화 모두 시간 위를 오가며 보는 조작이 마우스 없이 됨(CW-906) · 열린 타임라인이 장면 편집 도구를 덮지 않음 · fps를 실제 그린 장 수로(정직). 줄인 것 없음.
+- 읽은 원문: RT_VIEW_CONTRACT_20261122 · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝 · 이 문서 RT3·TIDE-ANIM-01·PLAY-START-01·WORLD-TIME-01 · 코드 world-timeline·work-timeline·blend-stage(.css)·blend-rt-clock·blend-rt-view·blend-rt-run·blend-viewport · PC 스크린샷 p36 둘.
+
 ## PLAY-START-01 재생이 옮긴 자리가 아닌 곳에서 시작(박 48 → 285) — 지난 재생의 늦은 보고(11-22 · `claude/play-start` · 무인 · FIX-OR-FEATURE-01 '코드로' 사전 승인)
 - 증상: TIDE-ANIM-01 진짜 종단에서 부하 때 한 번 — 박 48로 옮기고 재생하면 박 285에서 시작(시험이 재생 중 다시 48로 옮겨 넘어감).
 - 원인: 재생 자리를 정하는 곳이 둘 — 메인 재생기(`music-transport.ts` play가 정한 seg)와 처리기 보고(`cw-music.ts` report.seg). 처리기는 **멈춘 동안에도** 약 4096프레임마다 보고를 보내고 거기에 **지난 재생의 구간**(박 60 시작 프레임)이 실림. 메인이 새 재생을 막 켠 뒤 처리기가 아직 'play'를 읽기 전에 보낸 보고가 도착하면(부하) 그 옛 구간을 받아 들리는 자리 = 60 + 그동안 흐른 187.5초(225박) = 285. 처리기의 새 구간이 와도 앞 구간(prevSeg)으로 남아 시작 앞당김(80 ms)+지연 동안 285가 읽혀 월드 시계·Blender 프레임·OSC로 나감. 편곡 시작 자리(arrangePos)·월드 시계는 원인 아님(맞는 48을 넘김). 재생 중 뒤로 옮길 때(200 → 48)도 같은 길.

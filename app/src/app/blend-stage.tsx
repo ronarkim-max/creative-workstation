@@ -114,7 +114,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   // TIDE-ANIM-01: 타임라인 재생 중·애니메이션 렌더 중에는 저절로 그림을 쉼 — 재생 중 장면이 프레임마다 바뀌어 그 그림은 곧 버려지고(실행기만 붙잡아 실시간 화면이 늦게 따라옴), 애니메이션 렌더와 실행기를 다투지 않게
   const playing = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().playing)
   // RT-VIEW-01 · RT3: 트랙을 받으면 실시간 화면 글 = "실시간(근사) · NN fps · 지오메트리 프레임 F"(Cycles와 같은 그림이라 주장하지 않음)
-  const rts = useRtStatus(nodeId), rtText = rtLabel(rts.status, rts.playing)
+  const rts = useRtStatus(nodeId), rtText = rtLabel(rts.status, rts.playing, rts.gpu)
   // ASSUMPTION RT-NO-AUTO-STILL: 트랙을 받은 장면(실시간 화면이 주 길)은 멈춰도 저절로 Solid·EEVEE(스튜디오 빛) 그림을 덮지 않음 — 사람이 누른 '최종 렌더'(Cycles)만 덮음
   // RT2: 장면 빛 칸이 온 장면도 같음(저절로 그림은 스튜디오 빛 Solid·EEVEE라 장면 빛 실시간 그림보다 장면과 멀음)
   const rtOn = rtText !== null || !!rt
