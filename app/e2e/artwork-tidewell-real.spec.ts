@@ -152,6 +152,10 @@ test('ART-TIDEWELL-01 진짜 종단: 작품 파일 열기 → 고리 5(장 I→I
   await expect(stage(page)).toContainText('tidewell.blend', { timeout: 60_000 })
   await settle(page)
   N.openToReadyMs = Date.now() - tOpen
+  // TIDE-RENDER-01: 전체 맞춤 시점은 동굴(안쪽을 보는 벽) 바깥 → 처음 자유 시점은 장면 카메라 자리(그 시점의 Cycles 그림 휘도는 tools/artwork-tidewell-render.test.ts)
+  await expect(stage(page)).toHaveAttribute('data-blend-start', 'camera', { timeout: 30_000 })
+  await expect(stage(page)).toHaveAttribute('data-blend-view', 'free')
+  await page.screenshot({ path: join(shotDir(), 'tidewell-start-view.png') })
   let seq = (await stage(page).getAttribute('data-blend-eval'))!
   // 구조 보기: 원본 지문 · 잇기 3줄(박 → Growth · 면적 → Pd · 면적 → FM)
   await stage(page).getByRole('group', { name: '물체 고르기(키보드)' }).getByRole('button', { name: 'Crystal', exact: true }).click()

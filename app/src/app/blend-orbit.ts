@@ -38,6 +38,40 @@ export function defaultView(fit: ViewFit | null, aspect = 1.5): OrbitView {
   const half = Math.min(FOV / 2, Math.atan(Math.tan(FOV / 2) * Math.max(0.2, aspect)))
   return { target: [c[0]!, c[1]!, c[2]!], dist: r * 1.5 / Math.sin(half), yaw: 35 * DEG, pitch: 25 * DEG }
 }
+/**
+ * TIDE-RENDER-01(2026-11-22 사용자 PC: Tidewell '최종 렌더'가 거의 검정): 시점이 **닫힌 껍데기(동굴·방처럼 안쪽을 보는 면)의 바깥**인가.
+ * 껍데기 = 맞춤 중심을 품는(경계 상자 안) 물체 중, 눈 → 과녁 둘레 다섯 광선(가운데 + 맞춤 반지름 0.35배 네 곳)에서 **그 물체를 처음 맞힌 면이 뒷면**인 것.
+ * 다섯 중 셋 이상이면 바깥(빛·물체가 다 안에 있으면 바깥에서는 벽 뒷면만 보임). 보통 물체는 앞면으로 들어가므로 아님 · 껍데기 안의 다른 물체(안개 상자 등)가 먼저 맞아도 상관없음.
+ */
+export function outsideShell(meshes: readonly EvaluatedMesh[], v: OrbitView, fit: ViewFit): boolean {
+  const c: V3 = [fit.c[0]!, fit.c[1]!, fit.c[2]!], { right, up } = axes(v), o = eye(v), k = fit.r * 0.35
+  const shells = meshes.filter((m) => {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i + 2 < m.positions.length; i += 3) for (let a = 0; a < 3; a++) { const x = Number(m.positions[i + a]); lo[a] = Math.min(lo[a]!, x); hi[a] = Math.max(hi[a]!, x) }
+    return [0, 1, 2].every((a) => lo[a]! < c[a]! && c[a]! < hi[a]!)
+  })
+  if (!shells.length) return false
+  let back = 0
+  for (const [x, y] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    const d = unit(sub(add(c, add(mul(right, x * k), mul(up, y * k))), o))
+    if (shells.some((m) => pickRay([m], o, d)?.back)) back++
+  }
+  return back >= 3
+}
+/**
+ * 처음 자유 시점: 전체 맞춤(defaultView). 단 그 시점이 닫힌 껍데기 바깥이면(outsideShell) **장면 카메라 자리·방향**에서 시작 —
+ * 과녁은 카메라 앞쪽, 장면 중심까지의 앞 방향 거리(껍데기 안에 머묾). 카메라가 없으면 맞춤 그대로(안쪽 자리를 지어내지 않음).
+ */
+export function startView(meshes: readonly EvaluatedMesh[], fit: ViewFit | null, aspect: number, cameras: readonly { active: boolean; type: string; matrix: readonly number[] }[]): { view: OrbitView; from: 'fit' | 'camera' } {
+  const v = defaultView(fit, aspect)
+  if (!fit || !meshes.length) return { view: v, from: 'fit' }
+  const cam = cameras.find((c) => c.active && c.matrix.length === 16) ?? cameras.find((c) => c.matrix.length === 16)
+  if (!cam || !outsideShell(meshes, v, fit)) return { view: v, from: 'fit' }
+  const m = cam.matrix, f = unit([-m[2]!, -m[6]!, -m[10]!]), e: V3 = [m[3]!, m[7]!, m[11]!]
+  const ahead = dot(sub([fit.c[0]!, fit.c[1]!, fit.c[2]!], e), f)
+  const cv = viewFromCamera(m, Math.min(fit.r, Math.max(fit.r * 0.1, ahead)))
+  return cv ? { view: cv, from: 'camera' } : { view: v, from: 'fit' }
+}
 /** 맞춤으로 다시 틀기(각도는 그대로) */
 export function frameView(v: OrbitView, fit: ViewFit | null, aspect = 1.5): OrbitView {
   if (!fit) return v
@@ -106,8 +140,8 @@ export function rayAt(v: OrbitView, x: number, y: number, w: number, h: number):
   return { o: eye(v), d: unit(add(fwd, add(mul(right, nx), mul(up, ny)))) }
 }
 /** 광선이 맞힌 가장 가까운 물체(삼각형) — 없으면 null. source = 인스턴스 원본(평가가 알려 줄 때만) */
-export function pickRay(meshes: readonly EvaluatedMesh[], o: V3, d: V3): { object: string; source?: string; t: number; point: V3 } | null {
-  let best: { object: string; source?: string; t: number } | null = null
+export function pickRay(meshes: readonly EvaluatedMesh[], o: V3, d: V3): { object: string; source?: string; t: number; point: V3; /** 맞힌 면의 뒷면(면의 법선이 눈 반대쪽 — 감는 순서로) */ back: boolean } | null {
+  let best: { object: string; source?: string; t: number; back: boolean } | null = null
   for (const m of meshes) {
     const p = m.positions, idx = m.indices
     for (let k = 0; k + 2 < idx.length; k += 3) {
@@ -123,7 +157,7 @@ export function pickRay(meshes: readonly EvaluatedMesh[], o: V3, d: V3): { objec
       const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x
       const w = (d[0] * qx + d[1] * qy + d[2] * qz) * inv; if (w < 0 || u + w > 1) continue
       const t = (e2x * qx + e2y * qy + e2z * qz) * inv
-      if (t > 1e-7 && (!best || t < best.t)) { const src = m.sources?.find((s) => k / 3 >= s.from && k / 3 < s.to)?.source; best = { object: m.object, t, ...(src ? { source: src } : {}) } }
+      if (t > 1e-7 && (!best || t < best.t)) { const src = m.sources?.find((s) => k / 3 >= s.from && k / 3 < s.to)?.source; best = { object: m.object, t, back: det < 0, ...(src ? { source: src } : {}) } }
     }
   }
   return best ? { ...best, point: add(o, mul(d, best.t)) } : null

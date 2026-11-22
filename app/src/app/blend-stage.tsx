@@ -19,7 +19,7 @@ import { blendSync, type BlendLive } from './blend-client.ts'
 import { blendTab } from './blend-tab.ts'
 import { cameraFrameRect, fitOf, materialKey, meshHash } from './blend-view.ts'
 import { BlendViewport3D } from './blend-viewport.tsx'
-import { FOV, cameraWorld, clipRange, defaultView, viewKey, type OrbitView } from './blend-orbit.ts'
+import { FOV, cameraWorld, clipRange, startView, viewKey, type OrbitView } from './blend-orbit.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { AUTO_LONG, FINAL_LONG, engineLabel, nextAuto, renderSize, type ShotKind, type ShotNow } from './blend-quality.ts'
 import { aiBuild } from './ai-build-progress.ts'
@@ -63,8 +63,15 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   const hash = useMemo(() => meshHash(live.meshes), [live.meshes])
   const fit = useMemo(() => fitOf(live.meshes), [live.meshes])
   // VIEW3D-01: 자유 시점 — 사람이 움직이기 전에는 전체가 보이게(장면이 커지면 따라감), 움직인 뒤에는 그 시점 그대로
+  // TIDE-RENDER-01: 맞춤 시점이 닫힌 껍데기(동굴·방) 바깥이면 장면 카메라 자리에서 시작(blend-orbit.ts startView) — 바깥에선 빛·물체가 안 보여 그림이 검정이었음.
+  // 껍데기 검사는 맞춤·카메라·비율이 바뀔 때만(박마다 평가가 와도 다시 하지 않게 — 메시는 그때의 것)
   const [mine, setMine] = useState<OrbitView | null>(null)
-  const orbitView = useMemo(() => mine ?? defaultView(fit, W / Math.max(1, H)), [mine, fit, W, H])
+  const fitKey = fit ? `${fit.c.map((x) => x.toFixed(3)).join(',')}|${fit.r.toFixed(3)}` : ''
+  // 카메라는 이름·활성만 열쇠로(키프레임 카메라가 재생 중 움직여도 처음 시점은 그대로 — 사람이 움직이기 전 시점이 카메라를 따라 흔들리지 않게)
+  const camKey = live.cameras.map((c) => `${c.name}:${c.active ? 1 : 0}`).join(';')
+  const aspect = (W / Math.max(1, H)).toFixed(3)
+  const start = useMemo(() => startView(live.meshes, fit, Number(aspect), live.cameras), [fitKey, camKey, aspect]) // eslint-disable-line react-hooks/exhaustive-deps
+  const orbitView = mine ?? start.view
   const [moving, setMoving] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   // BLEND-QUALITY-01 · VIEW3D-01: 장면·시점이 멈추면 저절로 내장 Blender 실제 그림(① Solid → ② GPU면 재질 보기 — 지금 자유 시점 그대로)을 칸의 실제 픽셀 크기로.
@@ -107,7 +114,7 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   const file = name // 사람이 고른 파일 이름(사이드카가 연 것은 지문 이름의 앱 관리 사본)
   const status = live.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live.state === 'error' ? '오류' : '계산 중…'
   const compact = !big || W < 420 // 바깥 앱 그림이 앞에 있으면 큰 화면도 작은 칸 자리(CSS) — 그때도 '작게'로 알림
-  return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-material-key={matKey} data-blend-stale={live.stale} data-blend-scene-behind={live.sceneBehind ? '1' : '0'} data-blend-view={cam ? cam.name : 'free'} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-picked={chosen ? [chosen, ...also].join(',') : ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
+  return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-material-key={matKey} data-blend-stale={live.stale} data-blend-scene-behind={live.sceneBehind ? '1' : '0'} data-blend-view={cam ? cam.name : 'free'} data-blend-start={start.from} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-picked={chosen ? [chosen, ...also].join(',') : ''} data-blend-source={source ?? ''} data-blend-picture={renderShown ? 'render' : 'mesh'}
     onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
     <header className="blend-stage-head"><strong title="작품 안 Blender 장면(앱에 든 Blender가 실제로 계산) — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S나 화살로 고쳐요">{compact ? '내장 Blender 장면(작게)' : '내장 Blender'} · {file}</strong><span role="status">{status}</span>
       {big && <span className="blend-stage-what" data-testid="blend-picture-kind" data-blend-engine={renderShown ? shot!.engine : ''} data-blend-shot={renderShown ? `${shot!.kind}:${shot!.width}x${shot!.height}` : ''} data-blend-studio={renderShown && shot!.studio ? 'true' : ''} title={renderShown ? `내장 Blender가 실제로 그린 그림 · ${engineLabel(shot!.engine, shot!.kind)} · ${shot!.width}×${shot!.height} · ${Math.round(shot!.ms)}ms${shot!.studio ? ' · 미리보기 조명(장면 세계가 어두워 임시 스튜디오 빛 — 장면은 그대로)' : ''}${shot!.fallback ? ` · ${shot!.fallback}` : ''}` : rendering ? '내장 Blender가 그리는 동안은 실시간 화면(실제 평가 메시)' : '실시간 화면: 내장 Blender가 실제로 계산한 메시 · 실제 재질 값 · 앱 스튜디오 빛'}>{renderShown ? `${engineLabel(shot!.engine, shot!.kind)} ${shot!.width}×${shot!.height}${shot!.studio ? ' · 미리보기 조명' : ''}${shot!.fallback ? ' · CPU' : ''}` : rendering ? '실시간(실제 메시)…' : '실시간(실제 메시)'}</span>}
@@ -129,7 +136,7 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
           <option value="">자유 시점(끌어서 둘러보기)</option>
           {live.cameras.map((c) => <option key={c.name} value={c.name}>{c.name}{c.active ? ' · 장면 카메라' : ''}{c.type === 'ORTHO' ? ' · 직교' : ''}</option>)}
         </select></label>
-      {mine && !cam && <button onClick={() => setMine(null)} title="전체가 보이는 처음 시점으로(Home)">전체 보기</button>}
+      {mine && !cam && <button onClick={() => setMine(null)} title={start.from === 'camera' ? '처음 시점(장면 카메라 자리 — 전체 맞춤은 닫힌 공간 바깥이라)으로' : '전체가 보이는 처음 시점으로(Home)'}>전체 보기</button>}
       <div role="group" aria-label="물체 고르기(키보드)" className="blend-stage-objects">
         {names.map((o) => <button key={o} aria-pressed={chosen === o || also.includes(o)} title="Shift+누르기 = 함께 고르기/빼기" onClick={(e) => { setSource(null)
           if (!e.shiftKey) { setChosen(o); setAlso([]); return }
