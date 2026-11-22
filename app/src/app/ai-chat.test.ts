@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chatInstruction, readChatAnswer, type ChatMsg } from './ai-chat.tsx'
+import { CHAT_MAX_LINE } from '../loop/ai-chat-sends.ts'
 
 const m = (role: ChatMsg['role'], text: string, id: number, pending = false): ChatMsg => ({ id, role, text, at: id, pending })
 
@@ -21,5 +22,10 @@ describe('AI-CHAT-01 대화 지시문·답 읽기', () => {
     expect(readChatAnswer('{"reply":" 네 ","summary":"","steps":[]}')).toEqual({ reply: '네', steps: 0 })
     expect(readChatAnswer('{"reply":"바꿈","steps":[{"set":{}}]}')).toEqual({ reply: '바꿈', steps: 1 })
     expect(readChatAnswer('{"steps":[]}')).toBeNull(); expect(readChatAnswer('그냥 글')).toBeNull()
+  })
+  it('AI-MAX-LINK-01 대화 지시문: Max 줄은 넘길 때만(토큰) · 그 줄의 경로 모양 /max/cwai_<name>', () => {
+    expect(chatInstruction([], '안녕')).not.toContain('cwai_<name>')
+    const t = chatInstruction([], '안녕', [CHAT_MAX_LINE])
+    expect(t).toContain('"path": "/max/cwai_<name>"'); expect(t).toContain('Blender measured area cannot reach Max yet')
   })
 })

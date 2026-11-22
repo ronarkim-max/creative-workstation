@@ -21,7 +21,7 @@ const CONTRACT = [
   'Blender objects you make in the open scene are measured by the app (area, motion) and drive the app sound.',
   // PAR-LINK-01(PC 11-21 18:10: 네 프로그램이 다 지었지만 TD 번쩍임이 안 움직였고 회전 속도와도 안 이어졌음) — 모두가 같은 속도·같은 시작을 쓰게
   'COMMON PULSE (so the parts move together without seeing each other): unless the request names a speed, everything that must share "the same speed" uses ONE cycle every 2 seconds (0.5 Hz, 120 BPM half notes), phase 0 at time 0.',
-  'Blender: 24 fps, one cycle = 48 frames, looping (cyclic F-curve modifier). TouchDesigner: absTime.seconds * 0.5 (fraction = phase). Pure Data: [metro 2000] or [phasor~ 0.5]. Max: [phasor~ 0.5] or [metro 2000]. If the request gives a speed, every program uses that same number instead.',
+  'Blender: 24 fps, one cycle = 48 frames, looping (cyclic F-curve modifier). TouchDesigner: absTime.seconds * 0.5 (fraction = phase). Pure Data: [metro 2000] or [phasor~ 0.5]. Max: [phasor~ 0.5] or [metro 2000], or lock to the app clock /cw/world/beat (see the Max line). If the request gives a speed, every program uses that same number instead.',
   'Anything the request says moves, flashes, pulses or sounds MUST really change over time when you finish — a static picture or a silent patch is a failure; check it by reading a value twice at different times when the tools allow.',
 ].join(' ');
 const PER_APP = Object.freeze({

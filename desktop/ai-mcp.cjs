@@ -24,7 +24,7 @@
 const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const { maxArgs } = require('./mcp-ai-build.cjs');
+const { maxArgs, MAX_MCP_NOTE } = require('./mcp-ai-build.cjs');
 const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote } = require('./ai-apps.cjs');
 const { APP_TOOLS, callApp, appNote } = require('./ai-mcp-app.cjs');
 
@@ -292,7 +292,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (av.app?.ok) l.push(appNote()); // ai-mcp-app.cjs (SPEED-SLIM-01: app_recipe 먼저)
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
-    if (av.max?.ok) l.push('- Max: max_* tools (our own patch; new objects need varname starting cwai_)');
+    if (av.max?.ok) l.push(MAX_MCP_NOTE); // AI-MAX-LINK-01: 월드 시계 받기(mcp-ai-build.cjs)
     if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values for other programs go out through [s cw_out_<name>]`);
     // AUTO-OPEN-01(사용자 11-21 09:24 "명령하지 않아도 … 알아서 블렌더, 터치 디자이너, 맥스, 퓨어 데이터 등등을 알아서 사용해서"): 고르기는 Claude 몫 · 지금 못 쓰는 앱은 이유와 함께 정직하게
     const off = [['blender', 'Blender'], ['td', 'TouchDesigner'], ['max', 'Max'], ['pd', 'Pure Data']].filter(([k]) => av[k] && !av[k].ok && !av[k].off).map(([k, n]) => `${n} (${String(av[k].why || '').slice(0, 100)})`);
