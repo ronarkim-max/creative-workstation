@@ -1167,6 +1167,7 @@
     "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 GeoScheduler 없는 프레임은 같은 열쇠의 가장 가까운 아래(재생 방향) 것을 그 번호와 함께 · 다른 열쇠 것은 안 보임 · LRU 상한",
     "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 GeoScheduler 재생 중에는 앞 프레임을 정해진 수만 미리 · 그 범위(장면 끝)를 넘지 않음 · 캐시가 맞으면 다시 안 받음",
     "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 GeoScheduler 편집 = 줄 맨 앞: 미리 받기를 버리고 지금 프레임을 새 열쇠로 · 그사이 끝난 옛 열쇠 답은 버림(캐시 무효) · 실행 취소(같은 열쇠)는 캐시 그대로",
+    "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 GeoScheduler 느린 평가 평가가 재생보다 느리면 지금 프레임을 쫓지 않고 답이 올 때의 프레임(평가 시간 × fps 앞)을 받음",
     "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 트랙 표본(지어낸 보간 없음) 시간 미리보기 = 지금 세계 행렬 · 평가 때 세계 행렬⁻¹(열 우선) · 같으면 빠짐 · 변환 모르는 메시는 그대로",
     "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 트랙 표본(지어낸 보간 없음) 지오메트리 물체만 그 프레임의 메시로 바꿈 · 나머지는 같은 객체(GPU 버퍼 재사용)",
     "unit src/app/blend-rt-time.test.ts › RT-VIEW-01 RT3 트랙 표본(지어낸 보간 없음) 프레임 = 시작 + 반올림(초 × fps) · 그 프레임 값 그대로 · 구간 밖은 끝 값",
