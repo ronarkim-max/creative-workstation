@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RT-VIEW-01 RT1 데이터·속도 — 사이드카가 실시간 화면에 재질·빛·세계·트랙·구운 질감을 보냄(11-22 23:00~ · `claude/rt-data` · 팀 RT · 무인)
+- 계약: `docs/working/RT_VIEW_CONTRACT_20261122.md`(맨 위 "계약 변경" 6개 · 끝 "측정"). 코드: `integrations/blender_rt.py`(새) · `blender_sidecar.py`(evaluate 칸·`tracks`·`bake`·렌더 `timing`/`look`/`motionBlur:false`) · `desktop/blender-sidecar.cjs`(요청 둘) · `desktop/blend-store.cjs`(bake/ 폴더 · evaluate base64 → 형식 배열 · faceMaterial Uint8Array) · `app/src/loop/blend-rt.ts`(형식·trackAt) · `blend-sidecar.ts`(더하기만).
+- 6초/장 원인(VM 측정, 계약 "측정" 1): 그림 크기·샘플이 아니라 장면 렌더 설정이 곱해짐 — 움직임 흐림 2단계(장면 전체 두 번) × 그림자 빛 5개 + 체적 96샘플·체적 그림자 + 렌더마다 새 장면 평가. 프레임 평가 85~150 ms · PNG 수 ms. PC 비율은 답의 `timing`·`look`으로 받기(미측정).
+- 빨라진 것: evaluate 전체 710~753 → 213~274 ms · 프레임 바뀜 왕복 663~827 → 218~277 ms · 답 6.65 → 4.76 MB(numpy + base64). tracks 240프레임 1.1 s.
+- 시험: python 진짜 bpy `test_blender_rt.py` 5(재질 값 = 넣은 값 · 근사 이름 · 빛·세계·안개 상자 · 면 재질 · b64 = 숫자 답 · tracks = 따로 연 사이드카가 그 프레임에서 평가한 값 · 장면 해시 그대로 · bake 파일·열쇠 같음·다시 씀·재질 고치면 열쇠 바뀜·사본 바이트 그대로 · 렌더 흐림 한 장만 끔) · 관련 기존 python 42 통과(perf_link·view3d·sidecar·view3d_multi·trace·anim_frames·render_quality) · 데스크톱 blend-store 12·blender-sidecar 14 · 단위 `blend-rt.test.ts` 2 · tsc 0. 전체 `npm run check` 안 돌림(지시).
+- 남은 것(정직): PC GPU에서 렌더·bake 숫자 미측정 · 구운 그림은 그 메시 지문일 때만 정확(Crystal·Brine처럼 모양이 바뀌는 물체는 다른 프레임에서 근사) · 텍스처로 이어진 입력은 평균값(approx에 노드 이름) · 같은 장면 evaluate 지문 ~90 ms·Brine 삼각형 재전송은 다음 후보.
+- 읽은 원문: 팀 계약 전문 · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(무인 사전 승인) · 이 문서 PERF-LINK-01·TIDE-ANIM-01·TIDE-REAL-01·RENDER-GPU-01 · `blender_sidecar.py`(evaluate·render·frame·_viewport_material) · `blend-sidecar.ts` · `blender-sidecar.cjs` · `blend-store.cjs`.
+- Philosophy fit: 결과 그림이 아니라 장면의 실제 재질 노드 값·빛·애니메이션 곡선의 평가값을 실시간 화면으로 옮김(정직한 추출 — 못 옮긴 노드는 이름으로 근사 표시) · 원본·사본 파일 그대로(굽기는 임시 사본) · 노드 값을 고치면 열쇠가 바뀌어 다시 구움(직접 편집 그대로). 줄인 것 없음.
+
 ## ONE-GRAPH-UI 구조 탭 "하나로" 보기(11-22 · `claude/one-graph-ui` · B2 · 모델은 B1 ONE-GRAPH-01 병합)
 - 사용자(11-22 19:46): 구조를 따로도·하나로도 보고, 노드끼리 연결을 자유자재로 바꾸고 싶다.
 - 완료(화면): 구조 탭에 "하나로"(따로 보기 탭은 그대로) — `app/src/app/one-graph-view.tsx`(+ `one-graph-layout.ts` 틀·자리 · `one-graph-interact.ts` 손짓→편집 · `one-graph.css` · `one-graph-model.ts` 모델 한 자리). 한 캔버스 · 프로그램 색 틀 여섯(없으면 "연결 안 됨") · 프로그램 안 선 + 프로그램 사이 선(노랑) · 확대·이동 · 앱 노드 고르면 다른 보기와 같은 선택.
