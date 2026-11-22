@@ -26,7 +26,7 @@ var ALIAS = { p: 'patcher', t: 'trigger', b: 'bangbang', s: 'send', r: 'receive'
 var savedCache = { at: -1, texts: null };
 function savedTexts() {
   if (savedCache.at === n && savedCache.texts) return savedCache.texts;
-  var texts = {}, path = '';
+  var texts = {}, ids = {}, path = '';
   try { path = String(this.patcher.filepath || ''); } catch (e) {}
   if (path) try {
     var f = new File(path, 'read'), chunks = [], total = 0; stats.fileReads++;
@@ -34,11 +34,26 @@ function savedTexts() {
       while (f.position < f.eof && total < 4000000) { var c = f.readstring(16000); if (!c) break; chunks.push(c); total += c.length; }
       f.close();
       var boxes = (JSON.parse(chunks.join('')).patcher || {}).boxes || [];
-      for (var i = 0; i < boxes.length; i++) { var b = boxes[i].box || {}, r = b.patching_rect || []; if (typeof b.text === 'string') texts[Math.round(r[0]) + ',' + Math.round(r[1])] = b.text; }
+      for (var i = 0; i < boxes.length; i++) {
+        var b = boxes[i].box || {}, r = b.patching_rect || [];
+        if (typeof b.text === 'string') texts[Math.round(r[0]) + ',' + Math.round(r[1])] = b.text;
+        // I119-B: the box id Max saves in the file ("obj-12") stays when the box gets another scripting name or is moved and saved again
+        if (typeof b.id === 'string' && /^[\w-]{1,32}$/.test(b.id)) { var k = Math.round(r[0]) + ',' + Math.round(r[1]); (ids[k] = ids[k] || []).push({ id: b.id, maxclass: String(b.maxclass || ''), head: typeof b.text === 'string' ? b.text.split(' ')[0] : '' }); }
+      }
     }
-  } catch (e) { texts = {}; }
-  savedCache = { at: n, texts: texts };
+  } catch (e) { texts = {}; ids = {}; }
+  savedCache = { at: n, texts: texts, ids: ids, file: word(String(path).replace(/^.*[\/\\]/, '').replace(/\.maxpat$/i, ''), '') };
   return texts;
+}
+/** I119-B: this box's saved id as 'p:max:<patch file>#<id>' — only when the patch has no unsaved changes (a moved, unsaved box could
+ *  stand where another saved box was: then no id rather than a wrong one) and exactly one saved box of that class stands there. */
+function savedId(o) {
+  if (dirty.call(this)) return null;
+  savedTexts.call(this);
+  var r = o.rect || [], at = (savedCache.ids || {})[Math.round(r[0]) + ',' + Math.round(r[1])] || [], same = [];
+  // the file says 'newobj' for an object box; [js] says its class (cycle~) — the same test as textOf
+  for (var i = 0; i < at.length; i++) if (at[i].maxclass === o.maxclass || (at[i].maxclass === 'newobj' && (ALIAS[at[i].head] || at[i].head) === o.maxclass)) same.push(at[i].id);
+  return same.length === 1 && savedCache.file ? 'p:max:' + savedCache.file + '#' + same[0] : null;
 }
 function dirty() { try { return !!this.patcher.wind.dirty; } catch (e) { return true; } } // unknown = treat as maybe changed
 function textOf(o) {
@@ -75,7 +90,9 @@ function snapshot() {
     var pars = [];
     if (UI[o.maxclass]) { var v = num(o.getvalueof()); if (v !== null) pars.push({ name: 'value', label: '값', value: v, mode: 'constant' }); }
     var text = textOf.call(this, o);
-    ops.push({ path: list[k].path, name: clean(text, o.maxclass), type: word(String(text).split(' ')[0], 'box'), family: 'BOX', x: (num(r[0]) || 0) * 3, y: -(num(r[1]) || 0) * 4, /* 앱 구조 화면의 노드는 패치 상자보다 크고 위가 +y(TD 방식) — 패치 모양 그대로 펼침 */ inputs: inputs, refs: [], pars: pars });
+    var entry = { path: list[k].path, name: clean(text, o.maxclass), type: word(String(text).split(' ')[0], 'box'), family: 'BOX', x: (num(r[0]) || 0) * 3, y: -(num(r[1]) || 0) * 4, /* 앱 구조 화면의 노드는 패치 상자보다 크고 위가 +y(TD 방식) — 패치 모양 그대로 펼침 */ inputs: inputs, refs: [], pars: pars };
+    var uid = savedId.call(this, o); if (uid) entry.uid = uid;
+    ops.push(entry);
   }
   return { v: 1, root: '/max', ops: ops };
 }

@@ -241,7 +241,7 @@ setp(thumb, 'resolutionh', 90)
 
 picture = base.create(executeDAT, 'send_picture')
 # An Execute DAT also keeps its Python in its own text (no 'callbacks' parameter; Execute DAT docs).
-picture.text = '''import socket, struct, time, select, json, math, re, posixpath, ast
+picture.text = '''import socket, struct, time, select, json, math, re, posixpath, ast, random
 
 HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
 _s = None
@@ -255,6 +255,10 @@ _REF = re.compile(r"op\\(\\s*[\\x27\\x22]([^\\x27\\x22]+)[\\x27\\x22]\\s*\\)")
 _FAMILIES = ("TOP", "CHOP", "SOP", "DAT", "COMP", "MAT", "POP", "OBJ")
 _last_structure = None
 _next_structure = 0.0
+# I119-B: TD's OP.id stays with an operator through a rename but only in this TD session (Derivative OP Class: not kept when the
+# file is opened again; TD has no id saved in the .toe). So it is sent as a SESSION id: 's:<this bridge load>:<OP.id>'. The app
+# compares it only with ids from the same load; after TD restarts it checks path + type instead (target-resolve.ts).
+_UID_SCOPE = "s:td%x%08x:" % (int(time.time() * 1000), random.getrandbits(32))
 # Small picture of each TOP in that chain (read-only): our own Select TOP 'thumb_src' points at one
 # TOP at a time and our 'thumb' (160x90) is read one frame later. Nothing outside /cw_probe changes.
 _thumb_paths = []
@@ -1055,6 +1059,9 @@ def _snapshot(root):
         entry = {"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
                  "x": float(o.nodeX), "y": float(o.nodeY),
                  "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars}
+        uid = getattr(o, "id", None)
+        if isinstance(uid, int) and not isinstance(uid, bool):
+            entry["uid"] = _UID_SCOPE + str(uid)
         if o.family == "CHOP":
             names = _optional("channel names", lambda: [c.name[:64] for c in o.chans()[:32]])
             if names is not None:

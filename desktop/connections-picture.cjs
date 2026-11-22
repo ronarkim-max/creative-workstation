@@ -55,7 +55,7 @@ function validateTdStructure(input) {
   const root = path(input.root, 'root');
   const ops = list(input.ops, STRUCTURE_LIMITS.ops, 'ops').map((o, i) => {
     const opKeys = ['path', 'name', 'type', 'family', 'x', 'y', 'inputs', 'refs', 'pars'];
-    exactKeys(o, Object.hasOwn(o ?? {}, 'chans') ? [...opKeys, 'chans'] : opKeys, `op ${i}`);
+    exactKeys(o, [...opKeys, ...(Object.hasOwn(o ?? {}, 'chans') ? ['chans'] : []), ...(Object.hasOwn(o ?? {}, 'uid') ? ['uid'] : [])], `op ${i}`);
     if (!TD_FAMILIES.has(o.family)) throw new TypeError(`op ${i} has an unknown family`);
     if (!isFiniteNumber(o.x) || !isFiniteNumber(o.y)) throw new TypeError(`op ${i} position must be finite`);
     return {
@@ -94,6 +94,9 @@ function validateTdStructure(input) {
     if (o.family !== 'CHOP') throw new TypeError(`op ${i} has channels but is not a CHOP`);
     ops[i].chans = list(o.chans, 32, `op ${i} chans`).map((c) => str(c, 64, `op ${i} channel`, /^[^\u0000-\u001f]+$/));
   });
+  // I119-B: the program's own stable id of that op (optional) — 's:<scope>:<value>' lives only in that program session (TD OP.id,
+  // Blender session_uid), anything else is saved in the program's file (Max box id, Blender modifier persistent_uid). Passed as text.
+  input.ops.forEach((o, i) => { if (Object.hasOwn(o, 'uid')) ops[i].uid = str(o.uid, 128, `op ${i} uid`, /^[\w@.:#-]+$/); });
   if (new Set(ops.map((o) => o.path)).size !== ops.length) throw new TypeError('TD structure repeats an op path');
   return { v: 1, root, ops };
 }

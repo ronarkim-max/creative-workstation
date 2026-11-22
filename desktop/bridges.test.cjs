@@ -316,3 +316,48 @@ test('MAX-RECONNECT-STORM: 같은 포트에 다리가 둘(창 두 개·남은 �
     if (env.a === undefined) delete process.env.CW_NET_ACCEPT_MS; else process.env.CW_NET_ACCEPT_MS = env.a;
   }
 });
+
+test('I119-B Max: 저장된 상자 id(obj-N)를 안정 ID로 보냄 · 이름(scripting name)을 바꾸고 다시 열어도 같음 · 저장 안 된 바뀜·겹친 자리면 보내지 않음', async () => {
+  const structures = [];
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  const open = (saved, varname) => {
+    const { freq, list, patcher, self } = fakeMaxPatch();
+    freq.varname = varname;
+    SAVED.set('C:/fake/bridge.maxpat', JSON.stringify(saved));
+    const handlers = new Map(), jsObj = { patcher, box: self };
+    const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { File: FakeFile });
+    loadNet(7424, jsObj, handlers);
+    jsObj.start();
+    return { list, patcher, close: () => { tasks.forEach(clearInterval); handlers.get('close')?.(); } };
+  };
+  const boxes = (extra = []) => ({ patcher: { boxes: [{ box: { id: 'obj-1', maxclass: 'newobj', text: 'js cw_max_patch.js', patching_rect: [30, 175, 130, 22] } },
+    { box: { id: 'obj-7', maxclass: 'flonum', patching_rect: [30, 260, 50, 22] } }, { box: { id: 'obj-9', maxclass: 'newobj', text: 'cycle~', patching_rect: [30, 300, 50, 22] } }, ...extra] } });
+  const uidAt = (s, p) => s.ops.find((o) => o.path === p)?.uid;
+  let a = open(boxes(), 'freq');
+  try {
+    const s = await until('structure', () => structures.find((x) => uidAt(x, '/max/freq')));
+    assert.equal(uidAt(s, '/max/freq'), 'p:max:bridge#obj-7');
+    assert.equal(s.ops.find((o) => o.type === 'cycle').uid, 'p:max:bridge#obj-9');
+    assert.equal(s.ops.find((o) => o.name.startsWith('mtof')).uid, undefined, '파일에 없는 상자는 ID 없음(지어내지 않음)');
+    structures.length = 0; a.patcher.wind.dirty = true; // 저장 안 된 바뀜: 옮긴 상자가 다른 상자의 옛 자리에 있을 수 있음 → ID를 보내지 않음
+    const d = await until('dirty structure', () => structures.find((x) => x.ops.some((o) => /⟨저장 전/.test(o.name))));
+    assert.ok(d.ops.every((o) => o.uid === undefined), JSON.stringify(d.ops.map((o) => o.uid)));
+  } finally { a.close(); c.stopMaxBridge(); }
+  // 이름을 bpm으로 바꾸고 저장 → 다시 열기(새 [js]): 경로는 /max/bpm, ID는 그대로
+  structures.length = 0;
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  a = open(boxes(), 'bpm');
+  try {
+    const s = await until('structure again', () => structures.find((x) => uidAt(x, '/max/bpm')));
+    assert.equal(uidAt(s, '/max/bpm'), 'p:max:bridge#obj-7');
+    assert.ok(!s.ops.some((o) => o.path === '/max/freq'));
+  } finally { a.close(); c.stopMaxBridge(); }
+  // 같은 자리·같은 종류 상자가 파일에 둘(겹침) → 어느 것인지 몰라 ID 없음
+  structures.length = 0;
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  a = open(boxes([{ box: { id: 'obj-8', maxclass: 'flonum', patching_rect: [30, 260, 50, 22] } }]), 'freq');
+  try {
+    const s = await until('structure twin', () => structures.find((x) => x.ops.some((o) => o.path === '/max/freq')));
+    assert.equal(uidAt(s, '/max/freq'), undefined);
+  } finally { a.close(); c.stopMaxBridge(); }
+});

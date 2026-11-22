@@ -47,7 +47,7 @@ B절 원문 핵심: "포트는 실제 앱 대상, 읽기/쓰기, 값·이벤트 
 |---|---|---|
 | 1 Windows 전후 p50/p95·지터·누락/중복 | **부분**(틀·VM 실측만) | 장부·통계·증거 등급 구현 + VM 실측. Windows 묶음·TD·Max·전후 비교 = **미검증**(요청표 81) |
 | 2 다단 실앱 | **미착수**(#119-C, PC) | 범위 밖 |
-| 3 재열기·이름 변경·삭제에서 오연결 없음 | **부분** | 그물(TD·Blender 다리·Max·Live) 대상 바뀜 → 미해결·안 보냄(e2e 가짜 다리) · 저장/열기에 expect 유지 · 내장 Blender 소켓 이름 바뀜·저장·다시 열기에서 같은 ID(진짜 bpy). Undo/Redo·앱 재시작·연결 끊김·리더 끊김·seek는 이번에 새로 확인 안 함. TD·Blender 다리·Max 다리는 안정 ID를 아직 안 줌(이름+종류만) — 다리 쪽 uid는 다음 |
+| 3 재열기·이름 변경·삭제에서 오연결 없음 | **부분**(11-23 6절로 다리 ID·다시 고르기 더함) | 그물(TD·Blender 다리·Max·Live) 대상 바뀜 → 미해결·안 보냄(e2e 가짜 다리) · 저장/열기에 expect 유지 · 내장 Blender 소켓 이름 바뀜·저장·다시 열기에서 같은 ID(진짜 bpy). Undo/Redo·앱 재시작·연결 끊김·리더 끊김·seek는 이번에 새로 확인 안 함. TD·Blender 다리·Max 다리는 안정 ID를 아직 안 줌(이름+종류만) — 다리 쪽 uid는 다음 |
 | 4 과부하 합치기·이벤트 수신 근거 | **부분** | 기존 BlendLink 합치기 그대로 · loopback 이벤트 누락/중복을 받은 근거로 셈 · 영상 경로와의 분리 실측은 PC |
 | 5 자동·루프백·개발·패키지·Windows 따로 기록 | **부분** | 이 문서 3절(자동·루프백·VM 실측) · 패키지·Windows 미검증 |
 
@@ -55,3 +55,16 @@ B절 원문 핵심: "포트는 실제 앱 대상, 읽기/쓰기, 값·이벤트 
 - 사용자가 미해결 잇기를 **후보로 바로 다시 고르는 단추** — 지금은 판에 이유·후보를 보이고, 다시 고르기는 구조에서 기존 지우기·잇기(Undo 됨). 새 명령을 더할지는 C절(구조 보기 편집)과 함께.
 - 사건 장부를 앱 화면(상태·진단 UI)에 띄우기 · 그물 실시간 송신에 사건 ID를 실어 다리 답과 잇기(Live·Max trace id는 이미 있음 — PK-03).
 - OSC 타임태그·수신 쪽 예약 · 재전송 · Spout(D절).
+
+## 6. 11-23 남은 몫(`claude/i119-rest`): 다리의 안정 ID · 바로 다시 고르기
+- **다리가 주는 ID**(구조 스냅숏 `uid` — 데스크톱 검사 `connections-picture.cjs`가 `[\w@.:#-]` 128자까지만 통과):
+  | 다리 | ID | 다시 열면 | 근거 |
+  |---|---|---|---|
+  | TD(`touchdesigner_setup.py` send_picture) | `s:td<이 다리 불러옴>:<OP.id>` 세션 ID | 바뀜(TD에 파일에 저장되는 OP ID가 없음) | Derivative OP Class · 포럼 "Give every OP a consistent ID"(기능 요청, 없음) |
+  | 창 Blender(`blender_bridge.py`) 물체·빛·움직임 | `s:bl<…>:<session_uid>` 세션 ID | 바뀜(같은 프로세스에선 계속 늘어남 — 진짜 bpy로 확인) | bpy `ID.session_uid` |
+  | 창 Blender 모디파이어 | `p:bmod:<persistent_uid>` 파일 ID | **같음**(이름 바꿈·저장·다시 열기 — 진짜 bpy) · 물체 복제면 둘 | bpy `Modifier.persistent_uid` |
+  | Max(`cw_max_patch.js`) | `p:max:<패치 파일>#obj-N` 파일 ID(저장 파일의 box id를 자리+종류로 맞춤) | **같음**(scripting name 바꿈·다시 열기) · 저장 안 된 바뀜이거나 한 자리에 같은 종류 둘이면 ID 없음 | 저장된 .maxpat의 `boxes[].box.id` |
+- **판정**(`loop/target-resolve.ts`, ASSUMPTION I119-UID-SCOPE): 세션 ID는 자리가 같을 때만 비교(다시 켠 TD·Blender에선 경로+종류로) · 파일 ID는 늘 비교 · 같은 ID가 여럿이면 원래 경로의 것, 원래 경로가 없으면 미해결(복제본을 고르지 않음).
+- **바로 다시 고르기**(ASSUMPTION I119-REPICK): 그물 판의 미해결 줄에 후보마다 '…(으)로 다시 잇기' 단추 — 후보 = 같은 종류·갈래·같은 값(채널·파라미터)과 값 종류를 가진 대상(같은 이름 먼저, 8개까지). 누르면 그 노드의 잇기만 다시 씀(기존 명령 node.remove → 같은 노드 node.add → 선 그대로 edge.connect = 실행 취소 한 칸) · expect를 고른 대상의 지금 모습(ID 포함)으로. 새 패널·새 명령 없음.
+- 시험: python `test_i119_bridge_ids` 4(TD fake-sdk 1 · 진짜 bpy 3) · node `bridges.test.cjs` I119-B Max 1(진짜 cw_max_patch.js + 가짜 Max) · 단위 target-resolve +5 · e2e `i119-reopen.spec.ts` +1(가짜 다리: 이름 바꿈 → 옮겨짐 · 같은 이름 다른 상자엔 안 씀 · 모호 → 미해결·안 보냄 · 다시 고르기 · Ctrl+Z/Shift+Z · 자동 저장 → 다시 열기 → Max에서 이름 바뀐 같은 상자로, 같은 이름 다른 상자엔 안 씀).
+- 안 한 것: 진짜 TD·Max(요청표 91) · 내장 Blender GN 잇기 판의 다시 고르기 단추(지금은 이유·후보 글만) · Live 다리 ID · 옮겨짐이 확인돼도 작품 문서의 경로는 그대로(실행 중에만 새 경로 — 다시 열 때 ID로 다시 찾음; 세션 ID만 있는 TD·Blender 물체는 다리를 다시 켠 뒤 이름이 바뀌었으면 미해결 → 다시 고르기).

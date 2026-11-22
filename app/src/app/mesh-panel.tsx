@@ -2,6 +2,9 @@ import { useSyncExternalStore } from 'react'
 import { MESH_NAMES, isMeshRead, isMeshWrite, meshLoops, programOf, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
 import { keepMeshWrites, liveRefusalWords, meshLive, meshWrites, restoreMeshWrites } from './mesh-runner.ts'
 import type { Project } from '../model/types.ts'
+import type { DocumentStore } from '../model/history.ts'
+import { repickOps } from './mesh-resolve.ts'
+import { transaction } from './editing.ts'
 
 /** AUTOMATION-WRITE-01: 이 보내기(Live)를 다리가 거절한 이유(있으면) */
 function refusal(p: Project, id: string): string | undefined {
@@ -15,9 +18,11 @@ const STATUS: Record<string, string> = { sent: '보냄', waiting: '보내는 중
  * MESH-01 결과 화면의 판: 이 작품의 잇기(어느 프로그램이 어느 프로그램을 움직이나)와 지금 흐르는 값, 프로그램을 지나 닫히는 고리.
  * 고치기(법칙 식·범위·잇기 더하기/끊기)는 구조 화면의 같은 노드에서(새 도구 없음). 결과 그림은 TD가 Blender 그림과 합친 것 — 앱은 그리지 않음.
  */
-export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임', project, missing, onOpen, onRebuild, onClose }: {
+export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임', project, store, missing, onOpen, onRebuild, onClose }: {
   title?: string
   project: Project
+  /** I119-B '바로 다시 고르기'(없으면 단추 없이 이유·후보만) */
+  store?: DocumentStore
   missing: MeshChoice['missing']
   onOpen: (p: MeshProgram | 'app') => void
   onRebuild: () => void
@@ -32,6 +37,8 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
   })
   const loops = meshLoops(project)
   const reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]))
+  // I119-B: 미해결 잇기를 사람이 후보 하나로 바로 다시 고름 — 그 잇기만 다시 씀(실행 취소 한 칸). 앱이 고르지 않음.
+  const repick = (nodeId: string, path: string) => { const ops = store && repickOps(project, nodeId, path); if (ops) store!.dispatch(transaction(ops, `잇기 다시 고르기 · ${path}`)) }
   return <aside className="four-panel mesh-panel" aria-label="네 프로그램 그물" onContextMenu={(e) => e.stopPropagation()}>
     <header><strong>{title}</strong><button aria-label="그물 판 닫기" onClick={onClose}>×</button></header>
     <p className="muted">앱은 그리지도 소리 내지도 않아요 — 네 프로그램이 서로의 값을 바꿔요. 그림은 TD(+ Blender), 소리는 Live·Max.</p>
@@ -40,7 +47,8 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
       return <li key={r.key} data-link={`${r.from}>${r.to}`}><b>{MESH_NAMES[r.from]} → {MESH_NAMES[r.to]}</b>
         <span>{c.nodes[r.read]!.label.replace(/^.*받기: /, '')} {fmt(rl?.raw)} → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{refusal(project, r.write) ? '막힘' : STATUS[rl?.status === 'unresolved' ? 'unresolved' : wl?.status ?? rl?.status ?? 'waiting']}</small>
           {refusal(project, r.write) && <small className="mesh-refusal" data-testid="mesh-refusal" role="note">{liveRefusalWords(refusal(project, r.write)!)}</small>}
-          {[rl, wl].map((x, i) => x?.status === 'unresolved' || x?.movedTo ? <small key={i} className="mesh-refusal" data-testid="mesh-unresolved" role="note">{x.status === 'unresolved' ? `미해결 — ${x.why}${x.candidates?.length ? ` · 후보: ${x.candidates.join(', ')}` : ''} · 구조에서 잇기를 다시 고르세요(보내지 않음)` : `${x.why} → ${x.movedTo}`}</small> : null)}</span>
+          {[rl, wl].map((x, i) => x?.status === 'unresolved' || x?.movedTo ? <small key={i} className="mesh-refusal" data-testid="mesh-unresolved" role="note">{x.status === 'unresolved' ? `미해결 — ${x.why}${x.candidates?.length ? ` · 후보: ${x.candidates.join(', ')}` : ''} · ${store && x.candidates?.length ? '바로 다시 고르거나 ' : ''}구조에서 잇기를 다시 고르세요(보내지 않음)` : `${x.why} → ${x.movedTo}`}
+            {store && x.status === 'unresolved' && x.candidates?.map((path) => <button key={path} className="mesh-repick" data-testid="mesh-repick" title="이 대상으로 이 잇기만 다시 이어요(실행 취소 됨)" onClick={() => repick(i ? r.write : r.read, path)}>{path}(으)로 다시 잇기</button>)}</small> : null)}</span>
         <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}</ul>
     {rows.some((r) => r.from === 'live') && !rows.some((r) => r.to === 'live') && <p className="muted" data-testid="mesh-live-note">Ableton Live는 지금 받기만 해요 — Live 노브를 돌리면 그물이 움직여요. Live로 값을 거듭 보내면 Live가 멈춰서(실제 PC에서 세 번) 원인을 찾을 때까지 보내지 않아요.</p>}

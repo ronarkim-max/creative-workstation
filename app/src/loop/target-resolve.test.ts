@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expectFrom, resolveGnInput, resolveTarget, writePath } from './target-resolve.ts'
+import { expectFrom, repickBinding, repickCandidates, resolveGnInput, resolveTarget, uidScope, writePath } from './target-resolve.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 import type { ExternalBinding } from '../model/types.ts'
 import type { BlendScene } from './blend-sidecar.ts'
@@ -84,5 +84,47 @@ describe('I119-B 내장 Blender GN 입력 — 소켓 identifier 우선', () => {
     expect(resolveGnInput(old, scene([{ name: 'Spread', id: 'a' }, { name: 'Spread', id: 'b' }]))).toMatchObject({ state: 'unresolved', candidates: ['a', 'b'] })
     expect(resolveGnInput(old, scene([{ name: 'Other' }])).state).toBe('unresolved')
     expect(resolveGnInput(old, null).state).toBe('unchecked')
+  })
+})
+
+describe('I119-B 남은 몫: 다리가 주는 안정 ID 두 갈래(세션 s: · 파일 저장) · 바로 다시 고르기 후보', () => {
+  const box = (path: string, uid?: string, type = 'flonum') => op(path, type, 'BOX', [par('value', 0)], uid)
+  const at = (path: string, uid: string): ExternalBinding => ({ program: 'max', path, par: 'value', label: 'x', expect: expectFrom(box(path, uid), 'value') })
+  it('자리: s:<자리>: 는 그 세션 · 나머지는 파일', () => {
+    expect(uidScope('s:td18a2f:42')).toBe('s:td18a2f:')
+    expect(uidScope('p:max:bridge#obj-7')).toBe('file')
+    expect(uidScope('op42')).toBe('file')
+  })
+  it('파일 ID(Max obj-N): 저장 → 이름 바꿈 → 다시 열기 → 같은 대상(옮겨짐)', () => {
+    const b = at('/max/freq', 'p:max:bridge#obj-7')
+    const r = resolveTarget(b, S(box('/max/bpm', 'p:max:bridge#obj-7'), box('/max/freq', 'p:max:bridge#obj-9')))
+    expect(r).toMatchObject({ state: 'moved', path: '/max/bpm' }) // 같은 이름의 다른 상자(obj-9)가 아니라 obj-7로
+    expect(writePath(b, r)).toEqual({ path: '/max/bpm' })
+  })
+  it('세션 ID(TD OP.id): 같은 세션이면 이름 바꿈을 따라감 · 다시 켠 TD(다른 자리)에서는 ID로 판단하지 않고 경로+종류로', () => {
+    const b: ExternalBinding = { program: 'td', path: '/cw_probe/spin', chan: 'motion', expect: { uid: 's:tdA:5', type: 'mathCHOP', family: 'CHOP' } }
+    const chop = (path: string, uid: string) => ({ ...op(path, 'mathCHOP', 'CHOP', [], uid), chans: ['motion'] })
+    expect(resolveTarget(b, S(chop('/cw_probe/turnrate', 's:tdA:5')))).toMatchObject({ state: 'moved', path: '/cw_probe/turnrate' })
+    expect(resolveTarget(b, S(chop('/cw_probe/spin', 's:tdA:9'))).state).toBe('unresolved') // 같은 세션 · 다른 ID = 다른 OP
+    expect(resolveTarget(b, S(chop('/cw_probe/spin', 's:tdB:5')))).toEqual({ state: 'same', path: '/cw_probe/spin' }) // 다시 켬: 경로+종류
+    // 다시 켠 뒤 우연히 같은 숫자(5)가 다른 경로에 있어도 옮기지 않음(자리가 다름)
+    const r = resolveTarget(b, S(chop('/cw_probe/other', 's:tdB:5')))
+    expect(r.state).toBe('unresolved')
+  })
+  it('같은 파일 ID가 둘(물체 복제 — Blender 모디파이어 persistent_uid): 원래 경로에 있으면 그것 · 없으면 미해결(고르지 않음)', () => {
+    const b: ExternalBinding = { program: 'blender', path: '/Tree/Growth', par: 'levels', label: 'x', expect: { uid: 'p:bmod:77', type: 'NODES', family: 'MOD', valueType: 'number' } }
+    const mod = (path: string) => op(path, 'NODES', 'MOD', [par('levels', 1)], 'p:bmod:77')
+    expect(resolveTarget(b, S(mod('/Tree/Growth'), mod('/Tree_copy/Growth')))).toEqual({ state: 'same', path: '/Tree/Growth' })
+    expect(resolveTarget(b, S(mod('/Oak/Growth'), mod('/Tree_copy/Growth')))).toMatchObject({ state: 'unresolved', candidates: ['/Oak/Growth', '/Tree_copy/Growth'] })
+  })
+  it('바로 다시 고르기 후보: 같은 종류·같은 값만 · 같은 이름 먼저 · 고른 것으로 잇기를 다시 씀(새 ID)', () => {
+    const b = at('/max/freq', 'p:max:old#obj-7')
+    const s = S(box('/max/gain', 'p:max:new#obj-2'), box('/max/sub/freq', 'p:max:new#obj-3'), box('/max/t', 'p:max:new#obj-4', 'toggle'), op('/max/n', 'flonum', 'BOX', [], 'p:max:new#obj-5'))
+    expect(repickCandidates(b, s)).toEqual(['/max/sub/freq', '/max/gain'])
+    const nb = repickBinding(b, s, '/max/gain')
+    expect(nb).toEqual({ ...b, path: '/max/gain', expect: { uid: 'p:max:new#obj-2', type: 'flonum', family: 'BOX', valueType: 'number' } })
+    expect(resolveTarget(nb!, s)).toEqual({ state: 'same', path: '/max/gain' })
+    expect(repickBinding(b, s, '/max/t')).toBeNull() // 종류가 다른 것은 고를 수 없음
+    expect(repickBinding(b, s, '/max/none')).toBeNull()
   })
 })

@@ -160,6 +160,8 @@ class Channel:
 class Op:
     def __init__(self, td, typ, name, parent):
         self.td, self.OPType, self._name, self._parent = td, typ, name, parent
+        td.next_id = getattr(td, 'next_id', 0) + 1
+        self.id = td.next_id  # 진짜 TD OP.id: 그 세션 안에서 하나뿐 · 이름을 바꿔도 같음 · 파일을 다시 열면 바뀜(Derivative OP Class)
         self.family = FAMILY.search(typ).group(1) if FAMILY.search(typ) else 'COMP'
         self.path = '/' if parent is None else parent.path.rstrip('/') + '/' + name
         self._in, self._pars, self._kids, self._store = [], {}, {}, {}

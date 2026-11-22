@@ -47,6 +47,7 @@ import argparse
 import atexit
 import json
 import math
+import random
 import re
 import select
 import socket
@@ -296,6 +297,22 @@ def _par_value(v):
     return str(getattr(v, 'name', v))[:256]
 
 
+# I119-B: ids that let the app find the same thing after a rename. An object only has ID.session_uid (this Blender process;
+# it keeps counting up across File > Open, a new process starts again) -> sent as a SESSION id 's:<this bridge load>:<uid>'.
+# A modifier has persistent_uid, saved in the .blend (unique within its object; a duplicated object copies it) -> 'p:bmod:<uid>'.
+_UID_SCOPE = 's:bl%x%08x:' % (int(time.time() * 1000), random.getrandbits(32))
+
+
+def _session_id(obj, suffix=''):
+    uid = getattr(obj, 'session_uid', None)
+    return {'uid': '%s%d%s' % (_UID_SCOPE, uid, suffix)} if isinstance(uid, int) and not isinstance(uid, bool) else {}
+
+
+def _modifier_id(mod):
+    uid = getattr(mod, 'persistent_uid', None)
+    return {'uid': 'p:bmod:%d' % uid} if isinstance(uid, int) and not isinstance(uid, bool) else {}
+
+
 def blender_snapshot(scene, index=None):
     '''Read-only snapshot of the scene's real generating structure (VISUAL-01-Q prep): objects, parents,
     modifier stacks in order (their editable RNA properties) and driver expressions with the objects they
@@ -360,7 +377,7 @@ def blender_snapshot(scene, index=None):
         if motion:
             motion_path = path_for(obj.name, MOTION_SEGMENT)
             ops.append({'path': motion_path, 'name': ('%s motion' % obj.name)[:128], 'type': 'ACTION', 'family': 'ANIM',
-                        'x': -220.0, 'y': -260.0 * row, 'inputs': [], 'refs': [], 'pars': motion})
+                        'x': -220.0, 'y': -260.0 * row, 'inputs': [], 'refs': [], 'pars': motion, **_session_id(obj, '-motion')})
             if len(refs) < 32:
                 refs.append(motion_path)
         # TEAR-SEPARATE-01: the light itself (strength, colour) is its own step too, so it can be torn without where it stands
@@ -368,11 +385,11 @@ def blender_snapshot(scene, index=None):
         if light:
             light_path = path_for(obj.name, LIGHT_SEGMENT)
             ops.append({'path': light_path, 'name': ('%s light' % obj.name)[:128], 'type': re.sub(r'\W', '_', str(obj.data.type))[:64] or 'LIGHT', 'family': 'LIGHT',
-                        'x': -220.0, 'y': -260.0 * row - 110.0, 'inputs': [], 'refs': [], 'pars': light})
+                        'x': -220.0, 'y': -260.0 * row - 110.0, 'inputs': [], 'refs': [], 'pars': light, **_session_id(obj, '-light')})
             if len(refs) < 32:
                 refs.append(light_path)
         ops.append({'path': path, 'name': obj.name[:128], 'type': re.sub(r'\W', '_', obj.type) or 'OBJECT', 'family': 'OBJ',
-                    'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80]})
+                    'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80], **_session_id(obj)})
         previous = path
         for col, mod in enumerate(list(obj.modifiers)[:16]):
             mpath = path_for(obj.name, mod.name)
@@ -387,7 +404,7 @@ def blender_snapshot(scene, index=None):
                 if len(mpars) >= 40:
                     break
             ops.append({'path': mpath, 'name': mod.name[:128], 'type': re.sub(r'\W', '_', mod.type) or 'MODIFIER', 'family': 'MOD',
-                        'x': 220.0 * (col + 1), 'y': -260.0 * row, 'inputs': [previous], 'refs': [], 'pars': mpars})
+                        'x': 220.0 * (col + 1), 'y': -260.0 * row, 'inputs': [previous], 'refs': [], 'pars': mpars, **_modifier_id(mod)})
             previous = mpath
         finals.append(previous)
     root = path_for(scene.name)

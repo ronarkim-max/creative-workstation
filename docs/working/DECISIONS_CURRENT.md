@@ -30,6 +30,8 @@
 - 포트: 모든 로컬 포트 한 표 `desktop/port-table.cjs`(원본 상수 대조 · 충돌 0) · TD-BACK-01 7414는 가지 `claude/artwork-tidewell` 줄로 자리 잡음(겹침 없음). 외부 값 계약 `loop/port-contract.ts` — 예약(수신 쪽 그 시각 적용)은 **모두 false**(확인된 대상 없음).
 - ASSUMPTION I119-RESOLVE: 다시 열 때 안정 ID가 있으면 ID가 이김(옮겨졌으면 그 경로) · 없으면 경로+종류+값 종류 확인 · 경로가 없으면 **후보가 하나여도 고르지 않음**(이름만으로는 같은 대상의 증거가 아님 — 미해결로 보이고 사람이 다시 고름) · expect 없는 옛 작품은 예전 동작 · 구조를 아직 못 받았으면 expect 있는 잇기는 보내지 않고 기다림.
 - ASSUMPTION I119-GN-ID: 내장 Blender GN 입력은 Blender 소켓 identifier(`inputId`)로 다시 찾음(이름이 바뀌면 새 이름으로 보냄 · 작품 문서는 그대로).
+- ASSUMPTION I119-UID-SCOPE(11-23 `claude/i119-rest`): 다리 ID 두 갈래 — `s:<자리>:<값>` = 그 프로그램 세션에서만(TD OP.id · Blender 물체 session_uid · 자리 = 다리를 불러온 때+난수) → 자리가 같을 때만 비교, 다르면 경로+종류로 · 그 밖 = 파일에 저장(Max box id `p:max:<패치>#obj-N` · Blender 모디파이어 persistent_uid `p:bmod:`) → 늘 비교. 같은 ID가 여럿이면 원래 경로의 것, 없으면 미해결. Max는 저장 안 된 바뀜이면 ID를 보내지 않음(옮긴 상자가 다른 상자의 옛 자리에 있을 수 있어 틀린 ID보다 없음).
+- ASSUMPTION I119-REPICK(11-23): 미해결 잇기의 '바로 다시 고르기' = 그물 판 미해결 줄 안 후보 단추(같은 종류·같은 값 · 같은 이름 먼저 · 8개) — 사람이 누른 것만 잇고(앱은 고르지 않음) 기존 명령 한 묶음(실행 취소 한 칸). FIX-OR-FEATURE-01: 사용자 사전 지시(과제 '기존 연결 UI 안에서 최소로')로 진행 · 새 패널 없음.
 ## 2026-11-22 — MAT-NODES-02 재질 노드의 색 램프·곡선·숫자/참거짓 설정 편집 (USER_STATED 11-21 19:09 "아직 안된것 일단 구현하고" · 11-22 13:48 "병렬로 빨리" · 사전 구두 승인 11-22 00:55 · 구현 선택은 ASSUMPTION)
 - 사이드카 read가 노드마다 `ramp`(보간·색 공간·색조 보간·점[자리·선형 RGBA]) · `curves`(곡선마다 점[x·y·손잡이] · 자르는 상자) · `props`(재질 노드의 숫자·참거짓 설정 — 예: Mix clamp_factor·clamp_result, Math use_clamp, Output is_active_output)를 줌.
 - 새 구조 편집 셋(`blender_struct_edit.py` · model/blend-struct.ts): `ramp-set`(램프 통째) · `curve-set`(곡선 점 통째) · `node-prop`(숫자·참거짓 하나). 되돌리기 = 사이드카가 보내기 전에 만든 **그 전 상태 통째** → 실행 취소 한 칸. 써 넣은 뒤 다시 읽어 요청과 다르면(32비트 정밀도 1e-6 밖) 되돌려 놓고 거절.
