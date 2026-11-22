@@ -50,6 +50,7 @@ const DESKTOP_WRITES: Record<string, string> = {
   'td-auth.cjs': 'TD 허가(TDMCP 출입증·등록 정보)의 암호화 사본 하나(userData/td-mcp-auth.bin — safeStorage/DPAPI · 암호화를 못 쓰면 쓰지 않음 — TD-TOKEN-01)',
   'ai-last-log.cjs': 'AI 계획 부름 디버그 기록(~/Documents/Creative-Workstation/logs/ai-last.json · 최근 5번 · 비밀 가림 · 그래프 전문 없음 — AI-XBUILD-MUST-01)',
   'bridge-home.cjs': 'TD 다리 스크립트의 고정 사본(~/Documents/Creative-Workstation/bridge · 지금 판 파일을 지문 확인해 채움 · 사람이 고친 파일은 덮지 않고 .new — CW-BRIDGE-HOME · 다리 코드뿐)',
+  'blend-near.cjs': 'OPEN-BLEND-NEAR-01: 작품 파일을 열 때 빠진 앱 관리 사본을 작품 파일 옆(같은 폴더·한 단계 아래) 지문이 같은 .blend에서 복사(userData/blend-scenes/<sha256>.blend — 원본은 읽기만)',
   'blend-store.cjs': '내장 Blender 장면의 앱 관리 사본(userData/blend-scenes/<sha256>.blend — 사람이 고른 원본을 읽기만 해 복사 · 편집은 작품 기록에 있고 사본에는 저장하지 않음 · BLEND-EMBED-01)',
   'ai-mcp.cjs': 'AI 부름 하나의 MCP 설정 파일(운영체제 임시 폴더 cw-ai-mcp-*/mcp.json · 다리 포트·일회용 비밀 · 부름이 끝나면 지움 — AI-MCP-01)',
   'ai-models.cjs': 'AI 역할별 모델 고르기(앱 설정 userData/ai-models.json · 작품과 따로 · AI-MODELS-02)', 'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
