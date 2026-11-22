@@ -2,7 +2,7 @@
  * RT-VIEW-01 · RT3 **진짜 종단**(사용자 11-22 22:53 "렌더가 된 상태로 왔다 갔다 하면서 구경도 하고 보면서 수정하고"):
  * 묶인 앱(Electron · preload · file:// · 배포 CSP) + 진짜 Blender(bpy 사이드카 — tracks · evaluate{frame}) + 작품 tidewell.cw.json.
  * 장(I~III)을 건너 타임라인을 옮길 때마다: 트랙 표본(행렬·빛 등)이 그 프레임으로 바뀌는 데 걸린 시간 · 지오메트리 프레임이 도착하는 데 걸린 시간 ·
- * 보이는 그림이 프레임마다 다름 · 되돌아가면(받아 둔 프레임) 다시 안 물음. 재생 중 미리 받기.
+ * 보이는 그림이 프레임마다 다름 · 되돌아가면(받아 둔 프레임) 다시 안 물음. 재생 중 미리 받기 · 재생 중 지오메트리 프레임이 계속 옴(RT-PLAYGEO-01 — 8 s 동안 센 수).
  * 숫자 → app/.check/rt-time.json · 그림 → 시험 출력 폴더(직접 봄).
  * 등급: e2e-real-electron + real-blender(bpy, Linux · 소프트웨어 GL — 그리기 속도는 PC 몫).
  */
@@ -132,17 +132,25 @@ test('RT-VIEW-01 RT3 진짜 종단: 조수정 장을 건너 끌기 → 트랙 �
     const p0 = (await rtOf(page)).stats
     const samples: Any[] = []
     const t1 = Date.now()
-    while (Date.now() - t1 < 8000) { const s = await rtOf(page); samples.push({ t: Date.now() - t1, frame: s.frame, geo: s.geo, text: s.text }); await page.waitForTimeout(400) }
+    while (Date.now() - t1 < 8000) { const s = await rtOf(page); samples.push({ t: Date.now() - t1, frame: s.frame, geo: s.geo, key: s.stats.key, text: s.text }); await page.waitForTimeout(400) }
     await snap(page, join(out, 'r2-playing.png'))
     const p1 = (await rtOf(page)).stats
     await page.evaluate(() => (globalThis as Any).__cwWorld.clock.stop())
-    N.play = { samples, prefetched: p1.prefetched - p0.prefetched, evaluated: p1.evaluated - p0.evaluated, skipped: p1.skipped - p0.skipped, avgMs: p1.avgMs }
+    // RT-PLAYGEO-01(PC P37: 재생 중 25 s 넘게 "지오메트리 계산 중…"): 재생 중 들어온 지오메트리 프레임 수 · 보인 지오메트리가 지금보다 몇 프레임 뒤였나 · 실시간 값(열쇠 뒤 몫)이 몇 번 바뀌었나
+    const arrived = p1.arrived.slice(p0.arrived.length >= 256 ? 0 : p0.arrived.length), lags = samples.filter((x) => Number.isFinite(x.geo)).map((x) => x.frame - x.geo).sort((a, b) => a - b)
+    N.play = { samples, prefetched: p1.prefetched - p0.prefetched, evaluated: p1.evaluated - p0.evaluated, skipped: p1.skipped - p0.skipped, dropped: p1.dropped - p0.dropped, avgMs: p1.avgMs,
+      arrived: arrived.length, arrivedFrames: arrived, lagMedian: lags[Math.floor(lags.length / 2)] ?? null, lagMax: lags[lags.length - 1] ?? null, keys: new Set(samples.map((x) => x.key)).size,
+      geoDistinct: new Set(samples.map((x) => x.geo).filter(Number.isFinite)).size }
     dump()
     // 단언(이 VM 2코어 · 소프트웨어 GL — 느슨한 상한 · 2판에서 화면 스레드가 5.4 s 막힌 적 있음): 화면 프레임 6 s 안 · 지오메트리 프레임은 60 s 안 · 프레임마다 보이는 것이 다름
     for (const r of N.scrub) { expect(r.tFrameMs).toBeLessThan(6000); expect(r.tSampleMs).toBeLessThan(30_000); expect(r.tGeoMs).toBeLessThan(60_000) }
     expect(N.nearSampleMs).toBeLessThan(2500)
     expect(N.play.evaluated).toBeGreaterThan(0)
     expect(N.play.prefetched).toBeGreaterThan(0)
+    // 재생 중 지오메트리가 계속 옴(이 VM: 화면 스레드 · 소프트웨어 GL이 함께 느림 — PC 목표 0.5 s마다 · 여기는 8 s에 6장 이상 · 보인 프레임이 셋 이상 다름 · 가운데 뒤짐 2 s(48프레임) 안)
+    expect(N.play.arrived).toBeGreaterThanOrEqual(6)
+    expect(N.play.geoDistinct).toBeGreaterThanOrEqual(3)
+    expect(N.play.lagMedian).not.toBeNull(); expect(N.play.lagMedian).toBeLessThanOrEqual(48)
     expect(errors).toEqual([])
   } finally { dump(); await app.close().catch(() => undefined) }
 })

@@ -120,3 +120,35 @@ test('RT-VIEW-01 RT3 재생: 앞 프레임을 미리 받음 · 머리글 fps · 
   await expect(what(p2)).not.toContainText('실시간(근사)') // 예전 글(실시간(실제 메시) 또는 저절로 그린 Solid)
   expect(errs2).toEqual([])
 })
+
+test('RT-PLAYGEO-01 재생 중 잇기가 노출 입력을 흘려도 지오메트리가 계속 옴(사이드카 한 줄 · 평가 250 ms · tracks 256프레임 4 s) · 1 s 넘게 뒤지지 않음', async ({ page }) => {
+  test.setTimeout(90_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await open(page, { two: true, anim: true, geoDelayMs: 250, evalDelayMs: 120, tracksDelayMs: 4000, serial: true })
+  await expect(what(page)).toHaveAttribute('data-rt-tracks', 'ready', { timeout: 15_000 })
+  const id = await nodeId(page)
+  type G = { __cwRt: { stats(n: string): { arrived: number[]; dropped: number }; drive(n: string, v: number): boolean }; __cwWorld: { clock: { play(): void; stop(): void } } }
+  expect(await page.evaluate((n) => (globalThis as unknown as G).__cwRt.drive(n, 0.5), id)).toBe(true)
+  await page.evaluate(() => (globalThis as unknown as G).__cwWorld.clock.play())
+  // 잇기처럼 0.15 s마다 값을 바꿈(PC: Pd 줄 → cw_growth) — 예전에는 열쇠가 매번 바뀌어 답이 모두 버려짐
+  await page.evaluate((n) => { let v = 0.5; (globalThis as unknown as { __drive?: number }).__drive = setInterval(() => { v += 0.01; (globalThis as unknown as G).__cwRt.drive(n, v) }, 150) as unknown as number }, id)
+  await page.waitForTimeout(1500)
+  const a0 = (await page.evaluate((n) => (globalThis as unknown as G).__cwRt.stats(n).arrived.length, id))
+  const lags: number[] = [], trace: string[] = []
+  for (let i = 0; i < 32; i++) { // 8 s
+    await page.waitForTimeout(250)
+    const [fs, g] = await what(page).evaluate((e) => [e.getAttribute('data-rt-frame'), e.getAttribute('data-rt-geo-frame')]), f = Number(fs) // 한 번에(두 번 읽으면 그 사이 글이 바뀜)
+    if (f <= 245) lags.push(g ? f - Number(g) : Infinity) // 장면 끝(250) 너머는 마지막 프레임 그대로가 맞음
+    trace.push(`${f}/${g}`)
+  }
+  const st = await page.evaluate((n) => (globalThis as unknown as G).__cwRt.stats(n), id)
+  const got = st.arrived.length - a0
+  await page.evaluate(() => { clearInterval((globalThis as unknown as { __drive?: number }).__drive); (globalThis as unknown as G).__cwWorld.clock.stop() })
+  console.log(`RT-PLAYGEO-01 e2e: 8 s 동안 지오메트리 ${got}장 · 뒤짐(프레임) 최대 ${Math.max(...lags)} · 버림 ${st.dropped} · 지금/지오메트리 ${trace.join(' ')}`)
+  expect(got).toBeGreaterThanOrEqual(10) // 0.8 s에 한 장 이상(가짜 사이드카 한 줄에 맞춤 바퀴·tracks가 함께 — 목표 0.5 s)
+  // 뒤짐: 1 s(24프레임)를 넘는 것은 tracks 조각(64프레임 ≈ 1 s — 가짜는 VM 실측 4.5 ms/프레임보다 3.5배 느리게)이 사이드카를 잡는 동안만 · 1.5 s는 안 넘음
+  expect(lags.filter((x) => x > 24).length).toBeLessThanOrEqual(6)
+  expect(Math.max(...lags)).toBeLessThanOrEqual(36)
+  await expect(what(page)).toContainText('지오메트리 프레임')
+  expect(errors).toEqual([])
+})

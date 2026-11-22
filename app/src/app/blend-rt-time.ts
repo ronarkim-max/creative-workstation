@@ -6,6 +6,9 @@
  *    ASSUMPTION RT-TIME-PICK: 정수 프레임 사이는 반올림한 그 프레임 — 사이드카가 부분 프레임 표본을 주지 않는 동안. 주면 그것을 쓰고, 그래도 지어낸 보간은 안 함.
  *  - 지오메트리 시간표(GeoScheduler): 지금 프레임 먼저(늦은 것-이김 — 도는 동안 쌓인 옛 프레임은 건너뜀) · 재생 중에는 앞을 미리(정해진 수만) ·
  *    프레임마다 평가한 메시를 LRU에 (편집 상태 열쇠 | 프레임)로 · 편집 = 줄 맨 앞(미리 받기를 버리고 지금 프레임을 새 열쇠로).
+ *  - 열쇠 = `장면~실시간 값`(RT-PLAYGEO-01): 장면(사본·편집 기록)이 바뀌면 편집 — 옛 답은 버림. 재생 중 잇기가 노출 입력을 박마다 바꾸는 것(실시간 값만 바뀜)은
+ *    편집이 아니라 시간처럼 흐르는 값 — 그 답은 그때 값으로 평가한 진짜 메시라 받아 두고, 같은 장면의 가장 가까운 지난 프레임을 보임(예전: 0.2 s마다 열쇠가 바뀌어
+ *    250 ms 평가가 모두 버려져 PC 재생 중 지오메트리가 한 장도 안 옴). 멈춰 있을 때 실시간 값이 바뀌면(손으로 값 바꿈) 그대로 줄 맨 앞 · 그 값의 메시만.
  * 행렬: 사이드카는 행 우선 16(물체 세계 행렬 — EvaluatedMesh.xform.matrix와 같은 모양) · 그리기 미리보기는 열 우선(blend-gl GlFrame.preview).
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
@@ -141,9 +144,13 @@ export interface GeoOptions {
 }
 export interface GeoStats { evaluated: number; skipped: number; prefetched: number; hits: number; dropped: number; avgMs: number }
 
+/** 열쇠의 장면 몫(`장면~실시간 값`의 앞 — '~'가 없으면 전부) */
+export const sceneOf = (key: string) => { const i = key.indexOf('~'); return i < 0 ? key : key.slice(0, i) }
+
 /** 지오메트리 프레임 시간표 — 한 번에 하나만 사이드카에(실행기가 하나) */
 export class GeoScheduler {
-  private cache = new Map<string, { frame: number; key: string; meshes: EvaluatedMesh[] }>()
+  private cache = new Map<string, { frame: number; key: string; meshes: EvaluatedMesh[]; at: number }>()
+  private done = 0
   private target: { frame: number; key: string; playing: boolean; dir: 1 | -1 } | null = null
   private inflight: GeoJob | null = null
   private priority = false
@@ -157,36 +164,45 @@ export class GeoScheduler {
   private id = (key: string, frame: number) => `${key}|${frame}`
   has(frame: number, key: string): boolean { return this.cache.has(this.id(key, frame)) }
   busy(): GeoJob | null { return this.inflight }
-  /** 보일 메시: 지금 열쇠의 그 프레임 · 없으면 같은 열쇠의 가장 가까운 아래(재생 방향 쪽) 프레임 · 그것도 없으면 가장 가까운 것 — 무엇을 보였는지 프레임 번호로 돌려줌 */
+  /**
+   * 보일 메시: 지금 열쇠의 그 프레임 · 없으면 같은 열쇠의 가장 가까운 아래(재생 방향 쪽) 프레임 · 그것도 없으면 가장 가까운 것 — 무엇을 보였는지 프레임 번호로 돌려줌.
+   * 지금 값의 메시가 아직 없으면 같은 장면의 다른 실시간 값 메시도(잇기가 값을 흘리는 동안 · 손으로 값을 끄는 동안 — 프레임 거리가 같으면 지금 값 것, 그다음 나중에 온 것 = 늦은 것-이김).
+   * 다른 장면(편집 전·후) 메시는 섞지 않음.
+   */
   pick(frame: number, key: string): { frame: number; meshes: EvaluatedMesh[] } | null {
     const hit = this.cache.get(this.id(key, frame))
     if (hit) { this.touch(hit); this.stats.hits++; return hit }
-    let below: { frame: number; meshes: EvaluatedMesh[] } | null = null, any: { frame: number; meshes: EvaluatedMesh[] } | null = null
-    const dir = this.target?.dir ?? 1
+    type E = { frame: number; key: string; meshes: EvaluatedMesh[]; at: number }
+    let below: E | null = null, any: E | null = null
+    const dir = this.target?.dir ?? 1, scene = sceneOf(key)
+    const better = (e: E, o: E | null) => !o || Math.abs(e.frame - frame) < Math.abs(o.frame - frame) || (Math.abs(e.frame - frame) === Math.abs(o.frame - frame) && (e.key === key) >= (o.key === key) && e.at > o.at)
     for (const e of this.cache.values()) {
-      if (e.key !== key) continue
-      if ((e.frame - frame) * dir <= 0 && (!below || Math.abs(e.frame - frame) < Math.abs(below.frame - frame))) below = e
-      if (!any || Math.abs(e.frame - frame) < Math.abs(any.frame - frame)) any = e
+      if (e.key !== key && sceneOf(e.key) !== scene) continue
+      if ((e.frame - frame) * dir <= 0 && better(e, below)) below = e
+      if (better(e, any)) any = e
     }
     return below ?? any
   }
-  private touch(e: { frame: number; key: string; meshes: EvaluatedMesh[] }) { const k = this.id(e.key, e.frame); this.cache.delete(k); this.cache.set(k, e) }
+  private touch(e: { frame: number; key: string; meshes: EvaluatedMesh[]; at: number }) { const k = this.id(e.key, e.frame); this.cache.delete(k); this.cache.set(k, e) }
   /** 지금 보고 싶은 프레임(매 화면 틱) — 바뀐 것만 일을 만듦 */
   want(frame: number, key: string, playing: boolean) {
     const t = this.target
     const dir: 1 | -1 = t && frame < t.frame ? -1 : t && frame > t.frame ? 1 : t?.dir ?? 1
     if (t && t.frame === frame && t.key === key && t.playing === playing) return
-    if (t && t.key !== key) this.priority = true // 열쇠가 바뀜 = 편집(또는 실행 취소) — 줄 맨 앞
+    if (t && this.isEdit(t.key, key, playing)) this.priority = true // 열쇠가 바뀜 = 편집(또는 실행 취소) — 줄 맨 앞
     this.target = { frame, key, playing, dir }
     this.pump()
   }
   /** 편집(작품 기록·실시간 값이 바뀜): 미리 받기를 버리고 지금 프레임을 새 열쇠로 먼저. 같은 열쇠로 되돌아오면(실행 취소) 캐시가 그대로 맞음 */
-  edit(key: string) { if (this.target && this.target.key !== key) { this.target = { ...this.target, key }; this.priority = true; this.pump() } }
+  edit(key: string) { const t = this.target; if (t && t.key !== key) { if (this.isEdit(t.key, key, t.playing)) this.priority = true; this.target = { ...t, key }; this.pump() } }
+  /** 줄 맨 앞인가: 장면이 바뀜(편집·실행 취소) · 멈춰 있는데 실시간 값이 바뀜. 재생 중 실시간 값만 흐르는 것은 아님(미리 받기를 계속) */
+  private isEdit(from: string, to: string, playing: boolean) { return from !== to && (sceneOf(from) !== sceneOf(to) || !playing) }
   /** 다음 일: 지금 프레임 → (재생 중) 앞 프레임들 — 도는 동안 바뀐 지금 프레임만 따라감(그 사이 프레임은 건너뜀 = 늦은 것-이김) */
   private next(): GeoJob | null {
     const t = this.target; if (!t) return null
     // 재생 중: 한 번 평가에 걸리는 시간만큼 앞(답이 올 때 지금이 될 프레임)부터 — 지금 프레임을 쫓으면 늘 늦어 아무것도 안 맞음
-    const lead = Math.max(1, Math.ceil(this.stats.avgMs / 1000 * (this.fps || 24)))
+    // 앞 = 1 s 넘게 잡지 않음(RT-PLAYGEO-01: 사이드카가 tracks로 4 s 잡힌 한 번이 앞을 100프레임 넘게 밀어, 받은 메시가 한참 앞이라 보이지 않던 것)
+    const fps = this.fps || 24, lead = Math.max(1, Math.min(Math.ceil(fps), Math.ceil(this.stats.avgMs / 1000 * fps)))
     const inSpan = (f: number) => !this.span || (f >= this.span[0] && f <= this.span[1])
     if (t.playing && !this.priority && this.stats.evaluated > 0 && lead > 1 && !this.has(t.frame, t.key)) {
       for (let i = 0; i < Math.max(1, this.ahead); i++) { const f = t.frame + t.dir * (lead + i); if (!inSpan(f)) break; if (!this.has(f, t.key)) return { frame: f, key: t.key, why: 'ahead' } }
@@ -211,11 +227,13 @@ export class GeoScheduler {
     void this.o.evaluate(job).then((meshes) => {
       this.inflight = null
       const ms = this.now() - t0
-      this.stats.avgMs = this.stats.evaluated ? this.stats.avgMs * 0.7 + ms * 0.3 : ms
-      // 늦은 답: 그사이 열쇠가 바뀌었으면(편집) 그 메시는 옛 장면 것 — 버림(캐시에도 안 넣음)
-      if (!meshes || job.key !== this.target?.key) { this.stats.dropped++; this.pump(); return }
+      // 한 번 크게 늦은 것(사이드카가 다른 일로 잡힘)은 평균을 두 배까지만 끌어올림 — 계속 늦으면 몇 번 안에 따라감
+      this.stats.avgMs = this.stats.evaluated ? this.stats.avgMs * 0.7 + Math.min(ms, this.stats.avgMs * 2) * 0.3 : ms
+      // 늦은 답: 그사이 장면이 바뀌었으면(편집) 그 메시는 옛 장면 것 — 버림(캐시에도 안 넣음). 실시간 값만 흘렀으면(재생 중 잇기) 그때 값의 진짜 메시 — 제 열쇠로 받아 둠
+      const t0k = this.target?.key
+      if (!meshes || !t0k || sceneOf(job.key) !== sceneOf(t0k)) { this.stats.dropped++; this.pump(); return }
       this.stats.evaluated++; if (job.why === 'ahead') this.stats.prefetched++
-      this.cache.set(this.id(job.key, job.frame), { frame: job.frame, key: job.key, meshes })
+      this.cache.set(this.id(job.key, job.frame), { frame: job.frame, key: job.key, meshes, at: ++this.done })
       while (this.cache.size > this.cap) this.cache.delete(this.cache.keys().next().value!)
       // 도는 동안 지금 프레임이 지나갔으면 그 사이 프레임은 안 받음(건너뜀 셈)
       const t = this.target; if (t && job.why !== 'ahead' && t.frame !== job.frame) this.stats.skipped += Math.max(0, Math.abs(t.frame - job.frame) - 1)
