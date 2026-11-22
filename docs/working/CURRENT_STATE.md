@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RT-VIEW-01 RT2 장면 빛 실시간 렌더(11-22 · `claude/rt-render` · 무인 · 사용자가 방법을 맡김 22:54)
+- 완료(VM): 기존 WebGL2 뷰포트(`blend-gl.ts` · 일꾼 스레드 그대로)가 평가 답에 장면 빛(RT1 materials·lights·world)이 있으면 **장면 빛 실시간 렌더**(`blend-rt-scene.ts` 계산·묶기 · `blend-rt-shaders.ts` · `blend-rt-renderer.ts` 차례 · `blend-rt-view.ts` data-rt-* 수) — 없으면 스튜디오 빛 그대로. 그림자 지도(최대 5)·GGX·화면 공간 굴절+분산·흡수/부피 산란·물결+SSR-lite·안개 빛살·블룸·AgX·FXAA·자동 단계(33 ms). RT3 트랙 표본(`applyTrack`)으로 빛·재질·세계 값이 프레임마다. 머리글 "실시간(근사) · 장면 빛" · 장면 빛이 있으면 저절로 스튜디오 그림(Solid/EEVEE)이 덮지 않음 · `blend-client` 한 줄(`live.rt`).
+- 잰 것: Blender 와트 대응을 VM Cycles 흰 판으로(해 1/π · 점 P/4π · 면 P/π) · AgX를 Blender 5.3 AgX MHC 다섯 색과(채널 평균 차 약 0.03) · 조수정 장 II 진짜 평가 메시(26만 삼각형) 같은 카메라 대조: 평균 밝기 0.321 / Cycles 0.317. 근사 표·RT1 요청: `RT_VIEW_CONTRACT_20261122.md` 끝.
+- 시험: 단위 `blend-rt-scene.test.ts` 16 · e2e `blend-rt.spec.ts` 3(조수정 값 · 진짜 메시 있으면 Cycles 대조 · 1080p 자동 단계) · `blend-view3d.spec.ts` RT2 1(가짜 사이드카 rtScene → 앱 일꾼 렌더) · 기존 view3d 5 · RT3 blend-rt-time 통과. 전체 `npm run check` 안 돌림(지시). 진짜 메시 내보내기: `app/tools/rt-export-tidewell.py` → /tmp.
+- 미검증(PC): GPU 1080p fps(VM SwiftShader 1080p low 약 1.3 s/장) · 진짜 사이드카 RT1 칸으로 앱 전체 길(VM은 가짜 사이드카·내보낸 메시로만) · 결정 속 결정·커스틱·Thin Film 무지개·구운 그림(bake) 아직.
+- ASSUMPTION: RT-THICK(두께 상한 결정 0.25 m · 물 3 m) · RT-FPS(트랙 프레임 → 물결 시간 24 fps) · BOUNCE 0.12 · 물 판정 = 이름(brine·water…) + 투과.
+- Philosophy fit: 결과를 보며 바로 고치는 길을 넓힘(Cycles 몇 분 → 실시간 · 값·빛·재질 편집이 다음 장에) · 정직(“근사” 글 · 근사 표 · 잰 단위) · 원본·편집·실행 취소 경로 그대로(그리기만 바뀜) · 줄인 것 없음(스튜디오 빛·최종 렌더 Cycles·애니메이션 렌더 그대로).
+- 읽은 원문: RT_VIEW_CONTRACT(계약 변경 1~6 포함) · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(밤사이 승인) · 이 문서 VIEW3D-01·PERF-LINK-01·TIDE-ANIM-01 · 코드 blend-gl*·blend-stage·blend-orbit·blend-viewport · RT1 blend-rt.ts·blender_rt.py(부피·안개) · RT3 blend-rt-time·blend-rt-clock.
+
 ## RT-VIEW-01 · RT3 시간·편집 — 타임라인 끌기·재생을 실시간 화면이 틱마다(11-22 밤 · `claude/rt-time` · 팀 계약 RT_VIEW_CONTRACT_20261122)
 - 사용자 원문(11-22 22:53): "렌더가 된 상태로 왔다 갔다 하면서 구경도 하고 보면서 수정하고" — 방법은 맡김(22:54).
 - 한 것: `app/src/app/blend-rt-time.ts`(순수: 트랙 표본 · 시간 미리보기 M(F)·E⁻¹ · GeoScheduler) · `blend-rt-run.ts`(tracks 조각 512프레임 받기 — 지금 자리 먼저 · evaluate{frame, objects} · 편집 열쇠) · `blend-rt-clock.ts`(뷰포트 시간 고리 — React 다시 그리기 없이 rAF마다 · 머리글 글) · 뷰포트·머리글 연결 · 사이드카 `evaluate frame`(그 프레임으로 평가하고 지금 프레임은 되돌림 — 더하기만).
