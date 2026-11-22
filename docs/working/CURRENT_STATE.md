@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 넷째(11-22 14:17~14:30 · P32 47175d7 · agent-desktop)
+- 설치: P32 업데이트 exe 만들기·설치 성공(설치 기록 14:17:09 "업데이트 끝 · Commit: 47175d71…") · 앱이 다시 켜짐. 시작 때 "저장하지 않은 작업 복구"는 **지금은 안 함(직전 작업으로 남김)**을 고름(지우지 않음).
+- **완료(PC 확인)** 조수정 작품 파일 열기: 명령 검색 → '작품 파일 열기' → `projects\tidewell\tidewell.cw.json` → 결과 "조수정 — Tidewell" · 내장 Blender `tidewell.blend` **실제 평가 84ms**(Solid/EEVEE 688×360 · 재질 Crystal·Brine·Cavern·Mist · 메시 보기). 가져옴 알림은 안 뜸 — 앱 관리 사본이 이미 있었던 것으로 보임(새로 복사할 때만 알림) → OPEN-BLEND-NEAR의 **새 PC 복사 경로는 PC 미검증**.
+- **차단(사용자)** Max 고리: 'Claude와 대화'에 "결정 면적 → Max reson~ Q · 박은 월드 시계"를 보냄 → 진짜 Claude가 **정직하게** "Max가 연결되어 있지 않아 아무것도 바꾸지 않음 · script start를 눌러 달라"고 답함(지어내지 않음 — 정직성 확인). 원인 조사: 앱은 7424 LISTENING, **Max 쪽 node.exe 없음**(Node for Max 프로세스가 사라짐 — MAX-REATTACH-01은 프로세스가 살아 있을 때 다시 붙기, P31부터 들어 있음). 업데이트로 앱을 다시 켤 때 node가 사라지는 원인은 아직 모름(Max 콘솔 비어 있음 · 업데이트 스크립트는 node를 끄지 않음) → 요청표 88(script start 한 번) 뒤 재현 시험 필요(앱만 다시 켜서 node가 남는지).
+- 화면에서 본 것: 작품을 연 뒤에도 '무엇으로 시작할까요?' 시작 판이 결과 위에 떠 있고 내장 Blender 카드와 겹침(닫기 ×로 닫을 수 있음) — 기록만(새 UX 아님 · 다음 작업 후보).
+
 ## OPEN-BLEND-NEAR-01 작품 파일을 다른 컴퓨터에서 열면 내장 Blender 장면이 안 열림(11-22 · `claude/open-blend-near` · 무인 — 사용자 사전 구두 승인 11-22 00:55 · FIX-OR-FEATURE-01 "코드로")
 - 증상: 작품 파일(.cw.json)은 장면 사본 이름(`<sha256>.blend`)만 기억 → 새 프로필·다른 PC에서는 앱 관리 폴더(userData/blend-scenes)에 사본이 없어 `not-found` (ART-TIDEWELL-01 빈칸 2 · 11-22 PC에서 「조수정」 열기 막힘).
 - 고침(새 화면·단추 없음): 작품 파일을 열 때(열기 칸·끌어 놓기 — preload `webUtils.getPathForFile`로 사람이 고른 파일의 경로만) 없는 사본마다 **작품 파일과 같은 폴더 + 한 단계 아래 폴더**의 .blend를 sha256으로 재서 사본 이름의 지문과 **정확히 같은 것만** 임시 이름 복사 → 지문 다시 확인 → 이름 바꾸기(원본은 읽기만 · 이미 있으면 그대로 · 링크 폴더·두 단계 아래는 안 봄). 지문이 다르면 이름이 같아도 안 가져오고 알림 줄에 "tidewell.blend(지문 b558b811…)이 이 컴퓨터에 없어요 — 작품 파일 옆 tidewell.blend는 지문이 달라 가져오지 않았어요". 가져오면 "작품 파일 옆 blender/tidewell.blend에서 장면을 가져왔어요(지문 같음)".
