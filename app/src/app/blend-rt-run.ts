@@ -169,6 +169,8 @@ export const blendRt = {
   refresh(id: NodeId, frame: number | null, geoFrame: number | null, now = performance.now()) { rt(id).refresh(frame, geoFrame, now) },
   /** 시험·진단 */
   stats: (id: NodeId) => { const s = nodes.get(id); return s ? { ...s.geo.stats, cached: s.geo.size, key: s.key, sets: s.sets.size, geometry: s.set?.geometry ?? [], chunks: s.set ? [...s.set.chunks.keys()] : [] } : null },
+  /** 장면 프레임 범위·fps(시험·진단) */
+  range: (id: NodeId) => blendSync.range(id),
   /** 시험: 마지막으로 보인 모습(물체 → 첫 꼭짓점 x + 시간 미리보기 이동 x = 지금 보이는 세계 x) */
   shownX: (id: NodeId): Record<string, number> => {
     const l = nodes.get(id)?.last; const out: Record<string, number> = {}; if (!l) return out

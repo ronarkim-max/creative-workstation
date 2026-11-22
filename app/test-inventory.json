@@ -70,6 +70,7 @@
     "e2e blend-mat-graph.spec.ts › MAT-NODES-02 노드 상자 안 색 램프(점 더하기·끌기·자리·색·보간·빼기) · 곡선 점(더하기·y·손잡이 · 범위 밖 거절) · 참거짓 설정(Mix Clamp) · 실행 취소로 처음",
     "e2e blend-mat-real.spec.ts › MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 — 색 값 → Blender가 그린 그림의 색이 바뀜 · 잇기·끊기·출력 값·노드 더하기/빼기·설정 → 실행 취소로 처음",
     "e2e blend-moment.spec.ts › MOMENT-01: 순간 잡기 → Blender에서 고친 것 받아들이기(값·위치) · 새 노드는 이유와 함께 못 옮김 → 실행 취소 → 저장",
+    "e2e blend-rt-time-real.spec.ts › RT-VIEW-01 RT3 진짜 종단: 조수정 장을 건너 끌기 → 트랙 표본은 바로 · 지오메트리 프레임은 정해진 시간 안 · 되돌아가면 다시 안 물음 · 재생 중 미리 받기",
     "e2e blend-rt-time.spec.ts › RT-VIEW-01 RT3 고치기: G로 옮기면 그 프레임의 지오메트리를 새로 먼저(줄 맨 앞) · 실행 취소 = 받아 둔 프레임 그대로",
     "e2e blend-rt-time.spec.ts › RT-VIEW-01 RT3 끌기: 트랙 행렬은 그 틱에 · 지오메트리 프레임은 늦은 것-이김으로 도착 · 머리글 \"실시간(근사) · 지오메트리 프레임 F\"",
     "e2e blend-rt-time.spec.ts › RT-VIEW-01 RT3 재생: 앞 프레임을 미리 받음 · 머리글 fps · tracks를 모르는 옛 사이드카면 예전 글 그대로",
