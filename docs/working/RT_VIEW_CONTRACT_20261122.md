@@ -30,3 +30,30 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 - RT2 실시간 실사 렌더러: blend-gl 넓힘 — 장면 빛(점·태양·스폿·면 근사) · GGX PBR · 그림자 지도 · 투과·굴절(화면 공간) + 분산 · 물 · 안개(높이 안개 + 빛 산란) · 블룸 · AgX 톤 · 일꾼 스레드
 - RT3 시간·편집: 타임라인 끌기·재생 → tracks로 즉시 + geometry 늦은 것-이김 evaluate · 편집 즉시 반영 · 화면 표시("실시간(근사)" · fps)
 - RT4 품질 대조: 같은 프레임 실시간 그림 ↔ Cycles 렌더를 나란히·수치로(조수정 장 I~IV) · 차이 큰 곳을 RT2에 알림 · e2e 진짜 bpy
+
+## 품질 대조 (RT4 · `claude/rt-quality`) — RT2·RT1이 읽고 고칠 것
+도구: `cd app && node tools/rt-compare.ts [--chapters 1,2,3,4] [--size 640x360] [--tag 이름] [--keep-json]` → `/home/claude/rt-compare/<tag>/`(저장소 밖): `chN_cycles.png`·`chN_rt.png`·`chN_side.png`(참조 | 실시간 | 휘도 차이 — 빨강 = 실시간이 더 밝음, 파랑 = 더 어두움)·`all_side.png`·`metrics.json`(+ `--keep-json`이면 `chN_evaluate.json` = 사이드카 답 그대로 — 렌더러 단독 재현용).
+- 같은 프레임·Growth(render_tidewell.py 표)·**장면 카메라**(blend-orbit `cameraMatrices`) · 실시간 = 머리 없는 Chromium에서 앱과 같은 `createRenderer(canvas)` → `setMeshes(meshes)` → (있으면) `setScene({materials, lights, world, frame, time})` → `draw({view, proj, grid:false})`. **RT2: 렌더러를 넓힐 때 이 손잡이 이름(`setScene`)을 쓰거나 다르면 `tools/rt-compare-page.ts` 한 줄만 고쳐 주세요.**
+- 참조 = Cycles(저장소 `renders/*.png` — 장면 지문 `bccae43f`일 때 · 아니면 render_tidewell.py로 새로, `/home/claude/rt-compare/ref/`에 캐시).
+- 수치: 휘도 평균(sRGB 그대로) · SSIM(휘도) · 3×3 칸 ΔE76 · 잔 짜임 비(|∇L| 실시간/참조) · 채도 비. 시험: `tools/rt-metrics.test.ts`(5) · `tools/rt-compare.test.ts`(2 — bpy·Chromium 없으면 건너뜀).
+
+### 1차 대조(11-22 23:05 · RT2·RT1 전 = 스튜디오 빛 blend-gl.ts · 640×360)
+| 장 | 휘도 Cycles / 실시간 | SSIM | ΔE 평균 | 짜임 비 | 채도 비 |
+|---|---|---|---|---|---|
+| I 480 | 0.052 / 0.699 (×13.3) | 0.070 | 68.3 | 1.13 | 1.15 |
+| II 1760 | 0.323 / 0.645 (×2.0) | 0.184 | 38.2 | 0.62 | 0.81 |
+| III 2760 | 0.222 / 0.651 (×2.9) | 0.212 | 46.1 | 1.08 | 0.53 |
+| IV 4600 | 0.064 / 0.675 (×10.5) | 0.083 | 65.3 | 2.06 | 1.03 |
+시간(ART-TIME-01, 이웃 장 1−SSIM): Cycles 0.92·0.77·0.78 / 실시간 0.57·0.65·0.63 — 실시간도 장마다 바뀜(지오메트리·카메라) 그러나 빛·안개 키가 안 실려 색 변화(ΔE 10→4)가 Cycles(32→19)보다 훨씬 작음.
+카메라 겹침은 맞음(결정·둔덕 윤곽이 화소 단위로 겹침 — 차이 그림에서 확인).
+
+### 차이가 큰 것(우선순위 — 직접 그림을 보고 정함)
+1. **[P0 · RT1] 물체당 재질 하나(VIEW3D-MAT-ONE)가 틀린 재질을 고름** — 평가 메시의 첫 재질 칸: `Crystal` = `TW_InclusionMat`(금빛 바늘 · 면 800/5,993) → 결정이 **불투명 황토색 막대**, `Cavern` = `TW_HaliteMat`(암염 정육면체 · 10,176/112,576) → 벽·둔덕 전체가 반투명 흰색. 실제 면 수: Crystal {CrystalMat 4998 · FractureMat 195 · InclusionMat 800} · Cavern {CavernMat 81,920 · SaltCrustMat 20,480 · HaliteMat 10,176}. → 계약의 `materials[] + faceMaterial`이 꼭 필요. **RT4가 임시로 고침(이 가지)**: 사이드카 `_viewport_material`이 면을 가장 많이 덮는 재질을 고름(Crystal → CrystalMat · Cavern → CavernMat). 면별 재질이 오면 그쪽이 이김.
+2. **[P0 · RT2] 빛** — 스튜디오 빛이라 동굴이 대낮(휘도 ×2~×13). 장면은 빛 5개(CausticSpot 2772 W 스폿 · CausticDown 631 W 스폿 · PoolGlow 395 W 면 · RimLight 360 W 면 · CoreGlow 21 W 점) + 세계 거의 검정. 장 I·IV는 Cycles 평균 휘도 0.05~0.06 — 실시간이 이 어둠을 지켜야(세계 빛을 '보기 좋게' 올리지 않음). 차이 그림은 지금 화면 전체가 빨강.
+3. **[P0 · RT1→RT2] 바탕색이 노드로 이어진 재질은 소켓 기본값(0.8 회색)** — `TW_CavernMat`(줄무늬×알갱이×때×젖음 — 실제 Cycles 벽은 어두운 회갈색 sRGB 약 (40,42,48)~(120,125,140)) · SaltCrust도. `approx: true`만 오고 색이 틀림 → 벽이 흰색. 권장: RT1이 재질 굽기(`maps.baseColor`/`roughness`/`normal`) · 굽기 전에는 **평균색**(구운 그림의 평균 또는 Blender 재질 '뷰포트 표시' 색)을 baseColor로. 그림을 굽기 어려우면 RT2 `wantsBump` 절차 범프 + 평균색.
+4. **[P1 · RT2] 결정 투과·굴절·분산** — Cycles: 청록·흰 가장자리, 굴절로 뒤 벽이 비치고 분산 무지개(장 II). 실시간: 반투명 흰 판(뒤가 그대로 비침, 가장자리 밝음 없음). 화면 공간 굴절 + 프레넬 가장자리 + 흡수색(볼륨 color) 우선, 분산은 그다음.
+5. **[P1 · RT2] 수면(Brine)** — Cycles: 어두운 청록, 둔덕 반사·커스틱 빛 무늬. 실시간: 흰 반투명 막(밑 둔덕이 흰 덩어리로 비침). 물 = 반사(화면 공간/환경) + 깊이 흡수(청록) + 투과 아래는 어둡게.
+6. **[P1 · RT2] 톤** — 장면 보기 = **AgX · Medium High Contrast · 노출 +0.2**(look까지 맞춰야 장 I·IV의 검정이 맞음). RT1: 답에 `view: {transform, look, exposure, gamma}` 실어 주세요(지금 없음).
+7. **[P2 · RT2] 안개(Mist)** — 지금 옅은 흰 막(VOLUME_ALPHA 0.04)이 화면 전체를 회색으로 덮음(장 I·IV 차이의 일부). 체적은 막으로 그리지 말고 높이 안개(수면 위 0..3.4 m · `Mist Density` 키 장마다 0.004→0.014→0.0035)로.
+8. **[P2] 피사계 심도** — Cycles f/2.8: 뒷벽이 흐림. 실시간은 다 또렷 → SSIM·짜임 비가 벽에서 차이(장 IV 짜임 비 2.06 = 실시간이 더 거침). 근사 DOF(깊이 흐림)는 맨 나중.
+9. **[P2] 벽 삼각형이 반짝이는 점처럼 보임** — 실시간 벽에 작은 흰 삼각형 반점(평평 음영 `smooth:false` + 강한 반사). 면 법선 대신 꼭짓점 법선(사이드카 normals는 있음) 쓰고 거칠기 반영.

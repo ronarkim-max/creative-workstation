@@ -1474,7 +1474,21 @@ def _coerce(cur, v):
 def _viewport_material(me, ob):
     """VIEW3D-01: the values the app's real-time viewport shades with — read from the object's first material
     (Principled / Glass BSDF defaults; a linked input still reports its default → 'approx'). None = no material (the app draws grey)."""
-    mat = next((x for x in getattr(me, 'materials', []) if x is not None), None)
+    mats = list(getattr(me, 'materials', []))
+    mat = None
+    if len(mats) > 1 and len(me.polygons):  # RT-VIEW-01 RT4: one colour per object → the material covering the most faces (not the first slot:
+        # Tidewell 'Crystal' showed its gold needle inclusions, 'Cavern' its halite cubes). Per-face materials = contract faceMaterial (RT1).
+        idx = [0] * len(me.polygons)
+        me.polygons.foreach_get('material_index', idx)
+        count = {}
+        for i in idx:
+            count[i] = count.get(i, 0) + 1
+        for i, _n in sorted(count.items(), key=lambda kv: (-kv[1], kv[0])):
+            if 0 <= i < len(mats) and mats[i] is not None:
+                mat = mats[i]
+                break
+    if mat is None:
+        mat = next((x for x in mats if x is not None), None)
     if mat is None:
         mat = next((sl.material for sl in getattr(ob, 'material_slots', []) if sl.material is not None), None)
     if mat is None:
