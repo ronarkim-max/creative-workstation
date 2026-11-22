@@ -12,13 +12,12 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { GnGroup, GnRef, GnSocketRef, SidecarEdit } from '../loop/blend-sidecar.ts'
 import { sockKey as skey, sockLabel } from '../loop/blend-graph.ts'
 import { SHADER_KINDS, type StructEdit } from '../model/blend-struct.ts'
-import { isBlendNode } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendSync, dispatchBlendEdit, dispatchStructEdit } from './blend-client.ts'
 import { BlendGnEditor } from './blend-gn-editor.tsx'
 import { GnGraph, type GnActions } from './blend-node-graph.tsx'
-import { blendTab } from './blend-tab.ts'
+import { blendTab, shownBlendNode } from './blend-tab.ts'
 
 const sref = (node: string, s: { name: string; index: number; dir: 'in' | 'out' }): GnSocketRef => ({ node, socket: s.name, dir: s.dir, index: s.index })
 const freeName = (base: string, taken: (n: string) => boolean) => { if (!taken(base)) return base; for (let i = 1; i < 999; i++) { const n = `${base}.${String(i).padStart(3, '0')}`; if (!taken(n)) return n } return `${base}.${Date.now()}` }
@@ -27,8 +26,7 @@ const freeName = (base: string, taken: (n: string) => boolean) => { if (!taken(b
 function useMatScene(project: Project) {
   const target = useSyncExternalStore(blendTab.subscribe, blendTab.get)
   useSyncExternalStore(blendSync.subscribe, blendSync.version)
-  const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
-  const nodeId: NodeId | undefined = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
+  const nodeId: NodeId | undefined = shownBlendNode(project) // PK-02: 그림과 같은 장면(고른 물체는 그 장면일 때만)
   const live = nodeId ? blendSync.live(nodeId) : null
   return { target, nodeId, live, scene: live?.scene, trees: live?.scene?.matTrees ?? [] }
 }

@@ -316,3 +316,28 @@ test('AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpre
   const off = await createAiMcp({ hub: fakeHub(), ensure: async (t) => (t === 'max' ? { ok: false, detail: '안 붙음' } : { ok: true }), car, node: () => ({ command: process.execPath }) }).prepare();
   try { assert.doesNotMatch(off.note, /\/cw\/world\/beat/); } finally { await off.finish(); }
 });
+
+test('PK-18 짓는 도중 앱 안 Blender 실행기가 멈추면: 멈추기 전에 끝난 MCP 쓰기는 사라진 것(lost)으로 · 다시 켠 뒤 쓰기만 지은 것 · 이유 한 줄 · 화면 줄도 그렇게', async () => {
+  car = fakeCar(); const hub = fakeHub({ blender: false, td: false, max: false });
+  const subs = new Set(); car.onStatus = (f) => { subs.add(f); return () => subs.delete(f); };
+  const m = createAiMcp({ hub, car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender'], withApp: false });
+  assert.equal(p.used, true); assert.equal(subs.size, 1);
+  const run = m._run();
+  assert.equal((await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy' })).isError, false);
+  await new Promise((r) => setTimeout(r, 5));
+  for (const f of subs) f({ state: 'crashed', detail: '멈춤(code -, SIGKILL)' });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy' })).isError, false); // 다시 켠 실행기에서 지음 = 남음
+  const rec = await p.finish();
+  assert.equal(subs.size, 0); // 부름이 끝나면 듣기를 뗌
+  assert.equal(rec.writes.blender, 1); assert.deepEqual(rec.lost, { blender: 1 });
+  assert.match(rec.servers.blender.down, /짓는 도중 앱 안 Blender 실행기가 멈췄어요\(멈춤\(code -, SIGKILL\)\).*1번은 사라짐/);
+  // 멈춤이 없으면 lost 없음(예전 그대로)
+  car = fakeCar(); car.onStatus = () => () => undefined;
+  const m2 = createAiMcp({ hub, car, node: () => ({ command: process.execPath }) });
+  const p2 = await m2.prepare({ apps: ['blender'], withApp: false }), run2 = m2._run();
+  await m2._call(run2, run2.servers, 'blender_execute_code', { code: 'import bpy' });
+  const rec2 = await p2.finish();
+  assert.equal(rec2.writes.blender, 1); assert.equal(rec2.lost, undefined); assert.equal(rec2.servers.blender.down, undefined);
+});

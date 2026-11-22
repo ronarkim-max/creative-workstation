@@ -20,7 +20,7 @@ export interface CreativeConnections {
   /** PICK-APPS-01: 고른 앱이 지금 붙는지(긴 부름 전 빠른 확인 · 안 붙은 TD·Max는 그 앱만 깨움) */
   aiAppsCheck?(apps?: ('blender' | 'td' | 'pd' | 'max')[]): Promise<{ status: string; apps: Partial<Record<'blender' | 'td' | 'pd' | 'max', { ok: boolean; why: string }>> }>
   /** SPEED-PAR-01: 프로그램 하나(Blender·TD·Pd·Max)만 짓는 Claude 부름 — 첫 짓기가 프로그램마다 동시에 */
-  askLocalAIPart?(input: { app: 'blender' | 'td' | 'pd' | 'max'; request: string; deepMs: number }): Promise<{ status: 'done' | 'off' | 'error'; app: 'blender' | 'td' | 'pd' | 'max'; content?: string; why?: string; writes?: Record<string, number> }>
+  askLocalAIPart?(input: { app: 'blender' | 'td' | 'pd' | 'max'; request: string; deepMs: number }): Promise<{ status: 'done' | 'off' | 'error'; app: 'blender' | 'td' | 'pd' | 'max'; content?: string; why?: string; writes?: Record<string, number>; /** PK-18: 짓는 도중 앱 안 Blender 실행기가 멈춰 사라진 쓰기 */ lost?: Record<string, number> }>
   askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex'; /** AI-DEEP-01: 첫 짓기 — 가장 깊은 생각·긴 시간 */ deep?: true; /** AI-TIME-5MIN-01: 첫 짓기에 줄 시간(ms · 60초~45분) */ deepMs?: number; /** SPEED-PAR-01: 바깥 프로그램은 다른 부름들이 동시에 — 이 부름은 앱 안만 */ parallel?: true; /** AI-CHAT-01: 대화 — 답 글(reply) + 바꿀 것(없어도 됨) */ chat?: true; /** AI-ATTACH-01: 첨부(앱 관리 폴더의 이름) */ attachments?: { id: string; note?: string }[]; /** PICK-APPS-01: 사람이 고른 바깥 앱(없으면 Claude가 알아서) */ apps?: ('blender' | 'td' | 'pd' | 'max')[] }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
   /** AI-ATTACH-01: 열기 창 → 사본(원본은 읽기만) */
   attachPick?(): Promise<{ status: 'ok' | 'cancel' | 'error'; items: { id: string; name: string; kind: 'image' | 'video' | 'audio' | 'blend' | 'text' | 'project' | 'other'; bytes: number; frames: number; note: string }[]; skipped?: string[] }>
@@ -238,9 +238,11 @@ export interface AiMcpReport {
   why?: string
   at?: number
   /** off = 이번 부름에서 뺀 것(사람이 뺐거나 동시 짓기에서 다른 부름이 맡음) — 카드에 안 씀(PC-CARD-01) */
-  servers?: Record<string, { ok: boolean; why: string; route: string; off?: boolean }>
+  servers?: Record<string, { ok: boolean; why: string; route: string; off?: boolean; /** PK-18: 이 부름 중 실행기가 멈춤(그 뜻 한 줄) */ down?: string }>
   calls?: number
   tools?: { name: string; ok: boolean; route?: string }[]
   writes?: { blender: number; max: number; td: number; pd?: number }
+  /** PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기(writes에는 안 셈) */
+  lost?: { blender?: number }
   undone?: boolean
 }

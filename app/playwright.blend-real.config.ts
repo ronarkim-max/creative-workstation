@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test'
 // 쓰기: CW_ELECTRON_LINUX_DIR=<electron 푼 폴더> CW_BLENDER_SIDECAR=<bpy 깔린 python> xvfb-run -a npx playwright test -c playwright.blend-real.config.ts
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['blend-embed-real.spec.ts', 'blend-all-real.spec.ts', 'blend-mat-real.spec.ts', 'ai-blend-keep-real.spec.ts', 'artwork-tidewell-real.spec.ts', 'open-blend-near-real.spec.ts', 'blend-to-td-real.spec.ts'],
+  testMatch: ['blend-embed-real.spec.ts', 'blend-all-real.spec.ts', 'blend-mat-real.spec.ts', 'ai-blend-keep-real.spec.ts', 'artwork-tidewell-real.spec.ts', 'open-blend-near-real.spec.ts', 'blend-to-td-real.spec.ts', 'pk02-pk18-real.spec.ts'],
   workers: 1,
   retries: 0,
   timeout: 420_000,

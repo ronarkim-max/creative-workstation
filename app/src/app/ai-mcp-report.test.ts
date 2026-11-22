@@ -17,6 +17,12 @@ describe('AI-MCP-01 카드 줄', () => {
     expect(t).toContain('Blender 2번 고침 · Max 1개 더함')
     expect(mcpLineText({ used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' })).toBe('MCP 안 씀 — 앱 안 Blender에 열린 3D 장면이 없어요')
   })
+  it('PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기는 고친 수에 안 넣고 따로 말함', () => {
+    const t = mcpLineText({ used: true, servers: { blender: { ok: true, why: '', route: 'direct', down: '짓는 도중 …' } }, calls: 2, writes: { blender: 0, max: 0, td: 0 }, lost: { blender: 1 } })
+    expect(t).not.toContain('Blender 1번 고침'); expect(t).toContain('Blender 실행기가 짓는 도중 멈춰 1번 고친 것이 사라짐')
+    expect(mcpLineText({ used: true, servers: { blender: { ok: true, why: '', route: 'direct', down: '짓는 도중 …' } }, calls: 1, writes: { blender: 0, max: 0, td: 0 } })).toContain('짓는 도중 Blender 실행기가 멈췄음')
+    expect(mcpLineText(used)).not.toContain('멈')
+  })
   it('PC-CARD-01: off(이번 부름에서 뺀 것)는 줄에 안 씀 · pd·app은 사람 이름으로', () => {
     const t = mcpLineText({ used: true, servers: { blender: { ok: true, why: '', route: 'installed-mcp' }, pd: { ok: true, why: '', route: 'installed-mcp' }, app: { ok: true, why: '', route: 'installed-mcp' }, max: { ok: false, why: '이번에는 사람이 빼기로 골랐어요', route: '', off: true } }, calls: 3 })
     expect(t).toBe('MCP: 앱 안 Blender ✓ · 앱 안 Pd ✓ · 앱 안 노드 ✓ · 도구 3번')

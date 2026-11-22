@@ -5,6 +5,8 @@
  * 앱이 붙여 준 MCP 설정(--mcp-config)의 서버('cw' — 앱의 진짜 MCP 프록시)를 진짜로 띄워 MCP(JSON-RPC)로 blender_execute_code를 한 번 부른다 →
  * 앱의 진짜 MCP 정책 → 진짜 bpy 사이드카가 장면에 'AI_Tower'(정육면체 메시)를 짓는다. 그다음 검사를 통과하는 작은 답 하나를 표준 출력으로.
  * 같은 물체가 이미 있으면 다시 짓지 않음(고쳐 묻기·동시 부름에서 여러 번 불려도 하나).
+ * PK-02·PK-18(pk02-pk18-real.spec.ts): CW_FAKE_MCP_CODE_FILE이 있으면 그 파일(JSON 문자열 배열)을 부를 때마다 다시 읽어 차례로 blender_execute_code
+ * 한 번씩(시험이 짓기마다 다른 장면 코드를 줌) · 없으면 위 CODE 하나. 진짜 Claude가 아님은 그대로.
  */
 const fs = require('node:fs');
 const { spawn } = require('node:child_process');
@@ -44,7 +46,9 @@ async function main() {
   const list = await rpc('tools/list', {});
   const names = (list.result?.tools ?? []).map((t) => t.name);
   note({ tools: names });
-  if (names.includes('blender_execute_code')) note({ call: await rpc('tools/call', { name: 'blender_execute_code', arguments: { code: CODE } }) });
+  const file = process.env.CW_FAKE_MCP_CODE_FILE
+  const codes = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [CODE]
+  if (names.includes('blender_execute_code')) for (const code of codes) note({ call: await rpc('tools/call', { name: 'blender_execute_code', arguments: { code } }) });
   child.stdin.end();
   done();
 }

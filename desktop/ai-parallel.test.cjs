@@ -90,3 +90,12 @@ test('PC-PART-01 시간 초과·멈춤이어도 그 부름의 MCP 쓰기 수를 
   real.stopAll();
   assert.deepEqual(await p, { status: 'error', app: 'td', why: STOPPED_TEXT, writes: { td: 2 } });
 });
+
+// PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기(lost)도 답에 실림 — 끝 답을 받았어도(화면이 '지었음'으로 보지 않게)
+test('PK-18 앱별 부름 답에 사라진 쓰기(lost)를 실음 · 없으면 칸 없음', async () => {
+  const parts = createParts({
+    runner: () => async () => ({ message: { content: '{"needed":true,"summary":"탑","built":["탑"]}' } }),
+    prepare: async () => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => ({ writes: { blender: 0 }, lost: { blender: 1 } }) }),
+  });
+  assert.deepEqual(await parts.ask({ app: 'blender', request: 'x', deepMs: 300000 }), { status: 'done', app: 'blender', content: '{"needed":true,"summary":"탑","built":["탑"]}', writes: { blender: 0 }, lost: { blender: 1 } });
+});
