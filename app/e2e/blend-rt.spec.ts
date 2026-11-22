@@ -19,7 +19,7 @@ async function bundle() {
 }
 type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
 // RT3 합칠 때: e2e 형식 검사에는 dom 형식이 없음(page.evaluate 안에서만 쓰는 이름) — 이 파일 안에서만
-type HTMLCanvasElement = Any; type WebGL2RenderingContext = Any; declare const document: Any; declare const Image: Any
+declare const document: Any; declare const Image: Any
 
 async function setup(page: Any, w: number, h: number) {
   await page.route('http://rt.test/**', async (route: Any) => {
