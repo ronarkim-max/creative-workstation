@@ -173,14 +173,16 @@ void main(){
   float behind = viewOf(suv).z; float thick = clamp(vp.z - behind, 0.0, uThick);
   float lod = clamp(a * 14.0, 0.0, 6.0);
   vec3 refr, inner = vec3(0.0); vec3 rdG = refract(-vv, vn, 1.0 / max(1.0001, ior));
+  float ki = mix(0.06, 0.5, pow(1.0 - nv, 1.5));
   for (int c = 0; c < 3; c++) { // 빨강·초록·파랑 — Cauchy 분산(C·d·F 선)
     float ic = ior + (float(c) - 1.0) * (ior - 1.0) * disp * 0.5; vec3 rd = refract(-vv, vn, 1.0 / max(1.0001, ic));
     if (dot(rd, rd) < 1e-6) rd = reflect(-vv, vn);
     refr[c] = behindAt(vp, rd, thick, suv, lod, c)[c];
+    // 안쪽 한 번 되비침(뒷면에서 반사된 빛이 앞으로 — 결정 면마다 밝은 판이 생기는 까닭의 근사): 굴절 광선을 앞면 법선으로 되비춰 한 번 더 읽음 · 세기 = 안쪽 프레넬(비스듬할수록 큼)
+    // 채널마다 — 길이 길어(두께 × 1.6 · 두 번 꺾임) 분산 무지개가 앞 굴절보다 크게 벌어짐(Cycles 결정 가장자리 무지개의 근사)
+    if (uM[5].x < 0.5) { vec3 rb = reflect(rd, -vn); inner[c] = behindAt(vp, normalize(rb + rd * 0.3), thick * 1.6, suv, lod + 1.0, c)[c] * ki; }
   }
   vec3 sigma = uM[4].rgb; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
-  // 안쪽 한 번 되비침(뒷면에서 반사된 빛이 앞으로 — 결정 면마다 밝은 판이 생기는 까닭의 근사): 굴절 광선을 앞면 법선으로 되비춰 한 번 더 읽음 · 세기 = 안쪽 프레넬(유리 → 공기, 비스듬할수록 큼)
-  if (!water && dot(rdG, rdG) > 1e-6) { vec3 rb = reflect(rdG, -vn); float ki = mix(0.06, 0.5, pow(1.0 - nv, 1.5)); inner = behindAt(vp, normalize(rb + rdG * 0.3), thick * 1.6, suv, lod + 1.0, 0) * ki; }
   vec3 transmitted = (refr + inner) * base * T;
   float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, max(1.0, lod), hit);
   // 못 찾은 반사 = 화면 탐침(불투명 그림 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
