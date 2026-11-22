@@ -56,12 +56,12 @@ const mapTrack = (m: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack)
   if (!m.tracks.some((t) => t.id === id)) throw new Error(`없는 트랙: ${id}`)
   return { ...m, tracks: m.tracks.map((t) => (t.id === id ? f(t) : t)) }
 }
-const sorted = (list: ArrClip[]): ArrClip[] => [...list].sort((a, b) => a.start - b.start)
+export const sorted = (list: ArrClip[]): ArrClip[] => [...list].sort((a, b) => a.start - b.start)
 const snapInt = (v: number): number => Math.max(0, Math.round(v))
 const freshSteps = (s: ArrSteps, newId: NewId): ArrSteps => ({ ...s, steps: s.steps.map((x) => ({ ...structuredClone(x), id: newId('s') })) })
 const freshMidi = (c: MidiClip, newId: NewId): MidiClip => ({ ...c, notes: c.notes.map((n) => ({ ...n, id: newId('n') })) })
 /** 내용을 새 ID로 복사(복제·자르기 — 조각마다 따로 고칠 수 있게) */
-const freshContent = (c: ArrClip, newId: NewId): Pick<ArrClip, 'steps' | 'midi'> => (c.steps ? { steps: freshSteps(c.steps, newId) } : c.midi ? { midi: freshMidi(c.midi, newId) } : {})
+export const freshContent = (c: ArrClip, newId: NewId): Pick<ArrClip, 'steps' | 'midi'> => (c.steps ? { steps: freshSteps(c.steps, newId) } : c.midi ? { midi: freshMidi(c.midi, newId) } : {})
 
 /**
  * [from, to) 자리를 비움(에이블톤처럼 나중에 놓는 클립이 이김): 완전히 덮인 클립은 빠지고, 걸친 클립은 줄고, 가운데를 덮으면 둘로 갈림.
@@ -80,7 +80,7 @@ export function carve(list: readonly ArrClip[], from: number, to: number, newId:
   }
   return out
 }
-const place = (t: MusicTrack, c: ArrClip, newId: NewId): MusicTrack => ({ ...t, arr: sorted([...carve(t.arr ?? [], c.start, clipEnd(c), newId, c.id).filter((x) => x.id !== c.id), c]) })
+export const place = (t: MusicTrack, c: ArrClip, newId: NewId): MusicTrack => ({ ...t, arr: sorted([...carve(t.arr ?? [], c.start, clipEnd(c), newId, c.id).filter((x) => x.id !== c.id), c]) })
 
 /** 빈 내용(트랙 종류에 맞춰): 스텝 트랙 = 같은 길이·분할의 꺼진 스텝 · MIDI 트랙 = 빈 음표 클립(한 바퀴 = len 틱) */
 export function emptyContent(t: MusicTrack, len: number, newId: NewId): Pick<ArrClip, 'steps' | 'midi'> {
@@ -137,7 +137,7 @@ export const trimClipLeft = (music: MusicSection, trackId: string, clipId: strin
   return { ...bare, start: s, length: end - s, ...(from > 0 ? { from } : {}) }
 }, newId)
 /** 스텝 락은 그 트랙의 모듈을 가리킴 — 다른 트랙으로 가면 뜻이 없어 뺌(뺀 수를 돌려줌) */
-const dropLocks = (s: ArrSteps): { steps: ArrSteps; dropped: number } => { let dropped = 0; return { steps: { ...s, steps: s.steps.map((x) => { if (!x.locks?.length && !x.lockOnly) return x; dropped += x.locks?.length ?? 0; const { locks: _l, lockOnly: _o, ...rest } = x; return rest }) }, dropped } }
+export const dropLocks = (s: ArrSteps): { steps: ArrSteps; dropped: number } => { let dropped = 0; return { steps: { ...s, steps: s.steps.map((x) => { if (!x.locks?.length && !x.lockOnly) return x; dropped += x.locks?.length ?? 0; const { locks: _l, lockOnly: _o, ...rest } = x; return rest }) }, dropped } }
 /**
  * ARRANGE-2 트랙 사이 옮기기: 클립이 내용을 갖고 다른 트랙으로(연결 클립은 원래 트랙 기본 패턴의 사본을 갖고 감 — 소리 나는 음이 바뀌지 않게).
  * 받는 트랙이 편곡 전이면 그 트랙의 편곡을 시작(끝없는 되풀이 → 편곡 끝까지의 연결 클립)한 뒤 놓는다.
