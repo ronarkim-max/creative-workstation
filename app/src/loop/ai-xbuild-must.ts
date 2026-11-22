@@ -14,6 +14,7 @@ import { createProposal } from '../model/session.ts'
 import type { Failure, Observe, PlanOutcome } from './ai-plan.ts'
 import type { SendIntent } from './ai-world.ts'
 import { APP_FED_TAG, writeNode } from './mesh.ts'
+import { traceControl } from './control-graph.ts'
 import { XAPP_NAMES, type XApp, type XBuild, type XReady } from './ai-xbuild.ts'
 
 /** 요청 글이 부르는 앱(원어·한글 낱말만 — 대응표 ai-intent-outside와 같은 규칙) */
@@ -92,6 +93,9 @@ export function runMaxSends(o: Ok, raw: string, base: CommandState, makeId: () =
     ]
     const dry = executeTransaction(base, { id: 'ai-max-send-dry', label: 'AI 구조 제안', origin: 'ai', ops: [...ops, ...more] })
     if (!dry.ok) { left.push(s); notes.push(`${s.from} → Max ${s.path}: ${dry.error.message.slice(0, 120)} — 제안으로 남김`); continue }
+    // AI-MAX-LINK-01: 그물(meshStep)과 같은 규칙 — 앱이 계산할 수 없는 값(예: 내장 Blender 평가 면적)에 이으면 보내기 노드가 소리 없이 쉬므로 짓지 않고 이유
+    const tr = traceControl(dry.state.document, wid, 'in')
+    if (!tr.nodes.length || tr.unsupported.size) { left.push(s); notes.push(`${s.from} → Max ${s.path}: 앱 계산으로 따라갈 수 없는 값이라 계속 보낼 수 없어요(${[...tr.unsupported.values()][0] ?? '이은 값 없음'}) — 제안으로 남김`); continue }
     ops = [...ops, ...more]; sent.push({ path: s.path, par, from: s.from, nodeId: wid })
   }
   if (!sent.length) return { ...o, sendNotes: notes }

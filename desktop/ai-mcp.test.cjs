@@ -301,3 +301,18 @@ test('PC-CARD-01(PC 11-22 09:55): 동시 짓기 — 카드 기록은 본래 부�
   assert.equal(m.last().undone, true);
   assert.equal((await m.undoLast()).ok, false, '두 번 되돌리지 않음');
 });
+
+test('AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpreceive 7405] → [route /cw/world/beat …])와 박 맞추기 — 앱이 보내는 포트·주소 그대로 · 안 붙으면 없음', async () => {
+  car = fakeCar();
+  const { MAX_MCP_NOTE } = require('./mcp-ai-build.cjs');
+  const { SEQ_PORTS } = require('./connections-seq.cjs');
+  const on = await createAiMcp({ hub: fakeHub(), ensure: async () => ({ ok: true }), car, node: () => ({ command: process.execPath }) }).prepare();
+  try {
+    assert.ok(on.note.includes(MAX_MCP_NOTE));
+    assert.match(on.note, /\[udpreceive 7405\] -> \[route \/cw\/world\/beat \/cw\/world\/playing\]/);
+    assert.match(on.note, /not a free \[metro\]/);
+    assert.equal(SEQ_PORTS.max, 7405, '월드 시계가 실제로 가는 포트(connections-seq streamSeq)');
+  } finally { await on.finish(); }
+  const off = await createAiMcp({ hub: fakeHub(), ensure: async (t) => (t === 'max' ? { ok: false, detail: '안 붙음' } : { ok: true }), car, node: () => ({ command: process.execPath }) }).prepare();
+  try { assert.doesNotMatch(off.note, /\/cw\/world\/beat/); } finally { await off.finish(); }
+});

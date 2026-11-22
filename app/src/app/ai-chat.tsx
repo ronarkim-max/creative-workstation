@@ -51,7 +51,7 @@ export const aiChat = {
 }
 
 /** AI에게 보낼 지시문: 대화 규칙 + 최근 대화(길이 상한, 오래된 것부터 뺌) + 새 말 */
-export function chatInstruction(history: readonly ChatMsg[], text: string): string {
+export function chatInstruction(history: readonly ChatMsg[], text: string, extra: readonly string[] = []): string {
   const lines: string[] = []
   let used = 0
   for (const m of [...history].reverse()) {
@@ -66,6 +66,7 @@ export function chatInstruction(history: readonly ChatMsg[], text: string): stri
     '- If the person asks for a change to the work, put the edits in "steps" (same rules as structure plans: only real node kinds/ports/params from graph). If they only talk or ask a question, "steps" is [].',
     '- If the change is big or ambiguous, propose it in steps anyway — the app shows big changes to the person before applying. Never claim a change you did not put in steps or did not actually make through the program tools.',
     '- The open programs (in-app Blender, TouchDesigner, Max, Pure Data) can be read and edited through your MCP tools when present; say in reply what you did there.',
+    ...extra, // AI-MAX-LINK-01: 이어진 프로그램만의 줄(예: Max 값 잇기)
     ...(lines.length ? ['Conversation so far:', ...lines] : []),
     `사람(지금): ${text}`,
   ].join('\n')

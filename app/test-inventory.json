@@ -3549,6 +3549,14 @@
     "unit src/app/blend-gl-upload.test.ts › PERF-LINK-01 뷰포트 GPU 올리기 — 바뀐 것만 같은 메시 객체는 다시 안 올림 · 바뀐 물체만 · 버퍼에 들어가면 새로 안 잡음 · 삼각형이 같으면 그것은 안 올림 · 없어진 물체는 지움",
     "unit src/app/number-field.test.tsx › CW-903 NumberField 한계 없음(min·max 비움): 음수·큰 값도 반영 · 숫자 아님은 이유 · Esc 취소 · 화살표는 눈금에 맞추지 않고 0.1씩(snap 끔)",
     "unit src/app/number-field.test.tsx › CW-903 NumberField 막지 않는 조절 범위(soft): 밖이어도 반영하고 알림(aria-invalid 아님) · 안이면 알림 없음 · 칸 제목에 범위",
-    "unit src/app/number-field.test.tsx › CW-903 NumberField 정해진 한계(기존 뜻 그대로): 한쪽만 있으면 그쪽만 말함"
+    "unit src/app/number-field.test.tsx › CW-903 NumberField 정해진 한계(기존 뜻 그대로): 한쪽만 있으면 그쪽만 말함",
+    "e2e ai-chat-max.spec.ts › AI-MAX-LINK-01 대화 → Max 숫자 상자로 앱 값 잇기(부름 안에 지은 상자) · 적용하면 그물이 보냄 · 실행 취소로 빠짐",
+    "unit src/app/ai-chat.test.ts › AI-CHAT-01 대화 지시문·답 읽기 AI-MAX-LINK-01 대화 지시문: Max 줄은 넘길 때만(토큰) · 그 줄의 경로 모양 /max/cwai_<name>",
+    "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 부를 때 없던 숫자 상자(그 부름 안에 MCP로 지음)도 검사하는 순간의 구조로 받음 → 그물 보내기 노드 · 실행 취소 한 칸 · 그물이 앱 값을 그 상자로",
+    "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 예전(부를 때 찍은 구조)이라면 거절됐을 자리 — 지금 구조에도 없으면 여전히 거절(지어낸 자리)",
+    "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max가 안 이어졌으면 보내기 노드 없음(바깥 구조가 없으면 send는 받지 않음 — 지금처럼)",
+    "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 내장 Blender 평가 면적에 이은 send는 보내기 노드로 짓지 않고 이유(그물이 계산 못 해 소리 없이 쉬게 되므로) — 제안으로 남김",
+    "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max MCP 줄(desktop): 월드 시계 주소·포트가 앱이 실제로 보내는 것과 같음 · 받는 상자는 진짜 Max 물체 이름",
+    "node AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpreceive 7405] → [route /cw/world/beat …])와 박 맞추기 — 앱이 보내는 포트·주소 그대로 · 안 붙으면 없음"
   ]
 }

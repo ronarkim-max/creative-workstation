@@ -21,6 +21,7 @@ import { planWithRepair, repairSummary, type PlanOutcome } from '../loop/ai-plan
 import { RetryOfferBar } from './ai-retry-offer.tsx'
 import { retryOfferFor, type RetryCli, type RetryOffer } from './ai-retry.ts'
 import { buildRequest, worldNow } from '../loop/ai-build.ts'
+import { CHAT_MAX_LINE, chatParse } from '../loop/ai-chat-sends.ts'
 import { fitLine } from '../loop/ai-graph-fit.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
 import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
@@ -216,9 +217,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     const wait = aiChat.push('ai', '생각 중', { pending: true })
     busyRef.current = true; setAiBusy(true)
     try {
-      const base = store.getCommittedState(), t0 = Date.now()
-      const req = buildRequest(base, null, worldNow(), webglCompiler(), selectedId ? [selectedId] : [])
-      const ask = chatInstruction(history, text)
+      const base = store.getCommittedState(), t0 = Date.now(), world = worldNow()
+      const req = buildRequest(base, null, world, webglCompiler(), selectedId ? [selectedId] : [])
+      const ask = chatInstruction(history, text, world.max ? [CHAT_MAX_LINE] : [])
       let model: string | null = null, boundary: AIBoundary | null = null
       const call = async (feedback: string | null) => { const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: req.graph, feedback, chat: true, ...appsField() }); model = a.model; boundary = a.boundary ?? null; return a.content }
       const firstRaw = await call(null)
@@ -227,7 +228,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       aiChat.patch(wait, { text: said.reply || '(말 없이 바꿀 것만 보냈어요)', pending: false })
       if (!said.steps) return
       let used = false
-      const r = await planWithRepair(async (feedback) => { if (!used) { used = true; return firstRaw } return call(feedback) }, base, 3, undefined, req.observe, localAIError, req.parse)
+      const r = await planWithRepair(async (feedback) => { if (!used) { used = true; return firstRaw } return call(feedback) }, base, 3, undefined, req.observe, localAIError, chatParse(worldNow))
       const runId = aiRuns.add({ at: t0, kind: 'plan', instruction: text, model, boundary, calls: r.calls, attempts: attemptRows(r.attempts), stop: r.stop, ms: Date.now() - t0, baseRevision: base.revision, writeKeys: r.outcome.ok ? r.outcome.proposal.writeKeys.length : 0, fate: r.outcome.ok ? 'in-review' : 'no-proposal' })
       if (!mounted.current) return
       if (!r.outcome.ok) { aiChat.push('note', `말한 변경을 앱 검사가 받지 못했어요(${r.calls}번 시도) — 작품은 그대로예요: ${r.outcome.problems.slice(0, 3).join(' · ')}`); return }
