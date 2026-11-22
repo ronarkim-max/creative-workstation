@@ -14,12 +14,12 @@ export const TIDEWELL_MATERIALS: RtMaterial[] = [
   M('TW_SaltCrustMat', { baseColor: [0.72, 0.71, 0.7, 1] /* 대표: 램프 0.4~0.7 */, roughness: 0.55, subsurface: 0.3, subsurfaceColor: [0.95, 0.93, 0.9], approx: BUMPY }),
   M('TW_HaliteMat', { baseColor: [0.93, 0.93, 0.92, 1], roughness: 0.3 /* 대표: Map Range */, ior: 1.544, transmission: 0.55, subsurface: 0.4, approx: ['Noise Texture'] }),
   M('TW_CrystalMat', { baseColor: [0.9, 0.96, 0.99, 1] /* 대표: Facet Tint 두 색 가운데 */, roughness: 0.06 /* 대표 */, ior: 1.544, transmission: 1, emission: [0.03, 0.075, 0.09] /* 대표: Age Glow 램프(대부분 늙은 결정 → 거의 검정 쪽) */, emissionStrength: 0.3,
-    volume: { density: 1.1, color: [0.92, 0.97, 1], anisotropy: 0.55, absorption: [0.8, 0.92, 0.97], scatterDensity: 0.2 }, approx: ['Attribute', 'Wave Texture', 'Noise Texture', 'Voronoi Texture', 'Bump', 'ColorRamp', 'Layer Weight'] }),
+    volume: { density: 0.2, color: [0.92, 0.97, 1], anisotropy: 0.55, absorption: [0.22, 0.088, 0.033] /* RT1 정의: 1.1 × (1 − 흡수색) */ }, approx: ['Attribute', 'Wave Texture', 'Noise Texture', 'Voronoi Texture', 'Bump', 'ColorRamp', 'Layer Weight'] }),
   M('TW_FractureMat', { baseColor: [1, 1, 1, 1], roughness: 0.04, ior: 1.3, transmission: 1, approx: ['Thin Film 420nm'] }),
   M('TW_InclusionMat', { baseColor: [0.55, 0.32, 0.12, 1], metallic: 0.7, roughness: 0.25 }),
-  M('TW_BrineMat', { baseColor: [0.9, 0.98, 0.96, 1], roughness: 0.006, ior: 1.38, transmission: 1, volume: { density: 0.3, color: [0.55, 0.85, 0.82], anisotropy: 0.7, absorption: [0.3, 0.6, 0.56], scatterDensity: 0.03 }, approx: ['Noise Texture', 'Voronoi Texture', 'Bump'] }),
+  M('TW_BrineMat', { baseColor: [0.9, 0.98, 0.96, 1], roughness: 0.006, ior: 1.38, transmission: 1, volume: { density: 0.03, color: [0.55, 0.85, 0.82], anisotropy: 0.7, absorption: [0.21, 0.12, 0.132] /* 0.3 × (1 − 흡수색) */ }, approx: ['Noise Texture', 'Voronoi Texture', 'Bump'] }),
   // 대표: 'Mist Density' 키(장 II 0.006) — Principled Volume 기본 Density 1.0은 이어진 입력이라 쓰면 안 됨(RT1 참고)
-  M('TW_MistMat', { volume: { density: 0.006, color: [0.74, 0.86, 0.92], anisotropy: 0.7 }, approx: ['Noise Texture', 'Map Range'] }),
+  M('TW_MistMat', { volumeOnly: true, volume: { density: 0.006, color: [0.74, 0.86, 0.92], anisotropy: 0.7 }, approx: ['Noise Texture', 'Map Range'] }),
 ]
 const row = (m: number[]) => m
 export const TIDEWELL_LIGHTS: RtLight[] = [
@@ -29,7 +29,7 @@ export const TIDEWELL_LIGHTS: RtLight[] = [
   { name: 'RimLight', type: 'AREA', color: [0.55, 0.72, 1], energy: 359.925, radius: 0, size: [1.2, 1.2], matrix: row([-0.848048, 0.280814, 0.449397, -2.2, -0.529919, -0.449397, -0.719186, 3.4, 0, -0.848048, 0.529919, 3.1, 0, 0, 0, 1]) },
   { name: 'CoreGlow', type: 'POINT', color: [1, 0.82, 0.62], energy: 20.745, radius: 0.7, matrix: row([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0.5, 0, 0, 0, 1]) },
 ]
-export const TIDEWELL_SCENE: RtScene = { materials: TIDEWELL_MATERIALS, lights: TIDEWELL_LIGHTS, world: { color: [0.004, 0.006, 0.01], strength: 1 }, exposure: 0.2, look: 'AgX - Medium High Contrast' }
+export const TIDEWELL_SCENE: RtScene = { materials: TIDEWELL_MATERIALS, lights: TIDEWELL_LIGHTS, world: { color: [0.004, 0.006, 0.01], strength: 1, fogVolumes: [{ box: [[-7, -6, 0.02], [7, 6, 3.42]], density: 0.006, color: [0.74, 0.86, 0.92], anisotropy: 0.7 }] /* Mist 물체 상자(진짜 bpy) */ }, exposure: 0.2, look: 'AgX - Medium High Contrast' }
 /** 장면 카메라 'Cam' 프레임 1760(행 우선 · view_frame 네 귀 — 렌즈 35.13 mm · 16:9) */
 export const TIDEWELL_CAMERA: BlendCamera = { name: 'Cam', active: true, type: 'PERSP',
   matrix: [0.406054, -0.202382, 0.891158, 3.568081, 0.913849, 0.089925, -0.395972, -1.58542, 0, 0.975169, 0.221461, 1.58138, 0, 0, 0, 1],

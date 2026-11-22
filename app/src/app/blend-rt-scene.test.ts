@@ -1,6 +1,6 @@
 // RT-VIEW-01 RT2: 장면 빛 실시간 렌더 계산(빛 단위·재질 식·값 묶기·단계) — 등급 unit. 그림은 e2e/blend-rt.spec.ts.
 import { describe, expect, it } from 'vitest'
-import { LIGHT_STRIDE, MAT_VEC4, TIERS, activeLights, f0OfIor, ggxD, groupByMaterial, isWater, lightFrame, lightScale, meshMaterialNames, nextTier, packLights, packMaterial, rtSceneOf, schlick, shadowCasters, smithV, spotMask, wantsBump } from './blend-rt-scene.ts'
+import { applyTrack, LIGHT_STRIDE, MAT_VEC4, TIERS, activeLights, f0OfIor, ggxD, groupByMaterial, isWater, lightFrame, lightScale, meshMaterialNames, nextTier, packLights, packMaterial, rtSceneOf, schlick, shadowCasters, smithV, spotMask, wantsBump } from './blend-rt-scene.ts'
 import { lightViewProj, lookContrast, minv } from './blend-rt-renderer.ts'
 import { TIDEWELL_SCENE, tidewellLikeMeshes } from '../test/rt-fixture.ts'
 
@@ -40,7 +40,7 @@ describe('RT-VIEW-01 RT2 재질 식(셰이더와 같은 GGX·Smith·Schlick)', (
     expect(schlick(0.04, 1)).toBeCloseTo(0.04); expect(schlick(0.04, 0)).toBeCloseTo(1)
     expect(f0OfIor(1.38)).toBeCloseTo(0.0255, 3); expect(f0OfIor(1.544)).toBeCloseTo(0.0457, 3)
   })
-  it('재질 값 묶기: 칸 7 × vec4 · 물·범프 근사 표시 · 산란 밀도(없으면 밀도 × 0.15)', () => {
+  it('재질 값 묶기: 칸 7 × vec4 · 물·범프 근사 표시 · 산란 밀도 · 흡수 계수', () => {
     const brine = TIDEWELL_SCENE.materials.find((m) => m.name === 'TW_BrineMat')!, cav = TIDEWELL_SCENE.materials.find((m) => m.name === 'TW_CavernMat')!
     const p = packMaterial(brine)
     expect(p.length).toBe(MAT_VEC4 * 4)
@@ -48,7 +48,7 @@ describe('RT-VIEW-01 RT2 재질 식(셰이더와 같은 GGX·Smith·Schlick)', (
     expect(p[20]).toBe(1); expect(isWater(brine)).toBe(true); expect(isWater(cav)).toBe(false)
     expect(p[27]).toBeCloseTo(0.03) // 산란 밀도
     expect(wantsBump(cav)).toBe(true); expect(wantsBump({ approx: ['Bump'], maps: { normal: 'x.png' } })).toBe(false) // 구운 법선이 있으면 근사 안 함
-    expect(packMaterial({ ...brine, volume: { density: 0.4, color: [1, 1, 1], anisotropy: 0 } })[27]).toBeCloseTo(0.06)
+    expect([...p.slice(16, 20)].map((x) => +x.toFixed(3))).toEqual([0.21, 0.12, 0.132, 1]) // 흡수 계수(RT1 정의 — 밀도 × (1 − 색))
   })
 })
 describe('RT-VIEW-01 RT2 계약 읽기·빛 묶기', () => {
@@ -114,5 +114,30 @@ describe('RT-VIEW-01 RT2 메시 재질 칸·단계', () => {
   })
   it('AgX Look 대비: Medium High Contrast 1.1 · 모르는 이름 1', () => {
     expect(lookContrast('AgX - Medium High Contrast')).toBe(1.1); expect(lookContrast(undefined)).toBe(1); expect(lookContrast('AgX - Punchy')).toBe(1.2)
+  })
+})
+
+describe('RT-VIEW-01 RT2 RT1 형식·RT3 트랙', () => {
+  it('RT1 메시: materials에 null 칸 · faceMaterial base64 → 이름 \'\'(메시 재질로) · 바이트', () => {
+    const r = meshMaterialNames({ object: 'Crystal', positions: [], indices: [0, 1, 2, 0, 2, 3], materials: [null, 'TW_CrystalMat'], faceMaterial: btoa(String.fromCharCode(1, 0)) })
+    expect(r.names).toEqual(['', 'TW_CrystalMat']); expect([...(r.face as Uint8Array)]).toEqual([1, 0])
+  })
+  it('빛 shadow: false는 그림자 지도에서 뺌 · world.fogVolumes 상자 읽기 · volumeOnly', () => {
+    const s = rtSceneOf({ ...TIDEWELL_SCENE, lights: TIDEWELL_SCENE.lights.map((l) => (l.name === 'CausticSpot' ? { ...l, shadow: false } : l)) })!
+    expect(shadowCasters(s.lights, 5).map((l) => l.name)).not.toContain('CausticSpot')
+    expect(s.world.fogVolumes?.[0]?.box).toEqual([[-7, -6, 0.02], [7, 6, 3.42]])
+    expect(s.materials.find((m) => m.name === 'TW_MistMat')!.volumeOnly).toBe(true)
+  })
+  it('트랙 표본을 얹음: 빛 세기·색·행렬 · 재질 칸·부피 칸 · 세계 · 없는 값은 그대로 · 절차 노드 값은 안 씀', () => {
+    const t = { frame: 480, matrices: new Map([['CoreGlow', [1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 3, 0, 0, 0, 1]]]), energy: new Map([['CausticSpot', 500]]), color: new Map([['RimLight', [1, 0, 0]]]),
+      materials: new Map([['TW_BrineMat', { roughness: 0.2, 'volume.density': 0.5, 'node:nodes["x"].outputs[0].default_value': 3 }]]), world: { strength: 2, 'fogVolume:Mist.density': 0.01 }, other: new Map([['CausticSpot|spot', [1, 0.2]]]) }
+    const s = applyTrack(TIDEWELL_SCENE, t)
+    const L = (n: string) => s.lights.find((l) => l.name === n)!
+    expect(L('CausticSpot').energy).toBe(500); expect(L('CausticSpot').spotSize).toBe(1); expect(L('RimLight').color).toEqual([1, 0, 0]); expect(lightFrame(L('CoreGlow')).pos).toEqual([1, 2, 3])
+    expect(L('PoolGlow')).toBe(TIDEWELL_SCENE.lights.find((l) => l.name === 'PoolGlow')) // 그대로
+    const b = s.materials.find((m) => m.name === 'TW_BrineMat')!
+    expect(b.roughness).toBe(0.2); expect(b.volume!.density).toBe(0.5); expect(TIDEWELL_SCENE.materials.find((m) => m.name === 'TW_BrineMat')!.volume!.density).toBe(0.03) // 원래 묶음은 안 바뀜
+    expect(s.world.strength).toBe(2); expect(s.world.fogVolumes![0]!.density).toBe(0.01)
+    expect(applyTrack(TIDEWELL_SCENE, null)).toBe(TIDEWELL_SCENE)
   })
 })

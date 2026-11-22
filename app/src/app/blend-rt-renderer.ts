@@ -5,7 +5,7 @@
  * 셰이더 = blend-rt-shaders.ts · 값 묶기 = blend-rt-scene.ts. 부동소수 그림(EXT_color_buffer_float)이 안 되면 null → 스튜디오 빛 그대로.
  */
 import type { GlFrame } from './blend-gl.ts'
-import { LIGHT_STRIDE, MAT_VEC4, TIERS, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
+import { LIGHT_STRIDE, MAT_VEC4, TIERS, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
 import { COMPOSE_FS, DOWN_FS, FINAL_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS } from './blend-rt-shaders.ts'
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 
@@ -70,6 +70,8 @@ export const lookContrast = (look?: string) => LOOK[String(look ?? '').toLowerCa
 export const THICK = { solid: 0.25, water: 3 }
 /** 한 번 튐 근사 세기(장면 평균 반사율 근사 — Cycles 비교로 맞춤, 근사 표) */
 export const BOUNCE = 0.12
+/** 트랙 프레임 → 물결 시간(초) — 장면 fps를 모르면 24(ASSUMPTION RT-FPS) */
+export const FPS = 24
 
 export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
   if (!g.getExtension('EXT_color_buffer_float')) return null
@@ -172,16 +174,20 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
     g.uniform3f(prog.u('uCam'), cam[0]!, cam[1]!, cam[2]!); g.uniform3f(prog.u('uWorld'), world[0]!, world[1]!, world[2]!); g.uniform1f(prog.u('uTime'), time); g.uniform1f(prog.u('uBounce'), BOUNCE); g.uniform1f(prog.u('uBounceR'), bounceR)
     for (let i = 0; i < 5; i++) bindTex(prog, `uSh${i}`, 8 + i, shadowMaps[i]!.t.t) // 다섯 칸은 그림자 차례 앞에서 다 만들어 둠(여기서 만들면 그리던 틀이 바뀜)
   }
-  let bounceR = 2
+  let bounceR = 2, lastBase: RtScene | null = null, lastTrack: unknown = undefined, lastScene: RtScene | null = null
   const api: RtPipeline = {
     get animating() { return animating },
     get stats() { return stats },
     setTier(name) { fixed = name ? TIERS.findIndex((t) => t.name === name) : null; if (fixed !== null && fixed >= 0) tierIx = fixed; else fixed = null },
-    render(parts, f, scene, model, overlay) {
+    render(parts, f, base, model, overlay) {
+      // RT3 트랙 표본(그 프레임의 빛·재질·세계 값) — 같은 표본이면 같은 결과(재질 묶기 캐시가 맞게)
+      const tr = (f as { track?: Parameters<typeof applyTrack>[1] }).track
+      if (base !== lastBase || tr !== lastTrack) { lastScene = applyTrack(base, tr); lastBase = base; lastTrack = tr }
+      const scene = lastScene!
       const t0 = now(), tier = TIERS[tierIx]!, cw = g.drawingBufferWidth, ch = g.drawingBufferHeight
       const w = Math.max(16, Math.round(cw * tier.scale)), h = Math.max(16, Math.round(ch * tier.scale))
       const tg = targets(w, h, tier.bloom)
-      const time = f.time ?? now() / 1000
+      const time = f.time ?? (tr ? tr.frame / FPS : now() / 1000)
       // 장면 크기(그림자 지도 범위)
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]
       for (const p of parts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, p.lo[k]!); hi[k] = Math.max(hi[k]!, p.hi[k]!) }
@@ -198,7 +204,7 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1.5, 3)
         g.uniformMatrix4fv(P.shadow.u('uLVP'), false, vp)
         // 투과 재질(물·결정)도 그림자를 드리움 — Cycles도 유리 BSDF는 그림자 광선을 막음(빛은 굴절 커스틱 길로만 — 실시간은 안 그림: 근사 표)
-        for (const p of parts) { if (p.volumeOnly) continue; g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(p)); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
+        for (const p of parts) { if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue; g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(p)); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
         g.disable(g.POLYGON_OFFSET_FILL)
         shadowIx.set(l.name, i); shM.set(vp, i * 16); shP.set([1 / sm.t.w, 1, fit.r * 2 / sm.t.w * 1.5, 0], i * 4)
       })
@@ -214,11 +220,11 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
       const trans: { p: RtPart; first: number; count: number; mat: { m: RtMaterial; packed: Float32Array }; z: number }[] = []
       animating = false
       for (const p of parts) {
-        if (p.volumeOnly) continue
+        if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue
         g.uniformMatrix4fv(op.u('uModel'), false, model(p)); g.uniform1f(op.u('uFlat'), p.flat ? 1 : 0); g.bindVertexArray(p.vao)
         for (const gr of p.groups) {
           const mt = matOf(scene, p, gr.slot)
-          if (isWater(mt.m) && f.time === undefined) animating = true
+          if (isWater(mt.m) && f.time === undefined && !tr) animating = true
           if (mt.m.transmission > 0.01 || mt.m.alpha < 0.999) { const c = p.center; trans.push({ p, first: gr.first, count: gr.count, mat: mt, z: view[2]! * c[0]! + view[6]! * c[1]! + view[10]! * c[2]! + view[14]! }); continue }
           g.uniform4fv(op.u('uM'), mt.packed); g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4)
         }
@@ -242,7 +248,10 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
       // 고른 물체 테두리(장면 빛 그림 위 · HDR — 톤을 거쳐도 주황이 보이게 밝게)
       g.bindFramebuffer(g.FRAMEBUFFER, tg.main); g.viewport(0, 0, w, h); overlay()
       // ---- 5. 안개·빛살
-      const fog = scene.world.fog, boxes = parts.filter((p) => p.volumeOnly).map((p) => ({ p, m: matOf(scene, p, 0).m })).filter((b) => (b.m.volume?.density ?? 0) > 0).slice(0, 2)
+      // 부피 상자: RT1 world.fogVolumes(세계 상자) · 없으면 겉면 없는 메시 부분의 상자 · 세계 안개가 그 상자에서 온 것이면(source object:) 겹쳐 세지 않음
+      const fromParts = parts.filter((p) => p.volumeOnly || matOf(scene, p, 0).m.volumeOnly).map((p) => ({ lo: p.lo, hi: p.hi, v: matOf(scene, p, 0).m.volume })).filter((b) => (b.v?.density ?? 0) > 0)
+      const boxes = (scene.world.fogVolumes?.length ? scene.world.fogVolumes.map((f) => ({ lo: f.box[0]!, hi: f.box[1]!, v: f })) : fromParts).slice(0, 2)
+      const fog = scene.world.fog && !(boxes.length && scene.world.fog.source?.startsWith('object:')) ? scene.world.fog : undefined
       const fogOn = (fog?.density ?? 0) > 0 || boxes.length > 0
       g.disable(g.DEPTH_TEST); g.depthMask(false)
       if (fogOn) {
@@ -253,7 +262,7 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         g.uniform4f(fp.u('uFog'), fog?.density ?? 0, fog?.height ?? 1e3, fog?.anisotropy ?? 0, fit.c[2]! - fit.r)
         g.uniform3f(fp.u('uFogCol'), ...((fog?.color ?? [1, 1, 1]) as [number, number, number])); g.uniform1i(fp.u('uSteps'), tier.fogSteps); g.uniform1f(fp.u('uFar'), fit.r * 4)
         const bl = new Float32Array(8), bh = new Float32Array(8), bc = new Float32Array(8)
-        boxes.forEach((b, i) => { const v = b.m.volume!; bl.set([...b.p.lo, v.density], i * 4); bh.set([...b.p.hi, v.anisotropy], i * 4); bc.set([...v.color.slice(0, 3), (b.p.hi[2]! - b.p.lo[2]!) / 2], i * 4) })
+        boxes.forEach((b, i) => { const v = b.v!; bl.set([...b.lo.slice(0, 3), v.density], i * 4); bh.set([...b.hi.slice(0, 3), v.anisotropy], i * 4); bc.set([...v.color.slice(0, 3), (b.hi[2]! - b.lo[2]!) / 2], i * 4) })
         g.uniform4fv(fp.u('uBoxLo'), bl); g.uniform4fv(fp.u('uBoxHi'), bh); g.uniform4fv(fp.u('uBoxCol'), bc)
         quad(); passes++
       }

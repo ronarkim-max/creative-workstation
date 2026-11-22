@@ -143,7 +143,7 @@ void main(){
     vec2 uv = uvOf(vp + rd * max(thick, 0.02)); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || viewOf(uv).z > vp.z) uv = suv;
     refr[c] = textureLod(uOpaque, uv, lod)[c];
   }
-  vec3 sigma = (1.0 - clamp(uM[4].rgb, 0.0, 1.0)) * uM[4].w; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
+  vec3 sigma = uM[4].rgb * uM[4].w; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
   vec3 transmitted = refr * base * T;
   float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, hit);
   // 못 찾은 반사 = 화면 탐침(불투명 그림의 흐린 단 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)

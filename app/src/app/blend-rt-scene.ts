@@ -10,15 +10,19 @@
  * 행렬: 사이드카의 물체·빛·카메라 matrix는 **행 우선 16**(bpy matrix_world 줄 순서 — 카메라와 같음). 빛은 자기 −Z를 비춤.
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
+import { faceMaterialBytes } from '../loop/blend-rt.ts'
 
 export type V3 = [number, number, number]
 export interface RtMaterial { name: string; baseColor: number[]; metallic: number; roughness: number; ior: number; transmission: number
   dispersion?: number; emission: number[]; emissionStrength: number; alpha: number; subsurface?: number; subsurfaceColor?: number[]
-  volume?: { density: number; color: number[]; anisotropy: number; absorption?: number[]; /** RT2 제안(계약 밖 — 없으면 density × 0.15): Volume Scatter 밀도(흡수와 따로) */ scatterDensity?: number }
+  /** RT1 정의(loop/blend-rt.ts): density = 산란(Principled·Scatter) 밀도 합 · color = 산란색 · absorption = 채널마다 흡수 계수(밀도 × (1 − 색)) */
+  volume?: { density: number; color: number[]; anisotropy: number; absorption?: number[] }
+  volumeOnly?: boolean; thinFilm?: { thickness: number; ior: number }; coat?: number; coatRoughness?: number
   maps?: { baseColor?: string; roughness?: string; normal?: string; height?: string }
   approx?: string[] }
-export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[] }
-export interface RtWorld { color: number[]; strength: number; fog?: { density: number; color: number[]; anisotropy: number; height?: number } }
+export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean }
+export interface RtFogBox { box: number[][]; density: number; color: number[]; anisotropy: number; absorption?: number[] }
+export interface RtWorld { color: number[]; strength: number; fog?: { density: number; color: number[]; anisotropy: number; height?: number; source?: string }; /** RT1: 겉면 없는 부피 상자(안개 'Mist') — 세계 상자 [최소, 최대] */ fogVolumes?: RtFogBox[] }
 /** 렌더러가 받는 장면 빛 묶음(+ 보기 설정 — 칸이 없으면 노출 0) */
 export interface RtScene { materials: RtMaterial[]; lights: RtLight[]; world: RtWorld; exposure?: number; /** Blender 보기 Look(예: 'AgX - Medium High Contrast') — 대비만 근사 */ look?: string }
 
@@ -29,15 +33,16 @@ const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity) => (fin(v) ? 
 function material(x: unknown): RtMaterial | null {
   const m = x as Partial<RtMaterial> | null
   if (!m || typeof m.name !== 'string') return null
-  const vol = m.volume && fin(m.volume.density) ? { density: Math.max(0, m.volume.density), color: vec(m.volume.color, 3, [1, 1, 1]), anisotropy: num(m.volume.anisotropy, 0, -0.95, 0.95), ...(m.volume.absorption ? { absorption: vec(m.volume.absorption, 3, [1, 1, 1]) } : {}), ...(fin(m.volume.scatterDensity) ? { scatterDensity: Math.max(0, m.volume.scatterDensity) } : {}) } : undefined
+  const vol = m.volume && fin(m.volume.density) ? { density: Math.max(0, m.volume.density), color: vec(m.volume.color, 3, [1, 1, 1]), anisotropy: num(m.volume.anisotropy, 0, -0.95, 0.95), ...(m.volume.absorption ? { absorption: vec(m.volume.absorption, 3, [0, 0, 0]).map((x) => Math.max(0, x)) } : {}) } : undefined
   return { name: m.name, baseColor: vec(m.baseColor, 3, [0.8, 0.8, 0.8]).concat(num((m.baseColor as number[] | undefined)?.[3], 1, 0, 1)), metallic: num(m.metallic, 0, 0, 1), roughness: num(m.roughness, 0.5, 0, 1),
     ior: num(m.ior, 1.45, 1, 3), transmission: num(m.transmission, 0, 0, 1), dispersion: num(m.dispersion, 0, 0, 1), emission: vec(m.emission, 3, [0, 0, 0]), emissionStrength: num(m.emissionStrength, 0, 0),
+    ...(m.volumeOnly ? { volumeOnly: true } : {}), ...(m.thinFilm && fin(m.thinFilm.thickness) ? { thinFilm: { thickness: Math.max(0, m.thinFilm.thickness), ior: num(m.thinFilm.ior, 1.33, 1, 3) } } : {}), coat: num(m.coat, 0, 0, 1), coatRoughness: num(m.coatRoughness, 0.03, 0, 1),
     alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}) }
 }
 function light(x: unknown): RtLight | null {
   const l = x as Partial<RtLight> | null
   if (!l || typeof l.name !== 'string' || !['POINT', 'SUN', 'SPOT', 'AREA'].includes(String(l.type)) || !Array.isArray(l.matrix) || l.matrix.length !== 16 || !l.matrix.every(fin)) return null
-  return { name: l.name, type: l.type!, color: vec(l.color, 3, [1, 1, 1]), energy: num(l.energy, 0, 0), radius: num(l.radius, 0, 0), spotSize: num(l.spotSize, Math.PI / 4, 0.01, Math.PI), spotBlend: num(l.spotBlend, 0.15, 0, 1), size: vec(l.size, 2, [num(l.radius, 0.25, 0), num(l.radius, 0.25, 0)]), matrix: l.matrix.slice() }
+  return { name: l.name, type: l.type!, color: vec(l.color, 3, [1, 1, 1]), energy: num(l.energy, 0, 0), radius: num(l.radius, 0, 0), spotSize: num(l.spotSize, Math.PI / 4, 0.01, Math.PI), spotBlend: num(l.spotBlend, 0.15, 0, 1), size: vec(l.size, 2, [num(l.radius, 0.25, 0), num(l.radius, 0.25, 0)]), matrix: l.matrix.slice(), ...(l.shadow === false ? { shadow: false } : {}) }
 }
 /**
  * evaluate 답(또는 그것을 담은 BlendLive)에서 장면 빛 묶음을 읽음 — materials·lights·world 셋 중 world·lights가 없으면 null(옛 답 = 스튜디오 빛).
@@ -49,11 +54,12 @@ export function rtSceneOf(x: unknown): RtScene | null {
   if (o.rt && o.rt !== x) return rtSceneOf(o.rt)
   const w = o.world as Partial<RtWorld> | undefined
   if (!w || !Array.isArray(o.lights)) return null
-  const fog = w.fog && fin(w.fog.density) ? { density: Math.max(0, w.fog.density), color: vec(w.fog.color, 3, [1, 1, 1]), anisotropy: num(w.fog.anisotropy, 0, -0.95, 0.95), ...(fin(w.fog.height) ? { height: Math.max(0.01, w.fog.height) } : {}) } : undefined
+  const fog = w.fog && fin(w.fog.density) ? { density: Math.max(0, w.fog.density), color: vec(w.fog.color, 3, [1, 1, 1]), anisotropy: num(w.fog.anisotropy, 0, -0.95, 0.95), ...(fin(w.fog.height) ? { height: Math.max(0.01, w.fog.height) } : {}), ...(typeof w.fog.source === 'string' ? { source: w.fog.source } : {}) } : undefined
+  const fogVolumes = (Array.isArray(w.fogVolumes) ? w.fogVolumes : []).filter((f) => f && Array.isArray(f.box) && f.box.length === 2 && fin(f.density)).map((f) => ({ box: [vec(f.box[0], 3, [0, 0, 0]), vec(f.box[1], 3, [0, 0, 0])], density: Math.max(0, f.density), color: vec(f.color, 3, [1, 1, 1]), anisotropy: num(f.anisotropy, 0, -0.95, 0.95), ...(f.absorption ? { absorption: vec(f.absorption, 3, [0, 0, 0]) } : {}) }))
   const exposure = fin((o as { exposure?: unknown }).exposure) ? (o as { exposure: number }).exposure : fin(o.view?.exposure) ? o.view!.exposure as number : 0
   const look = typeof (o as { look?: unknown }).look === 'string' ? (o as { look: string }).look : typeof (o.view as { look?: unknown } | undefined)?.look === 'string' ? (o.view as { look: string }).look : undefined
   return { materials: (Array.isArray(o.materials) ? o.materials : []).map(material).filter((m): m is RtMaterial => !!m), lights: o.lights.map(light).filter((l): l is RtLight => !!l),
-    world: { color: vec(w.color, 3, [0.05, 0.05, 0.05]), strength: num(w.strength, 1, 0), ...(fog ? { fog } : {}) }, exposure, ...(look ? { look } : {}) }
+    world: { color: vec(w.color, 3, [0.05, 0.05, 0.05]), strength: num(w.strength, 1, 0), ...(fog ? { fog } : {}), ...(fogVolumes.length ? { fogVolumes } : {}) }, exposure, ...(look ? { look } : {}) }
 }
 
 /** 행 우선 16 → 자리·축(빛은 −Z를 비춤) */
@@ -110,26 +116,26 @@ export function packLights(lights: readonly RtLight[], shadow: ReadonlyMap<strin
 export function shadowCasters(lights: readonly RtLight[], n: number, fit?: { c: number[]; r: number }): RtLight[] {
   // 장면 가운데에서 본 세기(빛 가까이 있는 약한 빛이 먼 센 빛보다 그림자가 중요할 수 있음 — 조수정 CoreGlow)
   const at = (l: RtLight) => { if (!fit || l.type === 'SUN') return lightScale(l) * 50; const p = lightFrame(l).pos, d2 = (p[0] - fit.c[0]!) ** 2 + (p[1] - fit.c[1]!) ** 2 + (p[2] - fit.c[2]!) ** 2; return lightScale(l) / Math.max(d2, (fit.r * 0.1) ** 2) }
-  return activeLights(lights).sort((a, b) => at(b) - at(a)).slice(0, Math.max(0, Math.min(n, SHADOW_MAX)))
+  return activeLights(lights).filter((l) => l.shadow !== false).sort((a, b) => at(b) - at(a)).slice(0, Math.max(0, Math.min(n, SHADOW_MAX)))
 }
 export const SHADOW_MAX = 5
 
-/** 재질 묶음 → vec4 7칸: [바탕색 rgb, 알파] · [금속, 거칠기, ior, 투과] · [방출 rgb×세기, 분산] · [표면 아래 색, 표면 아래] · [부피 흡수색, 밀도] · [플래그: 물, 범프 근사, 부피 산란 g, 0] · [부피 산란색, 산란 밀도] */
+/** 재질 묶음 → vec4 7칸: [바탕색 rgb, 알파] · [금속, 거칠기, ior, 투과] · [방출 rgb×세기, 분산] · [표면 아래 색, 표면 아래] · [부피 흡수 계수 rgb, 1] · [플래그: 물, 범프 근사, 부피 산란 g, 0] · [부피 산란색, 산란 밀도] */
 export const MAT_VEC4 = 7
 export const isWater = (m: Pick<RtMaterial, 'name' | 'transmission'>) => m.transmission > 0.5 && /brine|water|sea|pool|ocean|lake|물|바다/i.test(m.name)
 /** Blender 재질에 범프·노이즈 노드가 있는데 실시간으로 못 옮김(approx에 이름) → 일반 잡음 범프로 근사(근사 표) */
 export const wantsBump = (m: Pick<RtMaterial, 'approx' | 'maps'>) => !m.maps?.normal && !!m.approx?.some((a) => /bump|noise|voronoi|wave|displace|normal/i.test(a))
 export function packMaterial(m: RtMaterial): Float32Array {
   const e = m.emissionStrength, v = m.volume
-  const abs = v ? (v.absorption ?? v.color) : [1, 1, 1]
+  const abs = v?.absorption ?? [0, 0, 0] // 흡수 계수(1/m)
   return new Float32Array([
     m.baseColor[0]!, m.baseColor[1]!, m.baseColor[2]!, m.alpha,
     m.metallic, Math.max(0.02, m.roughness), m.ior, m.transmission,
     m.emission[0]! * e, m.emission[1]! * e, m.emission[2]! * e, m.dispersion ?? 0,
     ...(m.subsurfaceColor ?? [1, 1, 1]).slice(0, 3), m.subsurface ?? 0,
-    abs[0]!, abs[1]!, abs[2]!, v ? v.density : 0,
+    abs[0]!, abs[1]!, abs[2]!, 1,
     isWater(m) ? 1 : 0, wantsBump(m) ? 1 : 0, v?.anisotropy ?? 0, 0,
-    ...(v ? v.color.slice(0, 3) : [0, 0, 0]), v ? (v.scatterDensity ?? v.density * 0.15) : 0,
+    ...(v ? v.color.slice(0, 3) : [0, 0, 0]), v ? v.density : 0,
   ])
 }
 /** 계약의 재질이 없을 때 지금 평가 메시의 재질 값(VIEW3D-01 material)으로 — 장면 빛 그림에서도 회색이 되지 않게 */
@@ -142,9 +148,9 @@ export function materialFromMesh(m: EvaluatedMesh): RtMaterial {
 /** 한 메시의 재질 이름들 + 삼각형마다 재질 번호(계약: material 이름 하나 · 또는 materials + faceMaterial) */
 export function meshMaterialNames(m: EvaluatedMesh): { names: string[]; face: ArrayLike<number> | null } {
   const x = m as { material?: unknown; materials?: unknown; faceMaterial?: unknown }
-  if (Array.isArray(x.materials) && x.materials.every((s) => typeof s === 'string') && x.materials.length) {
-    const f = x.faceMaterial as ArrayLike<number> | undefined
-    return { names: x.materials as string[], face: f && typeof f.length === 'number' && f.length === m.indices.length / 3 ? f : null }
+  if (Array.isArray(x.materials) && x.materials.every((s) => typeof s === 'string' || s === null) && x.materials.length) {
+    const f = faceMaterialBytes(x.faceMaterial as Uint8Array | string | undefined) ?? (x.faceMaterial as ArrayLike<number> | undefined)
+    return { names: (x.materials as (string | null)[]).map((n) => n ?? ''), face: f && typeof f.length === 'number' && f.length === m.indices.length / 3 ? f : null }
   }
   if (typeof x.material === 'string') return { names: [x.material], face: null }
   const n = (x.material as { name?: unknown } | undefined)?.name
@@ -181,4 +187,39 @@ export function nextTier(now: number, recentMs: readonly number[], auto = true):
   const last40 = recentMs.slice(-40)
   if (last40.length === 40 && last40.every((x) => x < 14) && now > 0) return now - 1
   return now
+}
+
+/**
+ * RT3 트랙 표본(blend-rt-time.ts RtSample — 그 프레임에 사이드카가 실제로 평가한 값)을 장면 빛 묶음에 얹음: 빛 행렬·세기·색·스폿 · 재질 칸 · 세계 칸.
+ * 표본에 없는 값은 평가 답 그대로(지어내지 않음). 칸 이름은 RT1 트랙 경로(material:<이름>:<칸> — baseColor·roughness·volume.density …).
+ */
+export interface RtSampleLike { frame: number; matrices: Map<string, number[]>; energy: Map<string, number>; color: Map<string, number[]>; materials: Map<string, Record<string, number | number[]>>; world: Record<string, number | number[]>; other: Map<string, number[]> }
+export function applyTrack(s: RtScene, t: RtSampleLike | null | undefined): RtScene {
+  if (!t) return s
+  const lights = s.lights.map((l) => {
+    const m = t.matrices.get(l.name), e = t.energy.get(l.name), c = t.color.get(l.name), sp = t.other.get(`${l.name}|spot`)
+    if (!m && e === undefined && !c && !sp) return l
+    return { ...l, ...(m && m.length === 16 ? { matrix: m } : {}), ...(e !== undefined ? { energy: Math.max(0, e) } : {}), ...(c && c.length >= 3 ? { color: c.slice(0, 3) } : {}), ...(sp && sp.length >= 2 ? { spotSize: sp[0]!, spotBlend: sp[1]! } : {}) }
+  })
+  const materials = s.materials.map((m) => {
+    const f = t.materials.get(m.name); if (!f) return m
+    const o: RtMaterial = { ...m, ...(m.volume ? { volume: { ...m.volume } } : {}) }
+    for (const [k, v] of Object.entries(f)) {
+      if (k.startsWith('node:')) continue // 절차 노드 값 — 실시간 셰이더가 따라 하지 않음(근사 표)
+      if (k.startsWith('volume.') && o.volume) { (o.volume as unknown as Record<string, unknown>)[k.slice(7)] = v; continue }
+      if (k in o) (o as unknown as Record<string, unknown>)[k] = v
+    }
+    return o
+  })
+  let world = s.world
+  if (Object.keys(t.world).length) {
+    world = { ...s.world, ...(s.world.fog ? { fog: { ...s.world.fog } } : {}) }
+    for (const [k, v] of Object.entries(t.world)) {
+      if (k === 'color' && Array.isArray(v)) world.color = v.slice(0, 3)
+      else if (k === 'strength' && typeof v === 'number') world.strength = v
+      else if (k.startsWith('fog.') && world.fog) (world.fog as unknown as Record<string, unknown>)[k.slice(4)] = v
+      else if (k.startsWith('fogVolume:') && world.fogVolumes) { /* fogVolume:<물체>.<칸> — 상자 순서대로라 이름이 없어 첫 상자에 */ const f = k.split('.').pop()!; if (world.fogVolumes[0] && f in world.fogVolumes[0]) world = { ...world, fogVolumes: [{ ...world.fogVolumes[0], [f]: v } as RtFogBox, ...world.fogVolumes.slice(1)] } }
+    }
+  }
+  return { ...s, lights, materials, world }
 }

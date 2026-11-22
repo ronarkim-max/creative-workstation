@@ -20,6 +20,8 @@ export interface GlFrame {
   grid?: boolean
   /** RT-VIEW-01: 장면 시간(초 — 물결 등). 없으면 벽시계로 계속 그림(물 재질이 있을 때만) */
   time?: number
+  /** RT-VIEW-01 · RT3: 지금 월드 프레임의 트랙 표본(빛 세기·색 · 재질·세계 값 · 행렬) — 그리기(RT2)가 장면 빛·재질에 씀. 없으면 평가 답의 값 그대로 */
+  track?: import('./blend-rt-time.ts').RtSample | null
 }
 export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void; draw(f: GlFrame): void; dispose(): void; readonly triangles: number
   /** PERF-LINK-01: 그림 칸 픽셀 크기(일꾼 스레드 그리기 — 화면 쪽 캔버스 크기는 넘긴 뒤 바꿀 수 없음) · 어느 스레드가 그리나 */
