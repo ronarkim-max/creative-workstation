@@ -241,6 +241,6 @@ export interface AiMcpReport {
   servers?: Record<string, { ok: boolean; why: string; route: string; off?: boolean }>
   calls?: number
   tools?: { name: string; ok: boolean; route?: string }[]
-  writes?: { blender: number; max: number; td: number }
+  writes?: { blender: number; max: number; td: number; pd?: number }
   undone?: boolean
 }

@@ -3549,6 +3549,11 @@
     "unit src/app/blend-gl-upload.test.ts › PERF-LINK-01 뷰포트 GPU 올리기 — 바뀐 것만 같은 메시 객체는 다시 안 올림 · 바뀐 물체만 · 버퍼에 들어가면 새로 안 잡음 · 삼각형이 같으면 그것은 안 올림 · 없어진 물체는 지움",
     "unit src/app/number-field.test.tsx › CW-903 NumberField 한계 없음(min·max 비움): 음수·큰 값도 반영 · 숫자 아님은 이유 · Esc 취소 · 화살표는 눈금에 맞추지 않고 0.1씩(snap 끔)",
     "unit src/app/number-field.test.tsx › CW-903 NumberField 막지 않는 조절 범위(soft): 밖이어도 반영하고 알림(aria-invalid 아님) · 안이면 알림 없음 · 칸 제목에 범위",
-    "unit src/app/number-field.test.tsx › CW-903 NumberField 정해진 한계(기존 뜻 그대로): 한쪽만 있으면 그쪽만 말함"
+    "unit src/app/number-field.test.tsx › CW-903 NumberField 정해진 한계(기존 뜻 그대로): 한쪽만 있으면 그쪽만 말함",
+    "e2e ai-parallel-build.spec.ts › PC-PART-01 앱별 부름이 시간 안에 끝 답을 못 줘도 MCP로 고친 것이 있으면 \"일부 지음 · 시간 다 됨 — MCP로 N번 고침\" · 고친 것이 없으면 그대로 \"실패 — 못 지음\"",
+    "node PC-PART-01 시간 초과·멈춤이어도 그 부름의 MCP 쓰기 수를 돌려줌 · 다리는 닫힘",
+    "unit src/app/ai-intent-outside.test.ts › 대응표: 바깥 앱 정직성 PC-PART-01: 일부 지음(끝 답 없이 MCP로 고친 것만)은 확인됨도 없음도 아님 — 일부",
+    "unit src/app/ai-mcp-report.test.ts › AI-MCP-01 카드 줄 PC-PART-01: Pd만 고쳤어도 카드 실행 취소가 되돌림 · 줄에 Pd 고친 수",
+    "unit src/app/ai-parallel-build.test.ts › SPEED-PAR-01 ai-parallel-build PC-PART-01: 앱별 부름이 시간 안에 끝 답을 못 줘도 MCP로 고친 것이 있으면 \"일부 지음\"(실패 아님) · 고친 것이 없을 때만 \"실패 — 못 지음\""
   ]
 }

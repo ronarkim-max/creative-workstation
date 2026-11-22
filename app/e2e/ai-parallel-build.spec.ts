@@ -54,3 +54,36 @@ test('SPEED-PAR-01 만들게 하기: 앱 안 부름(parallel · 바깥 앱 없�
   await expect(apps.locator('li', { hasText: 'Max' })).toHaveCount(0) // 요청에 필요 없다고 한 Max는 카드에 안 나옴
   await page.screenshot({ path: 'test-results/ai-parallel-build.png' })
 })
+
+test('PC-PART-01 앱별 부름이 시간 안에 끝 답을 못 줘도 MCP로 고친 것이 있으면 "일부 지음 · 시간 다 됨 — MCP로 N번 고침" · 고친 것이 없으면 그대로 "실패 — 못 지음"', async ({ page }) => {
+  await page.addInitScript((good) => {
+    const w = globalThis as unknown as Record<string, unknown>
+    const no = () => Promise.reject(new Error('not in this test'))
+    const boundary = { route: 'subscription-cli', paidApi: 'blocked', network: 'cli-own-service', tools: 'plan-mode-no-tools', writes: 'none-until-human-applies' }
+    const T = 'Claude (구독 · Claude Code CLI)가 137.548초 안에 답하지 않았어요'
+    const answer: Record<string, unknown> = {
+      blender: { status: 'error', app: 'blender', why: T, writes: { blender: 2 } },
+      td: { status: 'error', app: 'td', why: T, writes: { td: 2 } },
+      pd: { status: 'error', app: 'pd', why: T, writes: { pd: 0 } },
+      max: { status: 'done', app: 'max', content: JSON.stringify({ needed: false, summary: '', built: [] }), writes: {} },
+    }
+    w.creativeConnections = Object.freeze({ askLocalAI: no, sendOsc: no, blenderRequest: no,
+      aiModels: () => Promise.resolve({ status: 'ok', at: 0, models: [], ollama: { status: 'off', note: '' }, laya: { status: 'off', note: '' }, roles: { plan: { pick: 'auto', model: 'cli:claude', by: 'auto', why: '시험' } } }),
+      cancelLocalAI: () => Promise.resolve({ stopped: false }),
+      askLocalAIPlan: () => Promise.resolve({ model: 'cli:claude', boundary, content: JSON.stringify(good) }),
+      askLocalAIPart: (q: { app: string }) => Promise.resolve(answer[q.app]) })
+  }, GOOD)
+  await page.goto('/')
+  await page.getByLabel('AI에게 만들게 할 작품').fill('유리 숲이 숨 쉬고 그 숨으로 소리가 흔들리게')
+  await page.getByRole('button', { name: '만들게 하기' }).click()
+  const card = page.getByRole('region', { name: 'AI 짓기' })
+  await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')
+  const apps = card.getByRole('list', { name: '앱마다 지은 것' })
+  for (const n of ['Blender', 'TouchDesigner']) {
+    const li = apps.locator('li[data-status="partial"]', { hasText: n })
+    await expect(li).toHaveText(`${n} 일부 지음 — 시간 다 됨 · MCP로 2번 고침(남김 · 실행 취소로 되돌림)`)
+  }
+  await expect(apps.locator('li', { hasText: /Blender|TouchDesigner/ }).filter({ hasText: '못 지음' })).toHaveCount(0)
+  await expect(apps.locator('li[data-status="failed"]', { hasText: 'Pure Data' })).toContainText('실패 — 못 지음 — Claude (구독 · Claude Code CLI)가 137.548초 안에 답하지 않았어요')
+  await page.screenshot({ path: 'test-results/ai-parallel-partial.png' })
+})

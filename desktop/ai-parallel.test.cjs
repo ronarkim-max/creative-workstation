@@ -71,3 +71,22 @@ test('틀린 값 거절 · 다리를 못 붙이면 부르지 않고 이유', asy
   for (const a of ['blender', 'td', 'pd', 'max']) { assert.match(partSystem(a), /COMMON PULSE .* ONE cycle every 2 seconds/); assert.match(partSystem(a), /MUST really change over time/); assert.match(partSystem(a), /in Korean/); }
   assert.match(partSystem('td'), /absTime\.seconds \* 0\.5/);
 });
+
+// PC-PART-01: 앱별 부름이 시간 안에 끝 답을 못 줘도(시간 초과·멈춤) 그동안 MCP로 고친 수가 답에 실려 화면이 '일부 지음'으로 보일 수 있음
+test('PC-PART-01 시간 초과·멈춤이어도 그 부름의 MCP 쓰기 수를 돌려줌 · 다리는 닫힘', async () => {
+  const T = 'Claude (구독 · Claude Code CLI)가 137.548초 안에 답하지 않았어요';
+  const closed = [];
+  const parts = createParts({
+    runner: () => async () => { throw new Error(T); },
+    prepare: async ({ app }) => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => { closed.push(app); return { writes: { [app]: 2 } }; } }),
+  });
+  assert.deepEqual(await parts.ask({ app: 'blender', request: 'x', deepMs: 300000 }), { status: 'error', app: 'blender', why: T, writes: { blender: 2 } });
+  assert.deepEqual(closed, ['blender']);
+  // 진짜 CLI를 멈춘 경우에도 쓰기 수가 실림(위 '멈추기' 시험의 가짜 다리는 앱마다 2번)
+  process.env.FAKE_SLEEP = '20000';
+  const prepared = [], real = make(prepared);
+  const p = real.ask({ app: 'td', request: 'x', deepMs: 300000 });
+  await new Promise((r) => setTimeout(r, 400));
+  real.stopAll();
+  assert.deepEqual(await p, { status: 'error', app: 'td', why: STOPPED_TEXT, writes: { td: 2 } });
+});

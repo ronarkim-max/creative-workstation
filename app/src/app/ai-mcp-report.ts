@@ -12,7 +12,7 @@ export function mcpLineText(r: AiMcpReport): string {
   const picked = aiApps.picked() // off = 이번 부름에서 뺀 것(사람이 뺐거나, 동시 짓기에서 다른 부름이 맡음) — 안 씀
   const per = Object.entries(r.servers ?? {}).filter(([k, v]) => !v.off && (!picked || k === 'app' || picked.includes(k as never))).map(([k, v]) => v.ok ? `${NAMES[k] ?? k} ✓${v.route && v.route !== 'installed-mcp' ? `(${ROUTE[v.route] ?? v.route})` : ''}` : `${NAMES[k] ?? k} ✗ ${v.why}`)
   const w = r.writes ?? { blender: 0, max: 0, td: 0 }
-  const made = [w.blender && `Blender ${w.blender}번 고침`, w.td && `TD ${w.td}개 지음`, w.max && `Max ${w.max}개 더함`].filter(Boolean).join(' · ')
+  const made = [w.blender && `Blender ${w.blender}번 고침`, w.td && `TD ${w.td}개 지음`, w.max && `Max ${w.max}개 더함`, w.pd && `Pd ${w.pd}번 고침`].filter(Boolean).join(' · ')
   return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${r.undone ? ' · 되돌림' : ''}`
 }
 
@@ -20,7 +20,7 @@ export function mcpLineText(r: AiMcpReport): string {
 export async function undoMcpToo(): Promise<string | null> {
   const r = await window.creativeConnections?.aiMcpLast?.().catch(() => null)
   const w = r?.writes
-  if (!r?.used || r.undone || !w || !(w.blender || w.td || w.max)) return null
+  if (!r?.used || r.undone || !w || !(w.blender || w.td || w.max || w.pd)) return null // PC-PART-01: Pd만 고친 부름도 되돌림(데스크톱 undoOne이 Pd를 앎)
   const u = await window.creativeConnections?.aiMcpUndo?.().catch((e: unknown) => ({ status: 'rejected', ok: false, detail: String(e) }))
   return u ? u.detail : null
 }

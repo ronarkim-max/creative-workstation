@@ -9,10 +9,21 @@
 
 ## PC 실측 둘째(11-22 11:52~12:10 · 설치본 P31 f38a612)
 - 설치 성공(update.log). 진짜 Claude 짓기(5분 · 넷 고름): **PC-CARD-01 고침 확인(PC)** — 카드 MCP 줄 "앱 안 Blender ✓ · 앱 안 Pd ✓ · 앱 안 노드 ✓ · TouchDesigner ✓ · Blender 2번 고침 · TD 2개 지음"(전엔 지은 앱까지 '사람이 뺌'). 시간이 다 돼도 지은 것을 띄움(KEEP-BUILT-01 PC 동작).
-- 새 결함 PC-PART-01: 시간이 다 된 앱별 줄이 '실패 — 못 지음'이라 적음(그 앱이 MCP로 실제로 고친 것이 있는데도) → '일부 지음 · 시간 다 됨'이어야 함(정직한 추출) — 다음 작업.
+- 새 결함 PC-PART-01: 시간이 다 된 앱별 줄이 '실패 — 못 지음'이라 적음(그 앱이 MCP로 실제로 고친 것이 있는데도) → '일부 지음 · 시간 다 됨'이어야 함(정직한 추출) — 고침(아래 PC-PART-01 절 · `claude/pc-part`).
 - **Max 차단(원인 좁힘)**: 사용자가 [script start]를 누르고 패치가 @restart 1(새 판)로 다시 읽혔는데도 앱 7424는 LISTENING인데 PC에 node.exe가 하나도 없음(maxprobe2) — Max 9(pid 21240, 11-21부터 켜짐)의 Node for Max가 이 세션에서 node를 못 띄움. 같은 node.exe(v20.6.1)로 새 cw_max_net.js 문법 검사는 통과·max-api 앞까지 실행됨(maxprobe3). → 코드로 못 풂 · **Max를 한 번 껐다 켜야 함(사용자 — 요청표 86)**.
 - 전체 `npm run check`(78c636c 이후): 단위 2596/2596 · e2e 357 통과 · 1 실패(js-box-wav @realtime — 단독 2/2 통과, 밤새 부하 민감).
 - 사용자 데이터 정리: `문서\Creative-Workstation\tree`(옛 세계수 스크립트 4개) 지움(사용자 11-21 "세계수 데이터에서 지워" · 이 세션 삭제 허가).
+
+## PC-PART-01 — 시간이 다 된 앱별 줄이 MCP로 고친 것이 있어도 '실패 — 못 지음' (11-22 · `claude/pc-part` · 사용자 사전 구두 승인 11-22 00:55 · FIX-OR-FEATURE-01 "코드로")
+- 증상(PC 11-22 12:05 · 설치본 P31 f38a612 · 진짜 Claude 5분 · Max 빼고 계속): 카드 MCP 줄 "… · Blender 2번 고침 · TD 2개 지음"인데 '앱마다 지은 것'은 "Blender 실패 — 못 지음 — Claude (구독 · Claude Code CLI)가 137.548초 안에 답하지 않았어요", TD·Pd도 '실패 — 못 지음'.
+- 원인(확정 · 재현 시험이 PC 글 그대로): 데스크톱 `ai-parallel.cjs`는 시간 초과·멈춤(오류)에도 그 부름의 MCP 쓰기 수(`writes`)를 이미 돌려줌 — 화면 `ai-parallel-build.ts`가 끝 답 상태(`status !== 'done'`)만 보고 줄을 '못 지음'·칸을 'failed'로 정함(쓰기 수는 `partsBuilt` = KEEP-BUILT-01 '결과로 띄움'에만 썼음). 그래서 카드는 띄워졌는데 앱별 줄은 거짓 '실패'. 덤으로 찾음: 카드 '실행 취소'의 바깥 되돌리기(`undoMcpToo`)는 Blender·TD·Max 쓰기만 보고 Pd를 안 봐서, Pd만 고친 부름이면 '실행 취소로 되돌림'이 거짓이 될 뻔 — 같이 고침(데스크톱 undoOne은 Pd를 이미 되돌림).
+- 고침(새 단추·새 UX 없음 · 글·판정만): 끝 답이 없고 그 앱 MCP 쓰기 > 0이면 줄 "<앱>: 일부 지음 — 시간 다 됨 · MCP로 N번 고침(남김 · 실행 취소로 되돌림)"(까닭: '…초 안에 답하지' = 시간 다 됨 · 사람이 멈춤 = 멈춤 · 그 밖은 "끝 답 없음(까닭)") · '앱마다 지은 것' 칸 상태 `partial`(카드 글 '일부 지음') · 쓰기 0이면 전과 같이 '실패 — 못 지음 — 까닭'. 요청 대응표(`ai-intent-outside.ts`): partial은 '확인됨'도 '없음'도 아닌 "일부 — <앱> 끝 답 없이 일부만 지음". MCP 줄에 'Pd N번 고침' · `undoMcpToo`가 Pd 쓰기도 봄.
+- ASSUMPTION PART-COUNT: N은 그 부름의 MCP 쓰기 수(Blender execute_code · TD 경로 · Pd 쓰기 도구 · Max 상자)를 그대로 셈 — 무엇을 지었는지 이름(built)은 끝 답에만 있어 이 경우엔 수만 보임(지어내지 않음).
+- 시험(고침 빼면 실패 확인): 단위 ai-parallel-build PC-PART-01(시간 초과 Blender 2 · 멈춤 TD 3 → partial · 쓰기 0 Pd → failed) — 고침 전 파일로 실패 · e2e `ai-parallel-build.spec.ts` PC-PART-01(가짜 다리: Blender·TD 시간 초과 + 쓰기 2 → `li[data-status=partial]` 글 그대로 · Pd 쓰기 0 → '실패 — 못 지음') — 고침 전 파일로 실패 · 단위 ai-intent-outside·ai-mcp-report PC-PART-01 각 1 · desktop `ai-parallel.test.cjs` PC-PART-01(시간 초과·진짜 CLI 멈춤에도 쓰기 수 실림 — 데스크톱은 이미 맞아 고침 없음, 회귀 막기).
+- 돌린 것: 전체 `npm run check`(VM 부하 8~10) — typecheck 0 · lint 오류 0 · 단위 2599/2599 · check:outside 통과 · e2e 363 중 360까지 돌고 1시간 한도로 끊김(실패 4: pc-card-mcp-line·pc-smallbox·rack-vcv·views — 단독으로 다시 돌려 모두 통과 = 부하 시간) · 그래서 **전체 통과 한 번은 못 냄**. `npm run arch` 큰 파일 상한 넘음 0. 스크린샷(직접 봄) `app/test-results/ai-parallel-partial.png`: Blender·TD '일부 지음 — 시간 다 됨 · MCP로 2번 고침(…)', Pd '실패 — 못 지음 — …'. 시험 목록: 새 이름 5개를 끝에 더함(바탕에 이미 있던 PERF-LINK-01 node 1·python 6개 목록 빠짐은 이 변경과 무관 · 안 건드림).
+- 남은 것: PC(설치본) 사람 확인 — 다음 업데이트 파일 뒤.
+- 읽은 원문: 사용자 첨부 지시 전문(d2277884) · AGENTS.md · DECISION_REQUESTS SPEED-PAR-01(14:48·14:50)·KEEP-BUILT-01(14:30~14:36)·PC-CARD-01 절 · DECISIONS_CURRENT 같은 이름 절 · CURRENT_STATE PC 실측 둘째·PC-CARD-01 절 · ai-parallel-build.ts·ai-first-build.ts(firstBuildEnd)·ai-build-overlay.tsx·ai-intent-outside.ts·ai-mcp-report.ts·desktop ai-parallel.cjs·ai-mcp.cjs(parts·merged·undoLast) 전문/관련부.
+- Philosophy fit: 정직한 추출(실제로 바깥 앱에 남은 것을 '못 지음'으로 지우지 않고, 끝 답이 없어 이름을 모른다는 것도 숨기지 않음) · 원본·되돌리기(남은 것을 카드 실행 취소가 되돌린다고 밝히고, Pd도 정말 되돌리게) · 줄인 것 없음.
 
 ## PC 실측 11-22 09:40~09:55 (설치본 P30 39c74da · 사용자가 Renat Table을 닫아 줌 09:36)
 - 설치: P24 → P30 업데이트 성공(update.log: '뺀 예제 지움: tree' · 'solarpunk-branches.blend'). 시작 카드에 솔라펑크·세계수 단추 없음(접근성 트리로 확인) — **완료(PC)**.
