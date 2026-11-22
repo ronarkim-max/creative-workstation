@@ -4,14 +4,11 @@
  * 서로 겹쳐 읽을 수 없었음. 원인: TD 그림이 앞이면 CSS가 큰 화면(.big)을 작은 칸 자리로 줄이기만 하고, 큰 화면용 '그림 위에 띄우기'(absolute) 자리는 그대로 —
  * 300px 칸 안에서 머리글·손잡이 단추·아래 도구가 같은 자리에 겹침. 등급: e2e(진짜 Chromium·진짜 배치) + 가짜 사이드카·가짜 TD 그림(JPEG).
  */
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
 
 const stage = (page: Page) => page.locator('section.blend-stage')
-type Box = { x: number; y: number; width: number; height: number }
-const overlap = (a: Box, b: Box) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 0.5 && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 0.5
-async function boxes(l: Locator): Promise<Box[]> { const n = await l.count(); const out: Box[] = []; for (let i = 0; i < n; i++) { const b = await l.nth(i).boundingBox(); if (b && b.width > 0 && b.height > 0) out.push(b) } return out }
 
 test('BLEND-FULL-01 TD 그림이 와도 작품의 내장 Blender 장면이 결과 칸 전체 · 원래 메인(TD 그림 캔버스)은 가려짐 · 작게를 누르면 작은 칸', async ({ page }) => {
   test.setTimeout(120_000)
