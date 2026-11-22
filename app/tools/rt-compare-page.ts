@@ -8,8 +8,10 @@ import { cameraMatrices } from '../src/app/blend-orbit.ts'
 import { fitOf } from '../src/app/blend-view.ts'
 import type { EvaluatedMesh } from '../src/loop/blend-sidecar.ts'
 
-interface Reply { meshes: EvaluatedMesh[]; cameras?: { name: string; active: boolean; type: string; matrix: number[]; frame: number[][] }[]; materials?: unknown[]; lights?: unknown[]; world?: unknown; frame?: number }
-type Ext = { setScene?(s: { materials?: unknown[]; lights?: unknown[]; world?: unknown; frame?: number; time?: number }): void; drawFrames?: number }
+interface Reply { meshes: EvaluatedMesh[]; cameras?: { name: string; active: boolean; type: string; matrix: number[]; frame: number[][] }[]; materials?: unknown[]; lights?: unknown[]; world?: unknown; frame?: number
+  view?: { transform?: string; look?: string; exposure?: number; gamma?: number } }
+/** RT2 손잡이(blend-gl.ts GlRenderer.setScene · setTier — 계약 RtScene) · 없으면 스튜디오 빛 */
+type Ext = { setScene?(s: unknown): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: unknown }
 
 ;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number } = {}) => {
   const res = await fetch(url), reply = await res.json() as Reply
@@ -20,7 +22,8 @@ type Ext = { setScene?(s: { materials?: unknown[]; lights?: unknown[]; world?: u
   const t0 = performance.now()
   r.setMeshes(meshes)
   const ext = r as unknown as Ext, scene = typeof ext.setScene === 'function'
-  if (scene) ext.setScene!({ materials: reply.materials, lights: reply.lights, world: reply.world, frame: reply.frame, time: extra.time })
+  const has = Array.isArray(reply.materials) || Array.isArray(reply.lights) || !!reply.world
+  if (scene && has) { ext.setTier?.('high'); ext.setScene!({ materials: reply.materials ?? [], lights: reply.lights ?? [], world: reply.world ?? { color: [0, 0, 0], strength: 0 }, ...(reply.view ? { exposure: reply.view.exposure, look: reply.view.look, view: reply.view } : {}) }) }
   const cam = reply.cameras?.find((c) => c.active) ?? reply.cameras?.[0]
   if (!cam) return { error: '장면 카메라 없음' }
   const m = cameraMatrices(cam, w, h, fitOf(meshes))
@@ -28,7 +31,7 @@ type Ext = { setScene?(s: { materials?: unknown[]; lights?: unknown[]; world?: u
   const t1 = performance.now()
   // 여러 번 그려 시간(소프트웨어 GL이라 PC 속도가 아님 — 참고만) · 마지막 그림을 읽음(같은 작업 안에서 toDataURL → 그린 버퍼가 남아 있음)
   const n = 3; let png = ''
-  for (let i = 0; i < n; i++) { r.draw({ view: m.view, proj: m.proj, grid: false }); if (i === n - 1) png = canvas.toDataURL('image/png') }
+  for (let i = 0; i < n; i++) { r.draw({ view: m.view, proj: m.proj, grid: false, ...(extra.time !== undefined ? { time: extra.time } : {}) } as Parameters<typeof r.draw>[0]); if (i === n - 1) png = canvas.toDataURL('image/png') }
   const t2 = performance.now()
-  return { png, uploadMs: t1 - t0, drawMs: (t2 - t1) / n, triangles: r.triangles, sceneLights: scene, camera: cam.name, objects: meshes.map((x) => x.object) }
+  return { png, uploadMs: t1 - t0, drawMs: (t2 - t1) / n, triangles: r.triangles, sceneLights: scene && has, stats: ext.rt ?? null, camera: cam.name, objects: meshes.map((x) => x.object) }
 }

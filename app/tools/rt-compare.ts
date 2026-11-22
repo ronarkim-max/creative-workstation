@@ -5,7 +5,8 @@
  * 로 그리고 수치(rt-metrics.ts)와 나란히 그림(참조 | 실시간 | 휘도 차이)을 저장소 **밖**에 쓴다.
  *
  *   node tools/rt-compare.ts [--chapters 1,2,3,4] [--size 640x360] [--samples 24] [--out /home/claude/rt-compare/<tag>] [--tag 이름]
- *                           [--ref repo|render|<폴더>] [--blend <tidewell.blend>] [--keep-json]
+ *                           [--ref repo|render|<폴더>] [--blend <tidewell.blend>] [--keep-json] [--renderer <작업 가지>] [--sidecar <작업 가지>]
+ * --renderer/--sidecar: 다른 작업 가지(예 RT2 /home/claude/wt/rt-render · RT1 /home/claude/wt/rt-data)의 렌더러·사이드카를 읽기만 해서 씀(합치기 전 미리 대조)
  * --ref repo  : 저장소 renders/*.png(장면 지문이 문서 값과 같을 때만 — 아니면 다시 렌더) · render: 늘 새로 · 폴더: 그 안 tidewell_chN_fXXXX.png
  * 참조는 /home/claude/rt-compare/ref/<장면 sha 8>_<크기>_<표본>/에 남겨 다시 씀(같은 장면·설정이면 렌더 안 함).
  * 건너뜀(실패 아님 — 출력에 SKIP 이유): bpy가 깔린 python(CW_BLENDER_SIDECAR 또는 python3.13)이 없음 → 전부 · Chromium 없음 → 실시간 쪽.
@@ -32,7 +33,7 @@ export function args(argv: readonly string[]) {
   const [w, h] = opt('--size', '640x360').toLowerCase().split('x').map(Number) as [number, number]
   const tag = opt('--tag', new Date().toISOString().slice(0, 16).replace(/[:T]/g, ''))
   return { chapters: opt('--chapters', '1,2,3,4').split(',').map(Number), w, h, samples: Number(opt('--samples', '24')), tag,
-    out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json') }
+    out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json'), renderer: argv.includes('--renderer') ? resolve(opt('--renderer', '')) : undefined, sidecar: argv.includes('--sidecar') ? resolve(opt('--sidecar', '')) : undefined }
 }
 
 export function findPython(): string | null {
@@ -50,8 +51,8 @@ export function findChromium(): string | null {
 }
 
 /** 사이드카(진짜 Blender · 앱이 쓰는 것) 한 개 — JSON 줄 주고받기 */
-function sidecar(py: string) {
-  const car = spawn(py, [join(ROOT, 'integrations/blender_sidecar.py'), '--stdio'], { stdio: ['pipe', 'pipe', 'ignore'] })
+function sidecar(py: string, root = ROOT) {
+  const car = spawn(py, [join(root, 'integrations/blender_sidecar.py'), '--stdio'], { stdio: ['pipe', 'pipe', 'ignore'] })
   const waiting = new Map<number, (r: Record<string, unknown>) => void>()
   createInterface({ input: car.stdout! }).on('line', (l) => { if (!l.startsWith('CWJ ')) return; const r = JSON.parse(l.slice(4)) as { id: number }; waiting.get(r.id)?.(r as Record<string, unknown>); waiting.delete(r.id) })
   let id = 0
@@ -87,9 +88,16 @@ function references(py: string, a: ReturnType<typeof args>, sha: string): Map<nu
   return out
 }
 
-async function bundlePage(): Promise<string> {
+/** 페이지 묶기 · renderer = 다른 작업 가지(예: RT2 /home/claude/wt/rt-render)의 app/src를 읽기만 해서 그 렌더러로 그림(미리 보기 — 합치기 전 대조) */
+async function bundlePage(renderer?: string): Promise<string> {
   const { build } = await import('rolldown') as { build(o: unknown): Promise<{ output: { code?: string }[] }> }
-  const r = await build({ input: join(HERE, 'rt-compare-page.ts'), write: false, platform: 'browser', output: { format: 'iife' }, logLevel: 'silent' })
+  const mine = resolve(HERE, '../src') + '/', other = renderer ? resolve(renderer, 'app/src') + '/' : null
+  const alias = other ? [{ name: 'rt-renderer-root', resolveId(id: string, from?: string) {
+    if (!from || !id.startsWith('.')) return null
+    const abs = resolve(dirname(from), id)
+    return abs.startsWith(mine) ? other + abs.slice(mine.length) : null
+  } }] : []
+  const r = await build({ input: join(HERE, 'rt-compare-page.ts'), write: false, platform: 'browser', output: { format: 'iife' }, logLevel: 'silent', plugins: alias })
   return r.output[0]!.code!
 }
 
@@ -107,7 +115,7 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
   // 실시간 쪽: 사이드카 evaluate(앱과 같은 요청) → JSON → Chromium
   const work = join(process.env.TMPDIR ?? tmpdir(), `rt-compare-${process.pid}`); mkdirSync(work, { recursive: true })
   const blend = join(work, 'tidewell.blend'); copyFileSync(a.blend, blend) // 원본은 읽기만
-  const car = sidecar(py), jsons = new Map<number, string>()
+  const car = sidecar(py, a.sidecar ?? ROOT), jsons = new Map<number, string>()
   try {
     const o = await car.ask({ type: 'open', path: blend }); if (!o.ok) throw new Error('open 실패 ' + JSON.stringify(o).slice(0, 300))
     for (const ch of a.chapters) {
@@ -127,7 +135,7 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
     const { chromium: pw } = await import('@playwright/test')
     const browser = await pw.launch({ executablePath: chromium, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
     try {
-      const page = await browser.newPage(), code = await bundlePage()
+      const page = await browser.newPage(), code = await bundlePage(a.renderer)
       await page.route('http://rt.local/**', async (route) => {
         const u = new URL(route.request().url())
         if (u.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><body style="margin:0;background:#000"></body></html>' })
