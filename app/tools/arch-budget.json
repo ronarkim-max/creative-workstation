@@ -14,6 +14,7 @@
   "app/src/app/fragment-state-history.test.ts": 45000,
   "app/src/app/panels.tsx": 40400,
   "app/src/model/commands.ts": 40300,
-  "app/e2e/blend-embed-real.spec.ts": 42000
+  "app/e2e/blend-embed-real.spec.ts": 42000,
+  "app/src/app/blend-client.ts": 41300
  }
 }

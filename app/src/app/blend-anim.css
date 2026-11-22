@@ -1,0 +1,6 @@
+/* TIDE-ANIM-01: 애니메이션 렌더 프레임 — 실시간 화면·저절로 그림 위(칸 전체 · 비율 그대로) · 누르기는 아래 실시간 화면이 받음 */
+.blend-anim-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 1; background: #050608; }
+.blend-anim-label { position: absolute; left: 10px; bottom: 10px; z-index: 2; padding: 2px 8px; border-radius: 5px; background: rgba(12, 14, 18, .78); color: #cfe6ff; font-size: 12px; pointer-events: none; white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
+.blend-stage.big .blend-anim-label { bottom: auto; left: 50%; transform: translateX(-50%); top: calc(var(--bar-h, 40px) + 44px); } /* 큰 화면: 머리글 바로 아래(아래쪽은 타임라인·도구 띠가 가림) */
+.blend-anim-btn[aria-pressed=true] { background: #2f6fa8; color: #fff; }
+.blend-anim-why { font-size: 11px; color: #ffcf8a; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

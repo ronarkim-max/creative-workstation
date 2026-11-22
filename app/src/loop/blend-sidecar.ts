@@ -50,7 +50,7 @@ export interface EvaluatedMesh { object: string; positions: Float32Array | numbe
   sources?: { source: string; from: number; to: number }[]
   /** VIEW3D-01(더하기만 — 옛 답에는 없음): 면이 부드러운가 · 첫 재질의 실제 값(approx = 이어진 입력의 기본값) · 물체 변환(blend-orbit.ts ObjXform) */
   smooth?: boolean
-  material?: { name: string; color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[]; approx?: boolean }
+  material?: { name: string; color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[]; approx?: boolean; /** TIDE-ANIM-01: 체적만 있는 재질(안개 상자 — 겉면 없음) */ volume?: boolean }
   xform?: { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; animated?: boolean; parents?: string[] }
   /** PERF-LINK-01(더하기만 — known을 보낸 evaluate의 답에만): 이 물체의 평가된 메시 자료(점·법선·삼각형·부드러움·세계 행렬·인스턴스 출처·재질·변환) 지문 */
   fp?: string }
@@ -115,7 +115,7 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   /** PERF-LINK-01(더하기만): known = { 물체: 앱이 가진 메시 지문 } — 있으면 답의 meshes에 지문(fp)이 붙고, 같은 물체는 SameMesh로만 옴(빈 {}도 '지문 주세요') */
   | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][]; known?: Record<string, string> }
-  | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number }; /** VIEW3D-01: 앱 자유 시점 — 그 자리의 임시 원근 카메라로(세계 행렬 행 우선 16 · 세로 화각 라디안) */ view?: { matrix: number[]; fov: number; near?: number; far?: number }; /** VIEW3D-01: 세계가 검은 장면의 미리보기에 임시 스튜디오 세계(장면은 그대로) */ studio?: boolean }
+  | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number }; /** VIEW3D-01: 앱 자유 시점 — 그 자리의 임시 원근 카메라로(세계 행렬 행 우선 16 · 세로 화각 라디안) */ view?: { matrix: number[]; fov: number; near?: number; far?: number }; /** VIEW3D-01: 세계가 검은 장면의 미리보기에 임시 스튜디오 세계(장면은 그대로) */ studio?: boolean; /** TIDE-ANIM-01: 이 프레임의 장면으로 그림(그린 뒤 지금 프레임은 되돌림 · 장면 모양 그대로) */ frame?: number }
   | { id: number; gen: Gen; type: 'save'; path: string; /** AI-BLEND-KEEP-01: 새 파일에 떠 둠(열린 파일 그대로) */ copy?: true }
   /** AI-BLEND-KEEP-01: 지금 장면을 새 앱 관리 사본(<sha256>.blend)으로 떠 둠 — 데스크톱(blend-store)이 이름을 정함 · 답은 kept */
   | { id: number; gen: Gen; type: 'save'; snapshot: true }
@@ -136,7 +136,7 @@ export type SidecarReply =
   /** PERF-LINK-01: known을 보낸 요청이면 meshes에 SameMesh가 섞일 수 있음(바뀐 물체는 메시 전부) · sent = 메시를 다시 보낸 물체 수 */
   | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: (EvaluatedMesh | SameMesh)[]; measures: Measure[]; ms: number; cameras?: BlendCamera[]; sent?: number }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
-  | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)을 썼음 */ studio?: boolean }
+  | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)을 썼음 */ studio?: boolean; /** TIDE-ANIM-01: 그린 프레임 */ frame?: number; /** RENDER-GPU-01 */ render_device?: string }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: true; type: 'kept'; copy: string; sha256: string }
   | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean }

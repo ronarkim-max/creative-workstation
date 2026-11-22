@@ -141,6 +141,9 @@ export function rayAt(v: OrbitView, x: number, y: number, w: number, h: number):
 }
 /** 광선이 맞힌 가장 가까운 물체(삼각형) — 없으면 null. source = 인스턴스 원본(평가가 알려 줄 때만) */
 export function pickRay(meshes: readonly EvaluatedMesh[], o: V3, d: V3): { object: string; source?: string; t: number; point: V3; /** 맞힌 면의 뒷면(면의 법선이 눈 반대쪽 — 감는 순서로) */ back: boolean } | null {
+  // TIDE-ANIM-01: 체적만 있는 물체(안개 상자)는 겉면이 아니므로 다른 것을 맞히지 못했을 때만 고름(그 안에서 누르면 늘 안개가 골라지던 것)
+  const solid = meshes.filter((m) => !m.material?.volume)
+  if (solid.length && solid.length < meshes.length) return pickRay(solid, o, d) ?? pickRay(meshes.filter((m) => m.material?.volume), o, d)
   let best: { object: string; source?: string; t: number; back: boolean } | null = null
   for (const m of meshes) {
     const p = m.positions, idx = m.indices

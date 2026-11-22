@@ -71,6 +71,23 @@ test('BLEND-QUALITY-01 보기 그림: view-*.png는 views/에 — 사람이 누�
   assert.equal(store.renderImage('view-n-1.png'), null) // 오래된 보기 그림은 지워짐
 });
 
+test('TIDE-ANIM-01 애니메이션 프레임: anim-*.png는 anim/에 — 묶음(열쇠·판)마다, 가장 최근 2묶음만 남고 그 안 프레임은 다 남음', async () => {
+  const { dir, seen, store } = setup();
+  await store.request({ id: 3, gen, type: 'open', path: 'abc.blend' });
+  let id = 40;
+  const put = async (set, f) => { const r = await store.request({ id: id++, gen, type: 'render', out: `anim-${set}-f${f}.png`, width: 8, height: 8, frame: f }); assert.equal(r.ok, true); assert.equal(r.out, `anim-${set}-f${f}.png`); assert.equal(seen.at(-1).out, path.join(dir, 'anim', `anim-${set}-f${f}.png`)) };
+  for (const f of [1, 2, 3]) await put('k1-r1', f)
+  for (const f of [1, 2]) await put('k2-r1', f)
+  assert.equal(fs.readdirSync(path.join(dir, 'anim')).length, 5) // 두 묶음 — 아직 안 지움
+  await put('k3-r1', 1) // 셋째 묶음 → 가장 오래된 k1 묶음이 지워짐
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'anim')).sort(), ['anim-k2-r1-f1.png', 'anim-k2-r1-f2.png', 'anim-k3-r1-f1.png'])
+  for (const f of [2, 3, 4]) await put('k3-r1', f) // 같은 묶음 안에서는 지우지 않음
+  assert.equal(fs.readdirSync(path.join(dir, 'anim')).length, 6)
+  assert.match(store.renderImage('anim-k3-r1-f4.png'), /^data:image\/png;base64,iVBOR/)
+  assert.equal(store.renderImage('anim-k1-r1-f1.png'), null)
+  assert.ok(!fs.existsSync(path.join(dir, 'views')) && !fs.existsSync(path.join(dir, 'renders')))
+});
+
 test('신뢰 경계: 절대 경로 · .. · 폴더 구분 · 다른 확장자는 사이드카까지 가지 않는다', async () => {
   const { root, seen, store } = setup();
   const outside = path.join(root, 'orig', '나무 scene.blend');

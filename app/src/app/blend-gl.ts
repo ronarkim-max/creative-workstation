@@ -79,8 +79,11 @@ export function materialOf(m: EvaluatedMesh): GlMaterial {
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d)
   if (!x || !Array.isArray(x.color) || x.color.length < 3 || !x.color.every((v) => typeof v === 'number' && Number.isFinite(v))) return FALLBACK_MATERIAL
   const e = Array.isArray(x.emission) && x.emission.length >= 3 && x.emission.every((v) => typeof v === 'number' && Number.isFinite(v)) ? x.emission.slice(0, 3) : undefined
+  // TIDE-ANIM-01: 체적만 있는 재질(안개 상자)은 겉면이 없음 — 불투명 상자로 그리면 그 안의 시점에서 화면 전체가 회색(조수정 'Mist'). 아주 옅은 막으로만(있다는 것만 보임)
+  if ((x as { volume?: unknown }).volume === true) return { color: [x.color[0]!, x.color[1]!, x.color[2]!, 1], metallic: 0, roughness: 1, alpha: VOLUME_ALPHA, transmission: 0 }
   return { color: [x.color[0]!, x.color[1]!, x.color[2]!, 1], metallic: num(x.metallic, 0), roughness: num(x.roughness, 0.5), alpha: num(x.alpha, 1), transmission: num(x.transmission, 0), ...(e ? { emission: e } : {}) }
 }
+export const VOLUME_ALPHA = 0.04
 /** 바닥 격자 선(z = 0) — 칸 크기는 장면 크기에 맞춘 10의 거듭제곱 */
 export function gridLines(radius: number): { data: Float32Array; step: number; extent: number } {
   const step = Math.pow(10, Math.floor(Math.log10(Math.max(1e-3, radius) / 2))), n = 20, ext = step * n, out: number[] = []

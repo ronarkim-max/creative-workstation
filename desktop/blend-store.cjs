@@ -15,7 +15,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/;
-const MAX_BLEND_BYTES = 2 * 1024 * 1024 * 1024, MAX_PNG_BYTES = 64 * 1024 * 1024, MAX_ANALYZE_BYTES = 256 * 1024 * 1024, VIEW_KEEP = 4;
+const MAX_BLEND_BYTES = 2 * 1024 * 1024 * 1024, MAX_PNG_BYTES = 64 * 1024 * 1024, MAX_ANALYZE_BYTES = 256 * 1024 * 1024, VIEW_KEEP = 4, ANIM_KEEP = 2;
 const fail = (req, code, error) => ({ id: req && Number.isInteger(req.id) ? req.id : 0, gen: (req && req.gen) ?? null, ok: false, code, error });
 
 /**
@@ -30,7 +30,23 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
   const renders = path.join(dir, 'renders');
   // BLEND-QUALITY-01: 결과 화면이 저절로 받는 보기 그림(view-*.png)은 views/에 — 사람이 누른 렌더(renders/)와 섞지 않고, 앱이 만든 보기 그림만 최근 VIEW_KEEP장 남김
   const views = path.join(dir, 'views');
-  const baseOf = (name) => (typeof name === 'string' && name.startsWith('view-') ? views : renders);
+  // TIDE-ANIM-01: 애니메이션 렌더 프레임(anim-<열쇠>-<판>-f<프레임>.png)은 anim/에 — 열쇠·판(장면·설정이 바뀌면 새 판)마다 한 묶음, 가장 최근 ANIM_KEEP 묶음만 남김(원본·사람이 누른 렌더와 섞지 않음)
+  const anim = path.join(dir, 'anim');
+  const baseOf = (name) => (typeof name === 'string' && name.startsWith('view-') ? views : typeof name === 'string' && name.startsWith('anim-') ? anim : renders);
+  const pruneAnim = (fresh) => {
+    const set = (n) => /^(anim-.+)-f-?\d+\.png$/.exec(n)?.[1] ?? null;
+    const mine = set(fresh); if (!mine) return;
+    try {
+      const last = new Map(); // 묶음 → 가장 최근 쓴 때
+      if (!animSeen.includes(mine)) animSeen.push(mine);
+      // 이번 실행에서 쓴 묶음은 쓴 차례로(같은 ms에 쓴 파일이 섞이지 않게), 전에 남은 묶음은 그보다 오래된 것으로 보고 파일 시각 차례
+      for (const n of fs.readdirSync(anim)) { const k = set(n); if (k) last.set(k, animSeen.includes(k) ? 1e15 + animSeen.indexOf(k) : Math.max(last.get(k) ?? 0, fs.statSync(path.join(anim, n)).mtimeMs)); }
+      const old = [...last.entries()].sort((a, b) => b[1] - a[1]).slice(ANIM_KEEP).map(([k]) => k);
+      if (!old.length) return;
+      for (const n of fs.readdirSync(anim)) if (old.includes(set(n))) fs.unlinkSync(path.join(anim, n));
+    } catch { /* 지우기 실패는 다음 차례에 */ }
+  };
+  let animPruned = null; const animSeen = [];
   const pruneViews = (fresh) => { // 방금 그린 것(fresh)은 늘 남김
     try {
       const all = fs.readdirSync(views).filter((n) => n !== fresh && /^view-.+\.png$/.test(n)).map((n) => ({ n, t: fs.statSync(path.join(views, n)).mtimeMs })).sort((a, b) => b.t - a.t);
@@ -88,7 +104,11 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
       renderName = req.out; out = { ...req, out: abs };
     }
     const reply = await car.request(out);
-    if (renderName && reply && reply.ok && reply.type === 'rendered') { if (baseOf(renderName) === views) pruneViews(renderName); return { ...reply, out: renderName }; }
+    if (renderName && reply && reply.ok && reply.type === 'rendered') {
+      if (baseOf(renderName) === views) pruneViews(renderName);
+      else if (baseOf(renderName) === anim) { const k = renderName.replace(/-f-?\d+\.png$/, ''); if (animPruned !== k) { animPruned = k; pruneAnim(renderName); } } // 새 묶음의 첫 장에서 한 번
+      return { ...reply, out: renderName };
+    }
     return typedMeshes(reply); // PERF-LINK-01: 평가 메시는 형식 배열로(화면 IPC가 바이트 덩어리로 옮김)
   }
 

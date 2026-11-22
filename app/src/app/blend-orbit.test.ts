@@ -145,3 +145,16 @@ describe('TIDE-RENDER-01 닫힌 껍데기 안의 장면', () => {
     expect(startView([crystal], plain, 1.5, [{ active: true, type: 'PERSP', matrix: m }])).toEqual({ view: defaultView(plain, 1.5), from: 'fit' })
   })
 })
+
+describe('TIDE-ANIM-01 체적만 있는 물체(안개 상자)', () => {
+  const mist = { ...quad, object: 'Mist', positions: [-1, -1, 2, 1, -1, 2, 1, 1, 2, -1, 1, 2], material: { name: 'TW_MistMat', color: [0.8, 0.8, 0.8], metallic: 0, roughness: 0.5, alpha: 1, volume: true } }
+  it('실시간 화면은 불투명 상자로 그리지 않음(아주 옅은 막) · 고르기는 다른 것을 못 맞혔을 때만', () => {
+    const m = materialOf(mist)
+    expect(m.alpha).toBeLessThan(0.1); expect(m.alpha).toBeGreaterThan(0)
+    const v = numpadView(defaultView(fit, W / H), '7'), mid = rayAt(v, W / 2, H / 2, W, H)
+    expect(pickRay([mist, quad], mid.o, mid.d)!.object).toBe('Floor') // 안개가 앞에 있어도 겉면이 있는 바닥
+    expect(pickRay([mist], mid.o, mid.d)!.object).toBe('Mist') // 안개뿐이면 안개(고를 수는 있음)
+    const corner = rayAt(v, 2, 2, W, H)
+    expect(pickRay([mist, quad], corner.o, corner.d)).toBeNull()
+  })
+})

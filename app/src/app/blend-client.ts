@@ -141,6 +141,7 @@ class NodeSync {
       this.frameWant = null; this.frameAt = performance.now()
       const fr = await this.ask(b, { type: 'frame', seconds: fw.seconds })
       const ok = fr && fr.type === 'framed' ? { frame: fr.frame, fps: fr.fps } : null
+      if (fr && fr.type === 'framed') this.range = { start: fr.start, end: fr.end, fps: fr.fps }
       if (ok && this.lastFrame !== ok.frame) { this.lastFrame = ok.frame; this.needRead = true }
       for (const d of fw.done) d(ok)
       if (!fr) return
@@ -190,6 +191,8 @@ class NodeSync {
   /** PERF-LINK-01: 도는 중에 들어온 월드 프레임(마지막 것 하나) — 다음 바퀴 첫머리에 보냄 */
   frameWant: { seconds: number; done: ((r: { frame: number; fps: number } | null) => void)[] } | null = null
   frameAt = -Infinity
+  /** TIDE-ANIM-01: 장면의 프레임 범위·fps(프레임 답) */
+  range: { start: number; end: number; fps: number } | null = null
   sceneHash: string | null = null
   needRead = true
   mustRead = true
@@ -284,7 +287,7 @@ export const blendSync = {
    * 렌더 한 장 — 지금 작품 상태 그대로(사이드카가 앱 관리 폴더에 씀). BLEND-QUALITY-01: engine = WORKBENCH(Blender Solid 보기)·EEVEE(재질 보기)·CYCLES(최종 · 노이즈 제거).
    * 그사이 장면이 바뀌면(편집·다시 켜짐) 답을 버린다.
    */
-  async render(nodeId: NodeId, width = 960, height = 540, opt: { engine?: RenderEngine; samples?: number; fit?: { c: number[]; r: number } | null; /** VIEW3D-01: 앱 자유 시점 · 미리보기 조명 */ view?: { matrix: number[]; fov: number; near?: number; far?: number } | null; studio?: boolean; /** false = 결과 화면의 저절로 보기(구조 보기의 '최종 렌더' 칸에 싣지 않음) */ keep?: boolean } = {}): Promise<RenderShot | null> {
+  async render(nodeId: NodeId, width = 960, height = 540, opt: { engine?: RenderEngine; samples?: number; fit?: { c: number[]; r: number } | null; /** VIEW3D-01: 앱 자유 시점 · 미리보기 조명 */ view?: { matrix: number[]; fov: number; near?: number; far?: number } | null; studio?: boolean; /** false = 결과 화면의 저절로 보기(구조 보기의 '최종 렌더' 칸에 싣지 않음) */ keep?: boolean; /** TIDE-ANIM-01: 이 프레임으로 · 그림 이름(anim-…) */ frame?: number; out?: string } = {}): Promise<RenderShot | null> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return null
     if (openOwner !== nodeId || !s.sentCopy || !s.live.scene) return null
     const ticket = ++s.renderTicket, epoch = restarts, copy = s.sentCopy
@@ -292,7 +295,7 @@ export const blendSync = {
     const id = ++reqId, gen = s.gen()
     s.rendersOut++
     try {
-      const r = await b.blendRequest!({ id, gen, type: 'render', out: `${opt.keep === false ? 'view' : 'render'}-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: opt.samples ?? 16, ...(opt.engine ? { engine: opt.engine } : {}), ...(opt.fit ? { fit: opt.fit } : {}), ...(opt.view ? { view: opt.view } : {}), ...(opt.studio ? { studio: true } : {}) })
+      const r = await b.blendRequest!({ id, gen, type: 'render', out: opt.out ?? `${opt.keep === false ? 'view' : 'render'}-${nodeId}-${id}-${Date.now()}.png`, width, height, samples: opt.samples ?? 16, ...(opt.engine ? { engine: opt.engine } : {}), ...(opt.frame !== undefined ? { frame: opt.frame } : {}), ...(opt.fit ? { fit: opt.fit } : {}), ...(opt.view ? { view: opt.view } : {}), ...(opt.studio ? { studio: true } : {}) })
       if (!current() || r.id !== id || r.gen.work !== gen.work || r.gen.seq !== gen.seq || !r.ok || r.type !== 'rendered') return null
       const url = await b.blendRenderImage?.(r.out)
       if (!current() || !url) return null
@@ -324,6 +327,7 @@ export const blendSync = {
       const r = await b.blendRequest!({ id, gen, type: 'frame', seconds: Math.max(0, seconds) })
       if (r.id !== id || !r.ok || r.type !== 'framed') return null
       if (s.lastFrame !== r.frame) { s.lastFrame = r.frame; s.needRead = true; again(s) }
+      s.range = { start: r.start, end: r.end, fps: r.fps }
       return { frame: r.frame, fps: r.fps }
     } catch { return null }
   },
@@ -408,6 +412,8 @@ export const blendSync = {
   async idle(nodeId: NodeId): Promise<void> { for (let i = 0; i < 50; i++) { const r = nodes.get(nodeId)?.running; if (!r) return; await r.catch(() => undefined) } },
   /** 이 노드의 다음 세대(사이드카가 '늦음'으로 거절하지 않는 번호) — 쉴 때만 부름 */
   nextGen(nodeId: NodeId): Gen | null { const s = nodes.get(nodeId); if (!s) return null; s.seq++; return s.gen() },
+  /** TIDE-ANIM-01: 장면의 프레임 범위·fps(프레임 답을 받은 적 없으면 null) */
+  range: (nodeId: NodeId) => nodes.get(nodeId)?.range ?? null,
   /** 지금 사이드카에 열린 장면의 주인 노드(없으면 null) */
   owner: (): NodeId | null => openOwner,
   /**
