@@ -40,7 +40,7 @@ X = 1180
 box('title', 'comment', [X, 15, 420, 40], 'Creative Workstation ⇄ Max · 앱이 이 패치를 보고(다리) MCP로 뒤에서 지어요(에이전트). 127.0.0.1만.')
 obj('lb', 'loadbang', X, 60)
 msg('start', 'script start', X, 90)
-obj('node', 'node.script cw_max_net.js @restart 0', X, 120, 260, outs=2)
+obj('node', 'node.script cw_max_net.js @restart 1', X, 120, 260, outs=2)
 obj('bridge', 'js cw_max_patch.js', X, 150, 160)
 wire('lb', 'start')
 wire('start', 'node')

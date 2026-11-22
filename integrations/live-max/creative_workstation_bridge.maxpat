@@ -63,7 +63,7 @@
       260,
       22
      ],
-     "text": "node.script cw_max_net.js @restart 0"
+     "text": "node.script cw_max_net.js @restart 1"
     }
    },
    {

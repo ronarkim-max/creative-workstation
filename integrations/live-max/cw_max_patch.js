@@ -95,7 +95,7 @@ function tick() {
   var t0 = Date.now();
   if (lastTickAt) { tickGap.push(t0 - lastTickAt); if (tickGap.length > TICK_RING) tickGap.shift(); }
   lastTickAt = t0;
-  tellPort();
+  tellPort.call(this);
   var list = objects.call(this); // once per tick: the queued writes and the values below use the same object list
   flushWrites.call(this, list);
   var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS) || (editDue && t0 - lastSnapAt >= EDIT_SNAP_MIN_MS));
@@ -243,8 +243,44 @@ function connected(v) {
   if (!v) dropPending('disconnected'); // PK-03: a late value must not reach the patch after the app is gone
   if (!v && mcpOurs) { try { mcp.call(this, 'stop'); } catch (e) { /* the agent is gone already */ } } // 앱이 켤 때만
 }
-/** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
-function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7424); } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
+/** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 1초마다 다시 알림 · 'hb' = 이 [js]는 'alive'를 알아들음(MAX-REATTACH-01) */
+function tellPort() { if (n % 10 === 1) { outlet(0, 'port', 7424, 'hb'); watchNet.call(this); } } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
+
+// MAX-REATTACH-01 (PC 2026-11-22): 다시 붙기 고리는 node.script(cw_max_net.js) 프로세스 안에 있어, 그 프로세스가 멈추면 Max를 끄거나 패치를
+// 닫았다 열기 전에는 앱에 영영 다시 붙지 않았다(앱이 '패치 열기'를 해도 이미 열린 패치라 Max가 다시 읽지 않음). 이 [js]는 계속 살아 있으므로
+// 여기서 지킨다: 그 프로세스가 2초마다 보내는 'alive'가 NET_DEAD_MS 넘게 끊기면 그 상자에 script stop → (0.5초 뒤) script start.
+// 한 번이라도 'alive'를 들은 뒤에만(옛 cw_max_net.js는 alive를 보내지 않음 — 살아 있는 옛 다리를 자꾸 다시 켜지 않게),
+// 다시 켜기 사이는 30초부터 두 배씩 최대 5분(폭주 막기), 다시 살아나면 처음으로. 앱의 MCP 에이전트 상자(cw_mcp_node)는 건드리지 않는다.
+// 시험만 CW_NET_TIMES = [죽음, 첫 간격, 최대 간격](ms)로 줄인다(Max에는 그 이름이 없음 — typeof로 안전하게)
+var NET_T = typeof CW_NET_TIMES !== 'undefined' && CW_NET_TIMES ? CW_NET_TIMES : [10000, 30000, 300000];
+var NET_DEAD_MS = NET_T[0], NET_RESTART_MIN_MS = NET_T[1], NET_RESTART_MAX_MS = NET_T[2];
+var net = { seenAt: 0, restarts: 0, nextOkAt: 0, startAt: 0 };
+function alive() { net.seenAt = Date.now(); net.restarts = 0; net.nextOkAt = 0; }
+/** 이 패치의 다리 node.script: 이름 'node'(만든 패치) 또는 cw_mcp_node가 아닌 node.script가 하나뿐일 때 그것(둘 이상이면 고르지 않음 — 짐작하지 않음) */
+function netBox() {
+  var named = null, others = [];
+  try { named = this.patcher.getnamed('node'); } catch (e) { named = null; }
+  if (named && named.maxclass === 'node.script') return named;
+  this.patcher.apply(function (o) { if (o.maxclass === 'node.script' && o.varname !== 'cw_mcp_node') others.push(o); });
+  return others.length === 1 ? others[0] : null;
+}
+function watchNet() {
+  var t = Date.now();
+  if (net.startAt) {
+    if (t < net.startAt) return;
+    // 켠 때부터 셈: 새 프로세스가 켜지고 첫 alive를 보낼 시간(NET_DEAD_MS)과 다음 다시 켜기까지의 간격
+    var b0 = netBox.call(this); net.startAt = 0; net.seenAt = t;
+    net.nextOkAt = t + Math.min(NET_RESTART_MAX_MS, NET_RESTART_MIN_MS * Math.pow(2, net.restarts - 1));
+    if (b0) b0.message('script', 'start');
+    return;
+  }
+  if (!net.seenAt || t - net.seenAt < NET_DEAD_MS || t < net.nextOkAt) return;
+  var b = netBox.call(this); if (!b) return;
+  net.restarts++;
+  net.startAt = t + 500;
+  if (typeof post === 'function') post('CW: 다리 프로그램(node.script cw_max_net.js)이 ' + Math.round((t - net.seenAt) / 1000) + '초 동안 답이 없어 다시 켭니다(' + net.restarts + '번째)\n');
+  b.message('script', 'stop');
+}
 function msg_float(v) { if (isFinite(v)) level = v; }
 function msg_int(v) { msg_float(v); }
 function loadbang() { start(); }
