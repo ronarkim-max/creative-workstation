@@ -177,7 +177,7 @@ export function extRandomOps(p: Project, seed: number, sources: ExtSources, opts
 
   if (shape === 'chain') {
     let o = start(); const n = 1 + Math.floor(r() * 3)
-    for (let i = 0; i < n; i++) o = step(o, 300 + i * 220, 80)
+    for (let i = 0; i < n; i++) o = step(o, 300 + i * 260, 80)
     const k = 1 + Math.floor(r() * 2); for (let i = 0; i < k; i++) into(o, sink(o), 80 + i * 140)
   } else if (shape === 'branch') {
     const o = step(start(), 300, 200), k = 2 + Math.floor(r() * 2)
@@ -212,7 +212,7 @@ export function extRandomOps(p: Project, seed: number, sources: ExtSources, opts
     const ns = 2 + Math.floor(r() * 3); for (let i = 0; i < ns; i++) outs.push(start())
     const nl = 2 + Math.floor(r() * 5)
     for (let i = 0; i < nl; i++) {
-      const id = law(pick(LAWS)(r), `법칙 g${i + 1}`, 300 + (i % 3) * 220, 60 + i * 110)
+      const id = law(pick(LAWS)(r), `법칙 g${i + 1}`, 300 + (i % 3) * 260, 60 + i * 110)
       const srcs = r() < 0.45 ? [pick(outs), pick(outs)] : [pick(outs)]
       for (const s of srcs.filter((v, k, a) => a.indexOf(v) === k)) { edge(s[0], s[1], id, 'in'); used.add(`${s[0]}|${s[1]}`) }
       outs.push([id, 'out'])
@@ -222,6 +222,20 @@ export function extRandomOps(p: Project, seed: number, sources: ExtSources, opts
   // ASSUMPTION(Claude): 결과 화면이 MOCK 미리보기(가짜 입자)로 남지 않게 식 그림이 하나도 없으면 마지막 법칙에서 식 그림 하나를 더 받는다
   // (매체 순서를 정하는 것이 아니라 결과 화면을 실제 계산으로 — 소리는 무작위로 있거나 없음)
   if (!pictures) { const last = [...ops].reverse().find((o) => o.type === 'node.add' && (o.args as { node: GraphNode }).node.kind === 'mapper' && !(o.args as { node: GraphNode }).node.label.startsWith('0..1 →')); const from: Out = last ? [(last.args as { node: GraphNode }).node.id, 'out'] : takeInApp(); edge(from[0], from[1], sinkPicture().node, 'in') }
+  // REACH-RATIO-01이 찾은 배치 결함(2026-11-22): 식 소리·식 그림(x 1100)은 빈 작품의 Result(x 900)보다 **오른쪽**에 놓여 Result로 가는 선이 늘 거꾸로 돌아
+  // 두 노드 밑으로 지나감(구조 보기에서 선 길이의 절반 넘게 가려짐 — 선을 눌러 고르기 어려움). Result를 Result로 들어가는 노드들의 오른쪽(+300)·가운데 높이로 옮김(같은 거래 · 실행 취소 한 번).
+  // 같은 날: 법칙 사이 간격 220(노드 폭 약 185 → 틈 35)은 작은 창에서 법칙→법칙 선이 몇 화소만 남아 끝의 단자 밑에 묻힘 → 260.
+  if (result) {
+    const into = new Set(ops.flatMap((o) => (o.type === 'edge.connect' && (o.args as { edge: { target: { nodeId: string }; source: { nodeId: string } } }).edge.target.nodeId === result ? [(o.args as { edge: { source: { nodeId: string } } }).edge.source.nodeId] : [])))
+    const at = ops.flatMap((o) => (o.type === 'node.add' && into.has((o.args as { node: GraphNode }).node.id) ? [(o.args as { position: { x: number; y: number } }).position] : []))
+    if (at.length) {
+      const all = ops.flatMap((o) => (o.type === 'node.add' ? [(o.args as { position: { x: number; y: number } }).position] : []))
+      const x = Math.max(...at.map((q) => q.x)) + 300
+      let y = Math.round(at.reduce((a, q) => a + q.y, 0) / at.length)
+      if (all.some((q) => Math.abs(q.x - x) < 200 && Math.abs(q.y - y) < 120)) y = Math.max(...all.map((q) => q.y)) + 140 // 같은 줄의 보내기 노드(x 1400)와 겹치면 그 아래로
+      ops.push({ type: 'node.move', args: { nodeId: result, x, y } })
+    }
+  }
   const programs = [...usedProg]
   const rd = ops.filter((o) => o.type === 'node.add' && (o.args as { node: GraphNode }).node.effects?.includes('external-read')).length
   const wr = ops.filter((o) => o.type === 'node.add' && (o.args as { node: GraphNode }).node.effects?.includes('external-write')).length
