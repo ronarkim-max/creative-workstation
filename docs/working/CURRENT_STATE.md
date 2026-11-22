@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## TD-PRO-01 조수정 TD 단계 프로 품질 · 월드 시간 따라 바뀌는 모습(11-22 · `claude/tide-td` · A3 · ART-TOOLS-01·ART-TIME-01)
+- 커스틱을 다시 씀: 너울 6 + 잔물결 6 해석 미분 · 굴절 사상 야코비안 넓이 비 · 파장별 굴절률(분산) · 깊이·흡수(Beer-Lambert) · 화소당 4점 · 선형 HDR. 뒤에 `glare`(320×180) → `grade`(블룸·빛살·렌즈 먼지·색수차·ACES·보정·비네트·필름 입자) → **PoST**(사용자 팔레트 .tox · loadTox · 없으면 건너뛰고 적음) → out.
+- **장별 모습 표 `chapter_looks`(TD-LOOK-01)**: 장마다 물·빛·잔상·굴절·보정·LUT 한 줄 → 월드 박을 따라 섞여 `look_now` → 셰이더 값. 사람이 TD 안 칸을 고치면 다음 프레임부터 · 줄을 더하면 장이 늘어남. `water_clock`: 월드가 멈춰도 물이 흐름(idle).
+- GLSL TOP 값 칸을 Derivative 문서 이름(Vectors 순서열 `vec<i>name`)으로 — 전의 `uniname<i>`는 문서에 없는 이름(진짜 TD 첫 실행에서 값이 실제로 들어갔는지 미확인).
+- 조사: PoST에는 블룸·입자·색수차가 없음(레벨·LUT·컬러 밸런스·커브·AA) → 그건 우리 GLSL. RayTK·MediaPipe·TDXMorph는 이번에 안 씀(이유: ARTWORK_TIDEWELL TD-PRO-01 도구 표).
+- 검증: **GLSL VM**(verify_glsl.cjs — 세 GLSL을 TD 차례로 WebGL2에서 · 장별 값은 빌드 글 섞기 글 그대로 · Blender 작업 중 렌더 입력 · PoST LUT .cube 흉내 · 그림 직접 봄) · **fake-sdk** test_tidewell_td 15(새 8) · 파이썬 전체 284 통과. **진짜 TD 미검증(PC)** — Textport 한 줄과 확인 다섯 가지: ARTWORK_TIDEWELL TD-PRO-01.
+- Philosophy fit: 넓힘 — 장의 모습이 TD 안 표 한 장으로 드러나 사람이 칸·줄 단위로 직접 고침(직접 편집) · 시간에 따라 바뀜(ART-TIME-01) · 사용자 설치 도구(PoST)를 씀(ART-TOOLS-01). 줄인 것 없음(손잡이·되돌림 값·unwire 그대로). 한계: 빛 그물이 장면의 실제 수면 자리와 맞지 않음(깊이가 TD로 안 옴).
+
 ## PC 실측 다섯째(11-22 17:23~19:40 · P32 → P33 74d1357 · agent-desktop + 화면 클릭 일부)
 - **완료(PC)** Max 다시 붙음: Claude가 Max `script start`를 화면 클릭으로 누름(agent-desktop headless는 마우스 거절) → 7424 ESTABLISHED. 앱 안 진짜 Claude가 대화로 진짜 Max에 월드 박(`[udpreceive 7405]→[route /cw/world/beat …]`) 공명 패치를 지음 · 결정 면적 → Max 값은 길이 없다고 정직하게 말함(결정 대기 (가)).
 - **완료(PC · 진짜 TD 첫 실행)** 조수정 TD 네트워크: 첫 실행에서 결함 3개 — ① 옛 /cw_probe에 world_* CHOP·받기 규칙 없음(TD-PROBE-UPGRADE-01 고침 · 새로고침으로 6개 채움) ② GLSL 입력 1이 비어 셰이더 컴파일 실패 ③ 다른 망 사이 선이 안 이어져 out_picture 끊김(TD-REAL-WIRE-01 고침). 고친 뒤 앱 결과 화면에 조수정 TD 그림(GLSL 커스틱 · 초당 20장) 확인.
