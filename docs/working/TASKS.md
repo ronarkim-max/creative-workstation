@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] I118 1~2단계(#118, 11-22 무인): 점 밀어내기 CPU 기준 · WGSL compute·draw · CPU↔GPU 대조(SwiftShader 차 0) · CPU 대체 표시 구현·VM 시험 끝(`claude/i118-particles`) → ui-r5에 합치기 · 전체 검사 · Windows 실제 GPU 1만 실측(요청표 83) · 남은 것: 3단계(구조 보기 노드·결과 보기·고르기·Undo·저장·시간축·오디오) · Three.js TSL 비교 확인(DECISION_REQUESTS I118)
 - [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — 고칠지) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
 - [ ] ART-TIDEWELL-01 TD + TD-BACK-01(11-22 무인): TD 빌드 글·GLSL·되돌림 길 구현·시험 끝(`claude/art-td`) → `claude/artwork-tidewell`에 합침 · PC 진짜 TD에서 빌드 글 실행 + 밝기 → Max 잔향 확인(요청표 80) · "코드로/기능으로" 답(DECISION_REQUESTS TD-BACK-01)
 
