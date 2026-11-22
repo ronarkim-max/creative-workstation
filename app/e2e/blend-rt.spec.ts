@@ -33,14 +33,14 @@ async function setup(page: Any, w: number, h: number) {
 }
 /** 그 쪽에서: 렌더러를 만들고 장면을 올려 n번 그림(한 장마다 1화소 읽기로 GPU 끝까지 기다려 시간을 잼) */
 const renderIn = (page: Any, opt: { real: boolean; rt: boolean; n: number; tier?: string; only?: string }) => page.evaluate(async (o: Any) => {
-  const g = globalThis as Any, api = g.__blendRt, c = document.getElementById('c') as HTMLCanvasElement
+  const g = globalThis as Any, api = g.__blendRt, c = g.document.getElementById('c')
   let meshes
   if (o.real) { const head = await (await fetch('/mesh.json')).json(); meshes = api.meshesFromExport(head, await (await fetch('/mesh.bin')).arrayBuffer()) } else meshes = api.tidewellLikeMeshes()
   const r = api.createRenderer(c); if (!r) return { ok: false }
   r.setMeshes(meshes)
   if (o.rt) { const sc = api.rtSceneOf(api.TIDEWELL_SCENE); if (o.only) sc.lights = sc.lights.filter((l: Any) => o.only.split(',').includes(l.name)); r.setScene(sc); if (o.tier) r.setTier(o.tier) }
   const fit = api.fitOf(meshes), m = api.cameraMatrices(api.TIDEWELL_CAMERA, c.width, c.height, fit)
-  const gl = c.getContext('webgl2') as WebGL2RenderingContext, px = new Uint8Array(4), ms: number[] = []
+  const gl = c.getContext('webgl2'), px = new Uint8Array(4), ms: number[] = []
   const tiers: string[] = [], errs: string[] = []
   for (let i = 0; i < o.n; i++) { const t0 = performance.now(); r.draw({ ...m, grid: false, time: 1.5 }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const e = gl.getError(); if (e) errs.push(`${i}:${e}`); ms.push(performance.now() - t0); if (i < o.n - 1) { await new Promise((res) => setTimeout(res, 20)); tiers.push(r.rt?.tier ?? '') } }
   // 밝기 통계(그린 직후 같은 틱 — preserveDrawingBuffer 없이도 읽힘)
@@ -53,8 +53,8 @@ const renderIn = (page: Any, opt: { real: boolean; rt: boolean; n: number; tier?
 }, opt)
 async function refLuma(page: Any) {
   return page.evaluate(async () => {
-    const im = new Image(); im.src = '/ref.png'; await im.decode()
-    const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const x = cv.getContext('2d')!; x.drawImage(im, 0, 0)
+    const g = globalThis as Any, im = new g.Image(); im.src = '/ref.png'; await im.decode()
+    const cv = g.document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const x = cv.getContext('2d')!; x.drawImage(im, 0, 0)
     const d = x.getImageData(0, 0, im.width, im.height).data; let s = 0, sq = 0; const n = im.width * im.height
     for (let i = 0; i < n; i++) { const l = (0.2126 * d[i * 4]! + 0.7152 * d[i * 4 + 1]! + 0.0722 * d[i * 4 + 2]!) / 255; s += l; sq += l * l }
     return { mean: s / n, std: Math.sqrt(sq / n - (s / n) ** 2), w: im.width, h: im.height }

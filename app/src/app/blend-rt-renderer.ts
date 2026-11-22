@@ -204,7 +204,11 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1.5, 3)
         g.uniformMatrix4fv(P.shadow.u('uLVP'), false, vp)
         // 투과 재질(물·결정)도 그림자를 드리움 — Cycles도 유리 BSDF는 그림자 광선을 막음(빛은 굴절 커스틱 길로만 — 실시간은 안 그림: 근사 표)
-        for (const p of parts) { if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue; g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(p)); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
+        // 단, 빛이 그 투과 물체 상자 안에 있으면(물속 PoolGlow · 결정 사이 CoreGlow) 그 물체의 투과 칸은 그림자에서 뺌 — 안에서 바닥·둔덕을 바로 비춤(RT4 '물 아래가 검음')
+        const lp = lightFrame(l).pos, inside = (p: RtPart) => [0, 1, 2].every((k) => lp[k]! >= p.lo[k]! - 1e-3 && lp[k]! <= p.hi[k]! + 1e-3)
+        for (const p of parts) { if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue; g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(p)); g.bindVertexArray(p.vao)
+          if (!inside(p)) { g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0); continue }
+          for (const gr of p.groups) if (matOf(scene, p, gr.slot).m.transmission <= 0.5) g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4) }
         g.disable(g.POLYGON_OFFSET_FILL)
         shadowIx.set(l.name, i); shM.set(vp, i * 16); shP.set([1 / sm.t.w, 1, fit.r * 2 / sm.t.w * 1.5, 0], i * 4)
       })

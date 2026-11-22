@@ -42,7 +42,7 @@ Hit lightAt(int i, vec3 p, vec3 n, vec3 R, bool spec){
     } else if (spec && e.w > 0.0) { vec3 toC = a.xyz - p; vec3 cr = dot(toC, R) * R - toC; lp = a.xyz - cr * clamp(e.w / max(1e-4, length(cr)), 0.0, 1.0); h.spread = e.w; }
     else h.spread = e.w;
     vec3 v = lp - p; float d2 = max(dot(v, v), 1e-4); h.d = sqrt(d2); h.L = v / h.d;
-    float k = 1.0 / d2;
+    float k = 1.0 / (d2 + max(e.w * e.w, 0.0025)); // 빛 반지름(최소 5 cm)으로 자름 — 벽 바로 앞 빛의 광점·넘침(RT4 장 I) 막기
     if (t == 1) { float x = clamp((dot(-h.L, b.xyz) - b.w) / c.w, 0.0, 1.0); k *= x * x * (3.0 - 2.0 * x); }
     if (t == 3) k *= max(dot(-normalize(a.xyz - p), b.xyz), 0.0);
     h.E = c.rgb * k;
@@ -192,7 +192,9 @@ void main(){
 
 /** 합치기: 겉면 × 통과율 + 안개 · 블룸 고르기용 HDR */
 export const COMPOSE_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uHdr; uniform sampler2D uFogT; uniform float uFogOn;
-void main(){ vec3 c = texture(uHdr, vUv).rgb; if (uFogOn > 0.5) { vec4 f = texture(uFogT, vUv); c = c * f.a + f.rgb; } o = vec4(c, 1.0); }`
+void main(){ vec3 c = texture(uHdr, vUv).rgb; if (uFogOn > 0.5) { vec4 f = texture(uFogT, vUv); c = c * f.a + f.rgb; }
+  // NaN·무한대·반정밀 넘침 막기(검은 화소 — RT4 장 I)
+  c = clamp(c, 0.0, 6.0e4); if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); o = vec4(c, 1.0); }`
 /** 블룸 내리기(13탭 — CoD 방식 근사) · 첫 단은 부드러운 문턱 */
 export const DOWN_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst; uniform float uThresh;
 vec3 s(vec2 d){ return texture(uSrc, vUv + d * uTexel).rgb; }
