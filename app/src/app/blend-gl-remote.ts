@@ -49,8 +49,10 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
         let k = keys.get(m)
         if (k !== undefined) { list.push({ key: k }); continue }
         k = next++; keys.set(m, k)
-        // 일꾼이 그릴 것만(점·삼각형·법선·재질·부드러움) — 변환·출처 등은 화면이 씀
-        const mesh: EvaluatedMesh = { object: m.object, positions: m.positions, indices: m.indices, ...(m.normals ? { normals: m.normals } : {}), ...(m.material ? { material: m.material } : {}), ...(m.smooth !== undefined ? { smooth: m.smooth } : {}) }
+        // 일꾼이 그릴 것만(점·삼각형·법선·재질·부드러움 · RT-VIEW-01 재질 칸·삼각형마다 칸·점마다 방출) — 변환·출처 등은 화면이 씀
+        // RT-Q2: 예전엔 materials·faceMaterial을 빠뜨려 PC(일꾼 스레드)에서 물체마다 재질 하나로 그림(결정 속 금·균열도 결정 재질) — VM 대조(화면 스레드)와 달랐음
+        const mesh: EvaluatedMesh = { object: m.object, positions: m.positions, indices: m.indices, ...(m.normals ? { normals: m.normals } : {}), ...(m.material ? { material: m.material } : {}), ...(m.smooth !== undefined ? { smooth: m.smooth } : {}),
+          ...(m.materials ? { materials: m.materials } : {}), ...(m.faceMaterial ? { faceMaterial: m.faceMaterial } : {}), ...(m.vertexEmission ? { vertexEmission: m.vertexEmission, ...(m.vertexEmissionMaterial ? { vertexEmissionMaterial: m.vertexEmissionMaterial } : {}) } : {}) }
         bytes += (m.positions.length + m.indices.length + (m.normals?.length ?? 0)) * 4
         list.push({ key: k, mesh })
       }

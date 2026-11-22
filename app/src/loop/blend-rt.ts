@@ -44,9 +44,13 @@ export interface BakeResult { object: string; key?: string; reused?: boolean; ma
 export interface BakeReplyBody { type: 'baked'; bakes: BakeResult[]; ms: number; device: string }
 
 /** 평가 답에 더해지는 칸(RT-VIEW-01) */
-export interface RtSceneFields { materials?: RtMaterial[]; lights?: RtLight[]; world?: RtWorld; /** 이 답을 계산한 장면 프레임 */ frame?: number; rtMs?: number }
+/** 장면 색 관리(Blender view_settings — RT2 요청 ①) · 실시간 톤이 같은 노출·Look으로 */
+export interface RtView { transform?: string; look?: string; exposure?: number; gamma?: number; display?: string }
+export interface RtSceneFields { materials?: RtMaterial[]; lights?: RtLight[]; world?: RtWorld; view?: RtView; /** 이 답을 계산한 장면 프레임 */ frame?: number; rtMs?: number }
 /** 평가 메시에 더해지는 칸: 재질 칸 이름(차례 = faceMaterial 값) · 삼각형마다 칸 번호(재질이 둘 이상일 때만; 데스크톱은 Uint8Array, 사이드카 원문은 base64) */
 export interface RtMeshFields { materials?: (string | null)[]; faceMaterial?: Uint8Array | string
+  /** RT-Q2: 점마다 방출 rgb(× 세기 · 선형) — 재질 방출이 점 속성(Attribute 노드 — 예 조수정 tw_age → Age Glow 색 띠)으로만 정해질 때 사이드카가 점마다 계산(텍스처는 평균). 그 재질 칸(\`vertexEmissionMaterial\`)에만 씀. 데스크톱은 Float32Array, 원문은 base64 */
+  vertexEmission?: Float32Array | string | number[]; vertexEmissionMaterial?: string
   /** 삼각형(+점 개수) 지문 — knownTopo를 보낸 evaluate에서(빈 {}도 '지문 주세요') · topoSame = 보낸 knownTopo와 같아 indices를 뺌(앱이 가진 삼각형을 그대로 씀, 점·법선만 새로) */
   topo?: string; topoSame?: true }
 

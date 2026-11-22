@@ -49,9 +49,11 @@ class _Eval:
                'ShaderNodeCameraData', 'ShaderNodeTangent', 'ShaderNodeWireframe', 'ShaderNodeBevel', 'ShaderNodeHairInfo', 'ShaderNodeParticleInfo',
                'ShaderNodeSeparateXYZ', 'ShaderNodeVectorMath', 'ShaderNodeMapping', 'ShaderNodeCombineXYZ', 'ShaderNodeTexImage', 'ShaderNodeTexEnvironment')
 
-    def __init__(self):
+    def __init__(self, attrs=None):
         self.approx = []
         self._depth = 0
+        self.tex = None  # RT-Q2: 텍스처 노드 → 표본 값(함수) · None = 평균
+        self.attrs = attrs  # RT-Q2: {속성 이름: 값} — 점마다 계산할 때만(아니면 None = 공간 값으로 봄)
 
     def note(self, node):
         if node.name not in self.approx:
@@ -107,8 +109,18 @@ class _Eval:
             return float(out.default_value)
         if t == 'ShaderNodeRGB':
             return [float(x) for x in out.default_value]
+        if t == 'ShaderNodeAttribute' and self.attrs is not None and node.attribute_name in self.attrs:
+            v = self.attrs[node.attribute_name]  # RT-Q2: 점마다 값(vertex_emission) — 그 점의 실제 속성 값
+            if out.name == 'Fac':
+                return self._f(v) if isinstance(v, list) else float(v)
+            if out.name == 'Alpha':
+                return 1.0
+            return list(v) + [1.0] if isinstance(v, list) else [float(v)] * 3 + [1.0]
         if t in self.TEX_MEAN:
             self.note(node)
+            if self.tex is not None:  # RT-Q2: 표본마다 텍스처 값(평균색 = 표본 평균 — 색 띠처럼 굽은 식은 평균값의 색 ≠ 색의 평균)
+                v = self.tex(node)
+                return [v] * 3 + [1.0] if out.name in ('Color',) else v
             if out.name in ('Color',):
                 return [self.TEX_MEAN[t]] * 3 + [1.0]
             return self.TEX_MEAN[t]
@@ -242,9 +254,15 @@ class _Eval:
                 self.note(node)
                 return None
             bt = getattr(node, 'blend_type', 'MIX')
-            if bt != 'MIX':
+            # RT-Q2: 섞기 방식(Blender 식) — 예전엔 모두 MIX로 계산해 곱하기(MULTIPLY · f=1)가 B만 남김(조수정 벽 바탕색이 젖음 값 0.71)
+            ops = {'MIX': lambda x, y: y, 'MULTIPLY': lambda x, y: x * y, 'ADD': lambda x, y: x + y, 'SUBTRACT': lambda x, y: x - y,
+                   'SCREEN': lambda x, y: 1 - (1 - x) * (1 - y), 'DARKEN': min, 'LIGHTEN': max, 'DIFFERENCE': lambda x, y: abs(x - y),
+                   'OVERLAY': lambda x, y: 2 * x * y if x < 0.5 else 1 - 2 * (1 - x) * (1 - y), 'DIVIDE': lambda x, y: x / y if y else x}
+            fn = ops.get(bt)
+            if fn is None:
                 self.note(node)
-            return [a[i] * (1 - f) + b[i] * f for i in range(3)] + [1.0]
+                fn = ops['MIX']
+            return [a[i] * (1 - f) + fn(a[i], b[i]) * f for i in range(3)] + [1.0]
         a, b = self._f(a), self._f(b)
         return None if None in (a, b) else a * (1 - f) + b * f
 
@@ -280,6 +298,29 @@ def _shader_nodes(sock, ev, seen=None, weight=1.0, acc=None):
     else:
         acc.append((n, weight))
     return acc
+
+
+def _sampled_mean_colour(sock, n=24):
+    '''RT-Q2: 이어진 바탕색의 **평균색** — 텍스처 노드 값을 표본마다 0.1~0.9에서 고르게(노드마다 다른 순서) 넣어 색을 계산하고 평균.
+    평균값 하나를 색 띠에 넣으면(옛 길) 조수정 벽 TW_CavernMat이 0.71(밝은 회색 — Cycles 벽은 어두운 회갈색)이 됨. 텍스처가 없거나 계산이 안 되면 None.'''
+    if sock is None or not sock.is_linked:
+        return None
+    up = _upstream(sock)
+    texs = sorted(nd.name for nd in up if nd.bl_idname in _Eval.TEX_MEAN)
+    if not texs:
+        return None
+    acc, got = [0.0, 0.0, 0.0], 0
+    for i in range(n):
+        ev = _Eval()
+        order = {nm: k for k, nm in enumerate(texs)}
+        ev.tex = lambda node, i=i, order=order: 0.1 + 0.8 * (((i * 0.618034 + order.get(node.name, 0) * 0.414214) % 1.0))
+        c = ev.socket(sock)
+        if not isinstance(c, list):
+            return None
+        for k in range(3):
+            acc[k] += max(0.0, float(c[k]))
+        got += 1
+    return [x / got for x in acc] if got else None
 
 
 def material(mat):
@@ -333,6 +374,9 @@ def material(mat):
         t = n.bl_idname
         if t == 'ShaderNodeBsdfPrincipled':
             c = col(n, 'Base Color')
+            mc = _sampled_mean_colour(n.inputs.get('Base Color'))
+            if mc is not None:
+                c = mc
             if c:
                 out['baseColor'] = [_r(c[0]), _r(c[1]), _r(c[2]), out['alpha']]
             out['metallic'] = _r(num(n, 'Metallic', d=0.0))
@@ -342,8 +386,14 @@ def material(mat):
             out['alpha'] = _r(num(n, 'Alpha', d=1.0))
             out['baseColor'][3] = out['alpha']
             disp = num(n, 'Dispersion', d=None)
+            if disp is None and n.inputs.get('Transmission Dispersion Abbe Number') is not None:
+                # RT-Q2: Blender 5 Principled — 분산 = 배율 / 아베 수(n_F − n_C = (n − 1)/V · 계약 dispersion 정의와 같음)
+                sc, ab = num(n, 'Transmission Dispersion Scale', d=0.0), num(n, 'Transmission Dispersion Abbe Number', d=0.0)
+                disp = sc / ab if sc and ab and ab > 0 else None
             if disp:
                 out['dispersion'] = _r(disp)
+            if num(n, 'Thin Wall', d=0.0):
+                out['thinWall'] = True  # RT-Q2: 얇은 벽(굴절 없이 지나감 — 균열 막 · 비눗방울)
             ss = num(n, 'Subsurface Weight', 'Subsurface', d=0.0)
             if ss:
                 out['subsurface'] = _r(ss)
@@ -400,6 +450,86 @@ def material(mat):
     if ev.approx:
         out['approx'] = ev.approx
     return out
+
+
+_VERTEX_OK = ('ShaderNodeAttribute', 'ShaderNodeMath', 'ShaderNodeMapRange', 'ShaderNodeClamp', 'ShaderNodeValToRGB', 'ShaderNodeMix', 'ShaderNodeMixRGB',
+              'ShaderNodeSeparateColor', 'ShaderNodeSeparateRGB', 'ShaderNodeCombineColor', 'ShaderNodeCombineRGB', 'ShaderNodeInvert', 'ShaderNodeGamma',
+              'ShaderNodeValue', 'ShaderNodeRGB', 'NodeReroute') + tuple(_Eval.TEX_MEAN)
+
+
+def _upstream(sock, acc=None, depth=0):
+    acc = set() if acc is None else acc
+    if sock is None or not sock.is_linked or depth > 40:
+        return acc
+    nd = sock.links[0].from_node
+    if nd in acc:
+        return acc
+    acc.add(nd)
+    for i in nd.inputs:
+        _upstream(i, acc, depth + 1)
+    return acc
+
+
+def vertex_emission(me, ob, np, max_unique=4096):
+    '''RT-Q2: 재질 방출이 **점 속성**(Attribute 노드 · GEOMETRY)으로만 정해지면 점마다 방출 rgb × 세기를 계산 — 텍스처 노드는 평균(근사 그대로).
+    조수정 결정: tw_age → Age Glow 색 띠(어린 결정만 청록으로 빛남) — 한 값(평균)으로 보내면 결정 전체가 같은 청록 판이 됨(PC 화면 · 11-23).
+    값이 같은 점은 한 번만 계산(결정마다 나이 하나). 답 = (점마다 rgb float32 [nv*3], 재질 이름) · 해당 없으면 None.'''
+    mats = list(me.materials) or ([s.material for s in ob.material_slots] if ob is not None else [])
+    for mat in mats:
+        if mat is None or mat.node_tree is None:
+            continue
+        mo = _active_output(mat.node_tree)
+        if mo is None:
+            continue
+        surf = _shader_nodes(mo.inputs.get('Surface'), _Eval())
+        main = max(surf, key=lambda nw: nw[1])[0] if surf else None
+        if main is None or main.bl_idname != 'ShaderNodeBsdfPrincipled':
+            continue
+        ec, es = main.inputs.get('Emission Color'), main.inputs.get('Emission Strength')
+        socks = [x for x in (ec, es) if x is not None and x.is_linked]
+        if ec is None or not socks:
+            continue
+        up = set()
+        for x in socks:
+            _upstream(x, up)
+        if any(nd.bl_idname not in _VERTEX_OK for nd in up):
+            continue
+        names = sorted({nd.attribute_name for nd in up if nd.bl_idname == 'ShaderNodeAttribute' and nd.attribute_type == 'GEOMETRY'})
+        if not names:
+            continue
+        nv = len(me.vertices)
+        cols = []
+        for nm_ in names:
+            a = me.attributes.get(nm_)
+            if a is None or a.domain != 'POINT' or a.data_type not in ('FLOAT', 'FLOAT_VECTOR', 'FLOAT_COLOR'):
+                cols = None
+                break
+            k = 1 if a.data_type == 'FLOAT' else (3 if a.data_type == 'FLOAT_VECTOR' else 4)
+            buf = np.empty(nv * k, dtype=np.float32)
+            a.data.foreach_get('value' if k == 1 else ('vector' if k == 3 else 'color'), buf)
+            cols.append(buf.reshape(nv, k))
+        if not cols:
+            continue
+        key = np.round(np.concatenate(cols, axis=1), 3)
+        uniq, inv = np.unique(key, axis=0, return_inverse=True)
+        if len(uniq) > max_unique:
+            continue
+        table = np.zeros((len(uniq), 3), dtype=np.float32)
+        for i, row in enumerate(uniq):
+            at, o = {}, 0
+            for nm_, c in zip(names, cols):
+                k = c.shape[1]
+                at[nm_] = float(row[o]) if k == 1 else [float(x) for x in row[o:o + k]]
+                o += k
+            ev = _Eval(at)
+            c = ev.socket(ec)
+            st = ev._f(ev.socket(es)) if es is not None else 1.0
+            if not isinstance(c, list):
+                break
+            table[i] = [max(0.0, float(x)) * float(st if st is not None else 1.0) for x in c[:3]]
+        else:
+            return table[inv.reshape(-1)].astype(np.float32).ravel(), mat.name
+    return None
 
 
 def photo_maps(tree):
@@ -569,6 +699,17 @@ def world(scene, dg):
         if 'fog' not in out:
             out['fog'] = {'density': f['density'], 'color': f['color'], 'anisotropy': f['anisotropy'], 'height': f['box'][1][2], 'source': 'object:' + f['object']}
         out['fogVolumes'] = fog_objs
+    return out
+
+
+def view_settings(scene):
+    '''RT-VIEW-01 계약 요청 ①(RT2 → RT1): 장면 색 관리 — 실시간 화면이 같은 노출·Look으로 톤을 맞춤(근사 AgX). 읽기만.'''
+    vs = scene.view_settings
+    out = {'transform': str(vs.view_transform), 'look': str(vs.look), 'exposure': _r(vs.exposure), 'gamma': _r(vs.gamma)}
+    try:
+        out['display'] = str(scene.display_settings.display_device)
+    except Exception:
+        pass
     return out
 
 

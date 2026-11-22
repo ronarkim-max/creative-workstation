@@ -18,7 +18,9 @@ export interface RtMaterial { name: string; baseColor: number[]; metallic: numbe
   /** RT1 정의(loop/blend-rt.ts): density = 산란(Principled·Scatter) 밀도 합 · color = 산란색 · absorption = 채널마다 흡수 계수(밀도 × (1 − 색)) */
   volume?: { density: number; color: number[]; anisotropy: number; absorption?: number[] }
   volumeOnly?: boolean; thinFilm?: { thickness: number; ior: number }; coat?: number; coatRoughness?: number
+  /** RT-Q2: Principled Thin Wall(얇은 벽 — 굴절 없이 지나감: 균열 막·비눗방울) */ thinWall?: boolean
   maps?: { baseColor?: string; roughness?: string; normal?: string; height?: string }
+  /** RT1: Normal에 이어진 범프 노드 이름(있으면 범프 근사 — 이름이 무엇이든) */ bump?: string[]
   approx?: string[] }
 export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean }
 export interface RtFogBox { box: number[][]; density: number; color: number[]; anisotropy: number; absorption?: number[] }
@@ -36,8 +38,8 @@ function material(x: unknown): RtMaterial | null {
   const vol = m.volume && fin(m.volume.density) ? { density: Math.max(0, m.volume.density), color: vec(m.volume.color, 3, [1, 1, 1]), anisotropy: num(m.volume.anisotropy, 0, -0.95, 0.95), ...(m.volume.absorption ? { absorption: vec(m.volume.absorption, 3, [0, 0, 0]).map((x) => Math.max(0, x)) } : {}) } : undefined
   return { name: m.name, baseColor: vec(m.baseColor, 3, [0.8, 0.8, 0.8]).concat(num((m.baseColor as number[] | undefined)?.[3], 1, 0, 1)), metallic: num(m.metallic, 0, 0, 1), roughness: num(m.roughness, 0.5, 0, 1),
     ior: num(m.ior, 1.45, 1, 3), transmission: num(m.transmission, 0, 0, 1), dispersion: num(m.dispersion, 0, 0, 1), emission: vec(m.emission, 3, [0, 0, 0]), emissionStrength: num(m.emissionStrength, 0, 0),
-    ...(m.volumeOnly ? { volumeOnly: true } : {}), ...(m.thinFilm && fin(m.thinFilm.thickness) ? { thinFilm: { thickness: Math.max(0, m.thinFilm.thickness), ior: num(m.thinFilm.ior, 1.33, 1, 3) } } : {}), coat: num(m.coat, 0, 0, 1), coatRoughness: num(m.coatRoughness, 0.03, 0, 1),
-    alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}) }
+    ...(m.volumeOnly ? { volumeOnly: true } : {}), ...(m.thinWall ? { thinWall: true } : {}), ...(m.thinFilm && fin(m.thinFilm.thickness) ? { thinFilm: { thickness: Math.max(0, m.thinFilm.thickness), ior: num(m.thinFilm.ior, 1.33, 1, 3) } } : {}), coat: num(m.coat, 0, 0, 1), coatRoughness: num(m.coatRoughness, 0.03, 0, 1),
+    alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}), ...(Array.isArray(m.bump) && m.bump.length ? { bump: m.bump.filter((s) => typeof s === 'string') } : {}) }
 }
 function light(x: unknown): RtLight | null {
   const l = x as Partial<RtLight> | null
@@ -120,11 +122,12 @@ export function shadowCasters(lights: readonly RtLight[], n: number, fit?: { c: 
 }
 export const SHADOW_MAX = 5
 
-/** 재질 묶음 → vec4 7칸: [바탕색 rgb, 알파] · [금속, 거칠기, ior, 투과] · [방출 rgb×세기, 분산] · [표면 아래 색, 표면 아래] · [부피 흡수 계수 rgb, 1] · [플래그: 물, 범프 근사, 부피 산란 g, 0] · [부피 산란색, 산란 밀도] */
-export const MAT_VEC4 = 7
+/** 재질 묶음 → vec4 8칸: [바탕색 rgb, 알파] · [금속, 거칠기, ior, 투과] · [방출 rgb×세기, 분산] · [표면 아래 색, 표면 아래] · [부피 흡수 계수 rgb, 1] · [플래그: 물, 범프 근사, 부피 산란 g, 0] · [부피 산란색, 산란 밀도]
+ *  · RT-Q2 [얇은 벽(1/0), 얇은 막 두께 nm, 막 ior, 코트] */
+export const MAT_VEC4 = 8
 export const isWater = (m: Pick<RtMaterial, 'name' | 'transmission'>) => m.transmission > 0.5 && /brine|water|sea|pool|ocean|lake|물|바다/i.test(m.name)
 /** Blender 재질에 범프·노이즈 노드가 있는데 실시간으로 못 옮김(approx에 이름) → 일반 잡음 범프로 근사(근사 표) */
-export const wantsBump = (m: Pick<RtMaterial, 'approx' | 'maps'>) => !m.maps?.normal && !!m.approx?.some((a) => /bump|noise|voronoi|wave|displace|normal/i.test(a))
+export const wantsBump = (m: Pick<RtMaterial, 'approx' | 'maps' | 'bump'>) => !m.maps?.normal && (!!m.bump?.length || !!m.approx?.some((a) => /bump|noise|voronoi|wave|displace|normal/i.test(a)))
 export function packMaterial(m: RtMaterial): Float32Array {
   const e = m.emissionStrength, v = m.volume
   const abs = v?.absorption ?? [0, 0, 0] // 흡수 계수(1/m)
@@ -136,6 +139,7 @@ export function packMaterial(m: RtMaterial): Float32Array {
     abs[0]!, abs[1]!, abs[2]!, 1,
     isWater(m) ? 1 : 0, wantsBump(m) ? 1 : 0, v?.anisotropy ?? 0, 0,
     ...(v ? v.color.slice(0, 3) : [0, 0, 0]), v ? v.density : 0,
+    m.thinWall ? 1 : 0, m.thinFilm?.thickness ?? 0, m.thinFilm?.ior ?? 1.33, m.coat ?? 0,
   ])
 }
 /** 계약의 재질이 없을 때 지금 평가 메시의 재질 값(VIEW3D-01 material)으로 — 장면 빛 그림에서도 회색이 되지 않게 */
@@ -170,12 +174,19 @@ export function groupByMaterial(indices: Uint32Array, face: ArrayLike<number> | 
 }
 
 /** 품질 단계: 그림 배율 · 그림자 크기·개수 · 안개 걸음 · 반사 걸음 · 블룸 단 */
-export interface RtTier { name: 'high' | 'mid' | 'low'; scale: number; shadowSize: number; shadows: number; fogSteps: number; ssrSteps: number; bloom: number }
+export interface RtTier { name: 'high' | 'mid' | 'low'; scale: number; shadowSize: number; shadows: number; fogSteps: number; ssrSteps: number; bloom: number; /** RT-Q2 바위 잔 모양 세기(1 = 다) */ detail: number }
+/** RT-Q2(PC 11-23 '낮은 품질'): 낮은 단계도 굴절·분산·반사(SSR 8)·그림자 셋은 남김 — 줄이는 것은 해상도·걸음 수 위주. 그림 크기는 단계 배율 × 화소 상한(MAX_PX) */
 export const TIERS: readonly RtTier[] = [
-  { name: 'high', scale: 1, shadowSize: 2048, shadows: 5, fogSteps: 32, ssrSteps: 24, bloom: 5 },
-  { name: 'mid', scale: 0.75, shadowSize: 1024, shadows: 3, fogSteps: 20, ssrSteps: 14, bloom: 4 },
-  { name: 'low', scale: 0.5, shadowSize: 512, shadows: 1, fogSteps: 12, ssrSteps: 0, bloom: 3 },
+  { name: 'high', scale: 1, shadowSize: 2048, shadows: 5, fogSteps: 32, ssrSteps: 24, bloom: 5, detail: 1 },
+  { name: 'mid', scale: 0.8, shadowSize: 1024, shadows: 4, fogSteps: 20, ssrSteps: 16, bloom: 4, detail: 1 },
+  { name: 'low', scale: 0.6, shadowSize: 1024, shadows: 3, fogSteps: 12, ssrSteps: 8, bloom: 3, detail: 0.7 },
 ]
+/** RT-Q2: 내부 그림 화소 상한(약 1080p — 고해상도 화면(PC 2858×1789 등)에서 화면 전체 화소로 그리면 GPU 시간이 넘쳐 '낮음'으로 떨어졌음) · 넘으면 비율대로 줄여 그리고 FXAA·늘림으로 화면에 */
+export const MAX_PX = 1920 * 1088
+export function renderSize(cw: number, ch: number, scale: number, maxPx = MAX_PX): { w: number; h: number; k: number } {
+  const k = scale * Math.min(1, Math.sqrt(maxPx / Math.max(1, cw * ch)))
+  return { w: Math.max(16, Math.round(cw * k)), h: Math.max(16, Math.round(ch * k)), k }
+}
 /**
  * 자동 단계(33 ms = 30 fps 넘으면 내림): 최근 GPU 시간(ms) 묶음 → 다음 단계 번호. 셋 연달아 > 33 ms면 한 단 내림 · 마흔 장 내내 < 14 ms면 한 단 올림(오락가락 막기).
  * 사람이 단계를 고정하면(auto = false) 그대로.
