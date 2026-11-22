@@ -6,7 +6,8 @@
 - 고친 것(사이드카 매핑): 물체당 재질 = 면을 가장 많이 덮는 재질(결정이 금빛 바늘·벽이 암염 재질로 보였음) · 노드로 이어진 바탕색/빛 색 = 이어진 색 띠·그림 평균(근사).
 - 사진 스캔 텍스처(TIDE-PHOTO-01): `integrations/artworks/tidewell/textures/`(textures.json · fetch_textures.py — Poly Haven CC0 · git 밖 앱 관리 폴더 · sha256 lock) + `build_tidewell.py --textures <폴더>`(절차 층 위에 섞음 · 값 노드 TW_PhotoMix·TW_PhotoTiles) + 사이드카 `maps`·`mapProjection`. **이 VM은 Poly Haven·ambientCG가 막힘(프록시 403)** → 진짜 그림 없이 합성 그림으로 배선만 시험. 저장소 tidewell.blend는 절차 판 그대로.
 - 시험: `tools/rt-metrics.test.ts` 5 · `tools/rt-compare.test.ts` 2(bpy·Chromium 없으면 건너뜀) · `integrations/tests/test_tidewell_photo.py` 1 · 관련 Python 39 통과. 전체 check 안 돌림(지시).
-- 남은 것: RT2 장면 빛 렌더러가 오면 다시 대조(빛이 차이의 대부분 — 휘도 ×2~×13) · 진짜 사진 그림은 PC/허용된 네트워크에서 `fetch_textures.py`.
+- RT1·RT2·RT3 합친 뒤 4차 대조: SSIM 0.07~0.21 → 0.32~0.39 · ΔE 38~68 → 11~16 · 장 사이 변화 크기가 Cycles와 비슷(ART-TIME-01 두 길). 남은 큰 차이: 결정이 평평한 우윳빛 · 물 아래 어둠 · 어두운 장 I·IV가 ×2.5 밝음(계약 문서 3·4차 목록).
+- 남은 것: 진짜 사진 그림은 PC/허용된 네트워크에서 `fetch_textures.py` → `build_tidewell.py --textures` → 대조 · RT2가 `RT_BOX_GLSL`을 셰이더에 넣기 · PC GPU에서 같은 대조.
 - Philosophy fit: 넓힘 — 실시간이 Cycles와 얼마나 다른지 수치·그림으로 드러냄(정직한 근사 표시) · 사진은 절차 층을 대신하지 않고 값 노드로 섞음(직접 편집) · 줄인 것 없음.
 
 ## RT-VIEW-01 · RT3 시간·편집 — 타임라인 끌기·재생을 실시간 화면이 틱마다(11-22 밤 · `claude/rt-time` · 팀 계약 RT_VIEW_CONTRACT_20261122)
