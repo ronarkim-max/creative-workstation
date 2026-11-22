@@ -853,6 +853,12 @@
     "python test_blender_world_frame.WorldFrame.test_seconds_to_frame",
     "python test_blender_xbuild.XBuildRealBlender.test_builds_as_spec_then_undoes_to_the_same_scene",
     "python test_blender_xbuild.XBuildRealBlender.test_chained_inverses_without_changing_the_scene",
+    "python test_blender_perf_link.PerfLink.test_all_same_sends_no_mesh_but_real_measures",
+    "python test_blender_perf_link.PerfLink.test_driven_input_resends_only_that_object",
+    "python test_blender_perf_link.PerfLink.test_frame_resends_keyframed_object",
+    "python test_blender_perf_link.PerfLink.test_old_request_unchanged",
+    "python test_blender_perf_link.PerfLink.test_read_known",
+    "python test_blender_perf_link.PerfLink.test_reopen_forgets",
     "python test_gn_feedback_from_spec.GnFeedback.test_comb_impulse_three_steps",
     "python test_gn_feedback_from_spec.GnFeedback.test_refuses_bad_specs",
     "python test_gn_feedback_from_spec.GnFeedback.test_socket_input_and_init",
@@ -3594,6 +3600,7 @@
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max가 안 이어졌으면 보내기 노드 없음(바깥 구조가 없으면 send는 받지 않음 — 지금처럼)",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 내장 Blender 평가 면적에 이은 send는 보내기 노드로 짓지 않고 이유(그물이 계산 못 해 소리 없이 쉬게 되므로) — 제안으로 남김",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max MCP 줄(desktop): 월드 시계 주소·포트가 앱이 실제로 보내는 것과 같음 · 받는 상자는 진짜 Max 물체 이름",
-    "node AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpreceive 7405] → [route /cw/world/beat …])와 박 맞추기 — 앱이 보내는 포트·주소 그대로 · 안 붙으면 없음"
+    "node AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpreceive 7405] → [route /cw/world/beat …])와 박 맞추기 — 앱이 보내는 포트·주소 그대로 · 안 붙으면 없음",
+    "node PERF-LINK-01 typedMeshes: 평가 답의 메시만 형식 배열로(값 그대로 · 같음 표시·다른 답은 그대로) — 화면 IPC가 바이트 덩어리로 옮김"
   ]
 }
