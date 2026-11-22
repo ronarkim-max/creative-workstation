@@ -1,0 +1,235 @@
+/**
+ * RT-VIEW-01 RT2: 장면 빛 실시간 렌더러의 GLSL(WebGL2 · GLSL ES 3.00). 차례·크기는 blend-rt-renderer.ts, 빛·재질 값 묶기는 blend-rt-scene.ts.
+ * 근사(정직 — 계약 문서 "근사 표"): 빛은 직접광 + 그림자 지도(스폿·해·면) + 그림자 없는 한 번 튐 근사 · 굴절은 화면 공간(불투명 그림을 굴절 방향으로 밀어 읽음 — 투명 뒤 투명은 안 보임)
+ * · 분산은 채널마다 IOR(Cauchy: n_F − n_C = (n−1)·dispersion) · 두께는 깊이 차(최대 uThick) · 반사는 화면 공간 걸음(SSR-lite) → 못 찾으면 세계 색
+ * · 안개는 낮은 해상도 광선 걸음(높이 감쇠 + 부피 상자) + 그림자 지도 빛살 · 톤은 AgX(three.js 근사식 — MIT, Blender AgX 기반) + Look 대비 근사 · FXAA.
+ */
+
+/** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) */
+const COMMON = `
+#define PI 3.14159265
+uniform vec4 uL[40]; uniform int uNL;
+uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4;
+uniform mat4 uShM[5]; uniform vec4 uShP[5]; // x = 1/크기, y = 무름(텍셀), z = 치우침
+uniform vec3 uCam; uniform vec3 uWorld; uniform float uTime; uniform float uBounce; uniform float uBounceR;
+const vec2 PD[12] = vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); return texture(uSh4, c); }
+float shadowOf(int i, vec3 p, vec3 n, float soft){
+  if (i < 0) return 1.0;
+  vec4 P = uShM[i] * vec4(p + n * uShP[i].z, 1.0); if (P.w <= 0.0) return 1.0;
+  vec3 c = P.xyz / P.w * 0.5 + 0.5; if (any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0))) || c.z > 1.0) return 1.0;
+  float r = uShP[i].x * (1.0 + uShP[i].y * soft), a = ign(gl_FragCoord.xy) * 6.2831; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float s = 0.0;
+  for (int k = 0; k < 12; k++) s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005));
+  return s / 12.0;
+}
+float D_ggx(float nh, float a){ float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+float V_smith(float nv, float nl, float a){ float a2 = a * a; float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2), gl = nv * sqrt(nl * nl * (1.0 - a2) + a2); return 0.5 / max(1e-6, gv + gl); }
+vec3 F_schlick(vec3 f0, float vh){ return f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); }
+// 빛 i가 점 p에 주는 것: L(빛 쪽 단위), 들어오는 복사(색 × 세기 × 감쇠 × 원뿔 × 그림자), 넓이(반지름·크기 — 거칠기 넓힘)
+struct Hit { vec3 L; vec3 E; float spread; float d; };
+Hit lightAt(int i, vec3 p, vec3 n, vec3 R, bool spec){
+  vec4 a = uL[i*5], b = uL[i*5+1], c = uL[i*5+2], e = uL[i*5+3], f = uL[i*5+4];
+  int t = int(a.w + 0.5); Hit h; h.spread = 0.0;
+  if (t == 2) { h.L = -b.xyz; h.E = c.rgb; h.d = 1e4; h.spread = e.w * 0.5; }
+  else {
+    vec3 lp = a.xyz;
+    if (t == 3) { // 면: 대표점(반사 광선에 가장 가까운 면 위 점 — Karis) · 확산은 가운데
+      vec3 toC = a.xyz - p; vec3 pn = b.xyz;
+      if (spec) { float dn = dot(R, pn); if (abs(dn) > 1e-4) { float tt = dot(toC, pn) / dn; vec3 q = p + R * max(tt, 0.0) - a.xyz;
+        lp = a.xyz + e.xyz * clamp(dot(q, normalize(e.xyz)) / max(1e-4, length(e.xyz)), -1.0, 1.0) + f.xyz * clamp(dot(q, normalize(f.xyz)) / max(1e-4, length(f.xyz)), -1.0, 1.0); } }
+      h.spread = max(length(e.xyz), length(f.xyz));
+    } else if (spec && e.w > 0.0) { vec3 toC = a.xyz - p; vec3 cr = dot(toC, R) * R - toC; lp = a.xyz - cr * clamp(e.w / max(1e-4, length(cr)), 0.0, 1.0); h.spread = e.w; }
+    else h.spread = e.w;
+    vec3 v = lp - p; float d2 = max(dot(v, v), 1e-4); h.d = sqrt(d2); h.L = v / h.d;
+    float k = 1.0 / d2;
+    if (t == 1) { float x = clamp((dot(-h.L, b.xyz) - b.w) / c.w, 0.0, 1.0); k *= x * x * (3.0 - 2.0 * x); }
+    if (t == 3) k *= max(dot(-normalize(a.xyz - p), b.xyz), 0.0);
+    h.E = c.rgb * k;
+  }
+  return h;
+}
+// 직접광 합(확산 + GGX) — spec만(투과 겉면)도
+vec3 direct(vec3 p, vec3 n, vec3 v, vec3 base, float metal, float rough, vec3 f0, float sss, vec3 sssCol, float diffK){
+  vec3 R = reflect(-v, n), sum = vec3(0.0); float nv = max(dot(n, v), 1e-4), a = rough * rough;
+  for (int i = 0; i < 8; i++) { if (i >= uNL) break;
+    Hit hd = lightAt(i, p, n, R, false), hs = lightAt(i, p, n, R, true);
+    float sh = shadowOf(int(uL[i*5+4].w), p, n, hd.spread / max(0.05, hd.d) * 40.0);
+    float nl = dot(n, hd.L), wrap = mix(max(nl, 0.0), max((nl + 0.5) / 1.5, 0.0), sss);
+    vec3 dif = base * (1.0 - metal) * diffK / PI * wrap * mix(vec3(1.0), sssCol, sss * (1.0 - max(nl, 0.0)));
+    float nls = max(dot(n, hs.L), 0.0); vec3 H = normalize(hs.L + v); float nh = max(dot(n, H), 0.0), vh = max(dot(v, H), 0.0);
+    float a2 = clamp(a + hs.spread / max(0.05, 2.0 * hs.d), 0.002, 1.0), norm = (a / a2) * (a / a2);
+    vec3 sp = D_ggx(nh, a2) * norm * V_smith(nv, nls, a2) * F_schlick(f0, vh) * nls;
+    sum += (dif * hd.E + sp * hs.E) * sh;
+    // 한 번 튐 근사(동굴 벽·바닥이 되비춤 — 그림자 없음 · 감싼 빛 · uBounce = 장면 평균 반사율 근사 · 빛 가까이에서 터지지 않게 d²/(d²+R²))
+    sum += base * (1.0 - metal) * diffK / PI * max((dot(n, hd.L) + 1.0) * 0.5, 0.0) * hd.E * uBounce * (hd.d * hd.d / (hd.d * hd.d + uBounceR * uBounceR));
+  }
+  return sum;
+}
+// 점 p가 받는 빛(방향 무시 · 그림자 포함) — 부피 안 산란 근사
+float hgPhase(float c, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(max(1e-4, 1.0 + g2 - 2.0 * g * c), 1.5)); }
+// 점 p에서 눈(v 쪽)으로 흩어지는 빛: Σ 받는 빛 × HG 위상(빛이 가는 방향 −L ↔ 눈 쪽 v)
+vec3 inscatter(vec3 p, vec3 v, float g){ vec3 s = vec3(0.0); for (int i = 0; i < 8; i++) { if (i >= uNL) break; Hit h = lightAt(i, p, vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), false); s += h.E * hgPhase(dot(-h.L, v), g) * shadowOf(int(uL[i*5+4].w), p, vec3(0.0), 0.0); } return s; }
+vec3 envSpec(vec3 f0, float rough, float nv){ // 세계 색 고른 환경 · Karis 모바일 근사(분할 합)
+  vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04); vec4 r = rough * c0 + c1;
+  float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw; return uWorld * (f0 * AB.x + AB.y);
+}
+float hash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ return vnoise(p) * 0.55 + vnoise(p * 2.13 + 7.1) * 0.3 + vnoise(p * 4.7 + 3.3) * 0.15; }
+// 범프 근사(재질의 범프·노이즈 노드를 못 옮겼을 때) — 세계 자리 잡음의 기울기로 법선을 기울임
+vec3 bumpN(vec3 n, vec3 p, float k){ float e = 0.01, h = fbm(p * 9.0); vec3 g = vec3(fbm((p + vec3(e,0,0)) * 9.0) - h, fbm((p + vec3(0,e,0)) * 9.0) - h, fbm((p + vec3(0,0,e)) * 9.0) - h) / e; return normalize(n - (g - dot(g, n) * n) * k); }
+// 물결(물 재질): 움직이는 잔물결 여섯 개의 해석 기울기 + 잡음
+vec3 waterN(vec3 n, vec3 p, float t){ vec2 g = vec2(0.0); // 잔물결(잡음은 낮은 주파수만 — 높은 것은 FXAA로도 못 막는 깨짐)
+  for (int i = 0; i < 6; i++) { float fi = float(i); vec2 d = vec2(cos(fi * 2.4 + 0.3), sin(fi * 2.4 + 0.3)); float k = 3.0 + fi * 2.7, w = sqrt(9.8 * k) * 0.35, amp = 0.004 / (1.0 + fi * 0.6);
+    g += d * k * amp * cos(dot(d, p.xy) * k - w * t); }
+  vec3 q = vec3(p.xy * 2.2, t * 0.3); float h = vnoise(q); g += vec2(vnoise(q + vec3(0.05, 0, 0)) - h, vnoise(q + vec3(0, 0.05, 0)) - h) / 0.05 * 0.025;
+  vec3 b = normalize(vec3(-g, 1.0)); return n.z > 0.0 ? normalize(mix(n, b, 0.9)) : n; }
+`
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+`
+
+/** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
+export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
+uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN;
+void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; gl_Position = uProj * uView * w; }`
+
+/** 불투명 겉면: GGX · 확산 · 표면 아래 근사 · 방출 · 세계 환경 */
+export const RT_OPAQUE_FS = `${HEAD}${COMMON}
+in vec3 vW; in vec3 vN; layout(location=0) out vec4 o;
+uniform vec4 uM[7]; uniform float uFlat; uniform vec4 uSolid;
+void main(){
+  if (uSolid.a > 0.0) { o = vec4(uSolid.rgb, 1.0); return; }
+  vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
+  if (uM[5].y > 0.5) n = bumpN(n, vW, 0.35 * uM[1].y + 0.05);
+  if (uM[5].x > 0.5) n = waterN(n, vW, uTime);
+  vec3 base = uM[0].rgb; float metal = uM[1].x, rough = clamp(uM[1].y, 0.03, 1.0), ior = uM[1].z, trans = uM[1].w;
+  vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal);
+  float nv = max(dot(n, v), 1e-4);
+  vec3 col = direct(vW, n, v, base, metal, rough, f0, uM[3].w, uM[3].rgb, 1.0 - trans);
+  col += base * (1.0 - metal) * (1.0 - trans) * uWorld + envSpec(f0, rough, nv) + uM[2].rgb;
+  o = vec4(col, 1.0);
+}`
+
+/** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임 */
+export const RT_TRANS_FS = `${HEAD}${COMMON}
+in vec3 vW; in vec3 vN; layout(location=0) out vec4 o;
+uniform vec4 uM[7]; uniform float uFlat;
+uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
+vec3 viewOf(vec2 uv){ float z = texture(uDepth, uv).r * 2.0 - 1.0; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, z, 1.0); return p.xyz / p.w; }
+vec2 uvOf(vec3 vp){ vec4 c = uProj * vec4(vp, 1.0); return c.xy / c.w * 0.5 + 0.5; }
+vec3 ssr(vec3 vp, vec3 rv, out float hit){
+  hit = 0.0; if (uSsr <= 0) return vec3(0.0);
+  float stepL = 0.08; vec3 p = vp + rv * stepL * ign(gl_FragCoord.xy);
+  for (int i = 0; i < 32; i++) { if (i >= uSsr) break; p += rv * stepL; stepL *= 1.25; vec2 uv = uvOf(p); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || p.z > -0.01) break;
+    float sz = viewOf(uv).z; if (sz > p.z && sz - p.z < stepL * 2.0) { vec2 e = smoothstep(0.0, 0.1, uv) * smoothstep(1.0, 0.9, uv); hit = e.x * e.y; return textureLod(uOpaque, uv, 1.0).rgb; } }
+  return vec3(0.0);
+}
+void main(){
+  vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); bool inside = dot(n, v) < 0.0; if (inside) n = -n;
+  if (uM[5].x > 0.5) n = waterN(n, vW, uTime);
+  if (uM[5].y > 0.5) n = bumpN(n, vW, 0.03);
+  vec3 base = uM[0].rgb; float metal = uM[1].x, rough = clamp(uM[1].y, 0.02, 1.0), ior = uM[1].z, trans = uM[1].w, disp = uM[2].w;
+  float nv = max(dot(n, v), 1e-4); vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal); vec3 F = F_schlick(f0, nv);
+  vec2 suv = gl_FragCoord.xy / uScreen; vec3 vp = (uView * vec4(vW, 1.0)).xyz, vn = normalize(mat3(uView) * n), vv = normalize(-vp);
+  float behind = viewOf(suv).z; float thick = clamp(vp.z - behind, 0.0, uThick);
+  vec3 refr; float lod = rough * 7.0;
+  for (int c = 0; c < 3; c++) { // 빨강·초록·파랑 — Cauchy 분산(C·d·F 선)
+    float ic = ior + (float(c) - 1.0) * (ior - 1.0) * disp * 0.5; vec3 rd = refract(-vv, vn, 1.0 / max(1.0001, ic));
+    if (dot(rd, rd) < 1e-6) rd = reflect(-vv, vn);
+    vec2 uv = uvOf(vp + rd * max(thick, 0.02)); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || viewOf(uv).z > vp.z) uv = suv;
+    refr[c] = textureLod(uOpaque, uv, lod)[c];
+  }
+  vec3 sigma = (1.0 - clamp(uM[4].rgb, 0.0, 1.0)) * uM[4].w; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
+  vec3 transmitted = refr * base * T;
+  float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, hit);
+  // 못 찾은 반사 = 화면 탐침(불투명 그림의 흐린 단 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
+  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.35, 0.0, 1.0), 6.0).rgb * 0.8); refl = mix(probe, refl, hit);
+  // 결정 안 반짝임(내부 전반사 근사): 뒤집은 법선으로 빛 반사를 한 번 더 · 거칠기 두 배
+  vec3 glint = uM[1].w > 0.9 && uM[6].a > 0.0 && uM[5].x < 0.5 ? direct(vW, -n, v, vec3(1.0), 0.0, min(1.0, rough * 2.0 + 0.08), vec3(0.2), 0.0, vec3(1.0), 0.0) * T * 0.6 : vec3(0.0);
+  // 부피 안 산란(물·결정의 Volume Scatter 근사): 받는 빛 × 산란색 × (1 − 통과)
+  vec3 inscat = uM[6].rgb * inscatter(vW, v, uM[5].z) * (1.0 - exp(-uM[6].a * thick));
+  vec3 sp = direct(vW, n, v, base, metal, rough, f0, 0.0, vec3(1.0), 1.0 - trans);
+  vec3 dif = base * (1.0 - metal) * (1.0 - trans) * uWorld;
+  vec3 col = (1.0 - F) * (transmitted + inscat) * trans + F * refl * (1.0 - rough * 0.5) + sp + glint + dif + uM[2].rgb;
+  o = vec4(col, 1.0);
+}`
+
+/** 그림자 지도: 깊이만 */
+export const SHADOW_VS = `${HEAD}layout(location=0) in vec3 aPos; uniform mat4 uLVP, uModel; void main(){ gl_Position = uLVP * uModel * vec4(aPos, 1.0); }`
+export const SHADOW_FS = `${HEAD}out vec4 o; void main(){ o = vec4(1.0); }`
+
+/** 화면 한 장 삼각형 */
+export const QUAD_VS = `${HEAD}out vec2 vUv; void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`
+
+/** 안개·빛 산란(낮은 해상도): 눈 → 깊이 자리 광선 걸음 · 높이 감쇠 세계 안개 + 부피 상자(최대 2) · HG 위상 · 그림자 지도 빛살 → rgb = 안으로 흩어진 빛, a = 통과율 */
+export const FOG_FS = `${HEAD}${COMMON}
+in vec2 vUv; out vec4 o;
+uniform highp sampler2D uDepth; uniform mat4 uInvViewProj; uniform vec4 uFog; uniform vec3 uFogCol; uniform int uSteps; uniform float uFar;
+uniform vec4 uBoxLo[2]; uniform vec4 uBoxHi[2]; uniform vec4 uBoxCol[2]; // lo.w = 밀도, hi.w = g, col.a = 높이 감쇠(m)
+float hg(float c, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(max(1e-4, 1.0 + g2 - 2.0 * g * c), 1.5)); }
+void main(){
+  float z = texture(uDepth, vUv).r; vec4 w = uInvViewProj * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); vec3 P = w.xyz / w.w;
+  vec3 rd = P - uCam; float L = min(length(rd), uFar); rd = normalize(rd);
+  float dt = L / float(uSteps), t = dt * ign(gl_FragCoord.xy); vec3 S = vec3(0.0); float Tr = 1.0;
+  for (int s = 0; s < 64; s++) { if (s >= uSteps) break; vec3 p = uCam + rd * t;
+    float hgt = max(p.z - uFog.w, 0.0); vec3 sc = uFogCol * uFog.x * exp(-hgt / max(0.01, uFog.y)); float g = uFog.z;
+    for (int b = 0; b < 2; b++) { if (uBoxLo[b].w <= 0.0) continue; if (all(greaterThan(p, uBoxLo[b].xyz)) && all(lessThan(p, uBoxHi[b].xyz))) {
+      float k = uBoxLo[b].w * exp(-max(p.z - uBoxLo[b].z, 0.0) / max(0.01, uBoxCol[b].a)); sc += uBoxCol[b].rgb * k; g = uBoxHi[b].w; } }
+    float dens = (sc.r + sc.g + sc.b) / 3.0;
+    if (dens > 1e-6) {
+      vec3 Ls = vec3(0.0);
+      for (int i = 0; i < 8; i++) { if (i >= uNL) break; Hit h = lightAt(i, p, vec3(0.0, 0.0, 1.0), rd, false);
+        Ls += h.E * hg(dot(rd, h.L), g) * shadowOf(int(uL[i*5+4].w), p, vec3(0.0), 0.0); }
+      Ls += uWorld * 0.25; // 세계 빛(고른)
+      float a = exp(-dens * dt); S += Tr * sc * Ls * (1.0 - a) / max(dens, 1e-6); Tr *= a; }
+    t += dt; }
+  o = vec4(S, Tr);
+}`
+
+/** 합치기: 겉면 × 통과율 + 안개 · 블룸 고르기용 HDR */
+export const COMPOSE_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uHdr; uniform sampler2D uFogT; uniform float uFogOn;
+void main(){ vec3 c = texture(uHdr, vUv).rgb; if (uFogOn > 0.5) { vec4 f = texture(uFogT, vUv); c = c * f.a + f.rgb; } o = vec4(c, 1.0); }`
+/** 블룸 내리기(13탭 — CoD 방식 근사) · 첫 단은 부드러운 문턱 */
+export const DOWN_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uTexel; uniform float uFirst; uniform float uThresh;
+vec3 s(vec2 d){ return texture(uSrc, vUv + d * uTexel).rgb; }
+void main(){ vec3 c = s(vec2(0)) * 0.125 + (s(vec2(-1,-1)) + s(vec2(1,-1)) + s(vec2(-1,1)) + s(vec2(1,1))) * 0.125
+  + (s(vec2(-2,0)) + s(vec2(2,0)) + s(vec2(0,-2)) + s(vec2(0,2))) * 0.0625 + (s(vec2(-2,-2)) + s(vec2(2,-2)) + s(vec2(-2,2)) + s(vec2(2,2))) * 0.03125;
+  if (uFirst > 0.5) { float l = max(c.r, max(c.g, c.b)); float k = clamp(l - uThresh * 0.5, 0.0, uThresh); k = k * k / (2.0 * uThresh + 1e-4); c *= max(k, l - uThresh) / max(l, 1e-4); c = min(c, vec3(64.0)); }
+  o = vec4(c, 1.0); }`
+export const UP_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uTexel;
+void main(){ vec3 c = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(uSrc, vUv + vec2(x, y) * uTexel).rgb * ((x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0)) / 16.0; o = vec4(c, 1.0); }`
+
+/** 마무리: 블룸 더하기 · 노출 · AgX(+ Look 대비) · 비네트 · sRGB → LDR(FXAA 앞) */
+export const FINAL_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uHdr; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform float uContrast; uniform float uVignette;
+// AgX — three.js AgXToneMapping(MIT)과 같은 식(Blender AgX, Troy Sobotka 기반). Look은 로그 공간 대비로만 근사
+vec3 agxCurve(vec3 x){ vec3 x2 = x * x, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }
+vec3 agx(vec3 c){
+  const mat3 toR2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956);
+  const mat3 fromR2020 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
+  const mat3 inset = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
+  const mat3 outset = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
+  c = inset * (toR2020 * c); c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
+  c = clamp((c - 0.5) * uContrast + 0.5, 0.0, 1.0);
+  c = outset * agxCurve(c); c = pow(max(c, 0.0), vec3(2.2)); return clamp(fromR2020 * c, 0.0, 1.0);
+}
+vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloomK; c *= uExposure;
+  vec3 m = agx(c); vec2 d = vUv - 0.5; m *= 1.0 - uVignette * dot(d, d) * 2.0;
+  vec3 s = srgb(m); o = vec4(s, dot(s, vec3(0.299, 0.587, 0.114))); }`
+/** FXAA(Lottes 3.11 품질 줄인 판) — 밝기는 LDR 알파 */
+export const FXAA_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uLdr; uniform vec2 uTexel;
+void main(){
+  vec4 cM = texture(uLdr, vUv); float lM = cM.a;
+  float lNW = texture(uLdr, vUv + vec2(-1,-1) * uTexel).a, lNE = texture(uLdr, vUv + vec2(1,-1) * uTexel).a, lSW = texture(uLdr, vUv + vec2(-1,1) * uTexel).a, lSE = texture(uLdr, vUv + vec2(1,1) * uTexel).a;
+  float lo = min(lM, min(min(lNW, lNE), min(lSW, lSE))), hi = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if (hi - lo < max(0.0312, hi * 0.125)) { o = vec4(cM.rgb, 1.0); return; }
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+  float red = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125); float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + red);
+  dir = clamp(dir * rcp, -8.0, 8.0) * uTexel;
+  vec3 a = 0.5 * (texture(uLdr, vUv + dir * (1.0/3.0 - 0.5)).rgb + texture(uLdr, vUv + dir * (2.0/3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture(uLdr, vUv + dir * -0.5).rgb + texture(uLdr, vUv + dir * 0.5).rgb);
+  float lb = dot(b, vec3(0.299, 0.587, 0.114)); o = vec4((lb < lo || lb > hi) ? a : b, 1.0); }`
