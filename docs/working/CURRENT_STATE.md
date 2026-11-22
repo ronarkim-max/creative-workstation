@@ -2,6 +2,15 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 
+## RT-Q2 실시간 화면 결정·유리·바위 품질 — PC(P36) '평평한 청록 판 · 낮은 폴리 바위' 뒤(11-23 · `claude/rt-q2` · 무인 · FIX-OR-FEATURE-01 '코드로' 사전 승인 11-22 00:55)
+- 원인(뿌리 · 그림·자료로 확인): ① **일꾼 스레드 메시가 재질 칸을 빠뜨림**(`blend-gl-remote.ts` — PC 앱은 일꾼 스레드 · VM 대조는 화면 스레드라 못 봄): 물체마다 재질 하나 ② 결정 방출이 평균값 하나(Age Glow 색 띠 ← 점 속성 tw_age)라 결정 전체가 같은 청록 판 + 결정 안 산란을 바깥 빛이 그대로 비춤(Cycles는 굴절 겉면이 그림자 광선을 막음) + 굴절 흐림 거칠기×7(우윳빛) ③ 바위: 사이드카 `smooth:false`라 면 법선 → 낮은 폴리 판 · 바탕색 0.71(사이드카 작은 계산기가 Mix MULTIPLY를 MIX로 계산) ④ 물속 산란이 투과 겉면 깊이에서 멈춤 ⑤ 보기 설정(노출 0.2 · AgX MHC)을 안 보냄 ⑥ 단계: 화면 화소 그대로(PC 창 2858×1789) + 울타리 시간 → '낮음'(그림자 1·반사 없음)으로 떨어졌을 가능성(PC `data-rt-tier` 값은 못 봄 — 후보).
+- 고침: 사이드카 `view` · 바탕색 = 텍스처 표본 24개 색 평균 + 섞기 방식 식 · 분산 = 배율/아베(1/18) · `thinWall` · `vertexEmission`(점마다 방출 — 점 속성으로 정해질 때만, 같은 값은 한 번) · 빛 `visible`. 앱: 일꾼에 재질 칸·점마다 방출 넘김 · 결정(면 법선 · 흐림 거칠기² · 거칠기 흔들기 · 채널마다 안쪽 되비침 · 바깥 빛은 커스틱 몫 0.12 ASSUMPTION RT-Q2-CAUSTIC · 유리가 CoreGlow 그림자를 막음) · 얇은 막 균열(Airy 간섭) · 바위(꼭짓점 법선 + 세 크기 절차 범프 + 바탕색·거칠기 흔들기 + 코트) · 물 부피 = 안개 광선 걸음 물 상자(불투명 깊이까지) · 면 빛 원판 조도식 · 되비침 0.25 · 단계 화소 상한 1920×1088 · GPU 타이머 · '낮음'도 굴절·분산·반사·그림자 셋 남김. 근사 표·비용·대조: `RT_VIEW_CONTRACT_20261122.md` "RT-Q2" 두 절.
+- 수치(VM · rt-compare 640×360 · SSIM 전 → 뒤 · ΔE): 장 I 0.395 → 0.686 · 9.7 → 2.0 / II 0.328 → 0.313 · 15.3 → 11.5 / III 0.406 → **0.294(나빠짐)** · 11.9 → 14.5 / IV 0.381 → 0.531 · 13.0 → 2.9. 장 II·III는 Cycles보다 어두움(물 — 커스틱·반사 다음 후보). 그림 `/home/claude/rt-compare/q2-h/`.
+- 시험: `integrations/tests/test_blender_rt_q2.py` 4(진짜 bpy) · 단위 +3 · e2e `blend-rt.spec`·`blend-rt-time.spec` 6 통과 · 전체 `npm run check`(결과 아래 줄).
+- Philosophy fit: 결과 그림만이 아니라 장면의 실제 값(점 속성 방출·노출·Look·빛 보임·분산)을 더 정직하게 옮김(정직한 추출) · 실시간 편집 길 그대로(직접 편집 자유) · 줄인 것 없음 — 단 절차 잡음 바위·커스틱 몫은 근사(표에 적음).
+- 남은 것: PC GPU에서 실제 모습·단계·ms 확인(사용자 PC 실행 필요 — 큐) · 물 커스틱·반사 · 구운 지도(bake) 길 · 결정 면 가장자리 선.
+- 읽은 원문: AGENTS.md · CLAUDE.md · PROJECT_VISION · RT_VIEW_CONTRACT_20261122 전체 · DECISION_REQUESTS 끝 사전 승인 · 코드 blend-rt-{scene,shaders,renderer}·blend-gl(-remote)·rt-compare(-page)·blender_rt·blender_sidecar(evaluate·_finish_mesh) · PC 그림 p36-cam-rt·p36-free-rt · Cycles tidewell_ch2_f1760.
+
 ## PLAY-START-01 재생이 옮긴 자리가 아닌 곳에서 시작(박 48 → 285) — 지난 재생의 늦은 보고(11-22 · `claude/play-start` · 무인 · FIX-OR-FEATURE-01 '코드로' 사전 승인)
 - 증상: TIDE-ANIM-01 진짜 종단에서 부하 때 한 번 — 박 48로 옮기고 재생하면 박 285에서 시작(시험이 재생 중 다시 48로 옮겨 넘어감).
 - 원인: 재생 자리를 정하는 곳이 둘 — 메인 재생기(`music-transport.ts` play가 정한 seg)와 처리기 보고(`cw-music.ts` report.seg). 처리기는 **멈춘 동안에도** 약 4096프레임마다 보고를 보내고 거기에 **지난 재생의 구간**(박 60 시작 프레임)이 실림. 메인이 새 재생을 막 켠 뒤 처리기가 아직 'play'를 읽기 전에 보낸 보고가 도착하면(부하) 그 옛 구간을 받아 들리는 자리 = 60 + 그동안 흐른 187.5초(225박) = 285. 처리기의 새 구간이 와도 앞 구간(prevSeg)으로 남아 시작 앞당김(80 ms)+지연 동안 285가 읽혀 월드 시계·Blender 프레임·OSC로 나감. 편곡 시작 자리(arrangePos)·월드 시계는 원인 아님(맞는 48을 넘김). 재생 중 뒤로 옮길 때(200 → 48)도 같은 길.
