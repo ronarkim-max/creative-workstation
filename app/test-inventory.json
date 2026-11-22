@@ -3601,6 +3601,7 @@
     "python test_artwork_tidewell_blend.TidewellBlend.test_materials_not_default",
     "python test_artwork_tidewell_blend.TidewellBlend.test_node_value_edit_and_inverse",
     "python test_artwork_tidewell_blend.TidewellBlend.test_world_frame_drives_dissolve_and_marks_animated",
+    "python test_tidewell_photo.TidewellPhoto.test_photo_layer_wiring_and_sidecar_maps",
     "python test_tidewell_project.TidewellProjectScene.test_growth_range_matches_link_range",
     "python test_tidewell_project.TidewellProjectScene.test_scene_read_matches_stored",
     "python test_tidewell_sound.TidewellFdnModel.test_max_householder_rt60",

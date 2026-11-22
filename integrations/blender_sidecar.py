@@ -1518,6 +1518,23 @@ def _viewport_material(me, ob):
     col = val('Base Color', 'Color')
     if col is not None:
         out['color'] = [_r(c) for c in col[:3]]
+        bc = node.inputs.get('Base Color') or node.inputs.get('Color')
+        dc = tuple(mat.diffuse_color[:3])
+        if bc is not None and bc.is_linked and any(abs(c - 0.8) > 1e-3 for c in dc):
+            # RT-VIEW-01 RT4: a node-driven colour reports its socket default (often 0.8 grey — Tidewell walls showed white). The material's own
+            # 'Viewport Display' colour, when the author set it, is the representative colour (Blender's Solid view uses it too) — still approx.
+            out['color'] = [_r(c) for c in dc]
+    maps = {}
+    for kind, key in (('BaseColor', 'baseColor'), ('Roughness', 'roughness'), ('Normal', 'normal'), ('Height', 'height')):
+        t = tree.nodes.get('TW_Photo_' + kind)  # TIDE-PHOTO-01: photo-scan maps (box projection, object coords) — contract RtMaterial.maps
+        if t is not None and t.type == 'TEX_IMAGE' and t.image is not None and t.image.filepath:
+            maps[key] = bpy.path.abspath(t.image.filepath)
+    if maps:
+        tiles = tree.nodes.get('TW_PhotoTiles')
+        mixn = tree.nodes.get('TW_PhotoMix')
+        out['maps'] = maps
+        out['mapProjection'] = {'type': 'box', 'space': 'object', 'tiles': _r(tiles.outputs[0].default_value) if tiles is not None else 1.0,
+                                'mix': _r(mixn.outputs[0].default_value) if mixn is not None else 1.0, 'blend': _r(tree.nodes['TW_Photo_' + next(iter(k for k in ('BaseColor', 'Roughness', 'Normal', 'Height') if tree.nodes.get('TW_Photo_' + k) is not None))].projection_blend)}
     for key, names in (('metallic', ('Metallic',)), ('roughness', ('Roughness',)), ('alpha', ('Alpha',)), ('transmission', ('Transmission Weight', 'Transmission'))):
         v = val(*names)
         if isinstance(v, (int, float)):
