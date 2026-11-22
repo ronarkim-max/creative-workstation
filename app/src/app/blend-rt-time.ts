@@ -11,7 +11,7 @@
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 
 /** 계약의 트랙(RT1 정본 — 여기 다시 적은 것은 읽는 쪽 모양) */
-export interface RtTrack { target: string; path: string; frames: [number, number]; values: number[] }
+export interface RtTrack { target: string; path: string; frames: [number, number]; values: number[]; /** 표본 간격(프레임 — 없으면 1) · 한 표본 길이 */ step?: number; size?: number; why?: string }
 export interface RtTracksReply { type: 'tracks'; fps: number; tracks: RtTrack[] }
 
 /** 한 프레임의 표본 — 그리기(RT2)가 쓰는 값 */
@@ -28,6 +28,8 @@ export interface RtSample {
   world: Record<string, number | number[]>
   /** 모양이 시간에 따라 바뀌는 물체(트랙 path 'geometry') */
   geometry: string[]
+  /** 그 밖의 갈래('대상|path' → 값 — 예: 스폿 크기 spot · 카메라 frame·lens) */
+  other: Map<string, number[]>
 }
 
 /** 월드 초 → 장면 프레임(사이드카 frame과 같은 규칙) */
@@ -35,15 +37,16 @@ export const frameAtSeconds = (seconds: number, fps: number, start: number) => s
 
 /** 트랙 한 줄의 그 프레임 값(구간 밖은 끝 값 · 모양이 틀리면 null) */
 export function trackValue(t: RtTrack, frame: number): number[] | null {
-  const [a, b] = t.frames, n = b - a + 1
+  const [a, b] = t.frames, step = Math.max(1, Math.round(t.step ?? 1)), n = Math.floor((b - a) / step) + 1
   if (!Number.isFinite(a) || !Number.isFinite(b) || n <= 0 || !t.values.length || t.values.length % n) return null
-  const stride = t.values.length / n, i = Math.max(0, Math.min(n - 1, Math.round(frame) - a))
+  // step > 1: 사이드카가 그 간격으로만 평가함 → 가장 가까운 **평가한** 프레임(사이 값을 지어내지 않음)
+  const stride = t.values.length / n, i = Math.max(0, Math.min(n - 1, Math.round((Math.round(frame) - a) / step)))
   return t.values.slice(i * stride, (i + 1) * stride)
 }
 
 /** 트랙들 → 그 프레임의 표본 */
 export function sampleTracks(tracks: readonly RtTrack[], frame: number): RtSample {
-  const s: RtSample = { frame, matrices: new Map(), energy: new Map(), color: new Map(), materials: new Map(), world: {}, geometry: [] }
+  const s: RtSample = { frame, matrices: new Map(), energy: new Map(), color: new Map(), materials: new Map(), world: {}, geometry: [], other: new Map() }
   for (const t of tracks) {
     if (t.path === 'geometry') { if (!s.geometry.includes(t.target)) s.geometry.push(t.target); continue }
     const v = trackValue(t, frame); if (!v) continue
@@ -56,7 +59,7 @@ export function sampleTracks(tracks: readonly RtTrack[], frame: number): RtSampl
       const rest = t.path.slice(9), k = rest.lastIndexOf(':'); if (k <= 0) continue
       const name = rest.slice(0, k), field = rest.slice(k + 1)
       const m = s.materials.get(name) ?? {}; m[field] = one; s.materials.set(name, m)
-    }
+    } else s.other.set(`${t.target}|${t.path}`, v)
   }
   return s
 }

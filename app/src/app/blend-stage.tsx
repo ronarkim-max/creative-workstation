@@ -28,7 +28,7 @@ import { linksOf } from '../model/links.ts'
 import { worldClock } from '../loop/world-clock.ts'
 import { useBlendAnim } from './blend-anim-view.tsx'
 import { blendAnim } from './blend-anim.ts'
-import { rtLabel, useRtStatus } from './blend-rt-view.ts'
+import { rtLabel, useRtStatus } from './blend-rt-clock.ts'
 import './blend-stage.css'
 
 const SMALL = { w: 344, h: 230 }

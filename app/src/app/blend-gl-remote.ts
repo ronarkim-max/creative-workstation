@@ -61,7 +61,7 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
     draw(f: GlFrame) {
       const t0 = performance.now()
       glStats.draws++
-      w.postMessage({ t: 'draw', f: { view: f.view, proj: f.proj, ...(f.preview?.size ? { preview: f.preview } : {}), selected: f.selected ?? null, also: f.also ? [...f.also] : [], grid: f.grid, ...(f.time ? { time: f.time } : {}) }, w: size.w, h: size.h })
+      w.postMessage({ t: 'draw', f: { view: f.view, proj: f.proj, ...(f.preview?.size ? { preview: f.preview } : {}), selected: f.selected ?? null, also: f.also ? [...f.also] : [], grid: f.grid, ...(f.track ? { track: f.track } : {}) }, w: size.w, h: size.h })
       const d = performance.now() - t0; glStats.drawMs += d; glStats.drawMaxMs = Math.max(glStats.drawMaxMs, d)
     },
     dispose() { w.postMessage({ t: 'dispose' }); setTimeout(() => w.terminate(), 100) },

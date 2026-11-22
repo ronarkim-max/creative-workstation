@@ -18,7 +18,7 @@ import { BlendGizmo, GizmoTools } from './blend-gizmo.tsx'
 import { commitAbout, gizmoShape, localAxes, pivotOf, previewsAbout, transformRoots, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
 import { createRenderer, type GlRenderer } from './blend-gl.ts'
 import { createRemoteRenderer } from './blend-gl-remote.ts'
-import { useRtTimeLayer } from './blend-rt-view.ts'
+import { useRtTimeLayer } from './blend-rt-clock.ts'
 import { cameraFrameRect, pickTri, projectCamera } from './blend-view.ts'
 import { AXIS, add, axes, cameraMatrices, fitOfObjects, frameView, numpadView, orbit, pan, pickRay, projMatrix, rayAt, transformText, viewFromCamera, viewMatrix, zoom,
 
@@ -108,8 +108,11 @@ export function BlendViewport3D(p: ViewportProps) {
     const preview = new Map<string, Float32Array>(rt.current.preview)
     if (held) for (const [o, m] of held.ms) preview.set(o, m)
     if (tnow && pivot) for (const [o, m] of previewsAbout(sel, tnow)) preview.set(o, m)
-    const time = rt.current.sample
-    r.draw(camM ? { ...camM, selected: chosen, also, preview, grid: true, time } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, also, preview, grid: true, time })
+    const track = rt.current.sample
+    // 장면 카메라 시점이면 카메라도 그 프레임의 트랙(행렬·frame)으로 — 장면 카메라의 키프레임 이동을 따라감
+    const cmT = cam && track?.matrices.get(cam.name), cfT = cam && track?.other.get(`${cam.name}|frame`)
+    const cm = cam && (cmT || cfT) ? cameraMatrices({ ...cam, matrix: cmT ?? cam.matrix, frame: cfT && cfT.length === 12 ? [cfT.slice(0, 3), cfT.slice(3, 6), cfT.slice(6, 9), cfT.slice(9, 12)] : cam.frame }, W, H, p.fit) : camM
+    r.draw(cm ? { ...cm, selected: chosen, also, preview, grid: true, track } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, also, preview, grid: true, track })
   }
   useEffect(() => { paint.current = paintNow }) // 그 렌더의 값으로 그리는 함수(시간 고리가 틱마다 부름)
   useEffect(() => { paintNow()
