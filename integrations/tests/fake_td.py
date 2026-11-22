@@ -42,8 +42,11 @@ KNOWN = {
     'feedbackTOP': {'top', 'reset', 'resetpulse', 'npasses'} | COMMON_TOP,
     'bloomTOP': {'preblacklevel', 'pregamma', 'prebrightness', 'minbloomradius', 'maxbloomradius', 'bloomthreshold', 'bloomscurve',
                  'bloomfill', 'bloomintensity', 'inputimage0', 'output'} | COMMON_TOP,
+    # TD-PRO-01(2026-11-22) Derivative GLSL TOP 문서: 값 칸은 Vectors 순서열(vec<i>name · vec<i>valuex..w, i < seq.vec.numBlocks — 아래 SEQ) — 옛 uniname<i>는 없음
+    'glslTOP': {'pixeldat', 'vertexdat', 'computedat', 'format', 'inputfiltertype', 'inputextenduv', 'inputextendw', 'resmenu'} | COMMON_TOP,
     'cropTOP': {'cropleft', 'cropleftunit', 'cropright', 'croprightunit', 'cropbottom', 'cropbottomunit', 'croptop', 'croptopunit', 'extend'} | COMMON_TOP,
 }
+SEQ = {'glslTOP': {'vec': re.compile(r'^vec(\d+)(name|value|valuex|valuey|valuez|valuew)$')}}  # 순서열 파라미터: 블록 번호 < numBlocks일 때만 있음(진짜 TD와 같음)
 PICK_COLUMNS = ['select', 'u', 'v', 'path', 'tx', 'ty', 'tz', 'nx', 'ny', 'nz', 'mapu', 'mapv', 'mapw', 'depth', 'instance', 'cr', 'cg', 'cb', 'ca']
 OP_PARS = {'top', 'chop', 'chops', 'sop', 'rendertop'}  # OP를 가리키는 파라미터: eval()은 OP(없으면 '')를 돌려준다(TD와 같다)
 FAMILY = re.compile(r'(TOP|CHOP|SOP|DAT|COMP|MAT)$')
@@ -62,6 +65,8 @@ class Par:
         self.owner, self.name, self.label = owner, name, name.capitalize()
         self._val, self._expr, self.isDefault, self.mode = 0, None, True, ParMode('CONSTANT')
         self.isOP = name in OP_PARS or name in ('dat', 'callbacks')
+        # 사용자 파라미터(불러온 .tox의 COMP — Op.add_custom): 페이지·형식·메뉴(진짜 TD Par의 page.name · style · menuNames · menuLabels)
+        self.isCustom, self.page, self.style, self.menuNames, self.menuLabels = False, types.SimpleNamespace(name=''), 'Float', [], []
 
     def reset(self):  # TD: 기본값으로(이 가짜의 기본값은 0)
         self._val, self._expr, self.isDefault, self.mode = 0, None, True, ParMode('CONSTANT')
@@ -102,7 +107,11 @@ class ParNS:
         if name.startswith('__'):
             raise AttributeError(name)
         if name not in o._pars:
-            if o.OPType in KNOWN and name not in KNOWN[o.OPType]:
+            seq = next(((k, m) for k, rx in SEQ.get(o.OPType, {}).items() for m in [rx.match(name)] if m), None)
+            if seq is not None:
+                if int(seq[1].group(1)) >= o.seq_blocks(seq[0]):
+                    raise AttributeError("%s has no parameter '%s' (sequence %s has %d blocks)" % (o.OPType, name, seq[0], o.seq_blocks(seq[0])))
+            elif o.OPType in KNOWN and name not in KNOWN[o.OPType]:
                 raise AttributeError("%s has no parameter '%s'" % (o.OPType, name))
             o._pars[name] = Par(o, name)
         return o._pars[name]
@@ -147,10 +156,12 @@ class Channel:
 
 class Op:
     def __init__(self, td, typ, name, parent):
-        self.td, self.OPType, self.name, self._parent = td, typ, name, parent
+        self.td, self.OPType, self._name, self._parent = td, typ, name, parent
         self.family = FAMILY.search(typ).group(1) if FAMILY.search(typ) else 'COMP'
         self.path = '/' if parent is None else parent.path.rstrip('/') + '/' + name
         self._in, self._pars, self._kids, self._store = [], {}, {}, {}
+        self._seq = {}
+        self._ios = 0  # COMP 안 In TOP 수(불러온 .tox — 진짜 TD는 In OP가 있는 COMP에만 입력 칸이 있음)
         self.nodeX = self.nodeY = 0
         self.text = ''
         self.alive = True
@@ -161,6 +172,81 @@ class Op:
         td.ops[self.path] = self
         if parent is not None:
             parent._kids[name] = self
+
+    @property
+    def name(self):
+        return self._name
+
+    @name.setter
+    def name(self, new):  # TD: 이름을 바꾸면 경로도 바뀜(안의 OP 경로까지)
+        if new == self._name or self._parent is None:
+            return
+        if new in self._parent._kids and self._parent._kids[new].alive:
+            raise ValueError('name in use: ' + new)
+        del self._parent._kids[self._name]
+        self._parent._kids[new] = self
+        self._name = new
+        self._repath(self._parent.path.rstrip('/') + '/' + new)
+
+    def _repath(self, path):
+        self.td.ops.pop(self.path, None)
+        self.path = path
+        self.td.ops[path] = self
+        for k in self._kids.values():
+            k._repath(path.rstrip('/') + '/' + k._name)
+
+    def seq_blocks(self, name):
+        return self._seq.get(name, 1)
+
+    @property
+    def seq(self):  # TD: op.seq.<이름>.numBlocks
+        o = self
+
+        class S:
+            def __init__(self, n):
+                object.__setattr__(self, '_n', n)
+
+            @property
+            def numBlocks(self):
+                return o.seq_blocks(self._n)
+
+            @numBlocks.setter
+            def numBlocks(self, v):
+                o._seq[self._n] = int(v)
+
+        class NS:
+            def __getattr__(self, n):
+                if n not in SEQ.get(o.OPType, {}):
+                    raise AttributeError('no sequence ' + n)
+                return S(n)
+        return NS()
+
+    def add_custom(self, name, page, style='Float', value=0, menu=None, label=None):
+        """가짜 .tox COMP의 사용자 파라미터 하나(시험이 PoST 같은 팔레트 COMP를 흉내 낼 때)."""
+        p = Par(self, name)
+        p.isCustom, p.page, p.style = True, types.SimpleNamespace(name=page), style
+        p.menuNames = list(menu or [])
+        p.menuLabels = list(menu or [])
+        p.label = label or name
+        p._val = value
+        self._pars[name] = p
+        return p
+
+    @property
+    def customPars(self):
+        return [p for p in self._pars.values() if p.isCustom]
+
+    def loadTox(self, path, unwired=False, pattern=None, password=None):
+        """TD COMP.loadTox: 그 .tox의 COMP를 이 COMP 안에 만들어 돌려줌. 가짜: td.toxes[경로](comp)가 안을 채움 — 없으면 진짜 TD처럼 실패."""
+        maker = self.td.toxes.get(str(path))
+        if maker is None:
+            raise RuntimeError('Invalid file: ' + str(path))
+        import os as _os
+        c = self.create('baseCOMP', _os.path.splitext(_os.path.basename(str(path)))[0])
+        c._ios = 1
+        maker(c)
+        self.td.loaded.append((str(path), c.path))
+        return c
 
     @property
     def valid(self):  # TD: 지워진 OP는 valid=False
@@ -178,7 +264,7 @@ class Op:
     @property
     def inputConnectors(self):
         if self.family == 'COMP':
-            return []
+            return [Connector(self, i) for i in range(self._ios)]
         if self.OPType in ('compositeTOP', 'glslTOP'):  # 여러 입력 TOP: 이어진 것 + 빈 것 하나(GLSL TOP도 — 진짜 TD 11-22)
             return [Connector(self, i) for i in range(len(self.inputs) + 1)]
         return [Connector(self, 0)]
@@ -334,6 +420,7 @@ class FakeTD:
         # PK-07 가짜 그림: images[path](u, v) -> rgba(소스·Render TOP·Script TOP) · sizes[path] = (w, h) · scene[render path](u, v)
         # -> Render Pick 한 줄(dict) 또는 None · feedback[path] = 앞 장 그림(u, v) -> rgba
         self.images, self.sizes, self.scene, self.feedback = {}, {}, {}, {}
+        self.toxes, self.loaded = {}, []  # loadTox: 경로 → 안을 채우는 함수(가짜 팔레트) · 불러온 기록
         self.samples, self.downloads = [], []
         self.pick_ready = True
         self.pick_columns = list(PICK_COLUMNS)
