@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+
+## RT-VIEW-01 RT1 데이터·속도 — 사이드카가 실시간 화면에 재질·빛·세계·트랙·구운 질감을 보냄(11-22 23:00~ · `claude/rt-data` · 팀 RT · 무인)
+- 계약: `docs/working/RT_VIEW_CONTRACT_20261122.md`(맨 위 "계약 변경" 6개 · 끝 "측정"). 코드: `integrations/blender_rt.py`(새) · `blender_sidecar.py`(evaluate 칸·`tracks`·`bake`·렌더 `timing`/`look`/`motionBlur:false`) · `desktop/blender-sidecar.cjs`(요청 둘) · `desktop/blend-store.cjs`(bake/ 폴더 · evaluate base64 → 형식 배열 · faceMaterial Uint8Array) · `app/src/loop/blend-rt.ts`(형식·trackAt) · `blend-sidecar.ts`(더하기만).
+- 6초/장 원인(VM 측정, 계약 "측정" 1): 그림 크기·샘플이 아니라 장면 렌더 설정이 곱해짐 — 움직임 흐림 2단계(장면 전체 두 번) × 그림자 빛 5개 + 체적 96샘플·체적 그림자 + 렌더마다 새 장면 평가. 프레임 평가 85~150 ms · PNG 수 ms. PC 비율은 답의 `timing`·`look`으로 받기(미측정).
+- 빨라진 것: evaluate 전체 710~753 → 213~274 ms · 프레임 바뀜 왕복 663~827 → 218~277 ms · 답 6.65 → 4.76 MB(numpy + base64) · `knownTopo`면 점만 바뀌는 물체(Brine)는 삼각형을 안 보냄. tracks 240프레임 1.1 s.
+- 시험: python 진짜 bpy `test_blender_rt.py` 6(knownTopo → indices 뺌 · 재질 값 = 넣은 값 · 근사 이름 · 빛·세계·안개 상자 · 면 재질 · b64 = 숫자 답 · tracks = 따로 연 사이드카가 그 프레임에서 평가한 값 · 장면 해시 그대로 · bake 파일·열쇠 같음·다시 씀·재질 고치면 열쇠 바뀜·사본 바이트 그대로 · 렌더 흐림 한 장만 끔) · 관련 기존 python 통과(perf_link·view3d·sidecar·view3d_multi·trace·anim_frames·render_quality·mat_nodes·mat_nodes2·world_frame·keep·artwork_tidewell_blend) · 데스크톱 blend-store 12·blender-sidecar 14 · 단위 `blend-rt.test.ts` 2 · tsc 0. 전체 `npm run check` 안 돌림(지시).
+- 남은 것(정직): PC GPU에서 렌더·bake 숫자 미측정 · 구운 그림은 그 메시 지문일 때만 정확(Crystal·Brine처럼 모양이 바뀌는 물체는 다른 프레임에서 근사) · 텍스처로 이어진 입력은 평균값(approx에 노드 이름) · 같은 장면 evaluate 지문 ~90 ms·Brine 삼각형 재전송은 다음 후보.
+- 읽은 원문: 팀 계약 전문 · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(무인 사전 승인) · 이 문서 PERF-LINK-01·TIDE-ANIM-01·TIDE-REAL-01·RENDER-GPU-01 · `blender_sidecar.py`(evaluate·render·frame·_viewport_material) · `blend-sidecar.ts` · `blender-sidecar.cjs` · `blend-store.cjs`.
+- Philosophy fit: 결과 그림이 아니라 장면의 실제 재질 노드 값·빛·애니메이션 곡선의 평가값을 실시간 화면으로 옮김(정직한 추출 — 못 옮긴 노드는 이름으로 근사 표시) · 원본·사본 파일 그대로(굽기는 임시 사본) · 노드 값을 고치면 열쇠가 바뀌어 다시 구움(직접 편집 그대로). 줄인 것 없음.
 ## RT-VIEW-01 RT2 장면 빛 실시간 렌더(11-22 · `claude/rt-render` · 무인 · 사용자가 방법을 맡김 22:54)
 - 완료(VM): 기존 WebGL2 뷰포트(`blend-gl.ts` · 일꾼 스레드 그대로)가 평가 답에 장면 빛(RT1 materials·lights·world)이 있으면 **장면 빛 실시간 렌더**(`blend-rt-scene.ts` 계산·묶기 · `blend-rt-shaders.ts` · `blend-rt-renderer.ts` 차례 · `blend-rt-view.ts` data-rt-* 수) — 없으면 스튜디오 빛 그대로. 그림자 지도(최대 5)·GGX·화면 공간 굴절+분산·흡수/부피 산란·물결+SSR-lite·안개 빛살·블룸·AgX·FXAA·자동 단계(33 ms). RT3 트랙 표본(`applyTrack`)으로 빛·재질·세계 값이 프레임마다. 머리글 "실시간(근사) · 장면 빛" · 장면 빛이 있으면 저절로 스튜디오 그림(Solid/EEVEE)이 덮지 않음 · `blend-client` 한 줄(`live.rt`).
 - 잰 것: Blender 와트 대응을 VM Cycles 흰 판으로(해 1/π · 점 P/4π · 면 P/π) · AgX를 Blender 5.3 AgX MHC 다섯 색과(채널 평균 차 약 0.03) · 조수정 장 II 진짜 평가 메시(26만 삼각형) 같은 카메라 대조: 평균 밝기 0.321 / Cycles 0.317. 근사 표·RT1 요청: `RT_VIEW_CONTRACT_20261122.md` 끝.
@@ -27,7 +36,18 @@
   - 머리글: 트랙을 받으면 "실시간(근사) · NN fps · 지오메트리 프레임 F(지금 G)"(재생 중 fps = 시간 때문에 다시 그린 횟수/초 · 멈추면 "멈춤") · 못 받으면(옛 사이드카) 예전 글.
   - PERF-FRAME-BUSY(2.5 s)는 실시간 길에는 없음(트랙·지오메트리는 따로 돎). 사이드카의 '지금 프레임'(맞춤 바퀴 — 재기·렌더·잇기)은 그대로.
 - ASSUMPTION: RT-TIME-PICK(정수 프레임 사이는 반올림한 그 프레임 · 부분 프레임 표본이 오기 전까지 보간 없음) · RT-TRACK-KEY(노출 입력 값은 트랙을 안 바꾼다고 봄 — 드라이버가 GN 입력을 읽는 장면이면 틀림) · RT-SCENE-FOLLOW(트랙을 받은 장면은 재생 중 장면 전체 맞춤을 1 s마다 · 멈추면 바로) · RT-NO-AUTO-STILL(트랙을 받은 장면은 멈춰도 저절로 Solid/EEVEE 스튜디오 빛 그림이 덮지 않음 — '최종 렌더'(Cycles)만 덮음 · 애니메이션 렌더(TIDE-ANIM-01)는 그대로 고르는 길) · 트랙 행렬 = 세계 행렬(RT1 `_mat16(matrix_world)` 확인).
-- 시험: 단위 `blend-rt-time.test.ts` 8(늦은 것-이김 · 미리 받기·범위 · 편집 우선·옛 답 버림·실행 취소 캐시 · LRU·가장 가까운 아래 · 표본·보간 없음 · 미리보기 행렬) · e2e 가짜 사이드카 `blend-rt-time.spec.ts` 3(끌기 → 행렬 바로·지오메트리 프레임 도착 4 s 안·8번 끌기에 늦은 것 건너뜀·되돌아가면 안 물음 / G 고치기 → 그 프레임 먼저·실행 취소 = 다시 안 물음 / 재생 미리 받기·fps 글·옛 사이드카) · python 진짜 bpy `test_blender_rt_time.py` 3 · 진짜 종단 `blend-rt-time-real.spec.ts`(조수정 — RT1 tracks가 들어온 뒤 돎: 결과는 아래 줄). 스크린샷 직접 봄(가짜 장면 — 피라미드·상자, 머리글 "실시간(근사) · 5 fps · 지오메트리 프레임 5(지금 6)" — 이 VM 소프트웨어 GL).
+- 시험: 단위 `blend-rt-time.test.ts` 8(늦은 것-이김 · 미리 받기·범위 · 편집 우선·옛 답 버림·실행 취소 캐시 · LRU·가장 가까운 아래 · 표본·보간 없음 · 미리보기 행렬) · e2e 가짜 사이드카 `blend-rt-time.spec.ts` 3(끌기 → 행렬 바로·지오메트리 프레임 도착 4 s 안·8번 끌기에 늦은 것 건너뜀·되돌아가면 안 물음 / G 고치기 → 그 프레임 먼저·실행 취소 = 다시 안 물음 / 재생 미리 받기·fps 글·옛 사이드카) · python 진짜 bpy `test_blender_rt_time.py` 3 · 진짜 종단 `blend-rt-time-real.spec.ts`(조수정 · 묶인 Electron + 진짜 bpy · RT1·RT2 합친 뒤 **통과** — 6판, 기계 부하 16) — 장 I~III 프레임 481·1121·1761·2401·3041로 옮길 때마다:
+
+| 무엇 | 3판(부하 ~8) | 6판(부하 16 · 통과) |
+|---|---|---|
+| 화면 프레임 바뀜(월드 → 실시간 화면) | 0.19~0.53 s | 0.11~2.2 s |
+| 그 프레임 트랙 표본 있음(조각 256프레임 받기 포함) | 0.38~4.6 s | 0.16~14.9 s |
+| 지오메트리 프레임(Crystal·Brine) 도착 | 2.0~5.6 s | 5.4~17.1 s |
+| 같은 조각 안 옮기기 → 표본 | 82 ms | 1.46 s |
+| 되돌아가기(받아 둔 프레임) 다시 평가 | (재는 법 고침) | 0 · 같은 열쇠 |
+| 재생 8 s: 미리 받기 · 평가 · 건너뜀 | — | 1 · 2 · 77(한 평가 5.1 s) |
+  첫 판들에서 고친 것: 재생 중 지금 프레임만 쫓아 미리 받기 0 → 답이 올 때의 프레임을 받음(2판 15개) · 조각 512 → 256 · 쉴 때 이웃 조각. VM은 소프트웨어 GL이라 조수정 메시가 그림에 안 나옴(그림은 빈 화면 + 머리글 '실시간(근사) · 멈춤 · 지오메트리 프레임 F' — 스크린샷 직접 봄, TIDE-ANIM-01과 같은 한계). 연 직후 화면 스레드가 24 s 막힌 판(4판)·작품 열기에서 결과 단추 30 s 초과(5판)는 VM 부하 — 시험은 가라앉은 뒤부터 잼. **PC GPU에서 다시 잴 것**(목표: 끌기 즉시 · 지오메트리 프레임 ≈ 사이드카 평가 시간 171~193 ms(RT1)).
+- RT1 합침: 지오메트리 프레임 평가에 `knownTopo`(점만 바뀌면 삼각형 안 받음) · `rt:false`. RT2 합침: `GlFrame.track`을 RT2 그리기가 씀(applyTrack). 스크린샷 직접 봄(가짜 장면 — 피라미드·상자, 머리글 "실시간(근사) · 5 fps · 지오메트리 프레임 5(지금 6)" — 이 VM 소프트웨어 GL).
 - 남은 것(정직): 고르기(광선)는 시간 미리보기를 안 씀(움직인 물체는 평가 때 자리로 맞힘) · 노출 입력을 잇기가 박마다 바꾸면 지오메트리 캐시가 열쇠마다 새로(맞지만 미리 받기가 소용없음) · 편집 직후 0.8 s 기다림은 맞춤 바퀴가 길면 모자랄 수 있음(그때는 옛 장면을 새 열쇠로 캐시할 수 있음 — 다음 편집·열쇠에서 바로잡힘).
 - Philosophy fit: 시간 위를 오가며 보고 고치는 창작 행위가 렌더 기다림 없이 가능(매체 동등 — 3D가 타임라인을 즉시 따름) · 보이는 값은 Blender가 실제로 평가한 그 프레임 값(지어낸 사이 값 없음 · 늦은 지오메트리는 그 번호를 보임 — 정직) · 직접 편집·실행 취소 그대로. 줄인 것: 멈췄을 때 저절로 Solid/EEVEE 그림(트랙이 있는 장면만 — 사람이 '최종 렌더'로 고름).
 - 읽은 원문: RT_VIEW_CONTRACT_20261122 · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(사전 승인) · 이 문서 TIDE-ANIM-01·PERF-LINK-01·WORLD-TIME-01/4·VIEW3D-01 · 코드 blend-stage·blend-client·blend-anim(-view)·world-clock(-run)·blend-viewport·blend-gl*·blend-multi·fake-blend-sidecar·blender_sidecar(handle·frame·evaluate)·RT1 blender_rt.tracks(읽기만).
@@ -39,6 +59,7 @@
 - 남은 것(정직): PC GPU에서 렌더·bake 숫자 미측정 · 구운 그림은 그 메시 지문일 때만 정확(Crystal·Brine처럼 모양이 바뀌는 물체는 다른 프레임에서 근사) · 텍스처로 이어진 입력은 평균값(approx에 노드 이름) · 같은 장면 evaluate 지문 ~90 ms·Brine 삼각형 재전송은 다음 후보.
 - 읽은 원문: 팀 계약 전문 · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(무인 사전 승인) · 이 문서 PERF-LINK-01·TIDE-ANIM-01·TIDE-REAL-01·RENDER-GPU-01 · `blender_sidecar.py`(evaluate·render·frame·_viewport_material) · `blend-sidecar.ts` · `blender-sidecar.cjs` · `blend-store.cjs`.
 - Philosophy fit: 결과 그림이 아니라 장면의 실제 재질 노드 값·빛·애니메이션 곡선의 평가값을 실시간 화면으로 옮김(정직한 추출 — 못 옮긴 노드는 이름으로 근사 표시) · 원본·사본 파일 그대로(굽기는 임시 사본) · 노드 값을 고치면 열쇠가 바뀌어 다시 구움(직접 편집 그대로). 줄인 것 없음.
+
 
 ## ONE-GRAPH-UI 구조 탭 "하나로" 보기(11-22 · `claude/one-graph-ui` · B2 · 모델은 B1 ONE-GRAPH-01 병합)
 - 사용자(11-22 19:46): 구조를 따로도·하나로도 보고, 노드끼리 연결을 자유자재로 바꾸고 싶다.
