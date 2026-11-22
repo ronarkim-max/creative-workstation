@@ -1471,6 +1471,37 @@ def _coerce(cur, v):
     return [float(x) for x in v]
 
 
+def _linked_colour(sock, depth=0):
+    '''RT-VIEW-01 RT4: a representative (mean) linear colour for a node-driven colour input — follows Mix (A side, B when unlinked as a
+    constant factor) / Gamma-free chains to a Color Ramp (mean of 33 samples) or an Image (pixel mean). None = can't tell (caller keeps its value).
+    An estimate only (approx) — the real per-pixel colour needs a bake (contract maps.baseColor, RT1).'''
+    if depth > 8 or not sock.is_linked:
+        return None
+    nd = sock.links[0].from_node
+    if nd.type == 'VALTORGB':
+        cs = [nd.color_ramp.evaluate(i / 32.0) for i in range(33)]
+        return [sum(c[k] for c in cs) / 33.0 for k in range(3)]
+    if nd.type == 'TEX_IMAGE' and nd.image is not None and nd.image.size[0] * nd.image.size[1] <= 4096 * 4096:
+        px = list(nd.image.pixels)
+        n = len(px) // 4
+        return [sum(px[k::4]) / n for k in range(3)] if n else None
+    if nd.type == 'MIX' and getattr(nd, 'data_type', '') == 'RGBA':
+        a, b, f = nd.inputs[6], nd.inputs[7], nd.inputs[0]
+        ca = _linked_colour(a, depth + 1) if a.is_linked else list(a.default_value[:3])
+        if ca is None:
+            return None
+        if b.is_linked or f.is_linked:
+            return ca
+        fac = float(f.default_value)
+        cb = list(b.default_value[:3])
+        if nd.blend_type == 'MULTIPLY':
+            return [x * (1 - fac + fac * y) for x, y in zip(ca, cb)]
+        if nd.blend_type == 'MIX':
+            return [x * (1 - fac) + y * fac for x, y in zip(ca, cb)]
+        return ca
+    return None
+
+
 def _viewport_material(me, ob):
     """VIEW3D-01: the values the app's real-time viewport shades with — read from the object's first material
     (Principled / Glass BSDF defaults; a linked input still reports its default → 'approx'). None = no material (the app draws grey)."""
@@ -1520,6 +1551,9 @@ def _viewport_material(me, ob):
         out['color'] = [_r(c) for c in col[:3]]
         bc = node.inputs.get('Base Color') or node.inputs.get('Color')
         dc = tuple(mat.diffuse_color[:3])
+        est = _linked_colour(bc) if bc is not None and bc.is_linked else None
+        if est is not None:
+            out['color'] = [_r(c) for c in est]  # RT-VIEW-01 RT4: estimated from the ramp/image feeding it (approx — not a bake)
         if bc is not None and bc.is_linked and any(abs(c - 0.8) > 1e-3 for c in dc):
             # RT-VIEW-01 RT4: a node-driven colour reports its socket default (often 0.8 grey — Tidewell walls showed white). The material's own
             # 'Viewport Display' colour, when the author set it, is the representative colour (Blender's Solid view uses it too) — still approx.
@@ -1542,6 +1576,9 @@ def _viewport_material(me, ob):
     if node.type == 'BSDF_GLASS':
         out['transmission'] = 1.0
     em, es = val('Emission Color', 'Emission'), val('Emission Strength')
+    es_ = node.inputs.get('Emission Color') or node.inputs.get('Emission')
+    if em is not None and es_ is not None and es_.is_linked:  # RT-VIEW-01 RT4: linked glow colour → its mean (Tidewell crystals glowed flat grey 0.3)
+        em = _linked_colour(es_) or em
     if em is not None and isinstance(es, (int, float)) and es > 0 and max(em[:3]) > 0:
         out['emission'] = [_r(min(4.0, c * es)) for c in em[:3]]
     if approx:
