@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { OneGraph, OneNode } from './one-graph-model.ts'
 import { layoutOneGraph, layered, NODE_W, nodeH } from './one-graph-layout.ts'
-import { keyStep, KEY0, retargetEdit } from './one-graph-interact.ts'
+import { edgePan, keyStep, KEY0, retargetEdit } from './one-graph-interact.ts'
 
 const node = (id: string, program: OneNode['program'], extra: Partial<OneNode> = {}): OneNode => ({ id, program, label: id, type: 'x', path: id, editable: program === 'app', ports: [{ id: 'i', name: 'in', dir: 'in', kind: 'value' }, { id: 'o', name: 'out', dir: 'out', kind: 'value' }], ...extra })
 const edge = (id: string, a: string, b: string, program: OneGraph['edges'][number]['program'] = 'app') => ({ id, from: { node: a, port: 'o' }, to: { node: b, port: 'i' }, program, via: '', editable: program === 'app' })
@@ -72,5 +72,18 @@ describe('ONE-GRAPH-UI 손짓 → 편집(키보드 대안 CW-906)', () => {
     expect(retargetEdit(g, 'ab', { node: 'a', port: 'o' }, { node: 'b', port: 'i' })).toBeNull()
     expect(retargetEdit(g, 'ab', { node: 'a', port: 'o' }, { node: 'c', port: 'i' })).toEqual({ type: 'retarget', edge: 'ab', end: 'to', to: { node: 'c', port: 'i' } })
     expect(retargetEdit(g, 'ab', { node: 'c', port: 'o' }, { node: 'b', port: 'i' })).toEqual({ type: 'retarget', edge: 'ab', end: 'from', to: { node: 'c', port: 'o' } })
+  })
+})
+
+describe('ONE-GRAPH-FIX 잇는 중 가장자리 밀기', () => {
+  it('캔버스 안 가장자리 띠에서만 그쪽으로 밀고(가까울수록 빠름), 가운데·캔버스 밖(놓아 취소)에서는 안 민다', () => {
+    expect(edgePan(400, 300, 800, 600)).toEqual([0, 0]) // 가운데
+    expect(edgePan(400, -50, 800, 600)).toEqual([0, 0]) // 위 밖 = 취소하려는 곳: 화면이 밀려 있으면 안 됨(회귀: e2e one-graph 2단계 엇나감)
+    expect(edgePan(900, 300, 800, 600)).toEqual([0, 0]) // 오른쪽 밖
+    expect(edgePan(400, 0, 800, 600)).toEqual([0, 15]) // 위 끝 = 가장 빠르게 아래로(내용이 내려옴)
+    expect(edgePan(400, 20, 800, 600)).toEqual([0, 7.5])
+    expect(edgePan(800, 600, 800, 600)).toEqual([-15, -15]) // 오른쪽 아래 모서리
+    const [, dy] = edgePan(400, 590, 800, 600); expect(dy).toBeLessThan(0)
+    expect(edgePan(10, 300, 800, 600, 30)[0]).toBeCloseTo(22.5) // 속도는 React Flow autoPanSpeed를 따름
   })
 })

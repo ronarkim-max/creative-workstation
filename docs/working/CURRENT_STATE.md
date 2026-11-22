@@ -68,6 +68,7 @@
 - 시험: `src/app/one-graph-ui.test.ts` 6개(unit — 틀 순서·겹침 없음·400노드·키보드/옮기기) · `e2e/one-graph.spec.ts`(e2e-fake: 가짜 TD·Max·Blender·Live 구조 + 네 프로그램 그물 → 하나로 · 틀 · 사이 선 · 끌어 잇기(이유) · 끌어 옮기기 · 키보드 잇기 · **TD 채널 → Max 숫자 상자 잇기(받기·보내기 노드 한 거래)** · 그 끝 옮기기 · Delete · 실행 취소 6번 = 처음 그대로) 3번 연속 통과 · 스크린샷 직접 봄. 전체 `npm run check`는 안 돌림(지시) · `npm run arch`의 ✗ 두 개(blend-client.ts·ai-mcp.cjs)는 이 작업 전부터.
 - 남은 것: 내장 GN 그룹(blendGroups)·앱 안 Pd 구조(pdGraphs)는 아직 넘기지 않음(Pd는 모델이 패치 글로 추정) · 중계 접기(flows) 안 함 · 진짜 PC 미확인 · 화면 선택은 DECISION_REQUESTS ONE-GRAPH-UI(ASSUMPTION ①~⑤).
 - Philosophy fit: 프로그램 사이 결합을 한 화면에서 직접 잇고 옮기는 창작 행위를 엶 · 따로 보기·노드 직접 편집은 그대로 · 못 하는 것은 숨기지 않고 이유 · 줄인 것 없음.
+- 고침(11-23 · `claude/one-graph-fix`): e2e one-graph가 바쁜 기계에서 가끔 2단계(선 끝 옮기기)에서 엇나감 — 범인 커밋 없음(one-graph-ui 병합 1ccdee11에서도 같은 흔들림 재현). 원인 = React Flow 기본 잇는 중 가장자리 밀기(autoPanOnConnect)가 **캔버스 밖**에서도 가장 빠르게 밀어, 밖에 놓아 취소한 뒤 화면이 그린 장 수만큼(15~91px) 아무렇게 밀려 있고, 그 탓에 아래 가장자리 띠로 간 단자가 끄는 동안 손 밑에서 빠져나감. 고침 = 기본 밀기 끄고 `one-graph-autopan.tsx`(EdgePan · `edgePan` 순수 함수): 캔버스 **안** 가장자리 띠에서만 밀고 놓는 순간 멈춤 — 먼 단자까지 끌어 잇는 힘은 그대로. 시험: 단위 `edgePan` · e2e 밖에 놓아 취소 뒤 화면 그대로(옛 코드에서 실패 확인).
 
 ## ONE-GRAPH-01 구조 하나로 — 모델·편집(11-22 · `claude/one-graph` · B1 · 화면은 B2 `claude/one-graph-ui`)
 - 사용자(11-22): 구조 탭의 우리·TD·Max·Blender 구조를 따로도 보고 하나로 합쳐서도 보고, 프로그램 사이 연결을 자유자재로 바꾸고 싶다.

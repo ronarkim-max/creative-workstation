@@ -19,6 +19,7 @@ import { tdBackValues } from './td-back-run.ts'
 import { streamHub } from './stream-hub.ts'
 import { layoutOneGraph, NODE_W, nodeH, PROGRAM_NAME, type FrameBox, type KnownPos } from './one-graph-layout.ts'
 import { handleOf, keyStep, KEY0, portOfHandle, retargetEdit, type KeyState } from './one-graph-interact.ts'
+import { EdgePan } from './one-graph-autopan.tsx'
 import './one-graph.css'
 
 type Ctx = { g: OneGraph; input: OneGraphInput; key: KeyState; onPort: (end: OneEnd, dir: 'in' | 'out') => void }
@@ -153,14 +154,14 @@ export function OneGraphView({ project, store, selectedId, onSelect, onError }: 
     <p className="one-bar" data-testid="one-bar">{lay.frames.map((f) => <span key={f.program} data-program={f.program}>{PROGRAM_NAME[f.program]} {f.missing ? '연결 안 됨' : counts(f.program)}</span>)}
       <span className="muted"> · 출력 → 입력으로 끌어 잇기 · 선 끝 끌어 옮기기 · 선 고르고 Delete · 키보드: 단자 Enter 두 번</span></p>
     <div className="structure-canvas one-canvas" data-testid="one-canvas">
-      {ready && <ReactFlow<FlowNode, Edge<EdgeData>> nodes={rf} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.05} maxZoom={2.5} colorMode="dark" connectionMode={ConnectionMode.Loose} reconnectRadius={18} deleteKeyCode={null} onlyRenderVisibleElements={g.nodes.length > 150}
+      {ready && <ReactFlow<FlowNode, Edge<EdgeData>> nodes={rf} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.05} maxZoom={2.5} colorMode="dark" connectionMode={ConnectionMode.Loose} reconnectRadius={18} autoPanOnConnect={false} deleteKeyCode={null} onlyRenderVisibleElements={g.nodes.length > 150}
         isValidConnection={(c) => { const x = ends(c); return canConnect(gRef.current, x.from, x.to, inRef.current).ok }}
         onNodesChange={onNodesChange} onConnect={onConnect} onConnectEnd={(_, s) => { if (s.fromHandle && s.toHandle && !s.isValid) { const x = ends({ source: s.fromHandle.nodeId, sourceHandle: s.fromHandle.id, target: s.toHandle.nodeId, targetHandle: s.toHandle.id }), r = canConnect(gRef.current, x.from, x.to, inRef.current); if (!r.ok) setMsg({ ok: false, text: `못 이어요 — ${r.why ?? ''}` }) } }}
         onReconnectStart={() => { moved.current = false }} onReconnect={onReconnect} onReconnectEnd={onReconnectEnd}
         onNodeClick={(_, n) => { if (n.type !== 'one') return; step({ type: 'edge', edge: null }); setLocal(n.id); const on = (n.data as NodeData).n; if (on.id.startsWith('app:')) onSelect?.(on.path) }}
         onEdgeClick={(_, e) => { step({ type: 'edge', edge: e.id }); const d = e.data as EdgeData | undefined; setMsg(d ? { ok: d.editable, text: d.editable ? `고름: ${d.label} — Delete 끊기 · 끝을 끌어 옮기기` : `${d.label} — 못 바꿈: ${d.why ?? ''}` } : null) }}
         onPaneClick={() => { if (keyRef.current.edge) step({ type: 'edge', edge: null }) }}>
-        <Controls showInteractive={false} /><ConnStatus g={g} input={input} />
+        <Controls showInteractive={false} /><ConnStatus g={g} input={input} /><EdgePan />
       </ReactFlow>}
     </div>
     {msg && <p className="one-msg" role="status" data-testid="one-msg" data-ok={msg.ok ? 'true' : 'false'}>{msg.text}</p>}

@@ -75,9 +75,12 @@ test('하나로: 모든 프로그램 한 캔버스 · 프로그램 사이 선 ·
 
   // 1) 끌어 잇기: 끄는 동안 알려 줌 — 종류가 다른 앱 입력(결과 · 소리)은 "이을 수는 있지만 막혀요", TD 안 선 입력은 못 이음(이유) · 놓아도 안 이어짐
   const tdIn = view.locator('.one-node[data-one-node^="app:node-mesh-td-in-"] .one-out .react-flow__handle').first()
+  const vp = () => view.locator('.react-flow__viewport').getAttribute('style')
   await drag(page, tdIn, view.locator('.one-node[data-one-node="app:node-result"] .one-in .react-flow__handle').first())
   await expect(view.locator('.one-status')).toContainText('종류가 달라요')
+  const vp0 = await vp()
   await page.mouse.move(700, 160, { steps: 4 }); await page.mouse.up() // 캔버스 밖에 놓음 = 취소
+  await page.waitForTimeout(150); expect(await vp()).toBe(vp0) // 밖에 놓아 취소해도 화면이 밀려 있지 않음(ONE-GRAPH-FIX: 전에는 그린 장 수만큼 밀려 다음 끌기가 엇나감)
   expect(await items(page)).toEqual(before)
   await drag(page, tdIn, view.locator('[data-one-node="td:/cw_probe/spin"] .one-in .react-flow__handle').first())
   await expect(view.locator('.one-status')).toContainText('못 이어요')
