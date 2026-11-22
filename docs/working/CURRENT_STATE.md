@@ -5,7 +5,7 @@
 - 문서(수용 기준 원문 · 실측 표): `docs/working/I118_PARTICLES_20261122.md`.
 - 1단계(가능 여부, 실측): 이 VM은 GPU 없음 → `--enable-unsafe-webgpu`일 때만 SwiftShader 소프트웨어 어댑터(isFallbackAdapter) · 깃발 없으면 어댑터 null(headless-shell 153 · Electron 45.2.1/Chrome 156 둘 다). 앱에 깃발은 넣지 않음.
 - 2단계: CPU 기준 `loop/push-field.ts`(점 밀어내기 힘 · 결정론 · f32 흉내 · 경계 규칙 명시) + WGSL compute·instanced draw `app/push-field-gpu.ts` + 입구 `app/push-field-run.ts`(전역 `__cwPushField` — 화면 단추 없음). 대조: 2천·1만·5만 × 120단계, 2천 × 1,200단계 모두 위치·속도 차 **0**(SwiftShader) · 반경 안 수 같음 · id 어긋남 0. WebGPU를 못 쓰면 CPU 길(상한 1만, 이유·상한 글, 저장값 그대로).
-- 시험: 단위 push-field 8 · e2e push-field-gpu 1 · push-field-fallback 1 · typecheck·lint 통과. 전체 검사 결과는 커밋 메시지·보고에.
+- 시험: 단위 push-field 8 · e2e push-field-gpu 1 · push-field-fallback 1. 전체 `npm run check`(11-22 07:59~08:58, 부하 평균 3~4 · 다른 작업 함께): typecheck 0 · lint 오류 0 · 단위 2583/2583 · 데스크톱·loopback 331 · Python 254 · e2e 356 중 349 통과 · 건너뜀 4(진짜 종단 — 환경 필요, 전부터) · 실패 3(loop-live-links @realtime · seq-types @realtime · trajectory-mount — **셋 다 따로 돌리면 통과**, 부하 민감 · 이 변경과 무관) · 시험 목록 빠짐 0·새로 생김 0. EADDRINUSE 없음.
 - 안 한 것: 3단계(구조 보기 노드·결과 보기·고르기·Undo·저장·시간축·오디오) · 기존 Vicsek 입자 노드는 그대로 · Windows 실제 GPU 1만 실측(요청표 83) · Three.js TSL 비교는 3단계에서 다시.
 - 읽은 원문: 이슈 #118 본문(댓글 0) · 사용자 첨부 지시 전문 · AGENTS.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY.md · R4_REMAINING #118 줄·9번 · particles.ts·sim-live.ts·result-stage.tsx 전문 · expr-picture-render.ts 앞부분.
 - Philosophy fit: 새 표현 규모(1만~5만 입자 상태)를 여는 계산 길을 기존 규칙 값 모양(노드 params) 그대로 받게 만들어 직접 편집 자유를 유지 · 소프트웨어 어댑터를 실제 GPU라 부르지 않고 CPU 대체를 숨기지 않음(정직) · 기존 입자 작품·포트 의미 안 바꿈 · 줄인 것 없음.
