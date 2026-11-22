@@ -67,7 +67,8 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
   // 껍데기 검사는 맞춤·카메라·비율이 바뀔 때만(박마다 평가가 와도 다시 하지 않게 — 메시는 그때의 것)
   const [mine, setMine] = useState<OrbitView | null>(null)
   const fitKey = fit ? `${fit.c.map((x) => x.toFixed(3)).join(',')}|${fit.r.toFixed(3)}` : ''
-  const camKey = live.cameras.map((c) => `${c.name}:${c.active ? 1 : 0}:${c.matrix.map((x) => x.toFixed(4)).join(',')}`).join(';')
+  // 카메라는 이름·활성만 열쇠로(키프레임 카메라가 재생 중 움직여도 처음 시점은 그대로 — 사람이 움직이기 전 시점이 카메라를 따라 흔들리지 않게)
+  const camKey = live.cameras.map((c) => `${c.name}:${c.active ? 1 : 0}`).join(';')
   const aspect = (W / Math.max(1, H)).toFixed(3)
   const start = useMemo(() => startView(live.meshes, fit, Number(aspect), live.cameras), [fitKey, camKey, aspect]) // eslint-disable-line react-hooks/exhaustive-deps
   const orbitView = mine ?? start.view
