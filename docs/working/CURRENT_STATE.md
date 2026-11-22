@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## OPEN-BLEND-NEAR-01 작품 파일을 다른 컴퓨터에서 열면 내장 Blender 장면이 안 열림(11-22 · `claude/open-blend-near` · 무인 — 사용자 사전 구두 승인 11-22 00:55 · FIX-OR-FEATURE-01 "코드로")
+- 증상: 작품 파일(.cw.json)은 장면 사본 이름(`<sha256>.blend`)만 기억 → 새 프로필·다른 PC에서는 앱 관리 폴더(userData/blend-scenes)에 사본이 없어 `not-found` (ART-TIDEWELL-01 빈칸 2 · 11-22 PC에서 「조수정」 열기 막힘).
+- 고침(새 화면·단추 없음): 작품 파일을 열 때(열기 칸·끌어 놓기 — preload `webUtils.getPathForFile`로 사람이 고른 파일의 경로만) 없는 사본마다 **작품 파일과 같은 폴더 + 한 단계 아래 폴더**의 .blend를 sha256으로 재서 사본 이름의 지문과 **정확히 같은 것만** 임시 이름 복사 → 지문 다시 확인 → 이름 바꾸기(원본은 읽기만 · 이미 있으면 그대로 · 링크 폴더·두 단계 아래는 안 봄). 지문이 다르면 이름이 같아도 안 가져오고 알림 줄에 "tidewell.blend(지문 b558b811…)이 이 컴퓨터에 없어요 — 작품 파일 옆 tidewell.blend는 지문이 달라 가져오지 않았어요". 가져오면 "작품 파일 옆 blender/tidewell.blend에서 장면을 가져왔어요(지문 같음)".
+- 코드: `desktop/blend-near.cjs`(새) · `main.cjs`(blend 처리기 다섯 줄을 표 한 줄로 + `cw:blend-near` — 바이트 상한 안 39,955) · `preload.cjs` `blendNear` · `app/src/app/blend-near.ts`(새) · `blend-bridge.ts` 형식 · `App.tsx` loadNow 한 줄(가져온 뒤 작품을 바꿈 — 그사이 작품이 바뀌면 열기 취소).
+- 시험: `desktop/blend-near.test.cjs` 4(진짜 파일·sha — 같은 폴더·한 단계 아래·두 단계/링크 안 봄·지문 다르면 안 가져옴·잘못된 요청) · `blend-near.test.ts` 2 · 진짜 종단 `e2e/open-blend-near-real.spec.ts`(진짜 Electron + bpy 5.3 · **새 프로필 · 가져오기 없이 작품 파일만**: ① 옆 tidewell.blend 한 바이트 다름 → 안 가져옴·관리 폴더 빔·장면 ready 아님 ② 작품 파일 + blender/tidewell.blend → 알림 · 사본 하나(지문 같음) · 장면 ready · 원본 바이트 그대로) 통과 1.2분. `ipc-parity`·`shell` 시험 통과.
+- 한계(정직): 저장소 안 「조수정」은 `project/tidewell.cw.json` 과 `blender/tidewell.blend`가 **형제 폴더**라 이 규칙(같은 폴더·한 단계 아래)으로는 못 찾음 — 작품 파일과 .blend를 한 폴더(또는 그 아래)에 두어 옮기면 됨. 형제 폴더까지 넓힐지는 판단 필요(요청표 줄).
+- Philosophy fit: 작품 파일의 이동성(다른 PC에서 같은 장면으로 이어 편집)을 넓힘 · 원본 보호(읽기만)·정직한 추출(지문이 같을 때만, 아니면 이유) 지킴 · 줄인 것 없음.
+
 ## PC 실측 셋째(11-22 13:12~13:30 · P31 · 사용자가 Max를 다시 켬 13:12)
 - Max 다시 켠 뒤: 앱이 다리 패치(새 판 `@restart 1`)를 열었고 **7424 ESTABLISHED(Max node ↔ 앱)** — MAX-NODE-01 진단(옛 Max 세션의 Node for Max 멈춤)이 맞았음. **완료(PC)**.
 - **E6(AI가 기존 작품의 일부를 고침) — Max 몫 완료(PC)**: 앱 'Claude와 대화'에 "Max에 금속성 잔향 패치를 지어 줘 … 물방울 박(같은 시계) … 결정 면적이 클수록 잔향이 길게" → 진짜 Claude가 MCP로 진짜 Max 9에 `[1( → metro 2000 → [1 0 0 5( → line~ × noise~ → reson~ 523/1377/2311/3733(비정수 배음) → *~ 0.08 → dac~ 1 2` + `cwai_area`(0~1) → `scale 0. 1. 20. 800.` → 공진 Q를 지음(Max 창 스크린샷으로 확인). Claude가 스스로 밝힌 빈칸: 결정 면적이 Max로 자동으로 오지 않음(숫자 상자를 손으로) · 박은 같은 주기지만 위상은 안 맞물림 · 소리는 안 들어 봄.

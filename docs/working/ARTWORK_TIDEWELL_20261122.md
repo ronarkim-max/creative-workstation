@@ -178,7 +178,7 @@
 
 **빈칸(앱 기능이 모자라 작품 파일에 못 넣음 — 지어내지 않음, `build_project.ts` BLANKS)**
 1. 앱 소리 신호(sound) → TD 보내기는 앱 세션 상태(loop/stream.ts — 작품에 저장 안 됨) → 열 때마다 사람이 켬(고리 3).
-2. 작품 파일에 .blend가 안 들어감(사본 이름만) — 다른 컴퓨터에서는 먼저 같은 tidewell.blend를 가져와야 함(시험도 그렇게 함).
+2. 작품 파일에 .blend가 안 들어감(사본 이름만) — 다른 컴퓨터에서는 먼저 같은 tidewell.blend를 가져와야 함(시험도 그렇게 함). → **OPEN-BLEND-NEAR-01(11-22)**: 작품 파일과 같은 폴더(또는 한 단계 아래)에 같은 지문의 .blend가 있으면 열 때 저절로 가져옴(지문이 다르면 안 가져오고 이유 알림 · 형제 폴더는 안 봄 — CURRENT_STATE).
 3. 월드 레인이 **내장 Blender 노출 입력**(Growth·Dissolve)을 겨누면 결과 계산 사본에만 들어가고 사이드카로 안 감(blend-stage가 레인 전 작품으로 맞춤) → 이 작품은 Dissolve·빛·카메라를 Blender 키에 맡김(월드 프레임이 따라감). **미수정**(고치려면 레인 → 사이드카 값 길이 필요 — 아래 결함 4).
 4. TD 밝기 → Max 보내기는 Max 다리가 구조에서 찾는 숫자 상자 경로를 씀 — tidewell_fdn.maxpat는 OSC `/cw/surface`로 받으므로 PC에서 숫자 상자 `tw_fdn_size`를 더해야 닿음(미검증).
 5. Pd `[s cw_out_resonance]`·`[s cw_out_section]`(Pd → 앱)을 받는 길 없음.

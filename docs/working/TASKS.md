@@ -11,6 +11,7 @@
 - [ ] I118 1~2단계(#118, 11-22 무인): 점 밀어내기 CPU 기준 · WGSL compute·draw · CPU↔GPU 대조(SwiftShader 차 0) · CPU 대체 표시 구현·VM 시험 끝(`claude/i118-particles`) → ui-r5에 합치기 · 전체 검사 · Windows 실제 GPU 1만 실측(요청표 83) · 남은 것: 3단계(구조 보기 노드·결과 보기·고르기·Undo·저장·시간축·오디오) · Three.js TSL 비교 확인(DECISION_REQUESTS I118)
 - [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — 고칠지) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
 
+- [ ] OPEN-BLEND-NEAR-01(11-22 무인 · `claude/open-blend-near`): 작품 파일 옆 같은 지문 .blend를 열 때 가져옴 — 구현·진짜 종단 통과 → `claude/ui-r5`에 합침 · PC에서 작품 파일+.blend 한 폴더로 「조수정」 열기 확인 · 형제 폴더 판단(DECISION_REQUESTS)
 - [ ] PERF-LINK-01(11-22 무인 · `claude/perf-link`): 잇기 한 바퀴·화면 멈춤 고침·진짜 종단 단언 끝 → `claude/artwork-tidewell`(또는 ui-r5)에 합침 · PC(GPU)에서 Tidewell 재생 중 3D 갱신·화면 멈춤 확인 · 재생 중 월드 프레임 2.5 s 간격(ASSUMPTION PERF-FRAME-BUSY) 괜찮은지
 - [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — **PERF-LINK-01로 고침**, 위 줄) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
 - [ ] ART-TIDEWELL-01 TD + TD-BACK-01(11-22 무인): TD 빌드 글·GLSL·되돌림 길 구현·시험 끝(`claude/art-td`) → `claude/artwork-tidewell`에 합침 · PC 진짜 TD에서 빌드 글 실행 + 밝기 → Max 잔향 확인(요청표 80) · "코드로/기능으로" 답(DECISION_REQUESTS TD-BACK-01)

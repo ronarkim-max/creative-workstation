@@ -18,6 +18,7 @@ export function blendAvailability(raw: RawBlendStatus | null | undefined): Blend
   return { state: 'starting', ...(version ? { version } : {}) }
 }
 export type BlendImportReply = { status: 'ok'; copy: string; source: { name: string; sha256: string }; blenderVersion: string } | { status: 'cancel' } | { status: 'error'; why: string }
+export type BlendNearReply = { status: 'ok'; results: { copy: string; state: 'have' | 'imported' | 'missing'; from?: string; mismatched?: string[]; why?: string }[] } | { status: 'error'; why: string }
 export interface BlendBridge {
   blendStatus?: () => Promise<RawBlendStatus>
   /** 관리자가 미는 상태 — 'restarted': 멈췄다 다시 켜 사본만 다시 엶(저장 안 한 편집은 사라짐) → 편집 기록을 다시 보냄 */
@@ -28,6 +29,8 @@ export interface BlendBridge {
   blendRenderImage?: (out: string) => Promise<string>
   /** #111 첨부 .blend 읽기: 바이트 → 따로 켠 분석용 실행기가 읽은 장면(읽기만 · 편집 중인 장면과 섞이지 않음) */
   blendAnalyze?: (bytes: Uint8Array) => Promise<{ ok: true; scene: BlendScene; sha256: string } | { ok: false; why: string }>
+  /** OPEN-BLEND-NEAR-01: 작품 파일을 열 때 — 없는 사본(<sha256>.blend)을 작품 파일 옆(같은 폴더·한 단계 아래) .blend 중 지문이 같은 것에서 가져옴(blend-near.ts) */
+  blendNear?: (file: File, copies: string[]) => Promise<BlendNearReply>
 }
 export const blendBridge = (): BlendBridge | null => {
   const c = (globalThis as unknown as { creativeConnections?: BlendBridge }).creativeConnections
