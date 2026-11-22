@@ -101,7 +101,7 @@ async function bundlePage(renderer?: string): Promise<string> {
   return r.output[0]!.code!
 }
 
-export interface ChapterResult { chapter: number; frame: number; growth: number; metrics?: Compare; rt?: { uploadMs: number; drawMs: number; triangles: number; sceneLights: boolean }; skip?: string }
+export interface ChapterResult { chapter: number; frame: number; growth: number; metrics?: Compare; rt?: { uploadMs: number; drawMs: number; triangles: number; sceneLights: boolean; stats?: unknown }; skip?: string }
 
 export interface RunResult { out: string; results: ChapterResult[]; time: { pair: string; cycles: ReturnType<typeof change>; rt?: ReturnType<typeof change> }[]; skip?: string }
 export async function run(argv: readonly string[]): Promise<RunResult> {
@@ -152,7 +152,7 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
         writeFileSync(join(a.out, `ch${ch}_rt.png`), encodePng(rt)); copyFileSync(refs.get(ch)!, join(a.out, `ch${ch}_cycles.png`))
         const side = sideBySide(ref, rt); rows.push(side); writeFileSync(join(a.out, `ch${ch}_side.png`), encodePng(side))
         const metrics = compare(ref, rt)
-        results.push({ chapter: ch, frame, growth, metrics, rt: { uploadMs: Number(r.uploadMs), drawMs: Number(r.drawMs), triangles: Number(r.triangles), sceneLights: !!r.sceneLights } })
+        results.push({ chapter: ch, frame, growth, metrics, rt: { uploadMs: Number(r.uploadMs), drawMs: Number(r.drawMs), triangles: Number(r.triangles), sceneLights: !!r.sceneLights, stats: r.stats ?? null } })
       }
     } finally { await browser.close() }
   }
