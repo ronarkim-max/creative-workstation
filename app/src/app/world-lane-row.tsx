@@ -5,7 +5,7 @@
  *    점에 초점: 방향키 = 옮기기(고른 점이면 고른 것 전부) · Delete
  *  - 편집마다 실행 취소 한 칸(timeline.set 하나). 고르기·복사한 것은 보기 상태(작품에 저장 안 함).
  */
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { LaneCurve } from '../model/music-seqtypes.ts'
 import type { CompTimeline, Project } from '../model/types.ts'
 import { lanesOf, pdLaneTarget, movedBeats, moveWorldLanePoints, pasteWorldLanePoints, removeWorldLane, removeWorldLanePoints, setWorldLaneOff, setWorldLanePoint, snapWorldBeat, worldLaneParamAt, worldLaneValueAt, type WorldLane } from '../model/world-lanes.ts'
@@ -39,7 +39,8 @@ export function LaneRow({ lane: l, project, beat, ppb, width, curve, grid, setTi
   const shown = ghost && picked.length && project.timeline ? lanesOf(moveWorldLanePoints(tlOf(l), l.id, picked, ghost.dBeat, ghost.dValue))[0] ?? l : l
   const shownSel = ghost && picked.length ? new Set(movedBeats(l, picked, ghost.dBeat)) : new Set(picked)
   const total = width / ppb, N = Math.min(2000, Math.max(64, Math.round(width / 4)))
-  const line = Array.from({ length: N + 1 }, (_, i) => { const b = (i / N) * total, v = worldLaneValueAt(shown, b) ?? 0; return `${b * ppb},${(1 - v) * LANE_H}` }).join(' ')
+  // PERF-LINK-01: 곡선 점(최대 2000개)은 레인·폭이 바뀔 때만 다시 셈 — 재생 중 막대가 움직일 때마다 다시 세던 것이 화면 스레드의 큰 몫이었음
+  const line = useMemo(() => Array.from({ length: N + 1 }, (_, i) => { const b = (i / N) * total, v = worldLaneValueAt(shown, b) ?? 0; return `${b * ppb},${(1 - v) * LANE_H}` }).join(' '), [shown, N, total, ppb])
   const move = (beats: readonly number[], dBeat: number, dValue: number, label: string) => {
     if (!beats.length || (!dBeat && !dValue)) return
     const next = movedBeats(l, beats, dBeat), el = document.activeElement

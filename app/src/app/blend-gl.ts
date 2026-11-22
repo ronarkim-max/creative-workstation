@@ -17,7 +17,9 @@ export interface GlFrame {
   also?: readonly string[]
   grid?: boolean
 }
-export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void; draw(f: GlFrame): void; dispose(): void; readonly triangles: number }
+export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void; draw(f: GlFrame): void; dispose(): void; readonly triangles: number
+  /** PERF-LINK-01: 그림 칸 픽셀 크기(일꾼 스레드 그리기 — 화면 쪽 캔버스 크기는 넘긴 뒤 바꿀 수 없음) · 어느 스레드가 그리나 */
+  resize?(w: number, h: number): void; readonly thread?: 'main' | 'worker' }
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
@@ -56,7 +58,7 @@ const LFS = `#version 300 es
 precision highp float; in vec4 vCol; in float vDist; uniform float uFade; out vec4 o;
 void main(){ float a = vCol.a * clamp(1.0 - vDist / uFade, 0.0, 1.0); o = vec4(vCol.rgb * a, a); }`
 
-interface Part { object: string; vao: WebGLVertexArrayObject; count: number; mat: GlMaterial; flat: boolean; bufs: WebGLBuffer[]; center: number[] }
+interface Part { object: string; vao: WebGLVertexArrayObject; count: number; mat: GlMaterial; flat: boolean; bufs: WebGLBuffer[]; center: number[]; /** PERF-LINK-01: 이 부분을 만든 메시(같은 것이 다시 오면 GPU 버퍼를 다시 올리지 않음) · 상자 */ src: EvaluatedMesh; lo: number[]; hi: number[]; /** 버퍼 크기(바이트 — 점·법선 / 삼각형) · 올린 삼각형 — 같은 물체의 새 메시가 들어가면 버퍼를 다시 만들지 않고 내용만 바꿈 */ capP: number; capI: number; idx: Uint32Array }
 
 /** 꼭짓점 법선(면 법선의 넓이 가중 합) — 사이드카가 안 줄 때 */
 export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
@@ -88,9 +90,15 @@ export function gridLines(radius: number): { data: Float32Array; step: number; e
   return { data: new Float32Array(out), step, extent: ext }
 }
 
-export function createRenderer(canvas: HTMLCanvasElement): GlRenderer | null {
+function sameU32(a: Uint32Array, b: Uint32Array): boolean { if (a === b) return true; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true }
+
+/** PERF-LINK-01: 그린 횟수 · GPU에 올린 메시 부분 수·바이트(시험·진단 — __cwGl) */
+export const glStats = { draws: 0, uploads: 0, uploadBytes: 0, /** 메시 올리기·그리기에 걸린 시간(ms — 화면 스레드가 GL에서 기다린 것 포함) */ setMs: 0, setMaxMs: 0, drawMs: 0, drawMaxMs: 0 }
+;(globalThis as unknown as { __cwGl?: unknown }).__cwGl = glStats
+
+export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlRenderer | null {
   let gl: WebGL2RenderingContext | null = null
-  try { gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, depth: true }) } catch { gl = null }
+  try { gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, depth: true }) as WebGL2RenderingContext | null } catch { gl = null }
   if (!gl) return null
   const g = gl
   const compile = (vs: string, fs: string) => {
@@ -107,26 +115,64 @@ export function createRenderer(canvas: HTMLCanvasElement): GlRenderer | null {
   let parts: Part[] = [], tris = 0
   let grid: { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; extent: number } | null = null
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-  const free = () => { for (const p of parts) { g.deleteVertexArray(p.vao); for (const b of p.bufs) g.deleteBuffer(b) } parts = []; if (grid) { g.deleteVertexArray(grid.vao); g.deleteBuffer(grid.buf); grid = null } }
-  return {
+  const freePart = (p: Part) => { g.deleteVertexArray(p.vao); for (const b of p.bufs) g.deleteBuffer(b) }
+  const freeGrid = () => { if (grid) { g.deleteVertexArray(grid.vao); g.deleteBuffer(grid.buf); grid = null } }
+  const free = () => { for (const p of parts) freePart(p); parts = []; freeGrid() }
+  const api: GlRenderer & { upload(meshes: readonly EvaluatedMesh[]): void; paint(f: GlFrame): void } = {
     get triangles() { return tris },
     setMeshes(meshes) {
-      free(); tris = 0
+      const t0 = performance.now()
+      try { this.upload(meshes) } finally { const d = performance.now() - t0; glStats.setMs += d; glStats.setMaxMs = Math.max(glStats.setMaxMs, d) }
+    },
+    upload(meshes: readonly EvaluatedMesh[]) {
+      // PERF-LINK-01: 지난번과 같은 메시(같은 객체 — blend-client가 바뀌지 않은 물체는 그 객체를 그대로 넘김)는 GPU 버퍼를 그대로 씀 · 바뀐 것만 다시 올림
+      const old = new Map(parts.map((p) => [p.src, p] as const)), next: Part[] = []
+      freeGrid(); tris = 0
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]
       for (const m of meshes) {
         if (!m.indices.length) continue
+        const kept = old.get(m)
+        if (kept) {
+          old.delete(m); next.push(kept); tris += kept.count / 3
+          for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, kept.lo[k]!); hi[k] = Math.max(hi[k]!, kept.hi[k]!) }
+          continue
+        }
+        const plo = [Infinity, Infinity, Infinity], phi = [-Infinity, -Infinity, -Infinity]
         const pos = m.positions instanceof Float32Array ? m.positions : new Float32Array(m.positions as number[])
         const idx = m.indices instanceof Uint32Array ? m.indices : new Uint32Array(m.indices as number[])
         const nor = m.normals && m.normals.length === pos.length ? (m.normals instanceof Float32Array ? m.normals : new Float32Array(m.normals as number[])) : vertexNormals(pos, idx)
         const c = [0, 0, 0]
-        for (let i = 0; i + 2 < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]!; lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); c[k]! += v / (pos.length / 3) }
-        const vao = g.createVertexArray()!; g.bindVertexArray(vao)
-        const bp = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, bp); g.bufferData(g.ARRAY_BUFFER, pos, g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0)
-        const bn = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, bn); g.bufferData(g.ARRAY_BUFFER, nor, g.STATIC_DRAW); g.enableVertexAttribArray(1); g.vertexAttribPointer(1, 3, g.FLOAT, false, 0, 0)
-        const bi = g.createBuffer()!; g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, bi); g.bufferData(g.ELEMENT_ARRAY_BUFFER, idx, g.STATIC_DRAW)
-        parts.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs: [bp, bn, bi], center: c })
+        for (let i = 0; i + 2 < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]!; plo[k] = Math.min(plo[k]!, v); phi[k] = Math.max(phi[k]!, v); c[k]! += v / (pos.length / 3) }
+        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, plo[k]!); hi[k] = Math.max(hi[k]!, phi[k]!) }
+        // 같은 물체의 새 메시(재생 중 출렁이는 수면 · 잇기가 키우는 결정): 버퍼에 들어가면 버퍼를 그대로 두고 내용만 바꿈(새로 잡기 bufferData가 이 VM의
+        // 소프트웨어 GL에서 바이트당 훨씬 느렸음) · 삼각형이 같으면 그것은 다시 안 올림 · 모자라면 1.5배로 새로 잡음(크기가 오락가락해도 자주 안 잡게)
+        const twin = [...old.values()].find((q) => q.object === m.object && q.capP >= pos.byteLength && q.capI >= idx.byteLength)
+        let vao: WebGLVertexArrayObject, bufs: WebGLBuffer[], capP: number, capI: number, up = pos.byteLength + nor.byteLength
+        if (twin) {
+          old.delete(twin.src); ({ vao, bufs, capP, capI } = twin)
+          g.bindVertexArray(vao)
+          g.bindBuffer(g.ARRAY_BUFFER, bufs[0]!); g.bufferSubData(g.ARRAY_BUFFER, 0, pos)
+          g.bindBuffer(g.ARRAY_BUFFER, bufs[1]!); g.bufferSubData(g.ARRAY_BUFFER, 0, nor)
+          if (!sameU32(twin.idx, idx)) { g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, bufs[2]!); g.bufferSubData(g.ELEMENT_ARRAY_BUFFER, 0, idx); up += idx.byteLength }
+        } else {
+          const same = [...old.values()].find((q) => q.object === m.object) // 모자란 옛 버퍼는 버림(새로 1.5배)
+          const grow = !!same
+          capP = grow ? Math.ceil(pos.byteLength * 1.5 / 4) * 4 : pos.byteLength; capI = grow ? Math.ceil(idx.byteLength * 1.5 / 4) * 4 : idx.byteLength
+          vao = g.createVertexArray()!; g.bindVertexArray(vao)
+          const bp = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, bp); if (grow) { g.bufferData(g.ARRAY_BUFFER, capP, g.DYNAMIC_DRAW); g.bufferSubData(g.ARRAY_BUFFER, 0, pos) } else g.bufferData(g.ARRAY_BUFFER, pos, g.STATIC_DRAW)
+          g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0)
+          const bn = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, bn); if (grow) { g.bufferData(g.ARRAY_BUFFER, capP, g.DYNAMIC_DRAW); g.bufferSubData(g.ARRAY_BUFFER, 0, nor) } else g.bufferData(g.ARRAY_BUFFER, nor, g.STATIC_DRAW)
+          g.enableVertexAttribArray(1); g.vertexAttribPointer(1, 3, g.FLOAT, false, 0, 0)
+          const bi = g.createBuffer()!; g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, bi); if (grow) { g.bufferData(g.ELEMENT_ARRAY_BUFFER, capI, g.DYNAMIC_DRAW); g.bufferSubData(g.ELEMENT_ARRAY_BUFFER, 0, idx) } else g.bufferData(g.ELEMENT_ARRAY_BUFFER, idx, g.STATIC_DRAW)
+          bufs = [bp, bn, bi]; up += idx.byteLength
+        }
+        g.bindVertexArray(null)
+        glStats.uploads++; glStats.uploadBytes += up
+        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx })
         tris += idx.length / 3
       }
+      for (const p of old.values()) freePart(p)
+      parts = next
       const r = Number.isFinite(lo[0]!) ? Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!, Math.abs(lo[0]!), Math.abs(hi[0]!), Math.abs(lo[1]!), Math.abs(hi[1]!)) : 2
       const gl2 = gridLines(r), vao = g.createVertexArray()!; g.bindVertexArray(vao)
       const buf = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, buf); g.bufferData(g.ARRAY_BUFFER, gl2.data, g.STATIC_DRAW)
@@ -135,6 +181,11 @@ export function createRenderer(canvas: HTMLCanvasElement): GlRenderer | null {
       g.bindVertexArray(null)
     },
     draw(f) {
+      const t0 = performance.now()
+      try { this.paint(f) } finally { const d = performance.now() - t0; glStats.drawMs += d; glStats.drawMaxMs = Math.max(glStats.drawMaxMs, d) }
+    },
+    paint(f: GlFrame) {
+      glStats.draws++
       g.viewport(0, 0, canvas.width, canvas.height)
       g.clearColor(0, 0, 0, 0); g.clearDepth(1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT)
       g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA)
@@ -168,4 +219,5 @@ export function createRenderer(canvas: HTMLCanvasElement): GlRenderer | null {
     },
     dispose() { free(); g.deleteProgram(prog); g.deleteProgram(lprog) },
   }
+  return api
 }

@@ -36,7 +36,7 @@ test.beforeAll(() => {
   mkdirSync(appDir, { recursive: true }); mkdirSync(home)
   for (const f of readdirSync(join(REPO, 'desktop'))) if ((f.endsWith('.cjs') && !f.includes('.test.')) || f === 'package.json') cpSync(join(REPO, 'desktop', f), join(appDir, f))
   cpSync(join(REPO, 'integrations'), join(root, 'integrations'), { recursive: true, filter: (s) => !s.includes('__pycache__') && !s.endsWith('/tests') && !s.includes('/artworks/') })
-  execFileSync('npx', ['vite', 'build', '--base', './', '--outDir', join(appDir, 'ui'), '--emptyOutDir'], { cwd: here('../'), stdio: 'pipe' })
+  execFileSync('npx', ['vite', 'build', '--base', './', '--outDir', join(appDir, 'ui'), '--emptyOutDir', ...(process.env.CW_PERF_PROFILE === 'names' ? ['--minify', 'false'] : [])], { cwd: here('../'), stdio: 'pipe' })
   const csp = /^csp = "(.+)"$/m.exec(readFileSync(join(REPO, 'tools', 'package-windows.sh'), 'utf8'))?.[1]
   if (!csp) throw new Error('배포 CSP를 못 읽음')
   const index = join(appDir, 'ui', 'index.html')
@@ -106,6 +106,20 @@ async function openWork(page: Page, file: string) {
   const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible({ timeout: 3000 }).catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
 }
 const shotDir = () => { const d = process.env.CW_TIDEWELL_SHOTS || test.info().outputPath('shots'); mkdirSync(d, { recursive: true }); return d }
+/** PERF-LINK-01: 화면 스레드 긴 일(long task ≥ 50 ms) — 시각·길이를 모아 둠(창마다 잘라 봄) */
+const watchLong = (page: Page) => page.evaluate(() => {
+  const g = globalThis as Any; if (g.__twLT) return
+  g.__twLT = [] as { s: number; d: number }[]
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) g.__twLT.push({ s: e.startTime, d: e.duration }) }).observe({ type: 'longtask' as Any, buffered: true })
+})
+const longIn = async (page: Page, from: number, to: number) => {
+  const xs = (await page.evaluate(() => (globalThis as Any).__twLT as { s: number; d: number }[])).filter((e) => e.s >= from && e.s < to).map((e) => e.d)
+  return { count: xs.length, maxMs: Math.round(Math.max(0, ...xs)), sumMs: Math.round(xs.reduce((a, b) => a + b, 0)), over200: xs.filter((d) => d > 200).length, windowMs: Math.round(to - from) }
+}
+/** PERF-LINK-01: 사이드카 답의 종류별 수·바이트(시험 감싸개 slow_sidecar.py가 씀) */
+type Wire = Record<string, { n: number; bytes: number; ms: number; maxBytes: number }>
+const wire = (): Wire => { try { return JSON.parse(readFileSync(delayFile + '.wire.json', 'utf8')) as Wire } catch { return {} } }
+const wireDelta = (a: Wire, b: Wire) => Object.fromEntries(Object.keys(b).map((k) => [k, { n: b[k]!.n - (a[k]?.n ?? 0), bytes: b[k]!.bytes - (a[k]?.bytes ?? 0), ms: Math.round(b[k]!.ms - (a[k]?.ms ?? 0)) }]).filter(([, v]) => (v as { n: number }).n > 0))
 function sidecarRss(): number | null { try { const o = execFileSync('ps', ['-eo', 'rss,args'], { encoding: 'utf8' }); const rows = o.split('\n').filter((l) => l.includes('blender_sidecar.py') && !l.includes('bash')); return rows.reduce((s, l) => s + Number(l.trim().split(/\s+/)[0]), 0) * 1024 } catch { return null } }
 const appMem = (app: ElectronApplication) => app.evaluate(({ app: a }) => a.getAppMetrics().reduce((s: number, m: { memory: { workingSetSize: number } }) => s + m.memory.workingSetSize, 0) * 1024)
 
@@ -157,10 +171,15 @@ test('ART-TIDEWELL-01 진짜 종단: 작품 파일 열기 → 고리 5(장 I→I
   const lane = tl(page).locator('.wt-lane').first()
   await expect(lane).toContainText('[r cw_growth]') // 이 작업에서 고친 레인 → Pd 받는 이름
   await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption('Cam') // 장면 카메라(장마다 키)
+  await watchLong(page)
+  const seekMs: number[] = []
   const at = async (beat: number, name: string) => {
     await seekBeat(page, beat)
-    const frame = Math.round(1 + (beat * 60 / 72) * 24)
+    const frame = Math.round(1 + (beat * 60 / 72) * 24), tSeek = Date.now()
     await expect.poll(async () => (await probe(page)).blender.why, { timeout: 120_000 }).toContain(`장면 프레임 ${frame}`)
+    // PERF-LINK-01: 자리를 옮긴 뒤 그 프레임의 평가가 화면에 들어오기까지(프레임 답 → 다시 평가 → ready — 프레임 답과 같은 차례에 busy가 됨)
+    await settle(page)
+    seekMs.push(Date.now() - tSeek)
     await page.waitForTimeout(2500); await settle(page)
     await page.screenshot({ path: join(shotDir(), `tidewell-${name}.png`) })
     // 면적: 구조 보기 GN 편집 칸의 '3D에서 실제로 계산한 값'(고른 물체 Crystal — 사이드카 평가 그대로)
@@ -174,7 +193,10 @@ test('ART-TIDEWELL-01 진짜 종단: 작품 파일 열기 → 고리 5(장 I→I
   }
   const ch1 = await at(24, 'ch1-beat24'), ch3 = await at(152, 'ch3-beat152')
   const ch2 = await at(72, 'ch2-beat72'), ch4 = await at(220, 'ch4-beat220')
-  N.loop5 = { ch1, ch2, ch3, ch4 }; dump()
+  N.loop5 = { ch1, ch2, ch3, ch4, seekToEvalMs: seekMs }; dump()
+  // PERF-LINK-01: 멈춘 채 자리를 옮긴 뒤 그 프레임 평가가 화면에 들어오기까지 — 숫자로 남김(고치기 전 이 VM 가운데 값 4.2~4.3 s · 고친 뒤 2.2~3.8 s:
+  // 멈춘 자리에서는 키프레임 값이 바뀌므로 장면 읽기를 하고, 부하에 따라 크게 흔들려 단언으로 가르지 않음 — 넉넉한 상한만)
+  expect([...seekMs].sort((a, b) => a - b)[seekMs.length >> 1]!, '자리 옮김 → 그 프레임 평가(가운데 값)').toBeLessThan(10_000)
   expect(ch3.hash).not.toBe(ch1.hash)
   expect(ch3.laneNow).not.toBeCloseTo(ch1.laneNow, 2) // Pd 성장 레인 값이 장마다 다름
   expect(ch3.area, '장 III Dissolve 꼭대기에서 면적이 크게 줄어듦(같은 Growth)').toBeLessThan(ch1.area * 0.5)
@@ -185,17 +207,45 @@ test('ART-TIDEWELL-01 진짜 종단: 작품 파일 열기 → 고리 5(장 I→I
   await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
   await expect.poll(async () => (await probe(page)).state, { timeout: 30_000 }).toBe('playing')
   await expect.poll(async () => (await probe(page)).stats?.musicSent ?? 0, { timeout: 120_000 }).toBeGreaterThan(2)
-  const probeAt: number[] = []
+  const probeAt: number[] = [], rtts = new Set<number>()
+  const w0 = wire(), lt0 = (await probe(page)).now, gl0 = await page.evaluate(() => { const g = (globalThis as Any).__cwGl; g.setMaxMs = 0; g.drawMaxMs = 0; return { ...g } })
+  // PERF-LINK-01(CW_PERF_PROFILE=1일 때만): 재생 창 동안 화면 스레드 CPU 표본 — 함수별 자기 시간 위 25개를 숫자로(어디서 멈추는지 재려고)
+  const cdp = process.env.CW_PERF_PROFILE ? await page.context().newCDPSession(page) : null
+  if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start') }
   const seen: { growth: number; measured: number; pd: number; fmOut: number; fm: number; beat: number }[] = []
   const t0 = Date.now()
   while (Date.now() - t0 < 25_000) {
     const p = await probe(page)
     const pd = p.outputs['tw-area-pd'], fo = p.outputs['tw-area-fm']
     if (pd && fo && p.fm !== undefined) seen.push({ growth: p.inputs['tw-drip-growth'] ?? NaN, measured: pd.measured, pd: pd.value, fmOut: fo.value, fm: p.fm, beat: p.beat })
-    probeAt.push(Date.now())
+    probeAt.push(Date.now()); if (p.stats?.lastRttMs) rtts.add(Math.round(p.stats.lastRttMs))
     await page.waitForTimeout(150)
   }
   const s1 = await probe(page)
+  if (cdp) {
+    const { profile } = await cdp.send('Profiler.stop') as { profile: { nodes: { id: number; callFrame: { functionName: string; url: string; lineNumber: number }; children?: number[] }[]; samples: number[]; timeDeltas: number[] } }
+    const self = new Map<number, number>(); profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)))
+    const by = new Map<string, number>(); for (const n of profile.nodes) { const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}`; by.set(k, (by.get(k) ?? 0) + (self.get(n.id) ?? 0) / 1000) }
+    N.profile = [...by].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, ms]) => [k, Math.round(ms)])
+  }
+  // PERF-LINK-01: 재생 창 동안 사이드카가 보낸 답(종류별 수·바이트) · 잇기 한 바퀴(평가 하나) 바이트 · 왕복 · 화면 긴 일
+  const wd = wireDelta(w0, wire()), rounds = Math.max(1, (wd as Any).evaluate?.n ?? 0)
+  const totalBytes = Object.values(wd).reduce((a: number, v) => a + (v as { bytes: number }).bytes, 0), rttList = [...rtts].sort((a, b) => a - b)
+  N.perf = { wire: wd, rounds, bytesPerRound: Math.round(totalBytes / rounds), rttMs: { n: rttList.length, median: rttList[rttList.length >> 1] ?? null, max: rttList.at(-1) ?? null }, longTasks: await longIn(page, lt0, s1.now),
+    gl: await page.evaluate((a) => { const b = (globalThis as Any).__cwGl; return { draws: b.draws - a.draws, uploads: b.uploads - a.uploads, uploadBytes: b.uploadBytes - a.uploadBytes, setMs: Math.round(b.setMs - a.setMs), setMaxMs: Math.round(b.setMaxMs), drawMs: Math.round(b.drawMs - a.drawMs), drawMaxMs: Math.round(b.drawMaxMs), worker: b.worker ? { ...b.worker } : null } }, gl0),
+    glThread: await page.locator('[data-blend-gl-thread]').first().getAttribute('data-blend-gl-thread') }
+  dump()
+  // PERF-LINK-01 회귀 단언 — 이 VM(2코어 · 소프트웨어 GL · 다른 작업과 함께 부하 4~6)에서 넉넉히 잡은 값. 고치기 전 같은 시험(두 번):
+  //   25초에 3~4바퀴 · 한 바퀴 10.4~11.0 MB · 장면 읽기 4번 · 왕복 가운데 7.2~14.0 s · 화면 긴 일 최대 4.4~8.2 s · 월드 프레임 0~2번.
+  //   고친 뒤(그리기 일꾼 · 프레임 2.5 s마다): 29바퀴 · 2.1 MB · 읽기 0 · 0.70 s · 1.09 s · 프레임 9번(메시 올리기의 기다림 최대 4.6 s는 일꾼 스레드 쪽)
+  const P = N.perf as { wire: Record<string, { n: number }>; rounds: number; bytesPerRound: number; rttMs: { median: number }; longTasks: { maxMs: number }; gl: { uploads: number } }
+  expect(P.wire.read?.n ?? 0, '잇기가 모는 동안 장면 읽기(390 KB)는 미룸').toBe(0)
+  expect(P.rounds, '25초 동안 잇기 바퀴(평가) 수').toBeGreaterThanOrEqual(8)
+  expect(P.bytesPerRound, '한 바퀴 답 바이트(장면 전체 메시 = 9.9 MB · 바뀐 물체만)').toBeLessThan(6_500_000)
+  expect(P.rttMs.median, '잇기 왕복(가운데 값)').toBeLessThan(4000)
+  expect(P.longTasks.maxMs, '화면 스레드 긴 일 최대').toBeLessThan(4000)
+  expect(P.gl.uploads, 'GPU에 다시 올린 물체 수 ≤ 바퀴마다 바뀐 물체(결정 · 키프레임 수면)').toBeLessThanOrEqual(P.rounds * 2 + 2)
+  expect(P.wire.frame?.n ?? 0, '재생 중 월드 프레임이 장면에 들어감(잇기가 바퀴를 쉬지 않아도 — 바퀴 첫머리에)').toBeGreaterThanOrEqual(4)
   const mem1 = { heap: s1.heap, app: await appMem(app), sidecar: sidecarRss() }
   expect(s1.state).toBe('playing'); expect(s1.pdWasm).toBe(true); expect(s1.pdLanes).toBe(1) // 레인 → Pd가 재생기에 실림
   expect(s1.missed).toBe(0); expect(s1.reportMissed).toBe(0)

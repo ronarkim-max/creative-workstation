@@ -105,6 +105,7 @@ class Sidecar:
         self.mcp_sock = None
         self.journal = None
         self.mcp_dirty = False      # AI-BLEND-KEEP-01: 작품 기록에 없는 MCP 고침이 메모리 장면에 있음(open·close·떠 두기 save에서 지움)
+        self._mcache = {}           # PERF-LINK-01: 물체 -> (메시 지문, {재기 이름: 그 지문의 진짜 평가에서 잰 값}) — evaluate known이 씀
         self._autoexec_off()
 
     # ---------- safety
@@ -148,6 +149,7 @@ class Sidecar:
             raise Fail('blender-error', '열 수 없음: %s' % e)
         self.opened = os.path.abspath(path)
         self.mcp_dirty = False
+        self._mcache = {}
         return {'type': 'done', 'note': 'opened %s · autoexec %s' % (os.path.basename(path), json.dumps(self.autoexec_state()))}
 
     def close(self, req):
@@ -289,7 +291,12 @@ class Sidecar:
                      'objects': objects, 'groups': groups, 'missing': missing, 'unsupported': unsupported, 'externals': externals[:200],
                      'materials': sorted(m.name for m in bpy.data.materials)[:200], 'nodeGroups': sorted(g.name for g in bpy.data.node_groups if g.bl_idname == 'GeometryNodeTree')[:200],
                      'matTrees': mat_trees, 'matGroups': mat_groups, **({'matSkipped': mat_skipped} if mat_skipped else {})}
-        return {'type': 'scene', 'scene': scene_out}
+        # PERF-LINK-01(더하기만): 읽은 장면의 지문 — 앱이 known으로 같은 지문을 주면 장면을 다시 보내지 않음(same). known이 없는 옛 요청은 장면 그대로(+ hash)
+        import hashlib
+        digest = hashlib.sha1(json.dumps(scene_out, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+        if req.get('known') == digest:
+            return {'type': 'scene', 'same': True, 'hash': digest}
+        return {'type': 'scene', 'scene': scene_out, 'hash': digest}
 
     @staticmethod
     def _socket(s, i, d):
@@ -534,6 +541,21 @@ class Sidecar:
         dg.update()
         want = req.get('objects')
         want = set(x for x in want if isinstance(x, str)) if isinstance(want, list) else None
+        names = req.get('measures')
+        names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
+        # PERF-LINK-01(더하기만 — known이 없는 옛 요청은 예전 그대로): known = {물체: 앱이 가진 메시의 지문}. 지문은 평가된 메시 자료 그 자체
+        # (점·법선·삼각형·면 부드러움·세계 행렬·인스턴스 출처·뷰포트 재질·물체 변환)의 sha1 — 같으면 그 물체의 메시를 다시 보내지 않고 {object, fp, same}만.
+        # 재기(measures)는 그 지문의 진짜 평가에서 잰 값(같은 지문 = 같은 메시 → 같은 값 · 사이드카가 지문별로 기억) — 추정이 아님.
+        known = req.get('known')
+        known = {k: v for k, v in known.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(known, dict) else None
+        fps, order, skip = {}, [], set()
+        if known is not None:
+            fps, order, tris_all = self._fingerprints(dg, want)
+            if tris_all <= MAX_TRIS:  # 잘리는 장면은 예전 그대로 다 보냄(어디서 잘렸는지가 답마다 달라질 수 있어 '같음'을 믿을 수 없음)
+                for host, fp in fps.items():
+                    cached = self._mcache.get(host)
+                    if known.get(host) == fp and cached is not None and cached[0] == fp and all(n in cached[1] for n in names):
+                        skip.add(host)
         meshes, tris_total, truncated = {}, 0, False
         for inst in dg.object_instances:
             ob = inst.object
@@ -541,6 +563,8 @@ class Sidecar:
             if want is not None and host not in want:
                 continue
             if ob.type != 'MESH' and not (inst.is_instance and ob.type in ('MESH', 'CURVE', 'CURVES')):
+                continue
+            if host in skip:
                 continue
             try:
                 me = ob.to_mesh()
@@ -582,20 +606,94 @@ class Sidecar:
             if xf is not None:
                 m['xform'] = xf
         measures = []
-        names = req.get('measures')
-        names = [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
-        for host, m in meshes.items():
-            for n in names:
-                v = _measure(n, m, bpy.data.objects.get(host))
-                if v is not None:
-                    measures.append({'name': n, 'object': host, 'value': v})
-        reply = {'type': 'evaluated', 'meshes': list(meshes.values()), 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
+        if known is None:
+            for host, m in meshes.items():
+                for n in names:
+                    v = _measure(n, m, bpy.data.objects.get(host))
+                    if v is not None:
+                        measures.append({'name': n, 'object': host, 'value': v})
+            out = list(meshes.values())
+        else:  # PERF-LINK-01: 지문 차례(장면 물체 차례)대로 — 바뀐 물체는 메시 전부 · 같은 물체는 표시만 · 재기는 둘 다 진짜 평가값
+            out = []
+            for host in order:
+                fp = fps[host]
+                if host in skip:
+                    out.append({'object': host, 'fp': fp, 'same': True})
+                    vals = self._mcache[host][1]
+                elif host in meshes:
+                    m = meshes[host]; m['fp'] = fp; out.append(m)
+                    vals = {n: _measure(n, m, bpy.data.objects.get(host)) for n in names}
+                    if not truncated:
+                        self._mcache[host] = (fp, vals)
+                else:
+                    continue
+                for n in names:
+                    if vals.get(n) is not None:
+                        measures.append({'name': n, 'object': host, 'value': vals[n]})
+            for host in list(self._mcache):
+                if host not in fps:
+                    del self._mcache[host]
+        reply = {'type': 'evaluated', 'meshes': out, 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
+        if known is not None:
+            reply['sent'] = len(out) - len(skip)
         cams = _cameras(scene)
         if cams:
             reply['cameras'] = cams
         if truncated:
             reply['truncated'] = MAX_TRIS
         return reply
+
+    @staticmethod
+    def _fingerprints(dg, want):
+        '''PERF-LINK-01: 물체마다 평가된 메시 자료의 지문(sha1) · 물체 차례 · 삼각형 수 — 자료는 foreach_get(C 속도)로 읽어 지문만(목록을 만들지 않음).
+        evaluate가 보내는 것을 정하는 모든 것을 넣는다: 점 자리·점 법선·삼각형·면 부드러움(세계 행렬과 함께) · 인스턴스 출처 · 뷰포트 재질 · 물체 변환.'''
+        import hashlib
+        from array import array
+        hs, order, tris = {}, [], 0
+        for inst in dg.object_instances:
+            ob = inst.object
+            host = (inst.parent.original.name if inst.is_instance and inst.parent is not None else ob.original.name)
+            if want is not None and host not in want:
+                continue
+            if ob.type != 'MESH' and not (inst.is_instance and ob.type in ('MESH', 'CURVE', 'CURVES')):
+                continue
+            try:
+                me = ob.to_mesh()
+            except Exception:  # noqa: BLE001
+                continue
+            if me is None:
+                continue
+            try:
+                me.calc_loop_triangles()
+                h = hs.get(host)
+                if h is None:
+                    h = hs[host] = hashlib.sha1(host.encode('utf-8')); order.append(host)
+                nv, nt, npl = len(me.vertices), len(me.loop_triangles), len(me.polygons)
+                co = array('f', bytes(4 * 3 * nv)); me.vertices.foreach_get('co', co)
+                no = array('f', bytes(4 * 3 * nv))
+                try:
+                    me.vertices.foreach_get('normal', no)
+                except Exception:  # noqa: BLE001 - builds without vertex normal access: positions + triangles still decide the normals
+                    pass
+                tv = array('i', bytes(4 * 3 * nt)); me.loop_triangles.foreach_get('vertices', tv)
+                sm = array('b', bytes(npl))
+                try:
+                    me.polygons.foreach_get('use_smooth', sm)
+                except Exception:  # noqa: BLE001
+                    pass
+                mw = inst.matrix_world
+                h.update(b'P%d %d %d|' % (nv, nt, npl)); h.update(co.tobytes()); h.update(no.tobytes()); h.update(tv.tobytes()); h.update(sm.tobytes())
+                h.update(repr([round(float(mw[i][j]), 7) for i in range(4) for j in range(4)]).encode('ascii'))
+                h.update(repr((bool(inst.is_instance), ob.original.name, _viewport_material(me, ob))).encode('utf-8'))
+                tris += nt
+            finally:
+                ob.to_mesh_clear()
+        out = {}
+        for host in order:
+            h = hs[host]
+            h.update(repr(_xform(bpy.data.objects.get(host), dg)).encode('utf-8'))
+            out[host] = h.hexdigest()
+        return out, order, tris
 
     # ---------- trace (TRACE-01: result → cause structure · read-only; 'ablate' changes the scene only inside one request and puts it back)
     def trace(self, req):

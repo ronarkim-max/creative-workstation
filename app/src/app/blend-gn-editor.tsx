@@ -69,6 +69,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
     {' · '}Blender {scene?.file.blenderVersion ?? node.blend.asset.blenderVersion}
     {' · '}{live?.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live?.state === 'error' ? `오류: ${live.error}` : '계산 중…'}
     {' · '}편집 기록 {node.blend.edits.length}{live?.stale ? ` · 버린 늦은 답 ${live.stale}` : ''}
+    {live?.sceneBehind ? <span data-blend-scene-behind="1">{' · '}잇기가 도는 중 — 노드 값은 잇기가 멈추면 다시 읽어요(모양·재기는 지금 평가)</span> : null}
     {target && <button style={{ marginLeft: 8 }} onClick={() => blendTab.close()} title="이 탭의 고름만 닫아요 — 장면·연결은 그대로">고름 닫기</button>}
   </header>
   const gaps = scene && (scene.missing.length || scene.unsupported.length) ? <details open><summary>확인하지 못한 것 {scene.missing.length + scene.unsupported.length}</summary>
