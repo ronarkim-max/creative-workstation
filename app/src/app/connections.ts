@@ -197,7 +197,7 @@ export interface CreativeConnections {
   blenderBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   blenderUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** COMBINE-01: Blender 화면을 TD 안 우리 from_blender 단계로 보낼지. 돌려주는 값: 지금 상태와 보낸/버린 장 수. */
-  blenderToTd?(input: { on: boolean }): Promise<{ on: boolean; sent: number; dropped: number }>
+  blenderToTd?(input: { on: boolean; /** EMBED-TO-TD-01: 내장 Blender 장면의 새 렌더(아래 줄부터 RGBA, 16..1280) — 바깥 Blender 그림과 같은 길로 TD from_blender에 */ picture?: { width: number; height: number; rgba: Uint8Array } }): Promise<{ on: boolean; sent: number; dropped: number; /** picture를 줬을 때만 */ status?: 'sent' | 'busy' | 'not-connected' | 'off' | 'external' }>
   /** FOUR-01: 앱 결과 그림(아래 줄부터 RGBA)을 TD의 from_app으로(가장 새 것만) */
   appToTd?(input: { width: number; height: number; rgba: Uint8Array }): Promise<{ status: 'sent' | 'busy' | 'not-connected'; sent: number; dropped: number }>
   /** DEVICE-KIT-01: 실기기 시험 기록(CW_DEVICE_LOG)에 화면 쪽 판정을 남김. 기록이 꺼졌으면 { logged: false } — ping: true는 켜졌는지만 물음 */
