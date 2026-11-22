@@ -4,6 +4,7 @@
  */
 import { PUSH_TOLERANCE, comparePushStates, initPushState, insideRatio, pushFieldSettings, withinTolerance } from '../loop/push-field.ts'
 import { PushFieldGpu, probeWebGpu, pushBackendLabel, runPushBoth } from './push-field-gpu.ts'
+import { pushHosts, pushHostsSnapshot } from './push-field-host.ts'
 
 export async function pushFieldCompare(o: { params?: { id: string; base: number }[]; steps?: number; dt?: number } = {}) {
   const s = pushFieldSettings(o.params ?? []), steps = Math.max(1, Math.min(10000, Math.round(o.steps ?? 120))), dt = o.dt ?? 1 / 60
@@ -19,4 +20,10 @@ export async function pushFieldCompare(o: { params?: { id: string; base: number 
   }
 }
 
-;(globalThis as unknown as { __cwPushField?: unknown }).__cwPushField = { probe: probeWebGpu, compare: pushFieldCompare }
+;(globalThis as unknown as { __cwPushField?: unknown }).__cwPushField = {
+  probe: probeWebGpu, compare: pushFieldCompare,
+  // 3단계(결과 화면에 붙은 실행기): 지금 상태 · 시험 손잡이(장치 손실 흉내 · 요약 답 늦추기) — 화면 단추 없음
+  hosts: pushHostsSnapshot, gpuCounters: () => ({ ...PushFieldGpu.counters }),
+  loseDevice: (id: string) => pushHosts().some((h) => h.loseDevice(id)),
+  delayRead: (ms: number) => { for (const h of pushHosts()) h.delayReadMs = Math.max(0, ms) },
+}

@@ -6,6 +6,7 @@
 import type { GraphNode } from '../model/types.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { simNode } from './particles.ts'
+import { pushNode } from './push-node.ts'
 import { oscNode } from './oscillators.ts'
 import { exprVoiceNode } from './expr-voice.ts'
 import { formNode } from './form3d.ts'
@@ -15,7 +16,7 @@ import { wekNode } from './wek-learn.ts'
 
 export const CATALOG = [
   ['source', '입력 · 잡음(Noise — 정해진 식 · seed·rate)'], ['mapper', '변환 · Mapper'],
-  ['audio', '오디오 · FM'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['js-box', '변환 · 자유 코드(JS · 격리 상자 · 조절값)'], ['wek', '변환 · 배운 대응(예를 보여 주고 학습 — Wekinator식)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['expr-voice', '오디오 · 식 소리(샘플마다 글로 쓴 계산)'], ['form3d', '3D · 형태(실제 표면 계산 — 입자 장·밀기·맥박을 받음)'], ['expr-picture', '영상 · 식 그림(픽셀마다 글로 쓴 계산 — u·v = 위치)'], ['output', '결과 · Result'],
+  ['audio', '오디오 · FM'], ['sim', '영상 · 입자 시뮬레이션(실제)'], ['push-field', '영상 · 입자 밀어내기 장(점에서 미는 힘 · WebGPU, 못 쓰면 CPU 1만 개)'], ['expr', '변환 · 식(글로 쓴 규칙)'], ['js-box', '변환 · 자유 코드(JS · 격리 상자 · 조절값)'], ['wek', '변환 · 배운 대응(예를 보여 주고 학습 — Wekinator식)'], ['osc', '입력 · 결합 발진기(정렬 법칙 이식)'], ['expr-voice', '오디오 · 식 소리(샘플마다 글로 쓴 계산)'], ['form3d', '3D · 형태(실제 표면 계산 — 입자 장·밀기·맥박을 받음)'], ['expr-picture', '영상 · 식 그림(픽셀마다 글로 쓴 계산 — u·v = 위치)'], ['output', '결과 · Result'],
 ] as const
 export type CatalogKind = typeof CATALOG[number][0]
 export const isCatalogKind = (k: unknown): k is CatalogKind => typeof k === 'string' && CATALOG.some(([v]) => v === k)
@@ -30,6 +31,7 @@ export function exprNode(id = 'node-expr', source = 'x'): GraphNode {
 /** 그 종류의 새 노드(복사본, id는 부르는 쪽이 정함) */
 export function template(kind: CatalogKind): GraphNode {
   if (kind === 'sim') return simNode()
+  if (kind === 'push-field') return pushNode()
   if (kind === 'expr') return exprNode()
   if (kind === 'js-box') return jsBoxNode()
   if (kind === 'wek') return wekNode()

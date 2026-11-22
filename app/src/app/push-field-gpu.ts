@@ -45,7 +45,7 @@ fn step(@builtin(global_invocation_id) g: vec3u) {
 struct VO { @builtin(position) at: vec4f, @location(0) shade: f32 }
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @location(0) q: vec4f) -> VO {
-  let b = u.s.w; let s = 0.02;
+  let b = u.s.w; let s = f32(u.n.y) * 0.0001; // 삼각형 크기(클립 단위 × 1e4 — 호스트가 그릴 화면 픽셀에 맞춤)
   var off = vec2f(-s, -s); if (vi == 1u) { off = vec2f(s, -s); } else if (vi == 2u) { off = vec2f(0.0, s); }
   var o: VO; o.at = vec4f(q.xy / b + off, 0.5, 1.0); o.shade = 0.5 + 0.5 * (q.z / b); return o;
 }
@@ -68,15 +68,7 @@ export async function probeWebGpu(): Promise<GpuProbe> {
   return { ok: true, reason: '', ...base }
 }
 
-/** 화면에 말할 계산 길(정직한 표시) — 소프트웨어 어댑터는 실제 GPU라고 하지 않음 */
-export function pushBackendLabel(b: { kind: 'webgpu' | 'cpu'; probe: GpuProbe; count: number; ran: number }): string {
-  if (b.kind === 'webgpu') {
-    const soft = b.probe.fallback || /swiftshader/i.test(b.probe.architecture ?? '')
-    return `입자 ${b.count.toLocaleString()}개 · WebGPU 계산${soft ? `(소프트웨어 ${b.probe.architecture || '대체 어댑터'} — 실제 GPU 아님)` : `(${[b.probe.vendor, b.probe.architecture].filter(Boolean).join(' ') || 'GPU'})`}`
-  }
-  const cut = b.ran < b.count ? ` — CPU 상한 ${PUSH_CPU_MAX.toLocaleString()}개라 ${b.ran.toLocaleString()}개만 돎(저장된 값 ${b.count.toLocaleString()}개는 그대로)` : ''
-  return `입자 ${b.ran.toLocaleString()}개 · CPU 계산(WebGPU 못 씀: ${b.probe.reason || '이유 모름'})${cut}`
-}
+export { pushBackendLabel } from '../loop/push-field.ts'
 
 /** GPU 위의 입자 상태 하나(노드 하나·세대 하나). 자원 계수기로 새는지 본다 */
 export class PushFieldGpu {
@@ -87,6 +79,10 @@ export class PushFieldGpu {
   private readonly pipe: GPUComputePipeline; private readonly bind: GPUBindGroup
   private destroyed = false
   tick = 0
+  /** 그리기 삼각형 크기(클립 단위 × 1e4). 기본 200 = 0.02(64×64 확인 그림) — 결과 화면은 setPointPx로 */
+  private sizeCode = 200
+  /** 그릴 화면 가로 W픽셀에서 삼각형 한 변이 약 px픽셀이 되게 */
+  setPointPx(px: number, W: number): void { const c = Math.max(1, Math.round((2 * px / Math.max(1, W)) * 1e4)); if (c === this.sizeCode || this.lost || this.destroyed) return; this.sizeCode = c; this.device.queue.writeBuffer(this.uni, 36, new Uint32Array([c])) }
   readonly device: GPUDevice; readonly count: number; readonly seed: number; readonly probe: GpuProbe
   private readonly module: GPUShaderModule
   private constructor(device: GPUDevice, count: number, seed: number, probe: GpuProbe) {
@@ -122,7 +118,7 @@ export class PushFieldGpu {
   step(s: PushFieldSettings, dt: number, steps = 1): void {
     if (this.lost || this.destroyed) return
     const c = pushConstants(s, dt), u = new ArrayBuffer(48)
-    new Float32Array(u, 0, 8).set(c); new Uint32Array(u, 32, 4).set([this.count, 0, 0, 0])
+    new Float32Array(u, 0, 8).set(c); new Uint32Array(u, 32, 4).set([this.count, this.sizeCode, 0, 0])
     this.device.queue.writeBuffer(this.uni, 0, u)
     const enc = this.device.createCommandEncoder(), groups = Math.ceil(this.count / 64)
     for (let k = 0; k < steps; k++) {
@@ -151,28 +147,62 @@ export class PushFieldGpu {
    * 그림을 화면에 내보내는 것이 아니라 "같은 버퍼를 그리기 패스가 읽는다"를 확인하는 시험용.
    */
   async drawProbe(w = 64, h = 64): Promise<{ lit: number; pixels: number }> {
-    const d = this.device, format: GPUTextureFormat = 'rgba8unorm'
-    const tex = d.createTexture({ size: [w, h], format, usage: TU.RENDER_ATTACHMENT | TU.COPY_SRC })
-    const layout = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: STAGE_VERTEX, buffer: { type: 'uniform' } }] })
-    const pipe = d.createRenderPipeline({
-      layout: d.createPipelineLayout({ bindGroupLayouts: [layout] }),
-      vertex: { module: this.module, entryPoint: 'vs', buffers: [{ arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }] },
-      fragment: { module: this.module, entryPoint: 'fs', targets: [{ format }] },
-      primitive: { topology: 'triangle-list' },
-    })
-    const bind = d.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: this.uni } }] })
-    const row = Math.ceil((w * 4) / 256) * 256, rb = d.createBuffer({ size: row * h, usage: BU.MAP_READ | BU.COPY_DST })
-    const enc = d.createCommandEncoder()
-    const pass = enc.beginRenderPass({ colorAttachments: [{ view: tex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] })
-    pass.setPipeline(pipe); pass.setBindGroup(0, bind); pass.setVertexBuffer(0, this.pos); pass.draw(3, this.count); pass.end()
-    enc.copyTextureToBuffer({ texture: tex }, { buffer: rb, bytesPerRow: row }, [w, h])
-    d.queue.submit([enc.finish()])
-    await rb.mapAsync(MAP_READ)
-    const px = new Uint8Array(rb.getMappedRange()); let lit = 0
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[y * row + x * 4 + 3]! > 0) lit++
-    rb.unmap(); rb.destroy(); tex.destroy()
+    const r = await this.readDraw(w, h); let lit = 0
+    if (r) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (r.px[y * r.row + x * 4 + 3]! > 0) lit++
     return { lit, pixels: w * h }
   }
+  /**
+   * 오프스크린 텍스처(rgba8unorm)에 그리고 그 그림을 읽음(비동기). 1단계 확인과, 캔버스 표시가 안 되는 기계의 대체 그리기(결과 화면 — 작은 해상도)가 같이 씀.
+   * row = 한 줄 바이트(256 맞춤). 장치가 없거나 실패하면 null.
+   */
+  async readDraw(w: number, h: number): Promise<{ px: Uint8Array; row: number } | null> {
+    if (this.lost || this.destroyed) return null
+    const d = this.device, format: GPUTextureFormat = 'rgba8unorm'
+    const tex = d.createTexture({ size: [w, h], format, usage: TU.RENDER_ATTACHMENT | TU.COPY_SRC })
+    const row = Math.ceil((w * 4) / 256) * 256, rb = d.createBuffer({ size: row * h, usage: BU.MAP_READ | BU.COPY_DST })
+    const enc = this.encodeDraw(tex.createView(), format)
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: rb, bytesPerRow: row }, [w, h])
+    d.queue.submit([enc.finish()])
+    try { await rb.mapAsync(MAP_READ); const px = new Uint8Array(rb.getMappedRange().slice(0)); rb.unmap(); return { px, row } }
+    catch { return null } finally { if (!this.destroyed) { rb.destroy(); tex.destroy() } }
+  }
+  /** 그리기 파이프라인(색 형식마다 한 번 만듦) — pos 버퍼를 인스턴스 꼭짓점으로 읽음 */
+  private readonly drawPipes = new Map<string, { pipe: GPURenderPipeline; bind: GPUBindGroup }>()
+  private encodeDraw(view: GPUTextureView, format: GPUTextureFormat): GPUCommandEncoder {
+    const d = this.device
+    let dp = this.drawPipes.get(format)
+    if (!dp) {
+      const layout = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: STAGE_VERTEX, buffer: { type: 'uniform' } }] })
+      const pipe = d.createRenderPipeline({
+        layout: d.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        vertex: { module: this.module, entryPoint: 'vs', buffers: [{ arrayStride: 16, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }] },
+        fragment: { module: this.module, entryPoint: 'fs', targets: [{ format }] },
+        primitive: { topology: 'triangle-list' },
+      })
+      dp = { pipe, bind: d.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: this.uni } }] }) }
+      this.drawPipes.set(format, dp)
+    }
+    const enc = d.createCommandEncoder()
+    const pass = enc.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }] })
+    pass.setPipeline(dp.pipe); pass.setBindGroup(0, dp.bind); pass.setVertexBuffer(0, this.pos); pass.draw(3, this.count); pass.end()
+    return enc
+  }
+  /** #118 3단계: 결과 화면용 — 캔버스 텍스처에 그림(compute가 쓴 pos 버퍼를 그대로 · CPU 복사 없음) */
+  drawTo(view: GPUTextureView, format: GPUTextureFormat): void {
+    if (this.lost || this.destroyed) return
+    this.device.queue.submit([this.encodeDraw(view, format).finish()])
+  }
+  /** 요약(반경 안 수)만 4바이트 읽기 — 비동기, 화면·소리 바퀴는 기다리지 않음. tick = 이 읽기를 낸 때의 단계 번호 */
+  async readInside(): Promise<{ inside: number; tick: number } | null> {
+    if (this.lost || this.destroyed) return null
+    const d = this.device, rb = d.createBuffer({ size: 4, usage: BU.MAP_READ | BU.COPY_DST }), enc = d.createCommandEncoder(), tick = this.tick
+    enc.copyBufferToBuffer(this.inside, 0, rb, 0, 4); d.queue.submit([enc.finish()])
+    try { await rb.mapAsync(MAP_READ); const v = new Uint32Array(rb.getMappedRange().slice(0))[0]!; rb.unmap(); return { inside: v, tick } }
+    catch { return null } finally { if (!this.destroyed) rb.destroy() }
+  }
+  /** 장치 손실 흉내(시험용 — 실제 손실과 같은 길: lost=true · 이유) */
+  loseForTest(): void { this.lostByTest = true; this.device.destroy() }
+  lostByTest = false
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true

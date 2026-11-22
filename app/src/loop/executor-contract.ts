@@ -13,6 +13,7 @@ import type { EffectKind, ExternalBinding, GraphNode, NodeId, Project } from '..
 import type { TdStructure } from './td-structure.ts'
 import { controlSupport, zeroDelayCycleEdges } from './control-graph.ts'
 import { isSimNode } from './particles.ts'
+import { isPushNode } from './push-node.ts'
 import { isFormNode } from './form3d.ts'
 import { isExprPicture } from './expr-picture.ts'
 import { isExprVoice } from './expr-voice.ts'
@@ -100,7 +101,7 @@ function ownerOf(n: GraphNode, structure?: TdStructure | null): { owner: OwnerRe
 function appRunPath(p: Project, id: NodeId, n: GraphNode): { ok: true } | { ok: false; why: string } {
   if (n.kind === 'output' || n.kind === 'mapping') return { ok: true }
   if (n.kind === 'audio') return isFmNode(n) || isExprVoice(n) ? { ok: true } : { ok: false, why: '이 소리 노드는 앱 소리 엔진이 계산하는 종류(FM·식 소리)가 아니에요' }
-  if (n.kind === 'visual') return isSimNode(n) || isFormNode(n) || isExprPicture(n) ? { ok: true } : { ok: false, why: '이 그림 노드는 앱 결과 화면이 계산하는 종류(입자·3D 형태·식 그림)가 아니에요' }
+  if (n.kind === 'visual') return isSimNode(n) || isPushNode(n) || isFormNode(n) || isExprPicture(n) ? { ok: true } : { ok: false, why: '이 그림 노드는 앱 결과 화면이 계산하는 종류(입자·밀어내기 장·3D 형태·식 그림)가 아니에요' }
   const c = controlSupport(p, id)
   return c.ok ? { ok: true } : { ok: false, why: c.reason }
 }

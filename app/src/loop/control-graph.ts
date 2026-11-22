@@ -21,6 +21,7 @@ import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
 import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
 import { isFormNode } from './form3d.ts'
+import { isPushNode } from './push-node.ts'
 import { isJsBox } from './js-box.ts'
 import { WEK_PORTS, isWekNode, wekRun } from './wek-learn.ts'
 import { grooveAt, isGrooveNode } from './groove.ts'
@@ -65,7 +66,7 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
   if (n.kind === 'source' && hasParam(p, id, 'seed') && hasParam(p, id, 'rate')) return { ok: true }
   if (n.kind === 'mapper') return { ok: true }
   // CW-306: 실제 입자 시뮬레이션의 정렬도 — 상태를 가진 값이라 지난 시각으로 다시 계산할 수 없고, 돌고 있는 시뮬레이션이 지금 값을 준다(live)
-  if (isSimNode(n)) return { ok: true }
+  if (isSimNode(n) || isPushNode(n)) return { ok: true } // #118 밀어내기 장의 inside도 상태 값(live)
   if (isOscNode(n)) return { ok: true }
   // PD-01: 실제 3D 형태의 표면 출렁임(energy·ripple) — 상태 값, 돌고 있는 형태가 지금 값을 준다(live)
   if (isFormNode(n)) return { ok: true }
@@ -117,7 +118,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       if (isOscNode(sn)) { if (throughState) walk(src, 'coupling'); continue }
       if (sn.kind === 'source') continue
       if (isStatefulExpr(sn) || isJsBox(sn)) { if (throughState) walk(src, 'in'); continue }
-      if (isSimNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
+      if (isSimNode(sn) || isPushNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && port.domain === 'control') walk(src, port.id); continue }
       // PD-01 3D 형태: 조절 입력(push·pulse·twist) + field(이어진 입자 — 입자의 force 위쪽까지)
       if (isFormNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && (port.domain === 'control' || port.id === 'field')) walk(src, port.id); continue }
       if (isWekNode(sn)) { for (const q of WEK_PORTS) walk(src, q); continue } // WEK-01 배운 대응: 입력 x·y 둘 다
@@ -148,7 +149,7 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
   }
   const compute = (id: NodeId, at: number, depth: number): number => {
     const n = p.composition.nodes[id]!
-    if (isSimNode(n) || isExternalInput(n) || isStatefulExpr(n) || isJsBox(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
+    if (isSimNode(n) || isPushNode(n) || isExternalInput(n) || isStatefulExpr(n) || isJsBox(n)) { const v = live?.get(id); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
     if (n.kind === 'source') {
       const seed = num(p, id, 'seed', 7)
       let shape = shapes.get(seed); if (!shape) { shape = windShape(seed); shapes.set(seed, shape) }
@@ -188,7 +189,7 @@ export const EFFECT_TIMES: readonly number[] = Array.from({ length: 31 }, (_, i)
 export function soundEffectOf(p: Project, nodeId: NodeId, voices: readonly NodeId[]): SoundEffect {
   const reaching = voices.filter((v) => traceControl(p, v, 'mod', true).nodes.includes(nodeId))
   if (!reaching.length) return { reaches: false, voices: [], change: 0, silentWithout: false }
-  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isJsBox(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
+  if (reaching.some((v) => traceControl(p, v, 'mod', true).nodes.some((n) => isSimNode(p.composition.nodes[n]) || isPushNode(p.composition.nodes[n]) || isExternalInput(p.composition.nodes[n]) || isStatefulExpr(p.composition.nodes[n]) || isJsBox(p.composition.nodes[n]) || isOscNode(p.composition.nodes[n])))) return { reaches: true, voices: reaching, change: 0, silentWithout: false, viaState: true }
   const off = new Set([nodeId])
   let base = 0, diff = 0, without = 0
   for (const v of reaching) for (const t of EFFECT_TIMES) {

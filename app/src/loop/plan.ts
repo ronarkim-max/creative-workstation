@@ -20,7 +20,8 @@ import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
 import { ORBIT_NODE, orbitOnResult } from './orbit.ts'
-import { liveFormIds, liveSimIds } from './sim-live.ts'
+import { liveFormIds, livePushIds, liveSimIds } from './sim-live.ts'
+import { PUSH_INPUTS, directResultPushIds } from './push-node.ts'
 
 export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'picture' | 'orbit' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
@@ -84,6 +85,12 @@ export function plan(project: Project): Plan {
     set(id, 'sim', drawnSims.has(id) ? '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)' : '결과에 (소리 등으로) 닿음 → 실제 입자 시뮬레이션이 상태를 계산(그림에는 안 그림)')
     const tr = traceControl(project, id, 'force')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
+  }
+  // #118: 입자 밀어내기 장 — 결과 화면이 WebGPU로 계산·그림(못 쓰면 CPU, 상한·이유를 화면에 말함) · 조절 입력 위쪽은 연결대로
+  const drawnPush = new Set(directResultPushIds(project))
+  for (const id of livePushIds(project)) {
+    set(id, 'sim', drawnPush.has(id) ? '결과의 그림 입력에 이어짐 → 입자 밀어내기 장(WebGPU 계산·그리기, 못 쓰면 CPU 대체)' : '결과에 (소리 등으로) 닿음 → 입자 밀어내기 장이 상태를 계산(그림에는 안 그림)')
+    for (const port of PUSH_INPUTS) { const tr = traceControl(project, id, port); for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', `입자 밀어내기 장의 ${port} 입력 위쪽(연결대로 계산)`) }
   }
   // PD-01: 결과 그림 입력에 이어진 실제 3D 형태와, 그 조절 입력(push·pulse·twist) 위쪽 · field에 이어진 입자
   // PK-10-plan-form-reach: 그림에 안 이어도 (소리 등으로) 결과에 닿는 형태는 SimLive가 돌린다(liveFormIds) — 같은 판정으로 표시(거짓 "반영 안 됨" 없앰)

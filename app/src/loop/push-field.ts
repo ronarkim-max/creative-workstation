@@ -122,3 +122,14 @@ export function comparePushStates(a: { pos: ArrayLike<number>; vel: ArrayLike<nu
 export const PUSH_TOLERANCE = { maxPos: 1e-4, maxVel: 1e-3, insideFrac: 1e-3 } as const
 export const withinTolerance = (d: PushDiff): boolean =>
   d.idMismatch === 0 && d.maxPos <= PUSH_TOLERANCE.maxPos && d.maxVel <= PUSH_TOLERANCE.maxVel && Math.abs(d.insideA - d.insideB) <= Math.ceil(d.n * PUSH_TOLERANCE.insideFrac)
+
+/** 화면에 말할 계산 길(정직한 표시) — 소프트웨어 어댑터는 실제 GPU라고 하지 않음 */
+export function pushBackendLabel(b: { kind: 'webgpu' | 'cpu'; probe: { ok?: boolean; reason: string; architecture?: string; vendor?: string; fallback?: boolean }; count: number; ran: number }): string {
+  if (b.kind === 'webgpu') {
+    const soft = b.probe.fallback || /swiftshader/i.test(b.probe.architecture ?? '')
+    return `입자 ${b.count.toLocaleString()}개 · WebGPU 계산${soft ? `(소프트웨어 ${b.probe.architecture || '대체 어댑터'} — 실제 GPU 아님)` : `(${[b.probe.vendor, b.probe.architecture].filter(Boolean).join(' ') || 'GPU'})`}`
+  }
+  const cut = b.ran < b.count ? ` — CPU 상한 ${PUSH_CPU_MAX.toLocaleString()}개라 ${b.ran.toLocaleString()}개만 돎(저장된 값 ${b.count.toLocaleString()}개는 그대로)` : ''
+  return `입자 ${b.ran.toLocaleString()}개 · CPU 계산(WebGPU 못 씀: ${b.probe.reason || '이유 모름'})${cut}`
+}
+

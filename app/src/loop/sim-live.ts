@@ -18,6 +18,8 @@ import { exprParsed, runExpr } from '../model/expr.ts'
 import { isJsBox } from './js-box.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
+import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, stepPushCpu, type PushFieldSettings, type PushState } from './push-field.ts'
+import { isPushNode, pushNodeSettings } from './push-node.ts'
 
 /**
  * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
@@ -41,6 +43,17 @@ export function stateSource(p: Project, nodeId: NodeId, portId: string): NodeId 
 export interface RelationNow { topologyFrom?: NodeId; meanDegree?: number; isolated?: number; steerFrom?: NodeId; strength?: number }
 export const liveFormIds = (p: Project): NodeId[] => p.composition.nodeOrder.filter((id) => isForm(p.composition.nodes[id]) && reachesResult(p, id))
 export const liveSimIds = (p: Project): NodeId[] => { const base = new Set(resultSimIds(p)); return p.composition.nodeOrder.filter((id) => base.has(id) || (isSimNode(p.composition.nodes[id]) && reachesResult(p, id))) }
+/** #118: 결과에 닿는 입자 밀어내기 장(그림에 이었거나 inside가 소리 등으로 닿음) — 닿지 않으면 돌리지 않음(지어내지 않음) */
+export const livePushIds = (p: Project): NodeId[] => p.composition.nodeOrder.filter((id) => isPushNode(p.composition.nodes[id]) && reachesResult(p, id))
+/**
+ * #118 GPU 실행기(app/push-field-host.ts가 구현 — loop는 app을 읽지 않으므로 모양만 여기). 없으면(다시 돌리기·시험·내보내기) CPU 기준으로 돈다.
+ * step: 이번 바퀴 값으로 한 단계(dt 0 = 멈춤). backend 'pending' = 장치 준비 중(아무것도 안 돎) · 'cpu' = GPU를 못 씀(이유 = label) → 이 장부가 CPU로 돌림.
+ * value = GPU가 센 요약(반경 안 비율)의 **마지막으로 받은 유효 값**(이 세대 것만 — 지난 세대의 늦은 답은 실행기가 버림). 없으면 undefined → 문서화한 기본값 0.
+ */
+export interface PushGpuStep { backend: 'webgpu' | 'pending' | 'cpu'; label: string; value?: number; valueTick?: number; /** GPU 상태를 처음부터 다시 만듦(같은 세대) — 받아 둔 요약 값을 버림 */ restarted?: boolean }
+export interface PushGpuHost { step(id: NodeId, gen: number, s: PushFieldSettings, dt: number): PushGpuStep; release(id: NodeId): void }
+/** 밀어내기 장 하나의 장부: 세대(gen)는 count·seed가 바뀌면 새로(처음 상태부터) · cpu = CPU 길의 상태(GPU 길이면 null — GPU 상태를 CPU 배열인 척 하지 않음) */
+export interface PushEntry { key: string; gen: number; settings: PushFieldSettings; backend: PushGpuStep['backend']; label: string; value: number; valueTick: number; cpu: PushState | null; ran: number; tick: number }
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
 /** draws = 그 시뮬레이션의 난수 생성기가 지금까지 뽑은 수(생성 3n + 단계마다 n) — 숨은 상태(난수 위치)를 다시 만들 때 씀(PK-09, trajectory.ts) */
@@ -98,6 +111,36 @@ export class SimLive {
   readonly stateResults: { nodeId: NodeId; ok: boolean }[] = []
   /** PD-01 실제 3D 형태(표면 상태). 결과에 이어진 것만, detail·seed가 바뀌면 처음부터(나머지 값은 상태 이어받음) */
   readonly forms = new Map<NodeId, { form: SurfaceForm; key: string }>()
+  /** #118 입자 밀어내기 장(노드 id → 장부) · GPU 실행기(화면이 꽂음 — 없으면 CPU) */
+  readonly pushes = new Map<NodeId, PushEntry>()
+  pushGpu?: PushGpuHost
+  private pushGen = 0
+  private stepPush(p: Project, id: NodeId, dt: number, ctl: (id: NodeId, port: string) => number, zero: boolean, live: Map<NodeId, number>) {
+    const s = pushNodeSettings(p.composition.nodes[id]!, (port) => (zero ? 0 : ctl(id, port))), key = pushKey(s), stepped = dt > 0 && Number.isFinite(dt)
+    let e = this.pushes.get(id)
+    if (!e || e.key !== key) {
+      if (e) { this.pushGpu?.release(id); this.counters.released++ }
+      e = { key, gen: ++this.pushGen, settings: s, backend: 'pending', label: '', value: 0, valueTick: -1, cpu: null, ran: 0, tick: 0 }
+      this.pushes.set(id, e); this.counters.created++
+    }
+    e.settings = s
+    const g = this.pushGpu?.step(id, e.gen, s, stepped ? dt : 0)
+    if (g?.restarted) { e.value = 0; e.valueTick = -1 }
+    if (g && g.backend !== 'cpu') {
+      e.backend = g.backend; e.label = g.label; e.cpu = null; e.ran = g.backend === 'webgpu' ? s.count : 0
+      if (g.value !== undefined) { e.value = g.value; e.valueTick = g.valueTick ?? -1 }
+    } else {
+      // CPU 길(GPU를 못 씀 · 실행기 없음): 처음이면 seed에서 · 상한 PUSH_CPU_MAX까지만 돌고 그렇다고 말함(저장값 그대로)
+      if (!e.cpu || e.backend !== 'cpu') { e.cpu = initPushState(s.count, s.seed, s.bound); e.value = 0; e.valueTick = -1 }
+      e.backend = 'cpu'
+      e.ran = Math.min(s.count, PUSH_CPU_MAX)
+      if (stepped) { stepPushCpu(e.cpu, pushConstants(s, dt), PUSH_CPU_MAX); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
+      e.label = g?.label ?? pushBackendLabel({ kind: 'cpu', probe: { reason: '이 실행 길에는 WebGPU 실행기가 없음 — CPU 기준 그대로' }, count: s.count, ran: e.ran })
+    }
+    if (stepped) e.tick++
+    const v = zero ? 0 : e.value
+    live.set(id, v); live.set(`${id}:inside`, v)
+  }
   /**
    * 결과 바퀴 한 번(화면과 다시 돌리기가 같은 함수): 입자 단계 → 상태 식 단계. 돌려준 값 = 그래프가 읽는 지금 값(live).
    * 순서: 입자는 상태 식의 **앞 바퀴** 값을 읽고, 상태 식은 이번 바퀴 입자 값을 읽는다(같은 순간 둘 다 기다리는 고리를 만들지 않음 — 한 바퀴 늦음).
@@ -161,6 +204,10 @@ export class SimLive {
       live.set(id, off?.has(id) ? 0 : e.sim.coherence())
     }
     const { nodes, nodeOrder } = p.composition
+    // #118 입자 밀어내기 장: 입자 다음(조절 입력은 그래프대로 — 이번 바퀴 입자 정렬도도 읽음)
+    const pushIds = livePushIds(p)
+    for (const id of pushIds) this.stepPush(p, id, dt, ctl, !!off?.has(id), live)
+    for (const id of [...this.pushes.keys()]) if (!pushIds.includes(id)) { this.pushes.delete(id); this.pushGpu?.release(id); this.counters.released++ }
     // PD-01 실제 3D 형태: 입자 다음(이어진 입자의 이번 바퀴 자리를 읽음), 발진기 앞. 출력 = energy·ripple(live "id:port", 기본 "id" = energy)
     const formIds = liveFormIds(p)
     for (const id of formIds) {

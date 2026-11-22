@@ -17,7 +17,7 @@
 - [ ] MAX-REATTACH-01(11-22 무인 · `claude/max-reattach`): 다리 js 멈춤 막기·[js] 지킴이·`@restart 1` 구현·VM 시험(진짜 Node 자식 프로세스 + 진짜 7424) 끝 → ui-r5에 합침 · PC: 지금 Max는 `script start` 한 번(요청표 85) · 업데이트 뒤 Max 켜 둔 채 앱만 껐다 켜기 확인 · Live 장치(CW Bridge.amxd)는 같은 지킴이 아직 없음
 
 - [ ] CW-906·CW-903(11-22 무인 · `claude/cw906-checker` · R4 남은 일 8번): 점검기 맹점 둘 보강(REACH-RATIO-01) · 새로 잡힌 배치 결함 둘(Result 뒤로 도는 선 · 법칙 간격) 고침 · Mapping·TD 값 칸 공통 숫자 칸 → ui-r5에 합치기 · 전체 검사 · PC에서 새 실행본 화면 점검 다시(요청표 84) · 남음: CSS 중복 정리(디자인 확인과 함께) · `keyboardAll`·두 모니터·2시간(사람 칸)
-- [ ] I118 1~2단계(#118, 11-22 무인): 점 밀어내기 CPU 기준 · WGSL compute·draw · CPU↔GPU 대조(SwiftShader 차 0) · CPU 대체 표시 구현·VM 시험 끝(`claude/i118-particles`) → ui-r5에 합치기 · 전체 검사 · Windows 실제 GPU 1만 실측(요청표 83) · 남은 것: 3단계(구조 보기 노드·결과 보기·고르기·Undo·저장·시간축·오디오) · Three.js TSL 비교 확인(DECISION_REQUESTS I118)
+- [ ] I118 1~2단계(#118, 11-22 무인): 점 밀어내기 CPU 기준 · WGSL compute·draw · CPU↔GPU 대조(SwiftShader 차 0) · CPU 대체 표시 구현·VM 시험 끝(`claude/i118-particles`) → ui-r5에 합치기 · 전체 검사 · Windows 실제 GPU 1만 실측(요청표 83) · 3단계 VM 몫 부분(11-23 `claude/i118-step3`: 노드·결과 보기·Undo·저장·월드 레인·늦은 답/세대/손실/해제) · 남은 것: 결과에서 입자 고르기·상태 포착·재생·오디오 전후·ui-r5 합치기 · Three.js TSL 비교 확인(DECISION_REQUESTS I118)
 - [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — 고칠지) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
 
 - [ ] OPEN-BLEND-NEAR-01(11-22 무인 · `claude/open-blend-near`): 작품 파일 옆 같은 지문 .blend를 열 때 가져옴 — 구현·진짜 종단 통과 → `claude/ui-r5`에 합침 · PC에서 작품 파일+.blend 한 폴더로 「조수정」 열기 확인 · 형제 폴더 판단(DECISION_REQUESTS)
