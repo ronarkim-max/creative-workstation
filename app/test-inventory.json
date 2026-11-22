@@ -1139,6 +1139,8 @@
     "unit src/app/blend-quality.test.ts › BLEND-QUALITY-01 저절로 그리는 차례 Solid 뒤: GPU가 있으면 재질 보기(EEVEE) · 소프트웨어 그리기면 멈춤(실행기를 오래 붙잡지 않음)",
     "unit src/app/blend-quality.test.ts › BLEND-QUALITY-01 저절로 그리는 차례 새 장면(또는 크기가 바뀜) → 먼저 Solid",
     "unit src/app/blend-quality.test.ts › BLEND-QUALITY-01 저절로 그리는 차례 편집·평가 중 · AI 짓기 중 · 장면 카메라를 고른 보기 · 준비 전에는 그리지 않음",
+    "unit src/app/blend-rt-maps.test.ts › RT-VIEW-01 사진 지도 상자 투영 무게: 축 방향은 그 면 하나 · 대각(1,1,1)은 셋 같음 · 어느 법선이든 합 1 · 섞기 0이면 가장 큰 축 하나",
+    "unit src/app/blend-rt-maps.test.ts › RT-VIEW-01 사진 지도 상자 투영 그림 좌표: tiles배 · 법선 부호로 뒤집음 · 답 모양(maps·mapProjection) 거르기 — 없으면 null(절차 근사 길)",
     "unit src/app/blend-to-td.test.ts › EMBED-TO-TD-01 내장 Blender 장면 렌더 → TD from_blender 규칙: 다리 없음 → 못 보냄 · 스위치 꺼짐 → 끔 · 켜짐 + 렌더 → 보냄",
     "unit src/app/blend-to-td.test.ts › EMBED-TO-TD-01 내장 Blender 장면 렌더 → TD from_blender 데스크톱 답을 정직하게: TD 안 붙음·밀림은 다음에 같은 그림을 다시 보낼 수 있음 · 바깥 Blender가 쥐고 있음 · 못 풂",
     "unit src/app/blend-to-td.test.ts › EMBED-TO-TD-01 내장 Blender 장면 렌더 → TD from_blender 최신 한 장만: 앞 그림을 푸는 동안 온 그림 여럿 중 마지막 것만 보냄(옛것을 쌓지 않음)",
