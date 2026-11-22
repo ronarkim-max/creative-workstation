@@ -11,7 +11,7 @@
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 
 /** 계약의 트랙(RT1 정본 — 여기 다시 적은 것은 읽는 쪽 모양) */
-export interface RtTrack { target: string; path: string; frames: [number, number]; values: number[]; /** 표본 간격(프레임 — 없으면 1) · 한 표본 길이 */ step?: number; size?: number; why?: string }
+export interface RtTrack { target: string; path: string; frames: [number, number]; values: number[]; /** 표본 간격(프레임 — 없으면 1) · 한 표본 길이 */ step?: number; size?: number; why?: string | string[] }
 export interface RtTracksReply { type: 'tracks'; fps: number; tracks: RtTrack[] }
 
 /** 한 프레임의 표본 — 그리기(RT2)가 쓰는 값 */

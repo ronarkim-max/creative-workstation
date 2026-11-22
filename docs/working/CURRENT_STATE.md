@@ -1,6 +1,20 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RT-VIEW-01 · RT3 시간·편집 — 타임라인 끌기·재생을 실시간 화면이 틱마다(11-22 밤 · `claude/rt-time` · 팀 계약 RT_VIEW_CONTRACT_20261122)
+- 사용자 원문(11-22 22:53): "렌더가 된 상태로 왔다 갔다 하면서 구경도 하고 보면서 수정하고" — 방법은 맡김(22:54).
+- 한 것: `app/src/app/blend-rt-time.ts`(순수: 트랙 표본 · 시간 미리보기 M(F)·E⁻¹ · GeoScheduler) · `blend-rt-run.ts`(tracks 조각 512프레임 받기 — 지금 자리 먼저 · evaluate{frame, objects} · 편집 열쇠) · `blend-rt-clock.ts`(뷰포트 시간 고리 — React 다시 그리기 없이 rAF마다 · 머리글 글) · 뷰포트·머리글 연결 · 사이드카 `evaluate frame`(그 프레임으로 평가하고 지금 프레임은 되돌림 — 더하기만).
+  - 매 틱: 월드 초 → 프레임(시작 + 반올림(초 × fps) — 사이드카 frame과 같은 규칙) → 트랙의 **그 프레임 값 그대로**(물체·빛·카메라 행렬 · 빛 세기·색 · 재질·세계 값 → `GlFrame.track`으로 그리기(RT2)에) · 장면 카메라 시점은 카메라 트랙을 따라감.
+  - 지오메트리(트랙 path 'geometry'): 지금 프레임 먼저 · 도는 동안 쌓인 옛 프레임은 건너뜀(늦은 것-이김) · 재생 중 평가 시간만큼 앞부터 12프레임 미리 · LRU 96프레임(열쇠 = 사본·편집 기록·노출 입력 값) · 없는 프레임은 같은 열쇠의 가장 가까운 아래 것을 **그 번호와 함께** 보임.
+  - 편집(G·R·S · GN 값 · 재질 값 · 실행 취소): 열쇠가 바뀜 → 미리 받기 버리고 지금 프레임을 새 열쇠로 먼저(맞춤 바퀴가 편집을 넣을 때까지 최대 0.8 s 기다림) · 트랙 다시 받기 · 실행 취소로 같은 열쇠면 받아 둔 것이 그대로 맞음(다시 안 물음). 바뀐 물체만 다시 오는 것은 PERF-LINK-01 지문 그대로.
+  - 머리글: 트랙을 받으면 "실시간(근사) · NN fps · 지오메트리 프레임 F(지금 G)"(재생 중 fps = 시간 때문에 다시 그린 횟수/초 · 멈추면 "멈춤") · 못 받으면(옛 사이드카) 예전 글.
+  - PERF-FRAME-BUSY(2.5 s)는 실시간 길에는 없음(트랙·지오메트리는 따로 돎). 사이드카의 '지금 프레임'(맞춤 바퀴 — 재기·렌더·잇기)은 그대로.
+- ASSUMPTION: RT-TIME-PICK(정수 프레임 사이는 반올림한 그 프레임 · 부분 프레임 표본이 오기 전까지 보간 없음) · RT-TRACK-KEY(노출 입력 값은 트랙을 안 바꾼다고 봄 — 드라이버가 GN 입력을 읽는 장면이면 틀림) · RT-SCENE-FOLLOW(트랙을 받은 장면은 재생 중 장면 전체 맞춤을 1 s마다 · 멈추면 바로) · RT-NO-AUTO-STILL(트랙을 받은 장면은 멈춰도 저절로 Solid/EEVEE 스튜디오 빛 그림이 덮지 않음 — '최종 렌더'(Cycles)만 덮음 · 애니메이션 렌더(TIDE-ANIM-01)는 그대로 고르는 길) · 트랙 행렬 = 세계 행렬(RT1 `_mat16(matrix_world)` 확인).
+- 시험: 단위 `blend-rt-time.test.ts` 8(늦은 것-이김 · 미리 받기·범위 · 편집 우선·옛 답 버림·실행 취소 캐시 · LRU·가장 가까운 아래 · 표본·보간 없음 · 미리보기 행렬) · e2e 가짜 사이드카 `blend-rt-time.spec.ts` 3(끌기 → 행렬 바로·지오메트리 프레임 도착 4 s 안·8번 끌기에 늦은 것 건너뜀·되돌아가면 안 물음 / G 고치기 → 그 프레임 먼저·실행 취소 = 다시 안 물음 / 재생 미리 받기·fps 글·옛 사이드카) · python 진짜 bpy `test_blender_rt_time.py` 3 · 진짜 종단 `blend-rt-time-real.spec.ts`(조수정 — RT1 tracks가 들어온 뒤 돎: 결과는 아래 줄). 스크린샷 직접 봄(가짜 장면 — 피라미드·상자, 머리글 "실시간(근사) · 5 fps · 지오메트리 프레임 5(지금 6)" — 이 VM 소프트웨어 GL).
+- 남은 것(정직): 고르기(광선)는 시간 미리보기를 안 씀(움직인 물체는 평가 때 자리로 맞힘) · 노출 입력을 잇기가 박마다 바꾸면 지오메트리 캐시가 열쇠마다 새로(맞지만 미리 받기가 소용없음) · 편집 직후 0.8 s 기다림은 맞춤 바퀴가 길면 모자랄 수 있음(그때는 옛 장면을 새 열쇠로 캐시할 수 있음 — 다음 편집·열쇠에서 바로잡힘).
+- Philosophy fit: 시간 위를 오가며 보고 고치는 창작 행위가 렌더 기다림 없이 가능(매체 동등 — 3D가 타임라인을 즉시 따름) · 보이는 값은 Blender가 실제로 평가한 그 프레임 값(지어낸 사이 값 없음 · 늦은 지오메트리는 그 번호를 보임 — 정직) · 직접 편집·실행 취소 그대로. 줄인 것: 멈췄을 때 저절로 Solid/EEVEE 그림(트랙이 있는 장면만 — 사람이 '최종 렌더'로 고름).
+- 읽은 원문: RT_VIEW_CONTRACT_20261122 · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(사전 승인) · 이 문서 TIDE-ANIM-01·PERF-LINK-01·WORLD-TIME-01/4·VIEW3D-01 · 코드 blend-stage·blend-client·blend-anim(-view)·world-clock(-run)·blend-viewport·blend-gl*·blend-multi·fake-blend-sidecar·blender_sidecar(handle·frame·evaluate)·RT1 blender_rt.tracks(읽기만).
+
 ## ONE-GRAPH-UI 구조 탭 "하나로" 보기(11-22 · `claude/one-graph-ui` · B2 · 모델은 B1 ONE-GRAPH-01 병합)
 - 사용자(11-22 19:46): 구조를 따로도·하나로도 보고, 노드끼리 연결을 자유자재로 바꾸고 싶다.
 - 완료(화면): 구조 탭에 "하나로"(따로 보기 탭은 그대로) — `app/src/app/one-graph-view.tsx`(+ `one-graph-layout.ts` 틀·자리 · `one-graph-interact.ts` 손짓→편집 · `one-graph.css` · `one-graph-model.ts` 모델 한 자리). 한 캔버스 · 프로그램 색 틀 여섯(없으면 "연결 안 됨") · 프로그램 안 선 + 프로그램 사이 선(노랑) · 확대·이동 · 앱 노드 고르면 다른 보기와 같은 선택.
