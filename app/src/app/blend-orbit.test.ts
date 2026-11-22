@@ -3,7 +3,7 @@
  * 등급: 단위(순수 계산). 진짜 WebGL 그림·진짜 조작은 e2e/blend-view3d.spec.ts, 진짜 Blender는 integrations/tests/test_blender_view3d.py.
  */
 import { describe, expect, it } from 'vitest'
-import { AXIS, axes, cameraWorld, commitValue, defaultView, eye, frameView, numpadView, orbit, pan, pickRay, previewMatrix, rayAt, toScreen, transformFromMouse, transformText, viewFromCamera, viewKey, zoom, type ObjXform } from './blend-orbit.ts'
+import { AXIS, axes, cameraWorld, commitValue, cross, defaultView, eye, fitOfObjects, frameView, len, numpadView, orbit, outsideShell, pan, pickRay, previewMatrix, rayAt, startView, toScreen, transformFromMouse, transformText, unit, viewFromCamera, viewKey, zoom, type ObjXform } from './blend-orbit.ts'
 import { gridLines, materialOf, vertexNormals, FALLBACK_MATERIAL } from './blend-gl.ts'
 
 const fit = { c: [0, 0, 0], r: 2 }
@@ -108,5 +108,40 @@ describe('VIEW3D-01 그리기 준비(WebGL에 넘기는 값)', () => {
     expect(materialOf(quad)).toEqual(FALLBACK_MATERIAL)
     const m = materialOf({ ...quad, material: { name: 'Glass', color: [0.1, 0.3, 0.9], metallic: 0, roughness: 0.05, alpha: 1, transmission: 1 } })
     expect(m.color.slice(0, 3)).toEqual([0.1, 0.3, 0.9]); expect(m.roughness).toBe(0.05); expect(m.transmission).toBe(1)
+  })
+})
+
+describe('TIDE-RENDER-01 닫힌 껍데기 안의 장면', () => {
+  // 상자 면 6개(삼각형 12) — inward = 면이 안쪽을 봄(동굴 벽처럼 법선 뒤집음)
+  const box = (object: string, s: number, inward: boolean) => {
+    const p = [-s, -s, -s, s, -s, -s, s, s, -s, -s, s, -s, -s, -s, s, s, -s, s, s, s, s, -s, s, s]
+    const out = [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+    const idx = inward ? out.map((_, i) => out[i - (i % 3) + [0, 2, 1][i % 3]!]!) : out
+    return { object, positions: p, indices: idx }
+  }
+  const cave = box('Cavern', 8, true), crystal = box('Crystal', 1, false)
+  const camAt = (e: number[], tgt: number[]) => { // 장면 카메라 세계 행렬(행 우선) — -Z가 과녁 쪽
+    const z = unit([e[0]! - tgt[0]!, e[1]! - tgt[1]!, e[2]! - tgt[2]!]), x = unit(cross([0, 0, 1], z)), y = cross(z, x)
+    return [x[0], y[0], z[0], e[0]!, x[1], y[1], z[1], e[1]!, x[2], y[2], z[2], e[2]!, 0, 0, 0, 1]
+  }
+  it('전체 맞춤 시점이 안쪽을 보는 벽의 바깥이면 알아봄 · 바깥을 보는 보통 물체·빈 곳은 아님', () => {
+    const f = fitOfObjects([cave, crystal])!, v = defaultView(f, 1.5)
+    expect(len(eye(v))).toBeGreaterThan(8) // 맞춤 눈은 동굴 바깥(사용자 PC에서 검정 그림이던 자리)
+    expect(outsideShell([cave, crystal], v, f)).toBe(true)
+    expect(outsideShell([cave, box('Mist', 7.5, false), crystal], v, f)).toBe(true) // 껍데기 밖으로 삐져나온 안개 상자가 먼저 맞아도
+    expect(outsideShell([box('Block', 8, false), crystal], v, f)).toBe(false)
+    const cf = fitOfObjects([crystal])!
+    expect(outsideShell([crystal], defaultView(cf, 1.5), cf)).toBe(false)
+  })
+  it('그때 처음 시점 = 장면 카메라 자리·방향(과녁은 껍데기 안) · 카메라가 없거나 보통 장면이면 맞춤 그대로', () => {
+    const f = fitOfObjects([cave, crystal])!, m = camAt([5, -5, 2], [0, 0, 0])
+    const s = startView([cave, crystal], f, 1.5, [{ active: true, type: 'PERSP', matrix: m }])
+    expect(s.from).toBe('camera')
+    const e = eye(s.view); expect(e[0]).toBeCloseTo(5, 4); expect(e[1]).toBeCloseTo(-5, 4); expect(e[2]).toBeCloseTo(2, 4)
+    expect(Math.max(...s.view.target.map(Math.abs))).toBeLessThan(8)
+    expect(outsideShell([cave, crystal], s.view, f)).toBe(false) // 안에서는 벽 앞면을 봄
+    expect(startView([cave, crystal], f, 1.5, []).from).toBe('fit')
+    const plain = fitOfObjects([crystal])!
+    expect(startView([crystal], plain, 1.5, [{ active: true, type: 'PERSP', matrix: m }])).toEqual({ view: defaultView(plain, 1.5), from: 'fit' })
   })
 })

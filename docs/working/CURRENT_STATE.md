@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## TIDE-RENDER-01 Tidewell '최종 렌더'가 거의 검정 — 처음 자유 시점이 동굴 바깥이었음(11-22 · `claude/tide-render`)
+- 증상(사용자 PC P32): tidewell.cw.json을 열고 결과 화면 '최종 렌더'(Cycles) → 거의 검정 + 어두운 덩어리 · EEVEE 미리보기 → 회색 점토 덩어리. 단독 `render_tidewell.py` 그림은 좋음.
+- 원인(VM 진짜 bpy로 재현 — 앱과 같은 시점 계산·같은 render 요청): 자유 시점 처음 자리 = 평가 메시 **전체** 맞춤 → 동굴 `Cavern`(안쪽을 보는 닫힌 벽, 반지름 ≈ 8 m) **바깥 36 m**. 빛 5개·결정·염수가 다 동굴 안 · 세계 거의 검정 → Cycles는 벽 뒷면의 검은 덩어리(평균 휘도 **0.0205**, 0.2 넘는 화소 0%), EEVEE는 임시 스튜디오 세계(`studio`)가 동굴 겉을 비춰 회색 덩어리. 재질·노출·샘플·노이즈 제거·안개·색 관리 차이는 원인이 아님(같은 요청을 장면 카메라 자리로 보내면 정상).
+- 고침(코드 — 기존 기능 안의 처음 시점 계산): `blend-orbit.ts` `outsideShell`(맞춤 중심을 품는 물체를 눈 → 과녁 둘레 다섯 광선이 **뒷면으로 처음** 맞히면 껍데기 바깥) · `startView`(그때만 장면 카메라 자리·방향에서 시작, 과녁 = 카메라 앞 장면 중심까지 거리 · 카메라가 없거나 보통 장면이면 예전 맞춤 그대로). `blend-stage.tsx`가 씀(`data-blend-start="fit|camera"` · '전체 보기' 설명 글). `pickRay` 결과에 `back`(더하기만). 렌더는 그대로 진짜 Cycles(미리 만든 PNG를 쓰지 않음).
+- 휘도(Rec.709 sRGB 평균): 고치기 전 0.0205 → 고친 처음 시점 **0.078**(344×180·8샘플) / 0.084(시험 160×90·4샘플, 밝은 화소 12.9%). 기준: render_tidewell 장 렌더 0.097(장 I, 가장 어두움)~0.46. 앱은 월드 시간 0 = 프레임 1(장 I 어둠)이라 장 II보다 어두운 게 의도.
+- 시험: `src/app/blend-orbit.test.ts` TIDE-RENDER-01 2개(뒤집힌 상자 동굴 · 삐져나온 안개 상자 · 보통 장면은 그대로) · 새 `tools/artwork-tidewell-render.test.ts`(**진짜 bpy** 사이드카 evaluate → 앱 함수로 시점 → CYCLES 4샘플 → PNG 휘도: 맞춤 < 0.04 · 처음 시점 > 0.04 & 밝은 화소 > 2% · 약 27 s · `CW_BLENDER_SIDECAR` 없으면 건너뜀) · `e2e/artwork-tidewell-real.spec.ts`에 처음 시점 `camera` 확인 줄(이 작업에서 **안 돌림**).
+- 남은 것: EEVEE 미리보기는 VM에서 못 봄(소프트웨어 GL) — 안에서는 진짜 빛·재질이 보일 것이나 PC 확인 필요 · '최종 렌더' 128샘플 × 긴 변 3840을 CPU(`device='CPU'` 고정)로 — 체적 안개가 있는 이 장면은 PC에서도 오래 걸릴 수 있음(미측정) · 키보드 Home(`frameView`)은 여전히 맞춤 거리(동굴 밖)로 감.
+
 ## PK-06 외부 Blender 다리 고르기 — 내장 길 정답표와 같은 장면을 진짜 bpy로(11-22 · `claude/pk06` · 무인 · R4 남은 일 3-2 PK-06 VM 몫)
 - 비교: `make_trace_scenes.py` 장면 다섯·정답표 24(가림 · 컬렉션 인스턴스 · GN 인스턴스 두 가지 · 모디파이어 더미 · 두 겹 GN · 카메라 11 원근·직교)를 **진짜 다리 코드**(`blender_bridge.py` PictureSender의 장 기억 → pick → analyze)로 진짜 bpy 5.3.0에서 돌림. 장마다 활성 카메라를 바꿔 기억한 뒤 앞 장을 고름(여러 카메라).
 - 처음 결과 **18/24**. 결함 둘(근본 원인 고침 · FIX-OR-FEATURE-01 이전 승인 범위의 결함 수정 — 새 기능 아님):
