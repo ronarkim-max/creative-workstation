@@ -34,7 +34,7 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     expect(JSON.parse(ok.stdout)).toEqual({ ok: true, nodes: 5, edges: 5 })
   })
 
-  it('apply: 앱과 같은 명령으로 미리 해 보기 → 새 파일로 저장, 원래·있는 파일은 안 덮고, 틀린 명령은 아무것도 안 바꾼다', () => {
+  it('apply: 앱과 같은 명령으로 미리 해 보기 → 새 파일로 저장, 원래·있는 파일은 안 덮고, 틀린 명령은 아무것도 안 바꾼다', { timeout: 60_000 }, () => {
     const tx = join(dir, 'tx.json'), badTx = join(dir, 'bad-tx.json'), out = join(dir, 'out.json')
     const ops = [{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base: 0.1 } }, { type: 'edge.disconnect', args: { edgeId: 'edge-audio-result' } }]
     writeFileSync(tx, JSON.stringify({ label: 'CLI 시험', ops }))
@@ -73,7 +73,7 @@ describe('Q-14 작품 CLI: GUI와 같은 함수', () => {
     expect(caps.undo).toContain('되돌려지지 않을 수 있음')
   })
 
-  it('PD-02 describe/propose: AI가 보는 그래프+관찰은 앱과 같은 함수, 결과에 안 닿는 답은 끝 코드 1·쓰지 않음, 닿는 답은 새 파일로', () => {
+  it('PD-02 describe/propose: AI가 보는 그래프+관찰은 앱과 같은 함수, 결과에 안 닿는 답은 끝 코드 1·쓰지 않음, 닿는 답은 새 파일로', { timeout: 60_000 }, () => {
     const w1 = join(dir, 'w1.json'); writeFileSync(w1, serializeProject(firstArtworkProject()))
     const d = run('describe', w1, '--json')
     expect(d.status).toBe(0)

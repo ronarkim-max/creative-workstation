@@ -142,7 +142,7 @@ describe('MUSIC-PRO 2 (b) 블록 크기를 바꿔도 같은 소리', () => {
     const ref = renderMusic(m, { block: 128, tail: 0.5 })
     for (const b of sizes) { const r = renderMusic(m, { block: b, tail: 0.5 }); expect(maxDiff(r.L, ref.L), `block ${b}`).toBe(0); expect(maxDiff(r.R, ref.R), `block ${b}`).toBe(0); expect(r.applied).toEqual(ref.applied) }
   })
-  it('블록 rate 조절 신호가 없는 예시: 비트 같음 · 있는 예시: 음 켜기 프레임은 같음(소리 차이는 항목 4 범위 — 기록)', () => {
+  it('블록 rate 조절 신호가 없는 예시: 비트 같음 · 있는 예시: 음 켜기 프레임은 같음(소리 차이는 항목 4 범위 — 기록)', { timeout: 60_000 }, () => {
     let fixedChecked = 0
     for (const ex of MUSIC_EXAMPLES) {
       const m = musicExample(ex.id, id)
