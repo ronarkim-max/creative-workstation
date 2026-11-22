@@ -85,7 +85,7 @@ export function CurveField({ n, data, disabled, onCommit }: { n: GnNode; data: {
         onPointerDown={(e) => { if (disabled) return; e.stopPropagation(); (e.currentTarget.ownerSVGElement ?? e.currentTarget).setPointerCapture?.(e.pointerId); setSel(j); setDrag({ i: j, x: p.x, y: p.y }) }} />)}
     </svg>
     <div className="gn-ramp-row">
-      <span>점 {i + 1}/{pts.length}</span>
+      <button aria-label={`${lab} 앞 점 고르기`} disabled={i <= 0} onClick={() => setSel(i - 1)}>‹</button><span>점 {i + 1}/{pts.length}</span><button aria-label={`${lab} 다음 점 고르기`} disabled={i >= pts.length - 1} onClick={() => setSel(i + 1)}>›</button>
       <NumberField key={`x${rev}`} label={`${lab} 점 x`} value={pt.x} disabled={disabled} min={data.clip?.[0]} max={data.clip?.[2]} onCommit={(v) => send(curveMove(pts, data.clip, i, v, pt.y))} />
       <NumberField key={`y${rev}`} label={`${lab} 점 y`} value={pt.y} disabled={disabled} min={data.clip?.[1]} max={data.clip?.[3]} onCommit={(v) => send(curveMove(pts, data.clip, i, pt.x, v))} />
     </div>

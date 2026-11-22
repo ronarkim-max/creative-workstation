@@ -25,6 +25,9 @@ const ALLOWED: Record<string, string> = {
   'app/blend-viewport.tsx:g:onClick': 'VIEW3D-01 보는 방향 축 누르기 — 같은 화면에서 숫자 1/3/7(앞·오른쪽·위)',
   'app/blend-stage.tsx:section:onPointerDown': '#112 뷰포트 칸의 누름이 결과 화면 고르기로 새지 않게 막는 것뿐(조작 아님) — 칸 안 조작은 모두 단추·위 두 줄',
   'app/music-piano-roll.tsx:div:onPointerDown': 'SEQ-TYPES-01 피아노롤 칸 끌어 음 그리기 — 같은 피아노롤 묶음(초점 가능)에서 Insert/N = 음 더하기, 방향키(Shift = 옥타브·마디) = 옮기기, Delete, Q, Ctrl+D, 고른 음의 Vel 숫자 칸',
+  'app/blend-mat-curves.tsx:div:onPointerDown': 'MAT-NODES-02 색 램프 띠 누르면 그 자리에 점 — 같은 칸 아래 "점 더하기 +" 단추·점 자리 숫자 칸·점 빼기 −(점 표시는 단추라 Tab·Enter로 고름)',
+  'app/blend-mat-curves.tsx:svg:onPointerDown': 'MAT-NODES-02 곡선 그림 누르면 점 더하기 — 같은 칸 아래 "점 더하기 +" 단추와 고른 점의 x·y 숫자 칸·손잡이 고르기',
+  'app/blend-mat-curves.tsx:circle:onPointerDown': 'MAT-NODES-02 곡선 점 끌기 — ‹ › 단추로 점을 고르고 그 점의 x·y 숫자 칸',
   'app/route-ui.tsx:path:onDoubleClick': 'Mapping 곡선 위 더블클릭으로 점 더하기 — 점에서 + / Insert(11-14)',
 }
 type N = { type?: string; name?: { type?: string; name?: string }; attributes?: { type: string; name?: { name?: string } }[]; start?: number; [k: string]: unknown }

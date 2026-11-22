@@ -129,6 +129,11 @@ test('MAT-NODES-02 노드 상자 안 색 램프(점 더하기·끌기·자리·�
   const y2 = graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true }); await y2.fill('1.5'); await y2.press('Enter')
   await expect(graph.locator('[data-gn-node="Curve"] [role=alert]')).toContainText('범위')
   await expect(graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true })).toHaveValue('0.9') // 거절된 값은 칸에 남지 않음
+  // CW-906: 곡선 점은 그림의 원이라 키보드로 못 고름 → ‹ › 단추로 고르면 x·y 칸이 그 점 값(보내지 않음)
+  await graph.getByRole('button', { name: 'Curve 곡선 다음 점 고르기' }).click()
+  await expect(graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true })).toHaveValue('1')
+  await graph.getByRole('button', { name: 'Curve 곡선 앞 점 고르기' }).click()
+  await expect(graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true })).toHaveValue('0.9')
   expect(await stage(page).getAttribute('data-blend-eval')).toBe(seq)
   // 10) 참거짓 설정(Mix의 clamp_factor)
   await clamp.uncheck(); seq = await evalAfter(page, seq); steps++
