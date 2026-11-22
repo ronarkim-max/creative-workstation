@@ -428,7 +428,11 @@ def build_brine_group():
     tm = B.node('GeometryNodeInputSceneTime').outputs['Seconds']
     xyz = B.sep(pos)
     dist = B.vmath('LENGTH', B.combine(xyz[0], xyz[1], 0.0), out=1)
-    phase = B.math('SUBTRACT', B.math('MULTIPLY', dist, 15.0), B.math('MULTIPLY', tm, 2.4))
+    pw = B.node('ShaderNodeTexNoise', 'TW_RingWarp', label='잔물결 흐트러짐')
+    pw.inputs['Scale'].default_value = 0.8; pw.inputs['Detail'].default_value = 2.0
+    B.put(pw.inputs['Vector'], pos)
+    # 고른 동심원은 렌더에서 과녁처럼 보였음 → 위치 노이즈로 위상을 흐트러뜨림(물방울이 여러 곳에 떨어진 듯)
+    phase = B.math('SUBTRACT', B.math('MULTIPLY_ADD', pw.outputs['Factor'], 9.0, B.math('MULTIPLY', dist, 15.0)), B.math('MULTIPLY', tm, 2.4))
     ring = B.math('MULTIPLY', B.math('SINE', phase), B.math('EXPONENT', B.math('MULTIPLY', dist, -0.55)))
     ring = B.math('MULTIPLY', ring, B.math('MULTIPLY', gin.outputs['Ripple'], 0.022), name='TW_RingAmp')
     nz = B.node('ShaderNodeTexNoise', 'TW_BrineSwell', noise_dimensions='4D')
@@ -920,7 +924,7 @@ c_ism.inputs['Material'].default_value = inclusion_mat
 brine, bmod = gn_object('Brine', bg, brine_material(), b_sm)
 sol = brine.modifiers.new('Solidify', 'SOLIDIFY'); sol.thickness = 2.6; sol.offset = -1.0; sol.use_even_offset = True
 brine.visible_shadow = False  # 수면 아래 커스틱 빛이 수면을 지나 벽·결정에 닿게(굴절 커스틱을 빛 노드 무늬로 대신 — ASSUMPTION)
-cavern, vmod = gn_object('Cavern', vg, cavern_material(), v_sm)
+cavern, vmod = gn_object('Cavern', vg, cavern_material(veins=False), v_sm)  # 광맥 빛은 뺌: 줄무늬 띠 가장자리 선이 번개·벌레처럼 보여 실사를 깸(장 III 640×360 렌더에서 두 판 모두 봄) — veins=True로 다시 켤 수 있음
 crust = cavern_material('TW_SaltCrustMat', CRUST_PALETTE, 0.9, 0.3, (0.04, 0.055, 0.07), veins=False, wet_top=0.12, strata_w=0.12)  # 둔덕 윗면은 마른 흰 껍질
 cavern.data.materials.append(crust)
 v_msm.inputs['Material'].default_value = crust
@@ -1047,7 +1051,7 @@ for nm, keys in LIGHT_KEYS.items():
         ld.energy = v
         ld.keyframe_insert('energy', frame=f)
 
-# 재질 값 키(시간에 따라): 광맥 빛(장 II에 처음 깨어나 장 III 범람에서 가장 밝고 IV에서 꺼짐) · 안개(장 III가 가장 짙음)
+# 재질 값 키(시간에 따라): 안개(장 III가 가장 짙음) · (광맥 빛 키 VEIN_KEYS는 veins=True로 켤 때만 — 지금은 꺼 둠)
 def key_value(mat_name, node_name, keys):
     nd = bpy.data.materials[mat_name].node_tree.nodes[node_name]
     for f, v in keys:
@@ -1057,7 +1061,6 @@ def key_value(mat_name, node_name, keys):
 
 VEIN_KEYS = ((CHAPTER_FRAMES[0], 0.0), (CHAPTER_FRAMES[1] - 80, 0.0), (CHAPTER_FRAMES[1], 0.15), (CHAPTER_FRAMES[2], 0.5), (3040, 0.9), (CHAPTER_FRAMES[3], 0.3), (END_FRAME, 0.0))
 MIST_KEYS = ((CHAPTER_FRAMES[0], 0.004), (CHAPTER_FRAMES[1], 0.006), (CHAPTER_FRAMES[2], 0.009), (3040, 0.014), (CHAPTER_FRAMES[3], 0.007), (END_FRAME, 0.0035))
-key_value('TW_CavernMat', 'Vein Glow', VEIN_KEYS)
 key_value('TW_MistMat', 'Mist Density', MIST_KEYS)
 
 # ---------------------------------------------------------------- 월드(거의 검정 — 빛은 수면 아래와 결정 안에서만)
