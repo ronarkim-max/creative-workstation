@@ -105,12 +105,12 @@ R4 139개 중 "미구현"으로 남은 것은 CW-905·CW-1000·CW-1001(+선택 �
 | ID | 남은 것 | 근거 | 영향 | 가능 |
 |---|---|---|---|---|
 | STAB-MUSIC-185 (새 이름 — 위 3-3) | MusicTransport 갱신 폭주 재현·원인 | CURRENT_STATE | 높음(재생 중 정지 못 누름 = 퍼포먼스 사고) | **VM** |
-| STAB-REAL-E2E (새 이름) | CHAIN-01·TRACE-01 부하 흔들림 원인 | CURRENT_STATE "지금" | 중(검사 신뢰도) | **VM** |
+| STAB-REAL-E2E (새 이름) | CHAIN-01·TRACE-01 부하 흔들림 원인 — **고침 11-22 FLAKY-CHAIN**(BAR-STILL-01 제품 결함 + 시험 2) · 11-23 지금 HEAD에서 부하 중 2/2 다시 통과 | CURRENT_STATE "지금" | 중(검사 신뢰도) | **VM** |
 | CW-405 60Hz 이상 화면 | 미측정 | Codex 판정 | 중 | PC(다른 모니터) |
 | #119-A 실측 지연 | 위 ① | — | 높음 | VM+PC |
 | VIEW3D-04 부모·자식 함께 고름 → 자식 두 번 움직임 | DECISIONS_CURRENT VIEW3D-04 '안 한 것'에 적힌 **정확성 결함** | 중(직접 편집 정밀도) | **VM**(진짜 bpy) — 고침 11-22 FIX-MULTI-LANE |
-| WORLD-LANE-TOUCH 남은 곳 | 장면 막대·XY·AI 값 바꾸기로 잡힌 값을 고치면 점이 안 생겨 레인이 손 값을 덮음(고친 것이 말없이 사라짐) — 세 곳 고침 11-22 FIX-MULTI-LANE(버전 가져오기·실험 채택·박자 적용은 남음) | DECISIONS_CURRENT WORLD-TIME-4 | 중(사람 편집이 소리 없이 무효) | **VM** — 단 WORLD-LANE-TOUCH 자체가 사용자 확인 전 ASSUMPTION |
-| SPEED-PAR-01 바깥 앱 되돌리기 | 마지막 부름 것만 되돌림(남은 위험으로 기록) | CURRENT_STATE SPEED-PAR-01 | 중(원본·되돌리기) | 설계 VM · 확인 PC |
+| WORLD-LANE-TOUCH 남은 곳 | 장면 막대·XY·AI 값 바꾸기로 잡힌 값을 고치면 점이 안 생겨 레인이 손 값을 덮음(고친 것이 말없이 사라짐) — 세 곳 고침 11-22 FIX-MULTI-LANE · 남은 셋도 11-23 LANE-TOUCH-REST(사용자 11-23 08:12 확정 — ASSUMPTION 아님) · 남음: Blender '순간' 두 단추 | DECISIONS_CURRENT WORLD-TIME-4 | 중(사람 편집이 소리 없이 무효) | **VM** — 단 WORLD-LANE-TOUCH 자체가 사용자 확인 전 ASSUMPTION |
+| SPEED-PAR-01 바깥 앱 되돌리기 | ~~마지막 부름 것만 되돌림~~ **고침 11-22 PC-CARD-01**(본래 + 프로그램별 부름 모두 — CURRENT_STATE 331줄 근처) | CURRENT_STATE SPEED-PAR-01 | 중(원본·되돌리기) | 설계 VM · 확인 PC |
 | AI-SHOW-BLEND: AI가 MCP로 장면을 직접 고친 것(blender_execute_code)이 작품 편집 기록에 안 남음 | 다시 열면 사라짐 — **고침 11-22 AI-BLEND-KEEP-01(`claude/fix-ai-blend-keep`)**: 부름 끝에 새 앱 관리 사본으로 떠 둬 작품에 한 칸(진짜 bpy·진짜 Electron 종단 통과) · 남은 것: ui-r5 합침·전체 check·PC | TASKS "Claude — 지금" | 높음(AI 작업 결과 손실 · 공통 상태) | **VM**(진짜 bpy 사이드카) — 코드로(사전 구두 승인) |
 | 저장 직후 종료 · 강제 종료 | 다운로드 시작 통지 전 종료·강제 종료는 보호 범위 밖 | `R4_CODEX_VERIFICATION` | 중 | 설계 VM · 실측 PC |
 | CW-203·107 사람 칸 · CW-108·401·404·406·PD-12 청취·장치 | 요청표 52·53 | 7절 | — | 사람 |
@@ -142,8 +142,8 @@ R4 139개 중 "미구현"으로 남은 것은 CW-905·CW-1000·CW-1001(+선택 �
 | 3 | **#119-A** 지연 사건 짝짓기 · 증거 등급(내장 Blender·Pd·loopback) — **부분 완료(11-22 `claude/i119-latency-ports`)**: 장부·증거 등급·VM 실측 끝 · Windows·TD·Max 실측 미검증(요청표 82) · `I119_LATENCY_PORTS_20261122.md` | ① | 사용자 요청 핵심 기능 · Notion P0-5 '지연 자동 측정' · 작품 실시간 고리 | VM(+PC 몫 나중) |
 | 4 | **#119-B** 포트 계약 확장 · 다시 열 때 같은 대상 재연결(모호하면 미해결) — **부분 완료(11-22 `claude/i119-latency-ports`)**: 포트 한 표·계약·그물/내장 Blender 재연결 끝 · 다리 쪽 안정 ID·바로 다시 고르기 단추 남음 | ① | 저장·재열기 안전(원본 보호) · 3과 병렬 | VM |
 | 5 | **AI MCP 장면 편집이 작품 기록에 안 남는 문제** 재현(진짜 bpy) → 요청표에 코드/기능 물음 — **부분 완료(11-22 `claude/fix-ai-blend-keep`, AI-BLEND-KEEP-01)**: 재현·원인 확정 · 코드로 고침(사전 구두 승인) · 단위·e2e·진짜 bpy·진짜 Electron 종단 통과 · 남은 것: ui-r5 합침·전체 검사·PC(진짜 Claude) · 사이드카가 짓는 도중 죽으면 그때까지의 MCP 고침은 여전히 잃음(CURRENT_STATE AI-BLEND-KEEP-01) | ⑤ | AI 작업 결과가 다시 열면 사라짐 = 공통 상태·원본 원칙 위반 | VM(재현) · 결정 |
-| 6 | **Notion P0-1 내장 몫 "한 작품 저장 → 종료 → 재실행 → 같은 결과"** 진짜 종단 하나(내장 Blender + Pd + 편곡 + 타임라인 레인 + 레이어) | ③ | 지시 2절 실전 검증 8번과 같음 · 체크리스트 줄의 내장 몫 근거 | VM |
-| 7 | **VIEW3D-04 부모·자식 이중 적용** 고침(진짜 bpy 시험) + WORLD-LANE-TOUCH 남은 세 곳(장면 막대·XY·AI 값)에서 손 편집이 말없이 무효가 되는 것 — **부분 완료(11-22 `claude/fix-multi-lane`)**: 둘 다 코드로 고침·단위·e2e·진짜 bpy 통과 · 남은 것: ui-r5 합침·전체 검사·PC · 버전 가져오기·실험 채택·박자 적용 길(CURRENT_STATE FIX-MULTI-LANE) | ⑤ | 직접 편집 정밀도 · 결함이 이미 문서에 적혀 있음 | VM |
+| 6 | **Notion P0-1 내장 몫 "한 작품 저장 → 종료 → 재실행 → 같은 결과"** 진짜 종단 하나(내장 Blender + Pd + 편곡 + 타임라인 레인 + 레이어) — **대부분 됨: ART-TIDEWELL-01 진짜 종단 E7**(Blender·Pd·편곡·잇기·레인 저장 → 종료 → 다시 켜 열기 → 바이트 같음) · 그림 레이어는 그 시험에 없음 | ③ | 지시 2절 실전 검증 8번과 같음 · 체크리스트 줄의 내장 몫 근거 | VM |
+| 7 | **VIEW3D-04 부모·자식 이중 적용** 고침(진짜 bpy 시험) + WORLD-LANE-TOUCH 남은 세 곳(장면 막대·XY·AI 값)에서 손 편집이 말없이 무효가 되는 것 — **부분 완료(11-22 `claude/fix-multi-lane`)**: 둘 다 코드로 고침·단위·e2e·진짜 bpy 통과 · 남은 것: ui-r5 합침·전체 검사·PC · 버전 가져오기·실험 채택·박자 적용 길(CURRENT_STATE FIX-MULTI-LANE) → **11-23 고침(`claude/notion-r4` LANE-TOUCH-REST)**: 박자 적용 두 길·버전 가져오기·GN 노출 입력 막대 · 실험 채택은 이미 됨(시험 확인) · 남음: Blender '순간' 두 단추·PC | ⑤ | 직접 편집 정밀도 · 결함이 이미 문서에 적혀 있음 | VM |
 | 8 | **CW-906 점검기 맹점 둘** 보강(선 위 누를 수 있는 길이 비율 · 사각형 여러 점) → 새 실행본으로 PC 재측정 준비 · CW-903 남은 차이(디자인 5차 승인으로 막힘 풀렸는지 확인) | ② | FAIL 판정 둘을 정직하게 닫는 길 | VM(+PC 재측정) · **상태(11-22 `claude/cw906-checker`): VM 몫 끝** — 맹점 둘 증명(옛 점검기 3/4 실패)·보강(REACH-RATIO-01 절반 이상) · 새로 잡힌 제품 배치 결함 둘 고침 · CW-903 막힘 풀림(UX-R5-01) → Mapping·TD 값 칸 공통 숫자 칸 · 남음: PC 재측정(요청표 84) · CSS 중복(디자인 확인과) |
 | 9 | **#118 1~2단계**: 소프트웨어 WebGPU 가능 여부 확인 → CPU 기준 '점 밀어내기' 규칙 + CPU↔GPU 대조 틀 · 그래프·Undo 연결(1만 실측은 PC) — **부분 완료(11-22 `claude/i118-particles`)**: 1단계(VM은 `--enable-unsafe-webgpu`일 때만 SwiftShader) · 2단계(CPU 기준·WGSL·대조 차 0 · CPU 대체 글) 끝 · 그래프·Undo 연결(3단계)·Windows 1만 실측 남음(요청표 83) · `I118_PARTICLES_20261122.md` | ① | 새 표현 규모 · 사용자 요청 | VM 일부 · PC |
 | 10 | **PC 묶음(79 해제 뒤 한 번에)**: P29+ 설치 → CW-906·PK-19 재측정 · probe-build(78) · WORLD-TIME 수신(76) · PK-06/PK-02 외부 Blender · CW-706 TEST 01~04 · PK-12 실제 화면 · 55가 되면 CW-103·105·207·PK-04·50 | ②/③ | 대부분의 남은 판정이 여기서만 닫힘 | PC(+사람 칸) |

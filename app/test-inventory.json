@@ -1064,6 +1064,7 @@
     "unit src/app/ai-parallel-build.test.ts › SPEED-PAR-01 ai-parallel-build 고른 프로그램마다 동시에 하나씩(알아서면 넷) · 남은 시간을 줌 · 본래 부름은 앱 안만(parallel) · 바깥 앱 단계는 묻지 않음",
     "unit src/app/ai-parallel-build.test.ts › SPEED-PAR-01 ai-parallel-build 데스크톱에 부름이 없으면 예전 길(한 부름) 그대로",
     "unit src/app/ai-parallel-build.test.ts › SPEED-PAR-01 ai-parallel-build 사람이 고른 것만(Pd만) · 못 붙은 프로그램은 이유",
+    "unit src/app/ai-plan-card.test.tsx › CW-701 계획 카드 — WORLD-LANE-TOUCH(사용자 확정 11-23 08:12) 타임라인이 잡은 값을 바꾸는 제안이면 \"그 자리에 점도 생김\"을 보임 · 잡히지 않은 값이면 안 보임(지어내지 않음)",
     "unit src/app/ai-plan-card.test.tsx › CW-701 변경 전 계획 카드 opLines는 모든 명령을 한 줄씩(값·끊기·식)",
     "unit src/app/ai-plan-card.test.tsx › CW-701 변경 전 계획 카드 경계를 모르는 예전 다리는 \"알려 주지 않음\"으로(지어내지 않음) · 사용자가 종량제를 켠 경우 그대로",
     "unit src/app/ai-plan-card.test.tsx › CW-701 변경 전 계획 카드 사람이 그 사이 작품을 고치면: 기준 수정 뒤 몇 번 바뀌었는지 · 덮어쓰지 않고 다시 검사한다고 알림",
