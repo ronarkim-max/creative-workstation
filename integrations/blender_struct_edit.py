@@ -8,6 +8,9 @@ Ops (all reached only through blender_sidecar.py 'edit' / 'invert'; no code from
   node-remove   {ref, node}                                               → inverse node-add (type, settings, input values, links, location)
   node-mute     {ref, node, mute}                                         → inverse node-mute (previous)
   node-setting  {ref, node, prop: operation|data_type|domain, value}      → inverse node-setting (previous) — refused if links would drop
+  node-prop     {ref, node, prop, value: number|bool}                     → inverse node-prop (previous) — MAT-NODES-02: shader nodes' number / on-off settings (e.g. Mix clamp)
+  ramp-set      {ref, node, ramp: {interp, mode, hue, points[{pos, color}]}} → inverse ramp-set (the whole previous ramp) — MAT-NODES-02: colour ramp
+  curve-set     {ref, node, curves: [[{x, y, h}]]}                        → inverse curve-set (every previous point) — MAT-NODES-02: RGB / vector / float curves
   mod-add       {object, type, name, index?, props?, group?, inputs?}     → inverse mod-remove
   mod-remove    {object, modifier}                                        → inverse mod-add (type, index, simple props, ID props by name, GN group + inputs)
   mod-on        {object, modifier, viewport, render}                      → inverse mod-on (previous)
@@ -26,7 +29,7 @@ import math
 
 import bpy
 
-STRUCT_OPS = ('node-add', 'node-remove', 'node-mute', 'node-setting', 'mod-add', 'mod-remove', 'mod-on', 'mod-move',
+STRUCT_OPS = ('node-add', 'node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set', 'mod-add', 'mod-remove', 'mod-on', 'mod-move',
               'set-material', 'obj-add', 'obj-remove', 'set-hidden', 'set-parent')
 NODE_PREFIXES = ('GeometryNode', 'FunctionNode', 'ShaderNodeMath', 'ShaderNodeVectorMath', 'ShaderNodeMapRange', 'ShaderNodeClamp',
                  'ShaderNodeValue', 'ShaderNodeCombineXYZ', 'ShaderNodeSeparateXYZ', 'ShaderNodeMix', 'ShaderNodeFloatCurve', 'NodeReroute')
@@ -45,6 +48,14 @@ ID_POINTERS = {'Object': 'objects', 'Texture': 'textures', 'Collection': 'collec
 OBJ_KINDS = ('cube', 'uv-sphere', 'ico-sphere', 'plane', 'cylinder', 'cone', 'empty')
 ADDED_TAG = 'cw_added_kind'
 VALUE_TYPES = ('VALUE', 'INT', 'BOOLEAN', 'VECTOR', 'RGBA', 'ROTATION')
+# MAT-NODES-02: colour ramp / curve state — read whole, written whole, so the inverse is the exact previous state.
+RAMP_INTERP = ('EASE', 'CARDINAL', 'LINEAR', 'B_SPLINE', 'CONSTANT')
+RAMP_MODE = ('RGB', 'HSV', 'HSL')
+RAMP_HUE = ('NEAR', 'FAR', 'CW', 'CCW')
+MAX_RAMP = 32               # Blender's own limit (MAXCOLORBAND)
+CURVE_HANDLES = ('AUTO', 'AUTO_CLAMPED', 'VECTOR')
+MAX_CURVE = 64              # points per curve this edit accepts
+F32 = 1e-6                  # Blender keeps these as 32-bit floats: read-back within this counts as the same
 
 
 class _Ctx:
@@ -142,6 +153,122 @@ def node_enum_props(n, tree):
         if rp is not None and rp.type == 'ENUM' and not rp.is_readonly:
             out.append(prop)
     return out
+
+
+def node_plain_props(n, tree):
+    '''MAT-NODES-02: a shader node's number / on-off settings and their values (Mix clamp_factor · Math use_clamp · Output is_active_output …).
+    Geometry Nodes trees give none (their node-remove snapshot keeps only operation/data_type/domain — editing more there would not undo exactly).'''
+    if not is_shader(tree):
+        return {}
+    out = {}
+    for p in _own_props(n, ('BOOLEAN', 'INT', 'FLOAT'))[:12]:
+        v = getattr(n, p.identifier)
+        d = {'kind': p.type, 'value': bool(v) if p.type == 'BOOLEAN' else (int(v) if p.type == 'INT' else float(v))}
+        if p.type != 'BOOLEAN':
+            for k, a in (('min', 'hard_min'), ('max', 'hard_max')):
+                x = getattr(p, a, None)
+                if _num(x) and abs(x) < 1e30:
+                    d[k] = x
+        out[p.identifier] = d
+    return out
+
+
+def _ramp_of(n):
+    cr = getattr(n, 'color_ramp', None)
+    return cr if isinstance(cr, bpy.types.ColorRamp) else None
+
+
+def _mapping_of(n):
+    mp = getattr(n, 'mapping', None)
+    return mp if isinstance(mp, bpy.types.CurveMapping) else None
+
+
+def read_ramp(n):
+    '''MAT-NODES-02: a colour ramp node's whole state (or None): interpolation · colour mode · hue interpolation · stops (position, linear RGBA).'''
+    cr = _ramp_of(n)
+    if cr is None:
+        return None
+    return {'interp': str(cr.interpolation), 'mode': str(cr.color_mode), 'hue': str(cr.hue_interpolation),
+            'points': [{'pos': float(e.position), 'color': [float(c) for c in e.color]} for e in cr.elements]}
+
+
+def read_curves(n):
+    '''MAT-NODES-02: a curve node's points per curve (x, y, handle) and the clip box Blender holds points in (None when clipping is off).'''
+    mp = _mapping_of(n)
+    if mp is None:
+        return None
+    return {'curves': [[{'x': float(p.location[0]), 'y': float(p.location[1]), 'h': str(p.handle_type)} for p in c.points] for c in mp.curves],
+            'clip': [float(mp.clip_min_x), float(mp.clip_min_y), float(mp.clip_max_x), float(mp.clip_max_y)] if mp.use_clip else None}
+
+
+def _ramp_ok(r):
+    if not isinstance(r, dict) or r.get('interp') not in RAMP_INTERP or r.get('mode') not in RAMP_MODE or r.get('hue') not in RAMP_HUE:
+        return False
+    pts = r.get('points')
+    return (isinstance(pts, list) and 1 <= len(pts) <= MAX_RAMP
+            and all(isinstance(p, dict) and _num(p.get('pos')) and 0 <= p['pos'] <= 1 and _vec(p.get('color'), 4) for p in pts))
+
+
+def _curves_ok(cs):
+    return (isinstance(cs, list) and 1 <= len(cs) <= 4
+            and all(isinstance(c, list) and 2 <= len(c) <= MAX_CURVE
+                    and all(isinstance(p, dict) and _num(p.get('x')) and _num(p.get('y')) and p.get('h') in CURVE_HANDLES for p in c) for c in cs))
+
+
+def _distinct(xs):
+    s = sorted(xs)
+    return all(b - a > F32 for a, b in zip(s, s[1:]))
+
+
+def _same_ramp(a, b):
+    if (a['interp'], a['mode'], a['hue']) != (b['interp'], b['mode'], b['hue']) or len(a['points']) != len(b['points']):
+        return False
+    pa, pb = sorted(a['points'], key=lambda p: p['pos']), sorted(b['points'], key=lambda p: p['pos'])
+    return all(abs(x['pos'] - y['pos']) <= F32 and all(abs(c - d) <= F32 * max(1.0, abs(d)) for c, d in zip(x['color'], y['color'])) for x, y in zip(pa, pb))
+
+
+def _same_curves(a, b):
+    if len(a) != len(b):
+        return False
+    for ca, cb in zip(a, b):
+        sa, sb = sorted(ca, key=lambda p: p['x']), sorted(cb, key=lambda p: p['x'])
+        if len(sa) != len(sb) or any(abs(x['x'] - y['x']) > F32 or abs(x['y'] - y['y']) > F32 or x['h'] != y['h'] for x, y in zip(sa, sb)):
+            return False
+    return True
+
+
+def _write_ramp(cr, r):
+    '''Whole ramp: settings, then down to one stop and the rest added (Blender sorts stops on add — setting positions in place would not).'''
+    cr.color_mode, cr.hue_interpolation, cr.interpolation = r['mode'], r['hue'], r['interp']
+    pts = sorted(r['points'], key=lambda p: p['pos'])
+    els = cr.elements
+    while len(els) > 1:
+        els.remove(els[len(els) - 1])
+    els[0].position, els[0].color = float(pts[0]['pos']), [float(c) for c in pts[0]['color']]
+    for p in pts[1:]:
+        e = els.new(float(p['pos']))
+        e.color = [float(c) for c in p['color']]
+
+
+def _write_curves(mp, cs):
+    for c, pts in zip(mp.curves, cs):
+        pts = sorted(pts, key=lambda p: p['x'])
+        while len(c.points) > 2:
+            c.points.remove(c.points[len(c.points) - 1])
+        for q, p in zip(c.points, pts[:2]):
+            q.location, q.handle_type = (float(p['x']), float(p['y'])), p['h']
+        for p in pts[2:]:
+            q = c.points.new(float(p['x']), float(p['y']))
+            q.handle_type = p['h']
+    mp.update()
+
+
+def _tag(tree):
+    '''Shader trees: tag the tree and every material that owns it so EEVEE / Cycles take the new ramp / curve / setting.'''
+    tree.update_tag()
+    for m in bpy.data.materials:
+        if m.node_tree == tree:
+            m.update_tag()
 
 
 def _shader_exact(n):
@@ -345,17 +472,23 @@ def _basis(ob):
 
 def _check(e):
     op = e.get('op')
-    if op in ('node-add', 'node-remove', 'node-mute', 'node-setting'):
+    if op in ('node-add', 'node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set'):
         if not isinstance(e.get('ref'), dict):
             _fail('bad-request', '%s: ref 없음' % op)
     if op == 'node-add' and not ((_addable(e.get('type')) or _addable(e.get('type'), _tree(e))) and _text(e.get('name'))):
         _fail('unsupported' if _text(e.get('type')) else 'bad-request', 'node-add: 더할 수 있는 노드 종류·이름(%s)' % e.get('type'))
-    if op in ('node-remove', 'node-mute', 'node-setting') and not _text(e.get('node')):
+    if op in ('node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set') and not _text(e.get('node')):
         _fail('bad-request', '%s: node' % op)
     if op == 'node-mute' and not isinstance(e.get('mute'), bool):
         _fail('bad-request', 'node-mute: mute(참/거짓)')
     if op == 'node-setting' and not (_text(e.get('prop'), 64) and _text(e.get('value'), 64)):
         _fail('bad-request', 'node-setting: prop(operation·data_type·domain)·value')
+    if op == 'node-prop' and not (_text(e.get('prop'), 64) and (isinstance(e.get('value'), bool) or _num(e.get('value')))):
+        _fail('bad-request', 'node-prop: prop·value(숫자 또는 참/거짓)')
+    if op == 'ramp-set' and not _ramp_ok(e.get('ramp')):
+        _fail('bad-request', 'ramp-set: ramp{interp(%s)·mode·hue·points[1~%d]{pos 0~1·color[4]}}' % ('·'.join(RAMP_INTERP), MAX_RAMP))
+    if op == 'curve-set' and not _curves_ok(e.get('curves')):
+        _fail('bad-request', 'curve-set: curves[[{x·y·h(%s)}] 곡선마다 점 2~%d]' % ('·'.join(CURVE_HANDLES), MAX_CURVE))
     if op == 'mod-add' and not (e.get('type') in MOD_TYPES and _text(e.get('name')) and _text(e.get('object'))):
         _fail('unsupported' if _text(e.get('type')) else 'bad-request', 'mod-add: 더할 수 있는 수정자 종류(%s)·이름·물체' % e.get('type'))
     if op in ('mod-remove', 'mod-on', 'mod-move') and not (_text(e.get('object')) and _text(e.get('modifier'))):
@@ -409,6 +542,46 @@ def inverse(e):
         if e['prop'] not in node_enum_props(n, t):
             _fail('unsupported' if e['prop'] in NODE_PROPS else 'bad-request', '%s에는 고를 수 있는 설정 %s가 없음' % (n.name, e['prop']))
         return {'op': 'node-setting', 'ref': e['ref'], 'node': n.name, 'prop': e['prop'], 'value': str(getattr(n, e['prop']))}
+    if op == 'node-prop':
+        t = _tree(e)
+        n = _gnode(t, e['node'])
+        props = node_plain_props(n, t)
+        d = props.get(e['prop'])
+        if d is None:
+            _fail('unsupported' if not is_shader(t) else 'bad-request', '%s에는 숫자·참거짓 설정 %s가 없음(재질 노드만)' % (n.name, e['prop']))
+        v = e['value']
+        if (d['kind'] == 'BOOLEAN') != isinstance(v, bool) or (d['kind'] == 'INT' and float(v) != int(v)):
+            _fail('bad-request', '%s.%s는 %s 값' % (n.name, e['prop'], {'BOOLEAN': '참/거짓', 'INT': '정수', 'FLOAT': '숫자'}[d['kind']]))
+        if not isinstance(v, bool) and (('min' in d and v < d['min']) or ('max' in d and v > d['max'])):
+            _fail('bad-request', '%s.%s 범위 밖: %s' % (n.name, e['prop'], v))
+        return {'op': 'node-prop', 'ref': e['ref'], 'node': n.name, 'prop': e['prop'], 'value': d['value']}
+    if op == 'ramp-set':
+        n = _gnode(_tree(e), e['node'])
+        cur = read_ramp(n)
+        if cur is None:
+            _fail('unsupported', '색 램프 노드가 아님: %s(%s)' % (n.name, n.bl_idname))
+        if not _distinct([p['pos'] for p in e['ramp']['points']]):
+            _fail('bad-request', '같은 자리에 점 둘 — 순서를 정확히 되살릴 수 없어 받지 않음')
+        if not _distinct([p['pos'] for p in cur['points']]):
+            _fail('unsupported', '지금 램프에 같은 자리 점이 있어 정확히 되돌릴 수 없음 — Blender에서 먼저 떼어 놓으세요: %s' % n.name)
+        return {'op': 'ramp-set', 'ref': e['ref'], 'node': n.name, 'ramp': cur}
+    if op == 'curve-set':
+        n = _gnode(_tree(e), e['node'])
+        cur = read_curves(n)
+        if cur is None:
+            _fail('unsupported', '곡선 노드가 아님: %s(%s)' % (n.name, n.bl_idname))
+        if len(e['curves']) != len(cur['curves']):
+            _fail('bad-request', '곡선 수가 다름: %d ≠ %d' % (len(e['curves']), len(cur['curves'])))
+        clip = cur['clip']
+        for c in e['curves']:
+            if not _distinct([p['x'] for p in c]):
+                _fail('bad-request', '한 곡선에 같은 x 점 둘 — 받지 않음')
+            if clip and not all(clip[0] - F32 <= p['x'] <= clip[2] + F32 and clip[1] - F32 <= p['y'] <= clip[3] + F32 for p in c):
+                _fail('bad-request', '점이 곡선 범위(%g~%g, %g~%g) 밖 — Blender가 잘라 버려 그대로 들어가지 않음' % (clip[0], clip[2], clip[1], clip[3]))
+        for c in cur['curves']:
+            if not _distinct([p['x'] for p in c]):
+                _fail('unsupported', '지금 곡선에 같은 x 점이 있어 정확히 되돌릴 수 없음: %s' % n.name)
+        return {'op': 'curve-set', 'ref': e['ref'], 'node': n.name, 'curves': cur['curves']}
     if op == 'mod-add':
         ob = _obj(e['object'])
         if ob.modifiers.get(e['name']) is not None:
@@ -545,6 +718,36 @@ def apply(e):
             setattr(n, e['prop'], prev)
             _fail('unsupported', '%s.%s를 바꾸면 연결이 끊겨 되돌릴 수 없음 — 먼저 연결을 끊고 바꾸세요' % (n.name, e['prop']))
         return '%s.%s=%s' % (n.name, e['prop'], e['value'])
+    if op == 'node-prop':
+        t = _tree(e)
+        n = _gnode(t, e['node'])
+        before, prev = _node_links(t, n), getattr(n, e['prop'])
+        setattr(n, e['prop'], e['value'])
+        if _node_links(t, n) != before:
+            setattr(n, e['prop'], prev)
+            _fail('unsupported', '%s.%s를 바꾸면 연결이 끊겨 되돌릴 수 없음 — 먼저 연결을 끊고 바꾸세요' % (n.name, e['prop']))
+        _tag(t)
+        return '%s.%s=%s' % (n.name, e['prop'], e['value'])
+    if op == 'ramp-set':
+        t = _tree(e)
+        n = _gnode(t, e['node'])
+        prev = read_ramp(n)
+        _write_ramp(_ramp_of(n), e['ramp'])
+        if not _same_ramp(read_ramp(n), e['ramp']):
+            _write_ramp(_ramp_of(n), prev)
+            _fail('unsupported', 'Blender가 램프를 그대로 받지 않음(되돌림): %s' % n.name)
+        _tag(t)
+        return '%s ramp %d' % (n.name, len(e['ramp']['points']))
+    if op == 'curve-set':
+        t = _tree(e)
+        n = _gnode(t, e['node'])
+        prev = read_curves(n)['curves']
+        _write_curves(_mapping_of(n), e['curves'])
+        if not _same_curves(read_curves(n)['curves'], e['curves']):
+            _write_curves(_mapping_of(n), prev)
+            _fail('unsupported', 'Blender가 곡선 점을 그대로 받지 않음(되돌림): %s' % n.name)
+        _tag(t)
+        return '%s curves %s' % (n.name, '/'.join(str(len(c)) for c in e['curves']))
     if op == 'mod-add':
         ob = _obj(e['object'])
         m = ob.modifiers.new(e['name'], e['type'])

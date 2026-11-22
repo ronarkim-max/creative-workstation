@@ -25,3 +25,11 @@ export function ColorField({ label, value, disabled, onCommit }: { label: string
       onBlur={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v) && v !== x) onCommit(value.map((q, k) => (k === i ? v : q))); else e.currentTarget.value = String(x) }} />)}
   </span>
 }
+
+/** 숫자 칸(노드 값 칸 — GN·재질 그래프와 램프·곡선 칸이 같이 씀): Enter·칸 떠나기 = 한 번 고치기 */
+export function NumberField({ label, value, disabled, onCommit, int, min, max }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void; int?: boolean; min?: number; max?: number }) {
+  return <input className="nodrag nopan gn-num" type="number" step={int ? 1 : 'any'} min={min} max={max} defaultValue={value} key={String(value)} disabled={disabled} aria-label={label}
+    onKeyDown={(e) => { stop(e); if (e.key === 'Enter') e.currentTarget.blur() }}
+    onBlur={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v) && v !== value) onCommit(v); else e.currentTarget.value = String(value) }} />
+}
+

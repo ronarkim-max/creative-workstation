@@ -11,11 +11,27 @@
 import type { GnRef, GnSocketRef } from './blend.ts'
 
 export type StructValue = number | number[] | boolean
+/** MAT-NODES-02: 색 램프 전체(사이드카 read_ramp와 같은 모양) — 점 = 자리 0~1 · 선형 RGBA */
+export interface RampPoint { pos: number; color: number[] }
+export interface RampState { interp: string; mode: string; hue: string; points: RampPoint[] }
+/** MAT-NODES-02: 곡선 점(사이드카 read_curves) — h = Blender 손잡이 종류 */
+export interface CurvePoint { x: number; y: number; h: string }
+export const RAMP_INTERP = ['EASE', 'CARDINAL', 'LINEAR', 'B_SPLINE', 'CONSTANT'] as const
+export const RAMP_MODE = ['RGB', 'HSV', 'HSL'] as const
+export const RAMP_HUE = ['NEAR', 'FAR', 'CW', 'CCW'] as const
+export const CURVE_HANDLES = ['AUTO', 'AUTO_CLAMPED', 'VECTOR'] as const
+export const MAX_RAMP = 32, MAX_CURVE = 64
 export type StructEdit =
   | { op: 'node-add'; ref: GnRef; type: string; name: string; location?: [number, number]; settings?: Record<string, string>; inputs?: { index: number; value: StructValue }[]; /** MAT-NODES-01: 출력 소켓에 든 값(Value·RGB 노드) */ outputs?: { index: number; value: StructValue }[]; links?: { from: GnSocketRef; to: GnSocketRef }[]; mute?: boolean }
   | { op: 'node-remove'; ref: GnRef; node: string }
   | { op: 'node-mute'; ref: GnRef; node: string; mute: boolean }
   | { op: 'node-setting'; ref: GnRef; node: string; /** GN: operation·data_type·domain · 재질 노드: 그 노드의 고르는 설정 이름(사이드카가 읽어 준 것) */ prop: string; value: string }
+  /** MAT-NODES-02: 재질 노드의 숫자·참거짓 설정(예: Mix clamp_factor) — 사이드카가 읽어 준 이름만 */
+  | { op: 'node-prop'; ref: GnRef; node: string; prop: string; value: number | boolean }
+  /** MAT-NODES-02: 색 램프를 통째로(점 더하기·빼기·옮기기·색·보간 모두 이 하나) — 되돌리기 = 그 전 램프 통째 */
+  | { op: 'ramp-set'; ref: GnRef; node: string; ramp: RampState }
+  /** MAT-NODES-02: 곡선 노드의 점을 곡선마다 통째로 — 되돌리기 = 그 전 점 전부 */
+  | { op: 'curve-set'; ref: GnRef; node: string; curves: CurvePoint[][] }
   | { op: 'mod-add'; object: string; type: string; name: string; index?: number; props?: Record<string, unknown>; group?: string; inputs?: Record<string, StructValue>; viewport?: boolean; render?: boolean }
   | { op: 'mod-remove'; object: string; modifier: string }
   | { op: 'mod-on'; object: string; modifier: string; viewport: boolean; render: boolean }
@@ -26,7 +42,7 @@ export type StructEdit =
   | { op: 'set-hidden'; object: string; viewport: boolean; render: boolean }
   | { op: 'set-parent'; object: string; parent: string | null; parentInverse?: number[]; basis?: { location: number[]; rotation: number[]; scale: number[] } }
 
-export const STRUCT_OPS = ['node-add', 'node-remove', 'node-mute', 'node-setting', 'mod-add', 'mod-remove', 'mod-on', 'mod-move', 'set-material', 'obj-add', 'obj-remove', 'set-hidden', 'set-parent'] as const
+export const STRUCT_OPS = ['node-add', 'node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set', 'mod-add', 'mod-remove', 'mod-on', 'mod-move', 'set-material', 'obj-add', 'obj-remove', 'set-hidden', 'set-parent'] as const
 export const OBJ_KINDS = ['cube', 'uv-sphere', 'ico-sphere', 'plane', 'cylinder', 'cone', 'empty'] as const
 export type ObjKind = typeof OBJ_KINDS[number]
 export const OBJ_KIND_LABEL: Record<ObjKind, string> = { cube: '정육면체', 'uv-sphere': '구', 'ico-sphere': '다면체 구', plane: '평면', cylinder: '원기둥', cone: '원뿔', empty: '빈 물체' }
@@ -74,6 +90,11 @@ const isMat = (r: GnRef) => r.material !== undefined
 const refOk = (r: unknown) => !!r && typeof r === 'object' && isText((r as GnRef).object) && isText((r as GnRef).group) && (isMat(r as GnRef) ? isText((r as GnRef).material) && (r as GnRef).modifier === '' : isText((r as GnRef).modifier))
 const valueOk = (v: unknown) => typeof v === 'boolean' || isNum(v) || (Array.isArray(v) && v.length >= 1 && v.length <= 4 && v.every(isNum))
 const sockOk = (s: unknown) => !!s && typeof s === 'object' && isText((s as GnSocketRef).node) && typeof (s as GnSocketRef).socket === 'string' && Number.isInteger((s as GnSocketRef).index)
+const rampOk = (r: unknown): r is RampState => { const x = r as RampState
+  return !!x && typeof x === 'object' && (RAMP_INTERP as readonly string[]).includes(x.interp) && (RAMP_MODE as readonly string[]).includes(x.mode) && (RAMP_HUE as readonly string[]).includes(x.hue)
+    && Array.isArray(x.points) && x.points.length >= 1 && x.points.length <= MAX_RAMP && x.points.every((p) => !!p && isNum(p.pos) && p.pos >= 0 && p.pos <= 1 && vec(p.color, 4)) }
+const curvesOk = (c: unknown): c is CurvePoint[][] => Array.isArray(c) && c.length >= 1 && c.length <= 4
+  && c.every((k) => Array.isArray(k) && k.length >= 2 && k.length <= MAX_CURVE && k.every((p: CurvePoint) => !!p && isNum(p.x) && isNum(p.y) && (CURVE_HANDLES as readonly string[]).includes(p.h)))
 const isStruct = (op: unknown): op is StructEdit['op'] => (STRUCT_OPS as readonly unknown[]).includes(op)
 export const isStructEdit = (e: unknown): e is StructEdit => !!e && typeof e === 'object' && isStruct((e as { op?: unknown }).op)
 
@@ -84,6 +105,9 @@ export function structProblem(e: StructEdit): string | null {
     case 'node-remove': return refOk(e.ref) && isText(e.node) ? null : 'node-remove: ref·node'
     case 'node-mute': return refOk(e.ref) && isText(e.node) && typeof e.mute === 'boolean' ? null : 'node-mute: ref·node·mute'
     case 'node-setting': return refOk(e.ref) && isText(e.node) && (isMat(e.ref) ? isText(e.prop, 64) && /^[a-z][a-z0-9_]*$/.test(e.prop) : ['operation', 'data_type', 'domain'].includes(e.prop)) && isText(e.value, 64) ? null : 'node-setting: ref·node·prop·value'
+    case 'node-prop': return refOk(e.ref) && isMat(e.ref) && isText(e.node) && isText(e.prop, 64) && /^[a-z][a-z0-9_]*$/.test(e.prop) && (typeof e.value === 'boolean' || isNum(e.value)) ? null : 'node-prop: 재질 ref·node·prop·value(숫자 또는 참/거짓)'
+    case 'ramp-set': return refOk(e.ref) && isText(e.node) && rampOk(e.ramp) ? null : `ramp-set: ref·node·ramp(보간·점 1~${MAX_RAMP}개 · 자리 0~1 · 색 넷)`
+    case 'curve-set': return refOk(e.ref) && isText(e.node) && curvesOk(e.curves) ? null : `curve-set: ref·node·curves(곡선마다 점 2~${MAX_CURVE}개)`
     case 'mod-add': return isText(e.object) && MOD_KINDS.some((m) => m.type === e.type) && isText(e.name) && (e.type !== 'NODES' || isText(e.group)) ? null : 'mod-add: object·더할 수 있는 종류·이름(GN이면 그룹)'
     case 'mod-remove': return isText(e.object) && isText(e.modifier) ? null : 'mod-remove: object·modifier'
     case 'mod-on': return isText(e.object) && isText(e.modifier) && typeof e.viewport === 'boolean' && typeof e.render === 'boolean' ? null : 'mod-on: object·modifier·viewport·render'
@@ -97,12 +121,14 @@ export function structProblem(e: StructEdit): string | null {
 }
 
 /** 되돌리는 짝이 맞는 종류·같은 대상인가(내용은 사이드카가 지금 장면에서 만든 것) */
-const PAIR: Record<StructEdit['op'], StructEdit['op']> = { 'node-add': 'node-remove', 'node-remove': 'node-add', 'node-mute': 'node-mute', 'node-setting': 'node-setting', 'mod-add': 'mod-remove', 'mod-remove': 'mod-add', 'mod-on': 'mod-on', 'mod-move': 'mod-move', 'set-material': 'set-material', 'obj-add': 'obj-remove', 'obj-remove': 'obj-add', 'set-hidden': 'set-hidden', 'set-parent': 'set-parent' }
+const PAIR: Record<StructEdit['op'], StructEdit['op']> = { 'node-add': 'node-remove', 'node-remove': 'node-add', 'node-mute': 'node-mute', 'node-setting': 'node-setting', 'node-prop': 'node-prop', 'ramp-set': 'ramp-set', 'curve-set': 'curve-set', 'mod-add': 'mod-remove', 'mod-remove': 'mod-add', 'mod-on': 'mod-on', 'mod-move': 'mod-move', 'set-material': 'set-material', 'obj-add': 'obj-remove', 'obj-remove': 'obj-add', 'set-hidden': 'set-hidden', 'set-parent': 'set-parent' }
 const target = (e: StructEdit): string => {
   switch (e.op) {
     case 'node-add': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.name}`
     case 'node-remove': case 'node-mute': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}`
-    case 'node-setting': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}/${e.prop}`
+    case 'node-setting': case 'node-prop': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}/${e.prop}`
+    case 'ramp-set': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}/램프`
+    case 'curve-set': return `${e.ref.material !== undefined ? `재질 ${e.ref.material}` : e.ref.object}/${e.ref.group}/${e.node}/곡선`
     case 'mod-add': return `${e.object}/${e.name}`
     case 'mod-remove': case 'mod-on': case 'mod-move': return `${e.object}/${e.modifier}`
     case 'set-material': return `${e.object}/${e.slot}`

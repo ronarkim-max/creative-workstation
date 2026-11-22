@@ -5,6 +5,7 @@
  * - 값(숫자·벡터·색)·잇기·끊기 = 명령 blend.edit(되돌리는 짝 = 지금 값) · 노드 더하기/빼기/끄기/설정 = 구조 편집(되돌리기를 사이드카에 먼저 물음) → 모두 실행 취소 한 칸.
  * - 새 그래프 엔진 없음: GnGraph(blend-node-graph.tsx)를 그대로 쓰고, 재질만의 것(색 칸·출력에 든 값·셰이더 노드 목록)만 더함.
  * - 안쪽 그룹(재질 안의 노드 그룹)은 읽기만. 이미지·색 램프·곡선 노드는 보이지만 빼거나 더하지 않음(값만으로 정확히 되살릴 수 없음).
+ * - MAT-NODES-02: 색 램프(점·자리·색·보간)·곡선 점·숫자/참거짓 설정은 노드 상자 안에서 고침(blend-mat-curves.tsx — 구조 편집 ramp-set·curve-set·node-prop).
  * BlendGraphs = 구조 탭의 'Geometry Nodes | 재질 노드' 전환(같은 자리에서 둘 중 하나).
  */
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -52,7 +53,7 @@ export function BlendMatEditor({ project, store }: { project: Project; store: Do
   const [note, setNote] = useState(''), [done, setDone] = useState(''), [pending, setPending] = useState(false)
   const [nodeType, setNodeType] = useState(SHADER_KINDS[0]!.type), [from, setFrom] = useState(''), [to, setTo] = useState('')
   const actRef = useRef<GnActions | null>(null)
-  const act = useMemo<GnActions>(() => ({ setInput: (...a) => actRef.current?.setInput(...a), setOutput: (...a) => actRef.current?.setOutput?.(...a), mute: (...a) => actRef.current?.mute(...a), setting: (...a) => actRef.current?.setting(...a), remove: (...a) => actRef.current?.remove(...a), link: (...a) => actRef.current?.link(...a), unlink: (...a) => actRef.current?.unlink(...a), open: (g) => actRef.current?.open?.(g) }), [])
+  const act = useMemo<GnActions>(() => ({ setInput: (...a) => actRef.current?.setInput(...a), setOutput: (...a) => actRef.current?.setOutput?.(...a), mute: (...a) => actRef.current?.mute(...a), setting: (...a) => actRef.current?.setting(...a), remove: (...a) => actRef.current?.remove(...a), prop: (...a) => actRef.current?.prop?.(...a), ramp: (...a) => actRef.current?.ramp?.(...a), curves: (...a) => actRef.current?.curves?.(...a), link: (...a) => actRef.current?.link(...a), unlink: (...a) => actRef.current?.unlink(...a), open: (g) => actRef.current?.open?.(g) }), [])
   if (!nodeId || !scene || !trees.length) return null
   const mine = target?.nodeId === nodeId ? target : null
   // 고른 재질 → 없으면 고른 물체의 첫 재질 → 없으면 첫 재질
@@ -81,6 +82,10 @@ export function BlendMatEditor({ project, store }: { project: Project; store: Do
     mute: (n, mute) => { if (!ro) run({ op: 'node-mute', ref, node: n.name, mute }, `재질 노드 ${n.name} ${mute ? '끔' : '켬'}`) },
     setting: (n, prop, value) => { if (!ro) run({ op: 'node-setting', ref, node: n.name, prop, value }, `${n.name} ${prop} = ${value}`) },
     remove: (n) => { if (!ro) run({ op: 'node-remove', ref, node: n.name }, `재질 노드 빼기: ${n.name}`) },
+    // MAT-NODES-02: 숫자·참거짓 설정 · 색 램프 · 곡선 — 모두 구조 편집(사이드카가 그 전 상태 통째를 되돌리기로 먼저 줌) = 실행 취소 한 칸
+    prop: (n, prop, value) => { if (!ro) run({ op: 'node-prop', ref, node: n.name, prop, value }, `${n.name} ${prop} = ${typeof value === 'boolean' ? (value ? '켬' : '끔') : value}`) },
+    ramp: (n, ramp) => { if (!ro) run({ op: 'ramp-set', ref, node: n.name, ramp }, `${n.name} 색 램프(점 ${ramp.points.length} · ${ramp.interp})`) },
+    curves: (n, curves) => { if (!ro) run({ op: 'curve-set', ref, node: n.name, curves }, `${n.name} 곡선(점 ${curves.map((c) => c.length).join('·')})`) },
     link,
     unlink: (l) => { if (!ro) send({ op: 'unlink', ref, from: l.from, to: l.to }, { op: 'link', ref, from: l.from, to: l.to }, `재질 끊기: ${sockLabel(l.from)} → ${sockLabel(l.to)}`) },
     open: (g) => blendTab.enterMat(g),

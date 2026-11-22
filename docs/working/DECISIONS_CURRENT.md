@@ -30,6 +30,14 @@
 - 포트: 모든 로컬 포트 한 표 `desktop/port-table.cjs`(원본 상수 대조 · 충돌 0) · TD-BACK-01 7414는 가지 `claude/artwork-tidewell` 줄로 자리 잡음(겹침 없음). 외부 값 계약 `loop/port-contract.ts` — 예약(수신 쪽 그 시각 적용)은 **모두 false**(확인된 대상 없음).
 - ASSUMPTION I119-RESOLVE: 다시 열 때 안정 ID가 있으면 ID가 이김(옮겨졌으면 그 경로) · 없으면 경로+종류+값 종류 확인 · 경로가 없으면 **후보가 하나여도 고르지 않음**(이름만으로는 같은 대상의 증거가 아님 — 미해결로 보이고 사람이 다시 고름) · expect 없는 옛 작품은 예전 동작 · 구조를 아직 못 받았으면 expect 있는 잇기는 보내지 않고 기다림.
 - ASSUMPTION I119-GN-ID: 내장 Blender GN 입력은 Blender 소켓 identifier(`inputId`)로 다시 찾음(이름이 바뀌면 새 이름으로 보냄 · 작품 문서는 그대로).
+## 2026-11-22 — MAT-NODES-02 재질 노드의 색 램프·곡선·숫자/참거짓 설정 편집 (USER_STATED 11-21 19:09 "아직 안된것 일단 구현하고" · 11-22 13:48 "병렬로 빨리" · 사전 구두 승인 11-22 00:55 · 구현 선택은 ASSUMPTION)
+- 사이드카 read가 노드마다 `ramp`(보간·색 공간·색조 보간·점[자리·선형 RGBA]) · `curves`(곡선마다 점[x·y·손잡이] · 자르는 상자) · `props`(재질 노드의 숫자·참거짓 설정 — 예: Mix clamp_factor·clamp_result, Math use_clamp, Output is_active_output)를 줌.
+- 새 구조 편집 셋(`blender_struct_edit.py` · model/blend-struct.ts): `ramp-set`(램프 통째) · `curve-set`(곡선 점 통째) · `node-prop`(숫자·참거짓 하나). 되돌리기 = 사이드카가 보내기 전에 만든 **그 전 상태 통째** → 실행 취소 한 칸. 써 넣은 뒤 다시 읽어 요청과 다르면(32비트 정밀도 1e-6 밖) 되돌려 놓고 거절.
+- ASSUMPTION MAT-WHOLE-STATE: 점 하나를 고쳐도 램프·곡선 통째를 보냄(점 번호는 Blender가 자리순으로 다시 매겨 번호로 가리키면 되돌리기가 어긋남 — 통째면 정확).
+- 화면: 노드 상자 **안**(새 패널 없음 — 기존 숫자 칸·색 칸 재사용): 램프 띠(누르면 그 자리에 점 · 점 끌기 = 손 뗄 때 한 번) · 고른 점의 자리·색 · +/− · 보간·색 공간 / 곡선 그림(누르면 점 · 점 끌기) · 곡선 고르기(R·G·B·C · X·Y·Z) · 점 x·y·손잡이 · +/− / 설정은 체크·숫자 칸. 곡선 그림의 선은 점을 곧게 이은 **어림**(Blender는 손잡이로 부드럽게) — 정확한 값은 숫자 칸.
+- 정직한 거절(되살릴 수 없음): 같은 자리 램프 점 둘 · 한 곡선에 같은 x 둘 · 곡선 자르는 상자 밖 점(Blender가 잘라 버림) · 곡선 수 다름 · 33번째 램프 점 · 종류 틀린 값(참거짓 자리에 숫자) · Geometry Nodes 트리의 `node-prop`(GN 빼기 되돌리기가 그 설정을 담지 않아서). 지금 파일에 같은 자리 점이 이미 있으면 그 노드 편집 거절(Blender에서 먼저 떼어 놓기).
+- 그림 범위(정직): 앱 실시간 3D·Solid 그림은 여전히 Principled/Glass 기본 값만(MAT-PREVIEW 그대로) — 램프·곡선은 이어진 입력 뒤라 EEVEE·Cycles 그림에서만 보임(진짜 bpy 시험이 EEVEE 그림이 바뀌는 것을 확인). 재질 지문(materialKey)은 읽은 트리를 담아 결과 화면 Blender 그림을 다시 그림.
+- 하지 않은 것: 램프·곡선 노드를 **빼기/더하기**(SHADER_REFUSED 그대로 — 곡선의 tone·black/white level·extend는 아직 되살리는 목록에 없음) · 곡선의 black/white level·tone·extend 편집 · GN 트리 안 램프·곡선 화면 편집(사이드카는 받지만 GN 화면에 칸을 안 둠) · 이미지 고르기 · 안쪽 그룹 편집(칸은 보이되 잠김) · 월드 노드 트리.
 ## 2026-11-21 19:09 — MAT-NODES-01 내장 Blender 재질(셰이더) 노드 그래프 (USER_STATED · 구현 선택은 ASSUMPTION) · 원문: DECISION_REQUESTS 같은 이름 절
 - 사이드카 read가 **장면 물체가 쓰는 재질**마다 실제 셰이더 노드 트리(노드·소켓·값·연결·설정·Frame·안쪽 그룹)를 줌(`matTrees` · 안쪽 그룹 `matGroups` · 60개 넘으면 `matSkipped`). 안 쓰는 재질은 안 읽음.
 - 화면: 구조 › 내장 Blender 탭 위 'Geometry Nodes | 재질 노드' 전환(재질 트리를 못 읽은 장면은 전환 줄 없이 옛 화면 그대로). 그래프는 GN과 **같은 캔버스·같은 컴포넌트**(GnGraph) — 새 엔진 없음. 장면 그래프의 재질 칸 옆 '노드' 단추로도 열림. 빵부스러기: 장면 › 물체 › 재질 › (안쪽 그룹 = 읽기만).

@@ -6,7 +6,7 @@
  * - 메시지는 JSON 한 줄씩(줄바꿈 구분) stdin/stdout 또는 127.0.0.1 TCP — 사이드카 갈래가 정하고 이 형식을 지킴.
  */
 
-import type { StructEdit } from '../model/blend-struct.ts'
+import type { CurvePoint, RampState, StructEdit } from '../model/blend-struct.ts'
 
 /** 모든 요청에 붙는 세대 — 늦게 온 답이 최신 장면을 덮지 않게(작품 id + 요청 번호) */
 export interface Gen { work: string; seq: number }
@@ -16,7 +16,9 @@ export interface GnRef { object: string; modifier: string; group: string; /** MA
 export interface GnSocketRef { node: string; socket: string; dir: 'in' | 'out'; index: number }
 
 export interface GnSocket { name: string; index: number; dir: 'in' | 'out'; type: string; value?: number | number[] | boolean | string | null; linked: boolean; editable: boolean; /** MAT-NODES-01(더하기만): Blender가 이 노드 설정에서는 쓰지 않아 안 보이는 소켓 */ off?: boolean }
-export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<string, { value: string; choices: string[] }>>; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; /** GN-NODES-01(더하기만 — 옛 답에는 없음): 캔버스 절대 자리(Frame 안이어도) — 노드 그래프 배치가 씀 */ at?: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
+/** MAT-NODES-02(더하기만 — 옛 답에는 없음): 재질 노드의 숫자·참거짓 설정 */
+export interface GnNodeProp { kind: 'BOOLEAN' | 'INT' | 'FLOAT'; value: number | boolean; min?: number; max?: number }
+export interface GnNode { /** BLEND-ALL-01(더하기만): 노드 설정과 고를 수 있는 값 · 꺼짐 */ settings?: Partial<Record<string, { value: string; choices: string[] }>>; /** MAT-NODES-02(더하기만): 숫자·참거짓 설정(재질 노드) · 색 램프 · 곡선 점과 자르는 상자(없으면 null) */ props?: Partial<Record<string, GnNodeProp>>; ramp?: RampState; curves?: { curves: CurvePoint[][]; clip: [number, number, number, number] | null }; mute?: boolean; operation?: string; clamped?: boolean; name: string; type: string; label: string; location: [number, number]; /** GN-NODES-01(더하기만 — 옛 답에는 없음): 캔버스 절대 자리(Frame 안이어도) — 노드 그래프 배치가 씀 */ at?: [number, number]; inputs: GnSocket[]; outputs: GnSocket[]; group?: string; /** ISOLATE-01: 사람이 넣어 둔 Frame의 이름(라벨) — 원리 이름으로 고를 때 씀 */ frame?: string }
 export interface GnLink { from: GnSocketRef; to: GnSocketRef }
 export interface GnGroupInterface { /** I119-B: Blender 소켓 identifier(저장·이름 바꿈에도 같음 — 옛 사이드카 답에는 없음) */ id?: string; name: string; index: number; type: string; dir: 'in' | 'out'; value?: number | number[] | boolean | null; min?: number; max?: number; /** ART-TIDEWELL-01(더하기만): 키프레임이 이 수정자 입력을 쥠 — 고친 값은 프레임이 바뀌면 키 값으로 돌아감 */ animated?: boolean }
 export interface GnGroup { name: string; nodes: GnNode[]; links: GnLink[]; interface: GnGroupInterface[]; /** MAT-NODES-01: 재질의 셰이더 노드 트리면 그 재질 이름 · 그 재질을 쓰는 물체들 */ material?: string; users?: string[] }
