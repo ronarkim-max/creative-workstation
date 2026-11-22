@@ -64,6 +64,7 @@ function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {
     if (exists(req.out) && !written.has(path.resolve(req.out))) return { error: 'render: 이미 있는 다른 파일은 덮어쓰지 않아요' };
     if (!Number.isInteger(req.width) || !Number.isInteger(req.height)) return { error: 'render: width·height(정수)' };
     if (req.engine !== undefined && !['WORKBENCH', 'EEVEE', 'CYCLES'].includes(req.engine)) return { error: 'render: engine은 WORKBENCH·EEVEE·CYCLES' }; // BLEND-QUALITY-01
+    if (req.frame !== undefined && !Number.isInteger(req.frame)) return { error: 'render: frame은 정수(애니메이션 렌더 — TIDE-ANIM-01)' };
   }
   if ((req.type === 'edit' || req.type === 'invert') && !Array.isArray(req.edits)) return { error: `${req.type}: edits 목록이 필요해요` };
   if (req.type === 'frame' && !(typeof req.seconds === 'number' && Number.isFinite(req.seconds) && req.seconds >= 0) && !Number.isInteger(req.frame)) return { error: 'frame: seconds(0 이상) 또는 frame(정수)' };

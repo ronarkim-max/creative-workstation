@@ -1146,6 +1146,15 @@ class Sidecar:
         r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100
         r.image_settings.file_format = 'PNG'
         r.filepath = out
+        # TIDE-ANIM-01: an animation frame — render the scene AT that frame (frame_set: keyframes·drivers·GN scene time), then put the
+        # current frame back (the world timeline owns it). Animation frames keep the scene's own look (film·world) like the final render.
+        fr = req.get('frame')
+        anim = fr is not None
+        if anim and not (isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574):
+            raise Fail('bad-request', 'render frame: 정수 필요')
+        keep_frame = int(scene.frame_current)
+        if anim and keep_frame != fr:
+            scene.frame_set(fr)
         temp, view, keep_cam = None, scene.camera.name if scene.camera is not None else None, scene.camera
         if req.get('view') is not None:  # VIEW3D-01: the app's own free view — a temporary camera at that pose (the scene's camera is put back)
             temp = self._free_camera(scene, req.get('view'))
@@ -1182,11 +1191,11 @@ class Sidecar:
         # previews (WORKBENCH·EEVEE) draw on a transparent film so the app's dark stage shows behind, like Blender's viewport;
         # the final Cycles render keeps the scene's own film setting. Restored after (the scene is unchanged).
         film = r.film_transparent
-        if asked != 'CYCLES':
+        if asked != 'CYCLES' and not anim:
             r.film_transparent = True
         # VIEW3D-01: preview look only — Solid shows the materials' real base colours, and a scene whose world is black gets a
         # temporary studio world for the EEVEE preview (asked with studio: true). Both are put back; the reply says 'studio'.
-        undo_look = self._preview_look(scene, asked, bool(req.get('studio'))) if asked != 'CYCLES' else {'restore': (lambda: None), 'studio': False}
+        undo_look = self._preview_look(scene, asked, bool(req.get('studio'))) if asked != 'CYCLES' and not anim else {'restore': (lambda: None), 'studio': False}
         try:
             engine = use(asked)
             try:
@@ -1215,12 +1224,14 @@ class Sidecar:
                 data = temp.data
                 bpy.data.objects.remove(temp, do_unlink=True)
                 bpy.data.cameras.remove(data)
+            if anim and int(scene.frame_current) != keep_frame:
+                scene.frame_set(keep_frame)
         if not os.path.isfile(out):
             raise Fail('blender-error', '렌더 파일이 안 생김')
         gi = self._gpu_info() if engine != 'CYCLES' else None
         return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine, 'view': view,
                 'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {}),
-                **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {})}
+                **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {}), **({'frame': fr} if anim else {})}
 
     # ---------- frame (WORLD-TIME-01): the app's world timeline sets the scene frame (view state, not an edit)
     def frame(self, req):

@@ -188,6 +188,13 @@ test('close(AI-FIRST-SCENE-01): 닫으면 status.opened가 비고, 실행기가 
   assert.deepEqual(w.spawned.at(-1).p.got.map((x) => x.type), ['ping']); // 닫은 사본을 다시 열지 않음
 });
 
+test('TIDE-ANIM-01 render frame(애니메이션 렌더 — 그 프레임에서 그림): 정수만 지나감', () => {
+  const ctx = { lastOpen: COPY, written: new Set() }, g1 = { work: 'w', seq: 1 };
+  const ok = vetRequest({ id: 1, type: 'render', gen: g1, out: '/tmp/cw-anim-x/anim-k-r-f12.png', width: 32, height: 18, frame: 12 }, ctx, () => false)
+  assert.equal(ok.error, undefined); assert.equal(ok.req.frame, 12)
+  for (const frame of [1.5, '12', null, true]) assert.match(vetRequest({ id: 1, type: 'render', gen: g1, out: '/tmp/cw-anim-x/a.png', width: 32, height: 18, frame }, ctx, () => false).error, /frame은 정수/)
+});
+
 test('WORLD-TIME-01 frame(월드 타임라인 → 장면 프레임): 초(0 이상) 또는 프레임 정수만 지나감', () => {
   const ctx = { lastOpen: COPY, written: new Set() }, g1 = { work: 'w', seq: 1 };
   assert.equal(vetRequest({ id: 1, type: 'frame', gen: g1, seconds: 2.5 }, ctx, () => true).error, undefined);
