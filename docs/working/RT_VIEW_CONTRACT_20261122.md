@@ -195,3 +195,13 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 | 속도 | 품질 단계 high/mid/low(배율 1·0.75·0.5) · 33 ms 넘는 장 셋이면 한 단 내림 · 14 ms 아래 40장이면 올림 · 일꾼 스레드(OffscreenCanvas) 그대로 · `data-rt-*`(fps·gpu-ms·tier·size·frames) | 이 VM은 SwiftShader(소프트웨어 GL): 1080p low 약 1.3 s/장 · 640×360 high 약 1.8 s/장 — **PC GPU 미측정** |
 
 RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { exposure, look }`(장면 색 관리 — 지금 없어 노출 0 · Look 없음으로 그림; 조수정은 0.2 · MHC) ② Principled Volume의 `absorption`은 지금 **흡수색**(0~1)을 그대로 보냄 — Volume Absorption 쪽처럼 계수(밀도 × (1 − 색))로 맞춰 주면 좋음 ③ 이어진 Density(Mist 'Mist Density' 값 노드)를 평가값으로(기본 1.0이면 안개가 지나치게 짙음).
+
+## PC 확인 절차 (RT-PC-A11Y-01 · 11-23 · `claude/rt-q3` — agent-desktop: 이름 붙은 조작만, 키·마우스 없이)
+조정자가 PC(Windows) 셸에서 agent-desktop으로. 조작 이름은 앱이 접근성 트리에 내놓는 이름 그대로(이 가지에서 e2e `rt-transport-a11y.spec.ts`가 같은 이름으로 누름). 명령 형식이 다르면 `agent-desktop <명령> --help`로 확인(짐작 금지 — CLAUDE.md).
+1. `agent-desktop status` → `list-apps`(Renat Table 이름 확인) → Tidewell(조수정) 작품을 연 상태에서 **결과** 보기 · `snapshot --app "Renat Table" -i`.
+2. 위 막대 단추 **`타임라인`**(이제 보통 단추 — UIA Invoke · 눌림 상태는 설명 '열림/닫힘') → `click '@sN:eK'`. 한 번만. 다시 `snapshot -i`에 영역 **`월드 타임라인`**과 그 안 단추 `타임라인 재생` · `⏮ 처음` · 범위 입력 **`재생 자리(박)`** · 단추 `타임라인 닫기`가 보여야 함. 열린 칸만큼 작업 화면이 줄어 전체 화면 장면의 시점·물체 줄이 칸 위에 그대로 보임.
+3. 재생: `타임라인 재생` click → 10초 기다림(`agent-desktop wait` 또는 MCP desktop_wait 10 s) → `snapshot`(-i 없이)에서 결과 카드 머리글 글 **`실시간(근사) · NN fps · 높음|중간|낮음 · GPU x ms · 지오메트리 프레임 F(지금 G)`** 를 그대로 적음. NN = 지난 1초 동안 **실제로 다 그린 장 수**(그리기 요청 수 아님) · 높음/중간/낮음 = 렌더러 품질 단계(33 ms 넘으면 저절로 내림) · GPU ms = 한 장 GPU 시간(재지 못하면 빠짐 — 지어내지 않음). 10초 동안 두세 번 읽어 F가 늘어나는지. → `타임라인 멈추기` click → 글이 `실시간(근사) · 멈춤 · …`.
+4. 옮기기(장 경계 — 72 BPM · 24 fps · 프레임 = 1 + 반올림(박 × 50/3)): 범위 입력 `재생 자리(박)`에 **값 넣기**(set-value · MCP desktop_set_value) **48** = 장 II 시작(프레임 961) → 5~15초 뒤 머리글 `지오메트리 프레임 961` · 스크린샷 · 그다음 **128** = 장 III(프레임 2561) → 같은 것 · (선택) **192** = 장 IV(3841). 범위 입력의 값 글(aria-valuetext)은 `마디.박 · 분:초`(48 → `13.1 · 0:40.00`). 범위는 편곡 끝 + 8마디까지(조수정 64마디 = 256박).
+5. 스크린샷: `agent-desktop screenshot`(장 II·III 각각 · 개인 정보가 보이면 저장소에 넣지 않음) — 볼 것: 장마다 결정·물·빛이 다름 · 타임라인 칸이 장면 아래 도구를 덮지 않음.
+6. 기록(USER_ACTION_QUEUE·CURRENT_STATE): 3의 fps·단계·GPU ms 숫자 · 4에서 '값 넣기 → 지오메트리 프레임 도착'까지 초(RT3 목표 ≈ 사이드카 평가 171~193 ms) · 안 된 단계와 그때 snapshot 줄.
+- 안 되면: 2에서 칸이 안 열리면 snapshot의 `타임라인` 단추 줄(패턴·설명 '열림/닫힘')을 그대로 적음 — 앱 쪽 누름 처리는 0.35 s 안 두 번째 누름을 같은 누름으로 봄(자동화가 한 번 누름을 두 번 보내도 열린 채). 키보드 사람 길: Alt+5 열기 · 범위 입력에 초점 → 화살표 1박 · Home/End.

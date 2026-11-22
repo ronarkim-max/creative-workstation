@@ -103,7 +103,7 @@ export function BlendViewport3D(p: ViewportProps) {
   const rt = useRtTimeLayer({ nodeId: p.nodeId, store: p.store, base: meshes, apply: (l, changed) => { if (changed) gl.current?.setMeshes(l.meshes); paint.current() } })
   useEffect(() => { gl.current?.setMeshes(rt.current.meshes) }, [glKind]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { gl.current?.setScene?.(p.rt ?? null) }, [p.rt, glKind])
-  const rtAttrs = useRtStats(gl, !!p.rt)
+  const rtAttrs = useRtStats(gl, !!p.rt, p.nodeId)
   useEffect(() => { if (held && p.evalSeq !== held.seq) setHeld(null) }, [p.evalSeq, held])
   const paintNow = () => {
     const c = canvas.current, r = gl.current; if (!c || !r) return

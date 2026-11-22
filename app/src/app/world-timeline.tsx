@@ -12,6 +12,8 @@ import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import type { LaneCurve } from '../model/music-seqtypes.ts'
 import { defaultTimeline } from '../model/timeline.ts'
+import { arrangementEnd } from '../model/music-arrange.ts'
+import { MUSIC_PPQ } from '../model/music.ts'
 import type { CompTimeline, Project } from '../model/types.ts'
 import { addWorldLane, lanesOf, pdLaneNames, pdLaneNode, setWorldLaneCurve, setWorldLanePoint, WORLD_LANE_MAX } from '../model/world-lanes.ts'
 import { LaneRow } from './world-lane-row.tsx'
@@ -40,8 +42,11 @@ export function WorldTimelineHost() {
   const [seenFocus, setSeenFocus] = useState(focus?.n ?? 0)
   if (focus && focus.n !== seenFocus) { setSeenFocus(focus.n); if (!open) setOpen(true) }
   const slot = useSlot()
+  const lastToggle = useRef(-1e9)
   if (!store) return null
-  const button = <button className="world-open" aria-pressed={open} onClick={() => setOpen(!open)} title="월드 타임라인 열기·닫기 · Alt+5" aria-keyshortcuts="Alt+5">타임라인</button>
+  // RT-PC-A11Y-01(PC P36): 접근성 자동화(Windows UI Automation — agent-desktop)로 눌러도 칸이 안 열림. 눌림 단추(aria-pressed)는 UIA에서 Invoke 없이 Toggle로만 보이고,
+  //   누르기 한 번이 두 번 들어오면(Toggle + 기본 동작) 열렸다 바로 닫힘 → 보통 단추(Invoke) + 열림 상태는 글(설명)·data-open으로 · 짧은 사이 두 번째 누름은 같은 누름으로 봄
+  const button = <button className="world-open" data-open={open} aria-description={open ? '열림 — 누르면 닫힘' : '닫힘 — 누르면 열림'} onClick={() => { const t = performance.now(); if (t - lastToggle.current < 350) return; lastToggle.current = t; setOpen(!open) }} title="월드 타임라인 열기·닫기 · Alt+5" aria-keyshortcuts="Alt+5">타임라인</button>
   return <>
     {slot && createPortal(button, slot)}
     {open && <WorldTimeline store={store} onClose={() => setOpen(false)} focus={focus} />}
@@ -73,11 +78,21 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
   const [grid, setGrid] = useState(0.25) // 눈금 맞춤(박) — 보기 상태
   const [sel, setSel] = useState<{ lane: string; beats: number[] }>({ lane: '', beats: [] }) // 고른 점(한 레인) — 보기 상태
   const scroll = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLElement>(null)
+  // RT-PC-A11Y-01: 열린 칸이 결과 화면 아래(시점·물체·도구 줄)를 덮지 않게 그 높이만큼 작업 화면을 줄임(world-timeline.css)
+  useEffect(() => {
+    const el = box.current, root = document.documentElement; if (!el) return
+    const put = () => root.style.setProperty('--world-timeline-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    put(); const o = typeof ResizeObserver === 'function' ? new ResizeObserver(put) : null; o?.observe(el)
+    return () => { o?.disconnect(); root.style.removeProperty('--world-timeline-h') }
+  }, [])
   const tl = p.timeline, lanes = lanesOf(tl), bpb = w.beatsPerBar
   const lastPoint = Math.max(0, ...lanes.flatMap((l) => l.points.map((q) => q.beat)))
   const loopEnd = w.loop ? w.loop.startBeat + w.loop.lengthBeats : 0
   // 끝이 없는 타임라인: 지금 자리·마지막 점·반복 끝보다 늘 8마디 더(재생이 가면 따라 길어짐)
-  const totalBeats = Math.max(16 * bpb, (Math.ceil(Math.max(w.positionBeats, lastPoint, loopEnd) / bpb) + 8) * bpb)
+  //   + 편곡 끝까지(RT-PC-A11Y-01: 재생 자리 범위 입력이 작품 끝(조수정 64마디)까지 닿게)
+  const arrEnd = p.music ? (arrangementEnd(p.music) ?? 0) / MUSIC_PPQ : 0
+  const totalBeats = Math.max(16 * bpb, (Math.ceil(Math.max(w.positionBeats, lastPoint, loopEnd, arrEnd) / bpb) + 8) * bpb)
   const width = totalBeats * ppb
 
   const setTimeline = (f: (t: CompTimeline) => CompTimeline, label: string): boolean => {
@@ -122,11 +137,13 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
 
   const bars = Array.from({ length: Math.ceil(totalBeats / bpb) }, (_, i) => i)
   const barEvery = ppb * bpb < 36 ? Math.ceil(36 / (ppb * bpb)) : 1
-  return <section className="world-timeline" role="region" aria-label="월드 타임라인" data-playing={w.playing} data-beat={w.positionBeats.toFixed(3)} data-seconds={w.positionSeconds.toFixed(3)} data-lanes={lanes.length} data-loop={w.loop ? `${w.loop.startBeat}:${w.loop.lengthBeats}` : ''}>
+  return <section ref={box} className="world-timeline" role="region" aria-label="월드 타임라인" data-playing={w.playing} data-beat={w.positionBeats.toFixed(3)} data-seconds={w.positionSeconds.toFixed(3)} data-lanes={lanes.length} data-loop={w.loop ? `${w.loop.startBeat}:${w.loop.lengthBeats}` : ''}>
     <header className="wt-bar">
       <strong>월드 타임라인</strong>
       <button className="primary" onClick={() => { if (!w.playing) setNote(''); worldClock.toggle() }} aria-label={w.playing ? '타임라인 멈추기' : '타임라인 재생'} title="시퀀서·값 레인·다른 프로그램이 같이 가요(소리 시계가 주인)">{w.playing ? '■ 멈추기' : '▶ 재생'}</button>
       <button onClick={() => worldClock.seek(0)} title="처음(1.1)으로">⏮ 처음</button>
+      <input type="range" className="wt-seek" aria-label="재생 자리(박)" min={0} max={totalBeats} step={1} value={Math.min(totalBeats, w.positionBeats)} aria-valuetext={`${barBeatText(w.positionBeats, bpb)} · ${fmtSec(w.positionSeconds)}`}
+        title="재생 자리 — 끌기·화살표(1박)·값 넣기로 옮김(눈금자와 같은 시계)" onChange={(e) => worldClock.seek(Math.max(0, Number(e.target.value)))} />
       <output className="wt-pos" aria-live="off" data-testid="world-pos">{barBeatText(w.positionBeats, bpb)} · {fmtSec(w.positionSeconds)} · {Math.round(w.bpm * 100) / 100} BPM</output>
       <label className="wt-loop"><input type="checkbox" checked={loopOn} onChange={(e) => setLoop(e.target.checked)} /> 반복</label>
       {!tl?.loop && w.loop && <span className="muted" data-testid="world-arr-loop" title="음악 탭 편곡의 되풀이 구간 — 재생기가 그 구간을 돌아요(여기서 '반복'을 켜면 타임라인 구간이 먼저)">편곡 구간 {barBeatText(w.loop.startBeat, bpb)}–{barBeatText(w.loop.startBeat + w.loop.lengthBeats, bpb)}</span>}

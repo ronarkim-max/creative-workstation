@@ -10,6 +10,7 @@ import type { NodeId } from '../model/types.ts'
 import { worldClock } from '../loop/world-clock.ts'
 import { blendRt, type RtStatus } from './blend-rt-run.ts'
 import type { RtSample } from './blend-rt-time.ts'
+import { rtGpu, TIER_KO, type RtGpu } from './blend-rt-view.ts'
 
 export interface RtLayer { frame: number | null; geoFrame: number | null; meshes: readonly EvaluatedMesh[]; preview: Map<string, Float32Array>; sample: RtSample | null }
 
@@ -54,15 +55,19 @@ export function useRtTimeLayer(o: { nodeId: NodeId; store: DocumentStore | null 
   return layer
 }
 
-/** 머리글 한 줄: "실시간(근사) · NN fps · 지오메트리 프레임 F" — 트랙을 받았을 때만(못 받으면 null — 예전 글 그대로). fps = 시간 때문에 다시 그린 횟수/초(재생 중) */
-export function rtLabel(s: RtStatus | null, playing: boolean): string | null {
+/** 머리글 한 줄: "실시간(근사) · NN fps · 높음 · GPU x ms · 지오메트리 프레임 F" — 트랙을 받았을 때만(못 받으면 null — 예전 글 그대로). fps = 시간 때문에 다시 그린 횟수/초(재생 중) */
+export function rtLabel(s: RtStatus | null, playing: boolean, gpu: RtGpu | null = null): string | null {
   if (!s || s.tracks !== 'ready') return null
-  const parts = ['실시간(근사)', playing ? `${s.fps} fps` : '멈춤']
+  // fps: 렌더러가 재면 실제로 그린 장 수/초(RT-PC-A11Y-01 — 느린 GPU에서 요청 수가 더 큼), 못 재면 시간 때문에 다시 그리라 한 횟수/초(RT3)
+  const parts = ['실시간(근사)', playing ? `${gpu ? gpu.fps : s.fps} fps` : '멈춤']
+  // RT-PC-A11Y-01: 렌더러 품질 단계·GPU 한 장 시간(재지 못하면 뺌 — 지어내지 않음)도 글로
+  if (gpu) parts.push(`${TIER_KO[gpu.tier] ?? gpu.tier}${gpu.gpuMs > 0 ? ` · GPU ${gpu.gpuMs} ms` : ''}`)
   if (s.geoTargets) parts.push(s.geoFrame !== null ? `지오메트리 프레임 ${s.geoFrame}${s.frame !== null && s.geoFrame !== s.frame ? `(지금 ${s.frame})` : ''}` : '지오메트리 계산 중…')
   return parts.join(' · ')
 }
-export function useRtStatus(nodeId: NodeId): { status: RtStatus | null; playing: boolean } {
+export function useRtStatus(nodeId: NodeId): { status: RtStatus | null; playing: boolean; gpu: RtGpu | null } {
   const status = useSyncExternalStore(blendRt.subscribe, () => blendRt.status(nodeId))
   const playing = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().playing)
-  return { status, playing }
+  const gpu = useSyncExternalStore(rtGpu.subscribe, () => rtGpu.get(nodeId))
+  return { status, playing, gpu }
 }

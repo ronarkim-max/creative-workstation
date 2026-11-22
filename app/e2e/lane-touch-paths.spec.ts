@@ -19,7 +19,7 @@ const addLane = async (page: Page, label: string) => {
 /** 타임라인 칸 열기/닫기(아래 칸이 다른 칸을 가리지 않게 — 자리는 그대로) */
 const toggleTl = async (page: Page, open?: boolean) => {
   const b = page.getByRole('button', { name: '타임라인', exact: true })
-  const now = (await b.getAttribute('aria-pressed')) === 'true'
+  const now = (await b.getAttribute('data-open')) === 'true'
   if (open === undefined || open !== now) await b.click()
 }
 const laneOf = (page: Page, label: string) => tl(page).locator('.wt-lane', { hasText: label })
