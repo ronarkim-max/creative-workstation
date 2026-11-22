@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## ONE-GRAPH-01 구조 하나로 — 모델·편집(11-22 · `claude/one-graph` · B1 · 화면은 B2 `claude/one-graph-ui`)
+- 사용자(11-22): 구조 탭의 우리·TD·Max·Blender 구조를 따로도 보고 하나로 합쳐서도 보고, 프로그램 사이 연결을 자유자재로 바꾸고 싶다.
+- 완료(모델): `app/src/loop/one-graph.ts` `buildOneGraph` — 앱 노드·음악 트랙·TD·Max·바깥 Blender·Live 스냅숏·앱 안 Pd 상자·내장 GN 노드를 한 그래프로 · 프로그램 사이 선은 **지금 있는 길만**(그물 받기·보내기 `mesh`/`maxSend` · TD→Blender 잇기 `route` · `blenderToTd` · 앱 신호 `stream` · TD 되돌림 `tdBack`/`pdRecv` · 내장 Blender 잇기 `blendLink`) · `flows` = 앱 노드를 거친 프로그램→프로그램 길 · `onlyProgram` = 따로 보기.
+- 완료(편집): `app/src/loop/one-graph-edit.ts` `canConnect`·`planOneEdit`(잇기·끊기·고쳐 잇기) → 기존 명령(edge.connect/disconnect · node.add 받기/보내기 · link.route.* · link.blenderToTd.set · music.set Pd connect 줄 · blend.edit link↔unlink · blend.links) = 문서 편집기 한 번 = 실행 취소 한 칸. 새 잇기 엔진·새 저장 형식 없음.
+- 정직: TD 선·OP · Max 패치 선 · 바깥 Blender 구조 · Live 차례는 보이지만 편집 불가(이유 글) · 그림/소리/메시를 프로그램 사이로 보내는 길은 Blender→TD 하나뿐 · TD 매개변수 읽기 길 없음 → 계약 문서 "빈 곳"(FIX-OR-FEATURE-01 — 만들지 않음).
+- 계약·이어진 길 목록: `docs/working/ONE_GRAPH_CONTRACT_20261122.md`(B2가 읽음). 자리는 model이 아니라 loop 층(그물·TD 되돌림 노드를 다시 쓰려고 — 문서 맨 위에 적음).
+- 시험: `src/loop/one-graph.test.ts` 11개(unit — 가짜 구조) 통과 · 전체 `npm run check`는 안 돌림(지시). 미검증: 화면(B2) · 진짜 TD/Max/Blender에서 고친 잇기가 실제로 값을 옮기는지(기존 중계기가 보냄 — PC 확인 필요).
+- Philosophy fit: 프로그램 사이 결합을 한 그래프에서 직접 잇고 바꾸는 창작 행위를 엶 · 줄인 것 없음(바깥 원본은 값만 · 안 되는 것은 숨기지 않고 이유).
+
 ## PC 실측 다섯째(11-22 17:23~19:40 · P32 → P33 74d1357 · agent-desktop + 화면 클릭 일부)
 - **완료(PC)** Max 다시 붙음: Claude가 Max `script start`를 화면 클릭으로 누름(agent-desktop headless는 마우스 거절) → 7424 ESTABLISHED. 앱 안 진짜 Claude가 대화로 진짜 Max에 월드 박(`[udpreceive 7405]→[route /cw/world/beat …]`) 공명 패치를 지음 · 결정 면적 → Max 값은 길이 없다고 정직하게 말함(결정 대기 (가)).
 - **완료(PC · 진짜 TD 첫 실행)** 조수정 TD 네트워크: 첫 실행에서 결함 3개 — ① 옛 /cw_probe에 world_* CHOP·받기 규칙 없음(TD-PROBE-UPGRADE-01 고침 · 새로고침으로 6개 채움) ② GLSL 입력 1이 비어 셰이더 컴파일 실패 ③ 다른 망 사이 선이 안 이어져 out_picture 끊김(TD-REAL-WIRE-01 고침). 고친 뒤 앱 결과 화면에 조수정 TD 그림(GLSL 커스틱 · 초당 20장) 확인.
