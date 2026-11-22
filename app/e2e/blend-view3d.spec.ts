@@ -12,7 +12,7 @@ const stage = (page: Page) => page.locator('section.blend-stage')
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
 const edits = (page: Page) => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: { op: string; object?: string; what?: string; value?: number[] }[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []).filter((e) => e.op === 'set-transform'))
 
-async function open(page: Page, opts: { two?: boolean } = {}) {
+async function open(page: Page, opts: { two?: boolean; rtScene?: boolean } = {}) {
   await page.addInitScript(installFakeBlend, opts)
   await page.goto('/?start=example')
   await page.getByRole('button', { name: '구조', exact: true }).click()
@@ -296,4 +296,22 @@ test('GIZMO-CAM-01 장면 카메라 시점에서는 손잡이가 없음(자유 �
   await page.mouse.move(b2.x + 40, b2.y + 40); await page.mouse.down(); await page.mouse.move(b2.x + 120, b2.y + 70, { steps: 5 }); await page.mouse.up()
   await expect(stage(page)).toHaveAttribute('data-blend-view', 'free')
   await expect(page.getByTestId('blend-gizmo-x')).toBeVisible()
+})
+
+test('RT-VIEW-01 RT2: 평가 답에 장면 빛이 오면 같은 뷰포트가 장면 빛 실시간 렌더(머리글 "실시간(근사)" · data-rt 수) · 없으면 스튜디오 빛', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await open(page, { rtScene: true })
+  const vp = page.getByTestId('blend-viewport')
+  await expect(vp).toHaveAttribute('data-blend-gl', 'webgl2')
+  await expect(stage(page)).toHaveAttribute('data-blend-rt', 'on')
+  await expect(page.getByTestId('blend-picture-kind')).toContainText('실시간(근사)')
+  await expect(vp).toHaveAttribute('data-rt', 'on', { timeout: 30_000 }) // 일꾼(또는 화면 스레드) 렌더러가 장면 빛으로 그렸음
+  await expect.poll(async () => Number(await vp.getAttribute('data-rt-frames')), { timeout: 30_000 }).toBeGreaterThan(0)
+  expect(Number(await vp.getAttribute('data-rt-lights'))).toBe(2)
+  expect(await vp.getAttribute('data-rt-tier')).toMatch(/^(high|mid|low)$/)
+  await page.waitForTimeout(2500)
+  await vp.screenshot({ path: `${process.env.CW_RT_SHOTS ?? 'test-results'}/app-rt-fake.png` })
+  console.log('RT2 app', JSON.stringify(await vp.evaluate((e) => Object.fromEntries([...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name, a.value])))))
+  expect(errors).toEqual([])
 })

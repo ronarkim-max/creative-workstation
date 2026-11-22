@@ -5,6 +5,8 @@
  * 고른 물체는 주황 테두리 · 물체마다 미리보기 행렬(G·R·S 도중). 그리기만 — 시점·고르기 계산은 blend-orbit.ts.
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
+import { createRtPipeline, type RtPart, type RtPipeline, type RtStats } from './blend-rt-renderer.ts'
+import { groupByMaterial, meshMaterialNames, type RtScene } from './blend-rt-scene.ts'
 
 export interface GlMaterial { color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[] }
 export const FALLBACK_MATERIAL: GlMaterial = { color: [0.8, 0.8, 0.8, 1], metallic: 0, roughness: 0.5, alpha: 1 }
@@ -16,12 +18,16 @@ export interface GlFrame {
   /** VIEW3D-04: 함께 고른 다른 물체(조금 어두운 주황 테두리) */
   also?: readonly string[]
   grid?: boolean
+  /** RT-VIEW-01: 장면 시간(초 — 물결 등). 없으면 벽시계로 계속 그림(물 재질이 있을 때만) */
+  time?: number
   /** RT-VIEW-01 · RT3: 지금 월드 프레임의 트랙 표본(빛 세기·색 · 재질·세계 값 · 행렬) — 그리기(RT2)가 장면 빛·재질에 씀. 없으면 평가 답의 값 그대로 */
   track?: import('./blend-rt-time.ts').RtSample | null
 }
 export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void; draw(f: GlFrame): void; dispose(): void; readonly triangles: number
   /** PERF-LINK-01: 그림 칸 픽셀 크기(일꾼 스레드 그리기 — 화면 쪽 캔버스 크기는 넘긴 뒤 바꿀 수 없음) · 어느 스레드가 그리나 */
-  resize?(w: number, h: number): void; readonly thread?: 'main' | 'worker' }
+  resize?(w: number, h: number): void; readonly thread?: 'main' | 'worker'
+  /** RT-VIEW-01(RT2): 장면 빛 묶음(계약 materials·lights·world) — 있으면 장면 빛 실시간 렌더(blend-rt-renderer.ts), null이면 스튜디오 빛 · 품질 단계 고정(null = 저절로) */
+  setScene?(s: RtScene | null): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: RtStats | null }
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
@@ -60,7 +66,8 @@ const LFS = `#version 300 es
 precision highp float; in vec4 vCol; in float vDist; uniform float uFade; out vec4 o;
 void main(){ float a = vCol.a * clamp(1.0 - vDist / uFade, 0.0, 1.0); o = vec4(vCol.rgb * a, a); }`
 
-interface Part { object: string; vao: WebGLVertexArrayObject; count: number; mat: GlMaterial; flat: boolean; bufs: WebGLBuffer[]; center: number[]; /** PERF-LINK-01: 이 부분을 만든 메시(같은 것이 다시 오면 GPU 버퍼를 다시 올리지 않음) · 상자 */ src: EvaluatedMesh; lo: number[]; hi: number[]; /** 버퍼 크기(바이트 — 점·법선 / 삼각형) · 올린 삼각형 — 같은 물체의 새 메시가 들어가면 버퍼를 다시 만들지 않고 내용만 바꿈 */ capP: number; capI: number; idx: Uint32Array }
+interface Part { object: string; vao: WebGLVertexArrayObject; count: number; mat: GlMaterial; flat: boolean; bufs: WebGLBuffer[]; center: number[]; /** PERF-LINK-01: 이 부분을 만든 메시(같은 것이 다시 오면 GPU 버퍼를 다시 올리지 않음) · 상자 */ src: EvaluatedMesh; lo: number[]; hi: number[]; /** 버퍼 크기(바이트 — 점·법선 / 삼각형) · 올린 삼각형 — 같은 물체의 새 메시가 들어가면 버퍼를 다시 만들지 않고 내용만 바꿈 */ capP: number; capI: number; idx: Uint32Array
+  /** RT-VIEW-01: 재질 이름 · 재질 칸마다 삼각형 범위(삼각형은 칸 차례로 다시 놓음) · 겉면 없는 부피(안개 상자) */ names: string[]; groups: { first: number; count: number; slot: number }[]; volumeOnly: boolean }
 
 /** 꼭짓점 법선(면 법선의 넓이 가중 합) — 사이드카가 안 줄 때 */
 export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
@@ -123,8 +130,13 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
   const freePart = (p: Part) => { g.deleteVertexArray(p.vao); for (const b of p.bufs) g.deleteBuffer(b) }
   const freeGrid = () => { if (grid) { g.deleteVertexArray(grid.vao); g.deleteBuffer(grid.buf); grid = null } }
   const free = () => { for (const p of parts) freePart(p); parts = []; freeGrid() }
+  // RT-VIEW-01: 장면 빛 렌더(처음 장면 빛이 올 때 만듦 · 안 되면 스튜디오 빛 그대로) · 물결이 있으면 다음 그림을 예약(마지막 시점으로)
+  let scene: RtScene | null = null, rt: RtPipeline | null | undefined, last: GlFrame | null = null, again: ReturnType<typeof setTimeout> | null = null
   const api: GlRenderer & { upload(meshes: readonly EvaluatedMesh[]): void; paint(f: GlFrame): void } = {
     get triangles() { return tris },
+    get rt() { return scene && rt ? rt.stats : null },
+    setScene(s) { scene = s; if (s && rt === undefined) rt = createRtPipeline(g); if (last) this.draw(last) },
+    setTier(t) { rt?.setTier(t) },
     setMeshes(meshes) {
       const t0 = performance.now()
       try { this.upload(meshes) } finally { const d = performance.now() - t0; glStats.setMs += d; glStats.setMaxMs = Math.max(glStats.setMaxMs, d) }
@@ -144,7 +156,8 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
         }
         const plo = [Infinity, Infinity, Infinity], phi = [-Infinity, -Infinity, -Infinity]
         const pos = m.positions instanceof Float32Array ? m.positions : new Float32Array(m.positions as number[])
-        const idx = m.indices instanceof Uint32Array ? m.indices : new Uint32Array(m.indices as number[])
+        const mn = meshMaterialNames(m)
+        const { indices: idx, groups } = groupByMaterial(m.indices instanceof Uint32Array ? m.indices : new Uint32Array(m.indices as number[]), mn.face, mn.names.length)
         const nor = m.normals && m.normals.length === pos.length ? (m.normals instanceof Float32Array ? m.normals : new Float32Array(m.normals as number[])) : vertexNormals(pos, idx)
         const c = [0, 0, 0]
         for (let i = 0; i + 2 < pos.length; i += 3) for (let k = 0; k < 3; k++) { const v = pos[i + k]!; plo[k] = Math.min(plo[k]!, v); phi[k] = Math.max(phi[k]!, v); c[k]! += v / (pos.length / 3) }
@@ -173,7 +186,7 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
         }
         g.bindVertexArray(null)
         glStats.uploads++; glStats.uploadBytes += up
-        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx })
+        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx, names: mn.names, groups, volumeOnly: (m as { material?: { volume?: unknown } }).material?.volume === true })
         tris += idx.length / 3
       }
       for (const p of old.values()) freePart(p)
@@ -190,7 +203,19 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
       try { this.paint(f) } finally { const d = performance.now() - t0; glStats.drawMs += d; glStats.drawMaxMs = Math.max(glStats.drawMaxMs, d) }
     },
     paint(f: GlFrame) {
-      glStats.draws++
+      glStats.draws++; last = f
+      if (again) { clearTimeout(again); again = null }
+      if (scene && rt) {
+        const model = (p: RtPart) => (f.preview?.get(p.object) ?? ID)
+        rt.render(parts, f, scene, model, () => {
+          if (!f.selected && !f.also?.length) return
+          g.useProgram(prog); g.uniformMatrix4fv(u.view, false, f.view); g.uniformMatrix4fv(u.proj, false, f.proj); g.enable(g.DEPTH_TEST); g.depthMask(false); g.enable(g.CULL_FACE); g.cullFace(g.FRONT)
+          for (const p of parts) if (p.object === f.selected || f.also?.includes(p.object)) { g.uniformMatrix4fv(u.model, false, model(p)); g.uniform1f(u.push, 6 / Math.max(1, canvas.height)); g.uniform4f(u.solid, ...(p.object === f.selected ? [6, 2.2, 0.3, 1] : [4, 1.1, 0.15, 1]) as [number, number, number, number]); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
+          g.disable(g.CULL_FACE); g.depthMask(true)
+        })
+        if (rt.animating) again = setTimeout(() => { again = null; if (last) this.draw(last) }, 33)
+        return
+      }
       g.viewport(0, 0, canvas.width, canvas.height)
       g.clearColor(0, 0, 0, 0); g.clearDepth(1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT)
       g.enable(g.DEPTH_TEST); g.depthFunc(g.LEQUAL); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA)
@@ -222,7 +247,7 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
       g.depthMask(false); for (const { p } of far) drawPart(p); g.depthMask(true)
       g.bindVertexArray(null)
     },
-    dispose() { free(); g.deleteProgram(prog); g.deleteProgram(lprog) },
+    dispose() { if (again) clearTimeout(again); rt?.dispose(); free(); g.deleteProgram(prog); g.deleteProgram(lprog) },
   }
   return api
 }
