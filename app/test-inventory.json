@@ -3594,7 +3594,7 @@
     "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) ART-TIDEWELL-01 결함 고침: 월드 시계([r cw_beat]·cw_time·cw_bpm·cw_play)가 WAV 렌더에서도 블록마다 Pd에 감(예전: 메인 스레드만 보내 WAV에는 안 감 → 시간 따라 바뀌는 패치가 조용) · 정지하면 cw_play 0 · pdSends로 바깥 값([r cw_area])도",
     "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) ART-TIDEWELL-01 고리 5 결함 고침: 월드 타임라인 레인이 Pd [r 이름]을 움직임 — 재생기가 블록마다(실시간과 WAV가 같은 길) · 레인이 없으면(고치기 전과 같은 꼴) 값이 안 감",
     "e2e pc-card-mcp-line.spec.ts › PC-CARD-01 넷을 골랐고 Max만 빼고 계속 → 카드 MCP 줄: 지은 Blender·TD·Pd는 ✓ · 사람이 뺀 것은 Max뿐(줄에 안 씀) · 앱 안 노드는 본래 부름 것",
-    "e2e pc-smallbox.spec.ts › PC-SMALLBOX-01 TD 그림이 앞일 때 작은 칸: 머리글·손잡이 단추·시점·전체 보기·물체 단추가 서로 안 겹치고 칸 안에 · 아래 입력 줄에 안 가림",
+    "e2e pc-smallbox.spec.ts › BLEND-FULL-01 TD 그림이 와도 작품의 내장 Blender 장면이 결과 칸 전체 · 원래 메인(TD 그림 캔버스)은 가려짐 · 작게를 누르면 작은 칸",
     "node PC-CARD-01(PC 11-22 09:55): 동시 짓기 — 카드 기록은 본래 부름 + 프로그램별 부름을 합침(늦게 끝난 Pd 부름이 덮지 않음) · 사람이 뺀 Max만 off · 되돌리기는 모두",
     "unit src/app/ai-mcp-report.test.ts › AI-MCP-01 카드 줄 PC-CARD-01: off(이번 부름에서 뺀 것)는 줄에 안 씀 · pd·app은 사람 이름으로",
     "unit src/app/blend-client-perf.test.ts › PERF-LINK-01 잇기 한 바퀴 — 바뀐 것만 잇기가 모는 동안: 읽기 없음 · 바뀐 물체(Tree)만 메시 · 같은 물체(Rock)는 같은 객체 그대로 · 재기는 그 평가의 값 · 멈추면 미룬 읽기",
