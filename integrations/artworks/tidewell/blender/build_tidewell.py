@@ -455,7 +455,7 @@ def build_cavern_group():
     gout = t.nodes.new('NodeGroupOutput'); gout.location = (2600, 0)
     RO, SD = gin.outputs['Roughness'], gin.outputs['Seed']
 
-    def displaced(name, subdiv, scale, offset, amp, strata):
+    def displaced(name, subdiv, scale, offset, amp, strata, ledge_amt):
         B.section(name, B.col[B.frame.name][0] + 1500 if B.frame else -1100, 400)
         ico = B.node('GeometryNodeMeshIcoSphere', 'TW_%sShell' % name.split()[0])
         ico.inputs['Radius'].default_value = 1.0; ico.inputs['Subdivisions'].default_value = subdiv
@@ -484,7 +484,7 @@ def build_cavern_group():
         ridge = B.math('SUBTRACT', 1.0, B.math('ABSOLUTE', B.math('MULTIPLY_ADD', rn.outputs['Factor'], 2.0, -1.0)))
         h = B.math('ADD', h, B.math('MULTIPLY', B.math('POWER', ridge, 3.0), 0.32))
         ledge = B.math('FRACT', B.math('MULTIPLY_ADD', z, 1.7, B.math('MULTIPLY', fbm.outputs['Factor'], 0.9)))
-        h = B.math('ADD', h, B.math('MULTIPLY', B.math('POWER', ledge, 4.0), strata * 0.55))
+        h = B.math('ADD', h, B.math('MULTIPLY', B.math('POWER', ledge, 4.0), ledge_amt))
         fine = B.node('ShaderNodeTexNoise', label='잔 요철')
         fine.inputs['Scale'].default_value = 6.0; fine.inputs['Detail'].default_value = 3.0
         B.put(fine.inputs['Vector'], p4)
@@ -496,10 +496,10 @@ def build_cavern_group():
         _ = z
         return sp.outputs[0]
 
-    wall = displaced('Wall 동굴 벽(암염)', 7, (7.6, 6.6, 3.9), (0.0, 0.0, 0.75), 0.75, 0.35)
+    wall = displaced('Wall 동굴 벽(암염)', 7, (7.6, 6.6, 3.9), (0.0, 0.0, 0.75), 0.75, 0.35, 0.19)
     flip = B.node('GeometryNodeFlipFaces', label='안쪽을 보게')
     B.put(flip.inputs['Mesh'], wall)
-    mound = displaced('Mound 소금 둔덕', 6, (1.3, 1.05, 1.7), (0.0, 0.0, -1.55), 0.32, 0.25)
+    mound = displaced('Mound 소금 둔덕', 6, (1.3, 1.05, 1.7), (0.0, 0.0, -1.55), 0.32, 0.25, 0.02)  # 둔덕은 층 턱이 거의 없음 — 둥근 윗면에서 턱이 나이테 같은 동심원으로 보였음(렌더에서 봄)
     msm = B.node('GeometryNodeSetMaterial', 'TW_MoundMaterial', label='소금 껍질 재질')
     B.put(msm.inputs['Geometry'], mound)
     sm = B.node('GeometryNodeSetMaterial', 'TW_CavernMaterial', label='암염 벽 재질')
@@ -749,7 +749,7 @@ WALL_PALETTE = ((0.0, (0.06, 0.065, 0.075)), (0.42, (0.32, 0.22, 0.2)), (0.66, (
 CRUST_PALETTE = ((0.0, (0.3, 0.31, 0.33)), (0.4, (0.66, 0.64, 0.62)), (0.7, (0.82, 0.83, 0.85)), (1.0, (0.92, 0.93, 0.95)))
 
 
-def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, sss=0.12, sss_radius=(0.06, 0.05, 0.05), veins=True, wet_top=0.75):
+def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, sss=0.12, sss_radius=(0.06, 0.05, 0.05), veins=True, wet_top=0.75, strata_w=0.65):
     '''TIDE-REAL-01 암염 벽 — 여러 층 절차 재질:
     색 = 퇴적 줄무늬(Wave) × 결정 알갱이(Voronoi 칸마다 밝기 다름) × 때(노이즈) × 철분 띠(붉은 갈색) → 젖음으로 어두워짐
     젖음 = 수면(z 0) 가까이 · 물속은 다 젖음 + 위에서 흘러내린 젖은 줄(세로 Wave) → 거칠기 낮추고 코트(물막)
@@ -776,7 +776,7 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     for pos_, col in palette[1:-1]:                                            # 철분 띠 · 회청 소금
         els.new(pos_).color = (*col, 1.0)
     mixf = n.new('ShaderNodeMath'); mixf.operation = 'MULTIPLY_ADD'; mixf.location = (-1100, 350)
-    L.new(wave.outputs['Factor'], mixf.inputs[0]); mixf.inputs[1].default_value = 0.65; L.new(nz.outputs['Factor'], mixf.inputs[2])
+    L.new(wave.outputs['Factor'], mixf.inputs[0]); mixf.inputs[1].default_value = strata_w; L.new(nz.outputs['Factor'], mixf.inputs[2])
     mixf2 = n.new('ShaderNodeMath'); mixf2.operation = 'MULTIPLY'; mixf2.location = (-1000, 400); mixf2.inputs[1].default_value = 0.62
     L.new(mixf.outputs[0], mixf2.inputs[0]); L.new(mixf2.outputs[0], ramp.inputs['Fac'])
     # 결정 알갱이: 칸마다 밝기·색이 조금씩(덩어리 암염의 결정 입자)
@@ -921,7 +921,7 @@ brine, bmod = gn_object('Brine', bg, brine_material(), b_sm)
 sol = brine.modifiers.new('Solidify', 'SOLIDIFY'); sol.thickness = 2.6; sol.offset = -1.0; sol.use_even_offset = True
 brine.visible_shadow = False  # 수면 아래 커스틱 빛이 수면을 지나 벽·결정에 닿게(굴절 커스틱을 빛 노드 무늬로 대신 — ASSUMPTION)
 cavern, vmod = gn_object('Cavern', vg, cavern_material(), v_sm)
-crust = cavern_material('TW_SaltCrustMat', CRUST_PALETTE, 0.9, 0.3, (0.04, 0.055, 0.07), veins=False, wet_top=0.12)  # 둔덕 윗면은 마른 흰 껍질
+crust = cavern_material('TW_SaltCrustMat', CRUST_PALETTE, 0.9, 0.3, (0.04, 0.055, 0.07), veins=False, wet_top=0.12, strata_w=0.12)  # 둔덕 윗면은 마른 흰 껍질
 cavern.data.materials.append(crust)
 v_msm.inputs['Material'].default_value = crust
 halite = halite_material()
@@ -1033,6 +1033,7 @@ causd, causd_d = caustic_light('CausticDown', (-2.3, -1.7, -0.15), (math.radians
 pool, pool_d = light('PoolGlow', 'AREA', (2.6, 1.7, -1.5), (math.radians(-60), math.radians(40), 0.0), (0.3, 0.78, 0.72), 300.0, shape='DISK', size=2.5)  # 물속 옆에서 둔덕 기둥·결정 뿌리를
 rim, rim_d = light('RimLight', 'AREA', (-2.2, 3.4, 3.1), (math.radians(-58), 0.0, math.radians(-148)), (0.55, 0.72, 1.0), 260.0, size=1.2)
 core, core_d = light('CoreGlow', 'POINT', (0.0, 0.0, 0.5), (0, 0, 0), (1.0, 0.82, 0.62), 12.0, shadow_soft_size=0.7)
+core.visible_transmission = False  # 결정을 굴절해 지나는 눈길에 빛 공이 하얀 점으로 비침(장 II 렌더에서 봄) — 결정 속 조명은 그대로
 LIGHT_KEYS = {
     'CausticDown': ((CHAPTER_FRAMES[0], 0.0), (CHAPTER_FRAMES[1] - 80, 0.0), (CHAPTER_FRAMES[1], 300.0), (CHAPTER_FRAMES[2], 900.0), (3300, 1600.0), (CHAPTER_FRAMES[3], 700.0), (END_FRAME, 0.0)),
     'CausticSpot': ((CHAPTER_FRAMES[0], 110.0), (CHAPTER_FRAMES[1] - 80, 140.0), (CHAPTER_FRAMES[1], 2000.0), (CHAPTER_FRAMES[2], 3200.0), (3300, 4200.0), (CHAPTER_FRAMES[3], 2200.0), (END_FRAME, 0.0)),

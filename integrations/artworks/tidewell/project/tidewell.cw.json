@@ -32,8 +32,8 @@
         "params": [],
         "feedthrough": []
       },
-      "node-blend-5ab62553-tidewell": {
-        "id": "node-blend-5ab62553-tidewell",
+      "node-blend-e4ee297b-tidewell": {
+        "id": "node-blend-e4ee297b-tidewell",
         "kind": "visual",
         "label": "내장 Blender 장면 · tidewell.blend",
         "mock": false,
@@ -308,10 +308,10 @@
         "feedthrough": [],
         "blend": {
           "asset": {
-            "copy": "5ab62553b1ec1f35c95b2ffc645717812be5c9f23c0e499369d3b374643a3a1a.blend",
+            "copy": "e4ee297bcc2df98f7c2d1f5a362011fd85a84c978913a6836cf1d826f2ca5f3e.blend",
             "source": {
               "name": "tidewell.blend",
-              "sha256": "5ab62553b1ec1f35c95b2ffc645717812be5c9f23c0e499369d3b374643a3a1a"
+              "sha256": "e4ee297bcc2df98f7c2d1f5a362011fd85a84c978913a6836cf1d826f2ca5f3e"
             },
             "blenderVersion": "5.3.0"
           },
@@ -556,7 +556,7 @@
     },
     "nodeOrder": [
       "node-result",
-      "node-blend-5ab62553-tidewell",
+      "node-blend-e4ee297b-tidewell",
       "node-tw-td-bright",
       "node-tw-law",
       "node-tw-max-size"
@@ -596,7 +596,7 @@
         "x": 900,
         "y": 400
       },
-      "node-blend-5ab62553-tidewell": {
+      "node-blend-e4ee297b-tidewell": {
         "x": 80,
         "y": 1200
       },
