@@ -5,6 +5,7 @@ import { editLinks, useLinks } from './links-doc.ts'
 import { MAX_LINK_ROUTES } from '../model/links.ts'
 import { structureStores, type TdOp } from '../loop/td-structure.ts'
 import { observedRangeOf, routeLiveStore, setPreviewChannels } from './route-runner.ts'
+import { NumberField } from './number-field.tsx'
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(3))
 const STATUS = { waiting: '값 기다리는 중', sending: '보내는 중(적용 확인 전)', seen: 'Blender 구조에 보임', 'not-connected': 'Blender 연결 안 됨', refused: '보내지 못함' } as const
@@ -153,13 +154,12 @@ export function MappingEditor({ routes, onNote }: { routes: Route[]; onNote: (m:
   }
   const t = live?.input === null || live?.input === undefined ? null : (live.input - route.inMin) / (route.inMax - route.inMin)
   const path = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${toX(x).toFixed(1)},${toY(y).toFixed(1)}`).join(' ')
-  const [nums, setNums] = useState<Record<string, string>>({})
+  // CW-903(11-22): 범위 칸도 공통 숫자 칸(NumberField)과 같은 뜻 — 치는 동안 초안 · Enter·떠나기 = 반영 · Esc = 취소 · 숫자 아님 = 반영 안 하고 이유 · 화살표 한 칸(Shift 열 칸).
+  // 한계는 두지 않음(받는·보내는 범위는 거꾸로·음수도 창작 선택) — 잇기 쪽이 거절하면(updateRoutes) 그 이유를 알림.
   const num = (k: 'inMin' | 'inMax' | 'outMin' | 'outMax', who: Route = route) => {
-    const id = `${who.id}/${k}`, shared = k === 'inMin' || k === 'inMax'
-    return <input aria-label={`${shared ? label : `Mapping ${who.to.label}`} ${k}`} value={nums[id] ?? String(who[k])} onChange={(e) => setNums({ ...nums, [id]: e.target.value })}
-      onBlur={() => { const v = Number(nums[id]); setNums({}); if (nums[id] === undefined || !Number.isFinite(v) || v === who[k]) return
-        const e = shared ? updateRoutes(routes, { [k]: v }, `범위 바꾸기: ${name}`) : updateRoutes([who], { [k]: v }, `범위 바꾸기: ${who.to.label}`); if (e) onNote(e) }}
-      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNums({}) }} />
+    const shared = k === 'inMin' || k === 'inMax'
+    return <NumberField label={`${shared ? label : `Mapping ${who.to.label}`} ${k}`} value={who[k]} step={0.1} snap={false}
+      onCommit={(v) => { const e = shared ? updateRoutes(routes, { [k]: v }, `범위 바꾸기: ${name}`) : updateRoutes([who], { [k]: v }, `범위 바꾸기: ${who.to.label}`); if (e) onNote(e) }} />
   }
   return <div className="mapping-editor" role="group" aria-label={label}>
     <svg viewBox={`0 0 ${W} ${H}`} className="mapping-curve" aria-label={`${label} 곡선`}

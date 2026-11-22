@@ -102,6 +102,17 @@ describe('EXT-RANDOM-01 외부 앱 구조 기반 랜덤 생성', () => {
     expect(Object.values(doc.composition.nodes).every((n) => !n.mock)).toBe(true)
   })
 
+  it('REACH-RATIO-01 배치: Result로 들어가는 선은 모두 왼쪽에서 옴(거꾸로 돌아 두 노드 밑으로 지나가지 않음) — 시드 200 × 외부 앱 있음/없음 · 다섯 모양', () => {
+    for (const src of [FAKE, NONE]) for (let seed = 1; seed <= 200; seed++) {
+      const { doc } = build(seed, src)
+      const result = Object.values(doc.composition.nodes).find((n) => n.kind === 'output')!.id
+      const rx = doc.layout.nodes[result]!.x
+      for (const e of Object.values(doc.composition.edges)) if (e.target.nodeId === result) expect(doc.layout.nodes[e.source.nodeId]!.x, `seed ${seed} ${e.source.nodeId}`).toBeLessThanOrEqual(rx - 300)
+      // Result가 다른 노드와 겹치지 않음(노드 폭 약 185 · 높이 약 90)
+      const ry = doc.layout.nodes[result]!.y
+      for (const id of doc.composition.nodeOrder) if (id !== result) { const q = doc.layout.nodes[id]!; expect(Math.abs(q.x - rx) >= 200 || Math.abs(q.y - ry) >= 120, `seed ${seed} ${id} 겹침`).toBe(true) }
+    }
+  })
   it('시작 카드 작품: Result도 실제 출력 · 추천은 규칙 설명(실제 AI 아님) · 일부만 다시는 고른 식만 바꿈', () => {
     const w = extRandomWork(5, FAKE, 'random')
     expect(Object.values(w.project.composition.nodes).every((n) => !n.mock)).toBe(true)
