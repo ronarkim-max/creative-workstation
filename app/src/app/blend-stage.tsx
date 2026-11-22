@@ -116,7 +116,8 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   // RT-VIEW-01 · RT3: 트랙을 받으면 실시간 화면 글 = "실시간(근사) · NN fps · 지오메트리 프레임 F"(Cycles와 같은 그림이라 주장하지 않음)
   const rts = useRtStatus(nodeId), rtText = rtLabel(rts.status, rts.playing)
   // ASSUMPTION RT-NO-AUTO-STILL: 트랙을 받은 장면(실시간 화면이 주 길)은 멈춰도 저절로 Solid·EEVEE(스튜디오 빛) 그림을 덮지 않음 — 사람이 누른 '최종 렌더'(Cycles)만 덮음
-  const rtOn = rtText !== null
+  // RT2: 장면 빛 칸이 온 장면도 같음(저절로 그림은 스튜디오 빛 Solid·EEVEE라 장면 빛 실시간 그림보다 장면과 멀음)
+  const rtOn = rtText !== null || !!rt
   const anim = useBlendAnim({ nodeId, project: () => store?.getSnapshot().document ?? null, W, H, gpu: gpu.current, big, hidden: moving || showMesh, ready: live.state === 'ready' && live.meshes.length > 0 })
   useEffect(() => {
     if (!big || rendering || moving) return
