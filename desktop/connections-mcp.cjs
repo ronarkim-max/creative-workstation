@@ -38,7 +38,9 @@ function notConnected(t) {
   if (t.server !== 'max') return `${t.name} 다리 안 붙음 — ${t.name} 켜기`;
   const dir = mcpHubModule.integrationsDir();
   const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_max_mcp.maxpat') : 'integrations\\live-max\\creative_workstation_max_mcp.maxpat';
-  return `Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 ${patch} 열기`;
+  // MAX-REATTACH-01(PC 11-22): Max가 켜져 있고 패치 창도 열려 있는데 그 안의 다리 프로그램(node.script)만 멈춘 때 — 앱이 '패치 열기'를 해도
+  // 이미 열린 패치라 Max가 다시 읽지 않으므로 사람이 할 일을 먼저 적는다(깨우기가 120자로 자르므로 앞쪽에)
+  return `Max 다리 안 붙음 — Max가 켜져 있으면 creative_workstation_max_mcp 창의 [script start] 상자를 누르거나(편집 중이면 Ctrl+클릭) 그 창을 닫고 다시 지어요 · 꺼져 있으면 'Max 켜기' 또는 Max에서 ${patch} 열기`;
 }
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
 async function mcpBuild(input) {

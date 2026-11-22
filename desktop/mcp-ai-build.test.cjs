@@ -56,7 +56,7 @@ test('mcpBuildAI: 렌더러 입력을 다시 검사(틀린 목록은 보내기 �
   assert.equal(r.status, 'rejected'); assert.equal(r.mcp, 'no-bridge'); assert.match(r.detail, /^TouchDesigner 다리 안 붙음 — TouchDesigner 켜기$/);
   // 11-19 PC: Max 9가 켜져 있어도 '이어져 있지 않아요(Max 켜기)'만 나왔음 — 구조 다리 패치를 열어야 이어짐 → 그 패치 경로까지 한 줄로
   const mx = await c.mcpEnsure('max');
-  assert.equal(mx.ok, false); assert.match(mx.detail, /^Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 .*live-max[\\/]creative_workstation_max_mcp\.maxpat 열기$/);
+  assert.equal(mx.ok, false); assert.match(mx.detail, /^Max 다리 안 붙음 — Max가 켜져 있으면 creative_workstation_max_mcp 창의 \[script start\] 상자를 누르거나\(편집 중이면 Ctrl\+클릭\) 그 창을 닫고 다시 지어요 · 꺼져 있으면 'Max 켜기' 또는 Max에서 .*live-max[\\/]creative_workstation_max_mcp\.maxpat 열기$/);
   const ready = c.mcpReady();
   assert.equal(typeof ready.uv, 'boolean'); assert.equal(ready.hub.running, false); assert.ok('td' in ready.apps && 'max' in ready.apps);
   c.stopMcp();
