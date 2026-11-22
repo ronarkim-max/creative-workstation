@@ -3,6 +3,7 @@
 확인하는 것: 구조 읽기, 값 고치기의 거절 규칙(기대값·드라이버·형·범위), 가져오기 조각이 새 물체에만 생기는지, 답 메시지.
 확인하지 못하는 것: 진짜 Blender의 RNA·드라이버 계산·GPU 그리기 (real-app 등급, REAL_APP_CHECKLIST.md).
 """
+import gc
 import json
 import pathlib
 import struct
@@ -867,6 +868,18 @@ class Repeated(Base):
     """§16.1-6: 30번 다시 연결 / 30번 다리 다시 시작에서 소켓·그리기 처리기·offscreen·타이머·처리기가 새지 않고,
     장 번호가 연결마다 새로 시작해 단조 증가하는지. 진짜 TCP(루프백 듣는 소켓 = 앱 자리)."""
 
+    def fd_names(self):
+        import os
+        if not os.path.isdir('/proc/self/fd'):
+            return []
+        out = []
+        for f in os.listdir('/proc/self/fd'):
+            try:
+                out.append('%s=%s' % (f, os.readlink('/proc/self/fd/' + f)))
+            except OSError:
+                pass
+        return out
+
     def fds(self):
         import os
         return len(os.listdir('/proc/self/fd')) if os.path.isdir('/proc/self/fd') else None
@@ -950,10 +963,15 @@ class Repeated(Base):
                     break
             self.assertFalse(sender.connected, 'cycle %d: closed connection noticed' % cycle)
             if cycle == 0:
+                gc.collect()  # FLAKY-CAUSES-03: 앞 시험이 남긴 닫히지 않은 소켓(쓰레기)이 이 30바퀴 사이에 GC로 닫혀 fd가 줄어 보였음(전체 실행에서 25 → 5) — 쥔 참조는 GC로 안 사라지므로 진짜 새는 것은 그대로 잡힘
                 baseline = (self.fds(), len(self.scene.handlers), self.scene.offscreens_alive, len(self.scene.timers))
+                fd_names0 = self.fd_names()
         self.assertEqual(sessions, list(range(1, 31)), 'one new session per reconnect, never skipped or reused')
+        gc.collect()
+        now = self.fd_names()
         self.assertEqual((self.fds(), len(self.scene.handlers), self.scene.offscreens_alive, len(self.scene.timers)), baseline,
-                         'open files/sockets · draw handlers · GPU offscreens · timers after 30 reconnects')
+                         'open files/sockets · draw handlers · GPU offscreens · timers after 30 reconnects'
+                         ' · fd gone: %r · fd new: %r' % (sorted(set(fd_names0) - set(now))[:12], sorted(set(now) - set(fd_names0))[:12]))
         self.assertLessEqual(self.scene.offscreens_alive, 2)
         self.assertEqual(len(self.scene.handlers), 1)
 
