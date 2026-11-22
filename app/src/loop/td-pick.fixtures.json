@@ -297,6 +297,30 @@
     "note": ""
    },
    {
+    "path": "/cw_probe/show_in",
+    "type": "selectTOP",
+    "family": "TOP",
+    "role": "select",
+    "rgba": [
+     0.6,
+     0.6,
+     0.6,
+     1.0
+    ],
+    "uv": [
+     0.25,
+     0.5078
+    ],
+    "map": "computed",
+    "from": 2,
+    "input": 0,
+    "share": null,
+    "weight": 0.5693,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
     "path": "/project1/render1",
     "type": "renderTOP",
     "family": "TOP",
@@ -311,8 +335,8 @@
      0.25,
      0.5078
     ],
-    "map": "computed",
-    "from": 2,
+    "map": "same",
+    "from": 5,
     "input": 0,
     "share": null,
     "weight": 0.5693,
@@ -407,6 +431,30 @@
     "note": ""
    },
    {
+    "path": "/cw_probe/show_in",
+    "type": "selectTOP",
+    "family": "TOP",
+    "role": "select",
+    "rgba": [
+     0.8,
+     0.76,
+     0.52,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 0,
+    "input": 0,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
     "path": "/project1/bloom",
     "type": "bloomTOP",
     "family": "TOP",
@@ -422,7 +470,7 @@
      0.5
     ],
     "map": "same",
-    "from": 0,
+    "from": 1,
     "input": 0,
     "share": null,
     "weight": 1.0,
@@ -450,7 +498,7 @@
      0.5139
     ],
     "map": "spread",
-    "from": 1,
+    "from": 2,
     "input": 0,
     "share": null,
     "weight": null,
@@ -475,7 +523,7 @@
      0.5
     ],
     "map": "same",
-    "from": 1,
+    "from": 2,
     "input": 0,
     "share": null,
     "weight": null,
@@ -500,7 +548,7 @@
      0.5139
     ],
     "map": "same",
-    "from": 2,
+    "from": 3,
     "input": 0,
     "share": null,
     "weight": null,
@@ -524,7 +572,7 @@
      0.5139
     ],
     "map": "moved",
-    "from": 2,
+    "from": 3,
     "input": 1,
     "share": null,
     "weight": null,
@@ -548,7 +596,7 @@
      0.5
     ],
     "map": "same",
-    "from": 3,
+    "from": 4,
     "input": 0,
     "share": null,
     "weight": null,
@@ -572,7 +620,7 @@
      0.5
     ],
     "map": "moved",
-    "from": 3,
+    "from": 4,
     "input": 1,
     "share": null,
     "weight": null,
@@ -621,6 +669,30 @@
     "note": ""
    },
    {
+    "path": "/cw_probe/show_in",
+    "type": "selectTOP",
+    "family": "TOP",
+    "role": "select",
+    "rgba": [
+     0.8,
+     0.72,
+     0.48,
+     1.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "same",
+    "from": 0,
+    "input": 0,
+    "share": null,
+    "weight": 1.0,
+    "check": "fits",
+    "hyp": false,
+    "note": ""
+   },
+   {
     "path": "/project1/bloom",
     "type": "bloomTOP",
     "family": "TOP",
@@ -636,7 +708,7 @@
      0.5
     ],
     "map": "same",
-    "from": 0,
+    "from": 1,
     "input": 0,
     "share": null,
     "weight": 1.0,
@@ -664,7 +736,7 @@
      0.5139
     ],
     "map": "spread",
-    "from": 1,
+    "from": 2,
     "input": 0,
     "share": null,
     "weight": null,
@@ -689,7 +761,7 @@
      0.5
     ],
     "map": "same",
-    "from": 1,
+    "from": 2,
     "input": 0,
     "share": null,
     "weight": null,
@@ -714,7 +786,7 @@
      0.5139
     ],
     "map": "same",
-    "from": 2,
+    "from": 3,
     "input": 0,
     "share": null,
     "weight": null,
@@ -723,23 +795,28 @@
     "note": ""
    },
    {
-    "path": "/vendor/secret",
-    "type": "noiseTOP",
+    "path": "/project1/vendor_in",
+    "type": "selectTOP",
     "family": "TOP",
-    "role": "protected",
-    "rgba": null,
+    "role": "select",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
     "uv": [
      0.6953,
      0.5139
     ],
     "map": "moved",
-    "from": 2,
+    "from": 3,
     "input": 1,
     "share": null,
     "weight": null,
     "check": null,
     "hyp": true,
-    "note": "inside the private COMP /vendor: not looked into"
+    "note": ""
    },
    {
     "path": "/project1/spot",
@@ -757,8 +834,32 @@
      0.5
     ],
     "map": "same",
-    "from": 3,
+    "from": 4,
     "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": ""
+   },
+   {
+    "path": "/project1/vendor_in",
+    "type": "selectTOP",
+    "family": "TOP",
+    "role": "select",
+    "rgba": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "uv": [
+     0.6,
+     0.5
+    ],
+    "map": "moved",
+    "from": 4,
+    "input": 1,
     "share": null,
     "weight": null,
     "check": null,
@@ -772,12 +873,31 @@
     "role": "protected",
     "rgba": null,
     "uv": [
+     0.6953,
+     0.5139
+    ],
+    "map": "same",
+    "from": 6,
+    "input": 0,
+    "share": null,
+    "weight": null,
+    "check": null,
+    "hyp": true,
+    "note": "inside the private COMP /vendor: not looked into"
+   },
+   {
+    "path": "/vendor/secret",
+    "type": "noiseTOP",
+    "family": "TOP",
+    "role": "protected",
+    "rgba": null,
+    "uv": [
      0.6,
      0.5
     ],
-    "map": "moved",
-    "from": 3,
-    "input": 1,
+    "map": "same",
+    "from": 8,
+    "input": 0,
     "share": null,
     "weight": null,
     "check": null,
