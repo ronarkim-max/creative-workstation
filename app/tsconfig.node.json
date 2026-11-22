@@ -20,5 +20,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "playwright.config.ts", "e2e", "e2e-electron", "tools", "src/worklets/cardinal/wasm-b64.d.ts"]
+  "include": ["vite.config.ts", "playwright.config.ts", "e2e", "e2e-electron", "tools", "src/worklets/cardinal/wasm-b64.d.ts"],
+  "exclude": ["tools/rt-compare-page.ts"]
 }
