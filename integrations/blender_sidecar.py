@@ -42,6 +42,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import blender_bridge as bb  # reuse PK-16 read-only analysis (analyze_blend, _tree_entry, _gn_inputs, _plain)
 import blender_mcp_socket as ms  # AI-MCP-01: the installed Blender MCP drives this scene on 127.0.0.1 (only while the app asks)
+import blender_rt as rt  # RT-VIEW-01: materials · lights · world · tracks · bake for the app's real-time view
 import blender_struct_edit as se  # BLEND-ALL-01: structural edits (node·modifier·material·object·hidden·parent) with exact inverses
 
 VERSION = 'blend-embed-1'
@@ -567,6 +568,10 @@ class Sidecar:
                     if known.get(host) == fp and cached is not None and cached[0] == fp and all(n in cached[1] for n in names):
                         skip.add(host)
         meshes, tris_total, truncated = {}, 0, False
+        b64 = req.get('enc') == 'b64'  # RT-VIEW-01(더하기만): 점·법선 Float32 · 삼각형 Uint32 를 base64로(JSON 숫자보다 작고 빠름 — 데스크톱이 형식 배열로 풂)
+        np = _numpy()
+        if b64 and np is None:
+            b64 = False
         for inst in dg.object_instances:
             ob = inst.object
             host = (inst.parent.original.name if inst.is_instance and inst.parent is not None else ob.original.name)
@@ -586,31 +591,57 @@ class Sidecar:
                 me.calc_loop_triangles()
                 mw = inst.matrix_world.copy()
                 m = meshes.setdefault(host, {'object': host, 'positions': [], 'indices': [], 'normals': []})
-                base = len(m['positions']) // 3
-                tri0 = len(m['indices']) // 3
+                base = len(m['positions']) // 3 if not b64 else m.get('_nv', 0)
+                tri0 = len(m['indices']) // 3 if not b64 else m.get('_nt', 0)
                 nm = mw.to_3x3().inverted_safe().transposed()  # VIEW3D-01: world-space vertex normals for the app's real-time viewport
-                for v in me.vertices:
-                    w = mw @ v.co
-                    m['positions'].extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
-                    n = nm @ v.normal
-                    n.normalize()
-                    m['normals'].extend((round(n.x, 4), round(n.y, 4), round(n.z, 4)))
+                if np is not None:  # RT-VIEW-01: same numbers, C speed (foreach_get + numpy) — the per-vertex Python loop was most of evaluate's time
+                    _part_np(np, me, mw, nm, m, base, b64)
+                else:
+                    for v in me.vertices:
+                        w = mw @ v.co
+                        m['positions'].extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
+                        n = nm @ v.normal
+                        n.normalize()
+                        m['normals'].extend((round(n.x, 4), round(n.y, 4), round(n.z, 4)))
                 if 'material' not in m:  # first drawn part decides (ASSUMPTION VIEW3D-MAT-ONE: one material per object in the app viewport)
                     mat = _viewport_material(me, ob)
                     if mat is not None:
                         m['material'] = mat
                     m['smooth'] = bool(len(me.polygons) and sum(1 for pl in me.polygons if pl.use_smooth) * 2 >= len(me.polygons))
-                for t in me.loop_triangles:
-                    if tris_total >= MAX_TRIS:
-                        truncated = True
-                        break
-                    a, b, c = t.vertices
-                    m['indices'].extend((base + a, base + b, base + c))
-                    tris_total += 1
+                room = MAX_TRIS - tris_total
+                nt = len(me.loop_triangles)
+                take = min(nt, max(0, room))
+                if take < nt:
+                    truncated = True
+                if np is not None:
+                    tv = np.empty(nt * 3, dtype=np.int32); me.loop_triangles.foreach_get('vertices', tv)
+                    tv = tv[:take * 3].astype(np.uint32) + np.uint32(base)
+                    if b64:
+                        m.setdefault('_idx', []).append(tv)
+                    else:
+                        m['indices'].extend(tv.tolist())
+                else:
+                    for t in me.loop_triangles[:take]:
+                        a, b, c = t.vertices
+                        m['indices'].extend((base + a, base + b, base + c))
+                tris_total += take
+                if b64:
+                    m['_nv'] = base + len(me.vertices); m['_nt'] = tri0 + take
+                # RT-VIEW-01: per-triangle material slot (names per object, index per triangle) — the real-time view shades each part
+                mnames, fm = rt.face_materials(me, ob)
+                slots = m.setdefault('materials', [])
+                remap = []
+                for nme in (mnames or [None]):
+                    if nme not in slots:
+                        slots.append(nme)
+                    remap.append(slots.index(nme))
+                m.setdefault('_fm', []).append((remap, fm, take))
                 if inst.is_instance and ob.original.name != host:  # TRACE-01: which original object each instanced part came from (measured — the depsgraph says so)
-                    m.setdefault('sources', []).append({'source': ob.original.name, 'from': tri0, 'to': len(m['indices']) // 3})
+                    m.setdefault('sources', []).append({'source': ob.original.name, 'from': tri0, 'to': tri0 + take})
             finally:
                 ob.to_mesh_clear()
+        for host, m in meshes.items():
+            _finish_mesh(np, m, b64)
         for host, m in meshes.items():  # VIEW3D-01: the object's own transform (for moving / rotating / scaling it in the app's 3D view)
             xf = _xform(bpy.data.objects.get(host), dg)
             if xf is not None:
@@ -643,6 +674,8 @@ class Sidecar:
             for host in list(self._mcache):
                 if host not in fps:
                     del self._mcache[host]
+        for m in out:
+            _encode_mesh(m)
         reply = {'type': 'evaluated', 'meshes': out, 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
         if known is not None:
             reply['sent'] = len(out) - len(skip)
@@ -651,6 +684,13 @@ class Sidecar:
             reply['cameras'] = cams
         if truncated:
             reply['truncated'] = MAX_TRIS
+        if req.get('rt', True) is not False:  # RT-VIEW-01: 재질·빛·세계(안개) — 실시간 실사 화면이 장면 빛으로 그림(옛 앱은 모르는 칸이라 그대로)
+            t1 = time.perf_counter()
+            reply['materials'] = rt.scene_materials(scene)
+            reply['lights'] = rt.lights(scene, dg)
+            reply['world'] = rt.world(scene, dg)
+            reply['frame'] = int(scene.frame_current)
+            reply['rtMs'] = round((time.perf_counter() - t1) * 1000, 2)
         return reply
 
     @staticmethod
@@ -695,6 +735,12 @@ class Sidecar:
                 h.update(b'P%d %d %d|' % (nv, nt, npl)); h.update(co.tobytes()); h.update(no.tobytes()); h.update(tv.tobytes()); h.update(sm.tobytes())
                 h.update(repr([round(float(mw[i][j]), 7) for i in range(4) for j in range(4)]).encode('ascii'))
                 h.update(repr((bool(inst.is_instance), ob.original.name, _viewport_material(me, ob))).encode('utf-8'))
+                mi = array('i', bytes(4 * npl))  # RT-VIEW-01: per-face material slots + their names decide faceMaterial
+                try:
+                    me.polygons.foreach_get('material_index', mi)
+                except Exception:  # noqa: BLE001
+                    pass
+                h.update(mi.tobytes()); h.update(repr([x.name if x is not None else None for x in getattr(me, 'materials', [])]).encode('utf-8'))
                 tris += nt
             finally:
                 ob.to_mesh_clear()
@@ -704,6 +750,60 @@ class Sidecar:
             h.update(repr(_xform(bpy.data.objects.get(host), dg)).encode('utf-8'))
             out[host] = h.hexdigest()
         return out, order, tris
+
+    # ---------- RT-VIEW-01: tracks · bake (docs/working/RT_VIEW_CONTRACT_20261122.md · integrations/blender_rt.py)
+    def tracks(self, req):
+        '''Sample real evaluated animation per frame over [a, b] (step ≥ 1): object/light/camera matrices, light energy/colour,
+        camera view frame/lens, animated material and world inputs; geometry that changes with time is only marked (path 'geometry').'''
+        scene = self.scene_obj()
+        fr = req.get('frames')
+        if fr is None:
+            fr = [int(scene.frame_start), int(scene.frame_end)]
+        ok = isinstance(fr, list) and len(fr) == 2 and all(isinstance(x, int) and not isinstance(x, bool) and -1048574 <= x <= 1048574 for x in fr) and fr[0] <= fr[1]
+        step = req.get('step', 1)
+        if not ok or not (isinstance(step, int) and not isinstance(step, bool) and 1 <= step <= 10000):
+            raise Fail('bad-request', 'tracks: frames [a, b](정수 a ≤ b) · step(1..10000)')
+        try:
+            fps, out, ms = rt.tracks(scene, fr, step)
+        except ValueError as e:
+            raise Fail('bad-request', str(e))
+        return {'type': 'tracks', 'fps': fps, 'frames': fr, 'step': step, 'tracks': out, 'ms': ms}
+
+    def bake(self, req):
+        '''Bake procedural material channels (baseColor·roughness·normal) of objects to PNGs in the folder the host names (dir —
+        the app-managed bake folder) with Cycles (GPU when there is one). Keyed by object + its evaluated mesh fingerprint + material
+        node trees + settings: the same key reuses the files. On a temporary copy — the user's objects and materials are untouched.'''
+        scene = self.scene_obj()
+        out_dir = req.get('dir')
+        if not isinstance(out_dir, str) or not os.path.isabs(out_dir) or '\0' in out_dir:
+            raise Fail('bad-request', 'bake: dir(절대 경로 폴더) 필요')
+        size = req.get('size', 1024)
+        samples = req.get('samples', 4)
+        if not (isinstance(size, int) and 16 <= size <= 8192 and isinstance(samples, int) and 1 <= samples <= 1024):
+            raise Fail('bad-request', 'bake: size(16..8192) · samples(1..1024)')
+        chans = req.get('channels') or list(rt.BAKE_CHANNELS)
+        if not isinstance(chans, list) or not chans or any(c not in rt.BAKE_CHANNELS for c in chans):
+            raise Fail('bad-request', 'bake: channels는 baseColor·roughness·normal 중')
+        objs = req.get('objects')
+        dg = bpy.context.evaluated_depsgraph_get()
+        if objs is None:
+            objs = [o.name for o in scene.objects if o.type == 'MESH' and not o.hide_render and any(sl.material is not None for sl in o.material_slots)
+                    and not rt.material(next(sl.material for sl in o.material_slots if sl.material is not None)).get('volumeOnly')]
+        if not isinstance(objs, list) or any(not isinstance(o, str) or bpy.data.objects.get(o) is None for o in objs):
+            raise Fail('not-found', 'bake: 없는 물체')
+        fps, _order, _tris = self._fingerprints(dg, set(objs))
+        gpu = None if req.get('cpu') else self._cycles_gpu()
+        results, t0 = [], time.perf_counter()
+        for name in objs:
+            if name not in fps:
+                results.append({'object': name, 'skipped': '평가된 메시 없음'})
+                continue
+            try:
+                results.append({**rt.bake(scene, name, out_dir, size=size, samples=samples, channels=chans, mesh_fp=fps[name], gpu=gpu), 'fp': fps[name],
+                                **({'geometryChanges': rt.geometry_time_reasons(bpy.data.objects[name])} if rt.geometry_time_reasons(bpy.data.objects[name]) else {})})
+            except Exception as e:  # noqa: BLE001 - one object failing does not stop the others
+                results.append({'object': name, 'error': '%s: %s' % (type(e).__name__, str(e)[:300])})
+        return {'type': 'baked', 'bakes': results, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'device': gpu or 'CPU'}
 
     # ---------- trace (TRACE-01: result → cause structure · read-only; 'ablate' changes the scene only inside one request and puts it back)
     def trace(self, req):
@@ -1361,10 +1461,10 @@ class Sidecar:
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
             fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace, 'frame': self.frame,
-                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'tracks': self.tracks, 'bake': self.bake, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
             fr = req.get('frame') if kind == 'evaluate' else None
             if isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:
@@ -1537,6 +1637,77 @@ def _viewport_material(me, ob):
     return out
 
 
+_NP = False
+
+
+def _numpy():
+    global _NP
+    if _NP is False:
+        try:
+            import numpy
+            _NP = numpy
+        except ImportError:
+            _NP = None
+    return _NP
+
+
+def _part_np(np, me, mw, nm, m, base, b64):
+    nv = len(me.vertices)
+    co = np.empty(nv * 3, dtype=np.float32); me.vertices.foreach_get('co', co)
+    no = np.empty(nv * 3, dtype=np.float32)
+    try:
+        me.vertices.foreach_get('normal', no)
+    except Exception:  # noqa: BLE001
+        no[:] = 0
+    co = co.reshape(-1, 3).astype(np.float64); no = no.reshape(-1, 3).astype(np.float64)
+    M = np.array([[mw[i][j] for j in range(4)] for i in range(4)], dtype=np.float64)
+    N = np.array([[nm[i][j] for j in range(3)] for i in range(3)], dtype=np.float64)
+    w = co @ M[:3, :3].T + M[:3, 3]
+    n = no @ N.T
+    ln = np.linalg.norm(n, axis=1, keepdims=True); ln[ln == 0] = 1.0
+    n = n / ln
+    if b64:
+        m.setdefault('_pos', []).append(w.astype(np.float32).ravel())
+        m.setdefault('_nor', []).append(n.astype(np.float32).ravel())
+    else:
+        m['positions'].extend(np.round(w, 5).ravel().tolist())
+        m['normals'].extend(np.round(n, 4).ravel().tolist())
+
+
+def _finish_mesh(np, m, b64):
+    """RT-VIEW-01: join per-part arrays (b64) · face materials compact (one name → no per-triangle array)."""
+    import base64
+    parts = m.pop('_fm', [])
+    names = m.get('materials') or []
+    if len(names) > 1:
+        chunks = []
+        for remap, fm, take in parts:
+            if fm is None:
+                chunks.append(bytes([remap[0] if remap else 0]) * take)
+            else:
+                raw = bytes(fm)[:take]
+                chunks.append(bytes(remap[min(b, len(remap) - 1)] for b in raw) if remap != list(range(len(remap))) else raw)
+        m['faceMaterial'] = base64.b64encode(b''.join(chunks)).decode('ascii')
+    if b64:
+        pos = np.concatenate(m.pop('_pos')) if m.get('_pos') else np.empty(0, np.float32)
+        nor = np.concatenate(m.pop('_nor')) if m.get('_nor') else np.empty(0, np.float32)
+        idx = np.concatenate(m.pop('_idx')) if m.get('_idx') else np.empty(0, np.uint32)
+        m.pop('_nv', None); m.pop('_nt', None)
+        m['_arr'] = (pos, nor, idx)  # encoded by _encode_mesh after the measures
+
+
+def _encode_mesh(m):
+    import base64
+    arr = m.pop('_arr', None)
+    if arr is None:
+        return
+    pos, nor, idx = arr
+    m['enc'] = 'b64'
+    m['positions'] = base64.b64encode(pos.astype('<f4').tobytes()).decode('ascii')
+    m['normals'] = base64.b64encode(nor.astype('<f4').tobytes()).decode('ascii')
+    m['indices'] = base64.b64encode(idx.astype('<u4').tobytes()).decode('ascii')
+
+
 def _xform(ob, dg):
     """VIEW3D-01: location / rotation (euler) / scale in the parent's space, the world matrix (16, row-major) and the 3×3 that
     turns a world-space change into the parent's space (identity without a parent) — so the app can move the object in world space."""
@@ -1563,6 +1734,22 @@ def _ancestors(ob):
 
 
 def _measure(name, m, obj):
+    np = _numpy()
+    if np is not None and name in ('vertex-count', 'area', 'volume', 'bbox-height'):  # RT-VIEW-01: same formulas, numpy (big meshes took seconds)
+        if '_arr' in m:
+            P, I = m['_arr'][0].astype(np.float64).reshape(-1, 3), m['_arr'][2].astype(np.int64)
+        else:
+            P, I = np.asarray(m['positions'], dtype=np.float64).reshape(-1, 3), np.asarray(m['indices'], dtype=np.int64)
+        if name == 'vertex-count':
+            return float(len(P))
+        if name == 'bbox-height':
+            return round(float(P[:, 2].max() - P[:, 2].min()), 6) if len(P) else 0.0
+        if not len(I):
+            return 0.0
+        A, B, C = P[I[0::3]], P[I[1::3]], P[I[2::3]]
+        if name == 'area':
+            return round(float(0.5 * np.linalg.norm(np.cross(B - A, C - A), axis=1).sum()), 6)
+        return round(abs(float((A * np.cross(B, C)).sum() / 6.0)), 6)
     p, idx = m['positions'], m['indices']
     if name == 'vertex-count':
         return float(len(p) // 3)
@@ -1596,7 +1783,10 @@ def _cameras(scene):
         d = o.data
         frame = d.view_frame(scene=scene)
         out.append({'name': o.name, 'active': scene.camera == o, 'type': str(d.type), 'matrix': [round(float(o.matrix_world[i][j]), 6) for i in range(4) for j in range(4)],
-                    'frame': [[round(float(c), 6) for c in v] for v in frame]})
+                    'frame': [[round(float(c), 6) for c in v] for v in frame],
+                    # RT-VIEW-01(더하기만): 렌즈(mm)·센서·자르는 거리 — 실시간 화면이 장면 카메라 그대로 그림
+                    'lens': round(float(d.lens), 6), 'sensor': [round(float(d.sensor_width), 6), round(float(d.sensor_height), 6)], 'sensorFit': str(d.sensor_fit),
+                    'clip': [round(float(d.clip_start), 6), round(float(d.clip_end), 6)]})
         if len(out) >= 16:
             break
     return out
