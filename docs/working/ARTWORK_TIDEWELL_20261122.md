@@ -153,6 +153,44 @@
 | TD-BACK-01 되돌림 길 | **완료(VM) · 진짜 TD 미검증** | TD frame DAT → OSC `/cw/td/<이름>` → 127.0.0.1:7414 → `desktop/td-back.cjs`(화면이 켤 때만 열림 · 이름 규칙 · 32개 · 30번/초 묶음) → 화면 `td-back-run.ts` → 기존 TD 받기 노드(MESH-01, external `{program:'td', path:'/cw/td', chan}`) → 법칙 → Max/Blender/Live 보내기 · 앱 안 Pd `[r cw_td_<이름>]`. 시험: 진짜 UDP(파이썬이 TD 글 그대로 보내고 데스크톱 받기 코드가 받음, desktop 4) · 단위 7(그물 계산: 밝기 0.25 → 법칙 → Max FDN 크기 0.6 · 저장·열기·실행 취소) · e2e 1(가짜 다리: 목록·받기 노드로·작품이 쓰면 받기 유지·실행 취소로 닫힘 · 화면 봄). |
 | E3 고리 4 실제 흐름 | **미검증(PC)** | 진짜 TD에서 frame DAT가 매 프레임 돌고 Max 잔향 크기가 TD 밝기를 따라가는지 — USER_ACTION_QUEUE 80. |
 
+### 2026-11-22 TD-PRO-01 TD 단계 프로 품질 · 월드 시간 따라 바뀌는 모습 — `claude/tide-td` (A3 · ART-TOOLS-01 · ART-TIME-01)
+읽은 원문: AGENTS.md · CLAUDE.md(ART-TOOLS-01·ART-TIME-01 사용자 원문) · PROJECT_VISION.md · 이 문서 1~3절·TD 절 · `build_tidewell_td.py`·`verify_glsl.cjs`·`fake_td.py`·`test_tidewell_td.py` 전부 · CURRENT_STATE 맨 위(PC 실측 다섯째: TD 첫 실행 결함 셋 · TD-PROBE-UPGRADE-01 · TD-REAL-WIRE-01) · EMBED-TO-TD-01 · Derivative GLSL TOP·Constant CHOP 문서 · PoST(GRNCH) Derivative 페이지·GitHub README·화면 사진.
+
+**TD 도구 목록(ART-TOOLS-01 · 사용자 PC `Documents\Derivative\Palette`)**
+| 도구 | 씀? | 이유 |
+|---|---|---|
+| PoST/PoST.tox(+ LUTs 51개) | **씀** | grade 뒤 마무리: 레벨·LUT·컬러 밸런스·커브·BG·흑백·안티에일리어싱(페이지 LvL·Lut Controls·Curves·BG·Mono·AAI — 화면 사진). **조사 결과 PoST에는 블룸·글레어·색수차·렌즈 먼지·필름 입자·비네트가 없음**(README 기능 목록) → 그것들은 우리 GLSL 두 장(glare·grade)이 함. 장마다 LUT: I `Azrael 93` · II `ColdChrome` · III `Rec709_Kodak_2383_D65`(필름 인화 흉내) · IV·끝 `Korben 214`(VM에서 51개 중 후보 18개를 장 그림에 얹어 보고 고름 — `Faded 47`은 IV를 자주색으로 물들여 버림) |
+| RayTK-0.46.tox | 안 씀(이번) | 결과가 Blender 렌더 위 2D 화면 합성이라 레이마칭 체적이 장면과 맞으려면 Blender 카메라·깊이가 TD로 와야 함(지금 길 없음). RayTK 망은 ROP 조각을 편집기로 잇는 구조라 TD 없이 글로 짓고 검증할 수 없음 → 체적 빛은 grade의 빛살(화면 공간 · 18점)로 대신. 다음 후보: 깊이 그림이 TD로 오면 RayTK 체적 빛 |
+| MediaPipe/*.tox | 안 씀 | 카메라·몸 인식 — 이 작품의 입력(소리·월드 시간·Blender 그림)에 없음 |
+| TDXMorph/*.tox | 안 씀 | 모양 바꾸기(morph) — 2D 빛 단계에 쓸 자리 없음. 결정 형태는 Blender GN이 쥠 |
+
+**바뀐 것** (`integrations/artworks/tidewell/td/build_tidewell_td.py`)
+| 무엇 | 전 | 지금 |
+|---|---|---|
+| 커스틱 | 물결 7개 높이를 9번 차분(화소당 63번) · 1/(|det|+0.06) · 화소당 1점 | 너울 6(중력파) + 잔물결 6(표면 장력 항 `sqrt(gk + s k³)`) **해석 미분**(높이·기울기·헤세 한 번에) · 물방울 파문은 둥근 함수의 1·2차 미분 · 세기 = 굴절 사상 야코비안의 넓이 비 `1/sqrt(det² + ε²)`(ε = 빛 근원 크기) · 파장별 굴절률(빨강 1.331·초록 1.336·파랑 1.343 × disperse)로 세 색 접힘 자리가 갈라짐 · 바닥 깊이(화면 아래 얕음) · Beer-Lambert 흡수(빨강부터) · 물속 산란·안개 · **화소당 4점**(계단 줄임) · 선형 빛(입력 sRGB → 선형)으로 계산해 HDR(16비트 실수)로 |
+| 마무리 | 커스틱 셰이더 끝에서 톤 사상·비네트·약한 입자 | `glare`(320×180 · 밉맵으로 읽음 · 두 반지름 번짐 + 가로 빛줄기) → `grade`(블룸 · 빛살 · 렌즈 먼지(빛 번짐에 곱해 보임) · 색수차 · 노출·화이트 밸런스 · **ACES(Hill RRT+ODT 근사)** · 들어올림/이득·채도·대비 · 광학 비네트 · 필름 입자(중간 밝기에서 셈 · 매 장 바뀜)) → **PoST** → out |
+| 장별 모습 | 셰이더 안 고정 숫자(장 넷) | **장별 모습 표 `chapter_looks`(TD 안 Table DAT — TD-LOOK-01)**: 한 줄 = 시작 마디·섞는 마디·물(amp flow drop focus)·광학(disperse depth absorb fog)·빛 색·세기·잔상(trail refract swirl zoom)·보정(exposure temp sat contrast lift gain)·렌즈(bloom streak shafts dirt aberration grain vignette)·PoST(lut lut_mix). 매 프레임 월드 박(/cw_probe/world_beat)으로 줄을 차례로 smoothstep 섞어 `look_now`에 → 셰이더 값이 거기서 읽음. **사람이 칸을 고치면 다음 프레임부터 그대로 · 줄을 더하면 장이 늘어남**(작품 문서 2절은 장 넷 + 끝(58→64마디 빛이 꺼짐) 한 줄). 손잡이 `look_*`는 그 위에 곱함 |
+| 멈춘 장면 | 물결 시간 = 월드 초 → 월드가 멈추면 물도 멈춤 | `water_clock`: 재생 중엔 실제 시간대로, 멈추면 `look_idle`(0.35) 빠르기로 흐름 · 박 물방울은 재생 중에만 |
+| GLSL TOP 값 칸 | `uniname<i>`·`value<i>x`(옛 이름 — 문서에 없음) | Derivative 문서의 **Vectors 순서열** `seq.vec.numBlocks` + `vec<i>name`·`vec<i>valuex..w`(커스틱 8칸 · grade 7칸). 그 이름이 없는 TD면 옛 이름으로(어느 쪽인지 skipped에 남음) |
+| PoST | — | `COMP.loadTox(<팔레트>/PoST/PoST.tox)` → `/tidewell/post`(grade → post → out, 같은 망). 찾는 차례: `TIDEWELL_POST_TOX` → `app.userPaletteFolder` → `~/Documents/Derivative/Palette` → `%USERPROFILE%/OneDrive/Documents/…`. 없거나 못 불러오면 grade → out · Textport에 한 줄(멈추지 않음). **파라미터 이름을 짐작하지 않음**: 불러온 뒤 TD가 주는 `customPars`를 `post_pars` 표에 그대로 적고, 이름에 lut이 든 페이지의 메뉴/파일 칸을 LUT 칸으로 씀(못 찾으면 적고 건너뜀). `TIDEWELL_POST = False`면 안 씀 |
+
+**ASSUMPTION(TD-PRO-01)**: 빌드 글 `ASSUMPTIONS`(6~8번이 새것) — PoST가 In/Out TOP 하나씩인 필터 COMP · LUT 메뉴가 LUTs 폴더 파일 이름 목록 · 물결 시계는 되감기 때 같은 자리로 돌아가지 않음(장 모습은 박을 따름).
+
+**검증**
+| 항목 | 등급 | 근거 |
+|---|---|---|
+| 세 GLSL 컴파일·렌더 | **GLSL VM 검증** | `verify_glsl.cjs`: 커스틱↔피드백(48장 = 2초) → 글레어(1/4 · 밉맵) → grade → (LUT 흉내)를 WebGL2(SwiftShader)로. 장별 값은 빌드 글의 `LOOK_CODE`를 파이썬으로 그대로 실행해 마디마다 계산. 입력은 Blender **작업 중** 장 렌더(`/tmp/tw/r3` 384×216 — 완성본 아님, A2가 다시 짓는 중) · LUT는 PoST GitHub의 같은 .cube를 lut_mix만큼(PoST 자체의 레벨·커브·AA는 흉내 안 함). 결과·sha256: 저장소 밖 `/home/claude/wt/tide-td-out/final/report.json` |
+| 직접 본 그림(Claude) | — | I(7마디) 짙은 청색 어둠에 희미한 물빛 무늬가 결정 위로 · I→II 경계(11.6→12마디, 장마다 값이 실제로 바뀌며 섞임) · II(22) 얼음빛 수영장 바닥 같은 빛 그물이 결정 다발을 덮음 · III(40) 가장 좋음 — 어두운 물속에 날카로운 청록 빛 그물·결정에 호박·초록 분산·떠 있는 반짝임 · IV(54) 회청 어둠 속 결정만 분산으로 빛남 · 끝(62.5) 거의 꺼짐. 장 사이 차(화소 평균): I↔II 0.27 · II↔III 0.30 · III↔IV 0.08. 약점: II가 밝은 편(평균 0.33 — 입력 그림 자체가 밝음) · 빛 그물이 화면 전체에 고르게 깔려 장면의 수면 위치와 맞지 않음(깊이·수면 마스크가 TD로 오지 않음 — 다음 판단거리) · 입력 그림이 384×216이라 흐림 |
+| 고리 3 소리 → 빛 | **GLSL VM 검증** | II에서 소리만 0 → 1: 화소 평균 차 0.144 · 평균 밝기 0.243 → 0.318. 손잡이만 바꿔도 0.114(직접 편집) |
+| 네트워크·PoST 끼우기·표 섞기·물결 시계 | **fake-sdk** | `test_tidewell_td.py` 15(새 8): PoST가 grade 뒤 · 같은 망 · post_pars · 장마다 LUT(III → Kodak 2383 · II → ColdChrome · 표에 없는 LUT는 적고 그대로) · 팔레트 없음/못 불러옴/LUT 칸 없음/끔 · 홈 경로에서 찾음 · 표 섞기(경계에서 반씩 · 끝에서 빛 꺼짐 · 장마다 다름) · **사람이 칸을 고치면 다음 프레임 값** · 줄을 더하면 장이 늘어남 · 멈춤에도 물결 시계 흐름. 가짜 TD에 GLSL TOP 문서 이름·순서열 블록·loadTox·사용자 파라미터를 더함(진짜 TD 규칙 — 출력 쪽 잇기 = 입력 0 바꿈, 여러 입력 GLSL — 그대로). 파이썬 전체 284 통과 |
+| 진짜 TD | **미검증(PC)** | 세 GLSL의 TD 컴파일 · 값 칸 이름 · PoST 실제 파라미터·LUT 칸 · 1280×720에서 초당 장 수(커스틱 4점 × 12물결 + 글레어 48점 + grade) |
+
+**PC에서(사용자 또는 PC 세션)**: TD Textport에 한 줄(설치본 경로 — 다른 곳에 깔았으면 그 경로로):
+```
+TIDEWELL_REPLACE = True; exec(open(r'C:\Users\User\AppData\Local\Programs\Renat Table\integrations\artworks\tidewell\td\build_tidewell_td.py', encoding='utf-8').read())
+```
+확인할 것: ① Textport의 `skipped`·`built without`·PoST 줄 ② `/tidewell/post_pars` 표(PoST 실제 이름 — 다음 판에 이름을 고정할 근거) · `op('/tidewell').fetch('lut_applied')` ③ 앱 결과 화면의 TD 그림이 장마다 바뀌는지(타임라인 재생 · 12·32·48마디 앞뒤) ④ 초당 장 수(낮으면 커스틱 4점 → 1점, `glare` 크기) ⑤ PoST LUT 메뉴가 비었으면 README대로 `PoST/LUTs` 폴더를 프로젝트(.toe) 폴더 옆에 두어야 할 수 있음(사용자 파일 복사 — 우리가 하지 않음).
+
 ### 6-I 통합 — 작품 파일 · 진짜 종단 · 측정 (2026-11-22 · 브랜치 `claude/art-int` · Claude(무인 — 사용자 사전 구두 승인 11-22 00:55))
 읽은 원문: 사용자 첨부 지시 전문(`d2277884-attachment.txt` 2·3·4절) · 이 문서 1~6절 전체(6-S 소리 · Blender · TD) · `AGENTS.md`(FIX-OR-FEATURE-01 · PHILOSOPHY-OPS-01) · `integrations/artworks/tidewell/` 전부(blender·pd·max·td·project·tools) · `app/e2e/blend-embed-real.spec.ts` · `blend-mat-real.spec.ts` · `loop/beat-area-example.ts` · `loop/blend-link.ts` · `app/world-clock-run.ts`·`world-timeline.tsx`·`world-lane-row.tsx` · `model/world-lanes.ts` · `model/blend.ts` · `app/blend-client.ts`·`blend-link-run.ts` · `loop/music-player.ts`·`music-render.ts` · `loop/td-back.ts`·`td-back.test.ts` · `app/pd-panel.tsx`.
 
