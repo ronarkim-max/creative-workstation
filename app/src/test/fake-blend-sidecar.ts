@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   // GIZMO-CAM-01: 카메라 행렬(월드 ← 카메라, 행 우선) — y=-6 · z=0에서 +y를 봄(카메라 -Z = 월드 +y) · 프레임 = 화면 전체
@@ -169,6 +169,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         const m = mesh(), zs = m.positions.filter((_, i) => i % 3 === 2)
         const known = opts.fingerprints ? (req as unknown as { known?: Record<string, string> }).known : undefined
         const all: Record<string, unknown>[] = opts.two ? [m, rock()] : [m]
+        if (opts.crystals) { const r = rock(); for (const [i, o] of ['CW_CaveFloor', ...Array.from({ length: opts.crystals }, (_, k) => `CW_Crystal_${k}`)].entries()) all.push({ ...r, object: o, positions: r.positions.map((v, j) => (j % 3 === 0 ? v - 6 + i * 1.4 : j % 3 === 1 ? v + 2 : v)) }) }
         const meshes = known ? all.map((x) => { const fp = fpOf(x), o = String(x.object); return known[o] === fp ? { object: o, fp, same: true } : { ...x, fp } }) : all
         return { ...base, ok: true, type: 'evaluated', ...(opts.camera ? { cameras: [CAM] } : {}), meshes, ...(known ? { sent: meshes.filter((x) => !(x as { same?: boolean }).same).length } : {}), measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
       }

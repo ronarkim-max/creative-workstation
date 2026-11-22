@@ -50,6 +50,7 @@
 
 ## Claude — 지금 (승인 범위)
 - [ ] AI-BLEND-KEEP-01(11-22 무인 · R4 남은 일 5번 · `claude/fix-ai-blend-keep`): AI가 MCP로 고친 Blender 장면을 부름 끝에 새 사본으로 떠 둬 작품에(`blend.keep` 한 칸) — 재현·고침·단위·e2e·진짜 bpy·진짜 Electron 종단 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · PC에서 진짜 Claude로 첫 짓기 → 저장 → 다시 열기 · 남은 것: 부름 도중 사이드카가 죽으면 그때까지의 MCP 고침 잃음 · 떠 둔 사본 정리
+- [x] PC-CARD-01 · PC-SMALLBOX-01(11-22 · `claude/pc-fix-card-box`): 동시 짓기 카드 MCP 줄(늦게 끝난 프로그램별 부름 기록이 덮음 · off 빠짐) · TD 그림 앞 작은 칸 겹침 — 고침·desktop·단위·e2e 2 → PC 사람 확인은 다음 업데이트 파일 뒤
 - [ ] FIX-MULTI-LANE(11-22 무인 · R4 남은 일 7번 · `claude/fix-multi-lane`): 부모·자식 이중 적용 · 장면 막대/XY/AI가 레인 값을 고칠 때 점 — 고침·단위·e2e·진짜 bpy 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · 남은 길(버전 가져오기·실험 채택·박자 적용)은 같은 alsoOps로
 - [ ] STAB-MUSIC-185(11-22 무인 · `claude/stab-185`): 원인 확정·고침·단위 회귀 시험 끝 → ui-r5에 합침 · 전체 `npm run check` · 진짜 종단 #112를 부하 때 여러 번 · 다음 업데이트 파일에 넣음
 - [ ] KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01(11-21 14:36): 구현·시험(단위·e2e) 끝 → P22 업데이트 · PC에서 5분 짓기 결과가 뜨는지(빈 장면에서 · 뺀 Max 안 보임)

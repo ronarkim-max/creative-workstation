@@ -37,3 +37,19 @@
 .blend-stage button { font-size: 11px; }
 /* 바깥 앱(TD·Blender 창) 그림을 앞에 두면 그 그림이 먼저 — 큰 화면도 작은 칸 자리로 */
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big { inset: auto 12px 12px auto; width: 360px; height: 300px; border-radius: 8px; z-index: 4; }
+/* PC-SMALLBOX-01(PC 11-22 09:55): 위 줄은 칸 크기만 줄이고 큰 화면용 '그림 위에 띄우기'(absolute) 자리는 그대로여서 300px 칸 안에서 머리글·손잡이 단추·
+   시점·물체 단추가 겹쳤음 → 이 자리에서는 작은 칸(예전)과 같은 차례 배치: 머리글(제목 한 줄 + 나머지 아래로) → 3D 그림(손잡이 단추는 그림 오른쪽 아래) → 도구.
+   물체 단추는 한 줄(넘치면 옆으로 밀기). 큰 화면 배치는 그대로. */
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big { bottom: 52px; height: auto; max-height: calc(100% - 64px - var(--bar-h, 40px)); padding: 8px; gap: 4px; background: rgba(12, 14, 18, .86); overflow-y: auto; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-head { position: static; transform: none; max-width: none; background: none; padding: 0; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-head strong { flex: 1 1 100%; overflow: hidden; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-view { flex: 0 0 auto; height: 180px; border-radius: 6px; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-tools { position: static; transform: none; max-width: none; background: none; padding: 0; align-items: stretch; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-objects { flex-wrap: nowrap; overflow-x: auto; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-objects > button { flex: 0 0 auto; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-chosen { flex-wrap: wrap; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-chosen > button { flex: 0 0 auto; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-tools3d { top: auto; left: auto; right: 6px; bottom: 6px; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-view-gizmo { top: 10px; right: 10px; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-note { left: 8px; top: 8px; bottom: auto; transform: none; font-size: 12px; }
+.stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-error { position: static; }

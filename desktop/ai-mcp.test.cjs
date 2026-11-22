@@ -266,3 +266,38 @@ test('SPEED-PAR-01: 프로그램별 부름(withApp:false)은 앱 안 작품 도�
   const q = await m.prepare({ apps: ['blender'] });
   try { assert.equal(readyAsked, 1); assert.ok(q.tools.includes('app_apply_steps')); } finally { await q.finish(); }
 });
+
+test('PC-CARD-01(PC 11-22 09:55): 동시 짓기 — 카드 기록은 본래 부름 + 프로그램별 부름을 합침(늦게 끝난 Pd 부름이 덮지 않음) · 사람이 뺀 Max만 off · 되돌리기는 모두', async () => {
+  car = fakeCar(); const base = fakeHub();
+  const hub = async (b) => (b.list && b.server === 'pd' ? { ok: true, tools: ['pd_init', 'pd_create_object'], schemas: {} } : base(b));
+  const pd = { ask: async () => ({ ok: true, track: 't', objects: 0, mark: 'm' }), bridge: { open: async () => ({ ok: true }), close: async () => {} } };
+  const work = { ask: async () => ({ ok: true, text: '첫 짓기 중' }) };
+  const m = createAiMcp({ hub, ensure: async () => ({ ok: true }), car, pd, work, node: () => ({ command: process.execPath }) });
+  // 사람이 Blender·TD·Pd·Max를 골랐고 Max는 '빼고 계속'으로 빠짐 → 화면은 Blender·TD·Pd 부름만 띄우고(ai-parallel-build partsStart) 본래 부름은 apps:[]
+  const parts = []; for (const a of ['blender', 'td', 'pd']) parts.push(await m.prepare({ apps: [a], withApp: false }));
+  const main = await m.prepare({ apps: [] });
+  await main.finish(); for (const p of parts) await p.finish(); // Pd가 가장 늦게 끝남(PC 그대로)
+  const r = m.last();
+  assert.equal(r.servers.blender.ok, true, 'Blender 부름의 결과 — 사람이 뺀 것이 아님');
+  assert.equal(r.servers.td.ok, true);
+  assert.equal(r.servers.pd.ok, true);
+  assert.equal(r.servers.app.ok, true, '앱 안 노드는 본래 부름의 결과(Pd 부름의 "한 프로그램만"이 아님)');
+  assert.equal(r.servers.max.ok, false); assert.equal(r.servers.max.off, true, '사람이 뺀 Max만 off');
+  for (const k of ['blender', 'td', 'pd', 'app']) assert.ok(!r.servers[k].off, `${k}는 off가 아님`);
+  // 다음 부름(동시 아님)에는 지난 프로그램별 부름이 섞이지 않음
+  await new Promise((res) => setTimeout(res, 5));
+  const next = await m.prepare({ apps: ['blender'] }); await next.finish();
+  const r2 = m.last();
+  assert.equal(r2.servers.td.off, true, '지난 TD 부름 결과를 다음 부름에 섞지 않음');
+  assert.equal(r2.servers.blender.ok, true);
+  // 되돌리기: 프로그램별 부름(Blender)이 지은 것도 — 늦게 끝난 Pd 부름만이 아니라
+  const parts2 = []; for (const a of ['blender', 'pd']) parts2.push(await m.prepare({ apps: [a], withApp: false }));
+  const main2 = await m.prepare({ apps: [] });
+  car.addEntry(); // Blender 부름 동안 MCP로 고친 것 하나
+  await main2.finish(); for (const p of parts2) await p.finish();
+  const u = await m.undoLast();
+  assert.equal(u.ok, true);
+  assert.match(u.detail, /Blender: 실행 전 장면으로/, 'Blender 부름이 지은 것을 되돌림');
+  assert.equal(m.last().undone, true);
+  assert.equal((await m.undoLast()).ok, false, '두 번 되돌리지 않음');
+});

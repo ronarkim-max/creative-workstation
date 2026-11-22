@@ -237,7 +237,8 @@ export interface AiMcpReport {
   used: boolean
   why?: string
   at?: number
-  servers?: Record<string, { ok: boolean; why: string; route: string }>
+  /** off = 이번 부름에서 뺀 것(사람이 뺐거나 동시 짓기에서 다른 부름이 맡음) — 카드에 안 씀(PC-CARD-01) */
+  servers?: Record<string, { ok: boolean; why: string; route: string; off?: boolean }>
   calls?: number
   tools?: { name: string; ok: boolean; route?: string }[]
   writes?: { blender: number; max: number; td: number }

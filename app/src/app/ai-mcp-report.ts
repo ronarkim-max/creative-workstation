@@ -2,7 +2,7 @@
 import type { AiMcpReport } from './connections.ts'
 import { aiApps } from './ai-apps.tsx'
 
-const NAMES: Record<string, string> = { blender: '앱 안 Blender', td: 'TouchDesigner', max: 'Max' }
+const NAMES: Record<string, string> = { blender: '앱 안 Blender', td: 'TouchDesigner', max: 'Max', pd: '앱 안 Pd', app: '앱 안 노드' } // PC-CARD-01: 'pd'·'app'이 날 이름으로 보였음
 const ROUTE: Record<string, string> = { 'installed-mcp': '설치한 MCP', direct: '앱이 바로' }
 
 export function mcpLineText(r: AiMcpReport): string {
@@ -10,7 +10,7 @@ export function mcpLineText(r: AiMcpReport): string {
   // 11-19 사용자 "짧은 표현": 앱별 칩 한 줄(✓ = 이번에 씀 · ✗ = 못 씀과 짧은 이유). 길은 설치한 MCP가 기본, '앱이 바로'일 때만 덧붙임
   // PICK-APPS-01(사용자 11-21 14:31): 사람이 빼기로 고른 앱은 줄에 안 씀('못 씀'으로 보이지 않게)
   const picked = aiApps.picked() // off = 이번 부름에서 뺀 것(사람이 뺐거나, 동시 짓기에서 다른 부름이 맡음) — 안 씀
-  const per = Object.entries(r.servers ?? {}).filter(([k, v]) => !(v as { off?: boolean }).off && (!picked || k === 'app' || picked.includes(k as never))).map(([k, v]) => v.ok ? `${NAMES[k] ?? k} ✓${v.route && v.route !== 'installed-mcp' ? `(${ROUTE[v.route] ?? v.route})` : ''}` : `${NAMES[k] ?? k} ✗ ${v.why}`)
+  const per = Object.entries(r.servers ?? {}).filter(([k, v]) => !v.off && (!picked || k === 'app' || picked.includes(k as never))).map(([k, v]) => v.ok ? `${NAMES[k] ?? k} ✓${v.route && v.route !== 'installed-mcp' ? `(${ROUTE[v.route] ?? v.route})` : ''}` : `${NAMES[k] ?? k} ✗ ${v.why}`)
   const w = r.writes ?? { blender: 0, max: 0, td: 0 }
   const made = [w.blender && `Blender ${w.blender}번 고침`, w.td && `TD ${w.td}개 지음`, w.max && `Max ${w.max}개 더함`].filter(Boolean).join(' · ')
   return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${r.undone ? ' · 되돌림' : ''}`

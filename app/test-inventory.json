@@ -3529,6 +3529,10 @@
     "unit tools/artwork-tidewell.test.ts › ART-TIDEWELL-01 소리 — 앱 시퀀서 편곡(앱 엔진) 앱 엔진 WAV 구간(장 I 마디 9–10 · 장 III 마디 37–38): 놓침 0 · 리미터 아래(< −1 dBFS) · Pd만 들으면 장 III가 장 I보다 밝음(시계가 WAV에서도 Pd에 감)",
     "unit tools/artwork-tidewell.test.ts › ART-TIDEWELL-01 소리 — 앱 시퀀서 편곡(앱 엔진) 전체 렌더 길: CW_TIDEWELL_OUT=<폴더>면 64마디 + 꼬리 8초 전체를 앱 엔진으로 그려 WAV·측정 JSON을 그 폴더에 · 없으면 같은 길로 첫 마디만(파일 안 씀)",
     "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) ART-TIDEWELL-01 결함 고침: 월드 시계([r cw_beat]·cw_time·cw_bpm·cw_play)가 WAV 렌더에서도 블록마다 Pd에 감(예전: 메인 스레드만 보내 WAV에는 안 감 → 시간 따라 바뀌는 패치가 조용) · 정지하면 cw_play 0 · pdSends로 바깥 값([r cw_area])도",
-    "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) ART-TIDEWELL-01 고리 5 결함 고침: 월드 타임라인 레인이 Pd [r 이름]을 움직임 — 재생기가 블록마다(실시간과 WAV가 같은 길) · 레인이 없으면(고치기 전과 같은 꼴) 값이 안 감"
+    "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) ART-TIDEWELL-01 고리 5 결함 고침: 월드 타임라인 레인이 Pd [r 이름]을 움직임 — 재생기가 블록마다(실시간과 WAV가 같은 길) · 레인이 없으면(고치기 전과 같은 꼴) 값이 안 감",
+    "e2e pc-card-mcp-line.spec.ts › PC-CARD-01 넷을 골랐고 Max만 빼고 계속 → 카드 MCP 줄: 지은 Blender·TD·Pd는 ✓ · 사람이 뺀 것은 Max뿐(줄에 안 씀) · 앱 안 노드는 본래 부름 것",
+    "e2e pc-smallbox.spec.ts › PC-SMALLBOX-01 TD 그림이 앞일 때 작은 칸: 머리글·손잡이 단추·시점·전체 보기·물체 단추가 서로 안 겹치고 칸 안에 · 아래 입력 줄에 안 가림",
+    "node PC-CARD-01(PC 11-22 09:55): 동시 짓기 — 카드 기록은 본래 부름 + 프로그램별 부름을 합침(늦게 끝난 Pd 부름이 덮지 않음) · 사람이 뺀 Max만 off · 되돌리기는 모두",
+    "unit src/app/ai-mcp-report.test.ts › AI-MCP-01 카드 줄 PC-CARD-01: off(이번 부름에서 뺀 것)는 줄에 안 씀 · pd·app은 사람 이름으로"
   ]
 }

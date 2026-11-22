@@ -28,6 +28,19 @@
 - 읽은 원문: 사용자 첨부 지시 전문(d2277884) · AGENTS.md · R4_REMAINING CW-906·PK-19·CW-903 줄·8번 · R4_PRECHECK_AUDIT CW-903·CW-906 원문 줄(1절)과 갱신 줄 · R4_TALLY 4차 CW-906 판정·7절 점검 코드 확인 · R4_REVIEW_CODEX 4차 CW-903 줄 · DECISION_REQUESTS·DECISIONS_CURRENT UX-R5-01 · 11-18 결정 3건 1번(점검 규칙 "기준을 느슨하게 하지 않음") · win-probe.ts·pk19-access.spec.ts·number-field.tsx·route-ui.tsx MappingEditor·td-structure-view.tsx ParRow·ext-random.ts 전문/관련부.
 - Philosophy fit: 직접 편집 자유를 지키는 검사(조작에 실제로 닿는가)를 엄격하게 · 선을 고르기 쉬운 배치로(구조를 직접 고치는 길 넓힘) · 조절 범위를 막지 않아 그 프로그램에서 되는 값을 그대로 쓸 수 있음(정밀도·자유 유지) · 줄인 것 없음.
 
+## PC-CARD-01 · PC-SMALLBOX-01 — PC 실측(11-22 09:55 · 설치본 P30)에서 찾은 화면 결함 둘 (11-22 · `claude/pc-fix-card-box` · 사용자 사전 구두 승인 11-22 00:55 · FIX-OR-FEATURE-01 "코드로")
+- **PC-CARD-01** 증상: 넷(Blender·TD·Pd·Max)을 고르고 짓기 → Max만 45초 안에 안 붙어 '빼고 계속' → 끝난 카드 MCP 줄 "앱 안 Blender ✗ 이번에는 사람이 빼기로 골랐어요 · pd ✓ · app ✗ 이 부름은 한 프로그램만 · TouchDesigner ✗ … · Max ✗ …" — 같은 카드 '앱마다 지은 것'은 셋 다 지었음.
+  - 원인(확정 · 재현 시험으로 PC 글 그대로 나옴): ① `desktop/ai-mcp.cjs`의 기록 칸(`last`)이 하나라 SPEED-PAR-01의 프로그램별 부름(apps:[그 앱] · 앱 안 작품 도구 없음)이 끝날 때마다 덮음 → 카드는 **가장 늦게 끝난 Pd 부름** 기록을 보였음(그 부름에서는 다른 앱이 모두 '뺌', 앱 안 노드는 '한 프로그램만'). '빼고 계속'은 Max만 뺐음(화면 `precheckApps`는 맞음). ② 기록 요약(`summarize`)이 `off` 표시를 버려 화면의 '뺀 것은 안 씀' 거르기가 듣지 않았음.
+  - 고침: 프로그램별 부름은 자기 칸(`parts[app]`)에 · 화면이 보는 기록 = 본래 부름 + 그와 겹쳐 돈 프로그램별 부름(그 앱 칸은 그 부름 결과 · 도구 수·지은 수 더함 · 지난 짓기 것은 안 섞음) · `off` 보존(프로그램별 부름의 앱 안 작품 칸도 off) · 카드 이름 `pd`→'앱 안 Pd', `app`→'앱 안 노드'. 되돌리기(카드 '실행 취소'·'바깥에 지은 것 되돌리기')도 본래 + 프로그램별 부름 모두(전에는 마지막에 끝난 부름 것만 — DECISIONS SPEED-PAR-UNDO 남은 위험이 이것으로 풀림).
+- **PC-SMALLBOX-01** 증상: TD 그림이 앞일 때 오른쪽 아래 '내장 Blender 장면(작게)'에서 머리글(제목·실제 평가·그림 종류·단추)·손잡이 단추(옮기기·돌리기·크기·모두)·물체 단추(CW_CaveFloor·CW_Crystal_*)·시점·전체 보기가 겹침.
+  - 원인: `blend-stage.css`의 'TD 그림이 앞이면 큰 화면을 작은 칸 자리로' 줄이 크기만 줄이고 큰 화면용 '그림 위에 띄우기'(absolute: 머리글 위 가운데 · 손잡이 왼쪽 위 · 도구 아래 52px)는 그대로 → 300px 칸 안에 겹침. 목록은 select가 아니라 물체 단추 줄(여러 줄로 넘쳐 위로 자람).
+  - 고침(CSS만 · 그 자리에서만): 예전 작은 칸처럼 차례 배치 — 머리글(제목 한 줄 + 나머지 아래로) → 3D 그림 180px(손잡이 단추는 그림 오른쪽 아래 · 방향 공 오른쪽 위) → 시점·전체 보기 → 물체 단추 한 줄(넘치면 옆으로 밀기) → 고른 물체 줄. 칸은 아래 입력 줄 위(bottom 52px). 큰 화면 배치·글·단추는 그대로(새 UX 없음 · 디자인 최종안 아님).
+- 시험(고침 빼면 실패 확인): e2e `pc-card-mcp-line`(진짜 데스크톱 기록 모듈 createAiMcp를 시험 프로세스에서 돌려 화면에 이음 — 고침 빼면 PC 글 그대로 나와 실패) · e2e `pc-smallbox`(요소 상자 boundingBox 쌍마다 겹침 없음 · 칸 안 · 입력 줄에 안 가림 — 고침 빼면 머리글↔손잡이 단추 겹침으로 실패) · desktop `ai-mcp.test.cjs` PC-CARD-01(고침 빼면 실패) · 단위 ai-mcp-report 1. 가짜 사이드카에 `crystals` 옵션(물체 많은 장면).
+- 스크린샷(직접 봄): `app/test-results/pc-smallbox.png` — 제목 한 줄 온전 · 실제 평가/Solid/최종 렌더/메시 보기/작게 둘째 줄 · 손잡이 단추는 그림 오른쪽 아래 · 시점·전체 보기·물체 줄·고른 물체·글쇠 안내 모두 따로 읽힘. 고치기 전 같은 시험 그림은 PC 스크린샷과 같은 겹침.
+- 남은 것: PC(설치본)에서 같은 흐름 사람 눈 확인 — 다음 업데이트 파일에 들어간 뒤. 칸이 물체 단추 한 줄을 옆으로 밀어야 다 보임(디자인은 후속 별도 과정).
+- 읽은 원문: 사용자 첨부 지시 전문(d2277884) · AGENTS.md · DECISION_REQUESTS PICK-APPS-01(12:07)·KEEP-BUILT/FIRST-SCENE/PICK-APPS-OFF(14:30·14:31·14:36 "맥스를 선택하지도 않았는데 … 아예 배제")·SPEED-PAR-01(14:48·14:50)·VIEW3D-01·VIEW3D-04 절 · DECISIONS_CURRENT 같은 이름 절 · ai-mcp.cjs·ai-mcp-cli.cjs·ai-apps(.cjs/.tsx)·ai-parallel(.cjs)·ai-parallel-build.ts·ai-mcp-report/line·blend-stage(.tsx/.css) 전문/관련부.
+- Philosophy fit: 정직한 추출(지은 앱을 '뺌'으로, 뺀 앱을 '못 씀'으로 보이지 않게 — 실제 부름 기록 그대로) · 원본·되돌리기 강화(실행 취소가 동시에 지은 바깥 것 모두) · 직접 편집 자유 유지(작은 칸에서 손잡이·고르기·시점이 다시 눌림) · 줄인 창작 행위 없음.
+
 ## I118 내장 WebGPU 입자 1~2단계(11-22 무인 · `claude/i118-particles` · R4 남은 일 9번)
 - 문서(수용 기준 원문 · 실측 표): `docs/working/I118_PARTICLES_20261122.md`.
 - 1단계(가능 여부, 실측): 이 VM은 GPU 없음 → `--enable-unsafe-webgpu`일 때만 SwiftShader 소프트웨어 어댑터(isFallbackAdapter) · 깃발 없으면 어댑터 null(headless-shell 153 · Electron 45.2.1/Chrome 156 둘 다). 앱에 깃발은 넣지 않음.

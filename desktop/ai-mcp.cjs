@@ -160,7 +160,10 @@ print(json.dumps({'removed': n}))
  * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
 function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
-  let last = null; // 마지막 부름의 기록(화면·되돌리기)
+  let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
+  // PC-CARD-01(PC 11-22 09:55): 동시 짓기의 프로그램별 부름(withApp:false · 앱 하나)은 자기 칸에 — 예전엔 같은 last를 덮어 늦게 끝난 Pd 부름의 기록
+  // ('Blender·TD·Max는 사람이 뺌 · app 한 프로그램만')이 카드에 나왔음. 화면이 보는 기록 = 본래 부름 + 그와 겹쳐 돈 프로그램별 부름(합침).
+  const parts = {}; // app → { rec, started, ended }
   let current = null; // 지금(또는 마지막) 부름 — 시험이 도구를 바로 부를 때(_run)
 
   async function servers(apps, withApp = true) {
@@ -208,7 +211,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (work && withApp) { // SPEED-PAR-01: 프로그램별 부름에는 앱 안 작품 도구를 안 붙임
       const r = await work.ask({ op: 'ready' }).catch((e) => ({ ok: false, error: e.message }));
       out.app = r && r.ok ? { ok: true, text: r.text } : { ok: false, why: String((r && r.error) || '앱이 지금 짓는 중이 아니에요').slice(0, 200) };
-    } else out.app = { ok: false, why: withApp ? '앱 작품 다리가 없어요' : '이 부름은 한 프로그램만' };
+    } else out.app = withApp ? { ok: false, why: '앱 작품 다리가 없어요' } : { ok: false, why: '이 부름은 한 프로그램만', off: true }; // PC-CARD-01: 프로그램별 부름의 앱 안 작품은 본래 부름 몫(못 씀 아님)
     for (const t of ['td', 'max']) {
       if (!chosen(apps, t)) { out[t] = { ok: false, why: OFF_WHY, off: true }; continue; }
       if (!hub || !ensure) { out[t] = { ok: false, why: 'MCP 허브가 없어요' }; continue; }
@@ -252,15 +255,22 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     const tools = toolList(av);
-    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
+    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null };
     current = run;
-    last = { ...summarize(run), used: false };
-    if (!tools.length) { if (pd) await pd.bridge.close(); last.why = Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · '); return { used: false, why: last.why, finish: async () => last }; }
+    const rec0 = { ...summarize(run), used: false };
+    if (run.part) parts[run.part] = { rec: rec0, started, ended: null }; else last = rec0;
+    if (!tools.length) {
+      if (pd && !run.part) await pd.bridge.close();
+      rec0.why = Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · ');
+      if (run.part) parts[run.part].ended = now();
+      return { used: false, why: rec0.why, finish: async () => rec0 };
+    }
     const n = node();
     if (!n) {
       if (car && av.blender?.ok) await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null);
-      if (pd) await pd.bridge.close();
-      last.why = 'MCP 프록시를 돌릴 node가 없어요'; return { used: false, why: last.why, finish: async () => last };
+      if (pd && !run.part) await pd.bridge.close();
+      rec0.why = 'MCP 프록시를 돌릴 node가 없어요'; if (run.part) parts[run.part].ended = now();
+      return { used: false, why: rec0.why, finish: async () => rec0 };
     }
     const token = crypto.randomBytes(24).toString('hex');
     const server = net.createServer((sock) => onConn(sock, token, tools, run, av));
@@ -407,12 +417,12 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
 
   function summarize(run) {
     const per = {};
-    for (const [k, v] of Object.entries(run.servers)) per[k] = { ok: v.ok, why: v.why || '', route: v.route || (v.ok ? 'installed-mcp' : '') };
+    for (const [k, v] of Object.entries(run.servers)) per[k] = { ok: v.ok, why: v.why || '', route: v.route || (v.ok ? 'installed-mcp' : ''), ...(v.off ? { off: true } : {}) }; // PC-CARD-01: off(이번 부름에서 뺀 것)를 화면까지
     return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, undone: false };
   }
 
   async function finish(run) {
-    if (run.done) return last;
+    if (run.done) return run.part ? parts[run.part].rec : last;
     run.done = true;
     if (run.server) await new Promise((res) => run.server.close(() => res()));
     if (pd && run.servers.pd?.ok) await pd.bridge.close(); // 부름이 끝나면 3000을 닫음(SPEED-PAR-01: Pd를 쓴 부름만 — 동시에 도는 Pd 부름을 끊지 않게)
@@ -424,14 +434,39 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       run.blenderFirst = mine.length ? mine[0].id : null;
       await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null); // 부름이 끝나면 9876을 닫음
     }
-    last = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path), pd: run.writes.pd.length && run.servers.pd?.ok ? run.servers.pd.mark : null } };
+    const rec = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path), pd: run.writes.pd.length && run.servers.pd?.ok ? run.servers.pd.mark : null } };
+    if (run.part) { parts[run.part] = { rec, started: run.started, ended: now() }; return rec; }
+    last = rec;
     return last;
   }
 
-  /** 마지막 부름이 바깥에 지은 것을 거꾸로(TD → Max → Blender) 되돌림 */
+  /** 본래 부름과 겹쳐 돈 프로그램별 부름(끝나지 않았거나 본래 부름이 시작한 뒤 끝남) — 지난 짓기의 것은 섞지 않음 */
+  const liveParts = () => (last ? Object.entries(parts).filter(([, p]) => p.ended == null || p.ended >= last.at) : []);
+  /** 화면이 보는 기록: 본래 부름 + 프로그램별 부름(그 앱 칸은 그 부름의 결과 · 도구 수·지은 것은 더함) */
+  function merged() {
+    const ps = liveParts();
+    if (!last || !ps.length) return last;
+    const servers = { ...last.servers }, writes = { ...last.writes };
+    let calls = last.calls, tools = [...last.tools], used = last.used;
+    for (const [k, p] of ps) {
+      if (p.rec.servers[k]) servers[k] = p.rec.servers[k];
+      calls += p.rec.calls; tools = tools.concat(p.rec.tools); used = used || p.rec.used;
+      for (const w of Object.keys(writes)) writes[w] += p.rec.writes[w] || 0;
+    }
+    return { ...last, used, servers, calls, tools, writes, parts: ps.map(([k]) => k) };
+  }
+
+  /** 마지막 짓기(본래 부름 + 겹쳐 돈 프로그램별 부름)가 바깥에 지은 것을 거꾸로(TD → Max → Pd → Blender) 되돌림 */
   async function undoLast() {
-    if (!last || !last.undo || last.undone) return { ok: false, detail: '되돌릴 AI MCP 작업이 없어요' };
-    const u = last.undo, out = [];
+    const recs = [last, ...liveParts().map(([, p]) => p.rec)].filter((r) => r && r.undo && !r.undone);
+    if (!last || last.undone || !recs.length) return { ok: false, detail: '되돌릴 AI MCP 작업이 없어요' };
+    const out = [];
+    for (const r of recs) { out.push(...await undoOne(r.undo)); r.undone = true; }
+    last = { ...last, undone: true };
+    return { ok: true, detail: out.join(' · ') || '되돌릴 것이 없었어요' };
+  }
+  async function undoOne(u) {
+    const out = [];
     if (u.td.length && hub) {
       const r = await hub({ server: 'td', tool: 'execute_code', args: { code: tdUndoCode(u.td) }, timeout: 60 }, 120000).catch((e) => ({ ok: false, error: e.message }));
       out.push(`TD: ${r && r.ok && !r.isError ? '지움' : `못 지움(${(r && (r.error || r.text)) || ''})`.slice(0, 200)}`);
@@ -448,13 +483,12 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       const r = await car.internal({ type: 'mcp', action: 'revert', entry: u.blender, gen: { work: 'ai-mcp', seq: 0 } });
       out.push(`Blender: ${r.ok ? '실행 전 장면으로' : `못 되돌림(${r.error})`}`);
     }
-    last = { ...last, undone: true };
-    return { ok: true, detail: out.join(' · ') || '되돌릴 것이 없었어요' };
+    return out;
   }
 
   /** PICK-APPS-01: 긴 부름 전 빠른 확인(고른 앱만 · 안 붙은 TD·Max는 그 앱만 깨움) */
   const check = (apps) => checkApps({ car, pd, ensure: hub ? ensure : null, wake }, apps);
-  return { prepare, check, undoLast, last: () => last, _call: call, _servers: servers, _run: () => current };
+  return { prepare, check, undoLast, last: merged, _call: call, _servers: servers, _run: () => current };
 }
 
 module.exports = { createAiMcp, tdBuildCode, tdUndoCode, pdDirectFudi, pdMcpArgs, PD_TOOLS, BLENDER_MCP_PORT, PROXY };
