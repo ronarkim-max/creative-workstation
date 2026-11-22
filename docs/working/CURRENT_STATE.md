@@ -1,6 +1,17 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PK-06 외부 Blender 다리 고르기 — 내장 길 정답표와 같은 장면을 진짜 bpy로(11-22 · `claude/pk06` · 무인 · R4 남은 일 3-2 PK-06 VM 몫)
+- 비교: `make_trace_scenes.py` 장면 다섯·정답표 24(가림 · 컬렉션 인스턴스 · GN 인스턴스 두 가지 · 모디파이어 더미 · 두 겹 GN · 카메라 11 원근·직교)를 **진짜 다리 코드**(`blender_bridge.py` PictureSender의 장 기억 → pick → analyze)로 진짜 bpy 5.3.0에서 돌림. 장마다 활성 카메라를 바꿔 기억한 뒤 앞 장을 고름(여러 카메라).
+- 처음 결과 **18/24**. 결함 둘(근본 원인 고침 · FIX-OR-FEATURE-01 이전 승인 범위의 결함 수정 — 새 기능 아님):
+  1. 인스턴스를 만든 물체를 `DepsgraphObjectInstance.instance_object`로 읽음 — 진짜 API에서 그것은 **찍히는 물체 자신**, 만든 물체는 `.parent`. 컬렉션 인스턴스·GN 'As Instance'가 "주인 = 원본(KitCube가 KitCube를 찍음)"으로 나오고 빈 물체(KitInstanceA)가 사라졌음. 분석(PK-16 analyze)의 인스턴스 수도 같은 원인으로 원본 물체에 붙었음. → `_instancer(inst)` 한 곳.
+  2. 장면에 안 놓인 컬렉션의 원본 물체(KitCube)를 구조 경로가 없다고 버림 → bpy.data에 같은 session uid로 있는 진짜 물체면 원본으로(경로는 None — 지어내지 않음). Object Info 기본(모양만) 인스턴스는 여전히 원본 없음(진짜 bpy가 주인을 줌 — A-PK06-API 확인).
+- 가짜 bpy(`fake_bpy.py`)가 틀린 API 가정을 담고 있어서 가짜 시험이 결함을 못 잡았음 → 진짜와 같게 고침(옛 다리 코드는 이제 가짜 시험 2개·진짜 시험 3개에서 실패함을 확인).
+- 고친 뒤 **24/24** · 빈 곳 2 = nothing-hit · 가려진 공은 뒤(behind·추정) 후보로만 · 아무것도 안 바뀐 장의 맞은 것 전부 RUNTIME_OBSERVED · 앞 장의 카메라로 쏨(frame.camera ≠ cameraNow) · 분석 인스턴스 수 KitInstanceA/B 2·Scatter/ScatterInst 9 · 장면·파일 지문 그대로.
+- 시험: 새 `integrations/tests/test_blender_bridge_trace.py` 8/8(진짜 bpy · 없으면 건너뜀) + 상대편 `bridge_pick_real.py` · 관련 Python 묶음(test_blender·test_blend_analyze·test_blender_trace·test_autostart·view3d·keep·close) 112/112.
+- **검증 등급**: 진짜 Blender(Linux bpy 5.3.0 모듈) 위의 진짜 다리 코드. **아님**: 실제 3D 뷰포트가 그린 행렬(bpy 모듈엔 창이 없어 카메라 자신의 `calc_matrix_camera`로 장을 만듦), 사람이 켠 Windows Blender + 앱 화면 클릭(PC 묶음 10번에 남음).
+- **Philosophy fit**: 정직한 추출을 넓힘 — 고른 결과에서 "누가 만들었고(주인) 무엇의 모양인지(원본)"가 실제 생성 구조대로 나옴(전엔 주인이 사라져 그 빈 물체·GN 모디파이어로 거슬러 올라가 고칠 수 없었음). 없는 경로는 None으로 둠. 줄인 것 없음.
+
 ## PC 실측 넷째(11-22 14:17~14:30 · P32 47175d7 · agent-desktop)
 - 설치: P32 업데이트 exe 만들기·설치 성공(설치 기록 14:17:09 "업데이트 끝 · Commit: 47175d71…") · 앱이 다시 켜짐. 시작 때 "저장하지 않은 작업 복구"는 **지금은 안 함(직전 작업으로 남김)**을 고름(지우지 않음).
 - **완료(PC 확인)** 조수정 작품 파일 열기: 명령 검색 → '작품 파일 열기' → `projects\tidewell\tidewell.cw.json` → 결과 "조수정 — Tidewell" · 내장 Blender `tidewell.blend` **실제 평가 84ms**(Solid/EEVEE 688×360 · 재질 Crystal·Brine·Cavern·Mist · 메시 보기). 가져옴 알림은 안 뜸 — 앱 관리 사본이 이미 있었던 것으로 보임(새로 복사할 때만 알림) → OPEN-BLEND-NEAR의 **새 PC 복사 경로는 PC 미검증**.

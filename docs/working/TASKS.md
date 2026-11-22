@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] PK-06 외부 다리 VM 몫(11-22 무인 · `claude/pk06`): 진짜 bpy로 다리 고르기 정답표 18/24 → 결함 둘 고쳐 24/24(인스턴스 주인 = `parent` · 컬렉션 원본) · 시험 8 — ui-r5에 합치기 · 남은 것: PC Windows Blender에서 실제 뷰포트 클릭(PC 묶음 10번)
 - [ ] AI-MAX-LINK-01(11-22 무인 · `claude/ai-max-link`): 대화 → Max 값 잇기(그 부름 안에 지은 숫자 상자 · 보내기 노드) · Max MCP 줄에 월드 시계 받기 — 구현·VM 시험 끝 → ui-r5에 합침 · PC: 같은 대화로 다시(요청표 87) · 결정: Blender 면적 → Max 길 (가)/(나)/(다)(DECISION_REQUESTS)
 
 - [ ] LIVE-REATTACH-01(11-22 무인 · `claude/live-reattach`): Live 장치에도 MAX-REATTACH-01 지킴이(cw_live.js alive 감시 · 장치 다리 상자 `@restart 1`) 구현·VM 시험 끝 → ui-r5에 합치기 · PC: 새 CW Bridge.amxd를 넣은 뒤 Live 켜 둔 채 앱만 껐다 켜기 확인(요청표 89)
