@@ -113,6 +113,7 @@ class Build(unittest.TestCase):
         top = f('/cw_probe/tidewell_in').par.top.eval()
         self.assertEqual(getattr(top, 'path', top), '/tidewell/out')
         same_network(self, td, ('/cw_probe/out_picture', '/tidewell/tidewell_glsl', '/tidewell/trail_fb', '/tidewell/glare', '/tidewell/grade', '/tidewell/out'))
+        self.assertEqual(td.refused_wires, [], '짓는 글이 다른 망 사이 선을 쓰지 않음(진짜 TD는 안 이음 — 가짜도 이제 안 이음)')
         self.assertEqual(f('/tidewell').fetch('out_picture_before'), ['/cw_probe/combine'], '바꾸기 전 입력을 적어 둠(되돌리기용)')
         self.assertEqual(f('/tidewell').fetch('missing'), [])
         outside = [o.path for o in td.created if not o.path.startswith('/tidewell') and not o.path.startswith('/cw_probe')]
@@ -173,6 +174,7 @@ class Post(unittest.TestCase):
         self.assertEqual([i.name for i in f('/tidewell/post').inputs], ['grade'], 'grade → PoST')
         self.assertEqual([i.name for i in f('/tidewell/out').inputs], ['post'], 'PoST → out')
         same_network(self, td, ('/tidewell/post', '/tidewell/out', '/tidewell/grade'))
+        self.assertEqual(td.refused_wires, [])
         rows = f('/tidewell/post_pars')._rows
         self.assertEqual(rows[0], ['page', 'name', 'label', 'style', 'value', 'menu'])
         self.assertIn(['Lut Controls', 'Lutfile', 'Lutfile', 'StrMenu', 'None', '6'], rows, 'TD에서 읽은 실제 파라미터를 표로')

@@ -44,6 +44,22 @@ class Setup(unittest.TestCase):
         self.assertEqual(f('/cw_probe/receive_amount').par.port.val, 7401)
         self.assertEqual(f('/cw_probe/receive_amount').par.localaddress.val, '127.0.0.1')
         self.assertIn('def onValueChange', f('/cw_probe/send_from_td').text)
+        self.assertEqual(td.refused_wires, [], '다른 망 사이 선을 쓰지 않음(진짜 TD는 안 이음)')
+
+    def test_fake_td_like_real_td_never_wires_across_networks(self):
+        # FAKE-TD-NET-01: 진짜 TD(PC 11-22 · TD-REAL-WIRE-01)는 부모가 다른 OP 사이 선을 오류 없이 그냥 안 잇는다 — 가짜도 같게
+        td = FakeTD()
+        a, b = td.root.create('baseCOMP', 'a'), td.root.create('baseCOMP', 'b')
+        x, y, z = a.create('noiseTOP', 'x'), b.create('nullTOP', 'y'), b.create('nullTOP', 'z')
+        y.inputConnectors[0].connect(x)
+        x.outputConnectors[0].connect(z)
+        self.assertEqual((y.inputs, z.inputs), ([], []), '다른 망: 안 이어짐')
+        self.assertEqual(td.refused_wires, [('/a/x', '/b/y', 0), ('/a/x', '/b/z', 0)])
+        y.inputConnectors[0].connect(z)
+        self.assertEqual(y.inputs, [z], '같은 망: 이어짐')
+        reader = b.create('selectTOP', 'x_in')
+        reader.par.top = '/a/x'
+        self.assertIs(reader.par.top.eval(), x, '다른 망은 Select TOP으로 읽음')
 
     def test_every_text_the_setup_writes_is_valid_python(self):
         texts = {o.path: o.text for o in build().created if o.text}
@@ -996,6 +1012,42 @@ class PickLoopback(unittest.TestCase):
         self.assertEqual((answer['ack'], answer['status']), ('tcp1', 'applied'))
         self.assertIn('/cw_probe/combine', [s['path'] for s in answer['data']['steps']])
         g['_drop']()
+
+
+class AiBuild(unittest.TestCase):
+    """AI-XBUILD-01 TD 틀(desktop/mcp-ai-build.cjs)이 만든 파이썬 글 그대로를 가짜 TD에서 돌림(fake-sdk).
+    FAKE-TD-NET-01: 지은 /cw_ai_<표시>는 다른 망이라 out_picture에 바로 못 이음(진짜 TD) → /cw_probe 안 Select TOP 경유."""
+
+    def code(self, fn, *args):
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node 없음')
+        js = "const b=require(process.argv[1]);const [f,...a]=JSON.parse(process.argv[2]);" \
+             "const s=f==='tdBuildCode'?b.tdBuildCode(a[0],b.validTdBuild(a[1])):b.tdUndoCode(a[0]);process.stdout.write(s)"
+        mod = str(SETUP.parents[1] / 'desktop' / 'mcp-ai-build.cjs')
+        return subprocess.run([node, '-e', js, mod, json.dumps([fn] + list(args))], check=True, capture_output=True, text=True).stdout
+
+    def test_ai_build_reaches_out_picture_through_a_select_and_undo_restores(self):
+        td = build()
+        spec = {'ops': [{'name': 'n1', 'type': 'noiseTOP'}, {'name': 'lv', 'type': 'levelTOP', 'inputs': ['n1'], 'pars': [{'name': 'brightness1', 'value': 1.2}]}], 'root': 'lv'}
+        out = td.find('/cw_probe/out_picture')
+        td.run_text(self.code('tdBuildCode', 'ab12cd', spec), td.root, 'ai_build')
+        self.assertEqual(td.refused_wires, [], '다른 망 사이 선을 쓰지 않음')
+        reader = td.find('/cw_probe/ai_in_ab12cd')
+        self.assertEqual(out.inputs, [reader], '앱 결과 = 같은 망 Select')
+        self.assertIs(reader.par.top.eval(), td.find('/cw_ai_ab12cd/lv'), 'Select가 지은 끝 단계를 읽음')
+        self.assertEqual([i.path for i in td.find('/cw_ai_ab12cd/lv').inputs], ['/cw_ai_ab12cd/n1'], '지은 것끼리는 같은 망 선')
+        td.run_text(self.code('tdBuildCode', 'ef34gh', spec), td.root, 'ai_build2')
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/ai_in_ef34gh'])
+        td.run_text(self.code('tdUndoCode', 'ab12cd'), td.root, 'ai_undo_old')
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/ai_in_ef34gh'], '옛 것을 지워도 더 새 것은 그대로 보임')
+        td.run_text(self.code('tdUndoCode', 'ef34gh'), td.root, 'ai_undo')
+        self.assertIsNone(td.find('/cw_ai_ef34gh'))
+        self.assertIsNone(td.find('/cw_probe/ai_in_ef34gh'))
+        self.assertIsNone(td.find('/cw_probe/ai_in_ab12cd'))
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/combine'], '두 번 다 지우면 원래 그림(지운 차례가 섞여도)')
 
 
 FIXTURES = SETUP.parents[1] / 'app' / 'src' / 'loop' / 'td-pick.fixtures.json'
