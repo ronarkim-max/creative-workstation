@@ -596,6 +596,13 @@ class Sidecar:
                 nm = mw.to_3x3().inverted_safe().transposed()  # VIEW3D-01: world-space vertex normals for the app's real-time viewport
                 if np is not None:  # RT-VIEW-01: same numbers, C speed (foreach_get + numpy) — the per-vertex Python loop was most of evaluate's time
                     _part_np(np, me, mw, nm, m, base, b64)
+                    try:  # RT-Q2: 점 속성으로 정해지는 방출(조수정 tw_age → Age Glow) — 점마다
+                        ve = rt.vertex_emission(me, ob.original if hasattr(ob, 'original') else ob, np)
+                    except Exception:  # noqa: BLE001
+                        ve = None
+                    m.setdefault('_ve', []).append(ve[0] if ve else np.zeros(len(me.vertices) * 3, dtype=np.float32))
+                    if ve:
+                        m['vertexEmissionMaterial'] = ve[1]
                 else:
                     for v in me.vertices:
                         w = mw @ v.co
@@ -701,6 +708,7 @@ class Sidecar:
             reply['lights'] = rt.lights(scene, dg)
             reply['world'] = rt.world(scene, dg)
             reply['frame'] = int(scene.frame_current)
+            reply['view'] = rt.view_settings(scene)
             reply['rtMs'] = round((time.perf_counter() - t1) * 1000, 2)
         return reply
 
@@ -1784,6 +1792,10 @@ def _finish_mesh(np, m, b64):
                 raw = bytes(fm)[:take]
                 chunks.append(bytes(remap[min(b, len(remap) - 1)] for b in raw) if remap != list(range(len(remap))) else raw)
         m['faceMaterial'] = base64.b64encode(b''.join(chunks)).decode('ascii')
+    ve = m.pop('_ve', None)
+    if ve and m.get('vertexEmissionMaterial'):  # RT-Q2: 점마다 방출(재질 칸 vertexEmissionMaterial에만 씀)
+        arr = np.concatenate(ve).astype('<f4')
+        m['vertexEmission'] = base64.b64encode(arr.tobytes()).decode('ascii') if b64 else np.round(arr, 4).tolist()
     if b64:
         pos = np.concatenate(m.pop('_pos')) if m.get('_pos') else np.empty(0, np.float32)
         nor = np.concatenate(m.pop('_nor')) if m.get('_nor') else np.empty(0, np.float32)

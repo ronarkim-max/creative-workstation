@@ -5,14 +5,15 @@
  * 셰이더 = blend-rt-shaders.ts · 값 묶기 = blend-rt-scene.ts. 부동소수 그림(EXT_color_buffer_float)이 안 되면 null → 스튜디오 빛 그대로.
  */
 import type { GlFrame } from './blend-gl.ts'
-import { LIGHT_STRIDE, MAT_VEC4, TIERS, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
-import { COMPOSE_FS, DOWN_FS, FINAL_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS } from './blend-rt-shaders.ts'
+import { LIGHT_STRIDE, MAT_VEC4, TIERS, activeLights, renderSize, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
+import { COMPOSE_FS, DOWN_FS, FINAL_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS } from './blend-rt-shaders.ts'
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 
 /** blend-gl.ts가 넘기는 그릴 부분(같은 VAO) — groups = 재질 칸마다 삼각형 범위 */
 export interface RtPart { object: string; vao: WebGLVertexArrayObject; count: number; flat: boolean; center: number[]; lo: number[]; hi: number[]; src: EvaluatedMesh
-  names: string[]; groups: { first: number; count: number; slot: number }[]; volumeOnly: boolean }
-export interface RtStats { frames: number; tier: string; scale: number; cpuMs: number; gpuMs: number; fps: number; w: number; h: number; shadows: number; lights: number; passes: number; trans: number; fogSteps: number; float: boolean; animating: boolean }
+  names: string[]; groups: { first: number; count: number; slot: number }[]; volumeOnly: boolean
+  /** RT-Q2: 점마다 방출 버퍼(위치 2)가 있는 재질 칸 이름(사이드카 vertexEmissionMaterial) */ vemit?: string | null }
+export interface RtStats { frames: number; tier: string; scale: number; cpuMs: number; gpuMs: number; fps: number; w: number; h: number; shadows: number; lights: number; passes: number; trans: number; fogSteps: number; float: boolean; animating: boolean; /** RT-Q2: GPU 시간 재는 길 */ timer?: 'gpu' | 'fence' }
 export interface RtPipeline {
   render(parts: readonly RtPart[], f: GlFrame, scene: RtScene, model: (p: RtPart) => Float32Array, overlay: () => void): void
   /** 물결처럼 시간으로 움직이는 것이 있고 시간을 받지 않았나(그러면 계속 그림) */
@@ -69,7 +70,9 @@ export const lookContrast = (look?: string) => LOOK[String(look ?? '').toLowerCa
 /** 결정·물 두께 상한(m) — 깊이 차를 그대로 쓰면 결정 뒤 벽까지가 두께가 됨(ASSUMPTION RT-THICK) */
 export const THICK = { solid: 0.25, water: 3 }
 /** 한 번 튐 근사 세기(장면 평균 반사율 근사 — Cycles 비교로 맞춤, 근사 표) */
-export const BOUNCE = 0.12
+export const BOUNCE = 0.25
+/** RT-Q2: 투과 물체 바깥 빛이 그 안 부피·안쪽 반짝임을 비추는 몫(커스틱 길 근사 — Cycles 그림자 광선은 굴절 겉면을 못 지남 · 결정 속 산란은 커스틱만) · ASSUMPTION RT-Q2-CAUSTIC */
+export const CAUSTIC = 0.12
 /** 트랙 프레임 → 물결 시간(초) — 장면 fps를 모르면 24(ASSUMPTION RT-FPS) */
 export const FPS = 24
 
@@ -84,12 +87,21 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
     return { p, u: (n: string) => { if (!loc.has(n)) loc.set(n, g.getUniformLocation(p, n)); return loc.get(n)! } }
   }
   type Prog = ReturnType<typeof compile>
-  let P: Record<'opaque' | 'trans' | 'shadow' | 'fog' | 'compose' | 'down' | 'up' | 'final' | 'fxaa', Prog>
+  let P: Record<'opaque' | 'trans' | 'film' | 'shadow' | 'fog' | 'compose' | 'down' | 'up' | 'final' | 'fxaa', Prog>
   try {
-    P = { opaque: compile(RT_VS, RT_OPAQUE_FS), trans: compile(RT_VS, RT_TRANS_FS), shadow: compile(SHADOW_VS, SHADOW_FS), fog: compile(QUAD_VS, FOG_FS), compose: compile(QUAD_VS, COMPOSE_FS),
+    P = { opaque: compile(RT_VS, RT_OPAQUE_FS), trans: compile(RT_VS, RT_TRANS_FS), film: compile(RT_VS, RT_FILM_FS), shadow: compile(SHADOW_VS, SHADOW_FS), fog: compile(QUAD_VS, FOG_FS), compose: compile(QUAD_VS, COMPOSE_FS),
       down: compile(QUAD_VS, DOWN_FS), up: compile(QUAD_VS, UP_FS), final: compile(QUAD_VS, FINAL_FS), fxaa: compile(QUAD_VS, FXAA_FS) }
   } catch (e) { console.warn(String(e)); return null }
   const empty = g.createVertexArray()!
+  // RT-Q2 면 빛 겉면(Cycles: 면 빛은 카메라에 보임 — 물속 PoolGlow 원판이 물을 지나 빛나 보임): 단위 원판(지름 1 · 법선 −Z = 비추는 쪽)
+  const disk = (() => { const n = 32, pos: number[] = [0, 0, 0], nor: number[] = [0, 0, -1], idx: number[] = []
+    for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; pos.push(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0); nor.push(0, 0, -1); if (i) idx.push(0, i, i + 1) }
+    const sq = [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], sqi = [0, 1, 2, 0, 2, 3]
+    const mk = (p: number[], q: number[], ix: number[]) => { const vao = g.createVertexArray()!; g.bindVertexArray(vao)
+      const b0 = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, b0); g.bufferData(g.ARRAY_BUFFER, new Float32Array(p), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0)
+      const b1 = g.createBuffer()!; g.bindBuffer(g.ARRAY_BUFFER, b1); g.bufferData(g.ARRAY_BUFFER, new Float32Array(q), g.STATIC_DRAW); g.enableVertexAttribArray(1); g.vertexAttribPointer(1, 3, g.FLOAT, false, 0, 0)
+      const b2 = g.createBuffer()!; g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, b2); g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint32Array(ix), g.STATIC_DRAW); g.bindVertexArray(null); return { vao, count: ix.length, bufs: [b0, b1, b2] } }
+    return { disk: mk(pos, nor, idx), square: mk(sq, [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], sqi) } })()
   // ---- 그림 틀
   interface Tex { t: WebGLTexture; w: number; h: number }
   const texs: WebGLTexture[] = [], fbos: WebGLFramebuffer[] = []
@@ -141,18 +153,34 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
   const stats: RtStats = { frames: 0, tier: TIERS[tierIx]!.name, scale: TIERS[tierIx]!.scale, cpuMs: 0, gpuMs: 0, fps: 0, w: 0, h: 0, shadows: 0, lights: 0, passes: 0, trans: 0, fogSteps: 0, float: true, animating: false }
   let lastEnd = 0, animating = false
   const now = () => performance.now()
+  const push = (ms: number) => {
+    stats.gpuMs = ms; recent.push(ms); if (recent.length > 60) recent.shift()
+    const want = fixed ?? nextTier(tierIx, recent)
+    if (want !== tierIx) { tierIx = want; recent.length = 0 }
+  }
+  // RT-Q2: 진짜 GPU 시간(EXT_disjoint_timer_query_webgl2 — 있으면) · 없으면 울타리(아래 watch — 화면 합성 대기까지 들어가 실제보다 길게 잼: PC가 '낮음'으로 떨어진 까닭 후보)
+  const tq = g.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
+  const pending: WebGLQuery[] = []
+  let open: WebGLQuery | null = null
+  const timer = {
+    begin() { if (!tq || pending.length > 3) return; open = g.createQuery(); if (open) g.beginQuery(tq.TIME_ELAPSED_EXT, open) },
+    end() { if (!tq || !open) return; g.endQuery(tq.TIME_ELAPSED_EXT); pending.push(open); open = null },
+    poll() { if (!tq) return false
+      while (pending.length) { const q = pending[0]!; if (!g.getQueryParameter(q, g.QUERY_RESULT_AVAILABLE)) break
+        pending.shift(); const disjoint = g.getParameter(tq.GPU_DISJOINT_EXT) as boolean; const ns = g.getQueryParameter(q, g.QUERY_RESULT) as number; g.deleteQuery(q)
+        if (!disjoint) push(ns / 1e6) }
+      return true },
+  }
   const watch = (t0: number) => {
+    if (timer.poll()) { if (lastEnd) stats.fps = 1000 / Math.max(1, now() - lastEnd); lastEnd = now(); stats.timer = 'gpu'; return }
     const sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); g.flush()
     if (!sync) return
     const poll = () => {
       const s = g.clientWaitSync(sync, 0, 0)
       if (s === g.TIMEOUT_EXPIRED) { setTimeout(poll, 1); return }
       g.deleteSync(sync); const ms = now() - t0
-      stats.gpuMs = ms; recent.push(ms); if (recent.length > 60) recent.shift()
       if (lastEnd) stats.fps = 1000 / Math.max(1, now() - lastEnd)
-      lastEnd = now()
-      const want = fixed ?? nextTier(tierIx, recent)
-      if (want !== tierIx) { tierIx = want; recent.length = 0 }
+      lastEnd = now(); stats.timer = 'fence'; push(ms)
     }
     poll()
   }
@@ -185,7 +213,8 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
       if (base !== lastBase || tr !== lastTrack) { lastScene = applyTrack(base, tr); lastBase = base; lastTrack = tr }
       const scene = lastScene!
       const t0 = now(), tier = TIERS[tierIx]!, cw = g.drawingBufferWidth, ch = g.drawingBufferHeight
-      const w = Math.max(16, Math.round(cw * tier.scale)), h = Math.max(16, Math.round(ch * tier.scale))
+      const { w, h, k: scaleNow } = renderSize(cw, ch, tier.scale)
+      timer.begin()
       const tg = targets(w, h, tier.bloom)
       const time = f.time ?? (tr ? tr.frame / FPS : now() / 1000)
       // 장면 크기(그림자 지도 범위)
@@ -208,7 +237,8 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         const lp = lightFrame(l).pos, inside = (p: RtPart) => [0, 1, 2].every((k) => lp[k]! >= p.lo[k]! - 1e-3 && lp[k]! <= p.hi[k]! + 1e-3)
         for (const p of parts) { if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue; g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(p)); g.bindVertexArray(p.vao)
           if (!inside(p)) { g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0); continue }
-          for (const gr of p.groups) if (matOf(scene, p, gr.slot).m.transmission <= 0.5) g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4) }
+          // RT-Q2: 빼는 것은 **물**만(물속 빛) — 결정(유리)은 Cycles처럼 그림자 광선을 막음(결정 사이 CoreGlow가 둔덕을 따뜻한 얼룩으로 비추던 것 — 장 II)
+          for (const gr of p.groups) { const mm = matOf(scene, p, gr.slot).m; if (mm.transmission <= 0.5 || !isWater(mm)) g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4) } }
         g.disable(g.POLYGON_OFFSET_FILL)
         shadowIx.set(l.name, i); shM.set(vp, i * 16); shP.set([1 / sm.t.w, 1, fit.r * 2 / sm.t.w * 1.5, 0], i * 4)
       })
@@ -221,23 +251,41 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
       const op = P.opaque; g.useProgram(op.p); g.disable(g.CULL_FACE)
       g.uniformMatrix4fv(op.u('uView'), false, view); g.uniformMatrix4fv(op.u('uProj'), false, proj); g.uniform4f(op.u('uSolid'), 0, 0, 0, 0)
       common(op, light, nl, shM, shP, cam, world, time)
-      const trans: { p: RtPart; first: number; count: number; mat: { m: RtMaterial; packed: Float32Array }; z: number }[] = []
+      type Clear = { p: RtPart; first: number; count: number; mat: { m: RtMaterial; packed: Float32Array }; z: number; ve: boolean }
+      const trans: Clear[] = [], films: Clear[] = []
       animating = false
+      g.uniform1f(op.u('uDetail'), tier.detail)
       for (const p of parts) {
         if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue
         g.uniformMatrix4fv(op.u('uModel'), false, model(p)); g.uniform1f(op.u('uFlat'), p.flat ? 1 : 0); g.bindVertexArray(p.vao)
         for (const gr of p.groups) {
-          const mt = matOf(scene, p, gr.slot)
+          const mt = matOf(scene, p, gr.slot), ve = !!p.vemit && p.vemit === p.names[gr.slot]
           if (isWater(mt.m) && f.time === undefined && !tr) animating = true
-          if (mt.m.transmission > 0.01 || mt.m.alpha < 0.999) { const c = p.center; trans.push({ p, first: gr.first, count: gr.count, mat: mt, z: view[2]! * c[0]! + view[6]! * c[1]! + view[10]! * c[2]! + view[14]! }); continue }
-          g.uniform4fv(op.u('uM'), mt.packed); g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4)
+          if (mt.m.transmission > 0.01 || mt.m.alpha < 0.999) { const c = p.center; (mt.m.thinWall ? films : trans).push({ p, first: gr.first, count: gr.count, mat: mt, z: view[2]! * c[0]! + view[6]! * c[1]! + view[10]! * c[2]! + view[14]!, ve }); continue }
+          g.uniform1f(op.u('uVE'), ve ? 1 : 0); g.uniform4fv(op.u('uM'), mt.packed); g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4)
         }
       }
+      // 면 빛 겉면(빛 휘도 = P/(π·넓이) × 색 — 한쪽 람베르트 · blend-rt-scene lightScale과 같은 단위)
+      for (const l of scene.lights) { if (l.type !== 'AREA' || l.energy <= 0 || l.visible?.camera === false) continue
+        const sw = l.size?.[0] ?? 0.25, sh = l.size?.[1] ?? sw, round = l.shape === 'DISK' || l.shape === 'ELLIPSE', area = round ? Math.PI * sw * sh / 4 : sw * sh
+        const L = l.energy / (Math.PI * Math.max(1e-4, area)), m = l.matrix, M = new Float32Array([m[0]! * sw, m[4]! * sw, m[8]! * sw, 0, m[1]! * sh, m[5]! * sh, m[9]! * sh, 0, m[2]!, m[6]!, m[10]!, 0, m[3]!, m[7]!, m[11]!, 1])
+        const q = round ? disk.disk : disk.square
+        g.uniformMatrix4fv(op.u('uModel'), false, M); g.uniform4f(op.u('uSolid'), l.color[0]! * L, l.color[1]! * L, l.color[2]! * L, 2); g.bindVertexArray(q.vao); g.drawElements(g.TRIANGLES, q.count, g.UNSIGNED_INT, 0) }
+      g.uniform4f(op.u('uSolid'), 0, 0, 0, 0)
       let passes = 2 + casters.length
       // ---- 3. 사본(굴절·반사가 읽음 — 그리는 틀과 읽는 그림이 같으면 안 되어서)
-      g.bindFramebuffer(g.READ_FRAMEBUFFER, tg.main); g.bindFramebuffer(g.DRAW_FRAMEBUFFER, tg.copyF); g.blitFramebuffer(0, 0, w, h, 0, 0, w, h, g.COLOR_BUFFER_BIT, g.NEAREST)
-      g.bindFramebuffer(g.DRAW_FRAMEBUFFER, tg.copyDF); g.blitFramebuffer(0, 0, w, h, 0, 0, w, h, g.DEPTH_BUFFER_BIT, g.NEAREST)
-      g.bindTexture(g.TEXTURE_2D, tg.copy.t); g.generateMipmap(g.TEXTURE_2D)
+      const copyColor = () => { g.bindFramebuffer(g.READ_FRAMEBUFFER, tg.main); g.bindFramebuffer(g.DRAW_FRAMEBUFFER, tg.copyF); g.blitFramebuffer(0, 0, w, h, 0, 0, w, h, g.COLOR_BUFFER_BIT, g.NEAREST); g.bindTexture(g.TEXTURE_2D, tg.copy.t); g.generateMipmap(g.TEXTURE_2D) }
+      copyColor()
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, tg.main); g.bindFramebuffer(g.DRAW_FRAMEBUFFER, tg.copyDF); g.blitFramebuffer(0, 0, w, h, 0, 0, w, h, g.DEPTH_BUFFER_BIT, g.NEAREST)
+      // ---- 3½. RT-Q2 얇은 막(균열 막 — 굴절 없음 · 간섭 무지개 반사): 불투명 그림 위에 섞고 다시 사본 → 결정이 이 막을 굴절해 보여 줌
+      if (films.length) {
+        const fp = P.film; g.bindFramebuffer(g.FRAMEBUFFER, tg.main); g.viewport(0, 0, w, h); g.useProgram(fp.p)
+        g.uniformMatrix4fv(fp.u('uView'), false, view); g.uniformMatrix4fv(fp.u('uProj'), false, proj); g.uniform2f(fp.u('uScreen'), w, h)
+        common(fp, light, nl, shM, shP, cam, world, time); bindTex(fp, 'uOpaque', 0, tg.copy.t)
+        g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.depthMask(false)
+        for (const x of films) { g.uniformMatrix4fv(fp.u('uModel'), false, model(x.p)); g.uniform4fv(fp.u('uM'), x.mat.packed); g.bindVertexArray(x.p.vao); g.drawElements(g.TRIANGLES, x.count, g.UNSIGNED_INT, x.first * 4) }
+        g.disable(g.BLEND); g.depthMask(true); copyColor(); passes += 2
+      }
       // ---- 4. 투과(먼 것부터 · 깊이 씀 — 가장 앞 겉면이 남음)
       if (trans.length) {
         const tp = P.trans; g.bindFramebuffer(g.FRAMEBUFFER, tg.main); g.viewport(0, 0, w, h); g.useProgram(tp.p)
@@ -245,7 +293,11 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         common(tp, light, nl, shM, shP, cam, world, time)
         bindTex(tp, 'uOpaque', 0, tg.copy.t); bindTex(tp, 'uDepth', 1, tg.copyDepth.t)
         trans.sort((a, b) => a.z - b.z)
-        for (const x of trans) { g.uniformMatrix4fv(tp.u('uModel'), false, model(x.p)); g.uniform1f(tp.u('uFlat'), x.p.flat ? 1 : 0); g.uniform4fv(tp.u('uM'), x.mat.packed); g.uniform1f(tp.u('uThick'), isWater(x.mat.m) ? THICK.water : THICK.solid)
+        const act = activeLights(scene.lights).map((l) => ({ lp: lightFrame(l).pos, vol: l.visible?.volume_scatter !== false }))
+        for (const x of trans) {
+          const lin = new Float32Array(8); act.forEach(({ lp, vol }, i) => { lin[i] = !vol ? 0 : [0, 1, 2].every((k) => lp[k]! >= x.p.lo[k]! - 1e-3 && lp[k]! <= x.p.hi[k]! + 1e-3) && isWater(x.mat.m) ? 1 : CAUSTIC })
+          g.uniform1fv(tp.u('uLin'), lin); g.uniform1f(tp.u('uGlint'), CAUSTIC)
+          g.uniformMatrix4fv(tp.u('uModel'), false, model(x.p)); g.uniform1f(tp.u('uFlat'), x.p.flat ? 1 : 0); g.uniform4fv(tp.u('uM'), x.mat.packed); g.uniform1f(tp.u('uVE'), x.ve ? 1 : 0); g.uniform1f(tp.u('uThick'), isWater(x.mat.m) ? THICK.water : THICK.solid)
           g.bindVertexArray(x.p.vao); g.drawElements(g.TRIANGLES, x.count, g.UNSIGNED_INT, x.first * 4) }
         passes++
       }
@@ -254,19 +306,21 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
       // ---- 5. 안개·빛살
       // 부피 상자: RT1 world.fogVolumes(세계 상자) · 없으면 겉면 없는 메시 부분의 상자 · 세계 안개가 그 상자에서 온 것이면(source object:) 겹쳐 세지 않음
       const fromParts = parts.filter((p) => p.volumeOnly || matOf(scene, p, 0).m.volumeOnly).map((p) => ({ lo: p.lo, hi: p.hi, v: matOf(scene, p, 0).m.volume })).filter((b) => (b.v?.density ?? 0) > 0)
-      const boxes = (scene.world.fogVolumes?.length ? scene.world.fogVolumes.map((f) => ({ lo: f.box[0]!, hi: f.box[1]!, v: f })) : fromParts).slice(0, 2)
+      // RT-Q2: 물 부피(물 재질의 Volume — 조수정 Brine 밀도 0.03 청록 · 물속 PoolGlow)도 같은 광선 걸음 상자로 — 물속 빛이 물 전체를 밝힘(Cycles 장 IV 오른아래 원판 모양 빛 = 빛 앞쪽 물만 산란). 높이 감쇠 없음
+      const waterBoxes = parts.flatMap((p) => p.groups.map((gr) => matOf(scene, p, gr.slot).m).filter((m) => isWater(m) && (m.volume?.density ?? 0) > 0).slice(0, 1).map((m) => ({ lo: p.lo, hi: p.hi, v: m.volume!, flat: true })))
+      const boxes = [...(scene.world.fogVolumes?.length ? scene.world.fogVolumes.map((f) => ({ lo: f.box[0]!, hi: f.box[1]!, v: f, flat: false })) : fromParts.map((b) => ({ ...b, flat: false }))).slice(0, 1), ...waterBoxes].slice(0, 2)
       const fog = scene.world.fog && !(boxes.length && scene.world.fog.source?.startsWith('object:')) ? scene.world.fog : undefined
       const fogOn = (fog?.density ?? 0) > 0 || boxes.length > 0
       g.disable(g.DEPTH_TEST); g.depthMask(false)
       if (fogOn) {
         const fp = P.fog; g.bindFramebuffer(g.FRAMEBUFFER, tg.fogF); g.viewport(0, 0, tg.fog.w, tg.fog.h); g.useProgram(fp.p)
         common(fp, light, nl, shM, shP, cam, world, time)
-        bindTex(fp, 'uDepth', 1, tg.depth.t)
+        bindTex(fp, 'uDepth', 1, tg.copyDepth.t) // RT-Q2: 불투명 깊이(물 겉면 아래까지 걸어야 물 부피가 보임 — 투과 겉면 깊이로 멈추면 물속 산란이 0)
         g.uniformMatrix4fv(fp.u('uInvViewProj'), false, minv(mmul(proj, view)))
         g.uniform4f(fp.u('uFog'), fog?.density ?? 0, fog?.height ?? 1e3, fog?.anisotropy ?? 0, fit.c[2]! - fit.r)
         g.uniform3f(fp.u('uFogCol'), ...((fog?.color ?? [1, 1, 1]) as [number, number, number])); g.uniform1i(fp.u('uSteps'), tier.fogSteps); g.uniform1f(fp.u('uFar'), fit.r * 4)
         const bl = new Float32Array(8), bh = new Float32Array(8), bc = new Float32Array(8)
-        boxes.forEach((b, i) => { const v = b.v!; bl.set([...b.lo.slice(0, 3), v.density], i * 4); bh.set([...b.hi.slice(0, 3), v.anisotropy], i * 4); bc.set([...v.color.slice(0, 3), (b.hi[2]! - b.lo[2]!) / 2], i * 4) })
+        boxes.forEach((b, i) => { const v = b.v!; bl.set([...b.lo.slice(0, 3), v.density], i * 4); bh.set([...b.hi.slice(0, 3), v.anisotropy], i * 4); bc.set([...v.color.slice(0, 3), b.flat ? 1e4 : (b.hi[2]! - b.lo[2]!) / 2], i * 4) })
         g.uniform4fv(fp.u('uBoxLo'), bl); g.uniform4fv(fp.u('uBoxHi'), bh); g.uniform4fv(fp.u('uBoxCol'), bc)
         quad(); passes++
       }
@@ -288,10 +342,10 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
       g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, cw, ch); g.useProgram(P.fxaa.p)
       bindTex(P.fxaa, 'uLdr', 0, tg.ldr.t); g.uniform2f(P.fxaa.u('uTexel'), 1 / w, 1 / h); quad(); passes += 2
       g.bindVertexArray(null); g.enable(g.DEPTH_TEST); g.depthMask(true)
-      Object.assign(stats, { frames: stats.frames + 1, tier: tier.name, scale: tier.scale, cpuMs: now() - t0, w, h, shadows: casters.length, lights: nl, passes, trans: trans.length, fogSteps: fogOn ? tier.fogSteps : 0, animating })
+      timer.end(); Object.assign(stats, { frames: stats.frames + 1, tier: tier.name, scale: scaleNow, cpuMs: now() - t0, w, h, shadows: casters.length, lights: nl, passes, trans: trans.length + films.length, fogSteps: fogOn ? tier.fogSteps : 0, animating })
       watch(t0)
     },
-    dispose() { freeTargets(); for (const s of shadowMaps) { g.deleteTexture(s.t.t); g.deleteFramebuffer(s.f) } for (const t of texs) g.deleteTexture(t); for (const f of fbos) g.deleteFramebuffer(f); for (const p of Object.values(P)) g.deleteProgram(p.p); g.deleteVertexArray(empty) },
+    dispose() { freeTargets(); for (const s of shadowMaps) { g.deleteTexture(s.t.t); g.deleteFramebuffer(s.f) } for (const t of texs) g.deleteTexture(t); for (const f of fbos) g.deleteFramebuffer(f); for (const p of Object.values(P)) g.deleteProgram(p.p); g.deleteVertexArray(empty); for (const q of [disk.disk, disk.square]) { g.deleteVertexArray(q.vao); for (const b of q.bufs) g.deleteBuffer(b) } },
   }
   void LIGHT_STRIDE; void MAT_VEC4
   return api

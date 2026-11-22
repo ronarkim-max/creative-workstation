@@ -69,7 +69,9 @@ vec3 direct(vec3 p, vec3 n, vec3 v, vec3 base, float metal, float rough, vec3 f0
 // 점 p가 받는 빛(방향 무시 · 그림자 포함) — 부피 안 산란 근사
 float hgPhase(float c, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(max(1e-4, 1.0 + g2 - 2.0 * g * c), 1.5)); }
 // 점 p에서 눈(v 쪽)으로 흩어지는 빛: Σ 받는 빛 × HG 위상(빛이 가는 방향 −L ↔ 눈 쪽 v)
-vec3 inscatter(vec3 p, vec3 v, float g){ vec3 s = vec3(0.0); for (int i = 0; i < 8; i++) { if (i >= uNL) break; Hit h = lightAt(i, p, vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), false); s += h.E * hgPhase(dot(-h.L, v), g) * shadowOf(int(uL[i*5+4].w), p, vec3(0.0), 0.0); } return s; }
+// RT-Q2 uLin[i] = 빛 i가 이 투과 물체 **안**을 비추는 몫: 안에 있는 빛(물속 PoolGlow) 1 · 바깥 빛은 CAUSTIC(Cycles는 그림자 광선이 굴절 겉면을 못 지나 안쪽 부피는 커스틱 길로만 밝음 — 결정 전체가 고른 청록 판이 된 까닭)
+uniform float uLin[8];
+vec3 inscatter(vec3 p, vec3 v, float g){ vec3 s = vec3(0.0); for (int i = 0; i < 8; i++) { if (i >= uNL) break; if (uLin[i] <= 0.0) continue; Hit h = lightAt(i, p, vec3(0.0, 0.0, 1.0), vec3(0.0, 0.0, 1.0), false); s += uLin[i] * h.E * hgPhase(dot(-h.L, v), g) * shadowOf(int(uL[i*5+4].w), p, vec3(0.0), 0.0); } return s; }
 vec3 envSpec(vec3 f0, float rough, float nv){ // 세계 색 고른 환경 · Karis 모바일 근사(분할 합)
   vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04); vec4 r = rough * c0 + c1;
   float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw; return uWorld * (f0 * AB.x + AB.y);
@@ -81,6 +83,20 @@ float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * 
 float fbm(vec3 p){ return vnoise(p) * 0.55 + vnoise(p * 2.13 + 7.1) * 0.3 + vnoise(p * 4.7 + 3.3) * 0.15; }
 // 범프 근사(재질의 범프·노이즈 노드를 못 옮겼을 때) — 세계 자리 잡음의 기울기로 법선을 기울임
 vec3 bumpN(vec3 n, vec3 p, float k){ float e = 0.01, h = fbm(p * 9.0); vec3 g = vec3(fbm((p + vec3(e,0,0)) * 9.0) - h, fbm((p + vec3(0,e,0)) * 9.0) - h, fbm((p + vec3(0,0,e)) * 9.0) - h) / e; return normalize(n - (g - dot(g, n) * n) * k); }
+// RT-Q2 바위 잔 모양(구운 지도가 없을 때 — 근사): 세 크기 범프(덩어리·알갱이·잔 알갱이) · 화소 크기보다 잔 것은 흐려서 반짝이 깨짐 막기 · h = 큰 높이(틈 어둡게)
+vec3 bumpAt(vec3 n, vec3 p, float f, float s, out float h){ float e = 0.3 / f; h = fbm(p * f);
+  vec3 g = vec3(fbm((p + vec3(e,0,0)) * f) - h, fbm((p + vec3(0,e,0)) * f) - h, fbm((p + vec3(0,0,e)) * f) - h) / (e * f); return normalize(n - (g - dot(g, n) * n) * s); }
+vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p)) + 1e-5, h0, h1, h2;
+  n = bumpAt(n, p, 2.2, 0.9 * k, h0); n = bumpAt(n, p, 9.0, 0.7 * k * clamp(1.0 - fw * 9.0 * 1.5, 0.0, 1.0), h1); n = bumpAt(n, p, 38.0, 0.45 * k * clamp(1.0 - fw * 38.0 * 1.5, 0.0, 1.0), h2);
+  cav = h0 * 0.6 + h1 * 0.4; return n; }
+// 절차 노드(Noise·Wave·Voronoi)로 흔들리는 값의 근사: 평균 둘레 잡음(같은 노드 식은 아님 — 근사 표)
+float vary(vec3 p, float f){ return fbm(p * f) * 2.0 - 1.0; }
+// RT-Q2 얇은 막 간섭(Airy · 공기 | 막 | 공기 또는 막 아래 ior) — 파장 650·532·450 nm · 두 편광 평균 근사(s 편광 진폭)
+vec3 thinFilmR(float cosI, float d, float nf, float nb){
+  vec3 lam = vec3(650.0, 532.0, 450.0); float sinI2 = 1.0 - cosI * cosI, cosT = sqrt(max(0.0, 1.0 - sinI2 / (nf * nf))), cosB = sqrt(max(0.0, 1.0 - sinI2 / (nb * nb)));
+  float r1 = (cosI - nf * cosT) / (cosI + nf * cosT), r2 = (nf * cosT - nb * cosB) / (nf * cosT + nb * cosB);
+  vec3 dl = 4.0 * PI * nf * d * cosT / lam, c = cos(dl);
+  return clamp((r1 * r1 + r2 * r2 + 2.0 * r1 * r2 * c) / (1.0 + r1 * r1 * r2 * r2 + 2.0 * r1 * r2 * c), 0.0, 1.0); }
 // 물결(물 재질): 움직이는 잔물결 여섯 개의 해석 기울기 + 잡음
 vec3 waterN(vec3 n, vec3 p, float t){ vec2 g = vec2(0.0); // 잔물결(잡음은 낮은 주파수만 — 높은 것은 FXAA로도 못 막는 깨짐)
   for (int i = 0; i < 6; i++) { float fi = float(i); vec2 d = vec2(cos(fi * 2.4 + 0.3), sin(fi * 2.4 + 0.3)); float k = 3.0 + fi * 2.7, w = sqrt(9.8 * k) * 0.35, amp = 0.004 / (1.0 + fi * 0.6);
@@ -93,69 +109,115 @@ precision highp float; precision highp int;
 `
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
-export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
-uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN;
-void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; gl_Position = uProj * uView * w; }`
+export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit;
+uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE;
+void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; vE = aEmit; gl_Position = uProj * uView * w; }`
 
-/** 불투명 겉면: GGX · 확산 · 표면 아래 근사 · 방출 · 세계 환경 */
+/** 불투명 겉면: GGX · 확산 · 표면 아래 근사 · 방출 · 세계 환경 · RT-Q2 바위 잔 모양(범프 근사 재질: 부드러운 법선 + 세 크기 범프 + 바탕색·거칠기 흔들기 + 코트) */
 export const RT_OPAQUE_FS = `${HEAD}${COMMON}
-in vec3 vW; in vec3 vN; layout(location=0) out vec4 o;
-uniform vec4 uM[7]; uniform float uFlat; uniform vec4 uSolid;
+in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
+uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform float uVE; uniform float uDetail;
 void main(){
-  if (uSolid.a > 0.0) { o = vec4(uSolid.rgb, 1.0); return; }
-  vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
-  if (uM[5].y > 0.5) n = bumpN(n, vW, 0.35 * uM[1].y + 0.05);
+  // 빛 겉면(면 빛 — Cycles는 카메라에 보임) · a = 2면 한쪽만(빛 −Z 쪽) — 뒤는 검정
+  if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
+  bool bump = uM[5].y > 0.5;
+  // 범프·변위로 생긴 겉면(바위 — Cycles는 진짜 변위)은 삼각형 면 법선이면 낮은 폴리 판으로 보임(PC 11-23) → 꼭짓점 법선(사이드카 · 부드러움)
+  vec3 n = (uFlat > 0.5 && !bump) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
+  vec3 ng = n, base = uM[0].rgb; float rough = uM[1].y, cav = 0.5;
+  if (bump) {
+    n = rockN(n, vW, uDetail, cav);
+    base *= mix(0.45, 1.5, fbm(vW * 0.9 + 3.7)) * mix(0.8, 1.2, vnoise(vW * 23.0)) * mix(0.55, 1.15, smoothstep(0.25, 0.75, cav));
+    rough *= 1.0 + 0.45 * vary(vW, 3.0);
+  }
   if (uM[5].x > 0.5) n = waterN(n, vW, uTime);
-  vec3 base = uM[0].rgb; float metal = uM[1].x, rough = clamp(uM[1].y, 0.03, 1.0), ior = uM[1].z, trans = uM[1].w;
+  float metal = uM[1].x, ior = uM[1].z, trans = uM[1].w; rough = clamp(rough, 0.03, 1.0);
   vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal);
   float nv = max(dot(n, v), 1e-4);
   vec3 col = direct(vW, n, v, base, metal, rough, f0, uM[3].w, uM[3].rgb, 1.0 - trans);
-  col += base * (1.0 - metal) * (1.0 - trans) * uWorld + envSpec(f0, rough, nv) + uM[2].rgb;
+  col += base * (1.0 - metal) * (1.0 - trans) * uWorld + envSpec(f0, rough, nv) + (uVE > 0.5 ? vE : uM[2].rgb);
+  // 코트(젖은 막 · Principled Coat): 날카로운 반사 한 겹(범프 아래 큰 모양 법선) — 잔 알갱이는 막 밑에 있음
+  if (uM[7].w > 0.0 && uDetail > 0.9) col += uM[7].w * direct(vW, normalize(mix(ng, n, 0.35)), v, vec3(0.0), 0.0, 0.06, vec3(0.04), 0.0, vec3(1.0), 0.0);
   o = vec4(col, 1.0);
 }`
 
-/** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임 */
+/** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임
+ *  RT-Q2: 면 법선(날카로운 면) · 거칠기 흔들기(서리·줄무늬 근사) · 흐림 = 거칠기²(예전 거칠기 × 7 → 결정 전체가 흐린 우윳빛) · 안쪽 한 번 되비침 · 점마다 방출(나이) · 물은 굴절 길 따라 산란 두 점 */
 export const RT_TRANS_FS = `${HEAD}${COMMON}
-in vec3 vW; in vec3 vN; layout(location=0) out vec4 o;
-uniform vec4 uM[7]; uniform float uFlat;
+in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
+uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint;
 uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
 vec3 viewOf(vec2 uv){ float z = texture(uDepth, uv).r * 2.0 - 1.0; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, z, 1.0); return p.xyz / p.w; }
 vec2 uvOf(vec3 vp){ vec4 c = uProj * vec4(vp, 1.0); return c.xy / c.w * 0.5 + 0.5; }
-vec3 ssr(vec3 vp, vec3 rv, out float hit){
+vec3 ssr(vec3 vp, vec3 rv, float lod, out float hit){
   hit = 0.0; if (uSsr <= 0) return vec3(0.0);
   float stepL = 0.08; vec3 p = vp + rv * stepL * ign(gl_FragCoord.xy);
   for (int i = 0; i < 32; i++) { if (i >= uSsr) break; p += rv * stepL; stepL *= 1.25; vec2 uv = uvOf(p); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || p.z > -0.01) break;
-    float sz = viewOf(uv).z; if (sz > p.z && sz - p.z < stepL * 2.0) { vec2 e = smoothstep(0.0, 0.1, uv) * smoothstep(1.0, 0.9, uv); hit = e.x * e.y; return textureLod(uOpaque, uv, 1.0).rgb; } }
+    float sz = viewOf(uv).z; if (sz > p.z && sz - p.z < stepL * 2.0) { vec2 e = smoothstep(0.0, 0.1, uv) * smoothstep(1.0, 0.9, uv); hit = e.x * e.y; return textureLod(uOpaque, uv, lod).rgb; } }
   return vec3(0.0);
 }
+vec3 behindAt(vec3 vp, vec3 rd, float thick, vec2 suv, float lod, int c){
+  vec2 uv = uvOf(vp + rd * max(thick, 0.02)); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || viewOf(uv).z > vp.z) uv = suv;
+  return textureLod(uOpaque, uv, lod).rgb;
+}
 void main(){
-  vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); bool inside = dot(n, v) < 0.0; if (inside) n = -n;
-  if (uM[5].x > 0.5) n = waterN(n, vW, uTime);
-  if (uM[5].y > 0.5) n = bumpN(n, vW, 0.03);
-  vec3 base = uM[0].rgb; float metal = uM[1].x, rough = clamp(uM[1].y, 0.02, 1.0), ior = uM[1].z, trans = uM[1].w, disp = uM[2].w;
+  vec3 nf = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec3 n = uFlat > 0.5 ? nf : normalize(vN); vec3 v = normalize(uCam - vW); bool inside = dot(n, v) < 0.0; if (inside) n = -n;
+  bool water = uM[5].x > 0.5, frost = uM[5].y > 0.5;
+  if (water) n = waterN(n, vW, uTime);
+  if (frost && !water) n = bumpN(n, vW, 0.02);
+  vec3 base = uM[0].rgb; float metal = uM[1].x, rough = uM[1].y, ior = uM[1].z, trans = uM[1].w, disp = uM[2].w;
+  if (frost && !water) rough *= 1.0 + 0.8 * vary(vW, 5.0); // 서리·줄무늬(텍스처 노드)가 거칠기를 흔듦 — 평균 둘레
+  rough = clamp(rough, 0.02, 1.0); float a = rough * rough;
   float nv = max(dot(n, v), 1e-4); vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal); vec3 F = F_schlick(f0, nv);
   vec2 suv = gl_FragCoord.xy / uScreen; vec3 vp = (uView * vec4(vW, 1.0)).xyz, vn = normalize(mat3(uView) * n), vv = normalize(-vp);
   float behind = viewOf(suv).z; float thick = clamp(vp.z - behind, 0.0, uThick);
-  vec3 refr; float lod = rough * 7.0;
+  float lod = clamp(a * 14.0, 0.0, 6.0);
+  vec3 refr, inner = vec3(0.0); vec3 rdG = refract(-vv, vn, 1.0 / max(1.0001, ior));
+  float ki = mix(0.06, 0.5, pow(1.0 - nv, 1.5));
   for (int c = 0; c < 3; c++) { // 빨강·초록·파랑 — Cauchy 분산(C·d·F 선)
     float ic = ior + (float(c) - 1.0) * (ior - 1.0) * disp * 0.5; vec3 rd = refract(-vv, vn, 1.0 / max(1.0001, ic));
     if (dot(rd, rd) < 1e-6) rd = reflect(-vv, vn);
-    vec2 uv = uvOf(vp + rd * max(thick, 0.02)); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || viewOf(uv).z > vp.z) uv = suv;
-    refr[c] = textureLod(uOpaque, uv, lod)[c];
+    refr[c] = behindAt(vp, rd, thick, suv, lod, c)[c];
+    // 안쪽 한 번 되비침(뒷면에서 반사된 빛이 앞으로 — 결정 면마다 밝은 판이 생기는 까닭의 근사): 굴절 광선을 앞면 법선으로 되비춰 한 번 더 읽음 · 세기 = 안쪽 프레넬(비스듬할수록 큼)
+    // 채널마다 — 길이 길어(두께 × 1.6 · 두 번 꺾임) 분산 무지개가 앞 굴절보다 크게 벌어짐(Cycles 결정 가장자리 무지개의 근사)
+    if (uM[5].x < 0.5) { vec3 rb = reflect(rd, -vn); inner[c] = behindAt(vp, normalize(rb + rd * 0.3), thick * 1.6, suv, lod + 1.0, c)[c] * ki; }
   }
-  vec3 sigma = uM[4].rgb * uM[4].w; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
-  vec3 transmitted = refr * base * T;
-  float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, hit);
-  // 못 찾은 반사 = 화면 탐침(불투명 그림의 흐린 단 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
-  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.35, 0.0, 1.0), 6.0).rgb * 0.8); refl = mix(probe, refl, hit);
+  vec3 sigma = uM[4].rgb; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
+  vec3 transmitted = (refr + inner) * base * T;
+  float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, max(1.0, lod), hit);
+  // 못 찾은 반사 = 화면 탐침(불투명 그림 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
+  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb); refl = mix(probe, refl, hit);
   // 결정 안 반짝임(내부 전반사 근사): 뒤집은 법선으로 빛 반사를 한 번 더 · 거칠기 두 배
-  vec3 glint = uM[1].w > 0.9 && uM[6].a > 0.0 && uM[5].x < 0.5 ? direct(vW, -n, v, vec3(1.0), 0.0, min(1.0, rough * 2.0 + 0.08), vec3(0.2), 0.0, vec3(1.0), 0.0) * T * 0.6 : vec3(0.0);
-  // 부피 안 산란(물·결정의 Volume Scatter 근사): 받는 빛 × 산란색 × (1 − 통과)
-  vec3 inscat = uM[6].rgb * inscatter(vW, v, uM[5].z) * (1.0 - exp(-uM[6].a * thick));
+  vec3 glint = trans > 0.9 && uM[6].a > 0.0 && !water ? uGlint * direct(vW, -n, v, vec3(1.0), 0.0, min(1.0, rough * 1.5 + 0.05), vec3(0.2), 0.0, vec3(1.0), 0.0) * T * 0.6 : vec3(0.0);
+  // 부피 안 산란(물·결정의 Volume Scatter 근사): 받는 빛 × 산란색 × (1 − 통과) · 물은 굴절 길 위 두 점(물속 빛 PoolGlow가 물 전체를 밝힘)
+  vec3 inscat;
+  // 물 부피 산란은 안개 광선 걸음(물 상자)이 맡음 — 여기서 또 세지 않음
+  if (water) inscat = vec3(0.0);
+  else inscat = inscatter(vW, v, uM[5].z);
+  inscat *= uM[6].rgb * (1.0 - exp(-uM[6].a * thick));
   vec3 sp = direct(vW, n, v, base, metal, rough, f0, 0.0, vec3(1.0), 1.0 - trans);
   vec3 dif = base * (1.0 - metal) * (1.0 - trans) * uWorld;
-  vec3 col = (1.0 - F) * (transmitted + inscat) * trans + F * refl * (1.0 - rough * 0.5) + sp + glint + dif + uM[2].rgb;
+  vec3 em = uVE > 0.5 ? vE : uM[2].rgb;
+  vec3 col = (1.0 - F) * (transmitted + inscat) * trans + F * refl * (1.0 - rough * 0.5) + sp + glint + dif + em;
   o = vec4(col, 1.0);
+}`
+
+/** RT-Q2 얇은 막(Thin Wall + Thin Film — 조수정 결정 속 균열 TW_FractureMat): 굴절 없이 지나가는 막 · 반사 = 얇은 막 간섭 무지개 × (화면 반사 + 빛 반짝임)
+ *  섞기 ONE, ONE_MINUS_SRC_ALPHA(a = 평균 반사율) · 깊이는 안 씀 · 결정이 이 그림을 굴절해 읽도록 결정보다 먼저 그림(결정 속 막이 결정 너머로 보임) */
+export const RT_FILM_FS = `${HEAD}${COMMON}
+in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
+uniform vec4 uM[8]; uniform sampler2D uOpaque; uniform vec2 uScreen;
+void main(){
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
+  float nv = max(dot(n, v), 1e-3), d = uM[7].y > 0.0 ? uM[7].y : 300.0, nf = max(1.01, uM[7].z), rough = clamp(uM[1].y, 0.02, 1.0);
+  vec3 R = thinFilmR(nv, d, nf, uM[7].x > 0.5 ? 1.0 : max(1.0, uM[1].z));
+  vec2 suv = gl_FragCoord.xy / uScreen; vec3 r = reflect(-v, n);
+  vec3 env = max(uWorld, textureLod(uOpaque, clamp(suv + r.xy * 0.2, 0.0, 1.0), 2.0).rgb);
+  // 빛 반짝임: 거울 같은 막(거칠기 작음)의 GGX 직접광 — 프레넬 대신 막 반사율 R
+  vec3 sp = direct(vW, n, v, vec3(0.0), 0.0, rough, vec3(1.0), 0.0, vec3(1.0), 0.0);
+  vec3 c = R * (env + sp);
+  float al = clamp((R.r + R.g + R.b) / 3.0, 0.0, 0.95);
+  o = vec4(c, al);
 }`
 
 /** 그림자 지도: 깊이만 */

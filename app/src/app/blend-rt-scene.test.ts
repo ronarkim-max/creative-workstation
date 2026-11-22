@@ -1,6 +1,6 @@
 // RT-VIEW-01 RT2: 장면 빛 실시간 렌더 계산(빛 단위·재질 식·값 묶기·단계) — 등급 unit. 그림은 e2e/blend-rt.spec.ts.
 import { describe, expect, it } from 'vitest'
-import { applyTrack, LIGHT_STRIDE, MAT_VEC4, TIERS, activeLights, f0OfIor, ggxD, groupByMaterial, isWater, lightFrame, lightScale, meshMaterialNames, nextTier, packLights, packMaterial, rtSceneOf, schlick, shadowCasters, smithV, spotMask, wantsBump } from './blend-rt-scene.ts'
+import { applyTrack, LIGHT_STRIDE, MAT_VEC4, MAX_PX, TIERS, renderSize, activeLights, f0OfIor, ggxD, groupByMaterial, isWater, lightFrame, lightScale, meshMaterialNames, nextTier, packLights, packMaterial, rtSceneOf, schlick, shadowCasters, smithV, spotMask, wantsBump } from './blend-rt-scene.ts'
 import { lightViewProj, lookContrast, minv } from './blend-rt-renderer.ts'
 import { TIDEWELL_SCENE, tidewellLikeMeshes } from '../test/rt-fixture.ts'
 
@@ -40,7 +40,7 @@ describe('RT-VIEW-01 RT2 재질 식(셰이더와 같은 GGX·Smith·Schlick)', (
     expect(schlick(0.04, 1)).toBeCloseTo(0.04); expect(schlick(0.04, 0)).toBeCloseTo(1)
     expect(f0OfIor(1.38)).toBeCloseTo(0.0255, 3); expect(f0OfIor(1.544)).toBeCloseTo(0.0457, 3)
   })
-  it('재질 값 묶기: 칸 7 × vec4 · 물·범프 근사 표시 · 산란 밀도 · 흡수 계수', () => {
+  it('재질 값 묶기: 칸 8 × vec4 · 물·범프 근사 표시 · 산란 밀도 · 흡수 계수', () => {
     const brine = TIDEWELL_SCENE.materials.find((m) => m.name === 'TW_BrineMat')!, cav = TIDEWELL_SCENE.materials.find((m) => m.name === 'TW_CavernMat')!
     const p = packMaterial(brine)
     expect(p.length).toBe(MAT_VEC4 * 4)
@@ -49,6 +49,21 @@ describe('RT-VIEW-01 RT2 재질 식(셰이더와 같은 GGX·Smith·Schlick)', (
     expect(p[27]).toBeCloseTo(0.03) // 산란 밀도
     expect(wantsBump(cav)).toBe(true); expect(wantsBump({ approx: ['Bump'], maps: { normal: 'x.png' } })).toBe(false) // 구운 법선이 있으면 근사 안 함
     expect([...p.slice(16, 20)].map((x) => +x.toFixed(3))).toEqual([0.21, 0.12, 0.132, 1]) // 흡수 계수(RT1 정의 — 밀도 × (1 − 색))
+  })
+  it('RT-Q2 재질 여덟째 칸: 얇은 벽·얇은 막(두께 nm·ior)·코트 · 범프 노드 이름만 있어도 범프 근사', () => {
+    const fr = rtSceneOf({ world: { color: [0, 0, 0], strength: 1 }, lights: [], materials: [{ name: 'TW_FractureMat', baseColor: [1, 1, 1, 1], transmission: 1, ior: 1.3, roughness: 0.04, thinWall: true, thinFilm: { thickness: 420, ior: 1.33 } },
+      { name: 'Rock', baseColor: [0.2, 0.2, 0.2, 1], coat: 0.4, bump: ['Grain Bump'], approx: ['Strata'] }] })!
+    const f = packMaterial(fr.materials[0]!), r = packMaterial(fr.materials[1]!)
+    expect([...f.slice(28, 32)].map((x) => +x.toFixed(3))).toEqual([1, 420, 1.33, 0])
+    expect(r[31]).toBeCloseTo(0.4); expect(r[28]).toBe(0)
+    expect(wantsBump(fr.materials[1]!)).toBe(true) // 노드 이름이 'Strata'(정규식에 안 걸림)여도 bump 칸으로
+    expect(wantsBump({ approx: ['Strata'] })).toBe(false)
+  })
+  it('RT-Q2 그림 크기: 단계 배율 × 화소 상한(약 1080p) — 큰 화면도 상한 안 · 작은 화면은 배율만', () => {
+    const big = renderSize(2858, 1789, 1)
+    expect(big.w * big.h).toBeLessThanOrEqual(MAX_PX * 1.01); expect(big.w / big.h).toBeCloseTo(2858 / 1789, 2)
+    expect(renderSize(1280, 720, 1)).toEqual({ w: 1280, h: 720, k: 1 })
+    expect(renderSize(1280, 720, 0.6).w).toBe(768)
   })
 })
 describe('RT-VIEW-01 RT2 계약 읽기·빛 묶기', () => {
@@ -78,7 +93,8 @@ describe('RT-VIEW-01 RT2 계약 읽기·빛 묶기', () => {
     expect(names).toEqual(['CausticSpot', 'PoolGlow', 'CausticDown', 'RimLight'])
     expect(shadowCasters(TIDEWELL_SCENE.lights, 9, fit).map((l) => l.name)).toContain('CoreGlow') // 그림자 칸은 다섯까지
     expect(shadowCasters(TIDEWELL_SCENE.lights, 9, fit)).toHaveLength(5)
-    expect(TIERS.map((t) => t.shadows)).toEqual([5, 3, 1])
+    expect(TIERS.map((t) => t.shadows)).toEqual([5, 4, 3]) // RT-Q2: 낮은 단계도 그림자 셋 · 반사 걸음 남김
+    expect(TIERS.every((t) => t.ssrSteps > 0)).toBe(true)
   })
   it('그림자 행렬: 빛 앞 장면 가운데는 화면 안(−1..1) · 해는 직교', () => {
     const fit = { c: [0, 0, 0.7], r: 6 }

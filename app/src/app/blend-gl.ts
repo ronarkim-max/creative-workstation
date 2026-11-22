@@ -67,7 +67,8 @@ precision highp float; in vec4 vCol; in float vDist; uniform float uFade; out ve
 void main(){ float a = vCol.a * clamp(1.0 - vDist / uFade, 0.0, 1.0); o = vec4(vCol.rgb * a, a); }`
 
 interface Part { object: string; vao: WebGLVertexArrayObject; count: number; mat: GlMaterial; flat: boolean; bufs: WebGLBuffer[]; center: number[]; /** PERF-LINK-01: 이 부분을 만든 메시(같은 것이 다시 오면 GPU 버퍼를 다시 올리지 않음) · 상자 */ src: EvaluatedMesh; lo: number[]; hi: number[]; /** 버퍼 크기(바이트 — 점·법선 / 삼각형) · 올린 삼각형 — 같은 물체의 새 메시가 들어가면 버퍼를 다시 만들지 않고 내용만 바꿈 */ capP: number; capI: number; idx: Uint32Array
-  /** RT-VIEW-01: 재질 이름 · 재질 칸마다 삼각형 범위(삼각형은 칸 차례로 다시 놓음) · 겉면 없는 부피(안개 상자) */ names: string[]; groups: { first: number; count: number; slot: number }[]; volumeOnly: boolean }
+  /** RT-VIEW-01: 재질 이름 · 재질 칸마다 삼각형 범위(삼각형은 칸 차례로 다시 놓음) · 겉면 없는 부피(안개 상자) */ names: string[]; groups: { first: number; count: number; slot: number }[]; volumeOnly: boolean
+  /** RT-Q2: 점마다 방출(위치 2)을 쓰는 재질 칸 이름 */ vemit: string | null }
 
 /** 꼭짓점 법선(면 법선의 넓이 가중 합) — 사이드카가 안 줄 때 */
 export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
@@ -93,6 +94,13 @@ export function materialOf(m: EvaluatedMesh): GlMaterial {
   return { color: [x.color[0]!, x.color[1]!, x.color[2]!, 1], metallic: num(x.metallic, 0), roughness: num(x.roughness, 0.5), alpha: num(x.alpha, 1), transmission: num(x.transmission, 0), ...(e ? { emission: e } : {}) }
 }
 export const VOLUME_ALPHA = 0.04
+/** RT-Q2: 메시의 점마다 방출(rgb · 점 수 × 3)을 Float32Array로 — 길이가 안 맞거나 없으면 null */
+export function emissionOf(m: EvaluatedMesh, n: number): Float32Array | null {
+  const v = (m as { vertexEmission?: unknown }).vertexEmission
+  if (!v || typeof v === 'string') return null
+  const a = v instanceof Float32Array ? v : Array.isArray(v) ? new Float32Array(v as number[]) : null
+  return a && a.length === n ? a : null
+}
 /** 바닥 격자 선(z = 0) — 칸 크기는 장면 크기에 맞춘 10의 거듭제곱 */
 export function gridLines(radius: number): { data: Float32Array; step: number; extent: number } {
   const step = Math.pow(10, Math.floor(Math.log10(Math.max(1e-3, radius) / 2))), n = 20, ext = step * n, out: number[] = []
@@ -184,9 +192,15 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
           const bi = g.createBuffer()!; g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, bi); if (grow) { g.bufferData(g.ELEMENT_ARRAY_BUFFER, capI, g.DYNAMIC_DRAW); g.bufferSubData(g.ELEMENT_ARRAY_BUFFER, 0, idx) } else g.bufferData(g.ELEMENT_ARRAY_BUFFER, idx, g.STATIC_DRAW)
           bufs = [bp, bn, bi]; up += idx.byteLength
         }
+        // RT-Q2: 점마다 방출(사이드카 vertexEmission — 점 속성으로 정해지는 재질 방출) → 위치 2 · 없으면 끔(셰이더는 재질 값)
+        const ve = emissionOf(m, pos.length)
+        if (ve) {
+          if (!bufs[3]) bufs[3] = g.createBuffer()!
+          g.bindBuffer(g.ARRAY_BUFFER, bufs[3]); g.bufferData(g.ARRAY_BUFFER, ve, g.DYNAMIC_DRAW); g.enableVertexAttribArray(2); g.vertexAttribPointer(2, 3, g.FLOAT, false, 0, 0); up += ve.byteLength
+        } else g.disableVertexAttribArray(2)
         g.bindVertexArray(null)
         glStats.uploads++; glStats.uploadBytes += up
-        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx, names: mn.names, groups, volumeOnly: (m as { material?: { volume?: unknown } }).material?.volume === true })
+        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx, names: mn.names, groups, volumeOnly: (m as { material?: { volume?: unknown } }).material?.volume === true, vemit: ve ? ((m as { vertexEmissionMaterial?: string }).vertexEmissionMaterial ?? null) : null })
         tris += idx.length / 3
       }
       for (const p of old.values()) freePart(p)

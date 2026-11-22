@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
-import { createRenderer, glStats } from './blend-gl.ts'
+import { createRenderer, emissionOf, glStats } from './blend-gl.ts'
 
 function fakeCanvas() {
   const calls: { name: string; bytes: number }[] = []
@@ -53,5 +53,13 @@ describe('PERF-LINK-01 뷰포트 GPU 올리기 — 바뀐 것만', () => {
     // Crystal은 사라졌음 → 그 버퍼를 지움(앞 바퀴에서) · 물체 없으면 그릴 것 없음
     r.setMeshes([]); expect(r.triangles).toBe(0)
     r.dispose()
+  })
+})
+describe('RT-Q2 점마다 방출(사이드카 vertexEmission)', () => {
+  it('점 수 × 3과 맞을 때만 Float32Array(배열·형식 배열) · 길이 틀림·base64 글(데스크톱이 안 푼 것)·없음 = null', () => {
+    const m = (v: unknown) => ({ object: 'C', positions: new Float32Array(6), indices: new Uint32Array(3), vertexEmission: v }) as unknown as EvaluatedMesh
+    expect(Array.from(emissionOf(m([0.1, 0.2, 0.3, 0, 0, 0]), 6)!)).toEqual([0.1, 0.2, 0.3, 0, 0, 0].map((x) => Math.fround(x)))
+    const f = new Float32Array(6); expect(emissionOf(m(f), 6)).toBe(f)
+    expect(emissionOf(m([1, 2, 3]), 6)).toBeNull(); expect(emissionOf(m('AAAA'), 6)).toBeNull(); expect(emissionOf(m(undefined), 6)).toBeNull()
   })
 })
