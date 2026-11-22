@@ -30,16 +30,21 @@ function settingsFor(W: number, H: number, gpu: string | null, span: { start: nu
   return over ? { ...base, ...over } : base
 }
 
+/** 지금 프레임(시계를 따라 자주 바뀜 — 이 작은 글만 다시 그림) · 보이는 렌더와 다를 때만 글로 */
+function WantText({ c, shown }: { c: AnimCache; shown: number }) {
+  const want = useSyncExternalStore(worldClock.subscribe, () => frameAt(worldClock.get().positionSeconds, { start: c.rangeStart, end: 0, fps: c.fps }))
+  return <span data-testid="blend-anim-want" data-want={want}>{want !== shown ? ` · 지금 ${want}(가장 가까운 렌더)` : ''}</span>
+}
+
 export function useBlendAnim(o: { nodeId: NodeId; project: () => Project | null; W: number; H: number; gpu: string | null; big: boolean; hidden: boolean; ready: boolean }) {
   useSyncExternalStore(blendAnim.subscribe, blendAnim.version)
-  const sec = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().positionSeconds)
   const [off, setOff] = useState(false)
   const p = o.project()
   const c = liveCache(p, o.nodeId)
   const job = blendAnim.job && c && blendAnim.job.key === c.key ? blendAnim.job : null
   const running = blendAnim.isRunning() && !!job && (job.state === 'running' || job.state === 'waiting')
-  const want = c ? frameAt(sec, { start: c.rangeStart, end: 0, fps: c.fps }) : null
-  const show = c && want !== null ? nearestFrame(c.sorted, want) : null
+  // 카드(큰 컴포넌트)는 보일 렌더 프레임이 바뀔 때만 다시 그림 — 시계는 초당 수십 번 움직이므로 지금 프레임 글은 작은 자식(WantText)이 따로 구독
+  const show = useSyncExternalStore(worldClock.subscribe, () => (c ? nearestFrame(c.sorted, frameAt(worldClock.get().positionSeconds, { start: c.rangeStart, end: 0, fps: c.fps })) : null))
   const name = c && show !== null ? c.frames.get(show) ?? null : null
   const [pic, setPic] = useState<{ name: string; url: string; frame: number } | null>(null)
   useEffect(() => {
@@ -77,8 +82,8 @@ export function useBlendAnim(o: { nodeId: NodeId; project: () => Project | null;
   </> : null
   const s = c?.settings
   const layer = on ? <>
-    <img className="blend-anim-frame" data-testid="blend-anim-frame" data-frame={pic!.frame} data-want={want!} data-name={pic!.name} src={pic!.url} alt="" aria-hidden />
-    <span className="blend-anim-label" data-testid="blend-anim-label">렌더 프레임 {pic!.frame}{pic!.frame !== want ? ` · 지금 ${want}(가장 가까운 렌더)` : ''} · {c!.engine === 'CYCLES' ? 'Cycles' : c!.engine?.startsWith('BLENDER_EEVEE') ? 'EEVEE' : c!.engine ?? s!.engine} {s!.samples}샘플 · {s!.width}×{s!.height} · {c!.frames.size}/{c!.total}장</span>
+    <img className="blend-anim-frame" data-testid="blend-anim-frame" data-frame={pic!.frame} data-name={pic!.name} src={pic!.url} alt="" aria-hidden />
+    <span className="blend-anim-label" data-testid="blend-anim-label">렌더 프레임 {pic!.frame}<WantText c={c!} shown={pic!.frame} /> · {c!.engine === 'CYCLES' ? 'Cycles' : c!.engine?.startsWith('BLENDER_EEVEE') ? 'EEVEE' : c!.engine ?? s!.engine} {s!.samples}샘플 · {s!.width}×{s!.height} · {c!.frames.size}/{c!.total}장</span>
   </> : null
   return { button, layer, on, frame: on ? pic!.frame : null, running }
 }
