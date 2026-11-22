@@ -52,7 +52,6 @@ beforeEach(async () => {
   G.currentFrame = 0; G.sampleRate = SR
   G.AudioWorkletProcessor = class { port = { onmessage: null as unknown, postMessage: (m: Msg) => { toMain.q.push(structuredClone(m)) } } }
   G.registerProcessor = (_n: string, c: unknown) => { G.__cwProc = c }
-  vi.stubGlobal('AudioContext', class extends FakeCtx { constructor() { super(); ctx = this } })
   vi.stubGlobal('AudioWorkletNode', FakeWorkletNode)
   vi.resetModules()
   await import('../worklets/cw-music.ts')
@@ -62,7 +61,7 @@ afterEach(() => { vi.unstubAllGlobals(); for (const k of ['currentFrame', 'sampl
 describe('PLAY-START-01 재생은 늘 옮긴 자리에서 시작', () => {
   it('멈춘 동안 처리기가 보낸 옛 구간 보고가 새 재생 뒤에 도착해도 들리는 자리 = 옮긴 박(48) · 처리기가 새 구간을 알린 뒤에도 48부터', async () => {
     const { MusicTransport } = await import('./music-transport.ts')
-    const t = new MusicTransport()
+    const t = new MusicTransport(() => (ctx = new FakeCtx()) as unknown as AudioContext)
     const music = { ...emptyMusic(), bpm: 72 }
     const beat = () => t.heardTick() / TPB
     // 첫 재생: 박 60에서 15초 — 처리기와 메인이 정상적으로 주고받음
@@ -85,7 +84,7 @@ describe('PLAY-START-01 재생은 늘 옮긴 자리에서 시작', () => {
   })
   it('재생 중 옮기기(200 → 48)도 같음: 옛 재생의 보고가 늦게 와도 뒤로 옮긴 자리에서', async () => {
     const { MusicTransport } = await import('./music-transport.ts')
-    const t = new MusicTransport()
+    const t = new MusicTransport(() => (ctx = new FakeCtx()) as unknown as AudioContext)
     const music = { ...emptyMusic(), bpm: 72 }
     await t.play(music, 200 * TPB); toProc.deliver(); render(4096); toMain.deliver()
     render(4096 + 128) // 옛 재생의 보고가 쌓임(아직 메인에 안 감)
