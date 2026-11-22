@@ -15,8 +15,13 @@ import { blendSync } from './blend-client.ts'
 import { fnv } from './blend-anim.ts'
 import { GeoScheduler, frameAtSeconds, sampleTracks, timePreview, withGeometry, type GeoJob, type RtSample, type RtTrack, type RtTracksReply } from './blend-rt-time.ts'
 
-/** 조각 크기(프레임) — 큰 장면(조수정 5120프레임)도 지금 자리 조각이 먼저 와서 끌기가 바로 됨(조수정 VM: 512프레임 7.9 s → 256) · 쉴 때 이웃 조각을 하나씩 미리 */
-export const TRACK_CHUNK = 256
+/**
+ * 조각 크기(프레임) — 큰 장면(조수정 5120프레임)도 지금 자리 조각이 먼저 와서 끌기가 바로 됨(조수정 VM: 512프레임 7.9 s → 256 → 64) · 쉴 때 이웃 조각을 하나씩 미리.
+ * RT-PLAYGEO-01: 사이드카는 하나라 tracks 한 요청이 도는 동안 지오메트리 평가가 줄을 섬 — 64프레임(VM ≈ 0.3~1 s)이면 재생 중에도 지오메트리가 그 사이사이 들어감.
+ * 재생 중에는 다음 조각 하나만 미리(한 번에 tracks 요청 하나 — 사이드카를 길게 잡지 않음).
+ */
+export const TRACK_CHUNK = 64
+const TRACK_AHEAD = 1
 const TRACK_KEYS = 4
 
 type Req = Record<string, unknown> & { type: string }
@@ -43,6 +48,8 @@ class NodeRt {
   /** 지오메트리 메시의 지문(같으면 사이드카가 '같음'만 → 같은 객체를 다시 씀 · GPU 버퍼도) */
   lastGeo = new Map<string, EvaluatedMesh>()
   geoCount = new Map<string, number>()
+  /** 들어온 지오메트리 프레임(차례대로 · 시험·진단 — 재생 중 몇 장 왔나) */
+  arrived: number[] = []
   status: RtStatus = { sampled: false, tracks: 'none', why: '', frame: null, geoFrame: null, geoTargets: 0, fps: 0, cached: 0, key: '' }
   draws: number[] = []
   /** 편집 직후 사이드카가 그 편집을 받을 때까지(맞춤 바퀴) 기다리는 중 */
@@ -50,21 +57,25 @@ class NodeRt {
   readonly nodeId: NodeId; private emit: () => void
   constructor(nodeId: NodeId, emit: () => void) {
     this.nodeId = nodeId; this.emit = emit
-    this.geo = new GeoScheduler({ evaluate: (j) => this.evalGeo(j), capacity: 96, ahead: 12, onFrame: () => this.emit() })
+    this.geo = new GeoScheduler({ evaluate: (j) => this.evalGeo(j), capacity: 96, ahead: 12, onFrame: (f) => { this.arrived.push(f); if (this.arrived.length > 256) this.arrived.shift(); this.emit() } })
   }
   get set(): TrackSet | null { return this.sets.get(this.tkey) ?? null }
 
   /** 작품이 바뀜 → 열쇠(사본 · 편집 기록 · 노출 입력에 지금 들어간 값). 바뀌면 지오메트리 줄 맨 앞 + 트랙 다시 */
+  doc: Project | null = null
   ensure(p: Project) {
     const n = p.composition.nodes[this.nodeId]; if (!isBlendNode(n)) return
+    this.doc = p
     const now = blendSync.inputsNow(p, this.nodeId)
     const tkey = fnv(JSON.stringify([n.blend.asset.copy, n.blend.edits]))
-    const key = fnv(JSON.stringify([tkey, now ? [...now.inputs] : null]))
+    // 열쇠 = 장면~실시간 값(GeoScheduler sceneOf) — 재생 중 잇기가 값을 흘리는 것은 편집이 아님(RT-PLAYGEO-01)
+    const key = `${tkey}~${fnv(JSON.stringify(now ? [...now.inputs] : null))}`
     if (key === this.key) return
-    const first = !this.key
+    const first = !this.key, sceneChanged = tkey !== this.tkey
     this.key = key; this.tkey = tkey
-    // 편집은 맞춤 바퀴가 사이드카에 넣음 — 그 바퀴가 끝날 때까지(최대 0.8 s) 기다렸다가 새 열쇠로 평가(옛 장면을 새 열쇠로 캐시하지 않게)
-    this.settling = first ? null : Promise.race([blendSync.idle(this.nodeId), new Promise<void>((r) => setTimeout(r, 800))]).then(() => { this.settling = null })
+    // 편집은 맞춤 바퀴가 사이드카에 넣음 — 그 바퀴가 끝날 때까지(최대 0.8 s) 기다렸다가 새 열쇠로 평가(옛 장면을 새 열쇠로 캐시하지 않게).
+    // 실시간 값만 바뀌면 기다리지 않음: 잇기가 모는 동안 맞춤 바퀴는 쉬지 않아(박마다) 0.2 s마다 0.8 s씩 평가가 밀려 재생 중 지오메트리가 안 오던 까닭 하나(PC P37)
+    if (first || sceneChanged) this.settling = first ? null : Promise.race([blendSync.idle(this.nodeId), new Promise<void>((r) => setTimeout(r, 800))]).then(() => { this.settling = null })
     this.geo.edit(key)
     if (this.sets.has(tkey)) { const s = this.sets.get(tkey)!; this.sets.delete(tkey); this.sets.set(tkey, s) } // 실행 취소 = 같은 열쇠 → 받아 둔 트랙 그대로
     this.emit()
@@ -133,12 +144,13 @@ class NodeRt {
     if (!r) return { frame: null, sample: null, meshes: base as EvaluatedMesh[], preview: new Map(), geoFrame: null }
     const frame = frameAtSeconds(seconds, r.fps, r.start)
     this.loadChunk(frame)
-    if (playing) this.loadChunk(frame + TRACK_CHUNK) // 다음 조각도 미리
     const s = this.set
     const chunk = s?.chunks.get(Math.floor((Math.max(s.start, Math.min(s.end, frame)) - s.start) / TRACK_CHUNK))
     const sample = chunk ? sampleTracks(chunk, frame) : null
-    // 쉴 때(지오메트리 평가가 없고 받는 조각이 없을 때) 이웃 조각을 하나씩 — 끌어 옆 장으로 가도 트랙이 이미 있게
-    if (chunk && s && !s.loading.size && !this.geo.busy()) { this.loadChunk(frame + TRACK_CHUNK); if (!s.loading.size) this.loadChunk(frame - TRACK_CHUNK) }
+    // 재생 중: 앞 조각을 하나씩 차례로(받는 것이 없을 때만 — 지오메트리 평가가 그 사이에 들어감)
+    if (playing && chunk && s) for (let i = 1; i <= TRACK_AHEAD && !s.loading.size; i++) this.loadChunk(frame + i * TRACK_CHUNK)
+    // 쉴 때(멈춤 · 지오메트리 평가가 없고 받는 조각이 없을 때) 이웃 조각을 하나씩 — 끌어 옆 장으로 가도 트랙이 이미 있게
+    if (!playing && chunk && s && !s.loading.size && !this.geo.busy()) { this.loadChunk(frame + TRACK_CHUNK); if (!s.loading.size) this.loadChunk(frame - TRACK_CHUNK) }
     let meshes = base as EvaluatedMesh[], geoFrame: number | null = null
     const targets = s?.geometry ?? []
     if (targets.length && this.key) {
@@ -180,7 +192,7 @@ export const blendRt = {
   noteDraw(id: NodeId, now = performance.now()) { rt(id).noteDraw(now) },
   refresh(id: NodeId, frame: number | null, geoFrame: number | null, now = performance.now()) { rt(id).refresh(frame, geoFrame, now) },
   /** 시험·진단 */
-  stats: (id: NodeId) => { const s = nodes.get(id); return s ? { ...s.geo.stats, cached: s.geo.size, key: s.key, sets: s.sets.size, geometry: s.set?.geometry ?? [], chunks: s.set ? [...s.set.chunks.keys()] : [] } : null },
+  stats: (id: NodeId) => { const s = nodes.get(id); return s ? { ...s.geo.stats, arrived: s.arrived, cached: s.geo.size, key: s.key, sets: s.sets.size, geometry: s.set?.geometry ?? [], chunks: s.set ? [...s.set.chunks.keys()] : [] } : null },
   /** 장면 프레임 범위·fps(시험·진단) */
   range: (id: NodeId) => blendSync.range(id),
   /** 시험: 마지막으로 보인 모습(물체 → 첫 꼭짓점 x + 시간 미리보기 이동 x = 지금 보이는 세계 x) */
@@ -188,6 +200,12 @@ export const blendRt = {
     const l = nodes.get(id)?.last; const out: Record<string, number> = {}; if (!l) return out
     for (const m of l.meshes) if (!(m.object in out)) out[m.object] = Number(m.positions[0]) + (l.preview.get(m.object)?.[12] ?? 0)
     return out
+  },
+  /** 시험(RT-PLAYGEO-01 e2e): 잇기처럼 노출 입력 하나를 실시간 값으로(작품 기록은 그대로 — blendSync.drive) · param이 없으면 첫 노출 입력 */
+  drive(id: NodeId, value: number, param?: string) {
+    const p = nodes.get(id)?.doc, n = p?.composition.nodes[id]; if (!p || !isBlendNode(n)) return false
+    const pid = param ?? n.blend.exposed[0]?.param; if (!pid) return false
+    blendSync.drive(p, id, pid, value); return true
   },
   reset() { nodes.clear(); emit() },
 }
