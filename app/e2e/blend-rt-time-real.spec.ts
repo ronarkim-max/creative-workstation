@@ -132,7 +132,10 @@ test('RT-VIEW-01 RT3 진짜 종단: 조수정 장을 건너 끌기 → 트랙 �
     const p0 = (await rtOf(page)).stats
     const samples: Any[] = []
     const t1 = Date.now()
-    while (Date.now() - t1 < 8000) { const s = await rtOf(page); samples.push({ t: Date.now() - t1, frame: s.frame, geo: s.geo, key: s.stats.key, text: s.text }); await page.waitForTimeout(400) }
+    const fieldsOf = () => page.evaluate(() => { const st = (globalThis as Any).document.querySelector('section.blend-stage'); return (globalThis as Any).__cwRt.shownFields(st.dataset.blendNode).Crystal ?? null })
+    const crystalStill = await fieldsOf() // RT-Q4: 재생 직전(멈춰서 옮겨 받은 프레임 1121)의 결정 칸
+    const crystalPlay: Any[] = []
+    while (Date.now() - t1 < 8000) { const s = await rtOf(page); samples.push({ t: Date.now() - t1, frame: s.frame, geo: s.geo, key: s.stats.key, text: s.text }); if (Number.isFinite(s.geo)) crystalPlay.push({ geo: s.geo, ...(await fieldsOf()) }); await page.waitForTimeout(400) }
     await snap(page, join(out, 'r2-playing.png'))
     const p1 = (await rtOf(page)).stats
     await page.evaluate(() => (globalThis as Any).__cwWorld.clock.stop())
@@ -141,7 +144,12 @@ test('RT-VIEW-01 RT3 진짜 종단: 조수정 장을 건너 끌기 → 트랙 �
     N.play = { samples, prefetched: p1.prefetched - p0.prefetched, evaluated: p1.evaluated - p0.evaluated, skipped: p1.skipped - p0.skipped, dropped: p1.dropped - p0.dropped, avgMs: p1.avgMs,
       arrived: arrived.length, arrivedFrames: arrived, lagMedian: lags[Math.floor(lags.length / 2)] ?? null, lagMax: lags[lags.length - 1] ?? null, keys: new Set(samples.map((x) => x.key)).size,
       geoDistinct: new Set(samples.map((x) => x.geo).filter(Number.isFinite)).size }
+    N.crystalFields = { still: crystalStill, playing: crystalPlay }
     dump()
+    // RT-Q4(PC P38 재생 중 결정이 평평한 판): 재생 중 도착한 지오메트리 프레임의 결정 메시에도 그리기 칸이 다 있음 — 법선·재질 칸(결정·균열·금 바늘)·삼각형마다 칸·점마다 방출(점 수 × 3)
+    expect(crystalStill?.vertexEmission).toBe(crystalStill.nv * 3)
+    expect(crystalPlay.length).toBeGreaterThan(0)
+    for (const c of crystalPlay) { expect(c.normals).toBe(c.nv * 3); expect(c.materials).toBe(crystalStill.materials); expect(c.faceMaterial).toBe(c.tris); expect(c.vertexEmission).toBe(c.nv * 3) }
     // 단언(이 VM 2코어 · 소프트웨어 GL — 느슨한 상한 · 2판에서 화면 스레드가 5.4 s 막힌 적 있음): 화면 프레임 6 s 안 · 지오메트리 프레임은 60 s 안 · 프레임마다 보이는 것이 다름
     for (const r of N.scrub) { expect(r.tFrameMs).toBeLessThan(6000); expect(r.tSampleMs).toBeLessThan(30_000); expect(r.tGeoMs).toBeLessThan(60_000) }
     expect(N.nearSampleMs).toBeLessThan(2500)

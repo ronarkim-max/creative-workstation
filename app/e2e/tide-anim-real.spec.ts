@@ -122,10 +122,10 @@ test('TIDE-ANIM-01 진짜 종단: 재생 중 결과 화면 측정 · 애니메�
     await page.waitForTimeout(3000)
     await snap(page, join(out, 'a2-stopped-mesh.png'))
     N.glView = await page.evaluate(() => { const c = (globalThis as Any).document.querySelector('[data-testid="blend-viewport"]'); return c ? { gl: c.dataset.blendGl, thread: c.dataset.blendGlThread, orbit: c.dataset.blendOrbit, w: c.width, h: c.height } : null })
-    await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption('Cam')
+    await stage(page).getByRole('listbox', { name: '뷰포트 시점' }).selectOption('Cam')
     await page.waitForTimeout(3000)
     await snap(page, join(out, 'a3-stopped-mesh-cam.png'))
-    await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption('')
+    await stage(page).getByRole('listbox', { name: '뷰포트 시점' }).selectOption('')
     N.glStopped = await page.evaluate(() => { const g = (globalThis as Any).__cwGl; return g ? { draws: g.draws, uploads: g.uploads, worker: { ...g.worker } } : null })
     if (await stage(page).getByRole('button', { name: '그림 보기' }).isVisible().catch(() => false)) await stage(page).getByRole('button', { name: '그림 보기' }).click()
     const uniq = (k: string) => new Set(samples.map((s) => s[k])).size

@@ -349,7 +349,7 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
     await expect(stage(page)).toContainText(`${name}.blend`, { timeout: 60_000 })
     await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 60_000 })
     for (const p of truth[name]!.picks) {
-      await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption(p.camera)
+      await stage(page).getByRole('listbox', { name: '뷰포트 시점' }).selectOption(p.camera)
       await expect(stage(page)).toHaveAttribute('data-blend-view', p.camera)
       // TRACE-SIZE-01(DEV_CHECKS FLAKY-CAUSES-04): 틀·크기·캔버스를 한 번에, 칸 크기가 캔버스에 맞춰진 뒤 읽음(따로 읽으면 부하 때 옛 틀 + 새 크기). 판정 그대로
       await expect.poll(async () => { const q = await place(page); return q.frame !== '' && q.size === q.canvas }, { message: `${name} ${p.camera}: 3D 칸 크기 = 캔버스`, timeout: 10_000 }).toBe(true)

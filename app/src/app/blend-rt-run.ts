@@ -201,6 +201,13 @@ export const blendRt = {
     for (const m of l.meshes) if (!(m.object in out)) out[m.object] = Number(m.positions[0]) + (l.preview.get(m.object)?.[12] ?? 0)
     return out
   },
+  /** 시험(RT-Q4): 마지막으로 보인 메시마다 그리기 칸이 다 왔나 — 점 수 · 법선 · 재질 칸 · 삼각형마다 칸 · 점마다 방출 길이(재생 중 도착 메시 = 맞춤 바퀴 메시와 같은 칸인지) */
+  shownFields: (id: NodeId): Record<string, { nv: number; normals: number; materials: number; faceMaterial: number; vertexEmission: number; tris: number }> => {
+    const l = nodes.get(id)?.last, out: Record<string, { nv: number; normals: number; materials: number; faceMaterial: number; vertexEmission: number; tris: number }> = {}; if (!l) return out
+    for (const m of l.meshes) { if (m.object in out) continue; const x = m as EvaluatedMesh & { materials?: unknown[]; faceMaterial?: { length: number }; vertexEmission?: { length: number } }
+      out[m.object] = { nv: m.positions.length / 3, normals: m.normals?.length ?? 0, materials: x.materials?.length ?? 0, faceMaterial: x.faceMaterial?.length ?? 0, vertexEmission: x.vertexEmission?.length ?? 0, tris: m.indices.length / 3 } }
+    return out
+  },
   /** 시험(RT-PLAYGEO-01 e2e): 잇기처럼 노출 입력 하나를 실시간 값으로(작품 기록은 그대로 — blendSync.drive) · param이 없으면 첫 노출 입력 */
   drive(id: NodeId, value: number, param?: string) {
     const p = nodes.get(id)?.doc, n = p?.composition.nodes[id]; if (!p || !isBlendNode(n)) return false

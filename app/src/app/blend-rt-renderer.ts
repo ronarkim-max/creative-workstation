@@ -68,7 +68,7 @@ export function lightViewProj(l: RtLight, fit: { c: number[]; r: number }): M {
 const LOOK: Record<string, number> = { none: 1, base: 1, 'very low contrast': 0.8, 'low contrast': 0.9, 'medium low contrast': 0.95, 'medium contrast': 1, 'medium high contrast': 1.1, 'high contrast': 1.25, 'very high contrast': 1.4, punchy: 1.2 }
 export const lookContrast = (look?: string) => LOOK[String(look ?? '').toLowerCase().replace(/^agx\s*-\s*/, '')] ?? 1
 /** 결정·물 두께 상한(m) — 깊이 차를 그대로 쓰면 결정 뒤 벽까지가 두께가 됨(ASSUMPTION RT-THICK) */
-export const THICK = { solid: 0.25, water: 3 }
+export const THICK = { solid: 0.25, water: 3, /** RT-Q4: 뒷면 깊이로 잰 두께 상한(겹친 결정 다발 — 사이 공기까지 셀 수 있어 자름) */ back: 0.6 }
 /** 한 번 튐 근사 세기(장면 평균 반사율 근사 — Cycles 비교로 맞춤, 근사 표) */
 export const BOUNCE = 0.25
 /** RT-Q2: 투과 물체 바깥 빛이 그 안 부피·안쪽 반짝임을 비추는 몫(커스틱 길 근사 — Cycles 그림자 광선은 굴절 겉면을 못 지남 · 결정 속 산란은 커스틱만) · ASSUMPTION RT-Q2-CAUSTIC */
@@ -124,18 +124,18 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
     g.drawBuffers(color ? [g.COLOR_ATTACHMENT0] : [g.NONE])
     return f
   }
-  interface Targets { w: number; h: number; hdr: Tex; depth: Tex; main: WebGLFramebuffer; copy: Tex; copyDepth: Tex; copyF: WebGLFramebuffer; copyDF: WebGLFramebuffer; fog: Tex; fogF: WebGLFramebuffer; comp: Tex; compF: WebGLFramebuffer
+  interface Targets { w: number; h: number; hdr: Tex; depth: Tex; main: WebGLFramebuffer; copy: Tex; copyDepth: Tex; copyF: WebGLFramebuffer; copyDF: WebGLFramebuffer; /** RT-Q4: 투과 물체 뒷면 깊이 */ back: Tex; backF: WebGLFramebuffer; fog: Tex; fogF: WebGLFramebuffer; comp: Tex; compF: WebGLFramebuffer
     bloom: { t: Tex; f: WebGLFramebuffer }[]; bloomUp: { t: Tex; f: WebGLFramebuffer }[]; ldr: Tex; ldrF: WebGLFramebuffer }
   let T: Targets | null = null, made: WebGLTexture[] = [], madeF: WebGLFramebuffer[] = []
   const freeTargets = () => { for (const t of made) g.deleteTexture(t); for (const f of madeF) g.deleteFramebuffer(f); made = []; madeF = []; T = null }
   const targets = (w: number, h: number, levels: number): Targets => {
     if (T && T.w === w && T.h === h && T.bloom.length === levels) return T
     freeTargets(); const t0 = texs.length, f0 = fbos.length
-    const hdr = tex(w, h, 'hdr'), depth = tex(w, h, 'depth'), copy = tex(w, h, 'hdr', true), copyDepth = tex(w, h, 'depth')
+    const hdr = tex(w, h, 'hdr'), depth = tex(w, h, 'depth'), copy = tex(w, h, 'hdr', true), copyDepth = tex(w, h, 'depth'), back = tex(w, h, 'depth')
     const fw = Math.max(1, w >> 1), fh = Math.max(1, h >> 1), fog = tex(fw, fh, 'hdr'), comp = tex(w, h, 'hdr'), ldr = tex(w, h, 'ldr')
     const bloom: Targets['bloom'] = [], bloomUp: Targets['bloomUp'] = []
     for (let i = 1; i <= levels; i++) { const bw = Math.max(1, w >> i), bh = Math.max(1, h >> i); const a = tex(bw, bh, 'hdr'); bloom.push({ t: a, f: fbo(a, null) }); const b = tex(bw, bh, 'hdr'); bloomUp.push({ t: b, f: fbo(b, null) }) }
-    T = { w, h, hdr, depth, main: fbo(hdr, depth), copy, copyDepth, copyF: fbo(copy, null), copyDF: fbo(null, copyDepth), fog, fogF: fbo(fog, null), comp, compF: fbo(comp, null), bloom, bloomUp, ldr, ldrF: fbo(ldr, null) }
+    T = { w, h, hdr, depth, main: fbo(hdr, depth), copy, copyDepth, copyF: fbo(copy, null), copyDF: fbo(null, copyDepth), back, backF: fbo(null, back), fog, fogF: fbo(fog, null), comp, compF: fbo(comp, null), bloom, bloomUp, ldr, ldrF: fbo(ldr, null) }
     made = texs.splice(t0); madeF = fbos.splice(f0)
     return T
   }
@@ -293,11 +293,20 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         common(tp, light, nl, shM, shP, cam, world, time)
         bindTex(tp, 'uOpaque', 0, tg.copy.t); bindTex(tp, 'uDepth', 1, tg.copyDepth.t)
         trans.sort((a, b) => a.z - b.z)
+        // RT-Q4: 뒷면 깊이(물 말고 단단한 투과 — 결정): 깊이 0으로 지우고 GREATER = 가장 먼 겉면 · 셰이더가 불투명 깊이로 자름 → 두께가 면·화소마다 진짜 값
+        const solids = trans.filter((x) => !isWater(x.mat.m))
+        if (solids.length) {
+          g.bindFramebuffer(g.FRAMEBUFFER, tg.backF); g.viewport(0, 0, w, h); g.clearDepth(0); g.clear(g.DEPTH_BUFFER_BIT); g.depthFunc(g.GREATER)
+          g.useProgram(P.shadow.p); g.uniformMatrix4fv(P.shadow.u('uLVP'), false, mmul(proj, view))
+          for (const x of solids) { g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(x.p)); g.bindVertexArray(x.p.vao); g.drawElements(g.TRIANGLES, x.count, g.UNSIGNED_INT, x.first * 4) }
+          g.clearDepth(1); g.depthFunc(g.LEQUAL); g.bindFramebuffer(g.FRAMEBUFFER, tg.main); g.viewport(0, 0, w, h); g.useProgram(tp.p); passes++
+        }
+        bindTex(tp, 'uBack', 2, tg.back.t)
         const act = activeLights(scene.lights).map((l) => ({ lp: lightFrame(l).pos, vol: l.visible?.volume_scatter !== false }))
         for (const x of trans) {
           const lin = new Float32Array(8); act.forEach(({ lp, vol }, i) => { lin[i] = !vol ? 0 : [0, 1, 2].every((k) => lp[k]! >= x.p.lo[k]! - 1e-3 && lp[k]! <= x.p.hi[k]! + 1e-3) && isWater(x.mat.m) ? 1 : CAUSTIC })
           g.uniform1fv(tp.u('uLin'), lin); g.uniform1f(tp.u('uGlint'), CAUSTIC)
-          g.uniformMatrix4fv(tp.u('uModel'), false, model(x.p)); g.uniform1f(tp.u('uFlat'), x.p.flat ? 1 : 0); g.uniform4fv(tp.u('uM'), x.mat.packed); g.uniform1f(tp.u('uVE'), x.ve ? 1 : 0); g.uniform1f(tp.u('uThick'), isWater(x.mat.m) ? THICK.water : THICK.solid)
+          g.uniformMatrix4fv(tp.u('uModel'), false, model(x.p)); g.uniform1f(tp.u('uFlat'), x.p.flat ? 1 : 0); g.uniform4fv(tp.u('uM'), x.mat.packed); g.uniform1f(tp.u('uVE'), x.ve ? 1 : 0); g.uniform1f(tp.u('uThick'), isWater(x.mat.m) ? THICK.water : solids.length ? THICK.back : THICK.solid); g.uniform1f(tp.u('uBackOn'), solids.length && !isWater(x.mat.m) ? 1 : 0)
           g.bindVertexArray(x.p.vao); g.drawElements(g.TRIANGLES, x.count, g.UNSIGNED_INT, x.first * 4) }
         passes++
       }

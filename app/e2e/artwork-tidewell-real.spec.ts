@@ -174,7 +174,7 @@ test('ART-TIDEWELL-01 진짜 종단: 작품 파일 열기 → 고리 5(장 I→I
   await expect(tl(page)).toBeVisible()
   const lane = tl(page).locator('.wt-lane').first()
   await expect(lane).toContainText('[r cw_growth]') // 이 작업에서 고친 레인 → Pd 받는 이름
-  await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption('Cam') // 장면 카메라(장마다 키)
+  await stage(page).getByRole('listbox', { name: '뷰포트 시점' }).selectOption('Cam') // 장면 카메라(장마다 키)
   await watchLong(page)
   const seekMs: number[] = []
   const at = async (beat: number, name: string) => {

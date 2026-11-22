@@ -284,7 +284,7 @@ test('GIZMO-CAM-01 장면 카메라 시점에서는 손잡이가 없음(자유 �
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
   const vp = page.getByTestId('blend-viewport')
-  await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption('Cam.Front')
+  await stage(page).getByRole('listbox', { name: '뷰포트 시점' }).selectOption('Cam.Front')
   await expect(stage(page)).toHaveAttribute('data-blend-view', 'Cam.Front')
   const box = (await vp.boundingBox())!
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2) // 카메라 시점에서 눌러 고르기
@@ -314,4 +314,33 @@ test('RT-VIEW-01 RT2: 평가 답에 장면 빛이 오면 같은 뷰포트가 장
   await vp.screenshot({ path: `${process.env.CW_RT_SHOTS ?? 'test-results'}/app-rt-fake.png` })
   console.log('RT2 app', JSON.stringify(await vp.evaluate((e) => Object.fromEntries([...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name, a.value])))))
   expect(errors).toEqual([])
+})
+
+test('RT-Q4 시점 목록: 장면이 준비되면 바로 카메라 항목이 접근성 트리에 늘 있음(펼치지 않아도) · 이름 = 보이는 글 · 이름으로 골라짐(agent-desktop select 길)', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(installFakeBlend, { camera: true })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
+  if (!(await row.isVisible())) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await row.click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
+  // PC P38: 펼침 목록(combobox)은 Windows UIA에 닫힌 동안 항목을 안 내놓아 'No selection item matched' — 늘 펼친 목록(listbox)
+  const pick = stage(page).getByRole('listbox', { name: '뷰포트 시점' })
+  await expect(pick).toBeVisible()
+  await expect(stage(page).getByRole('combobox', { name: '뷰포트 시점' })).toHaveCount(0)
+  await expect(pick).toHaveAttribute('data-cameras', '1')
+  const opt = pick.getByRole('option', { name: 'Cam.Front · 장면 카메라', exact: true })
+  await expect(opt).toBeVisible() // 펼치지 않아도 보임 — 접근성 트리에 항목이 있음
+  expect((await opt.textContent())?.trim()).toBe('Cam.Front · 장면 카메라') // 보이는 글 = 이름
+  await expect(pick.getByRole('option', { name: '자유 시점(끌어서 둘러보기)', exact: true })).toBeVisible()
+  // 접근성 트리(aria snapshot)에도 두 항목이 이름 그대로
+  await expect(pick).toMatchAriaSnapshot(`- listbox "뷰포트 시점":\n  - option "자유 시점(끌어서 둘러보기)" [selected]\n  - option "Cam.Front · 장면 카메라"`)
+  await opt.click() // 이름으로 찾은 항목을 고름
+  await expect(stage(page)).toHaveAttribute('data-blend-view', 'Cam.Front')
+  await expect(pick).toMatchAriaSnapshot(`- listbox "뷰포트 시점":\n  - option "자유 시점(끌어서 둘러보기)"\n  - option "Cam.Front · 장면 카메라" [selected]`)
+  await page.screenshot({ path: 'test-results/rt-q4-viewpick.png' })
+  await pick.selectOption('')
+  await expect(stage(page)).toHaveAttribute('data-blend-view', 'free')
 })

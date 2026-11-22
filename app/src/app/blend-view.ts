@@ -172,3 +172,8 @@ export function pixelAt(meshes: readonly EvaluatedMesh[], cam: BlendCamera | und
   }
   return { object: t.object, depth: z }
 }
+
+/** RT-Q4: 뷰포트 시점 목록의 카메라 항목 글 = 접근성 이름(한 덩어리 글 — agent-desktop select가 이 이름 그대로 찾음) */
+export function cameraLabel(c: Pick<BlendCamera, 'name' | 'active' | 'type'>): string {
+  return `${c.name}${c.active ? ' · 장면 카메라' : ''}${c.type === 'ORTHO' ? ' · 직교' : ''}`
+}
