@@ -299,6 +299,8 @@ class Picture(Base):
         sender = self.bb.PictureSender()
         app, theirs = socket.socketpair()
         self.addCleanup(app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
+        self.addCleanup(app.close)
         theirs.setblocking(False)  # 진짜처럼: 느린 받는 쪽을 기다리지 않는다
         sender.sock, sender.connected = theirs, True
         sender.draw()
@@ -414,6 +416,8 @@ class Picture(Base):
         bridge = self.bb.Bridge()
         self.addCleanup(bridge.close)
         app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
         self.addCleanup(app.close)
         theirs.setblocking(False)
         sender = self.bb.PictureSender()
@@ -544,6 +548,8 @@ class Picture(Base):
         sender = self.bb.PictureSender()
         app, theirs = socket.socketpair()
         self.addCleanup(app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
+        self.addCleanup(app.close)
         theirs.setblocking(False)
         sender.sock, sender.connected = theirs, True
         return sender, app
@@ -672,6 +678,8 @@ class Tick(Base):
         self.addCleanup(self.bridge.close)
         self.app, theirs = socket.socketpair()
         self.addCleanup(self.app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
+        self.addCleanup(self.app.close)
         theirs.setblocking(False)
         sender = self.bb.PictureSender()
         sender.sock, sender.connected, sender.index = theirs, True, self.index
@@ -754,6 +762,8 @@ class FileOpen(Base):
         self.bridge = self.scene.bpy.app.driver_namespace['cw_bridge']
         self.addCleanup(self.bridge.close)
         self.app, theirs = socket.socketpair()
+        self.addCleanup(self.app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
         self.addCleanup(self.app.close)
         theirs.setblocking(False)
         self.app.setblocking(False)
@@ -1004,6 +1014,8 @@ class Minimized(Base):
         sender = self.bb.PictureSender()
         app, theirs = socket.socketpair()
         self.addCleanup(app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
+        self.addCleanup(app.close)
         theirs.setblocking(False)
         sender.sock, sender.connected = theirs, True
         sender.capture_from_timer(100.0)
@@ -1022,6 +1034,8 @@ class Minimized(Base):
         self.scene.bpy.context.window_manager = types.SimpleNamespace(windows=[types.SimpleNamespace(screen=types.SimpleNamespace(areas=[types.SimpleNamespace(type='PROPERTIES')]))])
         sender = self.bb.PictureSender()
         app, theirs = socket.socketpair()
+        self.addCleanup(app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
         self.addCleanup(app.close)
         sender.sock, sender.connected = theirs, True
         sender.capture_from_timer(100.0)
@@ -1053,6 +1067,8 @@ class PickBase(Base):
         self.bb.time = types.SimpleNamespace(monotonic=lambda: self.clock[0], sleep=lambda s: None)
         self.sender = self.bb.PictureSender()
         self.app, theirs = socket.socketpair()
+        self.addCleanup(self.app.close)
+        self.addCleanup(theirs.close)  # FLAKY-CAUSES-03: 남긴 소켓이 뒤 시험의 fd 수를 흔들었음
         self.addCleanup(self.app.close)
         theirs.setblocking(False)
         self.app.setblocking(False)
