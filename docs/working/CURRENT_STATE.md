@@ -36,6 +36,12 @@
 - Philosophy fit: 시간에 따라 변하는 작품을 진짜 렌더 품질로 보게 넓힘(매체 동등 — 3D가 타임라인을 따름) · 정직한 추출(그린 프레임 번호·엔진·샘플을 그대로, 사이 그림을 지어내지 않음) · 원본 그대로(관리 폴더) · 직접 편집 그대로(고치면 캐시가 무효, 실행 취소로 복귀). 줄인 것 없음.
 - 읽은 원문: AGENTS.md · CLAUDE.md(ART-TOOLS-01·ART-TIME-01) · PROJECT_VISION · ARTWORK_TIDEWELL 1~6절 · 이 문서 WORLD-TIME-01/4·BLEND-QUALITY-01·BLEND-FULL-01·EMBED-TO-TD-01·TIDE-RENDER-01 · 코드 blend-stage·blend-client·world-clock-run·blend-gl*·blender_sidecar render/frame·blend-store.
 
+## TIDE-REAL-01 조수정 Blender 장면 실사 품질로 다시 짓기(11-22 · `claude/tide-real` · 팀 A/A2 · VM)
+- **완료(VM)** `build_tidewell.py`만 고쳐 장면을 다시 지음(콘셉트·장·키·물체/그룹/입력/재질 이름 그대로): 깎인 육각 결정 · 깨진 조각 · 얇은 막 무지개 속 금 · 바늘 포유물 · 성장 줄 재질 · 능선·층 턱 암벽 + 실제 변위 · 여러 층 젖음 재질 · 물가·둔덕 암염 결정 흩뿌림 · 염수 잔결·소금 뗏목 · 수면 위 낮은 안개 · 안개/염수 흐름 키(광맥 빛은 실사를 깨서 뺌) · Cycles 적응 표본·OIDN·움직임 흐림 · EEVEE 광선 추적. 모두 노드 값으로 고칠 수 있음.
+- 장면 sha `bccae43f…`(약 215 KB) → `tidewell-scene-read.json`·`tidewell.cw.json` 다시 지음. 사이드카 Crystal 평가 150 → 120~140 ms(녹지 않을 때 침식 나누기 끔).
+- 렌더 640×360 장마다(VM CPU 약 17분/장) `integrations/artworks/tidewell/renders/` · 평가·PC 도구 목록·한계: `ARTWORK_TIDEWELL_20261122.md` "TIDE-REAL-01".
+- **미검증(PC)**: GPU 1080p·애니메이션 렌더로 최종 실사 판정 · EEVEE 미리보기 모습 · 진짜 종단 e2e(앱 코드는 안 바꿈).
+
 ## PC 실측 다섯째(11-22 17:23~19:40 · P32 → P33 74d1357 · agent-desktop + 화면 클릭 일부)
 - **완료(PC)** Max 다시 붙음: Claude가 Max `script start`를 화면 클릭으로 누름(agent-desktop headless는 마우스 거절) → 7424 ESTABLISHED. 앱 안 진짜 Claude가 대화로 진짜 Max에 월드 박(`[udpreceive 7405]→[route /cw/world/beat …]`) 공명 패치를 지음 · 결정 면적 → Max 값은 길이 없다고 정직하게 말함(결정 대기 (가)).
 - **완료(PC · 진짜 TD 첫 실행)** 조수정 TD 네트워크: 첫 실행에서 결함 3개 — ① 옛 /cw_probe에 world_* CHOP·받기 규칙 없음(TD-PROBE-UPGRADE-01 고침 · 새로고침으로 6개 채움) ② GLSL 입력 1이 비어 셰이더 컴파일 실패 ③ 다른 망 사이 선이 안 이어져 out_picture 끊김(TD-REAL-WIRE-01 고침). 고친 뒤 앱 결과 화면에 조수정 TD 그림(GLSL 커스틱 · 초당 20장) 확인.

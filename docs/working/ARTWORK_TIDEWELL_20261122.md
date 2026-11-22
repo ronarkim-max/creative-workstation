@@ -282,3 +282,63 @@ CW_BLENDER_SIDECAR=python3.13 node integrations/artworks/tidewell/project/build_
 
 ### 2026-11-22 TIDE-RENDER-01 앱 '최종 렌더' 검정 — 고침(`claude/tide-render`)
 - 사용자 PC P32: 결과 화면 '최종 렌더'가 거의 검정(EEVEE 미리보기는 회색 덩어리). 원인: 자유 시점 처음 자리 = 전체 맞춤 → 닫힌 동굴 바깥(벽 뒷면만). 고침: 맞춤 시점이 안쪽을 보는 껍데기 바깥이면 장면 카메라 자리에서 시작(`blend-orbit.ts startView`). 진짜 bpy 휘도 0.0205 → 0.078~0.084(장 I 프레임 1 · render_tidewell 장 I 0.097). 시험 `tools/artwork-tidewell-render.test.ts`. 자세히: CURRENT_STATE 맨 위. 상태: **VM 완료 · PC(EEVEE·최종 해상도 시간) 미검증**.
+
+### 2026-11-22 TIDE-REAL-01 실사 품질 — Blender 장면 다시 짓기(`claude/tide-real` · Claude 무인 · 팀 A/A2)
+사용자 원문(11-22): "진짜 현실처럼 나오고 질감도 더 텍스처도 디테일하게 … 진짜 그 프로 퀄리티가 나오길 바랬는데 … 잘 해봐 한번. 될 거야." · 규칙 ART-TOOLS-01·ART-TIME-01(CLAUDE.md).
+읽은 원문: `AGENTS.md` · `CLAUDE.md`(ART-TOOLS-01·ART-TIME-01) · `PROJECT_VISION.md` · 이 문서 전체 · `build_tidewell.py`·`render_tidewell.py` 전문 · `renders/*.png` 5장(직접 봄) · 의존 시험(`test_artwork_tidewell_blend.py`·`test_tidewell_project.py`) · 사이드카 read 머리(물체·숨김 표시).
+
+**콘셉트·장·시간 구조는 그대로**(1·2절) — 물체 이름(Crystal·Brine·Cavern·Mist·Cam·CamAim·빛 5)·GN 그룹 이름·노출 입력 4개(Growth·Branching·Dissolve·Seed)·노드 `TW_PrimaryCount`·재질 이름·`Crystal BSDF` IOR(종단 시험이 고침)·키 프레임(1/961/2561/3841/5120) 모두 유지. 앱이 쓰는 Growth → 면적 범위도 유지(장 II Growth 0.05 → 0.13 · 0.95 → 51.6, 잇기 0.3..55 안).
+
+**바꾼 것(정본 = `blender/build_tidewell.py` — 모두 GN·셰이더 노드라 앱에서 노드 값으로 고칠 수 있음)**
+| 부분 | 전 | 후 |
+|---|---|---|
+| 결정 모양 | 6각 기둥 + 6각 피라미드(모서리 날카로운 점토 같은 판) | 12각을 **깎인 육각**으로 옮김(값 노드 `TW_Chamfer` δ = 0.16 rad — 모서리마다 빛 받는 가는 면) · 피라미드 12면 · **깨진 조각** Voronoi 칸 24%가 표면을 오목하게(`TW_ChipAmount`) · 뿌리를 둔덕 속에 묻음(뜬 결정 줄임) |
+| 결정 속 | 고른 볼륨만 | **속 금**: 결정 단위 공간의 고르지 않은 원판 3장(`TW_FractureDisc1..3`, 65% 결정 · `TW_FractureAmount`) → `TW_FractureMat`(Thin Wall 투과 + **얇은 막 간섭 420 nm** = 무지개빛 금) · **바늘 포유물** 30% 결정에 5개씩(`TW_NeedleCount`·`TW_InclusionMat` 금빛 어두운 금속성 — 미학 ASSUMPTION) · 볼륨은 흡수 색 + 엷은 산란(고른) |
+| 결정 재질 | 굴절·분산·서리 노이즈 | + **성장 줄**(결정 축 높이 `tw_local` → SAW Wave → 거칠기·범프, 결정마다 자기 축) · **뿌리 흐림**(아래 32% 거칠기 +0.22) · 녹은 면 hillock 범프 · EEVEE 광선 추적 굴절 켬 |
+| 동굴 벽 | 노이즈 + Voronoi + Wave 변위 | + **능선**(ridged noise — 깨진 판의 날) · **층 턱**(퇴적층 선반, 벽만) · 잔 요철 + 재질 **실제 변위**(Displacement · BOTH) |
+| 벽 재질 | 줄무늬 색 · 반짝임 · 범프 1층 | **여러 층**: 줄무늬 × 결정 알갱이(Voronoi 칸 밝기 0.72..1.18) × 때 × 철분 띠 → **젖음**(수면 0 m 가까이 + 세로 흘러내린 줄: 어두워짐 ×0.42 · 거칠기 0.12 · 물막 코트) · 범프 3층(큰 결정면·중간·잔 알갱이) · 광맥 빛(`veins=True` · 값 `Vein Glow` 키)은 **만들었다가 뺌** — Voronoi 경계 판·줄무늬 띠 판 두 번 모두 장 III 렌더에서 번개·벌레 같은 선으로 보여 실사를 깸(짓기 글에 남겨 켤 수 있음) |
+| 소금 맺힘 | 없음 | 수면 띠(욕조 테처럼 물가에 맺힘) + 둔덕 윗면에 **작은 정육면체 암염 결정** 흩뿌림(`TW_HaliteScatter` · 밀도 `TW_HaliteDensity` 260/m² · 얼룩 노이즈) → `TW_HaliteMat`(반투명 · 표면 아래 산란) |
+| 둔덕 껍질 | 벽과 같은 짜임(흰 색) | 마른 흰 껍질(젖음 선 0.12 m) · 줄무늬 약하게(둥근 윗면에서 나이테처럼 보였음) · 층 턱 거의 없음 |
+| 염수 | 잔 노이즈 범프 1층 | **4D 바람 잔결 + 모세 물결**(값 `Brine Flow` 선형 키로 흐름) · **소금 뗏목·거품**(둔덕 둘레 0.5..1.7 m, Voronoi 판 + 노이즈, 윗면만 — 실제 염호에서 뜨는 halite raft) · 흡수 청록 · EEVEE 굴절 |
+| 안개 | 고른 0.011 · 물속까지 덮는 상자(우윳빛) | **수면 위에만**(상자 z 0..3.4) · 높이로 옅어지는 낮은 층 × 노이즈 뭉침 · 값 `Mist Density` 장마다 키(I 0.004 → III 꼭대기 0.014 → 끝 0.0035) · 걸음 비율 3 |
+| 빛 | 5개 · 키 | 그대로 + `PoolGlow` 장 IV를 더 빨리 끔(물속이 청록 덩어리로 보였음) · `CoreGlow` 굴절 눈길에 안 보이게(결정 사이 흰 점) |
+| 렌더 | Cycles 96 · OIDN · AgX | 적응 표본(문턱 0.02 · 최소 16 · 최대 256) · OIDN(알베도+법선) · 빛 나무 · 간접 상한 6 · 투과 16 · **움직임 흐림**(셔터 0.5) · AgX Medium High Contrast · 카메라 DOF f/2.8(전과 같음) · **EEVEE**: 광선 추적(화면 공간)·그림자 광선 2·체적 그림자·체적 96표본·TAA 128·빠른 GI |
+| 시간(ART-TIME-01) | Dissolve·빛 5·카메라·Ripple·커스틱 W 키 | 그대로 + 안개 짙기(장 III 범람이 꼭대기)·염수 잔결 흐름 키 · 염수 동심원 잔물결 위상을 노이즈로 흐트러뜨림(고른 과녁처럼 보였음) |
+| `render_tidewell.py` | --percent · --samples | + `--size WxH` · `--threshold` · `--mblur` · `--frame` · `--tag` |
+
+**재어 본 것**(VM 2코어 · 다른 작업과 공유 · 부하 2~6)
+- 처음엔 속 금을 **볼륨**(Voronoi 경계 판 · 바늘을 어두운 볼륨 점)으로 만들었음 → 240×135 8표본 **346 s**(볼륨 끔 125 s · 안개도 끔 47 s) → 금·바늘을 실제 면으로 바꾸고 안개를 수면 위로 줄여 **93 s**. (같은 부하가 아니라 대략 — 부하 변동 큼)
+- 사이드카 Crystal 평가(장 II 프레임 1201 · Growth 0.9): 전 150 ms · 꼭짓점 26,070 · 답 2.0 MB → 첫 판 400~530 ms · 61,344 · 4.7 MB(침식 나누기가 늘 켜짐) → **녹지 않을 때(Dissolve ≤ 0.01) 나누기 끔**(`TW_ErodeLevel`) → **120~140 ms · 24,135 · 1.7 MB**(전보다 가벼움). 녹는 장(III·IV)은 나누기 1(전과 같은 방식). 장면 전체 평가 0.88 → 0.91~1.6 s(동굴에 암염 결정 · 벽 능선).
+- `tidewell.blend` 160 KB → **215 KB**(git-lfs 없음 · 짓기 글이 정본). 장면 sha256 **`bccae43f6227fb358f2dd4a9400374026d669324cdcd5e9a033464d6188807d7`** → `tidewell-scene-read.json`·`tidewell.cw.json`(sha `5df61092…`, 노드 `node-blend-bccae43f-tidewell`) 다시 지음(`build_project.ts --read`).
+
+**렌더(Cycles CPU · 640×360 · 24표본 적응 문턱 0.03 + OIDN · 움직임 흐림 끔(한 장 확인) · 장 하나 약 13~17분)** — `renders/`(같은 이름으로 바꿈 · 전 판은 git `31e710c3`의 같은 경로)
+| 파일 | 장 · 프레임 · Growth · 렌더 시간 | 전(31e710c3) → 후, 직접 보고 한 평가 |
+|---|---|---|
+| `tidewell_ch1_f0480.png` | I 핵 · 480 · 0.16 · 258 s | 전: 매끈한 갈색 덩어리 위 점토 같은 기둥. 후: 둔덕·벽에 알갱이·능선·젖은 반짝임이 보이고 씨앗 결정의 깎인 모서리가 빛을 받음. 남음: 둔덕이 CoreGlow 때문에 여전히 갈색 바위로 읽힘. |
+| `tidewell_ch2_f1760.png` | II 부착 · 1760 · 0.68 · 631 s | 전: 노이즈 제거로 뭉개진 유리 막대. 후: 깎인 면 띠·분산 무지개·결정 속 금(얇은 막 빛)·벽의 층 턱과 깨진 판이 실제 그림자를 만듦 · 결정 사이 흰 빛 점 사라짐. 남음: 둔덕 둘레 물 위 동심 무늬(잔물결 반사)가 아직 조금 규칙적. |
+| `tidewell_ch3_f2760.png` | III 범람 · 2760 · 0.92 · 583 s | 가장 좋아짐 — 왼쪽 암벽의 층 턱·능선·젖은 아랫단, 수면에 비친 둔덕의 흐트러진 반사, 녹아 서리 낀 결정. 광맥 빛 판(같은 프레임, 두 판)은 번개 같은 선이라 뺌. |
+| `tidewell_ch4_f4600.png` | IV 침전 · 4600 · 0.86 · 549 s | 어둠 속 굳은 결정 · 젖은 둔덕 짜임. 남음: 오른쪽 아래 청록 덩어리(물속 바닥이 PoolGlow로 밝게 비친 것 — 줄였지만 남음). |
+| `tidewell_ch5_f3200.png` | III 안 수면 아래 · 3200 · 0.92 · 493 s | 물속: 둔덕 기둥의 결정면 요철 위 커스틱 무늬 · 수면 밑면 전반사에 비친 기둥 · 바닥 짜임 · 청록 흡수. 실사에 가장 가까운 장. |
+- 반복(직접 본 뒤 고친 것): ① 속 금을 볼륨으로 → 너무 느림(위 숫자) → 실제 면 ② 광맥 Voronoi 경계 → 벌레 같은 선 → 줄무늬 띠로 → 여전히 번개 같음 → 뺌 ③ 둔덕 윗면 나이테 같은 동심원 → 층 턱·줄무늬 줄임 ④ 결정 사이 흰 점(CoreGlow가 굴절로 보임) → visible_transmission 끔 ⑤ 물 위 과녁 같은 잔물결 → 위상 노이즈 ⑥ 장 IV 물속 청록 덩어리 → PoolGlow를 더 일찍 줄임(남음).
+- 판정(스스로): 전 판의 '점토·로우폴리' 느낌(매끈한 덩어리·날카로운 6각·뭉갠 벽)은 벗어났고 장 III·물속 장은 실사에 가까움. 그러나 **640×360·24표본 VM 렌더라 '프로 수준 실사'라고 단정하지 않음** — PC GPU 1080p 이상 렌더로 사용자가 판정해야 함(미검증).
+
+**PC에 설치된 도구(ART-TOOLS-01) — 이번에 쓴 것 / 못 쓴 것 / 더 올릴 수 있는 것**
+| 도구 | 이번 | 이유 · 더 쓰는 길 |
+|---|---|---|
+| Blender MCP 애드온 | 못 씀 | VM 셸은 PC 안 Linux VM이라 PC의 Blender에 닿지 않음. PC 세션에서 MCP로 같은 `build_tidewell.py`를 PC Blender 5.2에 돌리고 **GPU(OptiX/CUDA) Cycles로 1920×1080·256표본·움직임 흐림 애니메이션**을 렌더하면 VM(장 하나 15분 · 640×360)보다 수십 배 빠름 → 최종 품질 판정은 PC 렌더로 해야 함. |
+| cell_fracture | 안 씀(VM bpy에 없음) | 장 III '결정이 깨지고 녹음'에 진짜 조각 분할을 쓸 수 있음 — 다만 그 결과는 정적 메시(파괴된 조각 물체 여러 개)라 Growth·Dissolve로 모는 GN 구조(직접 편집·앱 잇기)와 겹침 → 쓰려면 '장 III 조각 판'을 따로 짓고 Dissolve 키로 바꿔 끼우는 설계가 필요(사용자 판단). 이번에는 같은 원리(Voronoi 칸)를 GN 안에서: 깨진 조각·속 금. |
+| bool_tool | 안 씀 | 결정 끝면을 실제 평면으로 잘라 비대칭 끝면(자연 수정의 r·z 면)을 만들 때 — GN의 Mesh Boolean으로도 가능하나 박마다 평가가 무거워짐. |
+| extra_mesh_objects | 안 씀 | 기본 다면체(사방정계 등) 원형 — 지금은 GN 기둥으로 충분. |
+| looptools | 안 씀 | 손으로 다듬는 모델링 도구 — 절차 장면에는 해당 없음. |
+| mio3_uv | 안 씀 | UV가 필요한 **사진 텍스처**(스캔 암석 PBR 맵)를 쓸 때. 지금은 절차 텍스처만(라이선스·재현성 E8 때문에) — 사진 스캔 텍스처를 넣으면 벽의 사실감이 가장 크게 오를 곳(라이선스 확인한 CC0 스캔 필요 · 사용자 결정). |
+| node_arrange | 안 씀(VM에 없음) | GN·재질 노드 그래프 자동 정렬 → 사람이 구조를 직접 고치기 쉬워짐(직접 편집). PC에서 한 번 돌려 .blend에만 반영하면 짓기 글과 노드 위치가 달라짐 → 짓기 글 쪽 배치 도우미(`Builder`)를 고치는 편이 재현성에 맞음. |
+| TD(PoST·RayTK·MediaPipe·TDXMorph) | A3 담당 | 합성 쪽(PoST LUT·블룸·필름 그레인 등)은 A3 `tide-td`. |
+
+**남은 것·한계(정직하게)**
+- VM 렌더는 640×360 · 32표본이라 잔 짜임(성장 줄·광맥·암염 결정)이 노이즈 제거로 일부 뭉개짐 — **"진짜 실사"인지의 최종 판정은 PC GPU 1080p 이상 렌더로**(미검증). 애니메이션(움직임 흐림 포함) 렌더도 안 함(장 하나 한 장씩만).
+- 커스틱은 여전히 빛 노드 무늬(Brine 그림자 끔 — 앞 판의 ASSUMPTION 그대로). 진짜 굴절 커스틱(MNEE·많은 표본)은 PC GPU에서 시험할 일.
+- 분산 Abbe 18(실제 42) · 바늘 포유물은 미학 선택(ASSUMPTION). 사용자/호출자가 말한 '빛나는 광맥'은 두 판 모두 실사를 깨서 꺼 둠 — 다시 하려면 사진 스캔 텍스처 또는 PC GPU 고해상도에서 판정.
+- EEVEE 설정은 넣었지만 VM에서 EEVEE로 보지 않음(소프트웨어 GL — 앞 판 관찰) → 앱 미리보기 모습은 PC 확인 필요.
+- 시험: `test_artwork_tidewell_blend.py` 7(재질 시험에 금·암염 면·변위·렌더 설정 확인 더함 — 이름 같음) · `test_tidewell_project.py` 2 · 앱 `artwork-tidewell*.test.ts` 3파일 11 + `blend-near.test.ts` 통과(`CW_BLENDER_SIDECAR=python3.13`). 진짜 종단 e2e(`artwork-tidewell-real.spec.ts`)·전체 `npm run check`는 안 돌림(앱 코드 안 바꿈 · VM 공유).
+
+**Philosophy fit**: 넓힌 것 — 새 디테일이 모두 이름 붙은 GN·셰이더 노드 값(`TW_Chamfer`·`TW_ChipAmount`·`TW_FractureAmount`·`TW_NeedleCount`·`TW_HaliteDensity`·`Mist Density`·`Brine Flow` 등)이라 결과에서 노드까지 직접 고칠 수 있음(블랙박스 메시·사진 없음) · 시간에 따라 변하는 값이 둘 늘어남(ART-TIME-01) · 앱 잇기 면적 범위·박마다 평가 비용은 지킴(오히려 가벼움). 줄인 것 없음. 정직한 추출: 미학 과장(분산·광맥·바늘)은 ASSUMPTION으로 표시, VM 저해상도 렌더임을 표시.

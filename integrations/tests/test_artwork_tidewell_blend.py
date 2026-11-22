@@ -70,6 +70,16 @@ for p in cv.polygons:
     m = cv.materials[p.material_index]
     used[m.name if m else None] = used.get(m.name if m else None, 0) + 1
 out['cavernFaces'] = used
+cr = bpy.data.objects['Crystal'].evaluated_get(dg).data
+cu = {}
+for p in cr.polygons:
+    m = cr.materials[p.material_index]
+    cu[m.name if m else None] = cu.get(m.name if m else None, 0) + 1
+out['crystalFaces'] = cu
+c = s.cycles
+out['render'] = {'adaptive': bool(c.use_adaptive_sampling), 'denoise': bool(c.use_denoising), 'mblur': bool(s.render.use_motion_blur),
+                 'view': s.view_settings.view_transform, 'eeveeRT': bool(getattr(s.eevee, 'use_raytracing', False)),
+                 'dof': bool(bpy.data.objects['Cam'].data.dof.use_dof)}
 out['lightsHidden'] = all(not o.visible_camera and (o.location.z >= 0 or not o.visible_transmission) for o in s.objects if o.type == 'LIGHT')
 print('TWK ' + json.dumps(out))
 '''
@@ -188,6 +198,14 @@ class TidewellBlend(unittest.TestCase):
         self.assertGreater(faces.get('TW_SaltCrustMat', 0), 0, faces)
         self.assertNotIn(None, faces)
         self.assertEqual(self.k['lightsHidden'], True)  # 빛 판이 카메라에 비치지 않음
+        # TIDE-REAL-01: 결정 속 금(얇은 막 면) · 물가·둔덕의 작은 암염 결정이 실제 면으로 있고 각자 재질 · 실사 렌더 설정
+        cf = self.k['crystalFaces']
+        self.assertGreater(cf.get('TW_CrystalMat', 0), 0, cf)
+        self.assertGreater(cf.get('TW_FractureMat', 0), 0, cf)
+        self.assertNotIn(None, cf)
+        self.assertGreater(faces.get('TW_HaliteMat', 0), 1000, faces)
+        self.assertIn('ShaderNodeDisplacement', mats['TW_CavernMat'])  # 실제 변위(범프만이 아님)
+        self.assertEqual(self.k['render'], {'adaptive': True, 'denoise': True, 'mblur': True, 'view': 'AgX', 'eeveeRT': True, 'dof': True})
 
 
 if __name__ == '__main__':
