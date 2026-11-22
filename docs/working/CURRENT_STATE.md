@@ -16,6 +16,16 @@
 - Philosophy fit: 사람이 놓은 자리가 그대로 재생 시작(직접·정밀 편집 보호) · 모든 프로그램이 같은 정확한 시간을 받음(매체 동등). 줄인 것 없음.
 - 읽은 원문: AGENTS.md · CLAUDE.md · PROJECT_VISION · 이 문서 TIDE-ANIM-01·WORLD-TIME-01/4·ARRANGE-01/2/3 · 코드 world-clock·world-clock-run·arrange-view-state·music-transport·cw-music·music-player(play·report).
 
+## FAKE-TD-NET-01 가짜 TD도 다른 망 사이 선을 안 이음 · 그 때문에 숨어 있던 결함 둘(11-22 · `claude/fake-td-net` · 무인)
+- 배경: 진짜 TD(PC 11-22 · TD-REAL-WIRE-01)는 부모가 다른 OP 사이 선을 오류 없이 안 이음 — 가짜는 이어서 Pick 시험 9개가 진짜로는 불가능한 망(`/project1 → /cw_probe/out_picture` 직접)을 썼음.
+- 시험 고침: Pick 9개 → `/cw_probe/show_in` Select TOP(top = 사람 OP) 경유(조수정 `tidewell_in`과 같은 모양) · 바뀜 시험·앱 고정 답(`td-pick.fixtures.json` 다시 씀)도 · 보호 COMP는 `/project1/vendor_in` Select 경유. 따라가기 `td_pick.trace`는 이미 Select `top`을 따름 — 등급 그대로(check fits · hyp False).
+- **결함 1(td_pick.experiment)**: 사본 실험에서 복사된 Select가 원본을 계속 읽어, 다른 망 단계를 사본에서 우회해도 그림이 그대로 → 몫 0으로 잘못 답했을 것. 복사된 단계를 가리키는 Select `top/chop/sop/dat`를 사본 경로로 바꿈(복사 안 된 것은 원본 읽기 그대로). 새 시험 `Contrib`(고치기 전 delta 0.0으로 실패 확인).
+- **결함 2(desktop/mcp-ai-build.cjs AI 짓기 TD 틀)**: `/cw_ai_<표시>` 끝 단계를 out_picture에 바로 이음 → 진짜 TD에서 AI가 지은 그림이 앱 결과에 안 나왔을 것. `/cw_probe/ai_in_<표시>` Select 경유 · 되돌림은 이것이 보일 때만 앞 입력으로 + 위에 지은 것에 앞 입력을 넘겨줌(지우는 차례가 섞여도 원래 그림). 새 시험 `AiBuild`(fake-sdk — node가 만든 파이썬 글 그대로 · 고치기 전 실패 확인).
+- 가짜: `fake_td.Connector.connect`가 다른 망 선을 조용히 안 이음 · `td.refused_wires`에 적음 · `/cw_probe`·조수정·PoST 짓기에 `refused_wires == []` · 새 시험 `Setup.test_fake_td_like_real_td_never_wires_across_networks`. 다른 짓기 글(probe_td·probe_td_off·ai-mcp-td `/cw_ai`·plug·branch)은 같은 망 안만 이음 — 고칠 것 없음.
+- 시험: `test_touchdesigner`·`test_tidewell_td` 70 통과 · 앱 `td-pick.test.ts` 11 · `mcp-ai-build.test.cjs` 5 · 파이썬 전체 `run.py` **297 통과**(`unshare -n` 망 분리 안 — 7414 Frame 포함). 전체 `npm run check` 안 돌림(지시). **진짜 TD 미확인(PC)**: AI 짓기 TD 그림이 결과에 나오는지 · 사본 실험 몫.
+- 읽은 원문: AGENTS.md · CLAUDE.md · TASKS FAKE-TD-NET-01 · 이 문서 TD-PRO-01·PC 실측 다섯째(TD-REAL-WIRE-01) · `fake_td.py`·`td_pick.py`·`touchdesigner_setup.py`(plug·branch·snapshot·pick) · `test_touchdesigner.py` Pick·Contrib · `build_tidewell_td.py` 잇기 · `probe_td*.py` · `mcp-ai-build.cjs`·`ai-mcp-td.cjs`.
+- Philosophy fit: 정직한 추출을 지킴(다른 망 그림의 몫을 0으로 잘못 말하던 길을 막음) · AI가 지은 TD 구조가 실제로 결과에 닿게(결합 가능성 회복) · 원본은 읽기만 그대로 · 줄인 것 없음.
+
 ## RT-VIEW-01 RT1 데이터·속도 — 사이드카가 실시간 화면에 재질·빛·세계·트랙·구운 질감을 보냄(11-22 23:00~ · `claude/rt-data` · 팀 RT · 무인)
 - 계약: `docs/working/RT_VIEW_CONTRACT_20261122.md`(맨 위 "계약 변경" 6개 · 끝 "측정"). 코드: `integrations/blender_rt.py`(새) · `blender_sidecar.py`(evaluate 칸·`tracks`·`bake`·렌더 `timing`/`look`/`motionBlur:false`) · `desktop/blender-sidecar.cjs`(요청 둘) · `desktop/blend-store.cjs`(bake/ 폴더 · evaluate base64 → 형식 배열 · faceMaterial Uint8Array) · `app/src/loop/blend-rt.ts`(형식·trackAt) · `blend-sidecar.ts`(더하기만).
 - 6초/장 원인(VM 측정, 계약 "측정" 1): 그림 크기·샘플이 아니라 장면 렌더 설정이 곱해짐 — 움직임 흐림 2단계(장면 전체 두 번) × 그림자 빛 5개 + 체적 96샘플·체적 그림자 + 렌더마다 새 장면 평가. 프레임 평가 85~150 ms · PNG 수 ms. PC 비율은 답의 `timing`·`look`으로 받기(미측정).

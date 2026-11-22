@@ -44,6 +44,22 @@ class Setup(unittest.TestCase):
         self.assertEqual(f('/cw_probe/receive_amount').par.port.val, 7401)
         self.assertEqual(f('/cw_probe/receive_amount').par.localaddress.val, '127.0.0.1')
         self.assertIn('def onValueChange', f('/cw_probe/send_from_td').text)
+        self.assertEqual(td.refused_wires, [], '다른 망 사이 선을 쓰지 않음(진짜 TD는 안 이음)')
+
+    def test_fake_td_like_real_td_never_wires_across_networks(self):
+        # FAKE-TD-NET-01: 진짜 TD(PC 11-22 · TD-REAL-WIRE-01)는 부모가 다른 OP 사이 선을 오류 없이 그냥 안 잇는다 — 가짜도 같게
+        td = FakeTD()
+        a, b = td.root.create('baseCOMP', 'a'), td.root.create('baseCOMP', 'b')
+        x, y, z = a.create('noiseTOP', 'x'), b.create('nullTOP', 'y'), b.create('nullTOP', 'z')
+        y.inputConnectors[0].connect(x)
+        x.outputConnectors[0].connect(z)
+        self.assertEqual((y.inputs, z.inputs), ([], []), '다른 망: 안 이어짐')
+        self.assertEqual(td.refused_wires, [('/a/x', '/b/y', 0), ('/a/x', '/b/z', 0)])
+        y.inputConnectors[0].connect(z)
+        self.assertEqual(y.inputs, [z], '같은 망: 이어짐')
+        reader = b.create('selectTOP', 'x_in')
+        reader.par.top = '/a/x'
+        self.assertIs(reader.par.top.eval(), x, '다른 망은 Select TOP으로 읽음')
 
     def test_every_text_the_setup_writes_is_valid_python(self):
         texts = {o.path: o.text for o in build().created if o.text}
@@ -540,6 +556,14 @@ def bright(level, alpha=1.0):
     return lambda u, v: (level, level, level, alpha)
 
 
+def read_in(td, source, where=None, name='show_in'):
+    """where(기본 /cw_probe) 안 Select TOP name(top = source 경로)을 만들거나 다시 씀 — 다른 망의 그림을 읽는 진짜 TD 방법."""
+    where = where or td.find('/cw_probe')
+    reader = where.op(name) or where.create('selectTOP', name)
+    reader.par.top = source.path
+    return reader
+
+
 def ops_state(td, skip=()):
     """사람이 볼 수 있는 상태: 기본값이 아닌 파라미터·입력·우회. (가짜는 읽기만 해도 Par를 만들어 두므로 기본값은 뺀다.)"""
     return {p: (dict((k, (v._val, v._expr)) for k, v in x._pars.items() if not v.isDefault), [i.path for i in x.inputs], x.bypass)
@@ -580,7 +604,7 @@ class Pick(unittest.TestCase):
         return {s['path']: s for s in data['steps']}
 
     def user_net(self, *made):
-        """사람 네트워크 /project1 안에 OP들을 만들고 out_picture를 마지막 것에 잇는다."""
+        """사람 네트워크 /project1 안에 OP들을 만든다(보이게 하려면 show)."""
         project = self.td.root.op('project1') or self.td.root.create('baseCOMP', 'project1')
         ops = {}
         for typ, name in made:
@@ -588,7 +612,12 @@ class Pick(unittest.TestCase):
         return project, ops
 
     def show(self, o):
-        self.td.find('/cw_probe/out_picture').inputConnectors[0].connect(o)
+        """사람 그림 o를 앱 결과로: 진짜 TD는 다른 망 사이 선을 잇지 않으므로(TD-REAL-WIRE-01) /cw_probe 안 Select TOP
+        'show_in'(top = o 경로)을 out_picture에 잇는다 — 조수정 tidewell_in과 같은 모양(FAKE-TD-NET-01)."""
+        out = self.td.find('/cw_probe/out_picture')
+        reader = read_in(self.td, o)
+        out.inputConnectors[0].connect(reader)
+        self.assertEqual(out.inputs, [reader], '같은 망 선은 이어짐')
         self.settle()
 
     def settle(self):
@@ -723,7 +752,7 @@ class Pick(unittest.TestCase):
         self.assertNotIn('unknown', self.ask(0.25, 0.5, age=400)['data'])
         project, o = self.user_net(('noiseTOP', 'renamed'),)
         self.td.images['/project1/renamed'] = bright(0.3)
-        self.td.find('/cw_probe/turn').inputConnectors[0].connect(o['renamed'])  # 사람이 그 사이 연결을 바꿈
+        self.td.find('/cw_probe/turn').inputConnectors[0].connect(read_in(self.td, o['renamed']))  # 사람이 그 사이 연결을 바꿈(Select 경유)
         d = self.ask(0.25, 0.5, age=400)['data']
         self.assertIn('network changed', d['unknown'])
         self.assertNotIn('steps', d, '바뀐 뒤에는 옛 장의 원인을 지어내지 않음')
@@ -828,6 +857,29 @@ class Contrib(unittest.TestCase):
         self.assertIn('target must be', self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/cw_probe/speaker'}))
         self.assertIn('cannot be bypassed', self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/cw_probe/out_picture'}))
         self.assertIn('bad experiment', self.g['_contrib']({'u': 2, 'v': 0.5, 'target': '/cw_probe/turn'}))
+        self.assertFalse([p for p in self.td.ops if '/lab_' in p])
+
+    def test_a_step_in_another_network_read_through_a_select_is_bypassed_in_the_copy(self):
+        # FAKE-TD-NET-01: 진짜 TD에서 사람 그림(/project1)은 /cw_probe 안 Select TOP으로만 들어온다. 사본의 Select가 원본을 계속 읽으면
+        # 사본에서 원본 단계를 우회해도 그림이 그대로라 '기여 없음'으로 잘못 답한다 → 사본 Select는 복사된 단계를 읽어야 한다.
+        project = self.td.root.create('baseCOMP', 'project1')
+        spot, lvl = project.create('noiseTOP', 'spot'), project.create('levelTOP', 'lvl')
+        self.td.images['/project1/spot'] = bright(0.6)
+        lvl.inputConnectors[0].connect(spot)
+        self.td.find('/cw_probe/out_picture').inputConnectors[0].connect(read_in(self.td, lvl))
+        self.g['_snapshot_paths'].update(o['path'] for o in self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))['ops'])
+        before = self.state()
+        result = self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/project1/lvl'})
+        self.assertIs(result[0], True, result)
+        r = result[2]
+        self.assertEqual(r['kind'], 'bypass')
+        self.assertTrue(r['copyMatches'])
+        self.assertAlmostEqual(r['delta'], 0.0, places=3, msg='Level(값 그대로)을 우회해도 같음')
+        r = self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/project1/spot'})[2]
+        self.assertEqual(r['kind'], 'bypass')
+        self.assertTrue(r['copyMatches'])
+        self.assertGreater(r['delta'], 0.5, '다른 망의 원천을 사본에서 우회하면 그 점이 어두워짐(사본 Select가 사본을 읽음)')
+        self.assertEqual(self.state(), before, '원본 그대로(사람 Select의 top도), 사본은 지워짐')
         self.assertFalse([p for p in self.td.ops if '/lab_' in p])
 
     def test_the_app_never_sends_an_experiment_by_itself(self):
@@ -962,6 +1014,42 @@ class PickLoopback(unittest.TestCase):
         g['_drop']()
 
 
+class AiBuild(unittest.TestCase):
+    """AI-XBUILD-01 TD 틀(desktop/mcp-ai-build.cjs)이 만든 파이썬 글 그대로를 가짜 TD에서 돌림(fake-sdk).
+    FAKE-TD-NET-01: 지은 /cw_ai_<표시>는 다른 망이라 out_picture에 바로 못 이음(진짜 TD) → /cw_probe 안 Select TOP 경유."""
+
+    def code(self, fn, *args):
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node 없음')
+        js = "const b=require(process.argv[1]);const [f,...a]=JSON.parse(process.argv[2]);" \
+             "const s=f==='tdBuildCode'?b.tdBuildCode(a[0],b.validTdBuild(a[1])):b.tdUndoCode(a[0]);process.stdout.write(s)"
+        mod = str(SETUP.parents[1] / 'desktop' / 'mcp-ai-build.cjs')
+        return subprocess.run([node, '-e', js, mod, json.dumps([fn] + list(args))], check=True, capture_output=True, text=True).stdout
+
+    def test_ai_build_reaches_out_picture_through_a_select_and_undo_restores(self):
+        td = build()
+        spec = {'ops': [{'name': 'n1', 'type': 'noiseTOP'}, {'name': 'lv', 'type': 'levelTOP', 'inputs': ['n1'], 'pars': [{'name': 'brightness1', 'value': 1.2}]}], 'root': 'lv'}
+        out = td.find('/cw_probe/out_picture')
+        td.run_text(self.code('tdBuildCode', 'ab12cd', spec), td.root, 'ai_build')
+        self.assertEqual(td.refused_wires, [], '다른 망 사이 선을 쓰지 않음')
+        reader = td.find('/cw_probe/ai_in_ab12cd')
+        self.assertEqual(out.inputs, [reader], '앱 결과 = 같은 망 Select')
+        self.assertIs(reader.par.top.eval(), td.find('/cw_ai_ab12cd/lv'), 'Select가 지은 끝 단계를 읽음')
+        self.assertEqual([i.path for i in td.find('/cw_ai_ab12cd/lv').inputs], ['/cw_ai_ab12cd/n1'], '지은 것끼리는 같은 망 선')
+        td.run_text(self.code('tdBuildCode', 'ef34gh', spec), td.root, 'ai_build2')
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/ai_in_ef34gh'])
+        td.run_text(self.code('tdUndoCode', 'ab12cd'), td.root, 'ai_undo_old')
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/ai_in_ef34gh'], '옛 것을 지워도 더 새 것은 그대로 보임')
+        td.run_text(self.code('tdUndoCode', 'ef34gh'), td.root, 'ai_undo')
+        self.assertIsNone(td.find('/cw_ai_ef34gh'))
+        self.assertIsNone(td.find('/cw_probe/ai_in_ef34gh'))
+        self.assertIsNone(td.find('/cw_probe/ai_in_ab12cd'))
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/combine'], '두 번 다 지우면 원래 그림(지운 차례가 섞여도)')
+
+
 FIXTURES = SETUP.parents[1] / 'app' / 'src' / 'loop' / 'td-pick.fixtures.json'
 VOLATILE = ('tdFrame', 'pictureAgoMs', 'shapeAgoMs')
 
@@ -976,7 +1064,7 @@ def fixture_answers():
     project, o = t.user_net(('renderTOP', 'render1'),)
     t.td.images['/project1/render1'] = bright(0.6)
     t.td.scene['/project1/render1'] = lambda u, v: {'path': '/project1/tree/branch3', 'instance': 3, 'tx': 1.5, 'ty': 2.0, 'tz': -0.5, 'depth': 0.42}
-    t.td.find('/cw_probe/turn').inputConnectors[0].connect(o['render1'])
+    t.td.find('/cw_probe/turn').inputConnectors[0].connect(read_in(t.td, o['render1']))
     t.settle()
     out['render'] = t.ask(0.25, 0.5, age=40)['data']
     t2 = Pick('setUp')
@@ -994,7 +1082,7 @@ def fixture_answers():
     vendor = t2.td.root.create('baseCOMP', 'vendor')
     secret = vendor.create('noiseTOP', 'secret')
     vendor.isPrivate = vendor.isPrivacyActive = True
-    o['mix'].inputConnectors[1].connect(secret)
+    o['mix'].inputConnectors[1].connect(read_in(t2.td, secret, o['mix'].parent(), 'vendor_in'))  # 다른 망(/vendor)은 /project1 안 Select로
     t2.settle()
     out['protected'] = t2.ask(0.6, 0.5, age=40)['data']
     out['old'] = t2.ask(0.6, 0.5, age=2500)['data']

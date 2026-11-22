@@ -105,8 +105,14 @@ function tdBuildCode(tag, spec) {
     '            except Exception as e:',
     "                skipped.append(o['name'] + '.' + p['name'] + ' (' + str(e)[:60] + ')')",
     "    comp.store('prev', out.inputs[0].path if out.inputs else '')",
-    "    out.inputConnectors[0].connect(made[SPEC['root']])",
+    // FAKE-TD-NET-01: 진짜 TD(PC 11-22)는 다른 망(/cw_ai_<표시> → /cw_probe) 사이 선을 오류 없이 안 이음 → 앱 결과가 비었음.
+    // /cw_probe 안 Select TOP 'ai_in_<표시>'(top = 지은 끝 단계)을 같은 망 안에서 out_picture에 잇는다(조수정 tidewell_in과 같음).
+    "    reader = out.parent().op('ai_in_' + SPEC['tag']) or out.parent().create(selectTOP, 'ai_in_' + SPEC['tag'])",
+    "    reader.par.top = made[SPEC['root']].path",
+    '    out.inputConnectors[0].connect(reader)',
     'except Exception:',
+    "    if out.parent().op('ai_in_' + SPEC['tag']) is not None:",
+    "        out.parent().op('ai_in_' + SPEC['tag']).destroy()",
     '    comp.destroy()',
     '    raise',
     "print('CW AI build TD: ' + name + ' ' + str(len(made)) + ' steps' + (' · skipped ' + ', '.join(skipped) if skipped else ''))",
@@ -119,8 +125,15 @@ function tdUndoCode(tag) {
     "comp, out = op('/' + name), op('/cw_probe/out_picture')",
     'if comp is not None:',
     "    prev = comp.fetch('prev', '')",
-    "    if out is not None and prev and op(prev) is not None:",
+    "    reader = op('/cw_probe/ai_in_' + " + JSON.stringify(tag) + ')',
+    '    shows = out is not None and reader is not None and [i.path for i in out.inputs] == [reader.path]',  // 더 새로 지은 것이 보이면 그대로 둠
+    "    if out is not None and prev and op(prev) is not None and (shows or reader is None):",
     '        out.inputConnectors[0].connect(op(prev))',
+    '    for later in op(\'/\').children:',  // 이것 위에 지은 것은 이것 앞 입력으로 돌아가게(지우는 차례가 섞여도 원래 그림으로)
+    "        if later.name.startswith('cw_ai_') and later is not comp and reader is not None and later.fetch('prev', '') == reader.path:",
+    "            later.store('prev', prev)",
+    '    if reader is not None:',
+    '        reader.destroy()',
     '    comp.destroy()',
     "print('CW AI build TD: removed ' + name)",
   ].join('\n');

@@ -125,8 +125,11 @@ class Connector:
         self.owner, self.index = owner, index
 
     def connect(self, target):
-        # 진짜 TD(PC 11-22 확인)는 다른 망(부모가 다른 연산자) 사이 선을 잇지 않는다 — 이 가짜는 아직 잇는다
-        # (Pick 시험 9개가 /project1 → /cw_probe를 바로 잇는 진짜로는 불가능한 망을 씀 · TASKS FAKE-TD-NET-01). 대신 시험이 같은 망인지 직접 확인.
+        # 진짜 TD(PC 11-22 확인 · TD-REAL-WIRE-01)는 다른 망(부모가 다른 연산자) 사이 선을 잇지 않는다 — 오류 없이 그냥 안 이어짐
+        # (out_picture가 "Not enough sources"). 가짜도 같게(FAKE-TD-NET-01): 다른 망의 그림은 같은 망 안 Select TOP(top = 그 경로)으로 읽는다.
+        if target is not None and target.parent() is not self.owner.parent():
+            self.owner.td.refused_wires.append((target.path, self.owner.path, self.index))
+            return
         while len(self.owner._in) <= self.index:
             self.owner._in.append(None)
         self.owner._in[self.index] = target
@@ -420,6 +423,7 @@ class FakeTD:
         # PK-07 가짜 그림: images[path](u, v) -> rgba(소스·Render TOP·Script TOP) · sizes[path] = (w, h) · scene[render path](u, v)
         # -> Render Pick 한 줄(dict) 또는 None · feedback[path] = 앞 장 그림(u, v) -> rgba
         self.images, self.sizes, self.scene, self.feedback = {}, {}, {}, {}
+        self.refused_wires = []  # 다른 망 사이라 안 이어진 선(target, 받는 OP, 입력 번호) — 진짜 TD는 알리지 않음, 시험이 보려고
         self.toxes, self.loaded = {}, []  # loadTox: 경로 → 안을 채우는 함수(가짜 팔레트) · 불러온 기록
         self.samples, self.downloads = [], []
         self.pick_ready = True
