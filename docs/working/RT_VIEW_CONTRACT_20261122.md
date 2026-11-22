@@ -20,6 +20,8 @@
 ## 계약 변경 (RT3 · 11-22 밤)
 - RT3(11-22 밤): `evaluate`에 선택 칸 `frame?: number` — 그 프레임으로 평가하고 장면의 지금 프레임은 되돌림 · 답에 `frame`(평가한 프레임). 앱은 geometry 물체를 `{type:'evaluate', frame, objects:[…], measures:[], known}`로 부름. 그리기 칸은 `GlFrame.track`(RtSample — blend-rt-time.ts)으로 그 프레임 표본을 넘김.
 
+- RT-PLAYGEO-01(11-23 · 앱만 — 사이드카 형식 그대로): 지오메트리 열쇠 = `장면~실시간 값`. 장면이 바뀌면 편집(옛 답 버림) · 재생 중 실시간 값만 흐르면 답을 받아 둠(같은 장면의 가장 가까운 지난 프레임을 보임). 앱의 tracks 요청은 64프레임 조각 · 재생 중엔 하나씩(사이드카를 1 s 넘게 잡지 않게).
+
 ## 결정(Claude — 사용자가 방법을 맡김)
 - 미리 굽기(TIDE-ANIM-01 애니메이션 렌더)는 남기되 주 길이 아님. **주 길 = 앱 안 실시간 화면**(기존 `app/src/app/blend-gl.ts` WebGL2 뷰포트·일꾼 스레드 `blend-gl-worker.ts`를 **넓힘** — 새 엔진 따로 만들지 않음, OPEN-CREATIVE-SIMPLE).
 - Blender(사이드카)는 장면을 **계산**하고 데이터를 보냄: 메시(지금 evaluate) + 재질·빛·카메라·세계·애니메이션 트랙(새 칸). 앱이 GPU로 **장면 빛**으로 그림(스튜디오 빛 아님). Cycles는 최종 내보내기에만.
