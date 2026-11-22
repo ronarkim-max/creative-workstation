@@ -207,9 +207,11 @@ def place(node, x, y):
 
 
 old = op('/tidewell')
+kept_before = None
 if old is not None:
     if not TIDEWELL_REPLACE:
         raise RuntimeError('/tidewell already exists — set TIDEWELL_REPLACE = True first to rebuild it (the old one is destroyed).')
+    kept_before = old.fetch('out_picture_before', None)  # 다시 지어도 '조수정 앞의 입력'은 처음 것 그대로(되돌리기용)
     old.destroy()
 
 probe = op('/cw_probe')
@@ -274,7 +276,9 @@ trail_fb = place(tw.create(feedbackTOP, 'trail_fb'), -200, 100)
 trail_fb.inputConnectors[0].connect(picture_in)  # 첫 장(되먹임이 아직 없을 때)은 그림 그대로
 setp(trail_fb, 'top', glsl.path)
 glsl.inputConnectors[0].connect(picture_in)
-trail_fb.outputConnectors[0].connect(glsl)  # 다음 빈 입력 = 입력 1(여러 입력 TOP)
+# 진짜 TD(PC 11-22): outputConnectors[0].connect(glsl)은 '다음 빈 입력'이 아니라 입력 0을 바꿔 끼워 셰이더가 TW_IN1에서
+# "array index out of range '1'"로 컴파일 실패 → 입력 0 다음에 입력 1을 이름으로 직접 잇는다(진짜 TD에서 확인한 순서).
+glsl.inputConnectors[1].connect(trail_fb)
 setp(glsl, 'pixeldat', shader.path)
 setp(glsl, 'outputresolution', 'custom')
 setp(glsl, 'resolutionw', 1280)
@@ -410,11 +414,15 @@ setp(frame, 'frameend', True)
 setp(frame, 'active', True)
 
 # ---- 앱 결과 화면으로: /cw_probe/out_picture의 입력을 /tidewell/out으로(앞 입력은 적어 둠 — 되돌리기용) ----
+# 진짜 TD(PC 11-22): 다른 망(/tidewell → /cw_probe) 사이에는 선을 이을 수 없어 out_picture가 "Not enough sources"였음 →
+# /cw_probe 안에 Select TOP 'tidewell_in'(top = /tidewell/out)을 두고 같은 망 안에서 잇는다.
 out_picture = probe.op('out_picture') if probe is not None else None
 if out_picture is not None:
-    before = [i.path for i in out_picture.inputs]
+    pick = probe.op('tidewell_in') or probe.create(selectTOP, 'tidewell_in')
+    pick.par.top = out.path
+    before = kept_before if kept_before is not None else [i.path for i in out_picture.inputs if i.path != pick.path]
     tw.store('out_picture_before', before)
-    out_picture.inputConnectors[0].connect(out)
+    out_picture.inputConnectors[0].connect(pick)
 else:
     missing.append('/cw_probe/out_picture (the app will not show Tidewell)')
 

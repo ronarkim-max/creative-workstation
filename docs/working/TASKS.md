@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] FAKE-TD-NET-01(11-22 · TD-REAL-WIRE-01에서 찾음): 가짜 TD(`fake_td.py`)는 다른 망 사이 선을 아직 이음 — 진짜 TD는 안 이음. Pick 시험 9개가 `/project1 → /cw_probe/out_picture`를 바로 잇는 진짜로는 불가능한 망을 씀 → 그 시험들을 Select TOP 경유로 바꾼 뒤 가짜에서도 막기. 7414 되돌림 시험(`test_tidewell_td.Frame`)은 병렬 에이전트가 같은 UDP 포트를 쓸 때 흔들림 — 조용할 때 다시.
 - [ ] PK-06 외부 다리 VM 몫(11-22 무인 · `claude/pk06`): 진짜 bpy로 다리 고르기 정답표 18/24 → 결함 둘 고쳐 24/24(인스턴스 주인 = `parent` · 컬렉션 원본) · 시험 8 — ui-r5에 합치기 · 남은 것: PC Windows Blender에서 실제 뷰포트 클릭(PC 묶음 10번)
 - [ ] AI-MAX-LINK-01(11-22 무인 · `claude/ai-max-link`): 대화 → Max 값 잇기(그 부름 안에 지은 숫자 상자 · 보내기 노드) · Max MCP 줄에 월드 시계 받기 — 구현·VM 시험 끝 → ui-r5에 합침 · PC: 같은 대화로 다시(요청표 87) · 결정: Blender 면적 → Max 길 (가)/(나)/(다)(DECISION_REQUESTS)
 

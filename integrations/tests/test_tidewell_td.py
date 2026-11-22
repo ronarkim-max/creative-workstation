@@ -46,7 +46,13 @@ class Build(unittest.TestCase):
         self.assertEqual([i.name for i in f('/tidewell/tidewell_glsl').inputs], ['picture_in', 'trail_fb'], '입력 0 = 그림 · 1 = 피드백')
         self.assertEqual(f('/tidewell/trail_fb').par.top.val, '/tidewell/tidewell_glsl', '피드백 고리: 앞 장 = GLSL 출력')
         self.assertEqual([i.name for i in f('/tidewell/out').inputs], ['tidewell_glsl'])
-        self.assertEqual([i.path for i in f('/cw_probe/out_picture').inputs], ['/tidewell/out'], '앱 결과 화면으로 감')
+        # 진짜 TD는 다른 망 사이 선을 잇지 않음(PC 11-22) → 같은 망 Select TOP을 거쳐 감
+        self.assertEqual([i.path for i in f('/cw_probe/out_picture').inputs], ['/cw_probe/tidewell_in'], '앱 결과 화면으로 감(같은 망 안)')
+        top = f('/cw_probe/tidewell_in').par.top.eval()
+        self.assertEqual(getattr(top, 'path', top), '/tidewell/out')
+        for dst in ('/cw_probe/out_picture', '/tidewell/tidewell_glsl', '/tidewell/trail_fb'):  # 진짜 TD: 선은 같은 망 안에서만
+            for src in f(dst).inputs:
+                self.assertIs(src._parent, f(dst)._parent, '%s ← %s 는 다른 망(진짜 TD에서 안 이어짐)' % (dst, src.path))
         self.assertEqual(f('/tidewell').fetch('out_picture_before'), ['/cw_probe/combine'], '바꾸기 전 입력을 적어 둠(되돌리기용)')
         self.assertEqual(f('/tidewell').fetch('missing'), [])
         made = [o.path for o in td.created if o.path.startswith('/tidewell')]

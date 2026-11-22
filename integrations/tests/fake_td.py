@@ -116,6 +116,8 @@ class Connector:
         self.owner, self.index = owner, index
 
     def connect(self, target):
+        # 진짜 TD(PC 11-22 확인)는 다른 망(부모가 다른 연산자) 사이 선을 잇지 않는다 — 이 가짜는 아직 잇는다
+        # (Pick 시험 9개가 /project1 → /cw_probe를 바로 잇는 진짜로는 불가능한 망을 씀 · TASKS FAKE-TD-NET-01). 대신 시험이 같은 망인지 직접 확인.
         while len(self.owner._in) <= self.index:
             self.owner._in.append(None)
         self.owner._in[self.index] = target
@@ -129,8 +131,9 @@ class OutConnector:
     def __init__(self, owner):
         self.owner = owner
 
-    def connect(self, target):  # TD: 출력 연결은 대상의 다음 빈 입력이 된다
-        target._in.append(self.owner)
+    def connect(self, target):
+        # 진짜 TD(PC 11-22 확인): 출력 쪽에서 이으면 '다음 빈 입력'이 아니라 대상의 입력 0을 바꿔 끼운다(GLSL TOP 입력 1이 비어 컴파일 실패)
+        Connector(target, 0).connect(self.owner)
 
 
 class Channel:
@@ -176,7 +179,7 @@ class Op:
     def inputConnectors(self):
         if self.family == 'COMP':
             return []
-        if self.OPType == 'compositeTOP':  # 여러 입력 TOP: 이어진 것 + 빈 것 하나
+        if self.OPType in ('compositeTOP', 'glslTOP'):  # 여러 입력 TOP: 이어진 것 + 빈 것 하나(GLSL TOP도 — 진짜 TD 11-22)
             return [Connector(self, i) for i in range(len(self.inputs) + 1)]
         return [Connector(self, 0)]
 
