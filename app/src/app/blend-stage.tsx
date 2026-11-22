@@ -23,6 +23,8 @@ import { FOV, cameraWorld, clipRange, startView, viewKey, type OrbitView } from 
 import type { DocumentStore } from '../model/history.ts'
 import { AUTO_LONG, FINAL_LONG, engineLabel, nextAuto, renderSize, type ShotKind, type ShotNow } from './blend-quality.ts'
 import { aiBuild } from './ai-build-progress.ts'
+import { embeddedToTd } from './blend-to-td.ts'
+import { linksOf } from '../model/links.ts'
 import './blend-stage.css'
 
 const SMALL = { w: 344, h: 230 }
@@ -48,7 +50,7 @@ function useBox(ref: React.RefObject<HTMLElement | null>): { w: number; h: numbe
   return box
 }
 
-function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLive; name: string; store?: DocumentStore | null }) {
+function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId; live: BlendLive; name: string; store?: DocumentStore | null; /** EMBED-TO-TD-01: 작품의 'Blender 화면을 TD 안으로' */ toTd?: boolean }) {
   const big = useSyncExternalStore(blendStageSize.subscribe, blendStageSize.big, blendStageSize.big)
   const host = useRef<HTMLDivElement>(null)
   const { w: W, h: H } = useBox(host)
@@ -107,6 +109,11 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
     const t = setTimeout(() => { if (blendSync.busy(nodeId)) setTick((n) => n + 1); else take(want, auto) }, 700)
     return () => clearTimeout(t)
   }, [big, rendering, moving, shotKey, auto.width, auto.height, shot, building, cam, live.state, live.meshes.length, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  // EMBED-TO-TD-01: 카드가 받은 실제 사이드카 렌더(저절로 보기 · 최종 렌더 · 구조 보기의 최종 렌더) 중 가장 새것 → TD from_blender(blend-to-td.ts)
+  const newest = useRef<string | null>(null)
+  useEffect(() => { if (shot?.url) newest.current = shot.url }, [shot?.url])
+  useEffect(() => { if (live.render?.url) newest.current = live.render.url }, [live.render?.url])
+  useEffect(() => { void embeddedToTd.offer(newest.current, toTd) }, [shot?.url, live.render?.url, toTd])
   const finalNow = () => { if (!rendering && live.state === 'ready' && live.meshes.length) take('final', renderSize(W, H, dpr, FINAL_LONG)) }
   // 그림은 지금 자유 시점에서 찍은 것만 덮음(사이드카가 view: 'free'라고 답한 것 — 다른 시점의 그림을 이 시점 위에 얹지 않음). 고르기·끌기는 그림 아래 실시간 화면이 받음(같은 시점)
   const renderShown = big && !showMesh && !moving && !!shot && shot.hash === shotKey && shot.view === 'free' && !cam
@@ -160,5 +167,5 @@ export function BlendStageLayer({ project, store }: { project: Project; store?: 
   if (!ids.length) return null
   const id = ids[ids.length - 1]!, live = blendSync.live(id)
   const node = project.composition.nodes[id]
-  return live ? <Viewport nodeId={id} live={live} name={isBlendNode(node) ? node.blend.asset.source.name : '…'} store={store ?? null} /> : null
+  return live ? <Viewport nodeId={id} live={live} name={isBlendNode(node) ? node.blend.asset.source.name : '…'} store={store ?? null} toTd={linksOf(project).blenderToTd} /> : null
 }
