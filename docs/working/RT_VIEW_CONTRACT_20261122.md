@@ -57,3 +57,9 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 7. **[P2 · RT2] 안개(Mist)** — 지금 옅은 흰 막(VOLUME_ALPHA 0.04)이 화면 전체를 회색으로 덮음(장 I·IV 차이의 일부). 체적은 막으로 그리지 말고 높이 안개(수면 위 0..3.4 m · `Mist Density` 키 장마다 0.004→0.014→0.0035)로.
 8. **[P2] 피사계 심도** — Cycles f/2.8: 뒷벽이 흐림. 실시간은 다 또렷 → SSIM·짜임 비가 벽에서 차이(장 IV 짜임 비 2.06 = 실시간이 더 거침). 근사 DOF(깊이 흐림)는 맨 나중.
 9. **[P2] 벽 삼각형이 반짝이는 점처럼 보임** — 실시간 벽에 작은 흰 삼각형 반점(평평 음영 `smooth:false` + 강한 반사). 면 법선 대신 꼭짓점 법선(사이드카 normals는 있음) 쓰고 거칠기 반영.
+
+### RT4가 이 가지에서 고친 것(사이드카 `_viewport_material` 매핑 — RT1 정본과 합칠 때 살려 주세요)
+- 물체당 한 재질일 때 = **면을 가장 많이 덮는 재질**(첫 칸 아님). 면별 재질(`materials[] + faceMaterial`)이 오면 그쪽이 이김.
+- 바탕색·빛 색이 노드로 이어지면 `_linked_colour`: Mix(A쪽) → Color Ramp(33점 평균) / 이미지(화소 평균)로 대표색(근사 — `approx` 그대로). 조수정 `TW_CavernMat` 0.8 회색 → (0.31, 0.29, 0.30) · `TW_CrystalMat` 빛 회색 0.3 → 청록 평균. 작가가 재질 '뷰포트 표시' 색을 바꿔 두었으면 그 색이 이김.
+- 사진 지도: 노드 이름 `TW_Photo_BaseColor|Roughness|Normal|Height`(이미지 · 상자 투영 · 물체 좌표) → `material.maps = {baseColor, roughness, normal, height}`(파일 경로 — 앱 관리 폴더) + `material.mapProjection = {type:'box', space:'object', tiles, mix, blend}`. **RT2**: maps가 있으면 3면(triplanar) 투영 · 물체 좌표 × tiles · 투영 섞기 blend · 절차 색과 `mix`로 섞기(Blender와 같은 식: base = mix(절차 평균색, 사진 × 젖음, mix)). maps가 없으면 지금 그대로(절차 근사).
+- 수치(같은 스튜디오 빛 · 매핑만 바뀜): 장 II SSIM 0.184 → 0.250 · 장 IV 0.083 → 0.094 · 장 I 0.070 → 0.062(벽이 더 밝은 바탕색을 받아 스튜디오 빛에서 더 밝아짐 — 빛이 오면 다시 잼). 빛이 차이의 대부분이라 매핑 효과는 RT2 뒤에 판정.

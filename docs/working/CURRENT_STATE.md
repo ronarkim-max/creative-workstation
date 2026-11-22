@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RT-VIEW-01 RT4 품질 대조 · 사진 텍스처(11-22 · `claude/rt-quality` · 무인)
+- 대조 도구: `cd app && node tools/rt-compare.ts` — 조수정 장 I~IV 같은 프레임·Growth·장면 카메라로 Cycles 참조 ↔ 실시간(머리 없는 Chromium · 앱과 같은 blend-gl.ts · 진짜 사이드카 evaluate) · 수치(휘도·SSIM·3×3 ΔE·짜임·채도·장 사이 변화) · 나란히 그림은 저장소 밖 `/home/claude/rt-compare/`. 결과·우선순위 = `RT_VIEW_CONTRACT_20261122.md` "품질 대조".
+- 고친 것(사이드카 매핑): 물체당 재질 = 면을 가장 많이 덮는 재질(결정이 금빛 바늘·벽이 암염 재질로 보였음) · 노드로 이어진 바탕색/빛 색 = 이어진 색 띠·그림 평균(근사).
+- 사진 스캔 텍스처(TIDE-PHOTO-01): `integrations/artworks/tidewell/textures/`(textures.json · fetch_textures.py — Poly Haven CC0 · git 밖 앱 관리 폴더 · sha256 lock) + `build_tidewell.py --textures <폴더>`(절차 층 위에 섞음 · 값 노드 TW_PhotoMix·TW_PhotoTiles) + 사이드카 `maps`·`mapProjection`. **이 VM은 Poly Haven·ambientCG가 막힘(프록시 403)** → 진짜 그림 없이 합성 그림으로 배선만 시험. 저장소 tidewell.blend는 절차 판 그대로.
+- 시험: `tools/rt-metrics.test.ts` 5 · `tools/rt-compare.test.ts` 2(bpy·Chromium 없으면 건너뜀) · `integrations/tests/test_tidewell_photo.py` 1 · 관련 Python 39 통과. 전체 check 안 돌림(지시).
+- 남은 것: RT2 장면 빛 렌더러가 오면 다시 대조(빛이 차이의 대부분 — 휘도 ×2~×13) · 진짜 사진 그림은 PC/허용된 네트워크에서 `fetch_textures.py`.
+- Philosophy fit: 넓힘 — 실시간이 Cycles와 얼마나 다른지 수치·그림으로 드러냄(정직한 근사 표시) · 사진은 절차 층을 대신하지 않고 값 노드로 섞음(직접 편집) · 줄인 것 없음.
+
 ## ONE-GRAPH-UI 구조 탭 "하나로" 보기(11-22 · `claude/one-graph-ui` · B2 · 모델은 B1 ONE-GRAPH-01 병합)
 - 사용자(11-22 19:46): 구조를 따로도·하나로도 보고, 노드끼리 연결을 자유자재로 바꾸고 싶다.
 - 완료(화면): 구조 탭에 "하나로"(따로 보기 탭은 그대로) — `app/src/app/one-graph-view.tsx`(+ `one-graph-layout.ts` 틀·자리 · `one-graph-interact.ts` 손짓→편집 · `one-graph.css` · `one-graph-model.ts` 모델 한 자리). 한 캔버스 · 프로그램 색 틀 여섯(없으면 "연결 안 됨") · 프로그램 안 선 + 프로그램 사이 선(노랑) · 확대·이동 · 앱 노드 고르면 다른 보기와 같은 선택.
