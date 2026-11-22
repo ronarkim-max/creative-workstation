@@ -4,6 +4,7 @@
  * 시퀀서 시계는 여기 있다: MusicPlayer(loop/music-player.ts)가 소리 스레드 안에서 스스로 계획한다 — 메인 스레드(화면)가 멈춰도 놓치지 않음.
  * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01).
  * 보고(report)는 약 4096프레임마다 한 번: 적용·놓침·넘침·보이스·미터 + 새로 계획한 이벤트·편집 기록·구간. play·편집 직후에는 구간(seg)을 바로 알림.
+ * 구간·보고에는 재생 번호(run — play 메시지가 줌)가 실림: 멈춘 동안의 보고에도 지난 재생의 구간이 남아 있기 때문(PLAY-START-01).
  * WAV 내보내기(loop/music-render.ts)도 같은 MusicPlayer를 같은 순서로 부른다.
  */
 import { MusicPlayer } from '../loop/music-player.ts'
@@ -48,13 +49,15 @@ class CwMusic extends AudioWorkletProcessor {
     this.e.prepare(rq)
     this.port.onmessage = (m: MessageEvent) => this.msg(m.data as Msg)
   }
-  private seg() { this.port.postMessage({ kind: 'seg', epoch: this.epoch, seg: this.p.seg, bpm: this.p.bpm, frame: this.e.frame }) }
+  /** PLAY-START-01: 지금 재생 번호(메인이 play마다 +1) — 구간·보고에 실어 메인이 지난 재생의 구간을 새 재생에 쓰지 않게 */
+  private run = 0
+  private seg() { this.port.postMessage({ kind: 'seg', epoch: this.epoch, run: this.run, seg: this.p.seg, bpm: this.p.bpm, frame: this.e.frame }) }
   msg(d: Msg) {
     if (!d || typeof d !== 'object') return
     if (d.epoch !== this.epoch) { this.stale++; return }
     switch (d.kind) {
       case 'music': this.p.setMusic(d.music); this.seg(); break
-      case 'play': this.p.play(d.music, d.fromTick ?? 0, d.startFrame); this.seg(); break
+      case 'play': this.run = typeof d.run === 'number' ? d.run : this.run; this.p.play(d.music, d.fromTick ?? 0, d.startFrame); this.seg(); break
       case 'stop': this.p.stop(); break
       case 'fill': this.p.setFill(!!d.on); break
       case 'sample': this.e.setSample(d.id, d.rate, d.ch); break
@@ -82,7 +85,7 @@ class CwMusic extends AudioWorkletProcessor {
     const o = outputs[0]; if (!o || !o[0]) return true
     const L = o[0], R = o[1] || o[0]
     this.p.process(L, R, L.length, currentFrame)
-    if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; (r as Msg).cardinalWasm = !!cardinalModule(); (r as Msg).pdWasm = !!pdModule(); if (this.pdNote) (r as Msg).pdNote = this.pdNote; if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r); this.last = currentFrame }
+    if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; r.run = this.run; (r as Msg).cardinalWasm = !!cardinalModule(); (r as Msg).pdWasm = !!pdModule(); if (this.pdNote) (r as Msg).pdNote = this.pdNote; if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r); this.last = currentFrame }
     return true
   }
 }

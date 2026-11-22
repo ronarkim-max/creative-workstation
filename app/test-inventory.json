@@ -1409,6 +1409,8 @@
     "unit src/app/music-seq-view.test.ts › MUSIC-SEQ-DESIGN 보기 계산 셀 이름은 예전 앞부분(\"<트랙> <n>번 스텝: <상태>\")을 지키고 뒤에 조건 종류·선택",
     "unit src/app/music-seq-view.test.ts › MUSIC-SEQ-DESIGN 보기 계산 트랙 오프셋만큼 늦게 시작(그 앞은 재생 칸 없음) — 소리 계획(music-plan의 오프셋)과 같은 기준",
     "unit src/app/music-seq-view.test.ts › MUSIC-SEQ-DESIGN 보기 계산 트랙별 재생 스텝: 길이로 돌고(폴리미터) 회차는 1부터",
+    "unit src/app/music-transport-run.test.ts › PLAY-START-01 재생은 늘 옮긴 자리에서 시작 멈춘 동안 처리기가 보낸 옛 구간 보고가 새 재생 뒤에 도착해도 들리는 자리 = 옮긴 박(48) · 처리기가 새 구간을 알린 뒤에도 48부터",
+    "unit src/app/music-transport-run.test.ts › PLAY-START-01 재생은 늘 옮긴 자리에서 시작 재생 중 옮기기(200 → 48)도 같음: 옛 재생의 보고가 늦게 와도 뒤로 옮긴 자리에서",
     "unit src/app/node-tools.test.ts › structure construction NODE-ADD-OVERLAP: 복제본은 원래 노드 아래 빈 자리에(원래·다른 노드와 겹치지 않음)",
     "unit src/app/node-tools.test.ts › structure construction NODE-ADD-OVERLAP: 새 노드는 지금 노드들 아래 빈 줄에 놓여 어느 노드와도 같은 자리가 아니다",
     "unit src/app/node-tools.test.ts › structure construction adds a valid independent audio through history",
