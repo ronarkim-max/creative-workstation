@@ -10,7 +10,9 @@ import { tdChannelValues } from './route-runner.ts'
 import { bridgeValues } from './bridges.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { liveInputs } from '../loop/live-input.ts'
-import { APP_FED_TAG, isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
+import { APP_FED_TAG, blendKey, isMeshRead, isMeshWrite, meshStep, upstreamBlendMeasures } from '../loop/mesh.ts'
+import { blendSync, type BlendLive } from './blend-client.ts'
+import { measurePort } from '../model/blend.ts'
 import type { SimLive } from '../loop/sim-live.ts'
 import { ADAPTER_CAPS } from '../loop/adapter-caps.ts'
 import { meshTarget } from './mesh-resolve.ts'
@@ -162,6 +164,31 @@ export async function restoreMeshWrites(program: MeshProg): Promise<unknown> {
   return r
 }
 
+/**
+ * BLEND-MAX-01(사용자 결정 11-23 ①(가)): 그물 보내기가 거슬러 닿는 내장 Blender 잰 값 포트의 지금 값(사이드카가 실제로 평가한 마지막 값).
+ * 장면을 여는 중·오류·아직 평가 전이면 그 장면 값은 없음(보내기는 쉼 — 지어내지 않음). 평가 중(busy — 재생 중 프레임마다)이면 마지막 평가 값.
+ * 실시간 화면(RT-VIEW-01)의 미리 받는 프레임 평가는 쓰지 않는다(그 답은 앞 프레임 것 · 잰 값 없음) — 열쇠·캐시를 건드리지 않음.
+ */
+export function blendMeasuresNow(doc: Project, liveOf: (id: NodeId) => BlendLive | null = (id) => blendSync.live(id)): { values: Map<string, number>; fed: NodeId[]; waiting: Map<NodeId, string> } {
+  const values = new Map<string, number>(), fed: NodeId[] = [], waiting = new Map<NodeId, string>(), scenes = new Map<NodeId, BlendLive | null>()
+  for (const id of doc.composition.nodeOrder) {
+    if (!isMeshWrite(doc.composition.nodes[id])) continue
+    const feeds = upstreamBlendMeasures(doc, id)
+    if (!feeds.length) continue
+    fed.push(id)
+    for (const f of feeds) {
+      if (!scenes.has(f.nodeId)) scenes.set(f.nodeId, liveOf(f.nodeId))
+      const l = scenes.get(f.nodeId), ok = !!l && l.evalSeq > 0 && (l.state === 'ready' || l.state === 'busy')
+      const m = ok ? l!.measures.find((x) => measurePort(x.object, x.name) === f.port) : undefined
+      if (m && Number.isFinite(m.value)) { values.set(blendKey(f), m.value); continue }
+      if (!waiting.has(id)) waiting.set(id, !l || l.evalSeq === 0 || l.state === 'opening' || l.state === 'idle' ? '내장 Blender 잰 값이 아직 안 왔어요(장면 평가 전) — 오면 보내요'
+        : l.state === 'error' ? `내장 Blender 장면 오류라 잰 값이 없어요 — 보내지 않아요(${(l.error ?? '').slice(0, 80)})`
+        : `내장 Blender 평가에 ${f.port.slice(2)} 값이 없어요 — 보내지 않아요`)
+    }
+  }
+  return { values, fed, waiting }
+}
+
 /** 결과 바퀴가 지금 쓰는 상태 값(고른 물체 패널과 같은 모양 — controlAt live) */
 export function simLiveValues(sim: SimLive): Map<string, number> {
   const live = new Map<string, number>()
@@ -222,8 +249,10 @@ export function useMeshRunner(sim?: SimLive) {
         next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t, ...(loopback ? { loopback, echo: v !== null && isEcho(n.external, v, t) } : {}) })
       }
       const fed = !!sim && doc.composition.nodeOrder.some((id) => isMeshWrite(doc.composition.nodes[id]) && !!doc.composition.nodes[id]!.tags?.includes(APP_FED_TAG))
-      if (!any && !fed) { if (now.size) publish(new Map()); return }
-      for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined)) {
+      const bl = blendMeasuresNow(doc) // BLEND-MAX-01: 내장 Blender 잰 값 → 그물
+      if (!any && !fed && !bl.fed.length) { if (now.size) publish(new Map()); return }
+      for (const [id, why] of bl.waiting) next.set(id, { raw: null, sent: null, status: 'no-value', at: t, why })
+      for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined, bl.values)) {
         const prev = last.get(w.nodeId), v = Math.round(w.value * 1e6) / 1e6
         const cur = now.get(w.nodeId)
         const tg = meshTarget(w.binding) // I119-B: 미해결이면 보내지 않고 이유 — 옮겨진 것(같은 ID)이 확인되면 새 경로로

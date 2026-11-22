@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { MESH_NAMES, isMeshRead, isMeshWrite, meshLoops, programOf, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
+import { MESH_NAMES, isMeshRead, isMeshWrite, meshLoops, parseMeasurePort, programOf, upstreamBlendMeasures, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
 import { keepMeshWrites, liveRefusalWords, meshLive, meshWrites, restoreMeshWrites } from './mesh-runner.ts'
 import type { Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -35,6 +35,8 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
     const wn = c.nodes[w]!, to = programOf(wn.external!)
     return upstreamReads(project, w).map((r) => ({ key: `${r}>${w}`, from: programOf(c.nodes[r]!.external!), to, read: r, write: w }))
   })
+  // BLEND-MAX-01: 내장 Blender 잰 값 → 바깥 보내기(그물이 사이드카의 지금 값을 읽음)
+  const blendRows = writes.flatMap((w) => upstreamBlendMeasures(project, w).map((f) => ({ key: `${f.nodeId}:${f.port}>${w}`, scene: f.nodeId, port: f.port, write: w, to: programOf(c.nodes[w]!.external!) })))
   const loops = meshLoops(project)
   const reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]))
   // I119-B: 미해결 잇기를 사람이 후보 하나로 바로 다시 고름 — 그 잇기만 다시 씀(실행 취소 한 칸). 앱이 고르지 않음.
@@ -49,6 +51,13 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
           {refusal(project, r.write) && <small className="mesh-refusal" data-testid="mesh-refusal" role="note">{liveRefusalWords(refusal(project, r.write)!)}</small>}
           {[rl, wl].map((x, i) => x?.status === 'unresolved' || x?.movedTo ? <small key={i} className="mesh-refusal" data-testid="mesh-unresolved" role="note">{x.status === 'unresolved' ? `미해결 — ${x.why}${x.candidates?.length ? ` · 후보: ${x.candidates.join(', ')}` : ''} · ${store && x.candidates?.length ? '바로 다시 고르거나 ' : ''}구조에서 잇기를 다시 고르세요(보내지 않음)` : `${x.why} → ${x.movedTo}`}
             {store && x.status === 'unresolved' && x.candidates?.map((path) => <button key={path} className="mesh-repick" data-testid="mesh-repick" title="이 대상으로 이 잇기만 다시 이어요(실행 취소 됨)" onClick={() => repick(i ? r.write : r.read, path)}>{path}(으)로 다시 잇기</button>)}</small> : null)}</span>
+        <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
+    })}
+    {blendRows.map((r) => {
+      const wl = meshLive.get(r.write), m = parseMeasurePort(r.port)
+      return <li key={r.key} data-link={`blend>${r.to}`} data-testid="mesh-blend-row"><b>앱 안 Blender → {MESH_NAMES[r.to]}</b>
+        <span>{c.nodes[r.scene]?.label ?? r.scene} · {m ? `${m.object} ${m.measure}` : r.port}(사이드카 평가 값) → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{STATUS[wl?.status ?? 'no-value']}</small>
+          {wl?.status === 'no-value' && wl.why && <small className="mesh-refusal" data-testid="mesh-blend-wait" role="note">{wl.why}</small>}</span>
         <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}</ul>
     {rows.some((r) => r.from === 'live') && !rows.some((r) => r.to === 'live') && <p className="muted" data-testid="mesh-live-note">Ableton Live는 지금 받기만 해요 — Live 노브를 돌리면 그물이 움직여요. Live로 값을 거듭 보내면 Live가 멈춰서(실제 PC에서 세 번) 원인을 찾을 때까지 보내지 않아요.</p>}
