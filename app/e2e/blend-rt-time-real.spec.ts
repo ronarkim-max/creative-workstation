@@ -43,7 +43,7 @@ const what = (page: Page) => page.getByTestId('blend-picture-kind')
 const rtOf = (page: Page) => page.evaluate(() => {
   const d = (globalThis as Any).document, el = d.querySelector('[data-testid="blend-picture-kind"]'), st = d.querySelector('section.blend-stage')
   const id = st?.dataset.blendNode, rt = (globalThis as Any).__cwRt
-  return { frame: Number(el?.dataset.rtFrame || NaN), geo: Number(el?.dataset.rtGeoFrame || NaN), tracks: el?.dataset.rtTracks ?? '', text: el?.innerText ?? '', stats: id ? rt.stats(id) : null, x: id ? rt.shownX(id) : {} }
+  return { sampled: el?.dataset.rtSampled === '1', frame: Number(el?.dataset.rtFrame || NaN), geo: Number(el?.dataset.rtGeoFrame || NaN), tracks: el?.dataset.rtTracks ?? '', text: el?.innerText ?? '', stats: id ? rt.stats(id) : null, x: id ? rt.shownX(id) : {} }
 })
 /** 프레임 f로: 박 = (f − 시작) / fps × bpm / 60(템포 하나 — 조수정 72 BPM) */
 const seekFrame = (page: Page, f: number, fps: number, start: number) => page.evaluate(([f, fps, start]) => { const c = (globalThis as Any).__cwWorld.clock; c.seek((f - start) / fps * c.get().bpm / 60) }, [f, fps, start])
@@ -97,15 +97,22 @@ test('RT-VIEW-01 RT3 진짜 종단: 조수정 장을 건너 끌기 → 트랙 �
       const n0 = (await rtOf(page)).stats.evaluated
       const t0 = Date.now()
       await seekFrame(page, f, fps, start)
-      await expect.poll(async () => (await rtOf(page)).frame, { timeout: 30_000 }).toBe(f)
+      await expect.poll(async () => (await rtOf(page)).frame, { timeout: 30_000, intervals: [50] }).toBe(f)
       const tFrame = Date.now() - t0
-      await expect.poll(async () => (await rtOf(page)).geo, { timeout: 120_000, intervals: [100, 250, 500] }).toBe(f)
+      await expect.poll(async () => { const r = await rtOf(page); return r.frame === f && r.sampled }, { timeout: 60_000, intervals: [50] }).toBe(true)
+      const tSample = Date.now() - t0
+      await expect.poll(async () => (await rtOf(page)).geo, { timeout: 120_000, intervals: [100] }).toBe(f)
       const tGeo = Date.now() - t0
       const s = await rtOf(page)
-      N.scrub.push({ f, tFrameMs: tFrame, tGeoMs: tGeo, evaluated: s.stats.evaluated - n0, text: s.text, x: s.x }); dump()
+      N.scrub.push({ f, tFrameMs: tFrame, tSampleMs: tSample, tGeoMs: tGeo, evaluated: s.stats.evaluated - n0, text: s.text, x: s.x }); dump()
       await page.waitForTimeout(1500) // 그림이 일꾼에서 그려질 시간(소프트웨어 GL)
       await snap(page, join(out, `r1-frame-${f}.png`))
     }
+    // 받아 둔 조각 안에서 옮기기(3041 → 3100): 트랙 표본이 바로
+    await page.waitForTimeout(6000) // 이웃 조각을 쉴 때 받을 시간
+    { const t0 = Date.now(); await seekFrame(page, 3100, fps, start)
+      await expect.poll(async () => { const r = await rtOf(page); return r.frame === 3100 && r.sampled }, { timeout: 30_000, intervals: [50] }).toBe(true)
+      N.nearSampleMs = Date.now() - t0 }
     // 되돌아가기: 받아 둔 프레임은 다시 안 물음(같은 열쇠)
     const nBack = (await rtOf(page)).stats.evaluated
     await seekFrame(page, 1121, fps, start)
@@ -126,8 +133,10 @@ test('RT-VIEW-01 RT3 진짜 종단: 조수정 장을 건너 끌기 → 트랙 �
     N.play = { samples, prefetched: p1.prefetched - p0.prefetched, evaluated: p1.evaluated - p0.evaluated, skipped: p1.skipped - p0.skipped, avgMs: p1.avgMs }
     dump()
     // 단언(이 VM 2코어 · 소프트웨어 GL — 느슨한 상한): 트랙 표본 프레임은 2.5 s 안 · 지오메트리 프레임은 60 s 안 · 프레임마다 보이는 것이 다름
-    for (const r of N.scrub) { expect(r.tFrameMs).toBeLessThan(2500); expect(r.tGeoMs).toBeLessThan(60_000) }
+    for (const r of N.scrub) { expect(r.tFrameMs).toBeLessThan(2500); expect(r.tSampleMs).toBeLessThan(30_000); expect(r.tGeoMs).toBeLessThan(60_000) }
+    expect(N.nearSampleMs).toBeLessThan(2500)
     expect(N.play.evaluated).toBeGreaterThan(0)
+    expect(N.play.prefetched).toBeGreaterThan(0)
     expect(errors).toEqual([])
   } finally { dump(); await app.close().catch(() => undefined) }
 })
