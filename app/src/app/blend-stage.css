@@ -38,7 +38,8 @@
 /* BLEND-FULL-01(사용자 11-22 18:29 "오른쪽 아래에 작게 나오잖아 그거 없애고 그냥 화면 전체에 메인에 뜨게 해주고 원래 메인에 뜨는거 없애"):
    바깥 앱(TD) 그림이 와도 작품의 내장 Blender 장면이 결과 칸 전체 — 예전 '작은 칸으로 밀기'(PC-SMALLBOX-01 자리) 없앰.
    원래 메인(앱 3D 무대·TD 실제 그림·TD 단계 띠·TD 보내기 판)은 이 장면 아래에 가려짐(덮는 판이 불투명). '작게'를 누르면 예전처럼 작은 칸. */
-.stage-picture:has(> .blend-stage.big) > :not(.blend-stage):not(.stage-bar):not(.result-bar) { visibility: hidden; }
+/* 가리는 것은 원래 메인 '그림'뿐: 결과 캔버스(앱 3D 무대·TD 실제 그림)·그 위 글 한 줄·TD 단계 띠. TD 보내기 판·소리 같은 도구는 그대로(e2e AI-XBUILD-MUST-01이 잡음). */
+.stage-picture:has(> .blend-stage.big) > :is(canvas, small, .td-filmstrip) { visibility: hidden; }
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-view-gizmo { top: 10px; right: 10px; }
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-note { left: 8px; top: 8px; bottom: auto; transform: none; font-size: 12px; }
 .stage-picture:has(> canvas[data-external=true]) > .blend-stage.big .blend-stage-error { position: static; }
