@@ -17,9 +17,13 @@ import { musicTransport } from './music-shared.ts'
 import { blendLinkRun, playMusicOf } from './blend-link-run.ts'
 import { blendSync } from './blend-client.ts'
 import { arrangePos } from './arrange-view-state.ts'
+import { blendRt } from './blend-rt-run.ts'
 
 export const TICKS_PER_BEAT = 3840
 const PULSE_MS = 33, OSC_MS = 50, BLENDER_MS = 120
+/** RT-VIEW-01 · RT3: 실시간 화면이 트랙으로 시간을 그리는 동안(재생 중) 장면 프레임 맞춤(맞춤 바퀴 — 장면 전체 평가)은 이 간격으로만.
+ * ASSUMPTION RT-SCENE-FOLLOW: 화면은 트랙·지오메트리 프레임이 매 틱 따라가고, 사이드카의 '지금 프레임'(재기·렌더·잇기 평가가 쓰는 것)은 1 s마다 · 멈추면 바로 */
+const BLENDER_RT_PLAY_MS = 1000
 export type FollowApp = 'blender' | 'td' | 'max' | 'pd'
 export interface FollowRow { state: 'following' | 'off'; why: string; sent: number }
 export type FollowView = Record<FollowApp, FollowRow>
@@ -99,7 +103,9 @@ class WorldRun {
     const changed = key !== this.lastSent
     if (changed && now - this.lastOsc >= OSC_MS) { this.lastOsc = now; this.lastSent = key; this.sendOsc(w); this.pdRow() }
     else if (!changed) this.status()
-    if (now - this.lastBlender >= BLENDER_MS && Math.abs(w.positionSeconds - this.lastBlenderSec) > 1e-4) { this.lastBlender = now; this.sendBlender(w) }
+    const rtNode = w.playing ? this.blendNodeId() : null
+    const gap = rtNode && blendRt.status(rtNode)?.tracks === 'ready' ? BLENDER_RT_PLAY_MS : BLENDER_MS
+    if (now - this.lastBlender >= gap && Math.abs(w.positionSeconds - this.lastBlenderSec) > 1e-4) { this.lastBlender = now; this.sendBlender(w) }
   }
   /** 보낼 것이 없을 때도 '이어짐/안 이어짐'은 맞게 */
   private status() {
@@ -132,6 +138,7 @@ class WorldRun {
     // ART-TIDEWELL-01: 보내기는 소리 엔진의 재생기(loop/music-player.ts pdClock)가 블록마다 한다 — 여기서 또 보내면 늦은(메인 스레드) 값이 끼어 박이 뒤로 감
     this.setRow('pd', { state: 'following', why: `Pd 트랙 ${tracks.length}개 — 소리 엔진이 블록마다 보내요([r cw_time] [r cw_beat] [r cw_bpm] [r cw_play])`, sent: this.view.pd.sent + 4 * tracks.length })
   }
+  private blendNodeId(): string | null { const p = this.doc(); return (p ? Object.values(p.composition.nodes).find(isBlendNode)?.id : null) ?? null }
   private sendBlender(w: WorldState) {
     const p = this.doc(), node = p ? Object.values(p.composition.nodes).find(isBlendNode) : undefined
     if (!node) { this.setRow('blender', { state: 'off', why: '앱 안 3D 장면이 없어요' }); return }

@@ -28,6 +28,7 @@ import { linksOf } from '../model/links.ts'
 import { worldClock } from '../loop/world-clock.ts'
 import { useBlendAnim } from './blend-anim-view.tsx'
 import { blendAnim } from './blend-anim.ts'
+import { rtLabel, useRtStatus } from './blend-rt-view.ts'
 import './blend-stage.css'
 
 const SMALL = { w: 344, h: 230 }
@@ -107,14 +108,18 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   const [tick, setTick] = useState(0)
   // TIDE-ANIM-01: 타임라인 재생 중·애니메이션 렌더 중에는 저절로 그림을 쉼 — 재생 중 장면이 프레임마다 바뀌어 그 그림은 곧 버려지고(실행기만 붙잡아 실시간 화면이 늦게 따라옴), 애니메이션 렌더와 실행기를 다투지 않게
   const playing = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().playing)
+  // RT-VIEW-01 · RT3: 트랙을 받으면 실시간 화면 글 = "실시간(근사) · NN fps · 지오메트리 프레임 F"(Cycles와 같은 그림이라 주장하지 않음)
+  const rts = useRtStatus(nodeId), rtText = rtLabel(rts.status, rts.playing)
+  // ASSUMPTION RT-NO-AUTO-STILL: 트랙을 받은 장면(실시간 화면이 주 길)은 멈춰도 저절로 Solid·EEVEE(스튜디오 빛) 그림을 덮지 않음 — 사람이 누른 '최종 렌더'(Cycles)만 덮음
+  const rtOn = rtText !== null
   const anim = useBlendAnim({ nodeId, project: () => store?.getSnapshot().document ?? null, W, H, gpu: gpu.current, big, hidden: moving || showMesh, ready: live.state === 'ready' && live.meshes.length > 0 })
   useEffect(() => {
     if (!big || rendering || moving) return
-    const want = nextAuto({ hash: shotKey, ...auto, shot, gpu: gpu.current, ready: live.state === 'ready' && live.meshes.length > 0, busy: playing || blendAnim.isRunning(), building, cameraView: !!cam })
+    const want = nextAuto({ hash: shotKey, ...auto, shot, gpu: gpu.current, ready: live.state === 'ready' && live.meshes.length > 0, busy: playing || blendAnim.isRunning() || rtOn, building, cameraView: !!cam })
     if (!want || (shot?.kind === 'final' && shot.hash === shotKey)) return
     const t = setTimeout(() => { if (blendSync.busy(nodeId)) setTick((n) => n + 1); else take(want, auto) }, 700)
     return () => clearTimeout(t)
-  }, [big, rendering, moving, shotKey, auto.width, auto.height, shot, building, cam, live.state, live.meshes.length, tick, playing, anim.running]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [big, rendering, moving, shotKey, auto.width, auto.height, shot, building, cam, live.state, live.meshes.length, tick, playing, anim.running, rtOn]) // eslint-disable-line react-hooks/exhaustive-deps
   // EMBED-TO-TD-01: 카드가 받은 실제 사이드카 렌더(저절로 보기 · 최종 렌더 · 구조 보기의 최종 렌더) 중 가장 새것 → TD from_blender(blend-to-td.ts)
   const newest = useRef<string | null>(null)
   useEffect(() => { if (shot?.url) newest.current = shot.url }, [shot?.url])
@@ -122,7 +127,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   useEffect(() => { void embeddedToTd.offer(newest.current, toTd) }, [shot?.url, live.render?.url, toTd])
   const finalNow = () => { if (!rendering && live.state === 'ready' && live.meshes.length) take('final', renderSize(W, H, dpr, FINAL_LONG)) }
   // 그림은 지금 자유 시점에서 찍은 것만 덮음(사이드카가 view: 'free'라고 답한 것 — 다른 시점의 그림을 이 시점 위에 얹지 않음). 고르기·끌기는 그림 아래 실시간 화면이 받음(같은 시점)
-  const renderShown = big && !showMesh && !moving && !!shot && shot.hash === shotKey && shot.view === 'free' && !cam
+  const renderShown = big && !showMesh && !moving && !!shot && shot.hash === shotKey && shot.view === 'free' && !cam && (!rtOn || shot.kind === 'final')
   const frame = cam ? cameraFrameRect(cam, W, H) : null
   const file = name // 사람이 고른 파일 이름(사이드카가 연 것은 지문 이름의 앱 관리 사본)
   const status = live.state === 'ready' ? `실제 평가 ${live.evalMs ?? '?'}ms` : live.state === 'error' ? '오류' : '계산 중…'
@@ -130,7 +135,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   return <section className={`blend-stage${big ? ' big' : ''}`} aria-label={`내장 Blender 장면 · ${file}`} data-blend-node={nodeId} data-blend-state={live.state} data-blend-eval={live.evalSeq} data-blend-mesh-hash={hash} data-blend-material-key={matKey} data-blend-stale={live.stale} data-blend-scene-behind={live.sceneBehind ? '1' : '0'} data-blend-view={cam ? cam.name : 'free'} data-blend-start={start.from} data-blend-frame={frame ? `${frame.x},${frame.y},${frame.w},${frame.h}` : ''} data-blend-size={`${W}x${H}`} data-blend-chosen={chosen ?? ''} data-blend-picked={chosen ? [chosen, ...also].join(',') : ''} data-blend-source={source ?? ''} data-blend-picture={anim.on ? 'anim' : renderShown ? 'render' : 'mesh'}
     onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
     <header className="blend-stage-head"><strong title="작품 안 Blender 장면(앱에 든 Blender가 실제로 계산) — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S나 화살로 고쳐요">{compact ? '내장 Blender 장면(작게)' : '내장 Blender'} · {file}</strong><span role="status">{status}</span>
-      {big && <span className="blend-stage-what" data-testid="blend-picture-kind" data-blend-engine={renderShown ? shot!.engine : ''} data-blend-shot={renderShown ? `${shot!.kind}:${shot!.width}x${shot!.height}` : ''} data-blend-studio={renderShown && shot!.studio ? 'true' : ''} title={renderShown ? `내장 Blender가 실제로 그린 그림 · ${engineLabel(shot!.engine, shot!.kind)} · ${shot!.width}×${shot!.height} · ${Math.round(shot!.ms)}ms${shot!.studio ? ' · 미리보기 조명(장면 세계가 어두워 임시 스튜디오 빛 — 장면은 그대로)' : ''}${shot!.fallback ? ` · ${shot!.fallback}` : ''}` : rendering ? '내장 Blender가 그리는 동안은 실시간 화면(실제 평가 메시)' : '실시간 화면: 내장 Blender가 실제로 계산한 메시 · 실제 재질 값 · 앱 스튜디오 빛'}>{anim.on ? `렌더 프레임 ${anim.frame}` : renderShown ? `${engineLabel(shot!.engine, shot!.kind)} ${shot!.width}×${shot!.height}${shot!.studio ? ' · 미리보기 조명' : ''}${shot!.fallback ? ' · CPU' : ''}` : rendering ? '실시간(실제 메시)…' : '실시간(실제 메시)'}</span>}
+      {big && <span className="blend-stage-what" data-testid="blend-picture-kind" data-blend-engine={renderShown ? shot!.engine : ''} data-blend-shot={renderShown ? `${shot!.kind}:${shot!.width}x${shot!.height}` : ''} data-blend-studio={renderShown && shot!.studio ? 'true' : ''} data-rt-frame={rts.status?.frame ?? ''} data-rt-geo-frame={rts.status?.geoFrame ?? ''} data-rt-tracks={rts.status?.tracks ?? 'none'} title={renderShown ? `내장 Blender가 실제로 그린 그림 · ${engineLabel(shot!.engine, shot!.kind)} · ${shot!.width}×${shot!.height} · ${Math.round(shot!.ms)}ms${shot!.studio ? ' · 미리보기 조명(장면 세계가 어두워 임시 스튜디오 빛 — 장면은 그대로)' : ''}${shot!.fallback ? ` · ${shot!.fallback}` : ''}` : rendering ? '내장 Blender가 그리는 동안은 실시간 화면(실제 평가 메시)' : '실시간 화면: 내장 Blender가 실제로 계산한 메시 · 실제 재질 값 · 앱 스튜디오 빛'}>{anim.on ? `렌더 프레임 ${anim.frame}` : renderShown ? `${engineLabel(shot!.engine, shot!.kind)} ${shot!.width}×${shot!.height}${shot!.studio ? ' · 미리보기 조명' : ''}${shot!.fallback ? ' · CPU' : ''}` : rtText ?? (rendering ? '실시간(실제 메시)…' : '실시간(실제 메시)')}</span>}
       {anim.button}
       {big && <button onClick={finalNow} disabled={!!rendering || live.state !== 'ready'} title="지금 보는 시점 그대로 내장 Blender Cycles로 고화질 한 장(노이즈 제거 · 긴 변 3840까지)">{rendering === 'final' ? '최종 렌더 중…' : '최종 렌더'}</button>}
       {big && shot && shot.hash === shotKey && shot.view === 'free' && !cam && <button aria-pressed={!showMesh} onClick={() => setShowMesh((v) => !v)} title="내장 Blender 그림 ↔ 실시간 화면(실제 평가 메시)">{showMesh ? '그림 보기' : '메시 보기'}</button>}

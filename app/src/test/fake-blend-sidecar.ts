@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** MAT-NODES-02: 재질 Bark에 Ramp(색 램프)·Curve(RGB Curves)·Blend(Mix — clamp_factor) 노드를 더함(이어지지 않음 · 모양만 — 진짜는 integrations/tests/test_blender_mat_nodes2.py) */ matExtras?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** MAT-NODES-02: 재질 Bark에 Ramp(색 램프)·Curve(RGB Curves)·Blend(Mix — clamp_factor) 노드를 더함(이어지지 않음 · 모양만 — 진짜는 integrations/tests/test_blender_mat_nodes2.py) */ matExtras?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number; /** RT-VIEW-01 · RT3: 시간에 따라 바뀌는 장면(모양만 — 진짜는 e2e/blend-rt-time-real) — Rock은 키프레임 이동(x = 3 + 0.02·(프레임−1)) · Tree 꼭대기 = +0.01·(프레임−1)(지오메트리) · 빛 Key 세기 = 10·프레임 · tracks 요청 · evaluate frame(그 프레임으로 평가하고 되돌림) */ anim?: boolean; /** 지오메트리 프레임 평가(evaluate frame)에 걸리는 시간 */ geoDelayMs?: number; /** tracks를 모르는 옛 사이드카 */ noTracks?: boolean }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   // GIZMO-CAM-01: 카메라 행렬(월드 ← 카메라, 행 우선) — y=-6 · z=0에서 +y를 봄(카메라 -Z = 월드 +y) · 프레임 = 화면 전체
@@ -62,11 +62,13 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     materials: opts.withMaterial ? ['Bark'] : [], nodeGroups: ['Branch'], ...(opts.withMaterial ? { matTrees: [{ name: 'Bark', material: 'Bark', users: ['Tree'], nodes: structuredClone(st.mat.nodes), links: structuredClone(st.mat.links), interface: [] }], matGroups: [] } : {}),
     groups: [{ name: 'Branch', nodes: structuredClone(st.nodes).map((n) => ({ ...n, ...(st.mute.includes(n.name) ? { mute: true } : {}) })), links: structuredClone(st.links), interface: [{ name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'in' }, { name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: st.iface.Spread, min: 0, max: 2 }, { name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'out' }] }],
     missing: opts.withMissing ? ['textures/bark.png'] : [], unsupported: [] })
-  const mesh = () => {
+  let cur = 1 // RT3: 장면의 지금 프레임(frame 요청)
+  const lift = (f: number) => (opts.anim ? 0.01 * (f - 1) : 0), slide = (f: number) => (opts.anim ? 0.02 * (f - 1) : 0)
+  const mesh = (F = cur) => {
     const out = st.links.some((l) => l.to.node === 'Group Output'), grid = st.links.some((l) => l.from.node === 'Grid' && l.to.node === 'Set Position')
     if (!out || st.hidden || !st.mods.some((m) => m.type === 'NODES' && m.on)) return { object: 'Tree', positions: [], indices: [] }
     if (!grid) return { object: 'Tree', positions: [0, 0, 0, 0.1, 0, 0, 0, 0, 0.1], indices: [0, 1, 2] }
-    const h = val('Grid', 0) / 2, top = st.mute.includes('Set Position') ? 0.01 : val('Set Position', 1) + (st.iface.Spread ?? 0)
+    const h = val('Grid', 0) / 2, top = (st.mute.includes('Set Position') ? 0.01 : val('Set Position', 1) + (st.iface.Spread ?? 0)) + lift(F)
     // VIEW3D-01: 물체 변환(위치 · z 회전 · 크기)이 메시에 실제로 반영됨(모양만 — 진짜는 integrations/tests/test_blender_view3d.py)
     const cz = Math.cos(st.rot[2]!), sz = Math.sin(st.rot[2]!)
     const at = (x: number, y: number, z: number) => { const a = x * st.scl[0]!, b = y * st.scl[1]!, c = z * st.scl[2]!; return [a * cz - b * sz + st.loc[0]!, a * sz + b * cz + st.loc[1]!, c + st.loc[2]!] }
@@ -75,8 +77,8 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       xform: { location: [...st.loc], rotation: [...st.rot], scale: [...st.scl], mode: 'XYZ', matrix: [cz * st.scl[0]!, -sz * st.scl[1]!, 0, st.loc[0]!, sz * st.scl[0]!, cz * st.scl[1]!, 0, st.loc[1]!, 0, 0, st.scl[2]!, st.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
   }
   /** VIEW3D-04: 둘째 물체(반 변 0.5 상자) — 위치 · z 회전 · 크기가 메시에 반영 */
-  const rock = () => {
-    const r = st.rock, cz = Math.cos(r.rot[2]!), sz = Math.sin(r.rot[2]!)
+  const rock = (F = cur) => {
+    const r = { ...st.rock, loc: [st.rock.loc[0]! + slide(F), st.rock.loc[1]!, st.rock.loc[2]!] }, cz = Math.cos(r.rot[2]!), sz = Math.sin(r.rot[2]!)
     const at = (x: number, y: number, z: number) => { const a = x * r.scl[0]!, b = y * r.scl[1]!, c = z * r.scl[2]!; return [a * cz - b * sz + r.loc[0]!, a * sz + b * cz + r.loc[1]!, c + r.loc[2]!] }
     const P: number[][] = []; for (const z of [0, 1]) for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) P.push(at(x!, y!, z))
     return { object: 'Rock', positions: P.flat(), indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], smooth: false,
@@ -183,16 +185,28 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       if (req.type === 'save' && (req as unknown as { snapshot?: boolean }).snapshot) { const k = (++kept).toString(16).padStart(64, 'c'), copy = `${k}.blend`; files.set(copy, structuredClone(st)); dirty = false; return { ...base, ok: true, type: 'kept', copy, sha256: k } }
       if (req.type === 'edit') { for (const e of req.edits ?? []) { const bad = apply(e as never); if (bad) return { ...base, ok: false, error: bad, code: 'bad-request' } } return { ...base, ok: true, type: 'done' } }
       if (req.type === 'evaluate') {
-        if (opts.evalDelayMs) await wait(opts.evalDelayMs)
+        const at = (req as unknown as { frame?: number }).frame, F = opts.anim && typeof at === 'number' ? at : cur
+        if (typeof at === 'number' && opts.geoDelayMs) await wait(opts.geoDelayMs)
+        else if (opts.evalDelayMs) await wait(opts.evalDelayMs)
         if (staleLeft) { staleLeft = false; return { ...base, gen: { ...req.gen, seq: req.gen.seq - 1 }, ok: true, type: 'evaluated', meshes: [mesh()], measures: [], ms: 1 } }
-        const m = mesh(), zs = m.positions.filter((_, i) => i % 3 === 2)
-        const known = opts.fingerprints ? (req as unknown as { known?: Record<string, string> }).known : undefined
-        const all: Record<string, unknown>[] = opts.two ? [m, rock()] : [m]
+        const m = mesh(F), zs = m.positions.filter((_, i) => i % 3 === 2)
+        const known = opts.fingerprints || (opts.anim && typeof at === 'number') ? (req as unknown as { known?: Record<string, string> }).known : undefined
+        const only = (req as unknown as { objects?: string[] }).objects
+        const all: Record<string, unknown>[] = (opts.two ? [m, rock(F)] : [m]).filter((x) => !only || only.includes(String(x.object)))
         if (opts.crystals) { const r = rock(); for (const [i, o] of ['CW_CaveFloor', ...Array.from({ length: opts.crystals }, (_, k) => `CW_Crystal_${k}`)].entries()) all.push({ ...r, object: o, positions: r.positions.map((v, j) => (j % 3 === 0 ? v - 6 + i * 1.4 : j % 3 === 1 ? v + 2 : v)) }) }
         const meshes = known ? all.map((x) => { const fp = fpOf(x), o = String(x.object); return known[o] === fp ? { object: o, fp, same: true } : { ...x, fp } }) : all
-        return { ...base, ok: true, type: 'evaluated', ...(opts.camera ? { cameras: [CAM] } : {}), meshes, ...(known ? { sent: meshes.filter((x) => !(x as { same?: boolean }).same).length } : {}), measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3 }
+        return { ...base, ok: true, type: 'evaluated', ...(opts.camera ? { cameras: [CAM] } : {}), meshes, ...(known ? { sent: meshes.filter((x) => !(x as { same?: boolean }).same).length } : {}), measures: [{ name: 'vertex-count', object: 'Tree', value: m.positions.length / 3 }, { name: 'bbox-height', object: 'Tree', value: zs.length ? Math.max(...zs) - Math.min(...zs) : 0 }], ms: opts.evalDelayMs ?? 3, ...(opts.anim && typeof at === 'number' ? { frame: at } : {}) }
       }
-      if (req.type === 'frame') { const sec = (req as unknown as { seconds: number }).seconds; return { ...base, ok: true, type: 'framed', frame: 1 + Math.round(sec * 24), fps: 24, start: 1, end: 250 } } // WORLD-TIME-01
+      if (req.type === 'frame') { const sec = (req as unknown as { seconds: number }).seconds; cur = Math.min(250, 1 + Math.round(sec * 24)); return { ...base, ok: true, type: 'framed', frame: cur, fps: 24, start: 1, end: 250 } } // WORLD-TIME-01
+      if (req.type === 'tracks') { // RT-VIEW-01 · RT3(모양만 — 계약 RT_VIEW_CONTRACT_20261122): 프레임마다 구운 값
+        if (opts.noTracks || !opts.anim) return { ...base, ok: false, error: '모르는 요청: tracks', code: 'bad-request' }
+        const [a0, b0] = (req as unknown as { frames: [number, number] }).frames, a = Math.max(1, a0), b = Math.min(250, b0), fr = Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i)
+        const rows = (f: number) => { const x = rock(f).xform.matrix; return x }
+        const tracks = [{ target: 'Tree', path: 'geometry', frames: [a, b] },
+          ...(opts.two ? [{ target: 'Rock', path: 'matrix', frames: [a, b], values: fr.flatMap(rows) }, { target: 'Stone', path: 'material:Stone:roughness', frames: [a, b], values: fr.map((f) => 0.8 - 0.001 * f) }] : []),
+          { target: 'Key', path: 'energy', frames: [a, b], values: fr.map((f) => 10 * f) }]
+        return { ...base, ok: true, type: 'tracks', fps: 24, tracks }
+      }
       if (req.type === 'invert') { const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
       if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)
         const e = (req as unknown as { engine?: string }).engine, engine = e === 'WORKBENCH' ? 'BLENDER_WORKBENCH' : e === 'EEVEE' ? 'BLENDER_EEVEE' : 'CYCLES'

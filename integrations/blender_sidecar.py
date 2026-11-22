@@ -1337,6 +1337,21 @@ class Sidecar:
             self.mcp_dirty = True
         return answer
 
+    def _evaluate_at(self, req, fr):
+        '''RT-VIEW-01 · RT3(더하기만 — frame 없는 evaluate는 예전 그대로): 그 프레임으로 평가하고 장면의 지금 프레임은 되돌림
+        (앱의 맞춤 바퀴·렌더·재기가 쓰는 지금 프레임을 건드리지 않음 — 실시간 화면의 지오메트리 프레임 미리 받기). 답에 frame = 평가한 프레임.'''
+        scene = self.scene_obj()
+        prev = int(scene.frame_current)
+        if prev != fr:
+            scene.frame_set(fr)
+        try:
+            body = self.evaluate(req)
+        finally:
+            if prev != fr:
+                scene.frame_set(prev)
+        body['frame'] = fr
+        return body
+
     # ---------- loop
     def handle(self, req):
         rid, gen = req.get('id'), req.get('gen')
@@ -1351,7 +1366,11 @@ class Sidecar:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
             if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
-            body = fn(req)
+            fr = req.get('frame') if kind == 'evaluate' else None
+            if isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:
+                body = self._evaluate_at(req, fr)
+            else:
+                body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)
         except Fail as f:
             return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': str(f), 'code': f.code}
