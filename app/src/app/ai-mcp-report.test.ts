@@ -17,6 +17,10 @@ describe('AI-MCP-01 카드 줄', () => {
     expect(t).toContain('Blender 2번 고침 · Max 1개 더함')
     expect(mcpLineText({ used: false, why: '앱 안 Blender에 열린 3D 장면이 없어요' })).toBe('MCP 안 씀 — 앱 안 Blender에 열린 3D 장면이 없어요')
   })
+  it('PC-CARD-01: off(이번 부름에서 뺀 것)는 줄에 안 씀 · pd·app은 사람 이름으로', () => {
+    const t = mcpLineText({ used: true, servers: { blender: { ok: true, why: '', route: 'installed-mcp' }, pd: { ok: true, why: '', route: 'installed-mcp' }, app: { ok: true, why: '', route: 'installed-mcp' }, max: { ok: false, why: '이번에는 사람이 빼기로 골랐어요', route: '', off: true } }, calls: 3 })
+    expect(t).toBe('MCP: 앱 안 Blender ✓ · 앱 안 Pd ✓ · 앱 안 노드 ✓ · 도구 3번')
+  })
   it('실행 취소: 바깥에 지은 것이 있을 때만 데스크톱 되돌리기', async () => {
     const undo = vi.fn(async () => ({ status: 'applied', ok: true, detail: 'TD: 지움' }))
     ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => used, aiMcpUndo: undo }

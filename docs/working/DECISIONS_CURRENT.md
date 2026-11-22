@@ -100,7 +100,7 @@
 - 데스크톱 `desktop/ai-parallel.cjs`: 부름마다 자기 임시 폴더·MCP 다리·출입증(ai-mcp prepare `withApp: false` — 앱 안 작품 도구 없음) · 자기 멈춤 모음(멈추기 = 모두 끊음) · 생각 medium · 종량제 막음 그대로.
 - ASSUMPTION SPEED-PAR-AUTO: '알아서'(고르지 않음)면 넷 모두 띄우고, 요청에 필요 없는 프로그램은 그 부름이 needed:false로 바로 끝냄 — 카드에도 안 나옴.
 - ASSUMPTION SPEED-PAR-CONTRACT: 서로 잇는 길은 앱이 이미 주고받는 신호 이름(sound·surface·swarm → TD·Max · cw_pitch·cw_gate·cw_area → Pd · Blender 물체 측정 → 앱 소리)을 모든 부름에 같은 규칙으로 줌(먼저 계획을 받는 순서 부름은 두지 않음 — 그만큼 빨라짐, 대신 각 프로그램 설계는 서로를 보지 않음).
-- ASSUMPTION SPEED-PAR-UNDO: 카드의 '실행 취소'가 되돌리는 바깥 앱 기록은 마지막에 끝난 부름의 것만(앱 안 노드·장면은 그대로 전부 되돌림) — 남은 위험.
+- ASSUMPTION SPEED-PAR-UNDO: 카드의 '실행 취소'가 되돌리는 바깥 앱 기록은 마지막에 끝난 부름의 것만(앱 안 노드·장면은 그대로 전부 되돌림) — 남은 위험. (11-22 PC-CARD-01에서 고침: 본래 부름 + 겹쳐 돈 프로그램별 부름의 바깥 기록을 모두 되돌림 · 카드 MCP 줄도 합친 기록)
 - 데스크톱 ai-mcp: 부름이 끝날 때 Pd 다리는 Pd를 쓴 부름만 닫음(동시에 도는 Pd 부름을 끊지 않게).
 ## 2026-11-21 14:50 — SPEED-SLIM-01 첫 짓기를 빨리: 시작 조각(app_recipe) + 요청 줄이기 (USER_STATED "작품 만드는 시간이 너무 느리니까 … 빨리빨리 할 수 있는 방법 생각해봐. 그렇게 수정해봐" · 14:48 "알아서 작업해" · 구현 선택은 ASSUMPTION) · 원문 위치: DECISION_REQUESTS 같은 시각 절(SPEED-PAR와 함께)
 - **app_recipe**(새 MCP 도구, `desktop/ai-mcp-app.cjs` · 조각 `app/src/loop/ai-recipes.ts`): 결과의 소리·그림까지 이미 닿는 검사된 시작 조각 4개(form-breath · swarm-voice · picture-voice · fm-form)를 **한 번 부름**으로 넣음. law·voice·picture 식은 Claude가 요청에 맞게 줌. 화면이 app_apply_steps와 같은 검사(planFromAI)·실행 취소 한 칸으로 넣음 — 보통 노드라 사람이 바로 고침.
