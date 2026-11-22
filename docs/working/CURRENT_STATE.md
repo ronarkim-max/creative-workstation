@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## EMBED-TO-TD-01 내장 Blender 장면 렌더 → TD from_blender(11-22 · `claude/embed-to-td` · 코드로 고침 · 새 단추·패널 없음)
+- 문제(사용자 PC): 조수정/Tidewell에서 TD /tidewell picture_in(Select ← /cw_probe/from_blender, 없으면 from_app)에 앱 3D 무대(격자·작은 상자·카메라 표시 = FOUR-01 from_app)가 들어감. 원인: COMBINE-01 'Blender 화면을 TD 안으로'는 **바깥 Blender 다리** 그림만 from_blender로 넘겼고, 작품 장면을 그리는 내장 사이드카 렌더는 TD로 가는 길이 없었음.
+- 고침: 스위치(작품 `links.blenderToTd` · 기본 켜짐 · 저장·실행 취소)가 켜져 있으면 내장 장면 카드가 받은 **실제 사이드카 렌더**(저절로 Solid/EEVEE 미리보기 · 최종 Cycles · 구조 보기 최종 렌더 중 가장 새것)를 긴 변 ≤1280으로 줄여 아래 줄부터 RGBA → 기존 `blenderToTd({ on, picture })` → 같은 `forwardBlenderToTd`(CWB1 · 최신 한 장만 · 같은 보낸/버린 장 수). 새 IPC 없음(main.cjs·preload 그대로). 상태 한 줄은 기존 'Blender 화면을 TD 안으로' 줄에 붙음.
+- ASSUMPTION(EMBED-TO-TD-01): ① 바깥 Blender 다리가 그림을 보내는 중(health ready)이면 그쪽이 from_blender를 쥐고 내장 그림은 안 보냄('external') — 예전 동작 그대로. ② 보내는 것은 사이드카가 실제로 그린 렌더뿐(앱 WebGL 메시 보기는 안 보냄) → 재생·편집 중 렌더가 쉬는 동안 TD는 **마지막 렌더**를 들고 있음(상태 글에 적음). 재생 중에도 TD 그림이 따라 움직이게 하려면 렌더 빈도를 올리거나 메시 보기를 보내야 함 — 다음 판단거리.
+- 파일: `app/src/app/blend-to-td.ts`(규칙·크기·풀기·최신 한 장) · `blend-stage.tsx`(카드 렌더 → 보냄) · `external-panel.tsx`(상태 글) · `connections.ts`(형식) · `desktop/connections-blender.cjs`(picture 받기·검사·external 규칙).
+- 시험: 단위 `blend-to-td.test.ts` 5 · 데스크톱 `blend-scene-to-td.test.cjs` 1(CWB1 모양·장 수·off·not-connected·external·거절) · 진짜 종단 `e2e/blend-to-td-real.spec.ts` 1(묶인 Electron + 진짜 bpy + 가짜 TD TCP: TD가 받은 바이트 = 카드 렌더 1406×876 → 1280×797, sha256 같음) · 기존 connections/ipc-parity/integrations 51 · loop-routes/external-view e2e 11 통과. 이 VM은 다른 작업자가 7421을 쓰고 있어 데스크톱·종단 시험은 `unshare -n`(따로 떼어 낸 네트워크)에서 돌림.
+- **미검증(PC)**: 진짜 TD에서 /tidewell picture_in이 결정 렌더를 받고 GLSL 커스틱이 그 위에 얹히는지. PC 확인: Tidewell 열기 → TD 연결 → 내장 장면 카드가 'Solid/EEVEE …'(렌더)로 바뀐 뒤 TD /cw_probe/from_blender에 결정 그림 · 결과 화면 'TouchDesigner 실제 화면'에 커스틱 + 결정 · 외부 연결 판 'Blender 화면을 TD 안으로' 줄에 '내장 Blender 장면 렌더 → TD from_blender (W×H)'와 보낸 장 수 증가.
+- Philosophy fit: 매체 사이 결합(Blender 장면 → TD 빛)이 실제 장면 그대로 이어짐 — 창작 가능성을 넓힘. 줄인 것 없음(원본·작품 파일 그대로, 새 조작 없음).
+
 ## PK-06 외부 Blender 다리 고르기 — 내장 길 정답표와 같은 장면을 진짜 bpy로(11-22 · `claude/pk06` · 무인 · R4 남은 일 3-2 PK-06 VM 몫)
 - 비교: `make_trace_scenes.py` 장면 다섯·정답표 24(가림 · 컬렉션 인스턴스 · GN 인스턴스 두 가지 · 모디파이어 더미 · 두 겹 GN · 카메라 11 원근·직교)를 **진짜 다리 코드**(`blender_bridge.py` PictureSender의 장 기억 → pick → analyze)로 진짜 bpy 5.3.0에서 돌림. 장마다 활성 카메라를 바꿔 기억한 뒤 앞 장을 고름(여러 카메라).
 - 처음 결과 **18/24**. 결함 둘(근본 원인 고침 · FIX-OR-FEATURE-01 이전 승인 범위의 결함 수정 — 새 기능 아님):
