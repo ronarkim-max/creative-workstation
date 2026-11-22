@@ -1537,6 +1537,8 @@
     "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe quotaProbe: 넉넉하면 가득 참이 아님(경고 없음) — 저장소 부족을 흉내 못 했다고 정직히",
     "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe reachProblems: 대상에 닿는 점이 있어야 통과하고 스크롤 뒤에도 다시 확인한다",
     "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe refreshBudget: 120Hz 화면이면 8.3ms 예산(16.7을 예산으로 잡아 끊김을 놓치지 않게)",
+    "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe REACH-RATIO-01 맹점 ②: 사각형 3×3 격자 중 절반 이상 닿아야 통과 — 가운데만 닿으면 가려짐 · 가운데만 덮이면 통과",
+    "unit src/app/win-probe.test.ts › WIN-KIT-01 win-probe REACH-RULE: 앱 안 점검(win-probe.ts)과 e2e 점검(e2e/reach.ts)의 규칙 글이 똑같음 — 한쪽만 고쳐 PC 실측과 e2e가 다른 기준이 되지 않게",
     "unit src/app/world-clock-run.test.ts › WORLD-TIME-01 월드 시계 실행기 ARRANGE-01 ↔ 월드 시계: 편곡의 시작 자리(arrangePos · 틱)와 월드 자리는 같은 수 — 어느 쪽에서 옮겨도 같이 가고, 멈추면 시작 자리로 돌아감(에이블톤식)",
     "unit src/app/world-clock-run.test.ts › WORLD-TIME-01 월드 시계 실행기 TouchDesigner·Max: 이어져 있을 때만 /cw/world/seconds·beat·bpm·playing을 보냄 · 안 이어진 쪽은 안 보내고 그렇다고 말함 · 받았는지는 모름",
     "unit src/app/world-clock-run.test.ts › WORLD-TIME-01 월드 시계 실행기 반복 구간: 재생 중 끝을 넘으면 구간 처음부터 다시(재생기를 그 박부터)",
@@ -1971,6 +1973,7 @@
     "unit src/loop/ext-random.test.ts › EXT-RANDOM-01 외부 앱 구조 기반 랜덤 생성 받을 값은 어디서든, 보낼 자리는 우리 다리 자리만(원본 보호) · Live 보내기 없음",
     "unit src/loop/ext-random.test.ts › EXT-RANDOM-01 외부 앱 구조 기반 랜덤 생성 시작 카드 작품: Result도 실제 출력 · 추천은 규칙 설명(실제 AI 아님) · 일부만 다시는 고른 식만 바꿈",
     "unit src/loop/ext-random.test.ts › EXT-RANDOM-01 외부 앱 구조 기반 랜덤 생성 앱이 없으면 앱 안 실제 계산만 쓰고 그렇다고 말함",
+    "unit src/loop/ext-random.test.ts › EXT-RANDOM-01 외부 앱 구조 기반 랜덤 생성 REACH-RATIO-01 배치: Result로 들어가는 선은 모두 왼쪽에서 옴(거꾸로 돌아 두 노드 밑으로 지나가지 않음) — 시드 200 × 외부 앱 있음/없음 · 다섯 모양",
     "unit src/loop/external-fragment.test.ts › BIND-EDIT-01 사람이 고른 채우기 CHOP 단계의 바깥 입력은 \"지금 결과\"(그림)로 자동 채우지 않는다",
     "unit src/loop/external-fragment.test.ts › BIND-EDIT-01 사람이 고른 채우기 열쇠는 단계 경로|입력 번호, 고른 것이 채우기·실행 가능에 그대로 반영된다",
     "unit src/loop/external-fragment.test.ts › PK-16 외부 조각의 knowledge 칸(선택 · 옛 저장 그대로) 저장 → 다시 읽기 왕복 · 손으로 붙인 실험 등급(실험 기록 없음)과 모양이 틀린 기록은 버림 · 옛 항목은 칸이 없음",
@@ -3537,6 +3540,15 @@
     "e2e pc-card-mcp-line.spec.ts › PC-CARD-01 넷을 골랐고 Max만 빼고 계속 → 카드 MCP 줄: 지은 Blender·TD·Pd는 ✓ · 사람이 뺀 것은 Max뿐(줄에 안 씀) · 앱 안 노드는 본래 부름 것",
     "e2e pc-smallbox.spec.ts › PC-SMALLBOX-01 TD 그림이 앞일 때 작은 칸: 머리글·손잡이 단추·시점·전체 보기·물체 단추가 서로 안 겹치고 칸 안에 · 아래 입력 줄에 안 가림",
     "node PC-CARD-01(PC 11-22 09:55): 동시 짓기 — 카드 기록은 본래 부름 + 프로그램별 부름을 합침(늦게 끝난 Pd 부름이 덮지 않음) · 사람이 뺀 Max만 off · 되돌리기는 모두",
-    "unit src/app/ai-mcp-report.test.ts › AI-MCP-01 카드 줄 PC-CARD-01: off(이번 부름에서 뺀 것)는 줄에 안 씀 · pd·app은 사람 이름으로"
+    "unit src/app/ai-mcp-report.test.ts › AI-MCP-01 카드 줄 PC-CARD-01: off(이번 부름에서 뺀 것)는 줄에 안 씀 · pd·app은 사람 이름으로",
+    "unit src/app/blend-client-perf.test.ts › PERF-LINK-01 잇기 한 바퀴 — 바뀐 것만 잇기가 모는 동안: 읽기 없음 · 바뀐 물체(Tree)만 메시 · 같은 물체(Rock)는 같은 객체 그대로 · 재기는 그 평가의 값 · 멈추면 미룬 읽기",
+    "unit src/app/blend-client-perf.test.ts › PERF-LINK-01 잇기 한 바퀴 — 바뀐 것만 모는 중에도 작품 편집(값·연결)이 오면 꼭 읽음 · AI 고침(refresh)도 꼭 읽음 · 장면이 같으면 read는 \"같음\"만(장면 객체 그대로)",
+    "unit src/app/blend-client-perf.test.ts › PERF-LINK-01 잇기 한 바퀴 — 바뀐 것만 잇기가 도는 중에 온 월드 프레임은 다음 바퀴 첫머리에 들어감(쉴 때까지 기다리지 않음 — 재생 중에도 장면 프레임이 따라감) · 마지막 것 하나만",
+    "unit src/app/blend-client-perf.test.ts › PERF-LINK-01 잇기 한 바퀴 — 바뀐 것만 지문을 모르는 옛 사이드카: 예전처럼 매번 읽기 + 전부(늘 맞음)",
+    "unit src/app/blend-client-perf.test.ts › PERF-LINK-01 잇기 한 바퀴 — 바뀐 것만 mergeMeshes: 같다는 물체가 없거나 지문이 다르면 null(전부 다시 받게) · 새 메시는 형식 배열",
+    "unit src/app/blend-gl-upload.test.ts › PERF-LINK-01 뷰포트 GPU 올리기 — 바뀐 것만 같은 메시 객체는 다시 안 올림 · 바뀐 물체만 · 버퍼에 들어가면 새로 안 잡음 · 삼각형이 같으면 그것은 안 올림 · 없어진 물체는 지움",
+    "unit src/app/number-field.test.tsx › CW-903 NumberField 한계 없음(min·max 비움): 음수·큰 값도 반영 · 숫자 아님은 이유 · Esc 취소 · 화살표는 눈금에 맞추지 않고 0.1씩(snap 끔)",
+    "unit src/app/number-field.test.tsx › CW-903 NumberField 막지 않는 조절 범위(soft): 밖이어도 반영하고 알림(aria-invalid 아님) · 안이면 알림 없음 · 칸 제목에 범위",
+    "unit src/app/number-field.test.tsx › CW-903 NumberField 정해진 한계(기존 뜻 그대로): 한쪽만 있으면 그쪽만 말함"
   ]
 }
