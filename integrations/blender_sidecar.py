@@ -1253,8 +1253,11 @@ class Sidecar:
         if anim and not (isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574):
             raise Fail('bad-request', 'render frame: 정수 필요')
         keep_frame = int(scene.frame_current)
+        timing = {}
         if anim and keep_frame != fr:
+            tf = time.perf_counter()
             scene.frame_set(fr)
+            timing['frameSet'] = round((time.perf_counter() - tf) * 1000, 1)
         temp, view, keep_cam = None, scene.camera.name if scene.camera is not None else None, scene.camera
         if req.get('view') is not None:  # VIEW3D-01: the app's own free view — a temporary camera at that pose (the scene's camera is put back)
             temp = self._free_camera(scene, req.get('view'))
@@ -1298,8 +1301,10 @@ class Sidecar:
         undo_look = self._preview_look(scene, asked, bool(req.get('studio'))) if asked != 'CYCLES' and not anim else {'restore': (lambda: None), 'studio': False}
         try:
             engine = use(asked)
+            tr = time.perf_counter()
             try:
                 bpy.ops.render.render(write_still=True)
+                timing['render'] = round((time.perf_counter() - tr) * 1000, 1)  # RT-VIEW-01 측정: 엔진 그리기 + PNG 쓰기(한 호출)
             except Exception as e:  # noqa: BLE001
                 if asked == 'CYCLES' and scene.cycles.device == 'GPU':
                     fell = 'GPU 렌더 실패 → CPU: %s' % str(e)[:160]
@@ -1325,13 +1330,20 @@ class Sidecar:
                 bpy.data.objects.remove(temp, do_unlink=True)
                 bpy.data.cameras.remove(data)
             if anim and int(scene.frame_current) != keep_frame:
+                tf = time.perf_counter()
                 scene.frame_set(keep_frame)
+                timing['restore'] = round((time.perf_counter() - tf) * 1000, 1)
         if not os.path.isfile(out):
             raise Fail('blender-error', '렌더 파일이 안 생김')
         gi = self._gpu_info() if engine != 'CYCLES' else None
         return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine, 'view': view,
                 'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {}),
-                **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {}), **({'frame': fr} if anim else {})}
+                **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {}), **({'frame': fr} if anim else {}), 'timing': timing,
+                # RT-VIEW-01 측정: 그 장면 설정이 한 장 값을 얼마나 키우는지(PC에서 숫자를 그대로 받으려고)
+                'look': {'motionBlur': bool(r.use_motion_blur), 'mbSteps': int(getattr(scene.eevee, 'motion_blur_steps', 1)),
+                         'volumeSamples': int(getattr(scene.eevee, 'volumetric_samples', 0)), 'volumeTile': str(getattr(scene.eevee, 'volumetric_tile_size', '')),
+                         'volumeShadows': bool(getattr(scene.eevee, 'use_volumetric_shadows', False)), 'raytracing': bool(getattr(scene.eevee, 'use_raytracing', False)),
+                         'shadowLights': sum(1 for o in scene.objects if o.type == 'LIGHT' and not o.hide_render and getattr(o.data, 'use_shadow', False))}}
 
     # ---------- frame (WORLD-TIME-01): the app's world timeline sets the scene frame (view state, not an edit)
     def frame(self, req):
@@ -1437,6 +1449,21 @@ class Sidecar:
             self.mcp_dirty = True
         return answer
 
+    def _evaluate_at(self, req, fr):
+        '''RT-VIEW-01 · RT3(더하기만 — frame 없는 evaluate는 예전 그대로): 그 프레임으로 평가하고 장면의 지금 프레임은 되돌림
+        (앱의 맞춤 바퀴·렌더·재기가 쓰는 지금 프레임을 건드리지 않음 — 실시간 화면의 지오메트리 프레임 미리 받기). 답에 frame = 평가한 프레임.'''
+        scene = self.scene_obj()
+        prev = int(scene.frame_current)
+        if prev != fr:
+            scene.frame_set(fr)
+        try:
+            body = self.evaluate(req)
+        finally:
+            if prev != fr:
+                scene.frame_set(prev)
+        body['frame'] = fr
+        return body
+
     # ---------- loop
     def handle(self, req):
         rid, gen = req.get('id'), req.get('gen')
@@ -1451,7 +1478,11 @@ class Sidecar:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
             if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
-            body = fn(req)
+            fr = req.get('frame') if kind == 'evaluate' else None
+            if isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:
+                body = self._evaluate_at(req, fr)
+            else:
+                body = fn(req)
             return dict(id=rid, gen=gen, ok=True, **body)
         except Fail as f:
             return {'id': rid if isinstance(rid, int) else -1, 'gen': gen, 'ok': False, 'error': str(f), 'code': f.code}

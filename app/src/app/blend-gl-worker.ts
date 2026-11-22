@@ -6,6 +6,7 @@
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { createRenderer, glStats, type GlFrame, type GlRenderer } from './blend-gl.ts'
+import type { RtScene } from './blend-rt-scene.ts'
 
 const scope = self as unknown as { postMessage(m: unknown): void; onmessage: ((e: { data: Msg }) => void) | null }
 type Msg =
@@ -13,12 +14,14 @@ type Msg =
   | { t: 'meshes'; list: { key: number; mesh?: EvaluatedMesh }[] }
   | { t: 'draw'; f: GlFrame; w: number; h: number }
   | { t: 'dispose' }
+  | { t: 'scene'; scene: RtScene | null } | { t: 'tier'; tier: 'high' | 'mid' | 'low' | null }
 let r: GlRenderer | null = null, canvas: OffscreenCanvas | null = null
 let have = new Map<number, EvaluatedMesh>()
+setInterval(() => { if (r?.rt) report() }, 1000)
 let pending: GlFrame | null = null, size = { w: 1, h: 1 }, scheduled = false
 // 그리기는 다음 틱에 마지막 것 하나만(메시 올리기가 밀려 있는 동안 쌓인 그리기 요청을 하나로)
 const flush = () => { scheduled = false; if (!r || !canvas || !pending) return; if (canvas.width !== size.w || canvas.height !== size.h) { canvas.width = size.w; canvas.height = size.h } r.draw(pending); pending = null; report() }
-const report = () => scope.postMessage({ t: 'stats', setMs: glStats.setMs, setMaxMs: glStats.setMaxMs, drawMs: glStats.drawMs, uploads: glStats.uploads, uploadBytes: glStats.uploadBytes, draws: glStats.draws })
+const report = () => scope.postMessage({ t: 'stats', setMs: glStats.setMs, setMaxMs: glStats.setMaxMs, drawMs: glStats.drawMs, uploads: glStats.uploads, uploadBytes: glStats.uploadBytes, draws: glStats.draws, rt: r?.rt ? { ...r.rt } : null })
 scope.onmessage = (e) => {
   const m = e.data
   if (m.t === 'init') { canvas = m.canvas; r = createRenderer(canvas); scope.postMessage({ t: 'ready', ok: !!r }); return }
@@ -28,5 +31,7 @@ scope.onmessage = (e) => {
     for (const x of m.list) { const mesh = x.mesh ?? have.get(x.key); if (!mesh) continue; next.set(x.key, mesh); list.push(mesh) }
     have = next; r.setMeshes(list); report()
   } else if (m.t === 'draw') { pending = m.f; size = { w: m.w, h: m.h }; if (!scheduled) { scheduled = true; setTimeout(flush, 0) } }
+  else if (m.t === 'scene') { r.setScene?.(m.scene); report() } // RT-VIEW-01: 장면 빛 묶음 · 물결이 있으면 일꾼이 스스로 다시 그림(stats는 1초마다)
+  else if (m.t === 'tier') r.setTier?.(m.tier)
   else if (m.t === 'dispose') { r.dispose(); r = null; have.clear() }
 }

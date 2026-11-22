@@ -5,12 +5,13 @@
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { glStats, type GlFrame, type GlRenderer } from './blend-gl.ts'
+import type { RtStats } from './blend-rt-renderer.ts'
 import { boxWorkerUrl } from './js-box.ts'
 import workerFile from './blend-gl-worker.ts?worker&url'
 
 const dev = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 /** 일꾼 쪽 수(진단 — __cwGl.worker) */
-export const glWorkerStats = { setMs: 0, setMaxMs: 0, drawMs: 0, uploads: 0, uploadBytes: 0, draws: 0 }
+export const glWorkerStats: { setMs: number; setMaxMs: number; drawMs: number; uploads: number; uploadBytes: number; draws: number; /** RT-VIEW-01: 장면 빛 렌더 수(일꾼이 잰 것) */ rt: RtStats | null } = { setMs: 0, setMaxMs: 0, drawMs: 0, uploads: 0, uploadBytes: 0, draws: 0, rt: null }
 
 function canOffscreen(): boolean {
   try {
@@ -29,7 +30,7 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
   w.onmessage = (e: MessageEvent<{ t: string; ok?: boolean } & Partial<typeof glWorkerStats>>) => {
     const m = e.data
     if (m.t === 'ready') onReady(!!m.ok)
-    else if (m.t === 'stats') Object.assign(glWorkerStats, { setMs: m.setMs, setMaxMs: m.setMaxMs, drawMs: m.drawMs, uploads: m.uploads, uploadBytes: m.uploadBytes, draws: m.draws })
+    else if (m.t === 'stats') Object.assign(glWorkerStats, { setMs: m.setMs, setMaxMs: m.setMaxMs, drawMs: m.drawMs, uploads: m.uploads, uploadBytes: m.uploadBytes, draws: m.draws, rt: m.rt ?? null })
   }
   w.onerror = () => onReady(false)
   w.postMessage({ t: 'init', canvas: off }, [off])
@@ -58,10 +59,13 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
       glStats.uploads += list.filter((x) => x.mesh).length; glStats.uploadBytes += bytes; glStats.setMs += d; glStats.setMaxMs = Math.max(glStats.setMaxMs, d)
     },
     resize(pw, ph) { size = { w: pw, h: ph } },
+    get rt() { return glWorkerStats.rt },
+    setScene(s) { w.postMessage({ t: 'scene', scene: s }) },
+    setTier(t) { w.postMessage({ t: 'tier', tier: t }) },
     draw(f: GlFrame) {
       const t0 = performance.now()
       glStats.draws++
-      w.postMessage({ t: 'draw', f: { view: f.view, proj: f.proj, ...(f.preview?.size ? { preview: f.preview } : {}), selected: f.selected ?? null, also: f.also ? [...f.also] : [], grid: f.grid }, w: size.w, h: size.h })
+      w.postMessage({ t: 'draw', f: { view: f.view, proj: f.proj, ...(f.preview?.size ? { preview: f.preview } : {}), selected: f.selected ?? null, also: f.also ? [...f.also] : [], grid: f.grid, ...(f.time !== undefined ? { time: f.time } : {}), ...(f.track ? { track: f.track } : {}) }, w: size.w, h: size.h })
       const d = performance.now() - t0; glStats.drawMs += d; glStats.drawMaxMs = Math.max(glStats.drawMaxMs, d)
     },
     dispose() { w.postMessage({ t: 'dispose' }); setTimeout(() => w.terminate(), 100) },

@@ -18,6 +18,9 @@ import { BlendGizmo, GizmoTools } from './blend-gizmo.tsx'
 import { commitAbout, gizmoShape, localAxes, pivotOf, previewsAbout, transformRoots, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
 import { createRenderer, type GlRenderer } from './blend-gl.ts'
 import { createRemoteRenderer } from './blend-gl-remote.ts'
+import type { RtScene } from './blend-rt-scene.ts'
+import { useRtStats } from './blend-rt-view.ts'
+import { useRtTimeLayer } from './blend-rt-clock.ts'
 import { cameraFrameRect, pickTri, projectCamera } from './blend-view.ts'
 import { AXIS, add, axes, cameraMatrices, fitOfObjects, frameView, numpadView, orbit, pan, pickRay, projMatrix, rayAt, transformText, viewFromCamera, viewMatrix, zoom,
 
@@ -38,6 +41,8 @@ export interface ViewportProps {
   onStatus: (text: string | null) => void
   /** 사람이 시점을 움직이는 중인가(움직이는 동안 큰 그림을 덮지 않게) */
   onMoving?: (moving: boolean) => void
+  /** RT-VIEW-01(RT2): 장면 빛 묶음(있으면 장면 빛 실시간 렌더 — blend-rt-*.ts) · 장면 시간(초 — RT3가 월드 시계로) */
+  rt?: RtScene | null; time?: number
 }
 interface Modal { kind: TransformKind; axis: Axis | null; start: { x: number; y: number }; now: { x: number; y: number }; gizmo: boolean; via?: Via | null }
 const AX_COLOR: Record<Axis, string> = { x: '#f0606c', y: '#8fd45a', z: '#5b9cf5' }
@@ -93,20 +98,33 @@ export function BlendViewport3D(p: ViewportProps) {
       gl.current = null
     }
   }, [])
-  useEffect(() => { gl.current?.setMeshes(meshes) }, [meshes, glKind])
+  // RT-VIEW-01 · RT3: 월드 시간을 매 화면 틱마다(트랙 표본 행렬 · 지오메트리 프레임 메시 · 빛·재질 값) — 바뀐 것만 다시 그림(React 다시 그리기 없음)
+  const paint = useRef<() => void>(() => undefined)
+  const rt = useRtTimeLayer({ nodeId: p.nodeId, store: p.store, base: meshes, apply: (l, changed) => { if (changed) gl.current?.setMeshes(l.meshes); paint.current() } })
+  useEffect(() => { gl.current?.setMeshes(rt.current.meshes) }, [glKind]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { gl.current?.setScene?.(p.rt ?? null) }, [p.rt, glKind])
+  const rtAttrs = useRtStats(gl, !!p.rt)
   useEffect(() => { if (held && p.evalSeq !== held.seq) setHeld(null) }, [p.evalSeq, held])
-  useEffect(() => {
+  const paintNow = () => {
     const c = canvas.current, r = gl.current; if (!c || !r) return
     const dpr = Math.min(2, window.devicePixelRatio || 1), pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr))
     if (r.resize) r.resize(pw, ph)
     else if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph }
-    const preview = new Map<string, Float32Array>()
+    // 시간 미리보기(트랙) 위에 사람이 고치는 중인 미리보기가 이김
+    const preview = new Map<string, Float32Array>(rt.current.preview)
     if (held) for (const [o, m] of held.ms) preview.set(o, m)
     if (tnow && pivot) for (const [o, m] of previewsAbout(sel, tnow)) preview.set(o, m)
-    r.draw(camM ? { ...camM, selected: chosen, also, preview, grid: true } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, also, preview, grid: true })
+    const track = rt.current.sample
+    // 장면 카메라 시점이면 카메라도 그 프레임의 트랙(행렬·frame)으로 — 장면 카메라의 키프레임 이동을 따라감
+    const cmT = cam && track?.matrices.get(cam.name), cfT = cam && track?.other.get(`${cam.name}|frame`)
+    const cm = cam && (cmT || cfT) ? cameraMatrices({ ...cam, matrix: cmT ?? cam.matrix, frame: cfT && cfT.length === 12 ? [cfT.slice(0, 3), cfT.slice(3, 6), cfT.slice(6, 9), cfT.slice(9, 12)] : cam.frame }, W, H, p.fit) : camM
+    r.draw(cm ? { ...cm, selected: chosen, also, preview, grid: true, track } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, also, preview, grid: true, track })
+  }
+  useEffect(() => { paint.current = paintNow }) // 그 렌더의 값으로 그리는 함수(시간 고리가 틱마다 부름)
+  useEffect(() => { paintNow()
   // PERF-LINK-01: 그림에 쓰는 것이 바뀔 때만 다시 그림(예전엔 화면이 다시 그려질 때마다 — 재생 중 타임라인·잇기 숫자가 바뀔 때마다 장면 전체를 다시 그려
-  // GPU(이 VM은 소프트웨어 GL)가 밀리고, 메시 올리기(bufferData)가 그 뒤에서 화면 스레드를 몇 초씩 붙잡았음)
-  }, [meshes, glKind, W, H, view, camM, chosen, also, held, modal, sel, pivot, p.fit]) // eslint-disable-line react-hooks/exhaustive-deps
+  // GPU(이 VM은 소프트웨어 GL)가 밀리고, 메시 올리기(bufferData)가 그 뒤에서 화면 스레드를 몇 초씩 붙잡았음) · 메시·시간은 위 고리가 넣음
+  }, [glKind, W, H, view, camM, chosen, also, held, modal, sel, pivot, p.fit, p.rt]) // eslint-disable-line react-hooks/exhaustive-deps
   // 고치는 중에만 숫자 줄을 씀(끝난 뒤에는 건드리지 않음 — 확정이 남긴 알림 '못 고쳤어요…'를 지우지 않게)
   useEffect(() => { if (tnow) p.onStatus(`${transformText(tnow)}${sel.length > 1 ? ` · ${sel.length}개 함께` : ''} · Enter 확정 · Esc 취소 · X/Y/Z 축`) }, [tnow ? transformText(tnow) : '']) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -216,7 +234,7 @@ export function BlendViewport3D(p: ViewportProps) {
   const ax = axes(view)
   return <>
     <canvas ref={canvas} tabIndex={0} role="img" aria-label="내장 Blender 장면 3D 보기 — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S로 고쳐요" data-testid="blend-viewport"
-      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool}
+      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool} {...rtAttrs}
       style={{ width: '100%', height: '100%', cursor: modal ? 'move' : 'grab', touchAction: 'none', outline: 'none' }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDragging(false) }} onKeyDown={key} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }} />
     {frame && <div className="blend-cam-frame" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }} />}

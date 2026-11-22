@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
-const { createBlendStore, typedMeshes } = require('./blend-store.cjs');
+const { createBlendStore, typedMeshes, bakedNames } = require('./blend-store.cjs');
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 function setup({ pick, kind = 'embedded', ping = true } = {}) {
@@ -52,7 +52,7 @@ test('요청: 화면은 이름만 — open/save/render를 관리 폴더 절대 �
   assert.equal(seen.at(-1).out, path.join(dir, 'renders', 'render-n-1.png'));
   assert.deepEqual(r, { id: 4, gen, ok: true, type: 'rendered', out: 'render-n-1.png', ms: 7 });
   assert.match(store.renderImage('render-n-1.png'), /^data:image\/png;base64,iVBOR/);
-  const pass = { id: 5, gen, type: 'evaluate', measures: [] }; await store.request(pass); assert.deepEqual(seen.at(-1), pass);
+  const pass = { id: 5, gen, type: 'evaluate', measures: [] }; await store.request(pass); assert.deepEqual(seen.at(-1), { ...pass, enc: 'b64' }); // RT-VIEW-01: 평가는 메시를 base64 바이트로 받음(typedMeshes가 형식 배열로 풂)
 });
 
 test('BLEND-QUALITY-01 보기 그림: view-*.png는 views/에 — 사람이 누른 렌더(renders/)와 섞이지 않고 최근 4장만 남음', async () => {
@@ -165,4 +165,22 @@ test('PERF-LINK-01 typedMeshes: 평가 답의 메시만 형식 배열로(값 그
   assert.deepEqual(t.meshes[0].material, r.meshes[0].material); assert.equal(t.meshes[0].fp, 'f1');
   assert.deepEqual(t.meshes[1], { object: 'B', fp: 'f2', same: true }); assert.deepEqual(t.measures, r.measures);
   for (const other of [{ ok: true, type: 'scene', scene: {} }, { ok: false, error: 'x' }, null]) assert.equal(typedMeshes(other), other);
+});
+
+test('RT-VIEW-01 typedMeshes b64·faceMaterial: 사이드카가 base64로 보낸 점·삼각형·면 재질을 같은 값의 형식 배열로 · bake 답은 이름만 + UV 메시', () => {
+  const f32 = (a) => Buffer.from(new Float32Array(a).buffer).toString('base64'), u32 = (a) => Buffer.from(new Uint32Array(a).buffer).toString('base64');
+  const r = { id: 1, gen: { work: 'w', seq: 1 }, ok: true, type: 'evaluated', ms: 1, measures: [],
+    meshes: [{ object: 'A', enc: 'b64', positions: f32([0, 0.5, 1.25, 2, 0, 0, 1, 1, 1]), normals: f32([0, 0, 1, 0, 0, 1, 0, 0, 1]), indices: u32([0, 1, 2]), materials: ['m1', 'm2'], faceMaterial: Buffer.from([1]).toString('base64') },
+      { object: 'B', positions: [0, 0, 0], indices: [0, 0, 0], materials: ['m1'] }] };
+  const t = typedMeshes(r);
+  assert.ok(t.meshes[0].positions instanceof Float32Array); assert.deepEqual([...t.meshes[0].positions], [0, 0.5, 1.25, 2, 0, 0, 1, 1, 1]);
+  assert.deepEqual([...t.meshes[0].indices], [0, 1, 2]); assert.deepEqual([...t.meshes[0].normals], [0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  assert.ok(t.meshes[0].faceMaterial instanceof Uint8Array); assert.deepEqual([...t.meshes[0].faceMaterial], [1]); assert.equal(t.meshes[0].enc, undefined);
+  assert.deepEqual(t.meshes[1].materials, ['m1']); assert.equal(t.meshes[1].faceMaterial, undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-bake-')), mesh = path.join(dir, 'bake-A-k-mesh.json');
+  fs.writeFileSync(mesh, JSON.stringify({ positions: [0, 0, 0], normals: [0, 0, 1], uvs: [0.5, 0.25], indices: [0, 0, 0] }));
+  const b = bakedNames({ ok: true, type: 'baked', bakes: [{ object: 'A', maps: { baseColor: path.join(dir, 'bake-A-k-baseColor.png'), normal: '/elsewhere/x.png' }, mesh }, { object: 'C', error: 'x' }] }, dir, fs);
+  assert.deepEqual(b.bakes[0].maps, { baseColor: 'bake-A-k-baseColor.png' }); // 관리 폴더 밖 경로는 내보내지 않음
+  assert.deepEqual([...b.bakes[0].mesh.uvs], [0.5, 0.25]); assert.equal(b.bakes[0].meshFile, 'bake-A-k-mesh.json'); assert.deepEqual(b.bakes[1], { object: 'C', error: 'x' });
+  fs.rmSync(dir, { recursive: true, force: true });
 });
