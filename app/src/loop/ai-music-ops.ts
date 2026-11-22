@@ -12,6 +12,10 @@
  *  { op:'move', track, clip, start?, to? }                  클립 옮기기(to = 다른 트랙)
  *  { op:'resize', track, clip, length }  { op:'remove', track, clip }
  *  { op:'loop', from, to } | { op:'loop', off:true }        되풀이 구간
+ *  ARRANGE-3 (사람 화면과 같은 함수 — model/music-arrange3.ts):
+ *  { op:'rename', track, clip, name }                       클립 이름(빈 글 = 이름 뺌)
+ *  { op:'shift', clips:[{track,clip}], by?, tracks? }       여러 클립을 같이 by 박 · tracks 줄(+아래 −위) — 묶음 모양 그대로
+ *  { op:'dup', clips:[{track,clip}] }                       여러 클립을 묶음 길이만큼 뒤에 복제
  * steps: "x...X...x...x..." (x 켬 · X 강세 · 그 밖 끔) 또는 { hits:[0,4,…], accents?:[…], length?, div?, pitch?:{ "0":36, "4":[60,64] },
  *        prob?:{ "3":0.5 } (발음 확률 0..1) · offset?:{ "3":0.2 } (미세 타이밍, 스텝 길이 대비 -0.49..0.49) · vel?:{ "3":90 } (1..127) · gate?:{ "3":0.3 } (0.01..1) }
  *        — ART-TIDEWELL-01: 사람 편집기(스텝 칸)에는 있던 확률·미세 타이밍·세기·게이트를 AI 편곡 말에도(전에는 켬/강세·음정만 낼 수 있었음)
@@ -20,6 +24,7 @@
 import { MUSIC_MAX_STEPS, MUSIC_PPQ, TRACK_DIVS, TICKS_PER_BAR, emptyMusic, newStep, type ArrClip, type ArrSteps, type MusicSection, type MusicTrack, type Step, type TrackDiv } from '../model/music.ts'
 import { addTrack, TRACK_PRESETS, type TrackPreset } from '../model/music-edit.ts'
 import { ARR_MAX_TICK, ARR_MIN_LEN, addClip, arrangementEnd, barBeat, clipEnd, moveClip, moveClipToTrack, removeClip, resizeClip, setLoopRegion } from '../model/music-arrange.ts'
+import { duplicateClips, moveClipsAcross, renameClip } from '../model/music-arrange3.ts'
 import { CLIP_MAX_LEN, CLIP_MAX_NOTES, CLIP_MIN_LEN, type MidiClip } from '../model/music-seqtypes.ts'
 
 export const MUSIC_OPS_MAX = 64
@@ -129,7 +134,26 @@ export function applyMusicOps(now: MusicSection | undefined, ops: readonly unkno
         if (to - from < ARR_MIN_LEN) throw new Error(`${at}: to가 from보다 뒤여야 해요`)
         m = setLoopRegion(m, { from, to }); done.push(`되풀이 ${barBeat(from)}–${barBeat(to)}`); break
       }
-      default: throw new Error(`${at}.op: bpm | track | pattern | clip | move | resize | remove | loop`)
+      case 'rename': {
+        const t = track(ref(o.track, `${at}.track`), `${at}.track`)
+        if (typeof o.name !== 'string' || o.name.length > 80) throw new Error(`${at}.name: 80자까지 글`)
+        m = renameClip(m, t.id, ref(o.clip, `${at}.clip`), o.name); done.push(`클립 이름 ${t.name} "${o.name.trim()}"`); break
+      }
+      case 'shift': case 'dup': {
+        if (!Array.isArray(o.clips) || !o.clips.length || o.clips.length > 256) throw new Error(`${at}.clips: [{track,clip}] 1~256개`)
+        const list = o.clips.map((x: unknown, j: number) => {
+          if (!isRec(x)) throw new Error(`${at}.clips[${j}]: {track,clip}`)
+          const t = track(ref(x.track, `${at}.clips[${j}].track`), `${at}.clips[${j}].track`), clip = ref(x.clip, `${at}.clips[${j}].clip`)
+          if (!t.arr?.some((c) => c.id === clip)) throw new Error(`${at}.clips[${j}]: 없는 클립 ${clip}`)
+          return { track: t.id, clip }
+        })
+        if (o.op === 'dup') { const r = duplicateClips(m, list, newId); m = r.music; done.push(`클립 ${list.length}개 복제`); break }
+        const by = o.by === undefined ? 0 : Math.round(num(o.by, `${at}.by`, -ARR_MAX_TICK / MUSIC_PPQ, ARR_MAX_TICK / MUSIC_PPQ) * MUSIC_PPQ)
+        const rows = o.tracks === undefined ? 0 : Math.round(num(o.tracks, `${at}.tracks`, -64, 64))
+        const r = moveClipsAcross(m, list, by, rows, newId); m = r.music
+        done.push(`클립 ${list.length}개 옮김(${r.delta / MUSIC_PPQ}박 · 트랙 ${r.shift}줄)${r.locksDropped ? ` · 락 ${r.locksDropped}개 뺌` : ''}`); break
+      }
+      default: throw new Error(`${at}.op: bpm | track | pattern | clip | move | resize | remove | loop | rename | shift | dup`)
     }
   })
   const shown: Record<string, string> = {}

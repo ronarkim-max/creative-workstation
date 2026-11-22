@@ -33,3 +33,5 @@
 .arr-edge.arr-edge-l { right: auto; left: 0; }
 .music-shell .arr-clip[data-also] { outline-style: dashed; }
 .arr-clip[data-away] { opacity: .35; }
+/* ARRANGE-3: 클립 이름 칸(트랙 이름 칸 모양 .music-name) */
+.music-shell input.arr-rename { position: absolute; top: 2px; height: 23px; z-index: 5; box-sizing: border-box; font-size: 11px; }

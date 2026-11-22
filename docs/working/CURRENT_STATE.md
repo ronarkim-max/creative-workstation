@@ -171,6 +171,17 @@
 - 남은 것(정직): DECISIONS_CURRENT MAT-NODES-01 '하지 않은 것' 전부 · Principled BSDF 상자가 매우 김(소켓 30개 — 접기 없음) · PC(Windows 배포본)에서 눈으로 확인 안 함 · 전체 `npm run check` 안 돌림(합친 뒤 한 번에).
 - Philosophy fit: 결과(그림)에서 실제 생성 구조(셰이더 노드·소켓·연결)까지 그 모양대로 보고 직접·정밀하게 고침(직접 편집 자유·정직한 추출 넓힘) · 되살릴 수 없는 노드는 빼기를 막고 이유를 말함(원본·되돌리기) · 줄인 것 없음(GN 화면은 그대로, 전환 줄만 더함).
 
+## ARRANGE-3 — 편곡의 남은 넷(11-21 15:27 "진짜 에이블톤 같은 시퀀서" · 19:09 "아직 안된것 일단 구현하고" · 11-22 13:48 "병렬로 빨리" · `claude/arrange-3`)
+- 모델 `app/src/model/music-arrange3.ts`(사람 화면과 AI app_music이 같은 함수): `moveClipsAcross`(여러 클립을 시간·트랙 줄로 같이 — 묶음의 트랙 간격·시간 간격 그대로, 트랙 밖·0 아래는 닿는 만큼만 · 다른 트랙으로 가면 ARRANGE-2 규칙: 연결 클립은 패턴 사본 · 락 뺌 · 받는 트랙이 편곡 전이면 그 되풀이를 연결 클립으로) · `duplicateClips`(고른 것 전부를 묶음 길이만큼 뒤에 — Ableton Ctrl+D) · `renameClip`(80자 · 빈 글 = 이름 뺌).
+- 화면 `app/music-arrange.tsx`: 여러 개 고른 채 다른 트랙 줄로 끌기(놓일 자리 미리 보기가 줄마다)·Alt+↑↓ · 여러 개 Ctrl+D·'복제' 단추 = 전부 · 두 번 누르기·F2·'이름' 단추 = 이름 칸(트랙 이름 칸과 같은 `.music-name` 모양 · Enter 저장 · Esc 취소). 모두 실행 취소 한 칸.
+- 편곡 길이 CV 레인(span 'arr') 확대 보기: 폭 = 틱 × 편곡 확대(전에는 64마디 폭으로 줄여 그림) · 편곡 −/+·Ctrl+휠과 레인의 −/+가 같은 확대 · 가로 스크롤을 편곡 보기와 나눔(`app/arr-lane-scroll.ts` · `arrangeScroll`). 400만 px를 넘으면 줄여 그리고 '줄여 보임'.
+- AI: app_music ops `rename` · `shift`(clips, by 박, tracks 줄) · `dup`(clips) — `desktop/ai-mcp-app.cjs` 설명에 더함.
+- 시험: 단위 `loop/music-arrange3.test.ts` 6(실시간 재생기 = WAV 렌더 표본 차 0 포함) · `app/arr-lane-scroll.test.ts` 2 · 기존 music-arrange·music-arrange2·ai-live-work 그대로 통과 · desktop app-work-main 4/4 · e2e `music-arrange.spec.ts` ARRANGE-3 1(Alt+↓ · 끌기 미리 보기 둘 · Ctrl+D · F2/두 번 누르기 · 레인 폭·확대·스크롤 · 넓은 레인에 점) + ARRANGE-01·ARRANGE-2 통과. typecheck 0 · arch 층 위반 0. 스크린샷 직접 봄(묶음 끌기 · 이름 칸 · 넓은 레인).
+- `@realtime ARRANGE-01` e2e는 이 VM 부하(load 10 · 2코어)에서 세 번 다른 자리(재생 대기 시간 초과 · 클립 '안정' 대기 · 구간 표시)에서 떨어짐 — 이 변경이 닿는 길(스크롤 알림)이 아닌 곳들이라 부하로 보이나 조용한 기계에서 다시 확인 필요.
+- 안 한 것(정직): 레인과 편곡 줄의 **왼쪽 시작점**은 맞추지 않음(같은 확대·같은 스크롤 픽셀이지만 레인은 머리 칸 폭만큼 오른쪽에서 시작 — 같은 박이 세로로 한 줄에 서지 않음) · 레인에 재생 위치 선 없음 · 여러 클립 이름 한꺼번에 바꾸기 없음 · 다른 트랙으로 Alt+끌기 복제(여러 개) 없음 · 전체 `npm run check` 안 돌림(합친 뒤) · PC 확인 없음.
+- 읽은 원문: 지시의 사용자 말(11-21 15:27·19:09 · 11-22 13:48) · AGENTS.md · PROJECT_VISION.md · DECISIONS_CURRENT ARRANGE-01·ARRANGE-2 절 · DECISION_REQUESTS ARRANGE-2 절 · CURRENT_STATE ARRANGE-01·ARRANGE-2 절 · model/music-arrange.ts · app/music-arrange.tsx · arrange-view-state.ts · music-seq-extras.tsx · ai-music-ops.ts · music-arrange2.test.ts.
+- Philosophy fit: 묶음째 옮기기·복제·이름으로 시간축 위 재배치(해체·재조합)가 한 번에 · 긴 편곡에서도 오토메이션을 박 단위로 직접 그림(직접 편집 자유) · 사람과 AI가 같은 함수·같은 실행 취소 · 줄인 것 없음.
+
 ## ARRANGE-2 — 편곡의 남은 것(11-21 19:09 사용자 "아직 안된것 일단 구현하고" · `claude/arrange-2`)
 - Claude가 시퀀서를 직접 지음: MCP 도구 `app_music({ops})`(desktop/ai-mcp-app.cjs → app-work-main 'music' → 화면 `ai-live-work.ts` → `loop/ai-music-ops.ts`). ops = bpm · track · pattern · clip(스텝 글/음표) · move(다른 트랙으로도) · resize · remove · loop. 단위 = 박(120 BPM 한 마디 = 2초 = 공통 박자). 한 부름 = music.set 한 번 = 실행 취소 한 칸 · 틀리면 아무것도 안 바뀜. `app_read_work`에 `sequencer`(트랙·클립·진짜 id). 요청 대응표(intent)의 by에 트랙 id를 적으면 그 트랙이 **실제로 낼 음**(같은 계획기)으로 확인(`ai-intent.ts trackSeries`).
 - 사람 쪽: 왼쪽 끝 끌기·Alt+←→ = 앞 자르기(내용은 시간줄에 붙음) · 다른 트랙 줄로 끌기·Alt+↑↓ = 트랙 사이 옮기기(연결 클립은 원래 패턴 사본을 갖고 감 · 락은 빠지고 알림 · 받는 트랙이 편곡 전이면 그 되풀이를 연결 클립으로 남김) · Ctrl/Shift+누르기·Ctrl+A = 여러 클립(같이 옮기기·지우기).

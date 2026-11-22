@@ -36,3 +36,14 @@ export const snapTicks = (id: SnapId): number => SNAPS.find((s) => s.id === id)!
 export const snapTo = (tick: number, id: SnapId): number => { const g = snapTicks(id); return Math.max(0, Math.round(tick / g) * g) }
 /** 고른 클립 모두(주 + 같이 고른 것) */
 export const selectedClips = (v: ArrangeView): ClipLens[] => [...(v.sel ? [v.sel] : []), ...v.multi]
+/**
+ * ARRANGE-3 가로 스크롤 위치(픽셀 — 편곡 보기와 편곡 길이 CV 레인이 같은 확대(pxPerBeat)라 같은 픽셀 = 같은 틱). 보기 상태와 따로 둠(스크롤마다 편곡 전체를 다시 그리지 않게).
+ */
+let scrollPx = 0
+const scrollSubs = new Set<(px: number, from: unknown) => void>()
+export const arrangeScroll = {
+  get: () => scrollPx,
+  /** from = 보낸 쪽(자기에게는 되돌려 알리지 않음) */
+  set: (px: number, from: unknown) => { const v = Math.max(0, Math.round(px)); if (v === scrollPx) return; scrollPx = v; scrollSubs.forEach((f) => f(v, from)) },
+  subscribe: (f: (px: number, from: unknown) => void) => { scrollSubs.add(f); return () => { scrollSubs.delete(f) } },
+}
