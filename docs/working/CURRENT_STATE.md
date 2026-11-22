@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## FLAKY-CHAIN — 진짜 종단 TRACE-01·CHAIN-01 부하 흔들림: 원인 셋 · 제품 결함 1(BAR-STILL-01) + 시험 2 (11-22 · `claude/flaky-chain` · 무인)
+- 방법(DEV_CHECKS FLAKY-CAUSES-04): 일부러 바쁜 고리 2~3개(부하 평균 7~16)로 재현 → 시험 안에 `elementFromPoint`·누름/뗌 이벤트·`data-view`/`data-chrome` 변화·스크린샷(저장소 밖, 직접 봄)을 기록 → 원인 확인 뒤 고침. 단언·문턱·정답표는 그대로.
+- **BAR-STILL-01(제품 결함 · 코드로)**: 결과 화면 도구가 숨으면 '음악' 단추가 위 막대에서 빠져 보기 단추가 30px 옆에 있다가, 숨은 막대를 누르는 순간 도구가 보이며 되돌아와 '나란히' 위에서 떼어짐 → 보기 안 바뀜(TRACE-01 둘째 장면부터 '구조 고르기' 못 찾음). 숨은 동안 막대에 같은 크기의 보이지 않는 칸을 남김(`app/src/app/music-host.tsx` · `music.css`). 새 화면 시험 `views.spec` BAR-STILL-01 — 고치기 전 코드에서 실패 확인(623 ≠ 653).
+- **TRACE-SIZE-01(시험)**: 구조 화면에서 가져온 장면의 3D 칸은 숨은 채 344×230으로 생기고 결과로 오면 ResizeObserver가 1406×876으로 맞춤 — 시험이 틀·크기·캔버스를 따로 읽어 옛 틀 + 새 크기로 'TD 보내기' 칸(172,115)을 눌렀음 → 한 번에 읽고 크기 = 캔버스가 된 뒤 누름.
+- **PROFILE-FRESH-01(시험)**: 파일 전체가 사용자 폴더 하나를 써서 TRACE-01이 남긴 '마지막 보기 = 구조'·자동 저장이 CHAIN-01을 구조 보기 + 복구 물음으로 시작시킴 → 3D 칸이 숨어 'Branches' 30초 못 찾음(TRACE-01 뒤 2/2 실패 · 혼자 4/4 통과). 시험마다 새 사용자 폴더(`beforeEach`).
+- 증거: 고친 뒤 TRACE-01 → CHAIN-01 차례로 **부하 중 5/5**(바쁜 고리 2개 · 시작 부하 평균 4~16) · 혼자 TRACE-01 1/1 · CHAIN-01 1/1 · blend-embed-real 파일 전체(#112 포함) 3/3 · plain `cross-chain` CHAIN-01 부하 중 3/3 · 화면 시험 views·music·pk19·ui-redesign·world-timeline(·4)·music-health·cross-chain 36 중 35 통과(실패 1 = music @realtime 재생 적용 15초 — 혼자 2/2 통과, 이 변경과 닿지 않는 곳) · typecheck 0 · lint 오류 0 · arch(층 위반 0 · blend-embed-real.spec 41.3KB → arch-budget 42000). 전체 `npm run check`는 이 가지에서 안 돌림.
+- 남은 것(정직): 숨은 칸이 처음 크기로 한 그리기 동안 남는 것(제품 · 눈에 보이는 문제 아님 — 고치지 않음) · PC 실행본에서 숨은 막대 누르기 확인 안 함 · 다른 진짜 종단 파일은 시험이 하나씩이라 같은 폴더 섞임 해당 없음.
+- 읽은 원문: AGENTS.md · CLAUDE.md · PROJECT_VISION.md · 사용자 첨부 지시 전문(d2277884) · DEV_CHECKS 전문(FLAKY-CAUSES-01~03) · 이 문서 STREAM-FOLD-01·TRACE-RACE-01·NO-SOLARPUNK-01 줄 · 코드 blend-embed-real.spec · blend-stage.tsx · music-host.tsx · auto-hide.ts · structure-area.tsx · App.tsx 보기 막대 · design.css 몰입 규칙.
+- Philosophy fit: 사람의 직접 조작권을 되찾음(숨은 막대를 바로 눌러도 누른 보기로 — 몰입 화면의 숨김·음악 단추 자리는 그대로) · 시험은 같은 정답표·같은 판정으로 더 정확히 기다림(느슨하게 하지 않음) · 줄인 것 없음.
+
 ## PK-06 외부 Blender 다리 고르기 — 내장 길 정답표와 같은 장면을 진짜 bpy로(11-22 · `claude/pk06` · 무인 · R4 남은 일 3-2 PK-06 VM 몫)
 - 비교: `make_trace_scenes.py` 장면 다섯·정답표 24(가림 · 컬렉션 인스턴스 · GN 인스턴스 두 가지 · 모디파이어 더미 · 두 겹 GN · 카메라 11 원근·직교)를 **진짜 다리 코드**(`blender_bridge.py` PictureSender의 장 기억 → pick → analyze)로 진짜 bpy 5.3.0에서 돌림. 장마다 활성 카메라를 바꿔 기억한 뒤 앞 장을 고름(여러 카메라).
 - 처음 결과 **18/24**. 결함 둘(근본 원인 고침 · FIX-OR-FEATURE-01 이전 승인 범위의 결함 수정 — 새 기능 아님):

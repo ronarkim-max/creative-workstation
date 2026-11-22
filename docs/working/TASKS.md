@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] FLAKY-CHAIN(11-22 무인 · `claude/flaky-chain`): 진짜 종단 TRACE-01·CHAIN-01 부하 흔들림 원인 셋 고침(제품 BAR-STILL-01 보기 단추 30px 움직임 · 시험 TRACE-SIZE-01·PROFILE-FRESH-01) — 부하 중 5/5 → `claude/ui-r5`에 합치기 · 전체 `npm run check` · PC에서 결과 화면 도구가 숨은 채 '구조' 바로 누르기 확인 · 결정: BAR-STILL-01 코드로 처리(DECISION_REQUESTS 같은 이름)
 - [ ] PK-06 외부 다리 VM 몫(11-22 무인 · `claude/pk06`): 진짜 bpy로 다리 고르기 정답표 18/24 → 결함 둘 고쳐 24/24(인스턴스 주인 = `parent` · 컬렉션 원본) · 시험 8 — ui-r5에 합치기 · 남은 것: PC Windows Blender에서 실제 뷰포트 클릭(PC 묶음 10번)
 - [ ] AI-MAX-LINK-01(11-22 무인 · `claude/ai-max-link`): 대화 → Max 값 잇기(그 부름 안에 지은 숫자 상자 · 보내기 노드) · Max MCP 줄에 월드 시계 받기 — 구현·VM 시험 끝 → ui-r5에 합침 · PC: 같은 대화로 다시(요청표 87) · 결정: Blender 면적 → Max 길 (가)/(나)/(다)(DECISION_REQUESTS)
 
