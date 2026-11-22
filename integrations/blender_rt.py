@@ -394,9 +394,29 @@ def material(mat):
         v = _volume(vol, ev, num, col)
         if v:
             out['volume'] = v
+    photo = photo_maps(tree)
+    if photo:
+        out.update(photo)
     if ev.approx:
         out['approx'] = ev.approx
     return out
+
+
+def photo_maps(tree):
+    '''RT-VIEW-01 RT4 · TIDE-PHOTO-01: photo-scan maps a material blends in (image nodes named TW_Photo_<kind>, box projection on object
+    coordinates — build_tidewell.py --textures) → {maps: {baseColor, roughness, normal, height}: file paths, mapProjection}. {} when none
+    (the real-time view keeps its procedural approximation). Real pixels from the files — not an estimate.'''
+    maps, blend = {}, 0.0
+    for kind, key in (('BaseColor', 'baseColor'), ('Roughness', 'roughness'), ('Normal', 'normal'), ('Height', 'height')):
+        t = tree.nodes.get('TW_Photo_' + kind)
+        if t is not None and t.type == 'TEX_IMAGE' and t.image is not None and t.image.filepath:
+            maps[key] = bpy.path.abspath(t.image.filepath)
+            blend = float(getattr(t, 'projection_blend', 0.0))
+    if not maps:
+        return {}
+    tiles, mixn = tree.nodes.get('TW_PhotoTiles'), tree.nodes.get('TW_PhotoMix')
+    return {'maps': maps, 'mapProjection': {'type': 'box', 'space': 'object', 'tiles': _r(tiles.outputs[0].default_value) if tiles is not None else 1.0,
+                                             'mix': _r(mixn.outputs[0].default_value) if mixn is not None else 1.0, 'blend': _r(blend)}}
 
 
 def _volume(vol, ev, num, col):

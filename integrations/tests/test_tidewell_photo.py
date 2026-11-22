@@ -1,7 +1,7 @@
 """TIDE-PHOTO-01(RT-VIEW-01 RT4) 조수정 사진 스캔 텍스처 판 — **진짜 Blender**(bpy). bpy가 없으면 건너뜀(통과 아님).
 진짜 Poly Haven 그림은 이 VM에서 못 받음(프록시가 막음) → 여기서는 **합성 그림**(bpy가 만든 작은 PNG 4장 + fetch_textures.py와 같은 모양의 lock)으로
 배선만 확인한다: ① 폴더 없이 지으면 절차 판(사진 노드 0) ② --textures로 지으면 TW_CavernMat에 사진 노드·섞기 값 노드가 BSDF에 이어지고
-절차 층(Wet Darken·Sparkle Roughness·범프)은 남음 · 뷰포트 표시 색 = 사진 평균 ③ 사이드카 evaluate의 Cavern 재질이 maps(그림 경로)·투영·대표색을 실어 옴.
+절차 층(Wet Darken·Sparkle Roughness·범프)은 남음 · 뷰포트 표시 색 = 사진 평균 ③ 사이드카 evaluate의 Cavern 재질이 maps(그림 경로)·투영·대표색을 실어 옴(물체 material과 RT1 계약 materials[] 둘 다).
 사진이 실사를 얼마나 올리는지는 진짜 그림으로 PC에서 판정(미검증)."""
 import json
 import os
@@ -82,6 +82,8 @@ class TidewellPhoto(unittest.TestCase):
             self.assertTrue(mat['maps']['baseColor'].endswith('fake_baseColor_1k.png'))
             self.assertEqual(mat['mapProjection']['type'], 'box'); self.assertAlmostEqual(mat['mapProjection']['tiles'], 1 / 0.35, places=3)
             self.assertAlmostEqual(mat['color'][0], 0.225, places=2)  # 노드로 이어진 색 → 뷰포트 표시 색(0.8 회색 아님)
+            rt = next(x for x in rep[2].get('materials', []) if x['name'] == 'TW_CavernMat')  # RT1 계약 칸(RtMaterial)에도 같은 지도
+            self.assertEqual(rt['maps'], mat['maps']); self.assertEqual(rt['mapProjection']['type'], 'box')
 
 
 if __name__ == '__main__':
