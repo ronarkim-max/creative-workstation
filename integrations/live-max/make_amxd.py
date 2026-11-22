@@ -26,7 +26,8 @@ box('title', 'comment', [10, 5, 420, 20], 'Creative Workstation Bridge — 127.0
 box('dev', 'newobj', [10, 35, 100, 22], 'live.thisdevice')
 box('tbb', 'newobj', [10, 65, 40, 22], 't b b')
 box('start', 'message', [120, 65, 80, 22], 'script start')
-box('node', 'newobj', [120, 100, 260, 22], 'node.script cw_max_net.js 7423 @restart 0')
+# LIVE-REATTACH-01: @restart 1(Max가 처리기 안 오류로 멈춘 다리를 다시 켬) · 이름 'node' = cw_live.js 지킴이가 이 상자를 찾음
+box('node', 'newobj', [120, 100, 260, 22], 'node.script cw_max_net.js 7423 @restart 1', varname='node')
 box('live', 'newobj', [10, 140, 120, 22], 'js cw_live.js')
 box('unpack', 'newobj', [10, 180, 80, 22], 'unpack 0 0 0')
 box('make', 'newobj', [10, 210, 100, 22], 'makenote 100 250')

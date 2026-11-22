@@ -466,3 +466,6 @@
 
 ## MAX-REATTACH-01 — 앱을 다시 켜면 이미 켜진 Max의 다리가 다시 붙지 않음 해결 방식 (2026-11-22 무인)
 - FIX-OR-FEATURE-01: **코드로**(사용자 사전 구두 승인 11-22 00:55 "승인이 필요한건 지금 미리 구두로 승인하겠다" 근거 · 있는 기능(Max 자동 연결)의 결함 — 새 단추·새 UX 없음). 다리 js가 멈추지 않게(약속 거절·오류 잡기 · 붙기 시간 제한 · 지킴이) + 같은 패치의 [js]가 다리 프로세스의 'alive'를 지켜 끊기면 그 상자만 script stop→start(30초부터 두 배·최대 5분, 옛 다리는 건드리지 않음) + 앱 두 패치의 다리 상자 `@restart 1`. ASSUMPTION REATTACH-TIMES: 죽음 판정 10초 · 첫 다시 켜기 간격 30초 — 다른 값을 원하면 알려 달라. 내용: CURRENT_STATE 같은 이름 절.
+
+## LIVE-REATTACH-01 — Live 장치(CW Bridge.amxd)의 다리가 멈추면 다시 붙지 않음 해결 방식 (2026-11-22 무인)
+- FIX-OR-FEATURE-01: **코드로**(사용자 사전 구두 승인 11-22 00:55 근거 · 있는 기능(Live 자동 연결)의 결함 — 새 단추·새 UX 없음). MAX-REATTACH-01과 같은 고침을 Live 장치에: `cw_live.js`가 alive를 지켜 끊기면 장치 안 다리 node.script만 script stop→start(같은 시간 ASSUMPTION REATTACH-TIMES) + 장치 다리 상자 `@restart 1`(make_amxd.py로 다시 생성). 내용: CURRENT_STATE 같은 이름 절.
