@@ -25,7 +25,7 @@ from test_blender_sidecar import ASSET, HAS_BPY, PY, run  # noqa: E402
 MAKE = r'''import bpy, sys
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1], use_scripts=False)
 s = bpy.context.scene
-s.render.fps = 24; s.render.fps_base = 1.0; s.frame_start = 1; s.frame_end = 25
+s.render.fps = 24; s.render.fps_base = 1.0; s.frame_start = 1; s.frame_end = 25; s.render.use_motion_blur = True
 br = bpy.data.objects['Branches']; mod = br.modifiers['GeometryNodes']
 sid = next(i.identifier for i in mod.node_group.interface.items_tree if getattr(i, 'item_type', '') == 'SOCKET' and i.name == 'Spread')
 it = getattr(mod.properties.inputs, sid)
@@ -170,6 +170,29 @@ class RtView(unittest.TestCase):
             self.assertEqual(at(tr[('Cam', 'matrix')], f), by(ev['cameras'], 'Cam')['matrix'])
             self.assertAlmostEqual(at(tr[('RT_Glass', 'material:RT_Glass:roughness')], f)[0], by(ev['materials'], 'RT_Glass')['roughness'], 6)
         self.assertEqual(t['fps'], 24.0)
+
+    def test_render_timing_and_motion_blur_off_for_one_frame(self):
+        outs = [os.path.join(self.tmp, 'mb-%d.png' % i) for i in range(2)]
+        rq = {'gen': G, 'type': 'render', 'width': 16, 'height': 16, 'samples': 1, 'engine': 'CYCLES', 'frame': 7}
+        r = run([self.op(), {'id': 2, 'gen': G, 'type': 'state'}, {'id': 3, **rq, 'out': outs[0]}, {'id': 4, **rq, 'out': outs[1], 'motionBlur': False}, {'id': 5, 'gen': G, 'type': 'state'}], timeout=600)
+        self.assertTrue(r[3]['ok'], r[3]); self.assertTrue(r[4]['ok'], r[4])
+        self.assertTrue(r[3]['look']['motionBlur']); self.assertFalse(r[4]['look']['motionBlur'])  # 한 장만 끔 — 답에 그대로 적힘
+        for k in ('frameSet', 'render', 'restore'):
+            self.assertGreaterEqual(r[3]['timing'][k], 0.0)
+        self.assertEqual(r[2]['hash'], r[5]['hash'])  # 장면(움직임 흐림 설정 포함 프레임) 그대로
+        for o in outs:
+            os.remove(o)
+
+    def test_known_topology_skips_indices(self):
+        r = run([self.op(), {'id': 2, 'gen': G, 'type': 'evaluate', 'known': {}, 'knownTopo': {}, 'objects': ['Box']}])
+        box = by(r[2]['meshes'], 'Box', 'object')
+        r2 = run([self.op(), {'id': 2, 'gen': G, 'type': 'evaluate', 'known': {}, 'knownTopo': {'Box': box['topo']}, 'objects': ['Box']},
+                  {'id': 3, 'gen': G, 'type': 'evaluate', 'known': {}, 'knownTopo': {'Box': 'other'}, 'objects': ['Box']}])
+        same = by(r2[2]['meshes'], 'Box', 'object')
+        self.assertTrue(same['topoSame']); self.assertNotIn('indices', same); self.assertEqual(same['positions'], box['positions'])
+        self.assertEqual(r2[2]['measures'], r[2]['measures'])  # 재기는 삼각형으로 그대로 잼
+        diff = by(r2[3]['meshes'], 'Box', 'object')
+        self.assertNotIn('topoSame', diff); self.assertEqual(diff['indices'], box['indices'])
 
     def test_tracks_bad_request(self):
         r = run([self.op(), {'id': 2, 'gen': G, 'type': 'tracks', 'frames': [5, 1]}, {'id': 3, 'gen': G, 'type': 'tracks', 'frames': [1, 30000000]}])

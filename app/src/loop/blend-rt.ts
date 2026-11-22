@@ -46,7 +46,9 @@ export interface BakeReplyBody { type: 'baked'; bakes: BakeResult[]; ms: number;
 /** 평가 답에 더해지는 칸(RT-VIEW-01) */
 export interface RtSceneFields { materials?: RtMaterial[]; lights?: RtLight[]; world?: RtWorld; /** 이 답을 계산한 장면 프레임 */ frame?: number; rtMs?: number }
 /** 평가 메시에 더해지는 칸: 재질 칸 이름(차례 = faceMaterial 값) · 삼각형마다 칸 번호(재질이 둘 이상일 때만; 데스크톱은 Uint8Array, 사이드카 원문은 base64) */
-export interface RtMeshFields { materials?: (string | null)[]; faceMaterial?: Uint8Array | string }
+export interface RtMeshFields { materials?: (string | null)[]; faceMaterial?: Uint8Array | string
+  /** 삼각형(+점 개수) 지문 — knownTopo를 보낸 evaluate에서(빈 {}도 '지문 주세요') · topoSame = 보낸 knownTopo와 같아 indices를 뺌(앱이 가진 삼각형을 그대로 씀, 점·법선만 새로) */
+  topo?: string; topoSame?: true }
 
 /** 트랙의 프레임 f 값(표본 사이는 지어내지 않음 — 가장 가까운 아래 표본. 구간 밖은 끝 값) */
 export function trackAt(t: RtTrack, frame: number): number[] | null {

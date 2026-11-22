@@ -198,9 +198,9 @@ function typedMeshes(reply) {
     const fm = typeof m.faceMaterial === 'string' ? { faceMaterial: fromB64(m.faceMaterial, Uint8Array) } : {}; // RT-VIEW-01: 삼각형마다 재질 칸
     if (m.enc === 'b64' && typeof m.positions === 'string') { // RT-VIEW-01: 사이드카가 바이트(little-endian Float32·Uint32)로 보냄
       const { enc: _e, ...rest } = m;
-      return { ...rest, ...fm, positions: fromB64(m.positions, Float32Array), indices: fromB64(m.indices || '', Uint32Array), ...(typeof m.normals === 'string' ? { normals: fromB64(m.normals, Float32Array) } : {}) };
+      return { ...rest, ...fm, positions: fromB64(m.positions, Float32Array), ...(typeof m.indices === 'string' ? { indices: fromB64(m.indices, Uint32Array) } : {}), ...(typeof m.normals === 'string' ? { normals: fromB64(m.normals, Float32Array) } : {}) };
     }
-    return Array.isArray(m.positions) ? { ...m, ...fm, positions: Float32Array.from(m.positions), indices: Uint32Array.from(m.indices || []), ...(Array.isArray(m.normals) ? { normals: Float32Array.from(m.normals) } : {}) } : { ...m, ...fm };
+    return Array.isArray(m.positions) ? { ...m, ...fm, positions: Float32Array.from(m.positions), ...(m.topoSame && !m.indices ? {} : { indices: Uint32Array.from(m.indices || []) }), ...(Array.isArray(m.normals) ? { normals: Float32Array.from(m.normals) } : {}) } : { ...m, ...fm };
   }) };
 }
 

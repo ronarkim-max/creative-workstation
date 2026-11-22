@@ -838,7 +838,7 @@ def material_hash(mat):
 
 
 def bake_key(obj_name, mesh_fp, mats, settings):
-    h = hashlib.sha1(b'rt-bake-1|')
+    h = hashlib.sha1(b'rt-bake-2|')  # 굽는 방법이 바뀌면 숫자를 올림(옛 그림을 다시 쓰지 않게)
     h.update(json.dumps({'object': obj_name, 'mesh': mesh_fp, 'materials': [material_hash(m) if m is not None else None for m in mats], 'settings': settings,
                          'blender': bpy.app.version_string}, sort_keys=True).encode('utf-8'))
     return h.hexdigest()[:20]
@@ -901,6 +901,36 @@ def build_temp_mesh(host, dg):
     ob.matrix_world = host_ob.evaluated_get(dg).matrix_world.copy()
     bpy.context.scene.collection.objects.link(ob)
     return ob, mats
+
+
+_BSDF_COLOR = {'ShaderNodeBsdfPrincipled': 'Base Color', 'ShaderNodeBsdfGlass': 'Color', 'ShaderNodeBsdfRefraction': 'Color', 'ShaderNodeBsdfDiffuse': 'Color',
+               'ShaderNodeBsdfGlossy': 'Color', 'ShaderNodeBsdfAnisotropic': 'Color', 'ShaderNodeBsdfTranslucent': 'Color', 'ShaderNodeSubsurfaceScattering': 'Color',
+               'ShaderNodeBsdfSheen': 'Color', 'ShaderNodeBsdfToon': 'Color', 'ShaderNodeBsdfHair': 'Color', 'ShaderNodeBsdfMetallic': 'Base Color'}
+
+
+def _base_as_emission(mat):
+    '''On a material COPY: every BSDF becomes an Emission of its own base colour (Mix/Add shader structure kept, so mix masks stay),
+    other surface emitters become black — an EMIT bake then gives the albedo even for glass/transmission (a diffuse-colour bake gives 0 there).'''
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        key = _BSDF_COLOR.get(n.bl_idname)
+        if key is None and n.bl_idname not in ('ShaderNodeEmission', 'ShaderNodeBsdfTransparent', 'ShaderNodeHoldout'):
+            continue
+        em = nt.nodes.new('ShaderNodeEmission')
+        em.inputs['Strength'].default_value = 1.0
+        src = n.inputs.get(key) if key else None
+        if src is not None and src.is_linked:
+            nt.links.new(src.links[0].from_socket, em.inputs['Color'])
+        elif src is not None and hasattr(src, 'default_value'):
+            v = src.default_value
+            em.inputs['Color'].default_value = (v[0], v[1], v[2], 1.0)
+        else:
+            em.inputs['Color'].default_value = (0.0, 0.0, 0.0, 1.0)
+        out = n.outputs[0] if n.outputs else None
+        if out is None:
+            continue
+        for ln in list(out.links):
+            nt.links.new(em.outputs[0], ln.to_socket)
 
 
 def smart_uv(ob):
@@ -1005,7 +1035,7 @@ def bake(scene, host, out_dir, size=1024, samples=4, channels=BAKE_CHANNELS, mes
             o.select_set(False)
         vl.objects.active = ob
         ob.select_set(True)
-        for ch in channels:
+        for ch in sorted(channels, key=lambda c: c == 'baseColor'):  # baseColor last: it rewires the material copies
             img = bpy.data.images.new('CW_RtBake_%s' % ch, size, size, alpha=False, float_buffer=False, is_data=(ch != 'baseColor'))
             if ch != 'baseColor':
                 img.colorspace_settings.name = 'Non-Color'
@@ -1018,8 +1048,10 @@ def bake(scene, host, out_dir, size=1024, samples=4, channels=BAKE_CHANNELS, mes
                 m.node_tree.nodes.active = nd
                 made_nodes.append((m, nd))
             if ch == 'baseColor':
-                bk.use_pass_direct, bk.use_pass_indirect, bk.use_pass_color = False, False, True
-                bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, margin=bk.margin, use_clear=True)
+                for m in ob.data.materials:  # the copies only
+                    if m is not None and m.node_tree is not None:
+                        _base_as_emission(m)
+                bpy.ops.object.bake(type='EMIT', margin=bk.margin, use_clear=True)
             elif ch == 'roughness':
                 bpy.ops.object.bake(type='ROUGHNESS', margin=bk.margin, use_clear=True)
             elif ch == 'normal':
