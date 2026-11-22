@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 둘째(11-22 11:52~12:10 · 설치본 P31 f38a612)
+- 설치 성공(update.log). 진짜 Claude 짓기(5분 · 넷 고름): **PC-CARD-01 고침 확인(PC)** — 카드 MCP 줄 "앱 안 Blender ✓ · 앱 안 Pd ✓ · 앱 안 노드 ✓ · TouchDesigner ✓ · Blender 2번 고침 · TD 2개 지음"(전엔 지은 앱까지 '사람이 뺌'). 시간이 다 돼도 지은 것을 띄움(KEEP-BUILT-01 PC 동작).
+- 새 결함 PC-PART-01: 시간이 다 된 앱별 줄이 '실패 — 못 지음'이라 적음(그 앱이 MCP로 실제로 고친 것이 있는데도) → '일부 지음 · 시간 다 됨'이어야 함(정직한 추출) — 다음 작업.
+- **Max 차단(원인 좁힘)**: 사용자가 [script start]를 누르고 패치가 @restart 1(새 판)로 다시 읽혔는데도 앱 7424는 LISTENING인데 PC에 node.exe가 하나도 없음(maxprobe2) — Max 9(pid 21240, 11-21부터 켜짐)의 Node for Max가 이 세션에서 node를 못 띄움. 같은 node.exe(v20.6.1)로 새 cw_max_net.js 문법 검사는 통과·max-api 앞까지 실행됨(maxprobe3). → 코드로 못 풂 · **Max를 한 번 껐다 켜야 함(사용자 — 요청표 86)**.
+- 전체 `npm run check`(78c636c 이후): 단위 2596/2596 · e2e 357 통과 · 1 실패(js-box-wav @realtime — 단독 2/2 통과, 밤새 부하 민감).
+- 사용자 데이터 정리: `문서\Creative-Workstation\tree`(옛 세계수 스크립트 4개) 지움(사용자 11-21 "세계수 데이터에서 지워" · 이 세션 삭제 허가).
+
 ## PC 실측 11-22 09:40~09:55 (설치본 P30 39c74da · 사용자가 Renat Table을 닫아 줌 09:36)
 - 설치: P24 → P30 업데이트 성공(update.log: '뺀 예제 지움: tree' · 'solarpunk-branches.blend'). 시작 카드에 솔라펑크·세계수 단추 없음(접근성 트리로 확인) — **완료(PC)**.
 - 진짜 Claude 첫 짓기(15분 · 넷 고름 · 요청 "지하 소금 동굴 … 네 프로그램이 같은 시계로"): Max만 '45초 안에 다리 안 붙음' → '빼고 계속' → **550초 · 3번 물음에 완료**. 바로 넣음 7번(노드 8·연결 16·값 13·시퀀서 2번) · AI가 MCP로 고친 장면을 작품에 남김(AI-BLEND-KEEP-01 PC 동작). Blender: 육각 결정 7개·재질·12프레임마다 자람 · TD: 0.5Hz 공통 박 LFO + /cw_probe/sound · Pd: metro 500 물방울 + [r cw_gate]. 요청 대응표 6줄 중 5줄 '확인됨'(결정 면적 → 높이 상관 0.95 · 같은 시계 확인), Max 줄 '안 됨'(뺐음). 남은 문제(카드가 정직하게 적음): 새 노드 둘이 결과에 안 닿음.
