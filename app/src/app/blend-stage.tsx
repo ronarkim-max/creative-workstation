@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { isBlendNode } from '../model/blend.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendSync, type BlendLive } from './blend-client.ts'
-import { blendTab } from './blend-tab.ts'
+import { blendTab, shownBlendNode } from './blend-tab.ts'
 import { cameraFrameRect, fitOf, materialKey, meshHash } from './blend-view.ts'
 import { BlendViewport3D } from './blend-viewport.tsx'
 import { FOV, cameraWorld, clipRange, defaultView, viewKey, type OrbitView } from './blend-orbit.ts'
@@ -149,9 +149,9 @@ function Viewport({ nodeId, live, name, store }: { nodeId: NodeId; live: BlendLi
 export function BlendStageLayer({ project, store }: { project: Project; store?: DocumentStore | null }) {
   useSyncExternalStore(blendSync.subscribe, blendSync.version)
   useEffect(() => { blendSync.update(project) }, [project])
-  const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
-  if (!ids.length) return null
-  const id = ids[ids.length - 1]!, live = blendSync.live(id)
+  const id = shownBlendNode(project) // PK-02: 구조 보기 칸들과 같은 규칙(마지막 장면 노드)
+  if (!id) return null
+  const live = blendSync.live(id)
   const node = project.composition.nodes[id]
   return live ? <Viewport nodeId={id} live={live} name={isBlendNode(node) ? node.blend.asset.source.name : '…'} store={store ?? null} /> : null
 }

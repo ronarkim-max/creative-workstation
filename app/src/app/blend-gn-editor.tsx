@@ -22,7 +22,7 @@ import { appNotice } from './app-notice.ts'
 import { gnRule } from '../loop/gn-rule.ts'
 import { exprVoiceNode } from '../loop/expr-voice.ts'
 import { exprPictureNode } from '../loop/expr-picture.ts'
-import { blendTab } from './blend-tab.ts'
+import { blendTab, shownBlendNode } from './blend-tab.ts'
 
 const sref = (node: string, s: { name: string; index: number; dir: 'in' | 'out' }): GnSocketRef => ({ node, socket: s.name, dir: s.dir, index: s.index })
 const freeName = (base: string, taken: (n: string) => boolean) => { if (!taken(base)) return base; for (let i = 1; i < 999; i++) { const n = `${base}.${String(i).padStart(3, '0')}`; if (!taken(n)) return n } return `${base}.${Date.now()}` }
@@ -38,8 +38,7 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
   const actRef = useRef<GnActions | null>(null)
   // 노드 안 단추가 늘 지금 장면으로 움직이게: 그래프에는 바뀌지 않는 손잡이 하나만 넘김(매 그림마다 노드를 다시 만들지 않음)
   const act = useMemo<GnActions>(() => ({ setInput: (...a) => actRef.current?.setInput(...a), mute: (...a) => actRef.current?.mute(...a), setting: (...a) => actRef.current?.setting(...a), remove: (...a) => actRef.current?.remove(...a), link: (...a) => actRef.current?.link(...a), unlink: (...a) => actRef.current?.unlink(...a), open: (g) => actRef.current?.open?.(g) }), [])
-  const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
-  const nodeId: NodeId | undefined = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
+  const nodeId: NodeId | undefined = shownBlendNode(project) // PK-02: 그림과 같은 장면(고른 물체는 그 장면일 때만)
   const node = nodeId ? project.composition.nodes[nodeId] : undefined
   if (!nodeId || !isBlendNode(node)) return <p className="muted">작품에 내장 Blender 장면이 없어요 — 외부 연결의 'Blender 장면 가져오기(.blend)'로 넣어요.</p>
   const live = blendSync.live(nodeId), scene = live?.scene

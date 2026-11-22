@@ -239,7 +239,11 @@ export const blendSync = {
         // AI-FIRST-SCENE-01: 사이드카에 열린 장면의 주인 노드가 작품에서 빠짐(실행 취소 등) — 남은 장면 노드가 없으면 그 사본을 닫는다(빈 작품 = 빈 Blender)
         if (openOwner === id) {
           openOwner = null
-          if (!p.composition.nodeOrder.some((x) => isBlendNode(p.composition.nodes[x]))) void b.blendRequest!({ id: ++reqId, gen: { work: id, seq: Date.now() }, type: 'close' }).catch(() => undefined)
+          const shown = [...p.composition.nodeOrder].reverse().find((x) => isBlendNode(p.composition.nodes[x]))
+          if (!shown) void b.blendRequest!({ id: ++reqId, gen: { work: id, seq: Date.now() }, type: 'close' }).catch(() => undefined)
+          // PK-02: 남은 장면 노드가 있으면(새 장면 가져오기를 실행 취소 등) 사이드카에는 빠진 노드의 사본이 아직 열려 있음 — 그림이 보이는 장면(마지막 노드)이
+          // 그 노드의 낡은 읽기로 '준비됨'에 머물러, 렌더·원인 추적·AI MCP가 빠진 장면을 보던 결함. 그 노드가 제 사본을 다시 열게 한다(작품 기록을 처음부터 — 어긋남 없음)
+          else { const rs = nodes.get(shown); if (rs) rs.sentCopy = null }
         }
       }
     }

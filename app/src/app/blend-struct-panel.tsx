@@ -7,13 +7,12 @@
  *   물체·수정자 값과 단추는 노드 안에 · 노드(GN) 더하기·빼기·끄기·설정은 위 그룹 그래프의 노드 안으로 옮김. 편집 명령·되돌리기는 그대로.
  */
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { isBlendNode } from '../model/blend.ts'
 import { MOD_KINDS, OBJ_KINDS, OBJ_KIND_LABEL, type ObjKind, type StructEdit } from '../model/blend-struct.ts'
 import { SceneGraph, type SceneActions } from './blend-node-graph.tsx'
 import type { DocumentStore } from '../model/history.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { blendSync, dispatchStructEdit } from './blend-client.ts'
-import { blendTab } from './blend-tab.ts'
+import { blendTab, shownBlendNode } from './blend-tab.ts'
 
 const freeName = (base: string, taken: (n: string) => boolean) => { if (!taken(base)) return base; for (let i = 1; i < 999; i++) { const n = `${base}.${String(i).padStart(3, '0')}`; if (!taken(n)) return n } return `${base}.${Date.now()}` }
 
@@ -25,8 +24,7 @@ export function BlendStructPanel({ project, store }: { project: Project; store: 
   const [objKind, setObjKind] = useState<ObjKind>('cube')
   const actRef = useRef<SceneActions | null>(null)
   const act = useMemo<SceneActions>(() => ({ select: (...a) => actRef.current?.select(...a), hidden: (...a) => actRef.current?.hidden(...a), parent: (...a) => actRef.current?.parent(...a), material: (...a) => actRef.current?.material(...a), removeObject: (...a) => actRef.current?.removeObject(...a), modOn: (...a) => actRef.current?.modOn(...a), modMove: (...a) => actRef.current?.modMove(...a), modRemove: (...a) => actRef.current?.modRemove(...a), openGroup: (...a) => actRef.current?.openGroup(...a), openMaterial: (...a) => actRef.current?.openMaterial?.(...a) }), [])
-  const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
-  const nodeId: NodeId | undefined = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
+  const nodeId: NodeId | undefined = shownBlendNode(project) // PK-02: 그림과 같은 장면(고른 물체는 그 장면일 때만)
   const live = nodeId ? blendSync.live(nodeId) : null, scene = live?.scene
   if (!nodeId || !scene) return null
   const objects = scene.objects

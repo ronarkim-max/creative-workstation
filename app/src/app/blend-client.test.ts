@@ -6,6 +6,7 @@ import { isBlendNode } from '../model/blend.ts'
 import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
 import { blendAvailability, blendSync, dispatchBlendEdit, dispatchStructEdit, importBlendScene } from './blend-client.ts'
 import { meshHash, pickObject, projectMeshes } from './blend-view.ts'
+import { shownBlendNode } from './blend-tab.ts'
 
 type Fake = { log: { type: string; edits?: unknown[] }[] }
 const fake = () => (globalThis as unknown as { __fakeBlend: Fake }).__fakeBlend
@@ -177,6 +178,25 @@ describe('blend client', () => {
     expect(sent[0]!.type).toBe('open')
     expect((sent.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string; node?: string }[]).filter((e) => e.op === 'set-input').map((e) => e.node)).toEqual(['Grid', 'Set Position'])
     expect(meshHash(back.meshes)).not.toBe(edited)
+  })
+
+  it('PK-02: 둘째 장면 가져오기를 실행 취소하면 남은(보이는) 장면이 제 사본을 다시 열고 주인이 됨 · 그림·구조가 보는 장면 = 마지막 장면 노드', async () => {
+    const { store, id } = await imported()
+    expect(shownBlendNode(store.getSnapshot().document)).toBe(id)
+    await new Promise((r) => setTimeout(r, 2))
+    const second = await importBlendScene(store); if (second.ok !== true) throw new Error('import 2')
+    await sync(store, second.nodeId)
+    expect(shownBlendNode(store.getSnapshot().document)).toBe(second.nodeId); expect(blendSync.owner()).toBe(second.nodeId)
+    const before = fake().log.length
+    store.undo()
+    expect(shownBlendNode(store.getSnapshot().document)).toBe(id)
+    blendSync.update(store.getSnapshot().document)
+    for (let i = 0; i < 200 && blendSync.owner() !== id; i++) await new Promise((r) => setTimeout(r, 5))
+    await settle(id)
+    const sent = fake().log.slice(before)
+    expect(sent.map((r) => r.type)).toContain('open') // 고치기 전: 아무것도 안 보냄(빠진 둘째 사본이 열린 채 · 주인 없음)
+    expect(sent.some((r) => r.type === 'close')).toBe(false) // 남은 장면이 있으니 닫지 않음
+    expect(blendSync.owner()).toBe(id); expect(blendSync.live(id)?.state).toBe('ready')
   })
 
   it('blendAvailability maps the desktop manager status to what the screen shows (off = usable, none = missing with the reason)', () => {
