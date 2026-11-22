@@ -86,6 +86,8 @@ class RenderQuality(unittest.TestCase):
         self.assertTrue(r['ok'], r)
         self.assertEqual(r['engine'], 'CYCLES')
         self.assertEqual(png_size(r['out']), (96, 54))
+        # RENDER-GPU-01: 쓴 장치를 정직하게 답함 — 이 VM(GPU 없음)에서는 CPU, GPU PC에서는 OPTIX·CUDA 등
+        self.assertIn(r.get('render_device'), ('CPU', 'OPTIX', 'CUDA', 'HIP', 'ONEAPI', 'METAL'))
 
     def test_cameraless_scene_uses_temporary_view_and_leaves_scene_unchanged(self):
         before, r, after = self.n[2], self.n[3], self.n[4]

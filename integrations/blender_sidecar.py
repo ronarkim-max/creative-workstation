@@ -960,6 +960,35 @@ class Sidecar:
     ENGINE_ALIAS = {'EEVEE': 'EEVEE', 'BLENDER_EEVEE': 'EEVEE', 'BLENDER_EEVEE_NEXT': 'EEVEE', 'WORKBENCH': 'BLENDER_WORKBENCH',
                     'BLENDER_WORKBENCH': 'BLENDER_WORKBENCH', 'CYCLES': 'CYCLES'}
 
+    _gpu_kind = False  # False = 아직 안 물어봄 · None = GPU 없음 · 'OPTIX' 등 = 찾은 종류(한 번만 물어봄)
+
+    def _cycles_gpu(self):
+        """RENDER-GPU-01: Cycles가 쓸 수 있는 GPU 종류(OPTIX > CUDA > HIP > ONEAPI > METAL) — 없으면 None. 그 종류의 장치를 모두 켬."""
+        if self._gpu_kind is not False:
+            return self._gpu_kind
+        self._gpu_kind = None
+        try:
+            prefs = bpy.context.preferences.addons['cycles'].preferences
+        except Exception:  # noqa: BLE001
+            return None
+        for kind in ('OPTIX', 'CUDA', 'HIP', 'ONEAPI', 'METAL'):
+            try:
+                prefs.compute_device_type = kind
+                prefs.get_devices()
+                devs = [d for d in prefs.devices if d.type == kind]
+            except Exception:  # noqa: BLE001
+                continue
+            if devs:
+                for d in prefs.devices:
+                    d.use = d.type == kind
+                self._gpu_kind = kind
+                return kind
+        try:
+            prefs.compute_device_type = 'NONE'
+        except Exception:  # noqa: BLE001
+            pass
+        return None
+
     @staticmethod
     def _eevee_id():
         ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
@@ -1136,7 +1165,11 @@ class Sidecar:
                 return ee
             r.engine = engine
             if engine == 'CYCLES':
-                scene.cycles.device = 'CPU'
+                # RENDER-GPU-01(PC 11-22: 4K 최종 렌더가 CPU 고정이라 6분 넘게 걸림): 이 PC에 Cycles GPU(OptiX·CUDA·HIP·oneAPI·Metal)가
+                # 있으면 그것으로, 없으면 CPU. 쓴 장치는 답에 적음(render_device). GPU 렌더가 실패하면 아래에서 CPU로 한 번 더.
+                gpu_kind = self._cycles_gpu() if not req.get('cpu') else None
+                scene.cycles.device = 'GPU' if gpu_kind else 'CPU'
+                self._render_device = gpu_kind or 'CPU'
                 scene.cycles.samples = samples
                 scene.cycles.use_denoising = True
                 try:
@@ -1159,7 +1192,12 @@ class Sidecar:
             try:
                 bpy.ops.render.render(write_still=True)
             except Exception as e:  # noqa: BLE001
-                if asked != 'EEVEE':
+                if asked == 'CYCLES' and scene.cycles.device == 'GPU':
+                    fell = 'GPU 렌더 실패 → CPU: %s' % str(e)[:160]
+                    scene.cycles.device = 'CPU'
+                    self._render_device = 'CPU'
+                    bpy.ops.render.render(write_still=True)
+                elif asked != 'EEVEE':
                     raise Fail('blender-error', '렌더 실패: %s' % e)
                 fell = 'EEVEE 실패 → Cycles: %s' % str(e)[:160]
                 engine = use('CYCLES')
@@ -1181,7 +1219,8 @@ class Sidecar:
             raise Fail('blender-error', '렌더 파일이 안 생김')
         gi = self._gpu_info() if engine != 'CYCLES' else None
         return {'type': 'rendered', 'out': out, 'ms': round((time.perf_counter() - t0) * 1000, 1), 'engine': engine, 'view': view,
-                'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {})}
+                'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {}),
+                **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {})}
 
     # ---------- frame (WORLD-TIME-01): the app's world timeline sets the scene frame (view state, not an edit)
     def frame(self, req):
