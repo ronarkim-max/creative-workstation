@@ -50,7 +50,7 @@ export interface EvaluatedMesh { object: string; positions: Float32Array | numbe
   sources?: { source: string; from: number; to: number }[]
   /** VIEW3D-01(더하기만 — 옛 답에는 없음): 면이 부드러운가 · 첫 재질의 실제 값(approx = 이어진 입력의 기본값) · 물체 변환(blend-orbit.ts ObjXform) */
   smooth?: boolean
-  material?: { name: string; color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[]; approx?: boolean }
+  material?: { name: string; color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[]; approx?: boolean; /** TIDE-ANIM-01: 체적만 있는 재질(안개 상자 — 겉면 없음) */ volume?: boolean }
   xform?: { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; animated?: boolean; parents?: string[] }
   /** PERF-LINK-01(더하기만 — known을 보낸 evaluate의 답에만): 이 물체의 평가된 메시 자료(점·법선·삼각형·부드러움·세계 행렬·인스턴스 출처·재질·변환) 지문 */
   fp?: string }

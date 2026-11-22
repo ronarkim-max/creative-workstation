@@ -1483,6 +1483,11 @@ def _viewport_material(me, ob):
     tree = mat.node_tree if getattr(mat, 'use_nodes', False) else None
     if tree is None:
         return out
+    # TIDE-ANIM-01: volume-only material (Material Output: Volume linked, Surface not) — a mist/fog box has no surface to shade.
+    # The app's real-time view drew it as an opaque grey box around the camera (Tidewell 'Mist' → the live view looked empty).
+    mo = next((n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output), None) or next((n for n in tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+    if mo is not None and mo.inputs.get('Volume') is not None and mo.inputs['Volume'].is_linked and not mo.inputs['Surface'].is_linked:
+        out['volume'] = True
     node = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) or next((n for n in tree.nodes if n.type == 'BSDF_GLASS'), None)
     if node is None:
         return out

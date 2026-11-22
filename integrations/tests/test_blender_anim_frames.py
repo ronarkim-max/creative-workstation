@@ -1,6 +1,6 @@
 """TIDE-ANIM-01(사용자 PC P33 2026-11-22 "움직이질 않아. 멈춰 있는 장면만 보여 계속") 사이드카 render frame 시험 — 진짜 Blender(bpy 모듈).
 
-확인하는 것: render에 frame을 주면 **그 프레임의 장면**(키프레임)으로 그린다 · 그린 뒤 지금 프레임(월드 타임라인이 쥔 자리)은 그대로 돌아옴 ·
+확인하는 것(+ 체적만 있는 재질 표시 volume): render에 frame을 주면 **그 프레임의 장면**(키프레임)으로 그린다 · 그린 뒤 지금 프레임(월드 타임라인이 쥔 자리)은 그대로 돌아옴 ·
 지금 프레임에서 따로 그린 그림과 화소가 같음(진짜 그 프레임의 렌더) · 다른 프레임은 그림이 다름 · 정수가 아니면 거절.
 """
 import os
@@ -30,6 +30,11 @@ em = t.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 5;
 me.materials.append(m)
 ob.location = (-1.5, 0, 0); ob.keyframe_insert("location", frame=1)
 ob.location = (1.5, 0, 0); ob.keyframe_insert("location", frame=49)
+bpy.ops.mesh.primitive_cube_add(location=(0, -20, 0)); fog = bpy.context.active_object; fog.name = "Fog"
+v = bpy.data.materials.new("FogMat"); v.use_nodes = True; vt = v.node_tree
+for n in list(vt.nodes): vt.nodes.remove(n)
+pv = vt.nodes.new("ShaderNodeVolumePrincipled"); vo = vt.nodes.new("ShaderNodeOutputMaterial"); vt.links.new(pv.outputs[0], vo.inputs["Volume"])
+fog.data.materials.append(v)
 bpy.ops.wm.save_as_mainfile(filepath=sys.argv[1])
 '''
 
@@ -85,6 +90,7 @@ class AnimFrames(unittest.TestCase):
             {'id': 6, 'gen': g, 'type': 'frame', 'frame': 49},
             r(7, 'now-f49.png'),                  # 지금 프레임 49에서 그냥 그림(기준)
             r(8, 'bad.png', frame=2.5),
+            {'id': 9, 'gen': g, 'type': 'evaluate'},
         ])
 
     def test_renders_that_frame_and_puts_current_back(self):
@@ -96,6 +102,11 @@ class AnimFrames(unittest.TestCase):
         f49, f1, ref = png_rgb(self.o('anim-f49.png')), png_rgb(self.o('anim-f1.png')), png_rgb(self.o('now-f49.png'))
         self.assertLess(diff(f49, ref), 0.002)        # 같은 프레임 = 같은 그림
         self.assertGreater(diff(f49, f1), 0.02)        # 다른 프레임 = 판이 다른 자리
+
+    def test_volume_only_material_is_marked(self):
+        mats = {m['object']: m.get('material') or {} for m in self.r[9]['meshes']}
+        self.assertTrue(mats['Fog'].get('volume'))  # 안개 상자: 겉면 없음 — 앱 실시간 화면이 불투명 상자로 그리지 않게
+        self.assertNotIn('volume', mats['Glow'])
 
     def test_bad_frame_refused(self):
         self.assertFalse(self.r[8]['ok']); self.assertEqual(self.r[8]['code'], 'bad-request')
