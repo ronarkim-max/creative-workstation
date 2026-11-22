@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] PK-02·PK-18(11-22 무인 · `claude/pk0218`): 내장 Blender 길 — 새 장면 뒤 구조가 옛 장면을 붙잡던 것 · 가져오기 실행 취소 뒤 빠진 사본 · 짓는 도중 끊김을 '지었음'으로 보이던 것 고침 · 진짜 종단 2(고치기 전 실패 확인) → ui-r5에 합치기 · 전체 검사 · PC: Windows Blender File > New·장면 목록(기기 키트 3·4단계) · 결정: 끊기기 전 AI 장면 되살리기(DECISION_REQUESTS PK18-KEEP-MIDBUILD)
 - [ ] AI-MAX-LINK-01(11-22 무인 · `claude/ai-max-link`): 대화 → Max 값 잇기(그 부름 안에 지은 숫자 상자 · 보내기 노드) · Max MCP 줄에 월드 시계 받기 — 구현·VM 시험 끝 → ui-r5에 합침 · PC: 같은 대화로 다시(요청표 87) · 결정: Blender 면적 → Max 길 (가)/(나)/(다)(DECISION_REQUESTS)
 
 - [ ] LIVE-REATTACH-01(11-22 무인 · `claude/live-reattach`): Live 장치에도 MAX-REATTACH-01 지킴이(cw_live.js alive 감시 · 장치 다리 상자 `@restart 1`) 구현·VM 시험 끝 → ui-r5에 합치기 · PC: 새 CW Bridge.amxd를 넣은 뒤 Live 켜 둔 채 앱만 껐다 켜기 확인(요청표 89)

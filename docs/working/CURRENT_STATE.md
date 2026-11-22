@@ -1,6 +1,18 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PK-02 · PK-18 내장 Blender 길 진짜 종단(11-22 무인 · `claude/pk0218` · R4 남은 일 3-2 · 코드로 — 사용자 사전 구두 승인 11-22 00:55)
+- 읽은 원문: AGENTS.md · CLAUDE.md · PROJECT_VISION.md · 첨부 지시(11-22 00:55) 전문 · R4_REMAINING 3-2 · R4_TALLY 4절 PK-02·PK-18 · 7절 판정 정리 · R4_PRECHECK_AUDIT PK-02·PK-18 원문 줄 · DEVICE_KIT 3·4단계.
+- **PK-02 결함 둘(고침)**: ① 다른 .blend를 가져오면 그림(마지막 장면 노드)은 새 장면인데 구조 보기 칸들(장면 그래프·GN·재질·원인 추적)은 전에 고른 물체의 옛 노드를 붙잡아 낡은 읽기를 보임 → `blend-tab.ts shownBlendNode` 한 규칙(그림과 같은 장면 · 고른 물체는 그 장면일 때만) ② 둘째 장면 가져오기를 실행 취소하면 사이드카에 빠진 사본이 열린 채 남은 장면이 '준비됨'에 머묾(렌더·원인 추적·AI MCP가 빠진 장면을 봄) → `blend-client.ts update`가 남은(보이는) 노드에 제 사본을 다시 열게 함. 새 장(시작 카드 → 새 작품)·같은 .blend 안 Scene 바꾸기(AI가 MCP로 `window.scene`)·떠 둔 사본 다시 열기는 이미 맞았음(진짜 종단으로 확인).
+- **PK-18 결함(고침)**: 짓는 도중 실행기가 죽으면(시험: 첫 MCP 코드로 탑을 지은 뒤 둘째 코드가 도는 사이 SIGKILL) 다시 켠 실행기는 작품의 사본을 다시 열어 탑이 사라졌는데 카드가 "Blender 지었음 — 숨 쉬는 탑"(AI 끝 답을 믿음). → `desktop/ai-mcp.cjs`가 부름 중 실행기 멈춤(onStatus)을 듣고 그 전에 끝난 쓰기를 `lost`로(writes에서 뺌) · `servers.blender.down` · 앱별 줄 "Blender 실패 — 못 지음 — 짓는 도중 … 실행기가 멈춰 MCP로 고친 1번이 사라졌어요" · MCP 줄도 사라진 수를 따로. 원본 그대로 · 실행기 되살아남 · 다시 짓기 성공 · 실행 취소 한 칸·다시 하기 확인.
+- "짓는 도중" 시점 맞추기: 시험 전용 껍데기 `e2e/assets/blend/slow_sidecar.py`(배포본·제품 코드에 없음 — 시험이 사이드카 명령 자리에 넣음)가 pid를 남기고 `# cw-slow`가 든 MCP 코드만 늦춤 → 그 사이 죽임.
+- 멈춘 것(FIX-OR-FEATURE-01): 끊기기 전 AI가 지은 장면을 **되살리기**는 새 기능 → DECISION_REQUESTS PK18-KEEP-MIDBUILD(만들지 않음).
+- 시험: 진짜 종단 `e2e/pk02-pk18-real.spec.ts` 2(진짜 Electron + bpy 5.3 · 둘 다 **고치기 전 실패 확인**) · 단위 blend-client PK-02(고치기 전 실패 확인) · ai-parallel-build PK-18 · ai-mcp-report PK-18 · node ai-mcp PK-18 · ai-parallel PK-18 · plain e2e blend-*·pick-structure-trace 14 통과. 가짜 Claude CLI(`fake-claude-mcp.cjs`)가 시험이 준 코드 목록을 부르게 함.
+- 검증 등급: e2e-real-electron + real-blender(bpy 모듈, Linux) · 모델은 가짜 · Windows blender.exe·진짜 Claude는 PC 몫(PK-02 외부 Blender 창의 File > New·장면 목록은 여전히 PC 기기 키트 3단계).
+- 진짜 종단 묶음 전체(playwright.blend-real.config.ts 10개 · 부하 14/2코어): 첫 판 5 통과·5 실패 → 따로 다시: pk02-pk18 2 + MAT-NODES 통과 · #112·CHAIN-01 통과 · PK-18 첫 판 실패는 시험 결함(같은 파일 PK-02의 CLI 기록이 섞임 — 고침) · **TRACE-01은 고치기 전 코드(3ec6c04d 제품 파일)에서도 같은 곳에서 실패**(5)의 셋째 장면에서 '구조' 누름이 보기를 안 바꿈 — 고치기 전 2판 중 1판 · 고친 뒤 2판 모두; 이번 변경과 무관한 기존 흔들림/결함 후보로 남김(원인 안 찾음) · ART-TIDEWELL은 부하 때 잇기 왕복 5.2초 > 4초(시간 단언 · 다시 안 돌림).
+- 확인 못 한 것: 전체 `npm run check` 안 돌림(지시) · `desktop/connections.test.cjs` 15개가 이 VM에서 7421 등 고정 포트 점유(EADDRINUSE — 다른 일꾼)로 실패 — 이번 변경과 무관한 포트 시험.
+- Philosophy fit: 장면을 바꾸거나 새 장을 열어도 결과와 구조가 같은 장면을 보게 해 직접 편집 자유(엉뚱한 장면을 고치지 않음)·정직한 추출(사라진 AI 결과를 지었다고 하지 않음)·원본 보호를 넓힘 · 줄인 것 없음 · 되살리기는 결정 대기.
+
 ## PC 실측 넷째(11-22 14:17~14:30 · P32 47175d7 · agent-desktop)
 - 설치: P32 업데이트 exe 만들기·설치 성공(설치 기록 14:17:09 "업데이트 끝 · Commit: 47175d71…") · 앱이 다시 켜짐. 시작 때 "저장하지 않은 작업 복구"는 **지금은 안 함(직전 작업으로 남김)**을 고름(지우지 않음).
 - **완료(PC 확인)** 조수정 작품 파일 열기: 명령 검색 → '작품 파일 열기' → `projects\tidewell\tidewell.cw.json` → 결과 "조수정 — Tidewell" · 내장 Blender `tidewell.blend` **실제 평가 84ms**(Solid/EEVEE 688×360 · 재질 Crystal·Brine·Cavern·Mist · 메시 보기). 가져옴 알림은 안 뜸 — 앱 관리 사본이 이미 있었던 것으로 보임(새로 복사할 때만 알림) → OPEN-BLEND-NEAR의 **새 PC 복사 경로는 PC 미검증**.

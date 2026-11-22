@@ -215,6 +215,7 @@ test('PK-18 진짜 종단: 짓는 도중 앱 안 Blender 실행기가 끊김 →
   // 첫 MCP 코드는 바로 지음(PK18_Tower) · 둘째는 표시(# cw-slow)라 껍데기가 60초 잠 → 그 사이 실행기를 죽임(사람이 Blender를 닫은 것과 같은 끊김)
   setCodes([objCode('PK18_Tower', 1.5), `# cw-slow\n${objCode('PK18_Spire', 3)}`])
   writeFileSync(`${delayFile}.mcp`, '60000'); rmSync(busy, { force: true })
+  writeFileSync(cliLog, '') // 이 시험의 부름만(같은 파일의 PK-02가 앞에서 쓴 기록을 섞지 않음)
   await page.getByLabel('AI에게 만들게 할 작품').fill('끊기는 탑')
   await page.getByRole('button', { name: '만들게 하기' }).click()
   await expect.poll(() => existsSync(busy), { timeout: 240_000 }).toBe(true)
