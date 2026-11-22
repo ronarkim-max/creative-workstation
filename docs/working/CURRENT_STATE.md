@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 다섯째(11-22 17:23~19:40 · P32 → P33 74d1357 · agent-desktop + 화면 클릭 일부)
+- **완료(PC)** Max 다시 붙음: Claude가 Max `script start`를 화면 클릭으로 누름(agent-desktop headless는 마우스 거절) → 7424 ESTABLISHED. 앱 안 진짜 Claude가 대화로 진짜 Max에 월드 박(`[udpreceive 7405]→[route /cw/world/beat …]`) 공명 패치를 지음 · 결정 면적 → Max 값은 길이 없다고 정직하게 말함(결정 대기 (가)).
+- **완료(PC · 진짜 TD 첫 실행)** 조수정 TD 네트워크: 첫 실행에서 결함 3개 — ① 옛 /cw_probe에 world_* CHOP·받기 규칙 없음(TD-PROBE-UPGRADE-01 고침 · 새로고침으로 6개 채움) ② GLSL 입력 1이 비어 셰이더 컴파일 실패 ③ 다른 망 사이 선이 안 이어져 out_picture 끊김(TD-REAL-WIRE-01 고침). 고친 뒤 앱 결과 화면에 조수정 TD 그림(GLSL 커스틱 · 초당 20장) 확인.
+- **완료(PC · P33)** BLEND-FULL-01(사용자 지시): 작품의 내장 Blender 장면이 결과 화면 전체 · 작은 칸·원래 메인 그림 없음. TIDE-RENDER-01: 처음 시점이 동굴 안(전에는 동굴 벽 바깥 → 검은 렌더). **결정 다발·동굴 암벽·염수 둔덕이 EEVEE 진짜 재질로 결과 화면 전체에**(실제 평가 1088ms · 2560×1201).
+- **부분** 최종 렌더(Cycles 4K)가 CPU 고정이라 몇 분 넘게 걸림 → RENDER-GPU-01(GPU 있으면 GPU) P34에 넣음 · PC 미설치.
+- 실수 기록: 화면 클릭 도구의 '앱 열기'가 TD를 하나 더 띄움(같은 파일) → 바뀐 것 없는 그 창만 닫음 · 클립보드로 붙이기가 한 번 다른 글(Max 패치 JSON)을 붙임(값 글이라 바뀐 것 없음).
+
 ## TIDE-RENDER-01 Tidewell '최종 렌더'가 거의 검정 — 처음 자유 시점이 동굴 바깥이었음(11-22 · `claude/tide-render`)
 - 증상(사용자 PC P32): tidewell.cw.json을 열고 결과 화면 '최종 렌더'(Cycles) → 거의 검정 + 어두운 덩어리 · EEVEE 미리보기 → 회색 점토 덩어리. 단독 `render_tidewell.py` 그림은 좋음.
 - 원인(VM 진짜 bpy로 재현 — 앱과 같은 시점 계산·같은 render 요청): 자유 시점 처음 자리 = 평가 메시 **전체** 맞춤 → 동굴 `Cavern`(안쪽을 보는 닫힌 벽, 반지름 ≈ 8 m) **바깥 36 m**. 빛 5개·결정·염수가 다 동굴 안 · 세계 거의 검정 → Cycles는 벽 뒷면의 검은 덩어리(평균 휘도 **0.0205**, 0.2 넘는 화소 0%), EEVEE는 임시 스튜디오 세계(`studio`)가 동굴 겉을 비춰 회색 덩어리. 재질·노출·샘플·노이즈 제거·안개·색 관리 차이는 원인이 아님(같은 요청을 장면 카메라 자리로 보내면 정상).
