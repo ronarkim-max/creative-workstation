@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## I118 3단계 — 입자 밀어내기 장을 제품에 잇기(11-23 무인 · `claude/i118-step3` · R4 남은 일 9번)
+- 문서: `docs/working/I118_PARTICLES_20261122.md` 6절(설계·ASSUMPTION·시험·안 한 것) · 요청표 83 갱신.
+- **완료(VM)**: 노드 목록에 '입자 밀어내기 장'(`loop/push-node.ts` · 새 패널·엔진·저장 형식 없음 — 값은 보통 params) · 조절 입력 cx·cy·cz·radius·strength(식·노드를 이어 값에 더함) · 출력 inside(반경 안 비율 → 그래프 값) · 같은 결과 바퀴(`SimLive.step`)·같은 계수기 · 결과 화면 그림(`app/push-field-draw.ts`) + 안내 줄(계산 길·이유·상한) · GPU 실행기(`app/push-field-host.ts`: 비동기 장치 · 4바이트 요약 비동기 읽기 · 세대·단계 번호 · 지난 세대 답 버림 · 장치 손실 → CPU 처음부터 · 해제) · 값 고침 = 실행 취소 한 칸·다시 실행 · 저장·다시 열기 · 월드 타임라인 레인이 값을 시간에 따라.
+- **부분**: 그리기 — 실제 GPU의 Chrome 기본 길(WebGPU 캔버스 → drawImage)은 이 VM에서 확인 못 함: headless SwiftShader는 캔버스 표시 뒤 장치를 잃음(실측) → 한 번 GPU 상태를 다시 만들어 '그려서 읽어 얹기'(가로 ≤ 512 · 느림 · 안내 줄에 적음 · ASSUMPTION I118-DRAW-READBACK)로 확인. 정면 직교 투영(I118-VIEW) · Strength를 첫 값으로(I118-PARAM-ORDER).
+- **안 함**: 결과에서 입자 고르기 → 규칙 · 상태 포착·재생(PK-09 궤적에 이 상태 없음) · 오디오 이벤트 전후 비교 · 전환 반복 자원 추이 · Three.js TSL 재비교.
+- **미검증**: Windows 묶음 앱·실제 GPU 1만 p50/p95(요청표 83 — 결과 화면 data에 `frameP50` 더함) · 패키지.
+- 시험: 단위 push-node 10 · e2e push-field-stage(CPU 대체 · UI 노드 추가→연결→값→Undo/Redo→저장·다시 열기) · push-field-stage-gpu(SwiftShader · 늦은 답·세대·손실·해제) 통과 · 기존 push-field-gpu/fallback · expr-picture·artwork·world-timeline-4·image-layers e2e 20 통과 · 관련 단위 100파일 948 통과 · tsc -b 0 · oxlint 오류 0 · arch 위반 0(result-stage 그리기 조각을 `result-stage-draw.ts`로 옮겨 상한 지킴). 전체 `npm run check`는 안 돌림(지시) · 시험 목록 12줄 손으로 더함.
+- Philosophy fit: 새 표현 규모(1만 입자 상태)를 기존 그래프·값·식 잇기·실행 취소·타임라인으로 직접 편집하게 넓힘(별도 시스템 없음) · GPU/소프트웨어/CPU 대체·상한·다시 시작을 숨기지 않음(정직) · 기존 Vicsek 입자 작품 그대로 · 줄인 것 없음(고르기·포착은 '안 함'으로 남김, 줄인 것이 아님).
+- 읽은 원문: AGENTS.md · CLAUDE.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · I118_PARTICLES_20261122.md 전문 · 이슈 #118 본문(댓글 0, REST) · R4_REMAINING 9번 줄 · 이 문서 I118 절 · 코드 particles.ts·sim-live.ts·push-field*.ts·result-stage.tsx·control-graph.ts 관련부·world-lanes.ts·world-timeline.tsx 레인 더하기·inspector.tsx 값 칸.
+
 ## RT-PLAYGEO-01 재생 중 지오메트리가 안 옴(PC P37) → 계속 옴(11-23 · `claude/rt-playgeo` · 무인 · '코드로' 사전 승인)
 - 증상(PC P37 e56bb64 · 조수정 · 장면 카메라): 재생 중 머리글 "… · 지오메트리 계산 중…"이 25 s 넘게 · 멈추면 ~10 s 안에 "지오메트리 프레임 1319"(사이드카 평가 254 ms · 트랙은 옴).
 - 원인: 지오메트리 열쇠에 **잇기가 박마다 바꾸는 노출 입력 지금 값**(Pd 줄 → cw_growth)이 섞여, 0.2 s마다 다시 센 열쇠가 매번 '편집'이 됨 → 줄 맨 앞 + 도는 평가(250 ms)의 답은 "옛 열쇠"라 **모두 버림** + 열쇠가 바뀔 때마다 맞춤 바퀴(잇기가 모는 동안 쉬지 않음)를 최대 0.8 s 기다림. 그래서 재생하는 동안 한 장도 캐시에 안 들어감. 덧: 재생 중에도 이웃 tracks 조각(256프레임)을 앞뒤로 받아 사이드카를 길게 잡음.
