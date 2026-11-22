@@ -6,6 +6,9 @@
 > **바뀐 점은 이 문서 맨 위 "계약 변경" 절에만 적는다.** 이름을 바꾸거나 빼지 않고 칸을 더하기만 한다.
 
 ## 계약 변경(B1 → B2)
+- **(자리 바뀜 — 중요)** 파일은 `app/src/loop/one-graph.ts`(형식·`buildOneGraph`·`onlyProgram`·`findPort`·id 함수) + `app/src/loop/one-graph-edit.ts`(`canConnect`·`planOneEdit`·`OneEdit`). model 층에 두면 그물 받기·보내기 노드(loop/mesh.ts readNode·writeNode)·TD 되돌림(loop/td-back.ts)·구조 형식(loop/td-structure.ts TdStructure)·GN 형식(loop/blend-sidecar.ts)을 다시 적어야 해서(중복 잇기 엔진 = OPEN-CREATIVE-SIMPLE 위반) loop 층에 둠. app 층(B2)은 둘 다 import 가능. 이름·형식은 위 계약 그대로.
+- (더하기) `canConnect(g, from, to, input?)` — 넷째 인자(선택)를 주면 TD → Blender 잇기 8개 상한까지 미리 봄.
+- (더하기) `onlyProgram(g, program)` — 따로 보기(그 프로그램 노드와 그 사이 선만).
 - (더하기) `OneGraph.flows` — 프로그램 → 프로그램으로 실제로 가는 길(앱 그래프 안 노드를 거쳐도 한 줄). "합친 보기"에서 앱 중계 노드를 접어 그릴 때 씀. 편집은 여전히 `edges`의 id로.
 - (더하기) `OneNode.binds` · `OneNode.role` — 앱 노드 중 바깥 프로그램 값 하나를 가리키는 노드(받기·보내기·잇기 끝)가 가리키는 바깥 노드·포트.
 - (더하기) `OnePort.synthetic` — 앱 받기·보내기 노드의 `@ext` 포트(작품 문서에는 없는, 바깥 값과의 묶음을 그리는 자리).
@@ -35,7 +38,7 @@ export type OneEdit = { type: 'connect'; from: End; to: End } | { type: 'disconn
 export function planOneEdit(g: OneGraph, e: OneEdit, input: OneGraphInput): { ok: true; ops: Op[]; note: string } | { ok: false; why: string }
 export function canConnect(g: OneGraph, from: End, to: End): { ok: boolean; why?: string; via?: string }
 ```
-**쓰는 법(B2):** `const r = planOneEdit(g, edit, input); if (r.ok) store.dispatch(transaction(r.ops, r.note))` — 기존 문서 편집기 한 번 = 실행 취소 한 칸(`app/editing.ts transaction`). 바깥 원본 파일은 건드리지 않음(바깥으로 가는 값은 기존 중계기가 그대로 보냄).
+**쓰는 법(B2):** 입력 = `{ project: store.getSnapshot().document, td: structureStores.td.get()?.structure, max: …max, blender: …blender, live: …ableton, tdBackNames: [...tdBackValues 이름], stream: { on }, blendGroups, pdGraphs }`.  `const r = planOneEdit(g, edit, input); if (r.ok) store.dispatch(transaction(r.ops, r.note))` — 기존 문서 편집기 한 번 = 실행 취소 한 칸(`app/editing.ts transaction`). 바깥 원본 파일은 건드리지 않음(바깥으로 가는 값은 기존 중계기가 그대로 보냄).
 
 ## id 규칙
 | 무엇 | 노드 id | 포트 id |
