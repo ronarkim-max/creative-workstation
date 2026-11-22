@@ -674,8 +674,19 @@ class Sidecar:
             for host in list(self._mcache):
                 if host not in fps:
                     del self._mcache[host]
+        # RT-VIEW-01(더하기만): knownTopo = { 물체: 앱이 가진 삼각형 지문 } — 같으면 indices를 빼고 topoSame(점만 바뀌는 물결 같은 물체)
+        kt = req.get('knownTopo')
+        kt = kt if isinstance(kt, dict) else None
         for m in out:
+            if m.get('same'):
+                continue
+            if kt is not None:  # 빈 {}도 '삼각형 지문 주세요'
+                m['topo'] = _topo_fp(m)
+                if kt.get(m['object']) == m['topo']:
+                    m['topoSame'] = True
             _encode_mesh(m)
+            if m.get('topoSame'):
+                m.pop('indices', None)
         reply = {'type': 'evaluated', 'meshes': out, 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
         if known is not None:
             reply['sent'] = len(out) - len(skip)
@@ -1692,6 +1703,17 @@ def _finish_mesh(np, m, b64):
         idx = np.concatenate(m.pop('_idx')) if m.get('_idx') else np.empty(0, np.uint32)
         m.pop('_nv', None); m.pop('_nt', None)
         m['_arr'] = (pos, nor, idx)  # encoded by _encode_mesh after the measures
+
+
+def _topo_fp(m):
+    import hashlib
+    h = hashlib.sha1(b'topo|')
+    if '_arr' in m:
+        h.update(b'%d|' % (len(m['_arr'][0]) // 3)); h.update(m['_arr'][2].astype('<u4').tobytes())
+    else:
+        from array import array
+        h.update(b'%d|' % (len(m['positions']) // 3)); h.update(array('I', m['indices']).tobytes())
+    return h.hexdigest()
 
 
 def _encode_mesh(m):

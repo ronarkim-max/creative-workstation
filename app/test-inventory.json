@@ -835,6 +835,7 @@
     "python test_blender_render_quality.RenderQuality.test_workbench_is_blender_solid_view_at_asked_size",
     "python test_blender_rt.RtView.test_bake_files_key_reuse_scene_unchanged",
     "python test_blender_rt.RtView.test_evaluate_fields",
+    "python test_blender_rt.RtView.test_known_topology_skips_indices",
     "python test_blender_rt.RtView.test_render_timing_and_motion_blur_off_for_one_frame",
     "python test_blender_rt.RtView.test_tracks_bad_request",
     "python test_blender_rt.RtView.test_tracks_equal_independent_evaluation",

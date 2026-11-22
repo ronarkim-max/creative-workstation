@@ -183,6 +183,17 @@ class RtView(unittest.TestCase):
         for o in outs:
             os.remove(o)
 
+    def test_known_topology_skips_indices(self):
+        r = run([self.op(), {'id': 2, 'gen': G, 'type': 'evaluate', 'known': {}, 'knownTopo': {}, 'objects': ['Box']}])
+        box = by(r[2]['meshes'], 'Box', 'object')
+        r2 = run([self.op(), {'id': 2, 'gen': G, 'type': 'evaluate', 'known': {}, 'knownTopo': {'Box': box['topo']}, 'objects': ['Box']},
+                  {'id': 3, 'gen': G, 'type': 'evaluate', 'known': {}, 'knownTopo': {'Box': 'other'}, 'objects': ['Box']}])
+        same = by(r2[2]['meshes'], 'Box', 'object')
+        self.assertTrue(same['topoSame']); self.assertNotIn('indices', same); self.assertEqual(same['positions'], box['positions'])
+        self.assertEqual(r2[2]['measures'], r[2]['measures'])  # 재기는 삼각형으로 그대로 잼
+        diff = by(r2[3]['meshes'], 'Box', 'object')
+        self.assertNotIn('topoSame', diff); self.assertEqual(diff['indices'], box['indices'])
+
     def test_tracks_bad_request(self):
         r = run([self.op(), {'id': 2, 'gen': G, 'type': 'tracks', 'frames': [5, 1]}, {'id': 3, 'gen': G, 'type': 'tracks', 'frames': [1, 30000000]}])
         self.assertEqual(r[2]['code'], 'bad-request'); self.assertFalse(r[3]['ok'])

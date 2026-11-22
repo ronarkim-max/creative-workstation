@@ -119,7 +119,7 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'read'; known?: string }
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   /** PERF-LINK-01(더하기만): known = { 물체: 앱이 가진 메시 지문 } — 있으면 답의 meshes에 지문(fp)이 붙고, 같은 물체는 SameMesh로만 옴(빈 {}도 '지문 주세요') */
-  | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][]; known?: Record<string, string>; /** RT-VIEW-01: false면 재질·빛·세계 칸을 빼고 · 'b64'면 메시를 base64 바이트로(데스크톱이 저절로 붙이고 형식 배열로 풂) */ rt?: boolean; enc?: 'b64' }
+  | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][]; known?: Record<string, string>; /** RT-VIEW-01: { 물체: 가진 삼각형 지문(topo) } — 같으면 그 물체 답에 indices 없음(topoSame) */ knownTopo?: Record<string, string>; /** RT-VIEW-01: false면 재질·빛·세계 칸을 빼고 · 'b64'면 메시를 base64 바이트로(데스크톱이 저절로 붙이고 형식 배열로 풂) */ rt?: boolean; enc?: 'b64' }
   /** RT-VIEW-01: 애니메이션을 프레임마다 실제로 평가한 값(blend-rt.ts) */
   | ({ id: number; gen: Gen } & TracksRequestBody)
   /** RT-VIEW-01: 절차 질감 굽기(Cycles · 같은 열쇠면 다시 쓰기) */
