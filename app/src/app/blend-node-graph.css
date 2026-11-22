@@ -50,3 +50,23 @@
 .gn-row.gn-out.gn-vec { justify-content: flex-start; }
 .gn-kind-tabs { display: flex; gap: 4px; margin: 4px 0; }
 .gn-kind-tabs button[aria-selected=true] { border-color: var(--accent, #7ab); font-weight: 700; }
+/* MAT-NODES-02: 색 램프·곡선 칸(노드 상자 안 — 값 칸과 같은 숫자 칸) */
+.gn-ramp, .gn-curve { display: flex; flex-direction: column; gap: 3px; padding: 4px 10px; font-size: 11px; }
+.gn-ramp-bar { position: relative; height: 18px; border: 1px solid var(--faint); border-radius: 3px; cursor: copy; }
+.gn-ramp-stop { position: absolute; top: 12px; width: 12px; height: 12px; min-height: 12px !important; padding: 0 !important; margin-left: -6px; border-radius: 2px !important; background: #ddd !important; border: 1px solid #111 !important; cursor: ew-resize; touch-action: none; }
+.gn-ramp-stop[aria-pressed=true] { background: var(--accent, #7ab) !important; outline: 2px solid #fff; }
+.gn-ramp-bar + .gn-ramp-row { margin-top: 8px; }
+.gn-ramp-row { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.gn-ramp-row select, .gn-ramp-row button { min-height: 22px !important; padding: 1px 5px !important; font-size: 11px; }
+.gn-ramp-row button[aria-pressed=true] { border-color: var(--accent, #7ab); font-weight: 700; }
+.gn-ramp input.gn-num, .gn-curve input.gn-num, .gn-node-tools input.gn-num { width: 64px; min-height: 20px !important; padding: 0 4px !important; font-size: 11px; }
+.gn-curve-plot { width: 100%; height: 120px; background: rgba(0, 0, 0, .25); border: 1px solid var(--faint); border-radius: 3px; touch-action: none; cursor: crosshair; }
+.gn-curve-guide { stroke: rgba(255, 255, 255, .15); stroke-dasharray: 3 3; }
+.gn-curve-other { fill: none; stroke: rgba(180, 180, 180, .3); stroke-width: 1; }
+.gn-curve-line { fill: none; stroke: #9cf; stroke-width: 1.5; }
+.gn-curve-pt { fill: #ddd; stroke: #111; cursor: move; }
+.gn-curve-pt.sel { fill: var(--accent, #7ab); stroke: #fff; }
+.gn-why { color: #e99; }
+.gn-ramp .gn-color { width: 100%; }
+.gn-ramp .gn-color input.gn-num { width: 22%; min-width: 0; }
+.gn-ramp-bar { margin: 0 6px; }

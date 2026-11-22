@@ -19,6 +19,7 @@
 
 - [ ] I119-A·B(#119, 11-22 무인): 지연 사건 짝짓기·포트 한 표·같은 대상 재연결 구현·VM 시험 끝(`claude/i119-latency-ports`) → ui-r5에 합치기 · 전체 검사 · Windows·TD·Max 지연 실측(요청표 82) · 남음: 미해결 잇기를 후보로 바로 다시 고르는 단추(만들지 않음 — 필요하면 결정) · TD·Blender 다리·Max 다리가 안정 ID 주기 · 사건 장부를 진단 화면에
 - [ ] MAT-NODES-01(11-21 19:09): 재질 노드 그래프 구현·시험 끝(`claude/mat-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 숫자 설정·색 램프·이미지·안쪽 그룹 편집은 안 함
+- [ ] MAT-NODES-02(11-22): 색 램프·곡선 점·숫자/참거짓 설정 편집 구현·시험 끝(`claude/mat-nodes-2`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 진짜 Electron 종단에 램프·곡선 단계 더하기 · 램프·곡선 노드 빼기/더하기·곡선 tone/level·GN 화면 편집은 안 함
 - [ ] NO-SOLARPUNK-01(11-21 19:09): 솔라펑크 예제·세계수 제거 끝(`claude/no-solarpunk`) → ui-r5에 합치기 · 전체 검사 · 새 시험 짓기(probe-build)를 실제 Blender·TD·Max에서 한 번(요청표 77)
 - [ ] GN-NODES-01(11-21 15:26): 구현·시험 끝(`claude/gn-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 재질 노드 그래프는 안 함
 - [ ] WORLD-TIME-4(11-21 19:09 "아직 안된것 일단 구현하고"): 타임라인이 잡은 값 표시(노브·노드 카드 ⏱·그 레인으로) · 손 고침 = 그 자리에 점(ASSUMPTION WORLD-LANE-TOUCH — 사용자 확인 대기) · 쉬기 · 여러 점 편집·곡선·복사/붙이기·눈금 · 진짜 libpd/진짜 UDP 검증 구현·시험 끝(`claude/world-time-4`). 남음: ui-r5 합치기 · 전체 검사 · PC 확인 목록(CURRENT_STATE) · 장면 막대·XY·AI 값 바꾸기의 점 넣기.

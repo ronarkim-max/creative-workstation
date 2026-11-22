@@ -11,14 +11,14 @@ import { ReactFlow, Handle, Position, Controls, BaseEdge, EdgeLabelRenderer, get
 import '@xyflow/react/dist/style.css'
 import type { BlendObject, BlendScene, GnGroup, GnLink, GnNode, GnSocket, GnSocketRef, Measure } from '../loop/blend-sidecar.ts'
 import { gnLayout, handleId, isIo, sceneLayout, type SceneBox } from '../loop/blend-graph.ts'
-import { MOD_KINDS, OBJ_KIND_LABEL, nodeAddable, type ObjKind } from '../model/blend-struct.ts'
-import { ColorField, OUT_VALUE_NODES } from './blend-mat-fields.tsx'
+import { MOD_KINDS, OBJ_KIND_LABEL, nodeAddable, type CurvePoint, type ObjKind, type RampState } from '../model/blend-struct.ts'
+import { ColorField, NumberField, OUT_VALUE_NODES } from './blend-mat-fields.tsx'
+import { CurveField, PropFields, RampField } from './blend-mat-curves.tsx'
 import { MEASURE_LABEL } from '../model/blend.ts'
 import './blend-node-graph.css'
 
 const shortType = (t: string) => t.replace(/^(GeometryNode|ShaderNode|FunctionNode|Node)/, '')
 const fmt = (v: unknown) => (typeof v === 'number' ? (Number.isInteger(v) ? String(v) : v.toFixed(3)) : typeof v === 'boolean' ? (v ? '켬' : '끔') : Array.isArray(v) ? `(${v.map((x) => (typeof x === 'number' ? Number(x.toFixed(2)) : x)).join(', ')})` : '')
-const stop = (e: { stopPropagation(): void }) => e.stopPropagation()
 
 /** 캔버스 준비: React Flow는 칸 크기를 잰 뒤에(시험 환경처럼 ResizeObserver가 없으면 그리지 않음 — 구조 보기와 같은 방식) */
 function useReady() { const [ok, setOk] = useState(false); useEffect(() => { setOk(typeof ResizeObserver !== 'undefined') }, []); return ok }
@@ -32,6 +32,10 @@ export interface GnActions {
   /** MAT-NODES-01: 출력 소켓에 든 값(Value·RGB 노드) — 재질 그래프만 */
   setOutput?(node: GnNode, s: GnSocket, value: number | number[]): void
   remove(node: GnNode): void
+  /** MAT-NODES-02: 재질 노드의 숫자·참거짓 설정 · 색 램프 통째 · 곡선 점 통째 — 재질 그래프만(없으면 칸을 읽기만으로) */
+  prop?(node: GnNode, prop: string, value: number | boolean): void
+  ramp?(node: GnNode, ramp: RampState): void
+  curves?(node: GnNode, curves: CurvePoint[][]): void
   link(from: GnSocketRef, to: GnSocketRef): void
   unlink(l: GnLink): void
   /** 그룹 노드 안 보기(읽은 장면에 그 그룹이 있을 때만 단추가 보임) */
@@ -41,12 +45,6 @@ type GnData = { n: GnNode; ro: boolean; busy: boolean; act: GnActions; canOpen: 
 type GnFlowNode = Node<GnData, 'gn'> | Node<{ label: string; w: number; h: number }, 'gnframe'>
 type WireData = { label: string; ro: boolean; busy: boolean; cut: () => void }
 
-function NumberField({ label, value, disabled, onCommit, int }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void; int?: boolean }) {
-  return <input className="nodrag nopan gn-num" type="number" step={int ? 1 : 'any'} defaultValue={value} key={String(value)} disabled={disabled} aria-label={label}
-    onKeyDown={(e) => { stop(e); if (e.key === 'Enter') e.currentTarget.blur() }}
-    onBlur={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v) && v !== value) onCommit(v); else e.currentTarget.value = String(value) }} />
-}
-
 function GnNodeBox({ data }: NodeProps<Node<GnData, 'gn'>>) {
   const { n, ro, busy, act, canOpen, mat } = data, io = isIo(n.type), reroute = n.type === 'NodeReroute', addable = nodeAddable(n.type, mat)
   return <div className={`module-node gn-node${n.mute ? ' gn-muted' : ''}${io ? ' gn-io' : ''}${reroute ? ' gn-reroute' : ''}`} data-gn-node={n.name} data-gn-type={n.type} data-gn-mute={n.mute ? 'true' : 'false'}>
@@ -54,9 +52,12 @@ function GnNodeBox({ data }: NodeProps<Node<GnData, 'gn'>>) {
     {!io && !reroute && <div className="gn-node-tools nodrag nopan">
       <label title="끄면 이 노드를 건너뛰고 계산해요(Blender의 Mute)"><input type="checkbox" aria-label={`노드 끄기 ${n.name}`} checked={!!n.mute} disabled={ro || busy} onChange={(e) => act.mute(n, e.target.checked)} />끔</label>
       {Object.entries(n.settings ?? {}).map(([prop, s]) => s && <select key={prop} aria-label={`${n.name} ${prop}`} value={s.value} disabled={ro || busy} onChange={(e) => act.setting(n, prop, e.target.value)}>{s.choices.map((c) => <option key={c} value={c}>{c}</option>)}</select>)}
+      {mat && act.prop && <PropFields n={n} disabled={ro || busy} onCommit={(k, v) => act.prop!(n, k, v)} />}
       {n.group && canOpen && act.open && <button aria-label={`그룹 안 보기 ${n.group}`} title="이 그룹 노드 안의 노드 그래프 보기" onClick={() => act.open!(n.group!)}>안 보기</button>}
       {!ro && <button disabled={busy || !addable} title={addable ? '빼기 — 실행 취소로 값·연결까지 되살림' : mat ? '이미지·색 램프·곡선·그룹 노드는 값만으로 되살릴 수 없어 빼지 않아요' : '그룹·영역 노드는 빼지 않아요'} aria-label={`노드 빼기 ${n.name}`} onClick={() => act.remove(n)}>빼기</button>}
     </div>}
+    {mat && n.ramp && <RampField n={n} ramp={n.ramp} disabled={ro || busy || !act.ramp} onCommit={(r) => act.ramp?.(n, r)} />}
+    {mat && n.curves && <CurveField n={n} data={n.curves} disabled={ro || busy || !act.curves} onCommit={(c) => act.curves?.(n, c)} />}
     {n.outputs.filter((s) => !s.off).map((s) => <div key={`o${s.index}`} className={`gn-row gn-out${mat && OUT_VALUE_NODES.includes(n.type) && Array.isArray(s.value) && !ro ? ' gn-vec' : ''}`}><span>{s.name}</span>
       {mat && !ro && act.setOutput && OUT_VALUE_NODES.includes(n.type) && (typeof s.value === 'number' ? <NumberField label={`${n.name} ${s.name} 값`} value={s.value} disabled={busy} onCommit={(v) => act.setOutput!(n, s, v)} />
         : s.type === 'RGBA' && Array.isArray(s.value) && s.value.length === 4 ? <ColorField label={`${n.name} ${s.name} 값`} value={s.value as number[]} disabled={busy} onCommit={(v) => act.setOutput!(n, s, v)} /> : null)}

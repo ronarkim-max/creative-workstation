@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** MAT-NODES-02: 재질 Bark에 Ramp(색 램프)·Curve(RGB Curves)·Blend(Mix — clamp_factor) 노드를 더함(이어지지 않음 · 모양만 — 진짜는 integrations/tests/test_blender_mat_nodes2.py) */ matExtras?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   // GIZMO-CAM-01: 카메라 행렬(월드 ← 카메라, 행 우선) — y=-6 · z=0에서 +y를 봄(카메라 -Z = 월드 +y) · 프레임 = 화면 전체
@@ -37,7 +37,15 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       { name: 'Tint', type: 'ShaderNodeRGB', label: '', location: [-300, 100], inputs: [], outputs: [{ name: 'Color', index: 0, dir: 'out', type: 'RGBA', value: [0.9, 0.1, 0.1, 1], linked: false, editable: true }] },
       { name: 'BSDF', type: 'ShaderNodeBsdfPrincipled', label: '', location: [0, 0], inputs: [{ name: 'Base Color', index: 0, dir: 'in', type: 'RGBA', value: [0.55, 0.38, 0.2, 1], linked: false, editable: true }, { name: 'Roughness', index: 1, dir: 'in', type: 'VALUE', value: 0.6, linked: false, editable: true }, { name: 'Hidden', index: 2, dir: 'in', type: 'VALUE', value: 0, linked: false, editable: true, off: true }], outputs: [s('BSDF', 0, 'out', 'SHADER')] },
       { name: 'Out', type: 'ShaderNodeOutputMaterial', label: '', location: [300, 0], inputs: [s('Surface', 0, 'in', 'SHADER')], outputs: [] },
-    ] as (Node & { inputs: (Sock & { off?: boolean })[] })[], links: [{ from: { node: 'BSDF', socket: 'BSDF', dir: 'out', index: 0 }, to: { node: 'Out', socket: 'Surface', dir: 'in', index: 0 } }] as { from: Ref; to: Ref }[] }
+      ...(opts.matExtras ? [
+        { name: 'Ramp', type: 'ShaderNodeValToRGB', label: '', location: [-600, -250], inputs: [{ name: 'Fac', index: 0, dir: 'in', type: 'VALUE', value: 0.5, linked: false, editable: true }], outputs: [s('Color', 0, 'out', 'RGBA'), s('Alpha', 1, 'out', 'VALUE')],
+          ramp: { interp: 'LINEAR', mode: 'RGB', hue: 'NEAR', points: [{ pos: 0, color: [0, 0, 0, 1] }, { pos: 1, color: [1, 1, 1, 1] }] } },
+        { name: 'Curve', type: 'ShaderNodeRGBCurve', label: '', location: [-300, -300], inputs: [{ name: 'Fac', index: 0, dir: 'in', type: 'VALUE', value: 1, linked: false, editable: true }], outputs: [s('Color', 0, 'out', 'RGBA')],
+          curves: { curves: [0, 1, 2, 3].map(() => [{ x: 0, y: 0, h: 'AUTO' }, { x: 1, y: 1, h: 'AUTO' }]), clip: [0, 0, 1, 1] } },
+        { name: 'Blend', type: 'ShaderNodeMix', label: '', location: [-300, -600], inputs: [{ name: 'Factor', index: 0, dir: 'in', type: 'VALUE', value: 0.5, linked: false, editable: true }], outputs: [s('Result', 0, 'out', 'RGBA')],
+          settings: { blend_type: { value: 'MIX', choices: ['MIX', 'MULTIPLY'] } }, props: { clamp_factor: { kind: 'BOOLEAN', value: true }, clamp_result: { kind: 'BOOLEAN', value: false } } },
+      ] : []),
+    ] as (Node & { inputs: (Sock & { off?: boolean })[]; ramp?: unknown; curves?: { curves: unknown[] }; props?: Record<string, { kind: string; value: unknown }>; settings?: unknown })[], links: [{ from: { node: 'BSDF', socket: 'BSDF', dir: 'out', index: 0 }, to: { node: 'Out', socket: 'Surface', dir: 'in', index: 0 } }] as { from: Ref; to: Ref }[] }
     return { mat, nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
@@ -82,6 +90,11 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       if (e.op === 'set-input') { const n = m.nodes.find((q) => q.name === e.node), sk = (e.out ? n?.outputs : n?.inputs)?.find((q) => q.index === e.socket); if (!sk) return 'no socket'; sk.value = e.value as V; return null }
       if (e.op === 'unlink') { const i = m.links.findIndex((l) => same(l.from, e.from!) && same(l.to, e.to!)); if (i < 0) return 'no link'; m.links.splice(i, 1); matLinked(); return null }
       if (e.op === 'link') { if (m.links.some((l) => same(l.to, e.to!))) return 'input occupied'; m.links.push({ from: e.from!, to: e.to! }); matLinked(); return null }
+      // MAT-NODES-02: 램프·곡선·숫자/참거짓 설정 통째(모양만)
+      const x = e as unknown as { node: string; prop: string; value: unknown; ramp: unknown; curves: unknown[] }, n = m.nodes.find((q) => q.name === x.node)
+      if (e.op === 'ramp-set') { if (!n?.ramp) return 'not a ramp'; n.ramp = structuredClone(x.ramp); return null }
+      if (e.op === 'curve-set') { if (!n?.curves || n.curves.curves.length !== x.curves.length) return 'not a curve'; n.curves.curves = structuredClone(x.curves); return null }
+      if (e.op === 'node-prop') { const p = n?.props?.[x.prop]; if (!p || typeof p.value !== typeof x.value) return 'no such setting'; p.value = x.value; return null }
       return 'fake: unsupported material edit'
     }
     if (e.op === 'set-input') { const n = st.nodes.find((q) => q.name === e.node), s = n?.inputs.find((q) => q.index === e.socket); if (!s) return 'no socket'; s.value = e.value as V; return null }
@@ -105,6 +118,12 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
   }
   /** BLEND-ALL-01 invert(모양만): 지금 가짜 장면에서 되돌리기 */
   const inverseOf = (e: Record<string, unknown>): Record<string, unknown> | string => {
+    if ((e.ref as { material?: string } | undefined)?.material !== undefined && ['ramp-set', 'curve-set', 'node-prop'].includes(String(e.op))) { // MAT-NODES-02(모양만)
+      const n = st.mat.nodes.find((q) => q.name === e.node)
+      if (e.op === 'ramp-set') return n?.ramp ? { op: 'ramp-set', ref: e.ref, node: e.node, ramp: structuredClone(n.ramp) } : 'not a ramp'
+      if (e.op === 'curve-set') return n?.curves ? { op: 'curve-set', ref: e.ref, node: e.node, curves: structuredClone(n.curves.curves) } : 'not a curve'
+      const p = n?.props?.[String(e.prop)]; return p ? { op: 'node-prop', ref: e.ref, node: e.node, prop: e.prop, value: p.value } : 'no such setting'
+    }
     switch (e.op) {
       case 'node-mute': return { op: 'node-mute', ref: e.ref, node: e.node, mute: st.mute.includes(String(e.node)) }
       case 'node-add': return st.nodes.some((n) => n.name === e.name) ? 'name taken' : { op: 'node-remove', ref: e.ref, node: e.name }

@@ -13,7 +13,7 @@ async function evalAfter(page: Page, seq: string) {
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
   return (await stage(page).getAttribute('data-blend-eval'))!
 }
-async function open(page: Page, opts: { withMaterial?: boolean }) {
+async function open(page: Page, opts: { withMaterial?: boolean; matExtras?: boolean }) {
   await page.addInitScript(installFakeBlend, opts)
   await page.goto('/?start=example')
   await page.getByRole('button', { name: '구조', exact: true }).click()
@@ -86,4 +86,57 @@ test('MAT-NODES-01 재질 노드 트리를 못 읽은 장면(옛 사이드카 �
   await expect(page.getByTestId('gn-graph')).toBeVisible()
   await expect(page.getByRole('tablist', { name: '내장 Blender 노드 그래프 종류' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /재질 노드 열기/ })).toHaveCount(0)
+})
+
+test('MAT-NODES-02 노드 상자 안 색 램프(점 더하기·끌기·자리·색·보간·빼기) · 곡선 점(더하기·y·손잡이 · 범위 밖 거절) · 참거짓 설정(Mix Clamp) · 실행 취소로 처음', async ({ page }) => {
+  test.setTimeout(150_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  await open(page, { withMaterial: true, matExtras: true })
+  await page.getByRole('tablist', { name: '내장 Blender 노드 그래프 종류' }).getByRole('tab', { name: '재질 노드 (1)' }).click()
+  const graph = page.getByRole('region', { name: '내장 Blender 재질 노드 편집' }).getByTestId('mat-graph')
+  await expect(graph).toHaveAttribute('data-gn-nodes', '6')
+  const ramp = graph.locator('[data-gn-node="Ramp"] [data-gn-ramp]'), curve = graph.locator('[data-gn-node="Curve"] [data-gn-curve]'), clamp = graph.getByRole('checkbox', { name: 'Blend clamp_factor', exact: true })
+  const r0 = '0:0/0/0/1 1:1/1/1/1', c0 = Array(4).fill('0,0 1,1').join(' | ')
+  await expect(ramp).toHaveAttribute('data-gn-ramp', r0); await expect(curve).toHaveAttribute('data-gn-curve', c0); await expect(clamp).toBeChecked()
+  let seq = (await stage(page).getAttribute('data-blend-eval'))!, steps = 0
+  const k0 = (await stage(page).getAttribute('data-blend-material-key'))!
+  // 1) 램프 점 더하기(가장 넓은 빈 곳 가운데 · 색 = 그 자리 색) → 2) 고른 점 색 R → 3) 보간 CONSTANT
+  await graph.getByRole('button', { name: 'Ramp 램프 점 더하기' }).click(); seq = await evalAfter(page, seq); steps++
+  await expect(ramp).toHaveAttribute('data-gn-ramp', '0:0/0/0/1 0.5:0.5/0.5/0.5/1 1:1/1/1/1')
+  expect(await stage(page).getAttribute('data-blend-material-key')).not.toBe(k0)
+  const red = graph.getByRole('spinbutton', { name: 'Ramp 램프 점 색 R', exact: true }); await red.fill('0.9'); await red.press('Enter'); seq = await evalAfter(page, seq); steps++
+  await expect(ramp).toHaveAttribute('data-gn-ramp', '0:0/0/0/1 0.5:0.9/0.5/0.5/1 1:1/1/1/1')
+  await graph.getByRole('combobox', { name: 'Ramp 램프 보간' }).selectOption('CONSTANT'); seq = await evalAfter(page, seq); steps++
+  await expect(ramp).toHaveAttribute('data-gn-ramp-interp', 'CONSTANT')
+  // 4) 점 끌기(손을 뗄 때 한 번) → 왼쪽으로
+  const stopBtn = graph.getByRole('button', { name: 'Ramp 램프 점 2', exact: true }), bar = graph.locator('[data-gn-node="Ramp"] .gn-ramp-bar')
+  const sb = (await stopBtn.boundingBox())!, bb = (await bar.boundingBox())!
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2); await page.mouse.down()
+  await page.mouse.move(bb.x + bb.width * 0.3, sb.y + sb.height / 2, { steps: 6 }); await page.mouse.up(); seq = await evalAfter(page, seq); steps++
+  const dragged = Number((await ramp.getAttribute('data-gn-ramp'))!.split(' ')[1]!.split(':')[0])
+  expect(dragged).toBeGreaterThan(0.2); expect(dragged).toBeLessThan(0.4)
+  // 5) 자리 숫자 칸 → 0.75 · 6) 점 빼기
+  const pos = graph.getByRole('spinbutton', { name: 'Ramp 램프 점 자리', exact: true }); await pos.fill('0.75'); await pos.press('Enter'); seq = await evalAfter(page, seq); steps++
+  await expect(ramp).toHaveAttribute('data-gn-ramp', '0:0/0/0/1 0.75:0.9/0.5/0.5/1 1:1/1/1/1')
+  await graph.getByRole('button', { name: 'Ramp 램프 점 빼기' }).click(); seq = await evalAfter(page, seq); steps++
+  await expect(ramp).toHaveAttribute('data-gn-ramp', '0:0/0/0/1 1:1/1/1/1')
+  // 7) 곡선(합친 것 C): 점 더하기 → 8) y 0.9 → 9) 손잡이 VECTOR · 범위 밖 y는 보내지 않고 이유를 말함
+  await graph.getByRole('button', { name: 'Curve 곡선 점 더하기' }).click(); seq = await evalAfter(page, seq); steps++
+  await expect(curve).toHaveAttribute('data-gn-curve', [...Array(3).fill('0,0 1,1'), '0,0 0.5,0.5 1,1'].join(' | '))
+  const y = graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true }); await y.fill('0.9'); await y.press('Enter'); seq = await evalAfter(page, seq); steps++
+  await graph.getByRole('combobox', { name: 'Curve 곡선 점 손잡이' }).selectOption('VECTOR'); seq = await evalAfter(page, seq); steps++
+  await expect(curve).toHaveAttribute('data-gn-curve', [...Array(3).fill('0,0 1,1'), '0,0 0.5,0.9:VECTOR 1,1'].join(' | '))
+  const y2 = graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true }); await y2.fill('1.5'); await y2.press('Enter')
+  await expect(graph.locator('[data-gn-node="Curve"] [role=alert]')).toContainText('범위')
+  await expect(graph.getByRole('spinbutton', { name: 'Curve 곡선 점 y', exact: true })).toHaveValue('0.9') // 거절된 값은 칸에 남지 않음
+  expect(await stage(page).getAttribute('data-blend-eval')).toBe(seq)
+  // 10) 참거짓 설정(Mix의 clamp_factor)
+  await clamp.uncheck(); seq = await evalAfter(page, seq); steps++
+  await expect(graph.getByRole('checkbox', { name: 'Blend clamp_factor', exact: true })).not.toBeChecked()
+  await graph.scrollIntoViewIfNeeded(); await page.screenshot({ path: 'test-results/mat-ramp-curve.png' })
+  // 실행 취소 ×steps → 처음
+  for (let i = 0; i < steps; i++) { await page.getByRole('button', { name: /^실행 취소/ }).first().click(); seq = await evalAfter(page, seq) }
+  await expect(ramp).toHaveAttribute('data-gn-ramp', r0); await expect(ramp).toHaveAttribute('data-gn-ramp-interp', 'LINEAR')
+  await expect(curve).toHaveAttribute('data-gn-curve', c0); await expect(graph.getByRole('checkbox', { name: 'Blend clamp_factor', exact: true })).toBeChecked()
+  expect(errors).toEqual([])
 })

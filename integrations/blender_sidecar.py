@@ -335,6 +335,16 @@ class Sidecar:
                     pass
             if sets:
                 entry['settings'] = sets
+            # MAT-NODES-02: number / on-off settings (shader nodes) · colour ramp stops · curve points — what node-prop / ramp-set / curve-set change
+            props = se.node_plain_props(n, tree)
+            if props:
+                entry['props'] = props
+            ramp = se.read_ramp(n)
+            if ramp is not None:
+                entry['ramp'] = ramp
+            curves = se.read_curves(n)
+            if curves is not None:
+                entry['curves'] = curves
             if n.mute:
                 entry['mute'] = True
             # GN-NODES-01: where the node sits on the canvas in absolute terms (location is relative to its Frame in older Blender) — the app's node graph lays out from this
