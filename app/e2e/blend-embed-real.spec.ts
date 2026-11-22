@@ -26,8 +26,8 @@ test.beforeAll(() => {
   test.skip(!ELECTRON_DIR || !BPY, 'CW_ELECTRON_LINUX_DIR(Electron)과 CW_BLENDER_SIDECAR(bpy가 깔린 Python)이 있어야 돎')
   test.setTimeout(300_000)
   root = mkdtempSync(join(tmpdir(), 'cw-blend-real-'))
-  appDir = join(root, 'resources', 'app'); home = join(root, 'home'); delayFile = join(root, 'delay-ms.txt')
-  mkdirSync(appDir, { recursive: true }); mkdirSync(home)
+  appDir = join(root, 'resources', 'app'); delayFile = join(root, 'delay-ms.txt')
+  mkdirSync(appDir, { recursive: true })
   for (const f of readdirSync(join(REPO, 'desktop'))) if ((f.endsWith('.cjs') && !f.includes('.test.')) || f === 'package.json') cpSync(join(REPO, 'desktop', f), join(appDir, f))
   cpSync(join(REPO, 'integrations'), join(root, 'integrations'), { recursive: true, filter: (s) => !s.includes('__pycache__') && !s.endsWith('/tests') })
   // UI: 지금 코드로 빌드(상대 경로) + 배포 스크립트와 같은 CSP(tools/package-windows.sh에서 그대로 읽음)
@@ -43,6 +43,9 @@ test.beforeAll(() => {
   out.wrapper = wrapper
 })
 
+// PROFILE-FRESH-01(DEV_CHECKS FLAKY-CAUSES-04): 시험마다 새 사용자 폴더 — 앞 시험의 보기 기억·자동 저장이 뒤 시험에 섞이지 않게(한 시험 안 다시 켜기는 같은 폴더)
+test.beforeEach(() => { if (root) home = mkdtempSync(join(root, 'home-')) })
+
 async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await _electron.launch({ executablePath: join(ELECTRON_DIR!, 'electron'),
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', appDir],
@@ -54,6 +57,13 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900) })
   return { app, page }
 }
+/** 장면 카메라 틀 · 칸 크기 · 캔버스 자리를 한 번에(TRACE-SIZE-01) */
+const place = (page: Page) => page.evaluate(() => {
+  type El = { getAttribute(n: string): string | null; getBoundingClientRect(): { x: number; y: number; width: number; height: number } } // e2e 형식엔 DOM이 없음
+  const doc = (globalThis as unknown as { document: { querySelector(s: string): El | null } }).document
+  const st = doc.querySelector('section.blend-stage'), r = doc.querySelector('[data-testid="blend-viewport"]')?.getBoundingClientRect()
+  return { frame: st?.getAttribute('data-blend-frame') ?? '', size: st?.getAttribute('data-blend-size') ?? '', canvas: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : '', box: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null }
+})
 const stage = (page: Page) => page.locator('section.blend-stage')
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
 async function evalAfter(page: Page, seq: string) {
@@ -338,13 +348,14 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
     await page.getByRole('button', { name: '결과', exact: true }).click()
     await expect(stage(page)).toContainText(`${name}.blend`, { timeout: 60_000 })
     await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 60_000 })
-    const vp = page.getByTestId('blend-viewport')
     for (const p of truth[name]!.picks) {
       await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption(p.camera)
       await expect(stage(page)).toHaveAttribute('data-blend-view', p.camera)
-      const [fx, fy, fw, fh] = (await stage(page).getAttribute('data-blend-frame'))!.split(',').map(Number) as [number, number, number, number]
-      const box = (await vp.boundingBox())!
-      const [vw, vh] = (await stage(page).getAttribute('data-blend-size'))!.split('x').map(Number) as [number, number] // AI-SHOW-BLEND-01: 큰 화면이면 칸 크기가 그림 크기
+      // TRACE-SIZE-01(DEV_CHECKS FLAKY-CAUSES-04): 틀·크기·캔버스를 한 번에, 칸 크기가 캔버스에 맞춰진 뒤 읽음(따로 읽으면 부하 때 옛 틀 + 새 크기). 판정 그대로
+      await expect.poll(async () => { const q = await place(page); return q.frame !== '' && q.size === q.canvas }, { message: `${name} ${p.camera}: 3D 칸 크기 = 캔버스`, timeout: 10_000 }).toBe(true)
+      const q = await place(page), box = q.box!
+      const [fx, fy, fw, fh] = q.frame.split(',').map(Number) as [number, number, number, number]
+      const [vw, vh] = q.size.split('x').map(Number) as [number, number] // AI-SHOW-BLEND-01: 큰 화면이면 칸 크기가 그림 크기
       await page.mouse.click(box.x + (fx + p.x * fw) / vw * box.width, box.y + (fy + p.y * fh) / vh * box.height)
       // TRACE-RACE-01: 누른 뒤 React가 다음 그리기에서 속성을 바꿈 — 부하 때 바로 읽으면 앞 값(빈 칸)을 읽었음. 정답 값이 될 때까지 기다린 뒤 읽음(판정은 그대로 정확히 같아야 함)
       await expect(stage(page)).toHaveAttribute('data-blend-chosen', p.expect ?? '', { timeout: 5_000 }).catch(() => undefined)

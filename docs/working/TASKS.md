@@ -6,6 +6,8 @@
 
 ## 사용자가 할 것
 - [ ] FAKE-TD-NET-01(11-22 · TD-REAL-WIRE-01에서 찾음): 가짜 TD(`fake_td.py`)는 다른 망 사이 선을 아직 이음 — 진짜 TD는 안 이음. Pick 시험 9개가 `/project1 → /cw_probe/out_picture`를 바로 잇는 진짜로는 불가능한 망을 씀 → 그 시험들을 Select TOP 경유로 바꾼 뒤 가짜에서도 막기. 7414 되돌림 시험(`test_tidewell_td.Frame`)은 병렬 에이전트가 같은 UDP 포트를 쓸 때 흔들림 — 조용할 때 다시.
+
+- [ ] FLAKY-CHAIN(11-22 무인 · `claude/flaky-chain`): 진짜 종단 TRACE-01·CHAIN-01 부하 흔들림 원인 셋 고침(제품 BAR-STILL-01 보기 단추 30px 움직임 · 시험 TRACE-SIZE-01·PROFILE-FRESH-01) — 부하 중 5/5 → `claude/ui-r5`에 합치기 · 전체 `npm run check` · PC에서 결과 화면 도구가 숨은 채 '구조' 바로 누르기 확인 · 결정: BAR-STILL-01 코드로 처리(DECISION_REQUESTS 같은 이름)
 - [ ] PK-06 외부 다리 VM 몫(11-22 무인 · `claude/pk06`): 진짜 bpy로 다리 고르기 정답표 18/24 → 결함 둘 고쳐 24/24(인스턴스 주인 = `parent` · 컬렉션 원본) · 시험 8 — ui-r5에 합치기 · 남은 것: PC Windows Blender에서 실제 뷰포트 클릭(PC 묶음 10번)
 
 - [ ] PK-02·PK-18(11-22 무인 · `claude/pk0218`): 내장 Blender 길 — 새 장면 뒤 구조가 옛 장면을 붙잡던 것 · 가져오기 실행 취소 뒤 빠진 사본 · 짓는 도중 끊김을 '지었음'으로 보이던 것 고침 · 진짜 종단 2(고치기 전 실패 확인) → ui-r5에 합치기 · 전체 검사 · PC: Windows Blender File > New·장면 목록(기기 키트 3·4단계) · 결정: 끊기기 전 AI 장면 되살리기(DECISION_REQUESTS PK18-KEEP-MIDBUILD)

@@ -129,6 +129,36 @@ test('결과 화면 몰입(E4-RESULT-Q 2안): 가만히 있으면 도구가 사�
   await expect(main).toHaveAttribute('data-chrome', 'on')
 })
 
+test('BAR-STILL-01: 결과 화면 도구가 숨었다 나타나도 보기 단추가 제자리 — 숨은 채 "구조"를 눌러(누름 → 도구 보임 → 뗌) 구조 보기로', async ({ page }) => {
+  // 진짜 종단 TRACE-01이 부하 때 잡은 결함: 숨으면 "음악" 단추가 위 막대에서 아래 구석으로 빠져 가운데 맞춘 보기 단추가 약 30px 옆에 있었고,
+  // 누르는 순간 도구가 보이며 단추가 되돌아와 '나란히' 위에서 떼어짐 → 아무 보기도 안 바뀜.
+  await page.addInitScript(() => { try { globalThis.localStorage.setItem('cw.keepTools.v1', '0') } catch { /* */ } })
+  await page.goto('/?start=example')
+  const main = page.locator('main.workstation'), views = page.getByRole('navigation', { name: '보기 방식' })
+  await expect(page.getByRole('button', { name: '음악', exact: true })).toHaveCount(1)
+  const rect = () => page.evaluate(() => {
+    type El = { textContent: string | null; getBoundingClientRect(): { x: number; y: number; width: number; height: number } } // e2e 형식에는 DOM이 없음
+    const all = (globalThis as unknown as { document: { querySelectorAll(s: string): Iterable<El> } }).document.querySelectorAll('nav[aria-label="보기 방식"] button')
+    const b = [...all].find((x) => x.textContent?.trim() === '구조')!.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }
+  })
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  await expect(page.locator('.workspace-viewbar .music-open.in-bar')).toBeVisible()
+  const shown = await rect()
+  await expect(main).toHaveAttribute('data-chrome', 'off', { timeout: 4000 }) // 2초 가만히
+  await expect(page.locator('.music-open:not(.in-bar)')).toBeVisible() // 숨은 동안 음악 단추는 아래 구석에(그대로)
+  await expect(page.getByRole('button', { name: '음악', exact: true })).toHaveCount(1) // 막대에 남긴 자리는 단추가 아님
+  expect(await rect(), '도구가 숨어도 구조 단추 자리 그대로').toEqual(shown)
+  // 사람이 누르는 순서 그대로: 숨은 막대의 "구조" 자리에서 누름 → 그 누름으로 도구가 보임 → 뗌
+  await page.mouse.move(shown.x + shown.w / 2, shown.y + shown.h / 2)
+  await page.mouse.down()
+  await expect(main).toHaveAttribute('data-chrome', 'on')
+  await expect(page.locator('.workspace-viewbar .music-open.in-bar')).toBeVisible()
+  expect(await rect(), '도구가 다시 보여도 구조 단추 자리 그대로').toEqual(shown)
+  await page.mouse.up()
+  await expect(views.getByRole('button', { name: '구조', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(main).toHaveAttribute('data-view', 'structure')
+})
+
 test('VIEW-POS-01: 보기마다 구조 화면의 위치·확대를 따로 기억한다(Issue #45) — 구조에서 옮긴 화면은 나란히에 안 따라가고, 다녀오면 그대로', async ({ page }) => {
   await page.goto('/?start=example')
   await page.getByRole('button',{name:'구조',exact:true}).click()
