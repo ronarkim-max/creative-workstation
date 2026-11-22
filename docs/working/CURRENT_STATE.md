@@ -9,6 +9,14 @@
 - ASSUMPTION: RT-THICK(두께 상한 결정 0.25 m · 물 3 m) · RT-FPS(트랙 프레임 → 물결 시간 24 fps) · BOUNCE 0.12 · 물 판정 = 이름(brine·water…) + 투과.
 - Philosophy fit: 결과를 보며 바로 고치는 길을 넓힘(Cycles 몇 분 → 실시간 · 값·빛·재질 편집이 다음 장에) · 정직(“근사” 글 · 근사 표 · 잰 단위) · 원본·편집·실행 취소 경로 그대로(그리기만 바뀜) · 줄인 것 없음(스튜디오 빛·최종 렌더 Cycles·애니메이션 렌더 그대로).
 - 읽은 원문: RT_VIEW_CONTRACT(계약 변경 1~6 포함) · AGENTS.md · CLAUDE.md · PROJECT_VISION · DECISION_REQUESTS 끝(밤사이 승인) · 이 문서 VIEW3D-01·PERF-LINK-01·TIDE-ANIM-01 · 코드 blend-gl*·blend-stage·blend-orbit·blend-viewport · RT1 blend-rt.ts·blender_rt.py(부피·안개) · RT3 blend-rt-time·blend-rt-clock.
+## RT-VIEW-01 RT4 품질 대조 · 사진 텍스처(11-22 · `claude/rt-quality` · 무인)
+- 대조 도구: `cd app && node tools/rt-compare.ts` — 조수정 장 I~IV 같은 프레임·Growth·장면 카메라로 Cycles 참조 ↔ 실시간(머리 없는 Chromium · 앱과 같은 blend-gl.ts · 진짜 사이드카 evaluate) · 수치(휘도·SSIM·3×3 ΔE·짜임·채도·장 사이 변화) · 나란히 그림은 저장소 밖 `/home/claude/rt-compare/`. 결과·우선순위 = `RT_VIEW_CONTRACT_20261122.md` "품질 대조".
+- 고친 것(사이드카 매핑): 물체당 재질 = 면을 가장 많이 덮는 재질(결정이 금빛 바늘·벽이 암염 재질로 보였음) · 노드로 이어진 바탕색/빛 색 = 이어진 색 띠·그림 평균(근사).
+- 사진 스캔 텍스처(TIDE-PHOTO-01): `integrations/artworks/tidewell/textures/`(textures.json · fetch_textures.py — Poly Haven CC0 · git 밖 앱 관리 폴더 · sha256 lock) + `build_tidewell.py --textures <폴더>`(절차 층 위에 섞음 · 값 노드 TW_PhotoMix·TW_PhotoTiles) + 사이드카 `maps`·`mapProjection`. **이 VM은 Poly Haven·ambientCG가 막힘(프록시 403)** → 진짜 그림 없이 합성 그림으로 배선만 시험. 저장소 tidewell.blend는 절차 판 그대로.
+- 시험: `tools/rt-metrics.test.ts` 5 · `tools/rt-compare.test.ts` 2(bpy·Chromium 없으면 건너뜀) · `integrations/tests/test_tidewell_photo.py` 1 · 관련 Python 39 통과. 전체 check 안 돌림(지시).
+- RT1·RT2·RT3 합친 뒤 4차 대조: SSIM 0.07~0.21 → 0.32~0.39 · ΔE 38~68 → 11~16 · 장 사이 변화 크기가 Cycles와 비슷(ART-TIME-01 두 길). 남은 큰 차이: 결정이 평평한 우윳빛 · 물 아래 어둠 · 어두운 장 I·IV가 ×2.5 밝음(계약 문서 3·4차 목록).
+- 남은 것: 진짜 사진 그림은 PC/허용된 네트워크에서 `fetch_textures.py` → `build_tidewell.py --textures` → 대조 · RT2가 `RT_BOX_GLSL`을 셰이더에 넣기 · PC GPU에서 같은 대조.
+- Philosophy fit: 넓힘 — 실시간이 Cycles와 얼마나 다른지 수치·그림으로 드러냄(정직한 근사 표시) · 사진은 절차 층을 대신하지 않고 값 노드로 섞음(직접 편집) · 줄인 것 없음.
 
 ## RT-VIEW-01 · RT3 시간·편집 — 타임라인 끌기·재생을 실시간 화면이 틱마다(11-22 밤 · `claude/rt-time` · 팀 계약 RT_VIEW_CONTRACT_20261122)
 - 사용자 원문(11-22 22:53): "렌더가 된 상태로 왔다 갔다 하면서 구경도 하고 보면서 수정하고" — 방법은 맡김(22:54).

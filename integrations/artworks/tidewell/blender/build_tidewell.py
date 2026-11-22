@@ -24,7 +24,10 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-OUT = os.path.abspath(argv[0]) if argv else os.path.join(HERE, 'tidewell.blend')
+# TIDE-PHOTO-01(RT-VIEW-01 RT4): --textures <폴더> = 사진 스캔 텍스처 판(선택 · fetch_textures.py가 받은 폴더). 없으면 절차 판 그대로(같은 바이트).
+TEXTURES = os.path.abspath(argv[argv.index('--textures') + 1]) if '--textures' in argv else None
+_pos = [a for i, a in enumerate(argv) if not a.startswith('--') and (i == 0 or argv[i - 1] != '--textures')]
+OUT = os.path.abspath(_pos[0]) if _pos else os.path.join(HERE, 'tidewell.blend')
 
 FPS, BPM, BARS = 24, 72, 64
 FRAMES_PER_BAR = int(round(FPS * 60 / BPM * 4))  # 80
@@ -1164,6 +1167,72 @@ scene.render.film_transparent = False
 scene['tw_chapter_frames'] = list(CHAPTER_FRAMES)
 scene['tw_bpm'] = BPM
 scene['tw_bars'] = BARS
+
+
+
+def photo_layer(mat, role, files, tiles, mix):
+    '''TIDE-PHOTO-01: 절차 벽 재질 위에 사진 스캔 지도를 **섞음**(대신하지 않음 — 줄무늬·젖음·반짝임 절차 층은 그대로 남고 값 노드로 섞는 양을 고침).
+    노드 이름(앱·사이드카가 찾음): TW_Photo_BaseColor·TW_Photo_Roughness·TW_Photo_Normal·TW_Photo_Height(이미지 · 상자 투영 = 3면 투영 · 물체 좌표)
+    · TW_PhotoMix(섞는 양 0..1) · TW_PhotoTiles(1 m에 몇 번 되풀이). 젖음 어둡게는 사진 색에도 곱함(수면 가까이 젖은 바위).'''
+    nt = mat.node_tree
+    n, L = nt.nodes, nt.links
+    bs = n['Rock Salt BSDF']
+    tc = next(x for x in n if x.type == 'TEX_COORD')
+    mixv = n.new('ShaderNodeValue'); mixv.name = mixv.label = 'TW_PhotoMix'; mixv.outputs[0].default_value = mix; mixv.location = (100, 900)
+    tv = n.new('ShaderNodeValue'); tv.name = tv.label = 'TW_PhotoTiles'; tv.outputs[0].default_value = tiles; tv.location = (-2100, 900)
+    mp = n.new('ShaderNodeMapping'); mp.location = (-1900, 900); L.new(tc.outputs['Object'], mp.inputs['Vector']); L.new(tv.outputs[0], mp.inputs['Scale'])
+
+    def img(kind, path, colour):
+        t = n.new('ShaderNodeTexImage'); t.name = t.label = 'TW_Photo_' + kind; t.location = (-1600, 900 - 300 * len([x for x in n if x.name.startswith('TW_Photo_')]))
+        t.image = bpy.data.images.load(path, check_existing=True); t.image.colorspace_settings.name = 'sRGB' if colour else 'Non-Color'
+        t.projection, t.projection_blend = 'BOX', 0.3
+        L.new(mp.outputs[0], t.inputs['Vector'])
+        return t
+    if files.get('baseColor'):
+        t = img('BaseColor', files['baseColor'], True)
+        wcol = n['Wet Darken']
+        wet_b = wcol.inputs[7].links[0].from_socket if wcol.inputs[7].is_linked else None  # Mix RGBA 'B' (젖음 어둡게 색)
+        pw = n.new('ShaderNodeMix'); pw.data_type = 'RGBA'; pw.blend_type = 'MULTIPLY'; pw.location = (100, 700); pw.inputs[0].default_value = 1.0
+        L.new(t.outputs['Color'], pw.inputs[6])
+        if wet_b is not None:
+            L.new(wet_b, pw.inputs[7])
+        pm = n.new('ShaderNodeMix'); pm.data_type = 'RGBA'; pm.name = 'TW_Photo_Albedo_Mix'; pm.location = (350, 600)
+        L.new(mixv.outputs[0], pm.inputs[0]); L.new(wcol.outputs[2], pm.inputs[6]); L.new(pw.outputs[2], pm.inputs[7])
+        L.new(pm.outputs[2], bs.inputs['Base Color'])
+        px = list(t.image.pixels)  # 평균색 → 재질 '뷰포트 표시' 색(Solid 보기·실시간 화면의 근사 색 — 사이드카가 읽음)
+        if px:
+            cnt = len(px) // 4
+            avg = [sum(px[k::4]) / cnt for k in range(3)]
+            mat.diffuse_color = (*(c * 0.75 for c in avg), 1.0)  # 0.75 ≈ 절차 층 평균 젖음 어둡게(ASSUMPTION — 실시간 대조로 고침)
+    if files.get('roughness'):
+        t = img('Roughness', files['roughness'], False)
+        rsrc = bs.inputs['Roughness'].links[0].from_socket
+        rm = n.new('ShaderNodeMix'); rm.data_type = 'FLOAT'; rm.name = 'TW_Photo_Rough_Mix'; rm.location = (350, 300)
+        L.new(mixv.outputs[0], rm.inputs[0]); L.new(rsrc, rm.inputs[2]); L.new(t.outputs['Color'], rm.inputs[3])
+        L.new(rm.outputs[0], bs.inputs['Roughness'])
+    if files.get('normal'):
+        t = img('Normal', files['normal'], False)
+        nm = n.new('ShaderNodeNormalMap'); nm.name = 'TW_Photo_NormalMap'; nm.location = (-1300, -1100)
+        L.new(t.outputs['Color'], nm.inputs['Color']); L.new(mixv.outputs[0], nm.inputs['Strength'])
+        first_bump = next(x for x in n if x.type == 'BUMP' and x.name != 'Grain Bump')
+        L.new(nm.outputs['Normal'], first_bump.inputs['Normal'])
+    if files.get('height'):
+        img('Height', files['height'], False)  # 실시간 시차·변위용(사이드카 maps.height) — Cycles는 절차 변위 그대로(ASSUMPTION: 변위 두 겹이 되지 않게)
+    mat['tw_photo'] = {'role': role, **{k: os.path.basename(v) for k, v in files.items()}}
+
+
+if TEXTURES:
+    import json as _json
+    _man = _json.load(open(os.path.join(HERE, '..', 'textures', 'textures.json'), encoding='utf-8'))
+    _lock_p = os.path.join(TEXTURES, 'textures.lock.json')
+    _lock = _json.load(open(_lock_p, encoding='utf-8')) if os.path.exists(_lock_p) else {'files': {}}
+    for _role, _r in _man['roles'].items():
+        _files = {v['map']: os.path.join(TEXTURES, k) for k, v in _lock['files'].items() if v.get('role') == _role and os.path.exists(os.path.join(TEXTURES, k))}
+        if _files and bpy.data.materials.get(_role) is not None:
+            photo_layer(bpy.data.materials[_role], _role, _files, 1.0 / _r.get('scale', 0.35), _r.get('mix', 0.65))
+            print('TW photo', _role, sorted(_files))
+        else:
+            print('TW photo 없음(절차 그대로):', _role)
 
 bpy.context.preferences.filepaths.save_version = 0
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
