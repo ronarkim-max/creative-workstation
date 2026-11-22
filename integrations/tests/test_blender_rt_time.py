@@ -66,7 +66,7 @@ class EvaluateAtFrame(unittest.TestCase):
 
     def test_current_frame_is_put_back(self):
         r = self.r[4]
-        self.assertNotIn('frame', r)  # frame 없는 evaluate = 예전 그대로
+        self.assertEqual(r['frame'], 1)  # frame 없는 evaluate = 지금 프레임(RT1: 답에 늘 평가한 프레임)
         x, _ = xs(r, 'Mover'); self.assertAlmostEqual(sum(x) / len(x), -2, 4)  # 지금 프레임 1 그대로
         _, z = xs(r, 'Wave'); self.assertAlmostEqual(min(z), 1 / 24, 4)
 
