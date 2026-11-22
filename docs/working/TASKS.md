@@ -5,7 +5,8 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
-- [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — 고칠지) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
+- [ ] PERF-LINK-01(11-22 무인 · `claude/perf-link`): 잇기 한 바퀴·화면 멈춤 고침·진짜 종단 단언 끝 → `claude/artwork-tidewell`(또는 ui-r5)에 합침 · PC(GPU)에서 Tidewell 재생 중 3D 갱신·화면 멈춤 확인 · 재생 중 월드 프레임 2.5 s 간격(ASSUMPTION PERF-FRAME-BUSY) 괜찮은지
+- [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — **PERF-LINK-01로 고침**, 위 줄) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
 - [ ] ART-TIDEWELL-01 TD + TD-BACK-01(11-22 무인): TD 빌드 글·GLSL·되돌림 길 구현·시험 끝(`claude/art-td`) → `claude/artwork-tidewell`에 합침 · PC 진짜 TD에서 빌드 글 실행 + 밝기 → Max 잔향 확인(요청표 80) · "코드로/기능으로" 답(DECISION_REQUESTS TD-BACK-01)
 - [ ] MAT-NODES-01(11-21 19:09): 재질 노드 그래프 구현·시험 끝(`claude/mat-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 숫자 설정·색 램프·이미지·안쪽 그룹 편집은 안 함
 - [ ] NO-SOLARPUNK-01(11-21 19:09): 솔라펑크 예제·세계수 제거 끝(`claude/no-solarpunk`) → ui-r5에 합치기 · 전체 검사 · 새 시험 짓기(probe-build)를 실제 Blender·TD·Max에서 한 번(요청표 77)

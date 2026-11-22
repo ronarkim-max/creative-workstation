@@ -49,7 +49,12 @@ export interface EvaluatedMesh { object: string; positions: Float32Array | numbe
   /** VIEW3D-01(더하기만 — 옛 답에는 없음): 면이 부드러운가 · 첫 재질의 실제 값(approx = 이어진 입력의 기본값) · 물체 변환(blend-orbit.ts ObjXform) */
   smooth?: boolean
   material?: { name: string; color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[]; approx?: boolean }
-  xform?: { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; animated?: boolean; parents?: string[] } }
+  xform?: { location: number[]; rotation: number[]; scale: number[]; mode: string; matrix: number[]; basis: number[]; animated?: boolean; parents?: string[] }
+  /** PERF-LINK-01(더하기만 — known을 보낸 evaluate의 답에만): 이 물체의 평가된 메시 자료(점·법선·삼각형·부드러움·세계 행렬·인스턴스 출처·재질·변환) 지문 */
+  fp?: string }
+/** PERF-LINK-01: known으로 보낸 지문과 같은 물체 — 메시를 다시 보내지 않음(앱이 가진 그 물체의 메시가 지금 평가와 같다는 뜻). 재기는 measures에 진짜 평가값으로 옴 */
+export interface SameMesh { object: string; fp: string; same: true }
+export const isSameMesh = (m: EvaluatedMesh | SameMesh): m is SameMesh => (m as SameMesh).same === true
 
 /** TRACE-01(더하기만 — 옛 요청·답은 그대로): 장면 카메라(세계 행렬 16 · 카메라 공간 그림 틀 네 귀: 오른쪽 위·오른쪽 아래·왼쪽 아래·왼쪽 위) */
 export interface BlendCamera { name: string; active: boolean; type: 'PERSP' | 'ORTHO' | string; matrix: number[]; frame: number[][] }
@@ -103,9 +108,11 @@ export interface SceneState { frame: number; objects: StateObject[]; groups: Sta
 export type SidecarRequest =
   | { id: number; gen: Gen; type: 'open'; path: string /* 사본 경로 */ }
   | { id: number; gen: Gen; type: 'close' } /* AI-FIRST-SCENE-01: 연 사본을 닫음(빈 장면 · 디스크 파일 그대로) — 답은 done */
-  | { id: number; gen: Gen; type: 'read' }
+  /** PERF-LINK-01(더하기만): known = 앱이 가진 장면의 지문(지난 답의 hash) — 같으면 답이 { same: true, hash }(장면을 다시 안 보냄) */
+  | { id: number; gen: Gen; type: 'read'; known?: string }
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
-  | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][] }
+  /** PERF-LINK-01(더하기만): known = { 물체: 앱이 가진 메시 지문 } — 있으면 답의 meshes에 지문(fp)이 붙고, 같은 물체는 SameMesh로만 옴(빈 {}도 '지문 주세요') */
+  | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][]; known?: Record<string, string> }
   | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number }; /** VIEW3D-01: 앱 자유 시점 — 그 자리의 임시 원근 카메라로(세계 행렬 행 우선 16 · 세로 화각 라디안) */ view?: { matrix: number[]; fov: number; near?: number; far?: number }; /** VIEW3D-01: 세계가 검은 장면의 미리보기에 임시 스튜디오 세계(장면은 그대로) */ studio?: boolean }
   | { id: number; gen: Gen; type: 'save'; path: string; /** AI-BLEND-KEEP-01: 새 파일에 떠 둠(열린 파일 그대로) */ copy?: true }
   /** AI-BLEND-KEEP-01: 지금 장면을 새 앱 관리 사본(<sha256>.blend)으로 떠 둠 — 데스크톱(blend-store)이 이름을 정함 · 답은 kept */
@@ -121,8 +128,11 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'frame'; seconds: number }
 
 export type SidecarReply =
-  | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene }
-  | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: EvaluatedMesh[]; measures: Measure[]; ms: number; cameras?: BlendCamera[] }
+  | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene; /** PERF-LINK-01(더하기만): 읽은 장면의 지문 */ hash?: string; same?: undefined }
+  /** PERF-LINK-01: read known이 지금 장면 지문과 같음 — 앱이 가진 장면이 지금 장면 */
+  | { id: number; gen: Gen; ok: true; type: 'scene'; same: true; hash: string; scene?: undefined }
+  /** PERF-LINK-01: known을 보낸 요청이면 meshes에 SameMesh가 섞일 수 있음(바뀐 물체는 메시 전부) · sent = 메시를 다시 보낸 물체 수 */
+  | { id: number; gen: Gen; ok: true; type: 'evaluated'; meshes: (EvaluatedMesh | SameMesh)[]; measures: Measure[]; ms: number; cameras?: BlendCamera[]; sent?: number }
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
   | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)을 썼음 */ studio?: boolean }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }

@@ -89,7 +89,7 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     }
     const reply = await car.request(out);
     if (renderName && reply && reply.ok && reply.type === 'rendered') { if (baseOf(renderName) === views) pruneViews(renderName); return { ...reply, out: renderName }; }
-    return reply;
+    return typedMeshes(reply); // PERF-LINK-01: 평가 메시는 형식 배열로(화면 IPC가 바이트 덩어리로 옮김)
   }
 
   /**
@@ -160,4 +160,13 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
   return { importScene, request, renderImage, analyze, dir };
 }
 
-module.exports = { createBlendStore };
+/**
+ * PERF-LINK-01: 평가 답의 메시 숫자 배열 → 형식 배열(Float32Array 점·법선 · Uint32Array 삼각형). 화면으로 가는 IPC(구조적 복제)가 숫자 하나하나가 아니라
+ * 바이트 덩어리로 옮겨 화면 스레드가 큰 배열을 풀며 멈추지 않게. 값은 그대로(뷰포트가 어차피 Float32로 GPU에 올림 · 재기는 사이드카가 이미 잼). 다른 답은 그대로.
+ */
+function typedMeshes(reply) {
+  if (!reply || !reply.ok || reply.type !== 'evaluated' || !Array.isArray(reply.meshes)) return reply;
+  return { ...reply, meshes: reply.meshes.map((m) => (m && Array.isArray(m.positions) ? { ...m, positions: Float32Array.from(m.positions), indices: Uint32Array.from(m.indices || []), ...(Array.isArray(m.normals) ? { normals: Float32Array.from(m.normals) } : {}) } : m)) };
+}
+
+module.exports = { typedMeshes, createBlendStore };

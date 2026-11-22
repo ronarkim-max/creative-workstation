@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
-const { createBlendStore } = require('./blend-store.cjs');
+const { createBlendStore, typedMeshes } = require('./blend-store.cjs');
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 function setup({ pick, kind = 'embedded', ping = true } = {}) {
@@ -137,4 +137,15 @@ test('AI-BLEND-KEEP-01 떠 두기: 사이드카가 새 임시 파일에 copy로 
   assert.deepEqual(fs.readdirSync(t.dir).sort(), [imp.copy, r.copy].sort()); // 임시 이름은 안 남음
   const again = await store.request({ id: 6, gen, type: 'save', snapshot: true }); assert.equal(again.copy, r.copy); assert.equal(fs.readdirSync(t.dir).length, 2);
   body = null; const bad = await store.request({ id: 7, gen, type: 'save', snapshot: true }); assert.equal(bad.ok, false); assert.equal(fs.readdirSync(t.dir).length, 2);
+});
+
+test('PERF-LINK-01 typedMeshes: 평가 답의 메시만 형식 배열로(값 그대로 · 같음 표시·다른 답은 그대로) — 화면 IPC가 바이트 덩어리로 옮김', () => {
+  const r = { id: 1, gen: { work: 'w', seq: 1 }, ok: true, type: 'evaluated', ms: 2, measures: [{ name: 'area', object: 'A', value: 1.5 }],
+    meshes: [{ object: 'A', positions: [0, 0.5, 1.25, 2, 0, 0], indices: [0, 1, 1], normals: [0, 0, 1, 0, 0, 1], fp: 'f1', material: { name: 'm', color: [1, 0, 0] } }, { object: 'B', fp: 'f2', same: true }] };
+  const t = typedMeshes(r);
+  assert.ok(t.meshes[0].positions instanceof Float32Array); assert.ok(t.meshes[0].indices instanceof Uint32Array); assert.ok(t.meshes[0].normals instanceof Float32Array);
+  assert.deepEqual([...t.meshes[0].positions], [0, 0.5, 1.25, 2, 0, 0]); assert.deepEqual([...t.meshes[0].indices], [0, 1, 1]);
+  assert.deepEqual(t.meshes[0].material, r.meshes[0].material); assert.equal(t.meshes[0].fp, 'f1');
+  assert.deepEqual(t.meshes[1], { object: 'B', fp: 'f2', same: true }); assert.deepEqual(t.measures, r.measures);
+  for (const other of [{ ok: true, type: 'scene', scene: {} }, { ok: false, error: 'x' }, null]) assert.equal(typedMeshes(other), other);
 });

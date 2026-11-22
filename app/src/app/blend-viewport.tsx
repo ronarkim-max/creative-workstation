@@ -17,9 +17,14 @@ import { dispatchBlendEdits } from './blend-client.ts'
 import { BlendGizmo, GizmoTools } from './blend-gizmo.tsx'
 import { commitAbout, gizmoShape, localAxes, pivotOf, previewsAbout, transformRoots, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
 import { createRenderer, type GlRenderer } from './blend-gl.ts'
+import { createRemoteRenderer } from './blend-gl-remote.ts'
 import { cameraFrameRect, pickTri, projectCamera } from './blend-view.ts'
 import { AXIS, add, axes, cameraMatrices, fitOfObjects, frameView, numpadView, orbit, pan, pickRay, projMatrix, rayAt, transformText, viewFromCamera, viewMatrix, zoom,
+
   type Axis, type ObjXform, type OrbitView, type TransformKind, type TransformNow, type ViewFit } from './blend-orbit.ts'
+
+/** PERF-LINK-01: 일꾼에 넘긴 캔버스 → 그 손잡이(같은 캔버스의 다시 붙기에 씀) */
+const remotes = new WeakMap<HTMLCanvasElement, { r: GlRenderer; timer: ReturnType<typeof setTimeout> | undefined }>()
 
 export interface ViewportProps {
   nodeId: NodeId; store?: DocumentStore | null; meshes: readonly EvaluatedMesh[]; evalSeq: number; fit: ViewFit | null
@@ -46,6 +51,7 @@ export function BlendViewport3D(p: ViewportProps) {
   const { meshes, W, H, view, cam, chosen } = p
   const canvas = useRef<HTMLCanvasElement>(null), gl = useRef<GlRenderer | null>(null)
   const [glKind, setGlKind] = useState<'webgl2' | 'none' | ''>('')
+  const [glThread, setGlThread] = useState<'main' | 'worker'>('main')
   const [modal, setModal] = useState<Modal | null>(null)
   /** 확정한 뒤 새 평가가 올 때까지 미리보기 유지(제자리로 튀지 않게) */
   const [held, setHeld] = useState<{ ms: Map<string, Float32Array>; seq: number } | null>(null)
@@ -67,18 +73,40 @@ export function BlendViewport3D(p: ViewportProps) {
   const nowOf = (m: Modal): TransformNow | null => (pivot && !cam ? transformAbout(m.kind, m.axis, view, pivot, m.start, m.now, W, H, m.via) : null)
   const tnow = modal ? nowOf(modal) : null
 
-  useEffect(() => { const c = canvas.current; if (!c) return; const r = createRenderer(c); gl.current = r; setGlKind(r ? 'webgl2' : 'none'); return () => { r?.dispose(); gl.current = null } }, [])
+  // PERF-LINK-01: 그리기는 일꾼 스레드에서(되면) — GPU 쪽이 밀려도 화면 스레드가 메시 올리기에서 기다리지 않게. 안 되는 곳은 예전처럼 여기서.
+  // 넘긴 캔버스는 되돌릴 수 없어 같은 캔버스의 다시 붙기(React 개발 모드의 두 번 붙기)에는 같은 손잡이를 씀(떼기는 한 틱 미룸)
+  useEffect(() => {
+    const c = canvas.current; if (!c) return
+    const kept = remotes.get(c)
+    let r: GlRenderer | null
+    if (kept) { clearTimeout(kept.timer); r = kept.r; setGlKind('webgl2') }
+    else {
+      r = createRemoteRenderer(c, (ok) => setGlKind(ok ? 'webgl2' : 'none'))
+      if (r) remotes.set(c, { r, timer: undefined })
+      else { r = createRenderer(c); setGlKind(r ? 'webgl2' : 'none') }
+    }
+    gl.current = r; setGlThread(r?.thread ?? 'main')
+    return () => {
+      const k = remotes.get(c)
+      if (k && k.r === r) k.timer = setTimeout(() => { remotes.delete(c); r?.dispose() }, 0)
+      else r?.dispose()
+      gl.current = null
+    }
+  }, [])
   useEffect(() => { gl.current?.setMeshes(meshes) }, [meshes, glKind])
   useEffect(() => { if (held && p.evalSeq !== held.seq) setHeld(null) }, [p.evalSeq, held])
   useEffect(() => {
     const c = canvas.current, r = gl.current; if (!c || !r) return
     const dpr = Math.min(2, window.devicePixelRatio || 1), pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr))
-    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph }
+    if (r.resize) r.resize(pw, ph)
+    else if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph }
     const preview = new Map<string, Float32Array>()
     if (held) for (const [o, m] of held.ms) preview.set(o, m)
     if (tnow && pivot) for (const [o, m] of previewsAbout(sel, tnow)) preview.set(o, m)
     r.draw(camM ? { ...camM, selected: chosen, also, preview, grid: true } : { view: viewMatrix(view), proj: projMatrix(view, W / Math.max(1, H), p.fit?.r ?? 0), selected: chosen, also, preview, grid: true })
-  })
+  // PERF-LINK-01: 그림에 쓰는 것이 바뀔 때만 다시 그림(예전엔 화면이 다시 그려질 때마다 — 재생 중 타임라인·잇기 숫자가 바뀔 때마다 장면 전체를 다시 그려
+  // GPU(이 VM은 소프트웨어 GL)가 밀리고, 메시 올리기(bufferData)가 그 뒤에서 화면 스레드를 몇 초씩 붙잡았음)
+  }, [meshes, glKind, W, H, view, camM, chosen, also, held, modal, sel, pivot, p.fit]) // eslint-disable-line react-hooks/exhaustive-deps
   // 고치는 중에만 숫자 줄을 씀(끝난 뒤에는 건드리지 않음 — 확정이 남긴 알림 '못 고쳤어요…'를 지우지 않게)
   useEffect(() => { if (tnow) p.onStatus(`${transformText(tnow)}${sel.length > 1 ? ` · ${sel.length}개 함께` : ''} · Enter 확정 · Esc 취소 · X/Y/Z 축`) }, [tnow ? transformText(tnow) : '']) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -188,7 +216,7 @@ export function BlendViewport3D(p: ViewportProps) {
   const ax = axes(view)
   return <>
     <canvas ref={canvas} tabIndex={0} role="img" aria-label="내장 Blender 장면 3D 보기 — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S로 고쳐요" data-testid="blend-viewport"
-      data-blend-gl={glKind} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool}
+      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool}
       style={{ width: '100%', height: '100%', cursor: modal ? 'move' : 'grab', touchAction: 'none', outline: 'none' }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDragging(false) }} onKeyDown={key} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }} />
     {frame && <div className="blend-cam-frame" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }} />}
