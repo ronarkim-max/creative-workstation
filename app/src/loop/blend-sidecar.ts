@@ -119,12 +119,12 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'read'; known?: string }
   | { id: number; gen: Gen; type: 'edit'; edits: SidecarEdit[] }
   /** PERF-LINK-01(더하기만): known = { 물체: 앱이 가진 메시 지문 } — 있으면 답의 meshes에 지문(fp)이 붙고, 같은 물체는 SameMesh로만 옴(빈 {}도 '지문 주세요') */
-  | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][]; known?: Record<string, string>; /** RT-VIEW-01: false면 재질·빛·세계 칸을 빼고 · 'b64'면 메시를 base64 바이트로(데스크톱이 저절로 붙이고 형식 배열로 풂) */ rt?: boolean; enc?: 'b64' }
+  | { id: number; gen: Gen; type: 'evaluate'; objects?: string[]; measures?: Measure['name'][]; known?: Record<string, string>; /** RT-VIEW-01: { 물체: 가진 삼각형 지문(topo) } — 같으면 그 물체 답에 indices 없음(topoSame) */ knownTopo?: Record<string, string>; /** RT-VIEW-01: false면 재질·빛·세계 칸을 빼고 · 'b64'면 메시를 base64 바이트로(데스크톱이 저절로 붙이고 형식 배열로 풂) */ rt?: boolean; enc?: 'b64' }
   /** RT-VIEW-01: 애니메이션을 프레임마다 실제로 평가한 값(blend-rt.ts) */
   | ({ id: number; gen: Gen } & TracksRequestBody)
   /** RT-VIEW-01: 절차 질감 굽기(Cycles · 같은 열쇠면 다시 쓰기) */
   | ({ id: number; gen: Gen } & BakeRequestBody)
-  | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number }; /** VIEW3D-01: 앱 자유 시점 — 그 자리의 임시 원근 카메라로(세계 행렬 행 우선 16 · 세로 화각 라디안) */ view?: { matrix: number[]; fov: number; near?: number; far?: number }; /** VIEW3D-01: 세계가 검은 장면의 미리보기에 임시 스튜디오 세계(장면은 그대로) */ studio?: boolean; /** TIDE-ANIM-01: 이 프레임의 장면으로 그림(그린 뒤 지금 프레임은 되돌림 · 장면 모양 그대로) */ frame?: number }
+  | { id: number; gen: Gen; type: 'render'; out: string; width: number; height: number; samples?: number; /** BLEND-QUALITY-01: WORKBENCH(Solid 보기)·EEVEE(재질 보기)·CYCLES(최종) */ engine?: RenderEngine; /** 카메라 없는 장면: 앱 고정 시점(중심·반지름) — 사이드카가 같은 시점의 임시 카메라로 그림 */ fit?: { c: number[]; r: number }; /** VIEW3D-01: 앱 자유 시점 — 그 자리의 임시 원근 카메라로(세계 행렬 행 우선 16 · 세로 화각 라디안) */ view?: { matrix: number[]; fov: number; near?: number; far?: number }; /** VIEW3D-01: 세계가 검은 장면의 미리보기에 임시 스튜디오 세계(장면은 그대로) */ studio?: boolean; /** TIDE-ANIM-01: 이 프레임의 장면으로 그림(그린 뒤 지금 프레임은 되돌림 · 장면 모양 그대로) */ frame?: number; /** RT-VIEW-01: false = 이 한 장만 움직임 흐림 끔(약 2배 빠름 · 답 look에 적힘) */ motionBlur?: false }
   | { id: number; gen: Gen; type: 'save'; path: string; /** AI-BLEND-KEEP-01: 새 파일에 떠 둠(열린 파일 그대로) */ copy?: true }
   /** AI-BLEND-KEEP-01: 지금 장면을 새 앱 관리 사본(<sha256>.blend)으로 떠 둠 — 데스크톱(blend-store)이 이름을 정함 · 답은 kept */
   | { id: number; gen: Gen; type: 'save'; snapshot: true }
@@ -147,7 +147,9 @@ export type SidecarReply =
   | ({ id: number; gen: Gen; ok: true } & TracksReplyBody)
   | ({ id: number; gen: Gen; ok: true } & BakeReplyBody)
   | { id: number; gen: Gen; ok: true; type: 'done'; note?: string }
-  | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)을 썼음 */ studio?: boolean; /** TIDE-ANIM-01: 그린 프레임 */ frame?: number; /** RENDER-GPU-01 */ render_device?: string }
+  | { id: number; gen: Gen; ok: true; type: 'rendered'; out: string; ms: number; /** 실제로 그린 엔진(EEVEE가 안 되면 CYCLES) */ engine?: string; /** 카메라 이름 · 'temp' = 카메라 없는 장면을 앱 고정 시점 임시 카메라로 */ view?: string | null; gpu?: { backend: string; device: string; renderer: string }; fallback?: string; /** VIEW3D-01: 미리보기 조명(임시 스튜디오 세계)을 썼음 */ studio?: boolean; /** TIDE-ANIM-01: 그린 프레임 */ frame?: number; /** RENDER-GPU-01 */ render_device?: string
+    /** RT-VIEW-01 측정: 단계별 ms(frameSet = 그 프레임으로 옮김 · render = 엔진 그리기 + PNG 쓰기 · restore = 지금 프레임으로 되돌림) · 한 장 값을 키우는 장면 설정 */
+    timing?: { frameSet?: number; render?: number; restore?: number }; look?: { motionBlur: boolean; mbSteps: number; volumeSamples: number; volumeTile: string; volumeShadows: boolean; raytracing: boolean; shadowLights: number } }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: true; type: 'kept'; copy: string; sha256: string }
   | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean }

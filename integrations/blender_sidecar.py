@@ -674,8 +674,19 @@ class Sidecar:
             for host in list(self._mcache):
                 if host not in fps:
                     del self._mcache[host]
+        # RT-VIEW-01(더하기만): knownTopo = { 물체: 앱이 가진 삼각형 지문 } — 같으면 indices를 빼고 topoSame(점만 바뀌는 물결 같은 물체)
+        kt = req.get('knownTopo')
+        kt = kt if isinstance(kt, dict) else None
         for m in out:
+            if m.get('same'):
+                continue
+            if kt is not None:  # 빈 {}도 '삼각형 지문 주세요'
+                m['topo'] = _topo_fp(m)
+                if kt.get(m['object']) == m['topo']:
+                    m['topoSame'] = True
             _encode_mesh(m)
+            if m.get('topoSame'):
+                m.pop('indices', None)
         reply = {'type': 'evaluated', 'meshes': out, 'measures': measures, 'ms': round((time.perf_counter() - t0) * 1000, 2)}
         if known is not None:
             reply['sent'] = len(out) - len(skip)
@@ -1294,6 +1305,9 @@ class Sidecar:
         # previews (WORKBENCH·EEVEE) draw on a transparent film so the app's dark stage shows behind, like Blender's viewport;
         # the final Cycles render keeps the scene's own film setting. Restored after (the scene is unchanged).
         film = r.film_transparent
+        mb_keep = r.use_motion_blur
+        if req.get('motionBlur') is False:  # RT-VIEW-01(더하기만): 움직임 흐림만 이 한 장에서 끔(EEVEE는 흐림 단계마다 장면을 다시 그려 한 장 값이 약 2배 — 측정) · 뒤에 되돌림 · 답 look에 적힘
+            r.use_motion_blur = False
         if asked != 'CYCLES' and not anim:
             r.film_transparent = True
         # VIEW3D-01: preview look only — Solid shows the materials' real base colours, and a scene whose world is black gets a
@@ -1323,6 +1337,8 @@ class Sidecar:
             raise Fail('blender-error', '렌더 실패: %s' % e)
         finally:
             r.film_transparent = film
+            mb_used = bool(r.use_motion_blur)
+            r.use_motion_blur = mb_keep
             undo_look['restore']()
             if temp is not None:
                 scene.camera = keep_cam
@@ -1340,7 +1356,7 @@ class Sidecar:
                 'width': w, 'height': h, **({'gpu': gi} if gi else {}), **({'fallback': fell} if fell else {}), **({'studio': True} if undo_look['studio'] else {}),
                 **({'render_device': getattr(self, '_render_device', 'CPU')} if engine == 'CYCLES' else {}), **({'frame': fr} if anim else {}), 'timing': timing,
                 # RT-VIEW-01 측정: 그 장면 설정이 한 장 값을 얼마나 키우는지(PC에서 숫자를 그대로 받으려고)
-                'look': {'motionBlur': bool(r.use_motion_blur), 'mbSteps': int(getattr(scene.eevee, 'motion_blur_steps', 1)),
+                'look': {'motionBlur': mb_used, 'mbSteps': int(getattr(scene.eevee, 'motion_blur_steps', 1)),
                          'volumeSamples': int(getattr(scene.eevee, 'volumetric_samples', 0)), 'volumeTile': str(getattr(scene.eevee, 'volumetric_tile_size', '')),
                          'volumeShadows': bool(getattr(scene.eevee, 'use_volumetric_shadows', False)), 'raytracing': bool(getattr(scene.eevee, 'use_raytracing', False)),
                          'shadowLights': sum(1 for o in scene.objects if o.type == 'LIGHT' and not o.hide_render and getattr(o.data, 'use_shadow', False))}}
@@ -1706,6 +1722,17 @@ def _finish_mesh(np, m, b64):
         idx = np.concatenate(m.pop('_idx')) if m.get('_idx') else np.empty(0, np.uint32)
         m.pop('_nv', None); m.pop('_nt', None)
         m['_arr'] = (pos, nor, idx)  # encoded by _encode_mesh after the measures
+
+
+def _topo_fp(m):
+    import hashlib
+    h = hashlib.sha1(b'topo|')
+    if '_arr' in m:
+        h.update(b'%d|' % (len(m['_arr'][0]) // 3)); h.update(m['_arr'][2].astype('<u4').tobytes())
+    else:
+        from array import array
+        h.update(b'%d|' % (len(m['positions']) // 3)); h.update(array('I', m['indices']).tobytes())
+    return h.hexdigest()
 
 
 def _encode_mesh(m):

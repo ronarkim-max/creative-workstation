@@ -42,6 +42,7 @@ class NodeRt {
   geo: GeoScheduler
   /** 지오메트리 메시의 지문(같으면 사이드카가 '같음'만 → 같은 객체를 다시 씀 · GPU 버퍼도) */
   lastGeo = new Map<string, EvaluatedMesh>()
+  geoCount = new Map<string, number>()
   status: RtStatus = { sampled: false, tracks: 'none', why: '', frame: null, geoFrame: null, geoTargets: 0, fps: 0, cached: 0, key: '' }
   draws: number[] = []
   /** 편집 직후 사이드카가 그 편집을 받을 때까지(맞춤 바퀴) 기다리는 중 */
@@ -106,15 +107,23 @@ class NodeRt {
   private async evalGeo(j: GeoJob): Promise<EvaluatedMesh[] | null> {
     if (this.settling) await this.settling
     const targets = this.set?.geometry ?? []; if (!targets.length) return null
-    const known: Record<string, string> = {}
-    for (const o of targets) { const m = this.lastGeo.get(o); if (m?.fp) known[o] = m.fp }
-    const rep = await ask(this.nodeId, this.seq, { type: 'evaluate', frame: j.frame, objects: targets, measures: [], known })
+    const known: Record<string, string> = {}, knownTopo: Record<string, string> = {}
+    for (const o of targets) {
+      const m = this.lastGeo.get(o); if (m?.fp) known[o] = m.fp
+      // RT1 knownTopo: 삼각형이 같으면 점·법선만 옴(수면처럼 점만 움직이는 물체) — 물체 하나에 메시 하나일 때만(인스턴스 여럿이면 어느 것인지 모름)
+      const topo = (m as { topo?: string } | undefined)?.topo; if (topo && this.geoCount.get(o) === 1) knownTopo[o] = topo
+    }
+    // rt: false — 지오메트리 프레임에는 재질·빛·세계 칸이 필요 없음(그 값은 트랙 · 맞춤 바퀴의 평가)
+    const rep = await ask(this.nodeId, this.seq, { type: 'evaluate', frame: j.frame, objects: targets, measures: [], known, knownTopo, rt: false })
     if (!rep || rep.type !== 'evaluated' || !Array.isArray(rep.meshes)) return null
     // 옛 사이드카(frame을 모름)면 그 답은 지금 장면 프레임의 것 — 다른 프레임 이름으로 캐시하지 않음
     if (rep.frame !== j.frame) return null
-    const merged = mergeMeshes(rep.meshes as (EvaluatedMesh | SameMesh)[], this.lastGeo)
+    const list = rep.meshes as (EvaluatedMesh & { topoSame?: boolean } | SameMesh)[]
+    for (const m of list) if ((m as { topoSame?: boolean }).topoSame) { const had = this.lastGeo.get(m.object); if (!had) { this.lastGeo.clear(); return null } (m as EvaluatedMesh).indices = had.indices }
+    const merged = mergeMeshes(list, this.lastGeo)
     if (!merged) { this.lastGeo.clear(); return null }
-    for (const m of merged) this.lastGeo.set(m.object, m)
+    this.geoCount.clear()
+    for (const m of merged) { this.lastGeo.set(m.object, m); this.geoCount.set(m.object, (this.geoCount.get(m.object) ?? 0) + 1) }
     return merged
   }
 
