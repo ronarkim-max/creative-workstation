@@ -118,7 +118,8 @@ export const RT_OPAQUE_FS = `${HEAD}${COMMON}
 in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform float uVE; uniform float uDetail;
 void main(){
-  if (uSolid.a > 0.0) { o = vec4(uSolid.rgb, 1.0); return; }
+  // 빛 겉면(면 빛 — Cycles는 카메라에 보임) · a = 2면 한쪽만(빛 −Z 쪽) — 뒤는 검정
+  if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
   bool bump = uM[5].y > 0.5;
   // 범프·변위로 생긴 겉면(바위 — Cycles는 진짜 변위)은 삼각형 면 법선이면 낮은 폴리 판으로 보임(PC 11-23) → 꼭짓점 법선(사이드카 · 부드러움)
   vec3 n = (uFlat > 0.5 && !bump) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
@@ -188,7 +189,8 @@ void main(){
   vec3 glint = trans > 0.9 && uM[6].a > 0.0 && !water ? uGlint * direct(vW, -n, v, vec3(1.0), 0.0, min(1.0, rough * 1.5 + 0.05), vec3(0.2), 0.0, vec3(1.0), 0.0) * T * 0.6 : vec3(0.0);
   // 부피 안 산란(물·결정의 Volume Scatter 근사): 받는 빛 × 산란색 × (1 − 통과) · 물은 굴절 길 위 두 점(물속 빛 PoolGlow가 물 전체를 밝힘)
   vec3 inscat;
-  if (water) { vec3 wd = refract(-v, n, 1.0 / max(1.0001, ior)); if (dot(wd, wd) < 1e-6) wd = -v; inscat = (inscatter(vW + wd * thick * 0.25, v, uM[5].z) + inscatter(vW + wd * thick * 0.7, v, uM[5].z)) * 0.5; }
+  // 물 부피 산란은 안개 광선 걸음(물 상자)이 맡음 — 여기서 또 세지 않음
+  if (water) inscat = vec3(0.0);
   else inscat = inscatter(vW, v, uM[5].z);
   inscat *= uM[6].rgb * (1.0 - exp(-uM[6].a * thick));
   vec3 sp = direct(vW, n, v, base, metal, rough, f0, 0.0, vec3(1.0), 1.0 - trans);

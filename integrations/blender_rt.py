@@ -610,6 +610,9 @@ def light(ob, dg):
         out['size'] = [_r(L.size), _r(L.size_y if L.shape in ('RECTANGLE', 'ELLIPSE') else L.size)]
     if L.type == 'SUN':
         out['angle'] = _r(getattr(L, 'angle', 0.0))
+    vis = {k: bool(getattr(ob, 'visible_' + k, True)) for k in ('camera', 'diffuse', 'glossy', 'transmission', 'volume_scatter')}
+    if not all(vis.values()):
+        out['visible'] = vis  # RT-Q2: 빛 광선 보임(Cycles Ray Visibility) — 다 켜져 있으면 뺌(옛 답과 같음)
     tree = getattr(L, 'node_tree', None)
     if tree is not None and getattr(L, 'use_nodes', False):
         lo = _active_output(tree, 'OUTPUT_LIGHT')

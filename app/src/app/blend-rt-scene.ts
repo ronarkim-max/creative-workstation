@@ -22,7 +22,8 @@ export interface RtMaterial { name: string; baseColor: number[]; metallic: numbe
   maps?: { baseColor?: string; roughness?: string; normal?: string; height?: string }
   /** RT1: Normal에 이어진 범프 노드 이름(있으면 범프 근사 — 이름이 무엇이든) */ bump?: string[]
   approx?: string[] }
-export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean }
+export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean; /** 면 빛 모양(SQUARE·RECTANGLE·DISK·ELLIPSE) */ shape?: string
+  /** RT-Q2: Cycles 빛 광선 보임(없으면 다 보임) — camera = 빛 겉면이 화면에 보임 · volume_scatter = 부피 산란 */ visible?: Partial<Record<'camera' | 'diffuse' | 'glossy' | 'transmission' | 'volume_scatter', boolean>> }
 export interface RtFogBox { box: number[][]; density: number; color: number[]; anisotropy: number; absorption?: number[] }
 export interface RtWorld { color: number[]; strength: number; fog?: { density: number; color: number[]; anisotropy: number; height?: number; source?: string }; /** RT1: 겉면 없는 부피 상자(안개 'Mist') — 세계 상자 [최소, 최대] */ fogVolumes?: RtFogBox[] }
 /** 렌더러가 받는 장면 빛 묶음(+ 보기 설정 — 칸이 없으면 노출 0) */
@@ -44,7 +45,7 @@ function material(x: unknown): RtMaterial | null {
 function light(x: unknown): RtLight | null {
   const l = x as Partial<RtLight> | null
   if (!l || typeof l.name !== 'string' || !['POINT', 'SUN', 'SPOT', 'AREA'].includes(String(l.type)) || !Array.isArray(l.matrix) || l.matrix.length !== 16 || !l.matrix.every(fin)) return null
-  return { name: l.name, type: l.type!, color: vec(l.color, 3, [1, 1, 1]), energy: num(l.energy, 0, 0), radius: num(l.radius, 0, 0), spotSize: num(l.spotSize, Math.PI / 4, 0.01, Math.PI), spotBlend: num(l.spotBlend, 0.15, 0, 1), size: vec(l.size, 2, [num(l.radius, 0.25, 0), num(l.radius, 0.25, 0)]), matrix: l.matrix.slice(), ...(l.shadow === false ? { shadow: false } : {}) }
+  return { name: l.name, type: l.type!, color: vec(l.color, 3, [1, 1, 1]), energy: num(l.energy, 0, 0), radius: num(l.radius, 0, 0), spotSize: num(l.spotSize, Math.PI / 4, 0.01, Math.PI), spotBlend: num(l.spotBlend, 0.15, 0, 1), size: vec(l.size, 2, [num(l.radius, 0.25, 0), num(l.radius, 0.25, 0)]), matrix: l.matrix.slice(), ...(l.shadow === false ? { shadow: false } : {}), ...(typeof l.shape === 'string' ? { shape: l.shape } : {}), ...(l.visible && typeof l.visible === 'object' ? { visible: Object.fromEntries(Object.entries(l.visible).filter(([, v]) => typeof v === 'boolean')) } : {}) }
 }
 /**
  * evaluate 답(또는 그것을 담은 BlendLive)에서 장면 빛 묶음을 읽음 — materials·lights·world 셋 중 world·lights가 없으면 null(옛 답 = 스튜디오 빛).
@@ -109,7 +110,9 @@ export function packLights(lights: readonly RtLight[], shadow: ReadonlyMap<strin
     data.set([...f.pos, TYPE_CODE[l.type]], o)
     data.set([...f.dir, l.type === 'SPOT' ? c : -2], o + 4)
     data.set([l.color[0]! * s, l.color[1]! * s, l.color[2]! * s, l.type === 'SPOT' ? Math.max(1e-4, (l.spotBlend ?? 0) * (1 - c)) : 1], o + 8)
-    data.set([f.right[0] * w, f.right[1] * w, f.right[2] * w, l.radius], o + 12)
+    // RT-Q2: 면 빛은 '반지름' 칸 = 같은 넓이 원판 반지름 √(A/π) → 셰이더 1/(d² + R²) = 원판 축 위 조도 식 그대로(가까이서 점처럼 터지지 않음 — 물속 PoolGlow)
+    const R = l.type === 'AREA' ? Math.sqrt(((l as { shape?: string }).shape === 'DISK' || (l as { shape?: string }).shape === 'ELLIPSE' ? Math.PI / 4 : 1) * (2 * w) * (2 * h) / Math.PI) : l.radius
+    data.set([f.right[0] * w, f.right[1] * w, f.right[2] * w, R], o + 12)
     data.set([f.up[0] * h, f.up[1] * h, f.up[2] * h, shadow.get(l.name) ?? -1], o + 16)
   })
   return { data, count: act.length }
