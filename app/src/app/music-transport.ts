@@ -56,6 +56,8 @@ export class MusicTransport {
   error = ''
   private music: MusicSection | null = null
   private seg = { tick: 0, frame: 0 }
+  /** PLAY-START-01: 재생 번호(play마다 +1) — 처리기가 구간·보고에 되돌려 실음. 재생 자리의 주인은 play가 정한 seg 하나 */
+  private run = 0
   /** 처리기가 알린 지금 구간 템포(템포 지도면 구간마다 — CW-302 S2). 모르면 music.bpm */
   private segBpm: number | null = null
   /** 처리기가 알려 준 음 번호 → 음 ID 글(적용 기록을 글로 보이기) */
@@ -119,12 +121,13 @@ export class MusicTransport {
   }
   private onMessage(d: Record<string, unknown>, epoch: number) {
     if (epoch !== this.epoch) return
-    if (d.kind === 'seg') { this.setSeg(d.seg as { tick: number; frame: number }, typeof d.bpm === 'number' ? d.bpm : null); this.emit(); return }
+    // PLAY-START-01: 구간은 지금 재생(run)의 것만 — 처리기가 새 play를 읽기 전에 보낸 보고·구간(지난 재생의 시작 박 + 그동안 흐른 시간)이 늦게 와도 재생 자리를 덮지 않음
+    if (d.kind === 'seg') { if (d.run !== this.run) return; this.setSeg(d.seg as { tick: number; frame: number }, typeof d.bpm === 'number' ? d.bpm : null); this.emit(); return }
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
       if (r.probe) this.probeData = r.probe
-      if (r.seg && this.state === 'playing') this.setSeg(r.seg, typeof r.bpm === 'number' ? r.bpm : this.segBpm)
+      if (r.seg && this.state === 'playing' && (r as { run?: number }).run === this.run) this.setSeg(r.seg, typeof r.bpm === 'number' ? r.bpm : this.segBpm)
       for (const s of r.sent ?? []) {
         if (s.note && s.id >= 0) this.noteText.set(s.id, s.note)
         const { id: _id, ...rest } = s
@@ -210,10 +213,11 @@ export class MusicTransport {
     if (!(await this.ensure())) return
     this.music = music
     const start = this.nowFrame() + Math.round(START_LEAD_S * this.sampleRate)
+    this.run++
     this.prevSeg = null; this.segBpm = null; this.seg = { tick: fromTick, frame: start } // 처리기가 실제 구간을 곧 알려 줌(seg)
     this.sendSamples(music)
     this.post({ kind: 'fill', on: this.fill })
-    this.post({ kind: 'play', music, fromTick, startFrame: start })
+    this.post({ kind: 'play', music, fromTick, startFrame: start, run: this.run })
     if (this.probe) this.post({ kind: 'probe', ...this.probe })
     this.state = 'playing'; this.error = ''
     this.emit()

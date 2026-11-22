@@ -1,6 +1,14 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PLAY-START-01 재생이 옮긴 자리가 아닌 곳에서 시작(박 48 → 285) — 지난 재생의 늦은 보고(11-22 · `claude/play-start` · 무인 · FIX-OR-FEATURE-01 '코드로' 사전 승인)
+- 증상: TIDE-ANIM-01 진짜 종단에서 부하 때 한 번 — 박 48로 옮기고 재생하면 박 285에서 시작(시험이 재생 중 다시 48로 옮겨 넘어감).
+- 원인: 재생 자리를 정하는 곳이 둘 — 메인 재생기(`music-transport.ts` play가 정한 seg)와 처리기 보고(`cw-music.ts` report.seg). 처리기는 **멈춘 동안에도** 약 4096프레임마다 보고를 보내고 거기에 **지난 재생의 구간**(박 60 시작 프레임)이 실림. 메인이 새 재생을 막 켠 뒤 처리기가 아직 'play'를 읽기 전에 보낸 보고가 도착하면(부하) 그 옛 구간을 받아 들리는 자리 = 60 + 그동안 흐른 187.5초(225박) = 285. 처리기의 새 구간이 와도 앞 구간(prevSeg)으로 남아 시작 앞당김(80 ms)+지연 동안 285가 읽혀 월드 시계·Blender 프레임·OSC로 나감. 편곡 시작 자리(arrangePos)·월드 시계는 원인 아님(맞는 48을 넘김). 재생 중 뒤로 옮길 때(200 → 48)도 같은 길.
+- 고침(뿌리): 재생 번호 `run` — 메인이 play마다 +1해 보내고, 처리기가 구간·보고에 실음 · 메인은 지금 번호의 구간만 씀 → 재생 자리의 주인은 play가 정한 구간 하나(이후 처리기의 템포·되풀이 구간도 같은 번호로).
+- 시험: 단위 `src/app/music-transport-run.test.ts` 2(진짜 재생기 + 진짜 처리기 코드 · 가짜 오디오 장치 · 두 스레드 메시지 차례를 시험이 정함 — 고치기 전 303·200 → 고친 뒤 48) · world-clock-run·music-rt-safety·music-arrange*·transport-follow·world-clock 50 통과. `tide-anim-real.spec.ts`의 "재생 중에 자리를 다시 맞춤" 우회를 빼고 '시작 자리 = 48' 확인으로.
+- Philosophy fit: 사람이 놓은 자리가 그대로 재생 시작(직접·정밀 편집 보호) · 모든 프로그램이 같은 정확한 시간을 받음(매체 동등). 줄인 것 없음.
+- 읽은 원문: AGENTS.md · CLAUDE.md · PROJECT_VISION · 이 문서 TIDE-ANIM-01·WORLD-TIME-01/4·ARRANGE-01/2/3 · 코드 world-clock·world-clock-run·arrange-view-state·music-transport·cw-music·music-player(play·report).
+
 ## RT-VIEW-01 RT1 데이터·속도 — 사이드카가 실시간 화면에 재질·빛·세계·트랙·구운 질감을 보냄(11-22 23:00~ · `claude/rt-data` · 팀 RT · 무인)
 - 계약: `docs/working/RT_VIEW_CONTRACT_20261122.md`(맨 위 "계약 변경" 6개 · 끝 "측정"). 코드: `integrations/blender_rt.py`(새) · `blender_sidecar.py`(evaluate 칸·`tracks`·`bake`·렌더 `timing`/`look`/`motionBlur:false`) · `desktop/blender-sidecar.cjs`(요청 둘) · `desktop/blend-store.cjs`(bake/ 폴더 · evaluate base64 → 형식 배열 · faceMaterial Uint8Array) · `app/src/loop/blend-rt.ts`(형식·trackAt) · `blend-sidecar.ts`(더하기만).
 - 6초/장 원인(VM 측정, 계약 "측정" 1): 그림 크기·샘플이 아니라 장면 렌더 설정이 곱해짐 — 움직임 흐림 2단계(장면 전체 두 번) × 그림자 빛 5개 + 체적 96샘플·체적 그림자 + 렌더마다 새 장면 평가. 프레임 평가 85~150 ms · PNG 수 ms. PC 비율은 답의 `timing`·`look`으로 받기(미측정).

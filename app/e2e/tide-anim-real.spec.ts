@@ -185,10 +185,9 @@ test('TIDE-ANIM-01 진짜 종단: 재생 중 결과 화면 측정 · 애니메�
     await expect.poll(async () => (await shown(page)).animFrame, { timeout: 30_000 }).toBe(481)
     await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
     await expect.poll(async () => (await world(page)).playing, { timeout: 30_000 }).toBe(true)
-    // 관찰(부하 때 한 번): 재생이 옮긴 자리(48)가 아닌 곳에서 시작한 적이 있음(박 285 — 편곡 시작 자리와 엇갈림 · 이 작업과 무관 후보) → 기록하고, 재생 중 옮기기(눈금자와 같은 시계 함수)로 48에 둠
+    // PLAY-START-01: 재생은 옮긴 자리(48)에서 시작 — 예전에 부하 때 한 번 박 285(지난 재생의 구간이 실린 늦은 보고)에서 시작했음 → 고침(music-transport-run.test.ts). 다시 맞추지 않음
     N.B.playStartBeat = (await world(page)).beat
-    if (N.B.playStartBeat < 47 || N.B.playStartBeat > 56) await page.evaluate(() => (globalThis as Any).__cwWorld.clock.seek(48))
-    await expect.poll(async () => { const b = (await world(page)).beat; return b >= 47 && b < 56 }, { timeout: 30_000 }).toBe(true)
+    expect(N.B.playStartBeat, '재생 시작 자리 = 옮긴 박 48').toBeGreaterThanOrEqual(47.99); expect(N.B.playStartBeat).toBeLessThan(56)
     const play: { beat: number; frame: number | null; want: number | null }[] = []
     const t1 = Date.now()
     while (Date.now() - t1 < 14_000) { const w = await world(page), sh = await shown(page); play.push({ beat: w.beat, frame: sh.animFrame, want: sh.animWant }); if (w.beat > 60) break; await page.waitForTimeout(200) }
