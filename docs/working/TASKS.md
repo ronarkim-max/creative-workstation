@@ -6,6 +6,8 @@
 
 ## 사용자가 할 것
 - [ ] AI-MAX-LINK-01(11-22 무인 · `claude/ai-max-link`): 대화 → Max 값 잇기(그 부름 안에 지은 숫자 상자 · 보내기 노드) · Max MCP 줄에 월드 시계 받기 — 구현·VM 시험 끝 → ui-r5에 합침 · PC: 같은 대화로 다시(요청표 87) · 결정: Blender 면적 → Max 길 (가)/(나)/(다)(DECISION_REQUESTS)
+
+- [ ] LIVE-REATTACH-01(11-22 무인 · `claude/live-reattach`): Live 장치에도 MAX-REATTACH-01 지킴이(cw_live.js alive 감시 · 장치 다리 상자 `@restart 1`) 구현·VM 시험 끝 → ui-r5에 합치기 · PC: 새 CW Bridge.amxd를 넣은 뒤 Live 켜 둔 채 앱만 껐다 켜기 확인(요청표 89)
 - [ ] MAX-REATTACH-01(11-22 무인 · `claude/max-reattach`): 다리 js 멈춤 막기·[js] 지킴이·`@restart 1` 구현·VM 시험(진짜 Node 자식 프로세스 + 진짜 7424) 끝 → ui-r5에 합침 · PC: 지금 Max는 `script start` 한 번(요청표 85) · 업데이트 뒤 Max 켜 둔 채 앱만 껐다 켜기 확인 · Live 장치(CW Bridge.amxd)는 같은 지킴이 아직 없음
 
 - [ ] CW-906·CW-903(11-22 무인 · `claude/cw906-checker` · R4 남은 일 8번): 점검기 맹점 둘 보강(REACH-RATIO-01) · 새로 잡힌 배치 결함 둘(Result 뒤로 도는 선 · 법칙 간격) 고침 · Mapping·TD 값 칸 공통 숫자 칸 → ui-r5에 합치기 · 전체 검사 · PC에서 새 실행본 화면 점검 다시(요청표 84) · 남음: CSS 중복 정리(디자인 확인과 함께) · `keyboardAll`·두 모니터·2시간(사람 칸)

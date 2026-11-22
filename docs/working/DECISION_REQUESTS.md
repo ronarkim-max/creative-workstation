@@ -475,3 +475,6 @@
 
 ## AI-MAX-LINK-01 — 대화로 지은 Max가 작품 값·박을 못 받음 해결 방식 (2026-11-22 무인)
 - FIX-OR-FEATURE-01: **코드로**(사용자 사전 구두 승인 11-22 00:55 근거 · 있는 기능(앱 → Max 보내기 노드·월드 시계 OSC)을 AI가 못 쓴 결함 — 새 단추·새 UX 없음). **열린 질문 하나(사용자 결정 대기):** 내장 Blender 평가 면적 → Max로 계속 보내기는 길이 없음 — (가) 그물 계산이 Blender 측정 포트를 지금 값으로 읽게(권장) · (나) Blender 잇기 출력에 Max 경로 · (다) 지금처럼 앱 계산 값만. 새 기능에 가까워 만들지 않음.
+
+## LIVE-REATTACH-01 — Live 장치(CW Bridge.amxd)의 다리가 멈추면 다시 붙지 않음 해결 방식 (2026-11-22 무인)
+- FIX-OR-FEATURE-01: **코드로**(사용자 사전 구두 승인 11-22 00:55 근거 · 있는 기능(Live 자동 연결)의 결함 — 새 단추·새 UX 없음). MAX-REATTACH-01과 같은 고침을 Live 장치에: `cw_live.js`가 alive를 지켜 끊기면 장치 안 다리 node.script만 script stop→start(같은 시간 ASSUMPTION REATTACH-TIMES) + 장치 다리 상자 `@restart 1`(make_amxd.py로 다시 생성). 내용: CURRENT_STATE 같은 이름 절.
