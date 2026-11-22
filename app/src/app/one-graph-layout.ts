@@ -7,6 +7,7 @@
 import type { OneGraph, OneNode, Program } from './one-graph-model.ts'
 
 export const PROGRAM_ORDER: readonly Program[] = ['app', 'td', 'max', 'blender', 'pd', 'live']
+/** 틀 이름(화면용 짧은 이름 — 모델의 PROGRAM_NAME은 긴 이름) */
 export const PROGRAM_NAME: Record<Program, string> = { app: '우리 앱', td: 'TouchDesigner', max: 'Max', blender: 'Blender', pd: 'Pd', live: 'Live' }
 export const NODE_W = 180
 /** 노드 상자 높이(화면도 이 높이로 그려 자리 계산과 같게): 머리 40 + 단자 줄 20씩 + 아래 6 */
@@ -58,11 +59,12 @@ function inner(nodes: readonly OneNode[], g: OneGraph, known: KnownPos): Map<str
 export function layoutOneGraph(g: OneGraph, known: KnownPos = () => undefined): OneLayout {
   const pos = new Map<string, { x: number; y: number }>(), frames: FrameBox[] = []
   let left = 0
-  const progs = PROGRAM_ORDER.filter((p) => g.nodes.some((n) => n.program === p) || g.missing.some((m) => m.program === p))
+  // 여섯 프로그램 틀을 늘 그린다(없는 것은 '연결 안 됨' 자리 — 어디에 무엇이 올지 보이게)
+  const progs = PROGRAM_ORDER
   for (const p of progs) {
     const nodes = g.nodes.filter((n) => n.program === p)
     if (!nodes.length) {
-      frames.push({ program: p, x: left, y: 0, w: NODE_W + PAD * 2, h: 120, count: 0, missing: g.missing.find((m) => m.program === p)?.why ?? '연결 안 됨' })
+      frames.push({ program: p, x: left, y: 0, w: NODE_W + PAD * 2, h: 120, count: 0, missing: g.missing.find((m) => m.program === p)?.why ?? `이 작품에 아직 ${p === 'pd' ? 'Pd 패치가' : '이 프로그램 노드가'} 없어요` })
       left += NODE_W + PAD * 2 + FRAME_GAP; continue
     }
     const local = inner(nodes, g, known)

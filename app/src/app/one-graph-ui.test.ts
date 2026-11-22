@@ -17,9 +17,10 @@ const overlap = (g: OneGraph, pos: Map<string, { x: number; y: number }>) => {
 
 describe('ONE-GRAPH-UI 자리 잡기', () => {
   it('프로그램마다 한 틀, 왼쪽→오른쪽 순서(우리 앱 · TD · Max · Blender · Pd · Live), 노드는 자기 틀 안', () => {
-    const g: OneGraph = { nodes: [node('b1', 'blender'), node('a1', 'app'), node('t1', 'td'), node('t2', 'td'), node('m1', 'max')], edges: [edge('e', 't1', 't2', 'td'), edge('x', 't2', 'a1', 'cross')], missing: [{ program: 'live', why: '안 이어짐' }] }
+    const g: OneGraph = { nodes: [node('b1', 'blender'), node('a1', 'app'), node('t1', 'td'), node('t2', 'td'), node('m1', 'max')], edges: [edge('e', 't1', 't2', 'td'), edge('x', 't2', 'a1', 'cross')], flows: [], missing: [{ program: 'live', why: '안 이어짐' }] }
     const { pos, frames } = layoutOneGraph(g)
-    expect(frames.map((f) => f.program)).toEqual(['app', 'td', 'max', 'blender', 'live'])
+    expect(frames.map((f) => f.program)).toEqual(['app', 'td', 'max', 'blender', 'pd', 'live'])
+    expect(frames.find((f) => f.program === 'pd')!.missing).toContain('없어요')
     for (let i = 1; i < frames.length; i++) expect(frames[i]!.x).toBeGreaterThan(frames[i - 1]!.x + frames[i - 1]!.w)
     for (const n of g.nodes) {
       const f = frames.find((x) => x.program === n.program)!, p = pos.get(n.id)!
@@ -30,7 +31,7 @@ describe('ONE-GRAPH-UI 자리 잡기', () => {
     expect(pos.get('t2')!.x).toBeGreaterThan(pos.get('t1')!.x) // 층 배치: 입력 쪽이 왼쪽
   })
   it('알려진 자리(우리 작품 자리·연산자 자리)를 쓰되 겹치지 않게 넓히고 민다', () => {
-    const g: OneGraph = { nodes: [node('a', 'app'), node('b', 'app'), node('c', 'app'), node('d', 'app')], edges: [], missing: [] }
+    const g: OneGraph = { nodes: [node('a', 'app'), node('b', 'app'), node('c', 'app'), node('d', 'app')], edges: [], flows: [], missing: [] }
     const at: Record<string, { x: number; y: number }> = { a: { x: 0, y: 0 }, b: { x: 50, y: 0 }, c: { x: 0, y: 5 }, d: { x: 900, y: -40 } }
     const { pos } = layoutOneGraph(g, (n) => at[n.id])
     expect(overlap(g, pos)).toBeNull()
@@ -40,7 +41,7 @@ describe('ONE-GRAPH-UI 자리 잡기', () => {
   it('수백 노드 · 고리가 있어도 끝나고 겹치지 않음', () => {
     const nodes = Array.from({ length: 400 }, (_, i) => node(`n${i}`, i % 2 ? 'td' : 'max'))
     const edges = nodes.slice(1).map((n, i) => edge(`e${i}`, nodes[i]!.id, n.id, 'td')).concat([edge('loop', 'n399', 'n0', 'td')])
-    const g: OneGraph = { nodes, edges, missing: [] }
+    const g: OneGraph = { nodes, edges, flows: [], missing: [] }
     const t = performance.now(), { pos } = layoutOneGraph(g)
     expect(performance.now() - t).toBeLessThan(500)
     expect(pos.size).toBe(400)
@@ -50,25 +51,26 @@ describe('ONE-GRAPH-UI 자리 잡기', () => {
 })
 
 describe('ONE-GRAPH-UI 손짓 → 편집(키보드 대안 CW-906)', () => {
-  const g: OneGraph = { nodes: [node('a', 'app'), node('b', 'app'), node('c', 'app')], edges: [edge('ab', 'a', 'b')], missing: [] }
+  const g: OneGraph = { nodes: [node('a', 'app'), node('b', 'app'), node('c', 'app')], edges: [edge('ab', 'a', 'b')], flows: [], missing: [] }
   it('출력 Enter → 입력 Enter = 잇기 · 반대 순서도 같음 · 같은 단자 다시 = 놓기 · Esc', () => {
     let r = keyStep(g, KEY0, { type: 'port', end: { node: 'a', port: 'o' }, dir: 'out' })
     expect(r.state.pick?.end).toEqual({ node: 'a', port: 'o' }); expect(r.edit).toBeUndefined()
     r = keyStep(g, r.state, { type: 'port', end: { node: 'c', port: 'i' }, dir: 'in' })
-    expect(r.edit).toEqual({ kind: 'connect', from: { node: 'a', port: 'o' }, to: { node: 'c', port: 'i' } }); expect(r.state).toEqual(KEY0)
+    expect(r.edit).toEqual({ type: 'connect', from: { node: 'a', port: 'o' }, to: { node: 'c', port: 'i' } }); expect(r.state).toEqual(KEY0)
     r = keyStep(g, KEY0, { type: 'port', end: { node: 'c', port: 'i' }, dir: 'in' })
-    expect(keyStep(g, r.state, { type: 'port', end: { node: 'b', port: 'o' }, dir: 'out' }).edit).toEqual({ kind: 'connect', from: { node: 'b', port: 'o' }, to: { node: 'c', port: 'i' } })
+    expect(keyStep(g, r.state, { type: 'port', end: { node: 'b', port: 'o' }, dir: 'out' }).edit).toEqual({ type: 'connect', from: { node: 'b', port: 'o' }, to: { node: 'c', port: 'i' } })
     expect(keyStep(g, r.state, { type: 'port', end: { node: 'c', port: 'i' }, dir: 'in' }).state).toEqual(KEY0)
     expect(keyStep(g, r.state, { type: 'escape' }).state).toEqual(KEY0)
   })
   it('선 고름 → Delete = 끊기 · 단자 Enter = 그 쪽 끝 옮기기', () => {
     const s = keyStep(g, KEY0, { type: 'edge', edge: 'ab' }).state
-    expect(keyStep(g, s, { type: 'delete' }).edit).toEqual({ kind: 'disconnect', edge: 'ab' })
-    expect(keyStep(g, s, { type: 'port', end: { node: 'c', port: 'i' }, dir: 'in' }).edit).toEqual({ kind: 'retarget', edge: 'ab', from: { node: 'a', port: 'o' }, to: { node: 'c', port: 'i' } })
+    expect(keyStep(g, s, { type: 'delete' }).edit).toEqual({ type: 'disconnect', edge: 'ab' })
+    expect(keyStep(g, s, { type: 'port', end: { node: 'c', port: 'i' }, dir: 'in' }).edit).toEqual({ type: 'retarget', edge: 'ab', end: 'to', to: { node: 'c', port: 'i' } })
     expect(keyStep(g, KEY0, { type: 'delete' }).edit).toBeUndefined()
   })
   it('끌어 옮기기: 같은 자리면 편집 없음', () => {
     expect(retargetEdit(g, 'ab', { node: 'a', port: 'o' }, { node: 'b', port: 'i' })).toBeNull()
-    expect(retargetEdit(g, 'ab', { node: 'a', port: 'o' }, { node: 'c', port: 'i' })).toMatchObject({ kind: 'retarget', to: { node: 'c' } })
+    expect(retargetEdit(g, 'ab', { node: 'a', port: 'o' }, { node: 'c', port: 'i' })).toEqual({ type: 'retarget', edge: 'ab', end: 'to', to: { node: 'c', port: 'i' } })
+    expect(retargetEdit(g, 'ab', { node: 'c', port: 'o' }, { node: 'b', port: 'i' })).toEqual({ type: 'retarget', edge: 'ab', end: 'from', to: { node: 'c', port: 'o' } })
   })
 })

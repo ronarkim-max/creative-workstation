@@ -14,7 +14,7 @@
 .one-frame > span { position: absolute; left: 12px; top: 6px; font-size: 13px; font-weight: 700; color: var(--one-c); }
 .one-missing { position: absolute; inset: 34px 12px 12px; display: flex; flex-direction: column; gap: 4px; justify-content: center; align-items: center; text-align: center; border: 1px dashed var(--one-c); border-radius: 8px; margin: 0; color: var(--one-c); }
 .one-missing small { color: #aab; font-size: 11px; }
-.module-node.one-node { min-height: 0; padding: 0; overflow: hidden; border-color: var(--one-c); box-sizing: border-box; }
+.module-node.one-node { min-height: 0; padding: 0; overflow: visible; border-color: var(--one-c); box-sizing: border-box; }
 .module-node.one-node.selected { box-shadow: 0 0 0 2px var(--one-c); }
 .one-head { height: 40px; box-sizing: border-box; padding: 5px 8px 3px; border-bottom: 1px solid var(--faint); background: color-mix(in srgb, var(--one-c) 16%, transparent); border-radius: 6px 6px 0 0; }
 .module-node .one-head strong { display: block; font-family: var(--ui); font-weight: 600; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
@@ -36,7 +36,10 @@
 .one-canvas .react-flow__edge-path.one-wire.selected { stroke: var(--mock, #f5f) !important; stroke-width: 4; }
 .one-status { margin: 0; padding: 3px 10px; border-radius: 6px; background: #20242c; font-size: 12px; border: 1px solid #5d5; }
 .one-status[data-ok="false"] { border-color: #d55; }
+.one-status[data-ok="warn"] { border-color: #db5; }
 .one-msg { margin: 0; font-size: 12px; padding: 3px 8px; border-left: 3px solid #5d5; }
 .one-msg[data-ok="false"] { border-left-color: #d55; }
 .one-edges .edge-list button[aria-pressed="true"] { outline: 2px solid var(--mock, #f5f); }
 .one-edges li[data-cross="true"] > button:first-child { color: #ffd84a; }
+/* 작게 본 화면에서도 단자를 잡기 쉽게: 보이지 않는 잡는 자리를 넓힘(손잡이 요소의 일부라 끌기가 그 단자에서 시작) */
+.one-row .react-flow__handle::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }

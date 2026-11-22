@@ -4,7 +4,8 @@
  * 프로그램 틀 넷 이상 · 프로그램 사이 선 · 끌어 잇기(종류가 다르면 이유) · 선 끝 옮기기 · 키보드로 잇기 · 고르고 Delete 끊기 · 실행 취소로 처음 그대로.
  * 등급: e2e-fake(진짜 프로그램 아님). 연결 확인은 작품 문서에서 만든 선 목록(data-one-edge-item = 작품 연결 id).
  */
-import { expect, test, type Page } from './fixtures.ts'
+import type { Page } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 test.use({ outsideBlender: true })
 
 async function setup(page: Page) {
@@ -48,11 +49,14 @@ async function setup(page: Page) {
 }
 
 const items = (page: Page) => page.locator('[data-one-edge-item]').evaluateAll((els) => els.map((e) => e.querySelector('button')?.textContent ?? '').sort())
-async function drag(page: Page, from: ReturnType<Page['locator']>, to: ReturnType<Page['locator']>) {
+async function drag(page: Page, from: ReturnType<Page['locator']>, to: ReturnType<Page['locator']>, dx = 0) {
+  // 구조가 막 도착하면 자리가 한 번 바뀜 — 멈출 때까지 기다린 뒤 잰다
+  await expect.poll(async () => { const p = JSON.stringify(await from.boundingBox()); await page.waitForTimeout(250); return p === JSON.stringify(await from.boundingBox()) }).toBe(true)
   const a = (await from.boundingBox())!, b = (await to.boundingBox())!
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2 + dx, a.y + a.height / 2); await page.mouse.down()
   await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 6 })
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 })
+  await page.waitForTimeout(200) // 놓기 전에 React Flow가 놓을 단자를 잡을 틈
 }
 
 test('하나로: 모든 프로그램 한 캔버스 · 프로그램 사이 선 · 끌어 잇기·옮기기 · 키보드 잇기 · Delete 끊기 · 실행 취소로 처음 그대로', async ({ page }) => {
@@ -65,61 +69,76 @@ test('하나로: 모든 프로그램 한 캔버스 · 프로그램 사이 선 ·
   for (const p of ['app', 'td', 'max', 'blender']) expect(await view.locator(`.one-node[data-program="${p}"]`).count()).toBeGreaterThan(0)
   // 프로그램 사이 선이 그려짐(강조) + 프로그램 안 선(읽기만, 이유)
   expect(await view.locator('g[data-one-edge][data-cross="true"]').count()).toBeGreaterThan(3)
-  await expect(view.locator('g[data-one-edge^="max:w:"] title').first()).toContainText('못 바꿈')
+  await expect(view.locator('g[data-one-edge^="max-wire:"] title').first()).toContainText('못 바꿈')
   const before = await items(page)
   await page.screenshot({ path: 'test-results/one-graph-view.png' })
 
-  // 1) 끌어 잇기: 종류가 다른 입력(결과 · 소리)에 놓으면 이유만 · 안 이어짐
-  const tdIn = view.locator('.one-node[data-one-node^="node-mesh-td-in-"] .one-out .react-flow__handle').first()
-  await drag(page, tdIn, view.locator('.one-node[data-one-node="node-result"] .one-in .react-flow__handle').first())
+  // 1) 끌어 잇기: 끄는 동안 알려 줌 — 종류가 다른 앱 입력(결과 · 소리)은 "이을 수는 있지만 막혀요", TD 안 선 입력은 못 이음(이유) · 놓아도 안 이어짐
+  const tdIn = view.locator('.one-node[data-one-node^="app:node-mesh-td-in-"] .one-out .react-flow__handle').first()
+  await drag(page, tdIn, view.locator('.one-node[data-one-node="app:node-result"] .one-in .react-flow__handle').first())
+  await expect(view.locator('.one-status')).toContainText('종류가 달라요')
+  await page.mouse.move(700, 160, { steps: 4 }); await page.mouse.up() // 캔버스 밖에 놓음 = 취소
+  expect(await items(page)).toEqual(before)
+  await drag(page, tdIn, view.locator('[data-one-node="td:/cw_probe/spin"] .one-in .react-flow__handle').first())
   await expect(view.locator('.one-status')).toContainText('못 이어요')
   await page.mouse.up()
-  await expect(page.getByTestId('one-msg')).toContainText('종류가 달라요')
+  await expect(page.getByTestId('one-msg')).toContainText('못 이어요')
   expect(await items(page)).toEqual(before)
   // 맞는 입력(Max로 보내기)에 놓으면 이어짐 — 작품 연결이 생김(한 입력이라 옛 선은 바꿔 끼움)
-  await drag(page, tdIn, view.locator('.one-node[data-one-node^="node-mesh-max-out-"] .one-in .react-flow__handle').first())
+  await drag(page, tdIn, view.locator('.one-node[data-one-node^="app:node-mesh-max-out-"] .one-in .react-flow__handle').first())
   await expect(view.locator('.one-status')).toContainText('놓으면 이어져요')
   await page.mouse.up()
-  const link = view.locator('[data-one-edge-item^="edge-one-"]')
-  await expect(link).toHaveCount(1)
-  await expect(link).toContainText(/TouchDesigner에서 받기.*→.*Max로 보내기/)
-  const linkId = (await link.getAttribute('data-one-edge-item'))!
+  const app = (re: RegExp) => view.locator('[data-one-edge-item^="app-edge:"]').filter({ hasText: re })
+  const appCount = before.filter((t) => t.startsWith('우리 앱')).length
+  await expect(app(/TouchDesigner에서 받기.*→.*Max로 보내기/)).toHaveCount(1)
+  const linkId = (await app(/TouchDesigner에서 받기.*→.*Max로 보내기/).getAttribute('data-one-edge-item'))!
 
-  // 2) 선 끝 옮기기: 그 선의 입력 끝을 Blender로 보내기로
-  const updater = view.locator(`.react-flow__edge[data-id="${linkId}"] .react-flow__edgeupdater-target`)
-  await drag(page, updater, view.locator('.one-node[data-one-node^="node-mesh-blender-out-"] .one-in .react-flow__handle').first())
+  // 2) 선 끝 끌어 옮기기: 그 선의 입력 끝을 Blender로 보내기로(한 거래)
+  await drag(page, view.locator(`.react-flow__edge[data-id="${linkId}"] .react-flow__edgeupdater-target`), view.locator('.one-node[data-one-node^="app:node-mesh-blender-out-"] .one-in .react-flow__handle').first(), -5) // 선 끝(손잡이 바로 옆)을 잡음
   await page.mouse.up()
-  await expect(link).toHaveCount(1)
-  await expect(link).toContainText(/TouchDesigner에서 받기.*→.*Blender로 보내기/)
-  await expect(page.locator(`[data-one-edge-item="${linkId}"]`)).toHaveCount(0) // 옮긴 선은 새 연결(옛 것은 끊김) — 한 거래
+  await expect(app(/TouchDesigner에서 받기.*→.*Blender로 보내기/)).toHaveCount(1)
+  await expect(app(/TouchDesigner에서 받기.*→.*Max로 보내기/)).toHaveCount(0) // 옮김 = 옛 끝은 빠짐(한 거래)
 
-  // 3) 키보드로 잇기(CW-906): 단자 단추 Enter → 다른 단자 Enter
-  const maxInId = (await view.locator('.one-node[data-one-node^="node-mesh-max-in-"]').getAttribute('data-one-node'))!
-  const lawId = (await view.locator('.one-node[data-one-node^="node-mesh-law-live-td-"]').getAttribute('data-one-node'))!
-  await view.locator(`[data-one-port="${maxInId}/out/value"]`).focus(); await page.keyboard.press('Enter')
+  // 3) 키보드로 잇기(CW-906): 단자 단추 Enter → 다른 단자 Enter (앱 안)
+  const id = async (prefix: string) => (await view.locator(`.one-node[data-one-node^="${prefix}"]`).getAttribute('data-one-node'))!
+  const maxIn = await id('app:node-mesh-max-in-'), law = await id('app:node-mesh-law-live-td-')
+  await view.locator(`[data-one-port="${maxIn}/out/value"]`).focus(); await page.keyboard.press('Enter')
   await expect(page.getByTestId('one-msg')).toContainText('집음')
-  await view.locator(`[data-one-port="${lawId}/in/in"]`).focus(); await page.keyboard.press('Enter')
-  await expect(view.locator('[data-one-edge-item^="edge-one-"]')).toHaveCount(2)
-  await expect(page.locator('[data-one-edge-item^="edge-one-"]').filter({ hasText: /Max에서 받기.*→.*Ableton Live → TouchDesigner 법칙/ })).toHaveCount(1)
+  await view.locator(`[data-one-port="${law}/in/in"]`).focus(); await page.keyboard.press('Enter')
+  await expect(app(/Max에서 받기.*→.*Ableton Live → TouchDesigner 법칙/)).toHaveCount(1)
+
+  // 4) 프로그램 사이 잇기(키보드): TD CHOP 채널 → Max 숫자 상자 값 — 받기·보내기 노드와 그 사이 선이 한 거래로 작품에
+  const binds = await view.locator('[data-one-edge-item^="bind:"]').count()
+  await view.locator('[data-one-port="td:/cw_probe/motion/out/chan:motion"]').focus(); await page.keyboard.press('Enter')
+  await view.locator('[data-one-port="max:/max/freq/in/par:value"]').focus(); await page.keyboard.press('Enter')
+  await expect(view.locator('[data-one-edge-item^="bind:"]')).toHaveCount(binds + 2)
+  const toMax = view.locator('[data-one-edge-item^="bind:"]').filter({ hasText: /→ Max · flonum \(\/max\/freq\)/ })
+  await expect(toMax).toHaveCount(1)
   await page.screenshot({ path: 'test-results/one-graph-edited.png' })
   for (let i = 0; i < 4; i++) await view.getByRole('button', { name: 'Zoom In' }).click()
   await page.screenshot({ path: 'test-results/one-graph-zoom.png' })
+  await view.getByRole('button', { name: 'Fit View' }).click()
 
-  // 4) 선 목록에서 고르고 Delete = 끊기
+  // 5) 그 프로그램 사이 선의 끝을 키보드로 옮기기: 선 목록에서 고르고 → 다른 Max 값 단자 Enter
   await view.locator('.one-edges summary').click()
-  const kb = view.locator('[data-one-edge-item^="edge-one-"]').filter({ hasText: /Max에서 받기/ })
-  await kb.locator('button').first().click()
-  await page.keyboard.press('Delete')
-  await expect(view.locator('[data-one-edge-item^="edge-one-"]')).toHaveCount(1)
-  // 못 바꾸는 선은 이유를 보여 주고 끊기 단추가 없음
-  await expect(view.locator('[data-one-edge-item^="max:w:"]').first()).toContainText('읽기만')
-  await expect(view.locator('[data-one-edge-item^="max:w:"]').first().getByRole('button', { name: /^끊기/ })).toHaveCount(0)
+  await toMax.locator('button').first().click()
+  await view.locator('[data-one-port="max:/max/rule_in/in/par:value"]').focus(); await page.keyboard.press('Enter')
+  await expect(view.locator('[data-one-edge-item^="bind:"]').filter({ hasText: /→ Max · flonum \(\/max\/rule_in\)/ })).toHaveCount(2)
 
-  // 5) 실행 취소 네 번(끊기 · 키보드 잇기 · 옮기기 · 잇기) = 처음 그대로
-  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '실행 취소' }).click()
+  // 6) 선 목록에서 고르고 Delete = 끊기
+  await app(/Max에서 받기.*→.*Ableton Live → TouchDesigner 법칙/).locator('button').first().click()
+  await page.keyboard.press('Delete')
+  await expect(app(/Max에서 받기.*→.*Ableton Live → TouchDesigner 법칙/)).toHaveCount(0)
+  expect(appCount).toBeGreaterThan(0)
+  // 못 바꾸는 선(Max 안 선)은 이유를 보여 주고 끊기 단추가 없음
+  const ro = view.locator('[data-one-edge-item^="max-wire:"]').first()
+  await expect(ro).toContainText('Max')
+  await expect(ro.getByRole('button', { name: /^끊기/ })).toHaveCount(0)
+
+  // 7) 실행 취소 여섯 번(끊기 · 사이 옮기기 · 사이 잇기 · 키보드 잇기 · 끌어 옮기기 · 끌어 잇기) = 처음 그대로
+  for (let i = 0; i < 6; i++) await page.getByRole('button', { name: '실행 취소' }).click()
   await expect.poll(() => items(page)).toEqual(before)
   // 따로 보기 탭도 그대로 남아 있음
   await page.getByRole('button', { name: '우리 구조' }).click()
   await expect(page.getByTestId('structure-canvas')).toBeVisible()
-  await page.screenshot({ path: 'test-results/one-graph-ours.png' })
 })

@@ -14,27 +14,35 @@ import type { Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { transaction } from './editing.ts'
-import { buildOneGraph, canConnect, planOneEdit, type OneEdit, type OneEnd, type OneGraph, type OneInput, type OneNode, type Program } from './one-graph-model.ts'
+import { appId, buildOneGraph, canConnect, planOneEdit, type End as OneEnd, type OneEdit, type OneGraph, type OneGraphInput, type OneNode, type Program } from './one-graph-model.ts'
+import { tdBackValues } from './td-back-run.ts'
+import { streamHub } from './stream-hub.ts'
 import { layoutOneGraph, NODE_W, nodeH, PROGRAM_NAME, type FrameBox, type KnownPos } from './one-graph-layout.ts'
 import { handleOf, keyStep, KEY0, portOfHandle, retargetEdit, type KeyState } from './one-graph-interact.ts'
 import './one-graph.css'
 
-type Ctx = { g: OneGraph; key: KeyState; onPort: (end: OneEnd, dir: 'in' | 'out') => void }
+type Ctx = { g: OneGraph; input: OneGraphInput; key: KeyState; onPort: (end: OneEnd, dir: 'in' | 'out') => void }
 type NodeData = { n: OneNode; ctx: Ctx; picked: string | null }
 type FlowNode = Node<NodeData, 'one'> | Node<{ f: FrameBox }, 'oneframe'>
 type EdgeData = { label: string; editable: boolean; why?: string; cross: boolean; cut: () => void }
 
 /** 선 끝 단자의 실제 방향(보내기 노드처럼 입력 단자에서 바깥 프로그램으로 나가는 선도 있음 — 그 단자 손잡이에 붙인다) */
 const dirOf = (g: OneGraph, e: OneEnd, d: 'in' | 'out') => g.nodes.find((n) => n.id === e.node)?.ports.find((p) => p.id === e.port)?.dir ?? d
-const endText = (g: OneGraph, e: OneEnd) => { const n = g.nodes.find((x) => x.id === e.node); return `${n ? PROGRAM_NAME[n.program] + ' · ' + n.label : e.node} · ${n?.ports.find((p) => p.id === e.port)?.name ?? e.port}` }
+/** 선 끝 글: 프로그램 · 이름(바깥 연산자는 경로도 — Max 'flonum'처럼 이름이 같은 상자가 많음) · 단자 */
+const endText = (g: OneGraph, e: OneEnd) => {
+  const n = g.nodes.find((x) => x.id === e.node)
+  if (!n) return `${e.node} · ${e.port}`
+  const name = !n.id.startsWith('app:') && n.path && !n.path.endsWith(`/${n.label}`) ? `${n.label} (${n.path})` : n.label
+  return `${PROGRAM_NAME[n.program]} · ${name} · ${n.ports.find((p) => p.id === e.port)?.name ?? e.port}`
+}
 
 function OneNodeBox({ data, selected }: NodeProps<Node<NodeData, 'one'>>) {
   const { n, ctx, picked } = data, conn = useConnection()
   const from = conn.inProgress && conn.fromHandle ? { node: conn.fromHandle.nodeId, port: portOfHandle(conn.fromHandle.id), dir: conn.fromHandle.id?.startsWith('in:') ? 'in' : 'out' } : null
   const row = (p: OneNode['ports'][number]) => {
     const end = { node: n.id, port: p.id }, me = picked === `${n.id}/${p.id}`
-    const fit = from && from.dir !== p.dir ? (from.dir === 'out' ? canConnect(ctx.g, { node: from.node, port: from.port }, end) : canConnect(ctx.g, end, { node: from.node, port: from.port })) : null
-    const pickFit = ctx.key.pick && ctx.key.pick.dir !== p.dir ? (ctx.key.pick.dir === 'out' ? canConnect(ctx.g, ctx.key.pick.end, end) : canConnect(ctx.g, end, ctx.key.pick.end)) : null
+    const fit = from && from.dir !== p.dir ? (from.dir === 'out' ? canConnect(ctx.g, { node: from.node, port: from.port }, end, ctx.input) : canConnect(ctx.g, end, { node: from.node, port: from.port }, ctx.input)) : null
+    const pickFit = ctx.key.pick && ctx.key.pick.dir !== p.dir ? (ctx.key.pick.dir === 'out' ? canConnect(ctx.g, ctx.key.pick.end, end, ctx.input) : canConnect(ctx.g, end, ctx.key.pick.end, ctx.input)) : null
     const f = fit ?? pickFit
     return <div key={`${p.dir}${p.id}`} className={`one-row one-${p.dir}`} data-kind={p.kind} data-fit={f ? (f.ok ? 'yes' : 'no') : undefined} title={f && !f.ok ? f.why : `${p.name} · ${p.kind}`}>
       <Handle type={p.dir === 'in' ? 'target' : 'source'} position={p.dir === 'in' ? Position.Left : Position.Right} id={handleOf(p.dir, p.id)} />
@@ -65,14 +73,14 @@ const nodeTypes = { one: OneNodeBox, oneframe: FrameBoxView }
 const edgeTypes = { one: OneEdgeView }
 
 /** 끄는 동안: 놓으려는 단자에 이을 수 있는지 · 왜 안 되는지 */
-function ConnStatus({ g }: { g: OneGraph }) {
+function ConnStatus({ g, input }: { g: OneGraph; input: OneGraphInput }) {
   const c = useConnection()
   if (!c.inProgress) return null
   const a = c.fromHandle, b = c.toHandle
   if (!a || !b) return <Panel position="top-center"><p className="one-status" role="status">놓을 입력 단자로 끌어 주세요</p></Panel>
   const [o, i] = a.id?.startsWith('in:') ? [b, a] : [a, b]
-  const r = canConnect(g, { node: o.nodeId, port: portOfHandle(o.id) }, { node: i.nodeId, port: portOfHandle(i.id) })
-  return <Panel position="top-center"><p className="one-status" role="status" data-ok={r.ok ? 'true' : 'false'}>{r.ok ? '놓으면 이어져요' : `못 이어요 — ${r.why}`}</p></Panel>
+  const r = canConnect(g, { node: o.nodeId, port: portOfHandle(o.id) }, { node: i.nodeId, port: portOfHandle(i.id) }, input)
+  return <Panel position="top-center"><p className="one-status" role="status" data-ok={r.ok ? (r.why ? 'warn' : 'true') : 'false'}>{r.ok ? `놓으면 이어져요${r.why ? ` — ${r.why}` : ''}` : `못 이어요 — ${r.why ?? ''}`}</p></Panel>
 }
 
 function useReady() { const [ok, setOk] = useState(false); useEffect(() => { setOk(typeof ResizeObserver !== 'undefined') }, []); return ok }
@@ -82,9 +90,17 @@ export function OneGraphView({ project, store, selectedId, onSelect, onError }: 
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const max = useSyncExternalStore(structureStores.max.subscribe, structureStores.max.get)
   const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
-  const input: OneInput = useMemo(() => ({ project, structures: { td: td?.structure ?? null, blender: blender?.structure ?? null, max: max?.structure ?? null, ableton: ableton?.structure ?? null } }), [project, td, blender, max, ableton])
+  const backVer = useSyncExternalStore(tdBackValues.subscribe, tdBackValues.version)
+  const streamOn = streamHub.get()?.on ?? false
+  // ASSUMPTION(B2): 내장 Blender GN 그룹(blendGroups)·앱 안 Pd 구조(pdGraphs)는 아직 넘기지 않음 — Pd는 모델이 패치 글에서 추정, GN 안 노드는 "내장 Blender" 탭에서
+  const input: OneGraphInput = useMemo(() => ({ project, td: td?.structure ?? null, blender: blender?.structure ?? null, max: max?.structure ?? null, live: ableton?.structure ?? null, tdBackNames: tdBackValues.names(), stream: { on: streamOn } }), [project, td, blender, max, ableton, backVer, streamOn]) // eslint-disable-line react-hooks/exhaustive-deps
   const g = useMemo(() => buildOneGraph(input), [input])
-  const known: KnownPos = useMemo(() => (n) => n.program === 'app' ? project.layout.nodes[n.id] : n.x !== undefined && n.y !== undefined ? { x: n.x, y: n.y } : undefined, [project])
+  // 아는 자리: 앱 노드 = 작품의 노드 자리 · 바깥 연산자 = 그 프로그램이 준 자리(y는 위로 증가 → 뒤집음)
+  const known: KnownPos = useMemo(() => {
+    const ext = new Map<string, { x: number; y: number }>()
+    for (const [p, s] of [['td', input.td], ['max', input.max], ['blender', input.blender], ['live', input.live]] as const) for (const o of s?.ops ?? []) ext.set(`${p}:${o.path}`, { x: o.x, y: -o.y })
+    return (n) => n.id.startsWith('app:') ? project.layout.nodes[n.path] : ext.get(n.id)
+  }, [project, input])
   const lay = useMemo(() => layoutOneGraph(g, known), [g, known])
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [key, setKey] = useState<KeyState>(KEY0)
@@ -100,26 +116,26 @@ export function OneGraphView({ project, store, selectedId, onSelect, onError }: 
     setMsg({ ok: true, text: `${p.note} — 실행 취소(Ctrl+Z)로 되돌려요` })
   }
   const step = (a: Parameters<typeof keyStep>[2]) => { const r = keyStep(gRef.current, keyRef.current, a); setKey(r.state); keyRef.current = r.state; if (r.edit) apply(r.edit); else if (a.type === 'port' && r.state.pick) setMsg({ ok: true, text: `집음: ${endText(gRef.current, r.state.pick.end)} — 이을 ${r.state.pick.dir === 'out' ? '입력' : '출력'} 단자를 Enter(Esc 놓기)` }) }
-  const ctx: Ctx = useMemo(() => ({ g, key, onPort: (end, dir) => step({ type: 'port', end, dir }) }), [g, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx: Ctx = useMemo(() => ({ g, input, key, onPort: (end, dir) => step({ type: 'port', end, dir }) }), [g, input, key]) // eslint-disable-line react-hooks/exhaustive-deps
   const picked = key.pick ? `${key.pick.end.node}/${key.pick.end.port}` : null
   const built: FlowNode[] = useMemo(() => [
     ...lay.frames.map((f): FlowNode => ({ id: `frame:${f.program}`, type: 'oneframe', position: { x: f.x, y: f.y }, data: { f }, draggable: false, selectable: false, focusable: false, zIndex: -1, style: { width: f.w, height: f.h } })),
-    ...g.nodes.map((n): FlowNode => ({ id: n.id, type: 'one', position: lay.pos.get(n.id) ?? { x: 0, y: 0 }, data: { n, ctx, picked }, selected: n.id === (selectedId ?? local) || n.id === local, ariaLabel: `${PROGRAM_NAME[n.program]} · ${n.label}` })),
+    ...g.nodes.map((n): FlowNode => ({ id: n.id, type: 'one', position: lay.pos.get(n.id) ?? { x: 0, y: 0 }, data: { n, ctx, picked }, selected: (!!selectedId && n.id === appId(selectedId)) || n.id === local, ariaLabel: `${PROGRAM_NAME[n.program]} · ${n.label}` })),
   ], [lay, g, ctx, picked, selectedId, local])
   // 보기에서 끈 자리는 보기에만(작품·외부 파일의 자리는 그대로)
   const [rf, setRf] = useState<FlowNode[]>(built)
   useEffect(() => { setRf((prev) => { const old = new Map(prev.map((n) => [n.id, n])); return built.map((n) => { const o = old.get(n.id); return o && n.type === 'one' ? { ...n, position: o.position, ...(o.measured ? { measured: o.measured } : {}) } : n }) }) }, [built])
   const onNodesChange = (ch: NodeChange<FlowNode>[]) => setRf((ns) => applyNodeChanges(ch.filter((c) => c.type !== 'select' && c.type !== 'remove'), ns))
-  const edges: Edge<EdgeData>[] = useMemo(() => g.edges.map((e) => ({ id: e.id, type: 'one', source: e.from.node, sourceHandle: handleOf(dirOf(g, e.from, 'out'), e.from.port), target: e.to.node, targetHandle: handleOf(dirOf(g, e.to, 'in'), e.to.port), reconnectable: e.editable, selected: key.edge === e.id, interactionWidth: 24, zIndex: e.program === 'cross' ? 2 : 1,
-    data: { label: `${endText(g, e.from)} → ${endText(g, e.to)}`, editable: e.editable, cross: e.program === 'cross', cut: () => apply({ kind: 'disconnect', edge: e.id }), ...(e.why ? { why: e.why } : {}) } })), [g, key.edge]) // eslint-disable-line react-hooks/exhaustive-deps
+  const edges: Edge<EdgeData>[] = useMemo(() => g.edges.map((e) => ({ id: e.id, type: 'one', source: e.from.node, sourceHandle: handleOf(dirOf(g, e.from, 'out'), e.from.port), target: e.to.node, targetHandle: handleOf(dirOf(g, e.to, 'in'), e.to.port), reconnectable: e.editable, selected: key.edge === e.id, interactionWidth: 16,
+    data: { label: `${endText(g, e.from)} → ${endText(g, e.to)}`, editable: e.editable, cross: e.program === 'cross', cut: () => apply({ type: 'disconnect', edge: e.id }), ...(e.why ? { why: e.why } : {}) } })), [g, key.edge]) // eslint-disable-line react-hooks/exhaustive-deps
   const endOf = (node: string, h: string | null | undefined) => ({ node, port: portOfHandle(h) })
   // 느슨한 잇기 방식(입력에서 끌어도 됨): 손잡이 id의 방향으로 출력 → 입력 순서를 맞춘다
   const ends = (c: { source: string; sourceHandle?: string | null; target: string; targetHandle?: string | null }) => { const a = endOf(c.source, c.sourceHandle), b = endOf(c.target, c.targetHandle); return c.sourceHandle?.startsWith('in:') ? { from: b, to: a } : { from: a, to: b } }
-  const onConnect = (c: Connection) => apply({ kind: 'connect', ...ends(c) })
+  const onConnect = (c: Connection) => apply({ type: 'connect', ...ends(c) })
   // VCV처럼 선 끝을 다른 단자에 꽂으면 옮김, 빈 곳에 놓으면 빠짐(구조 보기 EDGE-VCV와 같게) — 한 거래 = 실행 취소 한 칸
   const moved = useRef(true)
   const onReconnect = (old: Edge, c: Connection) => { moved.current = true; const x = ends(c), ed = retargetEdit(gRef.current, old.id, x.from, x.to); if (ed) apply(ed) }
-  const onReconnectEnd = (_: unknown, e: Edge, _t: unknown, s: { toHandle?: unknown }) => { if (!moved.current && !s.toHandle) apply({ kind: 'disconnect', edge: e.id }); moved.current = true }
+  const onReconnectEnd = (_: unknown, e: Edge, _t: unknown, s: { toHandle?: unknown }) => { if (!moved.current && !s.toHandle) apply({ type: 'disconnect', edge: e.id }); moved.current = true }
   // 고른 선: Delete/Backspace = 끊기, Esc = 놓기(글 칸에서는 건드리지 않음)
   useEffect(() => {
     const h = (ev: KeyboardEvent) => {
@@ -137,14 +153,14 @@ export function OneGraphView({ project, store, selectedId, onSelect, onError }: 
     <p className="one-bar" data-testid="one-bar">{lay.frames.map((f) => <span key={f.program} data-program={f.program}>{PROGRAM_NAME[f.program]} {f.missing ? '연결 안 됨' : counts(f.program)}</span>)}
       <span className="muted"> · 출력 → 입력으로 끌어 잇기 · 선 끝 끌어 옮기기 · 선 고르고 Delete · 키보드: 단자 Enter 두 번</span></p>
     <div className="structure-canvas one-canvas" data-testid="one-canvas">
-      {ready && <ReactFlow<FlowNode, Edge<EdgeData>> nodes={rf} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.05} maxZoom={2.5} colorMode="dark" connectionMode={ConnectionMode.Loose} deleteKeyCode={null} onlyRenderVisibleElements={g.nodes.length > 150}
-        isValidConnection={(c) => { const x = ends(c); return canConnect(gRef.current, x.from, x.to).ok }}
-        onNodesChange={onNodesChange} onConnect={onConnect} onConnectEnd={(_, s) => { if (s.fromHandle && s.toHandle && !s.isValid) { const x = ends({ source: s.fromHandle.nodeId, sourceHandle: s.fromHandle.id, target: s.toHandle.nodeId, targetHandle: s.toHandle.id }), r = canConnect(gRef.current, x.from, x.to); if (!r.ok) setMsg({ ok: false, text: `못 이어요 — ${r.why}` }) } }}
+      {ready && <ReactFlow<FlowNode, Edge<EdgeData>> nodes={rf} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.05} maxZoom={2.5} colorMode="dark" connectionMode={ConnectionMode.Loose} reconnectRadius={18} deleteKeyCode={null} onlyRenderVisibleElements={g.nodes.length > 150}
+        isValidConnection={(c) => { const x = ends(c); return canConnect(gRef.current, x.from, x.to, inRef.current).ok }}
+        onNodesChange={onNodesChange} onConnect={onConnect} onConnectEnd={(_, s) => { if (s.fromHandle && s.toHandle && !s.isValid) { const x = ends({ source: s.fromHandle.nodeId, sourceHandle: s.fromHandle.id, target: s.toHandle.nodeId, targetHandle: s.toHandle.id }), r = canConnect(gRef.current, x.from, x.to, inRef.current); if (!r.ok) setMsg({ ok: false, text: `못 이어요 — ${r.why ?? ''}` }) } }}
         onReconnectStart={() => { moved.current = false }} onReconnect={onReconnect} onReconnectEnd={onReconnectEnd}
-        onNodeClick={(_, n) => { if (n.type !== 'one') return; step({ type: 'edge', edge: null }); setLocal(n.id); if ((n.data as NodeData).n.program === 'app') onSelect?.(n.id) }}
+        onNodeClick={(_, n) => { if (n.type !== 'one') return; step({ type: 'edge', edge: null }); setLocal(n.id); const on = (n.data as NodeData).n; if (on.id.startsWith('app:')) onSelect?.(on.path) }}
         onEdgeClick={(_, e) => { step({ type: 'edge', edge: e.id }); const d = e.data as EdgeData | undefined; setMsg(d ? { ok: d.editable, text: d.editable ? `고름: ${d.label} — Delete 끊기 · 끝을 끌어 옮기기` : `${d.label} — 못 바꿈: ${d.why ?? ''}` } : null) }}
         onPaneClick={() => { if (keyRef.current.edge) step({ type: 'edge', edge: null }) }}>
-        <Controls showInteractive={false} /><ConnStatus g={g} />
+        <Controls showInteractive={false} /><ConnStatus g={g} input={input} />
       </ReactFlow>}
     </div>
     {msg && <p className="one-msg" role="status" data-testid="one-msg" data-ok={msg.ok ? 'true' : 'false'}>{msg.text}</p>}
@@ -152,7 +168,7 @@ export function OneGraphView({ project, store, selectedId, onSelect, onError }: 
       {sel && <p className="muted">고른 선: {endText(g, sel.from)} → {endText(g, sel.to)} — 단자 Enter = 그 끝 옮기기 · Delete 끊기 · Esc</p>}
       <ul className="edge-list">{g.edges.map((e) => <li key={e.id} data-one-edge-item={e.id} data-cross={e.program === 'cross' ? 'true' : 'false'}>
         <button aria-pressed={key.edge === e.id} onClick={() => step({ type: 'edge', edge: key.edge === e.id ? null : e.id })} title={e.editable ? e.via : `못 바꿈: ${e.why ?? ''}`}>{e.program === 'cross' ? '⇄ ' : ''}{endText(g, e.from)} → {endText(g, e.to)}</button>
-        {e.editable ? <button aria-label={`끊기 ${endText(g, e.from)} → ${endText(g, e.to)}`} onClick={() => apply({ kind: 'disconnect', edge: e.id })}>끊기</button> : <small className="muted">{e.why ?? '읽기만'}</small>}
+        {e.editable ? <button aria-label={`끊기 ${endText(g, e.from)} → ${endText(g, e.to)}`} onClick={() => apply({ type: 'disconnect', edge: e.id })}>끊기</button> : <small className="muted">{e.why ?? '읽기만'}</small>}
       </li>)}</ul>
     </details>
   </section>
