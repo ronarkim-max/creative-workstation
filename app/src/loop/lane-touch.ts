@@ -21,7 +21,12 @@ export function laneTouchExtra(doc: Project, ops: readonly Op[], beat = worldClo
 }
 /** 값 고침 명령 + (잡힌 값이면) 그 자리 점 — 장면 막대 '남기기'처럼 한 번에 넣는 것 */
 export const withLaneTouch = (doc: Project, ops: readonly Op[], beat?: number): Op[] => [...ops, ...laneTouchExtra(doc, ops, beat)]
-/** applyProposal의 alsoOps(AI 값 바꾸기): 제안을 적용한 뒤의 문서 기준(제안이 시간축을 바꿨어도 그 위에) · 적용하는 때의 재생 막대 자리 */
-export const aiLaneTouch = (after: Project, tx: Transaction): Op[] => laneTouchExtra(after, tx.ops)
+/**
+ * 적용한 뒤의 문서 기준 덧붙임(변경이 시간축을 바꿨어도 그 위에) · 적용하는 때의 재생 막대 자리.
+ * 쓰는 곳: applyProposal의 alsoOps(AI 값 바꾸기 · 버전 '이것만 가져오기' · 실험 채택) · ShadowRuntime의 also(박자에 맞춰 적용 — 두 길 모두).
+ */
+export const laneTouchAfter = (after: Project, tx: Transaction): Op[] => laneTouchExtra(after, tx.ops)
+/** 예전 이름(AI 값 바꾸기) — 같은 함수 */
+export const aiLaneTouch = laneTouchAfter
 /** AI 제안 적용(화면의 AI 칸 · 검토 뒤 적용) — 같은 applyProposal + 위 덧붙임 */
 export const applyAI = (store: DocumentStore, proposal: Proposal, options: ApplyOptions = {}) => applyProposal(store, proposal, { ...options, alsoOps: aiLaneTouch })
