@@ -56,6 +56,33 @@ def counted_out(obj):
 
 
 mod.Sidecar.handle = counted_handle
+
+# PK-18(시험 전용 · 더하기만): 짓는 도중 끊김을 맞추려고 — 켜질 때 이 프로세스 번호를 <delay-file>.pid에, '# cw-slow'가 든 MCP 코드는
+# <delay-file>.mcp(ms)만큼 잔 뒤 진짜로 돌림(자기 전에 <delay-file>.mcp-busy를 씀 → 시험이 그때 이 프로세스를 죽임). 표시 없는 코드·앱 요청은 그대로.
+import os  # noqa: E402
+try:
+    with open(delay_file + '.pid', 'w', encoding='utf-8') as f:
+        f.write(str(os.getpid()))
+except OSError:
+    pass
+_mcp_run = mod.Sidecar._mcp_run
+
+
+def slow_mcp_run(self, cmd):
+    code = ((cmd or {}).get('params') or {}).get('code') if isinstance(cmd, dict) else None
+    if isinstance(code, str) and '# cw-slow' in code:
+        try:
+            ms = float(open(delay_file + '.mcp', encoding='utf-8').read().strip() or 0)
+        except (OSError, ValueError):
+            ms = 0
+        if ms > 0:
+            with open(delay_file + '.mcp-busy', 'w', encoding='utf-8') as f:
+                f.write(str(os.getpid()))
+            time.sleep(ms / 1000)
+    return _mcp_run(self, cmd)
+
+
+mod.Sidecar._mcp_run = slow_mcp_run
 mod._out = counted_out
 sys.argv = [real, '--stdio']
 mod.main()

@@ -372,7 +372,7 @@ ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return
 // AI-MCP-01(11-18 "항상 MCP"): Claude 부름마다 MCP 다리
 // 프록시는 PATH의 node로(없으면 이 실행 파일을 node로 — 시험용 묶음만)
 {
-  const { createAiMcp } = require('./ai-mcp.cjs');
+  const { createAiMcp, lazyCar } = require('./ai-mcp.cjs');
   const findNode = () => {
     try {
       const r = require('node:child_process').spawnSync(process.platform === 'win32' ? 'where' : 'which', ['node'], { timeout: 4000, windowsHide: true, encoding: 'utf8' });
@@ -385,7 +385,7 @@ ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return
   connections.setTdAuthStore(require('./td-auth.cjs').createTdAuthStore({ file: path.join(app.getPath('userData'), 'td-mcp-auth.bin'), fs, safe: require('electron').safeStorage })); // TD-TOKEN-01: TD 허가 암호화 기억
   require('./td-back.cjs').setupTdBack({ ipcMain, window: () => mainWindow, assertTrustedFrame, channels: { listen: 'cw:td-back-listen', push: 'cw:td-back' } });
   const workLink = require('./app-work-main.cjs').setupAppWork({ ipcMain, window: () => mainWindow, assertTrustedFrame, channel: 'cw:app-work-ask' }); // LIVE-BUILD-01: AI가 앱 안 작품에 바로 짓기
-  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: { internal: (r) => getBlendCar().internal(r), status: () => getBlendCar().status() }, pd: pdLink, work: workLink, wake: (t) => autoOpen.wake(t), node: findNode }));
+  connections.setAiMcp(createAiMcp({ hub: connections.hubRequest, ensure: connections.mcpEnsure, car: lazyCar(getBlendCar), pd: pdLink, work: workLink, wake: (t) => autoOpen.wake(t), node: findNode }));
 }
 // 합침: 화면은 앱 관리 폴더(userData/blend-scenes) 안 **이름**만 보냄 — 절대 경로는 여기서만 정함(blend-store.cjs). 가져오기는 원본을 읽기만 해 사본으로.
 const { createBlendStore } = require('./blend-store.cjs');

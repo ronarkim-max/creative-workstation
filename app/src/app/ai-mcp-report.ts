@@ -13,7 +13,9 @@ export function mcpLineText(r: AiMcpReport): string {
   const per = Object.entries(r.servers ?? {}).filter(([k, v]) => !v.off && (!picked || k === 'app' || picked.includes(k as never))).map(([k, v]) => v.ok ? `${NAMES[k] ?? k} ✓${v.route && v.route !== 'installed-mcp' ? `(${ROUTE[v.route] ?? v.route})` : ''}` : `${NAMES[k] ?? k} ✗ ${v.why}`)
   const w = r.writes ?? { blender: 0, max: 0, td: 0 }
   const made = [w.blender && `Blender ${w.blender}번 고침`, w.td && `TD ${w.td}개 지음`, w.max && `Max ${w.max}개 더함`, w.pd && `Pd ${w.pd}번 고침`].filter(Boolean).join(' · ')
-  return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${r.undone ? ' · 되돌림' : ''}`
+  // PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기는 '고침'에 넣지 않고 따로(성공으로 치지 않음)
+  const lost = r.lost?.blender ? ` · Blender 실행기가 짓는 도중 멈춰 ${r.lost.blender}번 고친 것이 사라짐` : Object.values(r.servers ?? {}).some((v) => v.down) ? ' · 짓는 도중 Blender 실행기가 멈췄음' : ''
+  return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${lost}${r.undone ? ' · 되돌림' : ''}`
 }
 
 /** 카드의 '실행 취소' — 작품과 함께, 이번 부름이 바깥(앱 안 Blender·TD·Max)에 지은 것도 거꾸로 */

@@ -15,13 +15,17 @@ import type { XReady } from '../loop/ai-xbuild.ts'
 const ORDER: readonly AppKey[] = ['blender', 'td', 'pd', 'max']
 const NAME: Record<AppKey, string> = { blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
 
-export interface PartResult { app: AppKey; status: 'done' | 'off' | 'error'; needed: boolean; summary: string; built: string[]; writes: number; why: string }
+/** lost(PK-18): 짓는 도중 그 앱(앱 안 Blender 실행기)이 멈춰 사라진 MCP 쓰기 수 — writes(남은 쓰기)에는 안 셈 */
+export interface PartResult { app: AppKey; status: 'done' | 'off' | 'error'; needed: boolean; summary: string; built: string[]; writes: number; why: string; lost?: number }
 let cur: { apps: AppKey[]; promise: Promise<PartResult[]>; results: PartResult[] } | null = null
 
 /** 데스크톱 답 하나 → 결과(믿지 않는 입력: 모양이 틀리면 글만) */
-export function readPart(app: AppKey, r: { status: string; content?: string; why?: string; writes?: Record<string, number> } | null | undefined): PartResult {
-  const writes = Object.values(r?.writes ?? {}).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
-  if (!r || r.status !== 'done') return { app, status: r?.status === 'off' ? 'off' : 'error', needed: true, summary: '', built: [], writes, why: String(r?.why ?? '답 없음').slice(0, 200) }
+export function readPart(app: AppKey, r: { status: string; content?: string; why?: string; writes?: Record<string, number>; lost?: Record<string, number> } | null | undefined): PartResult {
+  const sum = (o: Record<string, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+  const writes = sum(r?.writes), lost = sum(r?.lost)
+  if (!r || r.status !== 'done') return { app, status: r?.status === 'off' ? 'off' : 'error', needed: true, summary: '', built: [], writes, why: String(r?.why ?? '답 없음').slice(0, 200), ...(lost ? { lost } : {}) }
+  // PK-18(짓는 도중 끊김): AI가 끝 답을 줬어도 그 앱이 도중에 멈춰 고친 것이 사라졌으면 '지었음'이 아님 — 남은 쓰기가 없으면 못 지음, 있으면 일부(아래 partial)
+  if (lost) return { app, status: 'error', needed: true, summary: '', built: [], writes, why: `짓는 도중 앱 안 ${NAME[app]} 실행기가 멈춰 MCP로 고친 ${lost}번이 사라졌어요(다시 켠 실행기는 작품의 사본을 다시 엶 · AI의 끝 답은 믿지 않음)`, lost }
   let j: unknown = null
   try { j = JSON.parse(r.content ?? '') } catch { /* 아래 */ }
   const o = (j && typeof j === 'object' ? j : {}) as { needed?: unknown; summary?: unknown; built?: unknown }
@@ -33,7 +37,7 @@ export function readPart(app: AppKey, r: { status: string; content?: string; why
  * '일부 지음' — 고친 것은 그 앱에 남아 있고 카드의 실행 취소가 되돌린다(KEEP-BUILT-01의 앱별 판). 고친 것이 0일 때만 '못 지음'.
  */
 const partial = (x: PartResult) => x.status !== 'done' && x.writes > 0
-const why = (w: string) => /안에 답하지/.test(w) ? '시간 다 됨' : /사람이 멈췄/.test(w) ? '멈춤' : `끝 답 없음(${w.slice(0, 80)})`
+const why = (w: string) => /안에 답하지/.test(w) ? '시간 다 됨' : /사람이 멈췄/.test(w) ? '멈춤' : /실행기가 멈춰/.test(w) ? w.slice(0, 160) : `끝 답 없음(${w.slice(0, 80)})`
 const partialText = (x: PartResult) => `${why(x.why)} · MCP로 ${x.writes}번 고침(남김 · 실행 취소로 되돌림)`
 const line = (x: PartResult) => partial(x) ? `${NAME[x.app]}: 일부 지음 — ${partialText(x)}` : x.status !== 'done' ? `${NAME[x.app]}: 못 지음 — ${x.why}` : !x.needed ? `${NAME[x.app]}: 이 요청엔 안 씀` : `${NAME[x.app]}: ${x.built.length ? x.built.slice(0, 3).join(' · ') : x.summary || '지음'}`
 

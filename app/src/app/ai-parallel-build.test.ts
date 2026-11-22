@@ -68,4 +68,12 @@ describe('SPEED-PAR-01 ai-parallel-build', () => {
     // 다른 까닭(시간·멈춤이 아님)은 그 까닭을 짧게
     expect(readPart('max', { status: 'error', why: 'CLI가 죽었어요', writes: { max: 1 } })).toMatchObject({ status: 'error', writes: 1 })
   })
+  it('PK-18: 끝 답을 받았어도 짓는 도중 실행기가 멈춰 고친 것이 사라졌으면 지었음이 아님 — 남은 쓰기 0 = 못 지음 · 있으면 일부', () => {
+    const done = { status: 'done', content: '{"needed":true,"summary":"숨 쉬는 탑","built":["탑"]}' }
+    const gone = readPart('blender', { ...done, writes: { blender: 0 }, lost: { blender: 1 } })
+    expect(gone).toMatchObject({ status: 'error', writes: 0, lost: 1, built: [] }); expect(gone.why).toContain('실행기가 멈춰 MCP로 고친 1번이 사라졌어요')
+    const some = readPart('blender', { ...done, writes: { blender: 2 }, lost: { blender: 1 } })
+    expect(some).toMatchObject({ status: 'error', writes: 2, lost: 1 })
+    expect(readPart('blender', { ...done, writes: { blender: 1 } })).toMatchObject({ status: 'done', built: ['탑'] }) // 멈춤이 없으면 예전 그대로
+  })
 })

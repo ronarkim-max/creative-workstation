@@ -255,8 +255,11 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     const tools = toolList(av);
-    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null };
+    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
     current = run;
+    // PK-18(짓는 도중 끊김): 앱 안 Blender 실행기가 이 부름 중에 멈추면(사람이 끔·죽음·시간 초과) 다시 켠 실행기는 작품의 사본을 다시 연다 —
+    // 그 전에 MCP로 고친 것은 사라짐. 마지막으로 멈춘 때를 적어 두고 그보다 먼저 끝난 쓰기는 '지은 것'이 아니라 '사라진 것'으로 센다(finish).
+    if (car && av.blender?.ok && typeof car.onStatus === 'function') run.offCar = car.onStatus((st) => { if (!run.done && st && (st.state === 'crashed' || st.state === 'failed')) run.blenderDown = { at: now(), why: String(st.detail || st.state).slice(0, 200) }; });
     const rec0 = { ...summarize(run), used: false };
     if (run.part) parts[run.part] = { rec: rec0, started, ended: null }; else last = rec0;
     if (!tools.length) {
@@ -340,15 +343,15 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         const tool = { get_scene_info: 'get_scene_info', get_object_info: 'get_object_info', execute_code: 'execute_blender_code' }[kind];
         const r = await hub({ server: 'blender', tool, args: kind === 'get_scene_info' ? {} : kind === 'get_object_info' ? { object_name: args.name } : { code: args.code }, timeout: 120 }, 140000).catch((e) => ({ ok: false, error: e.message }));
         rec.route = 'installed-mcp';
-        if (r && r.ok) { if (kind === 'execute_code') run.writes.blender.push({ via: 'installed-mcp', at: rec.at }); return done(r.text, !!r.isError); }
+        if (r && r.ok) { if (kind === 'execute_code') run.writes.blender.push({ via: 'installed-mcp', at: rec.at, t: now() }); return done(r.text, !!r.isError); }
         rec.route = 'direct'; rec.fallback = String((r && r.error) || '').slice(0, 200); // 설치한 MCP가 이번에 실패 → 같은 명령을 바로
       }
       const r = await car.internal({ type: 'mcp', action: 'command', command: { type: kind, params: kind === 'execute_code' ? { code: args.code } : kind === 'get_object_info' ? { name: args.name } : {} }, gen: { work: 'ai-mcp', seq: 0 } });
       rec.route = rec.route || 'direct';
       if (!r.ok) return done(r.error, true);
       const a = r.answer;
-      if (kind === 'execute_code' && a.result && Number.isInteger(a.result.entry)) run.writes.blender.push({ entry: a.result.entry, at: rec.at });
-      if (kind === 'execute_code' && Number.isInteger(a.entry)) run.writes.blender.push({ entry: a.entry, at: rec.at, failed: true });
+      if (kind === 'execute_code' && a.result && Number.isInteger(a.result.entry)) run.writes.blender.push({ entry: a.result.entry, at: rec.at, t: now() });
+      if (kind === 'execute_code' && Number.isInteger(a.entry)) run.writes.blender.push({ entry: a.entry, at: rec.at, failed: true, t: now() });
       return a.status === 'success' ? done(JSON.stringify(a.result)) : done(a.message, true);
     }
     if (name.startsWith('app_') && av.app?.ok) { rec.target = 'app'; return callApp(name, args, work, run, rec, done); } // ai-mcp-app.cjs
@@ -418,12 +421,16 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   function summarize(run) {
     const per = {};
     for (const [k, v] of Object.entries(run.servers)) per[k] = { ok: v.ok, why: v.why || '', route: v.route || (v.ok ? 'installed-mcp' : ''), ...(v.off ? { off: true } : {}) }; // PC-CARD-01: off(이번 부름에서 뺀 것)를 화면까지
-    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, undone: false };
+    // PK-18: writes.blender = 지금도 장면에 있는 쓰기(실행기가 마지막으로 멈춘 뒤에 끝난 것) · lost.blender = 그 전에 끝나 멈춤과 함께 사라진 것
+    const down = run.blenderDown, lostB = down ? run.writes.blender.filter((w) => (w.t ?? w.at) <= down.at).length : 0;
+    if (down && per.blender) per.blender = { ...per.blender, down: `짓는 도중 앱 안 Blender 실행기가 멈췄어요(${down.why}) — 다시 켠 실행기는 작품의 사본을 다시 열어요${lostB ? ` · 그 전에 MCP로 고친 ${lostB}번은 사라짐` : ''}` };
+    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), undone: false };
   }
 
   async function finish(run) {
     if (run.done) return run.part ? parts[run.part].rec : last;
     run.done = true;
+    if (run.offCar) { const off = run.offCar; run.offCar = null; off(); } // 멈춤 듣기는 여기까지(PK-18 — 아래 log가 실행기를 다시 켜는 것은 멈춤이 아님)
     if (run.server) await new Promise((res) => run.server.close(() => res()));
     if (pd && run.servers.pd?.ok) await pd.bridge.close(); // 부름이 끝나면 3000을 닫음(SPEED-PAR-01: Pd를 쓴 부름만 — 동시에 도는 Pd 부름을 끊지 않게)
     if (run.dir) { try { fs.rmSync(run.dir, { recursive: true, force: true }); } catch { /* 임시 */ } }
@@ -491,4 +498,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   return { prepare, check, undoLast, last: merged, _call: call, _servers: servers, _run: () => current };
 }
 
-module.exports = { createAiMcp, tdBuildCode, tdUndoCode, pdDirectFudi, pdMcpArgs, PD_TOOLS, BLENDER_MCP_PORT, PROXY };
+/** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */
+const lazyCar = (get) => ({ internal: (r) => get().internal(r), status: () => get().status(), onStatus: (f) => get().onStatus(f) });
+
+module.exports = { createAiMcp, lazyCar, tdBuildCode, tdUndoCode, pdDirectFudi, pdMcpArgs, PD_TOOLS, BLENDER_MCP_PORT, PROXY };

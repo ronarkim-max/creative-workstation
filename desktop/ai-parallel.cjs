@@ -65,10 +65,10 @@ function createParts({ runner, prepare }) {
       const body = { format: PART_SCHEMA, messages: [{ role: 'system', content: partSystem(o.app) }, { role: 'user', content: JSON.stringify({ request: o.request }) }] };
       const reply = await run('cli:claude', body, mcp, { deep: true, deepMs: o.deepMs, part: partNote(o.deepMs) });
       report = await mcp.finish().catch(() => null);
-      return { status: 'done', app: o.app, content: reply.message.content, writes: (report && report.writes) || {} };
+      return { status: 'done', app: o.app, content: reply.message.content, writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}) };
     } catch (e) {
       report = await mcp.finish().catch(() => null);
-      return { status: 'error', app: o.app, why: String(e.message).slice(0, 300), writes: (report && report.writes) || {} };
+      return { status: 'error', app: o.app, why: String(e.message).slice(0, 300), writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}) };
     }
   }
   /** 도는 부름을 모두 끊음 — 끊은 수 */
