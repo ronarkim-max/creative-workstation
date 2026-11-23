@@ -17,11 +17,11 @@ type Msg =
   | { t: 'scene'; scene: RtScene | null } | { t: 'tier'; tier: 'high' | 'mid' | 'low' | null }
 let r: GlRenderer | null = null, canvas: OffscreenCanvas | null = null
 let have = new Map<number, EvaluatedMesh>()
-setInterval(() => { if (r?.rt) report() }, 1000)
+setInterval(() => { if (r?.rt || r?.rtIssue) report() }, 1000)
 let pending: GlFrame | null = null, size = { w: 1, h: 1 }, scheduled = false
 // 그리기는 다음 틱에 마지막 것 하나만(메시 올리기가 밀려 있는 동안 쌓인 그리기 요청을 하나로)
 const flush = () => { scheduled = false; if (!r || !canvas || !pending) return; if (canvas.width !== size.w || canvas.height !== size.h) { canvas.width = size.w; canvas.height = size.h } r.draw(pending); pending = null; report() }
-const report = () => scope.postMessage({ t: 'stats', setMs: glStats.setMs, setMaxMs: glStats.setMaxMs, drawMs: glStats.drawMs, uploads: glStats.uploads, uploadBytes: glStats.uploadBytes, draws: glStats.draws, rt: r?.rt ? { ...r.rt } : null })
+const report = () => scope.postMessage({ t: 'stats', setMs: glStats.setMs, setMaxMs: glStats.setMaxMs, drawMs: glStats.drawMs, uploads: glStats.uploads, uploadBytes: glStats.uploadBytes, draws: glStats.draws, rt: r?.rt ? { ...r.rt, ...(r.rt.health ? { health: { ...r.rt.health } } : {}) } : null, rtIssue: r?.rtIssue ?? null, rtMode: r?.rtMode ?? 'full' })
 scope.onmessage = (e) => {
   const m = e.data
   if (m.t === 'init') { canvas = m.canvas; r = createRenderer(canvas); scope.postMessage({ t: 'ready', ok: !!r }); return }

@@ -53,6 +53,9 @@ float wFresnel(float ci, float n){ float st2 = n * n * (1.0 - ci * ci); if (st2 
   float rs = (n * ci - ct) / (n * ci + ct), rp = (n * ct - ci) / (n * ct + ci); return 0.5 * (rs * rs + rp * rp); } // 물(n) → 공기
 // pW = 물 위 겉면 점 · rd = 굴절 방향(세계) · fp0 = 화소 각(rad) · 답 = 위 겉면 안쪽에서 눈 쪽으로 오는 빛(흡수·되비침 포함 · 위 겉면 투과 전)
 vec3 waterInner(vec3 pW, vec3 rd, vec3 sigma, float ior, float rough, float fp0){
+#ifdef RT_SAFE
+  return vec3(0.0); // RT-BLANK-01 안전 길(P43 방식)
+#endif
   if (uWOn < 0.5) return vec3(0.0);
   vec3 nIn; float L0 = length(pW - uCam), seg = wExit(pW + rd * 1e-3, rd, nIn); if (seg <= 1e-3) return vec3(0.0);
   // 굴절 길이 불투명(바닥·둔덕)에 먼저 막히는지 — 화면 공간 8걸음(막히면 그 바닥이 보이는 것: 굴절 그림이 맡음)

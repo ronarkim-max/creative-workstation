@@ -87,7 +87,7 @@ export function vplBinder(g: WebGL2RenderingContext) {
 export const BOUNCE_GLSL = `
 uniform highp sampler2D uVpl; uniform int uNV;
 vec3 vplIrr(vec3 p, vec3 n){ vec3 e = vec3(0.0);
-#ifdef RT_NO_BOUNCE
+#if defined(RT_NO_BOUNCE) || defined(RT_SAFE)
   return e;
 #endif
   for (int i = 0; i < ${MAX_VPL}; i++) { if (i >= uNV) break;
@@ -98,7 +98,7 @@ vec3 vplIrr(vec3 p, vec3 n){ vec3 e = vec3(0.0);
 // TIDE-WATER-01: 광선(o, d)에 보이는 덩이 휘도(물 겉면 되비침 — 화면 공간 반사가 못 찾은 곳 · 화면 밖 벽): 덩이 = 람베르트 원판(반지름 r · 축 세기 I) → 휘도 I/(πr²)
 // · 부드러운 원판 무게 2(1 − ρ²)(넓이 적분이 같음 — 가장자리 되접힘 없음) · 가림 없음(근사 표). Cycles 장 IV 아래 ⅓ RimLight 몫 0.0026 중 0.0021이 광택 튐(물에 비친 빛 받은 벽)
 vec3 vplSeen(vec3 o, vec3 d){ vec3 e = vec3(0.0);
-#ifdef RT_NO_BOUNCE
+#if defined(RT_NO_BOUNCE) || defined(RT_SAFE)
   return e;
 #endif
   for (int i = 0; i < ${MAX_VPL}; i++) { if (i >= uNV) break;

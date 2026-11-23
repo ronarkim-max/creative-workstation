@@ -61,10 +61,13 @@ export function rtLabel(s: RtStatus | null, playing: boolean, gpu: RtGpu | null 
   // fps: 렌더러가 재면 실제로 그린 장 수/초(RT-PC-A11Y-01 — 느린 GPU에서 요청 수가 더 큼), 못 재면 시간 때문에 다시 그리라 한 횟수/초(RT3)
   const parts = ['실시간(근사)', playing ? `${gpu ? gpu.fps : s.fps} fps` : '멈춤']
   // RT-PC-A11Y-01: 렌더러 품질 단계·GPU 한 장 시간(재지 못하면 뺌 — 지어내지 않음)도 글로
-  if (gpu) parts.push(`${TIER_KO[gpu.tier] ?? gpu.tier}${gpu.gpuMs > 0 ? ` · GPU ${gpu.gpuMs} ms` : ''}`)
+  if (gpu?.tier) parts.push(`${TIER_KO[gpu.tier] ?? gpu.tier}${gpu.gpuMs > 0 ? ` · GPU ${gpu.gpuMs} ms` : ''}`)
   if (s.geoTargets) parts.push(s.geoFrame !== null ? `지오메트리 프레임 ${s.geoFrame}${s.frame !== null && s.geoFrame !== s.frame ? `(지금 ${s.frame})` : ''}` : '지오메트리 계산 중…')
+  if (gpu?.issue) parts.push(`화면 문제: ${gpu.issue}`) // RT-BLANK-01 — 빈 화면만 보는 일 없게 까닭을 글로
   return parts.join(' · ')
 }
+/** RT-BLANK-01: 트랙이 아직 없어 rtLabel이 null일 때도 머리글 끝에 붙이는 까닭 */
+export const rtIssueSuffix = (gpu: RtGpu | null) => (gpu?.issue ? ` · 화면 문제: ${gpu.issue}` : '')
 export function useRtStatus(nodeId: NodeId): { status: RtStatus | null; playing: boolean; gpu: RtGpu | null } {
   const status = useSyncExternalStore(blendRt.subscribe, () => blendRt.status(nodeId))
   const playing = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().playing)

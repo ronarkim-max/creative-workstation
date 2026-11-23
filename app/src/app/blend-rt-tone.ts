@@ -42,7 +42,7 @@ export function keepViewLut(kept: KeptLut, ev: unknown): KeptLut {
 
 /** 렌더러: 장면 묶음(RtScene.viewLut) 또는 날 답(view.lut)의 표를 3D 텍스처로(같은 표면 다시 올리지 않음) */
 export function lutBinder(g: WebGL2RenderingContext) {
-  let tex: WebGLTexture | null = null, key = '', src: unknown = null, last: RtViewLut | null = null
+  let tex: WebGLTexture | null = null, dummy: WebGLTexture | null = null, key = '', src: unknown = null, last: RtViewLut | null = null
   return {
     of(scene: { viewLut?: RtViewLut; view?: { lut?: unknown } }): RtViewLut | null {
       const raw = scene.view?.lut, s = scene.viewLut ?? raw ?? null
@@ -52,15 +52,18 @@ export function lutBinder(g: WebGL2RenderingContext) {
       return last
     },
     get tex() { return tex },
-    dispose() { if (tex) g.deleteTexture(tex); tex = null },
+    /** RT-BLANK-01: 표본기 3D에 늘 완성된 텍스처를 묶음(표가 없으면 1³ 빈 표 — null·미완성 묶기는 GPU마다 다르게 굴 수 있음) */
+    bound(): WebGLTexture { if (last && tex) return tex; if (!dummy) dummy = uploadViewLut(g, { n: 1, lo: 0, hi: 1, data: new Float32Array(3) }); return dummy },
+    dispose() { if (tex) g.deleteTexture(tex); if (dummy) g.deleteTexture(dummy); tex = null; dummy = null },
   }
 }
 
-/** 표 → 3D 텍스처(RGB16F · 선형 거르기 · 가장자리 고정) */
+/** 표 → 3D 텍스처(RGBA16F · 선형 거르기 · 가장자리 고정) — RT-BLANK-01: 예전 RGB16F(3채널)는 D3D11에 같은 형식이 없어 ANGLE이 바꿔 담는 형식이라 4채널로(어느 GPU나 같은 길) */
+export function rgbaOf(rgb: Float32Array): Float32Array { const o = new Float32Array(rgb.length / 3 * 4); for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) { o[j] = rgb[i]!; o[j + 1] = rgb[i + 1]!; o[j + 2] = rgb[i + 2]!; o[j + 3] = 1 } return o }
 export function uploadViewLut(g: WebGL2RenderingContext, l: RtViewLut, old?: WebGLTexture | null): WebGLTexture {
   const t = old ?? g.createTexture()!
   g.bindTexture(g.TEXTURE_3D, t)
-  g.texImage3D(g.TEXTURE_3D, 0, g.RGB16F, l.n, l.n, l.n, 0, g.RGB, g.FLOAT, l.data)
+  g.texImage3D(g.TEXTURE_3D, 0, g.RGBA16F, l.n, l.n, l.n, 0, g.RGBA, g.FLOAT, rgbaOf(l.data))
   g.texParameteri(g.TEXTURE_3D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_3D, g.TEXTURE_MAG_FILTER, g.LINEAR)
   for (const w of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T, g.TEXTURE_WRAP_R]) g.texParameteri(g.TEXTURE_3D, w, g.CLAMP_TO_EDGE)
   g.bindTexture(g.TEXTURE_3D, null)
@@ -71,7 +74,10 @@ export function uploadViewLut(g: WebGL2RenderingContext, l: RtViewLut, old?: Web
 export const FINAL_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
 in vec2 vUv; out vec4 o; uniform sampler2D uHdr; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform float uContrast; uniform float uVignette;
-uniform sampler3D uLut; uniform vec4 uLutP; // x = 표 있음, y = lo, z = hi, w = n
+#ifndef RT_SAFE
+uniform sampler3D uLut;
+#endif
+uniform vec4 uLutP; // x = 표 있음, y = lo, z = hi, w = n · RT-BLANK-01 안전 길(RT_SAFE)은 표본기 3D를 아예 안 씀(근사 AgX)
 // AgX 근사(표가 없을 때) — three.js AgXToneMapping(MIT)과 같은 식(Blender AgX, Troy Sobotka 기반). Look은 로그 공간 대비로만 근사
 vec3 agxCurve(vec3 x){ vec3 x2 = x * x, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }
 vec3 agx(vec3 c){
@@ -85,8 +91,11 @@ vec3 agx(vec3 c){
 }
 vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 unsrgb(vec3 s){ return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s)); }
+#ifndef RT_SAFE
 vec3 viewLut(vec3 c){ vec3 x = clamp((log2(max(c, vec3(1e-10))) - uLutP.y) / (uLutP.z - uLutP.y), 0.0, 1.0); return texture(uLut, x * ((uLutP.w - 1.0) / uLutP.w) + 0.5 / uLutP.w).rgb; }
+#endif
 void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloomK; c *= uExposure;
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0); c = max(c, vec3(0.0)); // RT-BLANK-01: NaN·무한대·음수 → 표 좌표 NaN(검정·투명)이 되지 않게
 #if defined(RT_NORMALS) || defined(RT_ALBEDO)
   c = texture(uHdr, vUv).rgb; o = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); return;
 #endif
@@ -94,6 +103,9 @@ void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloom
   c = srgb(clamp(texture(uHdr, vUv).rgb, 0.0, 1.0)); o = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); return; // 대조: 장면 선형 휘도(노출·블룸·비네트·톤 전) — sRGB로만 담음
 #endif
   vec2 d = vUv - 0.5; float vig = 1.0 - uVignette * dot(d, d) * 2.0; vec3 s;
+#ifndef RT_SAFE
   if (uLutP.x > 0.5) s = srgb(unsrgb(viewLut(c)) * vig); // 표 값은 표시 부호 — 비네트는 표시 선형에서(예전과 같은 자리)
-  else s = srgb(agx(c) * vig);
+  else
+#endif
+  s = srgb(agx(c) * vig);
   o = vec4(s, dot(s, vec3(0.299, 0.587, 0.114))); }`

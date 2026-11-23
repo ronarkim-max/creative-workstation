@@ -14,7 +14,12 @@ import { WATER_GLSL } from './blend-rt-water.ts'
 const COMMON = `
 #define PI 3.14159265
 uniform vec4 uL[40]; uniform int uNL;
+#ifdef RT_SAFE
+// RT-BLANK-01 안전 길(P43 방식 — 첫 길이 이 GPU에서 못 그리면 렌더러가 이것으로 다시 만듦): 그림자 표본기 5칸 · PCF 고정 12탭 · 간접광 점·물 안쪽 되비침·노드 바위·톤 표 끔
+uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4;
+#else
 uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4; uniform highp sampler2DShadow uSh5; uniform highp sampler2DShadow uSh6; uniform highp sampler2DShadow uSh7;
+#endif
 uniform mat4 uShM[8]; uniform vec4 uShP[8]; uniform int uPcf; // x = 1/크기, y = 무름(텍셀), z = 치우침 · TIDE-LIGHT-01: 빛마다 그림자(Blender처럼 — 예전 다섯 칸이라 여섯째 빛 CausticDown은 그림자 없이 벽까지 비춤) · uPcf = 단계별 탭 수
 uniform vec3 uCam; uniform vec3 uWorld; uniform float uTime; uniform float uBounce; uniform float uBounceR;
 #ifdef RT_NO_BOUNCE
@@ -24,14 +29,23 @@ uniform vec3 uCam; uniform vec3 uWorld; uniform float uTime; uniform float uBoun
 #endif
 const vec2 PD[12] = vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+#ifdef RT_SAFE
+float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); return texture(uSh4, c); }
+#else
 float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); if (i == 4) return texture(uSh4, c); if (i == 5) return texture(uSh5, c); if (i == 6) return texture(uSh6, c); return texture(uSh7, c); }
+#endif
 float shadowOf(int i, vec3 p, vec3 n, float soft){
   if (i < 0) return 1.0;
   vec4 P = uShM[i] * vec4(p + n * uShP[i].z, 1.0); if (P.w <= 0.0) return 1.0;
   vec3 c = P.xyz / P.w * 0.5 + 0.5; if (any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0))) || c.z > 1.0) return 1.0;
   float r = uShP[i].x * (1.0 + uShP[i].y * soft), a = ign(gl_FragCoord.xy) * 6.2831; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float s = 0.0;
+#ifdef RT_SAFE
+  for (int k = 0; k < 12; k++) s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005));
+  return s / 12.0;
+#else
   for (int k = 0; k < 12; k++) { if (k >= uPcf) break; s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005)); }
   return s / float(min(uPcf, 12));
+#endif
 }
 float D_ggx(float nh, float a){ float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float V_smith(float nv, float nl, float a){ float a2 = a * a; float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2), gl = nv * sqrt(nl * nl * (1.0 - a2) + a2); return 0.5 / max(1e-6, gv + gl); }
@@ -125,11 +139,15 @@ vec3 waterN(vec3 n, vec3 p, float t){ vec2 g = vec2(0.0); // 잔물결(잡음은
 `
 const HEAD = `#version 300 es
 precision highp float; precision highp int;
+#if defined(RT_BREAK_ALL) || (defined(RT_BREAK_FULL) && !defined(RT_SAFE))
+#error RT-BLANK-01 test: deliberately broken shader
+#endif
 `
 /** RT-STRIPES-01 시험 손잡이: 셰이더 앞에 #define을 넣음(예 'RT_HALF' = 낮은 정밀도 모의) — 파이프라인을 만들 때 읽음(앱은 늘 빈 목록) */
 let DEFINES: readonly string[] = []
 export function setRtShaderDefines(d: readonly string[]): void { DEFINES = [...d] }
-export function withRtDefines(src: string): string { return DEFINES.length ? src.replace(/^(#version 300 es\n)/, `$1${DEFINES.map((x) => `#define ${x} 1\n`).join('')}`) : src }
+/** extra = 파이프라인마다 더하는 것(RT-BLANK-01: 안전 길 'RT_SAFE') */
+export function withRtDefines(src: string, extra: readonly string[] = []): string { const d = [...DEFINES, ...extra]; return d.length ? src.replace(/^(#version 300 es\n)/, `$1${d.map((x) => `#define ${x} 1\n`).join('')}`) : src }
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
 export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit; layout(location=3) in float aAttr;
@@ -148,7 +166,7 @@ void main(){
   // TIDE-ROCK-01: 평평한 음영(Blender use_smooth 끔)이면 범프가 있어도 면 법선 — Cycles도 면 법선 위에 범프(RT-Q2의 '꼭짓점 법선'이 부드러운 구름의 큰 몫이었음 · 법선 그림으로 잼)
   vec3 n = (uFlat > 0.5) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
   vec3 ng = n, base = uM[0].rgb; float rough = uM[1].y, cav = 0.5;
-  if (uRelK > 0) { vec3 ak; n = reliefShade(n, vO, transpose(inverse(mat3(uModel))), uDetail > 0.9 ? 16.0 : 6.0, ak); base *= ak; } // TIDE-ROCK-01 노드 값 그대로
+  if (RELIEF_ON) { vec3 ak; n = reliefShade(n, vO, transpose(inverse(mat3(uModel))), uDetail > 0.9 ? 16.0 : 6.0, ak); base *= ak; } // TIDE-ROCK-01 노드 값 그대로
   else if (bump) {
     n = rockN(n, vW, uDetail, cav);
     base *= mix(0.45, 1.5, fbm(vW * 0.9 + 3.7)) * mix(0.8, 1.2, vnoise(vW * 23.0)) * mix(0.55, 1.15, smoothstep(0.25, 0.75, cav));
@@ -381,6 +399,9 @@ void main(){ vec3 c = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; 
 /** FXAA(Lottes 3.11 품질 줄인 판) — 밝기는 LDR 알파 */
 export const FXAA_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uLdr; uniform vec2 uTexel;
 void main(){
+#if defined(RT_BLANK_ALL) || (defined(RT_BLANK_FULL) && !defined(RT_SAFE))
+  o = vec4(0.0); return; // RT-BLANK-01 시험: 캔버스가 투명(PC P44 빈 화면 모양 — 바탕 회색만 보임)
+#endif
   vec4 cM = texture(uLdr, vUv); float lM = cM.a;
   float lNW = texture(uLdr, vUv + vec2(-1,-1) * uTexel).a, lNE = texture(uLdr, vUv + vec2(1,-1) * uTexel).a, lSW = texture(uLdr, vUv + vec2(-1,1) * uTexel).a, lSE = texture(uLdr, vUv + vec2(1,1) * uTexel).a;
   float lo = min(lM, min(min(lNW, lNE), min(lSW, lSE))), hi = max(lM, max(max(lNW, lNE), max(lSW, lSE)));

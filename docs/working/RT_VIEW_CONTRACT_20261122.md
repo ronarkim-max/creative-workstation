@@ -161,7 +161,10 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 RT2 맞춤(RT4 대조 뒤 · 11-22): `volume.absorption` = **흡수 계수(1/m · RT1 정의 σa = 밀도 × (1 − 색))**로 읽음(T = exp(−σa·두께)) · `volume.density`·`color` = 산란 · 빛 거리 감쇠 1/(d² + max(r², 0.05²)) · 합치기에서 NaN/무한대 → 0 · 빛이 투과 물체 상자 안에 있으면(물속 PoolGlow · 결정 사이 CoreGlow) 그 물체의 투과 칸은 그 빛의 그림자에서 뺌. **아직 못 한 것(RT4 목록)**: 결정 면 구분(평평 음영·가장자리 반사) 더 · 물 아래 청록(Cycles 오른아래 0.38 / 실시간 0.17) · 면 빛 그림자 분포 · 피사계 심도 · 사진 지도(`blend-rt-maps.ts` RT_BOX_GLSL — 지도 그림을 일꾼에 올리는 길이 없어 아직 안 넣음) · 물체별 구운 그림(bakes).
 RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { exposure, look }`(장면 색 관리 — 지금 없어 노출 0 · Look 없음으로 그림; 조수정은 0.2 · MHC) ② Principled Volume의 `absorption`은 지금 **흡수색**(0~1)을 그대로 보냄 — Volume Absorption 쪽처럼 계수(밀도 × (1 − 색))로 맞춰 주면 좋음 ③ 이어진 Density(Mist 'Mist Density' 값 노드)를 평가값으로(기본 1.0이면 안개가 지나치게 짙음).
 
-## 측정 (RT1 · 11-22 23:00~23:30 · VM 2코어 · GPU 없음(EEVEE = 소프트웨어 GL) · 다른 팀원 작업과 함께 돌아 부하 2~6 — 숫자는 ±30% 흔들림)
+### RT-BLANK-01 못 그릴 때의 길(11-23 · `claude/rt-blank` — 형식 그대로)
+- 렌더러 건강 검사(`blend-rt-health.ts` · 처음 세 장·2 s마다: GL 오류 · 가운데 화소 알파 · 예외 · 문맥 잃음) → `blend-gl` 길 사다리 **지금 길 → 안전 길(`RT_SAFE` = P43 방식: 그림자 표본기 5 · PCF 고정 · 간접광 점·물 안쪽·노드 바위·3D 톤 표 끔) → 스튜디오 빛** · 까닭은 머리글 "화면 문제: …" · 톤 표 = RGBA16F 3D(표 없으면 1³ 빈 표). 안전 길로 내려가면 위 TIDE-LIGHT/WATER/ROCK 표의 그 칸은 안 씀(근사 정도가 P43으로 돌아감 — 화면 글로 알림).
+
+~23:30 · VM 2코어 · GPU 없음(EEVEE = 소프트웨어 GL) · 다른 팀원 작업과 함께 돌아 부하 2~6 — 숫자는 ±30% 흔들림)
 장면 `integrations/artworks/tidewell/blender/tidewell.blend`(bpy 5.3.0). 재는 도구는 저장소 밖 일회용 스크립트(같은 요청을 사이드카에 그대로 보냄).
 
 **1. 6초/장(PC EEVEE 960×440 32샘플)의 원인 — 그림 크기·샘플이 아니라 "한 장마다 드는 고정 값"과 장면 렌더 설정**
