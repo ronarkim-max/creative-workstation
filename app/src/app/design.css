@@ -298,6 +298,14 @@ body, .workstation { background: var(--bg); color: var(--text); }
 .four-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
 .four-panel li { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 6px; align-items: start }
 .four-panel li[data-used=false] { opacity: .6 }
+.four-panel .mesh-chain { display: grid; gap: 4px; border-top: 1px solid var(--line, var(--edge)); padding-top: 6px }
+.four-panel .mesh-chain p { margin: 0 }
+.four-panel .mesh-chain ol { margin: 0; padding-left: 1.4em; display: grid; gap: 6px }
+.four-panel .mesh-chain li { display: block; line-height: 1.45 }
+.four-panel .mesh-chain li small { display: block }
+.four-panel .mesh-chain li[data-state=blocked] [data-testid=chain-state], .four-panel .mesh-chain li[data-state=unreached] [data-testid=chain-state], .four-panel .mesh-chain li[data-state=not-seen] [data-testid=chain-state] { color: var(--warn, #e0a040) }
+.four-panel .mesh-chain-edit { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 2px }
+.four-panel .mesh-chain-events { display: flex; flex-wrap: wrap; gap: 4px }
 .four-panel li b { font-weight: 600 }
 .four-panel li button { font-size: 11px; padding: 2px 6px }
 .four-panel .four-actions { display: flex; flex-wrap: wrap; gap: 6px }

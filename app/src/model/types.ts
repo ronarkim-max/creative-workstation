@@ -30,8 +30,10 @@ export type InputPolicy = 'single' | 'multi'
  * - 'audio-sum': 소리를 같은 세기 합으로 섞는다(목소리 n개를 각각 1/√n로 줄여 더함 — 합쳐도 갑자기 커지지 않게).
  *   사용자 승인 AUDIO-MIX-Q(2026-11-05).
  * - 'image-layers': 그림을 연결 순서대로 레이어처럼 쌓는다(맨 아래 = 첫 연결, 위 레이어마다 Edge.layer의 방식·불투명도). 사용자 결정 IMAGE-LAYERS-01(2026-11-16).
+ * - 'control-max' · 'control-priority'(#119-C 이슈 원문 "합류에는 sum/max/priority 등 의도한 정책을 직접 정하게 한다"): control 값의 가장 큰 것 · 연결 순서가 앞인 것
+ *   (그물에서는 값이 안 왔거나 게이트가 닫힌 연결을 건너뛰고 다음 연결 — loop/mesh-eval.ts).
  */
-export type CombinePolicy = 'control-sum' | 'event-merge' | 'audio-sum' | 'image-layers'
+export type CombinePolicy = 'control-sum' | 'control-max' | 'control-priority' | 'event-merge' | 'audio-sum' | 'image-layers'
 
 /**
  * 지연 단위.

@@ -22,6 +22,7 @@ import { controlAt, traceControl, type LiveValues } from './control-graph.ts'
 import { maxRule } from './max-to-expr.ts'
 import { BLENDER_OUTSIDE_MISSING, externalBlender } from './external-blender.ts'
 import { isBlendNode } from '../model/blend.ts'
+import { meshEval, type RawAt } from './mesh-eval.ts'
 
 export type MeshProgram = 'live' | 'td' | 'max' | 'blender'
 export const MESH_NAMES: Record<MeshProgram, string> = { live: 'Ableton Live', td: 'TouchDesigner', max: 'Max', blender: 'Blender' }
@@ -59,10 +60,14 @@ export function normalizedRead(n: GraphNode, raw: number): number {
  * (appLive: SimLive의 지금 상태 값 + 그 시각). 위쪽에 아직 계산 못 하는 노드가 있거나 appLive가 없으면 보내지 않는다(0을 지어내지 않음).
  */
 export const APP_FED_TAG = 'app-fed'
-export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): { nodeId: NodeId; binding: ExternalBinding; value: number }[] {
-  const c = p.composition, live = new Map<NodeId, number>()
-  for (const id of c.nodeOrder) { const n = c.nodes[id]; const v = raw.get(id); if (isMeshRead(n) && v !== undefined && Number.isFinite(v)) live.set(id, normalizedRead(n, v)) }
-  const out: { nodeId: NodeId; binding: ExternalBinding; value: number }[] = []
+export interface MeshSend { nodeId: NodeId; binding: ExternalBinding; value: number; /** #119-C 이 값에 실제로 쓰인 받기(합류 우선순위면 고른 길만) */ from?: NodeId[] }
+export interface MeshPlan { sends: MeshSend[]; /** 보내기마다 쉰 이유(값 없음·게이트 닫힘·지연 채우는 중·계산 못 함) */ rests: Map<NodeId, { why: string; closed: boolean }>; gates: Map<NodeId, boolean> }
+export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): MeshSend[] {
+  return meshPlan(p, (id, at) => (Math.abs(at - t) < 1e-9 ? raw.get(id) : undefined), t, appLive, blendNow).sends.map(({ from: _f, ...x }) => x)
+}
+/** #119-C: rawAt = 받기 값의 시각 기록(지연 노드가 앞의 값을 읽음 — mesh-eval ReadHistory) */
+export function meshPlan(p: Project, rawAt: RawAt, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): MeshPlan {
+  const c = p.composition, sends: MeshSend[] = [], rests: MeshPlan['rests'] = new Map(), gates = new Map<NodeId, boolean>()
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]
     if (!isMeshWrite(n)) continue
@@ -71,26 +76,16 @@ export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number
       const tr = appLive ? traceControl(p, id, 'in') : null
       if (!appLive || !tr || !tr.nodes.length || tr.unsupported.size) continue
       const v = controlAt(p, id, 'in', appLive.t, undefined, appLive.live)
-      if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
+      if (Number.isFinite(v)) sends.push({ nodeId: id, binding: n.external, value: v })
       continue
     }
     if (!feeds.length && !blends.length) continue
-    if (feeds.some((r) => !live.has(r))) continue
-    if (blends.length) {
-      // BLEND-MAX-01: 내장 Blender 잰 값 — 사이드카가 실제로 평가한 값이 다 와 있을 때만(없으면 쉼 — 0을 지어내지 않음) · 그 밖에 앱이 못 따라가는 노드가 끼면 쉼
-      if (meshFeedGap(p, id) || blends.some((b) => !Number.isFinite(blendNow?.get(blendKey(b)) ?? NaN))) continue
-      const fedNow = n.tags?.includes(APP_FED_TAG) && appLive ? appLive : null
-      const lv = new Map<string, number>(fedNow ? fedNow.live : [])
-      for (const [k, v] of live) lv.set(k, v)
-      for (const b of blends) lv.set(blendKey(b), blendNow!.get(blendKey(b))!)
-      const v = controlAt(p, id, 'in', fedNow ? fedNow.t : t, undefined, lv)
-      if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
-      continue
-    }
-    const v = controlAt(p, id, 'in', t, undefined, live)
-    if (Number.isFinite(v)) out.push({ nodeId: id, binding: n.external, value: v })
+    const fedNow = n.tags?.includes(APP_FED_TAG) && appLive ? appLive : null
+    const r = meshEval(p, id, 'in', { rawAt, now: t, normalize: normalizedRead, isRead: isMeshRead, blendNow, appLive: fedNow?.live, gates })
+    if (r.k === 'v' && Number.isFinite(r.v)) sends.push({ nodeId: id, binding: n.external, value: r.v, from: r.src })
+    else rests.set(id, { why: r.k === 'v' ? '값이 수가 아님' : r.why, closed: r.k === 'closed' })
   }
-  return out
+  return { sends, rests, gates }
 }
 
 /**

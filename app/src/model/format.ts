@@ -139,7 +139,7 @@ function checkPort(value: unknown, path: string): void {
   oneOf(port.direction, `${path}.direction`, ['in', 'out'])
   if (!isInput) return
   oneOf(port.accepts, `${path}.accepts`, ['single', 'multi'])
-  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'event-merge', 'audio-sum', 'image-layers'])
+  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'control-max', 'control-priority', 'event-merge', 'audio-sum', 'image-layers'])
 }
 
 function checkNode(value: unknown, path: string): void {

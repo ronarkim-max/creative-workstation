@@ -58,7 +58,7 @@ describe('structure construction', () => {
       expect(() => buildNodeAdd(project, 'mapper', id)).toThrow()
       expect(() => buildNodeClone(project, 'node-mapper', id)).toThrow()
     }
-    expect(() => buildNodeAdd(project, 'delay' as CatalogKind, 'new')).toThrow()
+    expect(() => buildNodeAdd(project, 'no-such-kind' as CatalogKind, 'new')).toThrow()
     expect(() => buildNodeClone(project, '__proto__', 'new')).toThrow()
     expect(() => buildNodeClone(project, 'missing', 'new')).toThrow()
   })

@@ -5,6 +5,7 @@ import type { Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { repickOps } from './mesh-resolve.ts'
 import { transaction } from './editing.ts'
+import { MeshChainSection } from './mesh-chain-panel.tsx'
 
 /** AUTOMATION-WRITE-01: 이 보내기(Live)를 다리가 거절한 이유(있으면) */
 function refusal(p: Project, id: string): string | undefined {
@@ -60,6 +61,7 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
           {wl?.status === 'no-value' && wl.why && <small className="mesh-refusal" data-testid="mesh-blend-wait" role="note">{wl.why}</small>}</span>
         <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}</ul>
+    <MeshChainSection project={project} store={store} />
     {rows.some((r) => r.from === 'live') && !rows.some((r) => r.to === 'live') && <p className="muted" data-testid="mesh-live-note">Ableton Live는 지금 받기만 해요 — Live 노브를 돌리면 그물이 움직여요. Live로 값을 거듭 보내면 Live가 멈춰서(실제 PC에서 세 번) 원인을 찾을 때까지 보내지 않아요.</p>}
     {loops.length > 0 && <p data-testid="mesh-loops">고리(프로그램을 지나 다시 돌아옴): {loops.map((l) => [...l, l[0]!].map((p) => MESH_NAMES[p]).join(' → ')).join(' · ')}</p>}
     {Object.keys(missing).length > 0 && <ul className="muted" aria-label="빠진 프로그램">{(Object.entries(missing) as [MeshProgram, string][]).map(([p, why]) => <li key={p} data-program={p}><b>{MESH_NAMES[p]}</b><span>안 씀 — {why}</span><span /></li>)}</ul>}
