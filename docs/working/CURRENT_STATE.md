@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 열다섯째(11-23 21:32~21:40 · P45 4e76e98 · RT-BLANK-01)
+- 전체 검사(P45 전): e2e 388 통과 · 2 실패(BLEND-MAX-01 · causal-recorded — 혼자 2/2 통과) · python 338 통과.
+- **원인 확정(PC 머리글 글)**: 장 IV 프레임 4241 장면 카메라에서 "실시간(근사) · 멈춤 · 지오메트리 프레임 4241 · **화면 문제: GPU 문맥 잃음(다시 열었음)**" — P44 빈 화면은 NVIDIA/ANGLE에서 WebGL 문맥을 잃은 것(RT-BLANK-01 유력 후보가 맞음). 
+- **완료(PC)**: 빈 화면 대신 낮춘 길로 그림 + 이유 글 — 지금은 스튜디오 빛(회색 각진 면)까지 내려가 그림(사진 저장소 밖 /home/claude/pc-shots/p45-studio.png). 사용자가 빈 화면만 보는 일은 없어짐.
+- **남은 결함**: 어느 새 항(그림자 8칸·PCF 고리·간접광 점·물 되비침·바위 결·3D 톤 표·큰 셰이더)이 GPU를 멈추게 하는지 → 기능별 끄기(실행 때 환경 변수)로 PC에서 하나씩 찾기 — claude/rt-tdr.
+
 ## PC 실측 열넷째(11-23 19:52~20:00 · P44 f167f1f · TIDE-ROCK/LIGHT/WATER-01) — **실패 · P43으로 되돌림**
 - 전체 검사(P44 전): e2e 388 통과 · 1 실패(seq-types @realtime — 혼자 통과) · python 334 통과.
 - **실패(PC)**: 조수정 장 IV(프레임 4241 · 장면 카메라 · '중간')에서 3D 화면이 통째로 비어 회색 바탕만 — 머리글은 "실시간(근사) · 멈춤 · 중간 · GPU 13.2 ms · 지오메트리 프레임 4241"로 정상처럼 보임(사진 저장소 밖 /home/claude/pc-shots/p44b.png). VM(SwiftShader) 시험은 다 통과 → PC GPU(ANGLE)·PC Blender 판 차이 의심.
