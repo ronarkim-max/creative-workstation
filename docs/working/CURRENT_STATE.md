@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 열넷째(11-23 19:52~20:00 · P44 f167f1f · TIDE-ROCK/LIGHT/WATER-01) — **실패 · P43으로 되돌림**
+- 전체 검사(P44 전): e2e 388 통과 · 1 실패(seq-types @realtime — 혼자 통과) · python 334 통과.
+- **실패(PC)**: 조수정 장 IV(프레임 4241 · 장면 카메라 · '중간')에서 3D 화면이 통째로 비어 회색 바탕만 — 머리글은 "실시간(근사) · 멈춤 · 중간 · GPU 13.2 ms · 지오메트리 프레임 4241"로 정상처럼 보임(사진 저장소 밖 /home/claude/pc-shots/p44b.png). VM(SwiftShader) 시험은 다 통과 → PC GPU(ANGLE)·PC Blender 판 차이 의심.
+- 앱 안 개발자 도구(View → Toggle Developer Tools)는 눌러도 창이 안 보임 · 사이드카 stderr는 저장 안 함 → PC에서 원인 글을 못 읽음.
+- 조치: PC를 P43(5d2bb0f)으로 되돌림(Update-P43 다시 실행 · "업데이트 끝 · Commit: 5d2bb0ff…") · 원인·고침·재발 방지(빈 화면이면 머리글에 이유 + 이전 길로)는 claude/rt-blank.
+- 대기: claude/tide-caustic(TIDE-CAUSTIC-01)은 rt-blank 뒤에 합침.
+
 ## PC 실측 열셋째(11-23 17:20~17:35 · P43 5d2bb0f · TIDE-SALT-01 · TD-COMP-OUT-01 · agent-desktop만)
 - 전체 검사(P43 전): 단위 2740 · e2e 386 · python 323 통과(실패 0 · 늘 건너뛰는 실제 exe 시험 17). 처음 돌린 전체 검사는 python 한 개(TIDE-SALT 노드 시험)가 다른 시험의 가짜 bpy와 섞여 실패 → 따로 된 진짜 bpy 프로세스로 고침.
 - **실수(내 쪽)**: PC 작품 폴더에 보낸 장면이 옛 판(9b21694e)이었음 — 보낼 파일을 같은 이름으로 덮어쓴 직후 보내 이전 내용이 읽힘. 새 이름(tidewell-0c9d.*)으로 다시 보내 PC 사본 0c9de520 확인 · 잘못 간 것은 `old-20261123-p43-stale/`에.
