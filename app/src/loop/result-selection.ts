@@ -30,6 +30,7 @@ export function selectedNodeIds(sel: ObjectSelection): { nodeId: NodeId; what: s
   const out: { nodeId: NodeId; what: string }[] = []
   for (const s of sel.sim ?? []) out.push({ nodeId: s.nodeId, what: `입자 ${s.indices.length}개` })
   for (const f of sel.form ?? []) out.push({ nodeId: f.nodeId, what: '3D 표면' })
+  for (const x of sel.push ?? []) out.push({ nodeId: x.nodeId, what: `밀어내기 입자 #${x.id}(세대 ${x.gen} · ${x.backend === 'webgpu' ? 'GPU에서 읽은 조각' : 'CPU 배열'})` })
   for (const id of sel.shapes) out.push({ nodeId: id, what: '도형' })
   if (sel.particles.length) out.push({ nodeId: MOCK_PARTICLES, what: `궤도 입자 ${sel.particles.length}개` })
   return out

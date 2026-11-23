@@ -13,6 +13,7 @@
 import type { NodeId } from '../model/types.ts'
 import type { SimLive } from './sim-live.ts'
 import type { StateRecord } from './trajectory.ts'
+import { restorePushRecord } from './push-traj.ts'
 
 /** 사용자 결정 STATE-DEFAULT-01(2026-11-09 13:59 "권장하는대로 하자" — BIND-01 문장대로): 붙일 때 기본 = 뜯은 그 순간 상태에서 시작 */
 export const PORT_STATE_DEFAULT: 'fresh' | 'captured' = 'captured'
@@ -35,6 +36,7 @@ export type RestoreResult = { result: 'restored' | 'partial' | 'failed'; why: st
 export function restoreStateRecord(book: SimLive, s: StateRecord, budget: { left: number }, nodeId: NodeId = s.nodeId): RestoreResult {
   const fit = (dst: { length: number }, src: readonly number[] | undefined) => !!src && src.length === dst.length
   if (!s.data.length && s.kind !== 'expr') return { result: 'failed', why: s.hidden.join(' · ') || '상태 배열이 없음' }
+  if (s.kind === 'push') return restorePushRecord(book, s, nodeId) // #118 밀어내기 장(seed + 단계 · 또는 위치·속도 전부)
   if (s.kind === 'sim') {
     const e = book.entries.get(nodeId)
     if (!e) return { result: 'failed', why: '조각에서 이 입자 노드가 돌지 않음' }
