@@ -1,6 +1,15 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RT-WATER-TDR-01 물 안쪽 되비침 셰이더를 D3D에 안전하게(11-23 · `claude/rt-water-tdr` · P46 반 가르기가 찾은 `water` 항 · 있는 기능의 결함 — 사전 승인 '코드로' · 작품 파일 안 건드림)
+- **원인(정직 — 유력, 확정 아님)**: 반 가르기 사실 = `vpl` 끔만으로는 잃고 `vpl,water` 끔은 안 잃음 → 물 안쪽 되비침(`blend-rt-water.ts`)이 켜져 있으면 NVIDIA/ANGLE D3D11에서 잃음. **코드로 본 것**: 물 셰이더의 고리는 예전에도 모두 상수 상한(걸음 8 · 길 2 · 빛 8 — 값에 따라 끝나지 않는 고리 없음 · 셰이더 전체도 같음, 새 정적 점검으로 확인) → '끝나지 않는 고리' 가설은 **아님**. 찾은 결함(작음): ① 상자 면 교차 `(|d| + 1e-6)·sign(d + 1e-9)` — −1e-9 < d < 0이면 부호가 뒤집혀 길이 0(빛 몫 빠짐) · d 칸이 정확히 0이면 안쪽 법선이 0 벡터 ② NaN/무한대 검사 없음(깨진 값 → HDR 칸 NaN) ③ 고리 안 `return`(걸음 고리 · 빛 모양 함수 여러 출구) ④ 물 상자 밖 빛까지 다 돎(uNL만큼 — 조수정 6~8, 물 안 빛은 3). GPU 일 양은 PC 다른 항 끔 33 ms 둘레라 2초 감시를 넘을 근거가 약함 → **더 유력한 기제 = 큰 투과 셰이더 안에 든 물 고리를 D3D(FXC·드라이버)가 컴파일·실행하며 GPU 프로세스를 오래 붙잡음**(VM에 D3D가 없어 미확인).
+- **고침**: 물 고리 = 상수 상한 + 조기 break · 고리 안 return 없음(live 표시) · 함수마다 출구 하나 · 상자 면 교차 = 부호 있는 작은 값(1e-6)·거리 [0, 1e4]로 묶음(D3D min/max는 NaN이면 다른 쪽 → NaN 거리 = 0) · 들어오는 점·방향·답 유한 검사(아니면 0) · 답 ≤ 6e4(RGBA16F) · 빛 목록 = **물 상자 안 빛만 앞에서부터**(`waterLightFlags` w = 칸 번호 + 1 · count) → 물 화소당 빛 시험 2 × 3(예전 2 × 8) · 물 안 빛이 없으면 `uWOn` 0(물 안쪽 길 안 씀). 상한 상수 `WATER_LOOPS`.
+- **재발 방지**: `blend-rt-limits.test` 새 묶음 — 지금 길·안전 길·끈 항마다 모든 프로그램(불투명·투과·필름·그림자·안개·합치기·블룸·톤·FXAA)에서 while·do 없음 · for = `int 상수 → < / <= 상수(≤ 64) · ++` · 몸통이 고리 변수를 안 바꿈(겹친 고리·한 문장 몸통 포함) + 물: 고리 안 return 없음 · 상한 곱 · 방향 0 보호·거리 묶음·유한 검사 글 + 점검기가 나쁜 고리를 잡는지.
+- **완료(VM)**: 그림 같음 — e2e `rt-water` 8장 전/뒤 화소 차: 4장 0 · 4장 57 600화소 중 1화소 ±1단계(수 m·hf 소수 7자리까지 같음) · `rt-light`·`rt-tdr`·`rt-blank`·`rt-rock`·`rt-salt`·`rt-layers`·`rt-stripes`·`rt-q4-crystal`·`blend-rt`·`blend-rt-time` 16 통과 · 단위 blend-rt* 249 통과(새 92 — test-inventory 손으로 92줄) · `npx tsc -b` 0 · oxlint 0 · arch 상한 안(물 9.5 K B · 렌더러 34 K B) · 전체 `npm run check` 안 돌림(지시).
+- **미검증(PC — 사용자)**: 절차 `RT_VIEW_CONTRACT` RT-TDR-01 절 5번 — 기본으로 켜서 장 IV 4241 머리글에 '문맥 잃음'·'안전 길' 글이 없는지. 그래도 잃으면 다음 = 물 안쪽 되비침을 투과 셰이더 밖 작은 차례로 떼기(코드로 — 같은 그림).
+- Philosophy fit: 줄인 것 없음(같은 그림 · 같은 장면 값 · 물 안 빛 목록은 같은 빛을 덜 돌 뿐) · 시험 손잡이·사용자 조작 안 바뀜.
+- 읽은 원문: CLAUDE.md · AGENTS.md · 이 문서 PC 실측 열여섯째·RT-TDR-01·RT-BLANK-01·TIDE-WATER-01 절 · RT_VIEW_CONTRACT TIDE-WATER-01·RT-TDR-01 절 · blend-rt-water·blend-rt-debug·blend-rt-shaders 투과 셰이더·blend-rt-renderer 투과 차례·blend-rt-bounce · rt-water e2e. 쓴 스킬·부가기능: 없음(GL 결함).
+
 ## PC 실측 열여섯째(11-23 23:05~23:40 · P46 6330c01 · RT-TDR-01 반 가르기 · agent-desktop만)
 - 전체 검사(P46 전): 처음 단위 1 실패(SPEED-SLIM-01 첫 짓기 요청 7,518 > 7,500자 — #119-C 새 노드 목록 글이 늘림 · **진짜 회귀**) → 글 줄여 고침 → 다시: e2e 392 통과 · 2 실패(MAT-NODES-02 · PC-CARD-01 — 혼자 2/2 통과) · python 338 통과.
 - 장 IV 프레임 4241 장면 카메라 · 20초 뒤 머리글(`desktop_launch … env=['CW_RT_OFF=…']`):
@@ -11,7 +20,7 @@
   | vpl,water | **잃음 없음** · "실시간(근사) · 멈춤 · 낮음 · GPU 33 ms" |
   | vpl | 같음(잃음) · GPU 29 ms |
 - **원인 확정**: `water`(TIDE-WATER-01 물 안쪽 되비침 — `blend-rt-water.ts` 굴절 광선 → 물 상자 면 → 되비친 길) 하나가 NVIDIA/ANGLE에서 GPU를 멈추게 함(문맥 잃음). → 고침 claude/rt-water-tdr.
-- 남은 것: PC 앱은 지금 `CW_RT_OFF=vpl`로 켜져 있음(다음 확인 때 기본으로 다시 켬).
+- 남은 것: PC 앱은 지금 `CW_RT_OFF=vpl`로 켜져 있음(다음 확인 때 기본으로 다시 켬). → 고침 위 RT-WATER-TDR-01.
 
 ## RT-TDR-01 문맥 잃음 뒤 두 단 내려감 고침 · PC에서 하나씩 끄며 찾는 길(11-23 · `claude/rt-tdr` · 있는 기능의 결함 — 사전 승인 '코드로' · 작품 파일 안 건드림)
 - **두 단 내려간 까닭(코드로 확인)**: Chromium은 GPU 프로세스가 죽어도 그 JS 일 안에서는 `isContextLost()`가 false — 예전 길은 그 장의 실패(빈 화면 · 기록 빈칸 셰이더 실패)로 한 단, 다음 길 셰이더도 못 만들어 또 한 단 → 스튜디오 · rt가 없어져 잃음 알림 때 글이 맨 "GPU 문맥 잃음(다시 여는 중)"으로 덮임(PC 머리글 글과 같음). **안전 길이 따로 잃은 것인지는 미확인**(PC 절차 ②로 가림).

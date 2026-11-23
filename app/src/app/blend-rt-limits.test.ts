@@ -7,6 +7,7 @@ import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS
 import { FINAL_FS } from './blend-rt-tone.ts'
 import { SHADOW_MAX } from './blend-rt-scene.ts'
 import { RT_OFF_KEYS, rtCuts, type RtOffKey } from './blend-rt-debug.ts'
+import { WATER_GLSL, WATER_LOOPS } from './blend-rt-water.ts'
 const SAFE = rtCuts(true).defines
 
 /** 아주 작은 전처리기: #define · #ifdef · #ifndef · #if(defined()·!·&&·||·괄호) · #else · #endif — 이 셰이더들이 쓰는 것만 */
@@ -81,5 +82,57 @@ describe('RT-BLANK-01 셰이더 상한(ANGLE D3D11)', () => {
     expect(countUniforms('uniform mat4 uA, uB; uniform vec4 uL[40]; uniform highp sampler2DShadow uS; uniform float uF[8];')).toEqual({ samplers: 1, vectors: 4 + 4 + 40 + 8, names: ['uA', 'uB', 'uL', 'uS', 'uF'] })
     expect(preprocess('#define A 1\n#if defined(B) || (defined(A) && !defined(C))\nx\n#else\ny\n#endif')).toBe('x')
     expect(() => preprocess(withRtDefines(FXAA_FS, ['RT_BREAK_ALL']))).toThrow(/#error/)
+  })
+})
+
+/** 고리 머리·몸통(주석 뺀 글 · 괄호 짝으로) — RT-WATER-TDR-01 */
+function loops(src: string): { head: string; body: string }[] {
+  const code = src.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, ''), out: { head: string; body: string }[] = []
+  for (const m of code.matchAll(/\bfor\s*\(/g)) {
+    let i = m.index! + m[0].length, dp = 1; while (dp && i < code.length) { const ch = code[i++]; if (ch === '(') dp++; else if (ch === ')') dp-- }
+    const head = code.slice(m.index!, i).replace(/\s+/g, ' '); let j = i; while (/\s/.test(code[j] ?? '')) j++
+    // 겹친 고리(for … for … { }) — 몸통 = 안쪽 고리 머리 + 그 { }
+    while (/^for\s*\(/.test(code.slice(j))) { j = code.indexOf('(', j) + 1; let d2 = 1; while (d2 && j < code.length) { const ch = code[j++]; if (ch === '(') d2++; else if (ch === ')') d2-- } while (/\s/.test(code[j] ?? '')) j++ }
+    if (code[j] !== '{') { out.push({ head, body: code.slice(j, code.indexOf(';', j) + 1) }); continue } // 한 문장 몸통
+    let k = j + 1, db = 1; while (db && k < code.length) { const ch = code[k++]; if (ch === '{') db++; else if (ch === '}') db-- }
+    out.push({ head, body: code.slice(j, k) })
+  }
+  return out
+}
+const FOR_CONST = /^for \( ?int (\w+) = -?\d+ ?; ?\1 (<|<=) (\d+) ?; ?\1\+\+ ?\)$/
+
+describe('RT-WATER-TDR-01 고리는 모두 상수 상한(값으로 끝나는 고리 없음 — D3D에서 끝나지 않는 고리 = GPU 문맥 잃음)', () => {
+  for (const mode of [[], SAFE, ...(Object.keys(RT_OFF_KEYS) as RtOffKey[]).map((k) => rtCuts(false, [k]).defines).filter((d) => d.length)]) {
+    for (const [name, [vs, fs]] of Object.entries(PROGRAMS)) {
+      it(`${mode === SAFE ? '안전 길' : mode.length ? `끔 ${mode.join('+')}` : '지금 길'} ${name}: while·do 없음 · for = int 상수 → 상수 상한(≤ 64) · 한 칸씩 · 몸통에서 고리 수 안 바꿈`, () => {
+        for (const src of [preprocess(withRtDefines(fs, mode)), preprocess(withRtDefines(vs, mode))]) {
+          const code = src.replace(/\/\/[^\n]*/g, '')
+          expect(code).not.toMatch(/\bwhile\b/); expect(code).not.toMatch(/\bdo\s*\{/)
+          for (const { head, body } of loops(src)) {
+            const m = FOR_CONST.exec(head); expect(m, head).not.toBeNull()
+            expect(Number(m![3])).toBeLessThanOrEqual(64)
+            expect(body, `${head} 몸통이 고리 수를 바꿈`).not.toMatch(new RegExp(`\\b${m![1]}\\s*(=[^=]|\\+=|-=|\\+\\+|--)`))
+          }
+        }
+      })
+    }
+  }
+  it('물 안쪽 되비침: 고리 안 return 없음 · 상한 = 걸음 8 · 길 2 × 빛 8 · 상자 면 교차는 방향 0 보호 · 거리 묶음 · 답 유한 검사', () => {
+    const w = preprocess(WATER_GLSL), ls = loops(w)
+    expect(ls.map((l) => FOR_CONST.exec(l.head)![3]).sort()).toEqual([String(WATER_LOOPS.legs), String(WATER_LOOPS.lights), String(WATER_LOOPS.march)].sort())
+    for (const l of ls) expect(l.body, l.head).not.toMatch(/\breturn\b/)
+    expect(WATER_LOOPS.march + WATER_LOOPS.legs * WATER_LOOPS.lights).toBeLessThanOrEqual(24)
+    expect(w).toContain('max(abs(d), vec3(1e-6))'); expect(w).not.toMatch(/\/\s*\(abs\(d\)\s*\+/) // 예전 (|d| + 1e-6)·sign(d + 1e-9) — 아주 작은 음수 방향에서 부호가 뒤집혔음
+    expect(w).toContain('clamp((mix(uWLo, uWHi, step(0.0, d)) - o) / ds, 0.0, W_BIG)')
+    expect(w).toMatch(/return wFin\(acc\) \? clamp\(acc, 0\.0, 6\.0e4\) : vec3\(0\.0\)/)
+        const off = preprocess(`#define RT_NO_WATER\n${WATER_GLSL}`) // 끈 길: waterInner에 고리 없음(남은 wLights는 불리지 않아 번역기가 뺌)
+    expect(loops(off).map((l) => l.head)).toEqual([ls.find((l) => l.head.includes(`< ${WATER_LOOPS.lights}`))!.head]); expect(off).not.toContain('wLights(o, d, tm')
+  })
+  it('점검기가 나쁜 고리를 잡는지(작은 예)', () => {
+    const bad = ['for (int i = 0; i < uN; i++) { }', 'for (int i = 0; i < 8; i += 2) { }', 'for (float t = 0.0; t < 1.0; t += 0.1) { }', 'for (int i = 0; i < n * 2; i++) x += 1.0;']
+    for (const b of bad) expect(FOR_CONST.exec(loops(b)[0]!.head)).toBeNull()
+    expect(loops('for (int y = -1; y <= 1; y++) for (int x = 0; x < 3; x++) { y = 2; }')[0]!.body).toMatch(/\by\s*=[^=]/) // 겹친 고리 몸통도 봄
+    expect(loops('for (int i = 0; i < 8; i++) { i = 0; }')[0]!.body).toMatch(/\bi\s*(=[^=])/)
+    expect(FOR_CONST.exec(loops('for (int k = 1; k <= 8; k++) { if (k > 2) break; }')[0]!.head)).not.toBeNull()
   })
 })
