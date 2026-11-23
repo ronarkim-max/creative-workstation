@@ -3841,6 +3841,18 @@
     "unit src/app/blend-rt-water.test.ts › TIDE-WATER-01 물 상자 안쪽 되비침 칸 셰이더 조각: 휘도 = 세기/넓이 · 물 → 공기 프레넬 · 흡수 · 화면 공간 가림 걸음",
     "python test_tidewell_water.PatternSamples.test_voronoi_distribution",
     "python test_tidewell_water.TidewellLightMean.test_follows_node_edits",
-    "python test_tidewell_water.TidewellLightMean.test_sampled_mean_not_mean_value"
+    "python test_tidewell_water.TidewellLightMean.test_sampled_mean_not_mean_value",
+    "e2e rt-caustic.spec.ts › TIDE-CAUSTIC-01 유리를 지나는 빛 · 방출 겉면 빛 · 장면 값을 따름 · 앨리어싱 없음",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 투과 그림자 받는 빛 투과 광선에 보이는 빛만 · 장면 caustics_refractive · 투과 튐 ≥ 1 · 상한 CAUSTIC_MAX · 칸 없으면 없음(예전 그대로)",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 투과 그림자 받는 빛 빛 화소 넓이 = 행렬에서 수치로(직교 2/폭 → 폭/크기)",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 투과 그림자 받는 빛 셰이더 조각: 현 길이(±σz) · 받는 점이 물체 안이면 σ_open·z · 프레넬(전반사 = 막힘) · 투과 튐 상한 · 빛 모임 대역 제한 · 밉(앨리어싱)",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 방출 덩이 닫힌 상자 고른 방출: 축 세기 = L·A(겉넓이) · 고른 몫 ≈ 1 · 물에 안 비춤(−1) · 세기 두 배 → 두 배 · 방출 0이면 없음",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 방출 덩이 투과 재질은 안쪽으로 낸 몫이 빠져나가 더해짐(장면 caustics_refractive · 흡수·IOR을 따름) · 끄면 바깥 몫만",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 방출 덩이 평평한 판(한쪽)은 고른 몫 0 · 법선 = 판 법선 · 덩이 상한 EMIT_K",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 사이드카 덩이 칸 결정 안 산란 덩이(10·11째 칸): 고른 몫·나가는 몫 그대로 · 튐 합 없음 · 물에 안 비춤 · caustics 칸 · 방출 덩이는 뒤에",
+    "unit src/app/blend-rt-caustic.test.ts › TIDE-CAUSTIC-01 사이드카 덩이 칸 물에 비친 덩이: 고른 원판 반지름 √2·σ(퍼짐) · 판에 붙은 점은 줄임 · −1 덩이는 건너뜀",
+    "python test_tidewell_caustic.TidewellCaustic.test_caustics_settings_follow_scene",
+    "python test_tidewell_caustic.TidewellCaustic.test_scatter_points_only_for_transmission_visible_lights",
+    "python test_tidewell_caustic.TidewellCaustic.test_transmission_invisible_lights_unchanged"
   ]
 }

@@ -8,6 +8,7 @@ TW_NO_FOG=1: 안개 물체(Mist) 숨김 · TW_NO_BOUNCE=1: 빛 튐 0(직접광�
 TIDE-WATER-01(물가·둔덕 몫 나누기): TW_BOUNCES=diffuse=0,volume=0,…(그 종류 튐만 바꿈 — 투과 튐은 남겨 물 밑을 볼 수 있게) ·
 TW_NO_CAUSTICS=1(caustics_refractive·reflective 끔 — 확산 → 굴절 → 빛 길) · TW_WATER=noscatter|noabsorb|novolume(물 재질 Volume 줄의 산란·흡수 끊기) · TW_HIDE=<물체,…>(렌더에서 숨김 — 예 Brine: 물 없이 바닥 직접광만) ·
 TW_NO_GLOSSY_VIS=<빛,…>(그 빛을 광택 광선에 안 보이게 — 물 겉면·바닥면에 비친 빛 원판 몫을 나눔).
+TIDE-CAUSTIC-01: TW_CAUSTICS=norefractive|noreflective(커스틱 한쪽만 끔 — 결정·물을 지나는 빛 ↔ 결정·물에 비친 빛) · TW_NO_TRANS_VIS=<빛,…>(그 빛을 투과 광선에 안 보이게).
 결과 JSON: { w, h, configs: { 이름: { rgb: base64 Float32(w·h·3 · 위에서 아래 줄) , ms } } }."""
 import base64, json, os, struct, sys, tempfile, time
 import bpy
@@ -26,6 +27,10 @@ if os.environ.get('TW_NO_FOG'):
 for kv in os.environ.get('TW_BOUNCES', '').split(','):
     if '=' in kv: k, v = kv.split('='); setattr(sc.cycles, k.strip() + '_bounces', int(v))
 if os.environ.get('TW_NO_CAUSTICS'): sc.cycles.caustics_refractive = False; sc.cycles.caustics_reflective = False
+if os.environ.get('TW_CAUSTICS') == 'norefractive': sc.cycles.caustics_refractive = False
+if os.environ.get('TW_CAUSTICS') == 'noreflective': sc.cycles.caustics_reflective = False
+for n in os.environ.get('TW_NO_TRANS_VIS', '').split(','):
+    if n and n in bpy.data.objects: bpy.data.objects[n].visible_transmission = False
 for n in os.environ.get('TW_HIDE', '').split(','):
     if n and n in bpy.data.objects: bpy.data.objects[n].hide_render = True
 for n in os.environ.get('TW_NO_GLOSSY_VIS', '').split(','):

@@ -1236,8 +1236,37 @@ def _emit_dirs(L, n):
     return out
 
 
+# TIDE-CAUSTIC-01: 투과 광선에 보이는 빛(빛 Ray Visibility transmission — 조수정 RimLight·ShaftLight)이 결정(부피 산란 있는 투과 재질)에 들어가 흩어져
+# 옆으로 나오는 빛(Cycles 장 II 결정 밑 둔덕 ShaftLight 0.0117 | 실시간 0 — 스폿 원뿔 밖인데 Cycles는 밝음: 둔덕 → 굴절 → 결정 안 산란 → 빛). 광선이 지나는 투과 물체의
+# 현(들어온 면 → 같은 물체 나가는 면)에서 흩어진 몫 = 들어온 몫(투과 × (1 − 프레넬)) × (1 − e^(−σs·현)) · 나가는 몫 = 빠져나감 (1 − R̄)·Tr/(1 − R̄·Tr) → 고른(iso) 덩이 ≤ SCATTER_K.
+# 곧게 지나는 몫은 × 투과² (1 − F)² e^(−(σs+σa)·현)으로 줄여 뒤 겉면 덩이에 둠(두 번 세지 않음). 투과에 안 보이는 빛·장면 caustics_refractive 끔이면 예전 그대로(지나감).
+SCATTER_K = 4
+
+
+def _scatter_of(mname, cache):
+    '''재질 이름 → (투과, ior, 바탕색, σs rgb, σa rgb) 또는 None(투과·부피 산란 없음)'''
+    if mname in cache:
+        return cache[mname]
+    m = bpy.data.materials.get(mname) if mname else None
+    out = None
+    if m is not None:
+        try:
+            rm = material_cached(m)
+        except Exception:
+            rm = None
+        v = (rm or {}).get('volume') or {}
+        tw = float((rm or {}).get('transmission', 0.0))
+        if tw > 0.01 and float(v.get('density', 0.0)) > 0:
+            d = float(v['density'])
+            out = (tw, float(rm.get('ior', 1.45)), [float(x) for x in rm.get('baseColor', [1, 1, 1])[:3]], [d * float(c) for c in v.get('color', [1, 1, 1])[:3]], [float(x) for x in (v.get('absorption') or [0, 0, 0])[:3]])
+    cache[mname] = out
+    return out
+
+
 def bounce_lights(scene, dg, rays=BOUNCE_RAYS, k=BOUNCE_K):
-    skip, pts = {}, []
+    skip, pts, scat, scache = {}, [], [], {}
+    c = getattr(scene, 'cycles', None)
+    refr_on = bool(getattr(c, 'caustics_refractive', True)) if c is not None else True
     for ob in scene.objects:
         if ob.type != 'LIGHT' or ob.hide_render:
             continue
@@ -1248,6 +1277,7 @@ def bounce_lights(scene, dg, rays=BOUNCE_RAYS, k=BOUNCE_K):
         o0 = mw.translation.copy()
         rot = mw.to_3x3().normalized()
         omega = 4.0 * math.pi / rays if L.type == 'POINT' else (2.0 * math.pi * (1.0 - math.cos(L.spot_size / 2.0)) / rays if L.type == 'SPOT' else 2.0 * math.pi / rays)
+        vis_t = refr_on and bool(getattr(ob, 'visible_transmission', True))
         for d0, w in _emit_dirs(L, rays):
             if w <= 0:
                 continue
@@ -1258,16 +1288,40 @@ def bounce_lights(scene, dg, rays=BOUNCE_RAYS, k=BOUNCE_K):
                 if not hit:
                     break
                 passes, mat = _hit_info(hob, ix, dg, skip)
+                sc_ = _scatter_of(mat, scache) if vis_t else None  # 결정 재질(Mix 겉면)은 _mat_passes가 막음으로 봄 — 투과에 보이는 빛만 여기서 지나감
+                if sc_ is not None:
+                    h2, l2, _n2, _i2, ob2, _m2 = scene.ray_cast(dg, loc + d * 1e-3, d)
+                    if h2 and ob2 is not None and ob2.name == hob.name:
+                        tw, ior, base, ss, sa = sc_
+                        ch = min(2.0, (l2 - loc).length)
+                        ci = abs(nor.dot(d)); f0 = ((ior - 1) / (ior + 1)) ** 2; F = f0 + (1 - f0) * (1 - ci) ** 5
+                        tin = tw * (1 - F)
+                        ssl = sum(ss) / 3.0
+                        fs = 1.0 - math.exp(-ssl * ch)
+                        rin = 1 - (1 - (f0 + (1 - f0) / 21)) / (ior * ior)
+                        alb = []
+                        for q in range(3):
+                            tr = tw * base[q] * math.exp(-sa[q] * ch * 0.5)
+                            alb.append((ss[q] / max(1e-9, ssl)) * (1 - rin) * tr / max(1e-6, 1 - rin * tr))
+                        ws = w * tin * fs
+                        if ws > 0:
+                            scat.append((loc + d * (ch * 0.5), ob.name, ws, ws * L.energy, alb, mat))
+                        w = w * tin * tw * (1 - F) * math.exp(-(ssl + sum(sa) / 3.0) * ch)  # 곧게 지나는 몫(나가는 면 프레넬은 들어온 면과 같게)
+                        o = l2 + d * 1e-3
+                        continue
                 if passes:
                     o = loc + d * 1e-3
                     continue
                 # (자리, 법선, 빛 이름, 와트당 몫, 덩이 무게 = 몫 × 와트, 맞은 넓이, 재질)
                 pts.append((loc.copy(), nor if nor.dot(d) < 0 else -nor, ob.name, w, w * L.energy, (loc - o0).length_squared * omega, mat))
                 break
-    c = getattr(scene, 'cycles', None)
     nb = int(min(getattr(c, 'diffuse_bounces', 4), getattr(c, 'max_bounces', 12))) if c is not None else 4
+    # TIDE-CAUSTIC-01: 장면 Cycles 커스틱 설정(빛이 결정·물을 지나 확산 겉면에 닿는 길을 켜는가 · 투과 튐 상한) — 실시간 투과 그림자·방출 안쪽 몫이 따름
+    cau = {'refractive': bool(getattr(c, 'caustics_refractive', True)), 'reflective': bool(getattr(c, 'caustics_reflective', True)),
+           'transmission': int(min(getattr(c, 'transmission_bounces', 12), getattr(c, 'max_bounces', 12)))} if c is not None else None
+    sv = _scatter_vpls(scat, SCATTER_K)
     if not pts:
-        return {'vpl': [], 'bounces': nb, 'rays': rays}
+        return {'vpl': sv, 'bounces': nb, 'rays': rays, **({'caustics': cau} if cau else {})}
     # 모든 빛의 맞은 점을 덩이 k개로(무게 = 몫 × 와트 — 센 빛 자리를 더 잘게) · 덩이마다 빛별 몫을 따로 둠(실시간이 지금 와트로 곱함 — 시간 키 따름)
     Z = type(pts[0][0])
     order = sorted(pts, key=lambda p: -p[4])
@@ -1292,7 +1346,36 @@ def bounce_lights(scene, dg, rays=BOUNCE_RAYS, k=BOUNCE_K):
             fr[p[2]] = fr.get(p[2], 0.0) + p[3]
             mats[p[6]] = mats.get(p[6], 0.0) + p[4]
         vpl.append([_r(cs[j].x), _r(cs[j].y), _r(cs[j].z), _r(nn.x), _r(nn.y), _r(nn.z), _r(max(spread, foot, 0.05)), max(mats, key=mats.get), {n: _r(f) for n, f in fr.items()}])
-    return {'vpl': vpl, 'bounces': nb, 'rays': rays}
+    return {'vpl': vpl + sv, 'bounces': nb, 'rays': rays, **({'caustics': cau} if cau else {})}
+
+
+def _scatter_vpls(scat, k):
+    '''결정 안 산란 점 → 고른 덩이 ≤ k: [자리, 0 0 1, 반지름, 재질, {빛: 와트당 몫}, 1(iso), [나가는 몫 rgb]] (10·11째 칸 — 실시간은 이 색을 바탕색 대신 · 튐 합 없이)'''
+    if not scat:
+        return []
+    Z = type(scat[0][0])
+    order = sorted(scat, key=lambda p: -p[3])
+    cs = [p[0].copy() for p in order[::max(1, len(order) // k)][:k]]
+    groups = []
+    for _it in range(6):
+        groups = [[] for _ in cs]
+        for p in scat:
+            groups[min(range(len(cs)), key=lambda q: (p[0] - cs[q]).length_squared)].append(p)
+        cs = [(sum((p[0] * p[3] for p in g), Z((0, 0, 0))) / (sum(p[3] for p in g) or 1e-9)) if g else cs[j] for j, g in enumerate(groups)]
+    out = []
+    for j, g in enumerate(groups):
+        sw = sum(p[3] for p in g)
+        if not g or sw <= 0:
+            continue
+        spread = math.sqrt(sum((p[0] - cs[j]).length_squared * p[3] for p in g) / sw)
+        fr, alb, mats = {}, [0.0, 0.0, 0.0], {}
+        for p in g:
+            fr[p[1]] = fr.get(p[1], 0.0) + p[2]
+            mats[p[5]] = mats.get(p[5], 0.0) + p[3]
+            for q in range(3):
+                alb[q] += p[4][q] * p[3] / sw
+        out.append([_r(cs[j].x), _r(cs[j].y), _r(cs[j].z), 0.0, 0.0, 1.0, _r(max(spread, 0.05)), max(mats, key=mats.get), {n: _r(f) for n, f in fr.items()}, 1, [_r(a) for a in alb]])
+    return out
 
 
 # TIDE-LIGHT-01: 장면 보기 변환(View Transform · Look · Gamma · Display)을 Blender OCIO 그대로 3D 표(LUT)로 — 실시간 화면이 근사 AgX 식 대신

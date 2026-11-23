@@ -9,6 +9,7 @@ import { LAYER_PATTERNS } from './blend-rt-glsl-layers.ts'
 import { RELIEF_GLSL } from './blend-rt-relief.ts'
 import { BOUNCE_GLSL } from './blend-rt-bounce.ts'
 import { WATER_GLSL } from './blend-rt-water.ts'
+import { CAUSTIC_GLSL } from './blend-rt-caustic.ts'
 
 /** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) · 겉면 층 무늬는 blend-rt-glsl-layers.ts */
 const COMMON = `
@@ -33,6 +34,7 @@ float shadowOf(int i, vec3 p, vec3 n, float soft){
   for (int k = 0; k < 12; k++) { if (k >= uPcf) break; s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005)); }
   return s / float(min(uPcf, 12));
 }
+${CAUSTIC_GLSL}
 float D_ggx(float nh, float a){ float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float V_smith(float nv, float nl, float a){ float a2 = a * a; float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2), gl = nv * sqrt(nl * nl * (1.0 - a2) + a2); return 0.5 / max(1e-6, gv + gl); }
 vec3 F_schlick(vec3 f0, float vh){ return f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); }
@@ -64,13 +66,18 @@ vec3 direct(vec3 p, vec3 n, vec3 v, vec3 base, float metal, float rough, vec3 f0
   vec3 R = reflect(-v, n), sum = vec3(0.0); float nv = max(dot(n, v), 1e-4), a = rough * rough;
   for (int i = 0; i < 8; i++) { if (i >= uNL) break;
     Hit hd = lightAt(i, p, n, R, false), hs = lightAt(i, p, n, R, true);
-    float sh = shadowOf(int(uL[i*5+4].w), p, n, hd.spread / max(0.05, hd.d) * 40.0);
+    int si = int(uL[i*5+4].w); float soft = hd.spread / max(0.05, hd.d) * 40.0, sh = shadowOf(si, p, n, soft);
     float nl = dot(n, hd.L), wrap = mix(max(nl, 0.0), max((nl + 0.5) / 1.5, 0.0), sss);
     vec3 dif = base * (1.0 - metal) * diffK / PI * wrap * mix(vec3(1.0), sssCol, sss * (1.0 - max(nl, 0.0)));
     float nls = max(dot(n, hs.L), 0.0); vec3 H = normalize(hs.L + v); float nh = max(dot(n, H), 0.0), vh = max(dot(v, H), 0.0);
     float a2 = clamp(a + hs.spread / max(0.05, 2.0 * hs.d), 0.002, 1.0), norm = (a / a2) * (a / a2);
     vec3 sp = D_ggx(nh, a2) * norm * V_smith(nv, nls, a2) * F_schlick(f0, vh) * nls;
     sum += (dif * hd.E + sp * hs.E) * sh;
+    // TIDE-CAUSTIC-01 투과 물체(결정·물)만 가린 몫: 불투명 그림자 − 전체 그림자 만큼 투과율·빛 모임으로(blend-rt-caustic — 투과 광선에 보이는 빛만)
+    if (uCN > 0 && si >= 0 && sh < 0.999) { int cl = int(uCI[i]); if (cl >= 0) { float so = shadowOp(cl, si, p, n, soft); if (so > sh + 1e-3) sum += (dif * hd.E + sp * hs.E) * (so - sh) * causticT(cl, si, p); } }
+#ifdef RT_CAUSTIC_DBG
+    if (uCN > 0 && si >= 0 && int(uCI[i]) >= 0) { int cl = int(uCI[i]); return vec3(shadowOp(cl, si, p, n, soft), sh, causticT(cl, si, p).g * 0.5); } // 시험·진단만: r = 불투명 그림자 · g = 전체 그림자 · b = T·C/2
+#endif
     // 한 번 튐 근사(동굴 벽·바닥이 되비춤 — 그림자 없음 · 감싼 빛 · uBounce = 장면 평균 반사율 근사 · 빛 가까이에서 터지지 않게 d²/(d²+R²))
     sum += base * (1.0 - metal) * diffK / PI * max((dot(n, hd.L) + 1.0) * 0.5, 0.0) * hd.E * BOUNCE_K * (hd.d * hd.d / (hd.d * hd.d + uBounceR * uBounceR));
   }
@@ -184,6 +191,7 @@ void main(){
   float metal = uM[1].x, ior = uM[1].z, trans = uM[1].w; rough = clamp(rough, 0.03, 1.0);
   vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal);
   float nv = max(dot(n, v), 1e-4);
+  gPix = length(fwidth(vW)); // TIDE-CAUSTIC-01 받는 화소 넓이(빛 무늬 대역 제한)
   vec3 col = direct(vW, n, v, base, metal, rough, f0, uM[3].w, uM[3].rgb, 1.0 - trans);
   col += base * (1.0 - metal) * (1.0 - trans) * (uWorld + vplIrr(vW, n) / PI) + envSpec(f0, rough, nv) + (uVE > 0.5 ? vE : uM[2].rgb); // TIDE-LIGHT-01 간접광 점(blend-rt-bounce)
   // 코트(젖은 막 · Principled Coat): 날카로운 반사 한 겹(범프 아래 큰 모양 법선) — 잔 알갱이는 막 밑에 있음

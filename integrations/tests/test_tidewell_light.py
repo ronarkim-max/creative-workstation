@@ -96,7 +96,7 @@ class TidewellLight(unittest.TestCase):
     def test_bounce_lights(self):
         b = self.d['bounce']
         self.assertEqual(b['bounces'], 4)
-        vs = b['vpl']
+        vs = [v for v in b['vpl'] if len(v) == 9]  # TIDE-CAUSTIC-01: 결정·물 안 산란 덩이(11칸 · test_tidewell_caustic)는 따로
         self.assertGreater(len(vs), 6); self.assertLessEqual(len(vs), 12)
         tot = {}
         for v in vs:
@@ -110,6 +110,8 @@ class TidewellLight(unittest.TestCase):
         self.assertLess(tot['ShaftLight'], 0.02)  # 좁은 스폿(24°) — 원뿔 몫 (1 − cos 12°)/2 ≈ 0.011 이하
         tot3 = {}
         for v in self.d['bounce3']['vpl']:
+            if len(v) != 9:
+                continue
             for n, f in v[8].items():
                 tot3[n] = tot3.get(n, 0.0) + f
         self.assertAlmostEqual(tot['CoreGlow'], tot3['CoreGlow'], places=4)  # 와트당 몫 — 와트는 실시간이 지금 값으로 곱함
