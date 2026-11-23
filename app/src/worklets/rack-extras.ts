@@ -1,0 +1,21 @@
+/**
+ * 트랙 커널(랙·카디널·Pd)을 밖에서 읽고 건드리는 손잡이 — music-dsp.ts에서 뺌(크기 상한 · 같은 클로저 값을 받아 씀).
+ *  probeOf·rackParam: 원래 music-dsp.ts에 있던 그대로(랙 탐침 읽기 · 랙 모듈 값).
+ *  out(): 트랙마다 커널이 내놓은 값(Pd [s cw_out_…]) · message(): 트랙 커널에 메시지(예 Pd [r 이름]에 수) — 받지 않으면 false
+ */
+type T = { id: string; rack?: unknown }
+type K = { outputs?: (r: never) => unknown; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
+/* eslint-disable @typescript-eslint/no-explicit-any -- probeOf는 원래처럼 랙이 주는 모양 그대로 */
+export function rackExtras(tracks: () => readonly T[], RK: K) {
+  return {
+    out(): Record<string, unknown> | null {
+      if (!RK?.outputs) return null
+      let o: Record<string, unknown> | null = null
+      for (const t of tracks()) if (t.rack) { const v = RK.outputs(t.rack as never); if (v) (o ??= {})[t.id] = v }
+      return o
+    },
+    probeOf(trackId: string): any { const t = tracks().find((x) => x.id === trackId); return t && t.rack ? RK!.readProbe(t.rack as never) : [] },
+    rackParam(trackId: string, moduleId: string, name: string): number { const t = tracks().find((x) => x.id === trackId); return t && t.rack ? RK!.paramOf(t.rack as never, moduleId, name) : NaN },
+    message(trackId: string, m: unknown): boolean { const t = tracks().find((x) => x.id === trackId); return !!(t?.rack && RK?.message?.(t.rack as never, m)) },
+  }
+}

@@ -1,4 +1,6 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
+import { linksOf, linksProblems } from './links.ts'
+import { musicProblems } from './music.ts'
 
 export type IssueCode =
   | 'duplicate-node-id'
@@ -21,6 +23,8 @@ export type IssueCode =
   | 'layout-extra-node'
   | 'non-finite-number'
   | 'invalid-feedthrough'
+  | 'invalid-links'
+  | 'invalid-music'
 
 export interface ValidationIssue {
   code: IssueCode
@@ -218,11 +222,38 @@ function validateLayout(composition: Composition, layout: EditorLayout, issues: 
 export function validateProject(project: Project): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const version: number = project.schemaVersion
-  if (version !== 2) {
+  if (version !== 3) {
     issues.push({ code: 'invalid-schema-version', message: `지원하지 않는 schemaVersion: ${version}` })
   }
   issues.push(...validateStructure(project.composition))
   validateLayout(project.composition, project.layout, issues)
+  if (project.music !== undefined) for (const m of musicProblems(project.music)) issues.push({ code: 'invalid-music', message: m })
+  // UCR-FORMAT-Q(v3): 외부 노드·잇기 노드의 짝 맞춤, 그래프에서 읽어 낸 잇기에 기존 규칙
+  for (const id of project.composition.nodeOrder) {
+    const n = project.composition.nodes[id]
+    if (!n) continue
+    // PD-08A A3: 바깥 입력(source · external-read)은 Live 값 하나를 가리킬 수 있음 — 그 밖의 종류에는 external 금지
+    // MESH-01: 네 프로그램 어느 값이든 받기(source · external-read)가 될 수 있음
+    const liveInput = n.kind === 'source' && n.external !== undefined && !!n.effects?.includes('external-read')
+    if (!liveInput && (n.kind === 'external') !== (n.external !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: external 종류에만 외부 값(external)이 있어야 해요` })
+    if ((n.kind === 'mapping') !== (n.mapping !== undefined)) issues.push({ code: 'invalid-links', message: `${id}: mapping 종류에만 잇기 설정(mapping)이 있어야 해요` })
+    if (n.external) {
+      const b = n.external
+      // PD-12 GAP-025: MIDI 장치 이름은 사람이 정한 글(빈칸·한글 가능, 128자까지, 제어 문자 없음) · par = cc:<채널 1..16>:<번호 0..127>
+      const midiOk = b.program === 'midi' && typeof b.path === 'string' && b.path.length > 0 && b.path.length <= 128 && !/[\u0000-\u001f]/.test(b.path)
+        && /^cc:(?:[1-9]|1[0-6]):(?:\d|[1-9]\d|1[01]\d|12[0-7])$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
+      const micOk = b.program === 'mic' && b.path === 'mic' && (b.par === 'level' || b.par === 'pitch') && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
+      const ok = b.program === 'midi' ? midiOk : b.program === 'mic' ? micOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
+        : b.program === 'blender' || b.program === 'ableton' || b.program === 'max' || b.program === 'td-par' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
+      if (!ok || (b.program !== 'midi' && b.program !== 'mic' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
+      // I119-B: 잇기 때 본 대상의 모습(선택) — 짧은 글만 · 값 종류는 number|boolean
+      const x = b.expect as Record<string, unknown> | undefined
+      if (x !== undefined && (typeof x !== 'object' || x === null || Array.isArray(x) || Object.keys(x).some((k) => !['uid', 'type', 'family', 'valueType'].includes(k))
+        || ['uid', 'type', 'family'].some((k) => x[k] !== undefined && (typeof x[k] !== 'string' || (x[k] as string).length > 128))
+        || (x.valueType !== undefined && x.valueType !== 'number' && x.valueType !== 'boolean'))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 대상 모습(expect)이 규칙에 맞지 않아요` })
+    }
+  }
+  for (const message of linksProblems(linksOf(project))) issues.push({ code: 'invalid-links', message: `외부 잇기·합성: ${message}` })
   return issues
 }
 

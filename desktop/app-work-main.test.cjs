@@ -1,0 +1,81 @@
+'use strict';
+// LIVE-BUILD-01(사용자 11-21 09:20 "둘 다 하는 걸로 하자"): AI MCP 도구 app_read_work·app_apply_steps → 데스크톱 → 화면(작품의 정본) 묻고 답하기.
+// 등급: 가짜 ipcMain·가짜 창(진짜 setupAppWork·진짜 createAiMcp 정책). 화면 쪽 검사·적용은 app/src/app/ai-live-work.test.ts.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { setupAppWork } = require('./app-work-main.cjs');
+const { createAiMcp } = require('./ai-mcp.cjs');
+
+function rig(answer) {
+  const handlers = {}, sent = [];
+  const ipcMain = { handle: (ch, fn) => { handlers[ch] = fn; } };
+  const win = { isDestroyed: () => false, webContents: { send: (ch, q) => { sent.push([ch, q]); if (answer) setImmediate(() => { const a = answer(q); if (a) void handlers['cw:app-work-answer']({}, { id: q.id, ...a }); }); } } };
+  const link = setupAppWork({ ipcMain, window: () => win, assertTrustedFrame: () => {} });
+  return { link, handlers, sent };
+}
+
+test('묻기: 화면으로 보내고 같은 번호의 답만 받음 · 늦은·모르는 번호는 버림 · 틀린 질문은 거절', async () => {
+  const { link, handlers, sent } = rig((q) => (q.op === 'apply' ? { ok: false, error: '1번째: 없는 노드' } : { ok: true, text: `답 ${q.op}` }));
+  assert.deepEqual(await link.ask({ op: 'read' }), { ok: true, text: '답 read' });
+  assert.deepEqual(await link.ask({ op: 'apply', steps: [{ add: 'osc' }] }), { ok: false, text: '', error: '1번째: 없는 노드' });
+  assert.deepEqual(sent.map(([ch, q]) => [ch, q.op, q.steps]), [['cw:app-work-ask', 'read', undefined], ['cw:app-work-ask', 'apply', [{ add: 'osc' }]]]);
+  assert.deepEqual(await handlers['cw:app-work-answer']({}, { id: 999, ok: true }), { status: 'ignored' });
+  await assert.rejects(link.ask({ op: 'delete' }), /op/);
+  await assert.rejects(link.ask({ op: 'apply', steps: [] }), /steps/);
+  await assert.rejects(link.ask({ op: 'apply', steps: Array.from({ length: 65 }, () => ({})) }), /steps/);
+  assert.throws(() => handlers['cw:app-work-answer']({}, { ok: true }), /id/);
+});
+
+test('ai-mcp: 화면이 짓는 중일 때만 app_ 도구가 붙고, 넣기·읽기는 화면으로 · 막히면 이유가 Claude에게 · 기록에 남음', async () => {
+  let ready = false; const asked = [];
+  const work = { ask: async (q) => { asked.push(q); if (q.op === 'ready') return ready ? { ok: true, text: '짓는 중' } : { ok: false, error: '앱이 지금 짓는 중이 아니에요' }; if (q.op === 'read') return { ok: true, text: '{"nodes":[]}' }; if (q.op === 'music') return { ok: true, text: '넣었어요(시퀀서)' }; return q.steps[0].add === 'nope' ? { ok: false, error: '1번째: 모르는 종류 nope' } : { ok: true, text: '넣었어요 · {"$a":"node-1"}' }; } };
+  const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
+  let av = await m._servers();
+  assert.equal(av.app.ok, false); assert.match(av.app.why, /짓는 중이 아니/);
+  ready = true; av = await m._servers();
+  assert.equal(av.app.ok, true);
+  const run = { started: Date.now(), servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
+  assert.deepEqual(await m._call(run, av, 'app_read_work', {}), { text: '{"nodes":[]}', isError: false });
+  assert.deepEqual(await m._call(run, av, 'app_apply_steps', { steps: [{ add: 'osc', as: 'a' }] }), { text: '넣었어요 · {"$a":"node-1"}', isError: false });
+  assert.deepEqual(await m._call(run, av, 'app_apply_steps', { steps: [{ add: 'nope' }] }), { text: '1번째: 모르는 종류 nope', isError: true });
+  assert.equal((await m._call(run, av, 'app_apply_steps', { steps: [] })).isError, true);
+  assert.equal((await m._call(run, av, 'app_apply_steps', {})).isError, true);
+  assert.equal((await m._call(run, av, 'app_delete_all', {})).isError, true);
+  assert.equal(run.writes.app.length, 1);
+  assert.deepEqual(asked.filter((q) => q.op === 'apply').map((q) => q.steps.length), [1, 1]);
+  // ARRANGE-2 app_music: 시퀀서 ops가 화면으로 · 빈 부름은 화면에 묻지 않고 거절 · 기록에 남음
+  const mu = await m._call(run, av, 'app_music', { ops: [{ op: 'track', preset: 'kick', as: 'k' }, { op: 'clip', track: '$k', start: 0, length: 8 }] });
+  assert.equal(mu.isError, false);
+  assert.equal((await m._call(run, av, 'app_music', { ops: [] })).isError, true);
+  assert.equal((await m._call(run, av, 'app_music', {})).isError, true);
+  assert.deepEqual(asked.filter((q) => q.op === 'music').map((q) => q.ops.length), [2]);
+  assert.deepEqual(run.writes.app.at(-1).music, 2); assert.equal(run.writes.app.length, 2);
+  const off = { ...av, app: { ok: false, why: 'x' } };
+  assert.equal((await m._call(run, off, 'app_apply_steps', { steps: [{ add: 'osc' }] })).isError, true);
+});
+
+test('Claude에게 주는 안내: app_ 도구가 있으면 조금씩 바로 넣고 최종 JSON에는 남은 것만', async () => {
+  const work = { ask: async () => ({ ok: true, text: '' }) };
+  const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare();
+  try {
+    assert.equal(p.used, true);
+    assert.ok(p.tools.includes('app_apply_steps') && p.tools.includes('app_read_work'));
+    // SPEED-SLIM-01: 지시문 글이 바뀜("PIECE BY PIECE" → "a few steps per call") — 조금씩 넣으라는 뜻은 그대로 · 시작 조각(app_recipe)을 먼저
+    assert.match(p.note, /a few steps per call/); assert.match(p.note, /"steps": \[\]/);
+    assert.ok(p.tools.includes('app_recipe')); assert.ok(p.tools.includes('app_music')); assert.match(p.note, /app_music\(\{ops\}\)/); assert.match(p.note, /app_recipe\(\{name, law\?, voice\?, picture\?\}\)[^\n]*FIRST/);
+  } finally { await p.finish(); }
+});
+
+test('SPEED-SLIM-01 app_recipe: 이름만 화면에 묻고(같은 검사·실행 취소 한 칸은 화면 몫) · 모르는 이름·빈 식은 거름 · 기록에 남음', async () => {
+  const asked = [];
+  const work = { ask: async (q) => { asked.push(q); return q.op === 'ready' ? { ok: true, text: '짓는 중' } : { ok: true, text: '넣었어요' }; } };
+  const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
+  const av = await m._servers();
+  const run = { started: Date.now(), servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
+  assert.deepEqual(await m._call(run, av, 'app_recipe', { name: 'swarm-voice', voice: 'sin(2 * pi * 220 * t)', law: '  ', extra: 1 }), { text: '넣었어요', isError: false });
+  assert.deepEqual(asked.filter((q) => q.op === 'recipe'), [{ op: 'recipe', name: 'swarm-voice', params: { voice: 'sin(2 * pi * 220 * t)' } }]);
+  const bad = await m._call(run, av, 'app_recipe', { name: 'nope' });
+  assert.equal(bad.isError, true); assert.equal(asked.filter((q) => q.op === 'recipe').length, 1);
+  assert.equal(run.writes.app.length, 1); assert.equal(run.writes.app[0].recipe, 'swarm-voice');
+});

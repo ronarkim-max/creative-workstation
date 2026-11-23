@@ -1,0 +1,45 @@
+/* ONE-GRAPH-UI: 하나로 보기 — 구조 보기(.structure-canvas · .module-node) 위에 필요한 것만 */
+.one-graph { height: 100%; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.one-canvas.structure-canvas { flex: 1; min-height: 260px; }
+.one-graph > .one-msg, .one-graph > .one-bar { flex: none; }
+.one-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; font-size: 12px; }
+.one-bar > span[data-program] { padding: 1px 8px; border-radius: 10px; border: 1px solid var(--one-c, #888); color: var(--one-c, #ccc); }
+[data-program="app"] { --one-c: #7fc8ff; }
+[data-program="td"] { --one-c: #ffb35c; }
+[data-program="max"] { --one-c: #c69cff; }
+[data-program="blender"] { --one-c: #f08a7a; }
+[data-program="pd"] { --one-c: #9fd87a; }
+[data-program="live"] { --one-c: #6fe0c8; }
+.one-frame { border: 1.5px solid var(--one-c); border-radius: 10px; background: color-mix(in srgb, var(--one-c) 7%, transparent); pointer-events: none; position: relative; }
+.one-frame > span { position: absolute; left: 12px; top: 6px; font-size: 13px; font-weight: 700; color: var(--one-c); }
+.one-missing { position: absolute; inset: 34px 12px 12px; display: flex; flex-direction: column; gap: 4px; justify-content: center; align-items: center; text-align: center; border: 1px dashed var(--one-c); border-radius: 8px; margin: 0; color: var(--one-c); }
+.one-missing small { color: #aab; font-size: 11px; }
+.module-node.one-node { min-height: 0; padding: 0; overflow: visible; border-color: var(--one-c); box-sizing: border-box; }
+.module-node.one-node.selected { box-shadow: 0 0 0 2px var(--one-c); }
+.one-head { height: 40px; box-sizing: border-box; padding: 5px 8px 3px; border-bottom: 1px solid var(--faint); background: color-mix(in srgb, var(--one-c) 16%, transparent); border-radius: 6px 6px 0 0; }
+.module-node .one-head strong { display: block; font-family: var(--ui); font-weight: 600; font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+.one-head small { display: block; font-family: var(--ui); line-height: 14px; font-size: 10px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.one-ports { display: grid; grid-template-columns: 1fr 1fr; }
+.one-row { position: relative; display: flex; align-items: center; min-height: 20px; padding: 0 8px; }
+.one-row.one-out { justify-content: flex-end; }
+.one-row .react-flow__handle { width: 10px; height: 10px; border: 1px solid #111; background: var(--one-c); }
+.one-row.one-in .react-flow__handle { left: -5px; }
+.one-row.one-out .react-flow__handle { right: -5px; }
+.one-row[data-fit="yes"] .react-flow__handle { box-shadow: 0 0 0 3px #5d5; }
+.one-row[data-fit="no"] { opacity: .4; }
+.one-port { all: unset; font-family: var(--ui); cursor: pointer; font-size: 10px; max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #cdd; border-radius: 3px; padding: 0 2px; }
+.one-port:focus-visible { outline: 2px solid var(--one-c); }
+.one-port[aria-pressed="true"] { background: #5d5; color: #111; }
+.one-canvas .react-flow__edge-path.one-wire { stroke: #8ab; stroke-width: 1.8; }
+.one-canvas .react-flow__edge-path.one-ro { stroke-dasharray: 6 4; stroke: #8a8fa0; }
+.one-canvas .react-flow__edge-path.one-cross { stroke: #ffd84a; stroke-width: 3.2; }
+.one-canvas .react-flow__edge-path.one-wire.selected { stroke: var(--mock, #f5f) !important; stroke-width: 4; }
+.one-status { margin: 0; padding: 3px 10px; border-radius: 6px; background: #20242c; font-size: 12px; border: 1px solid #5d5; }
+.one-status[data-ok="false"] { border-color: #d55; }
+.one-status[data-ok="warn"] { border-color: #db5; }
+.one-msg { margin: 0; font-size: 12px; padding: 3px 8px; border-left: 3px solid #5d5; }
+.one-msg[data-ok="false"] { border-left-color: #d55; }
+.one-edges .edge-list button[aria-pressed="true"] { outline: 2px solid var(--mock, #f5f); }
+.one-edges li[data-cross="true"] > button:first-child { color: #ffd84a; }
+/* 작게 본 화면에서도 단자를 잡기 쉽게: 보이지 않는 잡는 자리를 넓힘(손잡이 요소의 일부라 끌기가 그 단자에서 시작) */
+.one-row .react-flow__handle::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }

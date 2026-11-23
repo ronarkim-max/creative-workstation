@@ -1,0 +1,8 @@
+{
+  "note": "RT-VIEW-01 RT4 · TIDE-PHOTO-01: 조수정 사진 스캔 텍스처(선택). 그림 파일은 git에 넣지 않음 — fetch_textures.py가 앱 관리 폴더로 받음(sha256은 받은 뒤 lock 파일에 적음 · 아래 sha256이 채워져 있으면 다르면 거절). 없으면 절차 재질 그대로(build_tidewell.py 기본 — 저장소 tidewell.blend는 늘 절차판).",
+  "source": "Poly Haven (https://polyhaven.com) — 모든 자산 CC0 1.0 (https://polyhaven.com/license). 출처 표기 의무는 없지만 기록함.",
+  "resolution": "1k",
+  "roles": {
+    "TW_CavernMat": { "asset": "cliff_side", "page": "https://polyhaven.com/a/cliff_side", "licence": "CC0-1.0", "maps": { "baseColor": "Diffuse", "roughness": "Rough", "normal": "nor_gl", "height": "Displacement" }, "scale": 0.35, "mix": 0.65, "sha256": {} }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "summary": "무리의 정렬도와 3D 표면 출렁임을 쌓았다가 넘치면 터지는 '이완 발화' 법칙을 새로 써서, 같은 박자가 소리 변조와 3D 회전을 동시에 친다",
+  "steps": [
+    { "add": "expr", "as": "fire", "code": "prev >= 1 ? 0 : min(1.2, prev * 0.97 + x * 0.05)" },
+    { "connect": { "from": "node-particles-sim.coherence", "to": "$fire.in" } },
+    { "connect": { "from": "node-form3d.energy", "to": "$fire.in" } },
+    { "connect": { "from": "$fire.out", "to": "node-audio-fm.mod", "replace": true } },
+    { "connect": { "from": "$fire.out", "to": "node-form3d.twist" } }
+  ]
+}

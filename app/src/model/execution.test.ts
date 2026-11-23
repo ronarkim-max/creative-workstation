@@ -152,10 +152,10 @@ function seedWithMapperFeedback(): Composition {
 }
 
 describe('analyzeExecution: 0-지연 순환 (포트 단위 즉시 의존 그래프)', () => {
-  it('seed 작품은 모든 엣지가 executable이고 구조 판정(Mock) 라벨을 붙인다', () => {
+  it('seed 작품은 모든 엣지가 executable이고 구조 판정 라벨을 붙인다(MOCK-REMOVE-01: Mock 글자 없음)', () => {
     const c = createSeedProject().composition
     const r = report(c)
-    expect(EXECUTION_LABEL).toBe('구조 판정(Mock)')
+    expect(EXECUTION_LABEL).toBe('구조 판정')
     expect(r.label).toBe(EXECUTION_LABEL)
     expect(r.executable).toBe(true)
     expect(r.edges).toEqual(c.edgeOrder.map((edgeId) => ({ edgeId, status: 'executable', reasons: [] })))
@@ -314,6 +314,8 @@ describe('도메인과 다중 입력 결합 정책', () => {
     ['event에 control-sum', 'event', 'control-sum', 2, ['combine-policy-incompatible']],
     ['audio 2개, 정책 없음', 'audio', undefined, 2, ['combine-policy-required']],
     ['audio에 control-sum (오디오 결합 미정의)', 'audio', 'control-sum', 2, ['combine-policy-incompatible']],
+    ['audio 3개 + audio-sum', 'audio', 'audio-sum', 3, []],
+    ['control에 audio-sum', 'control', 'audio-sum', 2, ['combine-policy-incompatible']],
     ['image에 event-merge (영상 합성 미정의)', 'image', 'event-merge', 2, ['combine-policy-incompatible']],
     ['multi 입력에 엣지 1개는 정책 없이 통과', 'audio', undefined, 1, []],
   ]

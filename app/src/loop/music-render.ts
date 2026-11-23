@@ -1,0 +1,97 @@
+/**
+ * 음악 WAV 내보내기(MUSIC-V1): 실시간과 **같은 재생기(MusicPlayer — 블록마다 스스로 계획)·같은 엔진 함수**로 그린다(오디오 장치 없음 — 계산만).
+ * MUSIC-PRO 3: 예전에는 범위 전체를 한 번에 계획해 넣었다 — 이제 실시간 처리기와 같은 길(같은 계획 창·같은 넣는 순서)이라 둘의 차이가 구조로 생기지 않는다.
+ * 길이 = 시작점부터 bars 마디(4/4) + 꼬리(tail초, 기본 0 — 루프 길이 그대로라 이어 붙이면 이어짐. 꼬리를 주면 딜레이·리버브·릴리즈가 그 안에서 끝남).
+ * 돌려주는 것: 스테레오 PCM, 계획 이벤트(틱·프레임), 엔진이 실제 적용한 음 켜기(id·목표·실제 프레임), 통계(놓침·넘침·한계). 바깥 Fill 입력은 fillCycles로만(지어내지 않음).
+ */
+import { TICKS_PER_BAR } from '../model/music.ts'
+import { cardinalRackKernel } from '../worklets/cardinal-rack.ts'
+import { cardinalKernel, withCardinal } from '../worklets/cardinal-kernel.ts'
+import { cardinalModule, setCardinalModule } from '../worklets/cardinal-module.ts'
+import wasmB64 from '../worklets/cardinal/cardinal-lite.wasm?b64'
+import { pdKernel, withPd } from '../worklets/pd-kernel.ts'
+import { pdModule } from '../worklets/pd-module.ts'
+import { masterDsp } from '../worklets/master-dsp.ts'
+import { musicDsp } from '../worklets/music-dsp.ts'
+import { driveDsp } from '../worklets/drive-dsp.ts'
+import { samplesFor } from './music-graph.ts'
+import { MusicPlayer, framesBetween, type PlayMusic, type SentEvent } from './music-player.ts'
+import { frameToTick, sortEvents, type PlanEvent } from './music-plan.ts'
+import type { Pcm } from './music-samples.ts'
+
+export interface MusicRenderOptions {
+  sampleRate?: number
+  bars?: number
+  /** 시작점(마디, 0부터). 그 앞에서 시작해 시작점을 덮는 지속음·락은 시작점에서 다시(계획기 restoreAt) — FX 꼬리는 프리롤 없이 보장 안 함 */
+  fromBar?: number
+  tail?: number
+  /** Fill을 켠 회차(트랙 ID → 회차 목록) */
+  fillCycles?: Record<string, number[]>
+  /** 가져온 파일 샘플(sha256 → PCM) */
+  files?: (sha256: string) => Pcm | null
+  block?: number
+  /** ARRANGE-01: 그릴 범위(틱). 주면 bars·fromBar 대신 이 범위 */
+  range?: { from: number; to: number }
+  /**
+   * ART-TIDEWELL-01: 바깥에서 Pd 트랙 [r 이름]에 오는 값(실시간에는 Blender 면적 잇기·Pd 패널이 pdSend로 보냄)을 WAV에서도 — 그 블록 첫 틱 → { 이름: 값 }.
+   * 블록마다 모든 Pd 트랙에(실시간 pd-send와 같은 길: dsp.rackMessage). 없으면 아무것도 안 보냄(시계는 재생기가 늘 보냄)
+   */
+  pdSends?: (tick: number) => Record<string, number>
+}
+export interface MusicRender {
+  L: Float32Array; R: Float32Array; sampleRate: number; frames: number
+  plan: (PlanEvent & { frame: number })[]
+  applied: { note: string; target: number; actual: number }[]
+  stats: { missed: number; late: number; overflow: number; clipped: number; applied: number; voicesLeft: number }
+  missingSamples: string[]
+  peak: number; rms: number
+  /** 마스터 리미터 지연(프레임, 끄면 0) — 파일에서는 보정해 잘라냄 · 실시간은 이만큼 늦게 들림 */
+  latency: number
+}
+
+/** CARDINAL-RACK-01: WAV·시험은 처리기 메시지를 기다리지 않고 같은 wasm 바이트를 바로(동기) 컴파일 — 메인 스레드 동기 컴파일 한도(8MB) 안의 크기 */
+function ensureCardinal() {
+  if (cardinalModule()) return
+  try { const bin = atob(wasmB64), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); setCardinalModule(new (globalThis as unknown as { WebAssembly: { Module: new (b: Uint8Array) => object } }).WebAssembly.Module(b)) } catch { /* 못 하면 랙 트랙은 조용(상태 waiting-wasm) */ }
+}
+export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender {
+  ensureCardinal()
+  const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
+  const startTick = o.range ? Math.max(0, Math.round(o.range.from)) : Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = o.range ? Math.max(startTick + 1, Math.round(o.range.to)) : startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
+  const frames = framesBetween(music, startTick, endTick, sr) + Math.round((o.tail ?? 0) * sr) // 템포 지도가 있으면 구간마다(CW-302 S2)
+  const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
+  const sent: SentEvent[] = []
+  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)), masterDsp, driveDsp), { ...(fill ? { fill } : {}), noLoop: true, onSent: (e) => sent.push(e), endTick })
+  const dsp = player.dsp
+  const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
+  for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)
+  player.play(music, startTick, 0)
+  // 마스터 리미터 지연(lat 프레임, 끄면 0) 보정: 엔진은 실시간과 똑같이 lat 늦게 내고, 파일은 그만큼 더 그린 뒤 앞을 잘라 타임라인에 맞춤(DAW 내보내기의 지연 보정과 같은 뜻).
+  // → WAV의 프레임 = 계획·이벤트 로그의 프레임. 실시간 재생은 같은 lat만큼 늦게 들림(보고 latency).
+  const lat = dsp.latency, total = frames + lat
+  const FL = new Float32Array(total), FR = new Float32Array(total)
+  const applied: MusicRender['applied'] = []
+  let missed = 0, late = 0, overflow = 0, clipped = 0, nApplied = 0
+  const bl = new Float32Array(block), br = new Float32Array(block)
+  for (let f = 0; f < total; f += block) {
+    const n = Math.min(block, total - f)
+    const sl = n === block ? bl : bl.subarray(0, n), sr2 = n === block ? br : br.subarray(0, n)
+    if (o.pdSends) { const v = o.pdSends(Math.max(0, frameToTick(f, player.bpm, sr, player.seg))); for (const t of music.tracks) if (t.pd) for (const [k, x] of Object.entries(v)) dsp.rackMessage(t.id, { send: k, v: x }) }
+    player.process(sl, sr2, n, f)
+    FL.set(sl, f); FR.set(sr2, f)
+    if (((f / block) | 0) % 64 === 63 || f + n >= total) {
+      const r = dsp.report() as { missed: number; late: number; overflow: number; clipped: number; applied: number[] }
+      for (let i = 0; i < r.applied.length; i += 3) applied.push({ note: player.noteText(r.applied[i]!) ?? String(r.applied[i]), target: r.applied[i + 1]!, actual: r.applied[i + 2]! })
+      ;({ missed, late, overflow, clipped } = r); nApplied = r.applied.length ? nApplied + r.applied.length / 3 : nApplied
+    }
+  }
+  const L = lat ? FL.slice(lat) : FL, R = lat ? FR.slice(lat) : FR
+  let peak = 0, sum = 0
+  for (let i = 0; i < frames; i++) { const a = Math.max(Math.abs(L[i]!), Math.abs(R[i]!)); if (a > peak) peak = a; sum += (L[i]! * L[i]! + R[i]! * R[i]!) / 2 }
+  return {
+    L, R, sampleRate: sr, frames,
+    plan: sortEvents(sent.map(({ n: _n, id: _id, frame: _f, ...e }) => e as PlanEvent)).map((e) => ({ ...e, frame: framesBetween(music, seg.tick, e.tick, sr) + seg.frame })),
+    applied, stats: { missed, late, overflow, clipped, applied: nApplied, voicesLeft: dsp.activeVoices() },
+    missingSamples: missing, peak, rms: Math.sqrt(sum / Math.max(1, frames)), latency: lat,
+  }
+}

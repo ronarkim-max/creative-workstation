@@ -1,0 +1,1628 @@
+{
+ "made": "app/tools/extract-measure.ts",
+ "note": "정답은 개발 에이전트가 역할 정의에 따라 미리 적은 것(독립된 사람의 검증 아님). 프로젝트는 모두 이 측정을 위해 새로 만든 것 — 사용자 프로젝트·임의의 실제 작품으로 잰 것이 아님.",
+ "roles": {
+  "renat": {
+   "projects": 7,
+   "nodes": 42,
+   "right": 42,
+   "wrong": [],
+   "limitOk": 7,
+   "loopsOk": 7,
+   "verdictOk": 7,
+   "missingWanted": 4,
+   "missingFound": 4,
+   "missed": [],
+   "detail": [
+    {
+     "name": "renat-seed",
+     "roles": {
+      "n": 5,
+      "right": 5,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "renat-echo",
+     "roles": {
+      "n": 5,
+      "right": 5,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 1,
+      "got": 1
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "renat-fence",
+     "roles": {
+      "n": 6,
+      "right": 6,
+      "wrong": []
+     },
+     "limit": {
+      "want": [
+       "fence",
+       "soft"
+      ],
+      "got": [
+       "fence",
+       "soft"
+      ],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "renat-memory",
+     "roles": {
+      "n": 7,
+      "right": 7,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "renat-two-loops",
+     "roles": {
+      "n": 9,
+      "right": 9,
+      "wrong": []
+     },
+     "limit": {
+      "want": [
+       "b"
+      ],
+      "got": [
+       "b"
+      ],
+      "ok": true
+     },
+     "loops": {
+      "want": 2,
+      "got": 2
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "renat-outside",
+     "roles": {
+      "n": 6,
+      "right": 6,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "TouchDesigner",
+       "MIDI 장치",
+       "Blender"
+      ],
+      "found": [
+       "TouchDesigner",
+       "MIDI 장치",
+       "Blender"
+      ],
+      "missed": []
+     }
+    },
+    {
+     "name": "renat-free-code",
+     "roles": {
+      "n": 4,
+      "right": 4,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "assets/forest.blend"
+      ],
+      "found": [
+       "assets/forest.blend"
+      ],
+      "missed": []
+     }
+    }
+   ]
+  },
+  "maxpat": {
+   "projects": 7,
+   "nodes": 48,
+   "right": 48,
+   "wrong": [],
+   "limitOk": 7,
+   "loopsOk": 7,
+   "verdictOk": 7,
+   "missingWanted": 4,
+   "missingFound": 4,
+   "missed": [],
+   "detail": [
+    {
+     "name": "max-tone",
+     "roles": {
+      "n": 4,
+      "right": 4,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "max-steps",
+     "roles": {
+      "n": 7,
+      "right": 7,
+      "wrong": []
+     },
+     "limit": {
+      "want": [
+       "/fence"
+      ],
+      "got": [
+       "/fence"
+      ],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "max-echo",
+     "roles": {
+      "n": 7,
+      "right": 7,
+      "wrong": []
+     },
+     "limit": {
+      "want": [
+       "/soft"
+      ],
+      "got": [
+       "/soft"
+      ],
+      "ok": true
+     },
+     "loops": {
+      "want": 1,
+      "got": 1
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "adc~"
+      ],
+      "found": [
+       "adc~"
+      ],
+      "missed": []
+     }
+    },
+    {
+     "name": "max-missing",
+     "roles": {
+      "n": 8,
+      "right": 8,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "kick.wav"
+      ],
+      "found": [
+       "kick.wav"
+      ],
+      "missed": []
+     }
+    },
+    {
+     "name": "max-buses",
+     "roles": {
+      "n": 10,
+      "right": 10,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "max-net",
+     "roles": {
+      "n": 8,
+      "right": 8,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "udpreceive 7400",
+       "helper.js"
+      ],
+      "found": [
+       "udpreceive 7400",
+       "helper.js"
+      ],
+      "missed": []
+     }
+    },
+    {
+     "name": "max-provided",
+     "roles": {
+      "n": 4,
+      "right": 4,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    }
+   ]
+  },
+  "gn": {
+   "projects": 8,
+   "nodes": 51,
+   "right": 51,
+   "wrong": [],
+   "limitOk": 8,
+   "loopsOk": 8,
+   "verdictOk": 8,
+   "missingWanted": 3,
+   "missingFound": 3,
+   "missed": [],
+   "detail": [
+    {
+     "name": "gn-wave",
+     "roles": {
+      "n": 8,
+      "right": 8,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-spin",
+     "roles": {
+      "n": 7,
+      "right": 7,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-sim",
+     "roles": {
+      "n": 6,
+      "right": 6,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 1,
+      "got": 1
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-scatter",
+     "roles": {
+      "n": 6,
+      "right": 6,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-limit",
+     "roles": {
+      "n": 7,
+      "right": 7,
+      "wrong": []
+     },
+     "limit": {
+      "want": [
+       "Add",
+       "Fence",
+       "Floor0"
+      ],
+      "got": [
+       "Add",
+       "Fence",
+       "Floor0"
+      ],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "standalone",
+      "got": "standalone"
+     },
+     "missing": {
+      "want": [],
+      "found": [],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-image",
+     "roles": {
+      "n": 9,
+      "right": 9,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "missing_bark.png"
+      ],
+      "found": [
+       "missing_bark.png"
+      ],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-nested",
+     "roles": {
+      "n": 4,
+      "right": 4,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "Hole의 안쪽 그룹"
+      ],
+      "found": [
+       "Hole의 안쪽 그룹"
+      ],
+      "missed": []
+     }
+    },
+    {
+     "name": "gn-library",
+     "roles": {
+      "n": 4,
+      "right": 4,
+      "wrong": []
+     },
+     "limit": {
+      "want": [],
+      "got": [],
+      "ok": true
+     },
+     "loops": {
+      "want": 0,
+      "got": 0
+     },
+     "verdict": {
+      "want": "not-standalone",
+      "got": "not-standalone"
+     },
+     "missing": {
+      "want": [
+       "shared_lib.blend"
+      ],
+      "found": [
+       "shared_lib.blend"
+      ],
+      "missed": []
+     }
+    }
+   ]
+  }
+ },
+ "split": [
+  {
+   "name": "renat-seed",
+   "pieces": [
+    "input",
+    "time",
+    "core"
+   ],
+   "cuts": 5,
+   "problems": [],
+   "sameStructure": true,
+   "series": 1,
+   "samples": 11,
+   "maxAbsDiff": 0,
+   "alone": [
+    {
+     "name": "입력",
+     "kind": "input",
+     "nodes": 1,
+     "sockets": 0,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "시간 처리",
+     "kind": "time",
+     "nodes": 2,
+     "sockets": 2,
+     "outlets": 2,
+     "series": 1,
+     "problems": []
+    },
+    {
+     "name": "나머지 계산·출력",
+     "kind": "core",
+     "nodes": 1,
+     "sockets": 1,
+     "outlets": 2,
+     "series": 0,
+     "problems": []
+    }
+   ],
+   "controlStillSame": false
+  },
+  {
+   "name": "renat-echo",
+   "pieces": [
+    "feedback",
+    "input",
+    "time"
+   ],
+   "cuts": 3,
+   "problems": [],
+   "sameStructure": true,
+   "series": 1,
+   "samples": 12,
+   "maxAbsDiff": 0,
+   "alone": [
+    {
+     "name": "되먹임 고리 1",
+     "kind": "feedback",
+     "nodes": 2,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "입력",
+     "kind": "input",
+     "nodes": 1,
+     "sockets": 0,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "시간 처리",
+     "kind": "time",
+     "nodes": 1,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 1,
+     "problems": []
+    }
+   ],
+   "controlStillSame": false
+  },
+  {
+   "name": "renat-fence",
+   "pieces": [
+    "input",
+    "time",
+    "limit",
+    "core"
+   ],
+   "cuts": 4,
+   "problems": [],
+   "sameStructure": true,
+   "series": 1,
+   "samples": 12,
+   "maxAbsDiff": 0,
+   "alone": [
+    {
+     "name": "입력",
+     "kind": "input",
+     "nodes": 1,
+     "sockets": 0,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "시간 처리",
+     "kind": "time",
+     "nodes": 1,
+     "sockets": 0,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "제한 규칙",
+     "kind": "limit",
+     "nodes": 2,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "나머지 계산·출력",
+     "kind": "core",
+     "nodes": 1,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 1,
+     "problems": []
+    }
+   ],
+   "controlStillSame": false
+  },
+  {
+   "name": "renat-memory",
+   "pieces": [
+    "input",
+    "time",
+    "core"
+   ],
+   "cuts": 4,
+   "problems": [],
+   "sameStructure": true,
+   "series": 3,
+   "samples": 34,
+   "maxAbsDiff": 0,
+   "alone": [
+    {
+     "name": "입력",
+     "kind": "input",
+     "nodes": 1,
+     "sockets": 0,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "시간 처리",
+     "kind": "time",
+     "nodes": 2,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 1,
+     "problems": []
+    },
+    {
+     "name": "나머지 계산·출력",
+     "kind": "core",
+     "nodes": 3,
+     "sockets": 1,
+     "outlets": 2,
+     "series": 2,
+     "problems": []
+    }
+   ],
+   "controlStillSame": false
+  },
+  {
+   "name": "renat-two-loops",
+   "pieces": [
+    "feedback",
+    "feedback",
+    "input",
+    "time",
+    "core"
+   ],
+   "cuts": 8,
+   "problems": [],
+   "sameStructure": true,
+   "series": 1,
+   "samples": 12,
+   "maxAbsDiff": 0,
+   "alone": [
+    {
+     "name": "되먹임 고리 1",
+     "kind": "feedback",
+     "nodes": 2,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "되먹임 고리 2",
+     "kind": "feedback",
+     "nodes": 2,
+     "sockets": 1,
+     "outlets": 1,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "입력",
+     "kind": "input",
+     "nodes": 1,
+     "sockets": 0,
+     "outlets": 2,
+     "series": 0,
+     "problems": []
+    },
+    {
+     "name": "시간 처리",
+     "kind": "time",
+     "nodes": 2,
+     "sockets": 2,
+     "outlets": 2,
+     "series": 1,
+     "problems": []
+    },
+    {
+     "name": "나머지 계산·출력",
+     "kind": "core",
+     "nodes": 1,
+     "sockets": 1,
+     "outlets": 2,
+     "series": 0,
+     "problems": []
+    }
+   ],
+   "controlStillSame": false
+  }
+ ],
+ "export": {
+  "offers": [
+   {
+    "source": "sin(x * 3) * 0.5 + 0.25",
+    "offers": [
+     {
+      "target": "internal",
+      "ok": true,
+      "says": "지금 작품에서 그대로 돎(내보낼 것 없음)"
+     },
+     {
+      "target": "blender-gn",
+      "ok": true,
+      "says": "수학 노드 4개 사슬 — Blender가 실제로 계산(한 자리 실수라 끝자리 차이가 있을 수 있음)"
+     },
+     {
+      "target": "max",
+      "ok": true,
+      "says": "새 .maxpat 글([expr] 상자 하나) — 실제 Max에서 돌려 본 것은 아님"
+     },
+     {
+      "target": "touchdesigner",
+      "ok": false,
+      "says": ".toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+     }
+    ]
+   },
+   {
+    "source": "clamp(x * 2 - 0.5, 0, 1)",
+    "offers": [
+     {
+      "target": "internal",
+      "ok": true,
+      "says": "지금 작품에서 그대로 돎(내보낼 것 없음)"
+     },
+     {
+      "target": "blender-gn",
+      "ok": true,
+      "says": "수학 노드 4개 사슬 — Blender가 실제로 계산(한 자리 실수라 끝자리 차이가 있을 수 있음)"
+     },
+     {
+      "target": "max",
+      "ok": true,
+      "says": "새 .maxpat 글([expr] 상자 하나) — 실제 Max에서 돌려 본 것은 아님"
+     },
+     {
+      "target": "touchdesigner",
+      "ok": false,
+      "says": ".toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+     }
+    ]
+   },
+   {
+    "source": "pow(abs(x), 1.5) / (1 + x * x)",
+    "offers": [
+     {
+      "target": "internal",
+      "ok": true,
+      "says": "지금 작품에서 그대로 돎(내보낼 것 없음)"
+     },
+     {
+      "target": "blender-gn",
+      "ok": true,
+      "says": "수학 노드 5개 사슬 — Blender가 실제로 계산(한 자리 실수라 끝자리 차이가 있을 수 있음)"
+     },
+     {
+      "target": "max",
+      "ok": true,
+      "says": "새 .maxpat 글([expr] 상자 하나) — 실제 Max에서 돌려 본 것은 아님"
+     },
+     {
+      "target": "touchdesigner",
+      "ok": false,
+      "says": ".toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+     }
+    ]
+   },
+   {
+    "source": "mix(cos(x), tanh(x * 2), 0.3) - min(x, 0.5)",
+    "offers": [
+     {
+      "target": "internal",
+      "ok": true,
+      "says": "지금 작품에서 그대로 돎(내보낼 것 없음)"
+     },
+     {
+      "target": "blender-gn",
+      "ok": true,
+      "says": "수학 노드 7개 사슬 — Blender가 실제로 계산(한 자리 실수라 끝자리 차이가 있을 수 있음)"
+     },
+     {
+      "target": "max",
+      "ok": true,
+      "says": "새 .maxpat 글([expr] 상자 하나) — 실제 Max에서 돌려 본 것은 아님"
+     },
+     {
+      "target": "touchdesigner",
+      "ok": false,
+      "says": ".toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+     }
+    ]
+   },
+   {
+    "source": "floor(x * 4) / 4 + sqrt(abs(x)) * exp(-abs(x))",
+    "offers": [
+     {
+      "target": "internal",
+      "ok": true,
+      "says": "지금 작품에서 그대로 돎(내보낼 것 없음)"
+     },
+     {
+      "target": "blender-gn",
+      "ok": true,
+      "says": "수학 노드 10개 사슬 — Blender가 실제로 계산(한 자리 실수라 끝자리 차이가 있을 수 있음)"
+     },
+     {
+      "target": "max",
+      "ok": true,
+      "says": "새 .maxpat 글([expr] 상자 하나) — 실제 Max에서 돌려 본 것은 아님"
+     },
+     {
+      "target": "touchdesigner",
+      "ok": false,
+      "says": ".toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+     }
+    ]
+   }
+  ],
+  "refused": [
+   {
+    "source": "sin(t) * x",
+    "offers": [
+     "blender-gn: 시간(t·dt)을 쓰는 식은 옮기지 않아요 — 대상마다 시계가 달라요",
+     "max: 시간(t·dt)을 쓰는 식은 옮기지 않아요 — 대상마다 시계가 달라요",
+     "touchdesigner: .toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+    ]
+   },
+   {
+    "source": "prev * 0.9 + x",
+    "offers": [
+     "blender-gn: 지난 값(prev·px)을 쓰는 식은 옮기지 않아요",
+     "max: 지난 값(prev·px)을 쓰는 식은 옮기지 않아요",
+     "touchdesigner: .toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+    ]
+   },
+   {
+    "source": "delay(x, 0.1)",
+    "offers": [
+     "blender-gn: delay(…)는 옮기지 않아요",
+     "max: delay(…)는 옮기지 않아요",
+     "touchdesigner: .toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+    ]
+   },
+   {
+    "source": "x > 0 ? x : 0",
+    "offers": [
+     "blender-gn: 조건(?:)은 옮기지 않아요",
+     "max: 조건(?:)은 옮기지 않아요",
+     "touchdesigner: .toe는 닫힌 형식이라 파일만으로 못 지어요 — 이어진 TouchDesigner에 짓는 기존 길을 쓰세요"
+    ]
+   }
+  ],
+  "blender": [
+   {
+    "name": "fold",
+    "source": "sin(x * 3) * 0.5 + 0.25",
+    "mathNodes": 4,
+    "sameStructure": true,
+    "tree": "ADD(MULTIPLY(SINE(MULTIPLY(x,3)),0.5),0.25)",
+    "blenderVersion": "5.3.0",
+    "points": [
+     {
+      "x": -2,
+      "ours": 0.38970774909946293,
+      "blender": 0.38971,
+      "flat": true,
+      "absDiff": 0.000002250900537070777,
+      "ok": true
+     },
+     {
+      "x": -0.5,
+      "ours": -0.24874749330202722,
+      "blender": -0.24875,
+      "flat": true,
+      "absDiff": 0.0000025066979727761396,
+      "ok": true
+     },
+     {
+      "x": 0,
+      "ours": 0.25,
+      "blender": 0.25,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0.3,
+      "ours": 0.6416634548137417,
+      "blender": 0.64166,
+      "flat": true,
+      "absDiff": 0.00000345481374164347,
+      "ok": true
+     },
+     {
+      "x": 1,
+      "ours": 0.3205600040299336,
+      "blender": 0.32056,
+      "flat": true,
+      "absDiff": 4.029933609039915e-9,
+      "ok": true
+     },
+     {
+      "x": 2.5,
+      "ours": 0.7189999883873694,
+      "blender": 0.719,
+      "flat": true,
+      "absDiff": 1.1612630523849532e-8,
+      "ok": true
+     }
+    ],
+    "maxAbsDiff": 0.00000345481374164347,
+    "allOk": true
+   },
+   {
+    "name": "fence",
+    "source": "clamp(x * 2 - 0.5, 0, 1)",
+    "mathNodes": 4,
+    "sameStructure": true,
+    "tree": "MINIMUM(MAXIMUM(SUBTRACT(MULTIPLY(x,2),0.5),0),1)",
+    "blenderVersion": "5.3.0",
+    "points": [
+     {
+      "x": -1,
+      "ours": 0,
+      "blender": 0,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0,
+      "ours": 0,
+      "blender": 0,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0.3,
+      "ours": 0.09999999999999998,
+      "blender": 0.1,
+      "flat": true,
+      "absDiff": 2.7755575615628914e-17,
+      "ok": true
+     },
+     {
+      "x": 0.6,
+      "ours": 0.7,
+      "blender": 0.7,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 1,
+      "ours": 1,
+      "blender": 1,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 4,
+      "ours": 1,
+      "blender": 1,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     }
+    ],
+    "maxAbsDiff": 2.7755575615628914e-17,
+    "allOk": true
+   },
+   {
+    "name": "curve",
+    "source": "pow(abs(x), 1.5) / (1 + x * x)",
+    "mathNodes": 5,
+    "sameStructure": true,
+    "tree": "DIVIDE(POWER(ABSOLUTE(x),1.5),ADD(1,MULTIPLY(x,x)))",
+    "blenderVersion": "5.3.0",
+    "points": [
+     {
+      "x": -3,
+      "ours": 0.5196152422706632,
+      "blender": 0.51962,
+      "flat": true,
+      "absDiff": 0.000004757729336724026,
+      "ok": true
+     },
+     {
+      "x": -1,
+      "ours": 0.5,
+      "blender": 0.5,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0,
+      "ours": 0,
+      "blender": 0,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0.5,
+      "ours": 0.282842712474619,
+      "blender": 0.28284,
+      "flat": true,
+      "absDiff": 0.0000027124746190265725,
+      "ok": true
+     },
+     {
+      "x": 2,
+      "ours": 0.565685424949238,
+      "blender": 0.56569,
+      "flat": true,
+      "absDiff": 0.000004575050762012367,
+      "ok": true
+     },
+     {
+      "x": 5,
+      "ours": 0.43001307259611343,
+      "blender": 0.43001,
+      "flat": true,
+      "absDiff": 0.000003072596113429249,
+      "ok": true
+     }
+    ],
+    "maxAbsDiff": 0.000004757729336724026,
+    "allOk": true
+   },
+   {
+    "name": "blend",
+    "source": "mix(cos(x), tanh(x * 2), 0.3) - min(x, 0.5)",
+    "mathNodes": 7,
+    "sameStructure": true,
+    "tree": "SUBTRACT(MULTIPLY_ADD(SUBTRACT(TANH(MULTIPLY(x,2)),COSINE(x)),0.30000001192092896,COSINE(x)),MINIMUM(x,0.5))",
+    "blenderVersion": "5.3.0",
+    "points": [
+     {
+      "x": -2,
+      "ours": 1.4088984244952802,
+      "blender": 1.4089,
+      "flat": true,
+      "absDiff": 0.0000015755047197973937,
+      "ok": true
+     },
+     {
+      "x": -0.1,
+      "ours": 0.7372903196271469,
+      "blender": 0.73729,
+      "flat": true,
+      "absDiff": 3.196271468608458e-7,
+      "ok": true
+     },
+     {
+      "x": 0,
+      "ours": 0.7,
+      "blender": 0.7,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0.7,
+      "ours": 0.3009950255598207,
+      "blender": 0.301,
+      "flat": true,
+      "absDiff": 0.000004974440179272843,
+      "ok": true
+     },
+     {
+      "x": 1.9,
+      "ours": -0.4266028174687001,
+      "blender": -0.4266,
+      "flat": true,
+      "absDiff": 0.0000028174687001225607,
+      "ok": true
+     },
+     {
+      "x": 3,
+      "ours": -0.8929984341250732,
+      "blender": -0.893,
+      "flat": true,
+      "absDiff": 0.0000015658749268343541,
+      "ok": true
+     }
+    ],
+    "maxAbsDiff": 0.000004974440179272843,
+    "allOk": true
+   },
+   {
+    "name": "steps",
+    "source": "floor(x * 4) / 4 + sqrt(abs(x)) * exp(-abs(x))",
+    "mathNodes": 10,
+    "sameStructure": true,
+    "tree": "ADD(DIVIDE(FLOOR(MULTIPLY(x,4)),4),MULTIPLY(SQRT(ABSOLUTE(x)),EXPONENT(MULTIPLY(ABSOLUTE(x),-1))))",
+    "blenderVersion": "5.3.0",
+    "points": [
+     {
+      "x": -1.3,
+      "ours": -1.1892659470244145,
+      "blender": -1.18927,
+      "flat": true,
+      "absDiff": 0.000004052975585588925,
+      "ok": true
+     },
+     {
+      "x": -0.2,
+      "ours": 0.11614752383039251,
+      "blender": 0.11615,
+      "flat": true,
+      "absDiff": 0.0000024761696074959705,
+      "ok": true
+     },
+     {
+      "x": 0,
+      "ours": 0,
+      "blender": 0,
+      "flat": true,
+      "absDiff": 0,
+      "ok": true
+     },
+     {
+      "x": 0.26,
+      "ours": 0.6431607081999047,
+      "blender": 0.64316,
+      "flat": true,
+      "absDiff": 7.081999047198195e-7,
+      "ok": true
+     },
+     {
+      "x": 0.9,
+      "ours": 1.1357058456899867,
+      "blender": 1.13571,
+      "flat": true,
+      "absDiff": 0.0000041543100133267785,
+      "ok": true
+     },
+     {
+      "x": 2.2,
+      "ours": 2.1643476430824324,
+      "blender": 2.16435,
+      "flat": true,
+      "absDiff": 0.0000023569175677806697,
+      "ok": true
+     }
+    ],
+    "maxAbsDiff": 0.0000041543100133267785,
+    "allOk": true
+   }
+  ],
+  "max": [
+   {
+    "name": "fold",
+    "source": "sin(x * 3) * 0.5 + 0.25",
+    "maxExpr": "((sin(($f1 * 3.)) * 0.5) + 0.25)",
+    "points": [
+     {
+      "x": -2,
+      "ours": 0.38970774909946293,
+      "model": 0.38970774909946293,
+      "absDiff": 0
+     },
+     {
+      "x": -0.5,
+      "ours": -0.24874749330202722,
+      "model": -0.24874749330202722,
+      "absDiff": 0
+     },
+     {
+      "x": 0,
+      "ours": 0.25,
+      "model": 0.25,
+      "absDiff": 0
+     },
+     {
+      "x": 0.3,
+      "ours": 0.6416634548137417,
+      "model": 0.6416634548137417,
+      "absDiff": 0
+     },
+     {
+      "x": 1,
+      "ours": 0.3205600040299336,
+      "model": 0.3205600040299336,
+      "absDiff": 0
+     },
+     {
+      "x": 2.5,
+      "ours": 0.7189999883873694,
+      "model": 0.7189999883873694,
+      "absDiff": 0
+     }
+    ],
+    "maxAbsDiff": 0,
+    "grade": "RECONSTRUCTED(우리 Max 뜻 모형 — 실제 Max 실행 아님)"
+   },
+   {
+    "name": "fence",
+    "source": "clamp(x * 2 - 0.5, 0, 1)",
+    "maxExpr": "min(max((($f1 * 2.) - 0.5), 0.), 1.)",
+    "points": [
+     {
+      "x": -1,
+      "ours": 0,
+      "model": 0,
+      "absDiff": 0
+     },
+     {
+      "x": 0,
+      "ours": 0,
+      "model": 0,
+      "absDiff": 0
+     },
+     {
+      "x": 0.3,
+      "ours": 0.09999999999999998,
+      "model": 0.09999999999999998,
+      "absDiff": 0
+     },
+     {
+      "x": 0.6,
+      "ours": 0.7,
+      "model": 0.7,
+      "absDiff": 0
+     },
+     {
+      "x": 1,
+      "ours": 1,
+      "model": 1,
+      "absDiff": 0
+     },
+     {
+      "x": 4,
+      "ours": 1,
+      "model": 1,
+      "absDiff": 0
+     }
+    ],
+    "maxAbsDiff": 0,
+    "grade": "RECONSTRUCTED(우리 Max 뜻 모형 — 실제 Max 실행 아님)"
+   },
+   {
+    "name": "curve",
+    "source": "pow(abs(x), 1.5) / (1 + x * x)",
+    "maxExpr": "(pow(abs($f1), 1.5) / (1. + ($f1 * $f1)))",
+    "points": [
+     {
+      "x": -3,
+      "ours": 0.5196152422706632,
+      "model": 0.5196152422706632,
+      "absDiff": 0
+     },
+     {
+      "x": -1,
+      "ours": 0.5,
+      "model": 0.5,
+      "absDiff": 0
+     },
+     {
+      "x": 0,
+      "ours": 0,
+      "model": 0,
+      "absDiff": 0
+     },
+     {
+      "x": 0.5,
+      "ours": 0.282842712474619,
+      "model": 0.282842712474619,
+      "absDiff": 0
+     },
+     {
+      "x": 2,
+      "ours": 0.565685424949238,
+      "model": 0.565685424949238,
+      "absDiff": 0
+     },
+     {
+      "x": 5,
+      "ours": 0.43001307259611343,
+      "model": 0.43001307259611343,
+      "absDiff": 0
+     }
+    ],
+    "maxAbsDiff": 0,
+    "grade": "RECONSTRUCTED(우리 Max 뜻 모형 — 실제 Max 실행 아님)"
+   },
+   {
+    "name": "blend",
+    "source": "mix(cos(x), tanh(x * 2), 0.3) - min(x, 0.5)",
+    "maxExpr": "((cos($f1) + (tanh(($f1 * 2.)) - cos($f1)) * 0.3) - min($f1, 0.5))",
+    "points": [
+     {
+      "x": -2,
+      "ours": 1.4088984244952802,
+      "model": 1.4088984244952802,
+      "absDiff": 0
+     },
+     {
+      "x": -0.1,
+      "ours": 0.7372903196271469,
+      "model": 0.7372903196271469,
+      "absDiff": 0
+     },
+     {
+      "x": 0,
+      "ours": 0.7,
+      "model": 0.7,
+      "absDiff": 0
+     },
+     {
+      "x": 0.7,
+      "ours": 0.3009950255598207,
+      "model": 0.3009950255598207,
+      "absDiff": 0
+     },
+     {
+      "x": 1.9,
+      "ours": -0.4266028174687001,
+      "model": -0.4266028174687001,
+      "absDiff": 0
+     },
+     {
+      "x": 3,
+      "ours": -0.8929984341250732,
+      "model": -0.8929984341250732,
+      "absDiff": 0
+     }
+    ],
+    "maxAbsDiff": 0,
+    "grade": "RECONSTRUCTED(우리 Max 뜻 모형 — 실제 Max 실행 아님)"
+   },
+   {
+    "name": "steps",
+    "source": "floor(x * 4) / 4 + sqrt(abs(x)) * exp(-abs(x))",
+    "maxExpr": "((floor(($f1 * 4.)) / 4.) + (sqrt(abs($f1)) * exp((0. - abs($f1)))))",
+    "points": [
+     {
+      "x": -1.3,
+      "ours": -1.1892659470244145,
+      "model": -1.1892659470244145,
+      "absDiff": 0
+     },
+     {
+      "x": -0.2,
+      "ours": 0.11614752383039251,
+      "model": 0.11614752383039251,
+      "absDiff": 0
+     },
+     {
+      "x": 0,
+      "ours": 0,
+      "model": 0,
+      "absDiff": 0
+     },
+     {
+      "x": 0.26,
+      "ours": 0.6431607081999047,
+      "model": 0.6431607081999047,
+      "absDiff": 0
+     },
+     {
+      "x": 0.9,
+      "ours": 1.1357058456899867,
+      "model": 1.1357058456899867,
+      "absDiff": 0
+     },
+     {
+      "x": 2.2,
+      "ours": 2.1643476430824324,
+      "model": 2.1643476430824324,
+      "absDiff": 0
+     }
+    ],
+    "maxAbsDiff": 0,
+    "grade": "RECONSTRUCTED(우리 Max 뜻 모형 — 실제 Max 실행 아님)"
+   }
+  ]
+ }
+}

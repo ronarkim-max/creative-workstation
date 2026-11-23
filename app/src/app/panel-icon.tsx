@@ -1,11 +1,12 @@
-export function PanelIcon({ kind }: { kind: 'detach' | 'dock' | 'layout' | 'resize' | 'minimize' | 'restore' | 'reset' }) {
-  const paths = {
-    detach: 'M9 3h12v12M21 3 10 14M15 10v11H3V9h11',
-    dock: 'M3 3h18v18H3zM3 9h18M9 9v12',
-    layout: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
-    resize: 'm8 20 12-12M14 20l6-6M20 20h.01',
-    minimize: 'M4 18h16', restore: 'M4 4h16v16H4zM4 9h16',
-    reset: 'M4 10a8 8 0 1 1 1 8M4 3v7h7',
-  }
-  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[kind]} /></svg>
+import { ArrowDownToLine, ChevronDown, ChevronUp, LayoutGrid, Maximize2, Minimize2, MoveDiagonal2, PictureInPicture2, RotateCcw } from 'lucide-react'
+
+/** PD-11: 패널 머리줄 아이콘 = lucide(ISC) 1.5px 선 · 14px. 이름(kind)은 예전 그대로라 부르는 곳이 바뀌지 않음. */
+export type PanelIconKind = 'detach' | 'dock' | 'layout' | 'resize' | 'minimize' | 'restore' | 'reset' | 'expand' | 'maximize' | 'unmaximize'
+const ICONS = {
+  detach: PictureInPicture2, dock: ArrowDownToLine, layout: LayoutGrid, resize: MoveDiagonal2,
+  minimize: ChevronUp, restore: ChevronDown, expand: ChevronDown, maximize: Maximize2, unmaximize: Minimize2, reset: RotateCcw,
+} as const
+export function PanelIcon({ kind, size = 14 }: { kind: PanelIconKind; size?: number }) {
+  const Icon = ICONS[kind]
+  return <Icon aria-hidden="true" size={size} strokeWidth={1.5} absoluteStrokeWidth />
 }

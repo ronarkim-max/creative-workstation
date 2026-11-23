@@ -1,0 +1,1272 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+'''RT-VIEW-01 (docs/working/RT_VIEW_CONTRACT_20261122.md): scene data for the app's real-time view — materials, lights, world (+fog),
+per-face material, animation tracks and procedural-texture bakes. Imported by blender_sidecar.py (GPL like it: runs inside Blender).
+
+Honesty rules (the contract):
+- Every value comes from the scene as Blender evaluates it (depsgraph after frame_set, the node socket values at that time).
+- Where a linked shader input cannot be one number (a texture, geometry position, attribute …) the value is an approximation and the
+  feeding node's name goes into `approx` (the real-time view must say "근사"). Textures count as their mean (0.5), spatial inputs as the
+  middle of the Map Range they go through.
+- Tracks are sampled per frame from the real evaluation (no invented interpolation). Objects whose geometry changes with time are only
+  marked (path 'geometry') — the app asks evaluate for that frame.
+- Bake never touches the user's objects or materials: it bakes on a temporary object (a copy of the evaluated mesh, with copies of the
+  materials) that is removed afterwards. Nothing is saved; the open .blend is byte-identical after.
+'''
+import base64
+import hashlib
+import json
+import math
+import os
+import time
+
+import bpy
+
+R6 = 6
+
+
+def _r(v):
+    return round(float(v), R6)
+
+
+def _rgb(c):
+    return [_r(c[0]), _r(c[1]), _r(c[2])]
+
+
+def _mat16(m):
+    return [_r(m[i][j]) for i in range(4) for j in range(4)]
+
+
+# ---------------------------------------------------------------- shader input values (tiny evaluator)
+class _Eval:
+    '''Evaluates a linked shader socket to one number / colour where that is honest-ish. approx collects node names that were
+    reduced (texture → mean, spatial → middle of a range, unknown → default).'''
+
+    TEX_MEAN = {'ShaderNodeTexNoise': 0.5, 'ShaderNodeTexVoronoi': 0.35, 'ShaderNodeTexWave': 0.5, 'ShaderNodeTexMusgrave': 0.5,
+                'ShaderNodeTexGradient': 0.5, 'ShaderNodeTexMagic': 0.5, 'ShaderNodeTexChecker': 0.5, 'ShaderNodeTexBrick': 0.5,
+                'ShaderNodeTexWhiteNoise': 0.5, 'ShaderNodeTexGabor': 0.5}
+    SPATIAL = ('ShaderNodeNewGeometry', 'ShaderNodeTexCoord', 'ShaderNodeAttribute', 'ShaderNodeLayerWeight', 'ShaderNodeFresnel',
+               'ShaderNodeObjectInfo', 'ShaderNodeUVMap', 'ShaderNodeVertexColor', 'ShaderNodeAmbientOcclusion', 'ShaderNodeLightPath',
+               'ShaderNodeCameraData', 'ShaderNodeTangent', 'ShaderNodeWireframe', 'ShaderNodeBevel', 'ShaderNodeHairInfo', 'ShaderNodeParticleInfo',
+               'ShaderNodeSeparateXYZ', 'ShaderNodeVectorMath', 'ShaderNodeMapping', 'ShaderNodeCombineXYZ', 'ShaderNodeTexImage', 'ShaderNodeTexEnvironment')
+
+    def __init__(self, attrs=None):
+        self.approx = []
+        self._depth = 0
+        self.tex = None  # RT-Q2: 텍스처 노드 → 표본 값(함수) · None = 평균
+        self.attrs = attrs  # RT-Q2: {속성 이름: 값} — 점마다 계산할 때만(아니면 None = 공간 값으로 봄)
+
+    def note(self, node):
+        if node.name not in self.approx:
+            self.approx.append(node.name)
+
+    def socket(self, s):
+        '''Value of an input socket: float, list (colour/vector) or None (unknown).'''
+        if s is None:
+            return None
+        if s.is_linked and s.links:
+            ln = s.links[0]
+            if getattr(ln, 'is_muted', False):
+                return self._default(s)
+            self._depth += 1
+            try:
+                if self._depth > 40:
+                    return None
+                return self.output(ln.from_node, ln.from_socket)
+            finally:
+                self._depth -= 1
+        return self._default(s)
+
+    @staticmethod
+    def _default(s):
+        v = getattr(s, 'default_value', None)
+        if v is None:
+            return None
+        if isinstance(v, (int, float, bool)):
+            return float(v)
+        try:
+            return [float(x) for x in v]
+        except TypeError:
+            return None
+
+    @staticmethod
+    def _f(v):
+        if v is None:
+            return None
+        if isinstance(v, list):
+            return sum(v[:3]) / min(3, len(v)) if v else None
+        return float(v)
+
+    def _in(self, node, key):
+        s = node.inputs.get(key) if isinstance(key, str) else (node.inputs[key] if key < len(node.inputs) else None)
+        return self.socket(s)
+
+    def output(self, node, out):
+        t = node.bl_idname
+        if node.mute:
+            self.note(node)
+            return None
+        if t == 'ShaderNodeValue':
+            return float(out.default_value)
+        if t == 'ShaderNodeRGB':
+            return [float(x) for x in out.default_value]
+        if t == 'ShaderNodeAttribute' and self.attrs is not None and node.attribute_name in self.attrs:
+            v = self.attrs[node.attribute_name]  # RT-Q2: 점마다 값(vertex_emission) — 그 점의 실제 속성 값
+            if out.name == 'Fac':
+                return self._f(v) if isinstance(v, list) else float(v)
+            if out.name == 'Alpha':
+                return 1.0
+            return list(v) + [1.0] if isinstance(v, list) else [float(v)] * 3 + [1.0]
+        if t in self.TEX_MEAN:
+            self.note(node)
+            if self.tex is not None:  # RT-Q2: 표본마다 텍스처 값(평균색 = 표본 평균 — 색 띠처럼 굽은 식은 평균값의 색 ≠ 색의 평균)
+                v = self.tex(node)
+                return [v] * 3 + [1.0] if out.name in ('Color',) else v
+            if out.name in ('Color',):
+                return [self.TEX_MEAN[t]] * 3 + [1.0]
+            return self.TEX_MEAN[t]
+        if t == 'ShaderNodeMath':
+            return self._math(node)
+        if t == 'ShaderNodeMapRange':
+            return self._map_range(node)
+        if t == 'ShaderNodeClamp':
+            v, lo, hi = self._f(self._in(node, 'Value')), self._f(self._in(node, 'Min')), self._f(self._in(node, 'Max'))
+            return None if None in (v, lo, hi) else min(max(v, min(lo, hi)), max(lo, hi))
+        if t == 'ShaderNodeValToRGB':
+            f = self._f(self._in(node, 'Fac') if node.inputs.get('Fac') is not None else self._in(node, 0))
+            if f is None:
+                self.note(node)
+                els = node.color_ramp.elements
+                col = [sum(e.color[i] for e in els) / len(els) for i in range(4)]
+            else:
+                col = [float(x) for x in node.color_ramp.evaluate(max(0.0, min(1.0, f)))]
+            return col if out.name == 'Color' else col[3]
+        if t == 'ShaderNodeMix':
+            return self._mix(node, out)
+        if t == 'ShaderNodeMixRGB':
+            f, a, b = self._f(self._in(node, 'Fac')), self._in(node, 'Color1'), self._in(node, 'Color2')
+            if f is None:
+                self.note(node); f = 0.5
+            if isinstance(a, list) and isinstance(b, list):
+                return [a[i] * (1 - f) + b[i] * f for i in range(3)] + [1.0]
+            return None
+        if t in ('ShaderNodeSeparateColor', 'ShaderNodeSeparateRGB'):
+            c = self._in(node, 0)
+            if isinstance(c, list):
+                return c[min(out.identifier and list(node.outputs).index(out), 2)]
+            return None
+        if t in ('ShaderNodeCombineColor', 'ShaderNodeCombineRGB'):
+            vs = [self._f(self._in(node, i)) for i in range(3)]
+            return None if None in vs else vs + [1.0]
+        if t == 'ShaderNodeInvert':
+            f, c = self._f(self._in(node, 'Fac')), self._in(node, 'Color')
+            if f is None or not isinstance(c, list):
+                return None
+            return [c[i] * (1 - f) + (1 - c[i]) * f for i in range(3)] + [1.0]
+        if t == 'ShaderNodeGamma':
+            c, g = self._in(node, 'Color'), self._f(self._in(node, 'Gamma'))
+            return [max(0.0, x) ** g for x in c[:3]] + [1.0] if isinstance(c, list) and g is not None else None
+        if t == 'ShaderNodeBlackbody':
+            self.note(node)
+            return None
+        if t == 'NodeReroute':
+            return self._in(node, 0)
+        if t == 'ShaderNodeGroup':
+            self.note(node)
+            return None
+        if t in self.SPATIAL:
+            return None  # varies over the surface — the caller decides (Map Range → middle of its range)
+        self.note(node)
+        return None
+
+    def _math(self, node):
+        op = node.operation
+        a = self._f(self._in(node, 0))
+        b = self._f(self._in(node, 1)) if len(node.inputs) > 1 else None
+        c = self._f(self._in(node, 2)) if len(node.inputs) > 2 else None
+        if a is None or (b is None and op not in ('ABSOLUTE', 'SQRT', 'SINE', 'COSINE', 'FLOOR', 'CEIL', 'FRACT', 'ROUND', 'SIGN', 'EXPONENT', 'INVERSE_SQRT', 'RADIANS', 'DEGREES', 'TRUNC', 'TANGENT', 'ARCSINE', 'ARCCOSINE', 'ARCTANGENT', 'SINH', 'COSH', 'TANH')):
+            # a spatial operand: keep the other operand's scale when the op is a product/sum with one known side (mean of an unknown 0..1 → 0.5)
+            if op in ('MULTIPLY', 'ADD', 'SUBTRACT', 'MULTIPLY_ADD') and (a is not None or b is not None):
+                self.note(node)
+                a = 0.5 if a is None else a
+                b = 0.5 if b is None else b
+                c = 0.0 if c is None else c
+            else:
+                return None
+        try:
+            v = {
+                'ADD': lambda: a + b, 'SUBTRACT': lambda: a - b, 'MULTIPLY': lambda: a * b, 'DIVIDE': lambda: a / b if b else 0.0,
+                'MULTIPLY_ADD': lambda: a * b + (c or 0.0), 'POWER': lambda: a ** b if a >= 0 else 0.0, 'LOGARITHM': lambda: math.log(a, b) if a > 0 and b > 0 and b != 1 else 0.0,
+                'SQRT': lambda: math.sqrt(a) if a > 0 else 0.0, 'INVERSE_SQRT': lambda: 1 / math.sqrt(a) if a > 0 else 0.0, 'ABSOLUTE': lambda: abs(a), 'EXPONENT': lambda: math.exp(min(a, 80)),
+                'MINIMUM': lambda: min(a, b), 'MAXIMUM': lambda: max(a, b), 'LESS_THAN': lambda: 1.0 if a < b else 0.0, 'GREATER_THAN': lambda: 1.0 if a > b else 0.0,
+                'SIGN': lambda: (a > 0) - (a < 0), 'ROUND': lambda: float(math.floor(a + 0.5)), 'FLOOR': lambda: float(math.floor(a)), 'CEIL': lambda: float(math.ceil(a)),
+                'TRUNC': lambda: float(int(a)), 'FRACT': lambda: a - math.floor(a), 'MODULO': lambda: math.fmod(a, b) if b else 0.0, 'FLOORED_MODULO': lambda: a - b * math.floor(a / b) if b else 0.0,
+                'SINE': lambda: math.sin(a), 'COSINE': lambda: math.cos(a), 'TANGENT': lambda: math.tan(a), 'SNAP': lambda: math.floor(a / b) * b if b else 0.0,
+                'PINGPONG': lambda: abs(math.fmod(a, 2 * b) - b) if b else 0.0, 'WRAP': lambda: a, 'COMPARE': lambda: 1.0 if abs(a - b) <= max(c or 0.0, 1e-5) else 0.0,
+                'SMOOTH_MIN': lambda: min(a, b), 'SMOOTH_MAX': lambda: max(a, b), 'RADIANS': lambda: math.radians(a), 'DEGREES': lambda: math.degrees(a),
+                'ARCSINE': lambda: math.asin(max(-1, min(1, a))), 'ARCCOSINE': lambda: math.acos(max(-1, min(1, a))), 'ARCTANGENT': lambda: math.atan(a),
+                'ARCTAN2': lambda: math.atan2(a, b), 'SINH': lambda: math.sinh(min(a, 80)), 'COSH': lambda: math.cosh(min(a, 80)), 'TANH': lambda: math.tanh(a),
+            }[op]()
+        except (KeyError, ValueError, OverflowError, ZeroDivisionError):
+            self.note(node)
+            return None
+        if getattr(node, 'use_clamp', False):
+            v = min(1.0, max(0.0, v))
+        return float(v)
+
+    def _map_range(self, node):
+        if getattr(node, 'data_type', 'FLOAT') != 'FLOAT':
+            self.note(node)
+            return None
+        v = self._f(self._in(node, 'Value'))
+        fmin, fmax = self._f(self._in(node, 'From Min')), self._f(self._in(node, 'From Max'))
+        tmin, tmax = self._f(self._in(node, 'To Min')), self._f(self._in(node, 'To Max'))
+        if None in (tmin, tmax):
+            return None
+        if v is None or None in (fmin, fmax):
+            self.note(node)
+            return (tmin + tmax) / 2.0  # a spatial input over its range: the middle of the output range
+        t = (v - fmin) / (fmax - fmin) if fmax != fmin else 0.0
+        it = getattr(node, 'interpolation_type', 'LINEAR')
+        if it == 'SMOOTHSTEP':
+            t = max(0.0, min(1.0, t)); t = t * t * (3 - 2 * t)
+        elif it == 'SMOOTHERSTEP':
+            t = max(0.0, min(1.0, t)); t = t * t * t * (t * (t * 6 - 15) + 10)
+        elif it == 'STEPPED':
+            st = self._f(self._in(node, 'Steps')) or 1.0
+            t = math.floor(t * st) / st if st > 0 else t
+        out = tmin + t * (tmax - tmin)
+        if getattr(node, 'clamp', False) and it in ('LINEAR', 'STEPPED'):
+            out = min(max(out, min(tmin, tmax)), max(tmin, tmax))
+        return out
+
+    def _mix(self, node, out):
+        dt = getattr(node, 'data_type', 'FLOAT')
+        f = self._f(self._in(node, 'Factor'))
+        if f is None:
+            self.note(node); f = 0.5
+        if getattr(node, 'clamp_factor', True):
+            f = max(0.0, min(1.0, f))
+        ins = [s for s in node.inputs if s.enabled]
+        a = self.socket(ins[1]) if len(ins) > 2 else None
+        b = self.socket(ins[2]) if len(ins) > 2 else None
+        if dt == 'RGBA':
+            if not (isinstance(a, list) and isinstance(b, list)):
+                self.note(node)
+                return None
+            bt = getattr(node, 'blend_type', 'MIX')
+            # RT-Q2: 섞기 방식(Blender 식) — 예전엔 모두 MIX로 계산해 곱하기(MULTIPLY · f=1)가 B만 남김(조수정 벽 바탕색이 젖음 값 0.71)
+            ops = {'MIX': lambda x, y: y, 'MULTIPLY': lambda x, y: x * y, 'ADD': lambda x, y: x + y, 'SUBTRACT': lambda x, y: x - y,
+                   'SCREEN': lambda x, y: 1 - (1 - x) * (1 - y), 'DARKEN': min, 'LIGHTEN': max, 'DIFFERENCE': lambda x, y: abs(x - y),
+                   'OVERLAY': lambda x, y: 2 * x * y if x < 0.5 else 1 - 2 * (1 - x) * (1 - y), 'DIVIDE': lambda x, y: x / y if y else x}
+            fn = ops.get(bt)
+            if fn is None:
+                self.note(node)
+                fn = ops['MIX']
+            return [a[i] * (1 - f) + fn(a[i], b[i]) * f for i in range(3)] + [1.0]
+        a, b = self._f(a), self._f(b)
+        return None if None in (a, b) else a * (1 - f) + b * f
+
+
+# ---------------------------------------------------------------- materials
+def _active_output(tree, kind='OUTPUT_MATERIAL'):
+    outs = [n for n in tree.nodes if n.type == kind]
+    return next((n for n in outs if getattr(n, 'is_active_output', False)), outs[0] if outs else None)
+
+
+def _shader_nodes(sock, ev, seen=None, weight=1.0, acc=None):
+    '''Shader nodes reaching a Surface/Volume socket (through Mix/Add shader), each with its mix weight.'''
+    acc = [] if acc is None else acc
+    seen = set() if seen is None else seen
+    if sock is None or not sock.is_linked or not sock.links:
+        return acc
+    n = sock.links[0].from_node
+    if n.name in seen or n.mute:
+        return acc
+    seen.add(n.name)
+    if n.bl_idname == 'ShaderNodeMixShader':
+        f = ev._f(ev.socket(n.inputs[0]))
+        if f is None:
+            ev.note(n); f = 0.5
+        f = max(0.0, min(1.0, f))
+        _shader_nodes(n.inputs[1], ev, seen, weight * (1 - f), acc)
+        _shader_nodes(n.inputs[2], ev, seen, weight * f, acc)
+    elif n.bl_idname == 'ShaderNodeAddShader':
+        _shader_nodes(n.inputs[0], ev, seen, weight, acc)
+        _shader_nodes(n.inputs[1], ev, seen, weight, acc)
+    elif n.bl_idname == 'NodeReroute':
+        _shader_nodes(n.inputs[0], ev, seen, weight, acc)
+    else:
+        acc.append((n, weight))
+    return acc
+
+
+def _sampled_mean_colour(sock, n=24):
+    '''RT-Q2: 이어진 바탕색의 **평균색** — 텍스처 노드 값을 표본마다 0.1~0.9에서 고르게(노드마다 다른 순서) 넣어 색을 계산하고 평균.
+    평균값 하나를 색 띠에 넣으면(옛 길) 조수정 벽 TW_CavernMat이 0.71(밝은 회색 — Cycles 벽은 어두운 회갈색)이 됨. 텍스처가 없거나 계산이 안 되면 None.'''
+    if sock is None or not sock.is_linked:
+        return None
+    up = _upstream(sock)
+    texs = sorted(nd.name for nd in up if nd.bl_idname in _Eval.TEX_MEAN)
+    if not texs:
+        return None
+    acc, got = [0.0, 0.0, 0.0], 0
+    for i in range(n):
+        ev = _Eval()
+        order = {nm: k for k, nm in enumerate(texs)}
+        ev.tex = lambda node, i=i, order=order: 0.1 + 0.8 * (((i * 0.618034 + order.get(node.name, 0) * 0.414214) % 1.0))
+        c = ev.socket(sock)
+        if not isinstance(c, list):
+            return None
+        for k in range(3):
+            acc[k] += max(0.0, float(c[k]))
+        got += 1
+    return [x / got for x in acc] if got else None
+
+
+def material(mat):
+    '''RtMaterial for one Blender material (values at the current frame).'''
+    ev = _Eval()
+    out = {'name': mat.name, 'baseColor': [_r(x) for x in mat.diffuse_color], 'metallic': _r(mat.metallic), 'roughness': _r(mat.roughness),
+           'ior': 1.45, 'transmission': 0.0, 'emission': [0.0, 0.0, 0.0], 'emissionStrength': 0.0, 'alpha': _r(mat.diffuse_color[3])}
+    tree = mat.node_tree
+    if tree is None:
+        return out
+    mo = _active_output(tree)
+    if mo is None:
+        return out
+    surf = _shader_nodes(mo.inputs.get('Surface'), ev)
+    vol = _shader_nodes(mo.inputs.get('Volume'), ev)
+    if not surf and vol:
+        out['alpha'] = 0.0
+        out['volumeOnly'] = True
+    main = max(surf, key=lambda nw: nw[1]) if surf else None
+    if len(surf) > 1:
+        out['layers'] = [{'node': n.name, 'type': n.bl_idname, 'weight': _r(w)} for n, w in surf]
+        for n, w in surf:
+            if n is not main[0]:
+                ev.note(n)
+
+    def num(node, *names, d=None):
+        for nm in names:
+            s = node.inputs.get(nm)
+            if s is not None:
+                v = ev._f(ev.socket(s)) if not s.is_linked or True else None
+                if v is None:
+                    ev.note(s.links[0].from_node if s.is_linked else node)
+                    v = ev._f(ev._default(s))
+                return v if v is not None else d
+        return d
+
+    def col(node, *names):
+        for nm in names:
+            s = node.inputs.get(nm)
+            if s is not None:
+                v = ev.socket(s)
+                if not isinstance(v, list):
+                    if s.is_linked:
+                        ev.note(s.links[0].from_node)
+                    v = ev._default(s)
+                return v if isinstance(v, list) else None
+        return None
+
+    if main is not None:
+        n = main[0]
+        t = n.bl_idname
+        if t == 'ShaderNodeBsdfPrincipled':
+            c = col(n, 'Base Color')
+            mc = _sampled_mean_colour(n.inputs.get('Base Color'))
+            if mc is not None:
+                c = mc
+            if c:
+                out['baseColor'] = [_r(c[0]), _r(c[1]), _r(c[2]), out['alpha']]
+            out['metallic'] = _r(num(n, 'Metallic', d=0.0))
+            out['roughness'] = _r(num(n, 'Roughness', d=0.5))
+            out['ior'] = _r(num(n, 'IOR', d=1.45))
+            out['transmission'] = _r(num(n, 'Transmission Weight', 'Transmission', d=0.0))
+            out['alpha'] = _r(num(n, 'Alpha', d=1.0))
+            out['baseColor'][3] = out['alpha']
+            disp = num(n, 'Dispersion', d=None)
+            if disp is None and n.inputs.get('Transmission Dispersion Abbe Number') is not None:
+                # RT-Q2: Blender 5 Principled — 분산 = 배율 / 아베 수(n_F − n_C = (n − 1)/V · 계약 dispersion 정의와 같음)
+                sc, ab = num(n, 'Transmission Dispersion Scale', d=0.0), num(n, 'Transmission Dispersion Abbe Number', d=0.0)
+                disp = sc / ab if sc and ab and ab > 0 else None
+            if disp:
+                out['dispersion'] = _r(disp)
+            if num(n, 'Thin Wall', d=0.0):
+                out['thinWall'] = True  # RT-Q2: 얇은 벽(굴절 없이 지나감 — 균열 막 · 비눗방울)
+            ss = num(n, 'Subsurface Weight', 'Subsurface', d=0.0)
+            if ss:
+                out['subsurface'] = _r(ss)
+                sr = col(n, 'Subsurface Radius')
+                if sr:
+                    out['subsurfaceColor'] = _rgb(sr)
+            ec = col(n, 'Emission Color', 'Emission')
+            es = num(n, 'Emission Strength', d=1.0)
+            if ec and es and max(ec[:3]) > 0:
+                out['emission'] = _rgb(ec)
+                out['emissionStrength'] = _r(es)
+            coat = num(n, 'Coat Weight', d=0.0)
+            if coat:
+                out['coat'] = _r(coat)
+                out['coatRoughness'] = _r(num(n, 'Coat Roughness', d=0.03))
+            tf = num(n, 'Thin Film Thickness', d=0.0)
+            if tf:
+                out['thinFilm'] = {'thickness': _r(tf), 'ior': _r(num(n, 'Thin Film IOR', d=1.33))}
+            for nm in ('Normal', 'Coat Normal'):
+                s = n.inputs.get(nm)
+                if s is not None and s.is_linked:
+                    out.setdefault('bump', []).append(s.links[0].from_node.name)
+        elif t in ('ShaderNodeBsdfGlass', 'ShaderNodeBsdfRefraction'):
+            c = col(n, 'Color')
+            if c:
+                out['baseColor'] = [_r(c[0]), _r(c[1]), _r(c[2]), 1.0]
+            out['roughness'] = _r(num(n, 'Roughness', d=0.0))
+            out['ior'] = _r(num(n, 'IOR', d=1.45))
+            out['transmission'] = 1.0
+            disp = num(n, 'Dispersion', d=None) if n.inputs.get('Dispersion') is not None else None
+            if disp:
+                out['dispersion'] = _r(disp)
+        elif t in ('ShaderNodeBsdfDiffuse',):
+            c = col(n, 'Color')
+            if c:
+                out['baseColor'] = [_r(c[0]), _r(c[1]), _r(c[2]), 1.0]
+            out['roughness'] = 1.0
+        elif t == 'ShaderNodeEmission':
+            c = col(n, 'Color')
+            out['emission'] = _rgb(c) if c else [1.0, 1.0, 1.0]
+            out['emissionStrength'] = _r(num(n, 'Strength', d=1.0))
+            out['baseColor'] = [0.0, 0.0, 0.0, 1.0]
+        elif t == 'ShaderNodeBsdfTransparent':
+            out['alpha'] = 0.0
+        else:
+            ev.note(n)
+    if vol:
+        v = _volume(vol, ev, num, col)
+        if v:
+            out['volume'] = v
+    photo = photo_maps(tree)
+    if photo:
+        out.update(photo)
+    if ev.approx:
+        out['approx'] = ev.approx
+    return out
+
+
+_VERTEX_OK = ('ShaderNodeAttribute', 'ShaderNodeMath', 'ShaderNodeMapRange', 'ShaderNodeClamp', 'ShaderNodeValToRGB', 'ShaderNodeMix', 'ShaderNodeMixRGB',
+              'ShaderNodeSeparateColor', 'ShaderNodeSeparateRGB', 'ShaderNodeCombineColor', 'ShaderNodeCombineRGB', 'ShaderNodeInvert', 'ShaderNodeGamma',
+              'ShaderNodeValue', 'ShaderNodeRGB', 'NodeReroute') + tuple(_Eval.TEX_MEAN)
+
+
+def _upstream(sock, acc=None, depth=0):
+    acc = set() if acc is None else acc
+    if sock is None or not sock.is_linked or depth > 40:
+        return acc
+    nd = sock.links[0].from_node
+    if nd in acc:
+        return acc
+    acc.add(nd)
+    for i in nd.inputs:
+        _upstream(i, acc, depth + 1)
+    return acc
+
+
+def vertex_emission(me, ob, np, max_unique=4096):
+    '''RT-Q2: 재질 방출이 **점 속성**(Attribute 노드 · GEOMETRY)으로만 정해지면 점마다 방출 rgb × 세기를 계산 — 텍스처 노드는 평균(근사 그대로).
+    조수정 결정: tw_age → Age Glow 색 띠(어린 결정만 청록으로 빛남) — 한 값(평균)으로 보내면 결정 전체가 같은 청록 판이 됨(PC 화면 · 11-23).
+    값이 같은 점은 한 번만 계산(결정마다 나이 하나). 답 = (점마다 rgb float32 [nv*3], 재질 이름) · 해당 없으면 None.'''
+    mats = list(me.materials) or ([s.material for s in ob.material_slots] if ob is not None else [])
+    for mat in mats:
+        if mat is None or mat.node_tree is None:
+            continue
+        mo = _active_output(mat.node_tree)
+        if mo is None:
+            continue
+        surf = _shader_nodes(mo.inputs.get('Surface'), _Eval())
+        main = max(surf, key=lambda nw: nw[1])[0] if surf else None
+        if main is None or main.bl_idname != 'ShaderNodeBsdfPrincipled':
+            continue
+        ec, es = main.inputs.get('Emission Color'), main.inputs.get('Emission Strength')
+        socks = [x for x in (ec, es) if x is not None and x.is_linked]
+        if ec is None or not socks:
+            continue
+        up = set()
+        for x in socks:
+            _upstream(x, up)
+        if any(nd.bl_idname not in _VERTEX_OK for nd in up):
+            continue
+        names = sorted({nd.attribute_name for nd in up if nd.bl_idname == 'ShaderNodeAttribute' and nd.attribute_type == 'GEOMETRY'})
+        if not names:
+            continue
+        nv = len(me.vertices)
+        cols = []
+        for nm_ in names:
+            a = me.attributes.get(nm_)
+            if a is None or a.domain != 'POINT' or a.data_type not in ('FLOAT', 'FLOAT_VECTOR', 'FLOAT_COLOR'):
+                cols = None
+                break
+            k = 1 if a.data_type == 'FLOAT' else (3 if a.data_type == 'FLOAT_VECTOR' else 4)
+            buf = np.empty(nv * k, dtype=np.float32)
+            a.data.foreach_get('value' if k == 1 else ('vector' if k == 3 else 'color'), buf)
+            cols.append(buf.reshape(nv, k))
+        if not cols:
+            continue
+        key = np.round(np.concatenate(cols, axis=1), 3)
+        uniq, inv = np.unique(key, axis=0, return_inverse=True)
+        if len(uniq) > max_unique:
+            continue
+        table = np.zeros((len(uniq), 3), dtype=np.float32)
+        for i, row in enumerate(uniq):
+            at, o = {}, 0
+            for nm_, c in zip(names, cols):
+                k = c.shape[1]
+                at[nm_] = float(row[o]) if k == 1 else [float(x) for x in row[o:o + k]]
+                o += k
+            ev = _Eval(at)
+            c = ev.socket(ec)
+            st = ev._f(ev.socket(es)) if es is not None else 1.0
+            if not isinstance(c, list):
+                break
+            table[i] = [max(0.0, float(x)) * float(st if st is not None else 1.0) for x in c[:3]]
+        else:
+            return table[inv.reshape(-1)].astype(np.float32).ravel(), mat.name
+    return None
+
+
+def photo_maps(tree):
+    '''RT-VIEW-01 RT4 · TIDE-PHOTO-01: photo-scan maps a material blends in (image nodes named TW_Photo_<kind>, box projection on object
+    coordinates — build_tidewell.py --textures) → {maps: {baseColor, roughness, normal, height}: file paths, mapProjection}. {} when none
+    (the real-time view keeps its procedural approximation). Real pixels from the files — not an estimate.'''
+    maps, blend = {}, 0.0
+    for kind, key in (('BaseColor', 'baseColor'), ('Roughness', 'roughness'), ('Normal', 'normal'), ('Height', 'height')):
+        t = tree.nodes.get('TW_Photo_' + kind)
+        if t is not None and t.type == 'TEX_IMAGE' and t.image is not None and t.image.filepath:
+            maps[key] = bpy.path.abspath(t.image.filepath)
+            blend = float(getattr(t, 'projection_blend', 0.0))
+    if not maps:
+        return {}
+    tiles, mixn = tree.nodes.get('TW_PhotoTiles'), tree.nodes.get('TW_PhotoMix')
+    return {'maps': maps, 'mapProjection': {'type': 'box', 'space': 'object', 'tiles': _r(tiles.outputs[0].default_value) if tiles is not None else 1.0,
+                                             'mix': _r(mixn.outputs[0].default_value) if mixn is not None else 1.0, 'blend': _r(blend)}}
+
+
+def _volume(vol, ev, num, col):
+    dens, color, aniso, absorb, emis = 0.0, None, 0.0, None, None
+    for n, w in vol:
+        t = n.bl_idname
+        if t == 'ShaderNodeVolumePrincipled':
+            d = num(n, 'Density', d=1.0) * w
+            dens += d
+            c = col(n, 'Color')
+            color = _rgb(c) if c else color
+            aniso = _r(num(n, 'Anisotropy', d=0.0))
+            ac = col(n, 'Absorption Color')
+            if ac:
+                absorb = _rgb(ac)
+            es = num(n, 'Emission Strength', d=0.0)
+            if es:
+                emis = [_r(es * x) for x in (col(n, 'Emission Color') or [1, 1, 1])[:3]]
+        elif t == 'ShaderNodeVolumeScatter':
+            d = num(n, 'Density', d=1.0) * w
+            dens += d
+            c = col(n, 'Color')
+            color = _rgb(c) if c else color
+            aniso = _r(num(n, 'Anisotropy', d=0.0))
+        elif t == 'ShaderNodeVolumeAbsorption':
+            d = num(n, 'Density', d=1.0) * w
+            c = col(n, 'Color')
+            a = _rgb(c) if c else [1.0, 1.0, 1.0]
+            absorb = [_r(d * (1 - x)) for x in a]  # absorption coefficient per channel: density × (1 − colour), Blender's definition
+        else:
+            ev.note(n)
+    out = {'density': _r(dens), 'color': color or [1.0, 1.0, 1.0], 'anisotropy': _r(aniso)}
+    if absorb:
+        out['absorption'] = absorb
+    if emis:
+        out['emission'] = emis
+    return out
+
+
+def scene_materials(scene):
+    seen, out = set(), []
+    for ob in scene.objects:
+        for sl in getattr(ob, 'material_slots', []):
+            m = sl.material
+            if m is not None and m.name not in seen:
+                seen.add(m.name)
+                out.append(material(m))
+    return out
+
+
+# ---------------------------------------------------------------- lights · world · fog
+def light(ob, dg):
+    L = ob.evaluated_get(dg).data
+    out = {'name': ob.name, 'type': L.type, 'color': _rgb(L.color), 'energy': _r(L.energy), 'radius': _r(getattr(L, 'shadow_soft_size', 0.0)),
+           'matrix': _mat16(ob.evaluated_get(dg).matrix_world), 'shadow': bool(getattr(L, 'use_shadow', True))}
+    if L.type == 'SPOT':
+        out['spotSize'] = _r(L.spot_size)
+        out['spotBlend'] = _r(L.spot_blend)
+    if L.type == 'AREA':
+        out['shape'] = L.shape
+        out['size'] = [_r(L.size), _r(L.size_y if L.shape in ('RECTANGLE', 'ELLIPSE') else L.size)]
+    if L.type == 'SUN':
+        out['angle'] = _r(getattr(L, 'angle', 0.0))
+    vis = {k: bool(getattr(ob, 'visible_' + k, True)) for k in ('camera', 'diffuse', 'glossy', 'transmission', 'volume_scatter')}
+    if not all(vis.values()):
+        out['visible'] = vis  # RT-Q2: 빛 광선 보임(Cycles Ray Visibility) — 다 켜져 있으면 뺌(옛 답과 같음)
+    tree = getattr(L, 'node_tree', None)
+    if tree is not None and getattr(L, 'use_nodes', False):
+        lo = _active_output(tree, 'OUTPUT_LIGHT')
+        if lo is not None and lo.inputs and lo.inputs[0].is_linked:
+            em = lo.inputs[0].links[0].from_node
+            ev = _Eval()
+            if em.bl_idname == 'ShaderNodeEmission':
+                c = ev.socket(em.inputs.get('Color'))
+                s = ev._f(ev.socket(em.inputs.get('Strength')))
+                if isinstance(c, list):
+                    out['color'] = [_r(out['color'][i] * c[i]) for i in range(3)]
+                if s is not None:
+                    out['energy'] = _r(out['energy'] * s)
+                if ev.approx:
+                    out['approx'] = ev.approx  # e.g. a Voronoi caustic pattern on the light — real-time uses its mean
+            else:
+                out['approx'] = [em.name]
+    return out
+
+
+def world(scene, dg):
+    w = scene.world
+    out = {'color': [0.0, 0.0, 0.0], 'strength': 0.0}
+    if w is None:
+        return out
+    out['color'] = _rgb(w.color)
+    out['strength'] = 1.0
+    tree = w.node_tree
+    if tree is not None:
+        wo = _active_output(tree, 'OUTPUT_WORLD')
+        ev = _Eval()
+        if wo is not None:
+            s = wo.inputs.get('Surface')
+            if s is not None and s.is_linked:
+                bg = s.links[0].from_node
+                if bg.bl_idname == 'ShaderNodeBackground':
+                    c = ev.socket(bg.inputs.get('Color'))
+                    st = ev._f(ev.socket(bg.inputs.get('Strength')))
+                    if isinstance(c, list):
+                        out['color'] = _rgb(c)
+                    if st is not None:
+                        out['strength'] = _r(st)
+                else:
+                    ev.note(bg)
+            v = wo.inputs.get('Volume')
+            if v is not None and v.is_linked:
+                vol = _shader_nodes(v, ev)
+
+                def num(node, *names, d=None):
+                    for nm in names:
+                        sk = node.inputs.get(nm)
+                        if sk is not None:
+                            x = ev._f(ev.socket(sk))
+                            return x if x is not None else d
+                    return d
+
+                def col(node, *names):
+                    for nm in names:
+                        sk = node.inputs.get(nm)
+                        if sk is not None:
+                            x = ev.socket(sk)
+                            return x if isinstance(x, list) else None
+                    return None
+                fv = _volume(vol, ev, num, col)
+                if fv:
+                    out['fog'] = {'density': fv['density'], 'color': fv['color'], 'anisotropy': fv['anisotropy'], 'source': 'world'}
+        if ev.approx:
+            out['approx'] = ev.approx
+    fog_objs = []
+    for ob in scene.objects:  # a volume-only box (e.g. Tidewell 'Mist') is the scene's fog: its bounds + its volume values
+        if ob.type != 'MESH' or ob.hide_render or not ob.material_slots:
+            continue
+        m = next((sl.material for sl in ob.material_slots if sl.material is not None), None)
+        if m is None or m.node_tree is None:
+            continue
+        rt = material(m)
+        if not rt.get('volumeOnly') or 'volume' not in rt:
+            continue
+        ev_ob = ob.evaluated_get(dg)
+        import mathutils
+        pts = [ev_ob.matrix_world @ mathutils.Vector(c) for c in ev_ob.bound_box]
+        lo = [_r(min(p[i] for p in pts)) for i in range(3)]
+        hi = [_r(max(p[i] for p in pts)) for i in range(3)]
+        fog_objs.append({'object': ob.name, 'material': m.name, 'box': [lo, hi], **rt['volume'], **({'approx': rt['approx']} if rt.get('approx') else {})})
+    if fog_objs:
+        f = max(fog_objs, key=lambda x: (x['box'][1][0] - x['box'][0][0]) * (x['box'][1][1] - x['box'][0][1]))
+        if 'fog' not in out:
+            out['fog'] = {'density': f['density'], 'color': f['color'], 'anisotropy': f['anisotropy'], 'height': f['box'][1][2], 'source': 'object:' + f['object']}
+        out['fogVolumes'] = fog_objs
+    return out
+
+
+def view_settings(scene):
+    '''RT-VIEW-01 계약 요청 ①(RT2 → RT1): 장면 색 관리 — 실시간 화면이 같은 노출·Look으로 톤을 맞춤(근사 AgX). 읽기만.'''
+    vs = scene.view_settings
+    out = {'transform': str(vs.view_transform), 'look': str(vs.look), 'exposure': _r(vs.exposure), 'gamma': _r(vs.gamma)}
+    try:
+        out['display'] = str(scene.display_settings.display_device)
+    except Exception:
+        pass
+    return out
+
+
+def lights(scene, dg):
+    return [light(ob, dg) for ob in scene.objects if ob.type == 'LIGHT' and not ob.hide_render][:64]
+
+
+# ---------------------------------------------------------------- per-face material (compact)
+def face_materials(me, ob):
+    '''(names, per-triangle slot index as base64 Uint8 or None when one material) for one evaluated mesh part.'''
+    names = [m.name if m is not None else None for m in getattr(me, 'materials', [])]
+    if not names:
+        names = [sl.material.name if sl.material is not None else None for sl in getattr(ob, 'material_slots', [])]
+    nt = len(me.loop_triangles)
+    if len(names) <= 1 or nt == 0:
+        return names, None
+    from array import array
+    pi = array('i', bytes(4 * nt))
+    me.loop_triangles.foreach_get('polygon_index', pi)
+    mi = array('i', bytes(4 * len(me.polygons)))
+    me.polygons.foreach_get('material_index', mi)
+    try:
+        import numpy as np
+        idx = np.clip(np.frombuffer(mi, dtype=np.int32)[np.frombuffer(pi, dtype=np.int32)], 0, min(255, len(names) - 1)).astype(np.uint8)
+        return names, idx
+    except ImportError:
+        top = min(255, len(names) - 1)
+        return names, bytes(min(max(mi[p], 0), top) for p in pi)
+
+
+def b64(arr):
+    return base64.b64encode(bytes(arr)).decode('ascii')
+
+
+# ---------------------------------------------------------------- tracks
+def _anim_paths(idblock):
+    ad = getattr(idblock, 'animation_data', None)
+    if ad is None:
+        return []
+    paths = [d.data_path for d in ad.drivers]
+    act = ad.action
+    if act is not None:
+        try:
+            paths += [f.data_path for f in act.fcurves]
+        except Exception:  # noqa: BLE001 - layered actions (Blender 4.4+ / 5.x)
+            for layer in getattr(act, 'layers', []):
+                for st in layer.strips:
+                    for cb in getattr(st, 'channelbags', []):
+                        paths += [f.data_path for f in cb.fcurves]
+    return paths
+
+
+def geometry_time_reasons(ob):
+    '''Why this object's evaluated geometry can change with time (structure — read, not guessed).'''
+    why = []
+    for p in _anim_paths(ob):
+        if p.startswith('modifiers['):
+            why.append('키프레임/드라이버: ' + p)
+    data = getattr(ob, 'data', None) if ob.type in ('MESH', 'CURVE', 'CURVES', 'SURFACE', 'META', 'FONT', 'POINTCLOUD', 'VOLUME', 'GREASEPENCIL') else None
+    if data is not None:
+        if any(True for _ in _anim_paths(data)):
+            why.append('메시 자료 애니메이션')
+        sk = getattr(data, 'shape_keys', None)
+        if sk is not None and _anim_paths(sk):
+            why.append('셰이프 키 애니메이션')
+    for m in getattr(ob, 'modifiers', []):
+        if m.type in ('WAVE', 'OCEAN', 'BUILD', 'EXPLODE', 'CLOTH', 'SOFT_BODY', 'FLUID', 'DYNAMIC_PAINT', 'MESH_CACHE', 'MESH_SEQUENCE_CACHE', 'PARTICLE_SYSTEM'):
+            why.append('시간 모디파이어: ' + m.name)
+        if m.type == 'NODES' and m.node_group is not None and _tree_uses_time(m.node_group, set()):
+            why.append('GN 장면 시간: ' + m.name)
+    return why
+
+
+def _tree_uses_time(tree, seen):
+    if tree.name in seen:
+        return False
+    seen.add(tree.name)
+    for n in tree.nodes:
+        if n.bl_idname in ('GeometryNodeInputSceneTime', 'GeometryNodeSimulationInput', 'GeometryNodeSimulationOutput'):
+            return True
+        if n.bl_idname == 'GeometryNodeGroup' and n.node_tree is not None and _tree_uses_time(n.node_tree, seen):
+            return True
+    if _anim_paths(tree):
+        return True
+    return False
+
+
+def tracks(scene, frames, step=1, max_samples=20000):
+    '''Sample real evaluated values per frame. Returns (fps, [RtTrack]). Only values that change inside the range become tracks
+    (a value that stays the same is already in evaluate). Geometry modifiers are switched off in the viewport while sampling
+    (transforms, lights, materials and world do not depend on them — checked: no constraint/driver targets an object with modifiers)
+    and switched back on; the scene is unchanged after (frame restored too).'''
+    a, b = frames
+    n = (b - a) // step + 1
+    if n > max_samples:
+        raise ValueError('frames: 표본이 너무 많음(%d > %d) — 구간을 나누거나 step을 키움' % (n, max_samples))
+    fps = float(scene.render.fps) / float(scene.render.fps_base or 1.0)
+    keep_frame = int(scene.frame_current)
+    objs = [o for o in scene.objects]
+    xf_objs = [o for o in objs if o.type in ('MESH', 'LIGHT', 'CAMERA', 'EMPTY', 'CURVE', 'CURVES', 'FONT', 'VOLUME', 'POINTCLOUD')]
+    mats = []
+    for o in objs:
+        for sl in getattr(o, 'material_slots', []):
+            m = sl.material
+            if m is not None and m not in mats:
+                mats.append(m)
+    anim_mats = [m for m in mats if _anim_paths(m) or (m.node_tree is not None and _anim_paths(m.node_tree))]
+    w = scene.world
+    anim_world = w is not None and (bool(_anim_paths(w)) or (w.node_tree is not None and bool(_anim_paths(w.node_tree))))
+    # geometry objects: switch their modifiers off while sampling unless something depends on them
+    targets = set()
+    for o in objs:
+        for c in getattr(o, 'constraints', []):
+            t = getattr(c, 'target', None)
+            if t is not None:
+                targets.add(t.name)
+        ad = o.animation_data
+        for d in (ad.drivers if ad is not None else []):
+            for v in d.driver.variables:
+                for t in v.targets:
+                    if t.id is not None:
+                        targets.add(t.id.name)
+    switched = []
+    for o in objs:
+        if o.name in targets or o.parent is not None and any(c.parent is o for c in objs):
+            continue
+        if any(ch.parent is o for ch in objs):
+            continue  # a parent's geometry never moves its child, but keep it simple: leave parents alone
+        for m in getattr(o, 'modifiers', []):
+            if m.show_viewport:
+                switched.append(m)
+    # raw animated node values (material / light / world node trees): the exact Blender value per frame, so a real-time shader that
+    # re-implements a procedural node can follow it (e.g. Tidewell 'Brine Flow' → Noise W, light 'Caustic 1' Voronoi W)
+    raw = []
+    for idb, kind, name in [(m.node_tree, 'material', m.name) for m in mats if m.node_tree is not None] + \
+            [(o.data.node_tree, 'light', o.name) for o in objs if o.type == 'LIGHT' and getattr(o.data, 'node_tree', None) is not None] + \
+            ([(w.node_tree, 'world', 'world')] if w is not None and w.node_tree is not None else []):
+        for pth in sorted(set(_anim_paths(idb))):
+            try:
+                v = idb.path_resolve(pth)
+            except Exception:  # noqa: BLE001
+                continue
+            if isinstance(v, (int, float)) or hasattr(v, '__len__'):
+                raw.append((idb, kind, name, pth))
+    samples = {}
+
+    def put(key, vals):
+        samples.setdefault(key, []).append(vals)
+    t0 = time.perf_counter()
+    try:
+        for m in switched:
+            m.show_viewport = False
+        for f in range(a, b + 1, step):
+            scene.frame_set(f)
+            dg = bpy.context.evaluated_depsgraph_get()
+            for o in xf_objs:
+                put((o.name, 'matrix'), _mat16(o.evaluated_get(dg).matrix_world))
+                if o.type == 'LIGHT':
+                    L = o.evaluated_get(dg).data
+                    lt = light(o, dg)
+                    put((o.name, 'energy'), [lt['energy']])
+                    put((o.name, 'color'), lt['color'])
+                    if L.type == 'SPOT':
+                        put((o.name, 'spot'), [lt['spotSize'], lt['spotBlend']])
+                if o.type == 'CAMERA':
+                    cd = o.evaluated_get(dg).data
+                    put((o.name, 'frame'), [_r(c) for v in cd.view_frame(scene=scene) for c in v])
+                    put((o.name, 'lens'), [_r(cd.lens)])
+            for m in anim_mats:
+                rt = material(m)
+                for field, val in _flat_material(rt):
+                    put(('material:%s' % m.name, field), val)
+            for idb, kind, name, pth in raw:
+                v = idb.path_resolve(pth)
+                put(('%s:%s' % (kind, name), 'node:' + pth), [_r(x) for x in v] if hasattr(v, '__len__') else [_r(v)])
+            if anim_world:
+                wv = world(scene, dg)
+                for field, val in _flat_world(wv):
+                    put(('world', field), val)
+    finally:
+        for m in switched:
+            m.show_viewport = True
+        if int(scene.frame_current) != keep_frame:
+            scene.frame_set(keep_frame)
+        bpy.context.evaluated_depsgraph_get().update()
+    out = []
+    for (target, field), rows in samples.items():
+        if all(r == rows[0] for r in rows):
+            continue  # constant over the range — the evaluate reply already carries it
+        if target.startswith('light:'):
+            tgt, path = target[len('light:'):], field
+        elif target == 'world:world':
+            tgt, path = 'world', 'world:%s' % field
+        elif target.startswith('material:'):
+            tgt, path = target[len('material:'):], 'material:%s:%s' % (target[len('material:'):], field)
+        elif target == 'world':
+            tgt, path = 'world', 'world:%s' % field
+        else:
+            tgt, path = target, field
+        flat = [x for r in rows for x in r]
+        out.append({'target': tgt, 'path': path, 'frames': [a, b], 'step': step, 'size': len(rows[0]), 'values': flat})
+    for o in objs:
+        why = geometry_time_reasons(o)
+        if why:
+            out.append({'target': o.name, 'path': 'geometry', 'frames': [a, b], 'values': [], 'why': why})
+    return fps, out, round((time.perf_counter() - t0) * 1000, 1)
+
+
+_MAT_FIELDS = ('baseColor', 'metallic', 'roughness', 'ior', 'transmission', 'dispersion', 'emission', 'emissionStrength', 'alpha', 'subsurface')
+
+
+def _flat_material(rt):
+    for k in _MAT_FIELDS:
+        if k in rt:
+            v = rt[k]
+            yield k, (list(v) if isinstance(v, list) else [v])
+    vol = rt.get('volume')
+    if vol:
+        yield 'volume.density', [vol['density']]
+        yield 'volume.color', list(vol['color'])
+        yield 'volume.anisotropy', [vol['anisotropy']]
+        if 'absorption' in vol:
+            yield 'volume.absorption', list(vol['absorption'])
+
+
+def _flat_world(wv):
+    yield 'color', list(wv['color'])
+    yield 'strength', [wv['strength']]
+    fog = wv.get('fog')
+    if fog:
+        yield 'fog.density', [fog['density']]
+        yield 'fog.color', list(fog['color'])
+        yield 'fog.anisotropy', [fog['anisotropy']]
+    for fv in wv.get('fogVolumes', []):
+        yield 'fogVolume:%s.density' % fv['object'], [fv['density']]
+
+
+# ---------------------------------------------------------------- bake (procedural textures → images)
+BAKE_CHANNELS = ('baseColor', 'roughness', 'normal')
+
+
+def _tree_hash(tree, h, seen):
+    if tree is None or tree.name in seen:
+        return
+    seen.add(tree.name)
+    for n in sorted(tree.nodes, key=lambda x: x.name):
+        h.update(('N|%s|%s|%d' % (n.name, n.bl_idname, int(n.mute))).encode('utf-8'))
+        for p in n.bl_rna.properties:
+            if p.is_readonly or p.identifier in ('name', 'label', 'location', 'width', 'height', 'select', 'show_options', 'show_preview', 'hide', 'show_texture', 'color', 'use_custom_color', 'location_absolute', 'warning_propagation'):
+                continue
+            if p.type in ('BOOLEAN', 'INT', 'FLOAT', 'ENUM', 'STRING'):
+                try:
+                    v = getattr(n, p.identifier)
+                    v = list(v) if hasattr(v, '__len__') and not isinstance(v, str) else v
+                    h.update(('%s=%r|' % (p.identifier, v)).encode('utf-8'))
+                except Exception:  # noqa: BLE001
+                    pass
+        for s in list(n.inputs):
+            v = getattr(s, 'default_value', None)
+            try:
+                v = [round(float(x), 7) for x in v] if hasattr(v, '__len__') and not isinstance(v, str) else (round(float(v), 7) if isinstance(v, (int, float)) else repr(v))
+            except Exception:  # noqa: BLE001
+                v = repr(v)
+            h.update(('I|%s|%r|%d|' % (s.identifier, v, int(s.is_linked))).encode('utf-8'))
+        for s in list(n.outputs):
+            v = getattr(s, 'default_value', None)
+            if isinstance(v, (int, float)):
+                h.update(('O|%s|%r|' % (s.identifier, round(float(v), 7))).encode('utf-8'))
+        ramp = getattr(n, 'color_ramp', None)
+        if ramp is not None:
+            h.update(repr([(round(e.position, 6), [round(c, 6) for c in e.color]) for e in ramp.elements] + [ramp.interpolation]).encode('utf-8'))
+        img = getattr(n, 'image', None)
+        if img is not None:
+            h.update(('IMG|%s|%s|' % (img.name, img.filepath)).encode('utf-8'))
+        sub = getattr(n, 'node_tree', None)
+        if sub is not None:
+            _tree_hash(sub, h, seen)
+    for ln in tree.links:
+        h.update(('L|%s.%s>%s.%s|%d' % (ln.from_node.name, ln.from_socket.identifier, ln.to_node.name, ln.to_socket.identifier, int(getattr(ln, 'is_muted', False)))).encode('utf-8'))
+
+
+def material_hash(mat):
+    h = hashlib.sha1(b'rt-mat-1|')
+    h.update(mat.name.encode('utf-8'))
+    _tree_hash(mat.node_tree, h, set())
+    return h.hexdigest()
+
+
+def bake_key(obj_name, mesh_fp, mats, settings):
+    h = hashlib.sha1(b'rt-bake-2|')  # 굽는 방법이 바뀌면 숫자를 올림(옛 그림을 다시 쓰지 않게)
+    h.update(json.dumps({'object': obj_name, 'mesh': mesh_fp, 'materials': [material_hash(m) if m is not None else None for m in mats], 'settings': settings,
+                         'blender': bpy.app.version_string}, sort_keys=True).encode('utf-8'))
+    return h.hexdigest()[:20]
+
+
+def _safe(name):
+    return ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in name)[:40] or 'obj'
+
+
+def build_temp_mesh(host, dg):
+    '''A temporary mesh object that is a copy of the host's evaluated geometry (all its instances realised, in the host's object
+    space, attributes kept) with copies of its materials. Returns (temp object, list of original materials by slot).'''
+    import bmesh
+    import mathutils
+    host_ob = bpy.data.objects[host]
+    inv = host_ob.evaluated_get(dg).matrix_world.inverted_safe()
+    bm = bmesh.new()
+    mats, matpos = [], {}
+    for inst in dg.object_instances:
+        ob = inst.object
+        name = inst.parent.original.name if inst.is_instance and inst.parent is not None else ob.original.name
+        if name != host or ob.type != 'MESH' and not (inst.is_instance and ob.type in ('MESH', 'CURVE', 'CURVES')):
+            continue
+        try:
+            me = ob.to_mesh(preserve_all_data_layers=True, depsgraph=dg)
+        except TypeError:
+            me = ob.to_mesh()
+        if me is None:
+            continue
+        try:
+            part = me.copy()
+        finally:
+            ob.to_mesh_clear()
+        try:
+            part.transform(inv @ inst.matrix_world)
+            names = [m for m in part.materials]
+            remap = []
+            for m in names:
+                key = m.name if m is not None else None
+                if key not in matpos:
+                    matpos[key] = len(mats); mats.append(m)
+                remap.append(matpos[key])
+            if remap and any(i != r for i, r in enumerate(remap)):
+                for p in part.polygons:
+                    p.material_index = remap[min(p.material_index, len(remap) - 1)]
+            elif not remap:
+                if None not in matpos:
+                    matpos[None] = len(mats); mats.append(None)
+                for p in part.polygons:
+                    p.material_index = matpos[None]
+            bm.from_mesh(part)
+        finally:
+            bpy.data.meshes.remove(part)
+    me = bpy.data.meshes.new('CW_RtBake')
+    bm.to_mesh(me)
+    bm.free()
+    for m in mats:
+        me.materials.append(m.copy() if m is not None else None)
+    ob = bpy.data.objects.new('CW_RtBake', me)
+    ob.matrix_world = host_ob.evaluated_get(dg).matrix_world.copy()
+    bpy.context.scene.collection.objects.link(ob)
+    return ob, mats
+
+
+_BSDF_COLOR = {'ShaderNodeBsdfPrincipled': 'Base Color', 'ShaderNodeBsdfGlass': 'Color', 'ShaderNodeBsdfRefraction': 'Color', 'ShaderNodeBsdfDiffuse': 'Color',
+               'ShaderNodeBsdfGlossy': 'Color', 'ShaderNodeBsdfAnisotropic': 'Color', 'ShaderNodeBsdfTranslucent': 'Color', 'ShaderNodeSubsurfaceScattering': 'Color',
+               'ShaderNodeBsdfSheen': 'Color', 'ShaderNodeBsdfToon': 'Color', 'ShaderNodeBsdfHair': 'Color', 'ShaderNodeBsdfMetallic': 'Base Color'}
+
+
+def _base_as_emission(mat):
+    '''On a material COPY: every BSDF becomes an Emission of its own base colour (Mix/Add shader structure kept, so mix masks stay),
+    other surface emitters become black — an EMIT bake then gives the albedo even for glass/transmission (a diffuse-colour bake gives 0 there).'''
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        key = _BSDF_COLOR.get(n.bl_idname)
+        if key is None and n.bl_idname not in ('ShaderNodeEmission', 'ShaderNodeBsdfTransparent', 'ShaderNodeHoldout'):
+            continue
+        em = nt.nodes.new('ShaderNodeEmission')
+        em.inputs['Strength'].default_value = 1.0
+        src = n.inputs.get(key) if key else None
+        if src is not None and src.is_linked:
+            nt.links.new(src.links[0].from_socket, em.inputs['Color'])
+        elif src is not None and hasattr(src, 'default_value'):
+            v = src.default_value
+            em.inputs['Color'].default_value = (v[0], v[1], v[2], 1.0)
+        else:
+            em.inputs['Color'].default_value = (0.0, 0.0, 0.0, 1.0)
+        out = n.outputs[0] if n.outputs else None
+        if out is None:
+            continue
+        for ln in list(out.links):
+            nt.links.new(em.outputs[0], ln.to_socket)
+
+
+def smart_uv(ob):
+    '''Smart UV projection on the temporary object (its own mesh — the user's mesh is never touched).'''
+    vl = bpy.context.view_layer
+    keep_active = vl.objects.active
+    keep_sel = [o for o in vl.objects if o.select_get()]
+    for o in keep_sel:
+        o.select_set(False)
+    vl.objects.active = ob
+    ob.select_set(True)
+    try:
+        if not ob.data.uv_layers:
+            ob.data.uv_layers.new(name='CW_RtUV')
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003, area_weight=0.0, correct_aspect=True, scale_to_bounds=True)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    finally:
+        ob.select_set(False)
+        for o in keep_sel:
+            try:
+                o.select_set(True)
+            except Exception:  # noqa: BLE001
+                pass
+        vl.objects.active = keep_active
+
+
+def baked_mesh(ob):
+    '''Mesh with UVs for the app: corners welded by (vertex, uv) — positions/normals in world space like evaluate, uv per vertex.'''
+    me = ob.data
+    me.calc_loop_triangles()
+    uv = me.uv_layers.active.data
+    mw = ob.matrix_world
+    nm = mw.to_3x3().inverted_safe().transposed()
+    key, pos, nor, uvs, idx = {}, [], [], [], []
+    try:
+        me.calc_normals_split()
+    except Exception:  # noqa: BLE001 - 4.1+: corner normals are always there
+        pass
+    cn = getattr(me, 'corner_normals', None)
+    smooth = [p.use_smooth for p in me.polygons]
+    for t in me.loop_triangles:
+        for k in range(3):
+            li, vi = t.loops[k], t.vertices[k]
+            u = uv[li].uv
+            n = (cn[li].vector if cn is not None else me.loops[li].normal) if smooth[t.polygon_index] else t.normal
+            kk = (vi, round(u.x, 6), round(u.y, 6), round(n.x, 3), round(n.y, 3), round(n.z, 3))
+            j = key.get(kk)
+            if j is None:
+                j = key[kk] = len(pos) // 3
+                w = mw @ me.vertices[vi].co
+                pos.extend((round(w.x, 5), round(w.y, 5), round(w.z, 5)))
+                wn = nm @ n
+                wn.normalize()
+                nor.extend((round(wn.x, 4), round(wn.y, 4), round(wn.z, 4)))
+                uvs.extend((round(u.x, 6), round(u.y, 6)))
+            idx.append(j)
+    fm = None
+    if len(me.materials) > 1:
+        fm = bytes(min(255, me.polygons[t.polygon_index].material_index) for t in me.loop_triangles)
+    return {'positions': pos, 'normals': nor, 'uvs': uvs, 'indices': idx, **({'faceMaterial': b64(fm)} if fm is not None else {})}
+
+
+def bake(scene, host, out_dir, size=1024, samples=4, channels=BAKE_CHANNELS, mesh_fp='', gpu=None, want_mesh=True):
+    '''Bake the host object's materials (all slots into one atlas per channel) with Cycles onto a temporary copy. Returns a dict for the reply.
+    Files: <out_dir>/bake-<key>-<channel>.png and bake-<key>-mesh.json (the UV mesh, so a reuse needs no Blender work).'''
+    dg = bpy.context.evaluated_depsgraph_get()
+    host_ob = bpy.data.objects.get(host)
+    if host_ob is None:
+        raise KeyError(host)
+    mats = [sl.material for sl in host_ob.material_slots]
+    settings = {'size': size, 'samples': samples, 'channels': list(channels), 'uv': 'smart-66'}
+    key = bake_key(host, mesh_fp, mats, settings)
+    base = os.path.join(out_dir, 'bake-%s-%s' % (_safe(host), key))
+    files = {c: base + '-%s.png' % c for c in channels}
+    mesh_file = base + '-mesh.json'
+    if all(os.path.isfile(p) for p in files.values()) and os.path.isfile(mesh_file):
+        return {'object': host, 'key': key, 'reused': True, 'maps': files, 'mesh': mesh_file, 'ms': 0.0}
+    os.makedirs(out_dir, exist_ok=True)
+    t0 = time.perf_counter()
+    r = scene.render
+    keep = {'engine': r.engine, 'device': scene.cycles.device, 'samples': scene.cycles.samples, 'denoise': scene.cycles.use_denoising,
+            'use_adaptive': getattr(scene.cycles, 'use_adaptive_sampling', None)}
+    bk = scene.render.bake
+    keep_bake = {k: getattr(bk, k) for k in ('margin', 'use_clear', 'normal_space', 'use_selected_to_active', 'target', 'use_pass_direct', 'use_pass_indirect', 'use_pass_color')}
+    ob, orig_mats = build_temp_mesh(host, dg)
+    imgs, made_nodes = {}, []
+    vl = bpy.context.view_layer
+    keep_active, keep_sel = vl.objects.active, [o for o in vl.objects if o.select_get()]
+    try:
+        smart_uv(ob)
+        r.engine = 'CYCLES'
+        scene.cycles.device = 'GPU' if gpu else 'CPU'
+        scene.cycles.samples = samples
+        scene.cycles.use_denoising = False
+        bk.margin = max(2, size // 128)
+        bk.use_clear = True
+        bk.use_selected_to_active = False
+        bk.target = 'IMAGE_TEXTURES'
+        for o in keep_sel:
+            o.select_set(False)
+        vl.objects.active = ob
+        ob.select_set(True)
+        for ch in sorted(channels, key=lambda c: c == 'baseColor'):  # baseColor last: it rewires the material copies
+            img = bpy.data.images.new('CW_RtBake_%s' % ch, size, size, alpha=False, float_buffer=False, is_data=(ch != 'baseColor'))
+            if ch != 'baseColor':
+                img.colorspace_settings.name = 'Non-Color'
+            imgs[ch] = img
+            for m in ob.data.materials:
+                if m is None or m.node_tree is None:
+                    continue
+                nd = m.node_tree.nodes.new('ShaderNodeTexImage')
+                nd.image = img
+                m.node_tree.nodes.active = nd
+                made_nodes.append((m, nd))
+            if ch == 'baseColor':
+                for m in ob.data.materials:  # the copies only
+                    if m is not None and m.node_tree is not None:
+                        _base_as_emission(m)
+                bpy.ops.object.bake(type='EMIT', margin=bk.margin, use_clear=True)
+            elif ch == 'roughness':
+                bpy.ops.object.bake(type='ROUGHNESS', margin=bk.margin, use_clear=True)
+            elif ch == 'normal':
+                bk.normal_space = 'OBJECT'
+                bpy.ops.object.bake(type='NORMAL', normal_space='OBJECT', margin=bk.margin, use_clear=True)
+            img.filepath_raw = files[ch]
+            img.file_format = 'PNG'
+            img.save()
+            for m, nd in made_nodes:
+                m.node_tree.nodes.remove(nd)
+            made_nodes = []
+        mesh = baked_mesh(ob) if want_mesh else None
+        if mesh is not None:
+            tmp = mesh_file + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as fh:
+                json.dump(mesh, fh, separators=(',', ':'))
+            os.replace(tmp, mesh_file)
+    finally:
+        for m, nd in made_nodes:
+            try:
+                m.node_tree.nodes.remove(nd)
+            except Exception:  # noqa: BLE001
+                pass
+        for img in imgs.values():
+            bpy.data.images.remove(img)
+        me = ob.data
+        copies = [m for m in me.materials if m is not None]
+        bpy.data.objects.remove(ob, do_unlink=True)
+        bpy.data.meshes.remove(me)
+        for m in copies:
+            bpy.data.materials.remove(m)
+        try:
+            r.engine = keep['engine']
+            scene.cycles.device = keep['device']
+            scene.cycles.samples = keep['samples']
+            scene.cycles.use_denoising = keep['denoise']
+        except Exception:  # noqa: BLE001
+            pass
+        for k, v in keep_bake.items():
+            try:
+                setattr(bk, k, v)
+            except Exception:  # noqa: BLE001
+                pass
+        for o in vl.objects:
+            if o.select_get():
+                o.select_set(False)
+        for o in keep_sel:
+            try:
+                o.select_set(True)
+            except Exception:  # noqa: BLE001
+                pass
+        vl.objects.active = keep_active
+    return {'object': host, 'key': key, 'reused': False, 'maps': files, 'mesh': mesh_file, 'ms': round((time.perf_counter() - t0) * 1000, 1),
+            'materials': [m.name if m is not None else None for m in orig_mats], 'device': 'GPU' if gpu else 'CPU'}

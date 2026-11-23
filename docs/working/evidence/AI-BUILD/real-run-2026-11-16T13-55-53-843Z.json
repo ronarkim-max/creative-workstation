@@ -1,0 +1,113 @@
+{
+  "about": "① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람",
+  "at": "2026-11-16T13:55:53.849Z",
+  "model": "gpt-oss:20b",
+  "route": "local-ollama 127.0.0.1:11434",
+  "paidApi": "none",
+  "world": {
+    "td": null,
+    "blender": null,
+    "max": null,
+    "ableton": null
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "totals": {
+    "tasks": 4,
+    "succeeded": 0,
+    "successRate": 0,
+    "repairsTotal": 5,
+    "fixedByRepair": 0,
+    "msAvg": 119108
+  },
+  "reports": [
+    {
+      "id": "breath",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "no-progress",
+      "calls": 2,
+      "repairs": 1,
+      "ms": 132493,
+      "firstCodes": [
+        "not-json"
+      ],
+      "leftCodes": [
+        "not-json"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "답이 JSON이 아니에요"
+    },
+    {
+      "id": "swarm-skin",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 135294,
+      "firstCodes": [
+        "not-json"
+      ],
+      "leftCodes": [
+        "not-json"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "답이 JSON이 아니에요"
+    },
+    {
+      "id": "new-law",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "no-progress",
+      "calls": 2,
+      "repairs": 1,
+      "ms": 104918,
+      "firstCodes": [
+        "not-json"
+      ],
+      "leftCodes": [
+        "not-json"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "답이 JSON이 아니에요"
+    },
+    {
+      "id": "outside",
+      "model": "gpt-oss:20b",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "no-progress",
+      "calls": 2,
+      "repairs": 1,
+      "ms": 103726,
+      "firstCodes": [
+        "not-json"
+      ],
+      "leftCodes": [
+        "not-json"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "답이 JSON이 아니에요"
+    }
+  ]
+}

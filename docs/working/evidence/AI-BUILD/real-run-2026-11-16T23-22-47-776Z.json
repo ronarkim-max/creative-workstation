@@ -1,0 +1,115 @@
+{
+  "about": "① AI 짓기 PC 실측 — 관문은 구조만, 창작 판단은 사람",
+  "at": "2026-11-16T23:22:47.782Z",
+  "model": "qwen3:4b-instruct",
+  "route": "local-ollama 127.0.0.1:11434",
+  "paidApi": "none",
+  "world": {
+    "td": null,
+    "blender": null,
+    "max": null,
+    "ableton": null
+  },
+  "node": "v24.22.1",
+  "platform": "win32",
+  "totals": {
+    "tasks": 4,
+    "succeeded": 1,
+    "successRate": 0.25,
+    "repairsTotal": 8,
+    "fixedByRepair": 1,
+    "msAvg": 26345
+  },
+  "reports": [
+    {
+      "id": "breath",
+      "model": "qwen3:4b-instruct",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "model-error",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 36477,
+      "firstCodes": [
+        "hallucinated-node",
+        "invalid-expr"
+      ],
+      "leftCodes": [
+        "model-error"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "AI 부르기 실패: Local AI responded with HTTP 400"
+    },
+    {
+      "id": "swarm-skin",
+      "model": "qwen3:4b-instruct",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 32970,
+      "firstCodes": [
+        "invalid-expr",
+        "bad-alias",
+        "not-expr-node"
+      ],
+      "leftCodes": [
+        "invalid-expr"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "1번째 식 \"density = (prev + 0.01) / 1.01;\" 31번째 글자: 마지막에 내보낼 식이 있어야 해요 · 2번째 식 \"vibration = (prev + 0.005 * density * (1 - prev)) * (1 + 0.1 * sin(2 * pi * 110 \" 35번째 글자: 모르는 이름 \"density\" (쓸 수 있는 것: x, t, pi, prev, px, dt, vibration, sin, cos, tan, abs, floor, ceil, round, sqrt, exp, log, tanh, sign, min, max, pow, atan2, step, clamp, mix, delay, sum, fold) · 3번째 식 \"level = 0.3 * (vibration); audio = level;\" 24번째 글자: 모르는 이름 \"vibration\" (쓸 수 있는 것: x, t, pi, prev, px, dt, level, audio, sin, cos, tan, abs, floor, ceil, round, sqrt, exp, log, tanh, sign, min, max, pow, atan2, step, clamp, mix, delay, sum, fold)"
+    },
+    {
+      "id": "new-law",
+      "model": "qwen3:4b-instruct",
+      "grade": "real-ai",
+      "ok": false,
+      "stop": "retries-exhausted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 19629,
+      "firstCodes": [
+        "disconnected-output"
+      ],
+      "leftCodes": [
+        "hallucinated-node",
+        "bad-alias"
+      ],
+      "groups": 0,
+      "invented": 0,
+      "corrected": 0,
+      "sends": 0,
+      "reads": 0,
+      "summary": "노드 이름이 이상해요: \"$osc.out\" · 노드 이름이 이상해요: \"$form3d.in\" · 노드 이름이 이상해요: \"$sim.in\""
+    },
+    {
+      "id": "outside",
+      "model": "qwen3:4b-instruct",
+      "grade": "real-ai",
+      "ok": true,
+      "stop": "accepted",
+      "calls": 3,
+      "repairs": 2,
+      "ms": 16305,
+      "firstCodes": [
+        "invalid-expr"
+      ],
+      "leftCodes": [],
+      "groups": 1,
+      "invented": 1,
+      "corrected": 1,
+      "sends": 0,
+      "reads": 0,
+      "summary": "노드 1개 더함 · 연결 2개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개 · 실행 판정에서 막힌 연결 2개(작품에는 남음)"
+    }
+  ]
+}

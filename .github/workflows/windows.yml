@@ -1,0 +1,150 @@
+# WIN-BUILD (사용자 승인 2026-11-07 "그럼 그렇게 하자 … 내가 직접 해야 했던 일들도 다 네가 알아서"):
+# 사람이 하던 "Windows 실행본 묶기 → 받아서 켜 보기 → Windows에서만 깨지는 것 찾기"를 GitHub Windows 러너가 한다.
+#  1) 공식 Electron 45.2.1 Windows 런타임(지문 고정) + 지금 저장소 앱 → desktop-package.ps1로 묶음
+#  2) 묶은 exe를 실제로 켜서 시험(e2e-electron/smoke.spec.ts — 첫 화면·연결 다리·실제 입자 예제·오류 없음, 화면 사진)
+#  2b) 실패 주입(e2e-electron/fault-inject.cjs — 사본으로 차가운/따뜻한 켜기·중도 종료·UI 없음·모듈 없음·권한 거부)
+#  3) Windows에서 단위·데스크톱·TD/Blender 스크립트(fake-sdk·loopback) 시험 — 경로·소켓 같은 Windows 전용 결함
+#  4) 묶음 ZIP·화면 사진을 3일 보관(릴리스 아님, 코드 서명 없음)
+# 하지 않음: TouchDesigner·Blender·Max·소리 장치(러너에 없음) — real-app 확인은 사용자 PC.
+# 언제: PR마다(push 때) + 손으로(Claude가 gh api로 시작). 한 번에 Windows 약 10분 — 무료 몫 안(결제 수단이 없으면 넘을 때 멈추고 돈은 안 나감).
+name: windows
+on:
+  workflow_dispatch:
+  pull_request:
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  ELECTRON_VERSION: 45.2.1
+  ELECTRON_SHA256: 7C342AEE45D5B4CCAFE5DFE9037028796B082735A576E21E2B4E2D8422EBB727
+jobs:
+  package-and-launch:
+    # LOCAL-CI-01(2026-11-09, 무료 몫 소진): PR 자동 실행은 저장소 변수 CI_PR_AUTO=on일 때만(건너뛴 작업은 시간을 쓰지 않음).
+    # 손으로 시작(workflow_dispatch)·main으로 가는 push는 그대로 — 검사 단계는 하나도 빼지 않음. 그동안 같은 검사는 app/tools/local-ci.ts로.
+    if: github.event_name != 'pull_request' || vars.CI_PR_AUTO == 'on'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+        working-directory: app
+      - name: 단위 시험(Windows)
+        # PK-20: 결과를 증거 묶음에 남김(로컬 CI와 같은 기록 방식) — 돌리는 시험은 그대로
+        run: npx vitest run --reporter=default --reporter=json --outputFile=.check/unit-windows.json
+        working-directory: app
+      - name: UI 빌드
+        run: npm run build
+        working-directory: app
+      - name: 공식 Electron 런타임 받기(지문 확인은 묶기 스크립트가)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/electron/electron/releases/download/v$env:ELECTRON_VERSION/electron-v$env:ELECTRON_VERSION-win32-x64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\electron.zip"
+      - name: 묶기
+        shell: pwsh
+        run: |
+          $short = "${{ github.sha }}".Substring(0, 7)
+          $name = "Renat-Table-$short-Windows"
+          $out = Join-Path $env:RUNNER_TEMP $name
+          ./desktop-package.ps1 -RuntimeZip "$env:RUNNER_TEMP\electron.zip" -ExpectedSha256 $env:ELECTRON_SHA256 -UiDist app/dist -OutputDirectory $out
+          Remove-Item -Recurse -Force (Join-Path $out 'integrations/tests')  # 시험은 사용자 묶음에 넣지 않음
+          Push-Location app; node tools/notices.ts | Out-File -Encoding utf8 (Join-Path $out 'THIRD_PARTY_NOTICES.txt'); Pop-Location
+          @"
+          Renat Table (formerly Creative Workstation) — ${{ github.head_ref || github.ref_name }}
+          Commit: ${{ github.sha }}
+          Built: $(Get-Date -AsUTC -Format yyyy-MM-dd) on GitHub windows-latest (run ${{ github.run_id }})
+          Runtime: official Electron $env:ELECTRON_VERSION win32-x64 (SHA-256 $env:ELECTRON_SHA256)
+          Launched on Windows by e2e-electron/smoke.spec.ts in the same run (no TouchDesigner/Blender/Max/audio device there). Not code-signed.
+          "@ | Out-File -Encoding utf8 (Join-Path $out 'BUILD-INFO.txt')
+          "CW_EXE=$(Join-Path $out 'Renat Table.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "CW_OUT=$out" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "CW_NAME=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: 묶은 exe 부팅 단계 직접 확인(PK-01 — 검사기 없이 띄워 어디서 멈추는지)
+        shell: pwsh
+        working-directory: app
+        run: |
+          New-Item -ItemType Directory -Force .check | Out-Null
+          node e2e-electron/boot-probe.cjs "$env:CW_EXE" --timeout 45000 --log "$PWD/.check/boot.jsonl" 2>&1 | Tee-Object -FilePath .check/boot-probe.txt
+          if ($LASTEXITCODE -ne 0) { "::error::exe 부팅 확인 실패 — .check/boot-probe.txt 참고"; exit 1 }
+      - name: 묶은 exe를 Windows에서 켜 보기
+        run: npx playwright test -c e2e-electron/playwright.electron.config.ts
+        working-directory: app
+      # PK-01 실패 주입(스펙 PK-01): 공백 경로 사본으로 차가운/따뜻한 켜기·중도 종료 뒤 다시 켜기·UI 뿌리 없음·모듈 없음·실행 권한 거부.
+      # 각 경우가 멈추지 않고 자기 판정으로 끝나는지만 본다(사본만 바꿈 — ZIP으로 나갈 묶음은 그대로). 결과: app/.check/fault-inject.json
+      - name: 묶은 exe 실패 주입(Windows)
+        working-directory: app
+        run: node e2e-electron/fault-inject.cjs "${{ env.CW_OUT }}" --out .check/fault-inject.json
+      # PK-20 / FUSE-01(사용자 2026-11-09 10:54 "개발 중 퓨즈는 현재대로 · 테스트용·배포용 구분 · 보안과 실제 배포본 검증 모두 훼손하지 마"):
+      # 위에서 시험한 묶음(퓨즈 = 공식 기본값, 그대로)을 바이트 그대로 복사하고 exe의 퓨즈 3개(RunAsNode·NODE_OPTIONS·--inspect)만 끈 배포용 묶음을 만든다.
+      # 바이트 대조(퓨즈 바이트 말고는 한 바이트도 안 다름) → Playwright 없이 직접 부팅 → 퓨즈가 실제로 막는지(같은 시도가 시험용에선 통함).
+      - name: 배포용 묶음 만들기·바이트 대조(PK-20)
+        working-directory: app
+        shell: pwsh
+        run: |
+          $rel = "$env:CW_OUT-release"
+          node ../tools/release/bundle.cjs make "$env:CW_OUT" $rel --json .check/release/bundle.json
+          if ($LASTEXITCODE -ne 0) { "::error::배포용 묶음 대조 실패 — .check/release/bundle.json"; exit 1 }
+          "CW_REL=$rel" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: 배포용 exe 직접 부팅(Playwright 없이, PK-20)
+        working-directory: app
+        shell: pwsh
+        run: |
+          node e2e-electron/boot-probe.cjs (Join-Path $env:CW_REL 'Renat Table.exe') --timeout 45000 --log "$PWD/.check/release/boot.jsonl" 2>&1 | Tee-Object -FilePath .check/release/boot-probe.txt
+          if ($LASTEXITCODE -ne 0) { "::error::배포용 exe 부팅 실패 — .check/release/boot-probe.txt"; exit 1 }
+      - name: 퓨즈가 실제로 막는지(시험용은 통함 · 배포용은 막힘, PK-20)
+        working-directory: app
+        shell: pwsh
+        run: |
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_OUT 'Renat Table.exe') --expect test --gate-remote-debugging --out .check/release/behavior-test.json
+          $t = $LASTEXITCODE
+          node ../tools/release/fuse-behavior.cjs (Join-Path $env:CW_REL 'Renat Table.exe') --expect release --gate-remote-debugging --out .check/release/behavior-release.json
+          $r = $LASTEXITCODE
+          if ($t -ne 0 -or $r -ne 0) { "::error::퓨즈 동작 확인 실패(시험용 $t · 배포용 $r) — .check/release/behavior-*.json"; exit 1 }
+      - name: 데스크톱·loopback 시험(Windows)
+        # PK-20: junit 기록을 증거 묶음에(시험 범위·시간 제한 그대로)
+        run: node --test --test-concurrency=1 --test-timeout=30000 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=app/.check/outside-node-windows.xml "desktop/*.test.cjs"
+      - name: TD·Blender 스크립트 시험(Windows, fake-sdk)
+        run: |
+          python -m pip install "numpy==2.2.6"
+          python integrations/tests/run.py app/.check/outside-python.json
+      - name: ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path $env:CW_OUT -DestinationPath "$env:RUNNER_TEMP\$env:CW_NAME.zip"
+          Compress-Archive -Path $env:CW_REL -DestinationPath "$env:RUNNER_TEMP\$env:CW_NAME-release.zip"
+      # 시험용 묶음(퓨즈 기본 — 개발·Playwright로 다시 시험할 때) · 배포용 묶음(퓨즈 끔 — 사람에게 주는 것). 둘 다 같은 커밋, 차이는 RELEASE-MANIFEST.json에
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.CW_NAME }}
+          path: ${{ runner.temp }}/${{ env.CW_NAME }}.zip
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.CW_NAME }}-release
+          path: ${{ runner.temp }}/${{ env.CW_NAME }}-release.zip
+          retention-days: 3
+      # PK-20 증거 묶음: SHA·환경·검사 결과·기록 사본·퓨즈 상태를 한 폴더에(app/.check/evidence — 아래 결과 업로드에 들어감).
+      # 여기서는 로컬 CI 기록이 없으므로 '자동 문턱'은 미통과로 나오는 것이 맞다 — 총괄이 이 기록을 받아 로컬 CI 기록과 합쳐 판정(보고서 PK-20.md).
+      - name: 증거 묶음(PK-20)
+        if: always()
+        working-directory: app
+        run: node ../tools/release/evidence.cjs --out .check/evidence --sha ${{ github.sha }} --root . --tested "${{ env.CW_OUT }}" --release "${{ env.CW_REL }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screens-and-results
+          path: |
+            app/test-results
+            app/.check
+          # PK-01(스펙 "실패 artifact … 3일 넘게 보관 검토"): 실패한 실행의 기록·화면·trace는 원인을 볼 시간이 필요해 14일, 성공은 3일
+          retention-days: ${{ job.status == 'success' && 3 || 14 }}

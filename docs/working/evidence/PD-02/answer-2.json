@@ -1,0 +1,11 @@
+{
+  "summary": "무리 정렬도+표면 출렁임을 쌓았다 터뜨리는 '이완 발화' 법칙 하나가 소리 변조, 3D 회전, 3D 표면 숨쉬기를 함께 친다 — 표면이 다시 법칙의 입력이 되는 고리",
+  "steps": [
+    { "add": "expr", "as": "fire", "code": "prev >= 1 ? 0 : min(1.2, prev * 0.97 + x * 0.05)" },
+    { "connect": { "from": "node-particles-sim.coherence", "to": "$fire.in" } },
+    { "connect": { "from": "node-form3d.energy", "to": "$fire.in" } },
+    { "connect": { "from": "$fire.out", "to": "node-audio-fm.mod", "replace": true } },
+    { "connect": { "from": "$fire.out", "to": "node-form3d.twist" } },
+    { "connect": { "from": "$fire.out", "to": "node-form3d.pulse" } }
+  ]
+}

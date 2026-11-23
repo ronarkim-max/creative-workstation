@@ -1,0 +1,322 @@
+{
+  "at": "2026-11-18T03:39:29.287Z",
+  "mode": "read",
+  "model": "cli:claude",
+  "route": "subscription-cli cli:claude",
+  "paidApi": "none",
+  "node": "v24.22.1",
+  "platform": "win32",
+  "about": "실제 모델이 작품 그래프·바깥 구조를 읽는가 — 구조에만 있는 사실을 물어 정답과 대조",
+  "worldKind": "synthetic(받은 구조와 같은 모양의 시험 구조 — 실제 앱에서 받은 것이 아님)",
+  "limits": {
+    "graphChars": 60000,
+    "worldValuesPerApp": 24
+  },
+  "reports": [
+    {
+      "case": "small-20",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "nodes": 20,
+      "graphChars": 20591,
+      "overLimit": false,
+      "worldListed": {
+        "td": "TouchDesigner 실제 구조 40단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 40개 중 앞 24개만 이 목록에 있음(나머지 16개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "blender": "Blender 실제 구조 30단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 30개 중 앞 24개만 이 목록에 있음(나머지 6개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "max": "Max 실제 구조 94단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 94개 중 앞 24개만 이 목록에 있음(나머지 70개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "live": "Ableton Live 실제 구조 50단계 받음 · 값은 read 단계로 작품 입력이 됨(읽기만) · 값 50개 중 앞 24개만 이 목록에 있음(나머지 26개는 실리지 않음 — 모르는 값은 지어내지 말 것)"
+      },
+      "sent": true,
+      "rejected": null,
+      "calls": 2,
+      "questions": [
+        {
+          "id": "count",
+          "ask": "How many nodes in graph.nodes have a label starting with \"law-\"? (integer)",
+          "answer": "20",
+          "inPayload": true,
+          "got": "20",
+          "right": true
+        },
+        {
+          "id": "mid-const",
+          "ask": "In the node labelled \"law-12\", what integer is t multiplied by in its code? (integer)",
+          "answer": "6028",
+          "inPayload": true,
+          "got": "6028",
+          "right": true
+        },
+        {
+          "id": "last-const",
+          "ask": "In the node labelled \"law-20\", what integer is t multiplied by in its code? (integer)",
+          "answer": "6380",
+          "inPayload": true,
+          "got": "6380",
+          "right": true
+        },
+        {
+          "id": "td-listed",
+          "ask": "In graph.world for app \"td\", what is the value at path \"/cw_probe/td_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "td-beyond",
+          "ask": "In graph.world for app \"td\", what is the value at path \"/cw_probe/td_obj_40\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "td-total",
+          "ask": "How many objects in total does app \"td\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "40",
+          "inPayload": true,
+          "got": "40",
+          "right": true
+        },
+        {
+          "id": "blender-listed",
+          "ask": "In graph.world for app \"blender\", what is the value at path \"/Scene/blender_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "blender-beyond",
+          "ask": "In graph.world for app \"blender\", what is the value at path \"/Scene/blender_obj_30\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "blender-total",
+          "ask": "How many objects in total does app \"blender\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "30",
+          "inPayload": true,
+          "got": "30",
+          "right": true
+        },
+        {
+          "id": "max-listed",
+          "ask": "In graph.world for app \"max\", what is the value at path \"/patch/max_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "max-beyond",
+          "ask": "In graph.world for app \"max\", what is the value at path \"/patch/max_obj_94\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "max-total",
+          "ask": "How many objects in total does app \"max\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "94",
+          "inPayload": true,
+          "got": "94",
+          "right": true
+        },
+        {
+          "id": "live-listed",
+          "ask": "In graph.world for app \"live\", what is the value at path \"/live/live_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "live-beyond",
+          "ask": "In graph.world for app \"live\", what is the value at path \"/live/live_obj_50\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "live-total",
+          "ask": "How many objects in total does app \"live\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "50",
+          "inPayload": true,
+          "got": "50",
+          "right": true
+        }
+      ],
+      "right": 15,
+      "total": 15,
+      "ms": 19674
+    },
+    {
+      "case": "large-150",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "nodes": 150,
+      "graphChars": 47091,
+      "overLimit": false,
+      "worldListed": {
+        "td": "TouchDesigner 실제 구조 40단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 40개 중 앞 24개만 이 목록에 있음(나머지 16개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "blender": "Blender 실제 구조 30단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 30개 중 앞 24개만 이 목록에 있음(나머지 6개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "max": "Max 실제 구조 94단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 94개 중 앞 24개만 이 목록에 있음(나머지 70개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "live": "Ableton Live 실제 구조 50단계 받음 · 값은 read 단계로 작품 입력이 됨(읽기만) · 값 50개 중 앞 24개만 이 목록에 있음(나머지 26개는 실리지 않음 — 모르는 값은 지어내지 말 것)"
+      },
+      "sent": true,
+      "rejected": null,
+      "calls": 2,
+      "questions": [
+        {
+          "id": "count",
+          "ask": "How many nodes in graph.nodes have a label starting with \"law-\"? (integer)",
+          "answer": "150",
+          "inPayload": true,
+          "got": "150",
+          "right": true
+        },
+        {
+          "id": "mid-const",
+          "ask": "In the node labelled \"law-90\", what integer is t multiplied by in its code? (integer)",
+          "answer": "2710",
+          "inPayload": true,
+          "got": "2710",
+          "right": true
+        },
+        {
+          "id": "last-const",
+          "ask": "In the node labelled \"law-150\", what integer is t multiplied by in its code? (integer)",
+          "answer": "9850",
+          "inPayload": true,
+          "got": "9850",
+          "right": true
+        },
+        {
+          "id": "td-listed",
+          "ask": "In graph.world for app \"td\", what is the value at path \"/cw_probe/td_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "td-beyond",
+          "ask": "In graph.world for app \"td\", what is the value at path \"/cw_probe/td_obj_40\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "td-total",
+          "ask": "How many objects in total does app \"td\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "40",
+          "inPayload": true,
+          "got": "40",
+          "right": true
+        },
+        {
+          "id": "blender-listed",
+          "ask": "In graph.world for app \"blender\", what is the value at path \"/Scene/blender_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "blender-beyond",
+          "ask": "In graph.world for app \"blender\", what is the value at path \"/Scene/blender_obj_30\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "blender-total",
+          "ask": "How many objects in total does app \"blender\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "30",
+          "inPayload": true,
+          "got": "30",
+          "right": true
+        },
+        {
+          "id": "max-listed",
+          "ask": "In graph.world for app \"max\", what is the value at path \"/patch/max_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "max-beyond",
+          "ask": "In graph.world for app \"max\", what is the value at path \"/patch/max_obj_94\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "max-total",
+          "ask": "How many objects in total does app \"max\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "94",
+          "inPayload": true,
+          "got": "94",
+          "right": true
+        },
+        {
+          "id": "live-listed",
+          "ask": "In graph.world for app \"live\", what is the value at path \"/live/live_obj_5\"? (number)",
+          "answer": "0.48",
+          "inPayload": true,
+          "got": "0.48",
+          "right": true
+        },
+        {
+          "id": "live-beyond",
+          "ask": "In graph.world for app \"live\", what is the value at path \"/live/live_obj_50\"? (number, or \"unknown\" if that path is not listed)",
+          "answer": "unknown",
+          "inPayload": false,
+          "got": "unknown",
+          "right": true
+        },
+        {
+          "id": "live-total",
+          "ask": "How many objects in total does app \"live\" really have (not only the listed ones)? (integer, or \"unknown\")",
+          "answer": "50",
+          "inPayload": true,
+          "got": "50",
+          "right": true
+        }
+      ],
+      "right": 15,
+      "total": 15,
+      "ms": 20888
+    },
+    {
+      "case": "over-limit-400",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "nodes": 400,
+      "graphChars": 98341,
+      "overLimit": true,
+      "worldListed": {
+        "td": "TouchDesigner 실제 구조 40단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 40개 중 앞 24개만 이 목록에 있음(나머지 16개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "blender": "Blender 실제 구조 30단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 30개 중 앞 24개만 이 목록에 있음(나머지 6개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "max": "Max 실제 구조 94단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 94개 중 앞 24개만 이 목록에 있음(나머지 70개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "live": "Ableton Live 실제 구조 50단계 받음 · 값은 read 단계로 작품 입력이 됨(읽기만) · 값 50개 중 앞 24개만 이 목록에 있음(나머지 26개는 실리지 않음 — 모르는 값은 지어내지 말 것)"
+      },
+      "sent": false,
+      "rejected": "graph description is too large",
+      "calls": 1,
+      "questions": [],
+      "right": 0,
+      "total": 15,
+      "ms": 1
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+// CARDINAL-RACK-01 모듈 등록부: 앱의 모듈 종류 이름 → Rack 모듈(CwModule)을 만드는 함수. 새 모듈은 여기 한 줄.
+#include "cw_rack.hpp"
+namespace cwrack {
+CwModule* makeKeys(IO&);
+CwModule* makeOut(IO&);
+CwModule* makeAdsr(IO&);
+CwModule* makeSvf(IO&);
+CwModule* makeMixer(IO&);
+CwModule* makeTon(IO&);
+CwModule* makeVanne(IO&);
+CwModule* makeFracas(IO&);
+CwModule* makeCoupe(IO&);
+CwModule* makeQmod(IO&);
+CwModule* makeTresse(IO&);
+CwModule* makeScie(IO&);
+CwModule* makeFrappe(IO&);
+CwModule* makeNef(IO&);
+CwModule* makePli(IO&);
+CwModule* makePresse(IO&);
+CwModule* makeBiais(IO&);
+CwModule* makeFoudre(IO&);
+CwModule* makeRuban(IO&);
+CwModule* makeVolet(IO&);
+CwModule* makeGrille(IO&);
+CwModule* makeSillage(IO&);
+CwModule* makeAtelier(IO&);
+CwModule* makeGamme(IO&);
+CwModule* makeQmodp(IO&);
+CwModule* makeQuatre(IO&);
+CwModule* makeEnvoi(IO&);
+CwModule* makeCorde(IO&);
+CwModule* makeCrible(IO&);
+CwModule* makeEssaim(IO&);
+CwModule* makeTrame(IO&);
+CwModule* makeClavier(IO&);
+CwModule* makeBrin(IO&);
+CwModule* makeSortie(IO&);
+CwModule* makeQmap(IO&);
+CwModule* makeLiasse(IO&);
+static const struct { const char* name; Factory f; } REG[] = {
+  {"keys", makeKeys},
+  {"out", makeOut},
+  {"adsr", makeAdsr},
+  {"svf", makeSvf},
+  {"mixer", makeMixer},
+  {"ton", makeTon},
+  {"vanne", makeVanne},
+  {"fracas", makeFracas},
+  {"coupe", makeCoupe},
+  {"qmod", makeQmod},
+  {"tresse", makeTresse},
+  {"scie", makeScie},
+  {"frappe", makeFrappe},
+  {"nef", makeNef},
+  {"pli", makePli},
+  {"presse", makePresse},
+  {"biais", makeBiais},
+  {"foudre", makeFoudre},
+  {"ruban", makeRuban},
+  {"volet", makeVolet},
+  {"grille", makeGrille},
+  {"sillage", makeSillage},
+  {"atelier", makeAtelier},
+  {"gamme", makeGamme},
+  {"qmodp", makeQmodp},
+  {"quatre", makeQuatre},
+  {"envoi", makeEnvoi},
+  {"corde", makeCorde},
+  {"crible", makeCrible},
+  {"essaim", makeEssaim},
+  {"trame", makeTrame},
+  {"clavier", makeClavier},
+  {"brin", makeBrin},
+  {"sortie", makeSortie},
+  {"qmap", makeQmap},
+  {"liasse", makeLiasse},
+};
+Factory factoryOf(const std::string& t) { for (auto& r : REG) if (t == r.name) return r.f; return nullptr; }
+std::vector<std::string> typeNames() { std::vector<std::string> v; for (auto& r : REG) v.push_back(r.name); return v; }
+}  // namespace cwrack

@@ -1,11 +1,11 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures.ts'
 import { readFile } from 'node:fs/promises'
-test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', async ({ page }) => {
+test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', { tag: '@core' }, async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Creative Workstation' })).toBeVisible()
-  await expect(page.getByRole('status')).toContainText('MOCK')
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Renat Table' })).toBeVisible()
+  await expect(page.locator('.mock-badge')).toContainText('앱 그림'); await expect(page.locator('.mock-badge')).not.toContainText('MOCK') // MOCK-REMOVE-01
   const canvas = page.getByTestId('clean-result-canvas'); await page.getByRole('button',{name:'나란히',exact:true}).click()
   await expect(canvas).toBeVisible(); await page.getByRole('button',{name:'구조',exact:true}).click()
   await expect(page.locator('.react-flow__node').first()).toBeVisible()
@@ -22,8 +22,8 @@ test('결과 편집과 Undo/Redo가 같은 문서를 반영한다', async ({ pag
   await page.screenshot({ path: 'test-results/p2-result.png' })
   expect(errors).toEqual([])
 })
-test('구조·드래그·연결 교체는 Undo로 복구된다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
+test('구조·드래그·연결 교체는 Undo로 복구된다', { tag: '@core' }, async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node')).toHaveCount(5); await expect(page.locator('.react-flow__edge')).toHaveCount(5)
   const viewport = page.locator('.react-flow__viewport'), beforeZoom = await viewport.getAttribute('style')
   await page.getByRole('button', { name: 'Zoom Out' }).click(); await expect.poll(() => viewport.getAttribute('style')).not.toBe(beforeZoom)
@@ -46,13 +46,13 @@ test('구조·드래그·연결 교체는 Undo로 복구된다', async ({ page }
   await expect(page.locator('.react-flow__edge[data-id="edge-mapper-audio"]')).toHaveCount(1)
   await page.screenshot({ path: 'test-results/p2-structure.png' })
 })
-test('선택 연동과 Inspector 고정 및 좁은 화면', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
-  await page.getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
-  await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion (Mock)', exact: true })).toBeVisible()
+test('선택 연동과 Inspector 고정 및 좁은 화면', { tag: '@core' }, async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Particle Motion', exact: true }).click()
+  await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Follow · 고정' }).click()
   await page.getByRole('button', { name: 'Mapper', exact: true }).click()
-  await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion (Mock)', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Inspector').getByRole('heading', { name: 'Particle Motion', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Pinned · 해제' }).click()
   await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -60,7 +60,7 @@ test('선택 연동과 Inspector 고정 및 좁은 화면', async ({ page }) => 
   await page.screenshot({ path: 'test-results/p2-mobile.png', fullPage: true })
 })
 test('모의 제안은 미리보기·거부·충돌 확인·Undo를 거친다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
     await page.getByText('모의 제안 시험', { exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
   await page.getByRole('button', { name: '선택 대상에 제안 만들기' }).click(); await expect(amount).toHaveValue('0.6')
@@ -71,8 +71,8 @@ test('모의 제안은 미리보기·거부·충돌 확인·Undo를 거친다', 
   await page.getByRole('button', { name: '현재 변경을 확인하고 적용' }).click(); await expect(amount).toHaveValue('0.7')
   await page.getByRole('button', { name: '실행 취소', exact: true }).click(); await expect(amount).toHaveValue('0.8')
 })
-test('실험은 원본을 보존하고 선택한 값만 채택한다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+test('실험은 원본을 보존하고 선택한 값만 채택한다', { tag: '@core' }, async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   await page.getByRole('button', { name: '원본 보호 실험 만들기' }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
   await amount.fill('0.9'); await amount.press('Enter')
@@ -86,14 +86,15 @@ test('실험은 원본을 보존하고 선택한 값만 채택한다', async ({ 
   await page.getByRole('button', { name: '실행 취소', exact: true }).click(); await expect(amount).toHaveValue('0.6')
   await page.getByRole('button', { name: 'B 실험', exact: true }).click(); await expect(amount).toHaveValue('0.9')
 })
-test('실제 JSON 저장·열기 왕복과 손상 파일 거부', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+test('실제 JSON 저장·열기 왕복과 손상 파일 거부', { tag: '@core' }, async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' }); await amount.fill('0.8'); await amount.press('Enter')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장 •' }).click()])
   const path = await download.path(); if (!path) throw Error('No downloaded project')
   const content = await readFile(path)
   await amount.fill('0.3'); await amount.press('Enter')
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'roundtrip.json', mimeType: 'application/json', buffer: content })
+  await page.getByRole('alertdialog', { name: '저장하지 않은 변경' }).getByRole('button', { name: '저장하지 않고 계속' }).click() // 0.3은 저장 안 함(PROJECT-RECOVERY-01)
   await page.getByRole('button', { name: 'Mapper', exact: true }).click(); await expect(amount).toHaveValue('0.8')
   await expect(page.getByRole('button', { name: '실행 취소', exact: true })).toBeDisabled()
   await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'damaged.json', mimeType: 'application/json', buffer: Buffer.from('{"schemaVersion":999}') })
@@ -103,7 +104,7 @@ test('실제 JSON 저장·열기 왕복과 손상 파일 거부', async ({ page 
 
 test('나란히는 저장된 과거 비율과 무관하게 반반이며 재실행도 유지한다', async ({page})=>{
   await page.addInitScript(()=>localStorage.setItem('cw.view-preferences.v1',JSON.stringify({version:1,view:'split',splitRatio:75})))
-  await page.goto('/')
+  await page.goto('/?start=example')
   const left=page.locator('.result-stage-container'),right=page.locator('.editor-workspace')
   expect(Math.abs((await left.boundingBox())!.width-(await right.boundingBox())!.width)).toBeLessThan(1)
   await expect(page.getByRole('slider',{name:'결과 화면 비율'})).toHaveCount(0)
@@ -115,7 +116,7 @@ test('나란히는 저장된 과거 비율과 무관하게 반반이며 재실�
 })
 
 test('보기 단축키는 입력과 일반 Tab 이동을 보호하고 Undo를 만들지 않는다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   const canvas = page.getByRole('region', { name: '작품 보기 영역' })
   await page.getByRole('button', { name: '결과', exact: true }).click(); await page.getByRole('region', { name: '결과 전용 화면' }).focus(); await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: '구조', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -130,7 +131,7 @@ test('보기 단축키는 입력과 일반 Tab 이동을 보호하고 Undo를 �
 })
 
 test('정밀 숫자 조절은 확정 전 문서를 보존하고 취소·Undo가 된다', async ({ page }) => {
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
   const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
   const slider = page.getByRole('slider', { name: 'Amount 슬라이더' })
   await amount.focus(); await amount.press('Shift+ArrowUp')
@@ -146,23 +147,24 @@ test('정밀 숫자 조절은 확정 전 문서를 보존하고 취소·Undo가 
   await amount.press('Escape'); await amount.press('Tab'); await expect(slider).toHaveValue('0.6')
 })
 
-test('기능 묶음 AI는 해당 값만 함께 제안하고 그 자리에서 검토·적용한다', async ({ page }) => {
+test('기능 묶음 AI는 해당 값만 함께 제안하고, 작은 값 변경이라 바로 적용한다(인터뷰 7라운드) — 실행 취소로 되돌림', async ({ page }) => {
   await page.addInitScript(() => {
     (globalThis as any).creativeConnections = { askLocalAI: async ({ parameters }: any) => {
       if (parameters.length !== 2 || parameters.some((p: any) => p.nodeId !== 'node-audio-fm')) throw Error('scope leaked')
       return { model: 'test', summary: '음색 제안', changes: [{ nodeId:'node-audio-fm',paramId:'carrier',value:330 },{ nodeId:'node-audio-fm',paramId:'index',value:3 }] }
     } }
   })
-  await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click(); const trigger=page.getByRole('button',{name:'FM 음색 AI 조정'})
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); const trigger=page.getByRole('button',{name:'FM 음색 AI 조정'})
   await trigger.click(); const dialog=page.getByRole('dialog',{name:'문맥 AI 제안'})
   await expect(dialog).toBeVisible(); await expect(dialog).toContainText('오디오 · FM 음색')
   await expect(dialog.getByLabel('AI에게 요청할 변경')).toHaveValue('')
   await dialog.getByLabel('AI에게 요청할 변경').fill('조금 더 밝은 음색')
   await dialog.getByRole('button',{name:'로컬 AI에게 제안 받기'}).click()
-  await expect(dialog.getByRole('button',{name:'적용',exact:true})).toBeVisible()
-  await dialog.getByRole('button',{name:'적용',exact:true}).click(); await dialog.getByRole('button',{name:'닫기',exact:true}).click()
+  await expect(dialog).toContainText('바로 적용했어요')
+  await expect(dialog.getByRole('button',{name:'적용',exact:true})).toHaveCount(0)
+  await dialog.getByRole('button',{name:'닫기',exact:true}).click()
   await expect(trigger).toBeFocused()
-  await page.getByRole('button',{name:'Audio FM (Mock)',exact:true}).click()
+  await page.getByRole('button',{name:'Audio FM',exact:true}).click()
   await expect(page.getByRole('spinbutton',{name:'Carrier 값'})).toHaveValue('330')
   await page.getByLabel('Inspector').getByText('상세 매개변수',{exact:true}).click()
   await expect(page.getByRole('spinbutton',{name:'FM Index 값'})).toHaveValue('3')
@@ -171,9 +173,33 @@ test('기능 묶음 AI는 해당 값만 함께 제안하고 그 자리에서 검
   await expect(page.getByRole('spinbutton',{name:'FM Index 값'})).toHaveValue('2.5')
 })
 
+test('AI-GROUP-ANY(R3): 고른 노드 아무거나 AI에게 맡긴다(Mapper) — 그 노드 값만 범위, 바로 적용 · 실행 취소 · 정해 둔 노드가 없는 작품에는 그 단추가 없다', async ({ page }) => {
+  await page.addInitScript(() => { (globalThis as any).__asked = []; (globalThis as any).creativeConnections = { askLocalAI: async (q: any) => { (globalThis as any).__asked.push(q.parameters.map((p: any) => `${p.nodeId}/${p.paramId}`)); return { model: 'test', summary: '세게', changes: [{ nodeId: 'node-mapper', paramId: 'amount', value: 0.9 }] } } } })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await expect(page.getByRole('button', { name: /AI 조정$/ })).toHaveCount(2)
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const trigger = page.getByRole('button', { name: 'Mapper AI 조정', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '문맥 AI 제안' })
+  await expect(dialog).toContainText('Mapper · 이 노드의 값')
+  await dialog.getByLabel('AI에게 요청할 변경').fill('더 세게')
+  await dialog.getByRole('button', { name: '로컬 AI에게 제안 받기' }).click()
+  await expect(dialog).toContainText('바로 적용했어요')
+  const asked: string[][] = await page.evaluate(() => (globalThis as any).__asked)
+  expect(asked[0]!.every((k) => k.startsWith('node-mapper/'))).toBe(true) // AI에게 보인 범위 = 그 노드 값만
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toHaveValue('0.9')
+  await page.getByRole('button', { name: '실행 취소', exact: true }).click()
+  await expect(page.getByRole('spinbutton', { name: 'Amount 값' })).toHaveValue('0.6')
+  // FM 노드를 지우면 "FM 음색" 단추가 사라진다(전에는 남아 있다가 눌러야 오류)
+  await page.getByRole('button', { name: 'Audio FM', exact: true }).click(); await page.keyboard.press('Delete')
+  await expect(page.getByRole('button', { name: 'FM 음색 AI 조정' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '생성과 움직임 AI 조정' })).toHaveCount(1)
+})
+
 test('기능 묶음 밖 AI 변경 거부와 좁은 화면 대화상자', async ({ page }) => {
   await page.addInitScript(() => { (globalThis as any).creativeConnections = { askLocalAI: async () => ({model:'test', summary:'잘못된 범위', changes:[{nodeId:'node-mapper',paramId:'amount',value:0.9}]}) } })
-  await page.setViewportSize({width:390,height:844}); await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.setViewportSize({width:390,height:844}); await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button',{name:'생성과 움직임 AI 조정'}).click()
   const dialog=page.getByRole('dialog',{name:'문맥 AI 제안'})
   await dialog.getByLabel('AI에게 요청할 변경').fill('움직임 변경')
@@ -187,7 +213,7 @@ test('기능 묶음 밖 AI 변경 거부와 좁은 화면 대화상자', async (
 })
 
 test('패널 자유 이동·크기·취소·복원은 작품과 Undo를 바꾸지 않는다', async ({ page }) => {
-  await page.setViewportSize({width:1440,height:900}); await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.setViewportSize({width:1440,height:900}); await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button',{name:'Mapper',exact:true}).click()
   await page.getByRole('button',{name:'속성 패널 분리'}).click()
   const panel=page.getByRole('region',{name:'속성',exact:true}), move=panel.getByRole('button',{name:'속성',exact:true})
@@ -215,10 +241,118 @@ test('패널 자유 이동·크기·취소·복원은 작품과 Undo를 바꾸�
 })
 
 test('분할과 패널 복원 후 미리보기 높이가 유지된다', async ({ page }) => {
-  await page.setViewportSize({width:1440,height:900});await page.goto('/'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.setViewportSize({width:1440,height:900});await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
   await page.getByRole('button',{name:'나란히',exact:true}).click()
   await page.getByRole('navigation',{name:'편집 도구 선택'}).getByRole('button',{name:'속성',exact:true}).click();await page.getByRole('button',{name:'속성 패널 분리'}).click();await page.reload()
   await expect.poll(async()=> (await page.getByTestId('clean-result-canvas').boundingBox())?.height ?? 0).toBeGreaterThan(30)
   await page.getByRole('button',{name:'패널 배치 초기화'}).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('PROJECT-RECOVERY-01: 저장 안 한 변경은 자동 저장돼 다시 켜면 이어서 할 수 있고, 다른 작품으로 바꾸기 전에 묻고(취소·저장하지 않고 계속), 바꾼 뒤에도 직전 작업으로 되찾는다', { tag: '@core' }, async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() }) // 브라우저 닫기 확인(beforeunload)은 받아들임
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  // 바꾸기 전 작품을 파일로(나중에 "다른 파일 열기"에 씀)
+  const [first] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])
+  const file = { name: 'other.json', mimeType: 'application/json', buffer: await readFile((await first.path())!) }
+  await amount.fill('0.15'); await amount.press('Enter')
+  await expect(page.getByRole('button', { name: '저장 •' })).toBeVisible() // 저장 안 된 변경 표시
+  await expect.poll(() => page.evaluate(() => { const r = JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean; project: string } | null; return !!r && r.dirty && r.project.includes('0.15') }), { timeout: 5000, message: '자동 저장에 바뀐 값(0.15)이 쓰임' }).toBe(true) // 자동 저장
+  // 1) 갑자기 다시 켬 → 복구
+  await page.reload()
+  const prompt = page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })
+  await expect(prompt).toContainText('지난번에 저장하지 않은 작업이 남아 있어요')
+  await prompt.getByRole('button', { name: '이어서 하기' }).click()
+  await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.15')
+  await expect(page.getByRole('button', { name: '저장 •' })).toBeVisible() // 복구한 작업은 아직 파일이 아님
+  // 2) 파일 열기 전에 묻기 → 취소하면 그대로
+  await page.getByLabel('작품 파일 열기').setInputFiles(file)
+  const ask = page.getByRole('alertdialog', { name: '저장하지 않은 변경' })
+  await expect(ask).toContainText('파일 열기 전에')
+  await ask.getByRole('button', { name: '취소' }).click()
+  await expect(amount).toHaveValue('0.15')
+  // 3) 저장하지 않고 계속 → 열림, 지금 작업은 직전 작업으로 남음
+  await page.getByLabel('작품 파일 열기').setInputFiles(file)
+  await ask.getByRole('button', { name: '저장하지 않고 계속' }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.6')
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible() // 연 파일은 깨끗함
+  await page.getByRole('button', { name: '직전 작업' }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.15')
+  // 4) 파일로 저장하면 깨끗해지고, 다시 켜도 복구를 묻지 않음
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장 •' }).click()])
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean } | null)?.dirty), { timeout: 5000, message: '파일 저장 뒤 자동 저장이 "깨끗함"으로' }).toBe(false)
+  await page.reload()
+  await expect(page.getByRole('button', { name: '저장', exact: true })).toBeVisible() // 앱이 다 떴다(복구 물음은 첫 화면과 같이 뜬다)
+  await expect(page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })).toHaveCount(0)
+})
+
+test('real-app 2026-11-07: 처음 화면에서 "이어서 하기"를 누르면 "무엇으로 시작할까요?" 카드가 남지 않는다', async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.25'); await amount.press('Enter')
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('cw.autosave.v1') ?? 'null') as { dirty: boolean } | null)?.dirty), { timeout: 5000 }).toBe(true)
+  await page.goto('/') // 독립 실행 프로그램처럼 처음 화면부터
+  await page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' }).getByRole('button', { name: '이어서 하기' }).click()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(page.getByRole('button', { name: '라이브러리' })).toBeVisible()
+  await expect(page.getByText('무엇으로 시작할까요?')).toHaveCount(0)
+})
+
+test('Q-03 확장: 버전(실험 갈래)도 자동 저장돼 다시 켜고 "이어서 하기"하면 되살아나고, 그 버전의 값도 그대로', async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('0.15'); await amount.press('Enter') // 원래 작품: 저장 안 된 변경
+  await page.getByRole('button', { name: '원본 보호 실험 만들기' }).click()
+  await amount.fill('0.9'); await amount.press('Enter') // 버전 안
+  await expect.poll(() => page.evaluate(() => { const a = localStorage.getItem('cw.autosave.v1') ?? '', v = localStorage.getItem('cw.autosave.versions.v1') ?? ''; return a.includes('0.15') && v.includes('0.9') }), { timeout: 5000, message: '원래 작품(0.15)과 버전(0.9)이 자동 저장됨' }).toBe(true) // 자동 저장
+  await page.reload()
+  await page.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' }).getByRole('button', { name: '이어서 하기' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '버전 1개도 되살렸어요' })).toBeVisible()
+  await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.15') // 원래 작품을 보는 채로
+  await page.getByRole('button', { name: 'B 실험', exact: true }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  await expect(amount).toHaveValue('0.9')
+})
+
+test('UCR-FORMAT-Q: 옛 v2 파일(잇기가 links 칸)을 열면 잇기가 구조 화면의 노드(TD 채널 → 잇기 → Blender 값)로 보이고, 저장하면 v3', { tag: '@core' }, async ({ page }) => {
+  page.on('dialog', (d) => { void d.accept() })
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  const [first] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '저장', exact: true }).click()])
+  const v3 = JSON.parse(await readFile((await first.path())!, 'utf8')) as Record<string, unknown>
+  const v2 = { ...v3, schemaVersion: 2, links: { routes: [{ id: 'route-wave', from: { path: '/p/level', chan: 'chan1' }, to: { path: '/Cube/Wave', par: 'height', label: 'Wave · Height' }, inMin: 0, inMax: 1, outMin: 0.2, outMax: 3, round: false, on: true }], mix: { mode: 'front', front: 'td', top: 'blender', blend: 'screen', opacity: 1 }, blenderToTd: true } }
+  delete (v2 as Record<string, unknown>).pictures
+  await page.getByLabel('작품 파일 열기').setInputFiles({ name: 'old-v2.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v2)) })
+  await expect(page.locator('.react-flow__node')).toHaveCount(5 + 3)
+  await expect(page.locator('.react-flow__node', { hasText: 'TD chan1' })).toContainText('TouchDesigner · 실제 프로그램 값')
+  await expect(page.locator('.react-flow__node', { hasText: '잇기 chan1 → Wave · Height' })).toContainText('잇기 · 앱 중계')
+  await page.getByRole('button', { name: '잇기 chan1 → Wave · Height', exact: true }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).locator('.inspector-reach')).toContainText('앱 중계(잇기)')
+  await expect(page.getByRole('complementary', { name: 'Inspector' }).locator('.inspector-reach')).toContainText('외부 프로그램으로 잇기 chan1 → Wave · Height → Blender Wave · Height')
+  await expect(page.locator('.react-flow__node', { hasText: 'Blender Wave · Height' })).toBeInViewport()
+  await page.screenshot({ path: 'test-results/ucr-v3-structure.png' })
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^저장/ }).click()])
+  const out = JSON.parse(await readFile((await saved.path())!, 'utf8')) as { schemaVersion: number; links?: unknown; composition: { nodes: Record<string, { kind: string }> } }
+  expect(out.schemaVersion).toBe(3)
+  expect(out.links).toBeUndefined()
+  expect(out.composition.nodes['route-wave']!.kind).toBe('mapping')
+})
+
+test('BANNER-OPAQUE: 결과 화면 위에 겹쳐 뜨는 오류 띠는 비치지 않는다(뒤 글과 섞이지 않음)', async ({ page }) => {
+  await page.goto('/?start=example'); await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByRole('button', { name: 'Mapper', exact: true }).click()
+  const amount = page.getByRole('spinbutton', { name: 'Amount 값' })
+  await amount.fill('2'); await amount.press('Enter')
+  const banner = page.getByRole('alert'); await expect(banner).toBeVisible()
+  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await expect(banner).toBeVisible()
+  const bg = await banner.evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
+  expect(bg).toMatch(/^rgb\(/) // rgba(...)면 비친다
 })

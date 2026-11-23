@@ -1,0 +1,5 @@
+{"summary":"주기 배가 혼돈 소리(고침): r = 2.6 + 1.4×표면 에너지 — 고요하면 110Hz 그대로(1주기), 출렁일수록 2·4주기(아래 옥타브가 차례로 생김)를 지나 혼돈.","steps":[
+ {"add":"expr-voice","as":"chaos","label":"주기 배가 혼돈 소리(AI)","code":"nx = ph + 110 * dt; u = u == 0 ? 0.5 : (nx >= 1 ? u * (2.6 + clamp(x, 0, 1) * 1.4) * (1 - u) : u); ph = nx % 1; sin(2 * pi * ph + u * 3) * 0.8"},
+ {"connect":{"from":"node-form3d.energy","to":"$chaos.in"}},
+ {"connect":{"from":"$chaos.out","to":"node-result.audio"}}
+]}

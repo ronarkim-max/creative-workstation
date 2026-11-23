@@ -1,0 +1,283 @@
+/* =====================================================================================
+   PD-11 다듬기 2 — "각지고 작게, AI 티 없이" (사용자 2026-11-08 23:04:
+   "버튼이나 칸이나 이런 걸 좀 더 작게 … 테두리도 둥글게 하지 말고 그냥 각지게 … 웬만하면 각지게 … AI 티가 난다고")
+   theme-v2.css 위에 덮음. 배치·작동·접근성 이름은 그대로, 겉모양만.
+
+   AI 티로 본 것(걷어냄): 둥근 모서리·알약 배지·크게 번지는 그림자·흐린 유리 남발·반짝이(✦)·파란 빛 고리.
+   대신 예쁨은 장비에서(레퍼런스 175223 COMBFIELD·174547 모듈러·175310 레시피 목록·174627 관계 그래프):
+   정확한 1px 선 · 칸마다 매체 색 띠 · 고정폭 번호 이름표 · 같은 높이 격자 · 고른 것은 흰 1px 선 + 1px 틈.
+   ===================================================================================== */
+
+:root {
+  --r-ctl: 0px; --r-card: 0px; --r-panel: 0px;
+  --h-ctl: 24px;            /* 기본 조작기 높이(WCAG 2.2 최소 24px) */
+  --h-ctl-s: 22px;          /* 머리줄·분절 버튼 안 */
+  --line-hard: rgb(var(--ink-rgb) / .1);
+  --shadow-float: 0 0 0 1px rgb(var(--ink-rgb) / .14), 0 6px 18px rgba(0, 0, 0, .55);
+  --surface-head: var(--raised);
+}
+
+/* ---------- 1. 모서리: 웬만하면 전부 각지게. 원이어야 뜻이 있는 것(단자·점·노브)만 둥글게 ---------- */
+.workstation, .workstation *, .workstation *::before, .workstation *::after,
+.palette-backdrop *, .context-menu, .context-menu *, .loop-toast, .loop-toast *, .hint-tooltip,
+[data-sonner-toaster] *, .cmdk-overlay * { border-radius: var(--r-x, 0px) !important; } /* UX-R5-01: 5차 판 작은 둥글기 */
+.workstation .react-flow__handle, .workstation .kind-dot, .workstation .mock-badge::before,
+.workstation .ring-dot, .workstation .knob, .workstation input[type=radio],
+.workstation .bar-mark, .workstation .status-dot, .workstation [class*="-dot"] { border-radius: 50% !important; }
+.workstation .bar-mark { border-radius: 0 !important; }
+
+/* ---------- 2. 크기: 작게. 버튼·칸 24px, 글 12px, 안쪽 여백 줄임 ---------- */
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)), :root .workstation .file-control {
+  min-height: var(--h-ctl); padding: 2px 8px; font-size: 12px; font-weight: 500; letter-spacing: -.003em;
+  box-shadow: inset 0 0 0 1px var(--line-hard);
+  transition: background-color 90ms linear, box-shadow 90ms linear, color 90ms linear;
+}
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)):hover:not(:disabled), :root .workstation .file-control:hover { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .2); }
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)):active:not(:disabled) { background: var(--fill-3); }
+:root .workstation button[aria-pressed="true"] { background: var(--raised-2); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .34); }
+:root .workstation button.primary, :root .start-card button.primary { background: var(--accent); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .18); }
+:root .workstation input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not(.knob-input),
+:root .workstation select, :root .workstation textarea {
+  min-height: var(--h-ctl); padding: 2px 7px; font-size: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-hard);
+}
+:root .workstation input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus,
+:root .workstation select:focus, :root .workstation textarea:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+:root .workstation select { padding-right: 22px; background-position: right 7px center; }
+.workstation :focus-visible { outline: 1px solid var(--accent) !important; outline-offset: 1px; }
+
+/* 아이콘 단추: 24px 정사각 */
+:root .workstation .icon-button, :root .workstation .free-panel-bar button:not(.free-panel-move),
+:root .workstation .result-tool-drawer > header button, :root .workstation .start-card header button,
+:root .workstation .object-panel header button, :root .workstation .library-drawer header button {
+  width: 24px; min-width: 24px; min-height: 24px; height: 24px; padding: 0; box-shadow: none;
+}
+
+/* ---------- 3. 위쪽 줄: 낮게(36px), 아래 1px 선, 알약 대신 각진 태그 ---------- */
+:root .workspace-toolbar { min-height: 36px; padding: 4px 8px 4px 12px; gap: 10px; }
+:root .workspace-toolbar h1 { font-size: 12.5px; font-weight: 650; letter-spacing: 0; }
+:root .workspace-toolbar .mock-badge { padding: 1px 7px 1px 6px; font-size: 11.5px; box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .workspace-toolbar .mock-badge::before { width: 5px; height: 5px; }
+:root .workspace-toolbar .keep-tools { height: var(--h-ctl); min-height: var(--h-ctl); padding: 1px 8px; font-size: 11.5px; }
+:root .workstation .command-button { min-width: 120px; padding: 2px 4px 2px 8px; background: var(--bg); }
+:root .workstation .command-button kbd { padding: 0 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-hard); font-size: 10.5px; }
+.button-group { border-right-color: var(--line-hard); }
+.workstation[data-view=result] > .workspace-toolbar { padding-bottom: 10px; }
+
+/* 분절 버튼: 각진 칸, 고른 칸은 한 단계 밝은 면 + 아래 1px 흰 줄(장비의 눌린 스위치) */
+:root .segmented { padding: 1px; gap: 1px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .workstation .segmented button { min-width: 64px; min-height: var(--h-ctl-s); padding: 1px 14px; font-size: 12px; box-shadow: none; }
+:root .segmented-thumb { background: var(--raised-2); box-shadow: inset 0 -1px 0 rgb(var(--ink-rgb) / .7); }
+:root .branch-tabs, :root .editor-tool-tabs, :root .version-bar { padding: 1px; gap: 1px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .workstation .branch-tabs button, :root .workstation .editor-tool-tabs button, :root .workstation .mode-split .editor-tool-tabs button, :root .workstation .version-bar button {
+  min-height: var(--h-ctl-s); padding: 1px 9px; font-size: 11.5px; box-shadow: none;
+}
+:root .workstation .branch-tabs button[aria-pressed="true"], :root .workstation .editor-tool-tabs button[aria-pressed="true"], :root .workstation .version-bar button[aria-pressed="true"] {
+  background: var(--raised-2); box-shadow: inset 0 -1px 0 rgb(var(--ink-rgb) / .7);
+}
+
+/* ---------- 4. 패널: 각진 판 + 1px 선. 머리줄은 한 단계 다른 면, 지금 만지는 판은 번호가 파랑 ---------- */
+:root .free-panel { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .free-panel-bar { min-height: 26px; background: var(--surface-head); border-bottom: 1px solid var(--line-hard); }
+:root .workstation .free-panel-bar .free-panel-move { min-height: 25px; padding: 0 8px; font-size: 11.5px; font-weight: 600; }
+:root .panel-index { margin-right: 7px; font-size: 10px; color: var(--faint); }
+:root .free-panel:focus-within .panel-index { color: var(--accent); }
+:root .free-panel:focus-within { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .18); }
+:root .free-panel.floating { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); }
+:root .dock-slot.drop-over, :root .dock-slot.dock-target { outline: 1px solid var(--accent); }
+:root .workspace-bottom .free-panel-content { padding: 6px 10px; }
+
+/* 편집 도구 줄: 낮게 */
+:root .editor-toolbar { min-height: 32px; }
+:root .node-tools, :root .skill-tools { gap: 4px; padding: 4px 6px; }
+/* AI 단추의 반짝이 ✦ 없앰 — 대신 앞에 작은 고정폭 "AI" 표(뜻은 같고 장식이 아님) */
+:root .workstation .context-ai-actions button::before { content: "AI" / ""; margin-right: 6px; padding: 0 3px; font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .04em; color: var(--accent); box-shadow: inset 0 0 0 1px rgba(10, 132, 255, .55); }
+:root .workstation .context-ai-actions button { min-height: var(--h-ctl); padding: 1px 8px; font-size: 11.5px; }
+
+/* 아래 정보 줄 */
+:root .manual-panel { padding: 1px 8px; }
+:root .workstation .manual-heading button { min-height: 20px; padding: 0 7px; font-size: 11.5px; }
+
+/* ---------- 5. 결과 화면 위 도구: 흐린 유리 대신 단단한 검은 판 + 1px 선 ---------- */
+:root .workstation .stage-actions button, :root .speak-pick input, :root .pick-hint {
+  background: rgb(var(--base-rgb) / .86) !important; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .12) !important;
+}
+:root .workstation .stage-actions button { min-height: var(--h-ctl); padding: 2px 10px; font-size: 12px; }
+:root .speak-pick input { min-height: var(--h-ctl); width: 220px; font-size: 12px; }
+:root .pick-hint { padding: 3px 8px; font-size: 11.5px; }
+:root .result-tool-rail { width: 34px; padding: 6px 3px; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid var(--line-hard); }
+:root .workstation .result-tool-rail button { width: 28px; min-height: 28px; height: 28px; box-shadow: none; }
+:root .workstation .result-tool-rail button[aria-pressed="true"]::after { right: -3px; top: 4px; bottom: 4px; width: 2px; }
+:root .result-tool-drawer { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid var(--line-hard); }
+:root .result-tool-drawer > header { min-height: 28px; padding: 2px 4px 2px 10px; font-size: 12px; background: var(--surface-head); border-bottom-color: var(--line-hard); }
+.workstation[data-view=result] .workspace-toolbar .segmented, .workstation[data-view=result] .workspace-toolbar .command-button {
+  background: rgb(var(--base-rgb) / .86) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+
+/* 결과 위 카드들(시작·고른 물체·라이브러리·버전…): 단단한 판 + 1px 선 + 머리줄 */
+:root .start-card, :root .object-panel, :root .library-drawer, :root .version-tree, :root .merge-panel, :root .preview-picker, :root .four-panel,
+:root .plug-panel header, :root .plug, :root .version-bar, :root .stream-control {
+  background: var(--surface) !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float);
+}
+
+/* 시작 카드: 레시피 목록(175310)처럼 — 작은 고정폭 이름표 위 제목, 선택지는 같은 높이 칸 */
+:root .start-card.blank { padding: 0; gap: 0; width: min(400px, 88%); }
+:root .start-card.blank header { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 14px 10px; border-bottom: 1px solid var(--line-hard); }
+:root .start-card.blank header::before { content: "00 · 새 작품" / ""; display: block; margin-bottom: 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .08em; color: var(--accent); }
+:root .start-card.blank header strong { font-size: 16px; }
+:root .start-card.blank > :not(header) { margin: 0; padding: 10px 14px; }
+:root .workstation .start-card button { min-height: 26px; padding: 2px 10px; }
+
+/* 라이브러리 행: 175310처럼 번호·이름·고정폭 경로·매체 색 줄 */
+:root .library-drawer header { background: var(--surface-head); border-bottom-color: var(--line-hard); }
+:root .library-item { border-bottom: 1px solid var(--line); box-shadow: inset 2px 0 0 var(--m-audio); }
+:root .library-item.library-external[data-source="td"] { box-shadow: inset 2px 0 0 var(--m-image); }
+:root .library-item.library-external[data-source="blender"] { box-shadow: inset 2px 0 0 var(--m-3d); }
+:root .library-item[aria-pressed="true"] { background: rgba(10, 132, 255, .12); box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px rgba(10, 132, 255, .5); }
+
+/* ---------- 6. 우클릭·명령 검색·알림·툴팁: 각진 단단한 판, 고른 줄은 파란 칸 ---------- */
+:root .context-menu { padding: 3px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); font-size: 12.5px; }
+:root .workstation .context-menu button, :root .context-menu button { min-height: 24px; padding: 2px 8px; font-size: 12.5px; box-shadow: none; }
+:root .workstation .context-menu button:hover:not(:disabled), :root .context-menu button:focus-visible { box-shadow: none; }
+:root .context-menu-heading { padding: 5px 8px 2px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: var(--faint); }
+:root .palette-backdrop { background: rgba(0, 0, 0, .5); }
+:root .palette { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); width: min(600px, calc(100vw - 32px)); }
+:root .palette-input { height: 42px; padding: 0 12px; border-bottom-color: var(--line-hard); }
+:root .palette-input input, :root .workstation .palette-input input { font-size: 14px; }
+:root .palette-list { padding: 3px; }
+:root .palette [cmdk-group-heading] { padding: 7px 9px 3px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: var(--faint); }
+:root .palette [cmdk-item] { min-height: 28px; padding: 3px 9px; font-size: 13px; }
+:root .palette-input kbd, :root .palette-foot kbd { background: transparent; box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .palette-foot { padding: 6px 12px; border-top-color: var(--line-hard); font-size: 11.5px; }
+:root .loop-toast { padding: 7px 7px 7px 12px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float), inset 3px 0 0 var(--accent); font-size: 12.5px; }
+:root .loop-toast button { padding: 2px 9px; font-size: 12px; }
+:root .hint-tooltip { padding: 3px 7px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 11.5px; }
+:root .safety-dialog { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ---------- 7. 구조: 랙 모듈처럼 — 각진 카드, 위에 매체 색 2px 띠, 머리 칸은 매체 색이 아주 엷게 ---------- */
+:root .structure-canvas { box-shadow: inset 0 0 0 1px var(--line-hard); background-color: var(--bg); background-image: radial-gradient(circle, rgb(var(--ink-rgb) / .06) 1px, transparent 1.2px); background-size: 16px 16px; }
+:root .module-node {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .13), 0 2px 0 rgba(0, 0, 0, .45);
+  background-image: linear-gradient(color-mix(in srgb, var(--node-c, var(--muted)) 9%, transparent), transparent 34px);
+}
+:root .module-node::before { left: 0; right: 0; top: 0; width: auto; height: 2px; background: var(--node-c); }
+:root .module-head { padding: 8px 10px 0; }
+:root .module-node .module-head strong { font-size: 12.5px; }
+:root .module-node small.module-support { padding: 1px 10px 6px 26px; font-family: var(--mono); font-size: 10.5px; color: color-mix(in srgb, var(--node-c, var(--muted)) 45%, var(--faint)); }
+:root .kind-dot { width: 7px; height: 7px; box-shadow: none; }
+:root .module-ports { border-top-color: var(--line-hard); }
+:root .port-row { height: 22px; padding: 0 10px; font-size: 11.5px; }
+:root .port-row small { font-size: 10px; }
+/* 단자: 원(뜻이 있음) — 2px 고리, 이어지면 채움. 흐린 빛 고리 대신 단단한 바깥 1px */
+:root .module-node .react-flow__handle.port-handle { width: 10px; height: 10px; border-width: 2px; box-shadow: 0 0 0 1px var(--bg); }
+:root .module-node[data-connecting] .port-row[data-fit="yes"] .port-handle { box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--port-c); }
+/* 고른 노드: 흰 1px 선 + 1px 틈(빛 번짐 없음) */
+:root .react-flow__node .module-node.selected, :root .dependency-node .module-node.selected, :root .module-node.selected {
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .13), 0 0 0 1px var(--bg), 0 0 0 2px var(--text-hi);
+}
+:root .dependency-node .module-node { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .4), 0 2px 0 rgba(0, 0, 0, .45); }
+:root .structure-canvas .react-flow__edge-path { stroke-width: 1.5; }
+:root .structure-canvas .react-flow__edge:hover .react-flow__edge-path { stroke-width: 2.5; }
+:root .structure-canvas .react-flow__edge.selected .react-flow__edge-path { stroke-width: 2.5; }
+:root .workstation .react-flow__controls button { width: 24px; height: 24px; min-height: 24px !important; padding: 5px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-hard); }
+
+/* 작품 목록: 행 격자, 고른 행은 왼쪽 파란 2px */
+:root .node-outline { gap: 0; padding: 2px 0; }
+:root .node-outline h2 { margin: 4px 8px 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: var(--faint); }
+:root .workstation .node-outline button { min-height: 26px; padding: 2px 10px; font-size: 12px; box-shadow: none; border-bottom: 1px solid var(--line); }
+:root .workstation .node-outline button[aria-pressed="true"] { background: rgba(10, 132, 255, .12); box-shadow: inset 2px 0 0 var(--accent); }
+
+/* ---------- 8. Inspector: 값 카드는 각진 칸, 위 1px 매체 색. 숫자는 더 또렷하게 ---------- */
+:root .inspector { padding: 8px 10px 12px; }
+:root .inspector h3 { font-size: 15px; margin-top: 10px; }
+:root .inspector .inspector-kind { color: color-mix(in srgb, var(--node-c, var(--muted)) 55%, var(--faint)); }
+:root .inspector-reach { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 6px 8px; }
+:root .parameter { margin: 8px 0; padding: 8px 9px 7px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-hard), inset 0 1px 0 var(--node-c, var(--accent)); }
+:root .workstation .scrub-number { height: var(--h-ctl); font-size: 12.5px; }
+:root .knob-track { stroke-linecap: butt; stroke: rgb(var(--ink-rgb) / .12); }
+:root .knob-value { stroke-linecap: butt; }
+:root .bar-track { height: 6px; margin-top: -3px; }
+:root .workstation .inspector .panel-heading button { min-height: 22px; padding: 0 8px; font-size: 11.5px; }
+/* 명령 검색 입력 칸은 상자 없이(머리줄 전체가 입력) */
+:root .workstation .palette-input input, :root .palette-input input, :root .workstation .palette-input input:focus { min-height: 0; padding: 0; background: transparent; box-shadow: none !important; }
+/* 비활성 기본 단추: 파랑을 빼고 글은 읽히게(실제 PC "만들게 하기"가 안 보였음) */
+:root .workstation button.primary:disabled, :root .start-card button.primary:disabled { background: var(--raised); color: #6f87a6; box-shadow: inset 0 0 0 1px rgba(10, 132, 255, .25); }
+
+/* ---------- 9. D-03 남은 화면: 버전 나무·나란히 재기·합치기·고른 물체 ---------- */
+/* 비교표 미니 그래프 = 그 줄의 매체 색(GAP-042 "조작기 속 실제 미니 피드백"·색은 매체만). 원래와 다른 칸은 엷은 면 + 왼쪽 1px */
+.branch-compare tr[data-medium="audio"] { --row-c: var(--m-audio); } .branch-compare tr[data-medium="image"] { --row-c: var(--m-image); }
+.branch-compare tr[data-medium="3d"] { --row-c: var(--m-3d); } .branch-compare tr[data-medium="control"] { --row-c: var(--m-control); }
+.branch-compare tr[data-medium="event"] { --row-c: var(--m-event); } .branch-compare tr[data-medium="out"] { --row-c: var(--text); }
+:root .branch-compare .branch-spark { color: var(--row-c, var(--muted)); }
+:root .branch-compare tbody th[scope="row"] { box-shadow: inset 2px 0 0 var(--row-c, transparent); padding-left: 8px; }
+:root .branch-compare td[data-differs] { background: rgb(var(--ink-rgb) / .035); box-shadow: inset 1px 0 0 var(--row-c, var(--line-loud)); }
+:root .branch-compare table { border-collapse: collapse; }
+:root .branch-compare th, :root .branch-compare td { border-color: var(--line-hard); }
+:root .branch-compare thead th strong { font-size: 12px; }
+:root .branch-compare thead small { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+:root .branch-compare td small { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 떠 있는 판의 머리줄 = 패널 머리줄과 같은 면 */
+:root .version-tree > header, :root .merge-panel > header, :root .object-panel > header, :root .preview-picker > header, :root .four-panel > header {
+  min-height: 28px; padding: 3px 4px 3px 10px; background: var(--surface-head); border-bottom: 1px solid var(--line-hard); font-size: 12px;
+}
+/* 합치기 창의 고르기 줄: 체크칸은 늘 글 왼쪽(긴 줄이 체크칸 아래로 떨어지지 않게) */
+:root .merge-panel label:has(> input[type=checkbox], > input[type=radio]) { display: block; position: relative; padding-left: 24px; }
+:root .merge-panel label > input[type=checkbox], :root .merge-panel label > input[type=radio] { position: absolute; left: 4px; top: .15em; margin: 0; }
+/* 버전 나무 줄: 깊이에 맞춘 들여쓰기 선, 지금 버전 = 왼쪽 파랑 2px */
+:root .version-tree .version-node { box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .version-tree .version-node[aria-current] { background: rgba(10, 132, 255, .12); box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px rgba(10, 132, 255, .45); }
+:root .version-tree .fidelity { font-family: var(--mono); font-size: 10px; }
+/* 고른 물체 판: 규칙 줄은 행 격자 */
+:root .object-panel button { box-shadow: inset 0 0 0 1px var(--line-hard); }
+
+/* PD-12 MIDI 배우기 안내(구조 위, 기다리는 동안만) */
+:root .midi-learn { position: absolute; z-index: 6; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 10px; background: var(--raised); box-shadow: var(--shadow-float), inset 3px 0 0 var(--m-control); font-size: 12px; white-space: nowrap; }
+/* MIC-LINE-OVERLAP(실기기 2026-11-12): 마이크 줄은 노드가 있는 동안 계속 보이므로 떠 있지 않고 제 줄을 차지한다 — 떠 있으면 구조 탭(Max 실제 구조 등)을 덮음. MIDI 배우기 알림은 잠깐이라 그대로 뜸. */
+:root .midi-learn.mic-line { position: static; transform: none; flex: none; align-self: flex-start; max-width: 100%; margin: 0 0 4px; white-space: normal; box-shadow: inset 3px 0 0 var(--m-control); }
+
+/* PD-12 장면 막대(SCENE-01): 결과 위, 버전 막대 바로 위에 한 줄(좁으면 줄바꿈) */
+:root .scene-bar { position: absolute; z-index: 7; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: min(1100px, calc(100% - 96px)); padding: 5px 8px; background: var(--surface); box-shadow: var(--shadow-float), inset 0 2px 0 var(--m-event); font-size: 12px; }
+:root .scene-bar .scene-title { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; color: var(--m-event); margin-right: 2px; }
+:root .scene-bar label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+:root .scene-bar input[type=number] { width: 58px; }
+:root .scene-bar .scene-mix input[type=range] { width: 120px; }
+:root .scene-bar .scene-status { flex: 1 1 200px; min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .scene-bar select { width: 210px; max-width: 32vw; }
+/* PD-12 가벼운 미리보기 표시(결과 왼쪽 아래, 늘 보임 — 가볍게 보는 걸 잊지 않게) */
+:root .preview-note { position: absolute; z-index: 5; left: 12px; bottom: 56px; margin: 0; padding: 2px 8px; font-size: 11.5px; background: rgb(var(--base-rgb) / .86); box-shadow: inset 0 0 0 1px rgba(255, 214, 10, .45); color: #e8d27a; pointer-events: auto; }
+
+/* ── PK-19 고대비(Windows 대비 테마 = forced-colors) — 평소 화면은 바뀌지 않음 ─────────────────────────────
+   대비 테마에서는 브라우저가 글·배경·테두리 색을 시스템 색으로 바꾸고 box-shadow를 지운다. 이 앱은 "눌림·고름·패널 테두리"를
+   배경 농도와 box-shadow로만 그려서, 대비 테마에서는 지금 보기(결과/구조/나란히)·고른 노드·고른 목록 줄·눌린 단추가 구별되지 않았다(실측).
+   → 대비 테마일 때만 시스템 색(Highlight·ButtonText·CanvasText)으로 같은 뜻을 다시 그린다. 모양 새 안이 아니라 뜻을 지키는 고침. */
+@media (forced-colors: active) {
+  .workstation :is(button, [role="button"])[aria-pressed="true"],
+  .workstation :is(button, [role="button"])[aria-current]:not([aria-current="false"]),
+  .workstation [role="menuitemradio"][aria-checked="true"],
+  .palette [cmdk-item][data-selected="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; outline: 1px solid HighlightText; outline-offset: -3px; }
+  .workstation :is(button, [role="button"])[aria-pressed="true"] * { forced-color-adjust: none; color: HighlightText !important; }
+  .workstation .segmented-thumb { display: none; }
+  /* 고른 노드·연결 — 평소엔 흰 box-shadow 테두리 */
+  .workstation .module-node.selected { outline: 3px solid Highlight; outline-offset: 1px; }
+  .workstation .module-node:not(.selected):not([data-coverage="none"]) { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .workstation .react-flow__edge.selected .react-flow__edge-path { stroke: Highlight !important; }
+  /* 단추·패널 경계 — 평소엔 box-shadow 1px 선이라 대비 테마에서 사라짐 */
+  /* 경계는 outline으로(테두리 두께가 바뀌면 배치가 밀림) */
+  .workstation button:not([aria-pressed="true"]), .workstation select, .workstation input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]) { outline: 1px solid ButtonText; outline-offset: -1px; }
+  .workstation button:disabled { outline-color: GrayText; }
+  .free-panel, .workstation .object-panel, .workstation .fragment-bench, .workstation .context-menu, .workstation .library-drawer { outline: 1px solid CanvasText; outline-offset: -1px; }
+  /* 초점 표시: 평소 1px 파랑 → 대비 테마에선 시스템 강조 2px(입력 칸은 평소 box-shadow라 사라졌음) */
+  .workstation :focus-visible, .workstation input:focus, .workstation select:focus, .workstation textarea:focus { outline: 2px solid Highlight !important; outline-offset: 1px; }
+}
+/* PK-19: 진실 표시(실제 화면/MOCK·연결)가 좁은 창에서 글자 중간이 잘려 보였다(1100~1440, 실제 TD 글이면 1920 아래 전부) → 끝을 …로, 전체 글은 title */
+.workspace-toolbar .mock-badge-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* NOTICE-INLINE: 알림이 아래 설명 줄 안에 들어감(조작 칸을 덮지 않음). 길면 …로 줄이고 전체 글은 올려 보기(title) */
+/* 알림이 뜨고 사라질 때 줄 높이가 1px도 달라지지 않게(높이가 바뀌면 결과 화면 크기가 바뀌어 끌기 값이 어긋남) — 자리 높이를 단추 높이(20px)로 못 박음 */
+.manual-heading > span.notice-slot { display: flex; flex: 1 1 0; min-width: 0; height: 20px; overflow: hidden; justify-content: center; align-items: center; }
+:root .loop-toast.in-line { position: relative; left: auto; bottom: auto; transform: none; display: block; box-sizing: border-box; height: 20px; min-width: 0; max-width: 100%; padding: 0 10px; border-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: inset 3px 0 0 var(--accent); font-size: 12px; line-height: 20px; }
+:root .loop-toast.in-line:has(button) { padding-right: 78px; }
+:root .loop-toast.in-line button { position: absolute; right: 2px; top: 1px; min-height: 18px; height: 18px; padding: 0 8px; line-height: 16px; }
+/* SEG-THUMB-CLICK: 보기 전환의 미끄러지는 판은 장식 — 미끄러지는 동안(약 0.2초) 지나가는 단추의 클릭을 가로채지 않게(판은 눌린 단추의 자식이라, 가로채면 방금 누른 보기가 다시 눌렸다) */
+.segmented-thumb { pointer-events: none; }

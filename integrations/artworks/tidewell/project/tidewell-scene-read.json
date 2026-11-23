@@ -1,0 +1,196 @@
+{
+ "file": {
+  "name": "tidewell.blend",
+  "sha256": "bccae43f6227fb358f2dd4a9400374026d669324cdcd5e9a033464d6188807d7",
+  "blenderVersion": "5.3.0"
+ },
+ "objects": [
+  {
+   "name": "Crystal",
+   "type": "MESH",
+   "modifiers": [
+    {
+     "name": "GeometryNodes",
+     "type": "NODES",
+     "group": "TW_Crystal"
+    }
+   ]
+  },
+  {
+   "name": "Brine",
+   "type": "MESH",
+   "modifiers": [
+    {
+     "name": "GeometryNodes",
+     "type": "NODES",
+     "group": "TW_Brine"
+    },
+    {
+     "name": "Solidify",
+     "type": "SOLIDIFY"
+    }
+   ]
+  },
+  {
+   "name": "Cavern",
+   "type": "MESH",
+   "modifiers": [
+    {
+     "name": "GeometryNodes",
+     "type": "NODES",
+     "group": "TW_Cavern"
+    }
+   ]
+  },
+  {
+   "name": "Mist",
+   "type": "MESH",
+   "modifiers": []
+  },
+  {
+   "name": "CausticSpot",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "CausticDown",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "PoolGlow",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "RimLight",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "CoreGlow",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "CamAim",
+   "type": "EMPTY",
+   "modifiers": []
+  },
+  {
+   "name": "Cam",
+   "type": "CAMERA",
+   "modifiers": []
+  }
+ ],
+ "groups": [
+  {
+   "name": "TW_Crystal",
+   "interface": [
+    {
+     "name": "Geometry",
+     "index": 0,
+     "type": "NodeSocketGeometry",
+     "dir": "out",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Growth",
+     "index": 0,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_1",
+     "value": 0.6000000238418579,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "name": "Branching",
+     "index": 1,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_2",
+     "value": 0.550000011920929,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "name": "Dissolve",
+     "index": 2,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_3",
+     "value": 0,
+     "animated": true,
+     "min": 0,
+     "max": 1
+    },
+    {
+     "name": "Seed",
+     "index": 3,
+     "type": "NodeSocketInt",
+     "dir": "in",
+     "id": "Socket_4",
+     "value": 7,
+     "min": 0,
+     "max": 100000
+    }
+   ]
+  },
+  {
+   "name": "TW_Brine",
+   "interface": [
+    {
+     "name": "Geometry",
+     "index": 0,
+     "type": "NodeSocketGeometry",
+     "dir": "out",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Ripple",
+     "index": 0,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_1",
+     "value": 0.15000000596046448,
+     "animated": true,
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  {
+   "name": "TW_Cavern",
+   "interface": [
+    {
+     "name": "Geometry",
+     "index": 0,
+     "type": "NodeSocketGeometry",
+     "dir": "out",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Roughness",
+     "index": 0,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_1",
+     "value": 1,
+     "min": 0,
+     "max": 2
+    },
+    {
+     "name": "Seed",
+     "index": 1,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_2",
+     "value": 3,
+     "min": 0,
+     "max": 1000
+    }
+   ]
+  }
+ ]
+}

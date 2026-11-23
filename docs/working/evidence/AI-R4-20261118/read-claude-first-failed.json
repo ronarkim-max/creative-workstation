@@ -1,0 +1,80 @@
+{
+  "at": "2026-11-18T03:14:11.295Z",
+  "mode": "read",
+  "model": "cli:claude",
+  "route": "subscription-cli cli:claude",
+  "paidApi": "none",
+  "node": "v24.22.1",
+  "platform": "win32",
+  "about": "실제 모델이 작품 그래프·바깥 구조를 읽는가 — 구조에만 있는 사실을 물어 정답과 대조",
+  "worldKind": "synthetic(받은 구조와 같은 모양의 시험 구조 — 실제 앱에서 받은 것이 아님)",
+  "limits": {
+    "graphChars": 60000,
+    "worldValuesPerApp": 24
+  },
+  "reports": [
+    {
+      "case": "small-20",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "nodes": 20,
+      "graphChars": 20591,
+      "overLimit": false,
+      "worldListed": {
+        "td": "TouchDesigner 실제 구조 40단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 40개 중 앞 24개만 이 목록에 있음(나머지 16개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "blender": "Blender 실제 구조 30단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 30개 중 앞 24개만 이 목록에 있음(나머지 6개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "max": "Max 실제 구조 94단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 94개 중 앞 24개만 이 목록에 있음(나머지 70개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "live": "Ableton Live 실제 구조 50단계 받음 · 값은 read 단계로 작품 입력이 됨(읽기만) · 값 50개 중 앞 24개만 이 목록에 있음(나머지 26개는 실리지 않음 — 모르는 값은 지어내지 말 것)"
+      },
+      "sent": true,
+      "rejected": null,
+      "questions": [],
+      "right": 0,
+      "total": 15,
+      "ms": 0,
+      "error": "instruction must be a non-empty string of at most 2000 characters"
+    },
+    {
+      "case": "large-150",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "nodes": 150,
+      "graphChars": 47091,
+      "overLimit": false,
+      "worldListed": {
+        "td": "TouchDesigner 실제 구조 40단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 40개 중 앞 24개만 이 목록에 있음(나머지 16개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "blender": "Blender 실제 구조 30단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 30개 중 앞 24개만 이 목록에 있음(나머지 6개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "max": "Max 실제 구조 94단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 94개 중 앞 24개만 이 목록에 있음(나머지 70개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "live": "Ableton Live 실제 구조 50단계 받음 · 값은 read 단계로 작품 입력이 됨(읽기만) · 값 50개 중 앞 24개만 이 목록에 있음(나머지 26개는 실리지 않음 — 모르는 값은 지어내지 말 것)"
+      },
+      "sent": true,
+      "rejected": null,
+      "questions": [],
+      "right": 0,
+      "total": 15,
+      "ms": 0,
+      "error": "instruction must be a non-empty string of at most 2000 characters"
+    },
+    {
+      "case": "over-limit-400",
+      "model": "cli:claude",
+      "grade": "real-ai",
+      "nodes": 400,
+      "graphChars": 98341,
+      "overLimit": true,
+      "worldListed": {
+        "td": "TouchDesigner 실제 구조 40단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 40개 중 앞 24개만 이 목록에 있음(나머지 16개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "blender": "Blender 실제 구조 30단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 30개 중 앞 24개만 이 목록에 있음(나머지 6개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "max": "Max 실제 구조 94단계 받음 · 보내기는 send 단계로 제안만(사람이 승인) · 값 94개 중 앞 24개만 이 목록에 있음(나머지 70개는 실리지 않음 — 모르는 값은 지어내지 말 것)",
+        "live": "Ableton Live 실제 구조 50단계 받음 · 값은 read 단계로 작품 입력이 됨(읽기만) · 값 50개 중 앞 24개만 이 목록에 있음(나머지 26개는 실리지 않음 — 모르는 값은 지어내지 말 것)"
+      },
+      "sent": true,
+      "rejected": null,
+      "questions": [],
+      "right": 0,
+      "total": 15,
+      "ms": 0,
+      "error": "instruction must be a non-empty string of at most 2000 characters"
+    }
+  ]
+}

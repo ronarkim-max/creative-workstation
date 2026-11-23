@@ -1,17 +1,57 @@
 :root {
-  --bg: #121316;
-  --bg-elevated: #1b1d22;
-  --border: #2c2f36;
-  --text: #e6e7ea;
-  --text-muted: #9a9ea8;
+  /* 디자인 시스템 v2 (docs/working/DESIGN_SYSTEM_V2_PD11.md) — 변수 이름은 v1 그대로(기존 규칙이 새 값을 읽음).
+     어두운 스튜디오 장비의 정밀함 + Apple의 재질·움직임. 색은 매체만, 상태는 밝기·테두리. */
+  --bg: #0b0c0f;
+  --surface: #131418;
+  --raised: #1a1c21;
+  --raised-2: #22242a;
+  --material: rgba(30, 32, 38, .74);
+  --material-blur: blur(22px) saturate(160%);
+  --line: rgba(255, 255, 255, .07);
+  --line-strong: rgba(255, 255, 255, .12);
+  --line-loud: rgba(255, 255, 255, .22);
+  --text: #ececf1;
+  --muted: #9a9ca6;
+  --faint: #5d6069;
+  --focus: #f4f4f7;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, .16);
+  --ring: 0 0 0 2px rgba(10, 132, 255, .9);
+  --danger: #ff453a;
+  --ok: #30d158;
+  --warn: #ffd60a;
+  --fill-1: rgba(255, 255, 255, .055);
+  --fill-2: rgba(255, 255, 255, .09);
+  --fill-3: rgba(255, 255, 255, .13);
+  --shadow-float: 0 10px 36px rgba(0, 0, 0, .5), 0 0 0 1px var(--line-strong);
+  --r-ctl: 6px;
+  --r-card: 8px;
+  --r-panel: 12px;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --t-in: 160ms;
+  --t-out: 120ms;
+  --ui: 'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, 'Segoe UI', 'Noto Sans KR', sans-serif;
+  /* 매체 색: 색은 매체만 뜻한다 */
+  --m-audio: #3ee0c0;
+  --m-image: #a78bfa;
+  --m-3d: #5aa9ff;
+  --m-light: #ffc24b;
+  --m-control: #ff7aa8;
+  --m-event: #c6f36b;
+  --mono: 'JetBrains Mono', D2Coding, Consolas, ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* 옛 이름은 새 값으로(기존 CSS가 그대로 따라오게) */
+  --bg-elevated: var(--surface);
+  --border: var(--line);
+  --text-muted: var(--muted);
   --mock: #f2b84b;
 
   color-scheme: dark;
-  /* 한글 글리프가 확실히 있는 폰트를 명시 (Windows / macOS / Linux 순) */
-  font-family: system-ui, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR',
-    'NanumGothic', sans-serif;
-  font-size: 14px;
-  line-height: 1.4;
+  /* 한글 글리프가 확실히 있는 폰트를 명시 (설치하지 않음: 있으면 씀) */
+  font-family: var(--ui);
+  font-size: 13px;
+  line-height: 1.45;
+  font-feature-settings: 'ss06', 'tnum' 0;
+  -webkit-font-smoothing: antialiased;
   color: var(--text);
   background: var(--bg);
 }

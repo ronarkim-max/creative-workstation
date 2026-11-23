@@ -1,0 +1,119 @@
+/**
+ * PROJECT-RECOVERY-01 (품질 감사 Q-03, P0): 저장하지 않은 작업을 잃지 않게.
+ *
+ * - 자동 저장: 작품이 바뀌면 잠시 뒤 이 컴퓨터(localStorage)에 작품 전체를 쓴다. 실패(용량·차단)는 숨기지 않는다.
+ * - 직전 작업: 다른 작품으로 바꾸기 직전의 작업을 따로 하나 남긴다(바꾼 뒤에도 되찾을 수 있게).
+ * - 복구: 다시 켰을 때 저장하지 않은 작업이 남아 있으면 이어서 할지 묻는다.
+ * 읽을 때는 작품 파일 열기와 같은 엄격한 검사(parseProject)를 거친다. 깨진 기록은 지우지 않고 알린다.
+ * ASSUMPTION: 한 컴퓨터·한 창 기준. 버전(이번 실행의 갈래)은 자동 저장에 넣지 않는다(기존 그대로 실행 동안만).
+ */
+import { parseProject, serializeProject } from '../model/session.ts'
+import type { Project } from '../model/types.ts'
+
+export const AUTOSAVE_KEY = 'cw.autosave.v1'
+export const PREVIOUS_KEY = 'cw.autosave.previous.v1'
+
+export interface AutosaveRecord {
+  v: 1
+  /** 쓴 시각(ms) */
+  at: number
+  /** 파일로 저장한 뒤 바뀐 것이 있는지(복구를 물을지) */
+  dirty: boolean
+  project: string
+}
+
+export type AutosaveRead = { ok: true; at: number; dirty: boolean; document: Project } | { ok: false; reason: string } | null
+
+export function writeAutosave(storage: Storage, project: Project, dirty: boolean, at: number, key = AUTOSAVE_KEY): string | null {
+  try {
+    const record: AutosaveRecord = { v: 1, at, dirty, project: serializeProject(project) }
+    storage.setItem(key, JSON.stringify(record))
+    return null
+  } catch (e) {
+    return `자동 저장을 하지 못했어요(${e instanceof Error ? e.name : '알 수 없음'}) · 파일로 저장해 두세요`
+  }
+}
+
+/** 남아 있는 자동 저장. 없으면 null. 깨졌으면 이유(지우지 않음). */
+export function readAutosave(storage: Storage, key = AUTOSAVE_KEY): AutosaveRead {
+  let text: string | null
+  try { text = storage.getItem(key) } catch { return { ok: false, reason: '이 컴퓨터 저장소를 읽을 수 없어요' } }
+  if (text === null) return null
+  let rec: Partial<AutosaveRecord>
+  try { rec = JSON.parse(text) as Partial<AutosaveRecord> } catch { return { ok: false, reason: '자동 저장 기록이 깨졌어요' } }
+  if (rec?.v !== 1 || typeof rec.at !== 'number' || !Number.isFinite(rec.at) || typeof rec.dirty !== 'boolean' || typeof rec.project !== 'string') return { ok: false, reason: '자동 저장 기록의 모양이 달라요' }
+  const parsed = parseProject(rec.project)
+  if (!parsed.ok) return { ok: false, reason: `자동 저장된 작품을 열 수 없어요: ${parsed.error.message}` }
+  return { ok: true, at: rec.at, dirty: rec.dirty, document: parsed.document }
+}
+
+/** 다른 작품으로 바꾸기 직전: 지금 작업을 "직전 작업"으로 따로 남긴다. */
+export function keepPrevious(storage: Storage, project: Project, at: number): string | null {
+  return writeAutosave(storage, project, true, at, PREVIOUS_KEY)
+}
+
+export function clearAutosave(storage: Storage): void {
+  try { storage.removeItem(AUTOSAVE_KEY) } catch { /* 저장소가 막혀 있으면 지울 것도 없다 */ }
+}
+
+// ---- 버전(실험 갈래)도 자동 저장 (Q-03 확장: 전에는 앱을 다시 켜면 버전 나무가 모두 사라졌음) ----
+export const VERSIONS_KEY = 'cw.autosave.versions.v1'
+export const PREVIOUS_VERSIONS_KEY = 'cw.autosave.previous.versions.v1'
+export const MAX_SAVED_VERSIONS = 32
+
+/** 저장하는 한 버전: 갈라질 때 작품(base)과 지금 작품. 버전 안의 실행 취소 기록은 저장하지 않는다(ASSUMPTION). */
+export interface SavedVersion {
+  id: string
+  name: string
+  startT: number
+  sourceId: string | null
+  parentId: string | null | 'unknown'
+  createdAt: number
+  fidelity?: { level: 'deterministic-mock' | 'approximate'; short: string; lines: string[] }
+  candidate?: boolean
+  starred?: boolean
+  baseRevision: number
+  base: Project
+  current: Project
+}
+
+/** workId = 이 버전들이 갈라져 나온 작품의 id(다른 작품에 잘못 붙지 않게) */
+export function writeVersions(storage: Storage, workId: string, versions: readonly SavedVersion[], at: number, key = VERSIONS_KEY): string | null {
+  try {
+    const list = versions.slice(-MAX_SAVED_VERSIONS).map((v) => ({ ...v, base: serializeProject(v.base), current: serializeProject(v.current) }))
+    storage.setItem(key, JSON.stringify({ v: 1, at, workId, versions: list }))
+    return versions.length > MAX_SAVED_VERSIONS ? `버전이 많아 최근 ${MAX_SAVED_VERSIONS}개만 이 컴퓨터에 자동 저장했어요` : null
+  } catch (e) {
+    return `버전을 자동 저장하지 못했어요(${e instanceof Error ? e.name : '알 수 없음'})`
+  }
+}
+
+/** 남아 있는 버전들. 읽을 수 없는 버전은 버리고 그 수를 센다(기록 자체는 지우지 않음). */
+export function readVersions(storage: Storage, workId: string, key = VERSIONS_KEY): { versions: SavedVersion[]; dropped: number } {
+  let text: string | null
+  try { text = storage.getItem(key) } catch { return { versions: [], dropped: 0 } }
+  if (text === null) return { versions: [], dropped: 0 }
+  let rec: { v?: unknown; workId?: unknown; versions?: unknown }
+  try { rec = JSON.parse(text) as typeof rec } catch { return { versions: [], dropped: 1 } }
+  if (rec?.v !== 1 || !Array.isArray(rec.versions)) return { versions: [], dropped: 1 }
+  if (rec.workId !== workId) return { versions: [], dropped: 0 } // 다른 작품의 버전
+  const out: SavedVersion[] = []
+  let dropped = 0
+  for (const raw of rec.versions as Record<string, unknown>[]) {
+    const str = (x: unknown, max: number) => typeof x === 'string' && x.length >= 1 && x.length <= max
+    const fin = (x: unknown) => typeof x === 'number' && Number.isFinite(x)
+    const parent = raw?.parentId
+    if (!raw || !str(raw.id, 128) || !str(raw.name, 120) || !fin(raw.startT) || !fin(raw.createdAt) || !fin(raw.baseRevision) || !(raw.sourceId === null || str(raw.sourceId, 128)) || !(parent === null || parent === 'unknown' || str(parent, 128)) || typeof raw.base !== 'string' || typeof raw.current !== 'string') { dropped++; continue }
+    const base = parseProject(raw.base), current = parseProject(raw.current)
+    if (!base.ok || !current.ok) { dropped++; continue }
+    const f = raw.fidelity as SavedVersion['fidelity'] | undefined
+    const fidelity = f && (f.level === 'deterministic-mock' || f.level === 'approximate') && typeof f.short === 'string' && Array.isArray(f.lines) && f.lines.every((l) => typeof l === 'string') ? { level: f.level, short: f.short, lines: [...f.lines] } : undefined
+    out.push({ id: raw.id as string, name: raw.name as string, startT: raw.startT as number, sourceId: raw.sourceId as string | null, parentId: parent as SavedVersion['parentId'], createdAt: raw.createdAt as number, baseRevision: raw.baseRevision as number, base: base.document, current: current.document, ...(fidelity ? { fidelity } : {}), ...(raw.candidate === true ? { candidate: true } : {}), ...(raw.starred === true ? { starred: true } : {}) })
+  }
+  return { versions: out, dropped }
+}
+
+/** 자동 저장된 버전을 "직전 작업" 쪽으로 옮긴다(다른 작품으로 바꾸기 직전). */
+export function keepPreviousVersions(storage: Storage): void {
+  try { const t = storage.getItem(VERSIONS_KEY); if (t !== null) storage.setItem(PREVIOUS_VERSIONS_KEY, t) } catch { /* 저장소가 막혀 있으면 할 수 없음 */ }
+}

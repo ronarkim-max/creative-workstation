@@ -21,5 +21,15 @@ socket.on('message', (packet, peer) => {
     }
   } catch { /* not a supported message */ }
 });
+// Max -> app (2026-11-04): the separate 'from_max' number box. Same /cw/amount float, sent to the app's own
+// port 7413 only while the app has "Max 잇기" on. Values received above go to a different box, so nothing loops.
+const APP_PORT = 7413;
+max.addHandler('from_max', value => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) { max.post('CW: from_max must be 0..1'); return; }
+  const packet = Buffer.alloc(20);
+  prefix.copy(packet, 0);
+  packet.writeFloatBE(value, 16);
+  socket.send(packet, APP_PORT, '127.0.0.1');
+});
 socket.on('error', error => { max.post(`CW receiver stopped: ${error.code}`); socket.close(); });
 socket.bind(7400, '127.0.0.1', () => max.post('CW loopback receiver ready on 7400'));

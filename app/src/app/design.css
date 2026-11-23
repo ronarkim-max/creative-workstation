@@ -1,0 +1,335 @@
+/* ==== 디자인 시스템 v1 적용 (docs/working/DESIGN_SYSTEM_V1.md) — workspace.css 위에 덮어씀 ==== */
+
+/* 바탕·면·글자 */
+body, .workstation { background: var(--bg); color: var(--text); }
+.workspace-toolbar { background: var(--bg); border-bottom: 1px solid var(--line); }
+.workspace-toolbar h1 { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.workspace-toolbar .muted, .muted { color: var(--muted); }
+.workspace-viewbar { background: var(--bg); border-bottom: 1px solid var(--line); }
+
+/* 머리 상태 표시: 매체 색 없는 조용한 알약, 외부 실제 화면이면 초록 */
+.mock-badge { border: 1px solid var(--line-strong); color: var(--muted); background: transparent; font-size: 11px; font-weight: 500; }
+.mock-badge[data-external="true"] { border-color: var(--ok); color: var(--ok); }
+
+/* 버튼·입력: 얇은 테두리, 눌림은 흰 테두리(색은 매체에만) */
+.workstation button { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px; }
+.workstation button:hover:not(:disabled) { border-color: var(--edge); background: var(--raised); }
+.workstation button[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); background: var(--raised); }
+.workstation button:disabled { color: var(--faint); border-color: var(--line); }
+.workstation input, .workstation select, .workstation textarea { background: var(--bg); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px; }
+.workstation input[type="number"], .workstation output { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.workstation :focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+
+/* 패널: 머리카락 테두리, 제목은 작은 대문자 고정폭 이름표 */
+.free-panel { background: var(--surface); border-color: var(--line); }
+.free-panel .panel-title, .free-panel > header, .panel-heading h2 { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+
+/* ---- 결과 화면: 어두운 스튜디오 + 미니멀. 그림이 주인공, 도구는 조용히 ---- */
+.result-stage { background: #000; }
+/* 결과만: MOCK 표시는 오른쪽 위 상태 한 줄로 합치고(그 줄이 이미 '임시 MOCK'이라고 말함), 평소엔 흐리게 */
+.stage-picture > small:not(.td-picture-status) { display: none; }
+.stage-picture > .td-picture-status { font-size: 11px; color: var(--muted); opacity: .45; transition: opacity .15s; }
+.stage-picture > .td-picture-status[data-status="showing"] { color: var(--ok); }
+.result-stage:hover .td-picture-status, .result-stage:focus-within .td-picture-status { opacity: 1; }
+.stage-actions { opacity: .35; transition: opacity .15s; }
+.result-stage:hover .stage-actions, .stage-actions:focus-within { opacity: 1; }
+/* HINT-ON-PICTURE(real-app 2026-11-07): 밝은 TD 그림 위에서 회색 글이 보이지 않았다 → 어두운 받침 + 밝은 글. */
+.pick-hint { font-size: 11px; color: var(--text); background: rgb(var(--base-rgb) / .78) !important; border: 0 !important; border-radius: 6px; padding: 4px 8px; align-self: center; }
+.td-filmstrip { background: rgb(var(--base-rgb) / .72) !important; border: 1px solid var(--line); }
+.td-filmstrip button[aria-pressed="true"] { border-color: var(--m-image) !important; }
+.td-filmstrip small { color: var(--muted); }
+
+/* ---- 구조·편집: 실험실/해커 — 고정폭, 밀도, 전부 펼침 ---- */
+.structure-canvas { background: var(--bg); border-color: var(--line); background-image: radial-gradient(circle, var(--raised) 1px, transparent 1px); background-size: 22px 22px; }
+.module-node { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px; font-family: var(--mono); }
+.module-node small { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.module-node strong { font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; font-size: 13px; }
+.module-node[data-medium] { border-left-width: 3px; }
+.module-node[data-medium="audio"] { border-left-color: var(--m-audio); }
+.module-node[data-medium="image"] { border-left-color: var(--m-image); }
+.module-node[data-medium="3d"] { border-left-color: var(--m-3d); }
+.module-node[data-medium="control"] { border-left-color: var(--m-control); }
+.module-node[data-medium="event"] { border-left-color: var(--m-event); }
+.module-node[data-medium="out"] { border-left-color: var(--focus); }
+.module-node.selected { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.port-row small { font-family: var(--mono); font-size: 9.5px; }
+.port-row[data-domain="audio"] small { color: var(--m-audio); }
+.port-row[data-domain="image"] small { color: var(--m-image); }
+.port-row[data-domain="control"] small { color: var(--m-control); }
+.port-row[data-domain="event"] small { color: var(--m-event); }
+/* PD-08 상태 관계(값이 아니라 상태의 구조) — 점선으로 "값 신호와 다른 선"임을 보임 */
+.port-row[data-domain="state"] small { color: var(--m-3d); font-style: italic; }
+/* EDGE-VCV: 선 색 = 보내는 단자의 종류. 끄는 동안 놓을 수 있는 입력 단자를 크게·밝게(React Flow가 붙이는 connectingto/valid) */
+.react-flow__edge.edge-domain-audio .react-flow__edge-path { stroke: var(--m-audio); }
+.react-flow__edge.edge-domain-image .react-flow__edge-path { stroke: var(--m-image); }
+.react-flow__edge.edge-domain-control .react-flow__edge-path { stroke: var(--m-control); }
+.react-flow__edge.edge-domain-event .react-flow__edge-path { stroke: var(--m-event); }
+.react-flow__edge.edge-domain-state .react-flow__edge-path { stroke: var(--m-3d); stroke-dasharray: 6 4; }
+.react-flow__edge.selected .react-flow__edge-path { stroke-width: 3; }
+.react-flow__handle.connectingto { scale: 1.8; box-shadow: 0 0 0 3px rgba(108,182,255,.35); }
+.react-flow__handle.connectingto.valid { background: #6cb6ff; }
+.react-flow__handle:hover { scale: 1.5; }
+.dependency-node .module-node { border-top-color: var(--muted); border-right-color: var(--muted); border-bottom-color: var(--muted); }
+.dependency-edge .react-flow__edge-path { stroke: var(--text) !important; }
+/* 슬라이더 등 기본 강조: 매체 색이 아닌 흰색 계열(색은 매체에만) */
+.workstation { accent-color: var(--text); }
+.structure-report { font-size: 11px; color: var(--muted); }
+.structure-tabs button { font-size: 11px; }
+
+/* 외부 프로그램 구조 카드: 출처의 매체 색 */
+.td-op.family-TOP { border-left: 3px solid var(--m-image); }
+.td-op.family-CHOP { border-left: 3px solid var(--m-control); }
+.td-op.family-SOP, .td-op.family-OBJ, .td-op.family-MOD { border-left: 3px solid var(--m-3d); }
+.td-op.family-DAT { border-left: 3px solid var(--m-event); }
+.td-op.td-root { box-shadow: 0 0 0 1px var(--focus), 0 0 12px rgb(var(--ink-rgb) / .18); }
+.td-params { background: var(--surface); border-color: var(--line); font-size: 12px; line-height: 1.45; }
+.td-params > strong, .td-params th, .td-params td, .td-params code, .td-params input { font-family: var(--mono); }
+.td-params > strong { font-size: 12px; overflow-wrap: anywhere; }
+/* 외부 구조 카드: 실제 종류 이름은 대소문자 그대로(noiseTOP), 한글 개수 줄은 UI 글꼴 */
+.td-op small.td-op-kind { text-transform: none; letter-spacing: 0; font-size: 10.5px; }
+.td-op small.td-op-count { font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; text-transform: none; letter-spacing: 0; font-size: 11px; }
+.td-op strong { font-family: var(--mono); font-size: 14px; }
+.td-params th { color: var(--muted); font-weight: 500; }
+.td-params td:first-of-type { min-width: 3.5em; } /* VALUE-NOWRAP(실제 Windows 11-12): 좁은 칸에서 "24"가 두 줄로 꺾였다 */
+.td-params code { color: #e9d9a6; }
+.td-ref-edge .react-flow__edge-path { stroke: #8fa3c2 !important; stroke-opacity: .8; }
+
+/* Inspector: 값은 고정폭 */
+.inspector { font-size: 12px; }
+.inspector h2, .inspector h3 { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+
+/* 외부 연결 패널 */
+.external-panel summary { font-size: 12px; color: var(--muted); }
+.td-link button[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); }
+
+/* 매뉴얼 */
+.manual-panel { background: var(--bg); border-top: 1px solid var(--line); }
+
+/* 옛 'MOCK 호박색'을 일반 강조로 쓰던 곳 → 흰색 계열(호박색은 '빛' 매체 색) */
+.workstation input[type=range] { accent-color: var(--text); }
+.workstation :focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+.dock-slot.drop-over, .dock-slot.dock-target { outline: 1px solid var(--focus); background: var(--raised); }
+.start-card button.primary { background: var(--raised); border-color: var(--focus); color: var(--focus); }
+/* 그래프 확대·축소 단추: 어두운 단추 위 밝은 아이콘 */
+.workstation .react-flow__controls button { background: var(--surface); border: 1px solid var(--line-strong); color: var(--text) !important; }
+.workstation .react-flow__controls button svg { fill: var(--text); }
+.react-flow__attribution { background: transparent !important; opacity: .35; }
+
+/* 라이브러리: 외부 조각(실제 구조) */
+.library-externals h3 { font-size: 11px; color: var(--muted); font-weight: 500; margin: 10px 10px 4px; }
+.library-external { border-left: 3px solid var(--m-image); }
+.library-external[data-source="blender"] { border-left-color: var(--m-3d); }
+.library-externals li { position: relative; }
+.library-externals li:has(.library-ext-plug) .library-external { padding-right: 58px; }
+.library-ext-noplug { display: block; margin: -4px 0 10px 16px; font-size: 11px; } /* PLUG-HONEST: 그 조각의 '담긴 것' 줄 바로 아래, 같은 들여쓰기 */
+.library-ext-plug { position: absolute; right: 8px; top: 18px; font-size: 11px; padding: 2px 8px; opacity: .55; } /* 조각 줄 가운데(아래 '담긴 것'을 열어도 그대로) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.inspector-reach { font-size: 11px; color: var(--muted); margin: 4px 0 8px; }
+.inspector-reach p { margin: 2px 0; line-height: 1.45; }
+.inspector-reach strong { color: var(--text); font-weight: 500; margin-right: 4px; }
+.library-file { display: flex; gap: 6px; padding: 0 10px 6px; font-size: 11px; }
+.library-file button { font-size: 11px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 4px; cursor: pointer; background: transparent; color: var(--text); }
+.library-fidelity { margin: 0 10px 6px 15px; font-size: 11px; color: var(--muted); }
+.library-fidelity summary { cursor: pointer; width: max-content; }
+.library-fidelity p { margin: 4px 0 0; line-height: 1.45; }
+.library-fidelity strong { color: var(--text); font-weight: 500; margin-right: 4px; }
+.library-fidelity .closure-needs { margin: 4px 0 0; padding-left: 14px; line-height: 1.45; }
+.library-fidelity .closure-bind { display: block; margin: 2px 0 4px; max-width: 100%; font-size: 11px; }
+.library-externals li:hover .library-ext-plug, .library-ext-plug:focus-visible { opacity: 1; border-color: var(--m-image); }
+.library-plug-target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 8px 12px; }
+.library-plug-target select { max-width: 160px; }
+.library-plug-target small { width: 100%; }
+.library-ext-thumb { display: block; width: 64px; height: 36px; object-fit: cover; background: #000; border-radius: 3px; flex-shrink: 0; }
+.td-tear { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.td-tear summary { cursor: pointer; color: var(--text); }
+.td-tear label.check { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+.td-params input[type="number"] { width: 90px; padding: 1px 4px; font-size: 11px; min-height: 0; }
+.td-params tr[data-mode="expression"] td:first-of-type { color: var(--muted); }
+
+/* TD 시간 기록 · 여기서부터 다시(A5): 아래쪽 사건 타임라인(레퍼런스 174418·174423). 눈금 = 받은 순간, 색 점 = 앱에서 한 외부 쓰기(매체 색), 흰 점 = 고른 순간 */
+.td-time { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 6px; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.td-time-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.td-time-label { font-size: 12px; color: var(--muted); }
+.td-time-value { font-family: var(--mono); font-size: 12px; color: var(--text); margin-right: auto; }
+.td-time-value small { color: var(--muted); font-family: Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif; margin-left: 6px; }
+.td-track { position: relative; height: 22px; cursor: pointer; touch-action: none; border-radius: 4px; outline: none; }
+.td-track:focus-visible { box-shadow: 0 0 0 1px var(--focus); }
+.td-track-line { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line-strong); }
+.td-tick { position: absolute; top: 7px; width: 1px; height: 8px; background: var(--faint); }
+.td-mark { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; }
+.td-mark-version { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border: 1.5px solid; background: transparent; }
+.td-mark.unconfirmed { outline: 1px dashed currentColor; outline-offset: 1px; } /* PK-18: 확인 안 된 외부 쓰기 — 모양은 PK-19 몫 */
+/* TIMELINE-HAND: 그 프로그램에서 바뀐 순간(앱이 한 일 아님) — 위아래로 긴 막대로, 앱 사건 점과 구분 */
+.td-mark-hand { width: 3px; height: 18px; margin: -9px 0 0 -1.5px; border-radius: 1px; background: var(--m-3d, #e0a050); z-index: 1; }
+.td-mark-hand-key { display: inline-block; width: 3px !important; height: 10px !important; border-radius: 1px !important; background: var(--m-3d, #e0a050); }
+/* TIMELINE-EDIT-01: 고른 구간 · 순간 값으로 새 분기 편집 */
+.td-range { position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--focus); opacity: .28; pointer-events: none; }
+.td-moment-edit { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.td-moment-edit .td-pars { font-size: 12px; border-collapse: collapse; }
+.td-moment-edit .td-pars th { text-align: left; font-weight: 400; padding-right: 10px; }
+.td-moment-edit tr[data-edited] th { color: var(--focus); }
+.td-version-note, .version-note { display: block; font-size: 11px; }
+.td-now { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--focus); box-shadow: 0 0 0 3px rgb(var(--ink-rgb) / .14); pointer-events: none; }
+.td-time-legend { display: flex; gap: 12px; font-size: 10.5px; color: var(--muted); }
+.td-time-zoom { display: flex; align-items: center; gap: 4px; font-size: 11px; }
+.td-time-zoom button { padding: 1px 8px; font-size: 11px; }
+.td-time-legend span:first-child { font-family: var(--mono); margin-right: auto; }
+.td-time-legend span:last-child { font-family: var(--mono); margin-left: auto; }
+.td-time-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.td-versions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.td-versions li { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-left: 2px solid var(--m-event); font-size: 12px; }
+.td-time > p { margin: 0; font-size: 11px; }
+
+/* E4-RESULT-Q 2안 "몰입"(사용자 선택): 결과 화면은 그림이 창 전체, 도구는 그림 위에 겹쳐 있다가 가만히 있으면 사라짐.
+   위 띠·보기 탭은 그림과 같은 칸에 차례로 쌓는다(고정 높이로 맞추면 Windows 글꼴·배율에서 띠가 두 줄이 될 때 탭과 겹침). */
+.workstation[data-view=result] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.workstation[data-view=result] > .workspace-toolbar { grid-row: 1; grid-column: 1; z-index: 30; border-bottom: 0; background: linear-gradient(rgb(var(--base-rgb) / .92), rgb(var(--base-rgb) / .55)); }
+.workstation[data-view=result] > .workspace-viewbar { grid-row: 2; grid-column: 1; z-index: 30; border: 0; background: linear-gradient(rgb(var(--base-rgb) / .55), rgb(var(--base-rgb) / 0)); }
+.workstation[data-view=result] > .mode-content { grid-row: 1 / 4; grid-column: 1; }
+.workstation[data-view=result] > .workspace-error { grid-row: 3; grid-column: 1; align-self: start; z-index: 31; background: var(--raised); } /* BANNER-OPAQUE(real-app 2026-11-12): 결과 화면에서는 그림 위에 겹쳐 뜨므로 비치지 않게 — 뒤의 화면 상태 글과 섞여 못 읽던 것 */
+.workstation[data-view=result] > .manual-panel { grid-row: 4; grid-column: 1; }
+.workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) { pointer-events: none; }
+.workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar) :is(button, a, input, label, select, nav, [role=status]) { pointer-events: auto; }
+.workstation[data-view=result][data-chrome=on] .stage-actions { opacity: 1; }
+.workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status, .picture-switch) { transition: opacity .25s ease; }
+.workstation[data-view=result][data-chrome=off] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status, .picture-switch) { opacity: 0; pointer-events: none; }
+.workstation[data-view=result][data-chrome=off] .result-stage { cursor: none; }
+@media (prefers-reduced-motion: reduce) { .workstation[data-view=result] :is(.workspace-toolbar, .workspace-viewbar, .manual-panel, .stage-actions, .td-filmstrip, .td-picture-status, .picture-switch) { transition: none; } }
+.workspace-toolbar .keep-tools { order: 1; font-size: 11px; padding: 2px 8px; min-height: 0; height: 24px; color: var(--muted); }
+.workspace-toolbar .keep-tools[aria-pressed="true"] { color: var(--text); border-color: var(--focus); }
+
+/* COMBINE-01 ② TD → Blender 잇기: 제어 색(CHOP) → 3D 색(Blender) */
+.td-route { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.td-route summary { cursor: pointer; color: var(--text); }
+.td-route-form { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.td-route-form label { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+.td-route-form select { max-width: 100%; font-size: 11px; }
+.td-route-range { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; }
+.td-route-range input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
+.td-routes { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.td-routes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 6px; border-left: 2px solid var(--m-control); border-image: linear-gradient(var(--m-control), var(--m-3d)) 1; font-size: 11px; }
+.td-routes li[data-on="false"] { opacity: .55; }
+.td-route-flow { font-family: var(--mono); width: 100%; }
+.td-route-flow b { color: var(--text); font-weight: 600; }
+.td-routes button { font-size: 11px; padding: 1px 6px; min-height: 0; }
+
+/* MAP-01 펼친 Mapping 편집기 */
+.mapping-editor { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; }
+.mapping-curve { width: 100%; max-width: 260px; height: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; touch-action: none; }
+.mapping-frame { fill: none; stroke: var(--line); }
+.mapping-line { fill: none; stroke: var(--m-3d); stroke-width: 2; cursor: copy; }
+.mapping-point { fill: var(--surface); stroke: var(--m-control); stroke-width: 2; cursor: grab; outline: none; }
+.mapping-point:focus-visible { stroke: var(--focus); stroke-width: 3; }
+.mapping-now { fill: var(--focus); pointer-events: none; }
+.mapping-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.mapping-range { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mapping-range input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
+.mapping-smooth { display: flex; gap: 6px; align-items: center; }
+.mapping-smooth output { font-family: var(--mono); min-width: 4em; }
+.td-route-multi { border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; display: flex; flex-direction: column; gap: 3px; }
+.td-route-multi legend { font-size: 11px; color: var(--muted); }
+.td-route-pick { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 11px; }
+.td-routes li[data-group] { border-left-width: 3px; }
+.mapping-members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+.mapping-members input { width: 52px; font-family: var(--mono); font-size: 11px; padding: 1px 4px; min-height: 0; }
+.td-routes .mapping-members li { border: 0; border-image: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mapping-smooth { white-space: nowrap; }
+
+/* CW-508 다른 원리 후보 · LIB-STORE 저장 위치 */
+.library-where { display: block; padding: 0 12px 6px; }
+.library-invent { border-top: 1px solid var(--line, var(--raised-2)); padding: 10px 12px; display: grid; gap: 8px; }
+.library-invent header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.library-invent ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.library-invent li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.library-invent li button { margin-left: auto; }
+.library-invent p, .library-invent small { margin: 0; }
+/* PD-04 조각 작업대 — 라이브러리 서랍 안(구조 쪽 밀도: 고정폭 숫자) */
+.fragment-bench { border-top: 1px solid var(--line, var(--raised-2)); padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 60vh; overflow: auto; overflow-wrap: anywhere; }
+/* R0-BENCH-CLIP(2026-11-11): 서랍(320px) 안에서 작업대가 가장 긴 줄 너비(371px)로 늘어나 글·닫기 단추가 오른쪽으로 잘리던 것 — 칸을 서랍 너비에 묶고 안쪽은 줄바꿈 */
+.fragment-bench ul, .fragment-bench .bench-assemble, .fragment-bench .bench-port-row { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.fragment-bench header > :first-child { min-width: 0; }
+.fragment-bench header button { flex: none; }
+.fragment-bench .bench-port-row { display: grid; gap: 2px; }
+.fragment-bench .bench-port-row input[type="number"] { max-width: 100%; }
+.fragment-bench header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.fragment-bench h3 { margin: 4px 0 0; font-size: 12px; }
+.fragment-bench ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fragment-bench li { display: grid; gap: 4px; min-width: 0; }
+.fragment-bench .bench-params { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.fragment-bench .bench-params label, .fragment-bench .bench-code { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted, var(--muted)); }
+.fragment-bench input[type="number"] { width: 64px; font-variant-numeric: tabular-nums; font-family: var(--mono, ui-monospace, monospace); }
+.fragment-bench .bench-code input { width: 100%; min-width: 0; font-family: var(--mono, ui-monospace, monospace); }
+.fragment-bench .bench-series { display: grid; gap: 2px; font-size: 11px; }
+.fragment-bench .bench-series[data-same="false"] > span { color: var(--m-3d, #5aa9ff); }
+.fragment-bench p, .fragment-bench small { margin: 0; }
+.object-cut summary { cursor: pointer; font-size: 12px; }
+.object-cut li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
+.fragment-bench .bench-assemble { display: grid; gap: 6px; }
+.fragment-bench .bench-assemble > label { display: grid; gap: 2px; font-size: 11px; min-width: 0; }
+.fragment-bench select { max-width: 100%; min-width: 0; }
+.fragment-bench .bench-whole { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 11px; }
+/* PD-08A 작품 → Live 클립 */
+.live-clip { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line, var(--raised-2)); border-radius: 6px; margin: 4px 0; font-size: 12px; }
+.live-clip small, .live-clip p { flex-basis: 100%; margin: 0; }
+
+/* PD-09 버전 나란히 재기 */
+.branch-compare { display: grid; gap: 6px; margin-top: 8px; }
+.branch-compare-scroll { overflow-x: auto; max-width: 100%; }
+.branch-compare table { border-collapse: collapse; font-size: 12px; }
+.branch-compare th, .branch-compare td { border: 1px solid var(--line, var(--edge)); padding: 4px 6px; vertical-align: top; text-align: left; }
+.branch-compare thead th { display: table-cell; min-width: 140px; }
+.branch-compare thead th > * { display: block; }
+.branch-compare td[data-differs] { background: color-mix(in srgb, currentColor 7%, transparent); }
+.branch-compare th[data-executable="false"] { opacity: .8; }
+.branch-spark { display: block; color: var(--accent, #9cf); }
+.version-tree:has(.branch-compare table) { width: min(1100px, calc(100% - 20px)); max-height: min(85%, 760px); }
+/* 빈 작품에서 AI가 짓기(2026-11-08) */
+.start-card .start-ai { display: grid; gap: 6px; margin-top: 10px; border-top: 1px solid var(--line, var(--edge)); padding-top: 10px }
+.start-card .start-ai label { display: grid; gap: 4px; font-weight: 600 }
+.start-card .start-ai textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; padding: 6px }
+.start-card .start-ai .muted { margin: 0 }
+.start-card .start-four { display: grid; gap: 4px; margin-top: 10px; border-top: 1px solid var(--line, var(--edge)); padding-top: 10px }
+.start-card .start-four .muted { margin: 0; font-size: 12px }
+.four-panel { position: absolute; left: 12px; bottom: 64px; z-index: 4; width: min(420px, calc(100% - 24px)); max-height: 60%; overflow: auto; background: rgb(var(--base-rgb) / .92); border: 1px solid var(--line, var(--edge)); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; font-size: 12px }
+.mesh-restore { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); z-index: 30; max-width: min(560px, calc(100% - 32px)); background: rgb(var(--base-rgb) / .95); border: 1px solid var(--line, var(--edge)); border-radius: 8px; padding: 6px 10px; font-size: 12px; display: grid; gap: 4px }
+.mesh-restore p { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.mesh-refusal { display: block; color: var(--warn, #e0b050); white-space: normal }
+.four-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.four-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+.four-panel li { display: grid; grid-template-columns: 7.5em 1fr auto; gap: 6px; align-items: start }
+.four-panel li[data-used=false] { opacity: .6 }
+.four-panel li b { font-weight: 600 }
+.four-panel li button { font-size: 11px; padding: 2px 6px }
+.four-panel .four-actions { display: flex; flex-wrap: wrap; gap: 6px }
+
+/* RESULT-TIMELINE-01: 평소 숨김 · 결과 아래쪽으로 마우스·T 키로 나타남 */
+.result-stage-container { position: relative; }
+.work-timeline { position: absolute; left: 50%; bottom: 64px; transform: translate(-50%, 8px); width: min(680px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--line-strong); border-radius: 8px; backdrop-filter: blur(6px);
+  opacity: 0; pointer-events: none; transition: opacity .18s ease, transform .18s ease; z-index: 20; }
+.work-timeline[data-shown="true"] { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.work-timeline-bar { position: relative; flex: 1; min-width: 0; padding-top: 14px; }
+.work-timeline-bar input[type="range"] { width: 100%; }
+.work-timeline-stage { position: absolute; top: 0; font-size: 10px; color: var(--muted, var(--muted)); transform: translateX(-2px); white-space: nowrap; pointer-events: none; }
+.work-timeline output { font-family: var(--mono); font-size: 12px; min-width: 128px; text-align: right; }
+.work-timeline-note { position: absolute; left: 12px; bottom: calc(100% + 4px); color: var(--warn, #e0a050); }
+/* BENCH-ROOM(R1 마무리 2026-11-12, 묶인 앱 화면에서 봄): 조각 작업대(고치기·이식)가 열리면 서랍을 넓히고 목록은 내용만큼만 — 전에는 항목 하나뿐인 목록이
+   빈 자리를 차지하고 작업대가 좁은 320px·60vh 안에서 길게 스크롤됐다. 작업대가 닫히면 원래대로. */
+.library-drawer:has(.fragment-bench) { width: min(460px, 80%); }
+.library-drawer:has(.fragment-bench) .library-list { flex: 0 1 auto; max-height: 22%; }
+.library-drawer:has(.fragment-bench) .fragment-bench { flex: 1 1 0; max-height: none; min-height: 0; }
+/* BENCH-MAP-ROW(R1 마무리): 범위 바꾸기 숫자 칸 — 이름과 칸이 줄 끝에서 갈라져 어느 칸이 무엇인지 헷갈리던 것. 이름+칸을 한 덩어리로 묶어 줄바꿈 */
+.fragment-bench .bench-map { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.fragment-bench .bench-map > small { flex: 1 1 100%; }
+.fragment-bench .bench-map > label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; font-size: 11px; }
+/* PICK-TEAR-REACH(R1 마무리): 고른 것 패널이 길어(규칙·원인 목록) 다음 걸음인 "뜯기"가 화면 아래로 밀려 스크롤해야 보였다 — 단추 줄을 패널 바닥에 붙여 늘 보이게 */
+.object-panel footer { position: sticky; bottom: -1px; margin: 0 -2px; padding: 8px 2px 6px; background: var(--surface); box-shadow: 0 -8px 10px -6px rgba(0, 0, 0, .7); z-index: 1; }
+/* F-7 나머지(R1 마무리): 도구 줄 끝의 "이 작품은 지금 판 …" 글이 오른쪽에서 잘리던 것 — 제 줄로 내려 끝까지 읽히게 */
+.skill-tools [data-testid="skill-pin"] { flex: 1 1 100%; white-space: normal; }
+/* EXT-GRAPH-ROOM(R1 마무리, 실제 Windows에서 봄): 외부 구조 탭에서 "이 파일의 원리" 칸이 길어지면(원리를 읽은 뒤) 구조 그래프가 한 줄 높이로 눌려 고르기 어려웠다 —
+   원리 칸은 제 안에서 스크롤, 그래프 줄은 최소 높이 */
+[data-testid="principle-taker"] { max-height: min(30vh, 280px); overflow: auto; align-content: flex-start; }
+.td-structure-row { min-height: 180px; }
+/* MIC-INPUT-01: 마이크 켜짐 표시 — 어느 화면에서나 보이게 오른쪽 아래에 고정 */
+.mic-badge { position: fixed; right: 12px; bottom: 34px; z-index: 60; display: inline-flex; gap: 8px; align-items: center; padding: 3px 8px; font-size: 12px; color: var(--text); background: var(--raised-2); border: 1px solid #a33; border-radius: 4px; }
+.mic-badge button { min-height: 0; padding: 0 6px; font-size: 11px; }

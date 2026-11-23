@@ -1,0 +1,37 @@
+/* ARRANGE-01 편곡 보기 */
+.arr { border-bottom: 1px solid var(--line, var(--edge)); background: var(--surface); display: flex; flex-direction: column; min-height: 0; flex: 0 0 auto; max-height: 46%; }
+.arr-bar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; flex-wrap: wrap; font-size: 12px; }
+.arr-bar .arr-pos { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 44px; }
+.arr-bar .arr-len { color: var(--muted, #8a93a3); }
+.arr-clip-tools { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line, var(--edge)); }
+.arr-clip-tools b { font-weight: 600; margin-right: 4px; }
+.arr-scroll { overflow: auto; position: relative; min-height: 0; flex: 1 1 auto; }
+.arr-canvas { position: relative; min-width: 100%; }
+.arr-ruler { position: sticky; top: 0; z-index: 3; height: 20px; background: var(--raised, var(--raised-2)); border-bottom: 1px solid var(--line, var(--edge)); cursor: text; user-select: none; }
+.arr-ruler-pad { position: sticky; left: 0; top: 0; height: 100%; display: inline-block; background: var(--raised, var(--raised-2)); z-index: 2; }
+.arr-bar-no { position: absolute; top: 2px; font-size: 10px; color: var(--muted, #8a93a3); padding-left: 3px; border-left: 1px solid var(--line-strong, var(--edge)); height: 16px; pointer-events: none; }
+.arr-loop { position: absolute; top: 0; height: 6px; background: var(--accent, #4b8fd6); border-radius: 2px; pointer-events: none; }
+.arr-row { display: flex; height: 28px; border-bottom: 1px solid var(--line, var(--edge)); }
+.arr-row[data-muted] .arr-lane { opacity: .45; }
+.arr-name { position: sticky; left: 0; z-index: 2; flex: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 12px; background: var(--surface); border-right: 1px solid var(--line, var(--edge)); font-size: 12px; box-sizing: border-box; }
+.arr-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.music-shell .arr-name .arr-inf { padding: 0 5px; font-size: 11px; }
+.arr-lane { position: relative; flex: 1; background-image: linear-gradient(to right, var(--line, rgba(128,128,128,.25)) 1px, transparent 1px); }
+.music-shell .arr-clip { position: absolute; top: 3px; height: 21px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--accent, #4b8fd6); background: var(--accent-soft, #2c4a6e); font-size: 11px; text-align: left; overflow: hidden; white-space: nowrap; cursor: grab; box-sizing: border-box; touch-action: none; }
+.music-shell .arr-clip[aria-pressed=true] { outline: 2px solid var(--text, #fff); outline-offset: -1px; }
+.music-shell .arr-clip:not([data-own]) { border-style: dashed; }
+.music-shell .arr-clip.arr-forever { left: 0; right: 0; width: auto; border-style: dotted; opacity: .7; cursor: pointer; position: sticky; max-width: 520px; }
+.arr-ghost { opacity: .5; pointer-events: none; display: block; }
+.arr-edge { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
+.arr-head { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--text, #fff); pointer-events: none; z-index: 4; }
+.arr-head[data-playing="1"] { background: var(--accent, #4b8fd6); width: 2px; }
+.arr-empty { padding: 8px 12px; color: var(--muted, #8a93a3); margin: 0; }
+.music-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.music-main > .music-grid { flex: 1 1 auto; min-height: 0; }
+.arr-detail { margin: 0 0 6px; padding: 3px 8px; font-size: 12px; border-left: 3px solid var(--accent, #4b8fd6); background: var(--raised, var(--raised-2)); }
+/* ARRANGE-2: 왼쪽 끝(앞 자르기) · 같이 고른 클립 · 다른 트랙으로 끄는 중 */
+.arr-edge.arr-edge-l { right: auto; left: 0; }
+.music-shell .arr-clip[data-also] { outline-style: dashed; }
+.arr-clip[data-away] { opacity: .35; }
+/* ARRANGE-3: 클립 이름 칸(트랙 이름 칸 모양 .music-name) */
+.music-shell input.arr-rename { position: absolute; top: 2px; height: 23px; z-index: 5; box-sizing: border-box; font-size: 11px; }

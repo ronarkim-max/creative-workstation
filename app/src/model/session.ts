@@ -12,7 +12,6 @@ import {
 } from './commands.ts'
 import { createDocumentStore, type DocumentStore, type HistoryEntry } from './history.ts'
 import type { GraphNode, NodeId, ParamId, Project } from './types.ts'
-import { validateProject } from './validate.ts'
 
 // ------------------------------------------------------------------ public types: proposals
 
@@ -126,6 +125,11 @@ export type ApplyResult = AppliedResult | NeedsConfirmationResult | DeferredResu
 export interface ApplyOptions {
   /** Accept conflicts/new blocks shown for exactly this committed revision. */
   confirmRevision?: number
+  /**
+   * WORLD-LANE-TOUCH(R4 7번): 적용할 때 같은 칸에 덧붙일 명령 — 제안을 적용한 뒤의 문서를 보고 만듦(예: 타임라인이 잡은 값을 AI가 고치면 그 자리 점 —
+   * loop/lane-touch.ts aiLaneTouch). 범위(scope) 검사는 제안 명령에만 — 덧붙인 것은 부르는 쪽의 규칙. 실행 취소 한 칸 그대로.
+   */
+  alsoOps?: (after: Project, tx: Transaction) => readonly Op[]
 }
 
 // ------------------------------------------------------------------ public types: experiments & files
@@ -142,45 +146,22 @@ export interface ParamTarget {
   readonly paramId: ParamId
 }
 
-export type ProjectFormatErrorCode =
-  | 'invalid-input'
-  | 'too-large'
-  | 'invalid-json'
-  | 'too-deep'
-  | 'unsupported-schema'
-  | 'dangerous-key'
-  | 'non-finite-number'
-  | 'negative-zero'
-  | 'non-json-value'
-  | 'invalid-shape'
-  | 'unknown-field'
-  | 'invalid-document'
-
-export interface ProjectFormatError {
-  readonly code: ProjectFormatErrorCode
-  readonly message: string
-}
-
-export type ParseProjectResult =
-  | { readonly ok: true; readonly document: Project }
-  | { readonly ok: false; readonly error: ProjectFormatError }
-
-export class ProjectFormatException extends Error {
-  readonly code: ProjectFormatErrorCode
-  constructor(code: ProjectFormatErrorCode, message: string) {
-    super(message)
-    this.name = 'ProjectFormatException'
-    this.code = code
-  }
-}
-
-export const MAX_PROJECT_BYTES = 2 * 1024 * 1024
+export {
+  MAX_PROJECT_BYTES,
+  ProjectFormatException,
+  parseProject,
+  serializeProject,
+  type ParseProjectResult,
+  type ProjectFormatError,
+  type ProjectFormatErrorCode,
+} from './format.ts'
 
 // ------------------------------------------------------------------ resource keys
 
 const KEY_ARITY: Readonly<Record<ResourceKey[0], number>> = {
   node: 1,
   'node.label': 1,
+  'node.code': 1,
   layout: 1,
   incidence: 1,
   port: 2,
@@ -188,6 +169,12 @@ const KEY_ARITY: Readonly<Record<ResourceKey[0], number>> = {
   edge: 1,
   'param.def': 2,
   'param.value': 2,
+  'link.route': 1,
+  'link.mix': 1,
+  'link.blenderToTd': 1,
+  timing: 1,
+  music: 1,
+  timeline: 1,
 }
 
 /** True for an exact, canonical resource key string. Wildcards and partial keys are rejected. */
@@ -255,6 +242,12 @@ function referencedKeys(ops: readonly Op[], doc: Project): string[] {
       case 'node.rename':
         add(['node', op.args.nodeId])
         add(['node.label', op.args.nodeId])
+        break
+      case 'node.code.set':
+      case 'node.js.set':
+      case 'node.wek.set':
+        add(['node', op.args.nodeId])
+        add(['node.code', op.args.nodeId])
         break
       case 'edge.connect': {
         const { edge } = op.args
@@ -391,6 +384,7 @@ interface Checked {
   readonly conflicts: readonly string[]
   readonly newBlocked: readonly string[]
   readonly preview: ProposalPreview
+  readonly after: Project
 }
 
 function evaluate(store: DocumentStore, proposal: Proposal): Checked | DeferredResult | FailedResult {
@@ -434,7 +428,7 @@ function evaluate(store: DocumentStore, proposal: Proposal): Checked | DeferredR
   const preview = previewOf(current.revision, rerun)
   const baseline = new Set(proposal.baselineBlocked)
   const newBlocked = freeze(preview.blocked.filter((b) => !baseline.has(b)))
-  return { status: 'checked', revision: current.revision, conflicts, newBlocked, preview }
+  return { status: 'checked', revision: current.revision, conflicts, newBlocked, preview, after: rerun.state.document }
 }
 
 function classify(proposal: Proposal, checked: Checked, confirmRevision?: number): ReadyResult | NeedsConfirmationResult {
@@ -474,7 +468,8 @@ export function applyProposal(store: DocumentStore, proposal: Proposal, options:
   const verdict = classify(proposal, checked, options.confirmRevision)
   if (verdict.status === 'needs-confirmation' && options.confirmRevision !== checked.revision) return verdict
 
-  const result = store.dispatch(structuredClone(proposal.transaction))
+  const tx = structuredClone(proposal.transaction), also = options.alsoOps?.(checked.after, tx) ?? []
+  const result = store.dispatch(also.length ? { ...tx, ops: [...tx.ops, ...also] } : tx)
   if (!result.ok) return failed('dispatch-failed', `The document rejected the proposal: ${result.error.message}`)
   const used = applied.get(store) ?? new WeakSet<Proposal>()
   used.add(proposal)
@@ -503,7 +498,7 @@ const paramIn = (nodes: Record<NodeId, GraphNode>, target: ParamTarget) =>
   own(nodes, target.nodeId)?.params.find((p) => p.id === target.paramId)
 
 /** Proposes adopting only the selected parameter values from the experiment's committed document. */
-export function proposalFromExperiment(experiment: Experiment, selection: readonly ParamTarget[]): ProposalResult {
+export function proposalFromExperiment(experiment: Experiment, selection: readonly ParamTarget[], label?: string): ProposalResult {
   if (!Array.isArray(selection) || selection.length === 0) {
     return rejected('empty-selection', 'Select at least one parameter to adopt.')
   }
@@ -533,210 +528,10 @@ export function proposalFromExperiment(experiment: Experiment, selection: readon
   if (ops.length === 0) return rejected('no-changes', 'The selected parameters are unchanged in the experiment.')
   const tx: Transaction = {
     id: `adopt-experiment-${++adoptionSeq}`,
-    label: `Adopt ${ops.length} parameter${ops.length === 1 ? '' : 's'} from experiment`,
+    label: label ?? `Adopt ${ops.length} parameter${ops.length === 1 ? '' : 's'} from experiment`,
     origin: 'ai',
     ops,
   }
   return createProposal(experiment.base, tx, { readKeys: keys, scope: keys })
 }
 
-// ------------------------------------------------------------------ project files
-
-const MAX_DEPTH = 64
-const DANGEROUS_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
-const NODE_KINDS: readonly string[] = ['source', 'mapper', 'audio', 'visual', 'output', 'delay']
-const DOMAINS: readonly string[] = ['control', 'audio', 'image', 'event']
-const DELAY_UNITS: readonly string[] = ['samples', 'frames', 'control-ticks', 'event-ticks']
-
-const formatError = (code: ProjectFormatErrorCode, message: string) => new ProjectFormatException(code, message)
-
-/** Plain-JSON guard: plain objects/arrays, finite non-negative-zero numbers, no dangerous keys. */
-function checkJson(value: unknown, path: string, depth: number): void {
-  if (depth > MAX_DEPTH) throw formatError('too-deep', `${path}: nesting exceeds ${MAX_DEPTH} levels.`)
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw formatError('non-finite-number', `${path}: numbers must be finite.`)
-    if (Object.is(value, -0)) throw formatError('negative-zero', `${path}: -0 is not supported.`)
-    return
-  }
-  if (typeof value !== 'object') throw formatError('non-json-value', `${path}: ${typeof value} is not JSON data.`)
-  const isArray = Array.isArray(value)
-  const proto: unknown = Object.getPrototypeOf(value)
-  if (!isArray && proto !== Object.prototype && proto !== null) {
-    throw formatError('non-json-value', `${path}: only plain objects are allowed.`)
-  }
-  if (isArray) {
-    for (let i = 0; i < value.length; i++) {
-      if (!Object.hasOwn(value, i)) throw formatError('non-json-value', `${path}[${i}]: sparse arrays are not allowed.`)
-    }
-  }
-  for (const key of Reflect.ownKeys(value)) {
-    if (typeof key === 'symbol') throw formatError('non-json-value', `${path}: symbol keys are not allowed.`)
-    if (isArray && key === 'length') continue
-    if (DANGEROUS_KEYS.has(key)) throw formatError('dangerous-key', `${path}: key "${key}" is not allowed.`)
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
-    if (!descriptor || !('value' in descriptor)) {
-      throw formatError('non-json-value', `${path}.${key}: accessor properties are not allowed.`)
-    }
-    // Like JSON, undefined object properties are treated as absent.
-    if (descriptor.value === undefined && !isArray) continue
-    checkJson(descriptor.value, isArray ? `${path}[${key}]` : `${path}.${key}`, depth + 1)
-  }
-}
-
-type Rec = Record<string, unknown>
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
-const shapeError = (path: string, message: string): never => {
-  throw formatError('invalid-shape', `${path}: ${message}`)
-}
-
-/** Requires `required` fields and rejects unknown ones (undefined-valued keys count as absent). */
-function fields(value: unknown, path: string, required: readonly string[], optional: readonly string[] = []): Rec {
-  if (!isRec(value)) return shapeError(path, 'expected an object')
-  for (const key of required) if (value[key] === undefined) shapeError(path, `missing field "${key}"`)
-  for (const key of Object.keys(value)) {
-    if (value[key] !== undefined && !required.includes(key) && !optional.includes(key)) {
-      throw formatError('unknown-field', `${path}: unknown field "${key}"`)
-    }
-  }
-  return value
-}
-
-const text = (v: unknown, path: string): string => (typeof v === 'string' ? v : shapeError(path, 'expected a string'))
-const finite = (v: unknown, path: string): number => (typeof v === 'number' ? v : shapeError(path, 'expected a number'))
-const list = (v: unknown, path: string): unknown[] => (Array.isArray(v) ? v : shapeError(path, 'expected an array'))
-const record = (v: unknown, path: string): Rec => (isRec(v) ? v : shapeError(path, 'expected an object'))
-const oneOf = (v: unknown, path: string, allowed: readonly string[]): void => {
-  if (typeof v !== 'string' || !allowed.includes(v)) shapeError(path, `expected one of ${allowed.join(', ')}`)
-}
-
-function checkPort(value: unknown, path: string): void {
-  const isInput = isRec(value) && value.direction === 'in'
-  const port = isInput
-    ? fields(value, path, ['id', 'label', 'domain', 'direction', 'accepts'], ['combine'])
-    : fields(value, path, ['id', 'label', 'domain', 'direction'])
-  text(port.id, `${path}.id`)
-  text(port.label, `${path}.label`)
-  oneOf(port.domain, `${path}.domain`, DOMAINS)
-  oneOf(port.direction, `${path}.direction`, ['in', 'out'])
-  if (!isInput) return
-  oneOf(port.accepts, `${path}.accepts`, ['single', 'multi'])
-  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'event-merge'])
-}
-
-function checkNode(value: unknown, path: string): void {
-  const node = fields(value, path, ['id', 'kind', 'label', 'mock', 'ports', 'params'], ['feedthrough', 'delay'])
-  text(node.id, `${path}.id`)
-  oneOf(node.kind, `${path}.kind`, NODE_KINDS)
-  text(node.label, `${path}.label`)
-  if (typeof node.mock !== 'boolean') shapeError(`${path}.mock`, 'expected a boolean')
-  list(node.ports, `${path}.ports`).forEach((port, i) => checkPort(port, `${path}.ports[${i}]`))
-  list(node.params, `${path}.params`).forEach((item, i) => {
-    const at = `${path}.params[${i}]`
-    const param = fields(item, at, ['id', 'label', 'base', 'min', 'max'], ['unit'])
-    text(param.id, `${at}.id`)
-    text(param.label, `${at}.label`)
-    for (const key of ['base', 'min', 'max']) finite(param[key], `${at}.${key}`)
-    if (param.unit !== undefined) text(param.unit, `${at}.unit`)
-  })
-  if (node.feedthrough !== undefined) {
-    list(node.feedthrough, `${path}.feedthrough`).forEach((item, i) => {
-      const at = `${path}.feedthrough[${i}]`
-      const pair = list(item, at)
-      if (pair.length !== 2) shapeError(at, 'expected [inputPortId, outputPortId]')
-      text(pair[0], `${at}[0]`)
-      text(pair[1], `${at}[1]`)
-    })
-  }
-  if (node.delay !== undefined) {
-    const delay = fields(node.delay, `${path}.delay`, ['amount', 'unit'])
-    finite(delay.amount, `${path}.delay.amount`)
-    oneOf(delay.unit, `${path}.delay.unit`, DELAY_UNITS)
-  }
-}
-
-function checkEndpoint(value: unknown, path: string): void {
-  const end = fields(value, path, ['nodeId', 'portId'])
-  text(end.nodeId, `${path}.nodeId`)
-  text(end.portId, `${path}.portId`)
-}
-
-function checkShape(data: unknown): Project {
-  if (!isRec(data)) return shapeError('$', 'project root must be an object')
-  if (data.schemaVersion !== 2) {
-    throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 2.`)
-  }
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'])
-  text(root.id, '$.id')
-  text(root.name, '$.name')
-  const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
-  for (const [id, node] of Object.entries(record(comp.nodes, '$.composition.nodes'))) {
-    checkNode(node, `$.composition.nodes.${id}`)
-  }
-  list(comp.nodeOrder, '$.composition.nodeOrder').forEach((id, i) => text(id, `$.composition.nodeOrder[${i}]`))
-  for (const [id, item] of Object.entries(record(comp.edges, '$.composition.edges'))) {
-    const at = `$.composition.edges.${id}`
-    const edge = fields(item, at, ['id', 'source', 'target'])
-    text(edge.id, `${at}.id`)
-    checkEndpoint(edge.source, `${at}.source`)
-    checkEndpoint(edge.target, `${at}.target`)
-  }
-  list(comp.edgeOrder, '$.composition.edgeOrder').forEach((id, i) => text(id, `$.composition.edgeOrder[${i}]`))
-  const layout = fields(root.layout, '$.layout', ['nodes'])
-  for (const [id, item] of Object.entries(record(layout.nodes, '$.layout.nodes'))) {
-    const at = `$.layout.nodes.${id}`
-    const pos = fields(item, at, ['x', 'y'])
-    finite(pos.x, `${at}.x`)
-    finite(pos.y, `${at}.y`)
-  }
-  return data as unknown as Project
-}
-
-/** Full guard chain: plain JSON, exact shape (unknown fields rejected), then semantic validation. */
-function inspectProject(data: unknown): Project {
-  checkJson(data, '$', 0)
-  const project = checkShape(data)
-  let issues: { code: string; message: string }[]
-  try {
-    issues = validateProject(project)
-  } catch (error) {
-    throw formatError('invalid-document', `Project validation failed: ${String(error)}`)
-  }
-  if (issues.length > 0) {
-    throw formatError('invalid-document', issues.slice(0, 5).map((i) => `${i.code}: ${i.message}`).join('; '))
-  }
-  return project
-}
-
-/** Serializes a valid project as canonical JSON. Throws ProjectFormatException for invalid input. */
-export function serializeProject(project: Project): string {
-  const output = JSON.stringify(inspectProject(project), null, 2)
-  if (output.length > MAX_PROJECT_BYTES) throw formatError('too-large', 'Serialized project exceeds the size limit.')
-  return output
-}
-
-/**
- * Parses untrusted project text without throwing. The result is a fresh frozen document; loading it
- * into a store is a replacement, not an undoable edit.
- */
-export function parseProject(text: string): ParseProjectResult {
-  try {
-    if (typeof text !== 'string') throw formatError('invalid-input', 'Project file content must be text.')
-    if (text.length > MAX_PROJECT_BYTES || new TextEncoder().encode(text).byteLength > MAX_PROJECT_BYTES) {
-      throw formatError('too-large', `Project files are limited to ${MAX_PROJECT_BYTES} bytes.`)
-    }
-    let data: unknown
-    try {
-      data = JSON.parse(text)
-    } catch (error) {
-      throw formatError('invalid-json', `Not valid JSON: ${error instanceof Error ? error.message : String(error)}`)
-    }
-    return { ok: true, document: freeze(inspectProject(data), true) }
-  } catch (error) {
-    const failure: ProjectFormatError =
-      error instanceof ProjectFormatException
-        ? { code: error.code, message: error.message }
-        : { code: 'invalid-document', message: `Project could not be read: ${String(error)}` }
-    return { ok: false, error: freeze(failure) }
-  }
-}

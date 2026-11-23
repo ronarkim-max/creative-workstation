@@ -19,6 +19,12 @@ describe('MANUAL', () => {
       'experiment',
       'inspector',
       'layout',
+      'code',
+      'real',
+      'maxfile',
+      'library',
+      'bench',
+      'tools',
       'external',
     ]);
     expect(new Set(ids).size).toBe(ids.length);
@@ -42,6 +48,9 @@ describe('MANUAL', () => {
 describe('lookupManual exact labels', () => {
   it.each([
     ['결과', 'result'],
+    ['TouchDesigner 실제 구조', 'real'],
+    ['라이브러리로 뜯기', 'real'],
+    ['라이브러리', 'library'],
     ['구조', 'structure'],
     ['나란히', 'split'],
     ['재생', 'time'],

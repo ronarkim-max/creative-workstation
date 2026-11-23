@@ -1,0 +1,3507 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "조수정 — Tidewell",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-blend-bccae43f-tidewell": {
+        "id": "node-blend-bccae43f-tidewell",
+        "kind": "visual",
+        "label": "내장 Blender 장면 · tidewell.blend",
+        "mock": false,
+        "effects": [
+          "external-read",
+          "external-write"
+        ],
+        "tags": [
+          "Blender",
+          "내장",
+          "Geometry Nodes"
+        ],
+        "ports": [
+          {
+            "id": "gn:Crystal:Growth",
+            "label": "Growth (Crystal)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Crystal:Branching",
+            "label": "Branching (Crystal)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Crystal:Dissolve",
+            "label": "Dissolve (Crystal)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Crystal:Seed",
+            "label": "Seed (Crystal)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Brine:Ripple",
+            "label": "Ripple (Brine)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Cavern:Roughness",
+            "label": "Roughness (Cavern)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Cavern:Seed",
+            "label": "Seed (Cavern)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "m:Crystal:area",
+            "label": "Crystal 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Crystal:bbox-height",
+            "label": "Crystal 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Crystal:location-z",
+            "label": "Crystal 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Crystal:vertex-count",
+            "label": "Crystal 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Brine:area",
+            "label": "Brine 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Brine:bbox-height",
+            "label": "Brine 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Brine:location-z",
+            "label": "Brine 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Brine:vertex-count",
+            "label": "Brine 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Cavern:area",
+            "label": "Cavern 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Cavern:bbox-height",
+            "label": "Cavern 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Cavern:location-z",
+            "label": "Cavern 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Cavern:vertex-count",
+            "label": "Cavern 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Mist:area",
+            "label": "Mist 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Mist:bbox-height",
+            "label": "Mist 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Mist:location-z",
+            "label": "Mist 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Mist:vertex-count",
+            "label": "Mist 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "image",
+            "label": "평가 메시",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": [
+          {
+            "id": "gn:Crystal:Growth",
+            "label": "Crystal · Growth",
+            "base": 0.6000000238418579,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "gn:Crystal:Branching",
+            "label": "Crystal · Branching",
+            "base": 0.550000011920929,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "gn:Crystal:Dissolve",
+            "label": "Crystal · Dissolve",
+            "base": 0,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "gn:Crystal:Seed",
+            "label": "Crystal · Seed",
+            "base": 7,
+            "min": 0,
+            "max": 100000
+          },
+          {
+            "id": "gn:Brine:Ripple",
+            "label": "Brine · Ripple",
+            "base": 0.15000000596046448,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "gn:Cavern:Roughness",
+            "label": "Cavern · Roughness",
+            "base": 1,
+            "min": 0,
+            "max": 2
+          },
+          {
+            "id": "gn:Cavern:Seed",
+            "label": "Cavern · Seed",
+            "base": 3,
+            "min": 0,
+            "max": 1000
+          }
+        ],
+        "feedthrough": [],
+        "blend": {
+          "asset": {
+            "copy": "bccae43f6227fb358f2dd4a9400374026d669324cdcd5e9a033464d6188807d7.blend",
+            "source": {
+              "name": "tidewell.blend",
+              "sha256": "bccae43f6227fb358f2dd4a9400374026d669324cdcd5e9a033464d6188807d7"
+            },
+            "blenderVersion": "5.3.0"
+          },
+          "edits": [],
+          "exposed": [
+            {
+              "param": "gn:Crystal:Growth",
+              "ref": {
+                "object": "Crystal",
+                "modifier": "GeometryNodes",
+                "group": "TW_Crystal"
+              },
+              "input": "Growth"
+            },
+            {
+              "param": "gn:Crystal:Branching",
+              "ref": {
+                "object": "Crystal",
+                "modifier": "GeometryNodes",
+                "group": "TW_Crystal"
+              },
+              "input": "Branching"
+            },
+            {
+              "param": "gn:Crystal:Dissolve",
+              "ref": {
+                "object": "Crystal",
+                "modifier": "GeometryNodes",
+                "group": "TW_Crystal"
+              },
+              "input": "Dissolve"
+            },
+            {
+              "param": "gn:Crystal:Seed",
+              "ref": {
+                "object": "Crystal",
+                "modifier": "GeometryNodes",
+                "group": "TW_Crystal"
+              },
+              "input": "Seed"
+            },
+            {
+              "param": "gn:Brine:Ripple",
+              "ref": {
+                "object": "Brine",
+                "modifier": "GeometryNodes",
+                "group": "TW_Brine"
+              },
+              "input": "Ripple"
+            },
+            {
+              "param": "gn:Cavern:Roughness",
+              "ref": {
+                "object": "Cavern",
+                "modifier": "GeometryNodes",
+                "group": "TW_Cavern"
+              },
+              "input": "Roughness"
+            },
+            {
+              "param": "gn:Cavern:Seed",
+              "ref": {
+                "object": "Cavern",
+                "modifier": "GeometryNodes",
+                "group": "TW_Cavern"
+              },
+              "input": "Seed"
+            }
+          ],
+          "links": {
+            "inputs": [
+              {
+                "id": "tw-drip-growth",
+                "source": {
+                  "kind": "step-envelope",
+                  "trackId": "tw-t2",
+                  "decayTicks": 7680
+                },
+                "ref": {
+                  "object": "Crystal",
+                  "modifier": "GeometryNodes",
+                  "group": "TW_Crystal"
+                },
+                "input": "Growth",
+                "map": {
+                  "inMin": 0,
+                  "inMax": 1,
+                  "outMin": 0.05,
+                  "outMax": 0.95
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "id": "tw-area-pd",
+                "measure": "area",
+                "object": "Crystal",
+                "target": {
+                  "trackId": "tw-t22",
+                  "moduleId": "pd",
+                  "param": "cw_area"
+                },
+                "map": {
+                  "inMin": 0.3,
+                  "inMax": 55,
+                  "outMin": 0,
+                  "outMax": 1,
+                  "curve": 0.5
+                }
+              },
+              {
+                "id": "tw-area-fm",
+                "measure": "area",
+                "object": "Crystal",
+                "target": {
+                  "trackId": "tw-t1l",
+                  "moduleId": "tw-m1k",
+                  "param": "index"
+                },
+                "map": {
+                  "inMin": 0.3,
+                  "inMax": 55,
+                  "outMin": 0.8,
+                  "outMax": 4.2,
+                  "curve": 0.5
+                }
+              }
+            ]
+          }
+        }
+      },
+      "node-tw-td-bright": {
+        "id": "node-tw-td-bright",
+        "kind": "source",
+        "label": "TouchDesigner에서 받기: brightness (TD가 계산해 보냄 · /cw/td)",
+        "mock": false,
+        "effects": [
+          "external-read"
+        ],
+        "tags": [
+          "mesh",
+          "read",
+          "td-back"
+        ],
+        "external": {
+          "program": "td",
+          "path": "/cw/td",
+          "chan": "brightness"
+        },
+        "ports": [
+          {
+            "id": "value",
+            "label": "값",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "lo",
+            "label": "이 값을 0으로",
+            "base": 0,
+            "min": -0.5,
+            "max": 1
+          },
+          {
+            "id": "hi",
+            "label": "이 값을 1로",
+            "base": 0.5,
+            "min": -0.5,
+            "max": 1
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-tw-law": {
+        "id": "node-tw-law",
+        "kind": "mapper",
+        "label": "TD 밝기 → Max 잔향 크기",
+        "mock": false,
+        "effects": [
+          "pure"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "0.3 + 0.6 * x"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Value",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "node-tw-max-size": {
+        "id": "node-tw-max-size",
+        "kind": "external",
+        "label": "Max로 보내기: Tidewell FDN 크기",
+        "mock": false,
+        "effects": [
+          "external-write"
+        ],
+        "tags": [
+          "mesh",
+          "write"
+        ],
+        "external": {
+          "program": "max",
+          "path": "/max/tw_fdn_size",
+          "par": "value",
+          "label": "FDN 크기"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "값",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          }
+        ],
+        "params": []
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-blend-bccae43f-tidewell",
+      "node-tw-td-bright",
+      "node-tw-law",
+      "node-tw-max-size"
+    ],
+    "edges": {
+      "e-tw-td-law": {
+        "id": "e-tw-td-law",
+        "source": {
+          "nodeId": "node-tw-td-bright",
+          "portId": "value"
+        },
+        "target": {
+          "nodeId": "node-tw-law",
+          "portId": "in"
+        }
+      },
+      "e-tw-law-max": {
+        "id": "e-tw-law-max",
+        "source": {
+          "nodeId": "node-tw-law",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-tw-max-size",
+          "portId": "in"
+        }
+      }
+    },
+    "edgeOrder": [
+      "e-tw-td-law",
+      "e-tw-law-max"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-blend-bccae43f-tidewell": {
+        "x": 80,
+        "y": 1200
+      },
+      "node-tw-td-bright": {
+        "x": 40,
+        "y": 1600
+      },
+      "node-tw-law": {
+        "x": 320,
+        "y": 1600
+      },
+      "node-tw-max-size": {
+        "x": 620,
+        "y": 1600
+      }
+    }
+  },
+  "music": {
+    "v": 1,
+    "bpm": 72,
+    "seed": 29150,
+    "bars": 64,
+    "tracks": [
+      {
+        "id": "tw-t2",
+        "name": "물방울 틱",
+        "color": 0,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 48,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "tw-s3",
+            "state": "off"
+          },
+          {
+            "id": "tw-s4",
+            "state": "off"
+          },
+          {
+            "id": "tw-s5",
+            "state": "off"
+          },
+          {
+            "id": "tw-s6",
+            "state": "off"
+          },
+          {
+            "id": "tw-s7",
+            "state": "off"
+          },
+          {
+            "id": "tw-s8",
+            "state": "off"
+          },
+          {
+            "id": "tw-s9",
+            "state": "off"
+          },
+          {
+            "id": "tw-sa",
+            "state": "off"
+          },
+          {
+            "id": "tw-sb",
+            "state": "off"
+          },
+          {
+            "id": "tw-sc",
+            "state": "off"
+          },
+          {
+            "id": "tw-sd",
+            "state": "off"
+          },
+          {
+            "id": "tw-se",
+            "state": "off"
+          },
+          {
+            "id": "tw-sf",
+            "state": "off"
+          },
+          {
+            "id": "tw-sg",
+            "state": "off"
+          },
+          {
+            "id": "tw-sh",
+            "state": "off"
+          },
+          {
+            "id": "tw-si",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "tw-m1",
+            "type": "fmperc",
+            "bypass": false,
+            "params": {
+              "ratio": 3.71,
+              "index": 5.5,
+              "ampDecay": 0.09,
+              "idxDecay": 0.012,
+              "drop": 9,
+              "dropTime": 0.012,
+              "noise": 0.08,
+              "noiseDecay": 0.006,
+              "gain": 0.42,
+              "velSens": 0.8,
+              "voices": 4
+            }
+          }
+        ],
+        "mix": {
+          "gain": -3,
+          "pan": -0.15,
+          "send": 0.55
+        },
+        "arr": [
+          {
+            "id": "tw-c2z",
+            "start": 0,
+            "length": 184320,
+            "loop": true,
+            "steps": {
+              "length": 16,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "tw-s2j",
+                  "state": "on",
+                  "pitches": [
+                    72
+                  ],
+                  "prob": 0.55,
+                  "velocity": 70
+                },
+                {
+                  "id": "tw-s2k",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2l",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2m",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2n",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2o",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2p",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2q",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2r",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2s",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2t",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2u",
+                  "state": "on",
+                  "pitches": [
+                    79
+                  ],
+                  "prob": 0.3,
+                  "offset": 0.22,
+                  "velocity": 48
+                },
+                {
+                  "id": "tw-s2v",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2w",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2x",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s2y",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "I 드문 물방울"
+          },
+          {
+            "id": "tw-c3w",
+            "start": 184320,
+            "length": 307200,
+            "loop": true,
+            "steps": {
+              "length": 32,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "tw-s30",
+                  "state": "on",
+                  "pitches": [
+                    86
+                  ],
+                  "velocity": 96
+                },
+                {
+                  "id": "tw-s31",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s32",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s33",
+                  "state": "on",
+                  "pitches": [
+                    93
+                  ],
+                  "prob": 0.6,
+                  "offset": 0.15
+                },
+                {
+                  "id": "tw-s34",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s35",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s36",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s37",
+                  "state": "on",
+                  "pitches": [
+                    89
+                  ],
+                  "prob": 0.8,
+                  "velocity": 70
+                },
+                {
+                  "id": "tw-s38",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s39",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3a",
+                  "state": "on",
+                  "pitches": [
+                    98
+                  ],
+                  "prob": 0.5,
+                  "offset": -0.2
+                },
+                {
+                  "id": "tw-s3b",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3c",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3d",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3e",
+                  "state": "on",
+                  "pitches": [
+                    84
+                  ],
+                  "prob": 0.7,
+                  "velocity": 82
+                },
+                {
+                  "id": "tw-s3f",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3g",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3h",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3i",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3j",
+                  "state": "on",
+                  "pitches": [
+                    95
+                  ],
+                  "prob": 0.65,
+                  "offset": 0.31
+                },
+                {
+                  "id": "tw-s3k",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3l",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3m",
+                  "state": "on",
+                  "pitches": [
+                    91
+                  ],
+                  "prob": 0.45,
+                  "offset": -0.12
+                },
+                {
+                  "id": "tw-s3n",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3o",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3p",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3q",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3r",
+                  "state": "on",
+                  "pitches": [
+                    100
+                  ],
+                  "prob": 0.75,
+                  "velocity": 64
+                },
+                {
+                  "id": "tw-s3s",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3t",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s3u",
+                  "state": "on",
+                  "pitches": [
+                    88
+                  ],
+                  "prob": 0.4,
+                  "offset": 0.27
+                },
+                {
+                  "id": "tw-s3v",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "II 맺히는 물방울"
+          },
+          {
+            "id": "tw-c4d",
+            "start": 491520,
+            "length": 245760,
+            "loop": true,
+            "steps": {
+              "length": 16,
+              "div": "1/32",
+              "steps": [
+                {
+                  "id": "tw-s3x",
+                  "state": "on",
+                  "pitches": [
+                    79
+                  ],
+                  "velocity": 110
+                },
+                {
+                  "id": "tw-s3y",
+                  "state": "on",
+                  "pitches": [
+                    96
+                  ],
+                  "prob": 0.5,
+                  "offset": 0.3
+                },
+                {
+                  "id": "tw-s3z",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s40",
+                  "state": "on",
+                  "pitches": [
+                    88
+                  ],
+                  "prob": 0.7
+                },
+                {
+                  "id": "tw-s41",
+                  "state": "on",
+                  "pitches": [
+                    103
+                  ],
+                  "prob": 0.6,
+                  "offset": -0.25
+                },
+                {
+                  "id": "tw-s42",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s43",
+                  "state": "on",
+                  "pitches": [
+                    84
+                  ],
+                  "prob": 0.55,
+                  "velocity": 90
+                },
+                {
+                  "id": "tw-s44",
+                  "state": "on",
+                  "pitches": [
+                    99
+                  ],
+                  "prob": 0.4,
+                  "offset": 0.2
+                },
+                {
+                  "id": "tw-s45",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s46",
+                  "state": "on",
+                  "pitches": [
+                    91
+                  ],
+                  "prob": 0.75
+                },
+                {
+                  "id": "tw-s47",
+                  "state": "on",
+                  "pitches": [
+                    106
+                  ],
+                  "prob": 0.5,
+                  "offset": -0.3
+                },
+                {
+                  "id": "tw-s48",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s49",
+                  "state": "on",
+                  "pitches": [
+                    81
+                  ],
+                  "prob": 0.65,
+                  "velocity": 100
+                },
+                {
+                  "id": "tw-s4a",
+                  "state": "on",
+                  "pitches": [
+                    94
+                  ],
+                  "prob": 0.45,
+                  "offset": 0.35
+                },
+                {
+                  "id": "tw-s4b",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4c",
+                  "state": "on",
+                  "pitches": [
+                    101
+                  ],
+                  "prob": 0.6
+                }
+              ]
+            },
+            "name": "III 범람 — 물보라"
+          },
+          {
+            "id": "tw-c66",
+            "start": 737280,
+            "length": 245760,
+            "loop": true,
+            "steps": {
+              "length": 64,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "tw-s4e",
+                  "state": "on",
+                  "pitches": [
+                    84
+                  ],
+                  "velocity": 80
+                },
+                {
+                  "id": "tw-s4f",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4g",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4h",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4i",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4j",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4k",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4l",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4m",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4n",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4o",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4p",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4q",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4r",
+                  "state": "on",
+                  "pitches": [
+                    89
+                  ],
+                  "prob": 0.7,
+                  "offset": 0.2,
+                  "velocity": 60
+                },
+                {
+                  "id": "tw-s4s",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4t",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4u",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4v",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4w",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4x",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4y",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s4z",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s50",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s51",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s52",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s53",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s54",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s55",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s56",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s57",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s58",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s59",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5a",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5b",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5c",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5d",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5e",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5f",
+                  "state": "on",
+                  "pitches": [
+                    82
+                  ],
+                  "prob": 0.5,
+                  "offset": -0.18,
+                  "velocity": 52
+                },
+                {
+                  "id": "tw-s5g",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5h",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5i",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5j",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5k",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5l",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5m",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5n",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5o",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5p",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5q",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5r",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5s",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5t",
+                  "state": "on",
+                  "pitches": [
+                    86
+                  ],
+                  "prob": 0.35,
+                  "offset": 0.33,
+                  "velocity": 44
+                },
+                {
+                  "id": "tw-s5u",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5v",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5w",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5x",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5y",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s5z",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s60",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s61",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s62",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s63",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s64",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s65",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "IV 마지막 물방울"
+          }
+        ]
+      },
+      {
+        "id": "tw-tk",
+        "name": "결정 균열",
+        "color": 1,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 48,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "tw-sl",
+            "state": "off"
+          },
+          {
+            "id": "tw-sm",
+            "state": "off"
+          },
+          {
+            "id": "tw-sn",
+            "state": "off"
+          },
+          {
+            "id": "tw-so",
+            "state": "off"
+          },
+          {
+            "id": "tw-sp",
+            "state": "off"
+          },
+          {
+            "id": "tw-sq",
+            "state": "off"
+          },
+          {
+            "id": "tw-sr",
+            "state": "off"
+          },
+          {
+            "id": "tw-ss",
+            "state": "off"
+          },
+          {
+            "id": "tw-st",
+            "state": "off"
+          },
+          {
+            "id": "tw-su",
+            "state": "off"
+          },
+          {
+            "id": "tw-sv",
+            "state": "off"
+          },
+          {
+            "id": "tw-sw",
+            "state": "off"
+          },
+          {
+            "id": "tw-sx",
+            "state": "off"
+          },
+          {
+            "id": "tw-sy",
+            "state": "off"
+          },
+          {
+            "id": "tw-sz",
+            "state": "off"
+          },
+          {
+            "id": "tw-s10",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "tw-mj",
+            "type": "fmperc",
+            "bypass": false,
+            "params": {
+              "ratio": 7.13,
+              "index": 11,
+              "ampDecay": 0.035,
+              "idxDecay": 0.004,
+              "drop": 2,
+              "dropTime": 0.003,
+              "noise": 0.55,
+              "noiseDecay": 0.009,
+              "gain": 0.3,
+              "velSens": 0.8,
+              "voices": 4
+            }
+          }
+        ],
+        "mix": {
+          "gain": -6,
+          "pan": 0.3,
+          "send": 0.45
+        },
+        "arr": [
+          {
+            "id": "tw-c73",
+            "start": 245760,
+            "length": 245760,
+            "loop": true,
+            "steps": {
+              "length": 32,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "tw-s67",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s68",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s69",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6a",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6b",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6c",
+                  "state": "on",
+                  "pitches": [
+                    74
+                  ],
+                  "prob": 0.4,
+                  "offset": 0.37,
+                  "velocity": 70
+                },
+                {
+                  "id": "tw-s6d",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6e",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6f",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6g",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6h",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6i",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6j",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6k",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6l",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6m",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6n",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6o",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6p",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6q",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6r",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6s",
+                  "state": "on",
+                  "pitches": [
+                    79
+                  ],
+                  "prob": 0.5,
+                  "offset": -0.28,
+                  "velocity": 90
+                },
+                {
+                  "id": "tw-s6t",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6u",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6v",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6w",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6x",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6y",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s6z",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s70",
+                  "state": "on",
+                  "pitches": [
+                    71
+                  ],
+                  "prob": 0.25,
+                  "offset": 0.11,
+                  "velocity": 55
+                },
+                {
+                  "id": "tw-s71",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s72",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "II 균열"
+          },
+          {
+            "id": "tw-c7k",
+            "start": 491520,
+            "length": 245760,
+            "loop": true,
+            "steps": {
+              "length": 16,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "tw-s74",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s75",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s76",
+                  "state": "on",
+                  "pitches": [
+                    70
+                  ],
+                  "prob": 0.55,
+                  "offset": 0.2,
+                  "velocity": 100
+                },
+                {
+                  "id": "tw-s77",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s78",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s79",
+                  "state": "on",
+                  "pitches": [
+                    77
+                  ],
+                  "prob": 0.45,
+                  "offset": -0.33
+                },
+                {
+                  "id": "tw-s7a",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s7b",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s7c",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s7d",
+                  "state": "on",
+                  "pitches": [
+                    72
+                  ],
+                  "prob": 0.6,
+                  "offset": 0.27,
+                  "velocity": 110
+                },
+                {
+                  "id": "tw-s7e",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s7f",
+                  "state": "on",
+                  "pitches": [
+                    81
+                  ],
+                  "prob": 0.35,
+                  "offset": 0.4
+                },
+                {
+                  "id": "tw-s7g",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s7h",
+                  "state": "off"
+                },
+                {
+                  "id": "tw-s7i",
+                  "state": "on",
+                  "pitches": [
+                    75
+                  ],
+                  "prob": 0.5,
+                  "offset": -0.15,
+                  "velocity": 85
+                },
+                {
+                  "id": "tw-s7j",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "III 균열 폭풍"
+          }
+        ]
+      },
+      {
+        "id": "tw-t13",
+        "name": "염수 드론",
+        "color": 2,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "tw-s14",
+            "state": "off"
+          },
+          {
+            "id": "tw-s15",
+            "state": "off"
+          },
+          {
+            "id": "tw-s16",
+            "state": "off"
+          },
+          {
+            "id": "tw-s17",
+            "state": "off"
+          },
+          {
+            "id": "tw-s18",
+            "state": "off"
+          },
+          {
+            "id": "tw-s19",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1a",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1b",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1c",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1d",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1e",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1f",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1g",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1h",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1i",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1j",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "tw-m11",
+            "type": "osc",
+            "bypass": false,
+            "params": {
+              "wave": 1,
+              "pw": 0.5,
+              "tune": 0,
+              "fine": 0,
+              "aa": 1,
+              "attack": 3.5,
+              "decay": 2,
+              "sustain": 0.85,
+              "release": 5,
+              "gain": 0.22,
+              "velSens": 0.8,
+              "voices": 6
+            }
+          },
+          {
+            "id": "tw-m12",
+            "type": "filter",
+            "bypass": false,
+            "params": {
+              "mode": 0,
+              "cutoff": 700,
+              "q": 1.6
+            }
+          }
+        ],
+        "mix": {
+          "gain": -4,
+          "pan": 0,
+          "send": 0.25
+        },
+        "arr": [
+          {
+            "id": "tw-c7p",
+            "start": 184320,
+            "length": 307200,
+            "loop": true,
+            "midi": {
+              "length": 307200,
+              "notes": [
+                {
+                  "id": "tw-n7l",
+                  "tick": 0,
+                  "dur": 145920,
+                  "pitch": 62,
+                  "vel": 40
+                },
+                {
+                  "id": "tw-n7m",
+                  "tick": 30720,
+                  "dur": 115200,
+                  "pitch": 69,
+                  "vel": 34
+                },
+                {
+                  "id": "tw-n7n",
+                  "tick": 153600,
+                  "dur": 145920,
+                  "pitch": 61,
+                  "vel": 40
+                },
+                {
+                  "id": "tw-n7o",
+                  "tick": 184320,
+                  "dur": 115200,
+                  "pitch": 68,
+                  "vel": 34
+                }
+              ]
+            },
+            "name": "II 희미한 5도"
+          },
+          {
+            "id": "tw-c7w",
+            "start": 491520,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "tw-n7q",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 50,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-n7r",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 57,
+                  "vel": 60
+                },
+                {
+                  "id": "tw-n7s",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 64,
+                  "vel": 50
+                },
+                {
+                  "id": "tw-n7t",
+                  "tick": 122880,
+                  "dur": 119040,
+                  "pitch": 49,
+                  "vel": 72
+                },
+                {
+                  "id": "tw-n7u",
+                  "tick": 122880,
+                  "dur": 119040,
+                  "pitch": 56,
+                  "vel": 62
+                },
+                {
+                  "id": "tw-n7v",
+                  "tick": 122880,
+                  "dur": 119040,
+                  "pitch": 63,
+                  "vel": 52
+                }
+              ]
+            },
+            "name": "III 짙은 드론"
+          },
+          {
+            "id": "tw-c7z",
+            "start": 737280,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "tw-n7x",
+                  "tick": 0,
+                  "dur": 153600,
+                  "pitch": 50,
+                  "vel": 48
+                },
+                {
+                  "id": "tw-n7y",
+                  "tick": 61440,
+                  "dur": 176640,
+                  "pitch": 45,
+                  "vel": 40
+                }
+              ]
+            },
+            "name": "IV 남은 드론"
+          }
+        ]
+      },
+      {
+        "id": "tw-t1l",
+        "name": "심부 드론",
+        "color": 3,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 36,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "tw-s1m",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1n",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1o",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1p",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1q",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1r",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1s",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1t",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1u",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1v",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1w",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1x",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1y",
+            "state": "off"
+          },
+          {
+            "id": "tw-s1z",
+            "state": "off"
+          },
+          {
+            "id": "tw-s20",
+            "state": "off"
+          },
+          {
+            "id": "tw-s21",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "tw-m1k",
+            "type": "fm",
+            "bypass": false,
+            "params": {
+              "ratio": 0.5,
+              "offsetHz": 0,
+              "index": 1.4,
+              "idxDecay": 3,
+              "idxSustain": 0.4,
+              "feedback": 0,
+              "kscale": 0,
+              "attack": 2.5,
+              "decay": 3,
+              "sustain": 0.9,
+              "release": 5,
+              "gain": 0.32,
+              "velSens": 0.8,
+              "voices": 8
+            }
+          }
+        ],
+        "mix": {
+          "gain": -9,
+          "pan": 0,
+          "send": 0.1
+        },
+        "arr": [
+          {
+            "id": "tw-c84",
+            "start": 491520,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "tw-n80",
+                  "tick": 0,
+                  "dur": 59520,
+                  "pitch": 26,
+                  "vel": 90
+                },
+                {
+                  "id": "tw-n81",
+                  "tick": 61440,
+                  "dur": 59520,
+                  "pitch": 33,
+                  "vel": 85
+                },
+                {
+                  "id": "tw-n82",
+                  "tick": 122880,
+                  "dur": 59520,
+                  "pitch": 25,
+                  "vel": 92
+                },
+                {
+                  "id": "tw-n83",
+                  "tick": 184320,
+                  "dur": 59520,
+                  "pitch": 26,
+                  "vel": 88
+                }
+              ]
+            },
+            "name": "III 심부"
+          },
+          {
+            "id": "tw-c87",
+            "start": 737280,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "tw-n85",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 26,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-n86",
+                  "tick": 122880,
+                  "dur": 107520,
+                  "pitch": 26,
+                  "vel": 50
+                }
+              ]
+            },
+            "name": "IV 심부 꼬리"
+          }
+        ]
+      },
+      {
+        "id": "tw-t22",
+        "name": "Pd 결정 공명",
+        "color": 4,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "tw-s23",
+            "state": "off"
+          },
+          {
+            "id": "tw-s24",
+            "state": "off"
+          },
+          {
+            "id": "tw-s25",
+            "state": "off"
+          },
+          {
+            "id": "tw-s26",
+            "state": "off"
+          },
+          {
+            "id": "tw-s27",
+            "state": "off"
+          },
+          {
+            "id": "tw-s28",
+            "state": "off"
+          },
+          {
+            "id": "tw-s29",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2a",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2b",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2c",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2d",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2e",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2f",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2g",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2h",
+            "state": "off"
+          },
+          {
+            "id": "tw-s2i",
+            "state": "off"
+          }
+        ],
+        "chain": [],
+        "mix": {
+          "gain": -1,
+          "pan": 0,
+          "send": 0.12
+        },
+        "arr": [
+          {
+            "id": "tw-c8f",
+            "start": 0,
+            "length": 184320,
+            "loop": true,
+            "midi": {
+              "length": 184320,
+              "notes": [
+                {
+                  "id": "tw-n88",
+                  "tick": 0,
+                  "dur": 1920,
+                  "pitch": 38,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-n89",
+                  "tick": 30720,
+                  "dur": 1920,
+                  "pitch": 45,
+                  "vel": 73
+                },
+                {
+                  "id": "tw-n8a",
+                  "tick": 61440,
+                  "dur": 1920,
+                  "pitch": 38,
+                  "vel": 76
+                },
+                {
+                  "id": "tw-n8b",
+                  "tick": 92160,
+                  "dur": 1920,
+                  "pitch": 50,
+                  "vel": 79
+                },
+                {
+                  "id": "tw-n8c",
+                  "tick": 122880,
+                  "dur": 1920,
+                  "pitch": 45,
+                  "vel": 82
+                },
+                {
+                  "id": "tw-n8d",
+                  "tick": 153600,
+                  "dur": 1920,
+                  "pitch": 52,
+                  "vel": 85
+                },
+                {
+                  "id": "tw-n8e",
+                  "tick": 176640,
+                  "dur": 960,
+                  "pitch": 57,
+                  "vel": 48
+                }
+              ]
+            },
+            "name": "I 핵 — 드문 낮은 결정"
+          },
+          {
+            "id": "tw-c9w",
+            "start": 184320,
+            "length": 307200,
+            "loop": true,
+            "midi": {
+              "length": 307200,
+              "notes": [
+                {
+                  "id": "tw-n8g",
+                  "tick": 0,
+                  "dur": 960,
+                  "pitch": 50,
+                  "vel": 63
+                },
+                {
+                  "id": "tw-n8h",
+                  "tick": 9600,
+                  "dur": 960,
+                  "pitch": 57,
+                  "vel": 76
+                },
+                {
+                  "id": "tw-n8i",
+                  "tick": 15360,
+                  "dur": 960,
+                  "pitch": 54,
+                  "vel": 62
+                },
+                {
+                  "id": "tw-n8j",
+                  "tick": 24960,
+                  "dur": 960,
+                  "pitch": 64,
+                  "vel": 95
+                },
+                {
+                  "id": "tw-n8k",
+                  "tick": 30720,
+                  "dur": 960,
+                  "pitch": 66,
+                  "vel": 66
+                },
+                {
+                  "id": "tw-n8l",
+                  "tick": 40320,
+                  "dur": 960,
+                  "pitch": 52,
+                  "vel": 65
+                },
+                {
+                  "id": "tw-n8m",
+                  "tick": 46080,
+                  "dur": 960,
+                  "pitch": 62,
+                  "vel": 90
+                },
+                {
+                  "id": "tw-n8n",
+                  "tick": 55680,
+                  "dur": 960,
+                  "pitch": 50,
+                  "vel": 68
+                },
+                {
+                  "id": "tw-n8o",
+                  "tick": 61440,
+                  "dur": 960,
+                  "pitch": 61,
+                  "vel": 89
+                },
+                {
+                  "id": "tw-n8p",
+                  "tick": 71040,
+                  "dur": 960,
+                  "pitch": 54,
+                  "vel": 90
+                },
+                {
+                  "id": "tw-n8q",
+                  "tick": 76800,
+                  "dur": 960,
+                  "pitch": 59,
+                  "vel": 93
+                },
+                {
+                  "id": "tw-n8r",
+                  "tick": 86400,
+                  "dur": 960,
+                  "pitch": 66,
+                  "vel": 97
+                },
+                {
+                  "id": "tw-n8s",
+                  "tick": 92160,
+                  "dur": 960,
+                  "pitch": 69,
+                  "vel": 93
+                },
+                {
+                  "id": "tw-n8t",
+                  "tick": 101760,
+                  "dur": 960,
+                  "pitch": 62,
+                  "vel": 82
+                },
+                {
+                  "id": "tw-n8u",
+                  "tick": 107520,
+                  "dur": 960,
+                  "pitch": 57,
+                  "vel": 89
+                },
+                {
+                  "id": "tw-n8v",
+                  "tick": 117120,
+                  "dur": 960,
+                  "pitch": 61,
+                  "vel": 87
+                },
+                {
+                  "id": "tw-n8w",
+                  "tick": 122880,
+                  "dur": 960,
+                  "pitch": 64,
+                  "vel": 97
+                },
+                {
+                  "id": "tw-n8x",
+                  "tick": 128640,
+                  "dur": 960,
+                  "pitch": 59,
+                  "vel": 74
+                },
+                {
+                  "id": "tw-n8y",
+                  "tick": 133440,
+                  "dur": 960,
+                  "pitch": 66,
+                  "vel": 69
+                },
+                {
+                  "id": "tw-n8z",
+                  "tick": 138240,
+                  "dur": 960,
+                  "pitch": 52,
+                  "vel": 80
+                },
+                {
+                  "id": "tw-n90",
+                  "tick": 144000,
+                  "dur": 960,
+                  "pitch": 69,
+                  "vel": 73
+                },
+                {
+                  "id": "tw-n91",
+                  "tick": 148800,
+                  "dur": 960,
+                  "pitch": 62,
+                  "vel": 96
+                },
+                {
+                  "id": "tw-n92",
+                  "tick": 153600,
+                  "dur": 960,
+                  "pitch": 50,
+                  "vel": 64
+                },
+                {
+                  "id": "tw-n93",
+                  "tick": 159360,
+                  "dur": 960,
+                  "pitch": 57,
+                  "vel": 83
+                },
+                {
+                  "id": "tw-n94",
+                  "tick": 164160,
+                  "dur": 960,
+                  "pitch": 61,
+                  "vel": 67
+                },
+                {
+                  "id": "tw-n95",
+                  "tick": 168960,
+                  "dur": 960,
+                  "pitch": 54,
+                  "vel": 90
+                },
+                {
+                  "id": "tw-n96",
+                  "tick": 174720,
+                  "dur": 960,
+                  "pitch": 64,
+                  "vel": 74
+                },
+                {
+                  "id": "tw-n97",
+                  "tick": 179520,
+                  "dur": 960,
+                  "pitch": 59,
+                  "vel": 98
+                },
+                {
+                  "id": "tw-n98",
+                  "tick": 184320,
+                  "dur": 960,
+                  "pitch": 66,
+                  "vel": 94
+                },
+                {
+                  "id": "tw-n99",
+                  "tick": 190080,
+                  "dur": 960,
+                  "pitch": 52,
+                  "vel": 81
+                },
+                {
+                  "id": "tw-n9a",
+                  "tick": 194880,
+                  "dur": 960,
+                  "pitch": 69,
+                  "vel": 95
+                },
+                {
+                  "id": "tw-n9b",
+                  "tick": 199680,
+                  "dur": 960,
+                  "pitch": 62,
+                  "vel": 86
+                },
+                {
+                  "id": "tw-n9c",
+                  "tick": 205440,
+                  "dur": 960,
+                  "pitch": 50,
+                  "vel": 84
+                },
+                {
+                  "id": "tw-n9d",
+                  "tick": 210240,
+                  "dur": 960,
+                  "pitch": 57,
+                  "vel": 93
+                },
+                {
+                  "id": "tw-n9e",
+                  "tick": 215040,
+                  "dur": 960,
+                  "pitch": 61,
+                  "vel": 79
+                },
+                {
+                  "id": "tw-n9f",
+                  "tick": 220800,
+                  "dur": 960,
+                  "pitch": 54,
+                  "vel": 79
+                },
+                {
+                  "id": "tw-n9g",
+                  "tick": 225600,
+                  "dur": 960,
+                  "pitch": 64,
+                  "vel": 74
+                },
+                {
+                  "id": "tw-n9h",
+                  "tick": 230400,
+                  "dur": 960,
+                  "pitch": 59,
+                  "vel": 62
+                },
+                {
+                  "id": "tw-n9i",
+                  "tick": 236160,
+                  "dur": 960,
+                  "pitch": 66,
+                  "vel": 63
+                },
+                {
+                  "id": "tw-n9j",
+                  "tick": 240960,
+                  "dur": 960,
+                  "pitch": 52,
+                  "vel": 62
+                },
+                {
+                  "id": "tw-n9k",
+                  "tick": 245760,
+                  "dur": 960,
+                  "pitch": 69,
+                  "vel": 64
+                },
+                {
+                  "id": "tw-n9l",
+                  "tick": 251520,
+                  "dur": 960,
+                  "pitch": 62,
+                  "vel": 71
+                },
+                {
+                  "id": "tw-n9m",
+                  "tick": 256320,
+                  "dur": 960,
+                  "pitch": 50,
+                  "vel": 69
+                },
+                {
+                  "id": "tw-n9n",
+                  "tick": 261120,
+                  "dur": 960,
+                  "pitch": 57,
+                  "vel": 98
+                },
+                {
+                  "id": "tw-n9o",
+                  "tick": 266880,
+                  "dur": 960,
+                  "pitch": 61,
+                  "vel": 94
+                },
+                {
+                  "id": "tw-n9p",
+                  "tick": 271680,
+                  "dur": 960,
+                  "pitch": 54,
+                  "vel": 74
+                },
+                {
+                  "id": "tw-n9q",
+                  "tick": 276480,
+                  "dur": 960,
+                  "pitch": 64,
+                  "vel": 68
+                },
+                {
+                  "id": "tw-n9r",
+                  "tick": 282240,
+                  "dur": 960,
+                  "pitch": 59,
+                  "vel": 96
+                },
+                {
+                  "id": "tw-n9s",
+                  "tick": 287040,
+                  "dur": 960,
+                  "pitch": 66,
+                  "vel": 67
+                },
+                {
+                  "id": "tw-n9t",
+                  "tick": 291840,
+                  "dur": 960,
+                  "pitch": 52,
+                  "vel": 78
+                },
+                {
+                  "id": "tw-n9u",
+                  "tick": 297600,
+                  "dur": 960,
+                  "pitch": 69,
+                  "vel": 92
+                },
+                {
+                  "id": "tw-n9v",
+                  "tick": 302400,
+                  "dur": 960,
+                  "pitch": 62,
+                  "vel": 83
+                }
+              ]
+            },
+            "name": "II 부착 — 결정이 늘어남"
+          },
+          {
+            "id": "tw-cc5",
+            "start": 491520,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "tw-n9x",
+                  "tick": 0,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 91
+                },
+                {
+                  "id": "tw-n9y",
+                  "tick": 4800,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 82
+                },
+                {
+                  "id": "tw-n9z",
+                  "tick": 7680,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 95
+                },
+                {
+                  "id": "tw-na0",
+                  "tick": 12480,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 73
+                },
+                {
+                  "id": "tw-na1",
+                  "tick": 13440,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 106
+                },
+                {
+                  "id": "tw-na2",
+                  "tick": 15360,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 72
+                },
+                {
+                  "id": "tw-na3",
+                  "tick": 20160,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 95
+                },
+                {
+                  "id": "tw-na4",
+                  "tick": 23040,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 86
+                },
+                {
+                  "id": "tw-na5",
+                  "tick": 24960,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 106
+                },
+                {
+                  "id": "tw-na6",
+                  "tick": 28800,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 76
+                },
+                {
+                  "id": "tw-na7",
+                  "tick": 30720,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 110
+                },
+                {
+                  "id": "tw-na8",
+                  "tick": 32640,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 64
+                },
+                {
+                  "id": "tw-na9",
+                  "tick": 38400,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 102
+                },
+                {
+                  "id": "tw-naa",
+                  "tick": 40320,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 93
+                },
+                {
+                  "id": "tw-nab",
+                  "tick": 44160,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 57
+                },
+                {
+                  "id": "tw-nac",
+                  "tick": 46080,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 97
+                },
+                {
+                  "id": "tw-nad",
+                  "tick": 50880,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 89
+                },
+                {
+                  "id": "tw-nae",
+                  "tick": 53760,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 77
+                },
+                {
+                  "id": "tw-naf",
+                  "tick": 59520,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 57
+                },
+                {
+                  "id": "tw-nag",
+                  "tick": 61440,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 88
+                },
+                {
+                  "id": "tw-nah",
+                  "tick": 66240,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 107
+                },
+                {
+                  "id": "tw-nai",
+                  "tick": 69120,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 104
+                },
+                {
+                  "id": "tw-naj",
+                  "tick": 71040,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 64
+                },
+                {
+                  "id": "tw-nak",
+                  "tick": 73920,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 63
+                },
+                {
+                  "id": "tw-nal",
+                  "tick": 76800,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 57
+                },
+                {
+                  "id": "tw-nam",
+                  "tick": 78720,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 109
+                },
+                {
+                  "id": "tw-nan",
+                  "tick": 81600,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 111
+                },
+                {
+                  "id": "tw-nao",
+                  "tick": 84480,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 103
+                },
+                {
+                  "id": "tw-nap",
+                  "tick": 86400,
+                  "dur": 768,
+                  "pitch": 45,
+                  "vel": 88
+                },
+                {
+                  "id": "tw-naq",
+                  "tick": 89280,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 58
+                },
+                {
+                  "id": "tw-nar",
+                  "tick": 92160,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 73
+                },
+                {
+                  "id": "tw-nas",
+                  "tick": 94080,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 80
+                },
+                {
+                  "id": "tw-nat",
+                  "tick": 99840,
+                  "dur": 768,
+                  "pitch": 38,
+                  "vel": 96
+                },
+                {
+                  "id": "tw-nau",
+                  "tick": 101760,
+                  "dur": 768,
+                  "pitch": 45,
+                  "vel": 65
+                },
+                {
+                  "id": "tw-nav",
+                  "tick": 104640,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 78
+                },
+                {
+                  "id": "tw-naw",
+                  "tick": 107520,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 71
+                },
+                {
+                  "id": "tw-nax",
+                  "tick": 109440,
+                  "dur": 768,
+                  "pitch": 38,
+                  "vel": 85
+                },
+                {
+                  "id": "tw-nay",
+                  "tick": 112320,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 109
+                },
+                {
+                  "id": "tw-naz",
+                  "tick": 115200,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 82
+                },
+                {
+                  "id": "tw-nb0",
+                  "tick": 117120,
+                  "dur": 768,
+                  "pitch": 45,
+                  "vel": 103
+                },
+                {
+                  "id": "tw-nb1",
+                  "tick": 120000,
+                  "dur": 768,
+                  "pitch": 45,
+                  "vel": 85
+                },
+                {
+                  "id": "tw-nb2",
+                  "tick": 120960,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 80
+                },
+                {
+                  "id": "tw-nb3",
+                  "tick": 122880,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 106
+                },
+                {
+                  "id": "tw-nb4",
+                  "tick": 127680,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 72
+                },
+                {
+                  "id": "tw-nb5",
+                  "tick": 130560,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 110
+                },
+                {
+                  "id": "tw-nb6",
+                  "tick": 132480,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 65
+                },
+                {
+                  "id": "tw-nb7",
+                  "tick": 138240,
+                  "dur": 768,
+                  "pitch": 38,
+                  "vel": 100
+                },
+                {
+                  "id": "tw-nb8",
+                  "tick": 143040,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 96
+                },
+                {
+                  "id": "tw-nb9",
+                  "tick": 145920,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 89
+                },
+                {
+                  "id": "tw-nba",
+                  "tick": 147840,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 100
+                },
+                {
+                  "id": "tw-nbb",
+                  "tick": 150720,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 98
+                },
+                {
+                  "id": "tw-nbc",
+                  "tick": 153600,
+                  "dur": 768,
+                  "pitch": 43,
+                  "vel": 72
+                },
+                {
+                  "id": "tw-nbd",
+                  "tick": 158400,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 85
+                },
+                {
+                  "id": "tw-nbe",
+                  "tick": 163200,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-nbf",
+                  "tick": 168960,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 57
+                },
+                {
+                  "id": "tw-nbg",
+                  "tick": 170880,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 57
+                },
+                {
+                  "id": "tw-nbh",
+                  "tick": 176640,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 87
+                },
+                {
+                  "id": "tw-nbi",
+                  "tick": 181440,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 61
+                },
+                {
+                  "id": "tw-nbj",
+                  "tick": 182400,
+                  "dur": 768,
+                  "pitch": 38,
+                  "vel": 90
+                },
+                {
+                  "id": "tw-nbk",
+                  "tick": 184320,
+                  "dur": 768,
+                  "pitch": 38,
+                  "vel": 78
+                },
+                {
+                  "id": "tw-nbl",
+                  "tick": 189120,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 105
+                },
+                {
+                  "id": "tw-nbm",
+                  "tick": 192000,
+                  "dur": 768,
+                  "pitch": 73,
+                  "vel": 67
+                },
+                {
+                  "id": "tw-nbn",
+                  "tick": 193920,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 71
+                },
+                {
+                  "id": "tw-nbo",
+                  "tick": 196800,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-nbp",
+                  "tick": 197760,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 65
+                },
+                {
+                  "id": "tw-nbq",
+                  "tick": 199680,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 100
+                },
+                {
+                  "id": "tw-nbr",
+                  "tick": 201600,
+                  "dur": 768,
+                  "pitch": 66,
+                  "vel": 93
+                },
+                {
+                  "id": "tw-nbs",
+                  "tick": 207360,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 107
+                },
+                {
+                  "id": "tw-nbt",
+                  "tick": 212160,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 74
+                },
+                {
+                  "id": "tw-nbu",
+                  "tick": 213120,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 89
+                },
+                {
+                  "id": "tw-nbv",
+                  "tick": 215040,
+                  "dur": 768,
+                  "pitch": 45,
+                  "vel": 55
+                },
+                {
+                  "id": "tw-nbw",
+                  "tick": 219840,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-nbx",
+                  "tick": 222720,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 80
+                },
+                {
+                  "id": "tw-nby",
+                  "tick": 227520,
+                  "dur": 768,
+                  "pitch": 45,
+                  "vel": 99
+                },
+                {
+                  "id": "tw-nbz",
+                  "tick": 228480,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 76
+                },
+                {
+                  "id": "tw-nc0",
+                  "tick": 230400,
+                  "dur": 768,
+                  "pitch": 76,
+                  "vel": 67
+                },
+                {
+                  "id": "tw-nc1",
+                  "tick": 238080,
+                  "dur": 768,
+                  "pitch": 50,
+                  "vel": 101
+                },
+                {
+                  "id": "tw-nc2",
+                  "tick": 240000,
+                  "dur": 768,
+                  "pitch": 57,
+                  "vel": 71
+                },
+                {
+                  "id": "tw-nc3",
+                  "tick": 242880,
+                  "dur": 768,
+                  "pitch": 62,
+                  "vel": 66
+                },
+                {
+                  "id": "tw-nc4",
+                  "tick": 243840,
+                  "dur": 768,
+                  "pitch": 69,
+                  "vel": 101
+                }
+              ]
+            },
+            "name": "III 범람 — 불규칙 타격"
+          },
+          {
+            "id": "tw-cch",
+            "start": 737280,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "tw-nc6",
+                  "tick": 0,
+                  "dur": 1920,
+                  "pitch": 64,
+                  "vel": 90
+                },
+                {
+                  "id": "tw-nc7",
+                  "tick": 15360,
+                  "dur": 1920,
+                  "pitch": 61,
+                  "vel": 85
+                },
+                {
+                  "id": "tw-nc8",
+                  "tick": 30720,
+                  "dur": 1920,
+                  "pitch": 57,
+                  "vel": 80
+                },
+                {
+                  "id": "tw-nc9",
+                  "tick": 46080,
+                  "dur": 1920,
+                  "pitch": 54,
+                  "vel": 75
+                },
+                {
+                  "id": "tw-nca",
+                  "tick": 61440,
+                  "dur": 1920,
+                  "pitch": 50,
+                  "vel": 70
+                },
+                {
+                  "id": "tw-ncb",
+                  "tick": 76800,
+                  "dur": 1920,
+                  "pitch": 45,
+                  "vel": 65
+                },
+                {
+                  "id": "tw-ncc",
+                  "tick": 92160,
+                  "dur": 1920,
+                  "pitch": 43,
+                  "vel": 60
+                },
+                {
+                  "id": "tw-ncd",
+                  "tick": 107520,
+                  "dur": 1920,
+                  "pitch": 38,
+                  "vel": 55
+                },
+                {
+                  "id": "tw-nce",
+                  "tick": 122880,
+                  "dur": 1920,
+                  "pitch": 45,
+                  "vel": 52
+                },
+                {
+                  "id": "tw-ncf",
+                  "tick": 153600,
+                  "dur": 1920,
+                  "pitch": 38,
+                  "vel": 46
+                },
+                {
+                  "id": "tw-ncg",
+                  "tick": 184320,
+                  "dur": 1920,
+                  "pitch": 38,
+                  "vel": 40
+                }
+              ]
+            },
+            "name": "IV 침전 — 하나씩 빠짐"
+          }
+        ],
+        "pd": {
+          "patch": "text 10 0 TIDEWELL - salt cave resonance - Renat Table Pd track - built by build_tidewell_pd.py;\ntext 10 20 CLOCK: world beat to bar position and chapter I-IV;\nobj 10 40 r cw_beat;\nobj 10 65 expr int(\\$f1*4)/16;\nobj 10 90 change -1;\nobj 160 90 expr if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)));\nobj 160 115 change -1;\nobj 160 140 s tw_sec;\nobj 260 140 s cw_out_section;\ntext 400 20 CRYSTAL STATE: cw_area and cw_growth 0..1 - fallback curves from world time until received - notes alternate between 2 crystal voices;\nobj 400 40 r cw_area;\nobj 400 65 clip 0 1;\nobj 400 90 t b f b;\nmsg 470 115 1;\nobj 560 40 r cw_growth;\nobj 560 65 clip 0 1;\nobj 560 90 t b f b;\nmsg 630 115 1;\nobj 720 40 r cw_pitch;\nobj 720 65 t f b;\nobj 800 90 f;\nobj 800 115 + 1;\nobj 800 140 mod 2;\nobj 800 165 t f f;\nobj 800 190 sel 0 1;\nmsg 880 215 1;\nmsg 910 215 0;\nmsg 940 215 0;\nmsg 970 215 1;\nobj 10 360 r cw_vel;\nobj 100 360 r cw_gate;\nobj 100 385 sel 1;\nobj 100 410 f;\nobj 100 435 expr pow(max(\\$f1 \\, 0.05) \\, 1.5);\ntext 10 340 STRIKE: note gate + velocity to pulse and noise burst into that voice resonator bus;\nobj 1000 870 *~;\nobj 1100 870 *~;\nobj 1300 40 catch~ tw_ex;\nobj 1300 65 hip~ 25;\nobj 1400 40 noise~;\nobj 1400 65 *~ 1e-09;\nobj 720 245 spigot;\nobj 100 460 spigot;\nobj 720 270 t b b b f;\nmsg 720 290 0;\nmsg 760 290 15;\nobj 400 300 pack f f f f f f;\nobj 400 325 t l l l;\nobj 400 350 expr if(\\$f3>0 \\, \\$f2 \\, if(\\$f1<12 \\, 0.03+0.03*\\$f1/12 \\, if(\\$f1<32 \\, 0.06+0.69*pow((\\$f1-12)/20 \\, 1.3) \\, if(\\$f1<48 \\, 0.75-0.4*sin(3.14159*(\\$f1-32)/16) \\, 0.75-0.15*(\\$f1-48)/16))))+0*\\$f6;\nobj 400 375 expr if(\\$f5>0 \\, \\$f4 \\, if(\\$f1<12 \\, 0.05 \\, if(\\$f1<32 \\, 0.1+0.8*(\\$f1-12)/20 \\, if(\\$f1<48 \\, 0.9-0.6*sin(3.14159*(\\$f1-32)/16) \\, 0.9-0.5*(\\$f1-48)/16))))+0*\\$f6;\nobj 400 400 unpack f f f f f f;\nobj 400 425 pack f f f f;\nobj 400 450 t l l l l;\nobj 400 475 expr mtof(max(\\$f4 \\, 24))*pow(1+3*\\$f2 \\, -0.5)+0*\\$f3;\nobj 430 500 expr 1+0.08*\\$f3;\nobj 460 525 expr (1.6+5.0*\\$f2)*if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==1 \\, 1.6 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==2 \\, 1.0 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==3 \\, 0.55 \\, 2.2)));\nobj 490 550 expr if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==1 \\, 2 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==2 \\, 3+11*\\$f2 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==3 \\, 14 \\, max(1 \\, 14-0.85*(\\$f1-48)))));\nobj 520 565 expr if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==1 \\, 0.6 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==2 \\, 0.5 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==3 \\, 0.4 \\, 0.12)));\nobj 560 545 expr \\$f1>=48;\nobj 400 580 pack f f f f f f;\nobj 100 485 t f f;\nmsg 100 510 \\$1 0.3 \\,  0 4 0.3;\nobj 100 535 vline~;\nobj 100 560 expr 1800+9000*\\$f1;\nobj 100 585 noise~;\nobj 100 610 *~;\nobj 100 635 lop~ 5000;\nobj 150 610 *~ 0.6;\nobj 100 660 +~;\nobj 100 685 hip~ 25;\ntext 1000 20 MODAL BANK voice 0: 14 inharmonic crystal modes - freq from pitch and area - stretch from growth - decay from area and chapter;\nobj 1000 60 expr min(\\$f1*pow(1.0 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1000 85 expr min(3.14159*min(\\$f1*pow(1.0 \\, \\$f2) \\, 17000)*\\$f3*pow(1.0 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1000 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-0))+\\$f6*max(0 \\, min(1 \\, \\$f4-13)))*6*pow(1.0 \\, -0.7*\\$f5)*(\\$f1*pow(1.0 \\, \\$f2)<16000)*\\$f3*pow(1.0 \\, -\\$f5);\nobj 1000 140 pack f 15;\nobj 1000 165 line~;\nobj 1000 190 pack f 0;\nobj 1000 215 line~;\nobj 1000 240 vcf~;\nobj 1000 265 *~;\nobj 1000 290 *~ 0.8090;\nobj 1055 290 *~ 0.5878;\nobj 1120 60 expr min(\\$f1*pow(1.594 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1120 85 expr min(3.14159*min(\\$f1*pow(1.594 \\, \\$f2) \\, 17000)*\\$f3*pow(1.594 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1120 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-1))+\\$f6*max(0 \\, min(1 \\, \\$f4-12)))*6*pow(1.594 \\, -0.7*\\$f5)*(\\$f1*pow(1.594 \\, \\$f2)<16000)*\\$f3*pow(1.594 \\, -\\$f5);\nobj 1120 140 pack f 15;\nobj 1120 165 line~;\nobj 1120 190 pack f 0;\nobj 1120 215 line~;\nobj 1120 240 vcf~;\nobj 1120 265 *~;\nobj 1120 290 *~ 0.5581;\nobj 1175 290 *~ 0.8298;\nobj 1240 60 expr min(\\$f1*pow(2.136 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1240 85 expr min(3.14159*min(\\$f1*pow(2.136 \\, \\$f2) \\, 17000)*\\$f3*pow(2.136 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1240 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-2))+\\$f6*max(0 \\, min(1 \\, \\$f4-11)))*6*pow(2.136 \\, -0.7*\\$f5)*(\\$f1*pow(2.136 \\, \\$f2)<16000)*\\$f3*pow(2.136 \\, -\\$f5);\nobj 1240 140 pack f 15;\nobj 1240 165 line~;\nobj 1240 190 pack f 0;\nobj 1240 215 line~;\nobj 1240 240 vcf~;\nobj 1240 265 *~;\nobj 1240 290 *~ 0.8495;\nobj 1295 290 *~ 0.5276;\nobj 1360 60 expr min(\\$f1*pow(2.756 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1360 85 expr min(3.14159*min(\\$f1*pow(2.756 \\, \\$f2) \\, 17000)*\\$f3*pow(2.756 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1360 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-3))+\\$f6*max(0 \\, min(1 \\, \\$f4-10)))*6*pow(2.756 \\, -0.7*\\$f5)*(\\$f1*pow(2.756 \\, \\$f2)<16000)*\\$f3*pow(2.756 \\, -\\$f5);\nobj 1360 140 pack f 15;\nobj 1360 165 line~;\nobj 1360 190 pack f 0;\nobj 1360 215 line~;\nobj 1360 240 vcf~;\nobj 1360 265 *~;\nobj 1360 290 *~ 0.4965;\nobj 1415 290 *~ 0.8680;\nobj 1480 60 expr min(\\$f1*pow(3.501 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1480 85 expr min(3.14159*min(\\$f1*pow(3.501 \\, \\$f2) \\, 17000)*\\$f3*pow(3.501 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1480 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-4))+\\$f6*max(0 \\, min(1 \\, \\$f4-9)))*6*pow(3.501 \\, -0.7*\\$f5)*(\\$f1*pow(3.501 \\, \\$f2)<16000)*\\$f3*pow(3.501 \\, -\\$f5);\nobj 1480 140 pack f 15;\nobj 1480 165 line~;\nobj 1480 190 pack f 0;\nobj 1480 215 line~;\nobj 1480 240 vcf~;\nobj 1480 265 *~;\nobj 1480 290 *~ 0.8855;\nobj 1535 290 *~ 0.4647;\nobj 1600 60 expr min(\\$f1*pow(4.192 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1600 85 expr min(3.14159*min(\\$f1*pow(4.192 \\, \\$f2) \\, 17000)*\\$f3*pow(4.192 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1600 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-5))+\\$f6*max(0 \\, min(1 \\, \\$f4-8)))*6*pow(4.192 \\, -0.7*\\$f5)*(\\$f1*pow(4.192 \\, \\$f2)<16000)*\\$f3*pow(4.192 \\, -\\$f5);\nobj 1600 140 pack f 15;\nobj 1600 165 line~;\nobj 1600 190 pack f 0;\nobj 1600 215 line~;\nobj 1600 240 vcf~;\nobj 1600 265 *~;\nobj 1600 290 *~ 0.4323;\nobj 1655 290 *~ 0.9017;\nobj 1720 60 expr min(\\$f1*pow(5.404 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1720 85 expr min(3.14159*min(\\$f1*pow(5.404 \\, \\$f2) \\, 17000)*\\$f3*pow(5.404 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1720 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-6))+\\$f6*max(0 \\, min(1 \\, \\$f4-7)))*6*pow(5.404 \\, -0.7*\\$f5)*(\\$f1*pow(5.404 \\, \\$f2)<16000)*\\$f3*pow(5.404 \\, -\\$f5);\nobj 1720 140 pack f 15;\nobj 1720 165 line~;\nobj 1720 190 pack f 0;\nobj 1720 215 line~;\nobj 1720 240 vcf~;\nobj 1720 265 *~;\nobj 1720 290 *~ 0.9168;\nobj 1775 290 *~ 0.3994;\nobj 1000 360 expr min(\\$f1*pow(6.271 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1000 385 expr min(3.14159*min(\\$f1*pow(6.271 \\, \\$f2) \\, 17000)*\\$f3*pow(6.271 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1000 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-7))+\\$f6*max(0 \\, min(1 \\, \\$f4-6)))*6*pow(6.271 \\, -0.7*\\$f5)*(\\$f1*pow(6.271 \\, \\$f2)<16000)*\\$f3*pow(6.271 \\, -\\$f5);\nobj 1000 440 pack f 15;\nobj 1000 465 line~;\nobj 1000 490 pack f 0;\nobj 1000 515 line~;\nobj 1000 540 vcf~;\nobj 1000 565 *~;\nobj 1000 590 *~ 0.3659;\nobj 1055 590 *~ 0.9307;\nobj 1120 360 expr min(\\$f1*pow(7.415 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1120 385 expr min(3.14159*min(\\$f1*pow(7.415 \\, \\$f2) \\, 17000)*\\$f3*pow(7.415 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1120 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-8))+\\$f6*max(0 \\, min(1 \\, \\$f4-5)))*6*pow(7.415 \\, -0.7*\\$f5)*(\\$f1*pow(7.415 \\, \\$f2)<16000)*\\$f3*pow(7.415 \\, -\\$f5);\nobj 1120 440 pack f 15;\nobj 1120 465 line~;\nobj 1120 490 pack f 0;\nobj 1120 515 line~;\nobj 1120 540 vcf~;\nobj 1120 565 *~;\nobj 1120 590 *~ 0.9433;\nobj 1175 590 *~ 0.3319;\nobj 1240 360 expr min(\\$f1*pow(8.933 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1240 385 expr min(3.14159*min(\\$f1*pow(8.933 \\, \\$f2) \\, 17000)*\\$f3*pow(8.933 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1240 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-9))+\\$f6*max(0 \\, min(1 \\, \\$f4-4)))*6*pow(8.933 \\, -0.7*\\$f5)*(\\$f1*pow(8.933 \\, \\$f2)<16000)*\\$f3*pow(8.933 \\, -\\$f5);\nobj 1240 440 pack f 15;\nobj 1240 465 line~;\nobj 1240 490 pack f 0;\nobj 1240 515 line~;\nobj 1240 540 vcf~;\nobj 1240 565 *~;\nobj 1240 590 *~ 0.2975;\nobj 1295 590 *~ 0.9547;\nobj 1360 360 expr min(\\$f1*pow(10.62 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1360 385 expr min(3.14159*min(\\$f1*pow(10.62 \\, \\$f2) \\, 17000)*\\$f3*pow(10.62 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1360 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-10))+\\$f6*max(0 \\, min(1 \\, \\$f4-3)))*6*pow(10.62 \\, -0.7*\\$f5)*(\\$f1*pow(10.62 \\, \\$f2)<16000)*\\$f3*pow(10.62 \\, -\\$f5);\nobj 1360 440 pack f 15;\nobj 1360 465 line~;\nobj 1360 490 pack f 0;\nobj 1360 515 line~;\nobj 1360 540 vcf~;\nobj 1360 565 *~;\nobj 1360 590 *~ 0.9649;\nobj 1415 590 *~ 0.2627;\nobj 1480 360 expr min(\\$f1*pow(13.345 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1480 385 expr min(3.14159*min(\\$f1*pow(13.345 \\, \\$f2) \\, 17000)*\\$f3*pow(13.345 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1480 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-11))+\\$f6*max(0 \\, min(1 \\, \\$f4-2)))*6*pow(13.345 \\, -0.7*\\$f5)*(\\$f1*pow(13.345 \\, \\$f2)<16000)*\\$f3*pow(13.345 \\, -\\$f5);\nobj 1480 440 pack f 15;\nobj 1480 465 line~;\nobj 1480 490 pack f 0;\nobj 1480 515 line~;\nobj 1480 540 vcf~;\nobj 1480 565 *~;\nobj 1480 590 *~ 0.2276;\nobj 1535 590 *~ 0.9738;\nobj 1600 360 expr min(\\$f1*pow(15.81 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1600 385 expr min(3.14159*min(\\$f1*pow(15.81 \\, \\$f2) \\, 17000)*\\$f3*pow(15.81 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1600 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-12))+\\$f6*max(0 \\, min(1 \\, \\$f4-1)))*6*pow(15.81 \\, -0.7*\\$f5)*(\\$f1*pow(15.81 \\, \\$f2)<16000)*\\$f3*pow(15.81 \\, -\\$f5);\nobj 1600 440 pack f 15;\nobj 1600 465 line~;\nobj 1600 490 pack f 0;\nobj 1600 515 line~;\nobj 1600 540 vcf~;\nobj 1600 565 *~;\nobj 1600 590 *~ 0.9814;\nobj 1655 590 *~ 0.1921;\nobj 1720 360 expr min(\\$f1*pow(18.64 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1720 385 expr min(3.14159*min(\\$f1*pow(18.64 \\, \\$f2) \\, 17000)*\\$f3*pow(18.64 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1720 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-13))+\\$f6*max(0 \\, min(1 \\, \\$f4-0)))*6*pow(18.64 \\, -0.7*\\$f5)*(\\$f1*pow(18.64 \\, \\$f2)<16000)*\\$f3*pow(18.64 \\, -\\$f5);\nobj 1720 440 pack f 15;\nobj 1720 465 line~;\nobj 1720 490 pack f 0;\nobj 1720 515 line~;\nobj 1720 540 vcf~;\nobj 1720 565 *~;\nobj 1720 590 *~ 0.1564;\nobj 1775 590 *~ 0.9877;\nobj 810 245 spigot;\nobj 190 460 spigot;\nobj 810 270 t b b b f;\nmsg 810 290 0;\nmsg 850 290 15;\nobj 700 300 pack f f f f f f;\nobj 700 325 t l l l;\nobj 700 350 expr if(\\$f3>0 \\, \\$f2 \\, if(\\$f1<12 \\, 0.03+0.03*\\$f1/12 \\, if(\\$f1<32 \\, 0.06+0.69*pow((\\$f1-12)/20 \\, 1.3) \\, if(\\$f1<48 \\, 0.75-0.4*sin(3.14159*(\\$f1-32)/16) \\, 0.75-0.15*(\\$f1-48)/16))))+0*\\$f6;\nobj 700 375 expr if(\\$f5>0 \\, \\$f4 \\, if(\\$f1<12 \\, 0.05 \\, if(\\$f1<32 \\, 0.1+0.8*(\\$f1-12)/20 \\, if(\\$f1<48 \\, 0.9-0.6*sin(3.14159*(\\$f1-32)/16) \\, 0.9-0.5*(\\$f1-48)/16))))+0*\\$f6;\nobj 700 400 unpack f f f f f f;\nobj 700 425 pack f f f f;\nobj 700 450 t l l l l;\nobj 700 475 expr mtof(max(\\$f4 \\, 24))*pow(1+3*\\$f2 \\, -0.5)+0*\\$f3;\nobj 730 500 expr 1+0.08*\\$f3;\nobj 760 525 expr (1.6+5.0*\\$f2)*if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==1 \\, 1.6 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==2 \\, 1.0 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==3 \\, 0.55 \\, 2.2)));\nobj 790 550 expr if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==1 \\, 2 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==2 \\, 3+11*\\$f2 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==3 \\, 14 \\, max(1 \\, 14-0.85*(\\$f1-48)))));\nobj 820 565 expr if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==1 \\, 0.6 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==2 \\, 0.5 \\, if(if(\\$f1<12 \\, 1 \\, if(\\$f1<32 \\, 2 \\, if(\\$f1<48 \\, 3 \\, 4)))==3 \\, 0.4 \\, 0.12)));\nobj 860 545 expr \\$f1>=48;\nobj 700 580 pack f f f f f f;\nobj 190 485 t f f;\nmsg 190 510 \\$1 0.3 \\,  0 4 0.3;\nobj 190 535 vline~;\nobj 190 560 expr 1800+9000*\\$f1;\nobj 190 585 noise~;\nobj 190 610 *~;\nobj 190 635 lop~ 5000;\nobj 240 610 *~ 0.6;\nobj 190 660 +~;\nobj 190 685 hip~ 25;\ntext 1860 20 MODAL BANK voice 1: 14 inharmonic crystal modes - freq from pitch and area - stretch from growth - decay from area and chapter;\nobj 1860 60 expr min(\\$f1*pow(1.0 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1860 85 expr min(3.14159*min(\\$f1*pow(1.0 \\, \\$f2) \\, 17000)*\\$f3*pow(1.0 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1860 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-0))+\\$f6*max(0 \\, min(1 \\, \\$f4-13)))*6*pow(1.0 \\, -0.7*\\$f5)*(\\$f1*pow(1.0 \\, \\$f2)<16000)*\\$f3*pow(1.0 \\, -\\$f5);\nobj 1860 140 pack f 15;\nobj 1860 165 line~;\nobj 1860 190 pack f 0;\nobj 1860 215 line~;\nobj 1860 240 vcf~;\nobj 1860 265 *~;\nobj 1860 290 *~ 0.5878;\nobj 1915 290 *~ 0.8090;\nobj 1980 60 expr min(\\$f1*pow(1.594 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1980 85 expr min(3.14159*min(\\$f1*pow(1.594 \\, \\$f2) \\, 17000)*\\$f3*pow(1.594 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1980 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-1))+\\$f6*max(0 \\, min(1 \\, \\$f4-12)))*6*pow(1.594 \\, -0.7*\\$f5)*(\\$f1*pow(1.594 \\, \\$f2)<16000)*\\$f3*pow(1.594 \\, -\\$f5);\nobj 1980 140 pack f 15;\nobj 1980 165 line~;\nobj 1980 190 pack f 0;\nobj 1980 215 line~;\nobj 1980 240 vcf~;\nobj 1980 265 *~;\nobj 1980 290 *~ 0.8298;\nobj 2035 290 *~ 0.5581;\nobj 2100 60 expr min(\\$f1*pow(2.136 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2100 85 expr min(3.14159*min(\\$f1*pow(2.136 \\, \\$f2) \\, 17000)*\\$f3*pow(2.136 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2100 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-2))+\\$f6*max(0 \\, min(1 \\, \\$f4-11)))*6*pow(2.136 \\, -0.7*\\$f5)*(\\$f1*pow(2.136 \\, \\$f2)<16000)*\\$f3*pow(2.136 \\, -\\$f5);\nobj 2100 140 pack f 15;\nobj 2100 165 line~;\nobj 2100 190 pack f 0;\nobj 2100 215 line~;\nobj 2100 240 vcf~;\nobj 2100 265 *~;\nobj 2100 290 *~ 0.5276;\nobj 2155 290 *~ 0.8495;\nobj 2220 60 expr min(\\$f1*pow(2.756 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2220 85 expr min(3.14159*min(\\$f1*pow(2.756 \\, \\$f2) \\, 17000)*\\$f3*pow(2.756 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2220 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-3))+\\$f6*max(0 \\, min(1 \\, \\$f4-10)))*6*pow(2.756 \\, -0.7*\\$f5)*(\\$f1*pow(2.756 \\, \\$f2)<16000)*\\$f3*pow(2.756 \\, -\\$f5);\nobj 2220 140 pack f 15;\nobj 2220 165 line~;\nobj 2220 190 pack f 0;\nobj 2220 215 line~;\nobj 2220 240 vcf~;\nobj 2220 265 *~;\nobj 2220 290 *~ 0.8680;\nobj 2275 290 *~ 0.4965;\nobj 2340 60 expr min(\\$f1*pow(3.501 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2340 85 expr min(3.14159*min(\\$f1*pow(3.501 \\, \\$f2) \\, 17000)*\\$f3*pow(3.501 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2340 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-4))+\\$f6*max(0 \\, min(1 \\, \\$f4-9)))*6*pow(3.501 \\, -0.7*\\$f5)*(\\$f1*pow(3.501 \\, \\$f2)<16000)*\\$f3*pow(3.501 \\, -\\$f5);\nobj 2340 140 pack f 15;\nobj 2340 165 line~;\nobj 2340 190 pack f 0;\nobj 2340 215 line~;\nobj 2340 240 vcf~;\nobj 2340 265 *~;\nobj 2340 290 *~ 0.4647;\nobj 2395 290 *~ 0.8855;\nobj 2460 60 expr min(\\$f1*pow(4.192 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2460 85 expr min(3.14159*min(\\$f1*pow(4.192 \\, \\$f2) \\, 17000)*\\$f3*pow(4.192 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2460 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-5))+\\$f6*max(0 \\, min(1 \\, \\$f4-8)))*6*pow(4.192 \\, -0.7*\\$f5)*(\\$f1*pow(4.192 \\, \\$f2)<16000)*\\$f3*pow(4.192 \\, -\\$f5);\nobj 2460 140 pack f 15;\nobj 2460 165 line~;\nobj 2460 190 pack f 0;\nobj 2460 215 line~;\nobj 2460 240 vcf~;\nobj 2460 265 *~;\nobj 2460 290 *~ 0.9017;\nobj 2515 290 *~ 0.4323;\nobj 2580 60 expr min(\\$f1*pow(5.404 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2580 85 expr min(3.14159*min(\\$f1*pow(5.404 \\, \\$f2) \\, 17000)*\\$f3*pow(5.404 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2580 110 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-6))+\\$f6*max(0 \\, min(1 \\, \\$f4-7)))*6*pow(5.404 \\, -0.7*\\$f5)*(\\$f1*pow(5.404 \\, \\$f2)<16000)*\\$f3*pow(5.404 \\, -\\$f5);\nobj 2580 140 pack f 15;\nobj 2580 165 line~;\nobj 2580 190 pack f 0;\nobj 2580 215 line~;\nobj 2580 240 vcf~;\nobj 2580 265 *~;\nobj 2580 290 *~ 0.3994;\nobj 2635 290 *~ 0.9168;\nobj 1860 360 expr min(\\$f1*pow(6.271 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1860 385 expr min(3.14159*min(\\$f1*pow(6.271 \\, \\$f2) \\, 17000)*\\$f3*pow(6.271 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1860 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-7))+\\$f6*max(0 \\, min(1 \\, \\$f4-6)))*6*pow(6.271 \\, -0.7*\\$f5)*(\\$f1*pow(6.271 \\, \\$f2)<16000)*\\$f3*pow(6.271 \\, -\\$f5);\nobj 1860 440 pack f 15;\nobj 1860 465 line~;\nobj 1860 490 pack f 0;\nobj 1860 515 line~;\nobj 1860 540 vcf~;\nobj 1860 565 *~;\nobj 1860 590 *~ 0.9307;\nobj 1915 590 *~ 0.3659;\nobj 1980 360 expr min(\\$f1*pow(7.415 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 1980 385 expr min(3.14159*min(\\$f1*pow(7.415 \\, \\$f2) \\, 17000)*\\$f3*pow(7.415 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 1980 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-8))+\\$f6*max(0 \\, min(1 \\, \\$f4-5)))*6*pow(7.415 \\, -0.7*\\$f5)*(\\$f1*pow(7.415 \\, \\$f2)<16000)*\\$f3*pow(7.415 \\, -\\$f5);\nobj 1980 440 pack f 15;\nobj 1980 465 line~;\nobj 1980 490 pack f 0;\nobj 1980 515 line~;\nobj 1980 540 vcf~;\nobj 1980 565 *~;\nobj 1980 590 *~ 0.3319;\nobj 2035 590 *~ 0.9433;\nobj 2100 360 expr min(\\$f1*pow(8.933 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2100 385 expr min(3.14159*min(\\$f1*pow(8.933 \\, \\$f2) \\, 17000)*\\$f3*pow(8.933 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2100 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-9))+\\$f6*max(0 \\, min(1 \\, \\$f4-4)))*6*pow(8.933 \\, -0.7*\\$f5)*(\\$f1*pow(8.933 \\, \\$f2)<16000)*\\$f3*pow(8.933 \\, -\\$f5);\nobj 2100 440 pack f 15;\nobj 2100 465 line~;\nobj 2100 490 pack f 0;\nobj 2100 515 line~;\nobj 2100 540 vcf~;\nobj 2100 565 *~;\nobj 2100 590 *~ 0.9547;\nobj 2155 590 *~ 0.2975;\nobj 2220 360 expr min(\\$f1*pow(10.62 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2220 385 expr min(3.14159*min(\\$f1*pow(10.62 \\, \\$f2) \\, 17000)*\\$f3*pow(10.62 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2220 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-10))+\\$f6*max(0 \\, min(1 \\, \\$f4-3)))*6*pow(10.62 \\, -0.7*\\$f5)*(\\$f1*pow(10.62 \\, \\$f2)<16000)*\\$f3*pow(10.62 \\, -\\$f5);\nobj 2220 440 pack f 15;\nobj 2220 465 line~;\nobj 2220 490 pack f 0;\nobj 2220 515 line~;\nobj 2220 540 vcf~;\nobj 2220 565 *~;\nobj 2220 590 *~ 0.2627;\nobj 2275 590 *~ 0.9649;\nobj 2340 360 expr min(\\$f1*pow(13.345 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2340 385 expr min(3.14159*min(\\$f1*pow(13.345 \\, \\$f2) \\, 17000)*\\$f3*pow(13.345 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2340 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-11))+\\$f6*max(0 \\, min(1 \\, \\$f4-2)))*6*pow(13.345 \\, -0.7*\\$f5)*(\\$f1*pow(13.345 \\, \\$f2)<16000)*\\$f3*pow(13.345 \\, -\\$f5);\nobj 2340 440 pack f 15;\nobj 2340 465 line~;\nobj 2340 490 pack f 0;\nobj 2340 515 line~;\nobj 2340 540 vcf~;\nobj 2340 565 *~;\nobj 2340 590 *~ 0.9738;\nobj 2395 590 *~ 0.2276;\nobj 2460 360 expr min(\\$f1*pow(15.81 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2460 385 expr min(3.14159*min(\\$f1*pow(15.81 \\, \\$f2) \\, 17000)*\\$f3*pow(15.81 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2460 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-12))+\\$f6*max(0 \\, min(1 \\, \\$f4-1)))*6*pow(15.81 \\, -0.7*\\$f5)*(\\$f1*pow(15.81 \\, \\$f2)<16000)*\\$f3*pow(15.81 \\, -\\$f5);\nobj 2460 440 pack f 15;\nobj 2460 465 line~;\nobj 2460 490 pack f 0;\nobj 2460 515 line~;\nobj 2460 540 vcf~;\nobj 2460 565 *~;\nobj 2460 590 *~ 0.1921;\nobj 2515 590 *~ 0.9814;\nobj 2580 360 expr min(\\$f1*pow(18.64 \\, \\$f2) \\, 17000)+0*\\$f6;\nobj 2580 385 expr min(3.14159*min(\\$f1*pow(18.64 \\, \\$f2) \\, 17000)*\\$f3*pow(18.64 \\, -\\$f5)/6.91 \\, 3000)+0*\\$f6;\nobj 2580 410 expr ((1-\\$f6)*max(0 \\, min(1 \\, \\$f4-13))+\\$f6*max(0 \\, min(1 \\, \\$f4-0)))*6*pow(18.64 \\, -0.7*\\$f5)*(\\$f1*pow(18.64 \\, \\$f2)<16000)*\\$f3*pow(18.64 \\, -\\$f5);\nobj 2580 440 pack f 15;\nobj 2580 465 line~;\nobj 2580 490 pack f 0;\nobj 2580 515 line~;\nobj 2580 540 vcf~;\nobj 2580 565 *~;\nobj 2580 590 *~ 0.9877;\nobj 2635 590 *~ 0.1564;\nobj 1200 870 +~;\nobj 1200 895 env~ 4096;\nobj 1200 920 change;\nobj 1200 945 s cw_out_resonance;\ntext 10 640 CHAPTER LAYERS: modal / grains / rumble / room wet and room T60 per chapter;\nobj 10 660 r tw_sec;\nobj 10 690 expr if(\\$f1==1 \\, 1.6 \\, if(\\$f1==2 \\, 1.0 \\, if(\\$f1==3 \\, 0.7 \\, 0.9)));\nobj 10 715 pack f 0;\nobj 10 740 line~;\nobj 130 690 expr if(\\$f1==1 \\, 0.55 \\, if(\\$f1==2 \\, 0.7 \\, if(\\$f1==3 \\, 1.0 \\, 0.45)));\nobj 130 715 pack f 0;\nobj 130 740 line~;\nobj 250 690 expr if(\\$f1==1 \\, 0.015 \\, if(\\$f1==2 \\, 0.0 \\, if(\\$f1==3 \\, 0.12 \\, 0.03)));\nobj 250 715 pack f 0;\nobj 250 740 line~;\nobj 370 690 expr if(\\$f1==1 \\, 0.35 \\, if(\\$f1==2 \\, 0.4 \\, if(\\$f1==3 \\, 0.55 \\, 0.62)));\nobj 370 715 pack f 0;\nobj 370 740 line~;\ntext 10 900 BRINE GRANULAR: 6 voices - rising bubble sines plus band noise fizz - density and register per chapter;\nobj 10 920 r tw_sec;\nobj 10 945 t b f;\nobj 90 970 expr if(\\$f1==1 \\, 900 \\, if(\\$f1==2 \\, 230 \\, if(\\$f1==3 \\, 26 \\, 640)));\nobj 250 920 r cw_play;\nobj 250 945 change;\nobj 250 970 sel 0 1;\nmsg 250 995 stop;\nobj 10 1020 delay 10;\nobj 10 1045 t b b;\nobj 10 1070 random 1000;\nobj 10 1095 expr max(8 \\, \\$f2*(0.25+1.5*\\$f1/1000));\nobj 150 1070 t b b b b b b;\nobj 150 1150 pack f f f f f f f;\nobj 230 1100 random 1000;\nobj 310 1100 random 1000;\nobj 390 1100 random 1000;\nobj 470 1100 random 1000;\nobj 550 1100 random 1000;\nobj 150 1100 f;\nobj 150 1125 + 1;\nobj 190 1125 mod 6;\nobj 650 1100 r tw_sec;\nobj 150 1175 s tw_g;\nobj 10 1800 *~;\nobj 110 1800 *~;\nobj 210 1800 *~ 0.18;\nobj 210 1825 throw~ tw_ex;\nobj 10 1220 r tw_g;\nobj 10 1245 route 0;\nobj 10 1270 t l l l l l l l;\nobj 10 1300 expr (if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2)+0*\\$f6;\nobj 30 1325 expr ((if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2))*(1.15+0.9*\\$f5/1000);\nobj 50 1350 expr 4+(if(\\$f6==1 \\, 40 \\, if(\\$f6==2 \\, 30 \\, if(\\$f6==3 \\, 18 \\, 22))))*pow(\\$f2/1000 \\, 2)+0*\\$f6;\nobj 70 1375 expr sqrt(0.25+0.75*\\$f3/1000)*0.5+0*\\$f6;\nobj 90 1400 expr (if(\\$f6==1 \\, 0.05 \\, if(\\$f6==2 \\, 0.2 \\, if(\\$f6==3 \\, 0.5 \\, 0.45))))*\\$f5/1000*0.6;\nobj 110 1425 expr cos(\\$f4/1000*1.5708)+0*\\$f6;\nobj 130 1450 expr sin(\\$f4/1000*1.5708)+0*\\$f6;\nobj 10 1480 pack f f f;\nmsg 10 1505 \\$1 \\,  \\$2 \\$3;\nobj 10 1530 vline~;\nobj 90 1480 pack f f;\nmsg 90 1505 \\$1 1.5 \\,  0 \\$2 1.5;\nobj 90 1530 vline~;\nobj 10 1560 osc~;\nobj 90 1560 *~;\nobj 10 1585 *~;\nobj 130 1560 noise~;\nobj 130 1585 *~ 2.7;\nobj 130 1600 clip~ 60 15000;\nobj 90 1610 vcf~ 9;\nobj 90 1635 *~;\nobj 90 1660 *~;\nobj 10 1690 +~;\nobj 10 1715 *~;\nobj 60 1715 *~;\nobj 180 1220 r tw_g;\nobj 180 1245 route 1;\nobj 180 1270 t l l l l l l l;\nobj 180 1300 expr (if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2)+0*\\$f6;\nobj 200 1325 expr ((if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2))*(1.15+0.9*\\$f5/1000);\nobj 220 1350 expr 4+(if(\\$f6==1 \\, 40 \\, if(\\$f6==2 \\, 30 \\, if(\\$f6==3 \\, 18 \\, 22))))*pow(\\$f2/1000 \\, 2)+0*\\$f6;\nobj 240 1375 expr sqrt(0.25+0.75*\\$f3/1000)*0.5+0*\\$f6;\nobj 260 1400 expr (if(\\$f6==1 \\, 0.05 \\, if(\\$f6==2 \\, 0.2 \\, if(\\$f6==3 \\, 0.5 \\, 0.45))))*\\$f5/1000*0.6;\nobj 280 1425 expr cos(\\$f4/1000*1.5708)+0*\\$f6;\nobj 300 1450 expr sin(\\$f4/1000*1.5708)+0*\\$f6;\nobj 180 1480 pack f f f;\nmsg 180 1505 \\$1 \\,  \\$2 \\$3;\nobj 180 1530 vline~;\nobj 260 1480 pack f f;\nmsg 260 1505 \\$1 1.5 \\,  0 \\$2 1.5;\nobj 260 1530 vline~;\nobj 180 1560 osc~;\nobj 260 1560 *~;\nobj 180 1585 *~;\nobj 300 1560 noise~;\nobj 300 1585 *~ 2.7;\nobj 300 1600 clip~ 60 15000;\nobj 260 1610 vcf~ 9;\nobj 260 1635 *~;\nobj 260 1660 *~;\nobj 180 1690 +~;\nobj 180 1715 *~;\nobj 230 1715 *~;\nobj 350 1220 r tw_g;\nobj 350 1245 route 2;\nobj 350 1270 t l l l l l l l;\nobj 350 1300 expr (if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2)+0*\\$f6;\nobj 370 1325 expr ((if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2))*(1.15+0.9*\\$f5/1000);\nobj 390 1350 expr 4+(if(\\$f6==1 \\, 40 \\, if(\\$f6==2 \\, 30 \\, if(\\$f6==3 \\, 18 \\, 22))))*pow(\\$f2/1000 \\, 2)+0*\\$f6;\nobj 410 1375 expr sqrt(0.25+0.75*\\$f3/1000)*0.5+0*\\$f6;\nobj 430 1400 expr (if(\\$f6==1 \\, 0.05 \\, if(\\$f6==2 \\, 0.2 \\, if(\\$f6==3 \\, 0.5 \\, 0.45))))*\\$f5/1000*0.6;\nobj 450 1425 expr cos(\\$f4/1000*1.5708)+0*\\$f6;\nobj 470 1450 expr sin(\\$f4/1000*1.5708)+0*\\$f6;\nobj 350 1480 pack f f f;\nmsg 350 1505 \\$1 \\,  \\$2 \\$3;\nobj 350 1530 vline~;\nobj 430 1480 pack f f;\nmsg 430 1505 \\$1 1.5 \\,  0 \\$2 1.5;\nobj 430 1530 vline~;\nobj 350 1560 osc~;\nobj 430 1560 *~;\nobj 350 1585 *~;\nobj 470 1560 noise~;\nobj 470 1585 *~ 2.7;\nobj 470 1600 clip~ 60 15000;\nobj 430 1610 vcf~ 9;\nobj 430 1635 *~;\nobj 430 1660 *~;\nobj 350 1690 +~;\nobj 350 1715 *~;\nobj 400 1715 *~;\nobj 520 1220 r tw_g;\nobj 520 1245 route 3;\nobj 520 1270 t l l l l l l l;\nobj 520 1300 expr (if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2)+0*\\$f6;\nobj 540 1325 expr ((if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2))*(1.15+0.9*\\$f5/1000);\nobj 560 1350 expr 4+(if(\\$f6==1 \\, 40 \\, if(\\$f6==2 \\, 30 \\, if(\\$f6==3 \\, 18 \\, 22))))*pow(\\$f2/1000 \\, 2)+0*\\$f6;\nobj 580 1375 expr sqrt(0.25+0.75*\\$f3/1000)*0.5+0*\\$f6;\nobj 600 1400 expr (if(\\$f6==1 \\, 0.05 \\, if(\\$f6==2 \\, 0.2 \\, if(\\$f6==3 \\, 0.5 \\, 0.45))))*\\$f5/1000*0.6;\nobj 620 1425 expr cos(\\$f4/1000*1.5708)+0*\\$f6;\nobj 640 1450 expr sin(\\$f4/1000*1.5708)+0*\\$f6;\nobj 520 1480 pack f f f;\nmsg 520 1505 \\$1 \\,  \\$2 \\$3;\nobj 520 1530 vline~;\nobj 600 1480 pack f f;\nmsg 600 1505 \\$1 1.5 \\,  0 \\$2 1.5;\nobj 600 1530 vline~;\nobj 520 1560 osc~;\nobj 600 1560 *~;\nobj 520 1585 *~;\nobj 640 1560 noise~;\nobj 640 1585 *~ 2.7;\nobj 640 1600 clip~ 60 15000;\nobj 600 1610 vcf~ 9;\nobj 600 1635 *~;\nobj 600 1660 *~;\nobj 520 1690 +~;\nobj 520 1715 *~;\nobj 570 1715 *~;\nobj 690 1220 r tw_g;\nobj 690 1245 route 4;\nobj 690 1270 t l l l l l l l;\nobj 690 1300 expr (if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2)+0*\\$f6;\nobj 710 1325 expr ((if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2))*(1.15+0.9*\\$f5/1000);\nobj 730 1350 expr 4+(if(\\$f6==1 \\, 40 \\, if(\\$f6==2 \\, 30 \\, if(\\$f6==3 \\, 18 \\, 22))))*pow(\\$f2/1000 \\, 2)+0*\\$f6;\nobj 750 1375 expr sqrt(0.25+0.75*\\$f3/1000)*0.5+0*\\$f6;\nobj 770 1400 expr (if(\\$f6==1 \\, 0.05 \\, if(\\$f6==2 \\, 0.2 \\, if(\\$f6==3 \\, 0.5 \\, 0.45))))*\\$f5/1000*0.6;\nobj 790 1425 expr cos(\\$f4/1000*1.5708)+0*\\$f6;\nobj 810 1450 expr sin(\\$f4/1000*1.5708)+0*\\$f6;\nobj 690 1480 pack f f f;\nmsg 690 1505 \\$1 \\,  \\$2 \\$3;\nobj 690 1530 vline~;\nobj 770 1480 pack f f;\nmsg 770 1505 \\$1 1.5 \\,  0 \\$2 1.5;\nobj 770 1530 vline~;\nobj 690 1560 osc~;\nobj 770 1560 *~;\nobj 690 1585 *~;\nobj 810 1560 noise~;\nobj 810 1585 *~ 2.7;\nobj 810 1600 clip~ 60 15000;\nobj 770 1610 vcf~ 9;\nobj 770 1635 *~;\nobj 770 1660 *~;\nobj 690 1690 +~;\nobj 690 1715 *~;\nobj 740 1715 *~;\nobj 860 1220 r tw_g;\nobj 860 1245 route 5;\nobj 860 1270 t l l l l l l l;\nobj 860 1300 expr (if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2)+0*\\$f6;\nobj 880 1325 expr ((if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650))))+((if(\\$f6==1 \\, 1500 \\, if(\\$f6==2 \\, 2600 \\, if(\\$f6==3 \\, 5200 \\, 3400))))-(if(\\$f6==1 \\, 420 \\, if(\\$f6==2 \\, 700 \\, if(\\$f6==3 \\, 900 \\, 650)))))*pow(\\$f1/1000 \\, 2))*(1.15+0.9*\\$f5/1000);\nobj 900 1350 expr 4+(if(\\$f6==1 \\, 40 \\, if(\\$f6==2 \\, 30 \\, if(\\$f6==3 \\, 18 \\, 22))))*pow(\\$f2/1000 \\, 2)+0*\\$f6;\nobj 920 1375 expr sqrt(0.25+0.75*\\$f3/1000)*0.5+0*\\$f6;\nobj 940 1400 expr (if(\\$f6==1 \\, 0.05 \\, if(\\$f6==2 \\, 0.2 \\, if(\\$f6==3 \\, 0.5 \\, 0.45))))*\\$f5/1000*0.6;\nobj 960 1425 expr cos(\\$f4/1000*1.5708)+0*\\$f6;\nobj 980 1450 expr sin(\\$f4/1000*1.5708)+0*\\$f6;\nobj 860 1480 pack f f f;\nmsg 860 1505 \\$1 \\,  \\$2 \\$3;\nobj 860 1530 vline~;\nobj 940 1480 pack f f;\nmsg 940 1505 \\$1 1.5 \\,  0 \\$2 1.5;\nobj 940 1530 vline~;\nobj 860 1560 osc~;\nobj 940 1560 *~;\nobj 860 1585 *~;\nobj 980 1560 noise~;\nobj 980 1585 *~ 2.7;\nobj 980 1600 clip~ 60 15000;\nobj 940 1610 vcf~ 9;\nobj 940 1635 *~;\nobj 940 1660 *~;\nobj 860 1690 +~;\nobj 860 1715 *~;\nobj 910 1715 *~;\ntext 1000 900 CAVE BREATH: double lowpassed noise - grows in chapter III - also excites the low modes;\nobj 1000 920 noise~;\nobj 1000 945 lop~ 70;\nobj 1000 970 lop~ 70;\nobj 1000 995 *~;\nobj 1000 1020 *~ 6;\nobj 1100 1020 *~ 0.15;\nobj 1100 1045 throw~ tw_ex;\ntext 1000 1100 ROOM: 8-line FDN - Hadamard 8x8 butterfly - T60 per chapter - damping in loop;\nobj 1000 1130 +~;\nobj 1100 1130 +~;\nobj 1300 1130 r tw_sec;\nobj 1000 1160 expr pow(10 \\, -3*29.7/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1000 1185 pack f 0;\nobj 1000 1210 line~;\nobj 1000 1235 sig~ 29.7;\nobj 1000 1260 delread4~ tw_d0;\nobj 1000 1285 lop~ 5200;\nobj 1000 1310 *~;\nobj 1110 1160 expr pow(10 \\, -3*37.1/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1110 1185 pack f 0;\nobj 1110 1210 line~;\nobj 1110 1235 sig~ 37.1;\nobj 1110 1260 delread4~ tw_d1;\nobj 1110 1285 lop~ 5200;\nobj 1110 1310 *~;\nobj 1220 1160 expr pow(10 \\, -3*43.9/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1220 1185 pack f 0;\nobj 1220 1210 line~;\nobj 1220 1235 sig~ 43.9;\nobj 1220 1260 delread4~ tw_d2;\nobj 1220 1285 lop~ 5200;\nobj 1220 1310 *~;\nobj 1330 1160 expr pow(10 \\, -3*53.3/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1330 1185 pack f 0;\nobj 1330 1210 line~;\nobj 1330 1235 sig~ 53.3;\nobj 1330 1260 delread4~ tw_d3;\nobj 1330 1285 lop~ 5200;\nobj 1330 1310 *~;\nobj 1440 1160 expr pow(10 \\, -3*61.1/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1440 1185 pack f 0;\nobj 1440 1210 line~;\nobj 1440 1235 sig~ 61.1;\nobj 1440 1260 delread4~ tw_d4;\nobj 1440 1285 lop~ 5200;\nobj 1440 1310 *~;\nobj 1550 1160 expr pow(10 \\, -3*71.9/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1550 1185 pack f 0;\nobj 1550 1210 line~;\nobj 1550 1235 sig~ 71.9;\nobj 1550 1260 delread4~ tw_d5;\nobj 1550 1285 lop~ 5200;\nobj 1550 1310 *~;\nobj 1660 1160 expr pow(10 \\, -3*83.3/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1660 1185 pack f 0;\nobj 1660 1210 line~;\nobj 1660 1235 sig~ 83.3;\nobj 1660 1260 delread4~ tw_d6;\nobj 1660 1285 lop~ 5200;\nobj 1660 1310 *~;\nobj 1770 1160 expr pow(10 \\, -3*97.1/1000/(if(\\$f1==1 \\, 3.4 \\, if(\\$f1==2 \\, 3.8 \\, if(\\$f1==3 \\, 5.8 \\, 7.5)))))*0.35355;\nobj 1770 1185 pack f 0;\nobj 1770 1210 line~;\nobj 1770 1235 sig~ 97.1;\nobj 1770 1260 delread4~ tw_d7;\nobj 1770 1285 lop~ 5200;\nobj 1770 1310 *~;\nobj 1000 1340 +~;\nobj 1110 1340 -~;\nobj 1220 1340 +~;\nobj 1330 1340 -~;\nobj 1440 1340 +~;\nobj 1550 1340 -~;\nobj 1660 1340 +~;\nobj 1770 1340 -~;\nobj 1000 1370 +~;\nobj 1220 1370 -~;\nobj 1110 1370 +~;\nobj 1330 1370 -~;\nobj 1440 1370 +~;\nobj 1660 1370 -~;\nobj 1550 1370 +~;\nobj 1770 1370 -~;\nobj 1000 1400 +~;\nobj 1440 1400 -~;\nobj 1110 1400 +~;\nobj 1550 1400 -~;\nobj 1220 1400 +~;\nobj 1660 1400 -~;\nobj 1330 1400 +~;\nobj 1770 1400 -~;\nobj 1000 1440 delwrite~ tw_d0 200;\nobj 1110 1440 delwrite~ tw_d1 200;\nobj 1220 1440 delwrite~ tw_d2 200;\nobj 1330 1440 delwrite~ tw_d3 200;\nobj 1440 1440 delwrite~ tw_d4 200;\nobj 1550 1440 delwrite~ tw_d5 200;\nobj 1660 1440 delwrite~ tw_d6 200;\nobj 1770 1440 delwrite~ tw_d7 200;\nobj 1000 1470 *~ 0.5;\nobj 1100 1470 *~ 0.5;\nobj 1000 1495 *~;\nobj 1100 1495 *~;\ntext 1000 1530 OUT: dry + room - play gate - soft limit tanh - dac~;\nobj 1000 1550 +~;\nobj 1100 1550 +~;\nobj 1300 1550 r cw_play;\nobj 1300 1575 change;\nobj 1300 1590 sel 0 1;\nmsg 1300 1610 0 1500;\nmsg 1370 1610 1 10;\nobj 1300 1635 line~;\nobj 1000 1650 *~;\nobj 1100 1650 *~;\nobj 1000 1665 *~ 2.5;\nobj 1100 1665 *~ 2.5;\nobj 1000 1672 hip~ 32;\nobj 1100 1672 hip~ 32;\nobj 1000 1690 expr~ 0.72*tanh(\\$v1/0.72);\nobj 1100 1710 expr~ 0.72*tanh(\\$v1/0.72);\nobj 1000 1740 dac~;\ntext 1300 1680 RESET: on play start all smoothing ramps jump for 30 ms then glide;\nobj 1300 1700 r cw_play;\nobj 1300 1725 change;\nobj 1300 1750 sel 1;\nobj 1300 1775 t b b;\nmsg 1400 1800 0;\nobj 1300 1800 delay 30;\nmsg 1300 1825 900;\nmsg 1360 1825 2500;\nmsg 1420 1825 3000;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 6 0 7 0;\nconnect 6 0 8 0;\nconnect 10 0 11 0;\nconnect 11 0 12 0;\nconnect 14 0 15 0;\nconnect 15 0 16 0;\nconnect 18 0 19 0;\nconnect 19 1 20 0;\nconnect 20 0 21 0;\nconnect 21 0 22 0;\nconnect 22 0 23 0;\nconnect 23 1 20 1;\nconnect 23 0 24 0;\nconnect 24 0 25 0;\nconnect 24 0 26 0;\nconnect 24 1 27 0;\nconnect 24 1 28 0;\nconnect 29 0 32 1;\nconnect 30 0 31 0;\nconnect 31 0 32 0;\nconnect 32 0 33 0;\nconnect 37 0 38 0;\nconnect 39 0 40 0;\nconnect 40 0 38 0;\nconnect 25 0 41 1;\nconnect 25 0 42 1;\nconnect 27 0 41 1;\nconnect 27 0 42 1;\nconnect 19 0 41 0;\nconnect 33 0 42 0;\nconnect 41 0 43 0;\nconnect 43 2 44 0;\nconnect 43 0 45 0;\nconnect 12 2 13 0;\nconnect 16 2 17 0;\nconnect 13 0 46 2;\nconnect 12 1 46 1;\nconnect 12 0 46 0;\nconnect 17 0 46 4;\nconnect 16 1 46 3;\nconnect 16 0 46 0;\nconnect 43 3 46 5;\nconnect 43 1 46 0;\nconnect 4 0 46 0;\nconnect 46 0 47 0;\nconnect 47 2 49 0;\nconnect 49 0 51 2;\nconnect 47 1 48 0;\nconnect 48 0 51 1;\nconnect 47 0 50 0;\nconnect 50 5 51 3;\nconnect 50 0 51 0;\nconnect 52 3 57 0;\nconnect 57 0 59 4;\nconnect 52 3 58 0;\nconnect 58 0 59 5;\nconnect 51 0 52 0;\nconnect 52 3 56 0;\nconnect 56 0 59 3;\nconnect 52 2 55 0;\nconnect 55 0 59 2;\nconnect 52 1 54 0;\nconnect 54 0 59 1;\nconnect 52 0 53 0;\nconnect 53 0 59 0;\nconnect 40 0 68 0;\nconnect 42 0 60 0;\nconnect 60 1 63 0;\nconnect 63 0 66 1;\nconnect 60 0 61 0;\nconnect 61 0 62 0;\nconnect 64 0 65 0;\nconnect 62 0 65 1;\nconnect 65 0 66 0;\nconnect 66 0 68 0;\nconnect 62 0 67 0;\nconnect 67 0 68 0;\nconnect 68 0 69 0;\nconnect 44 0 74 1;\nconnect 45 0 74 1;\nconnect 59 0 71 0;\nconnect 59 0 72 0;\nconnect 59 0 73 0;\nconnect 71 0 74 0;\nconnect 74 0 75 0;\nconnect 75 0 78 1;\nconnect 72 0 78 2;\nconnect 69 0 78 0;\nconnect 38 0 78 0;\nconnect 73 0 76 0;\nconnect 76 0 77 0;\nconnect 78 0 79 0;\nconnect 77 0 79 1;\nconnect 79 0 80 0;\nconnect 79 0 81 0;\nconnect 80 0 35 0;\nconnect 81 0 36 0;\nconnect 44 0 85 1;\nconnect 45 0 85 1;\nconnect 59 0 82 0;\nconnect 59 0 83 0;\nconnect 59 0 84 0;\nconnect 82 0 85 0;\nconnect 85 0 86 0;\nconnect 86 0 89 1;\nconnect 83 0 89 2;\nconnect 69 0 89 0;\nconnect 38 0 89 0;\nconnect 84 0 87 0;\nconnect 87 0 88 0;\nconnect 89 0 90 0;\nconnect 88 0 90 1;\nconnect 90 0 91 0;\nconnect 90 0 92 0;\nconnect 91 0 35 0;\nconnect 92 0 36 0;\nconnect 44 0 96 1;\nconnect 45 0 96 1;\nconnect 59 0 93 0;\nconnect 59 0 94 0;\nconnect 59 0 95 0;\nconnect 93 0 96 0;\nconnect 96 0 97 0;\nconnect 97 0 100 1;\nconnect 94 0 100 2;\nconnect 69 0 100 0;\nconnect 38 0 100 0;\nconnect 95 0 98 0;\nconnect 98 0 99 0;\nconnect 100 0 101 0;\nconnect 99 0 101 1;\nconnect 101 0 102 0;\nconnect 101 0 103 0;\nconnect 102 0 35 0;\nconnect 103 0 36 0;\nconnect 44 0 107 1;\nconnect 45 0 107 1;\nconnect 59 0 104 0;\nconnect 59 0 105 0;\nconnect 59 0 106 0;\nconnect 104 0 107 0;\nconnect 107 0 108 0;\nconnect 108 0 111 1;\nconnect 105 0 111 2;\nconnect 69 0 111 0;\nconnect 38 0 111 0;\nconnect 106 0 109 0;\nconnect 109 0 110 0;\nconnect 111 0 112 0;\nconnect 110 0 112 1;\nconnect 112 0 113 0;\nconnect 112 0 114 0;\nconnect 113 0 35 0;\nconnect 114 0 36 0;\nconnect 44 0 118 1;\nconnect 45 0 118 1;\nconnect 59 0 115 0;\nconnect 59 0 116 0;\nconnect 59 0 117 0;\nconnect 115 0 118 0;\nconnect 118 0 119 0;\nconnect 119 0 122 1;\nconnect 116 0 122 2;\nconnect 69 0 122 0;\nconnect 38 0 122 0;\nconnect 117 0 120 0;\nconnect 120 0 121 0;\nconnect 122 0 123 0;\nconnect 121 0 123 1;\nconnect 123 0 124 0;\nconnect 123 0 125 0;\nconnect 124 0 35 0;\nconnect 125 0 36 0;\nconnect 44 0 129 1;\nconnect 45 0 129 1;\nconnect 59 0 126 0;\nconnect 59 0 127 0;\nconnect 59 0 128 0;\nconnect 126 0 129 0;\nconnect 129 0 130 0;\nconnect 130 0 133 1;\nconnect 127 0 133 2;\nconnect 69 0 133 0;\nconnect 38 0 133 0;\nconnect 128 0 131 0;\nconnect 131 0 132 0;\nconnect 133 0 134 0;\nconnect 132 0 134 1;\nconnect 134 0 135 0;\nconnect 134 0 136 0;\nconnect 135 0 35 0;\nconnect 136 0 36 0;\nconnect 44 0 140 1;\nconnect 45 0 140 1;\nconnect 59 0 137 0;\nconnect 59 0 138 0;\nconnect 59 0 139 0;\nconnect 137 0 140 0;\nconnect 140 0 141 0;\nconnect 141 0 144 1;\nconnect 138 0 144 2;\nconnect 69 0 144 0;\nconnect 38 0 144 0;\nconnect 139 0 142 0;\nconnect 142 0 143 0;\nconnect 144 0 145 0;\nconnect 143 0 145 1;\nconnect 145 0 146 0;\nconnect 145 0 147 0;\nconnect 146 0 35 0;\nconnect 147 0 36 0;\nconnect 44 0 151 1;\nconnect 45 0 151 1;\nconnect 59 0 148 0;\nconnect 59 0 149 0;\nconnect 59 0 150 0;\nconnect 148 0 151 0;\nconnect 151 0 152 0;\nconnect 152 0 155 1;\nconnect 149 0 155 2;\nconnect 69 0 155 0;\nconnect 38 0 155 0;\nconnect 150 0 153 0;\nconnect 153 0 154 0;\nconnect 155 0 156 0;\nconnect 154 0 156 1;\nconnect 156 0 157 0;\nconnect 156 0 158 0;\nconnect 157 0 35 0;\nconnect 158 0 36 0;\nconnect 44 0 162 1;\nconnect 45 0 162 1;\nconnect 59 0 159 0;\nconnect 59 0 160 0;\nconnect 59 0 161 0;\nconnect 159 0 162 0;\nconnect 162 0 163 0;\nconnect 163 0 166 1;\nconnect 160 0 166 2;\nconnect 69 0 166 0;\nconnect 38 0 166 0;\nconnect 161 0 164 0;\nconnect 164 0 165 0;\nconnect 166 0 167 0;\nconnect 165 0 167 1;\nconnect 167 0 168 0;\nconnect 167 0 169 0;\nconnect 168 0 35 0;\nconnect 169 0 36 0;\nconnect 44 0 173 1;\nconnect 45 0 173 1;\nconnect 59 0 170 0;\nconnect 59 0 171 0;\nconnect 59 0 172 0;\nconnect 170 0 173 0;\nconnect 173 0 174 0;\nconnect 174 0 177 1;\nconnect 171 0 177 2;\nconnect 69 0 177 0;\nconnect 38 0 177 0;\nconnect 172 0 175 0;\nconnect 175 0 176 0;\nconnect 177 0 178 0;\nconnect 176 0 178 1;\nconnect 178 0 179 0;\nconnect 178 0 180 0;\nconnect 179 0 35 0;\nconnect 180 0 36 0;\nconnect 44 0 184 1;\nconnect 45 0 184 1;\nconnect 59 0 181 0;\nconnect 59 0 182 0;\nconnect 59 0 183 0;\nconnect 181 0 184 0;\nconnect 184 0 185 0;\nconnect 185 0 188 1;\nconnect 182 0 188 2;\nconnect 69 0 188 0;\nconnect 38 0 188 0;\nconnect 183 0 186 0;\nconnect 186 0 187 0;\nconnect 188 0 189 0;\nconnect 187 0 189 1;\nconnect 189 0 190 0;\nconnect 189 0 191 0;\nconnect 190 0 35 0;\nconnect 191 0 36 0;\nconnect 44 0 195 1;\nconnect 45 0 195 1;\nconnect 59 0 192 0;\nconnect 59 0 193 0;\nconnect 59 0 194 0;\nconnect 192 0 195 0;\nconnect 195 0 196 0;\nconnect 196 0 199 1;\nconnect 193 0 199 2;\nconnect 69 0 199 0;\nconnect 38 0 199 0;\nconnect 194 0 197 0;\nconnect 197 0 198 0;\nconnect 199 0 200 0;\nconnect 198 0 200 1;\nconnect 200 0 201 0;\nconnect 200 0 202 0;\nconnect 201 0 35 0;\nconnect 202 0 36 0;\nconnect 44 0 206 1;\nconnect 45 0 206 1;\nconnect 59 0 203 0;\nconnect 59 0 204 0;\nconnect 59 0 205 0;\nconnect 203 0 206 0;\nconnect 206 0 207 0;\nconnect 207 0 210 1;\nconnect 204 0 210 2;\nconnect 69 0 210 0;\nconnect 38 0 210 0;\nconnect 205 0 208 0;\nconnect 208 0 209 0;\nconnect 210 0 211 0;\nconnect 209 0 211 1;\nconnect 211 0 212 0;\nconnect 211 0 213 0;\nconnect 212 0 35 0;\nconnect 213 0 36 0;\nconnect 44 0 217 1;\nconnect 45 0 217 1;\nconnect 59 0 214 0;\nconnect 59 0 215 0;\nconnect 59 0 216 0;\nconnect 214 0 217 0;\nconnect 217 0 218 0;\nconnect 218 0 221 1;\nconnect 215 0 221 2;\nconnect 69 0 221 0;\nconnect 38 0 221 0;\nconnect 216 0 219 0;\nconnect 219 0 220 0;\nconnect 221 0 222 0;\nconnect 220 0 222 1;\nconnect 222 0 223 0;\nconnect 222 0 224 0;\nconnect 223 0 35 0;\nconnect 224 0 36 0;\nconnect 26 0 225 1;\nconnect 26 0 226 1;\nconnect 28 0 225 1;\nconnect 28 0 226 1;\nconnect 19 0 225 0;\nconnect 33 0 226 0;\nconnect 225 0 227 0;\nconnect 227 2 228 0;\nconnect 227 0 229 0;\nconnect 13 0 230 2;\nconnect 12 1 230 1;\nconnect 12 0 230 0;\nconnect 17 0 230 4;\nconnect 16 1 230 3;\nconnect 16 0 230 0;\nconnect 227 3 230 5;\nconnect 227 1 230 0;\nconnect 4 0 230 0;\nconnect 230 0 231 0;\nconnect 231 2 233 0;\nconnect 233 0 235 2;\nconnect 231 1 232 0;\nconnect 232 0 235 1;\nconnect 231 0 234 0;\nconnect 234 5 235 3;\nconnect 234 0 235 0;\nconnect 236 3 241 0;\nconnect 241 0 243 4;\nconnect 236 3 242 0;\nconnect 242 0 243 5;\nconnect 235 0 236 0;\nconnect 236 3 240 0;\nconnect 240 0 243 3;\nconnect 236 2 239 0;\nconnect 239 0 243 2;\nconnect 236 1 238 0;\nconnect 238 0 243 1;\nconnect 236 0 237 0;\nconnect 237 0 243 0;\nconnect 40 0 252 0;\nconnect 226 0 244 0;\nconnect 244 1 247 0;\nconnect 247 0 250 1;\nconnect 244 0 245 0;\nconnect 245 0 246 0;\nconnect 248 0 249 0;\nconnect 246 0 249 1;\nconnect 249 0 250 0;\nconnect 250 0 252 0;\nconnect 246 0 251 0;\nconnect 251 0 252 0;\nconnect 252 0 253 0;\nconnect 228 0 258 1;\nconnect 229 0 258 1;\nconnect 243 0 255 0;\nconnect 243 0 256 0;\nconnect 243 0 257 0;\nconnect 255 0 258 0;\nconnect 258 0 259 0;\nconnect 259 0 262 1;\nconnect 256 0 262 2;\nconnect 253 0 262 0;\nconnect 38 0 262 0;\nconnect 257 0 260 0;\nconnect 260 0 261 0;\nconnect 262 0 263 0;\nconnect 261 0 263 1;\nconnect 263 0 264 0;\nconnect 263 0 265 0;\nconnect 264 0 35 0;\nconnect 265 0 36 0;\nconnect 228 0 269 1;\nconnect 229 0 269 1;\nconnect 243 0 266 0;\nconnect 243 0 267 0;\nconnect 243 0 268 0;\nconnect 266 0 269 0;\nconnect 269 0 270 0;\nconnect 270 0 273 1;\nconnect 267 0 273 2;\nconnect 253 0 273 0;\nconnect 38 0 273 0;\nconnect 268 0 271 0;\nconnect 271 0 272 0;\nconnect 273 0 274 0;\nconnect 272 0 274 1;\nconnect 274 0 275 0;\nconnect 274 0 276 0;\nconnect 275 0 35 0;\nconnect 276 0 36 0;\nconnect 228 0 280 1;\nconnect 229 0 280 1;\nconnect 243 0 277 0;\nconnect 243 0 278 0;\nconnect 243 0 279 0;\nconnect 277 0 280 0;\nconnect 280 0 281 0;\nconnect 281 0 284 1;\nconnect 278 0 284 2;\nconnect 253 0 284 0;\nconnect 38 0 284 0;\nconnect 279 0 282 0;\nconnect 282 0 283 0;\nconnect 284 0 285 0;\nconnect 283 0 285 1;\nconnect 285 0 286 0;\nconnect 285 0 287 0;\nconnect 286 0 35 0;\nconnect 287 0 36 0;\nconnect 228 0 291 1;\nconnect 229 0 291 1;\nconnect 243 0 288 0;\nconnect 243 0 289 0;\nconnect 243 0 290 0;\nconnect 288 0 291 0;\nconnect 291 0 292 0;\nconnect 292 0 295 1;\nconnect 289 0 295 2;\nconnect 253 0 295 0;\nconnect 38 0 295 0;\nconnect 290 0 293 0;\nconnect 293 0 294 0;\nconnect 295 0 296 0;\nconnect 294 0 296 1;\nconnect 296 0 297 0;\nconnect 296 0 298 0;\nconnect 297 0 35 0;\nconnect 298 0 36 0;\nconnect 228 0 302 1;\nconnect 229 0 302 1;\nconnect 243 0 299 0;\nconnect 243 0 300 0;\nconnect 243 0 301 0;\nconnect 299 0 302 0;\nconnect 302 0 303 0;\nconnect 303 0 306 1;\nconnect 300 0 306 2;\nconnect 253 0 306 0;\nconnect 38 0 306 0;\nconnect 301 0 304 0;\nconnect 304 0 305 0;\nconnect 306 0 307 0;\nconnect 305 0 307 1;\nconnect 307 0 308 0;\nconnect 307 0 309 0;\nconnect 308 0 35 0;\nconnect 309 0 36 0;\nconnect 228 0 313 1;\nconnect 229 0 313 1;\nconnect 243 0 310 0;\nconnect 243 0 311 0;\nconnect 243 0 312 0;\nconnect 310 0 313 0;\nconnect 313 0 314 0;\nconnect 314 0 317 1;\nconnect 311 0 317 2;\nconnect 253 0 317 0;\nconnect 38 0 317 0;\nconnect 312 0 315 0;\nconnect 315 0 316 0;\nconnect 317 0 318 0;\nconnect 316 0 318 1;\nconnect 318 0 319 0;\nconnect 318 0 320 0;\nconnect 319 0 35 0;\nconnect 320 0 36 0;\nconnect 228 0 324 1;\nconnect 229 0 324 1;\nconnect 243 0 321 0;\nconnect 243 0 322 0;\nconnect 243 0 323 0;\nconnect 321 0 324 0;\nconnect 324 0 325 0;\nconnect 325 0 328 1;\nconnect 322 0 328 2;\nconnect 253 0 328 0;\nconnect 38 0 328 0;\nconnect 323 0 326 0;\nconnect 326 0 327 0;\nconnect 328 0 329 0;\nconnect 327 0 329 1;\nconnect 329 0 330 0;\nconnect 329 0 331 0;\nconnect 330 0 35 0;\nconnect 331 0 36 0;\nconnect 228 0 335 1;\nconnect 229 0 335 1;\nconnect 243 0 332 0;\nconnect 243 0 333 0;\nconnect 243 0 334 0;\nconnect 332 0 335 0;\nconnect 335 0 336 0;\nconnect 336 0 339 1;\nconnect 333 0 339 2;\nconnect 253 0 339 0;\nconnect 38 0 339 0;\nconnect 334 0 337 0;\nconnect 337 0 338 0;\nconnect 339 0 340 0;\nconnect 338 0 340 1;\nconnect 340 0 341 0;\nconnect 340 0 342 0;\nconnect 341 0 35 0;\nconnect 342 0 36 0;\nconnect 228 0 346 1;\nconnect 229 0 346 1;\nconnect 243 0 343 0;\nconnect 243 0 344 0;\nconnect 243 0 345 0;\nconnect 343 0 346 0;\nconnect 346 0 347 0;\nconnect 347 0 350 1;\nconnect 344 0 350 2;\nconnect 253 0 350 0;\nconnect 38 0 350 0;\nconnect 345 0 348 0;\nconnect 348 0 349 0;\nconnect 350 0 351 0;\nconnect 349 0 351 1;\nconnect 351 0 352 0;\nconnect 351 0 353 0;\nconnect 352 0 35 0;\nconnect 353 0 36 0;\nconnect 228 0 357 1;\nconnect 229 0 357 1;\nconnect 243 0 354 0;\nconnect 243 0 355 0;\nconnect 243 0 356 0;\nconnect 354 0 357 0;\nconnect 357 0 358 0;\nconnect 358 0 361 1;\nconnect 355 0 361 2;\nconnect 253 0 361 0;\nconnect 38 0 361 0;\nconnect 356 0 359 0;\nconnect 359 0 360 0;\nconnect 361 0 362 0;\nconnect 360 0 362 1;\nconnect 362 0 363 0;\nconnect 362 0 364 0;\nconnect 363 0 35 0;\nconnect 364 0 36 0;\nconnect 228 0 368 1;\nconnect 229 0 368 1;\nconnect 243 0 365 0;\nconnect 243 0 366 0;\nconnect 243 0 367 0;\nconnect 365 0 368 0;\nconnect 368 0 369 0;\nconnect 369 0 372 1;\nconnect 366 0 372 2;\nconnect 253 0 372 0;\nconnect 38 0 372 0;\nconnect 367 0 370 0;\nconnect 370 0 371 0;\nconnect 372 0 373 0;\nconnect 371 0 373 1;\nconnect 373 0 374 0;\nconnect 373 0 375 0;\nconnect 374 0 35 0;\nconnect 375 0 36 0;\nconnect 228 0 379 1;\nconnect 229 0 379 1;\nconnect 243 0 376 0;\nconnect 243 0 377 0;\nconnect 243 0 378 0;\nconnect 376 0 379 0;\nconnect 379 0 380 0;\nconnect 380 0 383 1;\nconnect 377 0 383 2;\nconnect 253 0 383 0;\nconnect 38 0 383 0;\nconnect 378 0 381 0;\nconnect 381 0 382 0;\nconnect 383 0 384 0;\nconnect 382 0 384 1;\nconnect 384 0 385 0;\nconnect 384 0 386 0;\nconnect 385 0 35 0;\nconnect 386 0 36 0;\nconnect 228 0 390 1;\nconnect 229 0 390 1;\nconnect 243 0 387 0;\nconnect 243 0 388 0;\nconnect 243 0 389 0;\nconnect 387 0 390 0;\nconnect 390 0 391 0;\nconnect 391 0 394 1;\nconnect 388 0 394 2;\nconnect 253 0 394 0;\nconnect 38 0 394 0;\nconnect 389 0 392 0;\nconnect 392 0 393 0;\nconnect 394 0 395 0;\nconnect 393 0 395 1;\nconnect 395 0 396 0;\nconnect 395 0 397 0;\nconnect 396 0 35 0;\nconnect 397 0 36 0;\nconnect 228 0 401 1;\nconnect 229 0 401 1;\nconnect 243 0 398 0;\nconnect 243 0 399 0;\nconnect 243 0 400 0;\nconnect 398 0 401 0;\nconnect 401 0 402 0;\nconnect 402 0 405 1;\nconnect 399 0 405 2;\nconnect 253 0 405 0;\nconnect 38 0 405 0;\nconnect 400 0 403 0;\nconnect 403 0 404 0;\nconnect 405 0 406 0;\nconnect 404 0 406 1;\nconnect 406 0 407 0;\nconnect 406 0 408 0;\nconnect 407 0 35 0;\nconnect 408 0 36 0;\nconnect 35 0 409 0;\nconnect 36 0 409 1;\nconnect 409 0 410 0;\nconnect 410 0 411 0;\nconnect 411 0 412 0;\nconnect 414 0 415 0;\nconnect 415 0 416 0;\nconnect 416 0 417 0;\nconnect 414 0 418 0;\nconnect 418 0 419 0;\nconnect 419 0 420 0;\nconnect 414 0 421 0;\nconnect 421 0 422 0;\nconnect 422 0 423 0;\nconnect 414 0 424 0;\nconnect 424 0 425 0;\nconnect 425 0 426 0;\nconnect 417 0 35 1;\nconnect 417 0 36 1;\nconnect 428 0 429 0;\nconnect 429 1 430 0;\nconnect 430 0 438 1;\nconnect 429 0 435 0;\nconnect 431 0 432 0;\nconnect 432 0 433 0;\nconnect 433 0 434 0;\nconnect 434 0 435 0;\nconnect 433 1 435 0;\nconnect 435 0 436 0;\nconnect 436 0 437 0;\nconnect 437 0 438 0;\nconnect 438 0 435 0;\nconnect 436 1 439 0;\nconnect 439 5 441 0;\nconnect 441 0 440 1;\nconnect 439 4 442 0;\nconnect 442 0 440 2;\nconnect 439 3 443 0;\nconnect 443 0 440 3;\nconnect 439 2 444 0;\nconnect 444 0 440 4;\nconnect 439 1 445 0;\nconnect 445 0 440 5;\nconnect 439 0 446 0;\nconnect 446 0 447 0;\nconnect 447 0 448 0;\nconnect 448 0 446 1;\nconnect 446 0 440 0;\nconnect 449 0 440 6;\nconnect 440 0 450 0;\nconnect 420 0 451 1;\nconnect 420 0 452 1;\nconnect 453 0 454 0;\nconnect 455 0 456 0;\nconnect 456 0 457 0;\nconnect 457 6 463 0;\nconnect 457 5 464 0;\nconnect 457 4 462 0;\nconnect 457 3 460 0;\nconnect 457 2 459 0;\nconnect 457 1 461 0;\nconnect 457 0 458 0;\nconnect 460 0 465 2;\nconnect 460 0 468 1;\nconnect 459 0 465 1;\nconnect 461 0 468 0;\nconnect 458 0 465 0;\nconnect 465 0 466 0;\nconnect 466 0 467 0;\nconnect 468 0 469 0;\nconnect 469 0 470 0;\nconnect 467 0 471 0;\nconnect 470 0 472 0;\nconnect 470 0 472 1;\nconnect 471 0 473 0;\nconnect 472 0 473 1;\nconnect 467 0 475 0;\nconnect 474 0 477 0;\nconnect 475 0 476 0;\nconnect 476 0 477 1;\nconnect 477 0 478 0;\nconnect 472 0 478 1;\nconnect 478 0 479 0;\nconnect 462 0 479 1;\nconnect 473 0 480 0;\nconnect 479 0 480 1;\nconnect 480 0 481 0;\nconnect 480 0 482 0;\nconnect 463 0 481 1;\nconnect 464 0 482 1;\nconnect 481 0 451 0;\nconnect 482 0 452 0;\nconnect 480 0 453 0;\nconnect 483 0 484 0;\nconnect 484 0 485 0;\nconnect 485 6 491 0;\nconnect 485 5 492 0;\nconnect 485 4 490 0;\nconnect 485 3 488 0;\nconnect 485 2 487 0;\nconnect 485 1 489 0;\nconnect 485 0 486 0;\nconnect 488 0 493 2;\nconnect 488 0 496 1;\nconnect 487 0 493 1;\nconnect 489 0 496 0;\nconnect 486 0 493 0;\nconnect 493 0 494 0;\nconnect 494 0 495 0;\nconnect 496 0 497 0;\nconnect 497 0 498 0;\nconnect 495 0 499 0;\nconnect 498 0 500 0;\nconnect 498 0 500 1;\nconnect 499 0 501 0;\nconnect 500 0 501 1;\nconnect 495 0 503 0;\nconnect 502 0 505 0;\nconnect 503 0 504 0;\nconnect 504 0 505 1;\nconnect 505 0 506 0;\nconnect 500 0 506 1;\nconnect 506 0 507 0;\nconnect 490 0 507 1;\nconnect 501 0 508 0;\nconnect 507 0 508 1;\nconnect 508 0 509 0;\nconnect 508 0 510 0;\nconnect 491 0 509 1;\nconnect 492 0 510 1;\nconnect 509 0 451 0;\nconnect 510 0 452 0;\nconnect 508 0 453 0;\nconnect 511 0 512 0;\nconnect 512 0 513 0;\nconnect 513 6 519 0;\nconnect 513 5 520 0;\nconnect 513 4 518 0;\nconnect 513 3 516 0;\nconnect 513 2 515 0;\nconnect 513 1 517 0;\nconnect 513 0 514 0;\nconnect 516 0 521 2;\nconnect 516 0 524 1;\nconnect 515 0 521 1;\nconnect 517 0 524 0;\nconnect 514 0 521 0;\nconnect 521 0 522 0;\nconnect 522 0 523 0;\nconnect 524 0 525 0;\nconnect 525 0 526 0;\nconnect 523 0 527 0;\nconnect 526 0 528 0;\nconnect 526 0 528 1;\nconnect 527 0 529 0;\nconnect 528 0 529 1;\nconnect 523 0 531 0;\nconnect 530 0 533 0;\nconnect 531 0 532 0;\nconnect 532 0 533 1;\nconnect 533 0 534 0;\nconnect 528 0 534 1;\nconnect 534 0 535 0;\nconnect 518 0 535 1;\nconnect 529 0 536 0;\nconnect 535 0 536 1;\nconnect 536 0 537 0;\nconnect 536 0 538 0;\nconnect 519 0 537 1;\nconnect 520 0 538 1;\nconnect 537 0 451 0;\nconnect 538 0 452 0;\nconnect 536 0 453 0;\nconnect 539 0 540 0;\nconnect 540 0 541 0;\nconnect 541 6 547 0;\nconnect 541 5 548 0;\nconnect 541 4 546 0;\nconnect 541 3 544 0;\nconnect 541 2 543 0;\nconnect 541 1 545 0;\nconnect 541 0 542 0;\nconnect 544 0 549 2;\nconnect 544 0 552 1;\nconnect 543 0 549 1;\nconnect 545 0 552 0;\nconnect 542 0 549 0;\nconnect 549 0 550 0;\nconnect 550 0 551 0;\nconnect 552 0 553 0;\nconnect 553 0 554 0;\nconnect 551 0 555 0;\nconnect 554 0 556 0;\nconnect 554 0 556 1;\nconnect 555 0 557 0;\nconnect 556 0 557 1;\nconnect 551 0 559 0;\nconnect 558 0 561 0;\nconnect 559 0 560 0;\nconnect 560 0 561 1;\nconnect 561 0 562 0;\nconnect 556 0 562 1;\nconnect 562 0 563 0;\nconnect 546 0 563 1;\nconnect 557 0 564 0;\nconnect 563 0 564 1;\nconnect 564 0 565 0;\nconnect 564 0 566 0;\nconnect 547 0 565 1;\nconnect 548 0 566 1;\nconnect 565 0 451 0;\nconnect 566 0 452 0;\nconnect 564 0 453 0;\nconnect 567 0 568 0;\nconnect 568 0 569 0;\nconnect 569 6 575 0;\nconnect 569 5 576 0;\nconnect 569 4 574 0;\nconnect 569 3 572 0;\nconnect 569 2 571 0;\nconnect 569 1 573 0;\nconnect 569 0 570 0;\nconnect 572 0 577 2;\nconnect 572 0 580 1;\nconnect 571 0 577 1;\nconnect 573 0 580 0;\nconnect 570 0 577 0;\nconnect 577 0 578 0;\nconnect 578 0 579 0;\nconnect 580 0 581 0;\nconnect 581 0 582 0;\nconnect 579 0 583 0;\nconnect 582 0 584 0;\nconnect 582 0 584 1;\nconnect 583 0 585 0;\nconnect 584 0 585 1;\nconnect 579 0 587 0;\nconnect 586 0 589 0;\nconnect 587 0 588 0;\nconnect 588 0 589 1;\nconnect 589 0 590 0;\nconnect 584 0 590 1;\nconnect 590 0 591 0;\nconnect 574 0 591 1;\nconnect 585 0 592 0;\nconnect 591 0 592 1;\nconnect 592 0 593 0;\nconnect 592 0 594 0;\nconnect 575 0 593 1;\nconnect 576 0 594 1;\nconnect 593 0 451 0;\nconnect 594 0 452 0;\nconnect 592 0 453 0;\nconnect 595 0 596 0;\nconnect 596 0 597 0;\nconnect 597 6 603 0;\nconnect 597 5 604 0;\nconnect 597 4 602 0;\nconnect 597 3 600 0;\nconnect 597 2 599 0;\nconnect 597 1 601 0;\nconnect 597 0 598 0;\nconnect 600 0 605 2;\nconnect 600 0 608 1;\nconnect 599 0 605 1;\nconnect 601 0 608 0;\nconnect 598 0 605 0;\nconnect 605 0 606 0;\nconnect 606 0 607 0;\nconnect 608 0 609 0;\nconnect 609 0 610 0;\nconnect 607 0 611 0;\nconnect 610 0 612 0;\nconnect 610 0 612 1;\nconnect 611 0 613 0;\nconnect 612 0 613 1;\nconnect 607 0 615 0;\nconnect 614 0 617 0;\nconnect 615 0 616 0;\nconnect 616 0 617 1;\nconnect 617 0 618 0;\nconnect 612 0 618 1;\nconnect 618 0 619 0;\nconnect 602 0 619 1;\nconnect 613 0 620 0;\nconnect 619 0 620 1;\nconnect 620 0 621 0;\nconnect 620 0 622 0;\nconnect 603 0 621 1;\nconnect 604 0 622 1;\nconnect 621 0 451 0;\nconnect 622 0 452 0;\nconnect 620 0 453 0;\nconnect 624 0 625 0;\nconnect 625 0 626 0;\nconnect 626 0 627 0;\nconnect 423 0 627 1;\nconnect 627 0 628 0;\nconnect 627 0 629 0;\nconnect 629 0 630 0;\nconnect 35 0 632 0;\nconnect 451 0 632 0;\nconnect 628 0 632 0;\nconnect 36 0 633 0;\nconnect 452 0 633 0;\nconnect 628 0 633 0;\nconnect 634 0 635 0;\nconnect 635 0 636 0;\nconnect 636 0 637 0;\nconnect 638 0 639 0;\nconnect 639 0 640 0;\nconnect 640 0 641 0;\nconnect 637 0 641 1;\nconnect 634 0 642 0;\nconnect 642 0 643 0;\nconnect 643 0 644 0;\nconnect 645 0 646 0;\nconnect 646 0 647 0;\nconnect 647 0 648 0;\nconnect 644 0 648 1;\nconnect 634 0 649 0;\nconnect 649 0 650 0;\nconnect 650 0 651 0;\nconnect 652 0 653 0;\nconnect 653 0 654 0;\nconnect 654 0 655 0;\nconnect 651 0 655 1;\nconnect 634 0 656 0;\nconnect 656 0 657 0;\nconnect 657 0 658 0;\nconnect 659 0 660 0;\nconnect 660 0 661 0;\nconnect 661 0 662 0;\nconnect 658 0 662 1;\nconnect 634 0 663 0;\nconnect 663 0 664 0;\nconnect 664 0 665 0;\nconnect 666 0 667 0;\nconnect 667 0 668 0;\nconnect 668 0 669 0;\nconnect 665 0 669 1;\nconnect 634 0 670 0;\nconnect 670 0 671 0;\nconnect 671 0 672 0;\nconnect 673 0 674 0;\nconnect 674 0 675 0;\nconnect 675 0 676 0;\nconnect 672 0 676 1;\nconnect 634 0 677 0;\nconnect 677 0 678 0;\nconnect 678 0 679 0;\nconnect 680 0 681 0;\nconnect 681 0 682 0;\nconnect 682 0 683 0;\nconnect 679 0 683 1;\nconnect 634 0 684 0;\nconnect 684 0 685 0;\nconnect 685 0 686 0;\nconnect 687 0 688 0;\nconnect 688 0 689 0;\nconnect 689 0 690 0;\nconnect 686 0 690 1;\nconnect 641 0 691 0;\nconnect 648 0 691 1;\nconnect 641 0 692 0;\nconnect 648 0 692 1;\nconnect 655 0 693 0;\nconnect 662 0 693 1;\nconnect 655 0 694 0;\nconnect 662 0 694 1;\nconnect 669 0 695 0;\nconnect 676 0 695 1;\nconnect 669 0 696 0;\nconnect 676 0 696 1;\nconnect 683 0 697 0;\nconnect 690 0 697 1;\nconnect 683 0 698 0;\nconnect 690 0 698 1;\nconnect 691 0 699 0;\nconnect 693 0 699 1;\nconnect 691 0 700 0;\nconnect 693 0 700 1;\nconnect 692 0 701 0;\nconnect 694 0 701 1;\nconnect 692 0 702 0;\nconnect 694 0 702 1;\nconnect 695 0 703 0;\nconnect 697 0 703 1;\nconnect 695 0 704 0;\nconnect 697 0 704 1;\nconnect 696 0 705 0;\nconnect 698 0 705 1;\nconnect 696 0 706 0;\nconnect 698 0 706 1;\nconnect 699 0 707 0;\nconnect 703 0 707 1;\nconnect 699 0 708 0;\nconnect 703 0 708 1;\nconnect 701 0 709 0;\nconnect 705 0 709 1;\nconnect 701 0 710 0;\nconnect 705 0 710 1;\nconnect 700 0 711 0;\nconnect 704 0 711 1;\nconnect 700 0 712 0;\nconnect 704 0 712 1;\nconnect 702 0 713 0;\nconnect 706 0 713 1;\nconnect 702 0 714 0;\nconnect 706 0 714 1;\nconnect 40 0 715 0;\nconnect 707 0 715 0;\nconnect 632 0 715 0;\nconnect 40 0 716 0;\nconnect 709 0 716 0;\nconnect 633 0 716 0;\nconnect 40 0 717 0;\nconnect 711 0 717 0;\nconnect 632 0 717 0;\nconnect 40 0 718 0;\nconnect 713 0 718 0;\nconnect 633 0 718 0;\nconnect 40 0 719 0;\nconnect 708 0 719 0;\nconnect 632 0 719 0;\nconnect 40 0 720 0;\nconnect 710 0 720 0;\nconnect 633 0 720 0;\nconnect 40 0 721 0;\nconnect 712 0 721 0;\nconnect 632 0 721 0;\nconnect 40 0 722 0;\nconnect 714 0 722 0;\nconnect 633 0 722 0;\nconnect 639 0 723 0;\nconnect 646 0 724 0;\nconnect 653 0 723 0;\nconnect 660 0 724 0;\nconnect 667 0 723 0;\nconnect 674 0 724 0;\nconnect 681 0 723 0;\nconnect 688 0 724 0;\nconnect 723 0 725 0;\nconnect 724 0 726 0;\nconnect 426 0 725 1;\nconnect 426 0 726 1;\nconnect 632 0 728 0;\nconnect 725 0 728 0;\nconnect 633 0 729 0;\nconnect 726 0 729 0;\nconnect 730 0 731 0;\nconnect 731 0 732 0;\nconnect 732 0 733 0;\nconnect 732 1 734 0;\nconnect 733 0 735 0;\nconnect 734 0 735 0;\nconnect 728 0 736 0;\nconnect 729 0 737 0;\nconnect 735 0 736 1;\nconnect 735 0 737 1;\nconnect 746 0 747 0;\nconnect 747 0 748 0;\nconnect 748 0 749 0;\nconnect 749 1 750 0;\nconnect 749 0 751 0;\nconnect 751 0 752 0;\nconnect 750 0 76 1;\nconnect 752 0 76 1;\nconnect 750 0 87 1;\nconnect 752 0 87 1;\nconnect 750 0 98 1;\nconnect 752 0 98 1;\nconnect 750 0 109 1;\nconnect 752 0 109 1;\nconnect 750 0 120 1;\nconnect 752 0 120 1;\nconnect 750 0 131 1;\nconnect 752 0 131 1;\nconnect 750 0 142 1;\nconnect 752 0 142 1;\nconnect 750 0 153 1;\nconnect 752 0 153 1;\nconnect 750 0 164 1;\nconnect 752 0 164 1;\nconnect 750 0 175 1;\nconnect 752 0 175 1;\nconnect 750 0 186 1;\nconnect 752 0 186 1;\nconnect 750 0 197 1;\nconnect 752 0 197 1;\nconnect 750 0 208 1;\nconnect 752 0 208 1;\nconnect 750 0 219 1;\nconnect 752 0 219 1;\nconnect 750 0 260 1;\nconnect 752 0 260 1;\nconnect 750 0 271 1;\nconnect 752 0 271 1;\nconnect 750 0 282 1;\nconnect 752 0 282 1;\nconnect 750 0 293 1;\nconnect 752 0 293 1;\nconnect 750 0 304 1;\nconnect 752 0 304 1;\nconnect 750 0 315 1;\nconnect 752 0 315 1;\nconnect 750 0 326 1;\nconnect 752 0 326 1;\nconnect 750 0 337 1;\nconnect 752 0 337 1;\nconnect 750 0 348 1;\nconnect 752 0 348 1;\nconnect 750 0 359 1;\nconnect 752 0 359 1;\nconnect 750 0 370 1;\nconnect 752 0 370 1;\nconnect 750 0 381 1;\nconnect 752 0 381 1;\nconnect 750 0 392 1;\nconnect 752 0 392 1;\nconnect 750 0 403 1;\nconnect 752 0 403 1;\nconnect 751 0 753 0;\nconnect 750 0 416 1;\nconnect 753 0 416 1;\nconnect 750 0 419 1;\nconnect 753 0 419 1;\nconnect 750 0 422 1;\nconnect 753 0 422 1;\nconnect 750 0 425 1;\nconnect 753 0 425 1;\nconnect 751 0 754 0;\nconnect 750 0 636 1;\nconnect 754 0 636 1;\nconnect 750 0 643 1;\nconnect 754 0 643 1;\nconnect 750 0 650 1;\nconnect 754 0 650 1;\nconnect 750 0 657 1;\nconnect 754 0 657 1;\nconnect 750 0 664 1;\nconnect 754 0 664 1;\nconnect 750 0 671 1;\nconnect 754 0 671 1;\nconnect 750 0 678 1;\nconnect 754 0 678 1;\nconnect 750 0 685 1;\nconnect 754 0 685 1;\nconnect 736 0 738 0;\nconnect 737 0 739 0;\nconnect 738 0 740 0;\nconnect 739 0 741 0;\nconnect 740 0 742 0;\nconnect 741 0 743 0;\nconnect 742 0 744 0;\nconnect 743 0 744 1;\n"
+        }
+      }
+    ],
+    "ret": {
+      "chain": [
+        {
+          "id": "tw-mci",
+          "type": "reverb",
+          "bypass": false,
+          "params": {
+            "predelay": 0.045,
+            "decay": 7.5,
+            "damping": 0.55,
+            "mix": 1
+          }
+        }
+      ],
+      "level": 0.8
+    },
+    "master": {
+      "gain": -2,
+      "clip": {
+        "on": false,
+        "at": 0.8
+      },
+      "limiter": {
+        "on": true,
+        "ceiling": -1,
+        "release": 0.15
+      }
+    },
+    "assets": [],
+    "outs": [
+      {
+        "id": "tw-outcj",
+        "track": "tw-t2",
+        "what": "note",
+        "app": "max",
+        "name": "tw_drip",
+        "min": 0,
+        "max": 1,
+        "on": true
+      },
+      {
+        "id": "tw-outck",
+        "track": "tw-t22",
+        "what": "note",
+        "app": "max",
+        "name": "tw_strike",
+        "min": 0,
+        "max": 1,
+        "on": true
+      }
+    ]
+  },
+  "timeline": {
+    "tempo": [
+      {
+        "atBeat": 0,
+        "bpm": 72
+      }
+    ],
+    "beatsPerBar": 4,
+    "loop": null,
+    "leader": "app-result",
+    "tempoOwner": "app",
+    "lanes": [
+      {
+        "id": "wl-tw-pd-growth",
+        "node": "pd:tw-t22",
+        "param": "cw_growth",
+        "min": 0,
+        "max": 1,
+        "points": [
+          {
+            "beat": 0,
+            "value": 0.04,
+            "curve": "smooth"
+          },
+          {
+            "beat": 24,
+            "value": 0.16,
+            "curve": "smooth"
+          },
+          {
+            "beat": 88,
+            "value": 0.68,
+            "curve": "smooth"
+          },
+          {
+            "beat": 136,
+            "value": 0.92,
+            "curve": "smooth"
+          },
+          {
+            "beat": 152,
+            "value": 0.4,
+            "curve": "smooth"
+          },
+          {
+            "beat": 172,
+            "value": 0.78,
+            "curve": "smooth"
+          },
+          {
+            "beat": 224,
+            "value": 0.86,
+            "curve": "hold"
+          }
+        ]
+      }
+    ]
+  }
+}

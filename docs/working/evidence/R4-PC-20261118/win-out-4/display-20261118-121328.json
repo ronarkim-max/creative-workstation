@@ -1,0 +1,25 @@
+﻿{
+    "kind":  "display",
+    "count":  2,
+    "systemDpi":  96,
+    "scale":  1,
+    "screens":  [
+                    {
+                        "primary":  false,
+                        "width":  1920,
+                        "height":  1080,
+                        "workW":  1920,
+                        "workH":  1032
+                    },
+                    {
+                        "primary":  true,
+                        "width":  1920,
+                        "height":  1080,
+                        "workW":  1920,
+                        "workH":  1032
+                    }
+                ],
+    "refresh":  [
+                    30
+                ]
+}

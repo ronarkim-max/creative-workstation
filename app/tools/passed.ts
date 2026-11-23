@@ -1,0 +1,39 @@
+/**
+ * 같은 검사를 두 번 돌리지 않기(2026-11-05, CHECK-ONCE-01). 전체 검사(`npm run check`)가 끝까지 통과하면 그때의 **작업 내용**
+ * (커밋 여부와 무관한 파일 내용의 git tree id)을 .check/passed.json에 적는다. 내용이 하나라도 다르면 다른 상태다.
+ *   node tools/passed.ts --mark   — npm run check 끝에서만 부른다
+ *   node tools/passed.ts          — 지금 내용이 이미 전체 통과했으면 0, 아니면 1(이유 출력)
+ * 커밋만 하고 내용이 같으면 push 전에 전체 검사를 다시 돌릴 필요가 없다. CI는 이것과 상관없이 늘 전체를 돈다.
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const app = resolve(new URL('..', import.meta.url).pathname), repo = resolve(app, '..')
+const file = resolve(app, '.check/passed.json')
+
+/** 지금 작업 트리 내용의 tree id(무시 파일 제외). 진짜 index는 건드리지 않는다. */
+export function contentTree(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'cw-tree-')), index = join(dir, 'index')
+  try {
+    const real = execFileSync('git', ['rev-parse', '--git-path', 'index'], { cwd: repo, encoding: 'utf8' }).trim()
+    if (existsSync(resolve(repo, real))) copyFileSync(resolve(repo, real), index)
+    const env = { ...process.env, GIT_INDEX_FILE: index }
+    execFileSync('git', ['add', '-A', '.'], { cwd: repo, env })
+    return execFileSync('git', ['write-tree'], { cwd: repo, env, encoding: 'utf8' }).trim()
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const tree = contentTree()
+  if (process.argv.includes('--mark')) {
+    writeFileSync(file, JSON.stringify({ tree, at: new Date().toISOString(), head: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim() }, null, 1) + '\n')
+    console.log(`전체 검사 통과 기록: 내용 ${tree.slice(0, 10)}`)
+  } else {
+    const last = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { tree: string; at: string; head: string }) : null
+    if (last?.tree === tree) { console.log(`이 내용은 이미 전체 검사를 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 다시 돌릴 필요 없음`); process.exit(0) }
+    console.log(last ? `마지막 전체 통과(${last.at}) 뒤 내용이 바뀌었어요 — 전체 검사가 필요해요` : '전체 검사 통과 기록이 없어요')
+    process.exit(1)
+  }
+}

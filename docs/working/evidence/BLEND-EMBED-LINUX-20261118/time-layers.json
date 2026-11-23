@@ -1,0 +1,71 @@
+{
+  "rates": [
+    0.5,
+    2
+  ],
+  "sampleEveryBeats": 0.25,
+  "rows": [
+    {
+      "Branches": 3.407122,
+      "Fast": 3.407122
+    },
+    {
+      "Branches": 2.535784,
+      "Fast": 1.258039
+    },
+    {
+      "Branches": 1.946168,
+      "Fast": 3.407122
+    },
+    {
+      "Branches": 1.540926,
+      "Fast": 1.258039
+    },
+    {
+      "Branches": 1.258039,
+      "Fast": 3.407122
+    },
+    {
+      "Branches": 1.0576,
+      "Fast": 1.258039
+    },
+    {
+      "Branches": 0.913529,
+      "Fast": 3.407122
+    },
+    {
+      "Branches": 0.808633,
+      "Fast": 1.258039
+    },
+    {
+      "Branches": 3.407122,
+      "Fast": 3.407122
+    }
+  ],
+  "saveReopenIdentical": true,
+  "blender": "4.3.2",
+  "method": "One synthetic scene, two Geometry Nodes modifiers. Saved and parsed the work, then evaluated both copies with separate Blender generations.",
+  "svg": [
+    {
+      "rate": 0.5,
+      "keys": 129,
+      "duration": "2s",
+      "maxNormalizedErrorAgainstBlenderInput": 9.50110933539694e-08,
+      "inkscapeObjects": [
+        "svg1,4,4,120,120",
+        "circle1,4,4,120,120"
+      ]
+    },
+    {
+      "rate": 2,
+      "keys": 129,
+      "duration": "2s",
+      "maxNormalizedErrorAgainstBlenderInput": 1.8094519216305116e-08,
+      "inkscapeObjects": [
+        "svg1,4,4,120,120",
+        "circle1,4,4,120,120"
+      ]
+    }
+  ],
+  "scope": "SVG timing and radii were compared from the exported document; Inkscape imported its circle. Visual playback and the Windows save dialog were not measured."
+}

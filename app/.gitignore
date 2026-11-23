@@ -26,3 +26,6 @@ dist-ssr
 # Playwright
 test-results
 playwright-report
+
+# 검사 결과(시험 목록 지킴 입력)
+.check/

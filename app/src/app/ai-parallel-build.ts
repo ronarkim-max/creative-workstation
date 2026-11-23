@@ -1,0 +1,91 @@
+/**
+ * SPEED-PAR-01(사용자 2026-11-21 14:50 "작품 만드는 시간이 너무 느리니까 … 빨리빨리 할 수 있는 방법 생각해봐 … 병렬 에이전트 적극적으로 사용해가지고"):
+ * 첫 짓기를 **프로그램마다 동시에**: 본래 부름은 앱 안 노드만(parallel · 바깥 앱 단계 없음 → 빨리 끝남), 그와 함께
+ * Blender·TouchDesigner·Pure Data·Max를 그 프로그램의 MCP 도구만 가진 Claude 부름 하나씩이 짓는다(데스크톱 ai-parallel.cjs).
+ * - 고를 프로그램: 사람이 고른 것(PICK-APPS-01) · '알아서'면 넷 모두 — 각 부름이 요청에 그 프로그램이 필요 없으면 바로 needed:false로 끝냄.
+ * - 서로 잇기: 앱이 이미 주고받는 신호 이름(sound·surface·swarm → TD·Max, cw_pitch·cw_gate·cw_area → Pd)을 모두에게 같은 규칙으로 줌.
+ * - 카드: 짓는 동안 프로그램마다 한 줄 · 끝나면 '지은 것' 칸에 프로그램마다 결과 · 지은 것이 있으면 시간이 다 돼도 남음(KEEP-BUILT-01).
+ * - 데스크톱에 이 부름이 없으면(옛 실행본·브라우저) 예전 한 부름 길 그대로.
+ */
+import { aiBuild, type AppBuilt } from './ai-build-progress.ts'
+import { aiTimeLimit, MIN_CALL_MS } from './ai-time-budget.ts'
+import type { AppKey } from './ai-apps.tsx'
+import type { XReady } from '../loop/ai-xbuild.ts'
+
+const ORDER: readonly AppKey[] = ['blender', 'td', 'pd', 'max']
+const NAME: Record<AppKey, string> = { blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
+
+/** lost(PK-18): 짓는 도중 그 앱(앱 안 Blender 실행기)이 멈춰 사라진 MCP 쓰기 수 — writes(남은 쓰기)에는 안 셈 */
+export interface PartResult { app: AppKey; status: 'done' | 'off' | 'error'; needed: boolean; summary: string; built: string[]; writes: number; why: string; lost?: number }
+let cur: { apps: AppKey[]; promise: Promise<PartResult[]>; results: PartResult[] } | null = null
+
+/** 데스크톱 답 하나 → 결과(믿지 않는 입력: 모양이 틀리면 글만) */
+export function readPart(app: AppKey, r: { status: string; content?: string; why?: string; writes?: Record<string, number>; lost?: Record<string, number> } | null | undefined): PartResult {
+  const sum = (o: Record<string, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+  const writes = sum(r?.writes), lost = sum(r?.lost)
+  if (!r || r.status !== 'done') return { app, status: r?.status === 'off' ? 'off' : 'error', needed: true, summary: '', built: [], writes, why: String(r?.why ?? '답 없음').slice(0, 200), ...(lost ? { lost } : {}) }
+  // PK-18(짓는 도중 끊김): AI가 끝 답을 줬어도 그 앱이 도중에 멈춰 고친 것이 사라졌으면 '지었음'이 아님 — 남은 쓰기가 없으면 못 지음, 있으면 일부(아래 partial)
+  if (lost) return { app, status: 'error', needed: true, summary: '', built: [], writes, why: `짓는 도중 앱 안 ${NAME[app]} 실행기가 멈춰 MCP로 고친 ${lost}번이 사라졌어요(다시 켠 실행기는 작품의 사본을 다시 엶 · AI의 끝 답은 믿지 않음)`, lost }
+  let j: unknown = null
+  try { j = JSON.parse(r.content ?? '') } catch { /* 아래 */ }
+  const o = (j && typeof j === 'object' ? j : {}) as { needed?: unknown; summary?: unknown; built?: unknown }
+  const built = Array.isArray(o.built) ? o.built.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 200)).slice(0, 12) : []
+  return { app, status: 'done', needed: o.needed !== false, summary: typeof o.summary === 'string' ? o.summary.slice(0, 600) : '', built, writes, why: '' }
+}
+/**
+ * PC-PART-01(PC 11-22 12:05): 앱별 부름이 끝 답을 못 줘도(시간 초과·멈춤·오류) 그동안 그 앱 MCP로 **실제로 고친 것**이 있으면 '실패 — 못 지음'이 아니라
+ * '일부 지음' — 고친 것은 그 앱에 남아 있고 카드의 실행 취소가 되돌린다(KEEP-BUILT-01의 앱별 판). 고친 것이 0일 때만 '못 지음'.
+ */
+const partial = (x: PartResult) => x.status !== 'done' && x.writes > 0
+const why = (w: string) => /안에 답하지/.test(w) ? '시간 다 됨' : /사람이 멈췄/.test(w) ? '멈춤' : /실행기가 멈춰/.test(w) ? w.slice(0, 160) : `끝 답 없음(${w.slice(0, 80)})`
+const partialText = (x: PartResult) => `${why(x.why)} · MCP로 ${x.writes}번 고침(남김 · 실행 취소로 되돌림)`
+const line = (x: PartResult) => partial(x) ? `${NAME[x.app]}: 일부 지음 — ${partialText(x)}` : x.status !== 'done' ? `${NAME[x.app]}: 못 지음 — ${x.why}` : !x.needed ? `${NAME[x.app]}: 이 요청엔 안 씀` : `${NAME[x.app]}: ${x.built.length ? x.built.slice(0, 3).join(' · ') : x.summary || '지음'}`
+
+/** 첫 짓기 시작 때(장면을 연 뒤) — 프로그램별 부름을 띄움. 띄웠으면 true(본래 부름은 앱 안만) */
+export function partsStart(request: string, ap: { apps?: AppKey[] } | null, startMs: number, minutes: number = aiTimeLimit.minutes(), now: () => number = Date.now): boolean {
+  cur = null
+  const b = typeof window !== 'undefined' ? window.creativeConnections : undefined
+  if (!b?.askLocalAIPart || !ap) return false
+  const apps = ORDER.filter((a) => (ap.apps ?? ORDER).includes(a))
+  if (!apps.length) return false
+  const deepMs = Math.max(MIN_CALL_MS, Math.min(2_700_000, minutes * 60_000 - (now() - startMs)))
+  const results: PartResult[] = []
+  const one = async (app: AppKey): Promise<PartResult> => {
+    aiBuild.addLive(`${NAME[app]}: 짓는 중(동시에)`)
+    const x = await b.askLocalAIPart!({ app, request, deepMs }).then((r) => readPart(app, r), (e: unknown) => readPart(app, { status: 'error', why: e instanceof Error ? e.message : String(e) }))
+    results.push(x); if (x.status !== 'done' || x.needed) aiBuild.addLive(line(x))
+    return x
+  }
+  cur = { apps, promise: Promise.all(apps.map(one)), results }
+  return true
+}
+export const partsActive = () => cur !== null
+/** 본래 부름에 실을 값: 동시 짓기면 바깥 앱 없음 + parallel */
+export function partsAp<T extends { apps?: AppKey[] } | null>(ap: T): T | { apps: AppKey[]; parallel: true } { return cur ? { apps: [], parallel: true } : ap }
+/** 본래 부름의 짓기 문법: 동시 짓기면 바깥 앱 단계를 묻지 않음(꼭 넣을 앱도 없음) */
+export function partsReady(x: XReady): XReady { return cur ? { blender: false, td: false, max: false, pd: false, off: ['blender', 'td', 'max', 'pd'] } : x }
+/** 지은 것이 있는 프로그램 수(KEEP-BUILT-01) */
+export const partsBuilt = (): number => (cur?.results ?? []).filter((x) => x.writes > 0 || (x.status === 'done' && x.needed && x.built.length > 0)).length
+/** 요청에 필요 없다고 한 프로그램은 카드에 안 씀(사용자 11-21 14:31 — 안 쓰는 앱 이야기로 시끄럽지 않게) */
+export const partsRows = (): AppBuilt[] => (cur?.results ?? []).filter((x) => x.status !== 'done' || x.needed).map((x): AppBuilt => partial(x) ? { app: NAME[x.app], status: 'partial', text: partialText(x) } : ({ app: NAME[x.app], status: x.status !== 'done' ? 'failed' : !x.needed ? 'skipped' : x.writes > 0 || x.built.length ? 'built' : 'unknown', text: line(x).replace(/^[^:]+: /, '') }))
+export const partsSummary = (): string => (cur?.results ?? []).filter((x) => x.status === 'done' && x.needed && (x.writes > 0 || x.built.length)).map((x) => `${NAME[x.app]} ${x.built.length || x.writes}개`).join(' · ')
+
+/** 본래 부름이 끝난 뒤: 프로그램별 부름이 다 끝날 때까지 기다림(카드는 '짓는 중' 그대로 · 멈추기는 모두 끊음) */
+export async function partsDone(): Promise<void> { if (cur) await cur.promise }
+/** 카드가 결과(띄움)로 바뀌면 프로그램마다 한 줄씩 '지은 것'에 더함 — 한 번만 */
+export function partsFinish(): void {
+  if (!cur || !cur.results.length) return
+  const rows = partsRows()
+  let done = false, off: (() => void) | null = null
+  const put = (): boolean => {
+    if (done) return true
+    const s = aiBuild.get()
+    if (s.status === 'failed') { done = true; return true }
+    if (s.status !== 'applied') return false
+    done = true; aiBuild.set({ ...s, apps: [...(s.apps ?? []).filter((a) => !rows.some((r) => r.app === a.app)), ...rows] })
+    return true
+  }
+  if (!put()) off = aiBuild.subscribe(() => { if (put()) off?.() })
+}
+/** 시험·다음 짓기 */
+export function partsReset(): void { cur = null }

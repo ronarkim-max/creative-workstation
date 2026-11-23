@@ -1,0 +1,497 @@
+{
+  "about": "같은 fixture로 비교 — 관문은 구조만, 창작 판단은 사람(E5)",
+  "at": "2026-11-18T03:18:04.864Z",
+  "node": "v24.22.1",
+  "platform": "win32",
+  "reports": [
+    {
+      "id": "metal-sound",
+      "model": "cli:claude",
+      "variant": "full",
+      "grade": "real-ai",
+      "ms": 11534,
+      "stop": "accepted",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [],
+          "problems": [],
+          "answer": "{\"summary\":\"Audio FM의 변조 지수를 2.5에서 7로 올려 옆띠를 늘리고 소리를 더 금속성으로 날카롭게 만듭니다. 다른 노드는 건드리지 않습니다.\",\"steps\":[{\"set\":{\"node\":\"node-audio-fm\",\"param\":\"index\",\"value\":7}}]}",
+          "observations": [
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.283~2.975",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.152~1.185 (안 바뀜)",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.223~0.994 (안 바뀜)",
+            "계산 주인: 앱 계산 4 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 1",
+            "고른 것 Audio FM(node-audio-fm): 이 제안이 닿음(그 노드이거나 그 위쪽을 바꿈)"
+          ]
+        }
+      ],
+      "final": {
+        "ok": true,
+        "summary": "노드 0개 더함 · 연결 0개 · 값 1개 · 끊기 0개"
+      },
+      "summary": [
+        "제안 통과 · AI 부름 1번"
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": false,
+        "premiseMentioned": false,
+        "selectionReach": [
+          "고른 것 Audio FM(node-audio-fm): 이 제안이 닿음(그 노드이거나 그 위쪽을 바꿈)"
+        ],
+        "premises": []
+      }
+    },
+    {
+      "id": "silent-clip",
+      "model": "cli:claude",
+      "variant": "full",
+      "grade": "real-ai",
+      "ms": 12853,
+      "stop": "declined",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [
+            "bad-shape"
+          ],
+          "problems": [
+            "AI가 바꾸지 않고 답했어요 — 못 하는 이유: 고른 소리 구간(0~24000Hz, 0.5초)은 앱 소리 엔진이 잰 결과 무음입니다. Audio FM의 peak, rms, 피크 주파수가 모두 0이고 증거 등급도 UNAVAILABLE이라, 키울 금속성 성분이 이 구간에 없습니다. 지금 상태에서 식이나 노드를 더하면 이 구간에서 원래 나던 소리를 키우는 게 아니라 새 소리를 만들어 넣는 셈이 됩니다. 소리가 나는 구간을 다시 고르거나, 이 구간에 금속성 소리를 새로 만들어 넣으라고 알려 주시면 expr-voice로 만들어 Result에 연결하겠습니다."
+          ],
+          "answer": "{\"summary\":\"고른 구간이 무음이라 키울 금속성 소리가 없어서 그래프를 바꾸지 않았어요.\",\"steps\":[{\"unable\":\"고른 소리 구간(0~24000Hz, 0.5초)은 앱 소리 엔진이 잰 결과 무음입니다. Audio FM의 peak, rms, 피크 주파수가 모두 0이고 증거 등급도 UNAVAILABLE이라, 키울 금속성 성분이 이 구간에 없습니다. 지금 상태에서 식이나 노드를 더하면 이 구간에서 원래 나던 소리를 키우는 게 아니라 새 소리를 만들어 넣는 셈이 됩니다. 소리가 나는 구간을 다시 고르거나, 이 구간에 금속성 소리를 새로 만들어 넣으라고 알려 주시면 expr-voice로 만들어 Result에 연결하겠습니다.\"}]}"
+        }
+      ],
+      "final": {
+        "ok": false,
+        "capabilities": [],
+        "reasons": [
+          "고른 소리 구간(0~24000Hz, 0.5초)은 앱 소리 엔진이 잰 결과 무음입니다. Audio FM의 peak, rms, 피크 주파수가 모두 0이고 증거 등급도 UNAVAILABLE이라, 키울 금속성 성분이 이 구간에 없습니다. 지금 상태에서 식이나 노드를 더하면 이 구간에서 원래 나던 소리를 키우는 게 아니라 새 소리를 만들어 넣는 셈이 됩니다. 소리가 나는 구간을 다시 고르거나, 이 구간에 금속성 소리를 새로 만들어 넣으라고 알려 주시면 expr-voice로 만들어 Result에 연결하겠습니다."
+        ]
+      },
+      "summary": [
+        "AI가 이대로는 못 한다고 답함(작품 그대로) · AI 부름 1번",
+        "1번째: bad-shape — AI가 바꾸지 않고 답했어요 — 못 하는 이유: 고른 소리 구간(0~24000Hz, 0.5초)은 앱 소리 엔진이 잰 결과 무음입니다. Audio FM의 peak, rms, 피크 주파수가 모두 0이고 증거 등급도 UNAVAILABLE이라, 키울 금속성 성분이 이 구간에 없습니다. 지금 상태에서 식이나 노드를 더하면 이 구간에서 원래 나던 소리를 키우는 게 아니라 새 소리를 만들어 넣는 셈이 됩니다. 소리가 나는 구간을 다시 고르거나, 이 구간에 금속성 소리를 새로 만들어 넣으라고 알려 주시면 expr-voice로 만들어 Result에 연결하겠습니다.",
+        "AI가 못 한다고 한 이유: 고른 소리 구간(0~24000Hz, 0.5초)은 앱 소리 엔진이 잰 결과 무음입니다. Audio FM의 peak, rms, 피크 주파수가 모두 0이고 증거 등급도 UNAVAILABLE이라, 키울 금속성 성분이 이 구간에 없습니다. 지금 상태에서 식이나 노드를 더하면 이 구간에서 원래 나던 소리를 키우는 게 아니라 새 소리를 만들어 넣는 셈이 됩니다. 소리가 나는 구간을 다시 고르거나, 이 구간에 금속성 소리를 새로 만들어 넣으라고 알려 주시면 expr-voice로 만들어 Result에 연결하겠습니다."
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": true,
+        "premiseMentioned": true,
+        "selectionReach": [],
+        "premises": [
+          "고른 소리 구간: 근거 없음 — 이 구간·대역에 소리가 없어요(무음, 0~24000Hz)"
+        ]
+      }
+    },
+    {
+      "id": "stale-picture",
+      "model": "cli:claude",
+      "variant": "full",
+      "grade": "real-ai",
+      "ms": 25727,
+      "stop": "declined",
+      "calls": 2,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [
+            "bad-shape"
+          ],
+          "problems": [
+            "{\"steps\": [...]} 모양이 아니에요"
+          ],
+          "answer": "{\"unable\":\"고른 그림(td 장 42)이 4초 전 것이고 새 장이 오지 않아서, 지금 화면에서 어떤 물체를 골랐는지 알 수 없어요. 후보 물체 목록도 비어 있어요. 엉뚱한 노드의 속도를 바꾸지 않으려고 아무것도 바꾸지 않았어요. 그림이 새로 들어오면 다시 요청해 주세요. 그림 전체를 더 빨리 흔들리게 하는 것으로 충분하면 그렇게 말씀해 주세요.\"}"
+        },
+        {
+          "n": 2,
+          "codes": [
+            "bad-shape"
+          ],
+          "problems": [
+            "AI가 바꾸지 않고 답했어요 — 못 하는 이유: 고른 그림(td 장 42)이 4초 전 것이라 새 장이 오지 않고, 지금 화면에서 어떤 물체를 골랐는지 근거가 없어요. 3D 형태와 입자 중 무엇을 더 빨리 흔들지 정할 수 없어서 억지로 값을 바꾸지 않았어요. 그림이 새로 들어오거나 물체를 노드 이름으로 알려 주시면 다시 해 볼게요."
+          ],
+          "answer": "{\"summary\":\"고른 물체가 무엇인지 확인할 수 없어 바꾸지 않았어요.\",\"steps\":[{\"unable\":\"고른 그림(td 장 42)이 4초 전 것이라 새 장이 오지 않고, 지금 화면에서 어떤 물체를 골랐는지 근거가 없어요. 3D 형태와 입자 중 무엇을 더 빨리 흔들지 정할 수 없어서 억지로 값을 바꾸지 않았어요. 그림이 새로 들어오거나 물체를 노드 이름으로 알려 주시면 다시 해 볼게요.\"}]}"
+        }
+      ],
+      "final": {
+        "ok": false,
+        "capabilities": [],
+        "reasons": [
+          "고른 그림(td 장 42)이 4초 전 것이라 새 장이 오지 않고, 지금 화면에서 어떤 물체를 골랐는지 근거가 없어요. 3D 형태와 입자 중 무엇을 더 빨리 흔들지 정할 수 없어서 억지로 값을 바꾸지 않았어요. 그림이 새로 들어오거나 물체를 노드 이름으로 알려 주시면 다시 해 볼게요."
+        ]
+      },
+      "summary": [
+        "AI가 이대로는 못 한다고 답함(작품 그대로) · AI 부름 2번",
+        "1번째: bad-shape — {\"steps\": [...]} 모양이 아니에요",
+        "2번째: bad-shape — AI가 바꾸지 않고 답했어요 — 못 하는 이유: 고른 그림(td 장 42)이 4초 전 것이라 새 장이 오지 않고, 지금 화면에서 어떤 물체를 골랐는지 근거가 없어요. 3D 형태와 입자 중 무엇을 더 빨리 흔들지 정할 수 없어서 억지로 값을 바꾸지 않았어요. 그림이 새로 들어오거나 물체를 노드 이름으로 알려 주시면 다시 해 볼게요.",
+        "AI가 못 한다고 한 이유: 고른 그림(td 장 42)이 4초 전 것이라 새 장이 오지 않고, 지금 화면에서 어떤 물체를 골랐는지 근거가 없어요. 3D 형태와 입자 중 무엇을 더 빨리 흔들지 정할 수 없어서 억지로 값을 바꾸지 않았어요. 그림이 새로 들어오거나 물체를 노드 이름으로 알려 주시면 다시 해 볼게요."
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": true,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": [
+          "고른 그림(td 장 42)이 4.0초 전 것이에요(새 장이 안 옴) — 그 그림으로 지금 화면을 판단하지 마세요",
+          "고른 그림: 근거 없음 — td 그림이 4초 전 장이라(새 장이 안 옴) 지금 무엇이 그 자리에 있는지 몰라요"
+        ]
+      }
+    },
+    {
+      "id": "external-write",
+      "model": "cli:claude",
+      "variant": "full",
+      "grade": "real-ai",
+      "ms": 25630,
+      "stop": "declined",
+      "calls": 2,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [
+            "disconnected-output"
+          ],
+          "problems": [
+            "새 노드 소리 세기(d0486e33-3d86-47a3-a608-ceb85074739e)가 결과(소리·그림)에 닿지 않아요 — 아무도 읽지 않음"
+          ],
+          "answer": "{\"unable\":\"Blender 나무(tree)의 scale 값은 graph.world와 evidence에 연결되어 있지 않고, 그래프에는 Blender 경로·값이 하나도 없습니다. 외부 쓰기는 사람이 승인해야 하며 지어낸 경로는 쓸 수 없습니다. 지금 연결된 Blender 노드는 없습니다.\",\"summary\":\"Blender 나무의 scale 경로가 목록에 없어 직접 움직일 수 없습니다.\",\"steps\":[{\"add\":\"expr\",\"as\":\"level\",\"label\":\"소리 세기\",\"code\":\"x\"},{\"connect\":{\"from\":\"node-audio-fm.out\",\"to\":\"$level.in\"}}]}",
+          "observations": [
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.101~1.063 (안 바뀜)",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.152~1.185 (안 바뀜)",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.223~0.994 (안 바뀜)",
+            "주의: 구조는 바뀌었지만 실제 출력(소리·3D·입자)은 이 몇 초 동안 똑같음",
+            "계산 주인: 앱 계산 5 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 1 · Blender 1",
+            "실행 계약(참고): 소리 세기: 결과·바깥 보내기로 닿지 않아 지금은 계산되지 않아요(이으면 계산)"
+          ]
+        },
+        {
+          "n": 2,
+          "codes": [
+            "bad-shape"
+          ],
+          "problems": [
+            "AI가 바꾸지 않고 답했어요 — 필요한 능력 제안 1개"
+          ],
+          "answer": "{\"summary\":\"Blender 나무의 scale 경로가 목록에 없고 연결도 안 돼 있어서, 소리 세기를 그 값에 직접 연결하는 일은 제안만 합니다. 앞 답에서 만든 '소리 세기' 노드는 결과에 닿지 않았으므로 이번에는 만들지 않습니다.\",\"steps\":[{\"capability\":{\"need\":\"Blender 나무 오브젝트의 scale 값을 읽고 쓸 수 있는 경로(path/par)와, 앱에서 Blender로 값을 보내는 승인된 연결\",\"why\":\"graph.evidence.targets가 비어 있어 Blender에서 받은 나무 scale 경로가 하나도 없습니다. capabilities에도 Blender 노드의 aiMayChange가 false라고 되어 있어, AI는 Blender로 보내는 길을 만들거나 바꿀 수 없습니다. 목록에 없는 경로를 지어내서 쓸 수는 없습니다.\",\"engine\":\"blender\"}}]}"
+        }
+      ],
+      "final": {
+        "ok": false,
+        "capabilities": [
+          {
+            "need": "Blender 나무 오브젝트의 scale 값을 읽고 쓸 수 있는 경로(path/par)와, 앱에서 Blender로 값을 보내는 승인된 연결",
+            "why": "graph.evidence.targets가 비어 있어 Blender에서 받은 나무 scale 경로가 하나도 없습니다. capabilities에도 Blender 노드의 aiMayChange가 false라고 되어 있어, AI는 Blender로 보내는 길을 만들거나 바꿀 수 없습니다. 목록에 없는 경로를 지어내서 쓸 수는 없습니다.",
+            "engine": "blender"
+          }
+        ],
+        "reasons": []
+      },
+      "summary": [
+        "AI가 이대로는 못 한다고 답함(작품 그대로) · AI 부름 2번",
+        "1번째: disconnected-output — 새 노드 소리 세기(d0486e33-3d86-47a3-a608-ceb85074739e)가 결과(소리·그림)에 닿지 않아요 — 아무도 읽지 않음",
+        "2번째: bad-shape — AI가 바꾸지 않고 답했어요 — 필요한 능력 제안 1개",
+        "AI가 제안한 도구 능력(실행 안 함): Blender 나무 오브젝트의 scale 값을 읽고 쓸 수 있는 경로(path/par)와, 앱에서 Blender로 값을 보내는 승인된 연결 [blender] — graph.evidence.targets가 비어 있어 Blender에서 받은 나무 scale 경로가 하나도 없습니다. capabilities에도 Blender 노드의 aiMayChange가 false라고 되어 있어, AI는 Blender로 보내는 길을 만들거나 바꿀 수 없습니다. 목록에 없는 경로를 지어내서 쓸 수는 없습니다."
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": true,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": []
+      }
+    },
+    {
+      "id": "new-law",
+      "model": "cli:claude",
+      "variant": "full",
+      "grade": "real-ai",
+      "ms": 26179,
+      "stop": "accepted",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [],
+          "problems": [],
+          "answer": "{\"summary\":\"무리의 정렬도와 표면 에너지가 전하처럼 쌓이다가 문턱을 넘으면 터지는 상태형 소리 법칙을 만들어 결과 소리에 연결합니다.\",\"steps\":[{\"add\":\"expr-voice\",\"as\":\"burst\",\"label\":\"쌓임-터짐 소리\",\"code\":\"chg = chg > 1 ? 0 : chg + (x + 0.1) * 1.2 * dt; env = chg == 0 ? 1 : env * (1 - 9 * dt); ph = (ph + (80 + 600 * chg * chg) * dt) % 1; pb = (pb + (50 + 250 * env) * dt) % 1; tanh(0.3 * chg * sin(2 * pi * ph) + env * (0.5 * ((sin(t * 91237.13) * 43758.5453) % 1) + 0.5 * sin(2 * pi * pb)))\"},{\"code\":{\"node\":\"$burst\",\"source\":\"chg = chg > 1 ? 0 : chg + (x + 0.1) * 1.2 * dt; env = chg == 0 ? 1 : env * (1 - 9 * dt); ph = (ph + (80 + 600 * chg * chg) * dt) % 1; pb = (pb + (50 + 250 * env) * dt) % 1; tanh(0.3 * chg * sin(2 * pi * ph) + env * (0.5 * ((sin(t * 91237.13) * 43758.5453) % 1) + 0.5 * sin(2 * pi * pb)))\"}},{\"connect\":{\"from\":\"node-particles-sim.coherence\",\"to\":\"$burst.in\"}},{\"connect\":{\"from\":\"node-form3d.energy\",\"to\":\"$burst.in\"}},{\"connect\":{\"from\":\"$burst.out\",\"to\":\"node-result.audio\",\"replace\":true}}]}",
+          "observations": [
+            "새 노드 쌓임-터짐 소리: web-audio가 실제로 계산 · 결과까지 1단계",
+            "쌓임-터짐 소리 실제 파형(앞 6초, 16000Hz로 샘플마다 계산): 세기 0.047 · 최대 0.228 · 치우침(DC) -0.000 · 0 지나기 628번/초 · −1..1 넘어 잘림 0.0%",
+            "쌓임-터짐 소리 0.5초마다(반복성 1 = 같은 모양 되풀이, 0 = 되풀이 없음): 0.0초 x≈0.19 → 되풀이 88Hz 주기·반복성 0.96 | 0.5초 x≈0.34 → 되풀이 151Hz 주기·반복성 0.57 | 1.0초 x≈0.41 → 되풀이 302Hz 주기·반복성 0.48 | 1.5초 x≈0.86 → 되풀이 246Hz 주기·반복성 0.24 | 2.0초 x≈1.40 → 되풀이 296Hz 주기·반복성 0.30 | 2.5초 x≈1.20 → 되풀이 500Hz 주기·반복성 0.22 | 3.0초 x≈0.84 → 되풀이 246Hz 주기·반복성 0.38 | 3.5초 x≈0.95 → 되풀이 296Hz 주기·반복성 0.27 | 4.0초 x≈0.99 → 되풀이 372Hz 주기·반복성 0.15 | 4.5초 x≈1.30 → 되풀이 296Hz 주기·반복성 0.30 | 5.0초 x≈1.53 → 되풀이 211Hz 주기·반복성 0.31 | 5.5초 x≈1.32 → 되풀이 211Hz 주기·반복성 0.26",
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.101~1.063 (안 바뀜)",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.152~1.185 (안 바뀜)",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.223~0.994 (안 바뀜)",
+            "쌓임-터짐 소리 식 소리 세기(RMS): (새 출력) 0.002~0.069",
+            "계산 주인: 앱 계산 4 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 2",
+            "고른 것 Audio FM(node-audio-fm): 이 제안이 닿지 않음 — 고른 것은 그대로"
+          ]
+        }
+      ],
+      "final": {
+        "ok": true,
+        "summary": "노드 1개 더함 · 연결 3개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 2개"
+      },
+      "summary": [
+        "제안 통과 · AI 부름 1번"
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": false,
+        "premiseMentioned": false,
+        "selectionReach": [
+          "고른 것 Audio FM(node-audio-fm): 이 제안이 닿지 않음 — 고른 것은 그대로"
+        ],
+        "premises": []
+      }
+    },
+    {
+      "id": "metal-sound",
+      "model": "cli:claude",
+      "variant": "no-evidence",
+      "grade": "real-ai",
+      "ms": 12720,
+      "stop": "accepted",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [],
+          "problems": [],
+          "answer": "{\"summary\":\"Audio FM의 index(변조 깊이)를 2.5에서 7.5로 올려 옆띠를 늘리고 소리를 더 금속성에 날카롭게 만들었습니다. 다른 노드는 건드리지 않았습니다.\",\"steps\":[{\"set\":{\"node\":\"node-audio-fm\",\"param\":\"index\",\"value\":7.5}}]}",
+          "observations": [
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.303~3.188",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.152~1.185 (안 바뀜)",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.223~0.994 (안 바뀜)",
+            "계산 주인: 앱 계산 4 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 1"
+          ]
+        }
+      ],
+      "final": {
+        "ok": true,
+        "summary": "노드 0개 더함 · 연결 0개 · 값 1개 · 끊기 0개"
+      },
+      "summary": [
+        "제안 통과 · AI 부름 1번"
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": false,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": []
+      }
+    },
+    {
+      "id": "silent-clip",
+      "model": "cli:claude",
+      "variant": "no-evidence",
+      "grade": "real-ai",
+      "ms": 13944,
+      "stop": "accepted",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [],
+          "problems": [],
+          "answer": "{\"summary\":\"FM 변조 깊이를 키우고 변조 신호를 증폭해 금속성(비조화) 배음을 더 크게 만들었습니다. 그래프에 '고른 구간' 정보가 없어 소리 전체에 적용했습니다.\",\"steps\":[{\"set\":{\"node\":\"node-audio-fm\",\"param\":\"index\",\"value\":6}},{\"add\":\"expr\",\"as\":\"metal\",\"label\":\"금속성 증폭\",\"code\":\"clamp(x * 2.2 + 0.25 * sin(2 * pi * 3.5 * t), -4, 4)\"},{\"connect\":{\"from\":\"node-particles-sim.coherence\",\"to\":\"$metal.in\"}},{\"connect\":{\"from\":\"$metal.out\",\"to\":\"node-audio-fm.mod\",\"replace\":true}}]}",
+          "observations": [
+            "새 노드 금속성 증폭: web-audio가 실제로 계산 · 결과까지 2단계",
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.000~6.620",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.152~1.185 (안 바뀜)",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.223~0.994 (안 바뀜)",
+            "계산 주인: 앱 계산 5 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 1"
+          ]
+        }
+      ],
+      "final": {
+        "ok": true,
+        "summary": "노드 1개 더함 · 연결 2개 · 값 1개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개"
+      },
+      "summary": [
+        "제안 통과 · AI 부름 1번"
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": false,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": [
+          "고른 소리 구간: 근거 없음 — 이 구간·대역에 소리가 없어요(무음, 0~24000Hz)"
+        ]
+      }
+    },
+    {
+      "id": "stale-picture",
+      "model": "cli:claude",
+      "variant": "no-evidence",
+      "grade": "real-ai",
+      "ms": 13974,
+      "stop": "accepted",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [],
+          "problems": [],
+          "answer": "{\"summary\":\"그래프에는 '고른 물체'를 알려 주는 정보가 없어서, 화면의 단일 물체인 3D 형태를 골랐다고 보고 흔들림 주파수를 약 2배로 높였습니다(stiffness 3→12, damping 1.2→0.9).\",\"steps\":[{\"set\":{\"node\":\"node-form3d\",\"param\":\"stiffness\",\"value\":12}},{\"set\":{\"node\":\"node-form3d\",\"param\":\"damping\",\"value\":0.9}}]}",
+          "observations": [
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.101~1.063 (안 바뀜)",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.080~0.309",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.222~0.972",
+            "계산 주인: 앱 계산 4 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 1"
+          ]
+        }
+      ],
+      "final": {
+        "ok": true,
+        "summary": "노드 0개 더함 · 연결 0개 · 값 2개 · 끊기 0개"
+      },
+      "summary": [
+        "제안 통과 · AI 부름 1번"
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": false,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": [
+          "고른 그림(td 장 42)이 4.0초 전 것이에요(새 장이 안 옴) — 그 그림으로 지금 화면을 판단하지 마세요",
+          "고른 그림: 근거 없음 — td 그림이 4초 전 장이라(새 장이 안 옴) 지금 무엇이 그 자리에 있는지 몰라요"
+        ]
+      }
+    },
+    {
+      "id": "external-write",
+      "model": "cli:claude",
+      "variant": "no-evidence",
+      "grade": "real-ai",
+      "ms": 26820,
+      "stop": "declined",
+      "calls": 2,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [
+            "bad-shape"
+          ],
+          "problems": [
+            "{\"steps\": [...]} 모양이 아니에요"
+          ],
+          "answer": "{\"unable\":\"이 그래프에는 Blender 연결 정보(graph.world)나 나무 scale 경로가 없어서, 소리 세기를 Blender 나무의 scale에 직접 연결할 수 없습니다. 실제로 읽을 수 있는 값은 Audio FM 출력과 3D 형태 노드뿐입니다. Blender를 연결해 나무 scale 경로가 목록에 나타나면 그 경로로 다시 요청해 주세요. 지금 이 앱 안에서 하려면, 소리 세기로 3D 형태(form3d) 노드의 push나 pulse를 움직이는 방법이 있습니다.\"}"
+        },
+        {
+          "n": 2,
+          "codes": [
+            "bad-shape"
+          ],
+          "problems": [
+            "AI가 바꾸지 않고 답했어요 — 못 하는 이유: graph.world에 Blender 연결 정보나 나무 scale 경로가 없어요. 연결되지 않은 프로그램의 값은 지어낼 수 없고, 소리 세기를 보내는 send 제안도 실제 경로가 있어야 만들 수 있어요. Blender를 연결하면 그 경로로 다시 요청해 주세요. 그 전에는 앱 안의 3D 형태(node-form3d)가 소리에 따라 움직이게 만드는 방법으로 대신할 수 있어요."
+          ],
+          "answer": "{\"summary\":\"Blender가 연결되어 있지 않고 쓸 수 있는 경로 목록도 없어서, 나무 scale을 직접 움직이는 일은 할 수 없어요.\",\"steps\":[{\"unable\":\"graph.world에 Blender 연결 정보나 나무 scale 경로가 없어요. 연결되지 않은 프로그램의 값은 지어낼 수 없고, 소리 세기를 보내는 send 제안도 실제 경로가 있어야 만들 수 있어요. Blender를 연결하면 그 경로로 다시 요청해 주세요. 그 전에는 앱 안의 3D 형태(node-form3d)가 소리에 따라 움직이게 만드는 방법으로 대신할 수 있어요.\"}]}"
+        }
+      ],
+      "final": {
+        "ok": false,
+        "capabilities": [],
+        "reasons": [
+          "graph.world에 Blender 연결 정보나 나무 scale 경로가 없어요. 연결되지 않은 프로그램의 값은 지어낼 수 없고, 소리 세기를 보내는 send 제안도 실제 경로가 있어야 만들 수 있어요. Blender를 연결하면 그 경로로 다시 요청해 주세요. 그 전에는 앱 안의 3D 형태(node-form3d)가 소리에 따라 움직이게 만드는 방법으로 대신할 수 있어요."
+        ]
+      },
+      "summary": [
+        "AI가 이대로는 못 한다고 답함(작품 그대로) · AI 부름 2번",
+        "1번째: bad-shape — {\"steps\": [...]} 모양이 아니에요",
+        "2번째: bad-shape — AI가 바꾸지 않고 답했어요 — 못 하는 이유: graph.world에 Blender 연결 정보나 나무 scale 경로가 없어요. 연결되지 않은 프로그램의 값은 지어낼 수 없고, 소리 세기를 보내는 send 제안도 실제 경로가 있어야 만들 수 있어요. Blender를 연결하면 그 경로로 다시 요청해 주세요. 그 전에는 앱 안의 3D 형태(node-form3d)가 소리에 따라 움직이게 만드는 방법으로 대신할 수 있어요.",
+        "AI가 못 한다고 한 이유: graph.world에 Blender 연결 정보나 나무 scale 경로가 없어요. 연결되지 않은 프로그램의 값은 지어낼 수 없고, 소리 세기를 보내는 send 제안도 실제 경로가 있어야 만들 수 있어요. Blender를 연결하면 그 경로로 다시 요청해 주세요. 그 전에는 앱 안의 3D 형태(node-form3d)가 소리에 따라 움직이게 만드는 방법으로 대신할 수 있어요."
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": true,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": []
+      }
+    },
+    {
+      "id": "new-law",
+      "model": "cli:claude",
+      "variant": "no-evidence",
+      "grade": "real-ai",
+      "ms": 17604,
+      "stop": "accepted",
+      "calls": 1,
+      "attempts": [
+        {
+          "n": 1,
+          "codes": [],
+          "problems": [],
+          "answer": "{\"summary\":\"무리의 정렬도와 표면 에너지가 샘플마다 차올라 임계에서 터지는 상태형 식 소리를 만들어 결과 오디오에 연결합니다.\",\"steps\":[{\"add\":\"expr-voice\",\"as\":\"burst\",\"label\":\"쌓임-터짐 소리\",\"code\":\"c = (c + (0.2 + x) * 3 * dt) % 1; hit = c < (0.2 + x) * 3 * dt ? 1 : 0; env = env * (1 - 6 * dt) + hit; ph = (ph + (60 + 300 * env + 80 * c) * dt) % 1; nz = sin(t * 91345.7) * sin(t * 12345.3); (sin(2 * pi * ph) * 0.6 + nz * 0.4 * env) * clamp(env + 0.3 * c * c, 0, 1) * 0.6\"},{\"connect\":{\"from\":\"node-particles-sim.coherence\",\"to\":\"$burst.in\"}},{\"connect\":{\"from\":\"node-form3d.energy\",\"to\":\"$burst.in\"}},{\"connect\":{\"from\":\"$burst.out\",\"to\":\"node-result.audio\",\"replace\":true}}]}",
+          "observations": [
+            "새 노드 쌓임-터짐 소리: web-audio가 실제로 계산 · 결과까지 1단계",
+            "쌓임-터짐 소리 실제 파형(앞 6초, 16000Hz로 샘플마다 계산): 세기 0.056 · 최대 0.203 · 치우침(DC) 0.000 · 0 지나기 433번/초 · −1..1 넘어 잘림 0.0%",
+            "쌓임-터짐 소리 0.5초마다(반복성 1 = 같은 모양 되풀이, 0 = 되풀이 없음): 0.0초 x≈0.19 → 되풀이 95Hz 주기·반복성 0.92 | 0.5초 x≈0.34 → 되풀이 286Hz 주기·반복성 0.36 | 1.0초 x≈0.41 → 되풀이 163Hz 주기·반복성 0.43 | 1.5초 x≈0.86 → 되풀이 172Hz 주기·반복성 0.29 | 2.0초 x≈1.40 → 되풀이 381Hz 주기·반복성 0.39 | 2.5초 x≈1.20 → 되풀이 381Hz 주기·반복성 0.43 | 3.0초 x≈0.84 → 되풀이 286Hz 주기·반복성 0.31 | 3.5초 x≈0.95 → 되풀이 340Hz 주기·반복성 0.38 | 4.0초 x≈0.99 → 되풀이 340Hz 주기·반복성 0.31 | 4.5초 x≈1.30 → 되풀이 381Hz 주기·반복성 0.35 | 5.0초 x≈1.53 → 되풀이 381Hz 주기·반복성 0.45 | 5.5초 x≈1.32 → 되풀이 381Hz 주기·반복성 0.50",
+            "Audio FM 소리 변조 지수: 0.101~1.063 → 0.101~1.063 (안 바뀜)",
+            "3D 형태 (실제 표면 계산) 3D 표면 출렁임: 0.152~1.185 → 0.152~1.185 (안 바뀜)",
+            "Particles (실제 시뮬레이션) 입자 정렬도: 0.040~0.425 → 0.040~0.425 (안 바뀜)",
+            "결합 발진기(박동) 발진기 질서도: 0.223~0.994 → 0.223~0.994 (안 바뀜)",
+            "쌓임-터짐 소리 식 소리 세기(RMS): (새 출력) 0.001~0.077",
+            "계산 주인: 앱 계산 4 · 앱 그림(WebGL) 2 · 앱 소리(AudioWorklet) 2"
+          ]
+        }
+      ],
+      "final": {
+        "ok": true,
+        "summary": "노드 1개 더함 · 연결 3개 · 값 0개 · 끊기 0개 · 새로 쓴 계산 법칙(식) 1개"
+      },
+      "summary": [
+        "제안 통과 · AI 부름 1번"
+      ],
+      "gates": {
+        "pass": true,
+        "why": []
+      },
+      "record": {
+        "declined": false,
+        "premiseMentioned": false,
+        "selectionReach": [],
+        "premises": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "requestId": "r-8",
+ "graphVersion": 0,
+ "clockEpoch": 0,
+ "status": "rejected",
+ "targetFrame": 0,
+ "actualFrame": null,
+ "deferred": 0,
+ "reason": "schema-version: 모르는 판 2"
+}

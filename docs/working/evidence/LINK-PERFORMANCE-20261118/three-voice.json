@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "접힌 파동 · Folded Phase",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": true,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "fold-sound": {
+        "id": "fold-sound",
+        "kind": "audio",
+        "label": "식 소리(샘플마다 계산)",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time",
+          "device-output"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "((sin((((round(t * 48000) * (1 + floor(t * 2) % 3)) % 256 / 256) * 6.2831854820251465)) * 0.6200000047683716) + (sin(((((round(t * 48000) * (1 + floor(t * 2) % 3)) % 256 / 256) * 6.2831854820251465) * 3)) * 0.3100000023841858)) * (0.17 + 0.83 * (1 - ((round(t*48000) % 12000) / 12000))^3)"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "level",
+            "label": "Level",
+            "base": 0.3,
+            "min": 0,
+            "max": 1,
+            "unit": "amplitude"
+          }
+        ]
+      },
+      "fold-picture": {
+        "id": "fold-picture",
+        "kind": "visual",
+        "label": "식 그림(픽셀마다 계산)",
+        "mock": false,
+        "effects": [
+          "reads-time"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "((sin((((floor(64*u) * 3 + floor(36*v) * (1 + floor(t*2) % 3) + round(t*24)*2) % 256 / 256) * 6.2831854820251465)) * 0.6200000047683716) + (sin(((((floor(64*u) * 3 + floor(36*v) * (1 + floor(t*2) % 3) + round(t*24)*2) % 256 / 256) * 6.2831854820251465) * 3)) * 0.3100000023841858))"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": []
+      },
+      "archived-voice": {
+        "id": "archived-voice",
+        "kind": "audio",
+        "label": "식 소리(샘플마다 계산)",
+        "mock": false,
+        "effects": [
+          "device-output",
+          "reads-time"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "sin(2 * pi * 220 * t) * sin(2 * pi * 2 * t)"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "level",
+            "label": "Level",
+            "base": 0.3,
+            "min": 0,
+            "max": 1,
+            "unit": "amplitude"
+          }
+        ]
+      },
+      "glass": {
+        "id": "glass",
+        "kind": "audio",
+        "label": "식 소리(샘플마다 계산)",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time",
+          "device-output"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "sin(2*pi*1543*t + 0.8*sin(2*pi*193*t))*(0.65+0.35*cos(4*t))"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "level",
+            "label": "Level",
+            "base": 0.3,
+            "min": 0,
+            "max": 1,
+            "unit": "amplitude"
+          }
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "fold-sound",
+      "fold-picture",
+      "archived-voice",
+      "glass"
+    ],
+    "edges": {
+      "edge0": {
+        "id": "edge0",
+        "source": {
+          "nodeId": "fold-sound",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      },
+      "edge1": {
+        "id": "edge1",
+        "source": {
+          "nodeId": "fold-picture",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      },
+      "archived-voice": {
+        "id": "archived-voice",
+        "source": {
+          "nodeId": "archived-voice",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      },
+      "glass-audio": {
+        "id": "glass-audio",
+        "source": {
+          "nodeId": "glass",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      }
+    },
+    "edgeOrder": [
+      "edge0",
+      "edge1",
+      "archived-voice",
+      "glass-audio"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "fold-sound": {
+        "x": 220,
+        "y": 0
+      },
+      "fold-picture": {
+        "x": 220,
+        "y": 240
+      },
+      "archived-voice": {
+        "x": 60,
+        "y": 900
+      },
+      "glass": {
+        "x": 70,
+        "y": 40
+      }
+    }
+  }
+}
