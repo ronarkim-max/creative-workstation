@@ -394,3 +394,15 @@ CW_BLENDER_SIDECAR=python3.13 node integrations/artworks/tidewell/project/build_
 | 빛 | 'ShaftLight' 스폿 24°(천장 틈 (0.4, 0.5, 4.3) → 둔덕 뒤 벽) · 키 260(I) → 900(III 시작) → 1300(범람 3040) → 800(IV) → 200 · 노출 0.2 → 0.45 · 세계 그대로 |
 | 실시간 잇기 | 이름 붙임: 'Wet Darkness'·'Drip Mask'·'Wet Coat'(사이드카 surfaceLayers가 읽음) |
 Cycles ↔ 실시간(320×180 · 가리개 고정): 휘도 비 I 1.11 → 1.14 · II 0.83 → 0.73 · IV 0.83 → 0.83 · SSIM I 0.614 → 0.627 · II 0.333 → 0.329 · IV 0.489 → 0.482 · Cycles 평균 I 0.056 → 0.065 · II 0.327 → 0.355 · IV 0.069 → 0.080. 직접 본 그림: Cycles 장 II 결정 몸통이 청록으로 깊어지고 뒤 벽이 조금 살아남 · 실시간은 결정 띠·얼룩마다 광택이 갈리고 흰 날림이 줄었으나 장 II 결정·아래 벽은 Cycles보다 어두움(근사 표). 자세히: CURRENT_STATE TIDE-SKILLS2-01 · RT_VIEW_CONTRACT TIDE-SKILLS2-01.
+
+### 2026-11-23 TIDE-SALT-01 소금꽃 피복·둔덕 세로 결(`claude/tide-salt` · Claude 무인 · SKILLS-ADDONS-01 · PC P42 뒤)
+사용자 원문: "진짜 사진처럼 프로 수준". PC P42(장 IV 프레임 4241 · 장면 카메라): 벽 소금꽃이 흰 구름 덩어리처럼 크고 대비가 셈 · 둔덕 아래쪽 약한 세로 결. 장면 sha `9b21694e…` → **`0c9de520…`**(`tidewell-scene-read.json`·`tidewell.cw.json` 다시 지음 · 옛 판은 git 기록 · PC 사본은 그대로).
+**쓴 스킬**: find-skills · blender-texturing(층은 원인이 있는 가리개 × 잡음 — "순수 곡률은 절차적으로 고르게 보임, 늘 잡음을 곱함") · blender-pbr-materials(알베도 범위 · 거칠기 흔들기) · blender-lighting-lookdev(같은 빛에서 재질 판단 — 3배 망원 Cycles 가까이 그림으로 확인) / 확장: 새로 쓴 것 없음(VM bpy 확장 0).
+| 부분 | 무엇(모두 이름 붙은 노드 — 앱·Blender에서 고칠 수 있음) |
+|---|---|
+| 피는 자리 | 'Ridge Mask'(능선) ∨ 'Crevice Rim Up/Down' × 'Rim Weight' 0.6(틈 가장자리 — 볼록 −0.5 → −0.22 → 0) × 'Salt Bloom'(물체 속성 시간 키) × 마름 → 'Bloom Cover' |
+| 결정 덩이 | 'Bloom Crust' Noise(물체 좌표 · 배율 18 ≈ 바탕 덩이 ~3 cm · Detail 6 ≈ 0.5 mm까지 · 거칠기 0.62) + 덮임 × 'Bloom Spread' 0.42 → 'Bloom Crust Mask' 0.75~0.77(smoothstep — 결정 가장자리) × 'Bloom Opacity' 0.78(반투명) + 'Bloom Film' 덮임 × 0.15(엷은 막) → 'Bloom Amount' |
+| 색 | 'Salt Bloom Colour' 회백 선형 0.58(sRGB ≈ 0.79 · 예전 0.84 ≈ 눈처럼 흰 0.93) × 'Damp Salt'(젖음 0 → 1에 1 → 0.5 — 젖은 쪽 어둡게) |
+| 흘러내린 줄 | 'Drip Slope': Geometry 법선 |z| 0.3 → 0.6에서 1 → 0 × 'Drip Mask' → 'Drip On Slope'(물은 선 벽을 타고 흘러내림 — 누운 둔덕 윗면·천장에는 줄 없음) |
+- 덮임과 결정 덩이 몫(Blender Noise 퍼짐은 Cycles로 재어 봄: Detail 0/2/7 → std 0.125/0.078/0.064): 덮임 1 → ~95 % · 0.5 → ~26 % · 0.25 → ~1 % — 능선 꼭대기만 이어지고 바깥은 잔 덩이. 진짜 장면 능선(볼록 > 0.41) 몫 ~10 %.
+- 직접 본 그림(저장소 밖 `/home/claude/rt-compare/tide-salt/cyc/close_ab2_zoom.png` — 같은 카메라 3배 망원 · 프레임 4400): 예전 = 능선마다 흰 모자 · 새 판 = 회백 잔 결정 반점이 능선·틈 가장자리에(밑 암염 색이 비침). 장면 전체 그림 `cyc/ab.png`.

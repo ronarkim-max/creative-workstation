@@ -191,3 +191,34 @@ export function compareMasked(ref: Img, rt0: Img, mask0: Img | Uint8Array): Mask
   const strip = (o: typeof A) => ({ meanLuma: o.meanLuma, std: o.std, bright: o.bright, detail: o.detail })
   return { pixels: A.n, ref: strip(A), rt: strip(B), lumaRatio: ratio(B.meanLuma, A.meanLuma), stdRatio: ratio(B.std, A.std), detailRatio: ratio(B.detail, A.detail), dE: dE / A.n }
 }
+
+/** TIDE-SALT-01 / RT-STRIPES-01 세로 결: 사각형(0..1 비율 [x0, y0, x1, y1]) 안 밝은 화소(> 0.02)에서 |가로 이웃 2차 차분| 평균 / |세로 이웃 2차 차분| 평균.
+ *  세로 줄(가로로 바뀌는 무늬)이 있으면 커짐 · hf = 두 차분 합의 평균(고주파 양) · mean = 사각형 평균 휘도 */
+export function hvRatio(im: Img, rect: readonly [number, number, number, number]): { ratio: number; hf: number; mean: number; n: number } {
+  const L = luma(im), w = im.w, x0 = Math.max(1, Math.floor(rect[0] * w)), x1 = Math.min(w - 1, Math.ceil(rect[2] * w)), y0 = Math.max(1, Math.floor(rect[1] * im.h)), y1 = Math.min(im.h - 1, Math.ceil(rect[3] * im.h))
+  let dx = 0, dy = 0, n = 0, sum = 0
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * w + x, v = L[i]!; sum += v; if (v <= 0.02) continue
+    dx += Math.abs(L[i - 1]! - 2 * v + L[i + 1]!); dy += Math.abs(L[i - w]! - 2 * v + L[i + w]!); n++ }
+  const all = Math.max(1, (x1 - x0) * (y1 - y0))
+  return { ratio: dy > 0 ? dx / dy : 1, hf: n ? (dx + dy) / n : 0, mean: sum / all, n }
+}
+
+/** TIDE-SALT-01 소금꽃 덩이 크기 분포: 가리개(1 = 덩이 화소)의 4-이웃 이은 덩이 넓이(화소) — 큰 것부터. 화소 수가 많으면 [넓이…] 길이가 덩이 개수. */
+export function blobAreas(mask: Uint8Array, w: number, _h?: number): number[] {
+  const seen = new Uint8Array(mask.length), out: number[] = [], st: number[] = []
+  for (let s = 0; s < mask.length; s++) {
+    if (!mask[s] || seen[s]) continue
+    let a = 0; st.push(s); seen[s] = 1
+    while (st.length) { const i = st.pop()!, x = i % w; a++
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i + w < mask.length ? i + w : -1]) if (j >= 0 && mask[j] && !seen[j]) { seen[j] = 1; st.push(j) } }
+    out.push(a)
+  }
+  return out.sort((p, q) => q - p)
+}
+/** 덩이 넓이 통계: 개수 · 가장 큰 덩이가 전체 덩이 화소에서 차지하는 몫(구름 덩어리면 큼) · 넓이 가중 중앙값(화소 하나가 속한 덩이의 넓이 중앙값) */
+export function blobStats(areas: readonly number[]): { count: number; total: number; largestShare: number; weightedMedian: number; p90: number } {
+  const total = areas.reduce((s, a) => s + a, 0)
+  if (!total) return { count: 0, total: 0, largestShare: 0, weightedMedian: 0, p90: 0 }
+  const asc = [...areas].sort((p, q) => p - q), at = (q: number) => { let c = 0; for (const a of asc) { c += a; if (c >= q * total) return a } return asc[asc.length - 1]! }
+  return { count: areas.length, total, largestShare: areas[0]! / total, weightedMedian: at(0.5), p90: at(0.9) }
+}

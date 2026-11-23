@@ -67,6 +67,32 @@ class TidewellLayers(unittest.TestCase):
             self.assertEqual(lay['ridge'], [0.12, 0.7])
             self.assertEqual(lay['crevice'], [-0.8, -0.08, 0.55, 1.0])
 
+    def test_salt_crust_and_drip_slope_from_nodes(self):
+        # TIDE-SALT-01: 소금꽃 = 결정 피복(잔 잡음 덩이 · 엷은 막 · 회백 · 반투명 · 젖은 쪽 어둡게) · 흘러내린 줄은 가파른 면에만 — 노드 값 그대로
+        for name in ('TW_CavernMat', 'TW_SaltCrustMat'):
+            c = self.mat(name)
+            lay = c['surfaceLayers'][0]
+            cr = lay['crust']
+            self.assertEqual((cr['scale'], cr['detail'], cr['rough'], cr['lacunarity']), (18.0, 6.0, 0.62, 2.0))
+            self.assertEqual((cr['from'], cr['to'], cr['spread'], cr['opacity'], cr['film'], cr['damp']), (0.75, 0.77, 0.42, 0.78, 0.15, 0.5))
+            self.assertEqual(cr['rim'], [-0.5, -0.22, 0.0, 0.6])
+            self.assertEqual(lay['bloomColor'], [0.58, 0.59, 0.58])  # 회백(예전 0.84 — 눈처럼 흼)
+            self.assertEqual(lay['dripSlope'], [0.3, 0.6, 1.0, 0.0])
+
+    def test_salt_crust_nodes_in_blend(self):
+        # 장면 파일 안 노드(사람이 Blender에서 고칠 수 있는 이름 붙은 노드)가 실제로 소금꽃을 잔 덩이로 만듦: 덮임 → 문턱 → 반투명 + 막
+        import bpy  # noqa: PLC0415
+        bpy.ops.wm.open_mainfile(filepath=str(BLEND), load_ui=False, use_scripts=False)
+        nd = bpy.data.materials['TW_CavernMat'].node_tree.nodes
+        for k in ('Bloom Crust', 'Bloom Cover', 'Bloom Spread', 'Bloom Crust Mask', 'Bloom Opacity', 'Bloom Film', 'Bloom Amount', 'Damp Salt', 'Salt Bloom Colour', 'Crevice Rim Up', 'Crevice Rim Down', 'Rim Weight', 'Drip Slope', 'Drip On Slope'):
+            self.assertIn(k, nd, k)
+        self.assertEqual(nd['Bloom Crust'].bl_idname, 'ShaderNodeTexNoise')
+        self.assertEqual(nd['Bloom Crust Mask'].interpolation_type, 'SMOOTHSTEP')
+        self.assertEqual(nd['Bloom Amount'].inputs[0].links[0].from_node.name, 'Bloom Opacity')
+        self.assertEqual(nd['Wetness'].inputs[1].links[0].from_node.name, 'Drip On Slope')
+        # 소금꽃 양은 여전히 물체 속성(시간 키)에서 — 재질에는 시간 키 없음
+        self.assertIsNone(bpy.data.materials['TW_CavernMat'].node_tree.animation_data)
+
     def test_vertex_scalar_and_props(self):
         for rid, obj, name in ((2, 'Crystal', 'tw_local.2'), (2, 'Cavern', 'tw_convex.0'), (3, 'Cavern', 'tw_convex.0')):
             m = self.mesh(rid, obj)

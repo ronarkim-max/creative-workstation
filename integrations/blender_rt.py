@@ -699,6 +699,9 @@ def surface_layers(tree):
         lay['wetCoat'] = _r(_in_val(wc, 1, 0.0)) if wc is not None else 0.0
         lay['drip'] = [_r(_in_val(dm, 'From Min', 0.82)), _r(_in_val(dm, 'To Max', 0.0))] if dm is not None else [1.0, 0.0]
         lay['dripScale'] = _r(_in_val(ds, 'Scale', 1.6)) if ds is not None else 1.6
+        dsl = nd.get('Drip Slope')  # TIDE-SALT-01: 흘러내린 줄은 가파른 면에만 — |법선 z| from..to → 1..0
+        if dsl is not None and dsl.bl_idname == 'ShaderNodeMapRange':
+            lay['dripSlope'] = [_r(_in_val(dsl, k, 0.0)) for k in ('From Min', 'From Max', 'To Min', 'To Max')]
         force['Wetness'] = 0.0
         if cv is not None and cv.attribute_type == 'GEOMETRY':
             lay['attr'], lay['comp'] = cv.attribute_name, 0
@@ -707,10 +710,25 @@ def surface_layers(tree):
                 lay['ridge'] = [_r(_in_val(rm, 'From Min', 0.0)), _r(_in_val(rm, 'From Max', 1.0))]
             if bl is not None and bl.attribute_type == 'OBJECT':
                 lay['bloomProp'] = bl.attribute_name
-            if bm is not None:
+            bc = nd.get('Salt Bloom Colour')  # TIDE-SALT-01: 소금꽃 색(회백) — 'Salt Bloom Mix' B가 이 노드에 이어짐(젖은 쪽 어둡게 'Damp Salt')
+            if bc is not None:
+                a_ = [x for x in bc.inputs if x.enabled and x.name == 'A']
+                if a_:
+                    lay['bloomColor'] = [_r(float(x)) for x in a_[0].default_value][:3]
+            elif bm is not None:
                 b = [x for x in bm.inputs if x.enabled and x.name == 'B']
                 if b:
                     lay['bloomColor'] = [_r(float(x)) for x in b[0].default_value][:3]
+            # TIDE-SALT-01 소금 결정 피복: 피는 자리(능선 + 틈 가장자리) 안에서 여러 옥타브 잡음이 문턱을 넘는 곳만 작은 덩이 · 엷은 막 · 반투명 · 젖은 쪽 어둡게
+            cr, cm, sp_, op_, fm, rw, ru, rd, dp = (nd.get(k) for k in ('Bloom Crust', 'Bloom Crust Mask', 'Bloom Spread', 'Bloom Opacity', 'Bloom Film', 'Rim Weight', 'Crevice Rim Up', 'Crevice Rim Down', 'Damp Salt'))
+            if cr is not None and cr.bl_idname == 'ShaderNodeTexNoise' and cm is not None and cm.bl_idname == 'ShaderNodeMapRange' and sp_ is not None:
+                lay['crust'] = {'scale': _r(_in_val(cr, 'Scale', 18.0)), 'detail': _r(_in_val(cr, 'Detail', 6.0)), 'rough': _r(_in_val(cr, 'Roughness', 0.62)),
+                                'lacunarity': _r(_in_val(cr, 'Lacunarity', 2.0)),
+                                'from': _r(_in_val(cm, 'From Min', 0.75)), 'to': _r(_in_val(cm, 'From Max', 0.77)), 'spread': _r(_in_val(sp_, 1, 0.25)),
+                                'opacity': _r(_in_val(op_, 1, 1.0)) if op_ is not None else 1.0, 'film': _r(_in_val(fm, 1, 0.0)) if fm is not None else 0.0,
+                                'damp': _r(_in_val(dp, 'To Max', 1.0)) if dp is not None else 1.0}
+                if rw is not None and ru is not None and rd is not None:
+                    lay['crust']['rim'] = [_r(_in_val(ru, 'From Min', 0.0)), _r(_in_val(ru, 'From Max', 0.0)), _r(_in_val(rd, 'From Max', 0.0)), _r(_in_val(rw, 1, 0.0))]
             if br is not None:
                 b = [x for x in br.inputs if x.enabled and x.name == 'B']
                 if b:

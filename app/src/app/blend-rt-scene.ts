@@ -27,7 +27,10 @@ export interface RtMaterial { name: string; baseColor: number[]; metallic: numbe
 export interface RtSurfaceLayer { kind: 'crystal' | 'wetbloom'; attr?: string; comp?: number
   bandFreq?: number; bandRough?: number; milky?: number[]; smudge?: number[]
   wetTop?: number; wetBottom?: number; wetProp?: string; wetDark?: number; wetRough?: number; wetCoat?: number; drip?: number[]; dripScale?: number
-  ridge?: number[]; bloomProp?: string; bloomColor?: number[]; bloomRough?: number; crevice?: number[] }
+  ridge?: number[]; bloomProp?: string; bloomColor?: number[]; bloomRough?: number; crevice?: number[]
+  /** TIDE-SALT-01 흘러내린 줄은 가파른 면에만: 'Drip Slope' |법선 z| from, to → to min, to max */ dripSlope?: number[]
+  /** TIDE-SALT-01 소금 결정 피복('Bloom Crust' 잡음 · 'Bloom Crust Mask' 문턱 · 'Bloom Spread' · 'Bloom Opacity' · 'Bloom Film' · 'Damp Salt' · 틈 가장자리 rim [lo, mid, hi, 무게]) */
+  crust?: { scale?: number; detail?: number; rough?: number; lacunarity?: number; from?: number; to?: number; spread?: number; opacity?: number; film?: number; damp?: number; rim?: number[] } }
 export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean; /** 면 빛 모양(SQUARE·RECTANGLE·DISK·ELLIPSE) */ shape?: string
   /** RT-Q2: Cycles 빛 광선 보임(없으면 다 보임) — camera = 빛 겉면이 화면에 보임 · volume_scatter = 부피 산란 */ visible?: Partial<Record<'camera' | 'diffuse' | 'glossy' | 'transmission' | 'volume_scatter', boolean>> }
 export interface RtFogBox { box: number[][]; density: number; color: number[]; anisotropy: number; absorption?: number[] }
@@ -247,8 +250,9 @@ export function applyTrack(s: RtScene, t: RtSampleLike | null | undefined): RtSc
 
 /** TIDE-SKILLS2-01: 겉면 층 → 셰이더 uniform(vec4 × LAYER_VEC4) + 종류(0 없음 · 1 crystal · 2 wetbloom). props = 그 물체 속성의 지금 값(트랙 표본 > evaluate 값 > 노드 기본값).
  *  crystal  [줄 주파수, 줄 거칠기, 흐림 from, 흐림 to] [흐림 거칠기 to min, to max, 0, 0] [얼룩 배율, 얼룩 from, 얼룩 to, 얼룩 거칠기] 0 0 0
- *  wetbloom [젖음 위, 젖음 아래, 젖은 어둡기, 젖은 거칠기] [젖은 코트, 줄 문턱, 줄 최대, 줄 배율] [볼록 from, 볼록 to, 소금꽃 양, 소금꽃 거칠기] [소금꽃 색 rgb, 0] [틈 from, 틈 to, 틈 to min, 틈 to max] 0 */
-export const LAYER_VEC4 = 6
+ *  wetbloom [젖음 위, 젖음 아래, 젖은 어둡기, 젖은 거칠기] [젖은 코트, 줄 문턱, 줄 최대, 줄 배율] [볼록 from, 볼록 to, 소금꽃 양, 소금꽃 거칠기] [소금꽃 색 rgb, 0] [틈 from, 틈 to, 틈 to min, 틈 to max]
+ *           + TIDE-SALT-01 [피복 잡음 배율, 옥타브, 거칠기, 반투명] [문턱 from, to, 번짐, 막] [rim lo, mid, hi, 무게] [젖은 쪽 어둡기, 줄 기울기 from, to, 켬] [줄 기울기 to min, to max, 틈새, 0] */
+export const LAYER_VEC4 = 10
 export function packLayers(m: Pick<RtMaterial, 'surfaceLayers'>, props: Readonly<Record<string, number>> = {}): { kind: number; data: Float32Array } {
   const d = new Float32Array(LAYER_VEC4 * 4), L = m.surfaceLayers?.[0]
   if (!L) return { kind: 0, data: d }
@@ -265,6 +269,15 @@ export function packLayers(m: Pick<RtMaterial, 'surfaceLayers'>, props: Readonly
   d.set([a(L.ridge, 0, 0), a(L.ridge, 1, 1), L.bloomProp ? prop(L.bloomProp, 0) : 0, n(L.bloomRough, 0.78)], 8)
   d.set([a(L.bloomColor, 0, 0.84), a(L.bloomColor, 1, 0.85), a(L.bloomColor, 2, 0.86), L.attr ? 1 : 0], 12)
   d.set(L.crevice?.length === 4 && L.crevice.every(fin) ? L.crevice : [0, 0, 1, 1], 16)
+  // TIDE-SALT-01(옛 답에는 없음 → 0 = 예전 그대로): [잡음 배율, 옥타브(Detail), 거칠기, 반투명] [문턱 from, to, 번짐, 막] [rim lo, mid, hi, 무게] [젖은 쪽 어둡기, 줄 기울기 from, to, 켬] [줄 기울기 to min, to max, 틈새, 0]
+  const c = L.crust
+  if (c && fin(c.scale) && c.scale > 0) {
+    d.set([c.scale, n(c.detail, 0), n(c.rough, 0.5), n(c.opacity, 1)], 20)
+    d.set([n(c.from, 0.75), n(c.to, 0.77), n(c.spread, 0.25), n(c.film, 0)], 24)
+    d.set(c.rim?.length === 4 && c.rim.every(fin) ? c.rim : [0, 0, 0, 0], 28)
+  }
+  d.set([c ? n(c.damp, 1) : 1, a(L.dripSlope, 0, 0), a(L.dripSlope, 1, 0), L.dripSlope?.length === 4 && L.dripSlope.every(fin) ? 1 : 0], 32)
+  d.set([a(L.dripSlope, 2, 1), a(L.dripSlope, 3, 0), c ? n(c.lacunarity, 2) : 2, 0], 36)
   return { kind: 2, data: d }
 }
 /** 그 물체 속성의 지금 값: 트랙 표본(`물체|prop:이름`) > evaluate 메시 props */
