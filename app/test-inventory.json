@@ -1003,6 +1003,7 @@
     "python test_touchdesigner.Receive.test_sound_in_range_is_taken",
     "python test_touchdesigner.Receive.test_world_timeline_values_are_taken",
     "python test_touchdesigner.Refresh.test_refresh_puts_the_pick_code_in_and_creates_only_that_text_dat",
+    "python test_touchdesigner.Refresh.test_refresh_upgrades_an_old_probe_with_missing_world_clock_chops_and_receive_rules",
     "python test_touchdesigner.Setup.test_builds_probe_with_known_parameters_only",
     "python test_touchdesigner.Setup.test_every_text_the_setup_writes_is_valid_python",
     "python test_touchdesigner.Setup.test_fake_td_like_real_td_never_wires_across_networks",
