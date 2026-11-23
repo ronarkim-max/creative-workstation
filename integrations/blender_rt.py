@@ -344,6 +344,10 @@ def material(mat):
     if lay:  # TIDE-SKILLS2-01: 층(젖음·소금꽃·성장 줄·얼룩)은 실시간이 화소마다 — 바탕 평균에서는 뺌(두 번 세지 않게)
         out['surfaceLayers'] = lay['layers']
         ev.force = lay['force']
+    rr = rock_relief(tree)
+    if rr:  # TIDE-ROCK-01: 잔 모양·색 띠·알갱이도 화소마다 — 평균에서 뺌(색 띠·알갱이 = 1)
+        out['relief'] = rr['relief']
+        ev.force = {**(ev.force or {}), **rr['force']}
     surf = _shader_nodes(mo.inputs.get('Surface'), ev)
     vol = _shader_nodes(mo.inputs.get('Volume'), ev)
     if not surf and vol:
@@ -739,6 +743,168 @@ def surface_layers(tree):
             force['Bloom Amount'] = 0.0
         layers.append(lay)
     return {'layers': layers, 'force': force} if layers else None
+
+
+# ---------------------------------------------------------------- TIDE-ROCK-01 바위 잔 모양·바탕색 무늬(실시간 셰이더가 노드 값 그대로 화소마다)
+_RELIEF_MAX_TEX = 4
+
+
+def _obj_coords(sock):
+    """텍스처 Vector가 Texture Coordinate 'Object'(자기 물체)에서 바로 오면 True."""
+    nd = _from(sock)
+    return nd is not None and nd.bl_idname == 'ShaderNodeTexCoord' and sock.links[0].from_socket.name == 'Object' and getattr(nd, 'object', None) is None
+
+
+def _tex_term(nd, out_name, texs):
+    """지원하는 텍스처 출력 → texs 안 번호(같은 노드는 한 번만). 지원 안 하면 None.
+    voronoi: F1 · 유클리드 · 3D · Distance(또는 grain용 Color) · noise: fBM · 3D · 정규화 · 왜곡 0 · Fac."""
+    t = nd.bl_idname
+    if not _obj_coords(nd.inputs.get('Vector')):
+        return None
+    if t == 'ShaderNodeTexVoronoi':
+        if nd.feature != 'F1' or nd.distance != 'EUCLIDEAN' or nd.voronoi_dimensions != '3D' or out_name not in ('Distance', 'Color'):
+            return None
+        if any(nd.inputs[k].is_linked for k in ('Scale', 'Randomness')):
+            return None
+        key = {'node': nd.name, 'kind': 'voronoi', 'scale': _r(_in_val(nd, 'Scale', 5.0)), 'rand': _r(_in_val(nd, 'Randomness', 1.0))}
+    elif t == 'ShaderNodeTexNoise':
+        if out_name not in ('Fac', 'Factor') or getattr(nd, 'noise_dimensions', '3D') != '3D' or getattr(nd, 'noise_type', 'FBM') != 'FBM' or not getattr(nd, 'normalize', True):
+            return None
+        if any(nd.inputs[k].is_linked for k in ('Scale', 'Detail', 'Roughness', 'Lacunarity', 'Distortion')) or abs(_in_val(nd, 'Distortion', 0.0)) > 1e-6:
+            return None
+        key = {'node': nd.name, 'kind': 'noise', 'scale': _r(_in_val(nd, 'Scale', 5.0)), 'detail': _r(_in_val(nd, 'Detail', 2.0)),
+               'rough': _r(_in_val(nd, 'Roughness', 0.5)), 'lacunarity': _r(_in_val(nd, 'Lacunarity', 2.0))}
+    else:
+        return None
+    for i, x in enumerate(texs):
+        if x['node'] == nd.name:
+            return i
+    if len(texs) >= _RELIEF_MAX_TEX:
+        return None
+    texs.append(key)
+    return len(texs) - 1
+
+
+def _lin(sock, texs, extra=None, depth=0):
+    """소켓 값 = Σ 무게 × 텍스처 값 + 상수 꼴이면 ({번호: 무게}, 상수, {'wave': 무게}) — 아니면 None.
+    지원: 이어지지 않은 소켓(상수) · 텍스처 · Math ADD·SUBTRACT·MULTIPLY(한쪽 상수)·MULTIPLY_ADD(가운데 상수) · Reroute · (extra가 있으면) Wave Fac."""
+    if depth > 20 or sock is None:
+        return None
+    if not sock.is_linked:
+        v = getattr(sock, 'default_value', 0.0)
+        try:
+            return ({}, float(v), {})
+        except TypeError:
+            return None
+    nd, out = sock.links[0].from_node, sock.links[0].from_socket
+    t = nd.bl_idname
+    if t == 'NodeReroute':
+        return _lin(nd.inputs[0], texs, extra, depth + 1)
+    if t == 'ShaderNodeTexWave' and extra is not None and out.name in ('Fac', 'Factor'):
+        if extra.get('node') not in (None, nd.name):
+            return None
+        extra['node'] = nd.name
+        return ({}, 0.0, {'wave': 1.0})
+    if t in ('ShaderNodeTexVoronoi', 'ShaderNodeTexNoise'):
+        i = _tex_term(nd, out.name, texs)
+        return None if i is None else ({i: 1.0}, 0.0, {})
+    if t == 'ShaderNodeMath' and not nd.use_clamp:
+        a = [_lin(x, texs, extra, depth + 1) for x in nd.inputs[:3]]
+        def add(p, q, k=1.0):
+            w = dict(p[0])
+            for i, v in q[0].items():
+                w[i] = w.get(i, 0.0) + k * v
+            e = dict(p[2])
+            for i, v in q[2].items():
+                e[i] = e.get(i, 0.0) + k * v
+            return (w, p[1] + k * q[1], e)
+        def scale(p, k):
+            return ({i: v * k for i, v in p[0].items()}, p[1] * k, {i: v * k for i, v in p[2].items()})
+        const = lambda p: p is not None and not p[0] and not p[2]
+        op = nd.operation
+        if op in ('ADD', 'SUBTRACT') and a[0] and a[1]:
+            return add(a[0], a[1], 1.0 if op == 'ADD' else -1.0)
+        if op == 'MULTIPLY' and a[0] and a[1]:
+            if const(a[1]):
+                return scale(a[0], a[1][1])
+            if const(a[0]):
+                return scale(a[1], a[0][1])
+        if op == 'MULTIPLY_ADD' and all(a) and const(a[1]):
+            return add(scale(a[0], a[1][1]), a[2])
+    return None
+
+
+def _wave(nd):
+    """Wave Fac(띠 · 3D 자리 · 왜곡 fBM) 값 — 지원 안 하면 None."""
+    if nd.wave_type != 'BANDS' or not _obj_coords(nd.inputs.get('Vector')):
+        return None
+    if any(nd.inputs[k].is_linked for k in ('Scale', 'Distortion', 'Detail', 'Detail Scale', 'Detail Roughness', 'Phase Offset')):
+        return None
+    return {'scale': _r(_in_val(nd, 'Scale', 5.0)), 'distortion': _r(_in_val(nd, 'Distortion', 0.0)), 'detail': _r(_in_val(nd, 'Detail', 2.0)),
+            'dscale': _r(_in_val(nd, 'Detail Scale', 1.0)), 'drough': _r(_in_val(nd, 'Detail Roughness', 0.5)), 'phase': _r(_in_val(nd, 'Phase Offset', 0.0)),
+            'dir': 'XYZ'.find(nd.bands_direction) if nd.bands_direction in ('X', 'Y', 'Z') else 3, 'profile': ('SIN', 'SAW', 'TRI').index(nd.wave_profile)}
+
+
+def rock_relief(tree):
+    """TIDE-ROCK-01: 바위 겉면 잔 모양(범프·변위)과 바탕색 무늬(색 띠·결정 알갱이)를 **노드 값 그대로** 읽음 — 실시간 셰이더가 같은 식(Voronoi F1 거리의 기울기 ·
+    잡음 옥타브 · Bump 세기·거리 · Displacement 배율)으로 화소마다 법선을 기울이고 색을 칠함(예전엔 이름 없는 값 잡음 세 크기 범프 + 덩어리 밝기 흔들기 = '구름').
+    {'relief': {textures, bumps[{strength, distance, invert, w{번호: 무게}}], albedo?{ramp, fac, wave?, grain?}}, 'force': {...}} · 못 읽으면 None(예전 근사 길)."""
+    if tree is None:
+        return None
+    mo = _active_output(tree)
+    if mo is None:
+        return None
+    surf = _from(mo.inputs.get('Surface'))
+    if surf is None or surf.bl_idname != 'ShaderNodeBsdfPrincipled':
+        return None
+    texs, bumps, force = [], [], {}
+    dsock = mo.inputs.get('Displacement')
+    dn = _from(dsock)
+    if dn is not None and dn.bl_idname == 'ShaderNodeDisplacement' and getattr(tree, 'id_data', None) is not None:
+        if dn.space != 'OBJECT' or dn.inputs['Scale'].is_linked:
+            return None
+        h = _lin(dn.inputs['Height'], texs)
+        if h is None:
+            return None
+        bumps.append({'node': dn.name, 'strength': 1.0, 'distance': _r(_in_val(dn, 'Scale', 0.1)), 'invert': False, 'w': {str(k): _r(v) for k, v in h[0].items()}})
+    chain, nd = [], _from(surf.inputs.get('Normal'))
+    while nd is not None and nd.bl_idname == 'ShaderNodeBump':
+        if nd.inputs['Strength'].is_linked or nd.inputs['Distance'].is_linked:
+            return None
+        h = _lin(nd.inputs['Height'], texs)
+        if h is None:
+            return None
+        chain.append({'node': nd.name, 'strength': _r(_in_val(nd, 'Strength', 1.0)), 'distance': _r(_in_val(nd, 'Distance', 1.0)), 'invert': bool(nd.invert),
+                      'w': {str(k): _r(v) for k, v in h[0].items()}})
+        nd = _from(nd.inputs.get('Normal'))
+    if nd is not None:  # 범프 사슬 끝에 다른 노드(법선 지도 등) — 이 길은 모름
+        return None
+    bumps += reversed(chain)  # 안쪽(먼저 걸리는 것)부터 — 변위 → Bump → Grain Bump
+    if not bumps:
+        return None
+    rel = {'textures': texs, 'bumps': bumps}
+    # 바탕색 무늬: 색 띠(ValToRGB · 입력 = 무게 합 + Wave) × 결정 알갱이(Voronoi Color R → Map Range) — 조수정 'Salt Colours' × 'Grain Brightness'
+    ramp, gb = tree.nodes.get('Salt Colours'), tree.nodes.get('Grain Brightness')
+    if ramp is not None and ramp.bl_idname == 'ShaderNodeValToRGB' and len(ramp.color_ramp.elements) <= 4 and ramp.color_ramp.interpolation in ('LINEAR', 'CONSTANT'):
+        ex = {}
+        fac = _lin(ramp.inputs['Fac'], texs, ex)
+        wave = _wave(tree.nodes[ex['node']]) if fac is not None and ex.get('node') else None
+        if fac is not None and (not ex.get('node') or wave is not None):
+            alb = {'ramp': [[_r(e.position)] + [_r(c) for c in e.color[:3]] for e in ramp.color_ramp.elements], 'constant': ramp.color_ramp.interpolation == 'CONSTANT',
+                   'fac': {'w': {str(k): _r(v) for k, v in fac[0].items()}, 'c': _r(fac[1]), 'wave': _r(fac[2].get('wave', 0.0))}}
+            if wave is not None:
+                alb['wave'] = wave
+            force['Salt Colours'] = 1.0
+            if gb is not None and gb.bl_idname == 'ShaderNodeMapRange' and gb.data_type == 'FLOAT' and gb.interpolation_type == 'LINEAR':
+                sep = _from(gb.inputs['Value']) if gb is not None else None
+                vor = _from(sep.inputs[0]) if sep is not None and sep.bl_idname == 'ShaderNodeSeparateColor' else None
+                if vor is not None and vor.bl_idname == 'ShaderNodeTexVoronoi' and sep.inputs[0].links[0].from_socket.name == 'Color' and gb.inputs['Value'].links[0].from_socket.name == 'Red':
+                    i = _tex_term(vor, 'Color', texs)
+                    if i is not None:
+                        alb['grain'] = {'tex': i, 'range': [_r(_in_val(gb, k, 0.0)) for k in ('From Min', 'From Max', 'To Min', 'To Max')]}
+                        force['Grain Brightness'] = 1.0
+            rel['albedo'] = alb
+    return {'relief': rel, 'force': force}
 
 
 def object_props(ob):

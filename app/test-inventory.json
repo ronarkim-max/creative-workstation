@@ -3816,6 +3816,14 @@
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max MCP 줄(desktop): 월드 시계 주소·포트가 앱이 실제로 보내는 것과 같음 · 받는 상자는 진짜 Max 물체 이름",
     "node AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpreceive 7405] → [route /cw/world/beat …])와 박 맞추기 — 앱이 보내는 포트·주소 그대로 · 안 붙으면 없음",
     "node PERF-LINK-01 typedMeshes: 평가 답의 메시만 형식 배열로(값 그대로 · 같음 표시·다른 답은 그대로) — 화면 IPC가 바이트 덩어리로 옮김",
-    "node TIDE-SKILLS2-01 typedMeshes vertexScalar: base64·배열 모두 같은 값의 Float32Array · props는 그대로"
+    "node TIDE-SKILLS2-01 typedMeshes vertexScalar: base64·배열 모두 같은 값의 Float32Array · props는 그대로",
+    "e2e rt-rock.spec.ts › TIDE-ROCK-01 노드 값 범프·면 법선으로 각진 바위 · 같은 값을 따름 · 먼 곳 앨리어싱 없음",
+    "unit src/app/blend-rt-relief.test.ts › TIDE-ROCK-01 relief 노드 값이 칸마다 그대로(텍스처·범프 사슬·무게·색 띠 멈춤 정렬·알갱이)",
+    "unit src/app/blend-rt-relief.test.ts › TIDE-ROCK-01 relief 모양이 틀리면 null(예전 근사 길) · 알갱이가 Voronoi가 아니면 끔 · 장면 해석이 relief를 실음",
+    "unit tools/rt-metrics.test.ts › TIDE-SALT-01 세로 결 비 · 소금꽃 덩이 크기 분포 TIDE-ROCK-01 normalStats: 평평한 판 = 각 0 · 꺾임 0 / 각진 면(칸마다 다른 기울기) > 부드러운 굴곡 · 배경(0)은 뺌",
+    "python test_tidewell_relief.TidewellRelief.test_albedo_ramp_grain_from_nodes",
+    "python test_tidewell_relief.TidewellRelief.test_bump_chain_from_nodes",
+    "python test_tidewell_relief.TidewellRelief.test_follows_edits_and_refuses_unknown",
+    "python test_tidewell_relief.TidewellRelief.test_material_answer_carries_relief"
   ]
 }

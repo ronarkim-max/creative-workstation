@@ -51,6 +51,19 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 - RT3 시간·편집: 타임라인 끌기·재생 → tracks로 즉시 + geometry 늦은 것-이김 evaluate · 편집 즉시 반영 · 화면 표시("실시간(근사)" · fps)
 - RT4 품질 대조: 같은 프레임 실시간 그림 ↔ Cycles 렌더를 나란히·수치로(조수정 장 I~IV) · 차이 큰 곳을 RT2에 알림 · e2e 진짜 bpy
 
+## TIDE-ROCK-01 계약 더함·근사 표(11-23 · `claude/tide-rock` — 더하기만, 옛 답·옛 앱 그대로 · 아래 TIDE-SALT-01·RT-Q2 바위 줄보다 이것이 이김)
+- `RtMaterial.relief?`(사이드카 `blender_rt.rock_relief` — **노드 값 그대로**, 못 읽는 사슬이면 칸 없음 = 예전 근사): `textures[≤4]`{node, kind 'voronoi'(F1·유클리드·3D · scale, rand) | 'noise'(fBM·정규화·왜곡 0 · scale, detail, rough, lacunarity)} — 벡터는 Texture Coordinate Object만 ·
+  `bumps[≤4]`{node, strength, distance, invert, w{텍스처 번호: 무게}} — 안쪽부터(재질 Displacement(물체 공간 · 배율 = distance · 세기 1) → Principled Normal에 이어진 Bump 사슬) · 높이 = Σ 무게 × 텍스처(Math ADD·SUBTRACT·MULTIPLY(상수)·MULTIPLY_ADD만) ·
+  `albedo?`{ramp[≤4 멈춤 [자리, r, g, b]], constant, fac{w, c, wave}, wave?{scale, distortion, detail, dscale, drough, phase, dir, profile}, grain?{tex, range[from, to, toMin, toMax]}}('Salt Colours'·'Grain Brightness' — 이름 붙은 노드). 있으면 재질 평균 바탕색에서 그 몫을 뺌(force 1 — 조수정 벽·둔덕 baseColor = 1).
+- 셰이더: uniform `uRel`(vec4 × 24 · `RELIEF_VEC4`) · `uRelK` · 꼭짓점 `vO`(물체 공간 자리) · GLSL `blend-rt-relief.ts`(예전 근사 rockN도 이 파일로 옮김 — 셰이더 파일 크기 상한).
+| 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
+|---|---|---|
+| 평평한 음영 + 범프 | 메시 `smooth: false`면 범프 재질도 **면 법선**(Blender와 같음 · RT-Q2는 꼭짓점 법선 — 부드러운 '구름'의 큰 몫) | 같음(면 법선 = 화면 미분) |
+| 잔 모양 | Voronoi F1 거리 기울기(해석적 — 가장 가까운 점에서 멀어지는 방향 × 배율) · 잡음 = 값 잡음 옥타브 + 해석적 미분(퍼짐 ×0.676) · Bump: n′ = normalize(n − 거리 · 겉면 기울기) → mix(n, n′, 세기) | 해시가 달라 무늬 자리는 다름(같은 크기·같은 기울기 분포 — 법선 그림으로 잼) · 진짜 변위로 꼭짓점이 움직이지 않음(±1.75 cm · BUMP로 바꿔도 Cycles 법선이 같음을 잼) |
+| 대역 제한 | 잡음 옥타브 주파수 × 화소 크기(물체 공간 fwidth) 0.3 → 0.6 · Voronoi 칸 0.5 → 1.0이면 그 기울기를 0으로 · '낮음' 단계 옥타브 ≤ 6 | Cycles는 화소 안 여러 표본 — 먼 곳 평균은 같은 뜻 |
+| 바탕색 | 색 띠(선형 멈춤) ← Σ 무게 × 텍스처 값 + Wave(띠 · sin/saw/tri · 왜곡 = 값 잡음 fBM · 위상 화소 변화 1.5~3 rad이면 0.5) · × 알갱이(Voronoi 칸 색 R → Map Range) | Wave 왜곡·알갱이 색 해시는 근사(같은 범위·몫) · 반짝 칸('Sparkle Cells' 140/m)·거칠기 잡음은 안 함 |
+| 비용 | 벽·둔덕 화소: Voronoi 2 × 27칸 + 잡음 ≤ 7+2옥타브 + Wave fBM ≤ 9옥타브(먼 곳은 대역 제한으로 덜) ≈ 해시 200번 — 예전 근사(값 잡음 43번 = 해시 ~340번)보다 적음 | PC GPU 미측정 — 추정 −0.3 ~ +0.3 ms(CURRENT_STATE TIDE-ROCK-01) |
+
 ## TIDE-SALT-01 계약 더함·근사 표(11-23 · `claude/tide-salt` — 더하기만, 옛 답·옛 앱 그대로 · 아래 RT-STRIPES-01·TIDE-SKILLS2-01 표보다 이것이 이김)
 - `RtSurfaceLayer`(wetbloom) 더함: `crust`{scale, detail, rough, lacunarity, from, to, spread, opacity, film, damp, rim[lo, mid, hi, 무게]}('Bloom Crust'·'Bloom Crust Mask'·'Bloom Spread'·'Bloom Opacity'·'Bloom Film'·'Damp Salt'·'Crevice Rim Up/Down'·'Rim Weight') · `dripSlope`[from, to, toMin, toMax]('Drip Slope') · `bloomColor`는 'Salt Bloom Colour'가 있으면 그 A 색. 없으면(옛 답) 셰이더가 예전 길.
 - 셰이더 uniform `uLay` 6 → 10 vec4(`LAYER_VEC4` — 칸 20~39: 피복·기울기). 겉면 무늬 GLSL은 `blend-rt-glsl-layers.ts`(파일 크기 상한으로 나눔).

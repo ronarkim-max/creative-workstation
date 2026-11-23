@@ -226,12 +226,12 @@ export function blobStats(areas: readonly number[]): { count: number; total: num
 /** TIDE-ROCK-01 바위 결(법선 그림 n·0.5+0.5 — rt-compare --normals · rt-cycles-normals.py): 사각형(0..1 비율) 안에서
  *  dev = 화소 법선과 둘레(반지름 r 상자) 평균 법선 사이 각(도) — 잔 모양의 기울기(부드러운 구름 = 작고 고름 · 각진 바위 = 크고 넓음): 중앙·90 %
  *  edge = 이웃(오른쪽·아래)과 법선이 10°보다 크게 꺾이는 화소 쌍 몫(날카로운 모서리 · 깎인 면 경계) · hf = 법선 2차 차분 |Δ²n| 평균(고주파 에너지)
- *  배경(거의 0 = 그림 없는 곳)은 뺌. */
+ *  배경(검정 — 그림 없는 곳 · 결정·물을 뺀 자리)은 뺌. */
 export function normalStats(im: Img, rect: readonly [number, number, number, number], r = 3): { devMedian: number; devP90: number; edge: number; hf: number; n: number } {
   const w = im.w, h = im.h, N = new Float32Array(w * h * 3), ok = new Uint8Array(w * h)
   for (let i = 0; i < w * h; i++) {
     const x = im.rgb[i * 3]! / 127.5 - 1, y = im.rgb[i * 3 + 1]! / 127.5 - 1, z = im.rgb[i * 3 + 2]! / 127.5 - 1, l = Math.hypot(x, y, z)
-    if (l > 0.5) { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; ok[i] = 1 }
+    if (l > 0.5 && im.rgb[i * 3]! + im.rgb[i * 3 + 1]! + im.rgb[i * 3 + 2]! > 24) { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; ok[i] = 1 }
   }
   const x0 = Math.max(r, Math.floor(rect[0] * w)), x1 = Math.min(w - r - 1, Math.ceil(rect[2] * w)), y0 = Math.max(r, Math.floor(rect[1] * h)), y1 = Math.min(h - r - 1, Math.ceil(rect[3] * h))
   const dev: number[] = [], deg = 180 / Math.PI, dot = (a: number, b: number) => N[a * 3]! * N[b * 3]! + N[a * 3 + 1]! * N[b * 3 + 1]! + N[a * 3 + 2]! * N[b * 3 + 2]!

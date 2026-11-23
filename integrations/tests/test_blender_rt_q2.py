@@ -28,6 +28,7 @@ bpy.ops.wm.open_mainfile(filepath=sys.argv[-1], use_scripts=False)
 sc = bpy.context.scene
 sc.frame_set(1760)
 out = {'mats': {n: rt.material(bpy.data.materials[n]) for n in ('TW_CavernMat', 'TW_SaltCrustMat', 'TW_CrystalMat', 'TW_FractureMat')}, 'view': rt.view_settings(sc)}
+out['mean'] = {n: rt._sampled_mean_colour(bpy.data.materials[n].node_tree.nodes['Rock Salt BSDF'].inputs['Base Color'], force=None) for n in ('TW_CavernMat', 'TW_SaltCrustMat')}
 dg = bpy.context.evaluated_depsgraph_get()
 out['lights'] = {o.name: rt.light(o, dg) for o in sc.objects if o.type == 'LIGHT'}
 ob = bpy.data.objects['Crystal']; e = ob.evaluated_get(dg); me = e.to_mesh()
@@ -52,7 +53,11 @@ class RtQ2Data(unittest.TestCase):
         cls.d = json.loads(line[7:])
 
     def test_mean_base_colour_follows_multiply_mix(self):
-        cav, crust = self.d['mats']['TW_CavernMat']['baseColor'], self.d['mats']['TW_SaltCrustMat']['baseColor']
+        # TIDE-ROCK-01: 색 띠·알갱이는 실시간이 화소마다(relief.albedo) — 재질 답 바탕색은 나머지(= 1). 이어진 색 전체의 평균은 여전히 회갈색(아래 — 같은 식)
+        for n in ('TW_CavernMat', 'TW_SaltCrustMat'):
+            self.assertIn('albedo', self.d['mats'][n]['relief'])
+            self.assertAlmostEqual(self.d['mats'][n]['baseColor'][0], 1.0, places=2)
+        cav, crust = self.d['mean']['TW_CavernMat'], self.d['mean']['TW_SaltCrustMat']
         self.assertLess(max(cav[:3]), 0.35)  # 색 띠(0.06~0.62) × 알갱이 × 젖음 — 어두운 회갈색
         self.assertGreater(min(cav[:3]), 0.08)
         self.assertGreater(cav[0], cav[2])  # 회갈색(빨강 쪽) — 색 띠 가운데 (0.32, 0.22, 0.2)

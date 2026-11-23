@@ -6,6 +6,7 @@
  */
 
 import { LAYER_PATTERNS } from './blend-rt-glsl-layers.ts'
+import { RELIEF_GLSL } from './blend-rt-relief.ts'
 
 /** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) · 겉면 층 무늬는 blend-rt-glsl-layers.ts */
 const COMMON = `
@@ -98,15 +99,10 @@ float vnoise(vec3 x){ vec3 i = floor(x), f = h16(fract(x)); // 격자 = 정수(�
 float fbm(vec3 p){ return vnoise(p) * 0.55 + vnoise(p * 2.13 + 7.1) * 0.3 + vnoise(p * 4.7 + 3.3) * 0.15; }
 // 범프 근사(재질의 범프·노이즈 노드를 못 옮겼을 때) — 세계 자리 잡음의 기울기로 법선을 기울임
 vec3 bumpN(vec3 n, vec3 p, float k){ float e = 0.01, h = fbm(p * 9.0); vec3 g = vec3(fbm((p + vec3(e,0,0)) * 9.0) - h, fbm((p + vec3(0,e,0)) * 9.0) - h, fbm((p + vec3(0,0,e)) * 9.0) - h) / e; return normalize(n - (g - dot(g, n) * n) * k); }
-// RT-Q2 바위 잔 모양(구운 지도가 없을 때 — 근사): 세 크기 범프(덩어리·알갱이·잔 알갱이) · 화소 크기보다 잔 것은 흐려서 반짝이 깨짐 막기 · h = 큰 높이(틈 어둡게)
-vec3 bumpAt(vec3 n, vec3 p, float f, float s, out float h){ float e = 0.3 / f; h = fbm(p * f);
-  vec3 g = vec3(fbm((p + vec3(e,0,0)) * f) - h, fbm((p + vec3(0,e,0)) * f) - h, fbm((p + vec3(0,0,e)) * f) - h) / (e * f); return normalize(n - (g - dot(g, n) * n) * s); }
-vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p)) + 1e-5, h0, h1, h2;
-  n = bumpAt(n, p, 2.2, 0.9 * k, h0); n = bumpAt(n, p, 9.0, 0.7 * k * clamp(1.0 - fw * 9.0 * 1.5, 0.0, 1.0), h1); n = bumpAt(n, p, 38.0, 0.45 * k * clamp(1.0 - fw * 38.0 * 1.5, 0.0, 1.0), h2);
-  cav = h0 * 0.6 + h1 * 0.4; return n; }
 // 절차 노드(Noise·Wave·Voronoi)로 흔들리는 값의 근사: 평균 둘레 잡음(같은 노드 식은 아님 — 근사 표)
 float vary(vec3 p, float f){ return fbm(p * f) * 2.0 - 1.0; }
 ${LAYER_PATTERNS}
+${RELIEF_GLSL}
 // RT-Q2 얇은 막 간섭(Airy · 공기 | 막 | 공기 또는 막 아래 ior) — 파장 650·532·450 nm · 두 편광 평균 근사(s 편광 진폭)
 vec3 thinFilmR(float cosI, float d, float nf, float nb){
   vec3 lam = vec3(650.0, 532.0, 450.0); float sinI2 = 1.0 - cosI * cosI, cosT = sqrt(max(0.0, 1.0 - sinI2 / (nf * nf))), cosB = sqrt(max(0.0, 1.0 - sinI2 / (nb * nb)));
@@ -130,22 +126,23 @@ export function withRtDefines(src: string): string { return DEFINES.length ? src
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
 export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit; layout(location=3) in float aAttr;
-uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE; out float vA;
-void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; vE = aEmit; vA = aAttr; gl_Position = uProj * uView * w; }`
+uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE; out float vA; out vec3 vO;
+void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vO = aPos; vN = mat3(uModel) * aNor; vE = aEmit; vA = aAttr; gl_Position = uProj * uView * w; }`
 
 /** 불투명 겉면: GGX · 확산 · 표면 아래 근사 · 방출 · 세계 환경 · RT-Q2 바위 잔 모양(범프 근사 재질: 부드러운 법선 + 세 크기 범프 + 바탕색·거칠기 흔들기 + 코트) */
 export const RT_OPAQUE_FS = `${HEAD}${COMMON}
-in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
-uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform float uVE; uniform float uDetail;
+in vec3 vW; in vec3 vN; in vec3 vE; in float vA; in vec3 vO; layout(location=0) out vec4 o;
+uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform mat4 uModel; uniform float uVE; uniform float uDetail;
 uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(blend-rt-scene packLayers · LAYER_VEC4)
 void main(){
   // 빛 겉면(면 빛 — Cycles는 카메라에 보임) · a = 2면 한쪽만(빛 −Z 쪽) — 뒤는 검정
   if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
   bool bump = uM[5].y > 0.5;
-  // 범프·변위로 생긴 겉면(바위 — Cycles는 진짜 변위)은 삼각형 면 법선이면 낮은 폴리 판으로 보임(PC 11-23) → 꼭짓점 법선(사이드카 · 부드러움)
+  // TIDE-ROCK-01: 평평한 음영(Blender use_smooth 끔)이면 범프가 있어도 면 법선 — Cycles도 면 법선 위에 범프(RT-Q2의 '꼭짓점 법선'이 부드러운 구름의 큰 몫이었음 · 법선 그림으로 잼)
   vec3 n = (uFlat > 0.5) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
   vec3 ng = n, base = uM[0].rgb; float rough = uM[1].y, cav = 0.5;
-  if (bump) {
+  if (uRelK > 0) { vec3 ak; n = reliefShade(n, vO, transpose(inverse(mat3(uModel))), uDetail > 0.9 ? 16.0 : 6.0, ak); base *= ak; } // TIDE-ROCK-01 노드 값 그대로
+  else if (bump) {
     n = rockN(n, vW, uDetail, cav);
     base *= mix(0.45, 1.5, fbm(vW * 0.9 + 3.7)) * mix(0.8, 1.2, vnoise(vW * 23.0)) * mix(0.55, 1.15, smoothstep(0.25, 0.75, cav));
     rough *= 1.0 + 0.45 * vary(vW, 3.0);

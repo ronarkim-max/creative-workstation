@@ -1,6 +1,6 @@
 /** RT-VIEW-01 RT4: 그림 비교 수치(rt-metrics.ts) 단위 — 합성 그림으로 뜻을 확인(같음=1/0 · 밝기만 다름 · 짜임 없음 · PNG 왕복). */
 import { describe, expect, it } from 'vitest'
-import { blobAreas, blobStats, change, compare, compareMasked, decodePng, encodePng, hvRatio, resize, sideBySide, stack, toLab, type Img } from './rt-metrics.ts'
+import { blobAreas, blobStats, change, compare, compareMasked, decodePng, encodePng, hvRatio, normalStats, resize, sideBySide, stack, toLab, type Img } from './rt-metrics.ts'
 
 const W = 48, H = 27
 function make(f: (x: number, y: number) => [number, number, number], w = W, h = H): Img {
@@ -82,4 +82,15 @@ describe('TIDE-SALT-01 세로 결 비 · 소금꽃 덩이 크기 분포', () => 
     expect(B.largestShare).toBe(1); expect(S.largestShare).toBeLessThan(0.02); expect(S.weightedMedian).toBe(2); expect(B.p90).toBe(400)
     expect(blobStats([])).toEqual({ count: 0, total: 0, largestShare: 0, weightedMedian: 0, p90: 0 })
   })
+  it('TIDE-ROCK-01 normalStats: 평평한 판 = 각 0 · 꺾임 0 / 각진 면(칸마다 다른 기울기) > 부드러운 굴곡 · 배경(0)은 뺌', () => {
+    const enc = (n: number[]): [number, number, number] => { const l = Math.hypot(...n); return n.map((v) => (v / l) * 127.5 + 127.5) as [number, number, number] }
+    const flat = normalStats(make(() => enc([0, 0, 1]), 40, 40), [0, 0, 1, 1])
+    expect(flat.devMedian).toBeLessThan(1.5); expect(flat.edge).toBe(0); expect(flat.n).toBeGreaterThan(500)
+    const smooth = normalStats(make((x, y) => enc([0.3 * Math.sin(x * 0.2), 0.3 * Math.cos(y * 0.2), 1]), 40, 40), [0, 0, 1, 1])
+    const facet = normalStats(make((x, y) => { const c = (Math.floor(x / 5) * 7 + Math.floor(y / 5) * 13) % 5; return enc([0.35 * (c - 2) / 2, 0.35 * ((c * 3) % 5 - 2) / 2, 1]) }, 40, 40), [0, 0, 1, 1])
+    expect(facet.devMedian).toBeGreaterThan(smooth.devMedian); expect(facet.edge).toBeGreaterThan(smooth.edge + 0.1); expect(facet.hf).toBeGreaterThan(smooth.hf)
+    const bg = normalStats(make((x) => (x < 20 ? [0, 0, 0] : enc([0, 0, 1])), 40, 40), [0, 0, 1, 1])
+    expect(bg.n).toBeLessThan(flat.n * 0.6) // 그림 없는 곳(0)은 셈에서 뺌
+  })
 })
+

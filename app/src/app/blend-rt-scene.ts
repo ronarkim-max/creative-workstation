@@ -11,6 +11,7 @@
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { faceMaterialBytes } from '../loop/blend-rt.ts'
+import { reliefOf, type RtRelief } from './blend-rt-relief.ts'
 
 export type V3 = [number, number, number]
 export interface RtMaterial { name: string; baseColor: number[]; metallic: number; roughness: number; ior: number; transmission: number
@@ -22,6 +23,7 @@ export interface RtMaterial { name: string; baseColor: number[]; metallic: numbe
   maps?: { baseColor?: string; roughness?: string; normal?: string; height?: string }
   /** RT1: Normal에 이어진 범프 노드 이름(있으면 범프 근사 — 이름이 무엇이든) */ bump?: string[]
   /** TIDE-SKILLS2-01: 화소마다 따라 하는 겉면 층(사이드카 blender_rt.surface_layers — 이름 붙은 노드의 값) */ surfaceLayers?: RtSurfaceLayer[]
+  /** TIDE-ROCK-01: 바위 잔 모양(변위·Bump 사슬)·바탕색 무늬(색 띠·알갱이) — 노드 값 그대로(사이드카 rock_relief) */ relief?: RtRelief
   approx?: string[] }
 /** TIDE-SKILLS2-01 겉면 층(계약 RT_VIEW_CONTRACT TIDE-SKILLS2-01). crystal = 성장 줄·뿌리 흐림·얼룩(점 속성 축 높이) · wetbloom = 젖은 선(물체 속성 높이)·흘러내린 줄·소금꽃(점 속성 볼록 × 물체 속성)·틈 때 */
 export interface RtSurfaceLayer { kind: 'crystal' | 'wetbloom'; attr?: string; comp?: number
@@ -50,6 +52,7 @@ function material(x: unknown): RtMaterial | null {
     ior: num(m.ior, 1.45, 1, 3), transmission: num(m.transmission, 0, 0, 1), dispersion: num(m.dispersion, 0, 0, 1), emission: vec(m.emission, 3, [0, 0, 0]), emissionStrength: num(m.emissionStrength, 0, 0),
     ...(m.volumeOnly ? { volumeOnly: true } : {}), ...(m.thinWall ? { thinWall: true } : {}), ...(m.thinFilm && fin(m.thinFilm.thickness) ? { thinFilm: { thickness: Math.max(0, m.thinFilm.thickness), ior: num(m.thinFilm.ior, 1.33, 1, 3) } } : {}), coat: num(m.coat, 0, 0, 1), coatRoughness: num(m.coatRoughness, 0.03, 0, 1),
     alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}), ...(Array.isArray(m.bump) && m.bump.length ? { bump: m.bump.filter((s) => typeof s === 'string') } : {}),
+    ...((() => { const r = reliefOf(m.relief); return r ? { relief: r } : {} })()),
     ...(Array.isArray(m.surfaceLayers) ? (() => { const l = m.surfaceLayers.filter((x) => x && (x.kind === 'crystal' || x.kind === 'wetbloom')); return l.length ? { surfaceLayers: l } : {} })() : {}) }
 }
 function light(x: unknown): RtLight | null {

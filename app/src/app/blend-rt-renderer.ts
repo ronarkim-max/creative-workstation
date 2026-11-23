@@ -6,6 +6,7 @@
  */
 import type { GlFrame } from './blend-gl.ts'
 import { LIGHT_STRIDE, MAT_VEC4, TIERS, packLayers, propsAt, activeLights, renderSize, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
+import { packRelief } from './blend-rt-relief.ts'
 import { COMPOSE_FS, DOWN_FS, FINAL_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 
@@ -199,6 +200,7 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
   const quad = () => { g.bindVertexArray(empty); g.drawArrays(g.TRIANGLES, 0, 3) }
   // TIDE-SKILLS2-01 겉면 층: 그 물체 속성(트랙 표본 > evaluate 값) · 점 속성 버퍼가 없으면 그 몫은 끔(0이 '뿌리'로 읽히지 않게)
   const setLayers = (prog: Prog, p: RtPart, m: RtMaterial, other: ReadonlyMap<string, number[]> | undefined) => {
+    const rel = packRelief(m); g.uniform1i(prog.u('uRelK'), rel ? 1 : 0); if (rel) g.uniform4fv(prog.u('uRel'), rel) // TIDE-ROCK-01
     if (!m.surfaceLayers?.length) { g.uniform1i(prog.u('uLayK'), 0); return }
     const r = packLayers(m, propsAt(p.object, (p.src as { props?: unknown }).props, other))
     if (!p.vscalar) { if (r.kind === 1) { r.data.fill(0, 0, 6) } else r.data[15] = 0 }
