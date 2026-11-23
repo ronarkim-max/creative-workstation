@@ -7,6 +7,7 @@
  *   node tools/rt-compare.ts [--chapters 1,2,3,4] [--size 640x360] [--samples 24] [--out /home/claude/rt-compare/<tag>] [--tag 이름]
  *                           [--ref repo|render|<폴더>] [--blend <tidewell.blend>] [--keep-json] [--renderer <작업 가지>] [--sidecar <작업 가지>]
  * --renderer/--sidecar: 다른 작업 가지(예 RT2 /home/claude/wt/rt-render · RT1 /home/claude/wt/rt-data)의 렌더러·사이드카를 읽기만 해서 씀(합치기 전 미리 대조)
+ * --tier high|mid|low: 실시간 단계(기본 high) · --frame N: 장 대표 프레임 대신 그 프레임(장의 Growth는 그대로) · --rt-only: Cycles 참조·수치 없이 실시간 그림만(RT-STRIPES-01 — PC 화면 재현용 큰 그림)
  * --mask-from <폴더>: 결정 가리개를 앞 대조 폴더의 그림으로 고정(장면 빛·세계를 바꾼 전후를 같은 화소에서)
  * --ref repo  : 저장소 renders/*.png(장면 지문이 문서 값과 같을 때만 — 아니면 다시 렌더) · render: 늘 새로 · 폴더: 그 안 tidewell_chN_fXXXX.png
  * 참조는 /home/claude/rt-compare/ref/<장면 sha 8>_<크기>_<표본>/에 남겨 다시 씀(같은 장면·설정이면 렌더 안 함).
@@ -34,7 +35,8 @@ export function args(argv: readonly string[]) {
   const [w, h] = opt('--size', '640x360').toLowerCase().split('x').map(Number) as [number, number]
   const tag = opt('--tag', new Date().toISOString().slice(0, 16).replace(/[:T]/g, ''))
   return { chapters: opt('--chapters', '1,2,3,4').split(',').map(Number), w, h, samples: Number(opt('--samples', '24')), tag,
-    out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json'), maskFrom: argv.includes('--mask-from') ? resolve(opt('--mask-from', '')) : undefined, renderer: argv.includes('--renderer') ? resolve(opt('--renderer', '')) : undefined, sidecar: argv.includes('--sidecar') ? resolve(opt('--sidecar', '')) : undefined }
+    out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json'), maskFrom: argv.includes('--mask-from') ? resolve(opt('--mask-from', '')) : undefined, renderer: argv.includes('--renderer') ? resolve(opt('--renderer', '')) : undefined, sidecar: argv.includes('--sidecar') ? resolve(opt('--sidecar', '')) : undefined,
+    tier: opt('--tier', 'high') as 'high' | 'mid' | 'low', frame: argv.includes('--frame') ? Number(opt('--frame', '0')) : undefined, rtOnly: argv.includes('--rt-only') }
 }
 
 export function findPython(): string | null {
@@ -112,7 +114,8 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
   const sha = createHash('sha256').update(readFileSync(a.blend)).digest('hex')
   mkdirSync(a.out, { recursive: true })
   console.log(`rt-compare: 장면 ${sha.slice(0, 8)} · 장 ${a.chapters.join(',')} · ${a.w}×${a.h} → ${a.out}`)
-  const refs = references(py, a, sha)
+  const refs = a.rtOnly ? new Map<number, string>() : references(py, a, sha)
+  const frameOf = (ch: number) => a.frame ?? CHAPTERS[ch]![0]
   // 실시간 쪽: 사이드카 evaluate(앱과 같은 요청) → JSON → Chromium
   const work = join(process.env.TMPDIR ?? tmpdir(), `rt-compare-${process.pid}`); mkdirSync(work, { recursive: true })
   const blend = join(work, 'tidewell.blend'); copyFileSync(a.blend, blend) // 원본은 읽기만
@@ -120,7 +123,7 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
   try {
     const o = await car.ask({ type: 'open', path: blend }); if (!o.ok) throw new Error('open 실패 ' + JSON.stringify(o).slice(0, 300))
     for (const ch of a.chapters) {
-      const [frame, growth] = CHAPTERS[ch]!
+      const [, growth] = CHAPTERS[ch]!, frame = frameOf(ch)
       await car.ask({ type: 'frame', frame })
       const e = await car.ask({ type: 'edit', edits: [{ op: 'set-interface', ref: { object: 'Crystal', modifier: 'GeometryNodes' }, input: 'Growth', value: growth }] })
       if (!e.ok) throw new Error('Growth 넣기 실패 ' + JSON.stringify(e).slice(0, 300))
@@ -145,9 +148,10 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
       page.on('console', (m) => { if (m.type() === 'error') console.log('  [page]', m.text()) })
       await page.goto('http://rt.local/'); await page.addScriptTag({ content: code })
       for (const ch of a.chapters) {
-        const [frame, growth] = CHAPTERS[ch]!
-        const r = await page.evaluate(([u, w, h, t]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24] as const)
+        const [, growth] = CHAPTERS[ch]!, frame = frameOf(ch)
+        const r = await page.evaluate(([u, w, h, t, tier]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, tier }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, a.tier] as const)
         if (r.error) { results.push({ chapter: ch, frame, growth, skip: String(r.error) }); continue }
+        if (a.rtOnly) { writeFileSync(join(a.out, `ch${ch}_f${frame}_${a.tier}_rt.png`), Buffer.from(String(r.png).split(',')[1]!, 'base64')); results.push({ chapter: ch, frame, growth }); continue }
         const rt = decodePng(Buffer.from(String(r.png).split(',')[1]!, 'base64')), ref = decodePng(readFileSync(refs.get(ch)!))
         rtImgs.set(ch, rt); refImgs.set(ch, ref)
         writeFileSync(join(a.out, `ch${ch}_rt.png`), encodePng(rt)); copyFileSync(refs.get(ch)!, join(a.out, `ch${ch}_cycles.png`))
@@ -160,7 +164,7 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
         const fixed = a.maskFrom ? join(a.maskFrom, `ch${ch}_crystal_only.png`) : null
         if (fixed && existsSync(fixed)) { const mk = decodePng(readFileSync(fixed)); copyFileSync(fixed, join(a.out, `ch${ch}_crystal_only.png`)); crystal = compareMasked(ref, rt, maskOf(resize(mk, ref.w, ref.h), 24)) }
         else if (objs.includes('Crystal')) {
-          const mr = await page.evaluate(([u, w, h, t, hide]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, hide }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, others] as const)
+          const mr = await page.evaluate(([u, w, h, t, hide, tier]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, hide, tier }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, others, a.tier] as const)
           if (!mr.error) { const mk = decodePng(Buffer.from(String(mr.png).split(',')[1]!, 'base64')); writeFileSync(join(a.out, `ch${ch}_crystal_only.png`), encodePng(mk)); crystal = compareMasked(ref, rt, maskOf(resize(mk, ref.w, ref.h), 24)) }
         }
         results.push({ chapter: ch, frame, growth, metrics, crystal, rt: { uploadMs: Number(r.uploadMs), drawMs: Number(r.drawMs), triangles: Number(r.triangles), sceneLights: !!r.sceneLights, stats: r.stats ?? null } })
@@ -171,6 +175,7 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
   // ART-TIME-01: 장 사이(이웃 장)가 두 길 모두에서 실제로 다른가
   const time: RunResult['time'] = []
   for (let i = 1; i < a.chapters.length; i++) {
+    if (a.rtOnly) break
     const p = a.chapters[i - 1]!, q = a.chapters[i]!, A = refImgs.get(p) ?? decodePng(readFileSync(refs.get(p)!)), B = refImgs.get(q) ?? decodePng(readFileSync(refs.get(q)!))
     time.push({ pair: `${p}→${q}`, cycles: change(A, B), ...(rtImgs.has(p) && rtImgs.has(q) ? { rt: change(rtImgs.get(p)!, rtImgs.get(q)!) } : {}) })
   }

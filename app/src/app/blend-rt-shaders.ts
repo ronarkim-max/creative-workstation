@@ -76,8 +76,21 @@ vec3 envSpec(vec3 f0, float rough, float nv){ // 세계 색 고른 환경 · Kar
   vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022), c1 = vec4(1.0, 0.0425, 1.04, -0.04); vec4 r = rough * c0 + c1;
   float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw; return uWorld * (f0 * AB.x + AB.y);
 }
-float hash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float vnoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+// RT-STRIPES-01: 낮은 정밀도 모의(시험만 — setRtShaderDefines(['RT_HALF'])): 중간 값을 fp16으로 반올림해 mediump/느슨한 정밀도 GPU를 흉내 냄. 평소엔 그대로.
+#ifdef RT_HALF
+float h16(float x){ return uintBitsToFloat((floatBitsToUint(x) + 0x1000u) & 0xFFFFE000u); } // 가수 10비트로 반올림(pack/unpackHalf 쌍은 컴파일러가 접어 없애서 안 씀)
+vec3 h16(vec3 v){ return vec3(h16(v.x), h16(v.y), h16(v.z)); }
+#else
+float h16(float x){ return x; }
+vec3 h16(vec3 v){ return v; }
+#endif
+// RT-STRIPES-01 정수 해시(pcg3d — Jarzynski & Olano 2020 'Hash Functions for GPU Rendering'): 격자 점(정수)만 받아 정수 연산으로 섞음 — 예전 fract(곱) 해시는
+// 곱이 25만까지 커져 fp32에서 ~1/50 칸으로 뭉치고 fp16에서는 무너짐(GPU마다 다른 무늬). 정수는 GPU·정밀도와 상관없이 같은 값.
+float hash3(vec3 p){ uvec3 v = uvec3(ivec3(p)) * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return float(v.x >> 8u) * (1.0 / 16777216.0); }
+float vnoise(vec3 x){ vec3 i = floor(x), f = h16(fract(x)); // 격자 = 정수(해시) · 칸 안 자리만 낮은 정밀도로(모의)
+  f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float fbm(vec3 p){ return vnoise(p) * 0.55 + vnoise(p * 2.13 + 7.1) * 0.3 + vnoise(p * 4.7 + 3.3) * 0.15; }
@@ -91,6 +104,21 @@ vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p))
   cav = h0 * 0.6 + h1 * 0.4; return n; }
 // 절차 노드(Noise·Wave·Voronoi)로 흔들리는 값의 근사: 평균 둘레 잡음(같은 노드 식은 아님 — 근사 표)
 float vary(vec3 p, float f){ return fbm(p * f) * 2.0 - 1.0; }
+// RT-STRIPES-01 대역 제한(Quilez 'filtering procedurals' · 주파수 자르기): 화소 하나가 무늬 한 주기에 가까우면 그 화소의 평균(같은 몫)으로 부드럽게 바꿈 —
+// 화소 간격보다 촘촘한 무늬를 그대로 찍으면 되접힘(앨리어싱)으로 엉뚱한 굵은 줄(PC P41 동굴 전체의 세로 획)이 생김. 가까이 보면 무늬 그대로.
+// 흘러내린 젖은 줄(Blender 'Drip Streaks' Wave 띠 X · SIN → 'Drip Mask' 문턱 t): 위상 = x·k + 왜곡 · 줄 몫 = max(0, (0.5 + 0.5 sin φ − t)/(1 − t))
+// 좌표 래핑: x를 한 주기 안으로 먼저 접어 곱함(세계 x·k가 수천 rad이 되어 낮은 정밀도에서 sin이 무너지지 않게) · 화면 미분은 접기 전 연속 값으로(접은 자리 이음매에서 튀지 않게)
+float dripMean(float t){ float s0 = clamp(2.0 * t - 1.0, -1.0, 1.0), al = asin(s0); return 0.5 / max(1e-4, 1.0 - t) * (2.0 * cos(al) - s0 * (PI - 2.0 * al)) / (2.0 * PI); }
+float dripStreak(vec3 p, float ds, float t){
+  float k = 120.0 * ds, per = 2.0 * PI / k, xw = p.x - per * floor(p.x / per);
+  float warp = 12.0 * fbm(vec3(p.xy * 6.0, p.z * 0.4) * ds * 0.25);
+  float ph = h16(h16(xw * k) + warp), fw = fwidth(p.x) * k + fwidth(warp); // 화소당 위상 변화(rad)
+  float m = clamp((0.5 + 0.5 * sin(ph) - t) / max(1e-4, 1.0 - t), 0.0, 1.0);
+  float w = PI - 2.0 * asin(clamp(2.0 * t - 1.0, -1.0, 1.0)); // 한 줄의 위상 폭 — 줄이 화소 ~3개보다 가늘면 평균 쪽으로, 1개 아래면 평균
+  return mix(m, dripMean(t), smoothstep(0.33 * w, w, fw));
+}
+// 결정 성장 줄(Wave 띠 Z · SAW): 톱니 fract — 한 주기가 화소 ~2개보다 짧으면 평균 0.5로(톱니 끊김이 화소마다 뒤섞인 얼룩이 되지 않게)
+float sawBand(float x){ float fw = fwidth(x); return mix(fract(h16(x - floor(x))), 0.5, smoothstep(0.25, 0.6, fw)); }
 // RT-Q2 얇은 막 간섭(Airy · 공기 | 막 | 공기 또는 막 아래 ior) — 파장 650·532·450 nm · 두 편광 평균 근사(s 편광 진폭)
 vec3 thinFilmR(float cosI, float d, float nf, float nb){
   vec3 lam = vec3(650.0, 532.0, 450.0); float sinI2 = 1.0 - cosI * cosI, cosT = sqrt(max(0.0, 1.0 - sinI2 / (nf * nf))), cosB = sqrt(max(0.0, 1.0 - sinI2 / (nb * nb)));
@@ -107,6 +135,10 @@ vec3 waterN(vec3 n, vec3 p, float t){ vec2 g = vec2(0.0); // 잔물결(잡음은
 const HEAD = `#version 300 es
 precision highp float; precision highp int;
 `
+/** RT-STRIPES-01 시험 손잡이: 셰이더 앞에 #define을 넣음(예 'RT_HALF' = 낮은 정밀도 모의) — 파이프라인을 만들 때 읽음(앱은 늘 빈 목록) */
+let DEFINES: readonly string[] = []
+export function setRtShaderDefines(d: readonly string[]): void { DEFINES = [...d] }
+export function withRtDefines(src: string): string { return DEFINES.length ? src.replace(/^(#version 300 es\n)/, `$1${DEFINES.map((x) => `#define ${x} 1\n`).join('')}`) : src }
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
 export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit; layout(location=3) in float aAttr;
@@ -135,8 +167,8 @@ void main(){
   // 젖은 선 높이·소금꽃 양은 물체 속성(시간 키 → tracks 'prop:') · 볼록은 점 속성(vA) — 재생·끌기 때 장면과 함께 바뀜(ART-TIME-01). 줄무늬 Wave는 같은 주파수의 잡음 띠(근사)
   if (uLayK == 2) {
     float wz = clamp((vW.z - uLay[0].x) / (abs(uLay[0].y - uLay[0].x) > 1e-4 ? uLay[0].y - uLay[0].x : -1e-4), 0.0, 1.0);
-    float ds = uLay[1].w, dw = 0.5 + 0.5 * sin(vW.x * 6.0 * ds * 20.0 + 12.0 * fbm(vec3(vW.xy * 6.0, vW.z * 0.4) * ds * 0.25));
-    float wet = max(wz, clamp((dw - uLay[1].y) / max(1e-4, 1.0 - uLay[1].y), 0.0, 1.0) * uLay[1].z);
+    // RT-STRIPES-01: 흘러내린 줄은 주기 2π/(6·배율·20) = 3.3 cm(배율 1.6) — 동굴 벽을 몇 m 밖에서 보면 화소보다 촘촘해 되접힘 → 대역 제한(dripStreak)
+    float wet = max(wz, dripStreak(vW, uLay[1].w, uLay[1].y) * uLay[1].z);
     base *= mix(1.0, uLay[0].z, wet); rough = mix(rough, uLay[0].w, wet); coatK = max(coatK, wet * uLay[1].x);
     if (uLay[3].w > 0.5) {
       base *= mix(uLay[4].z, uLay[4].w, clamp((vA - uLay[4].x) / max(1e-4, uLay[4].y - uLay[4].x), 0.0, 1.0));
@@ -187,7 +219,7 @@ void main(){
   // TIDE-SKILLS2-01 결정 겉면 층(Blender 'Striations'·'Milky Base'·'Smudges'와 같은 값): 성장 줄 = 결정 축 높이(점 속성 vA)의 톱니 띠(Wave SAW — 결정마다 자기 축) ·
   // 뿌리 쪽 흐림 · 얼룩·지문(낮은 주파수 잡음의 높은 쪽) — 면마다·띠마다 광택이 달라 고른 유리 광택(CG 느낌)이 깨짐. 거칠기 평균에서는 이 몫을 뺐음(사이드카 force)
   if (uLayK == 1) {
-    rough += uLay[0].y * fract(vA * uLay[0].x);
+    rough += uLay[0].y * sawBand(vA * uLay[0].x); // RT-STRIPES-01 대역 제한
     rough += mix(uLay[1].x, uLay[1].y, clamp((vA - uLay[0].z) / (abs(uLay[0].w - uLay[0].z) > 1e-5 ? uLay[0].w - uLay[0].z : 1e-5), 0.0, 1.0));
     if (uLay[2].x > 0.0) rough += uLay[2].w * clamp((fbm(vW * uLay[2].x) - uLay[2].y) / max(1e-4, uLay[2].z - uLay[2].y), 0.0, 1.0);
   }
