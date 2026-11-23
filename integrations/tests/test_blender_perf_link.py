@@ -63,19 +63,20 @@ class PerfLink(unittest.TestCase):
         g = lambda seq: {'work': 'w', 'seq': seq}  # noqa: E731
         first = run([{'id': 1, 'gen': g(1), 'type': 'open', 'path': cls.scene}, {'id': 2, 'gen': g(1), 'type': 'evaluate', 'measures': M, 'known': {}}, {'id': 3, 'gen': g(1), 'type': 'read'}])
         k0, h0 = fps(first[2]), first[3]['hash']
+        lk = {'knownLut': first[2]['view']['lutKey']} if first[2].get('view', {}).get('lutKey') else {}  # TIDE-LIGHT-01: 가진 보기 변환 표(앱처럼)
         cls.r = run([
             {'id': 1, 'gen': g(1), 'type': 'open', 'path': cls.scene},
             {'id': 2, 'gen': g(1), 'type': 'evaluate', 'measures': M},                         # 옛 요청
             {'id': 3, 'gen': g(1), 'type': 'evaluate', 'measures': M, 'known': {}},           # 지문 주세요
-            {'id': 4, 'gen': g(1), 'type': 'evaluate', 'measures': M, 'known': k0},           # 다 같음
+            {**lk, 'id': 4, 'gen': g(1), 'type': 'evaluate', 'measures': M, 'known': k0},           # 다 같음
             {'id': 5, 'gen': g(1), 'type': 'read', 'known': h0},                              # 같음
             {'id': 6, 'gen': g(2), 'type': 'edit', 'edits': [{'op': 'set-interface', 'ref': REF, 'input': 'Spread', 'value': 1.3}]},
-            {'id': 7, 'gen': g(2), 'type': 'evaluate', 'measures': M, 'known': k0},           # Branches만
+            {**lk, 'id': 7, 'gen': g(2), 'type': 'evaluate', 'measures': M, 'known': k0},           # Branches만
             {'id': 8, 'gen': g(2), 'type': 'read', 'known': h0},                              # 바뀜(노출 입력 값)
             {'id': 9, 'gen': g(2), 'type': 'frame', 'seconds': 2},
-            {'id': 10, 'gen': g(2), 'type': 'evaluate', 'measures': M, 'known': k0},          # + Mover
+            {**lk, 'id': 10, 'gen': g(2), 'type': 'evaluate', 'measures': M, 'known': k0},          # + Mover
             {'id': 11, 'gen': g(3), 'type': 'open', 'path': cls.scene},
-            {'id': 12, 'gen': g(3), 'type': 'evaluate', 'measures': M, 'known': k0},          # 다시 엶: 기억 없음 → 다 보냄
+            {**lk, 'id': 12, 'gen': g(3), 'type': 'evaluate', 'measures': M, 'known': k0},          # 다시 엶: 기억 없음 → 다 보냄
         ])
         cls.k0 = k0
         # 같은 상태(Spread 1.3 · 2초)를 새 사이드카가 지문 없이 전부 평가한 값 — 재기 비교 기준

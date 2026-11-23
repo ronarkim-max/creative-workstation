@@ -6,24 +6,32 @@
  */
 
 import { LAYER_PATTERNS } from './blend-rt-glsl-layers.ts'
+import { RELIEF_GLSL } from './blend-rt-relief.ts'
+import { BOUNCE_GLSL } from './blend-rt-bounce.ts'
+import { WATER_GLSL } from './blend-rt-water.ts'
 
 /** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) · 겉면 층 무늬는 blend-rt-glsl-layers.ts */
 const COMMON = `
 #define PI 3.14159265
 uniform vec4 uL[40]; uniform int uNL;
-uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4;
-uniform mat4 uShM[5]; uniform vec4 uShP[5]; // x = 1/크기, y = 무름(텍셀), z = 치우침
+uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4; uniform highp sampler2DShadow uSh5; uniform highp sampler2DShadow uSh6; uniform highp sampler2DShadow uSh7;
+uniform mat4 uShM[8]; uniform vec4 uShP[8]; uniform int uPcf; // x = 1/크기, y = 무름(텍셀), z = 치우침 · TIDE-LIGHT-01: 빛마다 그림자(Blender처럼 — 예전 다섯 칸이라 여섯째 빛 CausticDown은 그림자 없이 벽까지 비춤) · uPcf = 단계별 탭 수
 uniform vec3 uCam; uniform vec3 uWorld; uniform float uTime; uniform float uBounce; uniform float uBounceR;
+#ifdef RT_NO_BOUNCE
+#define BOUNCE_K 0.0
+#else
+#define BOUNCE_K uBounce
+#endif
 const vec2 PD[12] = vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); return texture(uSh4, c); }
+float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); if (i == 4) return texture(uSh4, c); if (i == 5) return texture(uSh5, c); if (i == 6) return texture(uSh6, c); return texture(uSh7, c); }
 float shadowOf(int i, vec3 p, vec3 n, float soft){
   if (i < 0) return 1.0;
   vec4 P = uShM[i] * vec4(p + n * uShP[i].z, 1.0); if (P.w <= 0.0) return 1.0;
   vec3 c = P.xyz / P.w * 0.5 + 0.5; if (any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0))) || c.z > 1.0) return 1.0;
   float r = uShP[i].x * (1.0 + uShP[i].y * soft), a = ign(gl_FragCoord.xy) * 6.2831; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float s = 0.0;
-  for (int k = 0; k < 12; k++) s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005));
-  return s / 12.0;
+  for (int k = 0; k < 12; k++) { if (k >= uPcf) break; s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005)); }
+  return s / float(min(uPcf, 12));
 }
 float D_ggx(float nh, float a){ float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float V_smith(float nv, float nl, float a){ float a2 = a * a; float gv = nl * sqrt(nv * nv * (1.0 - a2) + a2), gl = nv * sqrt(nl * nl * (1.0 - a2) + a2); return 0.5 / max(1e-6, gv + gl); }
@@ -64,7 +72,7 @@ vec3 direct(vec3 p, vec3 n, vec3 v, vec3 base, float metal, float rough, vec3 f0
     vec3 sp = D_ggx(nh, a2) * norm * V_smith(nv, nls, a2) * F_schlick(f0, vh) * nls;
     sum += (dif * hd.E + sp * hs.E) * sh;
     // 한 번 튐 근사(동굴 벽·바닥이 되비춤 — 그림자 없음 · 감싼 빛 · uBounce = 장면 평균 반사율 근사 · 빛 가까이에서 터지지 않게 d²/(d²+R²))
-    sum += base * (1.0 - metal) * diffK / PI * max((dot(n, hd.L) + 1.0) * 0.5, 0.0) * hd.E * uBounce * (hd.d * hd.d / (hd.d * hd.d + uBounceR * uBounceR));
+    sum += base * (1.0 - metal) * diffK / PI * max((dot(n, hd.L) + 1.0) * 0.5, 0.0) * hd.E * BOUNCE_K * (hd.d * hd.d / (hd.d * hd.d + uBounceR * uBounceR));
   }
   return sum;
 }
@@ -98,15 +106,10 @@ float vnoise(vec3 x){ vec3 i = floor(x), f = h16(fract(x)); // 격자 = 정수(�
 float fbm(vec3 p){ return vnoise(p) * 0.55 + vnoise(p * 2.13 + 7.1) * 0.3 + vnoise(p * 4.7 + 3.3) * 0.15; }
 // 범프 근사(재질의 범프·노이즈 노드를 못 옮겼을 때) — 세계 자리 잡음의 기울기로 법선을 기울임
 vec3 bumpN(vec3 n, vec3 p, float k){ float e = 0.01, h = fbm(p * 9.0); vec3 g = vec3(fbm((p + vec3(e,0,0)) * 9.0) - h, fbm((p + vec3(0,e,0)) * 9.0) - h, fbm((p + vec3(0,0,e)) * 9.0) - h) / e; return normalize(n - (g - dot(g, n) * n) * k); }
-// RT-Q2 바위 잔 모양(구운 지도가 없을 때 — 근사): 세 크기 범프(덩어리·알갱이·잔 알갱이) · 화소 크기보다 잔 것은 흐려서 반짝이 깨짐 막기 · h = 큰 높이(틈 어둡게)
-vec3 bumpAt(vec3 n, vec3 p, float f, float s, out float h){ float e = 0.3 / f; h = fbm(p * f);
-  vec3 g = vec3(fbm((p + vec3(e,0,0)) * f) - h, fbm((p + vec3(0,e,0)) * f) - h, fbm((p + vec3(0,0,e)) * f) - h) / (e * f); return normalize(n - (g - dot(g, n) * n) * s); }
-vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p)) + 1e-5, h0, h1, h2;
-  n = bumpAt(n, p, 2.2, 0.9 * k, h0); n = bumpAt(n, p, 9.0, 0.7 * k * clamp(1.0 - fw * 9.0 * 1.5, 0.0, 1.0), h1); n = bumpAt(n, p, 38.0, 0.45 * k * clamp(1.0 - fw * 38.0 * 1.5, 0.0, 1.0), h2);
-  cav = h0 * 0.6 + h1 * 0.4; return n; }
 // 절차 노드(Noise·Wave·Voronoi)로 흔들리는 값의 근사: 평균 둘레 잡음(같은 노드 식은 아님 — 근사 표)
 float vary(vec3 p, float f){ return fbm(p * f) * 2.0 - 1.0; }
 ${LAYER_PATTERNS}
+${RELIEF_GLSL}
 // RT-Q2 얇은 막 간섭(Airy · 공기 | 막 | 공기 또는 막 아래 ior) — 파장 650·532·450 nm · 두 편광 평균 근사(s 편광 진폭)
 vec3 thinFilmR(float cosI, float d, float nf, float nb){
   vec3 lam = vec3(650.0, 532.0, 450.0); float sinI2 = 1.0 - cosI * cosI, cosT = sqrt(max(0.0, 1.0 - sinI2 / (nf * nf))), cosB = sqrt(max(0.0, 1.0 - sinI2 / (nb * nb)));
@@ -130,22 +133,23 @@ export function withRtDefines(src: string): string { return DEFINES.length ? src
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
 export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit; layout(location=3) in float aAttr;
-uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE; out float vA;
-void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; vE = aEmit; vA = aAttr; gl_Position = uProj * uView * w; }`
+uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE; out float vA; out vec3 vO;
+void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vO = aPos; vN = mat3(uModel) * aNor; vE = aEmit; vA = aAttr; gl_Position = uProj * uView * w; }`
 
 /** 불투명 겉면: GGX · 확산 · 표면 아래 근사 · 방출 · 세계 환경 · RT-Q2 바위 잔 모양(범프 근사 재질: 부드러운 법선 + 세 크기 범프 + 바탕색·거칠기 흔들기 + 코트) */
-export const RT_OPAQUE_FS = `${HEAD}${COMMON}
-in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
-uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform float uVE; uniform float uDetail;
+export const RT_OPAQUE_FS = `${HEAD}${COMMON}${BOUNCE_GLSL}
+in vec3 vW; in vec3 vN; in vec3 vE; in float vA; in vec3 vO; layout(location=0) out vec4 o;
+uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform mat4 uModel; uniform float uVE; uniform float uDetail;
 uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(blend-rt-scene packLayers · LAYER_VEC4)
 void main(){
   // 빛 겉면(면 빛 — Cycles는 카메라에 보임) · a = 2면 한쪽만(빛 −Z 쪽) — 뒤는 검정
   if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
   bool bump = uM[5].y > 0.5;
-  // 범프·변위로 생긴 겉면(바위 — Cycles는 진짜 변위)은 삼각형 면 법선이면 낮은 폴리 판으로 보임(PC 11-23) → 꼭짓점 법선(사이드카 · 부드러움)
-  vec3 n = (uFlat > 0.5 && !bump) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
+  // TIDE-ROCK-01: 평평한 음영(Blender use_smooth 끔)이면 범프가 있어도 면 법선 — Cycles도 면 법선 위에 범프(RT-Q2의 '꼭짓점 법선'이 부드러운 구름의 큰 몫이었음 · 법선 그림으로 잼)
+  vec3 n = (uFlat > 0.5) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
   vec3 ng = n, base = uM[0].rgb; float rough = uM[1].y, cav = 0.5;
-  if (bump) {
+  if (uRelK > 0) { vec3 ak; n = reliefShade(n, vO, transpose(inverse(mat3(uModel))), uDetail > 0.9 ? 16.0 : 6.0, ak); base *= ak; } // TIDE-ROCK-01 노드 값 그대로
+  else if (bump) {
     n = rockN(n, vW, uDetail, cav);
     base *= mix(0.45, 1.5, fbm(vW * 0.9 + 3.7)) * mix(0.8, 1.2, vnoise(vW * 23.0)) * mix(0.55, 1.15, smoothstep(0.25, 0.75, cav));
     rough *= 1.0 + 0.45 * vary(vW, 3.0);
@@ -181,15 +185,21 @@ void main(){
   vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal);
   float nv = max(dot(n, v), 1e-4);
   vec3 col = direct(vW, n, v, base, metal, rough, f0, uM[3].w, uM[3].rgb, 1.0 - trans);
-  col += base * (1.0 - metal) * (1.0 - trans) * uWorld + envSpec(f0, rough, nv) + (uVE > 0.5 ? vE : uM[2].rgb);
+  col += base * (1.0 - metal) * (1.0 - trans) * (uWorld + vplIrr(vW, n) / PI) + envSpec(f0, rough, nv) + (uVE > 0.5 ? vE : uM[2].rgb); // TIDE-LIGHT-01 간접광 점(blend-rt-bounce)
   // 코트(젖은 막 · Principled Coat): 날카로운 반사 한 겹(범프 아래 큰 모양 법선) — 잔 알갱이는 막 밑에 있음
   if (coatK > 0.0 && uDetail > 0.9) col += coatK * direct(vW, normalize(mix(ng, n, 0.35)), v, vec3(0.0), 0.0, 0.06, vec3(0.04), 0.0, vec3(1.0), 0.0);
   o = vec4(col, 1.0);
+#ifdef RT_NORMALS
+  o = vec4(n * 0.5 + 0.5, 1.0); // TIDE-ROCK-01 시험·대조만: 셰이딩 법선(세계) — Cycles 법선 그림과 견줌
+#endif
+#ifdef RT_ALBEDO
+  o = vec4(base, 1.0); // 바탕색(층 다 넣은 뒤) — Cycles Base Color 그림과 견줌
+#endif
 }`
 
 /** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임
  *  RT-Q2: 면 법선(날카로운 면) · 거칠기 흔들기(서리·줄무늬 근사) · 흐림 = 거칠기²(예전 거칠기 × 7 → 결정 전체가 흐린 우윳빛) · 안쪽 한 번 되비침 · 점마다 방출(나이) · 물은 굴절 길 따라 산란 두 점 */
-export const RT_TRANS_FS = `${HEAD}${COMMON}
+export const RT_TRANS_FS = `${HEAD}${COMMON}${BOUNCE_GLSL}
 in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint;
 uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(LAYER_VEC4)
@@ -208,8 +218,9 @@ vec3 behindAt(vec3 vp, vec3 rd, float thick, vec2 suv, float lod, int c){
   vec2 uv = uvOf(vp + rd * max(thick, 0.02)); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || viewOf(uv).z > vp.z) uv = suv;
   return textureLod(uOpaque, uv, lod).rgb;
 }
+${WATER_GLSL}
 void main(){
-  vec3 nf = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec3 nf = normalize(cross(dFdx(vW), dFdy(vW))); float fpA = length(fwidth(vW)) / max(1e-3, length(uCam - vW)); // TIDE-WATER-01 화소 각(갈래 밖)
   vec3 n = uFlat > 0.5 ? nf : normalize(vN); vec3 v = normalize(uCam - vW); bool inside = dot(n, v) < 0.0; if (inside) n = -n;
   bool water = uM[5].x > 0.5, frost = uM[5].y > 0.5;
   if (water) n = waterN(n, vW, uTime);
@@ -273,9 +284,12 @@ void main(){
   // TIDE-SKILLS2-01: 결정 안에 갇힌 빛(안쪽 되비침 · 전반사)은 현을 여러 번 지남 → 같은 흡수가 거듭 먹힘(Cycles 결정 몸통이 청록으로 깊은 까닭 — 곧게 지나는 빛만 엷음).
   // 안쪽 되비침 길 ≈ 현 1.6개(위 읽기 거리와 같음) · 전반사 길 ≈ 현 3개(ASSUMPTION TIDE-SKILLS2-TIR3 — 경로 추적 아님)
   vec3 transmitted = (refr * T + inner * pow(T, vec3(1.6)) + tirC * (1.0 + 0.5 * edgeB) * T * T * T) * base;
+  if (water) transmitted += waterInner(vW, refract(-v, n, 1.0 / max(1.0001, ior)), sigma, ior, rough, fpA) * base; // TIDE-WATER-01 물 판 아래 면에 비친 물속 빛(blend-rt-water)
   float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, max(1.0, lod), hit);
   // 못 찾은 반사 = 화면 탐침(불투명 그림 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
-  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb); refl = mix(probe, refl, hit);
+  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb);
+  if (water) probe = max(probe, vplSeen(vW, reflect(-v, n))); // TIDE-WATER-01 화면 밖 빛 받은 벽(간접광 점)이 물에 비침
+  refl = mix(probe, refl, hit);
   // 결정 안 반짝임(내부 전반사 근사): 뒤집은 법선으로 빛 반사를 한 번 더 · 거칠기 두 배
   vec3 glint = trans > 0.9 && uM[6].a > 0.0 && !water ? uGlint * direct(vW, -n, v, vec3(1.0), 0.0, min(1.0, rough * 1.5 + 0.05), vec3(0.2), 0.0, vec3(1.0), 0.0) * T * 0.6 : vec3(0.0);
   // 부피 안 산란(물·결정의 Volume Scatter 근사): 받는 빛 × 산란색 × (1 − 통과) · 물은 굴절 길 위 두 점(물속 빛 PoolGlow가 물 전체를 밝힘)
@@ -363,23 +377,7 @@ void main(){ vec3 c = s(vec2(0)) * 0.125 + (s(vec2(-1,-1)) + s(vec2(1,-1)) + s(v
 export const UP_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uSrc; uniform vec2 uTexel;
 void main(){ vec3 c = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += texture(uSrc, vUv + vec2(x, y) * uTexel).rgb * ((x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0)) / 16.0; o = vec4(c, 1.0); }`
 
-/** 마무리: 블룸 더하기 · 노출 · AgX(+ Look 대비) · 비네트 · sRGB → LDR(FXAA 앞) */
-export const FINAL_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uHdr; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform float uContrast; uniform float uVignette;
-// AgX — three.js AgXToneMapping(MIT)과 같은 식(Blender AgX, Troy Sobotka 기반). Look은 로그 공간 대비로만 근사
-vec3 agxCurve(vec3 x){ vec3 x2 = x * x, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }
-vec3 agx(vec3 c){
-  const mat3 toR2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956);
-  const mat3 fromR2020 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
-  const mat3 inset = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
-  const mat3 outset = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
-  c = inset * (toR2020 * c); c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
-  c = clamp((c - 0.5) * uContrast + 0.5, 0.0, 1.0);
-  c = outset * agxCurve(c); c = pow(max(c, 0.0), vec3(2.2)); return clamp(fromR2020 * c, 0.0, 1.0);
-}
-vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloomK; c *= uExposure;
-  vec3 m = agx(c); vec2 d = vUv - 0.5; m *= 1.0 - uVignette * dot(d, d) * 2.0;
-  vec3 s = srgb(m); o = vec4(s, dot(s, vec3(0.299, 0.587, 0.114))); }`
+// 마무리(톤 — 노출 · 장면 보기 변환 표 또는 AgX 근사 · 비네트)는 blend-rt-tone.ts FINAL_FS(TIDE-LIGHT-01)
 /** FXAA(Lottes 3.11 품질 줄인 판) — 밝기는 LDR 알파 */
 export const FXAA_FS = `${HEAD}in vec2 vUv; out vec4 o; uniform sampler2D uLdr; uniform vec2 uTexel;
 void main(){

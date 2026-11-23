@@ -87,13 +87,16 @@ describe('RT-VIEW-01 RT2 계약 읽기·빛 묶기', () => {
     expect(data[o + 19]).toBe(2)
     expect(data[((i + 1) % 5) * LIGHT_STRIDE * 4 + 19]).toBe(-1)
   })
-  it('그림자 지도 빛: 장면 가운데에서 센 순(세기/거리²) · 다섯까지 · 단계 개수', () => {
+  it('그림자 지도 빛: 장면 가운데에서 센 순(세기/거리²) · 빛마다(여덟까지) · 단계 개수', () => {
     const fit = { c: [0, 0, 0.7], r: 6 }
     const names = shadowCasters(TIDEWELL_SCENE.lights, 4, fit).map((l) => l.name)
     expect(names).toEqual(['CausticSpot', 'PoolGlow', 'CausticDown', 'RimLight'])
-    expect(shadowCasters(TIDEWELL_SCENE.lights, 9, fit).map((l) => l.name)).toContain('CoreGlow') // 그림자 칸은 다섯까지
+    expect(shadowCasters(TIDEWELL_SCENE.lights, 9, fit).map((l) => l.name)).toContain('CoreGlow') // 그림자 칸은 여덟까지
     expect(shadowCasters(TIDEWELL_SCENE.lights, 9, fit)).toHaveLength(5)
-    expect(TIERS.map((t) => t.shadows)).toEqual([5, 4, 3]) // RT-Q2: 낮은 단계도 그림자 셋 · 반사 걸음 남김
+    // TIDE-LIGHT-01: 모든 단계에서 그림자 켠 빛은 다(예전 5·4·3 — 여섯째 빛 CausticDown이 '높음'에서도 그림자 없이 동굴 벽을 비춤) · 단계는 지도 크기·PCF 탭으로
+    expect(TIERS.map((t) => t.shadows)).toEqual([8, 8, 8]); expect(TIERS.map((t) => t.pcf)).toEqual([12, 8, 6])
+    const six = [...TIDEWELL_SCENE.lights, { ...TIDEWELL_SCENE.lights[0]!, name: 'Sixth', energy: 1 }]
+    expect(shadowCasters(six, TIERS[2]!.shadows, fit)).toHaveLength(6)
     expect(TIERS.every((t) => t.ssrSteps > 0)).toBe(true)
   })
   it('그림자 행렬: 빛 앞 장면 가운데는 화면 안(−1..1) · 해는 직교', () => {

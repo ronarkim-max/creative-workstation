@@ -11,6 +11,9 @@
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { faceMaterialBytes } from '../loop/blend-rt.ts'
+import { reliefOf, type RtRelief } from './blend-rt-relief.ts'
+import { viewLutOf, type RtViewLut } from './blend-rt-tone.ts'
+import { bounceOf, type RtBounce } from './blend-rt-bounce.ts'
 
 export type V3 = [number, number, number]
 export interface RtMaterial { name: string; baseColor: number[]; metallic: number; roughness: number; ior: number; transmission: number
@@ -22,6 +25,7 @@ export interface RtMaterial { name: string; baseColor: number[]; metallic: numbe
   maps?: { baseColor?: string; roughness?: string; normal?: string; height?: string }
   /** RT1: Normal에 이어진 범프 노드 이름(있으면 범프 근사 — 이름이 무엇이든) */ bump?: string[]
   /** TIDE-SKILLS2-01: 화소마다 따라 하는 겉면 층(사이드카 blender_rt.surface_layers — 이름 붙은 노드의 값) */ surfaceLayers?: RtSurfaceLayer[]
+  /** TIDE-ROCK-01: 바위 잔 모양(변위·Bump 사슬)·바탕색 무늬(색 띠·알갱이) — 노드 값 그대로(사이드카 rock_relief) */ relief?: RtRelief
   approx?: string[] }
 /** TIDE-SKILLS2-01 겉면 층(계약 RT_VIEW_CONTRACT TIDE-SKILLS2-01). crystal = 성장 줄·뿌리 흐림·얼룩(점 속성 축 높이) · wetbloom = 젖은 선(물체 속성 높이)·흘러내린 줄·소금꽃(점 속성 볼록 × 물체 속성)·틈 때 */
 export interface RtSurfaceLayer { kind: 'crystal' | 'wetbloom'; attr?: string; comp?: number
@@ -34,9 +38,11 @@ export interface RtSurfaceLayer { kind: 'crystal' | 'wetbloom'; attr?: string; c
 export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean; /** 면 빛 모양(SQUARE·RECTANGLE·DISK·ELLIPSE) */ shape?: string
   /** RT-Q2: Cycles 빛 광선 보임(없으면 다 보임) — camera = 빛 겉면이 화면에 보임 · volume_scatter = 부피 산란 */ visible?: Partial<Record<'camera' | 'diffuse' | 'glossy' | 'transmission' | 'volume_scatter', boolean>> }
 export interface RtFogBox { box: number[][]; density: number; color: number[]; anisotropy: number; absorption?: number[] }
-export interface RtWorld { color: number[]; strength: number; fog?: { density: number; color: number[]; anisotropy: number; height?: number; source?: string }; /** RT1: 겉면 없는 부피 상자(안개 'Mist') — 세계 상자 [최소, 최대] */ fogVolumes?: RtFogBox[] }
+export interface RtWorld { color: number[]; strength: number; /** TIDE-LIGHT-01: 세계 빛이 장면 안(카메라 자리)에서 보이는 몫 0..1(사이드카 BVH 광선 · 닫힌 동굴 0) — 겉면 세계 빛에 곱함 */ visibility?: number; fog?: { density: number; color: number[]; anisotropy: number; height?: number; source?: string }; /** RT1: 겉면 없는 부피 상자(안개 'Mist') — 세계 상자 [최소, 최대] */ fogVolumes?: RtFogBox[] }
 /** 렌더러가 받는 장면 빛 묶음(+ 보기 설정 — 칸이 없으면 노출 0) */
-export interface RtScene { materials: RtMaterial[]; lights: RtLight[]; world: RtWorld; exposure?: number; /** Blender 보기 Look(예: 'AgX - Medium High Contrast') — 대비만 근사 */ look?: string }
+export interface RtScene { materials: RtMaterial[]; lights: RtLight[]; world: RtWorld; exposure?: number; /** Blender 보기 Look(예: 'AgX - Medium High Contrast') — 표가 없을 때 대비만 근사 */ look?: string
+  /** TIDE-LIGHT-01: 장면 보기 변환 그대로(Blender OCIO 3D 표 — 사이드카 view.lut) · 없으면 AgX 근사 */ viewLut?: RtViewLut
+  /** TIDE-LIGHT-01: 간접광 점(사이드카 bounce — 빛마다 처음 맞는 겉면 덩이) · 없으면 예전 한 번 튐 근사 */ bounce?: RtBounce }
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const vec = (v: unknown, n: number, d: number[]): number[] => (Array.isArray(v) && v.length >= n && v.slice(0, n).every(fin) ? v.slice(0, n) as number[] : d)
@@ -50,6 +56,7 @@ function material(x: unknown): RtMaterial | null {
     ior: num(m.ior, 1.45, 1, 3), transmission: num(m.transmission, 0, 0, 1), dispersion: num(m.dispersion, 0, 0, 1), emission: vec(m.emission, 3, [0, 0, 0]), emissionStrength: num(m.emissionStrength, 0, 0),
     ...(m.volumeOnly ? { volumeOnly: true } : {}), ...(m.thinWall ? { thinWall: true } : {}), ...(m.thinFilm && fin(m.thinFilm.thickness) ? { thinFilm: { thickness: Math.max(0, m.thinFilm.thickness), ior: num(m.thinFilm.ior, 1.33, 1, 3) } } : {}), coat: num(m.coat, 0, 0, 1), coatRoughness: num(m.coatRoughness, 0.03, 0, 1),
     alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}), ...(Array.isArray(m.bump) && m.bump.length ? { bump: m.bump.filter((s) => typeof s === 'string') } : {}),
+    ...((() => { const r = reliefOf(m.relief); return r ? { relief: r } : {} })()),
     ...(Array.isArray(m.surfaceLayers) ? (() => { const l = m.surfaceLayers.filter((x) => x && (x.kind === 'crystal' || x.kind === 'wetbloom')); return l.length ? { surfaceLayers: l } : {} })() : {}) }
 }
 function light(x: unknown): RtLight | null {
@@ -71,8 +78,9 @@ export function rtSceneOf(x: unknown): RtScene | null {
   const fogVolumes = (Array.isArray(w.fogVolumes) ? w.fogVolumes : []).filter((f) => f && Array.isArray(f.box) && f.box.length === 2 && fin(f.density)).map((f) => ({ box: [vec(f.box[0], 3, [0, 0, 0]), vec(f.box[1], 3, [0, 0, 0])], density: Math.max(0, f.density), color: vec(f.color, 3, [1, 1, 1]), anisotropy: num(f.anisotropy, 0, -0.95, 0.95), ...(f.absorption ? { absorption: vec(f.absorption, 3, [0, 0, 0]) } : {}) }))
   const exposure = fin((o as { exposure?: unknown }).exposure) ? (o as { exposure: number }).exposure : fin(o.view?.exposure) ? o.view!.exposure as number : 0
   const look = typeof (o as { look?: unknown }).look === 'string' ? (o as { look: string }).look : typeof (o.view as { look?: unknown } | undefined)?.look === 'string' ? (o.view as { look: string }).look : undefined
+  const viewLut = viewLutOf((o.view as { lut?: unknown } | undefined)?.lut), bounce = bounceOf((o as { bounce?: unknown }).bounce)
   return { materials: (Array.isArray(o.materials) ? o.materials : []).map(material).filter((m): m is RtMaterial => !!m), lights: o.lights.map(light).filter((l): l is RtLight => !!l),
-    world: { color: vec(w.color, 3, [0.05, 0.05, 0.05]), strength: num(w.strength, 1, 0), ...(fog ? { fog } : {}), ...(fogVolumes.length ? { fogVolumes } : {}) }, exposure, ...(look ? { look } : {}) }
+    world: { color: vec(w.color, 3, [0.05, 0.05, 0.05]), strength: num(w.strength, 1, 0), ...(fin(w.visibility) ? { visibility: Math.min(1, Math.max(0, w.visibility)) } : {}), ...(fog ? { fog } : {}), ...(fogVolumes.length ? { fogVolumes } : {}) }, exposure, ...(look ? { look } : {}), ...(viewLut ? { viewLut } : {}), ...(bounce ? { bounce } : {}) }
 }
 
 /** 행 우선 16 → 자리·축(빛은 −Z를 비춤) */
@@ -133,7 +141,7 @@ export function shadowCasters(lights: readonly RtLight[], n: number, fit?: { c: 
   const at = (l: RtLight) => { if (!fit || l.type === 'SUN') return lightScale(l) * 50; const p = lightFrame(l).pos, d2 = (p[0] - fit.c[0]!) ** 2 + (p[1] - fit.c[1]!) ** 2 + (p[2] - fit.c[2]!) ** 2; return lightScale(l) / Math.max(d2, (fit.r * 0.1) ** 2) }
   return activeLights(lights).filter((l) => l.shadow !== false).sort((a, b) => at(b) - at(a)).slice(0, Math.max(0, Math.min(n, SHADOW_MAX)))
 }
-export const SHADOW_MAX = 5
+export const SHADOW_MAX = 8
 
 /** 재질 묶음 → vec4 8칸: [바탕색 rgb, 알파] · [금속, 거칠기, ior, 투과] · [방출 rgb×세기, 분산] · [표면 아래 색, 표면 아래] · [부피 흡수 계수 rgb, 1] · [플래그: 물, 범프 근사, 부피 산란 g, 0] · [부피 산란색, 산란 밀도]
  *  · RT-Q2 [얇은 벽(1/0), 얇은 막 두께 nm, 막 ior, 코트] */
@@ -187,12 +195,12 @@ export function groupByMaterial(indices: Uint32Array, face: ArrayLike<number> | 
 }
 
 /** 품질 단계: 그림 배율 · 그림자 크기·개수 · 안개 걸음 · 반사 걸음 · 블룸 단 */
-export interface RtTier { name: 'high' | 'mid' | 'low'; scale: number; shadowSize: number; shadows: number; fogSteps: number; ssrSteps: number; bloom: number; /** RT-Q2 바위 잔 모양 세기(1 = 다) */ detail: number }
+export interface RtTier { name: 'high' | 'mid' | 'low'; scale: number; shadowSize: number; /** TIDE-LIGHT-01: 모든 단계에서 그림자 켠 빛은 다(Blender 빛마다 그림자 — 빠진 빛이 동굴 벽을 가림 없이 비췄음) · 단계는 지도 크기·PCF 탭으로만 */ shadows: number; pcf: number; fogSteps: number; ssrSteps: number; bloom: number; /** RT-Q2 바위 잔 모양 세기(1 = 다) */ detail: number }
 /** RT-Q2(PC 11-23 '낮은 품질'): 낮은 단계도 굴절·분산·반사(SSR 8)·그림자 셋은 남김 — 줄이는 것은 해상도·걸음 수 위주. 그림 크기는 단계 배율 × 화소 상한(MAX_PX) */
 export const TIERS: readonly RtTier[] = [
-  { name: 'high', scale: 1, shadowSize: 2048, shadows: 5, fogSteps: 32, ssrSteps: 24, bloom: 5, detail: 1 },
-  { name: 'mid', scale: 0.8, shadowSize: 1024, shadows: 4, fogSteps: 20, ssrSteps: 16, bloom: 4, detail: 1 },
-  { name: 'low', scale: 0.6, shadowSize: 1024, shadows: 3, fogSteps: 12, ssrSteps: 8, bloom: 3, detail: 0.7 },
+  { name: 'high', scale: 1, shadowSize: 2048, shadows: 8, pcf: 12, fogSteps: 32, ssrSteps: 24, bloom: 5, detail: 1 },
+  { name: 'mid', scale: 0.8, shadowSize: 1024, shadows: 8, pcf: 8, fogSteps: 20, ssrSteps: 16, bloom: 4, detail: 1 },
+  { name: 'low', scale: 0.6, shadowSize: 1024, shadows: 8, pcf: 6, fogSteps: 12, ssrSteps: 8, bloom: 3, detail: 0.7 },
 ]
 /** RT-Q2: 내부 그림 화소 상한(약 1080p — 고해상도 화면(PC 2858×1789 등)에서 화면 전체 화소로 그리면 GPU 시간이 넘쳐 '낮음'으로 떨어졌음) · 넘으면 비율대로 줄여 그리고 FXAA·늘림으로 화면에 */
 export const MAX_PX = 1920 * 1088

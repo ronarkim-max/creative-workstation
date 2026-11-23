@@ -721,8 +721,18 @@ class Sidecar:
             reply['materials'] = rt.scene_materials(scene)
             reply['lights'] = rt.lights(scene, dg)
             reply['world'] = rt.world(scene, dg)
+            try:
+                vis = rt.world_visibility(scene, dg)  # TIDE-LIGHT-01: 세계 빛이 카메라 자리에서 보이는 몫(닫힌 동굴 0)
+                if vis is not None:
+                    reply['world']['visibility'] = vis
+            except Exception:
+                pass
             reply['frame'] = int(scene.frame_current)
-            reply['view'] = rt.view_settings(scene)
+            reply['view'] = rt.view_settings(scene, req.get('knownLut'))  # TIDE-LIGHT-01: 보기 변환 표 — 앱이 가진 표(knownLut)면 키만
+            try:
+                reply['bounce'] = rt.bounce_lights(scene, dg)  # TIDE-LIGHT-01: 간접광 점(빛마다 처음 맞는 겉면 덩이)
+            except Exception:
+                pass
             reply['rtMs'] = round((time.perf_counter() - t1) * 1000, 2)
         return reply
 

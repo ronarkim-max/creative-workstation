@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 import time
 
 import bpy
@@ -55,6 +56,7 @@ class _Eval:
         self._depth = 0
         self.tex = None  # RT-Q2: 텍스처 노드 → 표본 값(함수) · None = 평균
         self.attrs = attrs  # RT-Q2: {속성 이름: 값} — 점마다 계산할 때만(아니면 None = 공간 값으로 봄)
+        self.sample = None  # TIDE-WATER-01: {노드 이름: {출력 이름: 표본 값}} — 분포 표본(blender_rt_pattern) · 없는 출력은 예전 평균
         self.force = None  # TIDE-SKILLS2-01: {노드 이름: 값} — 실시간 셰이더가 화소마다 따로 계산하는 층(surface_layers)은 평균에서 뺌(0 = 층 없음)
 
     def note(self, node):
@@ -123,6 +125,9 @@ class _Eval:
             return list(v) + [1.0] if isinstance(v, list) else [float(v)] * 3 + [1.0]
         if t in self.TEX_MEAN:
             self.note(node)
+            sv = self.sample.get(node.name, {}).get(out.name) if self.sample else None
+            if sv is not None:
+                return [sv] * 3 + [1.0] if out.type == 'RGBA' else sv
             if self.tex is not None:  # RT-Q2: 표본마다 텍스처 값(평균색 = 표본 평균 — 색 띠처럼 굽은 식은 평균값의 색 ≠ 색의 평균)
                 v = self.tex(node)
                 return [v] * 3 + [1.0] if out.name in ('Color',) else v
@@ -344,6 +349,10 @@ def material(mat):
     if lay:  # TIDE-SKILLS2-01: 층(젖음·소금꽃·성장 줄·얼룩)은 실시간이 화소마다 — 바탕 평균에서는 뺌(두 번 세지 않게)
         out['surfaceLayers'] = lay['layers']
         ev.force = lay['force']
+    rr = rock_relief(tree)
+    if rr:  # TIDE-ROCK-01: 잔 모양·색 띠·알갱이도 화소마다 — 평균에서 뺌(색 띠·알갱이 = 1)
+        out['relief'] = rr['relief']
+        ev.force = {**(ev.force or {}), **rr['force']}
     surf = _shader_nodes(mo.inputs.get('Surface'), ev)
     vol = _shader_nodes(mo.inputs.get('Volume'), ev)
     if not surf and vol:
@@ -741,6 +750,168 @@ def surface_layers(tree):
     return {'layers': layers, 'force': force} if layers else None
 
 
+# ---------------------------------------------------------------- TIDE-ROCK-01 바위 잔 모양·바탕색 무늬(실시간 셰이더가 노드 값 그대로 화소마다)
+_RELIEF_MAX_TEX = 4
+
+
+def _obj_coords(sock):
+    """텍스처 Vector가 Texture Coordinate 'Object'(자기 물체)에서 바로 오면 True."""
+    nd = _from(sock)
+    return nd is not None and nd.bl_idname == 'ShaderNodeTexCoord' and sock.links[0].from_socket.name == 'Object' and getattr(nd, 'object', None) is None
+
+
+def _tex_term(nd, out_name, texs):
+    """지원하는 텍스처 출력 → texs 안 번호(같은 노드는 한 번만). 지원 안 하면 None.
+    voronoi: F1 · 유클리드 · 3D · Distance(또는 grain용 Color) · noise: fBM · 3D · 정규화 · 왜곡 0 · Fac."""
+    t = nd.bl_idname
+    if not _obj_coords(nd.inputs.get('Vector')):
+        return None
+    if t == 'ShaderNodeTexVoronoi':
+        if nd.feature != 'F1' or nd.distance != 'EUCLIDEAN' or nd.voronoi_dimensions != '3D' or out_name not in ('Distance', 'Color'):
+            return None
+        if any(nd.inputs[k].is_linked for k in ('Scale', 'Randomness')):
+            return None
+        key = {'node': nd.name, 'kind': 'voronoi', 'scale': _r(_in_val(nd, 'Scale', 5.0)), 'rand': _r(_in_val(nd, 'Randomness', 1.0))}
+    elif t == 'ShaderNodeTexNoise':
+        if out_name not in ('Fac', 'Factor') or getattr(nd, 'noise_dimensions', '3D') != '3D' or getattr(nd, 'noise_type', 'FBM') != 'FBM' or not getattr(nd, 'normalize', True):
+            return None
+        if any(nd.inputs[k].is_linked for k in ('Scale', 'Detail', 'Roughness', 'Lacunarity', 'Distortion')) or abs(_in_val(nd, 'Distortion', 0.0)) > 1e-6:
+            return None
+        key = {'node': nd.name, 'kind': 'noise', 'scale': _r(_in_val(nd, 'Scale', 5.0)), 'detail': _r(_in_val(nd, 'Detail', 2.0)),
+               'rough': _r(_in_val(nd, 'Roughness', 0.5)), 'lacunarity': _r(_in_val(nd, 'Lacunarity', 2.0))}
+    else:
+        return None
+    for i, x in enumerate(texs):
+        if x['node'] == nd.name:
+            return i
+    if len(texs) >= _RELIEF_MAX_TEX:
+        return None
+    texs.append(key)
+    return len(texs) - 1
+
+
+def _lin(sock, texs, extra=None, depth=0):
+    """소켓 값 = Σ 무게 × 텍스처 값 + 상수 꼴이면 ({번호: 무게}, 상수, {'wave': 무게}) — 아니면 None.
+    지원: 이어지지 않은 소켓(상수) · 텍스처 · Math ADD·SUBTRACT·MULTIPLY(한쪽 상수)·MULTIPLY_ADD(가운데 상수) · Reroute · (extra가 있으면) Wave Fac."""
+    if depth > 20 or sock is None:
+        return None
+    if not sock.is_linked:
+        v = getattr(sock, 'default_value', 0.0)
+        try:
+            return ({}, float(v), {})
+        except TypeError:
+            return None
+    nd, out = sock.links[0].from_node, sock.links[0].from_socket
+    t = nd.bl_idname
+    if t == 'NodeReroute':
+        return _lin(nd.inputs[0], texs, extra, depth + 1)
+    if t == 'ShaderNodeTexWave' and extra is not None and out.name in ('Fac', 'Factor'):
+        if extra.get('node') not in (None, nd.name):
+            return None
+        extra['node'] = nd.name
+        return ({}, 0.0, {'wave': 1.0})
+    if t in ('ShaderNodeTexVoronoi', 'ShaderNodeTexNoise'):
+        i = _tex_term(nd, out.name, texs)
+        return None if i is None else ({i: 1.0}, 0.0, {})
+    if t == 'ShaderNodeMath' and not nd.use_clamp:
+        a = [_lin(x, texs, extra, depth + 1) for x in nd.inputs[:3]]
+        def add(p, q, k=1.0):
+            w = dict(p[0])
+            for i, v in q[0].items():
+                w[i] = w.get(i, 0.0) + k * v
+            e = dict(p[2])
+            for i, v in q[2].items():
+                e[i] = e.get(i, 0.0) + k * v
+            return (w, p[1] + k * q[1], e)
+        def scale(p, k):
+            return ({i: v * k for i, v in p[0].items()}, p[1] * k, {i: v * k for i, v in p[2].items()})
+        const = lambda p: p is not None and not p[0] and not p[2]
+        op = nd.operation
+        if op in ('ADD', 'SUBTRACT') and a[0] and a[1]:
+            return add(a[0], a[1], 1.0 if op == 'ADD' else -1.0)
+        if op == 'MULTIPLY' and a[0] and a[1]:
+            if const(a[1]):
+                return scale(a[0], a[1][1])
+            if const(a[0]):
+                return scale(a[1], a[0][1])
+        if op == 'MULTIPLY_ADD' and all(a) and const(a[1]):
+            return add(scale(a[0], a[1][1]), a[2])
+    return None
+
+
+def _wave(nd):
+    """Wave Fac(띠 · 3D 자리 · 왜곡 fBM) 값 — 지원 안 하면 None."""
+    if nd.wave_type != 'BANDS' or not _obj_coords(nd.inputs.get('Vector')):
+        return None
+    if any(nd.inputs[k].is_linked for k in ('Scale', 'Distortion', 'Detail', 'Detail Scale', 'Detail Roughness', 'Phase Offset')):
+        return None
+    return {'scale': _r(_in_val(nd, 'Scale', 5.0)), 'distortion': _r(_in_val(nd, 'Distortion', 0.0)), 'detail': _r(_in_val(nd, 'Detail', 2.0)),
+            'dscale': _r(_in_val(nd, 'Detail Scale', 1.0)), 'drough': _r(_in_val(nd, 'Detail Roughness', 0.5)), 'phase': _r(_in_val(nd, 'Phase Offset', 0.0)),
+            'dir': 'XYZ'.find(nd.bands_direction) if nd.bands_direction in ('X', 'Y', 'Z') else 3, 'profile': ('SIN', 'SAW', 'TRI').index(nd.wave_profile)}
+
+
+def rock_relief(tree):
+    """TIDE-ROCK-01: 바위 겉면 잔 모양(범프·변위)과 바탕색 무늬(색 띠·결정 알갱이)를 **노드 값 그대로** 읽음 — 실시간 셰이더가 같은 식(Voronoi F1 거리의 기울기 ·
+    잡음 옥타브 · Bump 세기·거리 · Displacement 배율)으로 화소마다 법선을 기울이고 색을 칠함(예전엔 이름 없는 값 잡음 세 크기 범프 + 덩어리 밝기 흔들기 = '구름').
+    {'relief': {textures, bumps[{strength, distance, invert, w{번호: 무게}}], albedo?{ramp, fac, wave?, grain?}}, 'force': {...}} · 못 읽으면 None(예전 근사 길)."""
+    if tree is None:
+        return None
+    mo = _active_output(tree)
+    if mo is None:
+        return None
+    surf = _from(mo.inputs.get('Surface'))
+    if surf is None or surf.bl_idname != 'ShaderNodeBsdfPrincipled':
+        return None
+    texs, bumps, force = [], [], {}
+    dsock = mo.inputs.get('Displacement')
+    dn = _from(dsock)
+    if dn is not None and dn.bl_idname == 'ShaderNodeDisplacement' and getattr(tree, 'id_data', None) is not None:
+        if dn.space != 'OBJECT' or dn.inputs['Scale'].is_linked:
+            return None
+        h = _lin(dn.inputs['Height'], texs)
+        if h is None:
+            return None
+        bumps.append({'node': dn.name, 'strength': 1.0, 'distance': _r(_in_val(dn, 'Scale', 0.1)), 'invert': False, 'w': {str(k): _r(v) for k, v in h[0].items()}})
+    chain, nd = [], _from(surf.inputs.get('Normal'))
+    while nd is not None and nd.bl_idname == 'ShaderNodeBump':
+        if nd.inputs['Strength'].is_linked or nd.inputs['Distance'].is_linked:
+            return None
+        h = _lin(nd.inputs['Height'], texs)
+        if h is None:
+            return None
+        chain.append({'node': nd.name, 'strength': _r(_in_val(nd, 'Strength', 1.0)), 'distance': _r(_in_val(nd, 'Distance', 1.0)), 'invert': bool(nd.invert),
+                      'w': {str(k): _r(v) for k, v in h[0].items()}})
+        nd = _from(nd.inputs.get('Normal'))
+    if nd is not None:  # 범프 사슬 끝에 다른 노드(법선 지도 등) — 이 길은 모름
+        return None
+    bumps += reversed(chain)  # 안쪽(먼저 걸리는 것)부터 — 변위 → Bump → Grain Bump
+    if not bumps:
+        return None
+    rel = {'textures': texs, 'bumps': bumps}
+    # 바탕색 무늬: 색 띠(ValToRGB · 입력 = 무게 합 + Wave) × 결정 알갱이(Voronoi Color R → Map Range) — 조수정 'Salt Colours' × 'Grain Brightness'
+    ramp, gb = tree.nodes.get('Salt Colours'), tree.nodes.get('Grain Brightness')
+    if ramp is not None and ramp.bl_idname == 'ShaderNodeValToRGB' and len(ramp.color_ramp.elements) <= 4 and ramp.color_ramp.interpolation in ('LINEAR', 'CONSTANT'):
+        ex = {}
+        fac = _lin(ramp.inputs['Fac'], texs, ex)
+        wave = _wave(tree.nodes[ex['node']]) if fac is not None and ex.get('node') else None
+        if fac is not None and (not ex.get('node') or wave is not None):
+            alb = {'ramp': [[_r(e.position)] + [_r(c) for c in e.color[:3]] for e in ramp.color_ramp.elements], 'constant': ramp.color_ramp.interpolation == 'CONSTANT',
+                   'fac': {'w': {str(k): _r(v) for k, v in fac[0].items()}, 'c': _r(fac[1]), 'wave': _r(fac[2].get('wave', 0.0))}}
+            if wave is not None:
+                alb['wave'] = wave
+            force['Salt Colours'] = 1.0
+            if gb is not None and gb.bl_idname == 'ShaderNodeMapRange' and gb.data_type == 'FLOAT' and gb.interpolation_type == 'LINEAR':
+                sep = _from(gb.inputs['Value']) if gb is not None else None
+                vor = _from(sep.inputs[0]) if sep is not None and sep.bl_idname == 'ShaderNodeSeparateColor' else None
+                if vor is not None and vor.bl_idname == 'ShaderNodeTexVoronoi' and sep.inputs[0].links[0].from_socket.name == 'Color' and gb.inputs['Value'].links[0].from_socket.name == 'Red':
+                    i = _tex_term(vor, 'Color', texs)
+                    if i is not None:
+                        alb['grain'] = {'tex': i, 'range': [_r(_in_val(gb, k, 0.0)) for k in ('From Min', 'From Max', 'To Min', 'To Max')]}
+                        force['Grain Brightness'] = 1.0
+            rel['albedo'] = alb
+    return {'relief': rel, 'force': force}
+
+
 def object_props(ob):
     """TIDE-SKILLS2-01: 물체 재질이 읽는 물체 속성(Attribute OBJECT)의 지금 값 {이름: 수} — 실시간 층(젖은 선 높이·소금꽃)이 씀. 없으면 {}."""
     out = {}
@@ -815,6 +986,9 @@ def light(ob, dg):
             if em.bl_idname == 'ShaderNodeEmission':
                 c = ev.socket(em.inputs.get('Color'))
                 s = ev._f(ev.socket(em.inputs.get('Strength')))
+                sm = _light_strength_mean(tree, em.inputs.get('Strength'))  # TIDE-WATER-01: 굽은 식 뒤 평균(표본) — f(평균) 아님
+                if sm is not None:
+                    s = sm
                 if isinstance(c, list):
                     out['color'] = [_r(out['color'][i] * c[i]) for i in range(3)]
                 if s is not None:
@@ -824,6 +998,48 @@ def light(ob, dg):
             else:
                 out['approx'] = [em.name]
     return out
+
+
+_LIGHT_MEAN = {}
+
+
+def _light_strength_mean(tree, sock):
+    '''TIDE-WATER-01: 빛 노드 세기 입력의 평균 = 위쪽 텍스처 노드(Voronoi)를 분포 표본마다 넣어 식을 계산한 평균(blender_rt_pattern).
+    예: 조수정 CausticDown = Voronoi 가장자리까지 거리 → Map Range 문턱 0.07 두 갈래의 합 — 평균값 하나를 넣으면 0.08, 표본 평균은 그보다 큼(잰 값 · 시험).
+    표본 분포는 Scale·W와 무관(키 값 W가 프레임마다 바뀌어도 같은 답) → 지문에서 W·Scale·Vector를 빼고 저장. 모르는 노드면 None(예전 길).'''
+    if sock is None or not sock.is_linked:
+        return None
+    up = _upstream(sock)
+    texs = [nd for nd in up if nd.bl_idname == 'ShaderNodeTexVoronoi']
+    if not texs:
+        return None
+    h = hashlib.sha1(b'rt-lightmean-1|')
+    for nd in sorted(up, key=lambda x: x.name):
+        h.update(('%s|%s|' % (nd.name, nd.bl_idname)).encode('utf-8'))
+        for a in ('operation', 'interpolation_type', 'clamp', 'use_clamp', 'feature', 'voronoi_dimensions', 'distance', 'normalize', 'data_type'):
+            if hasattr(nd, a):
+                h.update(('%s=%s|' % (a, getattr(nd, a))).encode('utf-8'))
+        for i in nd.inputs:
+            if nd.bl_idname == 'ShaderNodeTexVoronoi' and i.name in ('W', 'Scale', 'Vector'):
+                continue
+            if i.is_linked:
+                h.update(('%s<%s.%s|' % (i.identifier, i.links[0].from_node.name, i.links[0].from_socket.identifier)).encode('utf-8'))
+            elif hasattr(i, 'default_value'):
+                v = i.default_value
+                h.update(('%s=%s|' % (i.identifier, [round(float(x), 6) for x in v] if hasattr(v, '__len__') else round(float(v), 6))).encode('utf-8'))
+    key = (sock.node.name, sock.identifier, h.hexdigest())
+    if key in _LIGHT_MEAN:
+        return _LIGHT_MEAN[key]
+    try:
+        import blender_rt_pattern as pat
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import blender_rt_pattern as pat
+    m = pat.sampled_mean(sock, _Eval, texs, n=2048)
+    if len(_LIGHT_MEAN) > 256:
+        _LIGHT_MEAN.clear()
+    _LIGHT_MEAN[key] = m
+    return m
 
 
 def world(scene, dg):
@@ -898,7 +1114,7 @@ def world(scene, dg):
     return out
 
 
-def view_settings(scene):
+def view_settings(scene, known_lut=None):
     '''RT-VIEW-01 계약 요청 ①(RT2 → RT1): 장면 색 관리 — 실시간 화면이 같은 노출·Look으로 톤을 맞춤(근사 AgX). 읽기만.'''
     vs = scene.view_settings
     out = {'transform': str(vs.view_transform), 'look': str(vs.look), 'exposure': _r(vs.exposure), 'gamma': _r(vs.gamma)}
@@ -906,6 +1122,247 @@ def view_settings(scene):
         out['display'] = str(scene.display_settings.display_device)
     except Exception:
         pass
+    try:
+        lut = view_lut(scene)
+    except Exception:  # 가짜 bpy·OCIO 없음 → 칸 없음(앱은 근사 AgX)
+        lut = None
+    if lut:
+        out['lutKey'] = lut['key']
+        if known_lut != lut['key']:  # 앱이 이미 가진 표(요청 knownLut)면 다시 보내지 않음(PERF-LINK — 같은 장면 답은 작게)
+            out['lut'] = lut
+    return out
+
+
+# TIDE-LIGHT-01: 세계 빛이 장면 안에서 보이는 몫 — 실시간 화면의 고른 세계 빛(가림 없음)이 닫힌 동굴 벽까지 비추던 것(잰 값: 장 I 벽 실시간 0.0018 · Cycles 0 — 세계 빛은 동굴 안에 못 들어옴).
+# 카메라 자리에서 고른 방향 WORLD_RAYS개를 쏴(Blender BVH scene.ray_cast) 아무것도 안 맞고 나가는 몫 e → visibility = min(1, 2e)
+# (한 겉면은 반구만 봄 — 탁 트인 땅 위 카메라는 e ≈ 0.5 → 1 · 닫힌 동굴 0). 안개 상자(부피만)·투과(물·유리) 재질·그림자 끈 물체는 지나감(ASSUMPTION TIDE-LIGHT-SKYVIS).
+WORLD_RAYS = 96
+
+
+def _mat_passes(m):
+    """빛이 지나가는 재질(부피만 · 유리/굴절/투명 · Principled 투과 > 0.5) — 그림자 광선이 아니라 빛 몫 계산용."""
+    tree = getattr(m, 'node_tree', None) if m is not None else None
+    out = _active_output(tree, 'OUTPUT_MATERIAL') if tree is not None else None
+    if out is None:
+        return False
+    surf = out.inputs.get('Surface')
+    if surf is None or not surf.is_linked:
+        return True  # 겉면 없음(부피만)
+    bs = surf.links[0].from_node
+    if bs.bl_idname in ('ShaderNodeBsdfGlass', 'ShaderNodeBsdfRefraction', 'ShaderNodeBsdfTransparent'):
+        return True
+    t = bs.inputs.get('Transmission Weight') if bs.bl_idname == 'ShaderNodeBsdfPrincipled' else None
+    return t is not None and not t.is_linked and float(t.default_value) > 0.5
+
+
+def _hit_info(hob, ix, dg, cache):
+    """맞은 면 → (지나감?, 재질 이름). 그림자 끈 물체는 지나감."""
+    if hob is None:
+        return True, ''
+    eo = hob.evaluated_get(dg) if hasattr(hob, 'evaluated_get') else hob
+    mat = None
+    try:
+        me = eo.data
+        if 0 <= ix < len(me.polygons):
+            mi = me.polygons[ix].material_index
+            slots = eo.material_slots
+            if mi < len(slots):
+                mat = slots[mi].material
+    except Exception:
+        mat = None
+    if mat is None and len(getattr(eo, 'material_slots', [])) == 1:
+        mat = eo.material_slots[0].material
+    key = (hob.name, mat.name if mat is not None else '')
+    if key not in cache:
+        cache[key] = (not getattr(hob.original if hasattr(hob, 'original') else hob, 'visible_shadow', True)) or (mat is not None and _mat_passes(mat))
+    return cache[key], key[1]
+
+
+def world_visibility(scene, dg, n=WORLD_RAYS):
+    cam = scene.camera
+    if cam is None:
+        return None
+    o0 = cam.evaluated_get(dg).matrix_world.translation.copy()
+    skip, esc = {}, 0
+    ga = math.pi * (3.0 - math.sqrt(5.0))
+    for i in range(n):
+        z = 1.0 - 2.0 * (i + 0.5) / n
+        r = math.sqrt(max(0.0, 1.0 - z * z))
+        d = (math.cos(ga * i) * r, math.sin(ga * i) * r, z)
+        o, out = o0.copy(), True
+        for _step in range(12):
+            hit, loc, _nor, _ix, ob, _m = scene.ray_cast(dg, o, d)
+            if not hit:
+                break
+            passes, _mat = _hit_info(ob, _ix, dg, skip)
+            if not passes:
+                out = False
+                break
+            o = loc + type(loc)(d) * 1e-3
+        esc += 1 if out else 0
+    return _r(min(1.0, 2.0 * esc / n))
+
+
+# TIDE-LIGHT-01: 간접광 점(VPL — Keller 1997 'instant radiosity'를 빌림). Cycles는 동굴 벽이 받는 PoolGlow 빛의 ~96 %·CausticDown ~99 %가
+# 튄 빛(diffuse bounces 4)이었음(잰 값 — 빛 튐 0 렌더와 견줌). 빛마다 그 빛의 방출 분포대로 BOUNCE_RAYS개 광선을 BVH로 쏴(물·유리·안개 상자는 지나감)
+# 처음 맞은 불투명 겉면 점을 모든 빛 함께 BOUNCE_K개 덩이로 묶어(무게 = 몫 × 와트) 덩이마다 [자리, 법선, 반지름, 재질, {빛: 와트당 몫}]을 보냄(덩이 수 = 셰이더 비용).
+# 실시간은 몫 × 지금 와트(트랙) × 빛 색 × 맞은 재질 평균 바탕색 × 장면 튐 횟수 합으로 그 점을 람베르트 방출 면처럼 씀(그림자 없음 — 근사 표).
+BOUNCE_RAYS, BOUNCE_K = 48, 12
+
+
+def _emit_dirs(L, n):
+    """빛의 방출 분포(지역 좌표 — 빛은 −Z를 비춤)대로 n개 방향과 각 방향의 와트당 빛 몫."""
+    ga = math.pi * (3.0 - math.sqrt(5.0))
+    out = []
+    if L.type == 'SPOT':
+        ch = math.cos(L.spot_size / 2.0)
+        smooth = max(1e-4, (1.0 - ch) * L.spot_blend)
+        omega = 2.0 * math.pi * (1.0 - ch)
+        for i in range(n):
+            c = 1.0 - (1.0 - ch) * (i + 0.5) / n
+            r = math.sqrt(max(0.0, 1.0 - c * c))
+            x = min(1.0, max(0.0, (c - ch) / smooth))
+            out.append(((math.cos(ga * i) * r, math.sin(ga * i) * r, -c), omega / n / (4.0 * math.pi) * x * x * (3.0 - 2.0 * x)))
+    elif L.type == 'POINT':
+        for i in range(n):
+            z = 1.0 - 2.0 * (i + 0.5) / n
+            r = math.sqrt(max(0.0, 1.0 - z * z))
+            out.append(((math.cos(ga * i) * r, math.sin(ga * i) * r, z), 1.0 / n))
+    elif L.type == 'AREA':  # 람베르트(한쪽) — 코사인 가중 반구
+        for i in range(n):
+            u = (i + 0.5) / n
+            r = math.sqrt(u)
+            out.append(((math.cos(ga * i) * r, math.sin(ga * i) * r, -math.sqrt(max(0.0, 1.0 - u))), 1.0 / n))
+    return out
+
+
+def bounce_lights(scene, dg, rays=BOUNCE_RAYS, k=BOUNCE_K):
+    skip, pts = {}, []
+    for ob in scene.objects:
+        if ob.type != 'LIGHT' or ob.hide_render:
+            continue
+        L = ob.evaluated_get(dg).data
+        if L.type == 'SUN' or L.energy <= 0:
+            continue
+        mw = ob.evaluated_get(dg).matrix_world
+        o0 = mw.translation.copy()
+        rot = mw.to_3x3().normalized()
+        omega = 4.0 * math.pi / rays if L.type == 'POINT' else (2.0 * math.pi * (1.0 - math.cos(L.spot_size / 2.0)) / rays if L.type == 'SPOT' else 2.0 * math.pi / rays)
+        for d0, w in _emit_dirs(L, rays):
+            if w <= 0:
+                continue
+            d = (rot @ type(o0)(d0)).normalized()
+            o = o0.copy()
+            for _step in range(10):
+                hit, loc, nor, ix, hob, _m = scene.ray_cast(dg, o, d)
+                if not hit:
+                    break
+                passes, mat = _hit_info(hob, ix, dg, skip)
+                if passes:
+                    o = loc + d * 1e-3
+                    continue
+                # (자리, 법선, 빛 이름, 와트당 몫, 덩이 무게 = 몫 × 와트, 맞은 넓이, 재질)
+                pts.append((loc.copy(), nor if nor.dot(d) < 0 else -nor, ob.name, w, w * L.energy, (loc - o0).length_squared * omega, mat))
+                break
+    c = getattr(scene, 'cycles', None)
+    nb = int(min(getattr(c, 'diffuse_bounces', 4), getattr(c, 'max_bounces', 12))) if c is not None else 4
+    if not pts:
+        return {'vpl': [], 'bounces': nb, 'rays': rays}
+    # 모든 빛의 맞은 점을 덩이 k개로(무게 = 몫 × 와트 — 센 빛 자리를 더 잘게) · 덩이마다 빛별 몫을 따로 둠(실시간이 지금 와트로 곱함 — 시간 키 따름)
+    Z = type(pts[0][0])
+    order = sorted(pts, key=lambda p: -p[4])
+    cs = [p[0].copy() for p in order[::max(1, len(order) // k)][:k]]
+    groups = []
+    for _it in range(8):
+        groups = [[] for _ in cs]
+        for p in pts:
+            groups[min(range(len(cs)), key=lambda q: (p[0] - cs[q]).length_squared)].append(p)
+        cs = [(sum((p[0] * p[4] for p in g), Z((0, 0, 0))) / (sum(p[4] for p in g) or 1e-9)) if g else cs[j] for j, g in enumerate(groups)]
+    vpl = []
+    for j, g in enumerate(groups):
+        sw = sum(p[4] for p in g)
+        if not g or sw <= 0:
+            continue
+        nn = sum((p[1] * p[4] for p in g), Z((0, 0, 0)))
+        nn = nn.normalized() if nn.length > 1e-6 else g[0][1]
+        spread = math.sqrt(sum((p[0] - cs[j]).length_squared * p[4] for p in g) / sw)
+        foot = math.sqrt(sum(p[5] for p in g) / len(g) / math.pi)  # 한 광선이 덮는 넓이 → 원판 반지름
+        fr, mats = {}, {}
+        for p in g:
+            fr[p[2]] = fr.get(p[2], 0.0) + p[3]
+            mats[p[6]] = mats.get(p[6], 0.0) + p[4]
+        vpl.append([_r(cs[j].x), _r(cs[j].y), _r(cs[j].z), _r(nn.x), _r(nn.y), _r(nn.z), _r(max(spread, foot, 0.05)), max(mats, key=mats.get), {n: _r(f) for n, f in fr.items()}])
+    return {'vpl': vpl, 'bounces': nb, 'rays': rays}
+
+
+# TIDE-LIGHT-01: 장면 보기 변환(View Transform · Look · Gamma · Display)을 Blender OCIO 그대로 3D 표(LUT)로 — 실시간 화면이 근사 AgX 식 대신
+# 같은 톤 곡선을 씀(three.js AgX + Look 대비 근사는 어두운 곳에서 ×1.3~1.5 밝았음 — 잰 값). 노출은 빼고 셈(실시간이 2^노출을 먼저 곱함 — Blender도 노출이 장면 선형에서 먼저).
+# 입력 축 = log2(장면 선형) [LUT_LO, LUT_HI]를 LUT_N 칸으로 · 출력 = 화면 값(sRGB 등 표시 장치 부호 그대로) Uint16 · 색 i = r + g·n + b·n².
+# 장면은 바꾸지 않음: 임시 장면에 보기 설정을 옮겨 그 장면으로 save_render → 다시 읽고 지움. 곡선(use_curve_mapping)은 옮기지 않음 → approx.
+LUT_N, LUT_LO, LUT_HI = 33, -13.0, 7.0
+_LUT_CACHE = {}
+
+
+def _view_key(scene):
+    vs, ds = scene.view_settings, scene.display_settings
+    return (str(vs.view_transform), str(vs.look), round(float(vs.gamma), 5), str(ds.display_device), LUT_N, LUT_LO, LUT_HI)
+
+
+def view_lut(scene):
+    key = _view_key(scene)
+    if key in _LUT_CACHE:
+        return _LUT_CACHE[key]
+    import tempfile
+    n, lo, hi = LUT_N, LUT_LO, LUT_HI
+    vals = [2.0 ** (lo + (hi - lo) * i / (n - 1)) for i in range(n)]
+    W, H = n * n, n
+    px = [0.0] * (W * H * 4)
+    for b in range(n):
+        for g in range(n):
+            for r in range(n):
+                k = ((b * n + g) * n + r) * 4
+                px[k], px[k + 1], px[k + 2], px[k + 3] = vals[r], vals[g], vals[b], 1.0
+    tmp_sc = bpy.data.scenes.new('_cw_view_lut')
+    im = bpy.data.images.new('_cw_view_lut', W, H, float_buffer=True, alpha=False)
+    path = os.path.join(tempfile.mkdtemp(prefix='cw-lut-'), 'lut.png')
+    out = None
+    try:
+        vs, ds = scene.view_settings, scene.display_settings
+        tmp_sc.display_settings.display_device = ds.display_device
+        tmp_sc.view_settings.view_transform = vs.view_transform
+        tmp_sc.view_settings.look = vs.look
+        tmp_sc.view_settings.exposure = 0.0
+        tmp_sc.view_settings.gamma = vs.gamma
+        st = tmp_sc.render.image_settings
+        st.file_format = 'PNG'; st.color_depth = '16'; st.color_mode = 'RGB'
+        im.pixels.foreach_set(px)
+        im.save_render(path, scene=tmp_sc)
+        back = bpy.data.images.load(path)
+        try:
+            back.colorspace_settings.name = 'Non-Color'
+            got = [0.0] * (W * H * 4)
+            back.pixels.foreach_get(got)
+        finally:
+            bpy.data.images.remove(back)
+        raw = bytearray()
+        for i in range(W * H):
+            for c in range(3):
+                v = int(round(max(0.0, min(1.0, got[i * 4 + c])) * 65535))
+                raw += bytes((v & 255, v >> 8))
+        out = {'n': n, 'lo': lo, 'hi': hi, 'rgb16': base64.b64encode(bytes(raw)).decode('ascii'), 'key': '|'.join(str(x) for x in key[:4])}
+        if vs.use_curve_mapping:
+            out['approx'] = ['curve_mapping']
+    except Exception as e:  # 표를 못 만들면 칸 없음(앱은 근사 AgX 그대로)
+        out = None
+        print('view_lut failed', e, file=sys.stderr, flush=True)
+    finally:
+        bpy.data.images.remove(im)
+        bpy.data.scenes.remove(tmp_sc)
+        try:
+            os.remove(path); os.rmdir(os.path.dirname(path))
+        except OSError:
+            pass
+    _LUT_CACHE[key] = out
     return out
 
 

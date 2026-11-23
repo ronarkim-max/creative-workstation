@@ -51,6 +51,19 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 - RT3 시간·편집: 타임라인 끌기·재생 → tracks로 즉시 + geometry 늦은 것-이김 evaluate · 편집 즉시 반영 · 화면 표시("실시간(근사)" · fps)
 - RT4 품질 대조: 같은 프레임 실시간 그림 ↔ Cycles 렌더를 나란히·수치로(조수정 장 I~IV) · 차이 큰 곳을 RT2에 알림 · e2e 진짜 bpy
 
+## TIDE-ROCK-01 계약 더함·근사 표(11-23 · `claude/tide-rock` — 더하기만, 옛 답·옛 앱 그대로 · 아래 TIDE-SALT-01·RT-Q2 바위 줄보다 이것이 이김)
+- `RtMaterial.relief?`(사이드카 `blender_rt.rock_relief` — **노드 값 그대로**, 못 읽는 사슬이면 칸 없음 = 예전 근사): `textures[≤4]`{node, kind 'voronoi'(F1·유클리드·3D · scale, rand) | 'noise'(fBM·정규화·왜곡 0 · scale, detail, rough, lacunarity)} — 벡터는 Texture Coordinate Object만 ·
+  `bumps[≤4]`{node, strength, distance, invert, w{텍스처 번호: 무게}} — 안쪽부터(재질 Displacement(물체 공간 · 배율 = distance · 세기 1) → Principled Normal에 이어진 Bump 사슬) · 높이 = Σ 무게 × 텍스처(Math ADD·SUBTRACT·MULTIPLY(상수)·MULTIPLY_ADD만) ·
+  `albedo?`{ramp[≤4 멈춤 [자리, r, g, b]], constant, fac{w, c, wave}, wave?{scale, distortion, detail, dscale, drough, phase, dir, profile}, grain?{tex, range[from, to, toMin, toMax]}}('Salt Colours'·'Grain Brightness' — 이름 붙은 노드). 있으면 재질 평균 바탕색에서 그 몫을 뺌(force 1 — 조수정 벽·둔덕 baseColor = 1).
+- 셰이더: uniform `uRel`(vec4 × 24 · `RELIEF_VEC4`) · `uRelK` · 꼭짓점 `vO`(물체 공간 자리) · GLSL `blend-rt-relief.ts`(예전 근사 rockN도 이 파일로 옮김 — 셰이더 파일 크기 상한).
+| 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
+|---|---|---|
+| 평평한 음영 + 범프 | 메시 `smooth: false`면 범프 재질도 **면 법선**(Blender와 같음 · RT-Q2는 꼭짓점 법선 — 부드러운 '구름'의 큰 몫) | 같음(면 법선 = 화면 미분) |
+| 잔 모양 | Voronoi F1 거리 기울기(해석적 — 가장 가까운 점에서 멀어지는 방향 × 배율) · 잡음 = 값 잡음 옥타브 + 해석적 미분(퍼짐 ×0.676) · Bump: n′ = normalize(n − 거리 · 겉면 기울기) → mix(n, n′, 세기) | 해시가 달라 무늬 자리는 다름(같은 크기·같은 기울기 분포 — 법선 그림으로 잼) · 진짜 변위로 꼭짓점이 움직이지 않음(±1.75 cm · BUMP로 바꿔도 Cycles 법선이 같음을 잼) |
+| 대역 제한 | 잡음 옥타브 주파수 × 화소 크기(물체 공간 fwidth) 0.3 → 0.6 · Voronoi 칸 0.5 → 1.0이면 그 기울기를 0으로 · '낮음' 단계 옥타브 ≤ 6 | Cycles는 화소 안 여러 표본 — 먼 곳 평균은 같은 뜻 |
+| 바탕색 | 색 띠(선형 멈춤) ← Σ 무게 × 텍스처 값 + Wave(띠 · sin/saw/tri · 왜곡 = 값 잡음 fBM · 위상 화소 변화 1.5~3 rad이면 0.5) · × 알갱이(Voronoi 칸 색 R → Map Range) | Wave 왜곡·알갱이 색 해시는 근사(같은 범위·몫) · 반짝 칸('Sparkle Cells' 140/m)·거칠기 잡음은 안 함 |
+| 비용 | 벽·둔덕 화소: Voronoi 2 × 27칸 + 잡음 ≤ 7+2옥타브 + Wave fBM ≤ 9옥타브(먼 곳은 대역 제한으로 덜) ≈ 해시 200번 — 예전 근사(값 잡음 43번 = 해시 ~340번)보다 적음 | PC GPU 미측정 — 추정 −0.3 ~ +0.3 ms(CURRENT_STATE TIDE-ROCK-01) |
+
 ## TIDE-SALT-01 계약 더함·근사 표(11-23 · `claude/tide-salt` — 더하기만, 옛 답·옛 앱 그대로 · 아래 RT-STRIPES-01·TIDE-SKILLS2-01 표보다 이것이 이김)
 - `RtSurfaceLayer`(wetbloom) 더함: `crust`{scale, detail, rough, lacunarity, from, to, spread, opacity, film, damp, rim[lo, mid, hi, 무게]}('Bloom Crust'·'Bloom Crust Mask'·'Bloom Spread'·'Bloom Opacity'·'Bloom Film'·'Damp Salt'·'Crevice Rim Up/Down'·'Rim Weight') · `dripSlope`[from, to, toMin, toMax]('Drip Slope') · `bloomColor`는 'Salt Bloom Colour'가 있으면 그 A 색. 없으면(옛 답) 셰이더가 예전 길.
 - 셰이더 uniform `uLay` 6 → 10 vec4(`LAYER_VEC4` — 칸 20~39: 피복·기울기). 겉면 무늬 GLSL은 `blend-rt-glsl-layers.ts`(파일 크기 상한으로 나눔).
@@ -127,6 +140,23 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 | 안개 | ½ 해상도 광선 걸음(high 32 · mid 20 · low 12) · `world.fogVolumes` 상자(없으면 volumeOnly 메시 상자) + 세계 안개(높이 감쇠) · HG · 그림자 지도 빛살 | Mist 노이즈·층 모양은 상자 안 높이 감쇠로만 |
 | 후처리 | RGBA16F HDR · 블룸(5단 · 0.04) · 노출 2^exposure · **AgX = three.js 식(MIT)** + Look 대비(MHC 1.1) — VM Blender 5.3 AgX MHC 다섯 색과 채널 평균 차 약 0.03 · 비네트 0.18 · FXAA | Blender OCIO AgX와 조금 다름 · TAA 없음 |
 | 속도 | 품질 단계 high/mid/low(배율 1·0.75·0.5) · 33 ms 넘는 장 셋이면 한 단 내림 · 14 ms 아래 40장이면 올림 · 일꾼 스레드(OffscreenCanvas) 그대로 · `data-rt-*`(fps·gpu-ms·tier·size·frames) | 이 VM은 SwiftShader(소프트웨어 GL): 1080p low 약 1.3 s/장 · 640×360 high 약 1.8 s/장 — **PC GPU 미측정** |
+
+### TIDE-WATER-01 아래 ⅓(둔덕·물가) 몫 채움(11-23 · `claude/tide-water`) — 이 표가 위 '물'·'간접광'·'빛 노드 텍스처' 줄보다 우선
+| 무엇 | 실시간(지금) | 남은 근사·차이 |
+|---|---|---|
+| 빛 노드 세기(커스틱 무늬 빛) | 사이드카 `light()`: 세기 입력 위에 Voronoi가 있으면 **분포 표본 2048개**를 노드 식에 넣은 평균(`blender_rt_pattern` — Blender voronoi.h 식: F1·F2·가장자리까지 거리 · 유클리드 · Detail 0) — 예전은 평균값 하나(0.35)를 Map Range 문턱(0.07)에 넣어 늘 0.04+0.04 = 0.08(조수정 CausticDown·CausticSpot → 실제 평균 0.432 · ×5.4) · 표본 분포는 W·Scale과 무관 → 지문에서 빼고 저장(키 W가 프레임마다 바뀌어도 같은 답) | 무늬 자체(빛 무늬 자리)는 그대로 안 그림 · 노드끼리 독립 표본(ASSUMPTION TIDE-WATER-INDEP) · 모르는 설정(맨해튼·Smooth F1·Detail>0)은 예전 평균 길 |
+| 물 판 안쪽 되비침 | 물 재질 투과 겉면: 굴절 광선(IOR·잔물결 법선) → **물 물체 세계 상자** 면까지(화면 공간 8걸음 — 불투명에 먼저 막히면 0) → 물 → 공기 프레넬(편광 평균 · 전반사 1) → 되비친 길(면 둘까지) 위의 **물 상자 안 빛** 모양 교차(면 빛 원판/사각 · 점·스폿 구 · 스폿 원뿔) · 휘도 = 세기/넓이 · 흡수 exp(−σa·길이) · 빛 광선 보임(첫 길 transmission · 되비친 뒤 glossy)을 따름 · 가장자리 = 화소 넓이만큼 부드럽게(화소보다 작은 구는 넓히고 넓이 비로 줄임) | 물 몸통 = 상자(ASSUMPTION TIDE-WATER-BOX — 조수정 판은 정확) · 되비친 길의 가림 안 봄 · 결정은 안 씀 |
+| 물 겉면 반사(화면 밖) | 화면 공간 반사가 못 찾은 곳: 화면 탐침과 **간접광 점**(덩이 = 람베르트 원판 · 휘도 I/(πr²) · 부드러운 무게 2(1 − ρ²)) 중 큰 것 — 물에만 | 덩이 원판은 벽 무늬 없는 부드러운 덩이 · 가림 없음(장 IV 왼아래 둔덕 뒤 벽 덩이가 비침 — Cycles는 어두움) |
+
+잰 몫(Cycles 160×90 16표본 · 아래 ⅓ 선형 · `rt-cycles-lights.py` 새 손잡이 `TW_BOUNCES`·`TW_NO_CAUSTICS`·`TW_WATER`·`TW_HIDE`·`TW_NO_GLOSSY_VIS`): 장 IV PoolGlow 0.0142 = 물 판 아래 면 되비침 0.011(광택 보임 끄면 0.0033) + 물 산란 0.0032(산란 끊으면 0.0110) · 커스틱 0.0007 · 확산 튐 0.0009 / CausticDown 0.0036 = 거의 직접광(물·튐·그림자 없이 Cycles 0.00350 | 실시간 전 0.00073 → 뒤 0.00389 — 빛 노드 평균) / RimLight 0.0026 중 광택 튐 0.0021. 장 II(아래 ⅓ 0.107): 커스틱 몫 ~0.026(PoolGlow 0.013 · CausticSpot 0.005 · ShaftLight 0.003 · 결정 방출 0.005) · PoolGlow 광택 몫 0.018(결정 면에 비친 원판 — 물 판 되비침 길은 장면 기하상 없음). 장 I(0.0056): 커스틱 ~0.0015(CausticSpot 0.001 · 방출 0.0005) · CoreGlow 광택 0.0008 · 결정 방출이 둔덕을 비춤 0.0009 — **아직 안 채움(다음 후보: 투과 그림자/커스틱 · 방출 겉면 빛)**.
+
+### TIDE-LIGHT-01 빛·그림자·톤 맞춤(11-23 · `claude/tide-light`) — 이 표가 위 '그림자'·'간접광'·'후처리' 줄보다 우선
+| 무엇 | 실시간(지금) | 남은 근사·차이 |
+|---|---|---|
+| 톤(보기 변환) | evaluate `view.lut` = 사이드카가 **Blender OCIO 그대로** 만든 3D 표(log2 장면 선형 −13..+7 · 33³ · Uint16 base64 · 키 = transform·look·gamma·display · 노출은 빼고 셈 — 실시간이 2^노출을 먼저 곱함, Blender와 같은 순서) · `view.lutKey` 늘 · 요청 `knownLut`이 같으면 표 없이 키만(PERF-LINK 답 크기) · 표가 없으면 예전 AgX 근사 | 33칸 3선형 — Blender 직접 변환과 최대 0.0056 · 곡선 맞춤(use_curve_mapping)은 안 옮김(approx) · 비네트 0.18은 실시간 쪽 |
+| 그림자 | 그림자 켠 빛은 **단계마다 다**(SHADOW_MAX 8 · 예전 high 5·mid 4·low 3이라 여섯째 빛이 가림 없이 벽까지) · 단계는 지도 크기(2048/1024/1024)와 PCF 탭(12/8/6)만 | 점·면 빛은 한 방향 원근(면 빛 180° 퍼짐 중 126° 밖은 그림자 없음) · 큐브 지도 없음 |
+| 세계 빛 | `world.visibility` = 카메라 자리에서 고른 96방향 BVH 광선(물·유리·부피만·그림자 끈 물체는 지나감) 중 나가는 몫 e → min(1, 2e) · 겉면 세계 빛 × 이 값(배경 색은 그대로) · 칸 없으면 1 | 한 점(카메라)에서 잼 — 반쯤 트인 장면은 근사(ASSUMPTION TIDE-LIGHT-SKYVIS) |
+| 간접광 | `bounce` = 빛마다 방출 분포(스폿 원뿔·blend · 점 구 · 면 코사인 반구)대로 48광선 → 처음 맞은 불투명 겉면을 **모든 빛 함께 덩이 ≤ 12**(무게 = 몫 × 와트 · k-평균) → `vpl: [[x,y,z, nx,ny,nz, 반지름, 재질, {빛: 와트당 몫}]]`, `bounces` = Cycles 확산 튐(min(diffuse, max)) · 실시간 Φ = Σ 몫 × 지금 와트 × 빛 색 × 재질 평균 바탕색 ρ × Σ_{k<N} ρ̄^k, 람베르트 원판(축 세기 Φ/π · 1/(d² + r²)) · 있으면 예전 `BOUNCE` 끔 | 그림자 없음 · 물속 빛이 물 부피에서 흩어져 물 전체가 빛나는 몫(Cycles 장 IV 아래)·결정 속 커스틱은 없음 — 장 IV 벽 PoolGlow 0.29배·CausticDown 0.15배(선형) · 덩이 자리는 evaluate 때 것(빛이 움직이는 동안은 와트만 따름) |
 
 RT2 맞춤(RT4 대조 뒤 · 11-22): `volume.absorption` = **흡수 계수(1/m · RT1 정의 σa = 밀도 × (1 − 색))**로 읽음(T = exp(−σa·두께)) · `volume.density`·`color` = 산란 · 빛 거리 감쇠 1/(d² + max(r², 0.05²)) · 합치기에서 NaN/무한대 → 0 · 빛이 투과 물체 상자 안에 있으면(물속 PoolGlow · 결정 사이 CoreGlow) 그 물체의 투과 칸은 그 빛의 그림자에서 뺌. **아직 못 한 것(RT4 목록)**: 결정 면 구분(평평 음영·가장자리 반사) 더 · 물 아래 청록(Cycles 오른아래 0.38 / 실시간 0.17) · 면 빛 그림자 분포 · 피사계 심도 · 사진 지도(`blend-rt-maps.ts` RT_BOX_GLSL — 지도 그림을 일꾼에 올리는 길이 없어 아직 안 넣음) · 물체별 구운 그림(bakes).
 RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { exposure, look }`(장면 색 관리 — 지금 없어 노출 0 · Look 없음으로 그림; 조수정은 0.2 · MHC) ② Principled Volume의 `absorption`은 지금 **흡수색**(0~1)을 그대로 보냄 — Volume Absorption 쪽처럼 계수(밀도 × (1 − 색))로 맞춰 주면 좋음 ③ 이어진 Density(Mist 'Mist Density' 값 노드)를 평가값으로(기본 1.0이면 안개가 지나치게 짙음).

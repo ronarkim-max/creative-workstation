@@ -46,7 +46,7 @@ export interface BakeReplyBody { type: 'baked'; bakes: BakeResult[]; ms: number;
 /** 평가 답에 더해지는 칸(RT-VIEW-01) */
 /** 장면 색 관리(Blender view_settings — RT2 요청 ①) · 실시간 톤이 같은 노출·Look으로 */
 export interface RtView { transform?: string; look?: string; exposure?: number; gamma?: number; display?: string }
-export interface RtSceneFields { materials?: RtMaterial[]; lights?: RtLight[]; world?: RtWorld; view?: RtView; /** 이 답을 계산한 장면 프레임 */ frame?: number; rtMs?: number }
+export interface RtSceneFields { materials?: RtMaterial[]; lights?: RtLight[]; world?: RtWorld; view?: RtView; /** 이 답을 계산한 장면 프레임 */ frame?: number; rtMs?: number; /** TIDE-LIGHT-01 간접광 점(blend-rt-bounce) */ bounce?: unknown }
 /** 평가 메시에 더해지는 칸: 재질 칸 이름(차례 = faceMaterial 값) · 삼각형마다 칸 번호(재질이 둘 이상일 때만; 데스크톱은 Uint8Array, 사이드카 원문은 base64) */
 export interface RtMeshFields { materials?: (string | null)[]; faceMaterial?: Uint8Array | string
   /** RT-Q2: 점마다 방출 rgb(× 세기 · 선형) — 재질 방출이 점 속성(Attribute 노드 — 예 조수정 tw_age → Age Glow 색 띠)으로만 정해질 때 사이드카가 점마다 계산(텍스처는 평균). 그 재질 칸(\`vertexEmissionMaterial\`)에만 씀. 데스크톱은 Float32Array, 원문은 base64 */

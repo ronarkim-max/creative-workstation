@@ -14,6 +14,7 @@
  * 모든 답에 세대(gen)를 실어 보내고, 지금 세대보다 오래된 답(늦은 평가)은 버린다 — 최신 장면을 덮지 않음.
  * 소리 처리와 무관: 이 모든 일은 메인 스레드의 비동기 약속(await)일 뿐, 소리 처리기(AudioWorklet)는 기다리지 않는다.
  */
+import { keepViewLut, type KeptLut } from './blend-rt-tone.ts'
 import type { BlendAsset, BlendCamera, BlendScene, EvaluatedMesh, Gen, GnGroupInterface, GnRef, Measure, RenderEngine, SceneState, SidecarEdit, SidecarReply, SidecarRequest, TraceBody, TraceReply, TraceRequest } from '../loop/blend-sidecar.ts'
 import { isCurrent } from '../loop/blend-sidecar.ts'
 import { blendBridge, mergeMeshes, type BlendBridge } from './blend-bridge.ts'
@@ -175,7 +176,7 @@ class NodeSync {
     const prev = new Map(this.live.meshes.map((m) => [m.object, m] as const))
     const known: Record<string, string> = {}
     if (plan.kind !== 'reopen') for (const m of this.live.meshes) if (m.fp) known[m.object] = m.fp
-    let ev = await this.ask(b, { type: 'evaluate', measures: MEASURE_SET, known })
+    let ev = await this.ask(b, { type: 'evaluate', measures: MEASURE_SET, known, knownLut: this.lutKept?.key })
     if (!ev || ev.type !== 'evaluated') return
     let meshes = mergeMeshes(ev.meshes, prev)
     if (!meshes) { // '같음'인데 그 메시가 없음 — 지어내지 않고 전부 다시 받음
@@ -185,8 +186,9 @@ class NodeSync {
       if (!meshes) return
     }
     this.meshSent += ev.sent ?? ev.meshes.length
+    this.lutKept = keepViewLut(this.lutKept, ev)
     this.retries = 0
-    this.set({ state: 'ready', scene, shaMatches: scene.file.sha256 === (spec.asset.kept?.sha256 ?? spec.asset.source.sha256), meshes, measures: ev.measures, cameras: ev.cameras ?? [], rt: ev.world ? { materials: ev.materials, lights: ev.lights, world: ev.world, view: ev.view } : null, evalMs: ev.ms, evalSeq: this.live.evalSeq + 1, sceneBehind: this.needRead })
+    this.set({ state: 'ready', scene, shaMatches: scene.file.sha256 === (spec.asset.kept?.sha256 ?? spec.asset.source.sha256), meshes, measures: ev.measures, cameras: ev.cameras ?? [], rt: ev.world ? { materials: ev.materials, lights: ev.lights, world: ev.world, view: ev.view, bounce: ev.bounce } : null, evalMs: ev.ms, evalSeq: this.live.evalSeq + 1, sceneBehind: this.needRead })
   }
   /** PERF-LINK-01: 장면 지문 · 읽기를 미룬 것이 있나 · 구조가 바뀌었을 수 있어 꼭 읽어야 하나 · 센 것(시험·화면) */
   /** PERF-LINK-01: 도는 중에 들어온 월드 프레임(마지막 것 하나) — 다음 바퀴 첫머리에 보냄 */
@@ -195,6 +197,7 @@ class NodeSync {
   /** TIDE-ANIM-01: 장면의 프레임 범위·fps(프레임 답) */
   range: { start: number; end: number; fps: number } | null = null
   sceneHash: string | null = null
+  lutKept: KeptLut = null
   needRead = true
   mustRead = true
   reads = 0
