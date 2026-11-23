@@ -100,6 +100,8 @@ export const DELAY_UNIT_BY_DOMAIN: Readonly<Record<PortDomain, DelayUnit>> = {
 /** 정책별 허용 도메인(audio-sum = AUDIO-MIX-Q 2026-11-05 · image-layers = IMAGE-LAYERS-01 2026-11-16). */
 export const COMBINE_POLICY_DOMAIN: Readonly<Record<CombinePolicy, PortDomain>> = {
   'control-sum': 'control',
+  'control-max': 'control',
+  'control-priority': 'control',
   'event-merge': 'event',
   'audio-sum': 'audio',
   'image-layers': 'image',
@@ -145,7 +147,7 @@ function policyFailure(domain: PortDomain, policy: CombinePolicy | undefined, co
 }
 
 /**
- * control 입력 결합. 입력 1개는 정책 없이 그대로 통과하고, 2개 이상은 'control-sum'으로 입력 순서대로 더한다.
+ * control 입력 결합. 입력 1개는 정책 없이 그대로 통과하고, 2개 이상은 'control-sum'으로 입력 순서대로 더한다('control-max' = 가장 큰 값 · 'control-priority' = 첫 입력).
  * NaN/Infinity 입력이나 유한하지 않은 합은 거부한다(clamp·대체값 없음).
  */
 export function combineControl(values: readonly number[], policy?: CombinePolicy): CombineResult<number> {
@@ -154,7 +156,7 @@ export function combineControl(values: readonly number[], policy?: CombinePolicy
   let sum: number | undefined
   for (const [i, v] of values.entries()) {
     if (!Number.isFinite(v)) return fail('invalid-number', `control 입력 ${i}: 유한한 수가 아님 (${v})`)
-    sum = sum === undefined ? v : sum + v
+    sum = sum === undefined ? v : policy === 'control-max' ? Math.max(sum, v) : policy === 'control-priority' ? sum : sum + v
   }
   if (sum === undefined || !Number.isFinite(sum)) return fail('invalid-number', 'control 합이 유한한 수가 아님')
   return { ok: true, value: sum }

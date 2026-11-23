@@ -10,7 +10,10 @@ import { tdChannelValues } from './route-runner.ts'
 import { bridgeValues } from './bridges.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { liveInputs } from '../loop/live-input.ts'
-import { APP_FED_TAG, blendKey, isMeshRead, isMeshWrite, meshStep, upstreamBlendMeasures } from '../loop/mesh.ts'
+import { APP_FED_TAG, blendKey, isMeshRead, isMeshWrite, meshPlan, programOf, upstreamBlendMeasures, type MeshSend as PlannedSend } from '../loop/mesh.ts'
+import { beatsOf, bumpChain, hopsNow, meshChain, meshHistory, scheduleBeats } from './mesh-chain-run.ts'
+import { compScheduleOf } from './comp-schedule-panel.tsx'
+import { resultClock } from './result-clock.ts'
 import { blendSync, type BlendLive } from './blend-client.ts'
 import { measurePort } from '../model/blend.ts'
 import type { SimLive } from '../loop/sim-live.ts'
@@ -236,15 +239,18 @@ export function useMeshRunner(sim?: SimLive) {
       for (const prog of stopped) restore(prog)
       if (!doc) return
       const raw = new Map<NodeId, number>(), next = new Map(now), t = Date.now(), loops = loopbackReads(doc)
+      const tm = (performance.now() - t0) / 1000, nowMs = performance.now() // #119-C 그물 시계(지연 기록) · 앱 단조 시계(사건 장부)
+      hopsNow(doc)
       let any = false
       for (const id of doc.composition.nodeOrder) {
         const n = doc.composition.nodes[id]
         if (!isMeshRead(n)) continue
         any = true
         const tg = meshTarget(n.external) // I119-B: 같은 대상인가 — 아니면 그 값을 받지 않음(다른 물체의 값을 몰래 쓰지 않음)
-        if (!tg.ok) { next.set(id, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'no-value' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
+        if (!tg.ok) { meshHistory.cut(id, tm); next.set(id, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'no-value' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
         const v = readRaw(tg.b, t)
-        if (v !== null) raw.set(id, v)
+        if (v !== null) { raw.set(id, v); meshHistory.push(id, tm, v) } else meshHistory.cut(id, tm)
+        meshChain.observe(id, v, nowMs, n.label.replace(/^.*받기: /, ''))
         const loopback = loops.has(id)
         next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t, ...(loopback ? { loopback, echo: v !== null && isEcho(n.external, v, t) } : {}) })
       }
@@ -252,11 +258,21 @@ export function useMeshRunner(sim?: SimLive) {
       const bl = blendMeasuresNow(doc) // BLEND-MAX-01: 내장 Blender 잰 값 → 그물
       if (!any && !fed && !bl.fed.length) { if (now.size) publish(new Map()); return }
       for (const [id, why] of bl.waiting) next.set(id, { raw: null, sent: null, status: 'no-value', at: t, why })
-      for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined, bl.values)) {
+      const plan = meshPlan(doc, (id, at) => meshHistory.at(id, at), tm, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined, bl.values)
+      meshChain.rests = plan.rests; meshChain.gates = plan.gates
+      for (const [id, r] of plan.rests) if (!bl.waiting.has(id)) next.set(id, { raw: null, sent: null, status: 'no-value', at: t, why: r.why })
+      const due: (PlannedSend & { beats: number })[] = []
+      for (const w of plan.sends) {
         const prev = last.get(w.nodeId), v = Math.round(w.value * 1e6) / 1e6
         const cur = now.get(w.nodeId)
         const tg = meshTarget(w.binding) // I119-B: 미해결이면 보내지 않고 이유 — 옮겨진 것(같은 ID)이 확인되면 새 경로로
         if (!tg.ok) { next.set(w.nodeId, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'waiting' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
+        const beats = beatsOf(doc.composition.nodes[w.nodeId])
+        if (beats > 0) { // #119-C 박에 맞춰 보내기 — 공통 시간표 예약(같은 박 = 같은 사건). 옮겨진 대상은 예약 길이 옛 경로를 써서 쉼(바로 다시 고르기)
+          if (tg.b !== w.binding) next.set(w.nodeId, { raw: null, sent: null, status: 'unresolved', at: t, why: `옮겨진 대상(${tg.b.path})은 박 예약으로 보내지 않아요 — 다시 고르기로 경로를 고친 뒤`, candidates: [tg.b.path] })
+          else due.push({ ...w, value: Math.round(w.value * 1e6) / 1e6, beats })
+          continue
+        }
         if (tg.b !== w.binding) w.binding = tg.b
         next.set(w.nodeId, { raw: null, sent: v, ...(tg.r.state === 'moved' ? { movedTo: tg.r.path, why: tg.r.why } : {}), status: cur?.status === 'sent' || cur?.status === 'not-connected' || cur?.status === 'refused' ? cur.status : 'waiting', at: t })
         if (prev && Math.abs(prev.v - v) <= 1e-4 * Math.max(1, Math.abs(v)) && t - prev.at < 1000) continue
@@ -270,11 +286,16 @@ export function useMeshRunner(sim?: SimLive) {
         // (liveWrites/maxWrites stats.trace). The id goes over the wire to Live·Max (requests/PK-03 #1, approved 2026-11-09).
         const tr = meshTrace.add({ nodeId: w.nodeId, key: targetKey(w.binding), program: w.binding.program, path: w.binding.path, par: 'par' in w.binding ? w.binding.par : '', value: v, at: t })
         next.set(w.nodeId, { ...next.get(w.nodeId)!, id: tr.id })
+        // #119-C 다단 사건: 바뀐 값만(1초 되보냄은 관찰할 변화가 없음) · 그 값에 쓰인 받기의 사건을 이어받음
+        const step = meshChain.repeats(w.nodeId, v) ? null : meshChain.send(w.nodeId, programOf(w.binding), v, nowMs, w.from ?? [], { traceId: tr.id })
         const p = send(w.binding, v, tr.id)
-        if (!p) { tr.status = 'not-connected'; next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t, id: tr.id }); continue }
-        void p.then((r) => { tr.status = r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused'; const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: tr.status })) })
-          .catch(() => { tr.status = 'refused'; const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: 'refused' })) })
+        if (!p) { tr.status = 'not-connected'; if (step) meshChain.result(step, 'not-connected', nowMs, '안 이어짐(보내는 길 없음)'); next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t, id: tr.id }); continue }
+        void p.then((r) => { tr.status = r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused'; if (step) { meshChain.result(step, r.status, performance.now(), r.detail); bumpChain() } const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: tr.status })) })
+          .catch(() => { tr.status = 'refused'; if (step) meshChain.result(step, 'refused', performance.now(), '보내기 실패'); const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: 'refused' })) })
       }
+      const store = activeDocument.get()
+      if (due.length && store) for (const [id, why] of scheduleBeats(doc, compScheduleOf(store).sched, resultClock.now !== null, due)) { const d = due.find((x) => x.nodeId === id)!; next.set(id, { raw: null, sent: d.value, status: 'waiting', at: t, why }) }
+      meshChain.expire(nowMs); bumpChain()
       publish(next)
     }
     const timer = window.setInterval(tick, 1000 / MESH_HZ)

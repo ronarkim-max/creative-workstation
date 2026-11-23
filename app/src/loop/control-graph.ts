@@ -9,7 +9,8 @@
  *  - source(Rate·Seed 값이 있는 것): 그 노드의 Seed·Rate로 만든 바람 windAt(t)
  *  - mapper: 입력 × clamp(Amount + Offset, 0, 1) × (1 − 0.5 × Smoothing)   (Smoothing은 진짜 부드럽게가 아니라 MOCK 세기 줄임)
  *  - delay(control-ticks): 입력을 Amount 틱 전 시각에서 읽음, 1틱 = CONTROL_TICK_S초. 다른 단위는 아직 계산 못 함
- *  - 한 포트에 여러 연결: 그 포트가 control-sum이면 더함, 아니면 첫 연결
+ *  - 한 포트에 여러 연결: 그 포트가 control-sum이면 더함, control-max면 가장 큰 값, 그 밖(control-priority 포함)은 첫 연결
+ *  - 게이트(#119-C loop/mesh-eval.ts gateNode): 열림 입력이 문턱보다 크면 in을 통과, 아니면 0(소리 쪽 — 그물은 닫히면 '쉼'으로 따로 셈)
  * 되먹임(Delay를 지나 자기에게 돌아옴)은 MAX_CONTROL_DEPTH 단계까지만 펼치고 그 너머는 0(시간 0 이전과 같음).
  *
  * 0-지연 순환(Delay 없이 자기에게 돌아오는 연결, 2026-11-06 Q-12): 구조 판정(execution.ts analyzeExecution)이 막은 그 연결은
@@ -17,7 +18,8 @@
  * 여럿이면 계산이 지수로 커져 멈출 수 있었다. 숨은 지연을 넣지 않는다(LOOP-01) — 풀려면 사람이 Delay를 넣는다.
  * 같은 (노드, 시각)은 한 번만 계산(메모) — 갈라졌다 다시 만나는 그물도 계산량이 노드 수에 비례.
  */
-import type { Composition, EdgeId, NodeId, Project } from '../model/types.ts'
+import type { Composition, Edge, EdgeId, NodeId, Project } from '../model/types.ts'
+import { GATE_OPEN, gateOpen, isGateNode } from './mesh-gate.ts'
 import { isSimNode } from './particles.ts'
 import { isOscNode } from './oscillators.ts'
 import { isFormNode } from './form3d.ts'
@@ -96,7 +98,7 @@ function incoming(p: Project, nodeId: NodeId, portId: string, blocked: ReadonlyS
   const { edges, edgeOrder, nodes } = p.composition
   const all = edgeOrder.map((id) => edges[id]).filter((e) => !!e && !blocked.has(e.id) && e.target.nodeId === nodeId && e.target.portId === portId && !!nodes[e.source.nodeId])
   const port = nodes[nodeId]?.ports.find((x) => x.id === portId)
-  return port?.combine === 'control-sum' ? all : all.slice(0, 1)
+  return port?.combine === 'control-sum' || port?.combine === 'control-max' ? all : all.slice(0, 1)
 }
 
 /** 입력 포트의 위쪽에 있는 노드 전부와 그중 계산 못 하는 것(구조 표시·plan용, 계산과 같은 규칙). */
@@ -123,6 +125,7 @@ export function traceControl(p: Project, nodeId: NodeId, portId: string, through
       // PD-01 3D 형태: 조절 입력(push·pulse·twist) + field(이어진 입자 — 입자의 force 위쪽까지)
       if (isFormNode(sn)) { if (throughState) for (const port of sn.ports) if (port.direction === 'in' && (port.domain === 'control' || port.id === 'field')) walk(src, port.id); continue }
       if (isWekNode(sn)) { for (const q of WEK_PORTS) walk(src, q); continue } // WEK-01 배운 대응: 입력 x·y 둘 다
+      if (isGateNode(sn)) { walk(src, 'in'); walk(src, GATE_OPEN); continue } // #119-C 게이트: 값과 열림 둘 다 원인
       walk(src, 'in')
     }
   }
@@ -159,25 +162,26 @@ export function controlAt(p: Project, nodeId: NodeId, portId: string, t: number,
     if (isWekNode(n)) return wekRun(n.wek, WEK_PORTS.map((q) => inp(id, q, at, depth + 1))) // WEK-01: 작품 안 학습 결과로(없으면 0)
     const input = inp(id, 'in', n.kind === 'delay' ? at - (n.delay?.amount ?? 0) * CONTROL_TICK_S : at, depth + 1)
     if (n.kind === 'delay') return input
+    if (isGateNode(n)) return gateOpen(n, inp(id, GATE_OPEN, at, depth + 1)) ? input : 0
     if (n.code?.lang === 'expr') return runExpr(n.code.source, input, at).value // CW-703: 글로 쓴 규칙(해석 안 되면 0)
     return input * mapperGain(p, id)
   }
+  const edgeVal = (e: Edge, at: number, depth: number): number => {
+    const src = e.source.nodeId
+    // CW-804 결합 발진기·PD-01 3D 형태: 출력이 여럿 — 포트별 지금 값(live "id:port")
+    const sn = p.composition.nodes[src]
+    if (isGrooveNode(sn)) return off?.has(src) ? 0 : grooveAt(sn, e.source.portId, at)
+    if (isRecordingNode(sn)) return off?.has(src) ? 0 : recordingAt(sn, at).value
+    // BLEND-MAX-01(사용자 결정 11-23 ①(가)): 내장 Blender 장면의 잰 값 포트(m:<물체>:<값>) — 사이드카가 실제로 평가한 지금 값(live "id:port").
+    // 계산 지원(controlSupport)은 그대로 '못 함' — 소리 엔진은 이 값을 받지 않으므로 소리 쪽 판정·이유는 전과 같다. 값을 주는 곳은 그물(mesh.ts meshStep)뿐.
+    if (isOscNode(sn) || isFormNode(sn) || isBlendNode(sn)) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e.source.portId}`); return typeof v === 'number' && Number.isFinite(v) ? v : 0 }
+    return out(src, at, depth)
+  }
   const inp = (id: NodeId, port: string, at: number, depth: number): number => {
     if (at < 0) return 0 // 시작 전
-    let sum = 0
-    for (const e of incoming(p, id, port, blocked)) {
-      const src = e!.source.nodeId
-      // CW-804 결합 발진기·PD-01 3D 형태: 출력이 여럿 — 포트별 지금 값(live "id:port")
-      const sn = p.composition.nodes[src]
-      if (isGrooveNode(sn)) { sum += off?.has(src) ? 0 : grooveAt(sn, e!.source.portId, at); continue }
-      if (isRecordingNode(sn)) { sum += off?.has(src) ? 0 : recordingAt(sn, at).value; continue }
-      if (isOscNode(sn) || isFormNode(sn)) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
-      // BLEND-MAX-01(사용자 결정 11-23 ①(가)): 내장 Blender 장면의 잰 값 포트(m:<물체>:<값>) — 사이드카가 실제로 평가한 지금 값(live "id:port").
-      // 계산 지원(controlSupport)은 그대로 '못 함' — 소리 엔진은 이 값을 받지 않으므로 소리 쪽 판정·이유는 전과 같다. 값을 주는 곳은 그물(mesh.ts meshStep)뿐.
-      if (isBlendNode(sn)) { const v = off?.has(src) ? 0 : live?.get(`${src}:${e!.source.portId}`); sum += typeof v === 'number' && Number.isFinite(v) ? v : 0; continue }
-      sum += out(src, at, depth)
-    }
-    return Number.isFinite(sum) ? sum : 0
+    const vals = incoming(p, id, port, blocked).map((e) => edgeVal(e!, at, depth))
+    const v = !vals.length ? 0 : p.composition.nodes[id]?.ports.find((x) => x.id === port)?.combine === 'control-max' ? Math.max(...vals) : vals.reduce((a, b) => a + b, 0)
+    return Number.isFinite(v) ? v : 0
   }
   return inp(nodeId, portId, t, 0)
 }
