@@ -143,7 +143,7 @@ void main(){
   if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
   bool bump = uM[5].y > 0.5;
   // 범프·변위로 생긴 겉면(바위 — Cycles는 진짜 변위)은 삼각형 면 법선이면 낮은 폴리 판으로 보임(PC 11-23) → 꼭짓점 법선(사이드카 · 부드러움)
-  vec3 n = (uFlat > 0.5 && !bump) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
+  vec3 n = (uFlat > 0.5) ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 v = normalize(uCam - vW); if (dot(n, v) < 0.0) n = -n;
   vec3 ng = n, base = uM[0].rgb; float rough = uM[1].y, cav = 0.5;
   if (bump) {
     n = rockN(n, vW, uDetail, cav);
@@ -185,6 +185,12 @@ void main(){
   // 코트(젖은 막 · Principled Coat): 날카로운 반사 한 겹(범프 아래 큰 모양 법선) — 잔 알갱이는 막 밑에 있음
   if (coatK > 0.0 && uDetail > 0.9) col += coatK * direct(vW, normalize(mix(ng, n, 0.35)), v, vec3(0.0), 0.0, 0.06, vec3(0.04), 0.0, vec3(1.0), 0.0);
   o = vec4(col, 1.0);
+#ifdef RT_NORMALS
+  o = vec4(n * 0.5 + 0.5, 1.0); // TIDE-ROCK-01 시험·대조만: 셰이딩 법선(세계) — Cycles 법선 그림과 견줌
+#endif
+#ifdef RT_ALBEDO
+  o = vec4(base, 1.0); // 바탕색(층 다 넣은 뒤) — Cycles Base Color 그림과 견줌
+#endif
 }`
 
 /** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임
@@ -378,6 +384,9 @@ vec3 agx(vec3 c){
 }
 vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloomK; c *= uExposure;
+#if defined(RT_NORMALS) || defined(RT_ALBEDO)
+  c = texture(uHdr, vUv).rgb; o = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); return;
+#endif
   vec3 m = agx(c); vec2 d = vUv - 0.5; m *= 1.0 - uVignette * dot(d, d) * 2.0;
   vec3 s = srgb(m); o = vec4(s, dot(s, vec3(0.299, 0.587, 0.114))); }`
 /** FXAA(Lottes 3.11 품질 줄인 판) — 밝기는 LDR 알파 */

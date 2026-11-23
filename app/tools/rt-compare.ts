@@ -10,6 +10,7 @@
  * --tier high|mid|low: 실시간 단계(기본 high) · --frame N: 장 대표 프레임 대신 그 프레임(장의 Growth는 그대로) · --rt-only: Cycles 참조·수치 없이 실시간 그림만(RT-STRIPES-01 — PC 화면 재현용 큰 그림)
  * --mask-from <폴더>: 결정 가리개를 앞 대조 폴더의 그림으로 고정(장면 빛·세계를 바꾼 전후를 같은 화소에서)
  * --camera-frame N: 카메라만 그 프레임 것으로 고정(TIDE-SALT-01 — 장면 카메라가 움직이는 동안 같은 벽에서 소금꽃·젖은 선의 시간 변화를 봄)
+ * --albedo: 같은 길로 바탕색(층 넣은 뒤 · RT_ALBEDO) 그림 · --normals: 실시간 셰이딩 법선 그림만(TIDE-ROCK-01 — RT_NORMALS 정의 · 결정·물·안개 뺌 · ch<N>_f<F>_<단계>_normals.png = n·0.5+0.5) — Cycles 법선(tools/rt-cycles-normals.py)과 견줌
  * --hv '이름:x0,y0,x1,y1;…'(0..1 비율): 실시간 그림의 그 사각형에서 가로/세로 2차 차분 비(세로 결 — 1보다 크면 세로 줄)·고주파·평균 휘도를 찍음
  * --ref repo  : 저장소 renders/*.png(장면 지문이 문서 값과 같을 때만 — 아니면 다시 렌더) · render: 늘 새로 · 폴더: 그 안 tidewell_chN_fXXXX.png
  * 참조는 /home/claude/rt-compare/ref/<장면 sha 8>_<크기>_<표본>/에 남겨 다시 씀(같은 장면·설정이면 렌더 안 함).
@@ -38,7 +39,7 @@ export function args(argv: readonly string[]) {
   const tag = opt('--tag', new Date().toISOString().slice(0, 16).replace(/[:T]/g, ''))
   return { chapters: opt('--chapters', '1,2,3,4').split(',').map(Number), w, h, samples: Number(opt('--samples', '24')), tag,
     out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json'), maskFrom: argv.includes('--mask-from') ? resolve(opt('--mask-from', '')) : undefined, renderer: argv.includes('--renderer') ? resolve(opt('--renderer', '')) : undefined, sidecar: argv.includes('--sidecar') ? resolve(opt('--sidecar', '')) : undefined,
-    tier: opt('--tier', 'high') as 'high' | 'mid' | 'low', frame: argv.includes('--frame') ? Number(opt('--frame', '0')) : undefined, rtOnly: argv.includes('--rt-only'),
+    tier: opt('--tier', 'high') as 'high' | 'mid' | 'low', frame: argv.includes('--frame') ? Number(opt('--frame', '0')) : undefined, rtOnly: argv.includes('--rt-only') || argv.includes('--normals') || argv.includes('--albedo'), normals: argv.includes('--normals'), albedo: argv.includes('--albedo'),
     cameraFrame: argv.includes('--camera-frame') ? Number(opt('--camera-frame', '0')) : undefined,
     hv: argv.includes('--hv') ? opt('--hv', '').split(';').filter(Boolean).map((x) => { const [n, r] = x.split(':'); return { name: n!, rect: r!.split(',').map(Number) as [number, number, number, number] } }) : [] }
 }
@@ -156,10 +157,10 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
       await page.goto('http://rt.local/'); await page.addScriptTag({ content: code })
       for (const ch of a.chapters) {
         const [, growth] = CHAPTERS[ch]!, frame = frameOf(ch)
-        const r = await page.evaluate(([u, w, h, t, tier]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, tier }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, a.tier] as const)
+        const r = await page.evaluate(([u, w, h, t, tier, nm]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, tier, ...(nm ? { [nm]: true, hide: ['Crystal', 'Brine', 'Mist'] } : {}) }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, a.tier, a.normals ? 'normals' : a.albedo ? 'albedo' : ''] as const)
         if (r.error) { results.push({ chapter: ch, frame, growth, skip: String(r.error) }); continue }
         const hvOf = (im: Img) => a.hv.map((q) => ({ name: q.name, ...hvRatio(im, q.rect) }))
-        if (a.rtOnly) { const buf = Buffer.from(String(r.png).split(',')[1]!, 'base64'); writeFileSync(join(a.out, `ch${ch}_f${frame}_${a.tier}_rt.png`), buf); results.push({ chapter: ch, frame, growth, ...(a.hv.length ? { hv: hvOf(decodePng(buf)) } : {}) }); continue }
+        if (a.rtOnly) { const buf = Buffer.from(String(r.png).split(',')[1]!, 'base64'); writeFileSync(join(a.out, `ch${ch}_f${frame}_${a.tier}_${a.normals ? 'normals' : a.albedo ? 'albedo' : 'rt'}.png`), buf); results.push({ chapter: ch, frame, growth, ...(a.hv.length ? { hv: hvOf(decodePng(buf)) } : {}) }); continue }
         const rt = decodePng(Buffer.from(String(r.png).split(',')[1]!, 'base64')), ref = decodePng(readFileSync(refs.get(ch)!))
         rtImgs.set(ch, rt); refImgs.set(ch, ref)
         writeFileSync(join(a.out, `ch${ch}_rt.png`), encodePng(rt)); copyFileSync(refs.get(ch)!, join(a.out, `ch${ch}_cycles.png`))

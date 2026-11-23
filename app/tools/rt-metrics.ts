@@ -222,3 +222,31 @@ export function blobStats(areas: readonly number[]): { count: number; total: num
   const asc = [...areas].sort((p, q) => p - q), at = (q: number) => { let c = 0; for (const a of asc) { c += a; if (c >= q * total) return a } return asc[asc.length - 1]! }
   return { count: areas.length, total, largestShare: areas[0]! / total, weightedMedian: at(0.5), p90: at(0.9) }
 }
+
+/** TIDE-ROCK-01 바위 결(법선 그림 n·0.5+0.5 — rt-compare --normals · rt-cycles-normals.py): 사각형(0..1 비율) 안에서
+ *  dev = 화소 법선과 둘레(반지름 r 상자) 평균 법선 사이 각(도) — 잔 모양의 기울기(부드러운 구름 = 작고 고름 · 각진 바위 = 크고 넓음): 중앙·90 %
+ *  edge = 이웃(오른쪽·아래)과 법선이 10°보다 크게 꺾이는 화소 쌍 몫(날카로운 모서리 · 깎인 면 경계) · hf = 법선 2차 차분 |Δ²n| 평균(고주파 에너지)
+ *  배경(거의 0 = 그림 없는 곳)은 뺌. */
+export function normalStats(im: Img, rect: readonly [number, number, number, number], r = 3): { devMedian: number; devP90: number; edge: number; hf: number; n: number } {
+  const w = im.w, h = im.h, N = new Float32Array(w * h * 3), ok = new Uint8Array(w * h)
+  for (let i = 0; i < w * h; i++) {
+    const x = im.rgb[i * 3]! / 127.5 - 1, y = im.rgb[i * 3 + 1]! / 127.5 - 1, z = im.rgb[i * 3 + 2]! / 127.5 - 1, l = Math.hypot(x, y, z)
+    if (l > 0.5) { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; ok[i] = 1 }
+  }
+  const x0 = Math.max(r, Math.floor(rect[0] * w)), x1 = Math.min(w - r - 1, Math.ceil(rect[2] * w)), y0 = Math.max(r, Math.floor(rect[1] * h)), y1 = Math.min(h - r - 1, Math.ceil(rect[3] * h))
+  const dev: number[] = [], deg = 180 / Math.PI, dot = (a: number, b: number) => N[a * 3]! * N[b * 3]! + N[a * 3 + 1]! * N[b * 3 + 1]! + N[a * 3 + 2]! * N[b * 3 + 2]!
+  let pairs = 0, sharp = 0, hf = 0, nh = 0
+  const cos10 = Math.cos(10 / deg)
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = y * w + x; if (!ok[i]) continue
+    let mx = 0, my = 0, mz = 0
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { const j = i + dy * w + dx; if (ok[j]) { mx += N[j * 3]!; my += N[j * 3 + 1]!; mz += N[j * 3 + 2]! } }
+    const ml = Math.hypot(mx, my, mz) || 1
+    dev.push(Math.acos(Math.max(-1, Math.min(1, (N[i * 3]! * mx + N[i * 3 + 1]! * my + N[i * 3 + 2]! * mz) / ml))) * deg)
+    for (const j of [i + 1, i + w]) if (ok[j]) { pairs++; if (dot(i, j) < cos10) sharp++ }
+    if (ok[i - 1] && ok[i + 1] && ok[i - w] && ok[i + w]) { let s = 0; for (let c = 0; c < 3; c++) { const v = N[i * 3 + c]!; s += Math.abs(N[(i - 1) * 3 + c]! - 2 * v + N[(i + 1) * 3 + c]!) + Math.abs(N[(i - w) * 3 + c]! - 2 * v + N[(i + w) * 3 + c]!) } hf += s; nh++ }
+  }
+  dev.sort((a, b) => a - b)
+  const q = (p: number) => (dev.length ? dev[Math.min(dev.length - 1, Math.floor(p * dev.length))]! : 0)
+  return { devMedian: q(0.5), devP90: q(0.9), edge: pairs ? sharp / pairs : 0, hf: nh ? hf / nh : 0, n: dev.length }
+}

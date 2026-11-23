@@ -4,6 +4,7 @@
  * RT2가 렌더러를 넓히면(장면 빛·재질·세계 — 계약 RtMaterial/RtLight/RtWorld) 그 손잡이가 있을 때만 부른다(setScene · 없으면 지금처럼 스튜디오 빛 — 그대로 표시).
  */
 import { createRenderer } from '../src/app/blend-gl.ts'
+import { setRtShaderDefines } from '../src/app/blend-rt-shaders.ts'
 import { cameraMatrices } from '../src/app/blend-orbit.ts'
 import { fitOf } from '../src/app/blend-view.ts'
 import type { EvaluatedMesh } from '../src/loop/blend-sidecar.ts'
@@ -13,8 +14,10 @@ interface Reply { meshes: EvaluatedMesh[]; cameras?: { name: string; active: boo
 /** RT2 손잡이(blend-gl.ts GlRenderer.setScene · setTier — 계약 RtScene) · 없으면 스튜디오 빛 */
 type Ext = { setScene?(s: unknown): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: unknown }
 
-;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number; tier?: 'high' | 'mid' | 'low' } = {}) => {
+;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number; tier?: 'high' | 'mid' | 'low'; normals?: boolean; albedo?: boolean } = {}) => {
   const res = await fetch(url), reply = await res.json() as Reply
+  setRtShaderDefines(extra.normals ? ['RT_NORMALS'] : extra.albedo ? ['RT_ALBEDO'] : []) // TIDE-ROCK-01 법선 그림(안개 없이 — 겉면 법선만)
+  if ((extra.normals || extra.albedo) && reply.world && typeof reply.world === 'object') reply.world = { ...(reply.world as Record<string, unknown>), fog: undefined, fogVolumes: [] }
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; document.body.appendChild(canvas)
   const r = createRenderer(canvas)
   if (!r) return { error: 'webgl2 없음' }
