@@ -930,8 +930,16 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     L.new(dsc.outputs[0], drip.inputs['Vector'])
     dm = _n(nt, 'ShaderNodeMapRange', 'Drip Mask', (-1100, -650), From_Min=0.82, From_Max=1.0, To_Min=0.0, To_Max=0.75)
     L.new(drip.outputs['Factor'], dm.inputs['Value'])
+    # TIDE-SALT-01 흘러내린 줄은 가파른 면에만(물은 선 벽을 타고 흘러내림 — 둥근 둔덕 윗면·바닥·천장 같은 누운 면에는 세로 줄이 생기지 않음).
+    # PC P42 둔덕 아래쪽 '약한 세로 결' = 누운 둔덕 껍질에 X 방향 줄(3.3 cm)이 화면 ~6 화소 주기로 남은 것(VM 재현 — 줄 끄면 사라짐 · 되접힘 아님).
+    # 'Drip Slope': |법선 z|(0 = 선 벽 · 1 = 누운 면) → 1..0 · 실시간 층이 같은 값을 읽음(blender_rt.surface_layers dripSlope).
+    nsep = _n(nt, 'ShaderNodeSeparateXYZ', loc=(-1350, -850), Vector=geo.outputs['Normal'])
+    nab = _n(nt, 'ShaderNodeMath', loc=(-1200, -850)); nab.operation = 'ABSOLUTE'; L.new(nsep.outputs[2], nab.inputs[0])
+    dsl = _n(nt, 'ShaderNodeMapRange', 'Drip Slope', (-1100, -850), From_Min=0.3, From_Max=0.6, To_Min=1.0, To_Max=0.0)
+    L.new(nab.outputs[0], dsl.inputs['Value'])
+    dms = _n(nt, 'ShaderNodeMath', 'Drip On Slope', (-950, -700)); dms.operation = 'MULTIPLY'; L.new(dm.outputs[0], dms.inputs[0]); L.new(dsl.outputs[0], dms.inputs[1])
     wet = _n(nt, 'ShaderNodeMath', 'Wetness', (-900, -500)); wet.operation = 'MAXIMUM'; wet.use_clamp = True
-    L.new(wetz.outputs[0], wet.inputs[0]); L.new(dm.outputs[0], wet.inputs[1])
+    L.new(wetz.outputs[0], wet.inputs[0]); L.new(dms.outputs[0], wet.inputs[1])
     dark = _n(nt, 'ShaderNodeMapRange', 'Wet Darkness', (-700, -500), From_Min=0.0, From_Max=1.0, To_Min=1.0, To_Max=0.42)  # 이름: 실시간 층(TIDE-SKILLS2-01)이 읽음
     L.new(wet.outputs[0], dark.inputs['Value'])
     wcol = _n(nt, 'ShaderNodeMix', 'Wet Darken', (-300, 450)); wcol.data_type = 'RGBA'; wcol.blend_type = 'MULTIPLY'
@@ -994,8 +1002,29 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     L.new(cva.outputs['Fac'], crev.inputs['Value'])
     bloom_v = n.new('ShaderNodeAttribute'); bloom_v.name = bloom_v.label = 'Salt Bloom'; bloom_v.attribute_type = 'OBJECT'; bloom_v.attribute_name = 'tw_salt_bloom'; bloom_v.location = (-850, 1500)
     dry = _n(nt, 'ShaderNodeMath', loc=(-650, 1150)); dry.operation = 'SUBTRACT'; dry.use_clamp = True; dry.inputs[0].default_value = 1.0; L.new(wet.outputs[0], dry.inputs[1])
-    bf = _n(nt, 'ShaderNodeMath', loc=(-650, 1350)); bf.operation = 'MULTIPLY'; L.new(ridge.outputs[0], bf.inputs[0]); L.new(bloom_v.outputs['Fac'], bf.inputs[1])
-    bf2 = _n(nt, 'ShaderNodeMath', 'Bloom Amount', (-450, 1300)); bf2.operation = 'MULTIPLY'; bf2.use_clamp = True; L.new(bf.outputs[0], bf2.inputs[0]); L.new(dry.outputs[0], bf2.inputs[1])
+    # TIDE-SALT-01(PC P42 '흰 구름 덩어리처럼 크고 대비가 셈'): 소금꽃 = 실제 염류 피복(efflorescence)처럼 — 능선·틈 가장자리(볼록 점 속성)가 '피는 자리(Bloom Cover)'를
+    # 정하고, 그 안에서 여러 옥타브 잔 잡음('Bloom Crust' — 바탕 크기 ~3 cm · 6옥타브 ~0.5 mm까지)이 문턱('Bloom Crust Mask')을 넘는 곳만 작은 결정 덩이로 맺힘.
+    # 덮임이 클수록 문턱이 내려가 덩이가 늘고 이어짐(Bloom Spread) — 시간 키 tw_salt_bloom이 오르면 능선에서 바깥으로 번짐(ART-TIME-01) · 덮임 1에서도 덩이 몫 ~½.
+    # 덩이 사이는 엷은 회백 막('Bloom Film') · 덩이는 반투명('Bloom Opacity' — 밑 암염이 비침) · 젖은 쪽 소금은 물을 먹어 어둡게('Damp Salt').
+    # 이름 붙은 노드 값은 실시간 층(blender_rt.surface_layers crust)이 그대로 읽음.
+    rup = _n(nt, 'ShaderNodeMapRange', 'Crevice Rim Up', (-1100, 1700), From_Min=-0.5, From_Max=-0.22, To_Min=0.0, To_Max=1.0)
+    rdn = _n(nt, 'ShaderNodeMapRange', 'Crevice Rim Down', (-1100, 1550), From_Min=-0.22, From_Max=0.0, To_Min=1.0, To_Max=0.0)
+    L.new(cva.outputs['Fac'], rup.inputs['Value']); L.new(cva.outputs['Fac'], rdn.inputs['Value'])
+    rim = _n(nt, 'ShaderNodeMath', loc=(-900, 1650)); rim.operation = 'MULTIPLY'; L.new(rup.outputs[0], rim.inputs[0]); L.new(rdn.outputs[0], rim.inputs[1])
+    rimw = _n(nt, 'ShaderNodeMath', 'Rim Weight', (-750, 1650)); rimw.operation = 'MULTIPLY'; L.new(rim.outputs[0], rimw.inputs[0]); rimw.inputs[1].default_value = 0.6
+    site = _n(nt, 'ShaderNodeMath', loc=(-650, 1450)); site.operation = 'MAXIMUM'; L.new(ridge.outputs[0], site.inputs[0]); L.new(rimw.outputs[0], site.inputs[1])
+    bf = _n(nt, 'ShaderNodeMath', loc=(-650, 1350)); bf.operation = 'MULTIPLY'; L.new(site.outputs[0], bf.inputs[0]); L.new(bloom_v.outputs['Fac'], bf.inputs[1])
+    cover = _n(nt, 'ShaderNodeMath', 'Bloom Cover', (-450, 1450)); cover.operation = 'MULTIPLY'; cover.use_clamp = True; L.new(bf.outputs[0], cover.inputs[0]); L.new(dry.outputs[0], cover.inputs[1])
+    crust_nz = _n(nt, 'ShaderNodeTexNoise', 'Bloom Crust', (-650, 1850), Vector=tc.outputs['Object'], Scale=18.0, Detail=6.0, Roughness=0.62)
+    spread = _n(nt, 'ShaderNodeMath', 'Bloom Spread', (-450, 1700)); spread.operation = 'MULTIPLY_ADD'
+    L.new(cover.outputs[0], spread.inputs[0]); spread.inputs[1].default_value = 0.42; L.new(crust_nz.outputs['Factor'], spread.inputs[2])
+    cmask = _n(nt, 'ShaderNodeMapRange', 'Bloom Crust Mask', (-300, 1700), From_Min=0.75, From_Max=0.77, To_Min=0.0, To_Max=1.0)
+    cmask.interpolation_type = 'SMOOTHSTEP'; L.new(spread.outputs[0], cmask.inputs['Value'])
+    bop = _n(nt, 'ShaderNodeMath', 'Bloom Opacity', (-150, 1700)); bop.operation = 'MULTIPLY'; L.new(cmask.outputs[0], bop.inputs[0]); bop.inputs[1].default_value = 0.78
+    bfilm = _n(nt, 'ShaderNodeMath', 'Bloom Film', (-300, 1500)); bfilm.operation = 'MULTIPLY'; L.new(cover.outputs[0], bfilm.inputs[0]); bfilm.inputs[1].default_value = 0.15
+    bf2 = _n(nt, 'ShaderNodeMath', 'Bloom Amount', (-150, 1500)); bf2.operation = 'ADD'; bf2.use_clamp = True; L.new(bop.outputs[0], bf2.inputs[0]); L.new(bfilm.outputs[0], bf2.inputs[1])
+    damp = _n(nt, 'ShaderNodeMapRange', 'Damp Salt', (-100, 900), From_Min=0.0, From_Max=1.0, To_Min=1.0, To_Max=0.5)
+    L.new(wet.outputs[0], damp.inputs['Value'])
     cdk = _n(nt, 'ShaderNodeMix', 'Crevice Grime', (-100, 650)); cdk.data_type = 'RGBA'; cdk.blend_type = 'MULTIPLY'
     Builder.sock(cdk, 'Factor').default_value = 1.0
     L.new(Builder.sock(wcol, 'Result', 'out'), Builder.sock(cdk, 'A'))
@@ -1003,7 +1032,13 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     L.new(cdc.outputs[0], Builder.sock(cdk, 'B'))
     bmix = _n(nt, 'ShaderNodeMix', 'Salt Bloom Mix', (150, 650)); bmix.data_type = 'RGBA'
     L.new(bf2.outputs[0], Builder.sock(bmix, 'Factor')); L.new(Builder.sock(cdk, 'Result', 'out'), Builder.sock(bmix, 'A'))
-    Builder.sock(bmix, 'B').default_value = (0.84, 0.85, 0.86, 1.0)  # 마른 소금 가루 알베도(눈 ~0.9보다 조금 어둡게 · pbr 값 표 범위 안)
+    # TIDE-SALT-01: 회백(선형 0.58 ≈ sRGB 0.79 — 예전 0.84 ≈ sRGB 0.93은 눈처럼 흼 · pbr 값 표: 마른 소금 피복은 눈보다 어둡고 밑 바위 색이 섞임) × 'Damp Salt'(젖은 쪽 어둡게)
+    bcol = _n(nt, 'ShaderNodeMix', 'Salt Bloom Colour', (0, 750)); bcol.data_type = 'RGBA'; bcol.blend_type = 'MULTIPLY'
+    Builder.sock(bcol, 'Factor').default_value = 1.0
+    Builder.sock(bcol, 'A').default_value = (0.58, 0.59, 0.58, 1.0)
+    dcc = _n(nt, 'ShaderNodeCombineColor', loc=(-100, 750)); [L.new(damp.outputs[0], dcc.inputs[k]) for k in range(3)]
+    L.new(dcc.outputs[0], Builder.sock(bcol, 'B'))
+    L.new(Builder.sock(bcol, 'Result', 'out'), Builder.sock(bmix, 'B'))
     brr = _n(nt, 'ShaderNodeMix', 'Bloom Roughness', (150, -850)); brr.data_type = 'FLOAT'
     L.new(bf2.outputs[0], Builder.sock(brr, 'Factor')); L.new(Builder.sock(rmix, 'Result', 'out'), Builder.sock(brr, 'A')); Builder.sock(brr, 'B').default_value = 0.78
     P(nt, bs, Base_Color=Builder.sock(bmix, 'Result', 'out'), Roughness=Builder.sock(brr, 'Result', 'out'), Subsurface_Weight=sss,

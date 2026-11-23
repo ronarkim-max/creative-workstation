@@ -51,6 +51,15 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 - RT3 시간·편집: 타임라인 끌기·재생 → tracks로 즉시 + geometry 늦은 것-이김 evaluate · 편집 즉시 반영 · 화면 표시("실시간(근사)" · fps)
 - RT4 품질 대조: 같은 프레임 실시간 그림 ↔ Cycles 렌더를 나란히·수치로(조수정 장 I~IV) · 차이 큰 곳을 RT2에 알림 · e2e 진짜 bpy
 
+## TIDE-SALT-01 계약 더함·근사 표(11-23 · `claude/tide-salt` — 더하기만, 옛 답·옛 앱 그대로 · 아래 RT-STRIPES-01·TIDE-SKILLS2-01 표보다 이것이 이김)
+- `RtSurfaceLayer`(wetbloom) 더함: `crust`{scale, detail, rough, lacunarity, from, to, spread, opacity, film, damp, rim[lo, mid, hi, 무게]}('Bloom Crust'·'Bloom Crust Mask'·'Bloom Spread'·'Bloom Opacity'·'Bloom Film'·'Damp Salt'·'Crevice Rim Up/Down'·'Rim Weight') · `dripSlope`[from, to, toMin, toMax]('Drip Slope') · `bloomColor`는 'Salt Bloom Colour'가 있으면 그 A 색. 없으면(옛 답) 셰이더가 예전 길.
+- 셰이더 uniform `uLay` 6 → 10 vec4(`LAYER_VEC4` — 칸 20~39: 피복·기울기). 겉면 무늬 GLSL은 `blend-rt-glsl-layers.ts`(파일 크기 상한으로 나눔).
+| 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
+|---|---|---|
+| 소금 결정 피복 | 덮임 = max(능선, 틈 가장자리 × 무게) × 소금꽃 양(물체 속성 · 시간) × 마름 · 덩이 = smoothstep(문턱, 잔 잡음 + 덮임 × 번짐) × 반투명 + 덮임 × 막 · 색 × mix(1, 젖은 쪽 어둡기, 젖음) — 노드 값 그대로 | 잔 잡음은 값 잡음 옥타브(배율·틈새 2^i·거칠기^i · 퍼짐을 Blender Noise에 맞춤 ×0.676)라 무늬는 다름(같은 몫·같은 크기 분포) · 옥타브 주파수 × 화소 크기 0.3 → 0.6이면 평균으로(빠진 퍼짐만큼 문턱을 넓힘 — 먼 곳은 덮임 기대값) · 피는 자리 밖은 잡음을 안 셈 |
+| 흘러내린 줄 기울기 | 범프 전 법선 |z| → 'Drip Slope' 값으로 줄 몫을 곱함 | 같음(Blender Geometry 법선 = 부드러운 법선) |
+| 비용 | 피는 자리 안 화소만 값 잡음 ≤ 7옥타브(먼 곳은 2~3옥타브만 — 나머지는 대역 제한으로 건너뜀) | PC GPU 미측정 — 추정 +0.05~0.2 ms(CURRENT_STATE TIDE-SALT-01) |
+
 ## RT-STRIPES-01 근사 표 고친 줄(11-23 · `claude/rt-stripes` — 형식 그대로 · 아래 TIDE-SKILLS2-01 표보다 이것이 이김)
 | 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
 |---|---|---|

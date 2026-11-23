@@ -5,7 +5,9 @@
  * · 안개는 낮은 해상도 광선 걸음(높이 감쇠 + 부피 상자) + 그림자 지도 빛살 · 톤은 AgX(three.js 근사식 — MIT, Blender AgX 기반) + Look 대비 근사 · FXAA.
  */
 
-/** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) */
+import { LAYER_PATTERNS } from './blend-rt-glsl-layers.ts'
+
+/** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) · 겉면 층 무늬는 blend-rt-glsl-layers.ts */
 const COMMON = `
 #define PI 3.14159265
 uniform vec4 uL[40]; uniform int uNL;
@@ -104,21 +106,7 @@ vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p))
   cav = h0 * 0.6 + h1 * 0.4; return n; }
 // 절차 노드(Noise·Wave·Voronoi)로 흔들리는 값의 근사: 평균 둘레 잡음(같은 노드 식은 아님 — 근사 표)
 float vary(vec3 p, float f){ return fbm(p * f) * 2.0 - 1.0; }
-// RT-STRIPES-01 대역 제한(Quilez 'filtering procedurals' · 주파수 자르기): 화소 하나가 무늬 한 주기에 가까우면 그 화소의 평균(같은 몫)으로 부드럽게 바꿈 —
-// 화소 간격보다 촘촘한 무늬를 그대로 찍으면 되접힘(앨리어싱)으로 엉뚱한 굵은 줄(PC P41 동굴 전체의 세로 획)이 생김. 가까이 보면 무늬 그대로.
-// 흘러내린 젖은 줄(Blender 'Drip Streaks' Wave 띠 X · SIN → 'Drip Mask' 문턱 t): 위상 = x·k + 왜곡 · 줄 몫 = max(0, (0.5 + 0.5 sin φ − t)/(1 − t))
-// 좌표 래핑: x를 한 주기 안으로 먼저 접어 곱함(세계 x·k가 수천 rad이 되어 낮은 정밀도에서 sin이 무너지지 않게) · 화면 미분은 접기 전 연속 값으로(접은 자리 이음매에서 튀지 않게)
-float dripMean(float t){ float s0 = clamp(2.0 * t - 1.0, -1.0, 1.0), al = asin(s0); return 0.5 / max(1e-4, 1.0 - t) * (2.0 * cos(al) - s0 * (PI - 2.0 * al)) / (2.0 * PI); }
-float dripStreak(vec3 p, float ds, float t){
-  float k = 120.0 * ds, per = 2.0 * PI / k, xw = p.x - per * floor(p.x / per);
-  float warp = 12.0 * fbm(vec3(p.xy * 6.0, p.z * 0.4) * ds * 0.25);
-  float ph = h16(h16(xw * k) + warp), fw = fwidth(p.x) * k + fwidth(warp); // 화소당 위상 변화(rad)
-  float m = clamp((0.5 + 0.5 * sin(ph) - t) / max(1e-4, 1.0 - t), 0.0, 1.0);
-  float w = PI - 2.0 * asin(clamp(2.0 * t - 1.0, -1.0, 1.0)); // 한 줄의 위상 폭 — 줄이 화소 ~3개보다 가늘면 평균 쪽으로, 1개 아래면 평균
-  return mix(m, dripMean(t), smoothstep(0.33 * w, w, fw));
-}
-// 결정 성장 줄(Wave 띠 Z · SAW): 톱니 fract — 한 주기가 화소 ~2개보다 짧으면 평균 0.5로(톱니 끊김이 화소마다 뒤섞인 얼룩이 되지 않게)
-float sawBand(float x){ float fw = fwidth(x); return mix(fract(h16(x - floor(x))), 0.5, smoothstep(0.25, 0.6, fw)); }
+${LAYER_PATTERNS}
 // RT-Q2 얇은 막 간섭(Airy · 공기 | 막 | 공기 또는 막 아래 ior) — 파장 650·532·450 nm · 두 편광 평균 근사(s 편광 진폭)
 vec3 thinFilmR(float cosI, float d, float nf, float nb){
   vec3 lam = vec3(650.0, 532.0, 450.0); float sinI2 = 1.0 - cosI * cosI, cosT = sqrt(max(0.0, 1.0 - sinI2 / (nf * nf))), cosB = sqrt(max(0.0, 1.0 - sinI2 / (nb * nb)));
@@ -149,7 +137,7 @@ void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * 
 export const RT_OPAQUE_FS = `${HEAD}${COMMON}
 in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform float uVE; uniform float uDetail;
-uniform vec4 uLay[6]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(blend-rt-scene packLayers)
+uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(blend-rt-scene packLayers · LAYER_VEC4)
 void main(){
   // 빛 겉면(면 빛 — Cycles는 카메라에 보임) · a = 2면 한쪽만(빛 −Z 쪽) — 뒤는 검정
   if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
@@ -168,12 +156,24 @@ void main(){
   if (uLayK == 2) {
     float wz = clamp((vW.z - uLay[0].x) / (abs(uLay[0].y - uLay[0].x) > 1e-4 ? uLay[0].y - uLay[0].x : -1e-4), 0.0, 1.0);
     // RT-STRIPES-01: 흘러내린 줄은 주기 2π/(6·배율·20) = 3.3 cm(배율 1.6) — 동굴 벽을 몇 m 밖에서 보면 화소보다 촘촘해 되접힘 → 대역 제한(dripStreak)
-    float wet = max(wz, dripStreak(vW, uLay[1].w, uLay[1].y) * uLay[1].z);
+    // TIDE-SALT-01 'Drip Slope': 줄은 가파른 면에만(|법선 z| → 1..0 · 누운 둔덕 윗면의 세로 결 — PC P42) · 범프 전 법선(Blender Geometry Normal)
+    float dsl = uLay[8].w > 0.5 ? clamp(mix(uLay[9].x, uLay[9].y, clamp((abs(ng.z) - uLay[8].y) / max(1e-4, uLay[8].z - uLay[8].y), 0.0, 1.0)), 0.0, 1.0) : 1.0;
+    float wet = max(wz, dsl > 0.0 ? dripStreak(vW, uLay[1].w, uLay[1].y) * uLay[1].z * dsl : 0.0);
     base *= mix(1.0, uLay[0].z, wet); rough = mix(rough, uLay[0].w, wet); coatK = max(coatK, wet * uLay[1].x);
     if (uLay[3].w > 0.5) {
       base *= mix(uLay[4].z, uLay[4].w, clamp((vA - uLay[4].x) / max(1e-4, uLay[4].y - uLay[4].x), 0.0, 1.0));
-      float b = clamp(clamp((vA - uLay[2].x) / max(1e-4, uLay[2].y - uLay[2].x), 0.0, 1.0) * uLay[2].z * (1.0 - wet), 0.0, 1.0);
-      base = mix(base, uLay[3].rgb, b); rough = mix(rough, uLay[2].w, b);
+      float ridgeM = clamp((vA - uLay[2].x) / max(1e-4, uLay[2].y - uLay[2].x), 0.0, 1.0), b;
+      if (uLay[5].x > 0.0) {
+        // TIDE-SALT-01 소금 결정 피복: 피는 자리(능선 'Ridge Mask' ∨ 틈 가장자리 'Crevice Rim' × 무게) × 소금꽃 양(시간) × 마름 → 'Bloom Cover'
+        //  덩이 = 잔 잡음 + 덮임 × 'Bloom Spread'가 'Bloom Crust Mask' 문턱을 넘는 곳(smoothstep) × 'Bloom Opacity' · 사이는 'Bloom Film' 엷은 막
+        float rim = clamp((vA - uLay[7].x) / max(1e-4, uLay[7].y - uLay[7].x), 0.0, 1.0) * (1.0 - clamp((vA - uLay[7].y) / max(1e-4, uLay[7].z - uLay[7].y), 0.0, 1.0)) * uLay[7].w;
+        float cover = clamp(max(ridgeM, rim) * uLay[2].z * (1.0 - wet), 0.0, 1.0), miss = 0.0, fwp = length(fwidth(vW)), fwc = fwidth(cover); b = 0.0;
+        if (cover > 0.0) { // 피는 자리 밖(벽 대부분 — 진짜 장면 능선 몫 ~30 %)은 잡음을 안 셈(GPU 비용) · fwidth는 갈래 밖에서(균일 흐름)
+          float sc = crustNoise(vW, uLay[5].x, uLay[5].y, uLay[5].z, uLay[9].z > 1.0 ? uLay[9].z : 2.0, fwp, miss) + cover * uLay[6].z;
+          float e = 1.7 * miss + 0.5 * uLay[6].z * fwc + 1e-4; // 문턱 넓이: 빠진 옥타브 퍼짐 + 덮임 기울기(화소 사이)
+          b = clamp(smoothstep(uLay[6].x - e, uLay[6].y + e, sc) * uLay[5].w + cover * uLay[6].w, 0.0, 1.0); }
+      } else b = clamp(ridgeM * uLay[2].z * (1.0 - wet), 0.0, 1.0); // 옛 답(피복 값 없음) — 예전 그대로
+      base = mix(base, uLay[3].rgb * mix(1.0, uLay[8].x, wet), b); rough = mix(rough, uLay[2].w, b);
     }
   }
   if (uM[5].x > 0.5) n = waterN(n, vW, uTime);
@@ -192,7 +192,7 @@ void main(){
 export const RT_TRANS_FS = `${HEAD}${COMMON}
 in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint;
-uniform vec4 uLay[6]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층
+uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(LAYER_VEC4)
 uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform highp sampler2D uBack; uniform float uBackOn; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
 vec3 viewAt(float d, vec2 uv){ vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 vec3 viewOf(vec2 uv){ return viewAt(texture(uDepth, uv).r, uv); }

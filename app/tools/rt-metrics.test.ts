@@ -1,6 +1,6 @@
 /** RT-VIEW-01 RT4: 그림 비교 수치(rt-metrics.ts) 단위 — 합성 그림으로 뜻을 확인(같음=1/0 · 밝기만 다름 · 짜임 없음 · PNG 왕복). */
 import { describe, expect, it } from 'vitest'
-import { change, compare, compareMasked, decodePng, encodePng, resize, sideBySide, stack, toLab, type Img } from './rt-metrics.ts'
+import { blobAreas, blobStats, change, compare, compareMasked, decodePng, encodePng, hvRatio, resize, sideBySide, stack, toLab, type Img } from './rt-metrics.ts'
 
 const W = 48, H = 27
 function make(f: (x: number, y: number) => [number, number, number], w = W, h = H): Img {
@@ -59,5 +59,27 @@ describe('RT-Q4 가리개 안 수치(결정만)', () => {
     const f = compareMasked(ref, flat, mask)!
     expect(f.rt.std).toBeCloseTo(0, 6); expect(f.stdRatio).toBeLessThan(0.05); expect(f.detailRatio).toBeLessThan(0.05)
     expect(compareMasked(ref, ref, make(() => [0, 0, 0]))).toBeNull()
+  })
+})
+
+describe('TIDE-SALT-01 세로 결 비 · 소금꽃 덩이 크기 분포', () => {
+  const img = (w: number, h: number, f: (x: number, y: number) => number): Img => { const rgb = new Uint8Array(w * h * 3); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) rgb.fill(Math.round(f(x, y) * 255), (y * w + x) * 3, (y * w + x) * 3 + 3); return { w, h, rgb } }
+  it('세로 줄(가로로 바뀜)이면 가로/세로 비가 크고 가로 줄이면 작음 · 사각형 밖은 세지 않음', () => {
+    const v = hvRatio(img(64, 64, (x, y) => 0.4 + 0.05 * Math.sin(x * 2.1) + 0.01 * Math.sin(y * 0.7 + x * 0.3)), [0, 0, 1, 1])
+    const hh = hvRatio(img(64, 64, (x, y) => 0.4 + 0.05 * Math.sin(y * 2.1) + 0.01 * Math.sin(x * 0.7 + y * 0.3)), [0, 0, 1, 1])
+    expect(v.ratio).toBeGreaterThan(3); expect(hh.ratio).toBeLessThan(0.34)
+    const half = hvRatio(img(64, 64, (x, y) => (x < 32 ? 0.4 + 0.05 * Math.sin(x * 2.1) + 0.01 * Math.sin(y) : 0.4 + 0.05 * Math.sin(y * 2.1) + 0.01 * Math.sin(x))), [0.6, 0, 1, 1])
+    expect(half.ratio).toBeLessThan(0.5)
+  })
+  it('덩이 넓이: 4-이웃으로 이음 · 큰 것부터 · 구름 하나 vs 잔 덩이 여럿이 통계로 갈림', () => {
+    const w = 40, h = 40, big = new Uint8Array(w * h), small = new Uint8Array(w * h)
+    for (let y = 5; y < 25; y++) for (let x = 5; x < 25; x++) big[y * w + x] = 1
+    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) { small[y * w + x] = 1; small[y * w + x + 1] = 1 }
+    small[1 * w + 1] = 1 // 세로 이웃은 이음(첫 덩이 = 3)
+    expect(blobAreas(big, w, h)).toEqual([400])
+    const s = blobAreas(small, w, h); expect(s.length).toBe(100); expect(s[0]).toBe(3)
+    const B = blobStats(blobAreas(big, w, h)), S = blobStats(s)
+    expect(B.largestShare).toBe(1); expect(S.largestShare).toBeLessThan(0.02); expect(S.weightedMedian).toBe(2); expect(B.p90).toBe(400)
+    expect(blobStats([])).toEqual({ count: 0, total: 0, largestShare: 0, weightedMedian: 0, p90: 0 })
   })
 })

@@ -39,3 +39,18 @@ describe('TIDE-SKILLS2-01 겉면 층 묶기', () => {
     expect(propsAt('Cavern', { tw_salt_bloom: 0.05 }, s.other).tw_salt_bloom).toBe(0.3)
   })
 })
+describe('TIDE-SALT-01 소금 결정 피복 · 흘러내린 줄 기울기 묶기', () => {
+  const CRUST = { scale: 18, detail: 6, rough: 0.62, lacunarity: 2, from: 0.75, to: 0.77, spread: 0.42, opacity: 0.78, film: 0.15, damp: 0.5, rim: [-0.5, -0.22, 0, 0.6] }
+  it('피복 값(노드 그대로)이 칸 20~39에 · 기울기 가리개 켬', () => {
+    const p = packLayers({ surfaceLayers: [{ ...WET, bloomColor: [0.58, 0.59, 0.58], crust: CRUST, dripSlope: [0.3, 0.6, 1, 0] }] })
+    const r = (a: number, b: number) => Array.from(p.data.slice(a, b)).map((x) => +x.toFixed(3))
+    expect(r(20, 24)).toEqual([18, 6, 0.62, 0.78]); expect(r(24, 28)).toEqual([0.75, 0.77, 0.42, 0.15]); expect(r(28, 32)).toEqual([-0.5, -0.22, 0, 0.6])
+    expect(r(32, 36)).toEqual([0.5, 0.3, 0.6, 1]); expect(r(36, 40)).toEqual([1, 0, 2, 0]); expect(r(12, 15)).toEqual([0.58, 0.59, 0.58])
+  })
+  it('옛 사이드카 답(피복·기울기 없음): 피복 배율 0 = 셰이더가 예전 길 · 기울기 꺼짐 · 젖은 쪽 어둡기 1', () => {
+    const p = packLayers({ surfaceLayers: [WET] })
+    expect(p.data[20]).toBe(0); expect(p.data[32]).toBe(1); expect(p.data[35]).toBe(0)
+    const bad = packLayers({ surfaceLayers: [{ ...WET, crust: { ...CRUST, scale: Number.NaN }, dripSlope: [0.3, Number.NaN, 1, 0] }] })
+    expect(bad.data[20]).toBe(0); expect(bad.data[35]).toBe(0)
+  })
+})
