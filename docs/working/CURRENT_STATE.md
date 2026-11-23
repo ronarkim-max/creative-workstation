@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 열째(11-23 11:04~11:10 · P40 b1aa0c3 · TIDE-SKILLS-01 새 장면 94699a1b · agent-desktop만)
+- 전체 `npm run check`(P40 전, CHECK-BATCH-01): 단위 2729 · e2e 382 통과 · 실패 0 — 목록에 없던 python 시험 한 줄(TD-PROBE-UPGRADE-01)만 알려 목록에 넣음.
+- PC 작품 폴더: 예전 장면·작품 파일을 `projects/tidewell/old-20261123-p39/`로 옮겨 두고(덮지 않음) 새 장면(sha 94699a1b…)·작품 파일을 놓음.
+- **완료(PC)**: 장면 카메라 · 재생 중 "실시간(근사) · 22 fps · 중간 · GPU 17.3 ms · 지오메트리 프레임 169(지금 191)". 장 I 앞 결정이 **흰 면·어두운 면으로 갈리고 모서리 띠·파편·안쪽 반사**가 보임 — P39의 '반투명 하늘색 판'에서 확실히 나아짐(사진 저장소 밖: /home/claude/pc-shots/p40-cam-playing-f169.png). 두 겉면 굴절 패스 비용 +0.4 ms(16.9 → 17.3).
+- **부분**: 여전히 CG 느낌(면이 매끈·광택 고름, 결정 안 깊은 색 변화 약함), 동굴 배경 어두움. 실시간 화면은 소금꽃·젖은 선의 시간 변화를 따르지 않음(Cycles만 — TIDE-SKILLS-01 한계).
+- 미검증: PC Blender에서 짓기 글의 cell_fracture 길(`tw_tools`), TD RayTK 길.
+
 ## TIDE-SKILLS-01 조수정 품질 — 스킬·부가기능으로 장면(결정·바위·소금·빛·시간) + 실시간 결정 두 겉면 굴절(11-23 · `claude/tide-skills` · 무인 · SKILLS-ADDONS-01 · 코디네이터: 결정 품질 1순위 · PC P39 '반투명 하늘색 판')
 - **완료(VM)** 장면(`build_tidewell.py` → sha `94699a1b…` · 작품 파일 다시 지음): 결정 끝면 모서리 띠(`TW_TipBevel`) · 이웃 면 휨(`TW_Vicinal`) · 속 금이 범람 동안 늘어남(`TW_FractureAmount` 키) · 떨어진 결정 파편(cell_fracture 확장 있으면 그것 · 없으면 같은 보로노이 칸 자르기 bmesh — VM은 bmesh) · 벽·둔덕 볼록/오목 점 속성 `tw_convex` → 능선 소금꽃·틈 때 · 소금꽃·젖은 선이 시간 따라(Cavern 물체 속성 키 — 범람에 젖은 선이 오르고 IV에 소금꽃이 핌) · 큰 암염만 둥근 모서리 · RimLight 띠 빛 · Cycles 확산 되비침 4. 확장 확인·켜기 `addon_tools()`(쓴 길은 장면 `tw_tools`). 자세히·표: `ARTWORK_TIDEWELL_20261122.md` TIDE-SKILLS-01.
 - **완료(VM)** 실시간 결정(`blend-rt-shaders.ts` 투과 셰이더): Wyman 2005 두 겉면 굴절을 빌림 — RT-Q4 뒷면 깊이에서 뒷면 법선(2화소 가운데 차분) → 나가는 굴절(채널마다 분산) · 임계각 넘는 길 = 안쪽 전반사(둘레 반사 + 뒷면 빛 반짝임 + 결정 속 방출 되비침 0.92) · 모서리 × 1.5(ASSUMPTION TIDE-SKILLS-EDGE). 새 단추·패널 없음. 근사 표: `RT_VIEW_CONTRACT_20261122.md` TIDE-SKILLS-01.
