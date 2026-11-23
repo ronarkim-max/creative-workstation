@@ -383,3 +383,14 @@ CW_BLENDER_SIDECAR=python3.13 node integrations/artworks/tidewell/project/build_
 - SSIM이 장 I에서 조금 내려감(0.68 → 0.61): 결정이 Cycles보다 조금 밝고(1.13배) 얼룩 띠 — 다음 조정 후보.
 
 **시험**: python 33(조수정 blend 7 · rt_q2 · photo(기대 노드 이름 바꿈: 바탕색 = 'Salt Bloom Mix', 사진 색은 틈 때 층 아래로) · project · TD 19 — RayTK 새 4) · 단위 vitest 조수정·blend-near·blend-rt·blend-gl·rt-metrics 통과 · e2e `rt-q4-crystal`(cv 0.045 → 0.84 · 밝은/어두운 10 % 1.17 → 33)·`blend-rt`·`blend-rt-time` 8 통과 · tsc 0 · oxlint 0. 사이드카 재질 답 저장(`material_cached`) 시험 1. **진짜 종단 `artwork-tidewell-real`(Electron + bpy)은 '잇기 왕복 가운데 < 4 s' 단언에서 실패 — 이 갈래 전 HEAD(옛 장면·옛 코드)도 같은 단언에서 실패(5.2 s · 5.95 MB/바퀴 · 같은 VM 같은 때)라 이 작업의 회귀가 아님**. 이 갈래: 6.2 s · 6.44 MB/바퀴(+8 % — Cavern이 커짐) · 바퀴 20(전 26) · 자리 옮김 → 평가 3.5~5.1 s(첫 판은 재질 키 때문에 35~65 s → 물체 속성 키로 고침).
+
+### 2026-11-23 TIDE-SKILLS2-01 P40 남은 차이(`claude/tide-skills2` · Claude 무인 · SKILLS-ADDONS-01)
+사용자 원문: 11-22 19:46 "진짜 사진처럼 프로 수준" · 22:54 "결과물도 좋으면서 … 실시간으로 편집 가능하게". 장면 sha `94699a1b…` → **`9b21694e…`**(`tidewell-scene-read.json`·`tidewell.cw.json` 다시 지음).
+**쓴 스킬**: find-skills · blender-lighting-lookdev(빛은 물리 값 · 그림은 노출 · 안개 속 좁은 빛) · blender-pbr-materials(거칠기 ±0.1 흔들기 · 흡수 색) · blender-animation(물체 속성 키) · blender-texturing(원칙). **부가기능**: 새로 쓴 것 없음(VM bpy 확장 0).
+| 부분 | 무엇(모두 이름 붙은 노드 값 — 앱에서 고칠 수 있음) |
+|---|---|
+| 결정 얼룩·지문 | 'Smudges' Noise(물체 좌표 4.5) → 'Smudge Roughness' 0.5~0.72 → 거칠기 + 0~0.12 |
+| 결정 깊은 색 | 'Inner Absorption' 색 (0.8, 0.92, 0.97)·1.1 → (0.54, 0.86, 0.92)·1.8(σ = 0.83, 0.25, 0.14/m) · 'Inner Scatter' 0.2 → 0.55 |
+| 빛 | 'ShaftLight' 스폿 24°(천장 틈 (0.4, 0.5, 4.3) → 둔덕 뒤 벽) · 키 260(I) → 900(III 시작) → 1300(범람 3040) → 800(IV) → 200 · 노출 0.2 → 0.45 · 세계 그대로 |
+| 실시간 잇기 | 이름 붙임: 'Wet Darkness'·'Drip Mask'·'Wet Coat'(사이드카 surfaceLayers가 읽음) |
+Cycles ↔ 실시간(320×180 · 가리개 고정): 휘도 비 I 1.11 → 1.14 · II 0.83 → 0.73 · IV 0.83 → 0.83 · SSIM I 0.614 → 0.627 · II 0.333 → 0.329 · IV 0.489 → 0.482 · Cycles 평균 I 0.056 → 0.065 · II 0.327 → 0.355 · IV 0.069 → 0.080. 직접 본 그림: Cycles 장 II 결정 몸통이 청록으로 깊어지고 뒤 벽이 조금 살아남 · 실시간은 결정 띠·얼룩마다 광택이 갈리고 흰 날림이 줄었으나 장 II 결정·아래 벽은 Cycles보다 어두움(근사 표). 자세히: CURRENT_STATE TIDE-SKILLS2-01 · RT_VIEW_CONTRACT TIDE-SKILLS2-01.

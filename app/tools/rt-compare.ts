@@ -7,6 +7,7 @@
  *   node tools/rt-compare.ts [--chapters 1,2,3,4] [--size 640x360] [--samples 24] [--out /home/claude/rt-compare/<tag>] [--tag 이름]
  *                           [--ref repo|render|<폴더>] [--blend <tidewell.blend>] [--keep-json] [--renderer <작업 가지>] [--sidecar <작업 가지>]
  * --renderer/--sidecar: 다른 작업 가지(예 RT2 /home/claude/wt/rt-render · RT1 /home/claude/wt/rt-data)의 렌더러·사이드카를 읽기만 해서 씀(합치기 전 미리 대조)
+ * --mask-from <폴더>: 결정 가리개를 앞 대조 폴더의 그림으로 고정(장면 빛·세계를 바꾼 전후를 같은 화소에서)
  * --ref repo  : 저장소 renders/*.png(장면 지문이 문서 값과 같을 때만 — 아니면 다시 렌더) · render: 늘 새로 · 폴더: 그 안 tidewell_chN_fXXXX.png
  * 참조는 /home/claude/rt-compare/ref/<장면 sha 8>_<크기>_<표본>/에 남겨 다시 씀(같은 장면·설정이면 렌더 안 함).
  * 건너뜀(실패 아님 — 출력에 SKIP 이유): bpy가 깔린 python(CW_BLENDER_SIDECAR 또는 python3.13)이 없음 → 전부 · Chromium 없음 → 실시간 쪽.
@@ -33,7 +34,7 @@ export function args(argv: readonly string[]) {
   const [w, h] = opt('--size', '640x360').toLowerCase().split('x').map(Number) as [number, number]
   const tag = opt('--tag', new Date().toISOString().slice(0, 16).replace(/[:T]/g, ''))
   return { chapters: opt('--chapters', '1,2,3,4').split(',').map(Number), w, h, samples: Number(opt('--samples', '24')), tag,
-    out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json'), renderer: argv.includes('--renderer') ? resolve(opt('--renderer', '')) : undefined, sidecar: argv.includes('--sidecar') ? resolve(opt('--sidecar', '')) : undefined }
+    out: opt('--out', `/home/claude/rt-compare/${tag}`), ref: opt('--ref', 'repo'), blend: resolve(opt('--blend', join(TW, 'blender/tidewell.blend'))), keepJson: argv.includes('--keep-json'), maskFrom: argv.includes('--mask-from') ? resolve(opt('--mask-from', '')) : undefined, renderer: argv.includes('--renderer') ? resolve(opt('--renderer', '')) : undefined, sidecar: argv.includes('--sidecar') ? resolve(opt('--sidecar', '')) : undefined }
 }
 
 export function findPython(): string | null {
@@ -155,7 +156,10 @@ export async function run(argv: readonly string[]): Promise<RunResult> {
         // RT-Q4: 결정만 그린 그림(다른 물체 숨김 · 같은 카메라·빛) = 가리개 → 결정 안에서만 휘도·퍼짐(면마다 밝기 차)·밝은 몫·ΔE
         const objs = (r.objects as string[] | undefined) ?? [], others = objs.filter((o) => o !== 'Crystal')
         let crystal: MaskedCompare | null = null
-        if (objs.includes('Crystal')) {
+        // TIDE-SKILLS2-01 --mask-from <앞 대조 폴더>: 결정 가리개를 그 폴더의 chN_crystal_only.png로 고정(세계 색·안개를 바꾸면 AgX가 검정 둘레를 들어 올려 가리개가 달라짐 — 같은 화소에서 전후를 잼)
+        const fixed = a.maskFrom ? join(a.maskFrom, `ch${ch}_crystal_only.png`) : null
+        if (fixed && existsSync(fixed)) { const mk = decodePng(readFileSync(fixed)); copyFileSync(fixed, join(a.out, `ch${ch}_crystal_only.png`)); crystal = compareMasked(ref, rt, maskOf(resize(mk, ref.w, ref.h), 24)) }
+        else if (objs.includes('Crystal')) {
           const mr = await page.evaluate(([u, w, h, t, hide]) => (globalThis as unknown as { rtRender(u: string, w: number, h: number, x: unknown): Promise<Record<string, unknown>> }).rtRender(u, w, h, { time: t, hide }), [`http://rt.local/ch${ch}`, a.w, a.h, frame / 24, others] as const)
           if (!mr.error) { const mk = decodePng(Buffer.from(String(mr.png).split(',')[1]!, 'base64')); writeFileSync(join(a.out, `ch${ch}_crystal_only.png`), encodePng(mk)); crystal = compareMasked(ref, rt, maskOf(resize(mk, ref.w, ref.h), 24)) }
         }

@@ -21,7 +21,13 @@ export interface RtMaterial { name: string; baseColor: number[]; metallic: numbe
   /** RT-Q2: Principled Thin Wall(얇은 벽 — 굴절 없이 지나감: 균열 막·비눗방울) */ thinWall?: boolean
   maps?: { baseColor?: string; roughness?: string; normal?: string; height?: string }
   /** RT1: Normal에 이어진 범프 노드 이름(있으면 범프 근사 — 이름이 무엇이든) */ bump?: string[]
+  /** TIDE-SKILLS2-01: 화소마다 따라 하는 겉면 층(사이드카 blender_rt.surface_layers — 이름 붙은 노드의 값) */ surfaceLayers?: RtSurfaceLayer[]
   approx?: string[] }
+/** TIDE-SKILLS2-01 겉면 층(계약 RT_VIEW_CONTRACT TIDE-SKILLS2-01). crystal = 성장 줄·뿌리 흐림·얼룩(점 속성 축 높이) · wetbloom = 젖은 선(물체 속성 높이)·흘러내린 줄·소금꽃(점 속성 볼록 × 물체 속성)·틈 때 */
+export interface RtSurfaceLayer { kind: 'crystal' | 'wetbloom'; attr?: string; comp?: number
+  bandFreq?: number; bandRough?: number; milky?: number[]; smudge?: number[]
+  wetTop?: number; wetBottom?: number; wetProp?: string; wetDark?: number; wetRough?: number; wetCoat?: number; drip?: number[]; dripScale?: number
+  ridge?: number[]; bloomProp?: string; bloomColor?: number[]; bloomRough?: number; crevice?: number[] }
 export interface RtLight { name: string; type: 'POINT' | 'SUN' | 'SPOT' | 'AREA'; color: number[]; energy: number; radius: number; spotSize?: number; spotBlend?: number; size?: number[]; matrix: number[]; /** false = 그림자 끔(Blender 빛 설정) */ shadow?: boolean; /** 면 빛 모양(SQUARE·RECTANGLE·DISK·ELLIPSE) */ shape?: string
   /** RT-Q2: Cycles 빛 광선 보임(없으면 다 보임) — camera = 빛 겉면이 화면에 보임 · volume_scatter = 부피 산란 */ visible?: Partial<Record<'camera' | 'diffuse' | 'glossy' | 'transmission' | 'volume_scatter', boolean>> }
 export interface RtFogBox { box: number[][]; density: number; color: number[]; anisotropy: number; absorption?: number[] }
@@ -40,7 +46,8 @@ function material(x: unknown): RtMaterial | null {
   return { name: m.name, baseColor: vec(m.baseColor, 3, [0.8, 0.8, 0.8]).concat(num((m.baseColor as number[] | undefined)?.[3], 1, 0, 1)), metallic: num(m.metallic, 0, 0, 1), roughness: num(m.roughness, 0.5, 0, 1),
     ior: num(m.ior, 1.45, 1, 3), transmission: num(m.transmission, 0, 0, 1), dispersion: num(m.dispersion, 0, 0, 1), emission: vec(m.emission, 3, [0, 0, 0]), emissionStrength: num(m.emissionStrength, 0, 0),
     ...(m.volumeOnly ? { volumeOnly: true } : {}), ...(m.thinWall ? { thinWall: true } : {}), ...(m.thinFilm && fin(m.thinFilm.thickness) ? { thinFilm: { thickness: Math.max(0, m.thinFilm.thickness), ior: num(m.thinFilm.ior, 1.33, 1, 3) } } : {}), coat: num(m.coat, 0, 0, 1), coatRoughness: num(m.coatRoughness, 0.03, 0, 1),
-    alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}), ...(Array.isArray(m.bump) && m.bump.length ? { bump: m.bump.filter((s) => typeof s === 'string') } : {}) }
+    alpha: num(m.alpha, 1, 0, 1), subsurface: num(m.subsurface, 0, 0, 1), subsurfaceColor: vec(m.subsurfaceColor, 3, [1, 1, 1]), ...(vol ? { volume: vol } : {}), ...(m.maps ? { maps: m.maps } : {}), ...(Array.isArray(m.approx) ? { approx: m.approx.filter((s) => typeof s === 'string') } : {}), ...(Array.isArray(m.bump) && m.bump.length ? { bump: m.bump.filter((s) => typeof s === 'string') } : {}),
+    ...(Array.isArray(m.surfaceLayers) ? (() => { const l = m.surfaceLayers.filter((x) => x && (x.kind === 'crystal' || x.kind === 'wetbloom')); return l.length ? { surfaceLayers: l } : {} })() : {}) }
 }
 function light(x: unknown): RtLight | null {
   const l = x as Partial<RtLight> | null
@@ -236,4 +243,34 @@ export function applyTrack(s: RtScene, t: RtSampleLike | null | undefined): RtSc
     }
   }
   return { ...s, lights, materials, world }
+}
+
+/** TIDE-SKILLS2-01: 겉면 층 → 셰이더 uniform(vec4 × LAYER_VEC4) + 종류(0 없음 · 1 crystal · 2 wetbloom). props = 그 물체 속성의 지금 값(트랙 표본 > evaluate 값 > 노드 기본값).
+ *  crystal  [줄 주파수, 줄 거칠기, 흐림 from, 흐림 to] [흐림 거칠기 to min, to max, 0, 0] [얼룩 배율, 얼룩 from, 얼룩 to, 얼룩 거칠기] 0 0 0
+ *  wetbloom [젖음 위, 젖음 아래, 젖은 어둡기, 젖은 거칠기] [젖은 코트, 줄 문턱, 줄 최대, 줄 배율] [볼록 from, 볼록 to, 소금꽃 양, 소금꽃 거칠기] [소금꽃 색 rgb, 0] [틈 from, 틈 to, 틈 to min, 틈 to max] 0 */
+export const LAYER_VEC4 = 6
+export function packLayers(m: Pick<RtMaterial, 'surfaceLayers'>, props: Readonly<Record<string, number>> = {}): { kind: number; data: Float32Array } {
+  const d = new Float32Array(LAYER_VEC4 * 4), L = m.surfaceLayers?.[0]
+  if (!L) return { kind: 0, data: d }
+  const n = (v: unknown, def: number) => (fin(v) ? v : def), a = (v: unknown, k: number, def: number) => (Array.isArray(v) && fin(v[k]) ? v[k] as number : def)
+  const prop = (name: string | undefined, def: number) => (name && fin(props[name]) ? props[name]! : def)
+  if (L.kind === 'crystal') {
+    d.set([n(L.bandFreq, 0), n(L.bandRough, 0), a(L.milky, 0, 0), a(L.milky, 1, 0)], 0)
+    d.set([a(L.milky, 2, 0), a(L.milky, 3, 0), 0, 0], 4)
+    d.set([a(L.smudge, 0, 0), a(L.smudge, 1, 0.5), a(L.smudge, 2, 0.7), a(L.smudge, 3, 0)], 8)
+    return { kind: 1, data: d }
+  }
+  d.set([prop(L.wetProp, n(L.wetTop, 0)), n(L.wetBottom, 0), n(L.wetDark, 1), n(L.wetRough, 0.12)], 0)
+  d.set([n(L.wetCoat, 0), a(L.drip, 0, 1), a(L.drip, 1, 0), n(L.dripScale, 1.6)], 4)
+  d.set([a(L.ridge, 0, 0), a(L.ridge, 1, 1), L.bloomProp ? prop(L.bloomProp, 0) : 0, n(L.bloomRough, 0.78)], 8)
+  d.set([a(L.bloomColor, 0, 0.84), a(L.bloomColor, 1, 0.85), a(L.bloomColor, 2, 0.86), L.attr ? 1 : 0], 12)
+  d.set(L.crevice?.length === 4 && L.crevice.every(fin) ? L.crevice : [0, 0, 1, 1], 16)
+  return { kind: 2, data: d }
+}
+/** 그 물체 속성의 지금 값: 트랙 표본(`물체|prop:이름`) > evaluate 메시 props */
+export function propsAt(object: string, meshProps: unknown, other?: ReadonlyMap<string, number[]> | null): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (meshProps && typeof meshProps === 'object') for (const [k, v] of Object.entries(meshProps)) if (fin(v)) out[k] = v
+  if (other) for (const [k, v] of other) { const pre = `${object}|prop:`; if (k.startsWith(pre) && fin(v?.[0])) out[k.slice(pre.length)] = v[0]! }
+  return out
 }

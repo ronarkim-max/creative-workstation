@@ -3693,6 +3693,11 @@
     "python test_artwork_tidewell_blend.TidewellBlend.test_materials_not_default",
     "python test_artwork_tidewell_blend.TidewellBlend.test_node_value_edit_and_inverse",
     "python test_artwork_tidewell_blend.TidewellBlend.test_world_frame_drives_dissolve_and_marks_animated",
+    "python test_tidewell_layers.TidewellLayers.test_cavern_layers_from_nodes",
+    "python test_tidewell_layers.TidewellLayers.test_crystal_layers_from_nodes",
+    "python test_tidewell_layers.TidewellLayers.test_prop_tracks_follow_keys",
+    "python test_tidewell_layers.TidewellLayers.test_shaft_light_and_exposure",
+    "python test_tidewell_layers.TidewellLayers.test_vertex_scalar_and_props",
     "python test_tidewell_photo.TidewellPhoto.test_photo_layer_wiring_and_sidecar_maps",
     "python test_tidewell_project.TidewellProjectScene.test_growth_range_matches_link_range",
     "python test_tidewell_project.TidewellProjectScene.test_scene_read_matches_stored",
@@ -3786,13 +3791,20 @@
     "unit src/app/ai-mcp-report.test.ts › AI-MCP-01 카드 줄 PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기는 고친 수에 안 넣고 따로 말함",
     "unit src/app/ai-parallel-build.test.ts › SPEED-PAR-01 ai-parallel-build PK-18: 끝 답을 받았어도 짓는 도중 실행기가 멈춰 고친 것이 사라졌으면 지었음이 아님 — 남은 쓰기 0 = 못 지음 · 있으면 일부",
     "e2e ai-chat-max.spec.ts › AI-MAX-LINK-01 대화 → Max 숫자 상자로 앱 값 잇기(부름 안에 지은 상자) · 적용하면 그물이 보냄 · 실행 취소로 빠짐",
+    "e2e rt-layers.spec.ts › TIDE-SKILLS2-01 소금꽃·젖은 선이 트랙(물체 속성) 값을 따라 바뀜 · 결정 겉면 층이 결정 화소를 바꿈",
     "unit src/app/ai-chat.test.ts › AI-CHAT-01 대화 지시문·답 읽기 AI-MAX-LINK-01 대화 지시문: Max 줄은 넘길 때만(토큰) · 그 줄의 경로 모양 /max/cwai_<name>",
+    "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 결정 층: 줄 주파수·폭 · 뿌리 흐림 · 얼룩",
+    "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 물체 속성 시간 값: 트랙 표본(prop:)이 evaluate 값을 이김 · 다른 물체 것은 안 섞임",
+    "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 사이드카 tracks의 prop: 트랙이 그 프레임 표본에 들어감(재생·끌기 = 그 프레임 값 · ART-TIME-01)",
+    "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 사이드카 재질의 surfaceLayers를 읽음(모르는 종류는 버림) · 층 없으면 종류 0",
+    "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 젖은 선·소금꽃 양은 물체 속성 값(없으면 노드 기본값) — 노드 값은 그대로",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 부를 때 없던 숫자 상자(그 부름 안에 MCP로 지음)도 검사하는 순간의 구조로 받음 → 그물 보내기 노드 · 실행 취소 한 칸 · 그물이 앱 값을 그 상자로",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 예전(부를 때 찍은 구조)이라면 거절됐을 자리 — 지금 구조에도 없으면 여전히 거절(지어낸 자리)",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max가 안 이어졌으면 보내기 노드 없음(바깥 구조가 없으면 send는 받지 않음 — 지금처럼)",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 BLEND-MAX-01(사용자 결정 11-23 ①(가)): 내장 Blender 평가 면적에 이은 send도 그물 보내기 노드로 지음 — 사이드카 값이 오기 전엔 쉬고, 온 지금 값을 보냄",
     "unit src/loop/ai-chat-sends.test.ts › AI-MAX-LINK-01 대화 → Max 값 잇기 Max MCP 줄(desktop): 월드 시계 주소·포트가 앱이 실제로 보내는 것과 같음 · 받는 상자는 진짜 Max 물체 이름",
     "node AI-MAX-LINK-01: Max가 붙으면 Claude 글에 월드 시계 받기([udpreceive 7405] → [route /cw/world/beat …])와 박 맞추기 — 앱이 보내는 포트·주소 그대로 · 안 붙으면 없음",
-    "node PERF-LINK-01 typedMeshes: 평가 답의 메시만 형식 배열로(값 그대로 · 같음 표시·다른 답은 그대로) — 화면 IPC가 바이트 덩어리로 옮김"
+    "node PERF-LINK-01 typedMeshes: 평가 답의 메시만 형식 배열로(값 그대로 · 같음 표시·다른 답은 그대로) — 화면 IPC가 바이트 덩어리로 옮김",
+    "node TIDE-SKILLS2-01 typedMeshes vertexScalar: base64·배열 모두 같은 값의 Float32Array · props는 그대로"
   ]
 }

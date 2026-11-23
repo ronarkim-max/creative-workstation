@@ -184,3 +184,13 @@ test('RT-VIEW-01 typedMeshes b64·faceMaterial: 사이드카가 base64로 보낸
   assert.deepEqual([...b.bakes[0].mesh.uvs], [0.5, 0.25]); assert.equal(b.bakes[0].meshFile, 'bake-A-k-mesh.json'); assert.deepEqual(b.bakes[1], { object: 'C', error: 'x' });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('TIDE-SKILLS2-01 typedMeshes vertexScalar: base64·배열 모두 같은 값의 Float32Array · props는 그대로', () => {
+  const v = new Float32Array([0.25, -0.5, 1]), b64 = Buffer.from(v.buffer).toString('base64');
+  const r = { ok: true, type: 'evaluated', meshes: [{ object: 'Cavern', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], vertexScalar: b64, vertexScalarName: 'tw_convex.0', props: { tw_salt_bloom: 0.3 } },
+    { object: 'Crystal', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], vertexScalar: [0.1, 0.2, 0.3] }] };
+  const t = typedMeshes(r);
+  assert.ok(t.meshes[0].vertexScalar instanceof Float32Array); assert.deepEqual(Array.from(t.meshes[0].vertexScalar), [0.25, -0.5, 1]);
+  assert.deepEqual(t.meshes[0].props, { tw_salt_bloom: 0.3 }); assert.equal(t.meshes[0].vertexScalarName, 'tw_convex.0');
+  assert.deepEqual(Array.from(t.meshes[1].vertexScalar), Array.from(new Float32Array([0.1, 0.2, 0.3])));
+});

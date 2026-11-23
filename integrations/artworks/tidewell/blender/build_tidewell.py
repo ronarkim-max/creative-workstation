@@ -740,8 +740,14 @@ def crystal_material():
     milky = _n(nt, 'ShaderNodeMapRange', 'Milky Base', (-650, -400), From_Min=0.32, From_Max=0.0, To_Min=0.0, To_Max=0.22)
     L.new(sepl.outputs[2], milky.inputs['Value'])  # 뿌리 쪽은 뿌옇게(자연 결정은 붙은 쪽이 흐림)
     sr2 = _n(nt, 'ShaderNodeMath', loc=(-300, -350)); sr2.operation = 'ADD'; L.new(sr.outputs[0], sr2.inputs[0]); L.new(milky.outputs[0], sr2.inputs[1])
+    # TIDE-SKILLS2-01(blender-pbr-materials '거칠기가 사실감을 쥔다 — 한 값은 가짜, ±0.1~0.2로 흔들기'): 얼룩·지문 자국(물방울 마른 자리·손때)이
+    # 면마다 다른 광택 조각을 만듦 — 매끈한 결정 면이 고른 광택(CG 느낌 · PC P40)이던 것. 낮은 주파수 Noise의 높은 쪽만 → 거칠기 + 0~0.12
+    smg = _n(nt, 'ShaderNodeTexNoise', 'Smudges', (-900, -1050), Vector=tc.outputs['Object'], Scale=4.5, Detail=3.0, Roughness=0.6)
+    smr = _n(nt, 'ShaderNodeMapRange', 'Smudge Roughness', (-650, -1050), From_Min=0.5, From_Max=0.72, To_Min=0.0, To_Max=0.12)
+    L.new(smg.outputs['Factor'], smr.inputs['Value'])
+    sr3 = _n(nt, 'ShaderNodeMath', loc=(-250, -500)); sr3.operation = 'ADD'; L.new(sr2.outputs[0], sr3.inputs[0]); L.new(smr.outputs[0], sr3.inputs[1])
     rmix = n.new('ShaderNodeMath'); rmix.operation = 'MULTIPLY_ADD'; rmix.location = (-150, -100); rmix.name = 'Melt Frost'
-    L.new(melt.outputs['Fac'], rmix.inputs[0]); rmix.inputs[1].default_value = 0.34; L.new(sr2.outputs[0], rmix.inputs[2])
+    L.new(melt.outputs['Fac'], rmix.inputs[0]); rmix.inputs[1].default_value = 0.34; L.new(sr3.outputs[0], rmix.inputs[2])
     # 범프: 성장 줄(아주 얕게) + 잔 물결 자국(녹은 면 hillock)
     hk = _n(nt, 'ShaderNodeTexVoronoi', 'Etch Hillocks', (-900, -900), Vector=tc.outputs['Object'], Scale=90.0)
     hk.feature = 'SMOOTH_F1'
@@ -765,9 +771,11 @@ def crystal_material():
     # 안쪽 볼륨: 고른(homogeneous) 흡수 색 + 엷은 산란 — 금·포유물은 GN이 실제 면으로 넣음(TW_FractureMat · TW_InclusionMat).
     # (처음엔 Voronoi 경계 볼륨 판으로 금을 만들었으나 CPU 렌더가 약 3배 느려 면으로 바꿈 — 240×135 8표본 346 s → 125 s)
     va = n.new('ShaderNodeVolumeAbsorption'); va.location = (300, -250); va.name = 'Inner Absorption'
-    va.inputs['Color'].default_value = (0.8, 0.92, 0.97, 1.0); va.inputs['Density'].default_value = 1.1
+    # TIDE-SKILLS2-01: 두께에 따른 색(Beer–Lambert): 흡수 계수 σ = 밀도 × (1 − 색) = (0.83, 0.25, 0.14)/m — 얇은 끝은 거의 무색, 두꺼운 뿌리·겹친 곳은
+    # 청록으로 깊어짐(예전 (0.22, 0.09, 0.03)은 0.6 m에서도 12 %라 색 변화가 거의 안 보였음 — PC P40 '깊은 색 변화 약함') · 산란 0.2 → 0.55(결정 속 엷은 안개·뿌연 빛)
+    va.inputs['Color'].default_value = (0.54, 0.86, 0.92, 1.0); va.inputs['Density'].default_value = 1.8
     vs = n.new('ShaderNodeVolumeScatter'); vs.location = (300, -450); vs.name = 'Inner Scatter'
-    vs.inputs['Color'].default_value = (0.92, 0.97, 1.0, 1.0); vs.inputs['Density'].default_value = 0.2
+    vs.inputs['Color'].default_value = (0.92, 0.97, 1.0, 1.0); vs.inputs['Density'].default_value = 0.55
     Builder.sock(vs, 'Anisotropy').default_value = 0.55
     add = n.new('ShaderNodeAddShader'); add.location = (700, -300)
     L.new(va.outputs[0], add.inputs[0]); L.new(vs.outputs[0], add.inputs[1])
@@ -920,11 +928,11 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     drip.bands_direction = 'X'; drip.wave_profile = 'SIN'
     dsc = _n(nt, 'ShaderNodeMapping', loc=(-1550, -700)); L.new(tc.outputs['Object'], dsc.inputs['Vector']); dsc.inputs['Scale'].default_value = (6.0, 6.0, 0.4)
     L.new(dsc.outputs[0], drip.inputs['Vector'])
-    dm = _n(nt, 'ShaderNodeMapRange', loc=(-1100, -650), From_Min=0.82, From_Max=1.0, To_Min=0.0, To_Max=0.75)
+    dm = _n(nt, 'ShaderNodeMapRange', 'Drip Mask', (-1100, -650), From_Min=0.82, From_Max=1.0, To_Min=0.0, To_Max=0.75)
     L.new(drip.outputs['Factor'], dm.inputs['Value'])
     wet = _n(nt, 'ShaderNodeMath', 'Wetness', (-900, -500)); wet.operation = 'MAXIMUM'; wet.use_clamp = True
     L.new(wetz.outputs[0], wet.inputs[0]); L.new(dm.outputs[0], wet.inputs[1])
-    dark = _n(nt, 'ShaderNodeMapRange', loc=(-700, -500), From_Min=0.0, From_Max=1.0, To_Min=1.0, To_Max=0.42)
+    dark = _n(nt, 'ShaderNodeMapRange', 'Wet Darkness', (-700, -500), From_Min=0.0, From_Max=1.0, To_Min=1.0, To_Max=0.42)  # 이름: 실시간 층(TIDE-SKILLS2-01)이 읽음
     L.new(wet.outputs[0], dark.inputs['Value'])
     wcol = _n(nt, 'ShaderNodeMix', 'Wet Darken', (-300, 450)); wcol.data_type = 'RGBA'; wcol.blend_type = 'MULTIPLY'
     Builder.sock(wcol, 'Factor').default_value = 1.0
@@ -945,7 +953,7 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     rmix = n.new('ShaderNodeMix'); rmix.name = 'Sparkle Roughness'; rmix.location = (-300, -850)
     L.new(spark.outputs[0], Builder.sock(rmix, 'Factor')); L.new(Builder.sock(wr, 'Result', 'out'), Builder.sock(rmix, 'A')); Builder.sock(rmix, 'B').default_value = 0.03
     coat = _n(nt, 'ShaderNodeMath', 'Water Film', (-300, -1050)); coat.operation = 'MAXIMUM'; L.new(spark.outputs[0], coat.inputs[0])
-    wc = _n(nt, 'ShaderNodeMath', loc=(-500, -1050)); wc.operation = 'MULTIPLY'; L.new(wet.outputs[0], wc.inputs[0]); wc.inputs[1].default_value = 0.8
+    wc = _n(nt, 'ShaderNodeMath', 'Wet Coat', (-500, -1050)); wc.operation = 'MULTIPLY'; L.new(wet.outputs[0], wc.inputs[0]); wc.inputs[1].default_value = 0.8
     L.new(wc.outputs[0], coat.inputs[1])
     # 요철(범프) 세 층: 큰 결정면 Voronoi + 중간 노이즈 + 잔 알갱이
     fac = n.new('ShaderNodeTexVoronoi'); fac.location = (-1300, -1300); fac.inputs['Scale'].default_value = 9.0
@@ -1303,12 +1311,20 @@ pool, pool_d = light('PoolGlow', 'AREA', (2.6, 1.7, -1.5), (math.radians(-60), m
 # 결정 기둥 면에 세로로 긴 반사 띠가 서고 모서리마다 끊겨 면 구분이 살아남(정사각 빛은 둥근 점 반사).
 rim, rim_d = light('RimLight', 'AREA', (-2.2, 3.4, 3.1), (math.radians(-58), 0.0, math.radians(-148)), (0.55, 0.72, 1.0), 260.0, shape='RECTANGLE', size=0.3, size_y=2.6)
 core, core_d = light('CoreGlow', 'POINT', (0.0, 0.0, 0.5), (0, 0, 0), (1.0, 0.82, 0.62), 12.0, shadow_soft_size=0.7)
-core.visible_transmission = False  # 결정을 굴절해 지나는 눈길에 빛 공이 하얀 점으로 비침(장 II 렌더에서 봄) — 결정 속 조명은 그대로
+core.visible_transmission = False
+# TIDE-SKILLS2-01(blender-lighting-lookdev — 안개 낀 실내는 위에서 내리는 좁은 빛이 안개 속 빛줄기(god ray)를 만들고, 바닥·둔덕에 밝은 웅덩이 → 동굴이
+# '어둡고 평평'(PC P40)하던 것에 깊이와 방향이 생김): 천장 틈에서 둔덕 쪽으로 내리는 좁은 스폿. 실제 와트 · 노출로 전체를 조절(스킬 '빛은 물리적으로, 그림은 노출로').
+# 빛줄기 세기는 Mist 'Mist Density' 키를 따라 장 III(범람 — 안개가 가장 짙음)에서 가장 굵음. 실시간 화면은 이 빛의 그림자 지도로 같은 빛살을 그림(안개 광선 걸음).
+import mathutils  # noqa: E402
+_sh_loc, _sh_aim = mathutils.Vector((0.4, 0.5, 4.3)), mathutils.Vector((-0.7, 2.3, 0.3))  # 둔덕 뒤 벽 쪽으로 — 결정 뒤에 밝은 벽·안개 빛살(앞 둔덕을 덮어 밝히면 평평한 회색 판이 됨: 첫 판 160×90 대조)
+shaft, shaft_d = light('ShaftLight', 'SPOT', tuple(_sh_loc), tuple((_sh_aim - _sh_loc).to_track_quat('-Z', 'Y').to_euler()), (0.8, 0.9, 1.0), 900.0,
+                       spot_size=math.radians(24), spot_blend=0.45, shadow_soft_size=0.12)  # 결정을 굴절해 지나는 눈길에 빛 공이 하얀 점으로 비침(장 II 렌더에서 봄) — 결정 속 조명은 그대로
 LIGHT_KEYS = {
     'CausticDown': ((CHAPTER_FRAMES[0], 0.0), (CHAPTER_FRAMES[1] - 80, 0.0), (CHAPTER_FRAMES[1], 300.0), (CHAPTER_FRAMES[2], 900.0), (3300, 1600.0), (CHAPTER_FRAMES[3], 700.0), (END_FRAME, 0.0)),
     'CausticSpot': ((CHAPTER_FRAMES[0], 110.0), (CHAPTER_FRAMES[1] - 80, 140.0), (CHAPTER_FRAMES[1], 2000.0), (CHAPTER_FRAMES[2], 3200.0), (3300, 4200.0), (CHAPTER_FRAMES[3], 2200.0), (END_FRAME, 0.0)),
     'PoolGlow': ((CHAPTER_FRAMES[0], 8.0), (CHAPTER_FRAMES[1] - 80, 10.0), (CHAPTER_FRAMES[1], 220.0), (CHAPTER_FRAMES[2], 420.0), (CHAPTER_FRAMES[3], 120.0), (4400, 40.0), (END_FRAME, 0.0)),
     'RimLight': ((CHAPTER_FRAMES[0], 12.0), (CHAPTER_FRAMES[1] - 80, 16.0), (CHAPTER_FRAMES[1], 220.0), (CHAPTER_FRAMES[2], 380.0), (CHAPTER_FRAMES[3], 160.0), (END_FRAME, 4.0)),
+    'ShaftLight': ((CHAPTER_FRAMES[0], 260.0), (CHAPTER_FRAMES[1] - 80, 320.0), (CHAPTER_FRAMES[1], 600.0), (CHAPTER_FRAMES[2], 900.0), (3040, 1300.0), (CHAPTER_FRAMES[3], 800.0), (4400, 600.0), (END_FRAME, 200.0)),
     'CoreGlow': ((CHAPTER_FRAMES[0], 1.5), (CHAPTER_FRAMES[1] - 80, 3.0), (CHAPTER_FRAMES[1], 12.0), (CHAPTER_FRAMES[2], 22.0), (3040, 8.0), (CHAPTER_FRAMES[3], 14.0), (END_FRAME, 0.0)),
 }
 for nm, keys in LIGHT_KEYS.items():
@@ -1360,7 +1376,7 @@ if bgn is None:
     bgn = world.node_tree.nodes.new('ShaderNodeBackground')
     wo = next(n for n in world.node_tree.nodes if n.bl_idname == 'ShaderNodeOutputWorld')
     world.node_tree.links.new(bgn.outputs[0], wo.inputs['Surface'])
-bgn.inputs['Color'].default_value = (0.004, 0.006, 0.01, 1.0)
+bgn.inputs['Color'].default_value = (0.004, 0.006, 0.01, 1.0)  # TIDE-SKILLS2-01: 0.008로 올려 보니 실시간은 고른 바탕 빛으로 벽 전체를 들어 올리고(막힌 동굴이라 Cycles는 거의 안 받음) 평평해짐 — 그대로 두고 빛살·노출로
 bgn.inputs['Strength'].default_value = 1.0
 
 # ---------------------------------------------------------------- 카메라: 4장 이동
@@ -1444,7 +1460,7 @@ try:
     scene.view_settings.look = 'AgX - Medium High Contrast'
 except Exception:  # noqa: BLE001
     pass
-scene.view_settings.exposure = 0.2
+scene.view_settings.exposure = 0.45  # TIDE-SKILLS2-01: 0.2 → 0.45(lookdev — 빛을 물리 값으로 두고 그림은 노출로 · AgX가 밝은 끝을 눌러 줌)
 scene.render.film_transparent = False
 scene['tw_chapter_frames'] = list(CHAPTER_FRAMES)
 scene['tw_bpm'] = BPM

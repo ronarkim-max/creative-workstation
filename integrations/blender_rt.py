@@ -55,6 +55,7 @@ class _Eval:
         self._depth = 0
         self.tex = None  # RT-Q2: 텍스처 노드 → 표본 값(함수) · None = 평균
         self.attrs = attrs  # RT-Q2: {속성 이름: 값} — 점마다 계산할 때만(아니면 None = 공간 값으로 봄)
+        self.force = None  # TIDE-SKILLS2-01: {노드 이름: 값} — 실시간 셰이더가 화소마다 따로 계산하는 층(surface_layers)은 평균에서 뺌(0 = 층 없음)
 
     def note(self, node):
         if node.name not in self.approx:
@@ -106,6 +107,9 @@ class _Eval:
         if node.mute:
             self.note(node)
             return None
+        if self.force and node.name in self.force:
+            v = float(self.force[node.name])
+            return [v, v, v, 1.0] if out.type == 'RGBA' else v
         if t == 'ShaderNodeValue':
             return float(out.default_value)
         if t == 'ShaderNodeRGB':
@@ -301,7 +305,7 @@ def _shader_nodes(sock, ev, seen=None, weight=1.0, acc=None):
     return acc
 
 
-def _sampled_mean_colour(sock, n=24):
+def _sampled_mean_colour(sock, n=24, force=None):
     '''RT-Q2: 이어진 바탕색의 **평균색** — 텍스처 노드 값을 표본마다 0.1~0.9에서 고르게(노드마다 다른 순서) 넣어 색을 계산하고 평균.
     평균값 하나를 색 띠에 넣으면(옛 길) 조수정 벽 TW_CavernMat이 0.71(밝은 회색 — Cycles 벽은 어두운 회갈색)이 됨. 텍스처가 없거나 계산이 안 되면 None.'''
     if sock is None or not sock.is_linked:
@@ -313,6 +317,7 @@ def _sampled_mean_colour(sock, n=24):
     acc, got = [0.0, 0.0, 0.0], 0
     for i in range(n):
         ev = _Eval()
+        ev.force = force
         order = {nm: k for k, nm in enumerate(texs)}
         ev.tex = lambda node, i=i, order=order: 0.1 + 0.8 * (((i * 0.618034 + order.get(node.name, 0) * 0.414214) % 1.0))
         c = ev.socket(sock)
@@ -335,6 +340,10 @@ def material(mat):
     mo = _active_output(tree)
     if mo is None:
         return out
+    lay = surface_layers(tree)
+    if lay:  # TIDE-SKILLS2-01: 층(젖음·소금꽃·성장 줄·얼룩)은 실시간이 화소마다 — 바탕 평균에서는 뺌(두 번 세지 않게)
+        out['surfaceLayers'] = lay['layers']
+        ev.force = lay['force']
     surf = _shader_nodes(mo.inputs.get('Surface'), ev)
     vol = _shader_nodes(mo.inputs.get('Volume'), ev)
     if not surf and vol:
@@ -375,7 +384,7 @@ def material(mat):
         t = n.bl_idname
         if t == 'ShaderNodeBsdfPrincipled':
             c = col(n, 'Base Color')
-            mc = _sampled_mean_colour(n.inputs.get('Base Color'))
+            mc = _sampled_mean_colour(n.inputs.get('Base Color'), force=ev.force)
             if mc is not None:
                 c = mc
             if c:
@@ -602,6 +611,154 @@ def material_cached(m):
         _MAT_CACHE.clear()
     _MAT_CACHE[m.name] = (key, rt)
     return copy.deepcopy(rt)
+
+
+# ---------------------------------------------------------------- TIDE-SKILLS2-01 화소마다 따라 하는 겉면 층(실시간 셰이더)
+def _in_val(node, name, d=None):
+    if node is None:
+        return d
+    s = (node.inputs[name] if name < len(node.inputs) else None) if isinstance(name, int) else node.inputs.get(name)
+    if s is None:
+        return d
+    v = getattr(s, 'default_value', d)
+    try:
+        return [float(x) for x in v] if hasattr(v, '__len__') else float(v)
+    except TypeError:
+        return d
+
+
+def _from(sock):
+    return sock.links[0].from_node if sock is not None and sock.is_linked and sock.links else None
+
+
+def _attr_chain(sock, depth=0):
+    """(속성 이름, 성분, 배율) — 소켓이 Attribute(GEOMETRY) → [Separate XYZ] → [Math 곱하기 상수] → [Combine XYZ Z]로만 오면. 아니면 None."""
+    nd = _from(sock)
+    if nd is None or depth > 6:
+        return None
+    t = nd.bl_idname
+    if t == 'ShaderNodeAttribute' and nd.attribute_type == 'GEOMETRY':
+        return (nd.attribute_name, 0, 1.0)
+    if t == 'ShaderNodeSeparateXYZ':
+        a = _attr_chain(nd.inputs[0], depth + 1)
+        k = [o.name for o in nd.outputs].index(sock.links[0].from_socket.name)
+        return (a[0], k, a[2]) if a else None
+    if t == 'ShaderNodeMath' and nd.operation == 'MULTIPLY':
+        for i, j in ((0, 1), (1, 0)):
+            if nd.inputs[i].is_linked and not nd.inputs[j].is_linked:
+                a = _attr_chain(nd.inputs[i], depth + 1)
+                return (a[0], a[1], a[2] * float(nd.inputs[j].default_value)) if a else None
+    if t == 'ShaderNodeCombineXYZ':
+        z = nd.inputs.get('Z')
+        if z is not None and z.is_linked:
+            return _attr_chain(z, depth + 1)
+    return None
+
+
+def surface_layers(tree):
+    """TIDE-SKILLS2-01: 실시간 셰이더가 **화소마다** 따라 하는 겉면 층을 이름 붙은 노드에서 읽음(값은 노드 그대로 — 지어내지 않음).
+    없으면 None. 있으면 {'layers': [...], 'force': {노드 이름: 값}} — force는 평균(바탕색·거칠기)에서 그 층을 빼는 값.
+      crystal: 성장 줄(Wave 'Striations' ← 점 속성 축 높이) · 뿌리 흐림('Milky Base') · 얼룩·지문('Smudges' → 'Smudge Roughness')
+      wetbloom: 젖은 선('Wet Line' ← 물체 속성 높이 · 'Wet Darkness'·'Wet Roughness'·'Wet Coat'·'Drip Mask') · 소금꽃('Ridge Mask' ← 점 속성 볼록 · 'Salt Bloom' 물체 속성 ·
+                'Salt Bloom Mix' 색 · 'Bloom Roughness') · 틈 때('Crevice Darken')
+    근사(정직): Wave·Noise 노드의 같은 식이 아니라 같은 값(주파수·폭·문턱)의 셰이더 잡음 — RT_VIEW_CONTRACT TIDE-SKILLS2-01 표."""
+    if tree is None:
+        return None
+    nd = tree.nodes
+    layers, force = [], {}
+    st = nd.get('Striations')
+    if st is not None and st.bl_idname == 'ShaderNodeTexWave':
+        ch = _attr_chain(st.inputs.get('Vector'))
+        if ch is not None:
+            sr, mk, sm, smr = nd.get('Striation Roughness'), nd.get('Milky Base'), nd.get('Smudges'), nd.get('Smudge Roughness')
+            sc = _in_val(st, 'Scale', 1.0)
+            lay = {'kind': 'crystal', 'attr': ch[0], 'comp': ch[1],
+                   # Blender Wave(띠 Z): n = z·배율·20 → 톱니 n/2π (Cycles svm_wave 원리) — 주기(속성 단위) = 2π/(20·배율)
+                   'bandFreq': _r(20.0 * sc * ch[2] / (2 * math.pi)), 'bandRough': _r(_in_val(sr, 1, 0.0) if sr is not None and not sr.inputs[1].is_linked else 0.0)}
+            force['Striations'] = 0.0
+            if mk is not None and mk.bl_idname == 'ShaderNodeMapRange':
+                lay['milky'] = [_r(_in_val(mk, 'From Min', 0.0)), _r(_in_val(mk, 'From Max', 0.0)), _r(_in_val(mk, 'To Min', 0.0)), _r(_in_val(mk, 'To Max', 0.0))]
+                force['Milky Base'] = 0.0
+            if sm is not None and smr is not None and smr.bl_idname == 'ShaderNodeMapRange':
+                lay['smudge'] = [_r(_in_val(sm, 'Scale', 4.0)), _r(_in_val(smr, 'From Min', 0.5)), _r(_in_val(smr, 'From Max', 0.7)), _r(_in_val(smr, 'To Max', 0.0))]
+                force['Smudge Roughness'] = 0.0
+            layers.append(lay)
+    wl, cv = nd.get('Wet Line'), nd.get('Convexity')
+    if wl is not None and wl.bl_idname == 'ShaderNodeMapRange':
+        hp = _from(wl.inputs.get('From Min'))
+        lay = {'kind': 'wetbloom', 'wetTop': _r(_in_val(wl, 'From Min', 0.0)), 'wetBottom': _r(_in_val(wl, 'From Max', 0.0))}
+        if hp is not None and hp.bl_idname == 'ShaderNodeAttribute' and hp.attribute_type == 'OBJECT':
+            lay['wetProp'] = hp.attribute_name
+        wd, wr, wc, dm, ds = nd.get('Wet Darkness'), nd.get('Wet Roughness'), nd.get('Wet Coat'), nd.get('Drip Mask'), nd.get('Drip Streaks')
+        lay['wetDark'] = _r(_in_val(wd, 'To Max', 1.0)) if wd is not None else 1.0
+        lay['wetRough'] = 0.12
+        if wr is not None:  # Mix FLOAT의 B 소켓(이름이 같은 소켓이 셋 — 켜진 것)
+            b = [x for x in wr.inputs if x.enabled and x.name == 'B']
+            if b:
+                lay['wetRough'] = _r(float(b[0].default_value))
+        lay['wetCoat'] = _r(_in_val(wc, 1, 0.0)) if wc is not None else 0.0
+        lay['drip'] = [_r(_in_val(dm, 'From Min', 0.82)), _r(_in_val(dm, 'To Max', 0.0))] if dm is not None else [1.0, 0.0]
+        lay['dripScale'] = _r(_in_val(ds, 'Scale', 1.6)) if ds is not None else 1.6
+        force['Wetness'] = 0.0
+        if cv is not None and cv.attribute_type == 'GEOMETRY':
+            lay['attr'], lay['comp'] = cv.attribute_name, 0
+            rm, bl, bm, br, cd = nd.get('Ridge Mask'), nd.get('Salt Bloom'), nd.get('Salt Bloom Mix'), nd.get('Bloom Roughness'), nd.get('Crevice Darken')
+            if rm is not None:
+                lay['ridge'] = [_r(_in_val(rm, 'From Min', 0.0)), _r(_in_val(rm, 'From Max', 1.0))]
+            if bl is not None and bl.attribute_type == 'OBJECT':
+                lay['bloomProp'] = bl.attribute_name
+            if bm is not None:
+                b = [x for x in bm.inputs if x.enabled and x.name == 'B']
+                if b:
+                    lay['bloomColor'] = [_r(float(x)) for x in b[0].default_value][:3]
+            if br is not None:
+                b = [x for x in br.inputs if x.enabled and x.name == 'B']
+                if b:
+                    lay['bloomRough'] = _r(float(b[0].default_value))
+            if cd is not None:
+                lay['crevice'] = [_r(_in_val(cd, k, 0.0)) for k in ('From Min', 'From Max', 'To Min', 'To Max')]
+                force['Crevice Darken'] = 1.0
+            force['Bloom Amount'] = 0.0
+        layers.append(lay)
+    return {'layers': layers, 'force': force} if layers else None
+
+
+def object_props(ob):
+    """TIDE-SKILLS2-01: 물체 재질이 읽는 물체 속성(Attribute OBJECT)의 지금 값 {이름: 수} — 실시간 층(젖은 선 높이·소금꽃)이 씀. 없으면 {}."""
+    out = {}
+    if ob is None:
+        return out
+    for sl in getattr(ob, 'material_slots', []):
+        m = sl.material
+        if m is None or m.node_tree is None:
+            continue
+        for nd in m.node_tree.nodes:
+            if nd.bl_idname == 'ShaderNodeAttribute' and nd.attribute_type == 'OBJECT' and nd.attribute_name not in out:
+                v = ob.get(nd.attribute_name)
+                if isinstance(v, (int, float)):
+                    out[nd.attribute_name] = _r(float(v))
+    return out
+
+
+def vertex_scalar(me, ob, np):
+    """TIDE-SKILLS2-01: 겉면 층이 읽는 점 속성 하나(성장 줄 축 높이 · 볼록)를 점마다 float32로 — (배열, 이름). 해당 없으면 None.
+    한 물체에 하나만(첫 층의 속성) — 조수정 결정 tw_local.z · 동굴 tw_convex."""
+    mats = list(me.materials) or ([s.material for s in ob.material_slots] if ob is not None else [])
+    for mat in mats:
+        if mat is None:
+            continue
+        lay = surface_layers(mat.node_tree)
+        for L_ in (lay['layers'] if lay else []):
+            nm_ = L_.get('attr')
+            a = me.attributes.get(nm_) if nm_ else None
+            if a is None or a.domain != 'POINT' or a.data_type not in ('FLOAT', 'FLOAT_VECTOR'):
+                continue
+            nv = len(me.vertices)
+            k = 1 if a.data_type == 'FLOAT' else 3
+            buf = np.empty(nv * k, dtype=np.float32)
+            a.data.foreach_get('value' if k == 1 else 'vector', buf)
+            return buf.reshape(nv, k)[:, min(int(L_.get('comp', 0)), k - 1)].astype(np.float32).copy(), '%s.%d' % (nm_, int(L_.get('comp', 0)))
+    return None
 
 
 def scene_materials(scene):
@@ -875,6 +1032,12 @@ def tracks(scene, frames, step=1, max_samples=20000):
                 continue
             if isinstance(v, (int, float)) or hasattr(v, '__len__'):
                 raw.append((idb, kind, name, pth))
+    # TIDE-SKILLS2-01: 물체 사용자 속성 키(조수정 Cavern['tw_salt_bloom'] 등 — 재질이 Attribute OBJECT로 읽음) → 'prop:<이름>' 트랙(값만 읽어 빠름)
+    props = []
+    for o in objs:
+        for pth in sorted(set(_anim_paths(o))):
+            if pth.startswith('["') and pth.endswith('"]'):
+                props.append((o, pth[2:-2]))
     samples = {}
 
     def put(key, vals):
@@ -899,6 +1062,10 @@ def tracks(scene, frames, step=1, max_samples=20000):
                     cd = o.evaluated_get(dg).data
                     put((o.name, 'frame'), [_r(c) for v in cd.view_frame(scene=scene) for c in v])
                     put((o.name, 'lens'), [_r(cd.lens)])
+            for o, nm_ in props:
+                v = o.get(nm_)
+                if isinstance(v, (int, float)):
+                    put((o.name, 'prop:' + nm_), [_r(float(v))])
             for m in anim_mats:
                 rt = material_cached(m)  # 키 값이 같은 프레임은 앞 답(TIDE-SKILLS-01)
                 for field, val in _flat_material(rt):

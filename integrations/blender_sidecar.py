@@ -603,6 +603,20 @@ class Sidecar:
                     m.setdefault('_ve', []).append(ve[0] if ve else np.zeros(len(me.vertices) * 3, dtype=np.float32))
                     if ve:
                         m['vertexEmissionMaterial'] = ve[1]
+                    try:  # TIDE-SKILLS2-01: 겉면 층이 읽는 점 속성 하나(결정 성장 줄 축 높이 · 동굴 볼록) — 점마다
+                        vs = rt.vertex_scalar(me, ob.original if hasattr(ob, 'original') else ob, np)
+                    except Exception:  # noqa: BLE001
+                        vs = None
+                    m.setdefault('_vs', []).append(vs[0] if vs else np.zeros(len(me.vertices), dtype=np.float32))
+                    if vs:
+                        m['vertexScalarName'] = vs[1]
+                    if 'props' not in m:
+                        try:  # TIDE-SKILLS2-01: 재질이 읽는 물체 속성의 지금 값(젖은 선 높이 · 소금꽃)
+                            pr = rt.object_props(ob.original if hasattr(ob, 'original') else ob)
+                        except Exception:  # noqa: BLE001
+                            pr = {}
+                        if pr:
+                            m['props'] = pr
                 else:
                     for v in me.vertices:
                         w = mw @ v.co
@@ -1792,6 +1806,10 @@ def _finish_mesh(np, m, b64):
                 raw = bytes(fm)[:take]
                 chunks.append(bytes(remap[min(b, len(remap) - 1)] for b in raw) if remap != list(range(len(remap))) else raw)
         m['faceMaterial'] = base64.b64encode(b''.join(chunks)).decode('ascii')
+    vs = m.pop('_vs', None)
+    if vs and m.get('vertexScalarName'):  # TIDE-SKILLS2-01: 점마다 층 속성(Float32)
+        arr = np.concatenate(vs).astype('<f4')
+        m['vertexScalar'] = base64.b64encode(arr.tobytes()).decode('ascii') if b64 else np.round(arr, 4).tolist()
     ve = m.pop('_ve', None)
     if ve and m.get('vertexEmissionMaterial'):  # RT-Q2: 점마다 방출(재질 칸 vertexEmissionMaterial에만 씀)
         arr = np.concatenate(ve).astype('<f4')

@@ -109,14 +109,15 @@ precision highp float; precision highp int;
 `
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
-export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit;
-uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE;
-void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; vE = aEmit; gl_Position = uProj * uView * w; }`
+export const RT_VS = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aEmit; layout(location=3) in float aAttr;
+uniform mat4 uView, uProj, uModel; out vec3 vW; out vec3 vN; out vec3 vE; out float vA;
+void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNor; vE = aEmit; vA = aAttr; gl_Position = uProj * uView * w; }`
 
 /** 불투명 겉면: GGX · 확산 · 표면 아래 근사 · 방출 · 세계 환경 · RT-Q2 바위 잔 모양(범프 근사 재질: 부드러운 법선 + 세 크기 범프 + 바탕색·거칠기 흔들기 + 코트) */
 export const RT_OPAQUE_FS = `${HEAD}${COMMON}
-in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
+in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform vec4 uSolid; uniform float uVE; uniform float uDetail;
+uniform vec4 uLay[6]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(blend-rt-scene packLayers)
 void main(){
   // 빛 겉면(면 빛 — Cycles는 카메라에 보임) · a = 2면 한쪽만(빛 −Z 쪽) — 뒤는 검정
   if (uSolid.a > 0.0) { o = vec4(uSolid.a > 1.5 && dot(normalize(vN), uCam - vW) < 0.0 ? vec3(0.0) : uSolid.rgb, 1.0); return; }
@@ -129,6 +130,20 @@ void main(){
     base *= mix(0.45, 1.5, fbm(vW * 0.9 + 3.7)) * mix(0.8, 1.2, vnoise(vW * 23.0)) * mix(0.55, 1.15, smoothstep(0.25, 0.75, cav));
     rough *= 1.0 + 0.45 * vary(vW, 3.0);
   }
+  float coatK = uM[7].w;
+  // TIDE-SKILLS2-01 젖은 선·흘러내린 줄·틈 때·소금꽃(Blender 'Wet Line'·'Drip Mask'·'Crevice Darken'·'Salt Bloom Mix'와 같은 값 — 사이드카 surfaceLayers):
+  // 젖은 선 높이·소금꽃 양은 물체 속성(시간 키 → tracks 'prop:') · 볼록은 점 속성(vA) — 재생·끌기 때 장면과 함께 바뀜(ART-TIME-01). 줄무늬 Wave는 같은 주파수의 잡음 띠(근사)
+  if (uLayK == 2) {
+    float wz = clamp((vW.z - uLay[0].x) / (abs(uLay[0].y - uLay[0].x) > 1e-4 ? uLay[0].y - uLay[0].x : -1e-4), 0.0, 1.0);
+    float ds = uLay[1].w, dw = 0.5 + 0.5 * sin(vW.x * 6.0 * ds * 20.0 + 12.0 * fbm(vec3(vW.xy * 6.0, vW.z * 0.4) * ds * 0.25));
+    float wet = max(wz, clamp((dw - uLay[1].y) / max(1e-4, 1.0 - uLay[1].y), 0.0, 1.0) * uLay[1].z);
+    base *= mix(1.0, uLay[0].z, wet); rough = mix(rough, uLay[0].w, wet); coatK = max(coatK, wet * uLay[1].x);
+    if (uLay[3].w > 0.5) {
+      base *= mix(uLay[4].z, uLay[4].w, clamp((vA - uLay[4].x) / max(1e-4, uLay[4].y - uLay[4].x), 0.0, 1.0));
+      float b = clamp(clamp((vA - uLay[2].x) / max(1e-4, uLay[2].y - uLay[2].x), 0.0, 1.0) * uLay[2].z * (1.0 - wet), 0.0, 1.0);
+      base = mix(base, uLay[3].rgb, b); rough = mix(rough, uLay[2].w, b);
+    }
+  }
   if (uM[5].x > 0.5) n = waterN(n, vW, uTime);
   float metal = uM[1].x, ior = uM[1].z, trans = uM[1].w; rough = clamp(rough, 0.03, 1.0);
   vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal);
@@ -136,15 +151,16 @@ void main(){
   vec3 col = direct(vW, n, v, base, metal, rough, f0, uM[3].w, uM[3].rgb, 1.0 - trans);
   col += base * (1.0 - metal) * (1.0 - trans) * uWorld + envSpec(f0, rough, nv) + (uVE > 0.5 ? vE : uM[2].rgb);
   // 코트(젖은 막 · Principled Coat): 날카로운 반사 한 겹(범프 아래 큰 모양 법선) — 잔 알갱이는 막 밑에 있음
-  if (uM[7].w > 0.0 && uDetail > 0.9) col += uM[7].w * direct(vW, normalize(mix(ng, n, 0.35)), v, vec3(0.0), 0.0, 0.06, vec3(0.04), 0.0, vec3(1.0), 0.0);
+  if (coatK > 0.0 && uDetail > 0.9) col += coatK * direct(vW, normalize(mix(ng, n, 0.35)), v, vec3(0.0), 0.0, 0.06, vec3(0.04), 0.0, vec3(1.0), 0.0);
   o = vec4(col, 1.0);
 }`
 
 /** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임
  *  RT-Q2: 면 법선(날카로운 면) · 거칠기 흔들기(서리·줄무늬 근사) · 흐림 = 거칠기²(예전 거칠기 × 7 → 결정 전체가 흐린 우윳빛) · 안쪽 한 번 되비침 · 점마다 방출(나이) · 물은 굴절 길 따라 산란 두 점 */
 export const RT_TRANS_FS = `${HEAD}${COMMON}
-in vec3 vW; in vec3 vN; in vec3 vE; layout(location=0) out vec4 o;
+in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint;
+uniform vec4 uLay[6]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층
 uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform highp sampler2D uBack; uniform float uBackOn; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
 vec3 viewAt(float d, vec2 uv){ vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 vec3 viewOf(vec2 uv){ return viewAt(texture(uDepth, uv).r, uv); }
@@ -168,6 +184,13 @@ void main(){
   if (frost && !water) n = bumpN(n, vW, 0.02);
   vec3 base = uM[0].rgb; float metal = uM[1].x, rough = uM[1].y, ior = uM[1].z, trans = uM[1].w, disp = uM[2].w;
   if (frost && !water) rough *= 1.0 + 0.8 * vary(vW, 5.0); // 서리·줄무늬(텍스처 노드)가 거칠기를 흔듦 — 평균 둘레
+  // TIDE-SKILLS2-01 결정 겉면 층(Blender 'Striations'·'Milky Base'·'Smudges'와 같은 값): 성장 줄 = 결정 축 높이(점 속성 vA)의 톱니 띠(Wave SAW — 결정마다 자기 축) ·
+  // 뿌리 쪽 흐림 · 얼룩·지문(낮은 주파수 잡음의 높은 쪽) — 면마다·띠마다 광택이 달라 고른 유리 광택(CG 느낌)이 깨짐. 거칠기 평균에서는 이 몫을 뺐음(사이드카 force)
+  if (uLayK == 1) {
+    rough += uLay[0].y * fract(vA * uLay[0].x);
+    rough += mix(uLay[1].x, uLay[1].y, clamp((vA - uLay[0].z) / (abs(uLay[0].w - uLay[0].z) > 1e-5 ? uLay[0].w - uLay[0].z : 1e-5), 0.0, 1.0));
+    if (uLay[2].x > 0.0) rough += uLay[2].w * clamp((fbm(vW * uLay[2].x) - uLay[2].y) / max(1e-4, uLay[2].z - uLay[2].y), 0.0, 1.0);
+  }
   rough = clamp(rough, 0.02, 1.0); float a = rough * rough;
   float nv = max(dot(n, v), 1e-4); vec3 f0 = mix(vec3(pow((ior - 1.0) / (ior + 1.0), 2.0)), base, metal); vec3 F = F_schlick(f0, nv);
   vec2 suv = gl_FragCoord.xy / uScreen; vec3 vp = (uView * vec4(vW, 1.0)).xyz, vn = normalize(mat3(uView) * n), vv = normalize(-vp);
@@ -211,9 +234,13 @@ void main(){
     // 채널마다 — 길이 길어(두께 × 1.6 · 두 번 꺾임) 분산 무지개가 앞 굴절보다 크게 벌어짐(Cycles 결정 가장자리 무지개의 근사)
     if (uM[5].x < 0.5) { vec3 rb = reflect(rd, -vn); inner[c] = behindAt(vp, normalize(rb + rd * 0.3), thick * 1.6, suv, lod + 1.0, c)[c] * ki; }
   }
-  vec3 sigma = uM[4].rgb; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
+  // 비스듬히 보면 안 길이가 김 — 한 겉면 길은 두께 상한(가정 값)이라 1/cos로 늘림. TIDE-SKILLS2-01: 두 겉면 길의 thick는 **앞면 ↔ 진짜 뒷면 깊이 차**(시선 따라 잰 현의 길이)라
+  // 1/cos를 또 곱하면 두 번 셈(비스듬한 면이 지나치게 짙어짐 — 흡수를 진짜 값 σ = 0.83/m로 올리자 장 II 결정이 Cycles보다 어두워짐 0.333 → 0.310 / 0.399)
+  vec3 sigma = uM[4].rgb; vec3 T = exp(-sigma * thick / (two ? 1.0 : max(0.25, nv)));
   // 전반사 몫은 거의 다 되돌아옴(손실 = 흡수 T만) · 모서리(edgeB)는 면이 만나 짧은 길로 빛이 모이는 곳 — 전반사 색을 조금 더(ASSUMPTION TIDE-SKILLS-EDGE 0.5)
-  vec3 transmitted = (refr + inner + tirC * (1.0 + 0.5 * edgeB)) * base * T;
+  // TIDE-SKILLS2-01: 결정 안에 갇힌 빛(안쪽 되비침 · 전반사)은 현을 여러 번 지남 → 같은 흡수가 거듭 먹힘(Cycles 결정 몸통이 청록으로 깊은 까닭 — 곧게 지나는 빛만 엷음).
+  // 안쪽 되비침 길 ≈ 현 1.6개(위 읽기 거리와 같음) · 전반사 길 ≈ 현 3개(ASSUMPTION TIDE-SKILLS2-TIR3 — 경로 추적 아님)
+  vec3 transmitted = (refr * T + inner * pow(T, vec3(1.6)) + tirC * (1.0 + 0.5 * edgeB) * T * T * T) * base;
   float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, max(1.0, lod), hit);
   // 못 찾은 반사 = 화면 탐침(불투명 그림 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
   vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb); refl = mix(probe, refl, hit);

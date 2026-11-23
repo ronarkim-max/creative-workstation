@@ -51,6 +51,18 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 - RT3 시간·편집: 타임라인 끌기·재생 → tracks로 즉시 + geometry 늦은 것-이김 evaluate · 편집 즉시 반영 · 화면 표시("실시간(근사)" · fps)
 - RT4 품질 대조: 같은 프레임 실시간 그림 ↔ Cycles 렌더를 나란히·수치로(조수정 장 I~IV) · 차이 큰 곳을 RT2에 알림 · e2e 진짜 bpy
 
+## TIDE-SKILLS2-01 계약 더함·근사 표(11-23 · `claude/tide-skills2` — 더하기만, 옛 답·옛 앱 그대로 · 아래 TIDE-SKILLS-01 표보다 이것이 이김)
+- `RtMaterial.surfaceLayers?: RtSurfaceLayer[]`(사이드카 `blender_rt.surface_layers` — **이름 붙은 노드의 값 그대로**): `crystal`{attr, comp, bandFreq, bandRough, milky[from,to,toMin,toMax], smudge[scale,from,to,rough]} · `wetbloom`{wetTop, wetBottom, wetProp, wetDark, wetRough, wetCoat, drip[from,max], dripScale, attr, ridge[from,to], bloomProp, bloomColor, bloomRough, crevice[from,to,toMin,toMax]}. 층이 있으면 재질 평균(baseColor·roughness·coat)은 그 층 몫을 뺀 값(force — 실시간이 화소마다 다시 더함).
+- 메시 `vertexScalar`(점마다 Float32 · base64 → 데스크톱 Float32Array) + `vertexScalarName`('tw_convex.0' 등) · `props`{물체 속성: 지금 값}(재질의 Attribute OBJECT가 읽는 것).
+- `tracks`: 물체 사용자 속성 키 → `{ target: 물체, path: 'prop:<이름>' }`(값만 읽음 — 재질 키처럼 재질을 다시 읽지 않음). 앱: `propsAt(물체, props, 표본.other)`.
+| 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
+|---|---|---|
+| 젖은 선·흘러내린 줄 | Map Range(세계 z: 젖음 위(물체 속성 · 시간) → 아래) · 세로 줄 = 같은 주파수(6×배율×20 rad/m)의 sin + 잡음 왜곡 → 문턱 위 몫 × 최대 · 젖으면 바탕 × 'Wet Darkness' · 거칠기 → 0.12 · 코트 = 젖음 × 'Wet Coat' | Wave 왜곡 식은 같은 식이 아님(잡음 근사) |
+| 틈 때·소금꽃 | 점 속성 볼록(vA) → 'Crevice Darken' 곱 · 'Ridge Mask' × 소금꽃 양(물체 속성 · 시간) × (1 − 젖음) → 'Salt Bloom Mix' 색 · 'Bloom Roughness' | 같음(점 속성 보간 · 같은 값) |
+| 결정 성장 줄·흐림·얼룩 | 점 속성 축 높이 × bandFreq의 톱니(fract) × 줄 거칠기 · 뿌리 흐림 Map Range · 얼룩 = fbm(세계 자리 × 배율)의 문턱 위 몫 × 0.12 | 줄 왜곡·범프 높이는 안 함 · 얼룩은 같은 잡음 식이 아님 |
+| 흡수(두 겉면 길) | T = exp(−σ·현 길이) — 앞면 ↔ 진짜 뒷면 깊이 차(1/cos를 두 번 세던 것 고침) · 안쪽 되비침 T^1.6 · 전반사 T³(갇힌 빛이 현을 여러 번 — ASSUMPTION TIDE-SKILLS2-TIR3) | 경로 추적 아님 · 결정 속 산란·커스틱 몫이 작아 짙은 흡수에서 Cycles보다 어두움(장 II 결정 0.305 / 0.399) |
+| 비용 | 동굴 화소 fbm 1 · 결정 화소 fbm 1 · 빛 하나 더(ShaftLight — 장면 쪽) | PC GPU 미측정(VM 소프트웨어 GL) |
+
 ## TIDE-SKILLS-01 근사 표 고친 줄(11-23 · `claude/tide-skills` — 사이드카 형식 그대로 · 아래 RT-Q4 표보다 이것이 이김)
 | 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
 |---|---|---|

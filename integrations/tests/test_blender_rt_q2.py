@@ -75,7 +75,7 @@ class RtQ2Data(unittest.TestCase):
 
     def test_view_and_light_visibility(self):
         v = self.d['view']
-        self.assertEqual(v['transform'], 'AgX'); self.assertIn('Medium High Contrast', v['look']); self.assertAlmostEqual(v['exposure'], 0.2, places=4)
+        self.assertEqual(v['transform'], 'AgX'); self.assertIn('Medium High Contrast', v['look']); self.assertAlmostEqual(v['exposure'], 0.45, places=4)  # TIDE-SKILLS2-01 노출 0.2 → 0.45
         pg = self.d['lights']['PoolGlow']
         self.assertEqual(pg['visible']['camera'], False); self.assertEqual(pg['visible']['volume_scatter'], True)
 

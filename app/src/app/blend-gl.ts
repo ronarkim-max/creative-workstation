@@ -68,7 +68,7 @@ void main(){ float a = vCol.a * clamp(1.0 - vDist / uFade, 0.0, 1.0); o = vec4(v
 
 interface Part { object: string; vao: WebGLVertexArrayObject; count: number; mat: GlMaterial; flat: boolean; bufs: WebGLBuffer[]; center: number[]; /** PERF-LINK-01: 이 부분을 만든 메시(같은 것이 다시 오면 GPU 버퍼를 다시 올리지 않음) · 상자 */ src: EvaluatedMesh; lo: number[]; hi: number[]; /** 버퍼 크기(바이트 — 점·법선 / 삼각형) · 올린 삼각형 — 같은 물체의 새 메시가 들어가면 버퍼를 다시 만들지 않고 내용만 바꿈 */ capP: number; capI: number; idx: Uint32Array
   /** RT-VIEW-01: 재질 이름 · 재질 칸마다 삼각형 범위(삼각형은 칸 차례로 다시 놓음) · 겉면 없는 부피(안개 상자) */ names: string[]; groups: { first: number; count: number; slot: number }[]; volumeOnly: boolean
-  /** RT-Q2: 점마다 방출(위치 2)을 쓰는 재질 칸 이름 */ vemit: string | null }
+  /** RT-Q2: 점마다 방출(위치 2)을 쓰는 재질 칸 이름 */ vemit: string | null; /** TIDE-SKILLS2-01: 겉면 층 점 속성(위치 3) */ vscalar?: boolean }
 
 /** 꼭짓점 법선(면 법선의 넓이 가중 합) — 사이드카가 안 줄 때 */
 export function vertexNormals(positions: ArrayLike<number>, indices: ArrayLike<number>): Float32Array {
@@ -100,6 +100,13 @@ export function emissionOf(m: EvaluatedMesh, n: number): Float32Array | null {
   if (!v || typeof v === 'string') return null
   const a = v instanceof Float32Array ? v : Array.isArray(v) ? new Float32Array(v as number[]) : null
   return a && a.length === n ? a : null
+}
+/** TIDE-SKILLS2-01: 겉면 층 점 속성(점 수 × 1)을 Float32Array로 — 길이가 안 맞거나 없으면 null */
+export function scalarOf(m: EvaluatedMesh, nv: number): Float32Array | null {
+  const v = (m as { vertexScalar?: unknown }).vertexScalar
+  if (!v || typeof v === 'string') return null
+  const a = v instanceof Float32Array ? v : Array.isArray(v) ? new Float32Array(v as number[]) : null
+  return a && a.length === nv ? a : null
 }
 /** 바닥 격자 선(z = 0) — 칸 크기는 장면 크기에 맞춘 10의 거듭제곱 */
 export function gridLines(radius: number): { data: Float32Array; step: number; extent: number } {
@@ -135,7 +142,7 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
   let parts: Part[] = [], tris = 0
   let grid: { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; extent: number } | null = null
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-  const freePart = (p: Part) => { g.deleteVertexArray(p.vao); for (const b of p.bufs) g.deleteBuffer(b) }
+  const freePart = (p: Part) => { g.deleteVertexArray(p.vao); for (const b of p.bufs) if (b) g.deleteBuffer(b) }
   const freeGrid = () => { if (grid) { g.deleteVertexArray(grid.vao); g.deleteBuffer(grid.buf); grid = null } }
   const free = () => { for (const p of parts) freePart(p); parts = []; freeGrid() }
   // RT-VIEW-01: 장면 빛 렌더(처음 장면 빛이 올 때 만듦 · 안 되면 스튜디오 빛 그대로) · 물결이 있으면 다음 그림을 예약(마지막 시점으로)
@@ -198,9 +205,15 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
           if (!bufs[3]) bufs[3] = g.createBuffer()!
           g.bindBuffer(g.ARRAY_BUFFER, bufs[3]); g.bufferData(g.ARRAY_BUFFER, ve, g.DYNAMIC_DRAW); g.enableVertexAttribArray(2); g.vertexAttribPointer(2, 3, g.FLOAT, false, 0, 0); up += ve.byteLength
         } else g.disableVertexAttribArray(2)
+        // TIDE-SKILLS2-01: 겉면 층 점 속성(결정 축 높이 · 동굴 볼록) → 위치 3 · 없으면 끔(셰이더 기본값 0)
+        const vsc = scalarOf(m, pos.length / 3)
+        if (vsc) {
+          if (!bufs[4]) bufs[4] = g.createBuffer()!
+          g.bindBuffer(g.ARRAY_BUFFER, bufs[4]); g.bufferData(g.ARRAY_BUFFER, vsc, g.DYNAMIC_DRAW); g.enableVertexAttribArray(3); g.vertexAttribPointer(3, 1, g.FLOAT, false, 0, 0); up += vsc.byteLength
+        } else g.disableVertexAttribArray(3)
         g.bindVertexArray(null)
         glStats.uploads++; glStats.uploadBytes += up
-        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx, names: mn.names, groups, volumeOnly: (m as { material?: { volume?: unknown } }).material?.volume === true, vemit: ve ? ((m as { vertexEmissionMaterial?: string }).vertexEmissionMaterial ?? null) : null })
+        next.push({ object: m.object, vao, count: idx.length, mat: materialOf(m), flat: (m as { smooth?: boolean }).smooth === false, bufs, center: c, src: m, lo: plo, hi: phi, capP, capI, idx, names: mn.names, groups, volumeOnly: (m as { material?: { volume?: unknown } }).material?.volume === true, vemit: ve ? ((m as { vertexEmissionMaterial?: string }).vertexEmissionMaterial ?? null) : null, vscalar: !!vsc })
         tris += idx.length / 3
       }
       for (const p of old.values()) freePart(p)

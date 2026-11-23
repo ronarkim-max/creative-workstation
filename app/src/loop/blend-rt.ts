@@ -51,6 +51,10 @@ export interface RtSceneFields { materials?: RtMaterial[]; lights?: RtLight[]; w
 export interface RtMeshFields { materials?: (string | null)[]; faceMaterial?: Uint8Array | string
   /** RT-Q2: 점마다 방출 rgb(× 세기 · 선형) — 재질 방출이 점 속성(Attribute 노드 — 예 조수정 tw_age → Age Glow 색 띠)으로만 정해질 때 사이드카가 점마다 계산(텍스처는 평균). 그 재질 칸(\`vertexEmissionMaterial\`)에만 씀. 데스크톱은 Float32Array, 원문은 base64 */
   vertexEmission?: Float32Array | string | number[]; vertexEmissionMaterial?: string
+  /** TIDE-SKILLS2-01: 겉면 층이 읽는 점 속성 하나(점마다 · 예 결정 tw_local.2 · 동굴 tw_convex.0) — 데스크톱은 Float32Array, 원문은 base64 */
+  vertexScalar?: Float32Array | string | number[]; vertexScalarName?: string
+  /** TIDE-SKILLS2-01: 재질이 읽는 물체 속성(Attribute OBJECT)의 이 프레임 값 — 시간 변화는 tracks 'prop:<이름>' */
+  props?: Record<string, number>
   /** 삼각형(+점 개수) 지문 — knownTopo를 보낸 evaluate에서(빈 {}도 '지문 주세요') · topoSame = 보낸 knownTopo와 같아 indices를 뺌(앱이 가진 삼각형을 그대로 씀, 점·법선만 새로) */
   topo?: string; topoSame?: true }
 
