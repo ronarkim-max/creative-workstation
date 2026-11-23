@@ -261,7 +261,9 @@ class RayTK(unittest.TestCase):
         td, g = build()
         self.assertIsNone(td.find('/tidewell/raytk'))
         info = td.find('/tidewell').fetch('raytk_info')
-        self.assertFalse(info['used']); self.assertIn('RayTK palette not found', info['note'])
+        self.assertFalse(info['used'])  # 기본 끔(PC 11-23 TD-COMP-OUT-01) — 켜도 팔레트가 없으면 'not found'
+        td2, _ = build(extra={'TIDEWELL_RAYTK': True})
+        self.assertIn('RayTK palette not found', td2.find('/tidewell').fetch('raytk_info')['note'])
         self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'])
         self.assertFalse(any('RayTK' in n for n in td.find('/tidewell').fetch('notes')), '없는 것은 Textport에 경고로 안 띄움')
 
@@ -270,7 +272,7 @@ class RayTK(unittest.TestCase):
         tox = scratch_file('Documents', 'Derivative', 'Palette', 'RayTK-0.46.tox')
         home = tox[:tox.index('/Documents/')]
         td.toxes[tox] = fake_raytk()
-        td, g = build(td=td, env={'HOME': home, 'USERPROFILE': ''})
+        td, g = build(td=td, extra={'TIDEWELL_RAYTK': True}, env={'HOME': home, 'USERPROFILE': ''})
         f = td.find
         self.assertEqual(td.loaded, [(tox, '/tidewell/RayTK-0.46')], '팔레트 폴더에서 RayTK-*.tox를 찾아 불러옴')
         info = f('/tidewell').fetch('raytk_info')
@@ -289,7 +291,7 @@ class RayTK(unittest.TestCase):
         tox = scratch_file('raytk.tox')
         td.toxes[tox] = fake_raytk()
         post = with_post(td, fake_post())
-        td, g = build(td=td, extra={'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK_MIX': 0.4, 'TIDEWELL_POST_TOX': post})
+        td, g = build(td=td, extra={'TIDEWELL_RAYTK': True, 'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK_MIX': 0.4, 'TIDEWELL_POST_TOX': post})
         f = td.find
         self.assertEqual([i.name for i in f('/tidewell/out').inputs], ['raytk_mix'])
         self.assertEqual([i.name for i in f('/tidewell/raytk_mix').inputs], ['post', 'raytk_level'], 'PoST 뒤에 RayTK를 더함')
@@ -304,7 +306,7 @@ class RayTK(unittest.TestCase):
         td = FakeTD()
         tox = scratch_file('raytk.tox')
         td.toxes[tox] = fake_raytk(ops=False)
-        td, g = build(td=td, extra={'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK_MIX': 1.0})
+        td, g = build(td=td, extra={'TIDEWELL_RAYTK': True, 'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK_MIX': 1.0})
         self.assertIsNone(td.find('/tidewell/raytk_trial'))
         self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'], '연산자를 못 찾으면 섞기를 켜도 그대로')
         self.assertTrue(any('were not found' in n for n in td.find('/tidewell').fetch('notes')))
@@ -313,7 +315,7 @@ class RayTK(unittest.TestCase):
         td, g = build(td=td, extra={'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK': False})
         self.assertEqual(td.loaded, [])
         bad = scratch_file('raytk-broken.tox')  # 파일은 있으나 못 불러옴
-        td, g = build(extra={'TIDEWELL_RAYTK_TOX': bad})
+        td, g = build(extra={'TIDEWELL_RAYTK': True, 'TIDEWELL_RAYTK_TOX': bad})
         self.assertTrue(any('RayTK could not be loaded' in n for n in td.find('/tidewell').fetch('notes')))
         self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'])
 
@@ -433,3 +435,20 @@ class Frame(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CompOut(unittest.TestCase):
+    """TD-COMP-OUT-01(PC 11-23 진짜 TD): PoST COMP를 out에 COMP 자체로 이으면 tdError — 출력 단자로 잇는다."""
+    def test_post_comp_is_wired_by_its_output_connector(self):
+        td = FakeTD()
+        post = with_post(td, fake_post())
+        td, g = build(td=td, extra={'TIDEWELL_POST_TOX': post})
+        self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['post'], 'grade → PoST → out')
+        self.assertEqual(td.refused_wires, [])
+
+    def test_fake_refuses_comp_as_input_like_real_td(self):
+        td = FakeTD()
+        post = with_post(td, fake_post())
+        td, g = build(td=td, extra={'TIDEWELL_POST_TOX': post})
+        with self.assertRaises(TypeError):
+            td.find('/tidewell/out').inputConnectors[0].connect(td.find('/tidewell/post'))

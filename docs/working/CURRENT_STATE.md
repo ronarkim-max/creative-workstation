@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## TD-COMP-OUT-01 — 진짜 TD에서 조수정 TD 망 다시 짓기(11-23 15:10~15:25 · PC TouchDesigner 2025.32050 · Textport · 사전 승인)
+- **실패 둘(진짜 TD에서만 — 가짜 TD는 받아 줘서 못 잡음)**: ① `out.inputConnectors[0].connect(post)` — PoST는 baseCOMP라 `td.tdError: Invalid number or type of arguments … /tidewell/post`(짓기 중단) ② RayTK-0.46.tox를 /tidewell 안에 불러오면 RayTK 안 `pointMapRender/opDefinition` onCook이 `AttributeError: 'NoneType' … name`.
+- **고침(코드로 · 사전 승인)**: `out_of(o)` — COMP는 첫 출력 단자로 잇기(PoST→out · RayTK 시험 망 sdf→render→out) · RayTK 시험 망은 **기본 끔**(TIDEWELL_RAYTK = True일 때만). 가짜 TD(`fake_td.py`)에 진짜 규칙 넣음: 입력 단자에 COMP를 넘기면 TypeError · 출력 단자 받으면 그 주인으로 · `isCOMP`. 시험 `CompOut` 2개 새로(가짜가 진짜처럼 거절 · PoST가 출력 단자로 이어짐) · TD python 76 통과.
+- **완료(PC 진짜 TD)**: 고친 글(설치본은 그대로 두고 `Documents/Creative-Workstation/td-try/`에서 실행)로 "Tidewell: /tidewell ready · caustics + glare + grade + PoST · chapter looks …" · 확인 줄 `TWCHK 1280 720 [] [] 1280` = out 1280×720 · /tidewell 안 오류 0 · 경고 0(어제 GLSL 'Cook dependency loop' 경고도 없음) · /cw_probe/out_picture 1280.
+- 실수 한 번: 화면 조작 `open_application`이 TD를 하나 더 띄움(빈 NewProject) → 그 창만 닫음, 원래 TD(작업 있는 것) 그대로.
+- 남은 것: RayTK를 켜서 쓰려면 RayTK 권장 위치(맨 위 /raytk 등)에서 불러오는 길을 따로 확인해야 함(미검증) · 앱 화면에서 TD 그림 섞임은 다음 PC 확인.
+
 ## PC 실측 열두째(11-23 13:53~14:00 · P42 65a6e30 · RT-STRIPES-01 · agent-desktop만)
 - 전체 `npm run check`(P42 전): 단위 2734 · e2e 382 통과 · 2 실패(blend-link #112 C @realtime · MAT-NODES-02) → 혼자 2/2 통과.
 - **완료(PC)**: 장 IV(박 54.1 · 프레임 4241, 장면 카메라)에서 **세로 줄무늬 사라짐**(P41 결함 해소). 결정 다발 굴절·반사·흰 끝, 둔덕 흙·젖음, 물 반사 유지. 사진(저장소 밖): /home/claude/pc-shots/p42-f4241.png.

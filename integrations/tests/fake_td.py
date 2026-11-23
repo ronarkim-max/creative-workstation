@@ -125,6 +125,12 @@ class Connector:
         self.owner, self.index = owner, index
 
     def connect(self, target):
+        # 진짜 TD(PC 11-23 확인 · TD-COMP-OUT-01): 입력 단자에 COMP 연산자 자체를 넘기면 td.tdError("Invalid number or type of arguments")
+        # — COMP(PoST 등)는 그 출력 단자(outputConnectors[0])로 잇는다. 출력 단자를 받으면 그 주인으로 잇는다.
+        if isinstance(target, OutConnector):
+            target = target.owner
+        elif target is not None and getattr(target, 'family', None) == 'COMP':
+            raise TypeError('Invalid number or type of arguments. See help for details. Value:type:%s path:%s' % (target.OPType, target.path))
         # 진짜 TD(PC 11-22 확인 · TD-REAL-WIRE-01)는 다른 망(부모가 다른 연산자) 사이 선을 잇지 않는다 — 오류 없이 그냥 안 이어짐
         # (out_picture가 "Not enough sources"). 가짜도 같게(FAKE-TD-NET-01): 다른 망의 그림은 같은 망 안 Select TOP(top = 그 경로)으로 읽는다.
         if target is not None and target.parent() is not self.owner.parent():
@@ -273,6 +279,10 @@ class Op:
         if self.OPType in ('compositeTOP', 'glslTOP'):  # 여러 입력 TOP: 이어진 것 + 빈 것 하나(GLSL TOP도 — 진짜 TD 11-22)
             return [Connector(self, i) for i in range(len(self.inputs) + 1)]
         return [Connector(self, 0)]
+
+    @property
+    def isCOMP(self):
+        return self.family == 'COMP'
 
     @property
     def outputConnectors(self):

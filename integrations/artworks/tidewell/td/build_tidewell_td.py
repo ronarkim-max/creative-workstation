@@ -47,7 +47,7 @@ TIDEWELL_POST = globals().get('TIDEWELL_POST', True)  # False면 PoST를 쓰지 
 TIDEWELL_POST_TOX = globals().get('TIDEWELL_POST_TOX', None)  # PoST.tox 경로를 직접 줄 때(없으면 아래 후보를 차례로 찾음)
 # TIDE-SKILLS-01 RayTK(t3kt 레이마칭 툴킷 · 사용자 팔레트 RayTK-0.46) — 있으면 불러와 시험 망(boxFrameSdf → raymarchRender3D → Null)을 짓고
 # 그 파라미터 목록을 raytk_pars에 적음. 합성은 TIDEWELL_RAYTK_MIX > 0일 때만(기본 0 — Blender 카메라·깊이가 TD로 오지 않아 체적이 장면과 안 맞음).
-TIDEWELL_RAYTK = globals().get('TIDEWELL_RAYTK', True)
+TIDEWELL_RAYTK = globals().get('TIDEWELL_RAYTK', False)  # PC 11-23 진짜 TD: /tidewell 안에 RayTK-0.46.tox를 불러오면 RayTK 안 opDefinition이 오류(AttributeError: 'NoneType' … name)를 냄 → 기본 끔 · 시험할 때만 TIDEWELL_RAYTK = True
 TIDEWELL_RAYTK_TOX = globals().get('TIDEWELL_RAYTK_TOX', None)
 TIDEWELL_RAYTK_MIX = float(globals().get('TIDEWELL_RAYTK_MIX', 0.0))
 SIZE = (1280, 720)
@@ -734,6 +734,16 @@ def raytk_candidates():
                     yield os.path.join(d, n)
 
 
+def out_of(o):
+    """TD-COMP-OUT-01(PC 11-23 진짜 TD): COMP(PoST 등)를 다음 TOP 입력에 이을 때는 COMP 자체가 아니라 첫 출력 단자로 —
+    inputConnectors[i].connect(baseCOMP)는 진짜 TD에서 'Invalid number or type of arguments'(가짜 TD는 받아 줘서 못 잡음)."""
+    try:
+        if getattr(o, 'isCOMP', False) and len(o.outputConnectors):
+            return o.outputConnectors[0]
+    except Exception:
+        pass
+    return o
+
 RAYTK_ROPS = ('boxFrameSdf', 'raymarchRender3D')  # 이름 근거: t3kt.github.io/raytk Getting Started(예: boxFrameSdf → raymarchRender3D → 첫 출력에 Null TOP)
 raytk_info = {'used': False}
 raytk_out = None
@@ -768,7 +778,7 @@ if TIDEWELL_RAYTK:
             try:
                 sdf = trial.copy(masters['boxFrameSdf'], name='frame_sdf')  # 공식 COMP.copy(OP, name=…) — 팔레트(alt+r)가 하는 일과 같은 복사
                 ren = trial.copy(masters['raymarchRender3D'], name='render')
-                ren.inputConnectors[0].connect(sdf)
+                ren.inputConnectors[0].connect(out_of(sdf))
                 rpars = place(tw.create(tableDAT, 'raytk_pars'), 1000, -300)
                 rpars.clear()
                 rpars.appendRow(['op', 'page', 'name', 'label', 'style', 'value'])
@@ -780,7 +790,7 @@ if TIDEWELL_RAYTK:
                             v = ''
                         rpars.appendRow([o.name, getattr(getattr(q, 'page', None), 'name', ''), q.name, getattr(q, 'label', ''), str(getattr(q, 'style', '')), v])
                 rout = trial.create(nullTOP, 'raytk_out')
-                rout.inputConnectors[0].connect(ren)
+                rout.inputConnectors[0].connect(out_of(ren))
                 raytk_out = rout
                 raytk_info['used'] = True
             except Exception as e:
@@ -794,7 +804,7 @@ if raytk_out is not None and TIDEWELL_RAYTK_MIX > 0:
     rlev.inputConnectors[0].connect(rsel)
     setp(rlev, 'opacity', TIDEWELL_RAYTK_MIX)
     rmix = place(tw.create(compositeTOP, 'raytk_mix'), 900, 200)
-    rmix.inputConnectors[0].connect(last)
+    rmix.inputConnectors[0].connect(out_of(last))
     rmix.inputConnectors[1].connect(rlev)
     setp(rmix, 'operand', 'add')
     last = rmix
@@ -802,7 +812,7 @@ if raytk_out is not None and TIDEWELL_RAYTK_MIX > 0:
 tw.store('raytk_info', raytk_info)
 
 out = place(tw.create(nullTOP, 'out'), 800, 200)
-out.inputConnectors[0].connect(last)
+out.inputConnectors[0].connect(out_of(last))
 probe_small = place(tw.create(resolutionTOP, 'probe_small'), 1000, 60)
 probe_small.inputConnectors[0].connect(out)
 setp(probe_small, 'outputresolution', 'custom')

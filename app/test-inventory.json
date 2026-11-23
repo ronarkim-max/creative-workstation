@@ -3725,6 +3725,8 @@
     "python test_tidewell_td.RayTK.test_found_in_palette_folder_builds_trial_but_does_not_mix",
     "python test_tidewell_td.RayTK.test_loaded_without_operators_or_off",
     "python test_tidewell_td.RayTK.test_mix_adds_through_same_network",
+    "python test_tidewell_td.CompOut.test_fake_refuses_comp_as_input_like_real_td",
+    "python test_tidewell_td.CompOut.test_post_comp_is_wired_by_its_output_connector",
     "unit src/app/td-back-run.test.ts › TD-BACK-01 받은 값 나르기 Pd 트랙: 패치가 [r cw_td_<이름>]으로 듣는 이름만 그 트랙에 보냄",
     "unit src/app/td-back-run.test.ts › TD-BACK-01 받은 값 나르기 그물 받기 노드가 읽는 자리로(같은 열쇠) — readRaw가 그 값을 읽음 · 오래되면 안 읽음",
     "unit src/app/world-clock-run.test.ts › WORLD-TIME-01 월드 시계 실행기 Pure Data(앱 안): 재생 중에만 따라감(시계는 소리 엔진이 블록마다 — 여기서는 안 보냄) · Pd 트랙이 없으면 그렇다고",
