@@ -6,6 +6,7 @@
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { glStats, type GlFrame, type GlRenderer, type RtMode } from './blend-gl.ts'
 import type { RtStats } from './blend-rt-renderer.ts'
+import { rtDebug, rtDiag, type RtDiag } from './blend-rt-debug.ts'
 import { boxWorkerUrl } from './js-box.ts'
 import workerFile from './blend-gl-worker.ts?worker&url'
 
@@ -27,13 +28,16 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
   try { w = new Worker(boxWorkerUrl(workerFile), { name: 'cw-blend-gl', type: dev ? 'module' : 'classic' }) } catch { return null }
   let off: OffscreenCanvas
   try { off = canvas.transferControlToOffscreen() } catch { w.terminate(); return null }
-  w.onmessage = (e: MessageEvent<{ t: string; ok?: boolean } & Partial<typeof glWorkerStats>>) => {
+  w.onmessage = (e: MessageEvent<{ t: string; ok?: boolean; diag?: RtDiag } & Partial<typeof glWorkerStats>>) => {
     const m = e.data
     if (m.t === 'ready') onReady(!!m.ok)
     else if (m.t === 'stats') Object.assign(glWorkerStats, { setMs: m.setMs, setMaxMs: m.setMaxMs, drawMs: m.drawMs, uploads: m.uploads, uploadBytes: m.uploadBytes, draws: m.draws, rt: m.rt ?? null, rtIssue: m.rtIssue ?? null, rtMode: m.rtMode ?? 'full' })
+    if (m.t === 'stats' && m.diag) { const { debug: _d, ...rest } = m.diag; Object.assign(rtDiag, rest) } // RT-TDR-01 일꾼 쪽 진단 수 → 화면 스레드(__cwRt.stats())
   }
   w.onerror = () => onReady(false)
+  w.postMessage({ t: 'debug', d: rtDebug.get() }) // RT-TDR-01: 처음 길을 만들기 전에 시험 설정 · 늦게 오면 바뀔 때마다
   w.postMessage({ t: 'init', canvas: off }, [off])
+  const unsub = rtDebug.subscribe((d) => w.postMessage({ t: 'debug', d }))
   const keys = new WeakMap<EvaluatedMesh, number>()
   let next = 1, tris = 0, size = { w: canvas.width, h: canvas.height }
   return {
@@ -73,7 +77,7 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
       w.postMessage({ t: 'draw', f: { view: f.view, proj: f.proj, ...(f.preview?.size ? { preview: f.preview } : {}), selected: f.selected ?? null, also: f.also ? [...f.also] : [], grid: f.grid, ...(f.time !== undefined ? { time: f.time } : {}), ...(f.track ? { track: f.track } : {}) }, w: size.w, h: size.h })
       const d = performance.now() - t0; glStats.drawMs += d; glStats.drawMaxMs = Math.max(glStats.drawMaxMs, d)
     },
-    dispose() { w.postMessage({ t: 'dispose' }); setTimeout(() => w.terminate(), 100) },
+    dispose() { unsub(); w.postMessage({ t: 'dispose' }); setTimeout(() => w.terminate(), 100) },
   }
 }
 ;(globalThis as unknown as { __cwGl?: Record<string, unknown> }).__cwGl!.worker = glWorkerStats

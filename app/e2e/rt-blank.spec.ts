@@ -37,19 +37,21 @@ test('RT-BLANK-01 실시간 화면이 못 그리면 까닭을 글로 · 한 단 
     const look = (canvas: Any) => { const gl = canvas.getContext('webgl2'), w = canvas.width, h = canvas.height, buf = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf)
       let lit = 0, sum = 0, n = 0; for (let y = Math.floor(h * 0.25); y < h * 0.75; y++) for (let x = Math.floor(w * 0.25); x < w * 0.75; x++) { const i = (y * w + x) * 4; if (buf[i + 3]! > 0) lit++; sum += buf[i]! + buf[i + 1]! + buf[i + 2]!; n++ }
       return { alpha: lit / n, mean: sum / n / 3 } }
-    const shot = (scene: Any, defs: string[] = []) => {
+    const shot = async (scene: Any, defs: string[] = []) => {
       const canvas = fresh(); api.setRtShaderDefines(defs)
       const rr = api.createRenderer(canvas); rr.setMeshes(meshes); rr.setScene(scene); rr.setTier('mid')
       const cam = api.cameraMatrices(api.TIDEWELL_CAMERA, canvas.width, canvas.height, fit)
-      rr.draw({ ...cam, grid: false, time: 1 }); const px = look(canvas)
+      rr.draw({ ...cam, grid: false, time: 1 })
+      await new Promise((d) => setTimeout(d, 300)) // RT-TDR-01: 빈 화면은 문맥 잃음이 아닌지 잠깐 확인한 뒤 한 단 낮춰 그 장을 다시 그림(blend-rt-ladder CONFIRM_MS)
+      rr.draw({ ...cam, grid: false, time: 1 }); const px = look(canvas) // 캔버스는 합성 뒤 지워짐(preserveDrawingBuffer 없음) — 다시 그리고 바로 읽음
       const out = { ...px, mode: rr.rtMode, issue: rr.rtIssue, statsMode: rr.rt?.mode ?? null, checks: rr.rt?.health?.checks ?? 0, glError: rr.rt?.health?.glError ?? null }
       rr.dispose(); api.setRtShaderDefines([]); return out
     }
     const base = () => api.rtSceneOf(api.TIDEWELL_SCENE)
     const full = () => ({ ...base(), viewLut: api.viewLutOf(LUT), world: { ...base().world, visibility: 0.5 }, bounce: api.bounceOf({ bounces: 4, vpl: [[fit.c[0], fit.c[1], fit.c[2] - fit.r * 0.3, 0, 0, 1, 0.5, 'TW_CavernMat', { PoolGlow: 1 }]] }) })
     const bare = () => { const s = base(); delete s.viewLut; delete s.bounce; if (s.view) delete s.view.lut; s.world = { ...s.world }; delete s.world.visibility; s.materials = s.materials.map((m: Any) => { const x = { ...m }; delete x.relief; return x }); return s }
-    const ok = shot(full()), noLut = shot(bare())
-    const brokeFull = shot(full(), ['RT_BREAK_FULL']), brokeAll = shot(full(), ['RT_BREAK_ALL']), blank = shot(full(), ['RT_BLANK_FULL'])
+    const ok = await shot(full()), noLut = await shot(bare())
+    const brokeFull = await shot(full(), ['RT_BREAK_FULL']), brokeAll = await shot(full(), ['RT_BREAK_ALL']), blank = await shot(full(), ['RT_BLANK_FULL'])
     // ⑤ 문맥 잃음 → 되살림(같은 캔버스 · 렌더러가 스스로 다시 만듦)
     const canvas = fresh(), rr = api.createRenderer(canvas); rr.setMeshes(meshes); rr.setScene(full()); rr.setTier('mid')
     const cam = api.cameraMatrices(api.TIDEWELL_CAMERA, canvas.width, canvas.height, fit); rr.draw({ ...cam, grid: false, time: 1 })

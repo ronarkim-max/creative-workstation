@@ -87,24 +87,30 @@ export function vplBinder(g: WebGL2RenderingContext) {
 export const BOUNCE_GLSL = `
 uniform highp sampler2D uVpl; uniform int uNV;
 vec3 vplIrr(vec3 p, vec3 n){ vec3 e = vec3(0.0);
-#if defined(RT_NO_BOUNCE) || defined(RT_SAFE)
+// RT-TDR-01: 끈 길(안전 길 · vpl 끔)은 고리를 셰이더에서 아예 뺌
+#if defined(RT_NO_BOUNCE) || defined(RT_NO_VPL)
   return e;
-#endif
+#else
   for (int i = 0; i < ${MAX_VPL}; i++) { if (i >= uNV) break;
     vec4 a = texelFetch(uVpl, ivec2(0, i), 0), b = texelFetch(uVpl, ivec2(1, i), 0); vec3 I = texelFetch(uVpl, ivec2(2, i), 0).rgb;
     vec3 v = p - a.xyz; float d2 = dot(v, v), d = sqrt(max(d2, 1e-8)); vec3 L = v / d;
     e += I * max(dot(b.xyz, L), 0.0) * max(dot(n, -L), 0.0) / (d2 + a.w * a.w); }
-  return e; }
+  return e;
+#endif
+  }
 // TIDE-WATER-01: 광선(o, d)에 보이는 덩이 휘도(물 겉면 되비침 — 화면 공간 반사가 못 찾은 곳 · 화면 밖 벽): 덩이 = 람베르트 원판(반지름 r · 축 세기 I) → 휘도 I/(πr²)
 // · 부드러운 원판 무게 2(1 − ρ²)(넓이 적분이 같음 — 가장자리 되접힘 없음) · 가림 없음(근사 표). Cycles 장 IV 아래 ⅓ RimLight 몫 0.0026 중 0.0021이 광택 튐(물에 비친 빛 받은 벽)
 vec3 vplSeen(vec3 o, vec3 d){ vec3 e = vec3(0.0);
-#if defined(RT_NO_BOUNCE) || defined(RT_SAFE)
+// RT-TDR-01: 끈 길(안전 길 · vpl 끔)은 고리를 셰이더에서 아예 뺌
+#if defined(RT_NO_BOUNCE) || defined(RT_NO_VPL)
   return e;
-#endif
+#else
   for (int i = 0; i < ${MAX_VPL}; i++) { if (i >= uNV) break;
     vec4 a = texelFetch(uVpl, ivec2(0, i), 0), b = texelFetch(uVpl, ivec2(1, i), 0); vec3 I = texelFetch(uVpl, ivec2(2, i), 0).rgb;
     float dn = dot(d, b.xyz); if (dn > -1e-3) continue; float s = dot(a.xyz - o, b.xyz) / dn; if (s <= 0.0) continue;
     float q = length(o + d * s - a.xyz) / max(a.w, 1e-3); if (q >= 1.0) continue;
     e += I / (PI * a.w * a.w) * 2.0 * (1.0 - q * q); }
-  return e; }
+  return e;
+#endif
+  }
 `

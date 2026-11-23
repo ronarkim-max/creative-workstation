@@ -6,6 +6,8 @@
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { createRtPipeline, rtPipelineError, type RtPart, type RtPipeline, type RtStats } from './blend-rt-renderer.ts'
+import { createLadder, sureCompileError } from './blend-rt-ladder.ts'
+import { rtDebug, rtDiag, type RtMode } from './blend-rt-debug.ts'
 import { groupByMaterial, meshMaterialNames, type RtScene } from './blend-rt-scene.ts'
 
 export interface GlMaterial { color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[] }
@@ -30,8 +32,8 @@ export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void;
   setScene?(s: RtScene | null): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: RtStats | null
   /** RT-BLANK-01: 실시간 화면이 지금 길로 못 그려 다음 길로 넘어간 까닭(머리글 글 — 없으면 null) · 지금 길(full = 지금 · safe = 안전 길(P43 방식) · studio = 스튜디오 빛) */
   readonly rtIssue?: string | null; readonly rtMode?: RtMode }
-export type RtMode = 'full' | 'safe' | 'studio'
-export const RT_MODE_KO: Record<RtMode, string> = { full: '실시간 길', safe: '안전 길(P43 방식)', studio: '스튜디오 빛' }
+export type { RtMode } from './blend-rt-debug.ts'
+export { RT_MODE_KO } from './blend-rt-ladder.ts'
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
@@ -154,30 +156,37 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
   let scene: RtScene | null = null, rt: RtPipeline | null | undefined, last: GlFrame | null = null, again: ReturnType<typeof setTimeout> | null = null
   // RT-BLANK-01(PC P44 장 IV: 머리글은 GPU ms를 재는데 3D 화면은 통째로 빔): 실시간 길이 못 그리면 까닭을 글로 남기고 한 단 낮은 길로 —
   //  full(지금) → safe(P43 방식 셰이더) → studio(스튜디오 빛). 까닭 = 셰이더 못 만듦 · 그리기 예외 · 빈 화면(가운데 화소) · GPU 문맥 잃음
-  let mode: RtMode = 'full', issue: string | null = null, lost = false, lastMeshes: readonly EvaluatedMesh[] = []
-  const down = (why: string) => { const from = mode; mode = mode === 'full' ? 'safe' : 'studio'; issue = `${RT_MODE_KO[from]} ${why} → ${RT_MODE_KO[mode]}으로 그림`; console.warn('RT-BLANK-01', issue) }
+  // RT-TDR-01: 내려가는 규칙은 blend-rt-ladder(잃음 한 번 = 한 단 · 잃음일 수 있는 실패는 확인 뒤) · 시작 길·끌 항은 시험 설정(blend-rt-debug — CW_RT_FORCE·CW_RT_OFF)
+  let lost = false, lastMeshes: readonly EvaluatedMesh[] = [], dbg = rtDebug.get()
+  const L = createLadder(dbg.force ?? 'full', { isLost: () => g.isContextLost(), later: (f, ms) => setTimeout(f, ms), cancel: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) })
+  const rebuild = () => { rt?.dispose(); rt = scene && !lost ? makeRt() : undefined; if (last) api.draw(last) }
   const makeRt = (): RtPipeline | null => {
-    while (mode !== 'studio') { const p = createRtPipeline(g, { safe: mode === 'safe' }); if (p) return p; if (g.isContextLost()) return null; down(`셰이더 못 만듦(${rtPipelineError() || '까닭 모름'})`) }
+    while (L.mode !== 'studio') {
+      const p = createRtPipeline(g, { safe: L.mode === 'safe', off: dbg.off }); if (p) return p
+      const why = rtPipelineError() || '까닭 모름'
+      // 기록 없는 실패 = 문맥을 잃은 중일 수 있음(Chromium은 이 JS 일 안에선 isContextLost()가 아직 false) → 확인 뒤에만 한 단
+      if (g.isContextLost() || !L.fail(`셰이더 못 만듦(${why})`, sureCompileError(why), rebuild)) return null
+    }
     return null
   }
-  // 문맥 잃음(GPU 재시작 · 드라이버 시간 초과 등): 기본 동작(되살림 안 함)을 막고 되살아나면 다 다시 만듦 — 지금 길이 원인일 수 있어 한 단 낮춤
+  const unsub = rtDebug.subscribe((d) => { dbg = d; L.reset(d.force ?? 'full'); rebuild() })
+  // 문맥 잃음(GPU 재시작 · 드라이버 시간 초과 등): 기본 동작(되살림 안 함)을 막고 되살아나면 다 다시 만듦 — 그때 길이 원인일 수 있어 **한 단만** 낮춤
   const ev = canvas as unknown as { addEventListener?(t: string, f: (e: Event) => void): void }
   ev.addEventListener?.('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (again) { clearTimeout(again); again = null }
-    if (scene && rt && mode !== 'studio') down('그리는 중 GPU 문맥 잃음(다시 여는 중)'); else issue = 'GPU 문맥 잃음(다시 여는 중)' })
+    L.onLost(!!scene); rt = undefined })
   ev.addEventListener?.('webglcontextrestored', () => {
-    lost = false
-    try { prog = compile(VS, FS); lprog = compile(LVS, LFS) } catch { issue = 'GPU 문맥을 다시 열었지만 셰이더를 못 만듦'; return }
+    lost = false; L.onRestored()
+    try { prog = compile(VS, FS); lprog = compile(LVS, LFS) } catch { rtDiag.downs.push('GPU 문맥을 다시 열었지만 셰이더를 못 만듦'); return }
     ;({ u, lu } = locs()); parts = []; grid = null; rt = undefined
     api.upload(lastMeshes)
     if (scene) rt = makeRt()
-    if (issue?.includes('(다시 여는 중)')) issue = issue.replace('(다시 여는 중)', '(다시 열었음)')
     if (last) api.draw(last)
   })
   const api: GlRenderer & { upload(meshes: readonly EvaluatedMesh[]): void; paint(f: GlFrame): void } = {
     get triangles() { return tris },
     get rt() { return scene && rt ? rt.stats : null },
-    get rtIssue() { return issue },
-    get rtMode() { return mode },
+    get rtIssue() { return L.issue },
+    get rtMode() { return L.mode },
     setScene(s) { scene = s; if (s && rt === undefined && !lost) rt = makeRt(); if (last) this.draw(last) },
     setTier(t) { rt?.setTier(t) },
     setMeshes(meshes) {
@@ -272,9 +281,10 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
           g.disable(g.CULL_FACE); g.depthMask(true)
         })
         const h = rt.stats.health
-        if (h?.fail && !g.isContextLost()) { // RT-BLANK-01: 이 길로는 화면이 안 나옴 → 한 단 낮춰 같은 장을 바로 다시
-          down(h.fail); rt.dispose(); rt = mode === 'studio' ? null : makeRt(); this.paint(f); return }
-        if (h?.glError && !issue) issue = `GL 오류 ${h.glError}(그림은 나옴)`
+        Object.assign(rtDiag, { passMs: rt.stats.passMs ?? {}, gpuMs: rt.stats.gpuMs, timer: rt.stats.timer ?? '', cuts: rt.stats.cuts ?? [] }) // RT-TDR-01 __cwRt.stats()
+        // RT-BLANK-01 · RT-TDR-01: 이 길로는 화면이 안 나옴 → 잃음이 아닌지 잠깐 확인한 뒤 한 단 낮춰 그 장을 다시(잃음이면 잃음 한 번으로만 셈)
+        if (h?.fail && !lost) L.fail(h.fail, false, rebuild)
+        if (h?.glError && !h.fail) L.note(`GL 오류 ${h.glError}(그림은 나옴)`)
         if (rt.animating) again = setTimeout(() => { again = null; if (last) this.draw(last) }, 33)
         return
       }
@@ -309,7 +319,7 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
       g.depthMask(false); for (const { p } of far) drawPart(p); g.depthMask(true)
       g.bindVertexArray(null)
     },
-    dispose() { if (again) clearTimeout(again); rt?.dispose(); free(); g.deleteProgram(prog); g.deleteProgram(lprog) },
+    dispose() { unsub(); if (again) clearTimeout(again); rt?.dispose(); free(); g.deleteProgram(prog); g.deleteProgram(lprog) },
   }
   return api
 }

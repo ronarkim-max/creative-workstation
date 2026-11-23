@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
 import { FINAL_FS } from './blend-rt-tone.ts'
 import { SHADOW_MAX } from './blend-rt-scene.ts'
+import { RT_OFF_KEYS, rtCuts, type RtOffKey } from './blend-rt-debug.ts'
+const SAFE = rtCuts(true).defines
 
 /** 아주 작은 전처리기: #define · #ifdef · #ifndef · #if(defined()·!·&&·||·괄호) · #else · #endif — 이 셰이더들이 쓰는 것만 */
 function preprocess(src: string): string {
@@ -45,9 +47,9 @@ const PROGRAMS: Record<string, [string, string]> = { opaque: [RT_VS, RT_OPAQUE_F
 const D3D11 = { fragSamplers: 16, fragVectors: 224, vertVectors: 256 }
 
 describe('RT-BLANK-01 셰이더 상한(ANGLE D3D11)', () => {
-  for (const mode of [[], ['RT_SAFE']] as const) {
+  for (const mode of [[], SAFE, ...(Object.keys(RT_OFF_KEYS) as RtOffKey[]).map((k) => rtCuts(false, [k]).defines).filter((d) => d.length)]) {
     for (const [name, [vs, fs]] of Object.entries(PROGRAMS)) {
-      it(`${mode.length ? '안전 길' : '지금 길'} ${name}: 표본기 ≤ 16 · 프래그먼트 벡터 ≤ 224 · 꼭짓점 벡터 ≤ 256`, () => {
+      it(`${mode === SAFE ? '안전 길' : mode.length ? `끔 ${mode.join('+')}` : '지금 길'} ${name}: 표본기 ≤ 16 · 프래그먼트 벡터 ≤ 224 · 꼭짓점 벡터 ≤ 256`, () => {
         const f = countUniforms(preprocess(withRtDefines(fs, mode))), v = countUniforms(preprocess(withRtDefines(vs, mode)))
         expect(f.samplers).toBeLessThanOrEqual(D3D11.fragSamplers)
         expect(f.vectors).toBeLessThanOrEqual(D3D11.fragVectors)
@@ -56,10 +58,24 @@ describe('RT-BLANK-01 셰이더 상한(ANGLE D3D11)', () => {
     }
   }
   it('안전 길은 P43처럼 그림자 표본기 5칸 · 표본기 3D 없음 · 지금 길은 8칸(칸 번호 8..15 = 16칸 안)', () => {
-    const full = countUniforms(preprocess(RT_TRANS_FS)).names, safe = countUniforms(preprocess(withRtDefines(RT_TRANS_FS, ['RT_SAFE']))).names
+    const full = countUniforms(preprocess(RT_TRANS_FS)).names, safe = countUniforms(preprocess(withRtDefines(RT_TRANS_FS, SAFE))).names
     expect(full.filter((n) => /^uSh\d$/.test(n))).toHaveLength(SHADOW_MAX); expect(safe.filter((n) => /^uSh\d$/.test(n))).toHaveLength(5)
-    expect(countUniforms(preprocess(withRtDefines(FINAL_FS, ['RT_SAFE']))).names).not.toContain('uLut'); expect(countUniforms(preprocess(FINAL_FS)).names).toContain('uLut')
+    expect(countUniforms(preprocess(withRtDefines(FINAL_FS, SAFE))).names).not.toContain('uLut'); expect(countUniforms(preprocess(FINAL_FS)).names).toContain('uLut')
     expect(8 + SHADOW_MAX - 1).toBeLessThanOrEqual(D3D11.fragSamplers - 1)
+  })
+  it('RT-TDR-01 안전 길 = P44 여섯 항을 끈 것(같은 정의) · 끈 항의 고리는 셰이더 글에서 아예 빠짐(죽은 코드로 안 남음)', () => {
+    const all6 = rtCuts(false, ['shadow8', 'pcfloop', 'vpl', 'water', 'relief', 'tone3d'])
+    expect(SAFE.filter((d) => d !== 'RT_SAFE')).toEqual(all6.defines)
+    const op = (d: readonly string[]) => preprocess(withRtDefines(RT_OPAQUE_FS, d)), tr = (d: readonly string[]) => preprocess(withRtDefines(RT_TRANS_FS, d))
+    expect(op([])).toContain('relVor('); expect(op(SAFE)).not.toContain('relVor('); expect(op(rtCuts(false, ['relief']).defines)).not.toContain('vnoiseD(')
+    expect(op([])).toMatch(/texelFetch\(uVpl/); expect(op(rtCuts(false, ['vpl']).defines)).not.toMatch(/texelFetch\(uVpl/)
+    expect(tr([])).toContain('wLights(o, d, tm'); expect(tr(rtCuts(false, ['water']).defines)).not.toContain('wLights(o, d, tm')
+    expect(op([])).toContain('if (k >= uPcf) break'); expect(op(rtCuts(false, ['pcfloop']).defines)).not.toContain('if (k >= uPcf) break')
+    expect(op([])).toContain('coatK * direct('); expect(op(rtCuts(false, ['coat']).defines)).not.toContain('coatK * direct(')
+    // 안전 길 글이 지금 길보다 훨씬 짧음(P43처럼) — 불투명·투과
+    expect(op(SAFE).length).toBeLessThan(op([]).length * 0.8); expect(tr(SAFE).length).toBeLessThan(tr([]).length * 0.9)
+    // 고리 안 그림자·깊이 읽기는 LOD 고정(기울기 연산 없음)
+    for (const src of [op([]), tr([]), preprocess(FOG_FS)]) { expect(src).not.toMatch(/texture\(uSh\d/); expect(src).not.toMatch(/texture\(uDepth, uv\)/) }
   })
   it('셈이 맞는지(작은 예)', () => {
     expect(countUniforms('uniform mat4 uA, uB; uniform vec4 uL[40]; uniform highp sampler2DShadow uS; uniform float uF[8];')).toEqual({ samplers: 1, vectors: 4 + 4 + 40 + 8, names: ['uA', 'uB', 'uL', 'uS', 'uF'] })

@@ -28,4 +28,11 @@ describe('RT-PC-A11Y-01 머리글 글(접근성 트리가 읽음)', () => {
     let n = 0; const off = rtGpu.subscribe(() => { n++ })
     rtGpu.set('b', { tier: 'mid', gpuMs: 1, fps: 0 }); rtGpu.set('b', { tier: 'mid', gpuMs: 1, fps: 0, issue: why }); expect(n).toBe(2); rtGpu.set('b', null); off()
   })
+  it('RT-TDR-01 시험으로 끈 항·줄인 것을 머리글 끝에 짧게(까닭 뒤) · 바뀌면 알림', () => {
+    const note = '시험: 끔 vpl,water · 그림자 탭 12→10(P43 상한)'
+    expect(rtLabel(st(), false, { tier: 'high', gpuMs: 9, fps: 0, issue: 'x', note })).toBe(`실시간(근사) · 멈춤 · 높음 · GPU 9 ms · 지오메트리 프레임 12 · 화면 문제: x · ${note}`)
+    expect(rtIssueSuffix({ tier: '', gpuMs: 0, fps: 0, note })).toBe(` · ${note}`)
+    let n = 0; const off = rtGpu.subscribe(() => { n++ })
+    rtGpu.set('c', { tier: 'mid', gpuMs: 1, fps: 0 }); rtGpu.set('c', { tier: 'mid', gpuMs: 1, fps: 0, note }); expect(n).toBe(2); rtGpu.set('c', null); off()
+  })
 })
