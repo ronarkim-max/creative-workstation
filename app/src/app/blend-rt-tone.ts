@@ -26,7 +26,7 @@ export function lutApply(l: RtViewLut, rgb: readonly number[]): [number, number,
   const i = x.map((v) => Math.min(n - 2, Math.floor(v))), f = x.map((v, k) => v - i[k]!), out: [number, number, number] = [0, 0, 0]
   for (let db = 0; db < 2; db++) for (let dg = 0; dg < 2; dg++) for (let dr = 0; dr < 2; dr++) {
     const w = (dr ? f[0]! : 1 - f[0]!) * (dg ? f[1]! : 1 - f[1]!) * (db ? f[2]! : 1 - f[2]!), j = ((i[2]! + db) * n + (i[1]! + dg)) * n + i[0]! + dr
-    for (let c = 0; c < 3; c++) out[c] += w * data[j * 3 + c]!
+    for (let c = 0 as 0 | 1 | 2; c < 3; c = (c + 1) as 0 | 1 | 2) out[c] += w * data[j * 3 + c]!
   }
   return out
 }

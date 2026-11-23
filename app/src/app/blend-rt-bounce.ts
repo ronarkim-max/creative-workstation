@@ -54,7 +54,7 @@ export function packBounce(b: RtBounce, lights: readonly RtLight[], materials: r
   let n = 0
   for (const v of b.vpl) {
     const flux = [0, 0, 0]
-    for (const [name, f] of Object.entries(v.fracs)) { const l = byL.get(name); if (l && l.energy > 0) for (let c = 0; c < 3; c++) flux[c] += f * l.energy * (l.color[c] ?? 1) }
+    for (const [name, f] of Object.entries(v.fracs)) { const l = byL.get(name); if (l && l.energy > 0) for (let c = 0; c < 3; c++) flux[c] = flux[c]! + f * l.energy * (l.color[c] ?? 1) }
     if (flux[0]! + flux[1]! + flux[2]! <= 0) continue
     const rho = meanAlbedo(byM.get(v.mat)), lum = 0.2126 * rho[0] + 0.7152 * rho[1] + 0.0722 * rho[2]
     let multi = 0; for (let k = 0; k < b.bounces; k++) multi += lum ** k // 튐 N번 = 덩이(첫 튐) + 그다음 N−1번

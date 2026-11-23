@@ -11,7 +11,7 @@ function fakeLut(n = 33, lo = -13, hi = 7) {
     const j = ((b * n + g) * n + r) * 6;
     [f(r), f(g), f(b)].forEach((v, c) => { u[j + c * 2] = v & 255; u[j + c * 2 + 1] = v >> 8 })
   }
-  return { n, lo, hi, rgb16: Buffer.from(u).toString('base64'), key: 'Fake|None|1|sRGB' }
+  return { n, lo, hi, rgb16: btoa(Array.from(u, (b) => String.fromCharCode(b)).join('')), key: 'Fake|None|1|sRGB' }
 }
 
 describe('TIDE-LIGHT-01 보기 변환 표', () => {
