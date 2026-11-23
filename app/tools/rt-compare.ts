@@ -97,7 +97,7 @@ function references(py: string, a: ReturnType<typeof args>, sha: string): Map<nu
 }
 
 /** 페이지 묶기 · renderer = 다른 작업 가지(예: RT2 /home/claude/wt/rt-render)의 app/src를 읽기만 해서 그 렌더러로 그림(미리 보기 — 합치기 전 대조) */
-async function bundlePage(renderer?: string): Promise<string> {
+export async function bundlePage(renderer?: string): Promise<string> {
   const { build } = await import('rolldown') as { build(o: unknown): Promise<{ output: { code?: string }[] }> }
   const mine = resolve(HERE, '../src') + '/', other = renderer ? resolve(renderer, 'app/src') + '/' : null
   const alias = other ? [{ name: 'rt-renderer-root', resolveId(id: string, from?: string) {

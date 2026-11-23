@@ -18,6 +18,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 import time
 
 import bpy
@@ -1064,7 +1065,7 @@ def world(scene, dg):
     return out
 
 
-def view_settings(scene):
+def view_settings(scene, known_lut=None):
     '''RT-VIEW-01 계약 요청 ①(RT2 → RT1): 장면 색 관리 — 실시간 화면이 같은 노출·Look으로 톤을 맞춤(근사 AgX). 읽기만.'''
     vs = scene.view_settings
     out = {'transform': str(vs.view_transform), 'look': str(vs.look), 'exposure': _r(vs.exposure), 'gamma': _r(vs.gamma)}
@@ -1072,6 +1073,247 @@ def view_settings(scene):
         out['display'] = str(scene.display_settings.display_device)
     except Exception:
         pass
+    try:
+        lut = view_lut(scene)
+    except Exception:  # 가짜 bpy·OCIO 없음 → 칸 없음(앱은 근사 AgX)
+        lut = None
+    if lut:
+        out['lutKey'] = lut['key']
+        if known_lut != lut['key']:  # 앱이 이미 가진 표(요청 knownLut)면 다시 보내지 않음(PERF-LINK — 같은 장면 답은 작게)
+            out['lut'] = lut
+    return out
+
+
+# TIDE-LIGHT-01: 세계 빛이 장면 안에서 보이는 몫 — 실시간 화면의 고른 세계 빛(가림 없음)이 닫힌 동굴 벽까지 비추던 것(잰 값: 장 I 벽 실시간 0.0018 · Cycles 0 — 세계 빛은 동굴 안에 못 들어옴).
+# 카메라 자리에서 고른 방향 WORLD_RAYS개를 쏴(Blender BVH scene.ray_cast) 아무것도 안 맞고 나가는 몫 e → visibility = min(1, 2e)
+# (한 겉면은 반구만 봄 — 탁 트인 땅 위 카메라는 e ≈ 0.5 → 1 · 닫힌 동굴 0). 안개 상자(부피만)·투과(물·유리) 재질·그림자 끈 물체는 지나감(ASSUMPTION TIDE-LIGHT-SKYVIS).
+WORLD_RAYS = 96
+
+
+def _mat_passes(m):
+    """빛이 지나가는 재질(부피만 · 유리/굴절/투명 · Principled 투과 > 0.5) — 그림자 광선이 아니라 빛 몫 계산용."""
+    tree = getattr(m, 'node_tree', None) if m is not None else None
+    out = _active_output(tree, 'OUTPUT_MATERIAL') if tree is not None else None
+    if out is None:
+        return False
+    surf = out.inputs.get('Surface')
+    if surf is None or not surf.is_linked:
+        return True  # 겉면 없음(부피만)
+    bs = surf.links[0].from_node
+    if bs.bl_idname in ('ShaderNodeBsdfGlass', 'ShaderNodeBsdfRefraction', 'ShaderNodeBsdfTransparent'):
+        return True
+    t = bs.inputs.get('Transmission Weight') if bs.bl_idname == 'ShaderNodeBsdfPrincipled' else None
+    return t is not None and not t.is_linked and float(t.default_value) > 0.5
+
+
+def _hit_info(hob, ix, dg, cache):
+    """맞은 면 → (지나감?, 재질 이름). 그림자 끈 물체는 지나감."""
+    if hob is None:
+        return True, ''
+    eo = hob.evaluated_get(dg) if hasattr(hob, 'evaluated_get') else hob
+    mat = None
+    try:
+        me = eo.data
+        if 0 <= ix < len(me.polygons):
+            mi = me.polygons[ix].material_index
+            slots = eo.material_slots
+            if mi < len(slots):
+                mat = slots[mi].material
+    except Exception:
+        mat = None
+    if mat is None and len(getattr(eo, 'material_slots', [])) == 1:
+        mat = eo.material_slots[0].material
+    key = (hob.name, mat.name if mat is not None else '')
+    if key not in cache:
+        cache[key] = (not getattr(hob.original if hasattr(hob, 'original') else hob, 'visible_shadow', True)) or (mat is not None and _mat_passes(mat))
+    return cache[key], key[1]
+
+
+def world_visibility(scene, dg, n=WORLD_RAYS):
+    cam = scene.camera
+    if cam is None:
+        return None
+    o0 = cam.evaluated_get(dg).matrix_world.translation.copy()
+    skip, esc = {}, 0
+    ga = math.pi * (3.0 - math.sqrt(5.0))
+    for i in range(n):
+        z = 1.0 - 2.0 * (i + 0.5) / n
+        r = math.sqrt(max(0.0, 1.0 - z * z))
+        d = (math.cos(ga * i) * r, math.sin(ga * i) * r, z)
+        o, out = o0.copy(), True
+        for _step in range(12):
+            hit, loc, _nor, _ix, ob, _m = scene.ray_cast(dg, o, d)
+            if not hit:
+                break
+            passes, _mat = _hit_info(ob, _ix, dg, skip)
+            if not passes:
+                out = False
+                break
+            o = loc + type(loc)(d) * 1e-3
+        esc += 1 if out else 0
+    return _r(min(1.0, 2.0 * esc / n))
+
+
+# TIDE-LIGHT-01: 간접광 점(VPL — Keller 1997 'instant radiosity'를 빌림). Cycles는 동굴 벽이 받는 PoolGlow 빛의 ~96 %·CausticDown ~99 %가
+# 튄 빛(diffuse bounces 4)이었음(잰 값 — 빛 튐 0 렌더와 견줌). 빛마다 그 빛의 방출 분포대로 BOUNCE_RAYS개 광선을 BVH로 쏴(물·유리·안개 상자는 지나감)
+# 처음 맞은 불투명 겉면 점을 모든 빛 함께 BOUNCE_K개 덩이로 묶어(무게 = 몫 × 와트) 덩이마다 [자리, 법선, 반지름, 재질, {빛: 와트당 몫}]을 보냄(덩이 수 = 셰이더 비용).
+# 실시간은 몫 × 지금 와트(트랙) × 빛 색 × 맞은 재질 평균 바탕색 × 장면 튐 횟수 합으로 그 점을 람베르트 방출 면처럼 씀(그림자 없음 — 근사 표).
+BOUNCE_RAYS, BOUNCE_K = 48, 12
+
+
+def _emit_dirs(L, n):
+    """빛의 방출 분포(지역 좌표 — 빛은 −Z를 비춤)대로 n개 방향과 각 방향의 와트당 빛 몫."""
+    ga = math.pi * (3.0 - math.sqrt(5.0))
+    out = []
+    if L.type == 'SPOT':
+        ch = math.cos(L.spot_size / 2.0)
+        smooth = max(1e-4, (1.0 - ch) * L.spot_blend)
+        omega = 2.0 * math.pi * (1.0 - ch)
+        for i in range(n):
+            c = 1.0 - (1.0 - ch) * (i + 0.5) / n
+            r = math.sqrt(max(0.0, 1.0 - c * c))
+            x = min(1.0, max(0.0, (c - ch) / smooth))
+            out.append(((math.cos(ga * i) * r, math.sin(ga * i) * r, -c), omega / n / (4.0 * math.pi) * x * x * (3.0 - 2.0 * x)))
+    elif L.type == 'POINT':
+        for i in range(n):
+            z = 1.0 - 2.0 * (i + 0.5) / n
+            r = math.sqrt(max(0.0, 1.0 - z * z))
+            out.append(((math.cos(ga * i) * r, math.sin(ga * i) * r, z), 1.0 / n))
+    elif L.type == 'AREA':  # 람베르트(한쪽) — 코사인 가중 반구
+        for i in range(n):
+            u = (i + 0.5) / n
+            r = math.sqrt(u)
+            out.append(((math.cos(ga * i) * r, math.sin(ga * i) * r, -math.sqrt(max(0.0, 1.0 - u))), 1.0 / n))
+    return out
+
+
+def bounce_lights(scene, dg, rays=BOUNCE_RAYS, k=BOUNCE_K):
+    skip, pts = {}, []
+    for ob in scene.objects:
+        if ob.type != 'LIGHT' or ob.hide_render:
+            continue
+        L = ob.evaluated_get(dg).data
+        if L.type == 'SUN' or L.energy <= 0:
+            continue
+        mw = ob.evaluated_get(dg).matrix_world
+        o0 = mw.translation.copy()
+        rot = mw.to_3x3().normalized()
+        omega = 4.0 * math.pi / rays if L.type == 'POINT' else (2.0 * math.pi * (1.0 - math.cos(L.spot_size / 2.0)) / rays if L.type == 'SPOT' else 2.0 * math.pi / rays)
+        for d0, w in _emit_dirs(L, rays):
+            if w <= 0:
+                continue
+            d = (rot @ type(o0)(d0)).normalized()
+            o = o0.copy()
+            for _step in range(10):
+                hit, loc, nor, ix, hob, _m = scene.ray_cast(dg, o, d)
+                if not hit:
+                    break
+                passes, mat = _hit_info(hob, ix, dg, skip)
+                if passes:
+                    o = loc + d * 1e-3
+                    continue
+                # (자리, 법선, 빛 이름, 와트당 몫, 덩이 무게 = 몫 × 와트, 맞은 넓이, 재질)
+                pts.append((loc.copy(), nor if nor.dot(d) < 0 else -nor, ob.name, w, w * L.energy, (loc - o0).length_squared * omega, mat))
+                break
+    c = getattr(scene, 'cycles', None)
+    nb = int(min(getattr(c, 'diffuse_bounces', 4), getattr(c, 'max_bounces', 12))) if c is not None else 4
+    if not pts:
+        return {'vpl': [], 'bounces': nb, 'rays': rays}
+    # 모든 빛의 맞은 점을 덩이 k개로(무게 = 몫 × 와트 — 센 빛 자리를 더 잘게) · 덩이마다 빛별 몫을 따로 둠(실시간이 지금 와트로 곱함 — 시간 키 따름)
+    Z = type(pts[0][0])
+    order = sorted(pts, key=lambda p: -p[4])
+    cs = [p[0].copy() for p in order[::max(1, len(order) // k)][:k]]
+    groups = []
+    for _it in range(8):
+        groups = [[] for _ in cs]
+        for p in pts:
+            groups[min(range(len(cs)), key=lambda q: (p[0] - cs[q]).length_squared)].append(p)
+        cs = [(sum((p[0] * p[4] for p in g), Z((0, 0, 0))) / (sum(p[4] for p in g) or 1e-9)) if g else cs[j] for j, g in enumerate(groups)]
+    vpl = []
+    for j, g in enumerate(groups):
+        sw = sum(p[4] for p in g)
+        if not g or sw <= 0:
+            continue
+        nn = sum((p[1] * p[4] for p in g), Z((0, 0, 0)))
+        nn = nn.normalized() if nn.length > 1e-6 else g[0][1]
+        spread = math.sqrt(sum((p[0] - cs[j]).length_squared * p[4] for p in g) / sw)
+        foot = math.sqrt(sum(p[5] for p in g) / len(g) / math.pi)  # 한 광선이 덮는 넓이 → 원판 반지름
+        fr, mats = {}, {}
+        for p in g:
+            fr[p[2]] = fr.get(p[2], 0.0) + p[3]
+            mats[p[6]] = mats.get(p[6], 0.0) + p[4]
+        vpl.append([_r(cs[j].x), _r(cs[j].y), _r(cs[j].z), _r(nn.x), _r(nn.y), _r(nn.z), _r(max(spread, foot, 0.05)), max(mats, key=mats.get), {n: _r(f) for n, f in fr.items()}])
+    return {'vpl': vpl, 'bounces': nb, 'rays': rays}
+
+
+# TIDE-LIGHT-01: 장면 보기 변환(View Transform · Look · Gamma · Display)을 Blender OCIO 그대로 3D 표(LUT)로 — 실시간 화면이 근사 AgX 식 대신
+# 같은 톤 곡선을 씀(three.js AgX + Look 대비 근사는 어두운 곳에서 ×1.3~1.5 밝았음 — 잰 값). 노출은 빼고 셈(실시간이 2^노출을 먼저 곱함 — Blender도 노출이 장면 선형에서 먼저).
+# 입력 축 = log2(장면 선형) [LUT_LO, LUT_HI]를 LUT_N 칸으로 · 출력 = 화면 값(sRGB 등 표시 장치 부호 그대로) Uint16 · 색 i = r + g·n + b·n².
+# 장면은 바꾸지 않음: 임시 장면에 보기 설정을 옮겨 그 장면으로 save_render → 다시 읽고 지움. 곡선(use_curve_mapping)은 옮기지 않음 → approx.
+LUT_N, LUT_LO, LUT_HI = 33, -13.0, 7.0
+_LUT_CACHE = {}
+
+
+def _view_key(scene):
+    vs, ds = scene.view_settings, scene.display_settings
+    return (str(vs.view_transform), str(vs.look), round(float(vs.gamma), 5), str(ds.display_device), LUT_N, LUT_LO, LUT_HI)
+
+
+def view_lut(scene):
+    key = _view_key(scene)
+    if key in _LUT_CACHE:
+        return _LUT_CACHE[key]
+    import tempfile
+    n, lo, hi = LUT_N, LUT_LO, LUT_HI
+    vals = [2.0 ** (lo + (hi - lo) * i / (n - 1)) for i in range(n)]
+    W, H = n * n, n
+    px = [0.0] * (W * H * 4)
+    for b in range(n):
+        for g in range(n):
+            for r in range(n):
+                k = ((b * n + g) * n + r) * 4
+                px[k], px[k + 1], px[k + 2], px[k + 3] = vals[r], vals[g], vals[b], 1.0
+    tmp_sc = bpy.data.scenes.new('_cw_view_lut')
+    im = bpy.data.images.new('_cw_view_lut', W, H, float_buffer=True, alpha=False)
+    path = os.path.join(tempfile.mkdtemp(prefix='cw-lut-'), 'lut.png')
+    out = None
+    try:
+        vs, ds = scene.view_settings, scene.display_settings
+        tmp_sc.display_settings.display_device = ds.display_device
+        tmp_sc.view_settings.view_transform = vs.view_transform
+        tmp_sc.view_settings.look = vs.look
+        tmp_sc.view_settings.exposure = 0.0
+        tmp_sc.view_settings.gamma = vs.gamma
+        st = tmp_sc.render.image_settings
+        st.file_format = 'PNG'; st.color_depth = '16'; st.color_mode = 'RGB'
+        im.pixels.foreach_set(px)
+        im.save_render(path, scene=tmp_sc)
+        back = bpy.data.images.load(path)
+        try:
+            back.colorspace_settings.name = 'Non-Color'
+            got = [0.0] * (W * H * 4)
+            back.pixels.foreach_get(got)
+        finally:
+            bpy.data.images.remove(back)
+        raw = bytearray()
+        for i in range(W * H):
+            for c in range(3):
+                v = int(round(max(0.0, min(1.0, got[i * 4 + c])) * 65535))
+                raw += bytes((v & 255, v >> 8))
+        out = {'n': n, 'lo': lo, 'hi': hi, 'rgb16': base64.b64encode(bytes(raw)).decode('ascii'), 'key': '|'.join(str(x) for x in key[:4])}
+        if vs.use_curve_mapping:
+            out['approx'] = ['curve_mapping']
+    except Exception as e:  # 표를 못 만들면 칸 없음(앱은 근사 AgX 그대로)
+        out = None
+        print('view_lut failed', e, file=sys.stderr, flush=True)
+    finally:
+        bpy.data.images.remove(im)
+        bpy.data.scenes.remove(tmp_sc)
+        try:
+            os.remove(path); os.rmdir(os.path.dirname(path))
+        except OSError:
+            pass
+    _LUT_CACHE[key] = out
     return out
 
 

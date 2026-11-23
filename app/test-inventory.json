@@ -3775,7 +3775,7 @@
     "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 재질 식(셰이더와 같은 GGX·Smith·Schlick) RT-Q2 그림 크기: 단계 배율 × 화소 상한(약 1080p) — 큰 화면도 상한 안 · 작은 화면은 배율만",
     "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 계약 읽기·빛 묶기 옛 답(빛·세계 없음) = null → 스튜디오 빛 · 모양 틀린 칸은 버림(지어내지 않음)",
     "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 계약 읽기·빛 묶기 빛 묶기: 빛마다 vec4 5칸 · 0 W는 뺌 · 스폿 cos(반각)·blend 폭 · 그림자 번호",
-    "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 계약 읽기·빛 묶기 그림자 지도 빛: 장면 가운데에서 센 순(세기/거리²) · 다섯까지 · 단계 개수",
+    "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 계약 읽기·빛 묶기 그림자 지도 빛: 장면 가운데에서 센 순(세기/거리²) · 빛마다(여덟까지) · 단계 개수",
     "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 계약 읽기·빛 묶기 그림자 행렬: 빛 앞 장면 가운데는 화면 안(−1..1) · 해는 직교",
     "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 메시 재질 칸·단계 materials + faceMaterial → 삼각형을 칸 차례로 다시 놓고 범위를 냄(빈 칸은 뺌) · 이름 하나 · 옛 material 객체",
     "unit src/app/blend-rt-scene.test.ts › RT-VIEW-01 RT2 메시 재질 칸·단계 자동 단계: 33 ms 넘는 장 셋 → 한 단 내림 · 14 ms 아래 마흔 장 → 한 단 올림 · 고정이면 그대로",
@@ -3824,6 +3824,17 @@
     "python test_tidewell_relief.TidewellRelief.test_albedo_ramp_grain_from_nodes",
     "python test_tidewell_relief.TidewellRelief.test_bump_chain_from_nodes",
     "python test_tidewell_relief.TidewellRelief.test_follows_edits_and_refuses_unknown",
-    "python test_tidewell_relief.TidewellRelief.test_material_answer_carries_relief"
+    "python test_tidewell_relief.TidewellRelief.test_material_answer_carries_relief",
+    "e2e rt-light.spec.ts › TIDE-LIGHT-01 보기 변환 표 · 빛마다 그림자 · 세계 빛 보이는 몫 · 간접광 점",
+    "unit src/app/blend-rt-light.test.ts › TIDE-LIGHT-01 보기 변환 표 표를 풀고 3선형으로 읽음 — 격자 점은 정확 · 사이는 로그 축 보간 · 범위 밖은 끝 값",
+    "unit src/app/blend-rt-light.test.ts › TIDE-LIGHT-01 보기 변환 표 모양이 틀리면 null(지어내지 않음) · rtSceneOf가 view.lut을 읽음",
+    "unit src/app/blend-rt-light.test.ts › TIDE-LIGHT-01 보기 변환 표 앱이 가진 표: 키만 온 답에 다시 붙임 · 새 표면 바꿈 · 다른 키면 버림",
+    "unit src/app/blend-rt-light.test.ts › TIDE-LIGHT-01 간접광 점 덩이를 풀고(법선 단위 · 틀린 것 버림) 흘러나가는 빛 = 몫 × 지금 와트 × 빛 색 × 재질 바탕색 × Σρ^k / π",
+    "unit src/app/blend-rt-light.test.ts › TIDE-LIGHT-01 간접광 점 재질 평균 바탕색: 색 띠를 입력 기대값에서 읽음 × 알갱이 가운데 · 투과·금속은 0 · 상한",
+    "unit src/app/blend-rt-light.test.ts › TIDE-LIGHT-01 간접광 점 rtSceneOf가 bounce를 읽음 · 없으면 칸 없음(예전 한 번 튐 근사)",
+    "python test_tidewell_light.TidewellLight.test_bounce_lights",
+    "python test_tidewell_light.TidewellLight.test_view_lut_follows_look_edit",
+    "python test_tidewell_light.TidewellLight.test_view_lut_is_blender_ocio",
+    "python test_tidewell_light.TidewellLight.test_world_visibility"
   ]
 }

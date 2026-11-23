@@ -71,7 +71,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   const names = useMemo(() => [...new Set(live.meshes.map((m) => m.object))], [live.meshes])
   // RT-VIEW-01(RT2): 평가 답에 장면 빛(계약 materials·lights·world)이 있으면 장면 빛 실시간 렌더 — 없으면 스튜디오 빛(옛 답 그대로)
   const lx = live as unknown as { rt?: unknown; lights?: unknown; world?: unknown; materials?: unknown }
-  const rt = useMemo(() => rtSceneOf(live), [lx.rt, lx.lights, lx.world, lx.materials]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rt = useMemo(() => rtSceneOf(live), [lx.rt, lx.lights, lx.world, lx.materials, (live as unknown as { view?: unknown }).view]) // eslint-disable-line react-hooks/exhaustive-deps
   const liveLabel = rt ? '실시간(근사) · 장면 빛' : '실시간(실제 메시)'
   const hash = useMemo(() => meshHash(live.meshes), [live.meshes])
   const fit = useMemo(() => fitOf(live.meshes), [live.meshes])

@@ -141,6 +141,14 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 | 후처리 | RGBA16F HDR · 블룸(5단 · 0.04) · 노출 2^exposure · **AgX = three.js 식(MIT)** + Look 대비(MHC 1.1) — VM Blender 5.3 AgX MHC 다섯 색과 채널 평균 차 약 0.03 · 비네트 0.18 · FXAA | Blender OCIO AgX와 조금 다름 · TAA 없음 |
 | 속도 | 품질 단계 high/mid/low(배율 1·0.75·0.5) · 33 ms 넘는 장 셋이면 한 단 내림 · 14 ms 아래 40장이면 올림 · 일꾼 스레드(OffscreenCanvas) 그대로 · `data-rt-*`(fps·gpu-ms·tier·size·frames) | 이 VM은 SwiftShader(소프트웨어 GL): 1080p low 약 1.3 s/장 · 640×360 high 약 1.8 s/장 — **PC GPU 미측정** |
 
+### TIDE-LIGHT-01 빛·그림자·톤 맞춤(11-23 · `claude/tide-light`) — 이 표가 위 '그림자'·'간접광'·'후처리' 줄보다 우선
+| 무엇 | 실시간(지금) | 남은 근사·차이 |
+|---|---|---|
+| 톤(보기 변환) | evaluate `view.lut` = 사이드카가 **Blender OCIO 그대로** 만든 3D 표(log2 장면 선형 −13..+7 · 33³ · Uint16 base64 · 키 = transform·look·gamma·display · 노출은 빼고 셈 — 실시간이 2^노출을 먼저 곱함, Blender와 같은 순서) · `view.lutKey` 늘 · 요청 `knownLut`이 같으면 표 없이 키만(PERF-LINK 답 크기) · 표가 없으면 예전 AgX 근사 | 33칸 3선형 — Blender 직접 변환과 최대 0.0056 · 곡선 맞춤(use_curve_mapping)은 안 옮김(approx) · 비네트 0.18은 실시간 쪽 |
+| 그림자 | 그림자 켠 빛은 **단계마다 다**(SHADOW_MAX 8 · 예전 high 5·mid 4·low 3이라 여섯째 빛이 가림 없이 벽까지) · 단계는 지도 크기(2048/1024/1024)와 PCF 탭(12/8/6)만 | 점·면 빛은 한 방향 원근(면 빛 180° 퍼짐 중 126° 밖은 그림자 없음) · 큐브 지도 없음 |
+| 세계 빛 | `world.visibility` = 카메라 자리에서 고른 96방향 BVH 광선(물·유리·부피만·그림자 끈 물체는 지나감) 중 나가는 몫 e → min(1, 2e) · 겉면 세계 빛 × 이 값(배경 색은 그대로) · 칸 없으면 1 | 한 점(카메라)에서 잼 — 반쯤 트인 장면은 근사(ASSUMPTION TIDE-LIGHT-SKYVIS) |
+| 간접광 | `bounce` = 빛마다 방출 분포(스폿 원뿔·blend · 점 구 · 면 코사인 반구)대로 48광선 → 처음 맞은 불투명 겉면을 **모든 빛 함께 덩이 ≤ 12**(무게 = 몫 × 와트 · k-평균) → `vpl: [[x,y,z, nx,ny,nz, 반지름, 재질, {빛: 와트당 몫}]]`, `bounces` = Cycles 확산 튐(min(diffuse, max)) · 실시간 Φ = Σ 몫 × 지금 와트 × 빛 색 × 재질 평균 바탕색 ρ × Σ_{k<N} ρ̄^k, 람베르트 원판(축 세기 Φ/π · 1/(d² + r²)) · 있으면 예전 `BOUNCE` 끔 | 그림자 없음 · 물속 빛이 물 부피에서 흩어져 물 전체가 빛나는 몫(Cycles 장 IV 아래)·결정 속 커스틱은 없음 — 장 IV 벽 PoolGlow 0.29배·CausticDown 0.15배(선형) · 덩이 자리는 evaluate 때 것(빛이 움직이는 동안은 와트만 따름) |
+
 RT2 맞춤(RT4 대조 뒤 · 11-22): `volume.absorption` = **흡수 계수(1/m · RT1 정의 σa = 밀도 × (1 − 색))**로 읽음(T = exp(−σa·두께)) · `volume.density`·`color` = 산란 · 빛 거리 감쇠 1/(d² + max(r², 0.05²)) · 합치기에서 NaN/무한대 → 0 · 빛이 투과 물체 상자 안에 있으면(물속 PoolGlow · 결정 사이 CoreGlow) 그 물체의 투과 칸은 그 빛의 그림자에서 뺌. **아직 못 한 것(RT4 목록)**: 결정 면 구분(평평 음영·가장자리 반사) 더 · 물 아래 청록(Cycles 오른아래 0.38 / 실시간 0.17) · 면 빛 그림자 분포 · 피사계 심도 · 사진 지도(`blend-rt-maps.ts` RT_BOX_GLSL — 지도 그림을 일꾼에 올리는 길이 없어 아직 안 넣음) · 물체별 구운 그림(bakes).
 RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { exposure, look }`(장면 색 관리 — 지금 없어 노출 0 · Look 없음으로 그림; 조수정은 0.2 · MHC) ② Principled Volume의 `absorption`은 지금 **흡수색**(0~1)을 그대로 보냄 — Volume Absorption 쪽처럼 계수(밀도 × (1 − 색))로 맞춰 주면 좋음 ③ 이어진 Density(Mist 'Mist Density' 값 노드)를 평가값으로(기본 1.0이면 안개가 지나치게 짙음).
 
