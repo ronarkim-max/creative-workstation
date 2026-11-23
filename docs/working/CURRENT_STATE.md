@@ -1,6 +1,10 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## MAIN-MERGE-20261123 — claude/ui-r5 → main (PR #120 · 3c590ae · 사용자 승인 11-23 08:12 "검사 통과하면 합쳐")
+- 검사: 최종 상태 feff3316 전체 `npm run check` — e2e 379 통과·3 실패(GN-NODES-01·bridges·seq-types @realtime) → 그 셋만 다시 3/3 통과(CHECK-BATCH-01). 그 뒤 main 쪽 두 커밋(codex-verify 스킬 #64)을 합침(충돌 없음).
+- 다음: P39(이 상태)로 PC 확인 — 결정 품질(RT-Q4) · 시점 목록 'Cam' 고르기 · 다시 고르기(91) · Blender→Max(92).
+
 ## LANE-TOUCH-REST — 타임라인이 잡은 값을 고치는 남은 길도 '그 자리에 점'(11-23 · `claude/notion-r4` · 사용자 확정 11-23 08:12 · FIX-OR-FEATURE-01 '코드로' 사전 승인 범위의 결함)
 - 완료(VM): R4 남은 일 7번의 남은 길. ① **박자에 맞춰 적용**(지금 길 `shadow-apply` · 샘플 정확 길 `sched-audio`) — 근본: `ShadowRuntime`이 준비한 변경만 그대로 적용해 레인이 예약한 값을 덮었음 → 실행기에 **적용하는 순간** 덧붙임 훅(`also`)을 두고 앱 두 실행기가 `laneTouchAfter`를 줌(준비 때가 아니라 적용 때의 시간축·재생 막대 자리 · 값 + 점 = 한 칸). ② **버전 '원래 작품으로 이것만 가져오기'**(App `bring` → `applyProposal`에 `alsoOps: laneTouchAfter`). ③ **실험 채택**은 이미 `applyAI` 길이었음 — 시험으로 확인만(바꾼 코드 없음). ④ **GN 노출 입력 막대**(`blend-gn-editor`)도 같은 `paramSetOps`(찾아서 더함). ⑤ AI 변경 전 계획 카드(CW-701)에 '타임라인: … 점도 생겨요' 줄과 '쓰는 곳' 단서 — 적용하면 시간축도 바뀌는데 '이 밖은 못 바꿈'만 보이던 정직성 틈.
 - 시험: 단위 `lane-touch-paths.test.ts` +3(실험 채택 · 박자 지금 길 + 훅 없는 실행기 = 값만 · 샘플 정확 길) · `ai-plan-card.test.tsx` +1 · e2e `lane-touch-paths.spec.ts` +2(박자 다음 마디 · 버전 이것만 가져오기 — 진짜 화면). **고침을 빼면 실패 확인**: 단위 박자 둘 · e2e 둘(노브 0.6 = 레인이 덮음). 스크린샷 직접 봄(2마디에 점 · '지금 0.15'). test-inventory 손으로 6줄.
