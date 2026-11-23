@@ -14,12 +14,14 @@ interface Reply { meshes: EvaluatedMesh[]; bounce?: unknown; cameras?: { name: s
 /** RT2 손잡이(blend-gl.ts GlRenderer.setScene · setTier — 계약 RtScene) · 없으면 스튜디오 빛 */
 type Ext = { setScene?(s: unknown): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: unknown }
 
-;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number; tier?: 'high' | 'mid' | 'low'; normals?: boolean; albedo?: boolean; linear?: boolean; lights?: string[]; noWorld?: boolean; noFog?: boolean; defines?: string[]; noBounce?: boolean } = {}) => {
+;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number; tier?: 'high' | 'mid' | 'low'; normals?: boolean; albedo?: boolean; linear?: boolean; lights?: string[]; noWorld?: boolean; noFog?: boolean; defines?: string[]; noBounce?: boolean; noShadow?: string[] } = {}) => {
   const res = await fetch(url), reply = await res.json() as Reply
   setRtShaderDefines([...(extra.normals ? ['RT_NORMALS'] : extra.albedo ? ['RT_ALBEDO'] : extra.linear ? ['RT_LINEAR'] : []), ...(extra.defines ?? [])]) // TIDE-ROCK-01 법선 그림(안개 없이 — 겉면 법선만)
   if ((extra.normals || extra.albedo || extra.noFog) && reply.world && typeof reply.world === 'object') reply.world = { ...(reply.world as Record<string, unknown>), fog: undefined, fogVolumes: [] }
   // TIDE-LIGHT-01 빛 나누기: 이름 목록의 빛만 남김 · noWorld = 세계 색 0(Cycles 쪽 rt-cycles-lights.py와 같은 구성)
   if (extra.lights && Array.isArray(reply.lights)) reply.lights = (reply.lights as { name?: string }[]).filter((l) => extra.lights!.includes(String(l.name)))
+  // TIDE-WATER-01: 그 빛의 그림자 끔(Cycles TW_NO_SHADOW와 같은 구성 — 그림자 지도가 몫을 잘못 가리는지 나눔)
+  if (extra.noShadow && Array.isArray(reply.lights)) reply.lights = (reply.lights as { name?: string }[]).map((l) => extra.noShadow!.includes(String(l.name)) ? { ...l, shadow: false } : l)
   if (extra.noWorld && reply.world && typeof reply.world === 'object') reply.world = { ...(reply.world as Record<string, unknown>), color: [0, 0, 0] }
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; document.body.appendChild(canvas)
   const r = createRenderer(canvas)

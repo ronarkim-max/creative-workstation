@@ -5,6 +5,7 @@
  * 셰이더 = blend-rt-shaders.ts · 값 묶기 = blend-rt-scene.ts. 부동소수 그림(EXT_color_buffer_float)이 안 되면 null → 스튜디오 빛 그대로.
  */
 import type { GlFrame } from './blend-gl.ts'
+import { waterLightFlags } from './blend-rt-water.ts'
 import { LIGHT_STRIDE, MAT_VEC4, TIERS, packLayers, propsAt, activeLights, renderSize, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, SHADOW_MAX, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
 import { packRelief } from './blend-rt-relief.ts'
 import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
@@ -322,6 +323,7 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
         for (const x of trans) {
           const lin = new Float32Array(8); act.forEach(({ lp, vol }, i) => { lin[i] = !vol ? 0 : [0, 1, 2].every((k) => lp[k]! >= x.p.lo[k]! - 1e-3 && lp[k]! <= x.p.hi[k]! + 1e-3) && isWater(x.mat.m) ? 1 : CAUSTIC })
           g.uniform1fv(tp.u('uLin'), lin); g.uniform1f(tp.u('uGlint'), CAUSTIC)
+          const wOn = isWater(x.mat.m); g.uniform1f(tp.u('uWOn'), wOn ? 1 : 0); if (wOn) { g.uniform1i(tp.u('uVpl'), 7); g.uniform1i(tp.u('uNV'), vplB.bind(scene, 7)); g.uniform4fv(tp.u('uWat'), waterLightFlags(activeLights(scene.lights), x.p.lo, x.p.hi, (l) => lightFrame(l as RtLight).pos)); g.uniform3fv(tp.u('uWLo'), x.p.lo); g.uniform3fv(tp.u('uWHi'), x.p.hi) } // TIDE-WATER-01
           g.uniformMatrix4fv(tp.u('uModel'), false, model(x.p)); g.uniform1f(tp.u('uFlat'), x.p.flat ? 1 : 0); g.uniform4fv(tp.u('uM'), x.mat.packed); g.uniform1f(tp.u('uVE'), x.ve ? 1 : 0); g.uniform1f(tp.u('uThick'), isWater(x.mat.m) ? THICK.water : solids.length ? THICK.back : THICK.solid); g.uniform1f(tp.u('uBackOn'), solids.length && !isWater(x.mat.m) ? 1 : 0); setLayers(tp, x.p, x.mat.m, tr?.other)
           g.bindVertexArray(x.p.vao); g.drawElements(g.TRIANGLES, x.count, g.UNSIGNED_INT, x.first * 4) }
         passes++

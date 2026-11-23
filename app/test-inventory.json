@@ -3835,6 +3835,12 @@
     "python test_tidewell_light.TidewellLight.test_bounce_lights",
     "python test_tidewell_light.TidewellLight.test_view_lut_follows_look_edit",
     "python test_tidewell_light.TidewellLight.test_view_lut_is_blender_ocio",
-    "python test_tidewell_light.TidewellLight.test_world_visibility"
+    "python test_tidewell_light.TidewellLight.test_world_visibility",
+    "e2e rt-water.spec.ts › TIDE-WATER-01 물 판 아래 면에 비친 물속 빛 · 물에 비친 간접광 점 · 장면 값을 따름 · 앨리어싱 없음",
+    "unit src/app/blend-rt-water.test.ts › TIDE-WATER-01 물 상자 안쪽 되비침 칸 상자 안 빛만 · 빛 광선 보임(glossy · transmission)·원판/사각을 그대로 · 해는 뺌",
+    "unit src/app/blend-rt-water.test.ts › TIDE-WATER-01 물 상자 안쪽 되비침 칸 셰이더 조각: 휘도 = 세기/넓이 · 물 → 공기 프레넬 · 흡수 · 화면 공간 가림 걸음",
+    "python test_tidewell_water.PatternSamples.test_voronoi_distribution",
+    "python test_tidewell_water.TidewellLightMean.test_follows_node_edits",
+    "python test_tidewell_water.TidewellLightMean.test_sampled_mean_not_mean_value"
   ]
 }

@@ -8,6 +8,7 @@
 import { LAYER_PATTERNS } from './blend-rt-glsl-layers.ts'
 import { RELIEF_GLSL } from './blend-rt-relief.ts'
 import { BOUNCE_GLSL } from './blend-rt-bounce.ts'
+import { WATER_GLSL } from './blend-rt-water.ts'
 
 /** 셰이더 공통: 빛 배열·그림자·GGX(blend-rt-scene.ts와 같은 식) · 겉면 층 무늬는 blend-rt-glsl-layers.ts */
 const COMMON = `
@@ -198,7 +199,7 @@ void main(){
 
 /** 투과 겉면(결정·물): 화면 공간 굴절(채널마다 IOR — 분산) · 두께 흡수 · 프레넬 · 화면 공간 반사 · 빛 반짝임
  *  RT-Q2: 면 법선(날카로운 면) · 거칠기 흔들기(서리·줄무늬 근사) · 흐림 = 거칠기²(예전 거칠기 × 7 → 결정 전체가 흐린 우윳빛) · 안쪽 한 번 되비침 · 점마다 방출(나이) · 물은 굴절 길 따라 산란 두 점 */
-export const RT_TRANS_FS = `${HEAD}${COMMON}
+export const RT_TRANS_FS = `${HEAD}${COMMON}${BOUNCE_GLSL}
 in vec3 vW; in vec3 vN; in vec3 vE; in float vA; layout(location=0) out vec4 o;
 uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint;
 uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(LAYER_VEC4)
@@ -217,8 +218,9 @@ vec3 behindAt(vec3 vp, vec3 rd, float thick, vec2 suv, float lod, int c){
   vec2 uv = uvOf(vp + rd * max(thick, 0.02)); if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || viewOf(uv).z > vp.z) uv = suv;
   return textureLod(uOpaque, uv, lod).rgb;
 }
+${WATER_GLSL}
 void main(){
-  vec3 nf = normalize(cross(dFdx(vW), dFdy(vW)));
+  vec3 nf = normalize(cross(dFdx(vW), dFdy(vW))); float fpA = length(fwidth(vW)) / max(1e-3, length(uCam - vW)); // TIDE-WATER-01 화소 각(갈래 밖)
   vec3 n = uFlat > 0.5 ? nf : normalize(vN); vec3 v = normalize(uCam - vW); bool inside = dot(n, v) < 0.0; if (inside) n = -n;
   bool water = uM[5].x > 0.5, frost = uM[5].y > 0.5;
   if (water) n = waterN(n, vW, uTime);
@@ -282,9 +284,12 @@ void main(){
   // TIDE-SKILLS2-01: 결정 안에 갇힌 빛(안쪽 되비침 · 전반사)은 현을 여러 번 지남 → 같은 흡수가 거듭 먹힘(Cycles 결정 몸통이 청록으로 깊은 까닭 — 곧게 지나는 빛만 엷음).
   // 안쪽 되비침 길 ≈ 현 1.6개(위 읽기 거리와 같음) · 전반사 길 ≈ 현 3개(ASSUMPTION TIDE-SKILLS2-TIR3 — 경로 추적 아님)
   vec3 transmitted = (refr * T + inner * pow(T, vec3(1.6)) + tirC * (1.0 + 0.5 * edgeB) * T * T * T) * base;
+  if (water) transmitted += waterInner(vW, refract(-v, n, 1.0 / max(1.0001, ior)), sigma, ior, rough, fpA) * base; // TIDE-WATER-01 물 판 아래 면에 비친 물속 빛(blend-rt-water)
   float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, max(1.0, lod), hit);
   // 못 찾은 반사 = 화면 탐침(불투명 그림 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
-  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb); refl = mix(probe, refl, hit);
+  vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb);
+  if (water) probe = max(probe, vplSeen(vW, reflect(-v, n))); // TIDE-WATER-01 화면 밖 빛 받은 벽(간접광 점)이 물에 비침
+  refl = mix(probe, refl, hit);
   // 결정 안 반짝임(내부 전반사 근사): 뒤집은 법선으로 빛 반사를 한 번 더 · 거칠기 두 배
   vec3 glint = trans > 0.9 && uM[6].a > 0.0 && !water ? uGlint * direct(vW, -n, v, vec3(1.0), 0.0, min(1.0, rough * 1.5 + 0.05), vec3(0.2), 0.0, vec3(1.0), 0.0) * T * 0.6 : vec3(0.0);
   // 부피 안 산란(물·결정의 Volume Scatter 근사): 받는 빛 × 산란색 × (1 − 통과) · 물은 굴절 길 위 두 점(물속 빛 PoolGlow가 물 전체를 밝힘)

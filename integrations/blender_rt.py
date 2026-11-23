@@ -56,6 +56,7 @@ class _Eval:
         self._depth = 0
         self.tex = None  # RT-Q2: 텍스처 노드 → 표본 값(함수) · None = 평균
         self.attrs = attrs  # RT-Q2: {속성 이름: 값} — 점마다 계산할 때만(아니면 None = 공간 값으로 봄)
+        self.sample = None  # TIDE-WATER-01: {노드 이름: {출력 이름: 표본 값}} — 분포 표본(blender_rt_pattern) · 없는 출력은 예전 평균
         self.force = None  # TIDE-SKILLS2-01: {노드 이름: 값} — 실시간 셰이더가 화소마다 따로 계산하는 층(surface_layers)은 평균에서 뺌(0 = 층 없음)
 
     def note(self, node):
@@ -124,6 +125,9 @@ class _Eval:
             return list(v) + [1.0] if isinstance(v, list) else [float(v)] * 3 + [1.0]
         if t in self.TEX_MEAN:
             self.note(node)
+            sv = self.sample.get(node.name, {}).get(out.name) if self.sample else None
+            if sv is not None:
+                return [sv] * 3 + [1.0] if out.type == 'RGBA' else sv
             if self.tex is not None:  # RT-Q2: 표본마다 텍스처 값(평균색 = 표본 평균 — 색 띠처럼 굽은 식은 평균값의 색 ≠ 색의 평균)
                 v = self.tex(node)
                 return [v] * 3 + [1.0] if out.name in ('Color',) else v
@@ -982,6 +986,9 @@ def light(ob, dg):
             if em.bl_idname == 'ShaderNodeEmission':
                 c = ev.socket(em.inputs.get('Color'))
                 s = ev._f(ev.socket(em.inputs.get('Strength')))
+                sm = _light_strength_mean(tree, em.inputs.get('Strength'))  # TIDE-WATER-01: 굽은 식 뒤 평균(표본) — f(평균) 아님
+                if sm is not None:
+                    s = sm
                 if isinstance(c, list):
                     out['color'] = [_r(out['color'][i] * c[i]) for i in range(3)]
                 if s is not None:
@@ -991,6 +998,48 @@ def light(ob, dg):
             else:
                 out['approx'] = [em.name]
     return out
+
+
+_LIGHT_MEAN = {}
+
+
+def _light_strength_mean(tree, sock):
+    '''TIDE-WATER-01: 빛 노드 세기 입력의 평균 = 위쪽 텍스처 노드(Voronoi)를 분포 표본마다 넣어 식을 계산한 평균(blender_rt_pattern).
+    예: 조수정 CausticDown = Voronoi 가장자리까지 거리 → Map Range 문턱 0.07 두 갈래의 합 — 평균값 하나를 넣으면 0.08, 표본 평균은 그보다 큼(잰 값 · 시험).
+    표본 분포는 Scale·W와 무관(키 값 W가 프레임마다 바뀌어도 같은 답) → 지문에서 W·Scale·Vector를 빼고 저장. 모르는 노드면 None(예전 길).'''
+    if sock is None or not sock.is_linked:
+        return None
+    up = _upstream(sock)
+    texs = [nd for nd in up if nd.bl_idname == 'ShaderNodeTexVoronoi']
+    if not texs:
+        return None
+    h = hashlib.sha1(b'rt-lightmean-1|')
+    for nd in sorted(up, key=lambda x: x.name):
+        h.update(('%s|%s|' % (nd.name, nd.bl_idname)).encode('utf-8'))
+        for a in ('operation', 'interpolation_type', 'clamp', 'use_clamp', 'feature', 'voronoi_dimensions', 'distance', 'normalize', 'data_type'):
+            if hasattr(nd, a):
+                h.update(('%s=%s|' % (a, getattr(nd, a))).encode('utf-8'))
+        for i in nd.inputs:
+            if nd.bl_idname == 'ShaderNodeTexVoronoi' and i.name in ('W', 'Scale', 'Vector'):
+                continue
+            if i.is_linked:
+                h.update(('%s<%s.%s|' % (i.identifier, i.links[0].from_node.name, i.links[0].from_socket.identifier)).encode('utf-8'))
+            elif hasattr(i, 'default_value'):
+                v = i.default_value
+                h.update(('%s=%s|' % (i.identifier, [round(float(x), 6) for x in v] if hasattr(v, '__len__') else round(float(v), 6))).encode('utf-8'))
+    key = (sock.node.name, sock.identifier, h.hexdigest())
+    if key in _LIGHT_MEAN:
+        return _LIGHT_MEAN[key]
+    try:
+        import blender_rt_pattern as pat
+    except ImportError:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import blender_rt_pattern as pat
+    m = pat.sampled_mean(sock, _Eval, texs, n=2048)
+    if len(_LIGHT_MEAN) > 256:
+        _LIGHT_MEAN.clear()
+    _LIGHT_MEAN[key] = m
+    return m
 
 
 def world(scene, dg):
