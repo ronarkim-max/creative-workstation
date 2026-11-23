@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 열한째(11-23 12:39~12:50 · P41 7421f0b · TIDE-SKILLS2-01 새 장면 9b21694e · agent-desktop만)
+- 전체 `npm run check`(P41 전): 단위·e2e 382 통과 · 1 실패(RT-PLAYGEO-01 e2e 뒤짐 최대 38 > 36 — 부하 · 혼자 2/2 통과). PC 작품 폴더 예전 판은 `projects/tidewell/old-20261123-p40/`.
+- 재생 자리 막대(UIA slider)를 agent-desktop set_value로 장 IV(박 54.1 · 2:56.67 · 지오메트리 프레임 4241)로 옮김 — 끌기 대신 값 넣기로 시간 이동이 됨.
+- **완료(PC)**: 장 IV 결정 다발·청록 물빛·밝아진 동굴 벽·소금 결이 실시간으로 보임(사진 저장소 밖 /home/claude/pc-shots/p41-cam-f4241.png).
+- **실패(결함 — 고치는 중 claude/rt-stripes)**: 벽·둔덕·결정 표면 전체에 **세로 줄무늬**(짧은 세로 획 촘촘히). P40에는 없었음 → TIDE-SKILLS2의 화소 잡음·줄 층 해시/앨리어싱 의심. 머리글 단계 '낮음'(멈춤 · GPU 12.7 ms).
+- 미검증: 재생 중 소금꽃 피는 변화·빛살 · 재생 GPU ms.
+
 ## TIDE-SKILLS2-01 조수정 P40 남은 차이 — 결정 CG 느낌·어두운 동굴·실시간이 소금꽃/젖은 선 시간 변화를 안 따름(11-23 · `claude/tide-skills2` · 무인 · SKILLS-ADDONS-01)
 - **완료(VM)** 실시간이 시간 변화를 따름(ART-TIME-01): 사이드카 `blender_rt.surface_layers`가 이름 붙은 노드 값(젖은 선 'Wet Line'·'Wet Darkness'·'Wet Roughness'·'Wet Coat'·'Drip Mask' / 소금꽃 'Ridge Mask'·'Salt Bloom'·'Salt Bloom Mix'·'Bloom Roughness' / 틈 'Crevice Darken' / 결정 'Striations'·'Milky Base'·'Smudges')을 재질 답 `surfaceLayers`로 · 점 속성 하나 `vertexScalar`(동굴 tw_convex · 결정 tw_local.z) · 물체 속성 지금 값 `props` · `tracks`에 `prop:<이름>` 트랙(물체 사용자 속성 키 — 값만 읽어 빠름, 재질 키 없음). 셰이더가 화소마다 젖은 선·흘러내린 줄·틈 때·소금꽃(불투명) / 성장 줄·뿌리 흐림·얼룩 거칠기(결정)를 계산하고, 층 몫은 평균에서 뺌(force — 두 번 세지 않음). 재생·끌기 = 트랙 표본 값. 새 단추·패널 없음.
 - **완료(VM)** 장면 sha `94699a1b…` → **`9b21694e…`**(작품 파일 다시 지음 · 노드 `node-blend-9b21694e-tidewell` · 옛 판은 git 기록 · PC 사본은 그대로): 결정 'Smudges' 얼룩·지문 거칠기 0~0.12 · 흡수 σ (0.22, 0.09, 0.03) → (0.83, 0.25, 0.14)/m(두께에 따라 청록으로 깊어짐) · 속 산란 0.2 → 0.55(엷은 안개) · ShaftLight 스폿(천장 틈 → 둔덕 뒤 벽, 안개 빛살 · 장 III가 가장 셈 · 키) · 노출 0.2 → 0.45 · 세계 색은 그대로(0.008로 올려 보니 실시간이 벽 전체를 고르게 들어 평평해짐 — 되돌림).
