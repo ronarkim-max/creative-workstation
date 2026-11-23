@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 열셋째(11-23 17:20~17:35 · P43 5d2bb0f · TIDE-SALT-01 · TD-COMP-OUT-01 · agent-desktop만)
+- 전체 검사(P43 전): 단위 2740 · e2e 386 · python 323 통과(실패 0 · 늘 건너뛰는 실제 exe 시험 17). 처음 돌린 전체 검사는 python 한 개(TIDE-SALT 노드 시험)가 다른 시험의 가짜 bpy와 섞여 실패 → 따로 된 진짜 bpy 프로세스로 고침.
+- **실수(내 쪽)**: PC 작품 폴더에 보낸 장면이 옛 판(9b21694e)이었음 — 보낼 파일을 같은 이름으로 덮어쓴 직후 보내 이전 내용이 읽힘. 새 이름(tidewell-0c9d.*)으로 다시 보내 PC 사본 0c9de520 확인 · 잘못 간 것은 `old-20261123-p43-stale/`에.
+- **완료(PC · 장 IV 프레임 4241 · 멈춤 '낮음' GPU 14.3 ms)**: 벽 소금꽃이 큰 흰 덩어리 → 잔 결정 결로 바뀜(덩이 작아짐) · 둔덕 아래 세로 결 사라짐. 사진(저장소 밖): /home/claude/pc-shots/p43b-f4241.png.
+- **부분**: 벽 전체가 여전히 밝고 부드러운 편(각진 바위 결은 TIDE-ROCK-01 · 밝기는 claude/tide-light에서 — 다음 실행본).
+
 ## TD-COMP-OUT-01 — 진짜 TD에서 조수정 TD 망 다시 짓기(11-23 15:10~15:25 · PC TouchDesigner 2025.32050 · Textport · 사전 승인)
 - **실패 둘(진짜 TD에서만 — 가짜 TD는 받아 줘서 못 잡음)**: ① `out.inputConnectors[0].connect(post)` — PoST는 baseCOMP라 `td.tdError: Invalid number or type of arguments … /tidewell/post`(짓기 중단) ② RayTK-0.46.tox를 /tidewell 안에 불러오면 RayTK 안 `pointMapRender/opDefinition` onCook이 `AttributeError: 'NoneType' … name`.
 - **고침(코드로 · 사전 승인)**: `out_of(o)` — COMP는 첫 출력 단자로 잇기(PoST→out · RayTK 시험 망 sdf→render→out) · RayTK 시험 망은 **기본 끔**(TIDEWELL_RAYTK = True일 때만). 가짜 TD(`fake_td.py`)에 진짜 규칙 넣음: 입력 단자에 COMP를 넘기면 TypeError · 출력 단자 받으면 그 주인으로 · `isCOMP`. 시험 `CompOut` 2개 새로(가짜가 진짜처럼 거절 · PoST가 출력 단자로 이어짐) · TD python 76 통과.
