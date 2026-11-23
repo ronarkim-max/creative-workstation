@@ -5,6 +5,7 @@
 import { PUSH_TOLERANCE, comparePushStates, initPushState, insideRatio, pushFieldSettings, withinTolerance } from '../loop/push-field.ts'
 import { PushFieldGpu, probeWebGpu, pushBackendLabel, runPushBoth } from './push-field-gpu.ts'
 import { pushHosts, pushHostsSnapshot } from './push-field-host.ts'
+import { pushPickLog } from './push-pick.ts'
 
 export async function pushFieldCompare(o: { params?: { id: string; base: number }[]; steps?: number; dt?: number } = {}) {
   const s = pushFieldSettings(o.params ?? []), steps = Math.max(1, Math.min(10000, Math.round(o.steps ?? 120))), dt = o.dt ?? 1 / 60
@@ -26,4 +27,13 @@ export async function pushFieldCompare(o: { params?: { id: string; base: number 
   hosts: pushHostsSnapshot, gpuCounters: () => ({ ...PushFieldGpu.counters }),
   loseDevice: (id: string) => pushHosts().some((h) => h.loseDevice(id)),
   delayRead: (ms: number) => { for (const h of pushHosts()) h.delayReadMs = Math.max(0, ms) },
+  // 남은 일: 고르기 기록(요청·답 시각 — 바퀴를 막지 않았는지) · 결과 화면 픽셀에서 입자 자리(e2e가 누를 곳 — CPU 길은 장부 배열, GPU 길은 그 조각을 읽음)
+  pickLog: () => pushPickLog.map((x) => ({ ...x })),
+  screenOf: async (nodeId: string, i: number) => {
+    const c = document.querySelector<HTMLCanvasElement>('[data-testid=clean-result-canvas]'); if (!c) return null
+    const r = c.getBoundingClientRect()
+    for (const h of pushHosts()) { const e = h.book?.pushes.get(nodeId); if (e?.backend === 'cpu' && e.cpu) return { x: r.left + (e.cpu.pos[4 * i]! / e.settings.bound * 0.5 + 0.5) * r.width, y: r.top + (0.5 - e.cpu.pos[4 * i + 1]! / e.settings.bound * 0.5) * r.height, tick: e.cpu.tick } }
+    for (const h of pushHosts()) { const run = h.runs.get(nodeId); const g = run?.gpu; if (g) { const all = await g.read(); return { x: r.left + (all.pos[4 * i]! / g.bound * 0.5 + 0.5) * r.width, y: r.top + (0.5 - all.pos[4 * i + 1]! / g.bound * 0.5) * r.height, tick: all.tick } } }
+    return null
+  },
 }

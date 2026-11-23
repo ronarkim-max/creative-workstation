@@ -16,6 +16,15 @@
 - Philosophy fit: 여러 앱을 잇는 창작 행위를 넓힘(합류 정책·게이트·의도한 지연·박 예약을 사람이 단계마다 직접 고르고 Undo) · 정직 강화(조용히 무시되던 지연·0을 보내던 상태 식 고침 · 시각 순서 짝짓기·보냄까지만 된 Pd를 그렇게 적음 · 끝 결과로 가운데 단계를 확인했다고 하지 않음). 줄인 것 없음.
 - 읽은 원문: CLAUDE.md(PROGRAM-FIRST-01) · AGENTS.md · PROJECT_VISION · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE · 이슈 #119 본문 전체 · I119_LATENCY_PORTS_20261122 전문 · 이 문서 I119-A·B·I119-B 남은 몫·ONE-GRAPH-01·ONE-GRAPH-UI·BLEND-MAX-01 절 · ONE_GRAPH_CONTRACT_20261122 전문 · DECISIONS_CURRENT I119 절 · 코드 mesh·mesh-runner·latency-events·control-graph·comp-sched·comp-executors·comp-schedule(-panel)·td-back-run·mesh-panel·mesh-resolve.
 
+## I118 남은 일 셋 — 결과에서 입자 고르기 → 규칙 · PK-09 상태 · 자원 반복(11-23 무인 · `claude/i118-rest` · PROGRAM-FIRST-01)
+- 문서: `docs/working/I118_PARTICLES_20261122.md` 7절(설계·ASSUMPTION·시험·안 한 것).
+- **완료(VM)**: ① 결과 화면 한 번 누름으로 밀어내기 입자 하나 고르기(안정 id·세대·단계 · CPU는 장부 배열 · GPU는 그때만 48바이트 조각 비동기 읽기 — 바퀴 안 막음 · 셰이더 강조) → 기존 고른 물체 패널에 그 입자·식 숫자·조절 입력 → "이 움직임을 만드는 규칙"(노드 + 식 노드)·"앞으로의 규칙" → 구조에서 그 노드 · PICK-AMBIG 후보(CPU 길) · 세대 바뀜 표시. ② PK-09 궤적에 이 노드 상태('seed + 단계' 또는 위치·속도 전부) + 전달된 요약 값의 단계 번호(`id:tick`) → 작업대 돌려 보기 EXACT(CPU 길 · SwiftShader GPU 길). ③ 켜기·끄기·작품 바꾸기 반복에 GPU 객체·잠깐 버퍼·장부가 늘지 않음(단위 20회 · e2e 3회).
+- **부분**: GPU 길 다시 돌리기는 CPU 기준 식(같은 백엔드 재생 아님 — 'partial'로 말함) · 2분(7,200단계) 넘은 세대 + 2,500개 초과는 상태를 못 담음(숨은 상태 · 처음부터) · GPU 길은 애매함 목록에 안 섞임·장이 여럿이면 첫 장(ASSUMPTION I118-PICK-ORDER).
+- **안 함**: 고른 입자 직접 바꾸기(StateEvent) · 끌어 고르기 · 오디오 이벤트 전후 비교. **미검증**: Windows 실제 GPU·묶음 앱(요청표 83).
+- 시험: 단위 `push-pick.test` 11 · e2e `push-field-pick`(CPU) · `push-field-pick-gpu`(SwiftShader) 통과 · push-field-* 4·trajectory-mount·sim·pick-ambig·artwork·adopt·port-mount e2e 통과 · 단위 loop·model 1,772 통과 · tsc 0 · oxlint 오류 0 · arch 위반 0 · 시험 목록 13줄 손으로 · 전체 `npm run check` 안 돌림(지시).
+- Philosophy fit: 결과 → 실제 생성 구조(그 입자를 움직이는 노드·조절 입력·식 숫자)로 바로 가는 길을 1만 입자 GPU 상태에도 넓힘(정직한 추출 — 고른 순간 값·세대·백엔드를 말함) · 돌려 보기 비교가 이 노드에도 됨(원본·되돌리기) · 새 패널·엔진 없음(기존 고르기·패널·작업대) · 줄인 것 없음 · 같은 백엔드 아님·못 담는 상태는 숨기지 않음.
+- 읽은 원문: CLAUDE.md(PROGRAM-FIRST-01·SKILLS-ADDONS-01) · AGENTS.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · I118_PARTICLES_20261122.md 전문 · 이슈 #118 본문(REST) · 이 문서 I118 절 · 코드 sim-live·push-*·trajectory(기록기·captureState·replay)·port-state·object·pick-ambig·result-stage pointerUp·object-ui. 스킬·부가기능: 이번 일(앱 내부 WebGPU·TS)에 맞는 것 없음 — 안 씀.
+
 ## PC 실측 열넷째(11-23 19:52~20:00 · P44 f167f1f · TIDE-ROCK/LIGHT/WATER-01) — **실패 · P43으로 되돌림**
 - 전체 검사(P44 전): e2e 388 통과 · 1 실패(seq-types @realtime — 혼자 통과) · python 334 통과.
 - **실패(PC)**: 조수정 장 IV(프레임 4241 · 장면 카메라 · '중간')에서 3D 화면이 통째로 비어 회색 바탕만 — 머리글은 "실시간(근사) · 멈춤 · 중간 · GPU 13.2 ms · 지오메트리 프레임 4241"로 정상처럼 보임(사진 저장소 밖 /home/claude/pc-shots/p44b.png). VM(SwiftShader) 시험은 다 통과 → PC GPU(ANGLE)·PC Blender 판 차이 의심.

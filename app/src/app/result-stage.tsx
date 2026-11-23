@@ -24,6 +24,7 @@ import type { FmVoice } from './audio-engine.ts'
 import { resultClock } from './result-clock.ts'
 import { drawSelection, drawShapes } from './result-stage-draw.ts'
 import { paintPushFields } from './push-field-draw.ts'
+import { paintPushPicks, pickPush } from './push-pick.ts'
 import { attachPushGpu, releasePushGpu } from './push-field-host.ts'
 import { ClockMap } from '../loop/time.ts'
 import { usePickAmbig } from './pick-ambig-list.tsx'
@@ -197,8 +198,9 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
     } else {
       const shape = pickShape(proj, d.x0, d.y0, width, height)
       const particle = shape ? null : hasParticles ? pickParticle(m.count, p, d.x0, d.y0, width, height, 10) : null
-      const simOne = shape || particle !== null ? null : pickSimParticle(simBook, d.x0, d.y0, width, height, 10)
-      next = { particles: particle === null ? [] : [particle], shapes: shape ? [shape] : [], ...(simOne ? { sim: [simOne] } : {}) }
+      const simOne = shape || particle !== null ? null : pickSimParticle(simBook, d.x0, d.y0, width, height, 10), add = e.shiftKey
+      const push = pickPush(simBook, proj, d.x0, d.y0, width, height, !!(shape || particle !== null || simOne), (s) => { onPick(s, add); redraw.current() }) // #118 CPU는 바로 · GPU는 그 조각만 늦게
+      next = { particles: particle === null ? [] : [particle], shapes: shape ? [shape] : [], ...(simOne ? { sim: [simOne] } : {}), ...(push ? { push: [push] } : {}) }
 
       ambig.offerAt(candidates2D(proj, m.count, p, simBook, d.x0, d.y0, width, height), d.x0, d.y0, e.shiftKey)
     }
@@ -257,6 +259,7 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
       paintPushFields(ctx, live.current.simBook, proj0, el, pushNote.current, width, height, window.devicePixelRatio || 1) // #118 밀어내기 장(WebGPU 또는 CPU)
       drawShapes(ctx, live.current.project, spins.current, width, height)
       drawSelection(ctx, live.current.project, live.current.sel, p, width, height)
+      paintPushPicks(ctx, live.current.simBook, live.current.sel, el, width, height)
       for (const x of live.current.sel.sim ?? []) { const e = live.current.simBook.entries.get(x.nodeId); if (!e || e.key !== x.key) continue; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.5; for (const i of x.indices.slice(0, 400)) { ctx.beginPath(); ctx.arc(e.sim.x[i]! * width, e.sim.y[i]! * height, 5, 0, Math.PI * 2); ctx.stroke() } }
       const d = drag.current
       if (d?.moved) { ctx.setLineDash([4, 3]); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1; ctx.strokeRect(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0)); ctx.setLineDash([]) }

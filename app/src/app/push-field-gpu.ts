@@ -13,7 +13,7 @@ import { PUSH_CPU_MAX, initPushState, pushConstants, stepPushCpu, type PushField
 /** WebGPU 표의 깃발 값(사양의 수 — TS DOM 목록에 형식만 있고 전역 상수 선언이 없어 여기 둠. 모듈을 읽기만 해도 jsdom에서 깨지지 않음) */
 const BU = { MAP_READ: 1, COPY_SRC: 4, COPY_DST: 8, VERTEX: 32, UNIFORM: 64, STORAGE: 128 } as const
 const TU = { COPY_SRC: 1, RENDER_ATTACHMENT: 16 } as const
-const STAGE_VERTEX = 1, MAP_READ = 1
+const STAGE_VERTEX = 1, STAGE_COMPUTE = 4, MAP_READ = 1
 
 export const PUSH_WGSL = /* wgsl */ `
 struct P { c: vec4f, s: vec4f, n: vec4u }
@@ -44,14 +44,47 @@ fn step(@builtin(global_invocation_id) g: vec3u) {
 }
 struct VO { @builtin(position) at: vec4f, @location(0) shade: f32 }
 @vertex
-fn vs(@builtin(vertex_index) vi: u32, @location(0) q: vec4f) -> VO {
-  let b = u.s.w; let s = f32(u.n.y) * 0.0001; // 삼각형 크기(클립 단위 × 1e4 — 호스트가 그릴 화면 픽셀에 맞춤)
+fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, @location(0) q: vec4f) -> VO {
+  let b = u.s.w; let picked = u.n.z > 0u && ii == u.n.z - 1u; // 고른 입자(호스트가 id+1을 넣음 — 0 = 없음): 크게·흰색, 읽기 없이 바퀴마다 따라감
+  let s = f32(u.n.y) * 0.0001 * select(1.0, 4.0, picked); // 삼각형 크기(클립 단위 × 1e4 — 호스트가 그릴 화면 픽셀에 맞춤)
   var off = vec2f(-s, -s); if (vi == 1u) { off = vec2f(s, -s); } else if (vi == 2u) { off = vec2f(0.0, s); }
-  var o: VO; o.at = vec4f(q.xy / b + off, 0.5, 1.0); o.shade = 0.5 + 0.5 * (q.z / b); return o;
+  var o: VO; o.at = vec4f(q.xy / b + off, select(0.5, 0.1, picked), 1.0); o.shade = select(0.5 + 0.5 * (q.z / b), 2.0, picked); return o;
 }
 @fragment
-fn fs(i: VO) -> @location(0) vec4f { return vec4f(1.0, 0.7 * i.shade + 0.3, 0.36, 1.0); }
+fn fs(i: VO) -> @location(0) vec4f { if (i.shade > 1.5) { return vec4f(1.0, 1.0, 1.0, 1.0); } return vec4f(1.0, 0.7 * i.shade + 0.3, 0.36, 1.0); }
 `
+
+/**
+ * 고르기(#118 3단계 남은 일): 누른 자리에서 가장 가까운 입자 하나만 찾아 **그 조각(id·위치·속도 = 36바이트)만** 읽는다 — 전체 버퍼를 읽지 않고 바퀴를 막지 않음.
+ * 1) near: 입자마다 (클립 좌표 거리/반경)를 13비트로 재고 id(19비트)와 붙여 atomicMin — 가장 가까운 것(같으면 작은 id) · 반경 밖은 안 셈.
+ * 2) copy: 한 스레드가 그 id의 pos·vel을 결과 칸에 복사. 투영은 그리기와 같음(정면 직교 — 가로 = X/bound, 세로 = Y/bound).
+ */
+export const PUSH_PICK_WGSL = /* wgsl */ `
+struct Q { c: vec4f, n: vec4u }
+struct R { key: atomic<u32>, a: u32, b: u32, c: u32, p: vec4f, v: vec4f }
+@group(0) @binding(0) var<uniform> q: Q;
+@group(0) @binding(1) var<storage, read> pos: array<vec4f>;
+@group(0) @binding(2) var<storage, read> vel: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> r: R;
+@compute @workgroup_size(64)
+fn near(@builtin(global_invocation_id) g: vec3u) {
+  let i = g.x;
+  if (i >= q.n.x) { return; }
+  let b = bitcast<f32>(q.n.y);
+  let d = (pos[i].xy / b - q.c.xy) / q.c.zw;
+  let r2 = dot(d, d);
+  if (r2 > 1.0) { return; }
+  atomicMin(&r.key, (min(u32(sqrt(r2) * 8191.0), 8191u) << 19u) | min(i, 524287u));
+}
+@compute @workgroup_size(1)
+fn copy() {
+  let k = atomicLoad(&r.key);
+  if (k == 0xffffffffu) { return; }
+  let i = k & 524287u;
+  r.p = pos[i]; r.v = vel[i];
+}
+`
+export const PUSH_PICK_MAX = 524287
 
 export interface GpuProbe { ok: boolean; reason: string; architecture?: string; vendor?: string; description?: string; fallback?: boolean; timestamp?: boolean; maxBuffer?: number }
 
@@ -72,18 +105,23 @@ export { pushBackendLabel } from '../loop/push-field.ts'
 
 /** GPU 위의 입자 상태 하나(노드 하나·세대 하나). 자원 계수기로 새는지 본다 */
 export class PushFieldGpu {
-  static readonly counters = { created: 0, destroyed: 0 }
+  static readonly counters = { created: 0, destroyed: 0, /** 읽기용 잠깐 버퍼·텍스처(요약·고르기·그려 읽기·대조) — 만든 수·지운 수(새는지) */ tmpMade: 0, tmpFreed: 0, picks: 0 }
   lost = false
   lostReason = ''
   private readonly uni: GPUBuffer; private readonly pos: GPUBuffer; private readonly vel: GPUBuffer; private readonly inside: GPUBuffer
   private readonly pipe: GPUComputePipeline; private readonly bind: GPUBindGroup
   private destroyed = false
   tick = 0
+  /** 고른 입자 id(그리기 강조 — 없으면 −1) */
+  private selected = -1
+  select(id: number | null): void { const v = id === null || !(id >= 0) || id >= this.count ? -1 : Math.floor(id); if (v === this.selected || this.lost || this.destroyed) return; this.selected = v; this.device.queue.writeBuffer(this.uni, 40, new Uint32Array([v + 1])) }
   /** 그리기 삼각형 크기(클립 단위 × 1e4). 기본 200 = 0.02(64×64 확인 그림) — 결과 화면은 setPointPx로 */
   private sizeCode = 200
   /** 그릴 화면 가로 W픽셀에서 삼각형 한 변이 약 px픽셀이 되게 */
   setPointPx(px: number, W: number): void { const c = Math.max(1, Math.round((2 * px / Math.max(1, W)) * 1e4)); if (c === this.sizeCode || this.lost || this.destroyed) return; this.sizeCode = c; this.device.queue.writeBuffer(this.uni, 36, new Uint32Array([c])) }
   readonly device: GPUDevice; readonly count: number; readonly seed: number; readonly probe: GpuProbe
+  /** 처음 상자 크기(그리기·고르기의 투영 — 바퀴마다 step이 실제 값으로 바꿈) */
+  bound = 1
   private readonly module: GPUShaderModule
   private constructor(device: GPUDevice, count: number, seed: number, probe: GpuProbe) {
     this.device = device; this.count = count; this.seed = seed; this.probe = probe
@@ -108,6 +146,7 @@ export class PushFieldGpu {
     const device = await adapter.requestDevice()
     device.pushErrorScope('validation')
     const g = new PushFieldGpu(device, count, seed, probe)
+    g.bound = bound
     const init = initPushState(count, seed, bound)
     device.queue.writeBuffer(g.pos, 0, init.pos); device.queue.writeBuffer(g.vel, 0, init.vel)
     const err = await device.popErrorScope()
@@ -118,7 +157,8 @@ export class PushFieldGpu {
   step(s: PushFieldSettings, dt: number, steps = 1): void {
     if (this.lost || this.destroyed) return
     const c = pushConstants(s, dt), u = new ArrayBuffer(48)
-    new Float32Array(u, 0, 8).set(c); new Uint32Array(u, 32, 4).set([this.count, this.sizeCode, 0, 0])
+    this.bound = c[7]!
+    new Float32Array(u, 0, 8).set(c); new Uint32Array(u, 32, 4).set([this.count, this.sizeCode, this.selected + 1, 0])
     this.device.queue.writeBuffer(this.uni, 0, u)
     const enc = this.device.createCommandEncoder(), groups = Math.ceil(this.count / 64)
     for (let k = 0; k < steps; k++) {
@@ -131,16 +171,18 @@ export class PushFieldGpu {
   /** 상태 읽기(대조·포착 때만 — 그리기 바퀴에서는 부르지 않음). 비동기: 기다리는 쪽은 화면·소리 바퀴가 아니다 */
   async read(): Promise<{ pos: Float32Array; vel: Float32Array; inside: number; tick: number }> {
     const n = this.count, size = 16 * n, d = this.device
-    const rb = d.createBuffer({ size: 2 * size + 4, usage: BU.MAP_READ | BU.COPY_DST })
+    const rb = d.createBuffer({ size: 2 * size + 4, usage: BU.MAP_READ | BU.COPY_DST }); PushFieldGpu.counters.tmpMade++
     const enc = d.createCommandEncoder()
     enc.copyBufferToBuffer(this.pos, 0, rb, 0, size); enc.copyBufferToBuffer(this.vel, 0, rb, size, size); enc.copyBufferToBuffer(this.inside, 0, rb, 2 * size, 4)
     d.queue.submit([enc.finish()])
     const tick = this.tick
-    await rb.mapAsync(MAP_READ)
-    const all = rb.getMappedRange()
-    const out = { pos: new Float32Array(all.slice(0, size)), vel: new Float32Array(all.slice(size, 2 * size)), inside: new Uint32Array(all.slice(2 * size, 2 * size + 4))[0]!, tick }
-    rb.unmap(); rb.destroy()
-    return out
+    try {
+      await rb.mapAsync(MAP_READ)
+      const all = rb.getMappedRange()
+      const out = { pos: new Float32Array(all.slice(0, size)), vel: new Float32Array(all.slice(size, 2 * size)), inside: new Uint32Array(all.slice(2 * size, 2 * size + 4))[0]!, tick }
+      rb.unmap()
+      return out
+    } finally { if (!this.destroyed) rb.destroy(); PushFieldGpu.counters.tmpFreed++ }
   }
   /**
    * compute → draw 확인: 계산한 pos 버퍼를 **그대로** 인스턴스 꼭짓점으로 읽어 w×h 오프스크린에 입자마다 삼각형을 그리고, 칠해진 픽셀 수를 센다(1단계 증거).
@@ -159,12 +201,12 @@ export class PushFieldGpu {
     if (this.lost || this.destroyed) return null
     const d = this.device, format: GPUTextureFormat = 'rgba8unorm'
     const tex = d.createTexture({ size: [w, h], format, usage: TU.RENDER_ATTACHMENT | TU.COPY_SRC })
-    const row = Math.ceil((w * 4) / 256) * 256, rb = d.createBuffer({ size: row * h, usage: BU.MAP_READ | BU.COPY_DST })
+    const row = Math.ceil((w * 4) / 256) * 256, rb = d.createBuffer({ size: row * h, usage: BU.MAP_READ | BU.COPY_DST }); PushFieldGpu.counters.tmpMade += 2
     const enc = this.encodeDraw(tex.createView(), format)
     enc.copyTextureToBuffer({ texture: tex }, { buffer: rb, bytesPerRow: row }, [w, h])
     d.queue.submit([enc.finish()])
     try { await rb.mapAsync(MAP_READ); const px = new Uint8Array(rb.getMappedRange().slice(0)); rb.unmap(); return { px, row } }
-    catch { return null } finally { if (!this.destroyed) { rb.destroy(); tex.destroy() } }
+    catch { return null } finally { if (!this.destroyed) { rb.destroy(); tex.destroy() } PushFieldGpu.counters.tmpFreed += 2 }
   }
   /** 그리기 파이프라인(색 형식마다 한 번 만듦) — pos 버퍼를 인스턴스 꼭짓점으로 읽음 */
   private readonly drawPipes = new Map<string, { pipe: GPURenderPipeline; bind: GPUBindGroup }>()
@@ -195,18 +237,53 @@ export class PushFieldGpu {
   /** 요약(반경 안 수)만 4바이트 읽기 — 비동기, 화면·소리 바퀴는 기다리지 않음. tick = 이 읽기를 낸 때의 단계 번호 */
   async readInside(): Promise<{ inside: number; tick: number } | null> {
     if (this.lost || this.destroyed) return null
-    const d = this.device, rb = d.createBuffer({ size: 4, usage: BU.MAP_READ | BU.COPY_DST }), enc = d.createCommandEncoder(), tick = this.tick
+    const d = this.device, rb = d.createBuffer({ size: 4, usage: BU.MAP_READ | BU.COPY_DST }), enc = d.createCommandEncoder(), tick = this.tick; PushFieldGpu.counters.tmpMade++
     enc.copyBufferToBuffer(this.inside, 0, rb, 0, 4); d.queue.submit([enc.finish()])
     try { await rb.mapAsync(MAP_READ); const v = new Uint32Array(rb.getMappedRange().slice(0))[0]!; rb.unmap(); return { inside: v, tick } }
-    catch { return null } finally { if (!this.destroyed) rb.destroy() }
+    catch { return null } finally { if (!this.destroyed) rb.destroy(); PushFieldGpu.counters.tmpFreed++ }
   }
+  /**
+   * 고르기: 클립 좌표 (cx, cy)에서 반경 (rx, ry) 안의 가장 가까운 입자 하나 — 그 조각만 읽음(48바이트). tick = 이 읽기를 낸 때의 단계 번호
+   * (그 앞 단계까지 계산된 상태 — 큐 순서). 없으면 hit null. 화면·소리 바퀴는 이 답을 기다리지 않는다.
+   */
+  async pick(cx: number, cy: number, rx: number, ry: number): Promise<{ hit: { id: number; pos: [number, number, number]; vel: [number, number, number] } | null; tick: number } | null> {
+    if (this.lost || this.destroyed || this.count > PUSH_PICK_MAX + 1) return null
+    const d = this.device, tick = this.tick
+    if (!this.pickPipes) {
+      const mod = d.createShaderModule({ code: PUSH_PICK_WGSL })
+      // 두 입구가 쓰는 묶음이 달라(near는 vel을, copy는 q를 안 읽음) 'auto' 배치로는 한 묶음을 같이 못 씀 → 배치를 직접
+      const types: GPUBufferBindingType[] = ['uniform', 'read-only-storage', 'read-only-storage', 'storage']
+      const layout = d.createBindGroupLayout({ entries: types.map((type, binding) => ({ binding, visibility: STAGE_COMPUTE, buffer: { type } })) }), pl = d.createPipelineLayout({ bindGroupLayouts: [layout] })
+      const near = d.createComputePipeline({ layout: pl, compute: { module: mod, entryPoint: 'near' } }), copy = d.createComputePipeline({ layout: pl, compute: { module: mod, entryPoint: 'copy' } })
+      this.pickUni = d.createBuffer({ size: 32, usage: BU.UNIFORM | BU.COPY_DST }); this.pickOut = d.createBuffer({ size: 48, usage: BU.STORAGE | BU.COPY_SRC | BU.COPY_DST })
+      const bg = d.createBindGroup({ layout, entries: [this.pickUni, this.pos, this.vel, this.pickOut].map((buffer, binding) => ({ binding, resource: { buffer } })) })
+      this.pickPipes = { near, copy, bn: bg, bc: bg }
+    }
+    const pp = this.pickPipes, u = new ArrayBuffer(32), b = new Float32Array([Math.max(1e-6, this.bound)])
+    new Float32Array(u, 0, 4).set([cx, cy, Math.max(1e-6, rx), Math.max(1e-6, ry)]); new Uint32Array(u, 16, 4).set([this.count, new Uint32Array(b.buffer)[0]!, 0, 0])
+    d.queue.writeBuffer(this.pickUni!, 0, u); d.queue.writeBuffer(this.pickOut!, 0, new Uint32Array([0xffffffff, 0, 0, 0]))
+    const rb = d.createBuffer({ size: 48, usage: BU.MAP_READ | BU.COPY_DST }); PushFieldGpu.counters.tmpMade++; PushFieldGpu.counters.picks++
+    const enc = d.createCommandEncoder()
+    let pass = enc.beginComputePass(); pass.setPipeline(pp.near); pass.setBindGroup(0, pp.bn); pass.dispatchWorkgroups(Math.ceil(this.count / 64)); pass.end()
+    pass = enc.beginComputePass(); pass.setPipeline(pp.copy); pass.setBindGroup(0, pp.bc); pass.dispatchWorkgroups(1); pass.end()
+    enc.copyBufferToBuffer(this.pickOut!, 0, rb, 0, 48); d.queue.submit([enc.finish()])
+    try {
+      await rb.mapAsync(MAP_READ)
+      const all = rb.getMappedRange().slice(0), key = new Uint32Array(all, 0, 1)[0]!, f = new Float32Array(all, 16, 8)
+      rb.unmap()
+      if (key === 0xffffffff) return { hit: null, tick }
+      return { hit: { id: Math.round(f[3]!), pos: [f[0]!, f[1]!, f[2]!], vel: [f[4]!, f[5]!, f[6]!] }, tick }
+    } catch { return null } finally { if (!this.destroyed) rb.destroy(); PushFieldGpu.counters.tmpFreed++ }
+  }
+  private pickPipes: { near: GPUComputePipeline; copy: GPUComputePipeline; bn: GPUBindGroup; bc: GPUBindGroup } | null = null
+  private pickUni: GPUBuffer | null = null; private pickOut: GPUBuffer | null = null
   /** 장치 손실 흉내(시험용 — 실제 손실과 같은 길: lost=true · 이유) */
   loseForTest(): void { this.lostByTest = true; this.device.destroy() }
   lostByTest = false
   destroy(): void {
     if (this.destroyed) return
     this.destroyed = true
-    for (const b of [this.uni, this.pos, this.vel, this.inside]) b.destroy()
+    for (const b of [this.uni, this.pos, this.vel, this.inside, this.pickUni, this.pickOut]) b?.destroy()
     this.device.destroy()
     PushFieldGpu.counters.destroyed++
   }

@@ -31,3 +31,19 @@ export async function build(page: Page) {
   await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: LABEL, exact: true }).click()
   await expect(param(page, 'Strength')).toHaveValue('2')
 }
+
+export const api = <T,>(page: Page, f: string, ...a: unknown[]) => page.evaluate(([f, a]) => (globalThis as unknown as { __cwPushField: Record<string, (...x: unknown[]) => unknown> }).__cwPushField[f as string]!(...(a as unknown[])), [f, a] as const) as Promise<T>
+/** 결과 화면 가장자리(도형·다른 것과 겹치지 않는 곳)에 있는 입자 하나를 눌러 고름 — 고른 것이 패널에 뜰 때까지 몇 개 시도 */
+export async function clickEdgeParticle(page: Page, id: string, panel = page.getByRole('complementary', { name: '고른 물체' })) {
+  const box = (await canvas(page).boundingBox())!
+  for (let i = 0; i < 400; i++) {
+    const at = await api<{ x: number; y: number } | null>(page, 'screenOf', id, i)
+    if (!at) continue
+    const fx = (at.x - box.x) / box.width, fy = (at.y - box.y) / box.height
+    if (!(fy > 0.08 && fy < 0.3 && (fx < 0.22 || fx > 0.85))) continue
+    await page.mouse.click(at.x, at.y)
+    if (await panel.getByTestId('push-pick').isVisible({ timeout: 4000 }).catch(() => false)) return i
+  }
+  throw new Error('가장자리 입자를 못 고름')
+}
+

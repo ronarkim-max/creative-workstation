@@ -53,7 +53,23 @@ export const livePushIds = (p: Project): NodeId[] => p.composition.nodeOrder.fil
 export interface PushGpuStep { backend: 'webgpu' | 'pending' | 'cpu'; label: string; value?: number; valueTick?: number; /** GPU 상태를 처음부터 다시 만듦(같은 세대) — 받아 둔 요약 값을 버림 */ restarted?: boolean }
 export interface PushGpuHost { step(id: NodeId, gen: number, s: PushFieldSettings, dt: number): PushGpuStep; release(id: NodeId): void }
 /** 밀어내기 장 하나의 장부: 세대(gen)는 count·seed가 바뀌면 새로(처음 상태부터) · cpu = CPU 길의 상태(GPU 길이면 null — GPU 상태를 CPU 배열인 척 하지 않음) */
-export interface PushEntry { key: string; gen: number; settings: PushFieldSettings; backend: PushGpuStep['backend']; label: string; value: number; valueTick: number; cpu: PushState | null; ran: number; tick: number }
+export interface PushEntry { key: string; gen: number; settings: PushFieldSettings; backend: PushGpuStep['backend']; label: string; value: number; valueTick: number; cpu: PushState | null; ran: number; tick: number
+  /**
+   * PK-09(#118 남은 일): 이 상태가 처음 상태(seed)에서 실제로 걸은 단계마다의 상수(pushConstants 8개) — 'seed + 단계'로 되살리기 위해. 상태가 처음부터 다시 생기면
+   * (세대·GPU 다시 만듦·CPU로 떨어짐) 비움. PUSH_LOG_MAX단계를 넘으면 null(다 담지 못함 — 그렇다고 기록에 적음). life = 그 상태의 수명 표시(바뀌면 기록기가 무효 경계로)
+   */
+  log: { data: Float32Array; n: number } | null; life: object
+  /** 다시 돌리기에서 '실제로 전달된 단계'의 값을 내기 위한 최근 값(단계 → 반경 안 비율) — pushAt이 있을 때만 채움 */
+  hist?: Map<number, number> }
+/** 'seed + 단계' 기록의 상한(ASSUMPTION I118-TRAJ-LOG: 7,200단계 ≈ 60 fps로 2분 · 8 × 4바이트 × 7,200 ≈ 230 KB/노드) */
+export const PUSH_LOG_MAX = 7200
+const freshLog = (e: PushEntry) => { e.log = { data: new Float32Array(8 * 256), n: 0 }; e.life = {} }
+const logStep = (e: PushEntry, c: Float32Array) => {
+  const g = e.log; if (!g) return
+  if (g.n >= PUSH_LOG_MAX) { e.log = null; return }
+  if (8 * (g.n + 1) > g.data.length) { const d = new Float32Array(Math.min(8 * PUSH_LOG_MAX, g.data.length * 2)); d.set(g.data); g.data = d }
+  g.data.set(c, 8 * g.n); g.n++
+}
 export const simKey = (p: Project, id: NodeId): string => { const n = p.composition.nodes[id]; if (!n) return ''; const s = simSettings(n); return `${s.count}|${s.seed}` }
 
 /** draws = 그 시뮬레이션의 난수 생성기가 지금까지 뽑은 수(생성 3n + 단계마다 n) — 숨은 상태(난수 위치)를 다시 만들 때 씀(PK-09, trajectory.ts) */
@@ -115,31 +131,51 @@ export class SimLive {
   readonly pushes = new Map<NodeId, PushEntry>()
   pushGpu?: PushGpuHost
   private pushGen = 0
-  private stepPush(p: Project, id: NodeId, dt: number, ctl: (id: NodeId, port: string) => number, zero: boolean, live: Map<NodeId, number>) {
-    const s = pushNodeSettings(p.composition.nodes[id]!, (port) => (zero ? 0 : ctl(id, port))), key = pushKey(s), stepped = dt > 0 && Number.isFinite(dt)
+  /** 그 노드의 장부(없거나 열쇠 count|seed가 바뀌면 새 세대) — step과 prepare가 같은 것을 씀 */
+  private ensurePush(id: NodeId, s: PushFieldSettings): PushEntry {
+    const key = pushKey(s)
     let e = this.pushes.get(id)
     if (!e || e.key !== key) {
       if (e) { this.pushGpu?.release(id); this.counters.released++ }
-      e = { key, gen: ++this.pushGen, settings: s, backend: 'pending', label: '', value: 0, valueTick: -1, cpu: null, ran: 0, tick: 0 }
-      this.pushes.set(id, e); this.counters.created++
+      e = { key, gen: ++this.pushGen, settings: s, backend: 'pending', label: '', value: 0, valueTick: -1, cpu: null, ran: 0, tick: 0, log: null, life: {} }
+      freshLog(e); this.pushes.set(id, e); this.counters.created++
     }
+    return e
+  }
+  /**
+   * PK-09 다시 돌리기 손잡이(trajectory.ts가 꽂음): 이 바퀴에 원래 **실제로 전달된** 요약 값의 단계 번호. GPU 길은 요약이 비동기로 늦게 와서
+   * 화면이 쓴 값이 지금 단계 것이 아니다 — 다시 돌릴 때 같은 단계의 값을 내야 원래와 비교가 된다(−1 = 그때 아직 값 없음 → 0). 없으면 지금 단계 값.
+   */
+  pushAt?: (id: NodeId) => number | undefined
+  private stepPush(p: Project, id: NodeId, dt: number, ctl: (id: NodeId, port: string) => number, zero: boolean, live: Map<NodeId, number>) {
+    const s = pushNodeSettings(p.composition.nodes[id]!, (port) => (zero ? 0 : ctl(id, port))), stepped = dt > 0 && Number.isFinite(dt)
+    const e = this.ensurePush(id, s)
     e.settings = s
     const g = this.pushGpu?.step(id, e.gen, s, stepped ? dt : 0)
-    if (g?.restarted) { e.value = 0; e.valueTick = -1 }
+    if (g?.restarted) { e.value = 0; e.valueTick = -1; freshLog(e) }
     if (g && g.backend !== 'cpu') {
+      if (g.backend === 'webgpu' && e.backend !== 'webgpu') freshLog(e) // GPU 상태가 이제 걷기 시작(준비 중에는 안 걸었음) — 기록기에는 새 상태의 시작
       e.backend = g.backend; e.label = g.label; e.cpu = null; e.ran = g.backend === 'webgpu' ? s.count : 0
       if (g.value !== undefined) { e.value = g.value; e.valueTick = g.valueTick ?? -1 }
+      if (g.backend === 'webgpu' && stepped) logStep(e, pushConstants(s, dt)) // GPU가 이 상수로 한 단계 걸음(실행기와 같은 함수)
     } else {
       // CPU 길(GPU를 못 씀 · 실행기 없음): 처음이면 seed에서 · 상한 PUSH_CPU_MAX까지만 돌고 그렇다고 말함(저장값 그대로)
-      if (!e.cpu || e.backend !== 'cpu') { e.cpu = initPushState(s.count, s.seed, s.bound); e.value = 0; e.valueTick = -1 }
+      if (!e.cpu || e.backend !== 'cpu') { e.cpu = initPushState(s.count, s.seed, s.bound); e.value = 0; e.valueTick = -1; freshLog(e) }
       e.backend = 'cpu'
       e.ran = Math.min(s.count, PUSH_CPU_MAX)
-      if (stepped) { stepPushCpu(e.cpu, pushConstants(s, dt), PUSH_CPU_MAX); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
+      if (stepped) { const c = pushConstants(s, dt); stepPushCpu(e.cpu, c, PUSH_CPU_MAX); logStep(e, c); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
       e.label = g?.label ?? pushBackendLabel({ kind: 'cpu', probe: { reason: '이 실행 길에는 WebGPU 실행기가 없음 — CPU 기준 그대로' }, count: s.count, ran: e.ran })
+      if (this.pushAt) {
+        const h = e.hist ??= new Map()
+        if (stepped) { h.set(e.cpu.tick, e.value); h.delete(e.cpu.tick - 1200) }
+        const want = this.pushAt(id)
+        if (want !== undefined) { e.valueTick = want; e.value = want < 0 ? 0 : h.get(want) ?? 0 }
+      }
     }
     if (stepped) e.tick++
     const v = zero ? 0 : e.value
-    live.set(id, v); live.set(`${id}:inside`, v)
+    // 실제로 전달된 값의 단계 번호도 그래프 값 옆에(기록기가 원래 출력과 함께 담음 — 이 이름의 포트는 없어 아무도 읽지 않음)
+    live.set(id, v); live.set(`${id}:inside`, v); live.set(`${id}:tick`, e.valueTick)
   }
   /**
    * 결과 바퀴 한 번(화면과 다시 돌리기가 같은 함수): 입자 단계 → 상태 식 단계. 돌려준 값 = 그래프가 읽는 지금 값(live).
@@ -176,6 +212,7 @@ export class SimLive {
     this.sync(p)
     for (const id of liveFormIds(p)) this.ensureForm(id, formSettings(p.composition.nodes[id]!))
     for (const id of oscIds(p)) this.ensureOsc(id, oscSettings(p.composition.nodes[id]!))
+    for (const id of livePushIds(p)) this.ensurePush(id, pushNodeSettings(p.composition.nodes[id]!, () => 0)) // 열쇠(count|seed)는 조절 입력과 무관
   }
   step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
     const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined, rec = this.recorder

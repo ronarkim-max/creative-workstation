@@ -30,6 +30,8 @@ export class PushHost implements PushGpuHost {
   readonly counters = { stale: 0, reads: 0, lost: 0 }
   /** 시험 손잡이: 요약 답을 일부러 늦춤(ms) — 늦어도 바퀴가 기다리지 않고 지난 세대 값이 안 섞이는지 */
   delayReadMs = 0
+  /** 꽂힌 장부(시험 입구가 CPU 길 배열을 읽을 때) */
+  book: SimLive | null = null
 
   step(id: NodeId, gen: number, s: PushFieldSettings, dt: number): PushGpuStep {
     const pr = probed
@@ -115,6 +117,20 @@ export class PushHost implements PushGpuHost {
     return 'gpu'
   }
 
+  /**
+   * 고르기(#118 남은 일): 그 노드의 GPU 상태에서 클립 좌표 (cx, cy)·반경 안 가장 가까운 입자 하나 — **그 조각만** 비동기로 읽음(바퀴를 막지 않음).
+   * 답에 세대(gen)·단계 번호(tick)를 붙임. 그 사이 세대가 바뀌었거나 노드가 지워졌으면 null(늦은 답 — stale로 셈).
+   */
+  async pick(id: NodeId, gen: number, cx: number, cy: number, rx: number, ry: number): Promise<{ id: number; pos: [number, number, number]; vel: [number, number, number]; tick: number } | null> {
+    const r = this.runs.get(id), g = r?.gpu
+    if (!r || !g || g.lost || r.gen !== gen) return null
+    const res = await g.pick(cx, cy, rx, ry)
+    if (this.runs.get(id) !== r || r.gen !== gen) { this.counters.stale++; return null }
+    return res?.hit ? { ...res.hit, tick: res.tick } : null
+  }
+  /** 고른 입자를 그리기에서 강조(읽기 없음 — 셰이더가 그 id만 크게·흰색) */
+  select(id: NodeId, particle: number | null): void { this.runs.get(id)?.gpu?.select(particle) }
+
   release(id: NodeId): void {
     const r = this.runs.get(id); if (!r) return
     this.runs.delete(id)
@@ -131,7 +147,7 @@ const live = new Set<PushHost>()
 /** 그 장부에 실행기를 꽂음(한 번만 — 같은 장부면 같은 실행기) */
 export function attachPushGpu(book: SimLive): PushHost {
   let h = hosts.get(book)
-  if (!h) { h = new PushHost(); hosts.set(book, h); book.pushGpu = h; live.add(h) }
+  if (!h) { h = new PushHost(); h.book = book; hosts.set(book, h); book.pushGpu = h; live.add(h) }
   return h
 }
 export const pushHostOf = (book: SimLive): PushHost | undefined => hosts.get(book)
