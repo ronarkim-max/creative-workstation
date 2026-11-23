@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 아홉째(11-23 09:46~09:52 · P39 3ff9351 = main 병합 상태 · agent-desktop만)
+- 설치 "업데이트 끝 · Commit: 3ff93511…". 조수정 열기 → 시작 카드 닫기.
+- **완료(PC)**: 시점 목록이 늘 펼쳐져 agent-desktop `find name='Cam · 장면 카메라'`가 option으로 잡히고 눌러서 장면 카메라가 됨(RT-Q4 2번 — P38 실패 해소). 타임라인 열기·재생·멈추기 모두 agent-desktop.
+- 재생 중 머리글 "실시간(근사) · 22 fps · 중간 · GPU 16.9 ms · 지오메트리 프레임 168(지금 178)" — 재생 지오메트리 계속 옴(뒤짐 10프레임). 결정 두께 패스 뒤 GPU +1~2 ms(P38 14.5~16 → 16.9).
+- **부분(품질)**: 장면 카메라 장 I(프레임 ~170) 앞쪽 큰 결정 판은 면마다 밝기 차가 조금 생겼지만 여전히 반투명 하늘색 판에 가깝다(굴절 속 깊이·모서리 흰 빛 약함). → claude/tide-skills(스킬·부가기능으로 결정 재질·모델 손보기)에 넘김. 사진(저장소 밖): /home/claude/pc-shots/p39-cam-playing-f168.png.
+
 ## MAIN-MERGE-20261123 — claude/ui-r5 → main (PR #120 · 3c590ae · 사용자 승인 11-23 08:12 "검사 통과하면 합쳐")
 - 검사: 최종 상태 feff3316 전체 `npm run check` — e2e 379 통과·3 실패(GN-NODES-01·bridges·seq-types @realtime) → 그 셋만 다시 3/3 통과(CHECK-BATCH-01). 그 뒤 main 쪽 두 커밋(codex-verify 스킬 #64)을 합침(충돌 없음).
 - 다음: P39(이 상태)로 PC 확인 — 결정 품질(RT-Q4) · 시점 목록 'Cam' 고르기 · 다시 고르기(91) · Blender→Max(92).
