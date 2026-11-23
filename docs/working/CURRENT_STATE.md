@@ -1,6 +1,12 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## PC 실측 열두째(11-23 13:53~14:00 · P42 65a6e30 · RT-STRIPES-01 · agent-desktop만)
+- 전체 `npm run check`(P42 전): 단위 2734 · e2e 382 통과 · 2 실패(blend-link #112 C @realtime · MAT-NODES-02) → 혼자 2/2 통과.
+- **완료(PC)**: 장 IV(박 54.1 · 프레임 4241, 장면 카메라)에서 **세로 줄무늬 사라짐**(P41 결함 해소). 결정 다발 굴절·반사·흰 끝, 둔덕 흙·젖음, 물 반사 유지. 사진(저장소 밖): /home/claude/pc-shots/p42-f4241.png.
+- **부분(품질)**: 동굴 벽 소금꽃이 흰 얼룩 덩어리처럼 커 보여 구름 같음(크기·대비 조정 대상). 둔덕 아래쪽에 약한 세로 결이 아직 조금 보임(흘러내린 줄의 가까운 몫일 수 있음 — 다음에 확인).
+- 미검증: 재생 중 소금꽃 피는 변화·빛살.
+
 ## PC 실측 열한째(11-23 12:39~12:50 · P41 7421f0b · TIDE-SKILLS2-01 새 장면 9b21694e · agent-desktop만)
 - 전체 `npm run check`(P41 전): 단위·e2e 382 통과 · 1 실패(RT-PLAYGEO-01 e2e 뒤짐 최대 38 > 36 — 부하 · 혼자 2/2 통과). PC 작품 폴더 예전 판은 `projects/tidewell/old-20261123-p40/`.
 - 재생 자리 막대(UIA slider)를 agent-desktop set_value로 장 IV(박 54.1 · 2:56.67 · 지오메트리 프레임 4241)로 옮김 — 끌기 대신 값 넣기로 시간 이동이 됨.
