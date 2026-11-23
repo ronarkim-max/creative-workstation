@@ -45,6 +45,11 @@ TIDEWELL_PORT = 7414  # 앱(데스크톱)이 TD 되돌림 값을 받는 자리(d
 TIDEWELL_REPLACE = globals().get('TIDEWELL_REPLACE', False)  # True면 있던 /tidewell을 지우고 다시 지음(사람이 정할 때만)
 TIDEWELL_POST = globals().get('TIDEWELL_POST', True)  # False면 PoST를 쓰지 않음(grade → out)
 TIDEWELL_POST_TOX = globals().get('TIDEWELL_POST_TOX', None)  # PoST.tox 경로를 직접 줄 때(없으면 아래 후보를 차례로 찾음)
+# TIDE-SKILLS-01 RayTK(t3kt 레이마칭 툴킷 · 사용자 팔레트 RayTK-0.46) — 있으면 불러와 시험 망(boxFrameSdf → raymarchRender3D → Null)을 짓고
+# 그 파라미터 목록을 raytk_pars에 적음. 합성은 TIDEWELL_RAYTK_MIX > 0일 때만(기본 0 — Blender 카메라·깊이가 TD로 오지 않아 체적이 장면과 안 맞음).
+TIDEWELL_RAYTK = globals().get('TIDEWELL_RAYTK', True)
+TIDEWELL_RAYTK_TOX = globals().get('TIDEWELL_RAYTK_TOX', None)
+TIDEWELL_RAYTK_MIX = float(globals().get('TIDEWELL_RAYTK_MIX', 0.0))
 SIZE = (1280, 720)
 GLARE_SIZE = (320, 180)
 
@@ -704,6 +709,98 @@ if post is not None:
 tw.store('post_lut', post_lut)
 tw.store('post_path', post_path)
 
+# ---- RayTK(사용자 팔레트 · TIDE-SKILLS-01 · renat-tools '먼저 확인') — 없으면 그대로 ----
+def raytk_candidates():
+    if TIDEWELL_RAYTK_TOX:
+        yield TIDEWELL_RAYTK_TOX
+    roots = []
+    a = globals().get('app')
+    pal = getattr(a, 'userPaletteFolder', None) if a is not None else None
+    if pal:
+        roots.append(str(pal))
+    roots.append(os.path.expanduser(os.path.join('~', 'Documents', 'Derivative', 'Palette')))
+    home = os.environ.get('USERPROFILE')
+    if home:
+        roots.append(os.path.join(home, 'OneDrive', 'Documents', 'Derivative', 'Palette'))
+    for r in roots:
+        for sub in ('', 'RayTK', 'raytk'):
+            d = os.path.join(r, sub) if sub else r
+            try:
+                names = sorted(os.listdir(d))
+            except Exception:
+                continue
+            for n in names:  # RayTK-0.46.tox · raytk-0.46.tox · raytk.tox (짐작한 한 이름이 아니라 폴더에서 찾음)
+                if n.lower().startswith('raytk') and n.lower().endswith('.tox'):
+                    yield os.path.join(d, n)
+
+
+RAYTK_ROPS = ('boxFrameSdf', 'raymarchRender3D')  # 이름 근거: t3kt.github.io/raytk Getting Started(예: boxFrameSdf → raymarchRender3D → 첫 출력에 Null TOP)
+raytk_info = {'used': False}
+raytk_out = None
+if TIDEWELL_RAYTK:
+    rpath = next((p for p in raytk_candidates() if os.path.isfile(p)), None)
+    if rpath is None:
+        raytk_info['note'] = 'RayTK palette not found (Palette/RayTK-*.tox) — no RayTK trial (nothing else changes)'  # 없는 것은 문제가 아님: Textport 조용히
+    else:
+        raytk_info['path'] = rpath
+        try:
+            kit = tw.loadTox(rpath)
+            kit.name = 'raytk'
+            place(kit, 600, -300)
+        except Exception as e:
+            kit = None
+            notes.append('RayTK could not be loaded from %s (%s) — no RayTK trial' % (rpath, e))
+        masters = {}
+        if kit is not None:
+            for nm in RAYTK_ROPS:  # 툴킷 안 연산자 원본을 이름으로 찾음(경로를 짐작하지 않음) — COMP.findChildren(name=…)
+                try:
+                    hits = kit.findChildren(name=nm)
+                except Exception:
+                    hits = []
+                if hits:
+                    masters[nm] = hits[0]
+            raytk_info['found'] = sorted(masters)
+            if len(masters) < len(RAYTK_ROPS):
+                notes.append('RayTK loaded, but operators %s were not found inside it — trial skipped (see raytk_info)'
+                             % ', '.join(n for n in RAYTK_ROPS if n not in masters))
+        if len(masters) == len(RAYTK_ROPS):
+            trial = place(tw.create(baseCOMP, 'raytk_trial'), 800, -300)
+            try:
+                sdf = trial.copy(masters['boxFrameSdf'], name='frame_sdf')  # 공식 COMP.copy(OP, name=…) — 팔레트(alt+r)가 하는 일과 같은 복사
+                ren = trial.copy(masters['raymarchRender3D'], name='render')
+                ren.inputConnectors[0].connect(sdf)
+                rpars = place(tw.create(tableDAT, 'raytk_pars'), 1000, -300)
+                rpars.clear()
+                rpars.appendRow(['op', 'page', 'name', 'label', 'style', 'value'])
+                for o in (sdf, ren):
+                    for q in getattr(o, 'customPars', []):
+                        try:
+                            v = q.eval()
+                        except Exception:
+                            v = ''
+                        rpars.appendRow([o.name, getattr(getattr(q, 'page', None), 'name', ''), q.name, getattr(q, 'label', ''), str(getattr(q, 'style', '')), v])
+                rout = trial.create(nullTOP, 'raytk_out')
+                rout.inputConnectors[0].connect(ren)
+                raytk_out = rout
+                raytk_info['used'] = True
+            except Exception as e:
+                notes.append('RayTK trial could not be built (%s) — main picture unchanged' % e)
+                raytk_out = None
+if raytk_out is not None and TIDEWELL_RAYTK_MIX > 0:
+    # 사람이 켤 때만: RayTK 그림을 밝기(Level opacity)만큼 더함 — 같은 망 안(/tidewell)에서 Select TOP으로 받아 이음
+    rsel = place(tw.create(selectTOP, 'raytk_in'), 700, 60)
+    setp(rsel, 'top', raytk_out.path)
+    rlev = place(tw.create(levelTOP, 'raytk_level'), 800, 60)
+    rlev.inputConnectors[0].connect(rsel)
+    setp(rlev, 'opacity', TIDEWELL_RAYTK_MIX)
+    rmix = place(tw.create(compositeTOP, 'raytk_mix'), 900, 200)
+    rmix.inputConnectors[0].connect(last)
+    rmix.inputConnectors[1].connect(rlev)
+    setp(rmix, 'operand', 'add')
+    last = rmix
+    raytk_info['mix'] = TIDEWELL_RAYTK_MIX
+tw.store('raytk_info', raytk_info)
+
 out = place(tw.create(nullTOP, 'out'), 800, 200)
 out.inputConnectors[0].connect(last)
 probe_small = place(tw.create(resolutionTOP, 'probe_small'), 1000, 60)
@@ -923,5 +1020,5 @@ if missing:
     print('Tidewell: built without: ' + '; '.join(missing))
 for n in notes:
     print('Tidewell: ' + n)
-print('Tidewell: /tidewell ready · caustics + glare + grade%s · chapter looks in /tidewell/chapter_looks · TD -> app values on 127.0.0.1:%d (/cw/td/<name>)'
-      % (' + PoST' if post is not None else '', TIDEWELL_PORT))
+print('Tidewell: /tidewell ready · caustics + glare + grade%s%s · chapter looks in /tidewell/chapter_looks · TD -> app values on 127.0.0.1:%d (/cw/td/<name>)'
+      % (' + PoST' if post is not None else '', (' + RayTK trial (mix %.2f)' % TIDEWELL_RAYTK_MIX) if raytk_info.get('used') else '', TIDEWELL_PORT))

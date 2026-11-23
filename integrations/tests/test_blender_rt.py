@@ -194,6 +194,27 @@ class RtView(unittest.TestCase):
         diff = by(r2[3]['meshes'], 'Box', 'object')
         self.assertNotIn('topoSame', diff); self.assertEqual(diff['indices'], box['indices'])
 
+    def test_material_cache_same_answer_and_follows_edits(self):
+        """TIDE-SKILLS-01: material_cached — 같은 노드 그물·값이면 앞 답(같은 값) · 노드 값을 고치면 다시 셈(낡은 답 없음) · 받은 답을 고쳐도 저장본 그대로."""
+        code = r"""import bpy, sys, json, time
+sys.path.insert(0, %r)
+import blender_rt as rt
+m = bpy.data.materials.new('C'); m.use_nodes = True
+p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+nz = m.node_tree.nodes.new('ShaderNodeTexNoise'); m.node_tree.links.new(nz.outputs['Color'], p.inputs['Base Color'])
+p.inputs['Roughness'].default_value = 0.3
+a = rt.material_cached(m); a['roughness'] = 99.0
+b = rt.material_cached(m)
+p.inputs['Roughness'].default_value = 0.7
+c = rt.material_cached(m)
+print('JSON' + json.dumps({'b': b['roughness'], 'c': c['roughness'], 'same': rt.material(m) == c}))
+""" % str(pathlib.Path(__file__).resolve().parents[1])
+        out = subprocess.run([PY, '-c', code], capture_output=True, text=True, timeout=300).stdout
+        r = json.loads(next(l for l in out.splitlines() if l.startswith('JSON'))[4:])
+        self.assertAlmostEqual(r['b'], 0.3, places=4)  # 앞 답을 고쳐도(99) 저장본 그대로
+        self.assertAlmostEqual(r['c'], 0.7, places=4)  # 값을 고치면 다시 셈
+        self.assertTrue(r['same'])
+
     def test_tracks_bad_request(self):
         r = run([self.op(), {'id': 2, 'gen': G, 'type': 'tracks', 'frames': [5, 1]}, {'id': 3, 'gen': G, 'type': 'tracks', 'frames': [1, 30000000]}])
         self.assertEqual(r[2]['code'], 'bad-request'); self.assertFalse(r[3]['ok'])

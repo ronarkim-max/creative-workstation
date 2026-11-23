@@ -1,7 +1,7 @@
 {
  "file": {
   "name": "tidewell.blend",
-  "sha256": "bccae43f6227fb358f2dd4a9400374026d669324cdcd5e9a033464d6188807d7",
+  "sha256": "94699a1bf2b189f449f4e749793c409f74870d24b8e0555de10be036e4c9cbc6",
   "blenderVersion": "5.3.0"
  },
  "objects": [
@@ -171,21 +171,28 @@
      "id": "Socket_0"
     },
     {
-     "name": "Roughness",
+     "name": "Geometry",
      "index": 0,
+     "type": "NodeSocketGeometry",
+     "dir": "in",
+     "id": "Socket_1"
+    },
+    {
+     "name": "Roughness",
+     "index": 1,
      "type": "NodeSocketFloat",
      "dir": "in",
-     "id": "Socket_1",
+     "id": "Socket_2",
      "value": 1,
      "min": 0,
      "max": 2
     },
     {
      "name": "Seed",
-     "index": 1,
+     "index": 2,
      "type": "NodeSocketFloat",
      "dir": "in",
-     "id": "Socket_2",
+     "id": "Socket_3",
      "value": 3,
      "min": 0,
      "max": 1000

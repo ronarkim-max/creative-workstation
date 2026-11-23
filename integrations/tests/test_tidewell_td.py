@@ -239,6 +239,85 @@ class Post(unittest.TestCase):
         self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'])
 
 
+def fake_raytk(ops=True):
+    """RayTK 툴킷 흉내(진짜 안 구조가 아님 — 공식 Getting Started에 나온 연산자 이름 둘만 진짜): 안 어딘가에 boxFrameSdf·raymarchRender3D COMP."""
+    def make(c):
+        lib = c.create('baseCOMP', 'operators')
+        if ops:
+            sdf = lib.create('baseCOMP', 'sdf').create('baseCOMP', 'boxFrameSdf')
+            sdf._ios = 1
+            sdf.add_custom('Size', 'Box Frame', 'XYZ', 1.0)
+            ren = lib.create('baseCOMP', 'output').create('baseCOMP', 'raymarchRender3D')
+            ren._ios = 1
+            ren.add_custom('Resolution', 'Render', 'Int', 1280)
+            ren.add_custom('Camera', 'Camera', 'OP', '')
+    return make
+
+
+class RayTK(unittest.TestCase):
+    """TIDE-SKILLS-01: RayTK가 팔레트에 있으면 불러와 시험 망을 짓고(이름으로 찾음 · 파라미터는 읽어 적음) 합성은 사람이 켤 때만 — 없으면 그대로."""
+
+    def test_absent_changes_nothing(self):
+        td, g = build()
+        self.assertIsNone(td.find('/tidewell/raytk'))
+        info = td.find('/tidewell').fetch('raytk_info')
+        self.assertFalse(info['used']); self.assertIn('RayTK palette not found', info['note'])
+        self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'])
+        self.assertFalse(any('RayTK' in n for n in td.find('/tidewell').fetch('notes')), '없는 것은 Textport에 경고로 안 띄움')
+
+    def test_found_in_palette_folder_builds_trial_but_does_not_mix(self):
+        td = FakeTD()
+        tox = scratch_file('Documents', 'Derivative', 'Palette', 'RayTK-0.46.tox')
+        home = tox[:tox.index('/Documents/')]
+        td.toxes[tox] = fake_raytk()
+        td, g = build(td=td, env={'HOME': home, 'USERPROFILE': ''})
+        f = td.find
+        self.assertEqual(td.loaded, [(tox, '/tidewell/RayTK-0.46')], '팔레트 폴더에서 RayTK-*.tox를 찾아 불러옴')
+        info = f('/tidewell').fetch('raytk_info')
+        self.assertTrue(info['used']); self.assertEqual(info['found'], ['boxFrameSdf', 'raymarchRender3D']); self.assertEqual(info['path'], tox)
+        self.assertEqual([i.name for i in f('/tidewell/raytk_trial/render').inputs], ['frame_sdf'], 'SDF → 레이마칭 렌더')
+        self.assertEqual([i.name for i in f('/tidewell/raytk_trial/raytk_out').inputs], ['render'], '첫 출력에 Null TOP')
+        rows = f('/tidewell/raytk_pars')._rows
+        self.assertIn(['render', 'Render', 'Resolution', 'Resolution', 'Int', '1280'], rows, '파라미터 이름은 짐작하지 않고 읽어 적음')
+        self.assertEqual([i.name for i in f('/tidewell/out').inputs], ['grade'], '기본(섞기 0): 주 그림은 그대로')
+        same_network(self, td, ('/tidewell/raytk_trial/render', '/tidewell/raytk_trial/raytk_out', '/tidewell/out'))
+        self.assertEqual(td.refused_wires, [])
+        self.assertEqual(g['skipped'], [])
+
+    def test_mix_adds_through_same_network(self):
+        td = FakeTD()
+        tox = scratch_file('raytk.tox')
+        td.toxes[tox] = fake_raytk()
+        post = with_post(td, fake_post())
+        td, g = build(td=td, extra={'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK_MIX': 0.4, 'TIDEWELL_POST_TOX': post})
+        f = td.find
+        self.assertEqual([i.name for i in f('/tidewell/out').inputs], ['raytk_mix'])
+        self.assertEqual([i.name for i in f('/tidewell/raytk_mix').inputs], ['post', 'raytk_level'], 'PoST 뒤에 RayTK를 더함')
+        self.assertEqual(f('/tidewell/raytk_mix').par.operand.val, 'add')
+        self.assertAlmostEqual(f('/tidewell/raytk_level').par.opacity.val, 0.4)
+        top = f('/tidewell/raytk_in').par.top.eval()
+        self.assertEqual(getattr(top, 'path', top), '/tidewell/raytk_trial/raytk_out')
+        same_network(self, td, ('/tidewell/raytk_mix', '/tidewell/raytk_level', '/tidewell/out'))
+        self.assertEqual(td.refused_wires, [])
+
+    def test_loaded_without_operators_or_off(self):
+        td = FakeTD()
+        tox = scratch_file('raytk.tox')
+        td.toxes[tox] = fake_raytk(ops=False)
+        td, g = build(td=td, extra={'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK_MIX': 1.0})
+        self.assertIsNone(td.find('/tidewell/raytk_trial'))
+        self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'], '연산자를 못 찾으면 섞기를 켜도 그대로')
+        self.assertTrue(any('were not found' in n for n in td.find('/tidewell').fetch('notes')))
+        td = FakeTD()
+        td.toxes[tox] = fake_raytk()
+        td, g = build(td=td, extra={'TIDEWELL_RAYTK_TOX': tox, 'TIDEWELL_RAYTK': False})
+        self.assertEqual(td.loaded, [])
+        bad = scratch_file('raytk-broken.tox')  # 파일은 있으나 못 불러옴
+        td, g = build(extra={'TIDEWELL_RAYTK_TOX': bad})
+        self.assertTrue(any('RayTK could not be loaded' in n for n in td.find('/tidewell').fetch('notes')))
+        self.assertEqual([i.name for i in td.find('/tidewell/out').inputs], ['grade'])
+
+
 class Looks(unittest.TestCase):
     """TD-LOOK-01: 장별 모습 표 — 월드 박을 따라 섞임 · 사람이 칸을 고치면 바뀜(직접 편집)."""
 

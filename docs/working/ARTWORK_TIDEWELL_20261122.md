@@ -342,3 +342,44 @@ CW_BLENDER_SIDECAR=python3.13 node integrations/artworks/tidewell/project/build_
 - 시험: `test_artwork_tidewell_blend.py` 7(재질 시험에 금·암염 면·변위·렌더 설정 확인 더함 — 이름 같음) · `test_tidewell_project.py` 2 · 앱 `artwork-tidewell*.test.ts` 3파일 11 + `blend-near.test.ts` 통과(`CW_BLENDER_SIDECAR=python3.13`). 진짜 종단 e2e(`artwork-tidewell-real.spec.ts`)·전체 `npm run check`는 안 돌림(앱 코드 안 바꿈 · VM 공유).
 
 **Philosophy fit**: 넓힌 것 — 새 디테일이 모두 이름 붙은 GN·셰이더 노드 값(`TW_Chamfer`·`TW_ChipAmount`·`TW_FractureAmount`·`TW_NeedleCount`·`TW_HaliteDensity`·`Mist Density`·`Brine Flow` 등)이라 결과에서 노드까지 직접 고칠 수 있음(블랙박스 메시·사진 없음) · 시간에 따라 변하는 값이 둘 늘어남(ART-TIME-01) · 앱 잇기 면적 범위·박마다 평가 비용은 지킴(오히려 가벼움). 줄인 것 없음. 정직한 추출: 미학 과장(분산·광맥·바늘)은 ASSUMPTION으로 표시, VM 저해상도 렌더임을 표시.
+
+### 2026-11-23 TIDE-SKILLS-01 스킬·부가기능으로 품질 올리기(`claude/tide-skills` · Claude 무인 · SKILLS-ADDONS-01)
+사용자 원문: 11-22 19:46 "진짜 사진처럼 프로 수준" · 11-23 08:18 "에드온 등등의 부가기능들 적극적으로 쓰고. 스킬도 사용해". 장면 sha `bccae43f…` → **`94699a1b…`**(`tidewell-scene-read.json`·`tidewell.cw.json` 다시 지음 · 노드 `node-blend-94699a1b-tidewell`). 원본 PC 사본(옛 sha 이름)은 그대로.
+
+**쓴 스킬(읽고 적용한 곳)**: find-skills(고르기) · renat-tools(확장 확인 코드 → `addon_tools()`) · blender-core(dir()로 연산자 확인·temp_override·데이터 API 먼저) · blender-geometry-nodes(Split to Instances·Pick Instance·Geometry to Instance) · blender-pbr-materials(거칠기가 사실감 · 소금 가루 알베도 0.84 범위) · blender-texturing 원칙(곡률 가리개로 닳음·때 — tw_convex) · blender-lighting-lookdev(반사 물체는 띠 빛으로 반사를 빚음 → RimLight 0.3×2.6 m) · blender-rendering(실내 확산 되비침 ≥ 4) · blender-asset-qa(삼각형·물체·재질 수를 숫자로) · td-glsl·td-python(GLSL·Execute DAT 점검 — 고칠 곳 없음: 전역 `out vec4 fragColor`·`TDOutputSwizzle`·`sTD2DInputs` 선언 안 함·고정 루프·모듈 뿌리에서 OP 안 만짐).
+
+**부가기능**: VM bpy 5.3에는 확장이 **하나도 없음**(addon_utils 13개 내장뿐 · `hasattr(bpy.ops…)`은 없는 연산자에도 참이라 dir()로 확인) → 짓기 글이 있으면 그 세션에서만 켜서 씀(환경설정 안 남김):
+| 확장 | 이번 | 길 |
+|---|---|---|
+| cell_fracture | **씀(있으면)** | 떨어진 결정 파편: 육각 기둥을 씨앗 14개로 깸 → 없으면 같은 보로노이 칸 자르기를 bmesh(`bisect_plane` + `holes_fill`)로(VM은 이 길 · 14조각) — 어느 길인지 장면 `tw_tools`에 · PC 확장 길은 **미검증** |
+| extra_mesh_objects | 안 씀 | Round Cube와 같은 둥근 상자 식을 GN으로(`TW_HaliteRound`) — 값으로 고칠 수 있게 |
+| node_arrange | 안 씀 | 노드 편집기 화면 맥락이 필요 + 짓기 글 배치와 달라져 재현이 깨짐(`tw_tools`에 이유) |
+| looptools·bool_tool·mio3_uv | 안 씀 | 손 모델링·UV 도구 — 절차 장면에 자리 없음 |
+| TD RayTK | **길 넣음** | 팔레트 폴더에서 `RayTK*.tox` 찾기 → `loadTox` → `findChildren(name=boxFrameSdf·raymarchRender3D)` → `COMP.copy` 시험 망 + `raytk_pars` · 합성은 `TIDEWELL_RAYTK_MIX > 0`일 때만(카메라·깊이가 TD로 오지 않아 기본 0) · 진짜 TD **미검증** |
+
+**바뀐 것(모두 이름 붙은 GN·셰이더 노드 값 — 앱에서 고칠 수 있음)**
+| 부분 | 무엇 |
+|---|---|
+| 결정 끝면 모서리 띠 | 콘 가운데 고리를 반지름 1 − b · 지붕선 위로(`TW_TipBevel` 0.12) — 기둥 면 ↔ 끝면 사이 갈린 띠가 빛을 받음 · 기둥 세로 마디 3 → 2(삼각형 아낌) |
+| 이웃 면(vicinal) | 낮은 주파수 잡음으로 면을 결정 굵기의 몇 %만 휨(`TW_Vicinal` 0.15) — 반사 띠가 끊김 |
+| 속 금이 시간에 따라 | `TW_FractureAmount` 키 0.4(I) → 0.85(범람 3040) → 0.9(끝) — 범람 동안 금이 늘고 줄지 않음 |
+| 떨어진 결정 파편 | Cavern 물체 메시 = 파편 묶음 → GN Split to Instances → 둔덕 윗면 뿌리 둘레(`TW_ShardDensity` 20/m²)에 결정 재질로 |
+| 소금꽃·틈 때 | GN 점 속성 `tw_convex`(흐린 자리 차 · 벽은 안에서 보므로 부호 뒤집음) → 능선에 마른 소금 가루(알베도 0.84 · 거칠기 0.78) · 틈은 어둡게 · 젖은 곳엔 없음 |
+| 시간(ART-TIME-01) | Cavern 물체 속성 키: `tw_salt_bloom` 0.3 → 범람 0.05 → IV 0.95~1(물이 빠지며 피어남) · `tw_wet_line_wall` 0.75 → 1.7(범람에 젖은 선이 벽을 타고 오름) → 0.75 · 둔덕 `tw_wet_line_crust` 0.12 → 0.4 → 0.12. 재질 값 노드에 키를 두던 첫 판은 사이드카 `tracks`를 0.4 → 12.5 s로 만들어 물체 속성(Attribute OBJECT)으로 옮김 |
+| 둥근 모서리 암염 | 크기 > `TW_HaliteRoundMin` 0.03 m만 둥근 상자(작은 것은 화면에서 한 점) |
+| 빛 | RimLight 1.2 m 정사각 → 0.3 × 2.6 m 띠(같은 W) · Cycles 확산 되비침 3 → 4 |
+
+**숫자(VM · bpy 5.3 · 부하 2~5)**: 장면 삼각형 최대 35.3만 → **37.4만**(Growth 0.95 · 사이드카 MAX_TRIS 40만 안 — 첫 판 44.4만은 답이 잘려 실시간 그림에서 둔덕이 사라졌음, 그래서 줄임) · Crystal GN 평가 1760: 10~20 → 12~24 ms · 4600: 29~85 → 38~71 ms(금이 늘어 꼭짓점 41.6k → 43.1k) · 사이드카 evaluate 186~221 → 195~225 ms · tracks 64프레임 398 → 625 ms(부하) · 답 11.9 → 16.8 MB(Cavern 커짐) · .blend 214 → 239 KB. Cycles 경고 "closures 88 > 64"는 **전부터 있던 것**(옛 장면도 같음 — 어느 재질인지 다음에).
+
+**Cycles ↔ 실시간 대조**(`tools/rt-compare.ts` 320×180 · 24표본 · '높음' · 그림은 저장소 밖 `/home/claude/rt-compare/tide-skills/{before,final,sh4}` · '전' Cycles는 저장소 640×360 렌더를 줄인 것이라 잡음이 적음 · 결정 가리개는 셰이더 전 판 그림으로 고정해 같은 화소에서 잼):
+| 장 | 전체 휘도 비 전 → 장면 → +셰이더 | SSIM | 결정 안 실시간 평균/퍼짐/밝은 몫(> 0.6) 전 → 셰이더 뒤 · Cycles |
+|---|---|---|---|
+| I 480 | 0.90 → 0.94 → 1.11 | 0.680 → 0.633 → 0.614 | 0.153/0.195/**0.046 → 0.200/0.253/0.101** · Cycles 0.177/0.223/0.129 |
+| II 1760 | 0.73 → 0.79 → 0.83 | 0.320 → 0.337 → 0.333 | 0.303/0.162/**0.023 → 0.338/0.190/0.096** · Cycles 0.394/0.149/0.132 |
+| III 2760 | 0.45 → 0.49 → 0.50 | 0.265 → 0.292 → 0.294 | 0.111/0.089/0.000 → 0.114/0.090/0.000 · Cycles 0.260/0.180/0.089(늙은 결정 — 빛 몫, 그대로 남은 틈) |
+| IV 4600 | 0.74 → 0.79 → 0.83 | 0.506 → 0.487 → 0.489 | 0.091/0.090/0.000 → 0.128/0.140/0.011 · Cycles 0.127/0.099/0.000 |
+- 장면 바꿈이 실시간에 들어가는가: 결정 모양(끝면 띠·휨·파편·금)은 메시라 그대로 들어감(앞뒤 그림 차 결정 안 0.016~0.034) · 빛 띠는 빛 칸으로 · **소금꽃·젖은 선 시간 변화는 실시간이 안 따름**(근사 재질에 없음 — Cycles만).
+- 직접 본 그림: Cycles — 장 I·II 결정 끝에 갈린 띠가 빛을 받고, 벽 능선이 하얗게 마른 소금 바위로 읽힘 · 둔덕에 파편이 유리 조각처럼 반짝임(첫 판 34/m²는 구슬처럼 많아 20으로). 실시간(셰이더 뒤) — PC P39 '반투명 하늘색 판'과 같은 장 I에서 면마다 흰 전반사 면·어두운 빠짐 면이 갈려 결정다운 면 구분이 생김 · 남음: 면 안 얼룩 띠(뒷면 깊이 정밀도) · 장 III 늙은 결정은 여전히 어두움.
+- SSIM이 장 I에서 조금 내려감(0.68 → 0.61): 결정이 Cycles보다 조금 밝고(1.13배) 얼룩 띠 — 다음 조정 후보.
+
+**시험**: python 33(조수정 blend 7 · rt_q2 · photo(기대 노드 이름 바꿈: 바탕색 = 'Salt Bloom Mix', 사진 색은 틈 때 층 아래로) · project · TD 19 — RayTK 새 4) · 단위 vitest 조수정·blend-near·blend-rt·blend-gl·rt-metrics 통과 · e2e `rt-q4-crystal`(cv 0.045 → 0.84 · 밝은/어두운 10 % 1.17 → 33)·`blend-rt`·`blend-rt-time` 8 통과 · tsc 0 · oxlint 0. 사이드카 재질 답 저장(`material_cached`) 시험 1. **진짜 종단 `artwork-tidewell-real`(Electron + bpy)은 '잇기 왕복 가운데 < 4 s' 단언에서 실패 — 이 갈래 전 HEAD(옛 장면·옛 코드)도 같은 단언에서 실패(5.2 s · 5.95 MB/바퀴 · 같은 VM 같은 때)라 이 작업의 회귀가 아님**. 이 갈래: 6.2 s · 6.44 MB/바퀴(+8 % — Cavern이 커짐) · 바퀴 20(전 26) · 자리 옮김 → 평가 3.5~5.1 s(첫 판은 재질 키 때문에 35~65 s → 물체 속성 키로 고침).

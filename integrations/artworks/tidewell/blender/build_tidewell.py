@@ -40,6 +40,36 @@ scene = bpy.context.scene
 scene.name = 'Tidewell'
 
 
+# ---------------------------------------------------------------- TIDE-SKILLS-01 부가기능 확인(renat-tools 스킬의 '먼저 확인' 코드)
+# 확장(cell_fracture 등)이 깔려 있으면 이 세션에서만 켜서 쓰고(환경설정 저장 안 함), 없으면 같은 결과를 기본 연산(bmesh·GN)으로 짓는다.
+# 어느 길을 썼는지는 TOOL_LOG에 적고 장면 사용자 속성 tw_tools에 남김(PC 판과 VM 판의 sha가 다른 이유를 확인할 수 있게).
+TOOL_LOG = []
+
+
+def addon_tools():
+    import addon_utils
+    have = {}
+    for m in addon_utils.modules():
+        short = m.__name__.split('.')[-1]
+        if short in ('cell_fracture', 'object_fracture_cell', 'extra_mesh_objects', 'add_mesh_extra_objects', 'looptools', 'mesh_looptools',
+                     'bool_tool', 'node_arrange', 'mio3_uv'):
+            if not addon_utils.check(m.__name__)[1]:
+                try:  # factory 설정으로 시작해 꺼져 있음 → 이 세션에서만 켬(default_set=False: 사용자 환경설정에 안 남김)
+                    addon_utils.enable(m.__name__, default_set=False, persistent=False)
+                except Exception as e:  # noqa: BLE001
+                    TOOL_LOG.append('%s 켜기 실패(%s)' % (m.__name__, e))
+                    continue
+            have[short] = m.__name__
+    # hasattr(bpy.ops.x, 이름)은 없는 연산자에도 참이라 dir()로 봄(renat-tools 확인 코드와 같음)
+    ops = {'fracture': 'add_fracture_cell_objects' in dir(bpy.ops.object), 'na_arrange': 'na_batch_arrange' in dir(bpy.ops.node),
+           'round_cube': 'primitive_round_cube_add' in dir(bpy.ops.mesh)}
+    print('TW tools: Blender', bpy.app.version_string, '· 확장', sorted(have.values()) or '없음', '· 연산자', ops)
+    return have, ops
+
+
+ADDONS, ADDON_OPS = addon_tools()
+
+
 # ---------------------------------------------------------------- 노드 짓기 도우미
 class Builder:
     '''노드 트리 하나에 노드를 더하고 잇는 작은 도우미. 값(숫자·튜플)은 소켓 기본값으로, 소켓은 연결로.'''
@@ -261,7 +291,7 @@ def build_crystal_group():
     # TIDE-REAL-01: 12각 기둥을 '모서리가 깎인 육각'으로 옮김(TW_Chamfer 각도 δ) — 실제 수정·암염 결정의 갈린 모서리가 빛을 받는 띠가 됨
     cyl = B.node('GeometryNodeMeshCylinder', 'TW_Prism', label='육각 기둥(모서리 깎임)', fill_type='NGON')
     cyl.inputs['Vertices'].default_value = 12
-    cyl.inputs['Side Segments'].default_value = 3
+    cyl.inputs['Side Segments'].default_value = 2  # TIDE-SKILLS-01: 3 → 2(끝면 모서리 띠 고리만큼 삼각형을 아낌 — 사이드카 답 삼각형 상한 MAX_TRIS 40만 안 · 이웃 면 휨은 가운데 고리로)
     cyl.inputs['Radius'].default_value = 1.0
     cyl.inputs['Depth'].default_value = 1.0
     notop = B.node('GeometryNodeDeleteGeometry', domain='FACE')
@@ -270,12 +300,23 @@ def build_crystal_group():
     B.put(mv.inputs['Geometry'], notop.outputs[0]); mv.inputs['Translation'].default_value = (0, 0, 0.5)
     cone = B.node('GeometryNodeMeshCone', 'TW_Termination', label='끝면(피라미드)', fill_type='NONE')
     cone.inputs['Vertices'].default_value = 12
-    cone.inputs['Side Segments'].default_value = 1
+    cone.inputs['Side Segments'].default_value = 2
     cone.inputs['Radius Top'].default_value = 0.0
     cone.inputs['Radius Bottom'].default_value = 1.0
     cone.inputs['Depth'].default_value = 0.42
+    # TIDE-SKILLS-01 끝면 모서리 띠(blender-geometry-nodes · lookdev '반사를 빚는다'): 기둥 면 ↔ 끝면 사이 날카로운 모서리를 한 줄 깎아
+    # 빛을 받는 가는 띠를 만듦(실제 결정의 갈린 모서리) — 가운데 고리(콘 안 z≈0)를 반지름 1 − b · 높이 2·b·깊이(지붕선 위 = 볼록)로.
+    # 실시간 화면은 결정을 면 법선으로 그리므로 이 띠가 그대로 다른 밝기의 면으로 보임(사이드카 메시 그대로).
+    tipb = B.node('ShaderNodeValue', 'TW_TipBevel', label='끝면 모서리 띠 b(0..0.4)')
+    tipb.outputs[0].default_value = 0.12
+    cpz = B.sep(B.node('GeometryNodeInputPosition').outputs[0])
+    mid = B.math('LESS_THAN', B.math('ABSOLUTE', cpz[2]), 0.01)
+    cxy = B.vmath('NORMALIZE', B.combine(cpz[0], cpz[1], 0.0))
+    ringp = B.vmath('ADD', B.vmath('SCALE', cxy, B.math('SUBTRACT', 1.0, tipb.outputs[0])), B.combine(0.0, 0.0, B.math('MULTIPLY_ADD', tipb.outputs[0], 0.84, -0.21)))
+    bev = B.node('GeometryNodeSetPosition', 'TW_TipBevelPlace', label='끝면 모서리 띠')
+    B.put(bev.inputs['Geometry'], cone.outputs['Mesh']); B.put(bev.inputs['Selection'], mid); B.put(bev.inputs['Position'], ringp)
     mv2 = B.node('GeometryNodeTransform')
-    B.put(mv2.inputs['Geometry'], cone.outputs['Mesh']); mv2.inputs['Translation'].default_value = (0, 0, 1.21)
+    B.put(mv2.inputs['Geometry'], bev.outputs[0]); mv2.inputs['Translation'].default_value = (0, 0, 1.21)
     pj = B.node('GeometryNodeJoinGeometry')
     B.put(pj.inputs[0], mv2.outputs[0]); B.put(pj.inputs[0], mv.outputs[0])
     weld = B.node('GeometryNodeMergeByDistance')
@@ -344,7 +385,15 @@ def build_crystal_group():
     chip = B.math('MULTIPLY', chosen, scoop, name='TW_ChipDepth')
     sp = B.node('GeometryNodeSetPosition', 'TW_Erode')
     B.put(sp.inputs['Geometry'], sub.outputs[0]); B.put(sp.inputs['Position'], rounded)
-    B.put(sp.inputs['Offset'], B.vmath('SCALE', nrm, B.math('ADD', pit, chip)))
+    # TIDE-SKILLS-01 이웃 면(vicinal faces): 실제 결정 면은 완전한 평면이 아니라 성장 계단 때문에 아주 조금 기울어짐 →
+    # 낮은 주파수 잡음으로 면을 결정 굵기의 몇 %만 휘게(기둥 세로 마디 3칸이 서로 다른 각) — 반사 띠가 끊기고 면마다 밝기가 달라짐(두 렌더 모두).
+    vic = B.node('ShaderNodeValue', 'TW_Vicinal', label='이웃 면 휨(결정 굵기 비)')
+    vic.outputs[0].default_value = 0.15
+    vnz = B.node('ShaderNodeTexNoise', 'TW_VicinalNoise', label='이웃 면 잡음')
+    vnz.inputs['Scale'].default_value = 3.5; vnz.inputs['Detail'].default_value = 1.0
+    B.put(vnz.inputs['Vector'], pos)
+    vterm = B.math('MULTIPLY', B.math('SUBTRACT', vnz.outputs['Factor'], 0.5), B.math('MULTIPLY', B.attr('tw_R'), vic.outputs[0]), name='TW_VicinalDepth')
+    B.put(sp.inputs['Offset'], B.vmath('SCALE', nrm, B.math('ADD', B.math('ADD', pit, chip), vterm)))
     sm = B.node('GeometryNodeSetMaterial', 'TW_CrystalMaterial')
     B.put(sm.inputs['Geometry'], sp.outputs[0])
 
@@ -455,6 +504,7 @@ def build_brine_group():
 # ---------------------------------------------------------------- 동굴 TW_Cavern
 def build_cavern_group():
     t = gn_group('TW_Cavern')
+    t.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')  # TIDE-SKILLS-01: 물체 메시 = 결정 파편 묶음(아래 shard_kit)
     iface(t, 'Roughness', 'NodeSocketFloat', 1.0, 0.0, 2.0, '벽 변위 크기')
     iface(t, 'Seed', 'NodeSocketFloat', 3.0, 0.0, 1000.0, '벽 모양 씨앗')
     B = Builder(t)
@@ -462,7 +512,7 @@ def build_cavern_group():
     gout = t.nodes.new('NodeGroupOutput'); gout.location = (2600, 0)
     RO, SD = gin.outputs['Roughness'], gin.outputs['Seed']
 
-    def displaced(name, subdiv, scale, offset, amp, strata, ledge_amt):
+    def displaced(name, subdiv, scale, offset, amp, strata, ledge_amt, seen_from_inside=False):
         B.section(name, B.col[B.frame.name][0] + 1500 if B.frame else -1100, 400)
         ico = B.node('GeometryNodeMeshIcoSphere', 'TW_%sShell' % name.split()[0])
         ico.inputs['Radius'].default_value = 1.0; ico.inputs['Subdivisions'].default_value = subdiv
@@ -501,9 +551,18 @@ def build_cavern_group():
         sp = B.node('GeometryNodeSetPosition')
         B.put(sp.inputs['Geometry'], tr.outputs[0]); B.put(sp.inputs['Offset'], B.vmath('SCALE', nrm, h))
         _ = z
-        return sp.outputs[0]
+        # TIDE-SKILLS-01 볼록·오목(blender-texturing·pbr '닳음은 곡률 가리개로'): 흐린 자리와의 차를 법선에 비춤 → tw_convex(+ 볼록 능선 · − 오목 틈).
+        # 셰이더가 읽어 능선에 소금꽃(흰 가루 결정)·틈에 때를 둠. Cycles Pointiness와 달리 EEVEE·실시간·굽기에서도 같은 값(점 속성).
+        bl = B.node('GeometryNodeBlurAttribute', label='곡률용 흐림', data_type='FLOAT_VECTOR')
+        B.put(B.sock(bl, 'Value'), B.node('GeometryNodeInputPosition').outputs[0]); bl.inputs['Iterations'].default_value = 6
+        n2 = B.node('GeometryNodeInputNormal').outputs[0]
+        cv = B.vmath('DOT_PRODUCT', B.vmath('SUBTRACT', B.node('GeometryNodeInputPosition').outputs[0], B.sock(bl, 'Value', 'out')), n2, out=1)
+        st = B.node('GeometryNodeStoreNamedAttribute', 'Store tw_convex', data_type='FLOAT', domain='POINT')
+        B.put(st.inputs['Geometry'], sp.outputs[0]); st.inputs['Name'].default_value = 'tw_convex'
+        B.put(B.sock(st, 'Value'), B.math('MULTIPLY', cv, -6.0 if seen_from_inside else 6.0))  # 대략 −1..1(0.15 m 차 ≈ 1 · 1~99 % −1.0..0.9) · 벽은 안에서 보므로 부호를 뒤집음(안쪽으로 튀어나온 것이 능선)
+        return st.outputs[0]
 
-    wall = displaced('Wall 동굴 벽(암염)', 7, (7.6, 6.6, 3.9), (0.0, 0.0, 0.75), 0.75, 0.35, 0.19)
+    wall = displaced('Wall 동굴 벽(암염)', 7, (7.6, 6.6, 3.9), (0.0, 0.0, 0.75), 0.75, 0.35, 0.19, seen_from_inside=True)
     flip = B.node('GeometryNodeFlipFaces', label='안쪽을 보게')
     B.put(flip.inputs['Mesh'], wall)
     mound = displaced('Mound 소금 둔덕', 6, (1.3, 1.05, 1.7), (0.0, 0.0, -1.55), 0.32, 0.25, 0.02)  # 둔덕은 층 턱이 거의 없음 — 둥근 윗면에서 턱이 나이테 같은 동심원으로 보였음(렌더에서 봄)
@@ -528,6 +587,19 @@ def build_cavern_group():
     B.put(dist.inputs['Seed'], B.math('ADD', SD, 17.0))
     cube = B.node('GeometryNodeMeshCube', 'TW_HaliteCube', label='정육면체 결정')
     cube.inputs['Size'].default_value = (1.0, 1.0, 1.0)
+    # TIDE-SKILLS-01 둥근 모서리 암염(염수에 조금 녹은 정육면체 — 모서리가 빛을 받는 가는 띠): 칸 3×3×3 상자를 '둥근 상자' 식으로
+    # p' = clamp(p, −h, h) + normalize(p − clamp)·r · h = ½ − r. extra_mesh_objects의 Round Cube와 같은 모양을 GN으로(값 TW_HaliteRound로 고침)
+    for ax in ('Vertices X', 'Vertices Y', 'Vertices Z'):
+        cube.inputs[ax].default_value = 3
+    hround = B.node('ShaderNodeValue', 'TW_HaliteRound', label='암염 모서리 둥글기 r(0..0.5)')
+    hround.outputs[0].default_value = 0.1
+    hh = B.math('SUBTRACT', 0.5, hround.outputs[0])
+    cp = B.node('GeometryNodeInputPosition').outputs[0]
+    cpx = B.sep(cp)
+    inner = B.combine(*[B.math('MINIMUM', B.math('MAXIMUM', cpx[i], B.math('MULTIPLY', hh, -1.0)), hh) for i in range(3)])
+    rounded_p = B.vmath('ADD', inner, B.vmath('SCALE', B.vmath('NORMALIZE', B.vmath('SUBTRACT', cp, inner)), hround.outputs[0]))
+    rcube = B.node('GeometryNodeSetPosition', 'TW_HaliteRoundPlace', label='둥근 모서리')
+    B.put(rcube.inputs['Geometry'], cube.outputs['Mesh']); B.put(rcube.inputs['Position'], rounded_p)
     hsz = B.math('MULTIPLY_ADD', B.math('POWER', B.rand('FLOAT', 0.0, 1.0, SD, 31), 3.0), 0.05, 0.008, name='TW_HaliteSize')
     al = B.node('FunctionNodeAlignRotationToVector', axis='Z')
     B.put(al.inputs['Rotation'], dist.outputs['Rotation']); B.put(al.inputs['Vector'], dist.outputs['Normal'])
@@ -536,17 +608,57 @@ def build_cavern_group():
     rot = B.node('FunctionNodeRotateRotation', rotation_space='LOCAL')
     B.put(rot.inputs['Rotation'], al.outputs[0]); B.put(rot.inputs['Rotate By'], tw.outputs[0])
     hi = B.node('GeometryNodeInstanceOnPoints', 'TW_HaliteInstance')
-    B.put(hi.inputs['Points'], dist.outputs['Points']); B.put(hi.inputs['Instance'], cube.outputs['Mesh'])
+    # 둥근 모서리는 큰 결정만(> TW_HaliteRoundMin m — 작은 것은 화면에서 한 점이라 띠가 안 보임) — 사이드카 답 삼각형 상한(MAX_TRIS 40만) 안에 두려고
+    hpair = B.node('GeometryNodeGeometryToInstance', label='[정육면체, 둥근 정육면체]')
+    pcube = B.node('GeometryNodeMeshCube', 'TW_HaliteCubePlain', label='정육면체(작은 결정 — 칸 2)')
+    pcube.inputs['Size'].default_value = (1.0, 1.0, 1.0)
+    B.put(hpair.inputs[0], rcube.outputs[0]); B.put(hpair.inputs[0], pcube.outputs['Mesh'])  # 여러 입력 칸은 나중에 이은 것이 앞(0번) — 0 = 정육면체 · 1 = 둥근(아래 개수로 확인)
+    hmin = B.node('ShaderNodeValue', 'TW_HaliteRoundMin', label='둥근 모서리를 줄 최소 크기(m)')
+    hmin.outputs[0].default_value = 0.03
+    B.put(hi.inputs['Points'], dist.outputs['Points']); B.put(hi.inputs['Instance'], hpair.outputs[0])
+    hi.inputs['Pick Instance'].default_value = True
+    B.put(hi.inputs['Instance Index'], B.math('GREATER_THAN', hsz, hmin.outputs[0]))
     B.put(hi.inputs['Rotation'], rot.outputs[0])
     B.put(hi.inputs['Scale'], B.combine(hsz, hsz, B.math('MULTIPLY', hsz, B.rand('FLOAT', 0.6, 1.2, SD, 33))))
     hr = B.node('GeometryNodeRealizeInstances')
     B.put(hr.inputs[0], hi.outputs[0])
     hsm = B.node('GeometryNodeSetMaterial', 'TW_HaliteMaterial', label='암염 결정 재질')
     B.put(hsm.inputs['Geometry'], hr.outputs[0])
+    # TIDE-SKILLS-01 떨어진 결정 파편(cell_fracture 확장 또는 같은 보로노이 칸 자르기 — shard_kit): 물체 메시에 든 파편(섬마다 하나)을
+    # 둔덕 윗면 결정 뿌리 둘레에 흩뿌림. 앞 세대 결정이 녹고 깨져 떨어진 조각(장 III 범람의 흔적) — 결정 재질 그대로(굴절·분산·볼륨).
+    B.section('떨어진 결정 파편(shards)', B.col[B.frame.name][0] + 1500, 400)
+    kit = gin.outputs['Geometry']
+    kit = B.store(kit, 'tw_local', B.node('GeometryNodeInputPosition').outputs[0], 'FLOAT_VECTOR')
+    kit = B.store(kit, 'tw_age', 1.0)   # 다 자란(빛나지 않는) 결정
+    kit = B.store(kit, 'tw_melt', 0.55)  # 녹아 서린 면
+    isl = B.node('GeometryNodeInputMeshIsland')
+    split = B.node('GeometryNodeSplitToInstances', 'TW_ShardSplit', label='파편마다 하나씩', domain='FACE')
+    B.put(split.inputs['Geometry'], kit); B.put(B.sock(split, 'Group ID'), B.sock(isl, 'Island Index', 'out'))
+    spos = B.sep(B.node('GeometryNodeInputPosition').outputs[0])
+    near = B.math('LESS_THAN', B.vmath('LENGTH', B.combine(spos[0], spos[1], 0.0), out=1), 1.15)
+    above = B.math('GREATER_THAN', spos[2], -0.03)
+    sdens = B.node('ShaderNodeValue', 'TW_ShardDensity', label='파편 밀도(개/m²)')
+    sdens.outputs[0].default_value = 20.0
+    sdist = B.node('GeometryNodeDistributePointsOnFaces', 'TW_ShardScatter', distribute_method='RANDOM')
+    B.put(sdist.inputs['Mesh'], mound)
+    B.put(sdist.inputs['Density'], B.math('MULTIPLY', B.math('MULTIPLY', near, above), sdens.outputs[0]))
+    B.put(sdist.inputs['Seed'], B.math('ADD', SD, 41.0))
+    ssz = B.math('MULTIPLY_ADD', B.math('POWER', B.rand('FLOAT', 0.0, 1.0, SD, 42), 2.0), 0.07, 0.018, name='TW_ShardSize')
+    srot = B.node('FunctionNodeEulerToRotation')
+    B.put(srot.inputs[0], B.rand('FLOAT_VECTOR', (0.0, 0.0, 0.0), (6.2832, 6.2832, 6.2832), SD, 43))
+    sinst = B.node('GeometryNodeInstanceOnPoints', 'TW_ShardInstance')
+    B.put(sinst.inputs['Points'], sdist.outputs['Points']); B.put(sinst.inputs['Instance'], split.outputs[0])
+    sinst.inputs['Pick Instance'].default_value = True
+    B.put(sinst.inputs['Instance Index'], B.rand('INT', 0, 999, SD, 44))
+    B.put(sinst.inputs['Rotation'], srot.outputs[0]); B.put(sinst.inputs['Scale'], B.combine(ssz, ssz, ssz))
+    sr = B.node('GeometryNodeRealizeInstances')
+    B.put(sr.inputs[0], sinst.outputs[0])
+    shm = B.node('GeometryNodeSetMaterial', 'TW_ShardMaterial', label='파편 재질(결정)')
+    B.put(shm.inputs['Geometry'], sr.outputs[0])
     j = B.node('GeometryNodeJoinGeometry', 'TW_CavernJoin')
-    B.put(j.inputs[0], msm.outputs[0]); B.put(j.inputs[0], sm.outputs[0]); B.put(j.inputs[0], hsm.outputs[0])
+    B.put(j.inputs[0], msm.outputs[0]); B.put(j.inputs[0], sm.outputs[0]); B.put(j.inputs[0], hsm.outputs[0]); B.put(j.inputs[0], shm.outputs[0])
     t.links.new(j.outputs[0], gout.inputs['Geometry'])
-    return t, sm, msm, hsm
+    return t, sm, msm, hsm, shm
 
 
 # ---------------------------------------------------------------- 재질
@@ -756,7 +868,7 @@ WALL_PALETTE = ((0.0, (0.06, 0.065, 0.075)), (0.42, (0.32, 0.22, 0.2)), (0.66, (
 CRUST_PALETTE = ((0.0, (0.3, 0.31, 0.33)), (0.4, (0.66, 0.64, 0.62)), (0.7, (0.82, 0.83, 0.85)), (1.0, (0.92, 0.93, 0.95)))
 
 
-def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, sss=0.12, sss_radius=(0.06, 0.05, 0.05), veins=True, wet_top=0.75, strata_w=0.65):
+def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, sss=0.12, sss_radius=(0.06, 0.05, 0.05), veins=True, wet_top=0.75, strata_w=0.65, wet_prop='tw_wet_line_wall'):
     '''TIDE-REAL-01 암염 벽 — 여러 층 절차 재질:
     색 = 퇴적 줄무늬(Wave) × 결정 알갱이(Voronoi 칸마다 밝기 다름) × 때(노이즈) × 철분 띠(붉은 갈색) → 젖음으로 어두워짐
     젖음 = 수면(z 0) 가까이 · 물속은 다 젖음 + 위에서 흘러내린 젖은 줄(세로 Wave) → 거칠기 낮추고 코트(물막)
@@ -799,6 +911,10 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
     # 젖음: 높이(세계 z)가 수면 0에 가까울수록 + 흘러내린 세로 줄
     gpos = _n(nt, 'ShaderNodeSeparateXYZ', loc=(-1600, -400), Vector=geo.outputs['Position'])
     wetz = _n(nt, 'ShaderNodeMapRange', 'Wet Line', (-1350, -400), From_Min=wet_top, From_Max=0.02, To_Min=0.0, To_Max=1.0)
+    # TIDE-SKILLS-01: 젖은 선 높이는 물체 속성(Cavern[wet_prop] — 시간 키)에서 읽음(Attribute OBJECT). 재질 자체에 키를 두면 사이드카 tracks가
+    # 프레임마다 이 큰 재질을 다시 읽어 64프레임 조각이 0.4 → 12.5 s로 느려졌음(재어 봄) — 물체 속성 키는 그 값만 따라감. 속성이 없으면 wet_top.
+    wla = n.new('ShaderNodeAttribute'); wla.name = wla.label = 'Wet Line Height'; wla.attribute_type = 'OBJECT'; wla.attribute_name = wet_prop; wla.location = (-1600, -250)
+    L.new(wla.outputs['Fac'], wetz.inputs['From Min'])
     L.new(gpos.outputs[2], wetz.inputs['Value'])
     drip = _n(nt, 'ShaderNodeTexWave', 'Drip Streaks', (-1350, -650), Vector=tc.outputs['Object'], Scale=1.6, Distortion=3.0, Detail=4.0)
     drip.bands_direction = 'X'; drip.wave_profile = 'SIN'
@@ -860,7 +976,29 @@ def cavern_material(name='TW_CavernMat', palette=WALL_PALETTE, sparkle=0.955, ss
         vst = _n(nt, 'ShaderNodeMath', loc=(-650, 1000)); vst.operation = 'MULTIPLY'; L.new(vm.outputs[0], vst.inputs[0]); L.new(vs_.outputs[0], vst.inputs[1])
         vein_strength = vst.outputs[0]
         emis_col = (0.25, 0.95, 1.0, 1.0)
-    P(nt, bs, Base_Color=Builder.sock(wcol, 'Result', 'out'), Roughness=Builder.sock(rmix, 'Result', 'out'), Subsurface_Weight=sss,
+    # TIDE-SKILLS-01 소금꽃(efflorescence)·틈 때(blender-texturing '닳음·때는 곡률 가리개로' · pbr '거칠기가 사실감을 쥔다'):
+    # GN 점 속성 tw_convex(+ 능선 · − 틈) → 마른 능선에 흰 가루 소금(거칠기 큼) · 오목 틈은 어둡게. 젖은 곳에는 소금꽃이 없음(녹음).
+    # 'Salt Bloom'(물체 속성 Cavern['tw_salt_bloom'] — Attribute OBJECT)은 시간 키(ART-TIME-01): 범람(장 III) 뒤 물이 빠지며 마른 벽에 소금꽃이 피어남(장 IV).
+    cva = n.new('ShaderNodeAttribute'); cva.name = 'Convexity'; cva.attribute_name = 'tw_convex'; cva.attribute_type = 'GEOMETRY'; cva.location = (-1100, 1300)
+    ridge = _n(nt, 'ShaderNodeMapRange', 'Ridge Mask', (-850, 1300), From_Min=0.12, From_Max=0.7, To_Min=0.0, To_Max=1.0)
+    L.new(cva.outputs['Fac'], ridge.inputs['Value'])
+    crev = _n(nt, 'ShaderNodeMapRange', 'Crevice Darken', (-850, 1050), From_Min=-0.8, From_Max=-0.08, To_Min=0.55, To_Max=1.0)
+    L.new(cva.outputs['Fac'], crev.inputs['Value'])
+    bloom_v = n.new('ShaderNodeAttribute'); bloom_v.name = bloom_v.label = 'Salt Bloom'; bloom_v.attribute_type = 'OBJECT'; bloom_v.attribute_name = 'tw_salt_bloom'; bloom_v.location = (-850, 1500)
+    dry = _n(nt, 'ShaderNodeMath', loc=(-650, 1150)); dry.operation = 'SUBTRACT'; dry.use_clamp = True; dry.inputs[0].default_value = 1.0; L.new(wet.outputs[0], dry.inputs[1])
+    bf = _n(nt, 'ShaderNodeMath', loc=(-650, 1350)); bf.operation = 'MULTIPLY'; L.new(ridge.outputs[0], bf.inputs[0]); L.new(bloom_v.outputs['Fac'], bf.inputs[1])
+    bf2 = _n(nt, 'ShaderNodeMath', 'Bloom Amount', (-450, 1300)); bf2.operation = 'MULTIPLY'; bf2.use_clamp = True; L.new(bf.outputs[0], bf2.inputs[0]); L.new(dry.outputs[0], bf2.inputs[1])
+    cdk = _n(nt, 'ShaderNodeMix', 'Crevice Grime', (-100, 650)); cdk.data_type = 'RGBA'; cdk.blend_type = 'MULTIPLY'
+    Builder.sock(cdk, 'Factor').default_value = 1.0
+    L.new(Builder.sock(wcol, 'Result', 'out'), Builder.sock(cdk, 'A'))
+    cdc = _n(nt, 'ShaderNodeCombineColor', loc=(-300, 1050)); [L.new(crev.outputs[0], cdc.inputs[k]) for k in range(3)]
+    L.new(cdc.outputs[0], Builder.sock(cdk, 'B'))
+    bmix = _n(nt, 'ShaderNodeMix', 'Salt Bloom Mix', (150, 650)); bmix.data_type = 'RGBA'
+    L.new(bf2.outputs[0], Builder.sock(bmix, 'Factor')); L.new(Builder.sock(cdk, 'Result', 'out'), Builder.sock(bmix, 'A'))
+    Builder.sock(bmix, 'B').default_value = (0.84, 0.85, 0.86, 1.0)  # 마른 소금 가루 알베도(눈 ~0.9보다 조금 어둡게 · pbr 값 표 범위 안)
+    brr = _n(nt, 'ShaderNodeMix', 'Bloom Roughness', (150, -850)); brr.data_type = 'FLOAT'
+    L.new(bf2.outputs[0], Builder.sock(brr, 'Factor')); L.new(Builder.sock(rmix, 'Result', 'out'), Builder.sock(brr, 'A')); Builder.sock(brr, 'B').default_value = 0.78
+    P(nt, bs, Base_Color=Builder.sock(bmix, 'Result', 'out'), Roughness=Builder.sock(brr, 'Result', 'out'), Subsurface_Weight=sss,
       Subsurface_Radius=sss_radius, Subsurface_Scale=0.08, Specular_IOR_Level=0.55, Coat_Weight=coat.outputs[0], Coat_Roughness=0.03,
       Normal=bump2.outputs['Normal'], Emission_Color=emis_col, Emission_Strength=vein_strength if vein_strength is not None else 0.0)
     L.new(bs.outputs[0], out.inputs['Surface'])
@@ -904,6 +1042,126 @@ def mist_material():
     return m
 
 
+# ---------------------------------------------------------------- TIDE-SKILLS-01 결정 파편 묶음(cell_fracture 확장 → 없으면 같은 보로노이 칸 자르기)
+SHARD_SEEDS = 14
+
+
+def _prism_bmesh(bm):
+    import bmesh
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.42, radius2=0.42, depth=1.6)
+    top = [v for v in bm.verts if v.co.z > 0.7]
+    apex = bm.verts.new((0.0, 0.0, 1.2))
+    bm.verts.ensure_lookup_table()
+    cap = [f for f in bm.faces if all(v in top for v in f.verts)]
+    for f in cap:  # 위 뚜껑을 피라미드 끝면으로
+        ring = list(f.verts)
+        bm.faces.remove(f)
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            bm.faces.new((a, b, apex))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+
+def _seed_points(rng):
+    from mathutils import Vector
+    pts = []
+    while len(pts) < SHARD_SEEDS:
+        p = Vector((rng.uniform(-0.42, 0.42), rng.uniform(-0.42, 0.42), rng.uniform(-0.8, 1.1)))
+        if p.xy.length < 0.4:
+            pts.append(p)
+    return pts
+
+
+def _cells_bmesh(pts):
+    """보로노이 칸 = 씨앗 i 쪽 반공간들의 교집합으로 기둥을 자름(cell_fracture와 같은 원리 · bisect_plane + 구멍 메움)."""
+    import bmesh
+    from mathutils import Vector
+    cells = []
+    for i, si in enumerate(pts):
+        bm = bmesh.new()
+        _prism_bmesh(bm)
+        for j, sj in enumerate(pts):
+            if i == j:
+                continue
+            nrm = (sj - si).normalized()
+            mid = (si + sj) * 0.5
+            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+            res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=mid, plane_no=nrm, clear_outer=True)
+            cut = [e for e in res['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
+            if cut:
+                bmesh.ops.holes_fill(bm, edges=cut, sides=0)
+            if not bm.faces:
+                break
+        if len(bm.faces) >= 4:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            cells.append(bm)
+        else:
+            bm.free()
+    return cells
+
+
+def _cells_fracture_addon(pts):
+    """확장 cell_fracture(object.add_fracture_cell_objects)로 같은 기둥을 같은 씨앗(점)으로 깸 — 성공하면 조각 bmesh 목록."""
+    import bmesh
+    src_me = bpy.data.meshes.new('TW_ShardSource')
+    bm = bmesh.new(); _prism_bmesh(bm)
+    for p in pts:
+        bm.verts.new(p)  # 떨어진 점 = 씨앗(source VERT_OWN은 메시 점을 씨앗으로 씀 — 기둥 꼭짓점 12개도 씨앗이 됨)
+    bm.to_mesh(src_me); bm.free()
+    src = bpy.data.objects.new('TW_ShardSource', src_me); scene.collection.objects.link(src)
+    before = set(bpy.data.objects)
+    try:
+        with bpy.context.temp_override(object=src, active_object=src, selected_objects=[src], selected_editable_objects=[src]):
+            r = bpy.ops.object.add_fracture_cell_objects(source={'VERT_OWN'}, source_limit=SHARD_SEEDS + 13, source_noise=0.0, use_smooth_faces=False,
+                                                       use_sharp_edges=True, margin=0.002, use_recenter=True, use_remove_original=False, recursion=0)
+    finally:
+        made = [o for o in bpy.data.objects if o not in before]
+    cells = []
+    if 'FINISHED' in r:
+        for o in made:
+            if o.type == 'MESH' and len(o.data.polygons) >= 4:
+                b = bmesh.new(); b.from_mesh(o.data); b.transform(o.matrix_world)
+                cells.append(b)
+    for o in made + [src]:
+        me = o.data if o.type == 'MESH' else None
+        bpy.data.objects.remove(o)
+        if me is not None and me.users == 0:
+            bpy.data.meshes.remove(me)
+    return cells, r
+
+
+def shard_kit(me):
+    """파편 묶음을 me에 씀: 조각마다 가운데를 원점에 두고 크기 1로(GN이 크기·자리·방향을 정함). 쓴 길을 TOOL_LOG에 적음."""
+    import bmesh
+    import random
+    rng = random.Random(1709)
+    pts = _seed_points(rng)
+    cells, how = [], 'bmesh 보로노이 칸 자르기(확장 cell_fracture 없음)'
+    if ADDON_OPS.get('fracture'):
+        try:
+            cells, r = _cells_fracture_addon(pts)
+            how = 'cell_fracture 확장(%s · 조각 %d)' % (sorted(r), len(cells))
+        except Exception as e:  # noqa: BLE001 - 확장 판·맥락이 달라 실패하면 같은 원리의 기본 연산으로
+            cells, how = [], 'cell_fracture 실패(%s) → bmesh 보로노이 칸 자르기' % e
+        if not cells:
+            how += ' · 조각 없음 → bmesh'
+    if not cells:
+        cells = _cells_bmesh(pts)
+    out = bmesh.new()
+    for c in cells:
+        vs = list(c.verts)
+        cen = sum((v.co for v in vs[1:]), vs[0].co.copy()) / len(vs)
+        ext = max((v.co - cen).length for v in vs) or 1.0
+        tmp = bpy.data.meshes.new('tmp')
+        for v in c.verts:
+            v.co = (v.co - cen) / ext
+        c.to_mesh(tmp); c.free()
+        out.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+    out.to_mesh(me); out.free()
+    TOOL_LOG.append('결정 파편: %s → %d조각 · 꼭짓점 %d' % (how, len(cells), len(me.vertices)))
+    print('TW tools:', TOOL_LOG[-1])
+
+
 # ---------------------------------------------------------------- 물체
 def gn_object(name, group, mat, setmat_node):
     me = bpy.data.meshes.new(name)
@@ -918,7 +1176,7 @@ def gn_object(name, group, mat, setmat_node):
 
 cg, c_sm, c_fsm, c_ism = build_crystal_group()
 bg, b_sm = build_brine_group()
-vg, v_sm, v_msm, v_hsm = build_cavern_group()
+vg, v_sm, v_msm, v_hsm, v_shm = build_cavern_group()
 crystal, cmod = gn_object('Crystal', cg, crystal_material(), c_sm)
 fracture_mat, inclusion_mat = fracture_material(), inclusion_material()
 crystal.data.materials.append(fracture_mat); crystal.data.materials.append(inclusion_mat)
@@ -928,12 +1186,15 @@ brine, bmod = gn_object('Brine', bg, brine_material(), b_sm)
 sol = brine.modifiers.new('Solidify', 'SOLIDIFY'); sol.thickness = 2.6; sol.offset = -1.0; sol.use_even_offset = True
 brine.visible_shadow = False  # 수면 아래 커스틱 빛이 수면을 지나 벽·결정에 닿게(굴절 커스틱을 빛 노드 무늬로 대신 — ASSUMPTION)
 cavern, vmod = gn_object('Cavern', vg, cavern_material(veins=False), v_sm)  # 광맥 빛은 뺌: 줄무늬 띠 가장자리 선이 번개·벌레처럼 보여 실사를 깸(장 III 640×360 렌더에서 두 판 모두 봄) — veins=True로 다시 켤 수 있음
-crust = cavern_material('TW_SaltCrustMat', CRUST_PALETTE, 0.9, 0.3, (0.04, 0.055, 0.07), veins=False, wet_top=0.12, strata_w=0.12)  # 둔덕 윗면은 마른 흰 껍질
+crust = cavern_material('TW_SaltCrustMat', CRUST_PALETTE, 0.9, 0.3, (0.04, 0.055, 0.07), veins=False, wet_top=0.12, strata_w=0.12, wet_prop='tw_wet_line_crust')  # 둔덕 윗면은 마른 흰 껍질
 cavern.data.materials.append(crust)
 v_msm.inputs['Material'].default_value = crust
 halite = halite_material()
 cavern.data.materials.append(halite)
 v_hsm.inputs['Material'].default_value = halite
+cavern.data.materials.append(bpy.data.materials['TW_CrystalMat'])  # TIDE-SKILLS-01 떨어진 파편 = 결정 재질
+v_shm.inputs['Material'].default_value = bpy.data.materials['TW_CrystalMat']
+shard_kit(cavern.data)
 mist_me = bpy.data.meshes.new('Mist')
 import bmesh  # noqa: E402
 bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0); bm.to_mesh(mist_me); bm.free()
@@ -1038,7 +1299,9 @@ causd, causd_d = caustic_light('CausticDown', (-2.3, -1.7, -0.15), (math.radians
 
 
 pool, pool_d = light('PoolGlow', 'AREA', (2.6, 1.7, -1.5), (math.radians(-60), math.radians(40), 0.0), (0.3, 0.78, 0.72), 300.0, shape='DISK', size=2.5)  # 물속 옆에서 둔덕 기둥·결정 뿌리를
-rim, rim_d = light('RimLight', 'AREA', (-2.2, 3.4, 3.1), (math.radians(-58), 0.0, math.radians(-148)), (0.55, 0.72, 1.0), 260.0, size=1.2)
+# TIDE-SKILLS-01(blender-lighting-lookdev '반사하는 물체는 빛이 아니라 반사를 빚는다 — 길쭉한 띠 빛'): 림을 1.2 m 정사각 → 0.3 × 2.6 m 띠로(같은 W).
+# 결정 기둥 면에 세로로 긴 반사 띠가 서고 모서리마다 끊겨 면 구분이 살아남(정사각 빛은 둥근 점 반사).
+rim, rim_d = light('RimLight', 'AREA', (-2.2, 3.4, 3.1), (math.radians(-58), 0.0, math.radians(-148)), (0.55, 0.72, 1.0), 260.0, shape='RECTANGLE', size=0.3, size_y=2.6)
 core, core_d = light('CoreGlow', 'POINT', (0.0, 0.0, 0.5), (0, 0, 0), (1.0, 0.82, 0.62), 12.0, shadow_soft_size=0.7)
 core.visible_transmission = False  # 결정을 굴절해 지나는 눈길에 빛 공이 하얀 점으로 비침(장 II 렌더에서 봄) — 결정 속 조명은 그대로
 LIGHT_KEYS = {
@@ -1065,6 +1328,25 @@ def key_value(mat_name, node_name, keys):
 VEIN_KEYS = ((CHAPTER_FRAMES[0], 0.0), (CHAPTER_FRAMES[1] - 80, 0.0), (CHAPTER_FRAMES[1], 0.15), (CHAPTER_FRAMES[2], 0.5), (3040, 0.9), (CHAPTER_FRAMES[3], 0.3), (END_FRAME, 0.0))
 MIST_KEYS = ((CHAPTER_FRAMES[0], 0.004), (CHAPTER_FRAMES[1], 0.006), (CHAPTER_FRAMES[2], 0.009), (3040, 0.014), (CHAPTER_FRAMES[3], 0.007), (END_FRAME, 0.0035))
 key_value('TW_MistMat', 'Mist Density', MIST_KEYS)
+
+# TIDE-SKILLS-01 시간에 따라(ART-TIME-01) — 범람의 흔적이 장면에 남음:
+#  · 젖은 선(Wet Line 'From Min' = 젖음이 시작하는 높이)이 장 III 범람 때 벽을 타고 올라갔다가(물이 스며 오름) 장 IV에 천천히 내려감
+#  · 소금꽃(Salt Bloom)은 물이 빠진 뒤 마른 능선에 피어남(장 IV — 증발해 맺힌 흰 가루)
+#  · 결정 속 금(TW_FractureAmount — 금 있는 결정 비율)은 범람의 녹음·다시 맺힘 동안 늘고(삼투·열 충격 금) 다시 줄지 않음(같은 결정에 금이 남음)
+SALT_BLOOM_KEYS = ((CHAPTER_FRAMES[0], 0.3), (CHAPTER_FRAMES[2], 0.3), (3040, 0.05), (CHAPTER_FRAMES[3], 0.55), (4400, 0.95), (END_FRAME, 1.0))
+WET_LINE_KEYS = {'TW_CavernMat': ((CHAPTER_FRAMES[0], 0.75), (CHAPTER_FRAMES[2], 0.75), (3040, 1.7), (3480, 1.5), (CHAPTER_FRAMES[3], 1.1), (4400, 0.8), (END_FRAME, 0.75)),
+                 'TW_SaltCrustMat': ((CHAPTER_FRAMES[0], 0.12), (CHAPTER_FRAMES[2], 0.12), (3040, 0.4), (3480, 0.34), (CHAPTER_FRAMES[3], 0.2), (4400, 0.13), (END_FRAME, 0.12))}
+FRACTURE_KEYS = ((CHAPTER_FRAMES[0], 0.4), (CHAPTER_FRAMES[1], 0.45), (CHAPTER_FRAMES[2], 0.5), (3040, 0.85), (CHAPTER_FRAMES[3], 0.88), (END_FRAME, 0.9))
+# 키는 Cavern 물체의 사용자 속성에(재질은 Attribute OBJECT로 읽음 — 위 cavern_material 주석: 재질 키는 사이드카 tracks를 30배 느리게 함)
+_cv = bpy.data.objects['Cavern']
+for _prop, _keys in (('tw_salt_bloom', SALT_BLOOM_KEYS), ('tw_wet_line_wall', WET_LINE_KEYS['TW_CavernMat']), ('tw_wet_line_crust', WET_LINE_KEYS['TW_SaltCrustMat'])):
+    for f, v in _keys:
+        _cv[_prop] = float(v)
+        _cv.keyframe_insert('["%s"]' % _prop, frame=f)
+_fa = bpy.data.node_groups['TW_Crystal'].nodes['TW_FractureAmount'].outputs[0]
+for f, v in FRACTURE_KEYS:
+    _fa.default_value = v
+    _fa.keyframe_insert('default_value', frame=f)
 
 # ---------------------------------------------------------------- 월드(거의 검정 — 빛은 수면 아래와 결정 안에서만)
 world = bpy.data.worlds.new('TW_World')
@@ -1127,7 +1409,7 @@ except Exception:  # noqa: BLE001
     pass
 cy.use_light_tree = True
 cy.max_bounces = 16
-cy.diffuse_bounces = 3
+cy.diffuse_bounces = 4  # TIDE-SKILLS-01(blender-rendering: 실내는 확산 되비침 ≥ 4) — 동굴 벽끼리 되비침
 cy.transmission_bounces = 16
 cy.transparent_max_bounces = 16
 cy.glossy_bounces = 6
@@ -1167,6 +1449,8 @@ scene.render.film_transparent = False
 scene['tw_chapter_frames'] = list(CHAPTER_FRAMES)
 scene['tw_bpm'] = BPM
 scene['tw_bars'] = BARS
+TOOL_LOG.append('node_arrange: %s' % ('있음 — 쓰지 않음(노드 편집기 화면 맥락이 필요하고, 정렬하면 짓기 글의 노드 자리와 달라져 재현이 깨짐 · 앱 안에서 사람이 고를 일)' if ADDON_OPS.get('na_arrange') else '없음 — Builder 칸 배치'))
+scene['tw_tools'] = ' | '.join(TOOL_LOG + ['확장: %s' % (', '.join(sorted(ADDONS.values())) or '없음')])  # TIDE-SKILLS-01: 이 장면을 지은 길(확장/기본 연산)
 
 
 
@@ -1198,7 +1482,8 @@ def photo_layer(mat, role, files, tiles, mix):
             L.new(wet_b, pw.inputs[7])
         pm = n.new('ShaderNodeMix'); pm.data_type = 'RGBA'; pm.name = 'TW_Photo_Albedo_Mix'; pm.location = (350, 600)
         L.new(mixv.outputs[0], pm.inputs[0]); L.new(wcol.outputs[2], pm.inputs[6]); L.new(pw.outputs[2], pm.inputs[7])
-        L.new(pm.outputs[2], bs.inputs['Base Color'])
+        cg_ = n.get('Crevice Grime')  # TIDE-SKILLS-01: 사진 색도 틈 때·소금꽃 층 아래로(그 위에 소금꽃이 핌)
+        L.new(pm.outputs[2], cg_.inputs[6] if cg_ is not None else bs.inputs['Base Color'])
         px = list(t.image.pixels)  # 평균색 → 재질 '뷰포트 표시' 색(Solid 보기·실시간 화면의 근사 색 — 사이드카가 읽음)
         if px:
             cnt = len(px) // 4

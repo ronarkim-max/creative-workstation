@@ -45,6 +45,7 @@ m = bpy.data.materials['TW_CavernMat']; n = m.node_tree.nodes
 bs = n['Rock Salt BSDF']
 print('JSON' + json.dumps({'photo': sorted(x.name for x in n if x.name.startswith('TW_Photo')), 'mix': [x.name for x in n if x.name == 'TW_PhotoMix'],
   'base_from': bs.inputs['Base Color'].links[0].from_node.name if bs.inputs['Base Color'].is_linked else None,
+  'grime_from': n['Crevice Grime'].inputs[6].links[0].from_node.name if 'Crevice Grime' in n and n['Crevice Grime'].inputs[6].is_linked else None,
   'rough_from': bs.inputs['Roughness'].links[0].from_node.name if bs.inputs['Roughness'].is_linked else None,
   'kept': [x for x in ('Wet Darken', 'Sparkle Roughness', 'Grain Bump') if x in n], 'diffuse': list(m.diffuse_color)[:3],
   'crust_photo': [x.name for x in bpy.data.materials['TW_SaltCrustMat'].node_tree.nodes if x.name.startswith('TW_Photo')]}))
@@ -65,9 +66,9 @@ class TidewellPhoto(unittest.TestCase):
                 out = subprocess.run([PY, '-c', INSPECT, p], capture_output=True, text=True, timeout=300).stdout
                 return json.loads(next(l for l in out.splitlines() if l.startswith('JSON'))[4:])
             a, b = inspect(plain), inspect(photo)
-            self.assertEqual(a['photo'], []); self.assertEqual(a['base_from'], 'Wet Darken')  # 절차 판 그대로
+            self.assertEqual(a['photo'], []); self.assertEqual(a['base_from'], 'Salt Bloom Mix'); self.assertEqual(a['grime_from'], 'Wet Darken')  # 절차 판 그대로(TIDE-SKILLS-01: 젖음 → 틈 때 → 소금꽃)
             self.assertEqual(b['photo'], ['TW_PhotoMix', 'TW_PhotoTiles', 'TW_Photo_Albedo_Mix', 'TW_Photo_BaseColor', 'TW_Photo_Height', 'TW_Photo_Normal', 'TW_Photo_NormalMap', 'TW_Photo_Rough_Mix', 'TW_Photo_Roughness'])
-            self.assertEqual(b['base_from'], 'TW_Photo_Albedo_Mix'); self.assertEqual(b['rough_from'], 'TW_Photo_Rough_Mix')
+            self.assertEqual(b['base_from'], 'Salt Bloom Mix'); self.assertEqual(b['grime_from'], 'TW_Photo_Albedo_Mix'); self.assertEqual(b['rough_from'], 'TW_Photo_Rough_Mix')  # 사진 색 위에 틈 때·소금꽃
             self.assertEqual(b['kept'], ['Wet Darken', 'Sparkle Roughness', 'Grain Bump'])  # 절차 층은 남음(섞음)
             self.assertEqual(b['crust_photo'], [])  # 역할이 없는 재질은 그대로
             for got, want in zip(b['diffuse'], (0.30 * 0.75, 0.20 * 0.75, 0.10 * 0.75)):

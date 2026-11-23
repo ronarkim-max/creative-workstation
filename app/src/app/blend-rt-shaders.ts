@@ -173,20 +173,47 @@ void main(){
   vec2 suv = gl_FragCoord.xy / uScreen; vec3 vp = (uView * vec4(vW, 1.0)).xyz, vn = normalize(mat3(uView) * n), vv = normalize(-vp);
   float behind = viewOf(suv).z; float thick = clamp(vp.z - behind, 0.0, uThick);
   // RT-Q4: 진짜 두께 = 투과 물체 **뒷면** 깊이(뒷면 깊이 그림 — 가장 먼 투과 겉면 · 불투명보다 앞까지)까지 — 예전엔 뒤 벽까지(늘 상한 0.25 m라 면마다 같은 두께)
-  if (uBackOn > 0.5) { float bd = texture(uBack, suv).r; if (bd > 0.0) { float far = max(viewAt(bd, suv).z, behind); if (far < vp.z - 1e-4) thick = clamp(vp.z - far, 0.0, uThick); } }
+  // TIDE-SKILLS-01 두 겉면 굴절(Wyman 2005 'An Approximate Image-Space Approach for Interactive Refraction'을 빌림): 뒷면 깊이 그림의 화면 미분으로
+  // **뒷면 법선**을 되살려 나가는 굴절(Snell)을 한 번 더 — 결정 판이 뒤를 크게 꺾어 보이고(프리즘), 임계각을 넘는 길은 **안쪽 전반사**(밝은 면·흰 끝·모서리 빛).
+  // 미분은 균일한 흐름에서만 맞으므로 가지 밖에서 셈 · 뒷면 그림이 없거나(물·끔) 미분이 깨진 화소는 예전 한 겉면 길.
+  float bdR = uBackOn > 0.5 ? texture(uBack, suv).r : 0.0; vec3 pb = viewAt(max(bdR, 1e-6), suv);
+  // 이웃 화소 미분(dFdx — 2×2 묶음)은 깊이 정밀도 때문에 법선이 화소마다 흔들려 전반사가 얼룩졌음 → 2화소 떨어진 뒷면 점 넷의 가운데 차분
+  vec2 px2 = 2.0 / uScreen; vec2 ux = vec2(px2.x, 0.0), uy = vec2(0.0, px2.y);
+  float bxp = texture(uBack, suv + ux).r, bxm = texture(uBack, suv - ux).r, byp = texture(uBack, suv + uy).r, bym = texture(uBack, suv - uy).r;
+  bool nbOk = uBackOn > 0.5 && bxp > 0.0 && bxm > 0.0 && byp > 0.0 && bym > 0.0;
+  vec3 nbC = nbOk ? cross(viewAt(bxp, suv + ux) - viewAt(bxm, suv - ux), viewAt(byp, suv + uy) - viewAt(bym, suv - uy)) : vec3(0.0); float nbL = dot(nbC, nbC);
+  vec3 nb = nbL > 1e-14 ? normalize(nbC) : vec3(0.0, 0.0, -1.0); if (nb.z > 0.0) nb = -nb; // 바깥쪽 = 눈에서 멀어지는 쪽
+  float edgeB = clamp(length(fwidth(nb)) * 0.6, 0.0, 1.0); // 뒷면 법선이 한 화소 안에서 크게 바뀜 = 결정 모서리·끝(면이 만나는 곳)
+  if (uBackOn > 0.5) { float bd = bdR; if (bd > 0.0) { float far = max(viewAt(bd, suv).z, behind); if (far < vp.z - 1e-4) thick = clamp(vp.z - far, 0.0, uThick); } }
+  bool two = bdR > 0.0 && !water && nbL > 1e-14 && thick > 1e-3;
   float lod = clamp(a * 14.0, 0.0, 6.0);
-  vec3 refr, inner = vec3(0.0); vec3 rdG = refract(-vv, vn, 1.0 / max(1.0001, ior));
-  float ki = mix(0.06, 0.5, pow(1.0 - nv, 1.5));
+  vec3 refr, inner = vec3(0.0), tirC = vec3(0.0); vec3 rdG = refract(-vv, vn, 1.0 / max(1.0001, ior));
+  float ki = mix(0.06, 0.5, pow(1.0 - nv, 1.5)), tirN = 0.0;
+  vec3 tirG = two ? uGlint * direct(vW, -normalize(transpose(mat3(uView)) * nb), v, vec3(1.0), 0.0, max(0.04, rough * 0.8), vec3(0.04), 0.0, vec3(1.0), 0.0) : vec3(0.0); // 빛 고리는 한 번(채널마다 아님)
   for (int c = 0; c < 3; c++) { // 빨강·초록·파랑 — Cauchy 분산(C·d·F 선)
     float ic = ior + (float(c) - 1.0) * (ior - 1.0) * disp * 0.5; vec3 rd = refract(-vv, vn, 1.0 / max(1.0001, ic));
     if (dot(rd, rd) < 1e-6) rd = reflect(-vv, vn);
-    refr[c] = behindAt(vp, rd, thick, suv, lod, c)[c];
+    if (two) {
+      vec3 pexit = vp + rd * thick; // 뒷면에 닿는 자리(두께만큼 — 뒷면 깊이로 잰 값)
+      float cI = dot(rd, nb), kx = 1.0 - ic * ic * (1.0 - cI * cI); // Snell 안 → 밖(η = n): kx < 0 = 전반사
+      // 임계각 둘레를 부드럽게(뒷면 법선이 화소마다 조금씩 흔들려 전반사가 점점이 켜졌다 꺼지는 것을 막음 — 진짜 결정도 면이 아주 평평하지 않음)
+      float tw = 1.0 - smoothstep(-0.12, 0.22, kx);
+      vec3 ex = kx > 0.0 ? refract(rd, -nb, ic) : rd;
+      float dist = clamp(pexit.z - behind, 0.05, 3.0); // 뒷면에서 불투명 뒤까지
+      vec2 uv2 = uvOf(pexit + ex * dist); if (any(lessThan(uv2, vec2(0.0))) || any(greaterThan(uv2, vec2(1.0))) || viewOf(uv2).z > pexit.z) uv2 = uvOf(pexit);
+      refr[c] = textureLod(uOpaque, clamp(uv2, 0.0, 1.0), lod)[c] * (1.0 - tw);
+      // 전반사: 결정 안에서 되튄 빛 — 반사 방향 쪽 둘레(흐림) + 장면 빛의 안쪽 반짝임(뒷면 법선 기준 · 날카롭게). Cycles에서 끝·모서리가 하얗게 빛나는 까닭
+      vec3 rr = reflect(rd, -nb); vec2 tuv = clamp(uvOf(pexit + rr * max(thick, 0.05) * 2.0), 0.0, 1.0);
+      tirC[c] = tw * (textureLod(uOpaque, tuv, lod + 2.0)[c] + tirG[c]);
+      tirN += tw / 3.0;
+    } else refr[c] = behindAt(vp, rd, thick, suv, lod, c)[c];
     // 안쪽 한 번 되비침(뒷면에서 반사된 빛이 앞으로 — 결정 면마다 밝은 판이 생기는 까닭의 근사): 굴절 광선을 앞면 법선으로 되비춰 한 번 더 읽음 · 세기 = 안쪽 프레넬(비스듬할수록 큼)
     // 채널마다 — 길이 길어(두께 × 1.6 · 두 번 꺾임) 분산 무지개가 앞 굴절보다 크게 벌어짐(Cycles 결정 가장자리 무지개의 근사)
     if (uM[5].x < 0.5) { vec3 rb = reflect(rd, -vn); inner[c] = behindAt(vp, normalize(rb + rd * 0.3), thick * 1.6, suv, lod + 1.0, c)[c] * ki; }
   }
   vec3 sigma = uM[4].rgb; vec3 T = exp(-sigma * thick / max(0.25, nv)); // 비스듬히 보면 안 길이가 김
-  vec3 transmitted = (refr + inner) * base * T;
+  // 전반사 몫은 거의 다 되돌아옴(손실 = 흡수 T만) · 모서리(edgeB)는 면이 만나 짧은 길로 빛이 모이는 곳 — 전반사 색을 조금 더(ASSUMPTION TIDE-SKILLS-EDGE 0.5)
+  vec3 transmitted = (refr + inner + tirC * (1.0 + 0.5 * edgeB)) * base * T;
   float hit; vec3 rv = reflect(-vv, vn); vec3 refl = ssr(vp, rv, max(1.0, lod), hit);
   // 못 찾은 반사 = 화면 탐침(불투명 그림 — 반사 방향 쪽으로 밀어 읽음): 세계가 검은 동굴에서도 둘레 빛이 비침(근사)
   vec3 probe = max(uWorld, textureLod(uOpaque, clamp(suv + rv.xy * 0.28, 0.0, 1.0), 2.5 + a * 4.0).rgb); refl = mix(probe, refl, hit);
@@ -204,7 +231,10 @@ void main(){
   // RT-Q4: 결정 속 방출 — 방출은 겉면 양쪽(ASSUMPTION RT-Q4-EMIT2 · Cycles 방출은 양면)이라 굴절해 들어간 시선이 **안쪽 벽마다** 방출을 다시 봄 · 안쪽 되비침(비스듬할수록 — 임계각 40° 넘는 길은 전반사)으로 모여
   // 되비친 몫의 등비 합 R/(1 − R·T)(매끈하면 정면 ≈ 0.04 · 비스듬할수록 0.9로 · 거친 겉면은 유리 안쪽 고른 되비침 ≈ 1 − (1 − R̄)/n² ≈ 0.62 쪽으로 반만 — 거칠기가 화소마다 흔들려 면 안에서도 밝기가 다름) — 모서리·끝·비스듬한 면이 밝고 정면은 덜(면마다 다른 밝기) · 예전엔 앞 겉면 방출 하나만 더해 어린(빛나는) 결정이 고른 하늘색 판(PC P38 프레임 471)
   vec3 emIn = vec3(0.0);
-  if (!water) { float cosT = sqrt(max(0.0, 1.0 - (1.0 - nv * nv) / (ior * ior))), Rin = mix(mix(0.04, 0.9, pow(1.0 - nv, 1.2)), 0.62, 0.5 * smoothstep(0.05, 0.45, rough)); vec3 Tin = exp(-sigma * thick / max(0.25, cosT)); emIn = em * base * Tin * Rin / (1.0 - Rin * Tin); }
+  if (!water) { float cosT = sqrt(max(0.0, 1.0 - (1.0 - nv * nv) / (ior * ior))), Rin = mix(mix(0.04, 0.9, pow(1.0 - nv, 1.2)), 0.62, 0.5 * smoothstep(0.05, 0.45, rough)); vec3 Tin = exp(-sigma * thick / max(0.25, cosT));
+    // TIDE-SKILLS-01: 두 겉면 길이면 되비침을 뒷면에서 정함 — 전반사 길(tirN)은 빛이 결정 안에 갇혀 안쪽 벽마다 방출을 다시 봄(흰 끝·밝은 면), 빠져나가는 길은 덜(어두운 동굴이 보임)
+    if (two) Rin = mix(Rin * 0.6, 0.92, tirN);
+    emIn = em * base * Tin * Rin / (1.0 - Rin * Tin); }
   vec3 col = (1.0 - F) * (transmitted + inscat + emIn) * trans + F * refl * (1.0 - rough * 0.5) + sp + glint + dif + em;
   o = vec4(col, 1.0);
 }`

@@ -13,6 +13,7 @@ Honesty rules (the contract):
   materials) that is removed afterwards. Nothing is saved; the open .blend is byte-identical after.
 '''
 import base64
+import copy
 import hashlib
 import json
 import math
@@ -586,6 +587,23 @@ def _volume(vol, ev, num, col):
     return out
 
 
+_MAT_CACHE = {}
+
+
+def material_cached(m):
+    '''TIDE-SKILLS-01: material()은 이어진 바탕색을 표본 24개로 셈(큰 재질 하나 40~90 ms) — 박마다 평가하는 잇기 바퀴가 늘 장면 재질을 다 다시 셈.
+    노드 그물 지문(material_hash — 이름·종류·값·연결·색 띠·그림 · 지금 프레임의 키 값 포함) + 재질 칸 값이 같으면 앞 답을 그대로(같은 입력 → 같은 답).'''
+    key = (material_hash(m), tuple(round(float(x), 7) for x in m.diffuse_color), round(float(m.metallic), 7), round(float(m.roughness), 7))
+    hit = _MAT_CACHE.get(m.name)
+    if hit is not None and hit[0] == key:
+        return copy.deepcopy(hit[1])  # 부른 쪽이 고쳐도 저장본은 그대로
+    rt = material(m)
+    if len(_MAT_CACHE) > 512:
+        _MAT_CACHE.clear()
+    _MAT_CACHE[m.name] = (key, rt)
+    return copy.deepcopy(rt)
+
+
 def scene_materials(scene):
     seen, out = set(), []
     for ob in scene.objects:
@@ -593,7 +611,7 @@ def scene_materials(scene):
             m = sl.material
             if m is not None and m.name not in seen:
                 seen.add(m.name)
-                out.append(material(m))
+                out.append(material_cached(m))
     return out
 
 
@@ -882,7 +900,7 @@ def tracks(scene, frames, step=1, max_samples=20000):
                     put((o.name, 'frame'), [_r(c) for v in cd.view_frame(scene=scene) for c in v])
                     put((o.name, 'lens'), [_r(cd.lens)])
             for m in anim_mats:
-                rt = material(m)
+                rt = material_cached(m)  # 키 값이 같은 프레임은 앞 답(TIDE-SKILLS-01)
                 for field, val in _flat_material(rt):
                     put(('material:%s' % m.name, field), val)
             for idb, kind, name, pth in raw:

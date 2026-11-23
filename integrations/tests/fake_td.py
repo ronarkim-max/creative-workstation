@@ -307,6 +307,33 @@ class Op:
         self.td.created.append(made)
         return made
 
+    def findChildren(self, type=None, name=None, maxDepth=None, depth=None, **_kw):  # noqa: A002 - TD 이름 그대로
+        """TD COMP.findChildren: 안(아래 단계까지)의 OP 중 조건에 맞는 것 목록. 가짜: name(정확히 같은 이름 · TD는 패턴도 받음)·type·maxDepth만."""
+        hits, todo = [], [(c, 1) for c in self.children]
+        while todo:
+            c, d = todo.pop(0)
+            if (maxDepth is None or d <= maxDepth) and (depth is None or d == depth):
+                if (name is None or c.name == name) and (type is None or c.OPType == (type if isinstance(type, str) else type.__name__)):
+                    hits.append(c)
+            if maxDepth is None or d < maxDepth:
+                todo += [(k, d + 1) for k in c.children]
+        return hits
+
+    def copy(self, original, name=None, includeDocked=True):
+        """TD COMP.copy(OP, name=None): 이 COMP 안에 사본 하나(사용자 파라미터·안의 OP까지) — 연결은 사본 안에서만."""
+        c = self.create(original.OPType, name or original.name)
+        c._ios = getattr(original, '_ios', c._ios)
+        for k, par in original._pars.items():
+            q = Par(c, k)
+            q._val, q._expr, q.isDefault, q.mode = par._val, par._expr, par.isDefault, par.mode
+            for a in ('isCustom', 'page', 'style', 'menuNames', 'menuLabels', 'label'):
+                if hasattr(par, a):
+                    setattr(q, a, getattr(par, a))
+            c._pars[k] = q
+        for kid in original.children:
+            c.copy(kid)
+        return c
+
     def copyOPs(self, originals):
         """TD copyOPs: 이 COMP 안에 같은 이름으로 복사. 복사본끼리의 연결은 유지, 복사하지 않은 것과의 연결은 끊김."""
         made = {}
