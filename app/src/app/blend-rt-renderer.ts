@@ -6,7 +6,7 @@
  */
 import type { GlFrame } from './blend-gl.ts'
 import { LIGHT_STRIDE, MAT_VEC4, TIERS, packLayers, propsAt, activeLights, renderSize, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
-import { COMPOSE_FS, DOWN_FS, FINAL_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS } from './blend-rt-shaders.ts'
+import { COMPOSE_FS, DOWN_FS, FINAL_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 
 /** blend-gl.ts가 넘기는 그릴 부분(같은 VAO) — groups = 재질 칸마다 삼각형 범위 */
@@ -82,7 +82,7 @@ export function createRtPipeline(g: WebGL2RenderingContext): RtPipeline | null {
   g.getExtension('OES_texture_float_linear')
   const compile = (vs: string, fs: string) => {
     const p = g.createProgram()!
-    for (const [t, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]] as const) { const sh = g.createShader(t)!; g.shaderSource(sh, s); g.compileShader(sh); if (!g.getShaderParameter(sh, g.COMPILE_STATUS)) throw new Error(`rt shader: ${g.getShaderInfoLog(sh)}`); g.attachShader(p, sh); g.deleteShader(sh) }
+    for (const [t, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]] as const) { const sh = g.createShader(t)!; g.shaderSource(sh, withRtDefines(s)); g.compileShader(sh); if (!g.getShaderParameter(sh, g.COMPILE_STATUS)) throw new Error(`rt shader: ${g.getShaderInfoLog(sh)}`); g.attachShader(p, sh); g.deleteShader(sh) }
     g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(`rt link: ${g.getProgramInfoLog(p)}`)
     const loc = new Map<string, WebGLUniformLocation | null>()
     return { p, u: (n: string) => { if (!loc.has(n)) loc.set(n, g.getUniformLocation(p, n)); return loc.get(n)! } }

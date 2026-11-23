@@ -3,5 +3,6 @@ import { createRenderer, glStats } from './blend-gl.ts'
 import { cameraMatrices } from './blend-orbit.ts'
 import { fitOf } from './blend-view.ts'
 import { rtSceneOf } from './blend-rt-scene.ts'
+import { setRtShaderDefines } from './blend-rt-shaders.ts'
 import { TIDEWELL_CAMERA, TIDEWELL_SCENE, meshesFromExport, tidewellLikeMeshes } from '../test/rt-fixture.ts'
-;(globalThis as unknown as { __blendRt: unknown }).__blendRt = { createRenderer, glStats, cameraMatrices, fitOf, rtSceneOf, TIDEWELL_CAMERA, TIDEWELL_SCENE, meshesFromExport, tidewellLikeMeshes }
+;(globalThis as unknown as { __blendRt: unknown }).__blendRt = { createRenderer, glStats, cameraMatrices, fitOf, rtSceneOf, setRtShaderDefines, TIDEWELL_CAMERA, TIDEWELL_SCENE, meshesFromExport, tidewellLikeMeshes }

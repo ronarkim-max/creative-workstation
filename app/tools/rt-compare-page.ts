@@ -13,7 +13,7 @@ interface Reply { meshes: EvaluatedMesh[]; cameras?: { name: string; active: boo
 /** RT2 손잡이(blend-gl.ts GlRenderer.setScene · setTier — 계약 RtScene) · 없으면 스튜디오 빛 */
 type Ext = { setScene?(s: unknown): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: unknown }
 
-;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number } = {}) => {
+;(globalThis as unknown as { rtRender: unknown }).rtRender = async (url: string, w: number, h: number, extra: { hide?: string[]; time?: number; tier?: 'high' | 'mid' | 'low' } = {}) => {
   const res = await fetch(url), reply = await res.json() as Reply
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; document.body.appendChild(canvas)
   const r = createRenderer(canvas)
@@ -23,7 +23,7 @@ type Ext = { setScene?(s: unknown): void; setTier?(t: 'high' | 'mid' | 'low' | n
   r.setMeshes(meshes)
   const ext = r as unknown as Ext, scene = typeof ext.setScene === 'function'
   const has = Array.isArray(reply.materials) || Array.isArray(reply.lights) || !!reply.world
-  if (scene && has) { ext.setScene!({ materials: reply.materials ?? [], lights: reply.lights ?? [], world: reply.world ?? { color: [0, 0, 0], strength: 0 }, ...(reply.view ? { exposure: reply.view.exposure, look: reply.view.look, view: reply.view } : {}) }); ext.setTier?.('high') } // 단계는 파이프라인이 생긴 뒤(setScene 안에서 만듦) — 대조는 '높음' 고정(자동 단계가 소프트웨어 GL에서 낮추지 않게)
+  if (scene && has) { ext.setScene!({ materials: reply.materials ?? [], lights: reply.lights ?? [], world: reply.world ?? { color: [0, 0, 0], strength: 0 }, ...(reply.view ? { exposure: reply.view.exposure, look: reply.view.look, view: reply.view } : {}) }); ext.setTier?.(extra.tier ?? 'high') } // 단계는 파이프라인이 생긴 뒤(setScene 안에서 만듦) — 대조는 '높음' 고정(자동 단계가 소프트웨어 GL에서 낮추지 않게)
   const cam = reply.cameras?.find((c) => c.active) ?? reply.cameras?.[0]
   if (!cam) return { error: '장면 카메라 없음' }
   const m = cameraMatrices(cam, w, h, fitOf(meshes))

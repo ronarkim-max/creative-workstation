@@ -3792,6 +3792,7 @@
     "unit src/app/ai-parallel-build.test.ts › SPEED-PAR-01 ai-parallel-build PK-18: 끝 답을 받았어도 짓는 도중 실행기가 멈춰 고친 것이 사라졌으면 지었음이 아님 — 남은 쓰기 0 = 못 지음 · 있으면 일부",
     "e2e ai-chat-max.spec.ts › AI-MAX-LINK-01 대화 → Max 숫자 상자로 앱 값 잇기(부름 안에 지은 상자) · 적용하면 그물이 보냄 · 실행 취소로 빠짐",
     "e2e rt-layers.spec.ts › TIDE-SKILLS2-01 소금꽃·젖은 선이 트랙(물체 속성) 값을 따라 바뀜 · 결정 겉면 층이 결정 화소를 바꿈",
+    "e2e rt-stripes.spec.ts › RT-STRIPES-01 흘러내린 줄·성장 줄이 먼 곳에서 세로 획(되접힘)을 만들지 않음 · 낮은 정밀도 모의 · 가까이서는 줄이 보임",
     "unit src/app/ai-chat.test.ts › AI-CHAT-01 대화 지시문·답 읽기 AI-MAX-LINK-01 대화 지시문: Max 줄은 넘길 때만(토큰) · 그 줄의 경로 모양 /max/cwai_<name>",
     "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 결정 층: 줄 주파수·폭 · 뿌리 흐림 · 얼룩",
     "unit src/app/blend-rt-layers.test.ts › TIDE-SKILLS2-01 겉면 층 묶기 물체 속성 시간 값: 트랙 표본(prop:)이 evaluate 값을 이김 · 다른 물체 것은 안 섞임",

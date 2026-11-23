@@ -51,6 +51,12 @@ type RtTrack = { target: string /* 물체·빛·카메라 이름 */; path: 'matr
 - RT3 시간·편집: 타임라인 끌기·재생 → tracks로 즉시 + geometry 늦은 것-이김 evaluate · 편집 즉시 반영 · 화면 표시("실시간(근사)" · fps)
 - RT4 품질 대조: 같은 프레임 실시간 그림 ↔ Cycles 렌더를 나란히·수치로(조수정 장 I~IV) · 차이 큰 곳을 RT2에 알림 · e2e 진짜 bpy
 
+## RT-STRIPES-01 근사 표 고친 줄(11-23 · `claude/rt-stripes` — 형식 그대로 · 아래 TIDE-SKILLS2-01 표보다 이것이 이김)
+| 무엇 | 실시간에서 실제로 하는 것 | Cycles와 다른 점 |
+|---|---|---|
+| 흘러내린 줄·성장 줄 대역 제한 | 화면 미분(fwidth)으로 화소당 위상 변화를 재서, 줄 폭에 가까우면 그 화소의 해석적 평균으로 부드럽게(흘러내린 줄: 문턱 위 sin 몫 평균 · 성장 줄: 0.5) · 흘러내린 줄은 x를 한 주기 안으로 접어 곱함(좌표 래핑) | Cycles는 화소 안 여러 표본 평균 — 같은 뜻(먼 곳 = 평균) · 전환 구간(줄 폭의 ⅓~1)은 부드러운 섞기 근사 |
+| 값 잡음 해시 | 정수 해시 pcg3d(격자 정수 → uint 섞기) — GPU·정밀도와 상관없이 같은 값 | 잡음 무늬가 Blender Noise 노드와 같은 식 아님(전과 같음 · 무늬만 바뀜) |
+
 ## TIDE-SKILLS2-01 계약 더함·근사 표(11-23 · `claude/tide-skills2` — 더하기만, 옛 답·옛 앱 그대로 · 아래 TIDE-SKILLS-01 표보다 이것이 이김)
 - `RtMaterial.surfaceLayers?: RtSurfaceLayer[]`(사이드카 `blender_rt.surface_layers` — **이름 붙은 노드의 값 그대로**): `crystal`{attr, comp, bandFreq, bandRough, milky[from,to,toMin,toMax], smudge[scale,from,to,rough]} · `wetbloom`{wetTop, wetBottom, wetProp, wetDark, wetRough, wetCoat, drip[from,max], dripScale, attr, ridge[from,to], bloomProp, bloomColor, bloomRough, crevice[from,to,toMin,toMax]}. 층이 있으면 재질 평균(baseColor·roughness·coat)은 그 층 몫을 뺀 값(force — 실시간이 화소마다 다시 더함).
 - 메시 `vertexScalar`(점마다 Float32 · base64 → 데스크톱 Float32Array) + `vertexScalarName`('tw_convex.0' 등) · `props`{물체 속성: 지금 값}(재질의 Attribute OBJECT가 읽는 것).
