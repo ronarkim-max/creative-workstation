@@ -74,10 +74,10 @@ export function uploadViewLut(g: WebGL2RenderingContext, l: RtViewLut, old?: Web
 export const FINAL_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
 in vec2 vUv; out vec4 o; uniform sampler2D uHdr; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform float uContrast; uniform float uVignette;
-#ifndef RT_SAFE
+#ifndef RT_NO_LUT
 uniform sampler3D uLut;
 #endif
-uniform vec4 uLutP; // x = 표 있음, y = lo, z = hi, w = n · RT-BLANK-01 안전 길(RT_SAFE)은 표본기 3D를 아예 안 씀(근사 AgX)
+uniform vec4 uLutP; // x = 표 있음, y = lo, z = hi, w = n · RT-BLANK-01 안전 길·tone3d 끔(RT_NO_LUT)은 표본기 3D를 아예 안 씀(근사 AgX)
 // AgX 근사(표가 없을 때) — three.js AgXToneMapping(MIT)과 같은 식(Blender AgX, Troy Sobotka 기반). Look은 로그 공간 대비로만 근사
 vec3 agxCurve(vec3 x){ vec3 x2 = x * x, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }
 vec3 agx(vec3 c){
@@ -91,7 +91,7 @@ vec3 agx(vec3 c){
 }
 vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 vec3 unsrgb(vec3 s){ return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s)); }
-#ifndef RT_SAFE
+#ifndef RT_NO_LUT
 vec3 viewLut(vec3 c){ vec3 x = clamp((log2(max(c, vec3(1e-10))) - uLutP.y) / (uLutP.z - uLutP.y), 0.0, 1.0); return texture(uLut, x * ((uLutP.w - 1.0) / uLutP.w) + 0.5 / uLutP.w).rgb; }
 #endif
 void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloomK; c *= uExposure;
@@ -103,7 +103,7 @@ void main(){ vec3 c = texture(uHdr, vUv).rgb + texture(uBloom, vUv).rgb * uBloom
   c = srgb(clamp(texture(uHdr, vUv).rgb, 0.0, 1.0)); o = vec4(c, dot(c, vec3(0.299, 0.587, 0.114))); return; // 대조: 장면 선형 휘도(노출·블룸·비네트·톤 전) — sRGB로만 담음
 #endif
   vec2 d = vUv - 0.5; float vig = 1.0 - uVignette * dot(d, d) * 2.0; vec3 s;
-#ifndef RT_SAFE
+#ifndef RT_NO_LUT
   if (uLutP.x > 0.5) s = srgb(unsrgb(viewLut(c)) * vig); // 표 값은 표시 부호 — 비네트는 표시 선형에서(예전과 같은 자리)
   else
 #endif

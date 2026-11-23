@@ -64,10 +64,11 @@ export function rtLabel(s: RtStatus | null, playing: boolean, gpu: RtGpu | null 
   if (gpu?.tier) parts.push(`${TIER_KO[gpu.tier] ?? gpu.tier}${gpu.gpuMs > 0 ? ` · GPU ${gpu.gpuMs} ms` : ''}`)
   if (s.geoTargets) parts.push(s.geoFrame !== null ? `지오메트리 프레임 ${s.geoFrame}${s.frame !== null && s.geoFrame !== s.frame ? `(지금 ${s.frame})` : ''}` : '지오메트리 계산 중…')
   if (gpu?.issue) parts.push(`화면 문제: ${gpu.issue}`) // RT-BLANK-01 — 빈 화면만 보는 일 없게 까닭을 글로
+  if (gpu?.note) parts.push(gpu.note) // RT-TDR-01 시험으로 끈 항 · 줄인 것
   return parts.join(' · ')
 }
 /** RT-BLANK-01: 트랙이 아직 없어 rtLabel이 null일 때도 머리글 끝에 붙이는 까닭 */
-export const rtIssueSuffix = (gpu: RtGpu | null) => (gpu?.issue ? ` · 화면 문제: ${gpu.issue}` : '')
+export const rtIssueSuffix = (gpu: RtGpu | null) => `${gpu?.issue ? ` · 화면 문제: ${gpu.issue}` : ''}${gpu?.note ? ` · ${gpu.note}` : ''}`
 export function useRtStatus(nodeId: NodeId): { status: RtStatus | null; playing: boolean; gpu: RtGpu | null } {
   const status = useSyncExternalStore(blendRt.subscribe, () => blendRt.status(nodeId))
   const playing = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().playing)

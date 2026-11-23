@@ -58,6 +58,8 @@ export interface CreativeConnections {
   appRunStatus?(): Promise<AppRunStatus[]>
   /** AUTO-OPEN-01: 앱 켤 때 TD·Max도 켜기(기본 켬) */
   appAutoGet?(): Promise<{ on: boolean }>
+  /** RT-TDR-01: 앱을 켤 때의 CW_RT_OFF·CW_RT_FORCE 글(실시간 3D 시험·진단 — app/src/app/blend-rt-debug.ts) */
+  rtDebug?(): Promise<{ off: string; force: string }>
   appAutoSet?(input: { on: boolean }): Promise<{ status: 'saved' | 'rejected'; on?: boolean; detail?: string }>
   /** BLEND-EMBED-01(#112): 내장 Blender 실행기 — 요청·답 형식은 ../loop/blend-sidecar.ts. 없으면 status.state = 'missing' */
   blendStatus?(): Promise<BlendSidecarStatus>

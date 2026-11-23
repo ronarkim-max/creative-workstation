@@ -14,8 +14,8 @@ import { WATER_GLSL } from './blend-rt-water.ts'
 const COMMON = `
 #define PI 3.14159265
 uniform vec4 uL[40]; uniform int uNL;
-#ifdef RT_SAFE
-// RT-BLANK-01 안전 길(P43 방식 — 첫 길이 이 GPU에서 못 그리면 렌더러가 이것으로 다시 만듦): 그림자 표본기 5칸 · PCF 고정 12탭 · 간접광 점·물 안쪽 되비침·노드 바위·톤 표 끔
+#ifdef RT_SH5
+// RT-BLANK-01 안전 길(P43 방식) · RT-TDR-01 항 정의(blend-rt-debug OFF_DEFINE): RT_SH5 표본기 5칸 · RT_PCF12 고정 12탭
 uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4;
 #else
 uniform highp sampler2DShadow uSh0; uniform highp sampler2DShadow uSh1; uniform highp sampler2DShadow uSh2; uniform highp sampler2DShadow uSh3; uniform highp sampler2DShadow uSh4; uniform highp sampler2DShadow uSh5; uniform highp sampler2DShadow uSh6; uniform highp sampler2DShadow uSh7;
@@ -29,17 +29,19 @@ uniform vec3 uCam; uniform vec3 uWorld; uniform float uTime; uniform float uBoun
 #endif
 const vec2 PD[12] = vec2[12](vec2(-0.326,-0.406),vec2(-0.840,-0.074),vec2(-0.696,0.457),vec2(-0.203,0.621),vec2(0.962,-0.195),vec2(0.473,-0.480),vec2(0.519,0.767),vec2(0.185,-0.893),vec2(0.507,0.064),vec2(0.896,0.412),vec2(-0.322,-0.933),vec2(-0.792,-0.598));
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-#ifdef RT_SAFE
-float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); return texture(uSh4, c); }
+// RT-TDR-01: 고리 안 그림자 읽기는 LOD 0 고정(그림자 지도는 밉 없음 → 그림 같음 · 기울기 연산이 고리 안에 없게 — D3D 컴파일러가 고리를 펼치지 않게)
+#define SH(s) textureLod(s, c, 0.0)
+#ifdef RT_SH5
+float shTap(int i, vec3 c){ if (i == 0) return SH(uSh0); if (i == 1) return SH(uSh1); if (i == 2) return SH(uSh2); if (i == 3) return SH(uSh3); return SH(uSh4); }
 #else
-float shTap(int i, vec3 c){ if (i == 0) return texture(uSh0, c); if (i == 1) return texture(uSh1, c); if (i == 2) return texture(uSh2, c); if (i == 3) return texture(uSh3, c); if (i == 4) return texture(uSh4, c); if (i == 5) return texture(uSh5, c); if (i == 6) return texture(uSh6, c); return texture(uSh7, c); }
+float shTap(int i, vec3 c){ if (i == 0) return SH(uSh0); if (i == 1) return SH(uSh1); if (i == 2) return SH(uSh2); if (i == 3) return SH(uSh3); if (i == 4) return SH(uSh4); if (i == 5) return SH(uSh5); if (i == 6) return SH(uSh6); return SH(uSh7); }
 #endif
 float shadowOf(int i, vec3 p, vec3 n, float soft){
   if (i < 0) return 1.0;
   vec4 P = uShM[i] * vec4(p + n * uShP[i].z, 1.0); if (P.w <= 0.0) return 1.0;
   vec3 c = P.xyz / P.w * 0.5 + 0.5; if (any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0))) || c.z > 1.0) return 1.0;
   float r = uShP[i].x * (1.0 + uShP[i].y * soft), a = ign(gl_FragCoord.xy) * 6.2831; mat2 R = mat2(cos(a), sin(a), -sin(a), cos(a)); float s = 0.0;
-#ifdef RT_SAFE
+#ifdef RT_PCF12
   for (int k = 0; k < 12; k++) s += shTap(i, vec3(c.xy + R * PD[k] * r, c.z - 0.0005));
   return s / 12.0;
 #else
@@ -146,7 +148,7 @@ precision highp float; precision highp int;
 /** RT-STRIPES-01 시험 손잡이: 셰이더 앞에 #define을 넣음(예 'RT_HALF' = 낮은 정밀도 모의) — 파이프라인을 만들 때 읽음(앱은 늘 빈 목록) */
 let DEFINES: readonly string[] = []
 export function setRtShaderDefines(d: readonly string[]): void { DEFINES = [...d] }
-/** extra = 파이프라인마다 더하는 것(RT-BLANK-01: 안전 길 'RT_SAFE') */
+/** extra = 파이프라인마다 더하는 것(안전 길 'RT_SAFE' + RT-TDR-01 항 정의 — blend-rt-debug rtCuts) */
 export function withRtDefines(src: string, extra: readonly string[] = []): string { const d = [...DEFINES, ...extra]; return d.length ? src.replace(/^(#version 300 es\n)/, `$1${d.map((x) => `#define ${x} 1\n`).join('')}`) : src }
 
 /** 겉면 꼭짓점(불투명·투과 공용) — 세계 자리·세계 법선 */
@@ -205,7 +207,9 @@ void main(){
   vec3 col = direct(vW, n, v, base, metal, rough, f0, uM[3].w, uM[3].rgb, 1.0 - trans);
   col += base * (1.0 - metal) * (1.0 - trans) * (uWorld + vplIrr(vW, n) / PI) + envSpec(f0, rough, nv) + (uVE > 0.5 ? vE : uM[2].rgb); // TIDE-LIGHT-01 간접광 점(blend-rt-bounce)
   // 코트(젖은 막 · Principled Coat): 날카로운 반사 한 겹(범프 아래 큰 모양 법선) — 잔 알갱이는 막 밑에 있음
+#ifndef RT_NO_COAT
   if (coatK > 0.0 && uDetail > 0.9) col += coatK * direct(vW, normalize(mix(ng, n, 0.35)), v, vec3(0.0), 0.0, 0.06, vec3(0.04), 0.0, vec3(1.0), 0.0);
+#endif
   o = vec4(col, 1.0);
 #ifdef RT_NORMALS
   o = vec4(n * 0.5 + 0.5, 1.0); // TIDE-ROCK-01 시험·대조만: 셰이딩 법선(세계) — Cycles 법선 그림과 견줌
@@ -223,7 +227,7 @@ uniform vec4 uM[8]; uniform float uFlat; uniform float uVE; uniform float uGlint
 uniform vec4 uLay[10]; uniform int uLayK; // TIDE-SKILLS2-01 겉면 층(LAYER_VEC4)
 uniform sampler2D uOpaque; uniform highp sampler2D uDepth; uniform highp sampler2D uBack; uniform float uBackOn; uniform mat4 uView, uProj, uInvProj; uniform vec2 uScreen; uniform float uThick; uniform int uSsr;
 vec3 viewAt(float d, vec2 uv){ vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
-vec3 viewOf(vec2 uv){ return viewAt(texture(uDepth, uv).r, uv); }
+vec3 viewOf(vec2 uv){ return viewAt(textureLod(uDepth, uv, 0.0).r, uv); }
 vec2 uvOf(vec3 vp){ vec4 c = uProj * vec4(vp, 1.0); return c.xy / c.w * 0.5 + 0.5; }
 vec3 ssr(vec3 vp, vec3 rv, float lod, out float hit){
   hit = 0.0; if (uSsr <= 0) return vec3(0.0);

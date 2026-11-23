@@ -1,6 +1,17 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## RT-TDR-01 문맥 잃음 뒤 두 단 내려감 고침 · PC에서 하나씩 끄며 찾는 길(11-23 · `claude/rt-tdr` · 있는 기능의 결함 — 사전 승인 '코드로' · 작품 파일 안 건드림)
+- **두 단 내려간 까닭(코드로 확인)**: Chromium은 GPU 프로세스가 죽어도 그 JS 일 안에서는 `isContextLost()`가 false — 예전 길은 그 장의 실패(빈 화면 · 기록 빈칸 셰이더 실패)로 한 단, 다음 길 셰이더도 못 만들어 또 한 단 → 스튜디오 · rt가 없어져 잃음 알림 때 글이 맨 "GPU 문맥 잃음(다시 여는 중)"으로 덮임(PC 머리글 글과 같음). **안전 길이 따로 잃은 것인지는 미확인**(PC 절차 ②로 가림).
+- **고침**: 새 `blend-rt-ladder.ts` — 잃음 한 번 = 그때 길에서 한 단 · 잃음일 수 있는 실패는 80 ms 확인 뒤에만 한 단(그사이 잃음이 오면 한 번으로) · 기록 있는 셰이더 실패는 바로 · 두 번째부터 "문맥 잃음 N번". `blend-gl.ts`가 씀.
+- **하나씩 끄기(시험·진단 — 기본값 아무것도 안 끔)**: `CW_RT_OFF`(shadow8·pcfloop·vpl·water·relief·tone3d = P43→P44 새 항 · fog·ssr·layers·coat·hires = 대조 · `p44` = 여섯) · `CW_RT_FORCE`(safe|full|studio) — desktop 새 `rt-debug.cjs`(`cw:rt-debug` · 믿는 화면만 · 글 둘만) → preload `rtDebug()` → 새 `blend-rt-debug.ts` → 화면 스레드 렌더러 / 일꾼('debug' 글) · 늦게 와도 다시 만듦. 끈 항 = 셰이더 정의(`#else`로 고리를 아예 뺌) + 차례에서 뺌 · **안전 길 = 여섯을 끈 것과 같은 정의**. 머리글 끝 "시험: 끔 …" · `window.__cwRt.stats()`(id 없이) = 잃음 횟수·되살림·지금/잃은 때 길·내려간 까닭·차례별 GPU ms(새 `blend-rt-timer.ts` — 차례마다 타이머 물음)·줄인 것.
+- **미리 줄인 것(근거 있는 것만)**: 고리 안 그림자·깊이 읽기 `textureLod(…,0)`(그림 같음 — 고리 안 기울기 연산 없앰) · 화소당 그림자 탭 ≤ P43(새 `blend-rt-budget.ts` — 조수정 '높음' 12 → 10탭, 중간·낮음 그대로 · 줄이면 머리글 "그림자 탭 12→10(P43 상한)"). **셈 결과(정직)**: 조수정 '중간' 화소당 그림자 탭은 P43과 같음 · GPU 일 양이 TDR을 넘는다는 근거는 약함 — 큰 셰이더의 첫 그리기 컴파일 쪽이 더 유력(미확인). VM 번역 셰이더 크기(ANGLE→GLSL): 불투명 지금 208 K/안전 140 K · 투과 221 K/174 K(바꾸기 전과 같음 — ANGLE이 죽은 코드는 이미 뺌).
+- 렌더러 상한: 행렬·빛 시점 → 새 `blend-rt-math.ts`, 시간 재기 → `blend-rt-timer.ts`(렌더러 39 969 → 약 33.9 K B · 셰이더 39 852 B).
+- 시험: 단위 새 `blend-rt-debug.test`(10 — 해석·정의·사다리(한 번 안전에서 멈춤 · 두 번 스튜디오 · PC 경합 모양 = 한 단)·탭 상한·차례 시간) · `blend-rt-limits`(끈 항마다 상한 · 안전 = 여섯 · 끈 고리는 글에서 빠짐 · LOD 고정) · clock 1 · blend*·tools 502 통과 · node 새 `rt-debug.test` 2 + shell·ipc-parity 통과 · e2e 새 `rt-tdr`(잃음 한 번 → 안전 길에서 몇 장 더 그려도 멈춤 · 두 번 → 스튜디오 · 진단 수 · 항 끄기·길 강제 → 다시 만들어 그림) + rt-blank(빈 화면 확인 뒤 낮춤으로 기다림 더함) · rt-light·water·rock·salt·stripes·layers·q4-crystal·blend-rt·blend-rt-time·rt-transport-a11y 17 통과 · tsc 0 · oxlint 오류 0 · arch 상한 안 · test-inventory 손으로 85줄 · 전체 `npm run check` 안 돌림(지시).
+- 미검증: **PC NVIDIA**(절차 `RT_VIEW_CONTRACT` RT-TDR-01 절: 기본 → 한 번 잃고 안전 길에서 멈추는지 · `CW_RT_FORCE=safe` · 반 가르기 `shadow8,pcfloop` / `vpl,water` / `relief,tone3d`).
+- Philosophy fit: 줄인 것 = '높음'에서 그림자 빛 6개 이상일 때 PCF 탭(P43 상한 — 화면 글로 알림 · 장면 값·작품은 그대로). 시험 손잡이는 기본 꺼짐 · 사용자 창작 조작은 안 바뀜.
+- 읽은 원문: CLAUDE.md · AGENTS.md(FIX-OR-FEATURE-01·PROGRAM-FIRST-01) · 이 문서 PC 실측 열다섯째·RT-BLANK-01·TIDE-WATER/LIGHT/ROCK 절 · RT_VIEW_CONTRACT RT-BLANK-01 절 · blend-rt-health·blend-gl·blend-rt-renderer·blend-rt-shaders(+bounce·water·relief·tone) · desktop main·preload·ipc-parity·shell 시험. 쓴 스킬·부가기능: 없음(GL 결함 — Blender 스킬 해당 없음).
+
 ## PC 실측 열다섯째(11-23 21:32~21:40 · P45 4e76e98 · RT-BLANK-01)
 - 전체 검사(P45 전): e2e 388 통과 · 2 실패(BLEND-MAX-01 · causal-recorded — 혼자 2/2 통과) · python 338 통과.
 - **원인 확정(PC 머리글 글)**: 장 IV 프레임 4241 장면 카메라에서 "실시간(근사) · 멈춤 · 지오메트리 프레임 4241 · **화면 문제: GPU 문맥 잃음(다시 열었음)**" — P44 빈 화면은 NVIDIA/ANGLE에서 WebGL 문맥을 잃은 것(RT-BLANK-01 유력 후보가 맞음). 

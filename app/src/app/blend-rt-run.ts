@@ -7,6 +7,7 @@
  * 지오메트리 평가는 `evaluate {frame, objects}` 한 요청(사이드카가 그 프레임으로 평가하고 되돌림 — 맞춤 바퀴의 프레임을 건드리지 않음).
  * 사이드카가 frame을 모르면(옛 판: 답에 frame 없음) 그 답은 지금 장면 프레임의 것이라 **그 프레임으로** 캐시함(지어내지 않음).
  */
+import { rtDiagSnapshot } from './blend-rt-debug.ts'
 import type { EvaluatedMesh, SameMesh } from '../loop/blend-sidecar.ts'
 import type { NodeId, Project } from '../model/types.ts'
 import { isBlendNode } from '../model/blend.ts'
@@ -192,7 +193,8 @@ export const blendRt = {
   noteDraw(id: NodeId, now = performance.now()) { rt(id).noteDraw(now) },
   refresh(id: NodeId, frame: number | null, geoFrame: number | null, now = performance.now()) { rt(id).refresh(frame, geoFrame, now) },
   /** 시험·진단 */
-  stats: (id: NodeId) => { const s = nodes.get(id); return s ? { ...s.geo.stats, arrived: s.arrived, cached: s.geo.size, key: s.key, sets: s.sets.size, geometry: s.set?.geometry ?? [], chunks: s.set ? [...s.set.chunks.keys()] : [] } : null },
+  /** RT-TDR-01: id 없이 부르면 실시간 렌더러 진단(문맥 잃음 횟수·지금/잃은 때 길·내려간 까닭·차례별 GPU ms·줄인 것·시험 설정) · id면 그 물체 칸 수 + gpu */
+  stats: (id?: NodeId) => { if (id === undefined) return rtDiagSnapshot(); const s = nodes.get(id); return s ? { gpu: rtDiagSnapshot(), ...s.geo.stats, arrived: s.arrived, cached: s.geo.size, key: s.key, sets: s.sets.size, geometry: s.set?.geometry ?? [], chunks: s.set ? [...s.set.chunks.keys()] : [] } : null },
   /** 장면 프레임 범위·fps(시험·진단) */
   range: (id: NodeId) => blendSync.range(id),
   /** 시험: 마지막으로 보인 모습(물체 → 첫 꼭짓점 x + 시간 미리보기 이동 x = 지금 보이는 세계 x) */

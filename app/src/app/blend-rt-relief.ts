@@ -66,11 +66,12 @@ vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p))
   cav = h0 * 0.6 + h1 * 0.4; return n; }
 // TIDE-ROCK-01 노드 값 그대로의 바위 잔 모양·바탕색(blend-rt-relief.ts · 사이드카 rock_relief)
 uniform vec4 uRel[${RELIEF_VEC4}]; uniform int uRelK;
-#ifdef RT_SAFE
+#ifdef RT_NO_RELIEF
+// RT-BLANK-01 안전 길 · RT-TDR-01 'relief' 끔: 노드 바위 결 함수를 셰이더에서 아예 뺌(죽은 코드로 남기면 컴파일러가 다 읽음)
 #define RELIEF_ON false
+vec3 reliefShade(vec3 n, vec3 po, mat3 nm, float mo, out vec3 albK){ albK = vec3(1.0); return n; }
 #else
 #define RELIEF_ON (uRelK > 0)
-#endif
 vec3 hash33(vec3 p){ uvec3 v = uvec3(ivec3(p)) * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   return vec3(v >> 8u) * (1.0 / 16777216.0); }
@@ -110,4 +111,5 @@ vec3 reliefShade(vec3 n, vec3 po, mat3 nm, float mo, out vec3 albK){ float fw = 
     albK = relRamp(t);
     if (uRel[13].w > 0.5) albK *= mix(uRel[13].y, uRel[13].z, clamp((cr - uRel[14].x) / max(1e-5, uRel[14].y - uRel[14].x), 0.0, 1.0)); }
   return n; }
+#endif
 `

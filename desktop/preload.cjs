@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
   blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
+  rtDebug: () => ipcRenderer.invoke('cw:rt-debug'), // RT-TDR-01: 실시간 3D 시험 손잡이(앱을 켤 때 CW_RT_OFF·CW_RT_FORCE)
   // OPEN-BLEND-NEAR-01: 사람이 고른 작품 파일(File)의 경로는 여기서만 읽음(화면은 경로를 지어내지 못함) — 그 옆 .blend에서 지문이 같은 사본만 가져옴
   blendNear: (file, copies) => ipcRenderer.invoke('cw:blend-near', { project: (() => { try { return webUtils.getPathForFile(file) } catch { return '' } })(), copies }),
   // AI-ATTACH-01: 첫 짓기 첨부(열기 창 · 사본만 · 화면은 이름만) — 장면 뽑기용 읽기 · 뽑은 장면·측정 글 돌려주기

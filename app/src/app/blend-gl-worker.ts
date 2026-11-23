@@ -7,6 +7,7 @@
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { createRenderer, glStats, type GlFrame, type GlRenderer } from './blend-gl.ts'
 import type { RtScene } from './blend-rt-scene.ts'
+import { rtDebug, rtDiagSnapshot, type RtDebug } from './blend-rt-debug.ts'
 
 const scope = self as unknown as { postMessage(m: unknown): void; onmessage: ((e: { data: Msg }) => void) | null }
 type Msg =
@@ -15,15 +16,17 @@ type Msg =
   | { t: 'draw'; f: GlFrame; w: number; h: number }
   | { t: 'dispose' }
   | { t: 'scene'; scene: RtScene | null } | { t: 'tier'; tier: 'high' | 'mid' | 'low' | null }
+  | { t: 'debug'; d: RtDebug } // RT-TDR-01 시험 설정(CW_RT_OFF·CW_RT_FORCE — 화면 스레드가 데스크톱에서 받은 것)
 let r: GlRenderer | null = null, canvas: OffscreenCanvas | null = null
 let have = new Map<number, EvaluatedMesh>()
 setInterval(() => { if (r?.rt || r?.rtIssue) report() }, 1000)
 let pending: GlFrame | null = null, size = { w: 1, h: 1 }, scheduled = false
 // 그리기는 다음 틱에 마지막 것 하나만(메시 올리기가 밀려 있는 동안 쌓인 그리기 요청을 하나로)
 const flush = () => { scheduled = false; if (!r || !canvas || !pending) return; if (canvas.width !== size.w || canvas.height !== size.h) { canvas.width = size.w; canvas.height = size.h } r.draw(pending); pending = null; report() }
-const report = () => scope.postMessage({ t: 'stats', setMs: glStats.setMs, setMaxMs: glStats.setMaxMs, drawMs: glStats.drawMs, uploads: glStats.uploads, uploadBytes: glStats.uploadBytes, draws: glStats.draws, rt: r?.rt ? { ...r.rt, ...(r.rt.health ? { health: { ...r.rt.health } } : {}) } : null, rtIssue: r?.rtIssue ?? null, rtMode: r?.rtMode ?? 'full' })
+const report = () => scope.postMessage({ t: 'stats', setMs: glStats.setMs, setMaxMs: glStats.setMaxMs, drawMs: glStats.drawMs, uploads: glStats.uploads, uploadBytes: glStats.uploadBytes, draws: glStats.draws, rt: r?.rt ? { ...r.rt, ...(r.rt.health ? { health: { ...r.rt.health } } : {}) } : null, rtIssue: r?.rtIssue ?? null, rtMode: r?.rtMode ?? 'full', diag: rtDiagSnapshot() })
 scope.onmessage = (e) => {
   const m = e.data
+  if (m.t === 'debug') { rtDebug.set(m.d); report(); return }
   if (m.t === 'init') { canvas = m.canvas; r = createRenderer(canvas); scope.postMessage({ t: 'ready', ok: !!r }); return }
   if (!r) return
   if (m.t === 'meshes') {
