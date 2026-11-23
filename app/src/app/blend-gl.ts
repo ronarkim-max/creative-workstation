@@ -5,7 +5,7 @@
  * 고른 물체는 주황 테두리 · 물체마다 미리보기 행렬(G·R·S 도중). 그리기만 — 시점·고르기 계산은 blend-orbit.ts.
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
-import { createRtPipeline, type RtPart, type RtPipeline, type RtStats } from './blend-rt-renderer.ts'
+import { createRtPipeline, rtPipelineError, type RtPart, type RtPipeline, type RtStats } from './blend-rt-renderer.ts'
 import { groupByMaterial, meshMaterialNames, type RtScene } from './blend-rt-scene.ts'
 
 export interface GlMaterial { color: number[]; metallic: number; roughness: number; alpha: number; transmission?: number; emission?: number[] }
@@ -27,7 +27,11 @@ export interface GlRenderer { setMeshes(meshes: readonly EvaluatedMesh[]): void;
   /** PERF-LINK-01: 그림 칸 픽셀 크기(일꾼 스레드 그리기 — 화면 쪽 캔버스 크기는 넘긴 뒤 바꿀 수 없음) · 어느 스레드가 그리나 */
   resize?(w: number, h: number): void; readonly thread?: 'main' | 'worker'
   /** RT-VIEW-01(RT2): 장면 빛 묶음(계약 materials·lights·world) — 있으면 장면 빛 실시간 렌더(blend-rt-renderer.ts), null이면 스튜디오 빛 · 품질 단계 고정(null = 저절로) */
-  setScene?(s: RtScene | null): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: RtStats | null }
+  setScene?(s: RtScene | null): void; setTier?(t: 'high' | 'mid' | 'low' | null): void; readonly rt?: RtStats | null
+  /** RT-BLANK-01: 실시간 화면이 지금 길로 못 그려 다음 길로 넘어간 까닭(머리글 글 — 없으면 null) · 지금 길(full = 지금 · safe = 안전 길(P43 방식) · studio = 스튜디오 빛) */
+  readonly rtIssue?: string | null; readonly rtMode?: RtMode }
+export type RtMode = 'full' | 'safe' | 'studio'
+export const RT_MODE_KO: Record<RtMode, string> = { full: '실시간 길', safe: '안전 길(P43 방식)', studio: '스튜디오 빛' }
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor;
@@ -137,8 +141,9 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
   let prog: WebGLProgram, lprog: WebGLProgram
   try { prog = compile(VS, FS); lprog = compile(LVS, LFS) } catch { return null }
   const U = (p: WebGLProgram, n: string) => g.getUniformLocation(p, n)
-  const u = { view: U(prog, 'uView'), proj: U(prog, 'uProj'), model: U(prog, 'uModel'), push: U(prog, 'uPush'), color: U(prog, 'uColor'), metal: U(prog, 'uMetal'), rough: U(prog, 'uRough'), alpha: U(prog, 'uAlpha'), flat: U(prog, 'uFlat'), trans: U(prog, 'uTrans'), emit: U(prog, 'uEmit'), solid: U(prog, 'uSolid') }
-  const lu = { view: U(lprog, 'uView'), proj: U(lprog, 'uProj'), fade: U(lprog, 'uFade') }
+  const locs = () => ({ u: { view: U(prog, 'uView'), proj: U(prog, 'uProj'), model: U(prog, 'uModel'), push: U(prog, 'uPush'), color: U(prog, 'uColor'), metal: U(prog, 'uMetal'), rough: U(prog, 'uRough'), alpha: U(prog, 'uAlpha'), flat: U(prog, 'uFlat'), trans: U(prog, 'uTrans'), emit: U(prog, 'uEmit'), solid: U(prog, 'uSolid') },
+  lu: { view: U(lprog, 'uView'), proj: U(lprog, 'uProj'), fade: U(lprog, 'uFade') } })
+  let { u, lu } = locs()
   let parts: Part[] = [], tris = 0
   let grid: { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number; extent: number } | null = null
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
@@ -147,13 +152,38 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
   const free = () => { for (const p of parts) freePart(p); parts = []; freeGrid() }
   // RT-VIEW-01: 장면 빛 렌더(처음 장면 빛이 올 때 만듦 · 안 되면 스튜디오 빛 그대로) · 물결이 있으면 다음 그림을 예약(마지막 시점으로)
   let scene: RtScene | null = null, rt: RtPipeline | null | undefined, last: GlFrame | null = null, again: ReturnType<typeof setTimeout> | null = null
+  // RT-BLANK-01(PC P44 장 IV: 머리글은 GPU ms를 재는데 3D 화면은 통째로 빔): 실시간 길이 못 그리면 까닭을 글로 남기고 한 단 낮은 길로 —
+  //  full(지금) → safe(P43 방식 셰이더) → studio(스튜디오 빛). 까닭 = 셰이더 못 만듦 · 그리기 예외 · 빈 화면(가운데 화소) · GPU 문맥 잃음
+  let mode: RtMode = 'full', issue: string | null = null, lost = false, lastMeshes: readonly EvaluatedMesh[] = []
+  const down = (why: string) => { const from = mode; mode = mode === 'full' ? 'safe' : 'studio'; issue = `${RT_MODE_KO[from]} ${why} → ${RT_MODE_KO[mode]}으로 그림`; console.warn('RT-BLANK-01', issue) }
+  const makeRt = (): RtPipeline | null => {
+    while (mode !== 'studio') { const p = createRtPipeline(g, { safe: mode === 'safe' }); if (p) return p; if (g.isContextLost()) return null; down(`셰이더 못 만듦(${rtPipelineError() || '까닭 모름'})`) }
+    return null
+  }
+  // 문맥 잃음(GPU 재시작 · 드라이버 시간 초과 등): 기본 동작(되살림 안 함)을 막고 되살아나면 다 다시 만듦 — 지금 길이 원인일 수 있어 한 단 낮춤
+  const ev = canvas as unknown as { addEventListener?(t: string, f: (e: Event) => void): void }
+  ev.addEventListener?.('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (again) { clearTimeout(again); again = null }
+    if (scene && rt && mode !== 'studio') down('그리는 중 GPU 문맥 잃음(다시 여는 중)'); else issue = 'GPU 문맥 잃음(다시 여는 중)' })
+  ev.addEventListener?.('webglcontextrestored', () => {
+    lost = false
+    try { prog = compile(VS, FS); lprog = compile(LVS, LFS) } catch { issue = 'GPU 문맥을 다시 열었지만 셰이더를 못 만듦'; return }
+    ;({ u, lu } = locs()); parts = []; grid = null; rt = undefined
+    api.upload(lastMeshes)
+    if (scene) rt = makeRt()
+    if (issue?.includes('(다시 여는 중)')) issue = issue.replace('(다시 여는 중)', '(다시 열었음)')
+    if (last) api.draw(last)
+  })
   const api: GlRenderer & { upload(meshes: readonly EvaluatedMesh[]): void; paint(f: GlFrame): void } = {
     get triangles() { return tris },
     get rt() { return scene && rt ? rt.stats : null },
-    setScene(s) { scene = s; if (s && rt === undefined) rt = createRtPipeline(g); if (last) this.draw(last) },
+    get rtIssue() { return issue },
+    get rtMode() { return mode },
+    setScene(s) { scene = s; if (s && rt === undefined && !lost) rt = makeRt(); if (last) this.draw(last) },
     setTier(t) { rt?.setTier(t) },
     setMeshes(meshes) {
       const t0 = performance.now()
+      lastMeshes = meshes
+      if (lost) return
       try { this.upload(meshes) } finally { const d = performance.now() - t0; glStats.setMs += d; glStats.setMaxMs = Math.max(glStats.setMaxMs, d) }
     },
     upload(meshes: readonly EvaluatedMesh[]) {
@@ -232,6 +262,7 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
     paint(f: GlFrame) {
       glStats.draws++; last = f
       if (again) { clearTimeout(again); again = null }
+      if (lost) return
       if (scene && rt) {
         const model = (p: RtPart) => (f.preview?.get(p.object) ?? ID)
         rt.render(parts, f, scene, model, () => {
@@ -240,6 +271,10 @@ export function createRenderer(canvas: HTMLCanvasElement | OffscreenCanvas): GlR
           for (const p of parts) if (p.object === f.selected || f.also?.includes(p.object)) { g.uniformMatrix4fv(u.model, false, model(p)); g.uniform1f(u.push, 6 / Math.max(1, canvas.height)); g.uniform4f(u.solid, ...(p.object === f.selected ? [6, 2.2, 0.3, 1] : [4, 1.1, 0.15, 1]) as [number, number, number, number]); g.bindVertexArray(p.vao); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0) }
           g.disable(g.CULL_FACE); g.depthMask(true)
         })
+        const h = rt.stats.health
+        if (h?.fail && !g.isContextLost()) { // RT-BLANK-01: 이 길로는 화면이 안 나옴 → 한 단 낮춰 같은 장을 바로 다시
+          down(h.fail); rt.dispose(); rt = mode === 'studio' ? null : makeRt(); this.paint(f); return }
+        if (h?.glError && !issue) issue = `GL 오류 ${h.glError}(그림은 나옴)`
         if (rt.animating) again = setTimeout(() => { again = null; if (last) this.draw(last) }, 33)
         return
       }

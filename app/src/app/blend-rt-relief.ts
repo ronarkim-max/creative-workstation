@@ -66,6 +66,11 @@ vec3 rockN(vec3 n, vec3 p, float k, out float cav){ float fw = length(fwidth(p))
   cav = h0 * 0.6 + h1 * 0.4; return n; }
 // TIDE-ROCK-01 노드 값 그대로의 바위 잔 모양·바탕색(blend-rt-relief.ts · 사이드카 rock_relief)
 uniform vec4 uRel[${RELIEF_VEC4}]; uniform int uRelK;
+#ifdef RT_SAFE
+#define RELIEF_ON false
+#else
+#define RELIEF_ON (uRelK > 0)
+#endif
 vec3 hash33(vec3 p){ uvec3 v = uvec3(ivec3(p)) * 1664525u + 1013904223u;
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   return vec3(v >> 8u) * (1.0 / 16777216.0); }

@@ -4,14 +4,14 @@
  * 일꾼·OffscreenCanvas WebGL2가 안 되는 곳(시험 환경 jsdom 등)은 null → 뷰포트가 예전처럼 화면 스레드에서 그림(blend-gl.ts).
  */
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
-import { glStats, type GlFrame, type GlRenderer } from './blend-gl.ts'
+import { glStats, type GlFrame, type GlRenderer, type RtMode } from './blend-gl.ts'
 import type { RtStats } from './blend-rt-renderer.ts'
 import { boxWorkerUrl } from './js-box.ts'
 import workerFile from './blend-gl-worker.ts?worker&url'
 
 const dev = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 /** 일꾼 쪽 수(진단 — __cwGl.worker) */
-export const glWorkerStats: { setMs: number; setMaxMs: number; drawMs: number; uploads: number; uploadBytes: number; draws: number; /** RT-VIEW-01: 장면 빛 렌더 수(일꾼이 잰 것) */ rt: RtStats | null } = { setMs: 0, setMaxMs: 0, drawMs: 0, uploads: 0, uploadBytes: 0, draws: 0, rt: null }
+export const glWorkerStats: { setMs: number; setMaxMs: number; drawMs: number; uploads: number; uploadBytes: number; draws: number; /** RT-VIEW-01: 장면 빛 렌더 수(일꾼이 잰 것) */ rt: RtStats | null; /** RT-BLANK-01 */ rtIssue: string | null; rtMode: RtMode } = { setMs: 0, setMaxMs: 0, drawMs: 0, uploads: 0, uploadBytes: 0, draws: 0, rt: null, rtIssue: null, rtMode: 'full' }
 
 function canOffscreen(): boolean {
   try {
@@ -30,7 +30,7 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
   w.onmessage = (e: MessageEvent<{ t: string; ok?: boolean } & Partial<typeof glWorkerStats>>) => {
     const m = e.data
     if (m.t === 'ready') onReady(!!m.ok)
-    else if (m.t === 'stats') Object.assign(glWorkerStats, { setMs: m.setMs, setMaxMs: m.setMaxMs, drawMs: m.drawMs, uploads: m.uploads, uploadBytes: m.uploadBytes, draws: m.draws, rt: m.rt ?? null })
+    else if (m.t === 'stats') Object.assign(glWorkerStats, { setMs: m.setMs, setMaxMs: m.setMaxMs, drawMs: m.drawMs, uploads: m.uploads, uploadBytes: m.uploadBytes, draws: m.draws, rt: m.rt ?? null, rtIssue: m.rtIssue ?? null, rtMode: m.rtMode ?? 'full' })
   }
   w.onerror = () => onReady(false)
   w.postMessage({ t: 'init', canvas: off }, [off])
@@ -63,6 +63,8 @@ export function createRemoteRenderer(canvas: HTMLCanvasElement, onReady: (ok: bo
     },
     resize(pw, ph) { size = { w: pw, h: ph } },
     get rt() { return glWorkerStats.rt },
+    get rtIssue() { return glWorkerStats.rtIssue },
+    get rtMode() { return glWorkerStats.rtMode },
     setScene(s) { w.postMessage({ t: 'scene', scene: s }) },
     setTier(t) { w.postMessage({ t: 'tier', tier: t }) },
     draw(f: GlFrame) {

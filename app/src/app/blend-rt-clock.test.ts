@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rtLabel } from './blend-rt-clock.ts'
+import { rtIssueSuffix, rtLabel } from './blend-rt-clock.ts'
 import { rtGpu } from './blend-rt-view.ts'
 import type { RtStatus } from './blend-rt-run.ts'
 
@@ -19,5 +19,13 @@ describe('RT-PC-A11Y-01 머리글 글(접근성 트리가 읽음)', () => {
     expect(n).toBe(1); expect(rtGpu.get('a')?.fps).toBe(2)
     rtGpu.set('a', null); expect(n).toBe(2); expect(rtGpu.get('a')).toBeNull()
     off()
+  })
+  it('RT-BLANK-01 실시간 길을 낮춘 까닭을 머리글 끝에 글로 · 스튜디오 빛(단계 없음)이면 단계 칸 뺌 · 트랙이 없을 때도 붙임 · 까닭이 바뀌면 알림', () => {
+    const why = '실시간 길 빈 화면(가운데 화소 알파 0) → 안전 길(P43 방식)으로 그림'
+    expect(rtLabel(st(), false, { tier: 'mid', gpuMs: 13.2, fps: 0, issue: why })).toBe(`실시간(근사) · 멈춤 · 중간 · GPU 13.2 ms · 지오메트리 프레임 12 · 화면 문제: ${why}`)
+    expect(rtLabel(st(), false, { tier: '', gpuMs: 0, fps: 0, issue: '안전 길(P43 방식) 셰이더 못 만듦(x) → 스튜디오 빛으로 그림' })).toBe('실시간(근사) · 멈춤 · 지오메트리 프레임 12 · 화면 문제: 안전 길(P43 방식) 셰이더 못 만듦(x) → 스튜디오 빛으로 그림')
+    expect(rtIssueSuffix({ tier: '', gpuMs: 0, fps: 0, issue: why })).toBe(` · 화면 문제: ${why}`); expect(rtIssueSuffix(null)).toBe('')
+    let n = 0; const off = rtGpu.subscribe(() => { n++ })
+    rtGpu.set('b', { tier: 'mid', gpuMs: 1, fps: 0 }); rtGpu.set('b', { tier: 'mid', gpuMs: 1, fps: 0, issue: why }); expect(n).toBe(2); rtGpu.set('b', null); off()
   })
 })
