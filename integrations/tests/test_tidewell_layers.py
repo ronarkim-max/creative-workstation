@@ -8,12 +8,13 @@ import json
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_artwork_tidewell_blend import HAS_BPY, run  # noqa: E402
+from test_artwork_tidewell_blend import HAS_BPY, PY, run  # noqa: E402
 
 BLEND = pathlib.Path(__file__).resolve().parents[1] / 'artworks' / 'tidewell' / 'blender' / 'tidewell.blend'
 
@@ -81,17 +82,29 @@ class TidewellLayers(unittest.TestCase):
 
     def test_salt_crust_nodes_in_blend(self):
         # 장면 파일 안 노드(사람이 Blender에서 고칠 수 있는 이름 붙은 노드)가 실제로 소금꽃을 잔 덩이로 만듦: 덮임 → 문턱 → 반투명 + 막
-        import bpy  # noqa: PLC0415
-        bpy.ops.wm.open_mainfile(filepath=str(BLEND), load_ui=False, use_scripts=False)
-        nd = bpy.data.materials['TW_CavernMat'].node_tree.nodes
+        # 따로 된 진짜 bpy 프로세스에서 읽음(같은 실행의 다른 시험이 가짜 bpy를 sys.modules에 넣어 두면 'bpy.ops 없음' — 전체 검사에서 잡힘 11-23)
+        code = r"""
+import bpy, json, sys
+bpy.ops.wm.open_mainfile(filepath=sys.argv[1], load_ui=False, use_scripts=False)
+mt = bpy.data.materials['TW_CavernMat'].node_tree; nd = mt.nodes
+print(json.dumps({'names': [n.name for n in nd],
+  'crust': nd['Bloom Crust'].bl_idname if 'Bloom Crust' in nd else None,
+  'mask': nd['Bloom Crust Mask'].interpolation_type if 'Bloom Crust Mask' in nd else None,
+  'amount_from': nd['Bloom Amount'].inputs[0].links[0].from_node.name if 'Bloom Amount' in nd and nd['Bloom Amount'].inputs[0].links else None,
+  'wet_from': nd['Wetness'].inputs[1].links[0].from_node.name if 'Wetness' in nd and nd['Wetness'].inputs[1].links else None,
+  'anim': mt.animation_data is not None}))
+"""
+        out = subprocess.run([PY, '-c', code, str(BLEND)], capture_output=True, text=True, timeout=300)
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        d = json.loads([l for l in out.stdout.splitlines() if l.startswith('{')][-1])
         for k in ('Bloom Crust', 'Bloom Cover', 'Bloom Spread', 'Bloom Crust Mask', 'Bloom Opacity', 'Bloom Film', 'Bloom Amount', 'Damp Salt', 'Salt Bloom Colour', 'Crevice Rim Up', 'Crevice Rim Down', 'Rim Weight', 'Drip Slope', 'Drip On Slope'):
-            self.assertIn(k, nd, k)
-        self.assertEqual(nd['Bloom Crust'].bl_idname, 'ShaderNodeTexNoise')
-        self.assertEqual(nd['Bloom Crust Mask'].interpolation_type, 'SMOOTHSTEP')
-        self.assertEqual(nd['Bloom Amount'].inputs[0].links[0].from_node.name, 'Bloom Opacity')
-        self.assertEqual(nd['Wetness'].inputs[1].links[0].from_node.name, 'Drip On Slope')
+            self.assertIn(k, d['names'], k)
+        self.assertEqual(d['crust'], 'ShaderNodeTexNoise')
+        self.assertEqual(d['mask'], 'SMOOTHSTEP')
+        self.assertEqual(d['amount_from'], 'Bloom Opacity')
+        self.assertEqual(d['wet_from'], 'Drip On Slope')
         # 소금꽃 양은 여전히 물체 속성(시간 키)에서 — 재질에는 시간 키 없음
-        self.assertIsNone(bpy.data.materials['TW_CavernMat'].node_tree.animation_data)
+        self.assertFalse(d['anim'])
 
     def test_vertex_scalar_and_props(self):
         for rid, obj, name in ((2, 'Crystal', 'tw_local.2'), (2, 'Cavern', 'tw_convex.0'), (3, 'Cavern', 'tw_convex.0')):
