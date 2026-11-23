@@ -12,6 +12,15 @@
 - 쓴 스킬·부가기능: find-skills · renat-tools · blender-core · blender-geometry-nodes · blender-pbr-materials · blender-texturing(원칙) · blender-lighting-lookdev · blender-rendering · blender-asset-qa · td-glsl · td-python(점검 — 고칠 곳 없음) / 확장: cell_fracture 길(VM 없음 → bmesh) · RayTK 길(TD) · node_arrange·extra_mesh_objects 안 씀(이유는 작품 문서 표).
 - Philosophy fit: 디테일이 모두 이름 붙은 노드 값·물체 속성 키라 결과에서 노드까지 고칠 수 있음(직접 편집) · 시간에 따라 바뀌는 것 셋 더함(ART-TIME-01) · 실시간 화면이 장면의 실제 모양(뒷면)을 더 따름 — 근사는 표에 적음(정직) · 줄인 것: 결정 기둥 세로 마디 3 → 2(삼각형 상한 때문 — 이웃 면 휨이 가운데 고리로만), 실시간이 소금꽃 시간 변화를 안 따름(한계로 적음).
 - 읽은 원문: CLAUDE.md(ART-TOOLS-01·ART-TIME-01·SKILLS-ADDONS-01) · AGENTS.md · PROJECT_VISION · find-skills·renat-tools·blender-core·pbr·lighting·rendering·asset-qa·geometry-nodes·td-glsl(+TROUBLESHOOTING)·td-python SKILL 전문 · 이 문서 TIDE-REAL·TIDE-ANIM·RT-Q2·RT-Q4 절 · RT_VIEW_CONTRACT 1~100줄 · ARTWORK_TIDEWELL 1~5절·TD-PRO-01·TIDE-REAL-01 · build_tidewell.py·build_tidewell_td.py·blender_rt(material·tracks·face_materials)·blend-rt-shaders 투과·blend-rt-renderer 그리기 차례·rt-compare · PC 사진 p39.
+## PC 실측 아홉째(11-23 09:46~09:52 · P39 3ff9351 = main 병합 상태 · agent-desktop만)
+- 설치 "업데이트 끝 · Commit: 3ff93511…". 조수정 열기 → 시작 카드 닫기.
+- **완료(PC)**: 시점 목록이 늘 펼쳐져 agent-desktop `find name='Cam · 장면 카메라'`가 option으로 잡히고 눌러서 장면 카메라가 됨(RT-Q4 2번 — P38 실패 해소). 타임라인 열기·재생·멈추기 모두 agent-desktop.
+- 재생 중 머리글 "실시간(근사) · 22 fps · 중간 · GPU 16.9 ms · 지오메트리 프레임 168(지금 178)" — 재생 지오메트리 계속 옴(뒤짐 10프레임). 결정 두께 패스 뒤 GPU +1~2 ms(P38 14.5~16 → 16.9).
+- **부분(품질)**: 장면 카메라 장 I(프레임 ~170) 앞쪽 큰 결정 판은 면마다 밝기 차가 조금 생겼지만 여전히 반투명 하늘색 판에 가깝다(굴절 속 깊이·모서리 흰 빛 약함). → claude/tide-skills(스킬·부가기능으로 결정 재질·모델 손보기)에 넘김. 사진(저장소 밖): /home/claude/pc-shots/p39-cam-playing-f168.png.
+
+## MAIN-MERGE-20261123 — claude/ui-r5 → main (PR #120 · 3c590ae · 사용자 승인 11-23 08:12 "검사 통과하면 합쳐")
+- 검사: 최종 상태 feff3316 전체 `npm run check` — e2e 379 통과·3 실패(GN-NODES-01·bridges·seq-types @realtime) → 그 셋만 다시 3/3 통과(CHECK-BATCH-01). 그 뒤 main 쪽 두 커밋(codex-verify 스킬 #64)을 합침(충돌 없음).
+- 다음: P39(이 상태)로 PC 확인 — 결정 품질(RT-Q4) · 시점 목록 'Cam' 고르기 · 다시 고르기(91) · Blender→Max(92).
 
 ## LANE-TOUCH-REST — 타임라인이 잡은 값을 고치는 남은 길도 '그 자리에 점'(11-23 · `claude/notion-r4` · 사용자 확정 11-23 08:12 · FIX-OR-FEATURE-01 '코드로' 사전 승인 범위의 결함)
 - 완료(VM): R4 남은 일 7번의 남은 길. ① **박자에 맞춰 적용**(지금 길 `shadow-apply` · 샘플 정확 길 `sched-audio`) — 근본: `ShadowRuntime`이 준비한 변경만 그대로 적용해 레인이 예약한 값을 덮었음 → 실행기에 **적용하는 순간** 덧붙임 훅(`also`)을 두고 앱 두 실행기가 `laneTouchAfter`를 줌(준비 때가 아니라 적용 때의 시간축·재생 막대 자리 · 값 + 점 = 한 칸). ② **버전 '원래 작품으로 이것만 가져오기'**(App `bring` → `applyProposal`에 `alsoOps: laneTouchAfter`). ③ **실험 채택**은 이미 `applyAI` 길이었음 — 시험으로 확인만(바꾼 코드 없음). ④ **GN 노출 입력 막대**(`blend-gn-editor`)도 같은 `paramSetOps`(찾아서 더함). ⑤ AI 변경 전 계획 카드(CW-701)에 '타임라인: … 점도 생겨요' 줄과 '쓰는 곳' 단서 — 적용하면 시간축도 바뀌는데 '이 밖은 못 바꿈'만 보이던 정직성 틈.
