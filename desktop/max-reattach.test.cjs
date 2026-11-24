@@ -141,7 +141,7 @@ test('MAX-REATTACH-01: 다리 프로세스가 죽으면(강제 종료) [js]가 a
   } finally { tasks.forEach(clearInterval); if (box.child) box.child.kill(); c.stopMaxBridge(); }
 });
 
-test('MAX-REATTACH-01 폭주 막기: alive를 한 번도 못 들은 다리(옛 cw_max_net.js)는 다시 켜지 않음 · 계속 죽어 있으면 다시 켜기 간격이 두 배씩 · 다리 상자가 둘 이상이면 고르지 않음', async () => {
+test('MAX-REATTACH-01 폭주 막기 · MAX-REOPEN-01: alive를 한 번도 못 들은 다리는 NET_NEVER_MS 뒤에야 다시 켬(처음부터 죽은 다리도 살림 — PC 11-24) · 계속 죽어 있으면 다시 켜기 간격이 두 배씩 · 다리 상자가 둘 이상이면 고르지 않음', async () => {
   const mk = (boxes, times = [100, 200, 5000]) => {
     const jsObj = {}, self = maxobj('js'), calls = [];
     const stubs = boxes.map((b) => ({ ...maxobj('node.script', b), message: (sel, act) => calls.push([b.varname, sel, act, Date.now()]) }));
@@ -151,13 +151,15 @@ test('MAX-REATTACH-01 폭주 막기: alive를 한 번도 못 들은 다리(옛 c
     jsObj.start();
     return { jsObj, calls, stop: () => tasks.forEach(clearInterval) };
   };
-  const old = mk([{ varname: 'node' }]);
+  const t0 = Date.now(); const old = mk([{ varname: 'node' }], [100, 200, 5000, 900]);
   const dead = mk([{ varname: 'node' }]);
   const two = mk([{ varname: '' }, { varname: 'x' }]);
   try {
     dead.jsObj.alive(); two.jsObj.alive();
     await sleep(1800);
-    assert.deepEqual(old.calls, [], '옛 다리(alive 없음): 다시 켜지 않음');
+    const oldStops = old.calls.filter((x) => x[2] === 'stop');
+    assert.equal(oldStops.length, 1, `한 번도 답 없는 다리: NET_NEVER_MS(900ms) 뒤 한 번 다시 켬(그 뒤 간격은 늘어남): ${oldStops.length}`);
+    assert.ok(oldStops[0][3] - t0 >= 850, '죽음 판정(100ms)보다 훨씬 길게 기다린 뒤');
     assert.deepEqual(two.calls, [], '이름 없는 다리 상자가 둘: 짐작해서 고르지 않음');
     const stops = dead.calls.filter((x) => x[2] === 'stop').map((x) => x[3]);
     assert.ok(stops.length >= 2 && stops.length <= 4, `1.8초에 다시 켜기 2~4번(간격 200·400·800ms…): ${stops.length}`);

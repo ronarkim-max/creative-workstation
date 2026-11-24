@@ -344,7 +344,8 @@ const appRunner = createAppRunner({
   launch: windowsMinimizedLaunch(require('node:child_process').spawn, process.platform),
   probe: async (a) => APP_HEALTH[a]().state !== 'disconnected',
   running: processRunning, restore: windowsRestore(require('node:child_process').spawn, process.platform),
-  reconnect: (a) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-reconnect', a); }, // 우리 포트는 켜질 때부터 계속 기다림 → 화면에 알리기만(앱 다리가 스스로 다시 붙음)
+  freshCopy: require('./max-fresh.cjs').freshMaxCopy,
+  reconnect: (a) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-reconnect', a); }, // 우리 포트는 늘 기다림 → 화면에 알리기만
 });
 appRunner.onStatus((list) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('cw:app-run-state', list); });
 ipcMain.handle('cw:app-run-start', (event, payload) => { assertTrustedFrame(event); appRunner.run(); return appRunner.start(payload); });

@@ -110,7 +110,13 @@ class WorldRun {
   /** 보낼 것이 없을 때도 '이어짐/안 이어짐'은 맞게 */
   private status() {
     const p = this.doc()
-    for (const [app, src] of [['td', 'td'], ['max', 'max']] as const) { const on = !!structureStores[src].get()?.structure; if (!on) this.setRow(app, { state: 'off', why: app === 'td' ? 'TouchDesigner가 이어져 있지 않아요' : 'Max가 이어져 있지 않아요' }); else if (this.view[app].state === 'off') this.setRow(app, { state: 'following', why: '이어짐 — 타임라인이 움직이면 보내요' }) }
+    // WORLD-UDP-01: 보내기는 다리(구조) 연결과 무관(아래 sendOsc) — 여기서는 데스크톱이 아니면 '안 보냄'만, 그 밖은 보낸 줄 상태를 그대로 둠
+    for (const [app, src] of [['td', 'td'], ['max', 'max']] as const) {
+      if (!bridge()?.streamSeq) { this.setRow(app, { state: 'off', why: '데스크톱 앱에서만 보내요' }); continue }
+      if (this.view[app].sent) continue // 한 번이라도 보냈으면 보낸 결과 글을 그대로
+      const linked = !!structureStores[src].get()?.structure
+      this.setRow(app, { state: 'following', why: linked ? '이어짐 — 타임라인이 움직이면 보내요' : `타임라인이 움직이면 UDP로 보내요(${app === 'td' ? 'TouchDesigner' : 'Max'} 다리는 안 이어짐 — 받는 패치가 있으면 따라가요)` })
+    }
     const pd = p?.music?.tracks.filter((t) => t.pd).length ?? 0
     if (!pd) this.setRow('pd', { state: 'off', why: 'Pd 트랙이 없어요' }); else if (this.view.pd.state === 'off') this.setRow('pd', { state: 'following', why: `Pd 트랙 ${pd}개 — 재생 중에 [r cw_time]…로 보내요` })
     const scene = p ? Object.values(p.composition.nodes).some(isBlendNode) : false
@@ -124,9 +130,12 @@ class WorldRun {
     for (const [app, src, target] of [['td', 'td', 'touchdesigner'], ['max', 'max', 'max']] as const) {
       const name = app === 'td' ? 'TouchDesigner' : 'Max'
       if (!b?.streamSeq) { this.setRow(app, { state: 'off', why: '데스크톱 앱에서만 보내요' }); continue }
-      if (!structureStores[src].get()?.structure) { this.setRow(app, { state: 'off', why: `${name}가 이어져 있지 않아요` }); continue }
+      // WORLD-UDP-01(PC 11-24 "타임라인에 대놓고 맥스 안따라감"): 월드 시간은 UDP(TD 7401 · Max 7405)라 받는 패치([udpreceive 7405] 등)만 있으면 들린다 —
+      // 예전에는 다리(구조 7424·TD 그림 다리)가 붙어 있을 때만 보내 다리가 멈추면 Max·TD 패치가 박을 영영 못 받았음. 이제 늘 보내고, 다리 상태는 글로만.
+      const linked = !!structureStores[src].get()?.structure
+      const why = linked ? '보냄(받았는지는 모름 · /cw/world/…)' : `보냄(받았는지는 모름 · /cw/world/…) · ${name} 다리는 안 이어짐 — 받는 패치가 있으면 따라가요`
       b.streamSeq({ target, messages: this.messages(w) }).then(
-        (r) => { if (r.status === 'streamed-unconfirmed' || r.status === 'ok') this.setRow(app, { state: 'following', why: '보냄(받았는지는 모름 · /cw/world/…)', sent: this.view[app].sent + 4 }); else this.setRow(app, { state: 'off', why: r.note ?? r.status }) },
+        (r) => { if (r.status === 'streamed-unconfirmed' || r.status === 'ok') this.setRow(app, { state: 'following', why, sent: this.view[app].sent + 4 }); else this.setRow(app, { state: 'off', why: r.note ?? r.status }) },
         (e: unknown) => this.setRow(app, { state: 'off', why: e instanceof Error ? e.message : String(e) }))
     }
   }

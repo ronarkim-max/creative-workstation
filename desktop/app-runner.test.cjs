@@ -51,7 +51,7 @@ test('Max는 저장소의 다리 + MCP 에이전트 패치만 엶(MAX-AGENT-01 �
 
 test('MAX-AGENT-01 openAgentPatch: 이미 켜진 Max에 앱 패치를 엶 · 에이전트 파일이 없으면 열지 않고 이유', () => {
   const ok = rig({ prepareMax: () => ({ ok: true, copied: ['max_mcp.js'], why: '' }) });
-  assert.deepEqual(ok.r.openAgentPatch(), { ok: true, detail: 'Max에 다리 + MCP 에이전트 패치를 열었어요' });
+  assert.deepEqual(ok.r.openAgentPatch(), { ok: true, copied: false, detail: 'Max에 다리 + MCP 에이전트 패치를 열었어요' });
   assert.match(ok.launches[0].args[0], /creative_workstation_max_mcp\.maxpat$/);
   const bad = rig({ prepareMax: () => ({ ok: false, copied: [], why: 'socket.io가 없어요' }) });
   assert.deepEqual(bad.r.openAgentPatch(), { ok: false, detail: 'socket.io가 없어요' }); assert.equal(bad.launches.length, 0);
@@ -196,3 +196,36 @@ test('NUDGE-01: 이미 켜져 있는데 6초 넘게 안 붙으면 한 번만 —
   assert.equal(windowsRestore(() => { throw new Error('x'); }, 'linux')('touchdesigner', '/x'), false);
 });
 
+
+test('MAX-REOPEN-01: 이미 켜진 Max에 다리가 안 붙으면 같은 패치가 아니라 새 이름 사본을 엶(같은 이름이면 Max가 다시 읽지 않아 멈춘 다리가 안 켜짐 — PC 11-24)', async () => {
+  let t = 0; const launched = [], copies = [];
+  const r = createAppRunner({ env: {}, now: () => t, exists: () => true, integrations: 'C:\\I', prepareMax: () => ({ ok: true }),
+    probe: async () => false, running: () => true, reconnect: () => {}, launch: (app, exe, args) => launched.push(args),
+    freshCopy: (f) => { copies.push(f); return f.replace(/\.maxpat$/, '.reopen-1.maxpat') } });
+  await r.start({ app: 'max' });
+  t = 7000; await r.tick();
+  assert.equal(copies.length, 1); assert.match(copies[0], /creative_workstation_max_mcp\.maxpat$/);
+  assert.match(launched[0][0], /creative_workstation_max_mcp\.reopen-1\.maxpat$/);
+  assert.match(r.status().find((x) => x.app === 'max').detail, /새 사본으로/);
+  // 사본을 못 만들면 원래 파일로(열기는 함)
+  const l2 = [];
+  const r2 = createAppRunner({ env: {}, now: () => t, exists: () => true, integrations: 'C:\\I', prepareMax: () => ({ ok: true }), probe: async () => false, running: () => true, reconnect: () => {},
+    launch: (app, exe, args) => l2.push(args), freshCopy: () => { throw new Error('읽기 전용') } });
+  assert.deepEqual(r2.openAgentPatch(true).copied, false); assert.match(l2[0][0], /creative_workstation_max_mcp\.maxpat$/);
+});
+
+test('MAX-REOPEN-01 freshMaxCopy: 같은 폴더에 새 이름 · 우리 옛 사본만 지우고 최근 하나는 남김 · 원래 패치·다른 파일은 그대로', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { freshMaxCopy } = require('./max-fresh.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-maxfresh-')), f = path.join(dir, 'creative_workstation_max_mcp.maxpat');
+  fs.writeFileSync(f, '{"patcher":{}}'); fs.writeFileSync(path.join(dir, 'mine.maxpat'), 'x')
+  let t = Date.UTC(2026, 10, 24, 7, 0, 0)
+  const a = freshMaxCopy(f, { now: () => t }); t += 1000
+  const b = freshMaxCopy(f, { now: () => t }); t += 1000
+  const c = freshMaxCopy(f, { now: () => t })
+  assert.equal(path.dirname(c), dir); assert.equal(fs.readFileSync(c, 'utf8'), '{"patcher":{}}')
+  const names = fs.readdirSync(dir).sort()
+  assert.ok(names.includes('creative_workstation_max_mcp.maxpat') && names.includes('mine.maxpat'))
+  assert.ok(!fs.existsSync(a)); assert.ok(fs.existsSync(b) && fs.existsSync(c)) // 최근 사본 하나 + 새 것
+  fs.rmSync(dir, { recursive: true, force: true })
+});

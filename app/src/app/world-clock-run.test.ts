@@ -53,15 +53,16 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     heard.mockReturnValue(4 * 3840); vi.advanceTimersByTime(40)
     expect(worldClock.get().positionBeats).toBe(4)
   })
-  it('TouchDesigner·Max: 이어져 있을 때만 /cw/world/seconds·beat·bpm·playing을 보냄 · 안 이어진 쪽은 안 보내고 그렇다고 말함 · 받았는지는 모름', async () => {
+  it('TouchDesigner·Max(WORLD-UDP-01): 다리가 안 이어져도 /cw/world/seconds·beat·bpm·playing을 UDP로 보냄(받는 패치만 있으면 따라감) · 다리 상태는 글로 · 받았는지는 모름', async () => {
     const store = createDocumentStore(createSeedProject())
     detach = worldRun.attach(store)
     structureStores.td.set(STRUCT)
     worldClock.seek(8); vi.advanceTimersByTime(120); await Promise.resolve(); await Promise.resolve()
-    expect(sent.map((s) => s.target)).toEqual(['touchdesigner'])
+    expect(sent.map((s) => s.target).sort()).toEqual(['max', 'touchdesigner'])
     expect(sent[0]!.messages).toEqual([{ address: '/cw/world/seconds', args: [4] }, { address: '/cw/world/beat', args: [8] }, { address: '/cw/world/bpm', args: [120] }, { address: '/cw/world/playing', args: [0] }])
-    expect(worldRun.getView().td).toMatchObject({ state: 'following', sent: 4 }); expect(worldRun.getView().td.why).toContain('받았는지는 모름')
-    expect(worldRun.getView().max).toMatchObject({ state: 'off' }); expect(worldRun.getView().max.why).toContain('이어져 있지 않아요')
+    expect(worldRun.getView().td.state).toBe('following'); expect(worldRun.getView().td.sent).toBeGreaterThan(0); expect(worldRun.getView().td.why).toContain('받았는지는 모름')
+    expect(worldRun.getView().td.why).not.toContain('다리는 안 이어짐')
+    expect(worldRun.getView().max.state).toBe('following'); expect(worldRun.getView().max.sent).toBeGreaterThan(0); expect(worldRun.getView().max.why).toContain('Max 다리는 안 이어짐')
     structureStores.max.set(STRUCT); sent = []
     worldClock.seek(2); vi.advanceTimersByTime(120); await Promise.resolve(); await Promise.resolve()
     expect(sent.map((s) => s.target).sort()).toEqual(['max', 'touchdesigner'])

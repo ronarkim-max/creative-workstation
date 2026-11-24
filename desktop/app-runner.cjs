@@ -112,19 +112,26 @@ function createAppRunner(io) {
    * MAX-AGENT-01: 이미 켜진 Max(사람이 켰거나 다리만 연 판)에 앱의 다리 + 에이전트 패치를 연다 — Max는 같은 창(프로그램)에서 그 패치만 새로 엶.
    * 사람 작품 패치는 건드리지 않음. 돌려줌: { ok, detail }
    */
-  function openAgentPatch() {
+  /**
+   * MAX-REOPEN-01(PC 2026-11-24 07:13): Max에 같은 이름의 패치가 이미 열려 있으면 Max는 그 창을 앞으로 가져오기만 하고 다시 읽지 않는다 →
+   * 그 패치의 다리 프로그램(node.script cw_max_net.js)이 죽어 있으면 loadbang이 다시 안 돌아 영영 안 붙었다(실측: 7424 LISTENING만 · Max 쪽 node 없음 ·
+   * 사람이 script start를 누르자 바로 붙음). fresh면 같은 폴더(js 찾는 자리)에 새 이름 사본을 만들어 연다(io.freshCopy — 없거나 실패면 원래 파일).
+   */
+  function openAgentPatch(fresh = false) {
     const exe = exePath('max');
     if (!exe) return { ok: false, detail: 'Max 실행 파일을 못 찾았어요' };
     const prep = prepareAgent();
     if (prep && !prep.ok) return { ok: false, detail: prep.why };
-    try { io.launch('max', exe, APPS.max.args(io.integrations || '')); } catch (e) { return { ok: false, detail: `패치를 열지 못했어요: ${String(e && e.message || e).slice(0, 200)}` }; }
-    return { ok: true, detail: 'Max에 다리 + MCP 에이전트 패치를 열었어요' };
+    let args = APPS.max.args(io.integrations || ''), copied = false;
+    if (fresh && io.freshCopy) { try { const c = io.freshCopy(args[0]); if (c) { args = [c, ...args.slice(1)]; copied = true; } } catch { /* 원래 파일로 */ } }
+    try { io.launch('max', exe, args); } catch (e) { return { ok: false, detail: `패치를 열지 못했어요: ${String(e && e.message || e).slice(0, 200)}` }; }
+    return { ok: true, copied, detail: copied ? 'Max에 다리 + MCP 에이전트 패치를 새 사본으로 열었어요(열려 있던 다리가 멈춰 있어도 새로 켜지게)' : 'Max에 다리 + MCP 에이전트 패치를 열었어요' };
   }
 
   function nudge(app) {
     try {
       if (app === 'touchdesigner' && io.restore) { io.restore(app, exePath(app)); set(app, { detail: 'TouchDesigner 창이 최소화돼 멈춰 있을 수 있어 되살렸어요 — 다리가 붙기를 기다려요' }); }
-      if (app === 'max') { const o = openAgentPatch(); set(app, { detail: o.ok ? '켜져 있던 Max에 다리 + MCP 에이전트 패치를 열었어요' : o.detail }); }
+      if (app === 'max') { const o = openAgentPatch(true); set(app, { detail: o.ok ? `켜져 있던 Max에 다리 + MCP 에이전트 패치를 ${o.copied ? '새 사본으로 ' : ''}열었어요` : o.detail }); }
     } catch { /* 다음 지키기 때 */ }
   }
 
