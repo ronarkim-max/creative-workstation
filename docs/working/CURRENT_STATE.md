@@ -1,6 +1,11 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금(11-25 07:45) SOUND-TEST-01 · MAX-REOPEN-01 · WORLD-UDP-01 — 커밋 19604e8f(claude/ui-r5), PC 실행본 미반영(P47 그대로)
+- 사용자 11-24 07:19 "맥스 퓨어데이터 소리 나오게 … 간단한걸로 새로만들어 테스트용": 소리 시험 작품 integrations/artworks/sound-test(핑→Max · Pd 사인 · FM→결과 소리). 조수정 파일은 그대로.
+- 앱 안 Pd·앱 소리: VM 시험(실시간과 같은 엔진)에서 신호 있음 · PC에서 LUFS −17 표시(듣기는 사용자만).
+- Max: 원인 ① 다리 node.script가 멈춘 채(같은 이름 패치는 Max가 다시 안 읽음) → 새 이름 사본으로 엶 + 한 번도 alive 없는 다리도 다시 켬 ② 타임라인 박은 다리 연결 때만 보냄 → 늘 UDP로 ③ Max 오디오 출력 장치 None → 사용자 승인으로 PC Max 설정을 ad_asio Focusrite USB ASIO로 바꿈. 시험 패치는 핑을 받음(카운터 증가), 소리 크기 상자는 0 — 실제로 들리는지 미확인.
+
 ## PC 실측 열일곱째(11-24 00:25~00:35 · P47 84894b5 · RT-WATER-TDR-01 · 기본 설정 · agent-desktop만)
 - 전체 검사(P47 전): 단위 2966 · e2e 394 · python 338 통과 · **실패 0**(건너뜀 18 — 실제 exe 등 늘 건너뛰는 것).
 - **완료(PC)**: 기본으로 켜서 장 IV 프레임 4241 장면 카메라 20초 뒤 머리글 "실시간(근사) · 멈춤 · 낮음 · GPU 35.2 ms · 지오메트리 프레임 4241" — **'GPU 문맥 잃음'·'안전 길' 글 없음** = P44 새 렌더 길(각진 바위·빛·물 되비침)이 PC에서 그대로 그려짐. 사진(저장소 밖): /home/claude/pc-shots/p47-f4241.png — 각진 바위 결·붉은 띠, 물 반사, 결정.
