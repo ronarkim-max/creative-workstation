@@ -2,7 +2,7 @@
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
 ## 지금(11-25 09:25) P48(4ee5be6) PC 설치 · 전체 검사 통과(단위 2969 · 데스크톱·파이썬 · e2e 전부) · 가이드 상태표 CORE_GUIDE_STATUS_20261125.md
-- PC 실측: 소리 시험 작품 재생 → Max 시험 패치가 월드 박 36개 받음(WORLD-UDP-01 실기기 확인) · 앱 출력 표시 'Max 63'.
+- PC 실측: 소리 시험 작품 재생 → Max 시험 패치가 월드 박 36→318개 받음(WORLD-UDP-01 실기기 확인) · 진짜 TD /cw_probe world_seconds·world_beat·world_bpm=100·world_playing=1 들어옴(Textport, 09:35) → 요청표 76 ③④ 실사용 확인 · 앱 출력 표시 'Max 63'.
 - (정정 SEQ-FLOOD 아님) 핑 수는 3분에 581개(초당 3.2 = 100BPM 8분음과 같음) — 큰 숫자는 앞 세션(조수정 재생)에서 쌓인 것. 앱·데스크톱 보내기 코드도 사건마다 한 번.
 - Max 소리: 출력 장치 ASIO Focusrite로 바꿨으나 시험 패치 소리 크기 상자 0 — 들리는지 사용자 확인 필요.
 
