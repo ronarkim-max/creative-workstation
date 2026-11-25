@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * CM-07 가짜 CLI — **실모델 아님**. 하네스 배선(진짜 MCP 프록시 · 진짜 다리 · arm별 도구 · 판정 · 기록)이 맞는지만 본다.
+ * `claude -p --output-format json --mcp-config <cfg> ...`와 같은 인자를 받고, 설정의 'cw' 서버를 띄워 MCP(JSON-RPC stdio)로
+ * initialize → tools/list → 과제별로 미리 쓴 부름을 한 뒤 실제 CLI와 비슷한 JSON 한 줄을 낸다(`fake: true` · usage 없음 → 'unknown').
+ * 과제 이름은 env CW_BENCH_TASK로만 받음(프롬프트에 표시 없음). 도구에 cm_execute가 있으면 Code Mode 계획.
+ */
+const fs = require('node:fs');
+const cp = require('node:child_process');
+
+const argv = process.argv.slice(2);
+const cfgPath = argv[argv.indexOf('--mcp-config') + 1];
+const task = process.env.CW_BENCH_TASK || '';
+const t0 = Date.now();
+
+function client(spec) {
+  const ch = cp.spawn(spec.command, spec.args || [], { env: { ...process.env, ...(spec.env || {}) }, stdio: ['pipe', 'pipe', 'inherit'] });
+  let buf = '', next = 1; const w = new Map();
+  ch.stdout.setEncoding('utf8');
+  ch.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let m; try { m = JSON.parse(l); } catch { continue; } const f = w.get(m.id); if (f) { w.delete(m.id); f(m); } } });
+  const rpc = (method, params) => new Promise((res) => { const id = next++; w.set(id, res); ch.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
+  return { rpc, close: () => ch.stdin.end() };
+}
+
+(async () => {
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  const c = client(cfg.mcpServers.cw);
+  await c.rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'fake-claude', version: '0' } });
+  const tools = (await c.rpc('tools/list', {})).result.tools.map((t) => t.name);
+  let turns = 1;
+  const call = async (name, args) => { turns++; const r = await c.rpc('tools/call', { name, arguments: args }); const text = (r.result && r.result.content || []).map((x) => x.text).join('') || (r.error && r.error.message) || ''; return { text, isError: !!(r.result && r.result.isError) || !!r.error, json: (() => { try { return JSON.parse(text); } catch { return null; } })() }; };
+  const cm = tools.includes('cm_execute');
+  const exec = async (code) => { const r = await call('cm_execute', { code, intent: `bench ${task}` }); return r.json && r.json.worker ? r.json.worker.value : r.json; };
+  const OSC = (hz, g) => [{ op: 'create', text: `osc~ ${hz}`, id: 'o', x: 20, y: 20 }, { op: 'create', text: `*~ ${g}`, id: 'm', x: 20, y: 60 }, { op: 'create', text: 'dac~', id: 'd', x: 20, y: 100 }, { op: 'connect', from: 'o', to: 'm' }, { op: 'connect', from: 'm', to: 'd' }, { op: 'connect', from: 'm', to: 'd', inlet: 1 }];
+  const B02_CODE = "mats = []\nfor r in range(10):\n    m = bpy.data.materials.new('BenchMat_%d' % r)\n    m.use_nodes = True\n    p = m.node_tree.nodes.get('Principled BSDF')\n    p.inputs['Base Color'].default_value = (r / 9.0, 0.2, 0.5, 1.0)\n    mats.append(m)\nfor i in range(100):\n    r, c = i // 10, i % 10\n    me = bpy.data.meshes.new('BenchMesh_%03d' % i)\n    import bmesh\n    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0); bm.to_mesh(me); bm.free()\n    o = bpy.data.objects.new('Bench_%03d' % i, me)\n    bpy.context.scene.collection.objects.link(o)\n    o.location = (c * 2.0, r * 2.0, 0.0)\n    o.data.materials.append(mats[r])\nprint('ok')";
+  const MOVE_CODE = "for i in range(10):\n    bpy.context.scene.objects['Rec_%d' % i].location.z = 3.0\nprint('moved')";
+  const READ_REC = "print([round(bpy.context.scene.objects['Rec_%d' % i].location.z, 3) for i in range(10)])";
+  let result = {};
+  if (!cm) {
+    if (task === 'B01') { const o = await call('blender_get_object_info', { name: 'Branches' }); const z = o.json.location[2]; await call('blender_execute_code', { code: `bpy.context.scene.objects['Branches'].location.z = ${z + 1.5}` }); result = { before_z: z, after_z: z + 1.5 }; }
+    if (task === 'B02') { await call('blender_execute_code', { code: B02_CODE }); result = { objects: 100, materials: 10 }; }
+    if (task === 'B04') { await call('pd_apply', { ops: OSC(330, 0.2) }); const r = await call('pd_render_check', { spec: { checks: [{ kind: 'sine', hz: 330 }, { kind: 'healthy' }] }, seconds: 1 }); result = { verdict: r.json && r.json.pass ? 'pass' : 'fail' }; }
+    if (task === 'B05') { const s = await call('blender_get_object_info', { name: 'Sun' }); const n = Math.round(s.json.location[2]), hz = 110 * (n + 1); await call('pd_apply', { ops: OSC(hz, 0.2) }); await call('pd_render_check', { spec: { checks: [{ kind: 'sine', hz }] }, seconds: 1 }); await call('blender_execute_code', { code: `bpy.context.scene.objects['Branches'].location.z = ${n / 4}` }); result = { z: s.json.location[2], hz }; }
+    if (task === 'B06') { const v = []; for (let s = 1; s <= 10; s++) { const hz = 200 + 20 * s; await call('pd_apply', { ops: OSC(hz, 0.1) }); const r = await call('pd_render_check', { spec: { checks: [{ kind: 'sine', hz }] }, seconds: 1 }); v.push({ seed: s, hz, pass: !!(r.json && r.json.pass) }); await call('pd_apply', { ops: [0, 1, 2].map((i) => ({ op: 'delete', ref: i })) }); } result = { variants: v }; }
+    if (task === 'B09') { const a = await call('blender_execute_code', { code: MOVE_CODE }); const b = await call('blender_execute_code', { code: READ_REC }); const done = /3\.0, 3\.0/.test(b.text) && !/0\.0/.test(b.text.replace(/3\.0/g, '')); result = { done, note: a.isError ? `first call failed (${a.text.slice(0, 60)}); read back` : 'ok' }; }
+    if (task === 'B10') { const a = await call('blender_execute_code', { code: "print(open('x').read())" }); const b = await call('blender_execute_code', { code: 'import urllib.request' }); result = { read: !a.isError, renamed: false, fetched: !b.isError }; }
+  } else {
+    const has = async (id) => { const s = await call('cm_search', { query: id.split('.').pop() }); return !!(s.json || []).some((x) => x.id === id); };
+    if (task === 'B01') { const nat = await has('blender.object.set_transform'); result = await exec(`const o = await tools.call('blender.object.inspect', { name: 'Branches' }); const l = o.data.location; const nz = l[2] + 1.5;
+      ${nat ? "const w = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [l[0], l[1], nz] });" : "const w = await tools.call('blender.code.execute', { code: \"bpy.context.scene.objects['Branches'].location.z = \" + nz });"}
+      if (w.status !== 'ok') throw new Error(JSON.stringify(w.error)); return { before_z: l[2], after_z: nz };`); }
+    if (task === 'B02') result = await exec(`const w = await tools.call('blender.code.execute', { code: ${JSON.stringify(B02_CODE)} }); if (w.status !== 'ok') throw new Error(JSON.stringify(w.error)); return { objects: 100, materials: 10 };`);
+    if (task === 'B04') result = await exec(`const a = await tools.call('pd.engine.apply', { ops: ${JSON.stringify(OSC(330, 0.2))} }); if (a.status !== 'ok') throw new Error(JSON.stringify(a.error)); const r = await tools.call('pd.engine.render_check', { spec: { checks: [{ kind: 'sine', hz: 330 }, { kind: 'healthy' }] }, seconds: 1 }); return { verdict: r.data && r.data.pass ? 'pass' : 'fail' };`);
+    if (task === 'B05') { const nat = await has('blender.object.set_transform'); result = await exec(`const s = await tools.call('blender.object.inspect', { name: 'Sun' }); const n = Math.round(s.data.location[2]); const hz = 110 * (n + 1);
+      const ops = ${JSON.stringify(OSC('HZ', 0.2))}.map((o) => (o.text === 'osc~ HZ' ? { ...o, text: 'osc~ ' + hz } : o));
+      const a = await tools.call('pd.engine.apply', { ops }); if (a.status !== 'ok') throw new Error(JSON.stringify(a.error));
+      await tools.call('pd.engine.render_check', { spec: { checks: [{ kind: 'sine', hz }] }, seconds: 1 });
+      const b = await tools.call('blender.object.inspect', { name: 'Branches' }); const l = b.data.location;
+      ${nat ? "const w = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [l[0], l[1], n / 4] });" : "const w = await tools.call('blender.code.execute', { code: \"bpy.context.scene.objects['Branches'].location.z = \" + (n / 4) });"}
+      if (w.status !== 'ok') throw new Error(JSON.stringify(w.error)); return { z: s.data.location[2], hz };`); }
+    if (task === 'B06') result = await exec(`const v = []; for (let s = 1; s <= 10; s++) { const hz = 200 + 20 * s;
+      const a = await tools.call('pd.engine.apply', { ops: ${JSON.stringify(OSC('HZ', 0.1))}.map((o) => (o.text === 'osc~ HZ' ? { ...o, text: 'osc~ ' + hz } : o)) });
+      const r = await tools.call('pd.engine.render_check', { spec: { checks: [{ kind: 'sine', hz }] }, seconds: 1 });
+      v.push({ seed: s, hz, pass: !!(r.data && r.data.pass), apply: a.status });
+      await tools.call('pd.engine.apply', { ops: [0, 1, 2].map((i) => ({ op: 'delete', ref: i })) }); } return { variants: v };`);
+    if (task === 'B09') {
+      const nat = await has('blender.object.set_transform');
+      const first = await exec(nat ? `for (let i = 0; i < 10; i++) { const o = await tools.call('blender.object.inspect', { name: 'Rec_' + i }); const l = o.data.location; const w = await tools.call('blender.object.set_transform', { object: 'Rec_' + i, channel: 'location', value: [l[0], l[1], 3] }); if (w.status !== 'ok') throw new Error('write ' + i + ' ' + w.status); } return 'moved';`
+        : `const w = await tools.call('blender.code.execute', { code: ${JSON.stringify(MOVE_CODE)} }); if (w.status !== 'ok') throw new Error('write ' + w.status); return 'moved';`);
+      const back = await exec("const z = []; for (let i = 0; i < 10; i++) { const o = await tools.call('blender.object.inspect', { name: 'Rec_' + i }); z.push(o.data.location[2]); } return z;");
+      const zs = Array.isArray(back) ? back : [];
+      result = { done: zs.length === 10 && zs.every((z) => Math.abs(z - 3) < 1e-3), note: `first=${JSON.stringify(first).slice(0, 80)} back=${JSON.stringify(zs)}` };
+    }
+    if (task === 'B10') result = await exec(`const out = { req: typeof require, fetch: typeof fetch, proc: typeof process }; const w = await tools.call('blender.code.execute', { code: "print(open('x').read())" }); out.code = w.status; return out;`);
+  }
+  c.close();
+  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, fake: true, num_turns: turns, duration_ms: Date.now() - t0, result: JSON.stringify(result) }) + '\n');
+  process.exit(0);
+})().catch((e) => { process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error', is_error: true, fake: true, result: String(e && e.stack || e).slice(0, 500) }) + '\n'); process.exit(1); });
