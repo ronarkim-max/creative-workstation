@@ -172,7 +172,7 @@ test('PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`�
   }
 });
 
-test('PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음', { skip: NOENG || (fs.existsSync('/home/claude/tools/wasi-sdk-34.0-x86_64-linux/bin/clang') ? false : 'wasi-sdk 없음') }, () => {
+test('PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음', { skip: NOENG || (!fs.existsSync('/home/claude/tools/wasi-sdk-34.0-x86_64-linux/bin/clang') ? 'wasi-sdk 없음' : !fs.existsSync('/home/claude/pd-native-ext/wasm/o/pd_engine.o') ? 'wasm 오브젝트 없음(30초 시험 시간 안에 못 지음) — 먼저 OUT=/home/claude/pd-native-ext/wasm bash engine/puredata-lite/build.sh wasm' : false) }, () => {
   const { buildWasm } = require(path.join(EXT, 'ext-wasm.cjs'));
   const appWasm = path.join(__dirname, '..', 'app', 'src', 'worklets', 'pd', 'pd-lite.wasm'), appBefore = fs.readFileSync(appWasm);
   const out = '/home/claude/pd-native-ext/wasm';
