@@ -28,10 +28,11 @@ export type CmAct =
   | { action: 'procedure-register'; procedureId: string }
 export type CmActResult = { status?: string; state?: string; text?: string; error?: { code?: string; detail?: string }; procedure?: { id: string; status: string; checks: string[] }; [k: string]: unknown }
 
-export interface CmEntry { run: CmRunView; note: string | null; candidate?: { id: string; parents: string[]; fidelity: string } | undefined; procedure?: { id: string; status: string; checks: string[] } | undefined }
+export interface CmEntry { run: CmRunView; note: string | null; /** 사람이 채택하려고 고른 부분(채택 뒤 카드가 '안 채택'을 구별해 보임) */ adopted?: string[] | undefined; candidate?: { id: string; parents: string[]; fidelity: string } | undefined; procedure?: { id: string; status: string; checks: string[] } | undefined }
 interface State { runs: CmEntry[]; job: CmJob | null; busy: boolean }
 let st: State = { runs: [], job: null, busy: false }
 const subs = new Set<() => void>()
+const pendingParts = new Map<string, string[]>()
 const set = (p: Partial<State>) => { st = { ...st, ...p }; for (const f of subs) f() }
 
 export const cmAdopt = {
@@ -43,7 +44,8 @@ export const cmAdopt = {
     if (!x.run) return
     const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
     const prev = st.runs.find((e) => e.run.runId === x.run!.runId)
-    const e: CmEntry = { ...prev, run: x.run, note: note ?? prev?.note ?? null, ...(x.candidate ? { candidate: x.candidate } : {}) }
+    const adopted = x.run.state === 'committed' ? pendingParts.get(x.run.runId) ?? prev?.adopted : prev?.adopted
+    const e: CmEntry = { ...prev, run: x.run, note: note ?? prev?.note ?? null, adopted, ...(x.candidate ? { candidate: x.candidate } : {}) }
     set({ runs: [e, ...st.runs.filter((r) => r.run.runId !== x.run!.runId)].slice(0, 8) })
   },
   close(runId: string): void { set({ runs: st.runs.filter((r) => r.run.runId !== runId) }) },
@@ -52,6 +54,7 @@ export const cmAdopt = {
     const c = typeof window !== 'undefined' ? window.creativeConnections : undefined
     if (!c?.cmAdopt) return { status: 'rejected', error: { detail: '데스크톱 앱이 아니에요' } }
     set({ busy: true })
+    if (a.action === 'commit') pendingParts.set(a.runId, a.parts ?? ['blender', 'app', 'pd'])
     try {
       const r = await c.cmAdopt(a)
       if ((a.action === 'procedure-save' || a.action === 'procedure-register') && r.procedure) {

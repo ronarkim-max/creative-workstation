@@ -12,7 +12,6 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const { createBlenderSidecar } = require('./blender-sidecar.cjs');
-const { createRegistry } = require('./cm-registry.cjs');
 const { createJournal } = require('./cm-journal.cjs');
 const { createSandbox } = require('./cm-sandbox.cjs');
 const { createWriteFacade, aiMcpWriteHook } = require('./cm-write-facade.cjs');
