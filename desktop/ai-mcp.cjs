@@ -30,7 +30,9 @@ const { callApp, appNote } = require('./ai-mcp-app.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
-const { toolList, checkCall } = require('./cm-policy.cjs'); // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
+const { toolList, checkCall, MAX_CALLS } = require('./cm-policy.cjs');
+const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
+const { createSandbox } = require('./cm-sandbox.cjs'); // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
@@ -44,7 +46,8 @@ const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
  * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string, woke?: boolean}>} [o.wake]  AUTO-OPEN-01: 안 붙은 TD·Max를 켜고 붙기를 기다림(app-autoopen.cjs)
  * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
-function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
+function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = codeModeOn() } = {}) {
+  let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
   // PC-CARD-01(PC 11-22 09:55): 동시 짓기의 프로그램별 부름(withApp:false · 앱 하나)은 자기 칸에 — 예전엔 같은 last를 덮어 늦게 끝난 Pd 부름의 기록
   // ('Blender·TD·Max는 사람이 뺌 · app 한 프로그램만')이 카드에 나왔음. 화면이 보는 기록 = 본래 부름 + 그와 겹쳐 돈 프로그램별 부름(합침).
@@ -119,6 +122,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     const tools = toolList(av);
+    if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
     const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
     current = run;
     // PK-18(짓는 도중 끊김): 앱 안 Blender 실행기가 이 부름 중에 멈추면(사람이 끔·죽음·시간 초과) 다시 켠 실행기는 작품의 사본을 다시 연다 —
@@ -193,6 +197,20 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
 
   /** 도구 하나 — 정책 검사 뒤 진짜 프로그램으로. 답: { text, isError } */
   async function call(run, av, name, args) {
+    if (codeMode && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
+      if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
+      const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode' };
+      run.calls.push(rec);
+      cmBox = cmBox || createSandbox({ node: node() });
+      if (!run.cm) { // CM-01 broker(등록 ∩ 연결 · run 허락 · schema · 공통 정책 · journal)가 유일한 관문 — mcp route = 이 부름의 같은 call()
+        const { createBroker, mcpRoute } = require('./cm-broker.cjs');
+        const broker = createBroker({ registry: require('./cm-registry.cjs').createRegistry(), journal: require('./cm-journal.cjs').createJournal(), routes: { mcp: mcpRoute() }, session: () => session(run), now });
+        run.cm = createFacade({ sandbox: cmBox, broker, project: () => ({ apps: Object.fromEntries(Object.entries(av).map(([k, v]) => [k, !!(v && v.ok)])) }), now });
+      }
+      const r = await run.cm.call(name, args);
+      rec.ok = !r.isError;
+      return { text: String(r.text).slice(0, 100000), isError: !!r.isError };
+    }
     const pc = checkCall(name, args, { av, calls: run.calls.length, mineMax: new Set(run.writes.max.map((w) => w.varname)) }); // CM-01 공통 정책
     if (pc.limit) return { isError: true, text: pc.detail };
     const rec = { at: now(), name, ok: false, target: pc.target || '' };
