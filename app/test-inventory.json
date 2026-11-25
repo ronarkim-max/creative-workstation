@@ -4313,6 +4313,14 @@
     "unit src/loop/pd-out.test.ts › PD-OUT-01 하나로 보기 · 그물 TD 값으로 이으면 그물(Pd 받기 → TD 보내기) · 받은 값이 범위대로 보내짐 · [s]를 지우면 원천 없음 자리",
     "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut 1 Hz 사인을 512표본마다 잡은 값이 나옴 · −1..1 · 1초 동안 움직임 · 장부가 받아 범위 바꾸기",
     "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut 실측 기록: [snapshot~] → [s cw_out_…] 바로 잇기는 값이 안 옴(사이에 [f]면 옴) — 바뀌면 이 시험이 알려 줌",
-    "e2e pd-out.spec.ts › @realtime PD-OUT-01: Pd [s cw_out_…] → trackOut → 기존 잇기로 Blender 값(범위 바꿈 · 같은 값 안 보냄) · [s] 지우면 원천 없음"
+    "e2e pd-out.spec.ts › @realtime PD-OUT-01: Pd [s cw_out_…] → trackOut → 기존 잇기로 Blender 값(범위 바꿈 · 같은 값 안 보냄) · [s] 지우면 원천 없음",
+    "node CM-01 registry: 등록 정책 ∩ 실제 연결만 · 서버가 광고한 도구(TD execute_code)는 등록 안 됨 · 틀린 등록 거절",
+    "node CM-01 같은 인자·권한 검사가 두 길에 동일(거절 글 한 글자까지) · 통과도 같음",
+    "node CM-01 권한 밖 앱: run이 안 받은 앱 · 사람이 뺀 앱 · 등록 안 된 capability → 거절, 프로그램에 안 감",
+    "node CM-01 위조·끝난·시한 지난 runId 거절 · 세션이 끝나면 mcp 길 없음 · 한도는 낮추기만",
+    "node CM-01 schema·크기·prototype 칸·세션 MAX_CALLS · 쓰기 revision(사람이 그새 고침 → 덮지 않음)",
+    "node CM-01 journal 동시성: 두 run을 섞어 돌려도 각자 기록만 · callId 겹침 없음 · legacy last()는 마지막으로 끝난 run",
+    "node CM-01 결과 크기 한도: 쓰기가 됐으면 상태는 ok 그대로 · 글만 자르고 잘랐다고 적음 · 쓰기 중 예외는 unknown(재시도 없음)",
+    "node CM-01 patch-control route: broker → 기존 runTx(사전 검사·dryRun·적용) · Code Mode는 opsFromCodeIsolated 그대로(진짜 Pd)"
   ]
 }

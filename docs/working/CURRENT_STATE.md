@@ -17,6 +17,12 @@
 - Philosophy fit: 넓힘 — 앱 안 Pd가 실제로 계산한 값이 다른 세 프로그램을 움직이는 원천이 됨(매체 동등 · Pd도 시작점) · 새 시스템 없이 기존 잇기·그물·하나로 보기 재사용 · 잇기·받기 노드는 그대로 직접 고침 · 실행 취소 한 칸 · 원천이 없으면 지어내지 않음. 줄인 것 없음.
 - 읽은 원문: AGENTS.md·CLAUDE.md · PROJECT_VISION 전문 · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 전문 · 이 문서 PD-INTEG·MESH-EMBED-01·ISOLATE/COMBINE-01 절 · 코드 pd-kernel·music-dsp report·music-transport·routes·route-runner·route-ui·links·mesh·mesh-runner·one-graph(-edit)·adapter-caps·mic-input.
 
+## CODE-MODE-HYBRID-01 CM-00·CM-01(11-25 · `claude/cm-core` · 설계 정본 CODE_MODE_HYBRID_ARCHITECTURE_20261125.md) — PC 미반영
+- CM-00 PARTIAL: [인벤토리·기준선·위협 모델·격리 ADR 후보·AC](CODE_MODE_CM00_INVENTORY_20261125.md). 실측으로 새로 찾은 틈: Pd Code Mode 격리 프로세스가 앱 환경변수 전부를 받고 네트워크가 열려 있음(파일·자식 프로세스는 막힘) → 요청표 CM-T04(코드로/기능으로).
+- CM-01 PASS(단위·가짜 허브·진짜 Pd 엔진): `desktop/cm-contract.cjs`(계약) · `cm-policy.cjs`(ai-mcp.cjs에서 뽑은 정책 — 직접 길과 broker가 같은 함수, 동작 그대로) · `cm-registry.cjs`(등록 ∩ 연결) · `cm-journal.cjs`(runId/callId, 메모리) · `cm-broker.cjs`(run·앱·capability·schema·정책·revision·한도·기록 → mcp route = 기존 ai-mcp call · native route = 기존 patch-control runTx/Code Mode). 폴더 대신 평평한 `desktop/cm-*.cjs`(포장·바깥 시험이 한 층만 봄 — ASSUMPTION CM-FLAT). 상태표: [CODE_MODE_STATUS_20261125.md](CODE_MODE_STATUS_20261125.md).
+- 시험: `cm-broker.test.cjs` 8 · 회귀 96/96 · responsibility · arch. 전체 `npm run check` 안 돌림(지시). 실제 Claude CLI·실앱으로 broker 경유 확인은 아직(CM-02/03).
+- Philosophy fit: 새 창작 행위는 아직 없음(바탕 공사) · 직접 MCP 길·도구·권한·Undo 그대로(줄인 것 없음) · 같은 판정을 두 길이 공유해 Code Mode가 원본 보호·소유권을 우회할 수 없게 함.
+
 ## PD-INTEG Pd를 앱 창작 흐름에 잇기(11-25 · `claude/pd-integ` · PD-MCP-PORT-01 가이드 8절) — PC 미반영
 - 한 것: pd-serve 하나에 계측(INTROSPECT — 실제 DSP 순서·객체별 CPU) · 앱 AI 길 `pd_apply`/`pd_run_code` + 옛 이름이 공통 조작 계층 거래로(사전 검사 → 전후 비교 → 끝난 글을 작품에 한 번 = 실행 취소 한 칸 · CAS) · 넣은 뒤 진짜 Pd 소리 검사(dsptest, 따로 프로세스) → 답·카드·알림 · Pd 구조 칸 상자·선 ↔ 패치 글 선택 맞춤. 새 패널 없음, App.tsx 안 건드림, Max 길 그대로.
 - ~~빈틈: Pd `[s cw_out_…]` 값을 TD·Blender로 보내는 길이 없음~~ → 사용자 '코드로'(11-25 15:05) → **PD-OUT-01**(아래 절 · `claude/pd-out`)로 메움: 잇기(Pd → Blender)·그물(Pd 받기 → TD 값·Max 상자·Live 값) 원천.
