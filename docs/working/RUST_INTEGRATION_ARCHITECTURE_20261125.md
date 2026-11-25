@@ -93,17 +93,86 @@ JS 모양: `{ make() → st, process(st, L, R, o, n, pre, hard, mix, out, aa, os
 
 ---
 
-## 2. 기존 구조 분석
-(작성 중 — 다음 커밋)
+## 2. 기존 구조 분석 (읽은 코드 기준 — 2026-11-25 `dd61571`)
 
-## 3. 기술 후보 비교
-(작성 중)
+### 2.1 소리 경로 (실시간)
+```
+메인(화면) ──postMessage(epoch 붙은 메시지: music·play·stop·fill·sample·probe·cardinal-wasm·pd-wasm·pd-send)──▶ AudioWorklet 'cw-music'
+                                                                                               │ MusicPlayer(시퀀서 시계 — 소리 스레드 안)
+                                                                                               │ musicDsp(sr, epoch, makeRack, makeMaster, makeDrive)
+                                                                                               │   ├ 트랙·모듈(JS: music-fx·rack-dsp·music-dsp)
+                                                                                               │   ├ 랙 커널 = withPd(withCardinal(카디널 랙 wasm, 카디널 wasm), Pd wasm)  ← 트랙마다 고름
+                                                                                               │   ├ 드라이브 커널 driveDsp(JS)
+                                                                                               │   └ 마스터 커널 masterDsp(JS) — 표본마다 MS.step
+◀──report(약 4096프레임마다)·seg·pong─────────────────────────────────────────────────────────────┘
+```
+- 실시간 안전 규칙은 이미 코드 주석·시험으로 지켜짐: process 안 새 배열 없음(보고 묶음만 report에서), 보이스·지연선은 graph()에서 미리, wasm 인스턴스는 build(메시지 처리) 때만.
+- 블록 길이는 고정이라 가정하지 않음(renderQuantumSize). 조절 신호는 절대 프레임 32칸 격자 — 블록 크기와 무관하게 같은 소리.
+- WAV 내보내기(`loop/music-render.ts`)는 **같은 공장**을 같은 순서로 부름 → 듣는 소리 = 내보내는 소리. Rust 커널도 이 규칙을 지켜야 함(§1.5).
+- 다른 처리기: `cw-tap`(분석용 탭 — postMessage 덩어리 2048샘플, SharedArrayBuffer는 교차 출처 격리가 필요해 안 씀 — `audio-engine.ts` 400줄), `cw-sched-fm`(PR #101 실험 — 샘플 번호 예약), `cw-expr-voice`.
 
-## 4. 권장안·단계
-(작성 중)
+### 2.2 이미 있는 "다른 언어 → wasm" 엔진 (같은 꼴의 선례)
+| 엔진 | 언어·빌드 | 라이선스 | wasm 크기 | 처리기 안 꼴 |
+|---|---|---|---|---|
+| `engine/puredata-lite` | C, wasi-sdk 34, `-O2 -ffp-contract=off` | BSD-3 | 2.43MB | `pde_*` C ABI · 고정 입력/출력/답 칸 · WASI 함수는 막대 stub(시계 0 — 결정적) |
+| `engine/cardinal-lite` | C++, wasi-sdk | GPL-3.0-or-later(병합 전 변호사 게이트) | 0.57MB | `cl_*` C ABI · 같은 꼴 |
+→ Rust 커널은 **이 두 엔진과 같은 꼴**(C ABI·고정 칸·결정적)로 만들면 처리기·메시지·로더·시험 틀을 그대로 재사용한다. wasm32-unknown-unknown이면 WASI stub도 필요 없다.
+
+### 2.3 Electron 메인·IPC·사이드카
+- `desktop/*.cjs`: 메인 프로세스가 Blender 사이드카(`blender-sidecar.cjs`), Pd 실행(`pd-main.cjs`·`pd-app-tx.cjs`), MCP 허브(`mcp-hub.cjs`), Code Mode 샌드박스(`cm-sandbox*.cjs`)를 자식 프로세스로 띄운다. 오디오 장치는 메인이 아니라 렌더러의 Web Audio가 잡는다.
+- 묶인 앱 CSP: `script-src 'self' 'wasm-unsafe-eval'` — wasm은 이미 허용. 교차 출처 격리(COOP/COEP)는 없음 → SharedArrayBuffer·Atomics를 렌더러↔처리기 사이에 못 씀(지금 결정).
+
+### 2.4 기존 Rust 실험 (PR #101 `claude/exp-sample-sched`, Draft · 병합 금지)
+- `experiments/sample-sched/rust/` 크레이트 `cw_sched`: FM 목소리 + 샘플 번호 예약(TIME-01 늦음 정책) · `rtrb` 0.3 SPSC · 할당 0 시험 · 실행기 `cw-sched-exec`(JSON 줄 stdin/stdout) · Electron 중계 `desktop/sched-exec.cjs`.
+- 같은 부하 비교(그 문서 표): 블록당 평균 Rust 2.8/50/189µs vs Worklet(오프라인 렌더, Web Audio 그래프 포함) 35/449/1,682µs (목소리 0/16/64). **같은 조건 비교가 아님**(그 문서가 스스로 밝힘) — Rust 쪽은 Web Audio 그래프가 없음.
+- 그 문서의 권장: 1단계는 Worklet 샘플 예약, Rust 실행기는 Worklet 예산을 넘을 때 옮길 후보 — Windows 실장치 측정 뒤. **이 설계는 그 권장과 부딪히지 않는다**: Worklet은 그대로 두고 그 안의 계산만 Rust(wasm)로.
+
+### 2.5 이 저장소에 지금 Rust가 없는 곳
+`find . -name Cargo.toml -not -path '*/node_modules/*'` → 이 브랜치에는 0개(Rust는 PR #101 브랜치에만). `git grep -iw rust`는 주석·문서 몇 줄(sched-msg·cw-sched-fm·계획 문서)뿐.
+
+## 3. 기술 후보 비교 (무조건 도입 금지 — 필요성·근거로)
+
+판단 질문: 이 기술이 **지금 막힌 창작 행위**(목소리·모듈 수를 늘려도 끊기지 않는 소리, 정확한 순간, 더 깊은 DSP)를 여는가, 아니면 언어만 바꾸는가.
+
+| 후보 | 무엇 | 이 앱에서의 득 | 비용·위험 | 근거(등급) | 판단 |
+|---|---|---|---|---|---|
+| **Rust → wasm 커널(처리기 안)** | 같은 AudioWorklet 안에서 JS 커널을 wasm으로 | 계산 속도(JIT 워밍업·GC 없음, 예측 가능한 시간) · 같은 바이트로 실시간·WAV 같음 · 장치 경로 그대로 | wasm 빌드 사슬(cargo+target 하나) · JS↔wasm 블록 복사 · 디버깅이 JS보다 어려움 | 앱 안 Pd·카디널 wasm 선례(실측) · PR #101 Rust 계산 9배 가벼움(조건 다름 — 참고) | **권장(1단계)** |
+| Native Rust 사이드카(별도 프로세스 + 자기 오디오 장치) | cpal 등으로 Rust가 장치를 직접 | Web Audio 블록·스케줄 한계를 벗어남 · ASIO/WASAPI 독점 · 최저 지연 | 장치 경로 둘(브라우저와 Rust) · 동기화·클럭 드리프트 · IPC · 프로세스 수명 · 묶인 앱 배포 · Windows 실측 필수 | PR #101 IPC p50 0.26ms/최대 6.5ms(장치 없음) · 장치 연결 코드 없음 | 보류 — Worklet 예산을 실측으로 넘을 때(요청 표 32) |
+| napi-rs (Node 네이티브 애드온) | 메인/렌더러 Node 쪽에서 Rust 함수 | 무거운 비실시간 일(분석·변환·파일)·Node API 직접 | **AudioWorklet 안에서는 못 씀**(처리기 범위에 Node 없음) · 플랫폼별 .node 빌드·서명 · Electron ABI 맞춤 | 구조상 사실(처리기 범위) | 실시간 오디오엔 불가 · 비실시간 무거운 일의 후보로만(§4 3단계) |
+| FFI(C ABI) | 같은 프로세스 안 C ABI로 | wasm·native 둘 다 같은 내보내기 꼴 | native면 napi와 같은 배포 비용 | §1.2가 이미 C ABI | **ABI 꼴로 채택**(wasm에서도 extern "C") |
+| Shared Memory(SharedArrayBuffer) | 렌더러↔처리기가 같은 메모리 | 메시지 객체 할당 없음(탭 덩어리·보고) · 큰 표본 전달 zero-copy | **교차 출처 격리(COOP/COEP) 필요** — 묶인 앱 보안 헤더 변경 · 외부 자원 로드 영향 | `audio-engine.ts` 400줄 한계 기록 | 보류 — 헤더 변경은 별도 승인, 측정으로 필요가 보일 때 |
+| lock-free queue / ring buffer | SPSC 고리 | 실시간 쪽 잠금 없음 | SAB 없으면 같은 스레드 안에서만 의미 | PR #101 `rtrb`(Rust 안) | wasm 커널 **안**에서는 고정 고리(할당 없음)로 · 스레드 사이 고리는 SAB 승인 뒤 |
+| SIMD(wasm simd128) | 4×f32 / 2×f64 벡터 | FIR·바이쿼드 묶음·여러 목소리 | f64x2만 — 이득 작을 수 있음 · f32로 내리면 소리 차이 → 청취 판단 필요 | 미측정 | 2단계 실험(측정 뒤) |
+| typed buffer | Float64Array 보기로 wasm 메모리를 직접 | 객체 없이 숫자 칸 | grow 때 보기 무효 → init 뒤 grow 금지 규칙 | Pd 커널 선례 | **채택**(§1.2-3) |
+| zero-copy | 처리기 출력 배열에 wasm이 바로 씀 | 블록 복사 2KB 없앰 | Web Audio 출력 배열은 JS 소유 — wasm 메모리 밖이라 **완전 zero-copy 불가**, 내부 단계 사이(마스터·드라이브 연결)는 wasm 안에서 가능 | 구조상 사실 | 커널을 여러 개 옮긴 뒤 wasm 안에서 이어 붙여 복사를 줄임(§4 2단계) |
+
+## 4. 권장안·단계 (각 단계는 따로 되돌릴 수 있음)
+- **0단계(지금)**: 계약(§1)·받아들임 기준(M1–M8)·되돌림 길 고정. 제품 기본 경로 그대로.
+- **1단계 — `cw_master` wasm 커널(rust-perf 실험과 맞춤)**: `engine/rust-dsp` 크레이트 · `master-rust.ts` 공장 · 고르기 스위치 기본 'js' · M1–M6 unit/integration · M7 VM e2e · M8 bench. 빨라지지 않으면 멈추고 기록(채택 안 함).
+- **2단계 — 드라이브·예약 FM**: `cw_drive`(핸들 표) · PR #101 `cw_sched`를 wasm 타깃으로(사용자 결정 뒤 — Draft 코드) · 마스터·드라이브를 wasm 안에서 이어 복사 줄이기 · SIMD 측정.
+- **3단계 — 비실시간 무거운 일(선택)**: 분석(`audio-selection`·`groove`·`ddsp`·`loudness` 내보내기 뒤 계산)처럼 화면을 막는 계산이 측정으로 보이면 같은 wasm(Worker) 또는 napi-rs. RustAnything `profile`·`record/diff`가 이 층에 맞음(순수 함수·JSON 인자 — RUST_ANYTHING_ADOPTION 문서).
+- **4단계 — 사이드카(조건부)**: Worklet 예산을 Windows 실장치에서 넘을 때만(요청 표 32 측정). 지금은 설계만.
+- **하지 않는 것**: 시퀀서·작품 그래프·Undo·명령 층의 Rust 재작성 · 실시간 스레드에서 문자열·할당·잠금 · 결과를 숨기는 자동 전환(Rust가 실패하면 늘 보고에 보임).
+
+### 실시간 규칙(모든 Rust 커널 — 시험으로 지킴)
+1. `process` 안 할당·해제 0(세는 할당기 시험) · `memory.grow` 0.
+2. 잠금·대기 없음(스레드 하나 안 — wasm은 단일 스레드, 원자 연산 없음).
+3. 블로킹 호출 없음(시계·파일·로그 없음 — 로그는 숫자 칸에 세고 report에서 JS가 글로).
+4. 패닉 = abort → JS가 잡아 JS 커널로(조용히 무음이 되지 않음).
+5. NaN/Inf: 입력이 유한하지 않으면 JS와 같은 처리(`music-dsp.ts`는 마스터 앞에서 0으로) — 시험 항목.
+
+### 실패 시 기존 구현으로 복귀
+- 실행 중: §1.5 자동 되돌림(보고에 까닭). 배포: 스위치 기본 'js'. 코드: 새 파일 + 작은 주입 변경이라 커밋 되돌림 하나. JS 커널 파일은 지우지 않음(기준·되돌림 길) — 둘을 같이 유지하는 비용은 M1 시험이 늘 같은 결과를 확인해 갚음.
 
 ## 5. Philosophy fit
-(작성 중)
+- **창작 가능성**: 넓힘 후보 — 같은 기계에서 더 많은 목소리·모듈·오버샘플·더 깊은 마스터 처리를 끊김 없이(측정으로 증명해야 함 — M8 전에는 "가능성"일 뿐).
+- **직접 편집**: 줄이지 않음 — 매개변수·설정은 같은 작품 값(`masterCfg` 등) 그대로, 화면·노드 편집 그대로. DSP 식 자체는 JS와 Rust 두 곳에 있게 되므로 "식을 고치는 사람"에게는 두 곳 — 기준 시험(M1)이 어긋남을 바로 알림. **ASSUMPTION RUST-EDIT-01**: 사용자가 DSP 코드를 직접 고치는 길(앱 안 코드 편집)이 JS 커널에 있다면 Rust 커널은 그 길을 막지 않도록 스위치로 JS를 고를 수 있어야 함 — 그래서 JS를 남김.
+- **구조 추출·정직**: 보고에 어느 구현이 소리를 냈는지(`masterImpl`)·되돌림 까닭을 실음 — 결과만 같다고 숨기지 않음.
+- **매체 연결**: 영향 없음(마스터·드라이브는 소리 내부 단계, 매체 순서 강제 없음).
+- **원본 보호·Undo**: 영향 없음 — 작품 문서·명령·Undo 층은 건드리지 않음(커널은 상태를 작품에 쓰지 않음).
+- **타협**: 빠르지 않거나 소리가 기준과 다르면 채택하지 않는다고 기준에 적음(M1·M8).
 
 ## 6. 남은 위험·승인 대기
-(작성 중)
+- 승인 대기(사용자): ① 1단계 결과를 보고 Rust 커널을 기본으로 켤지 ② PR #101 `cw_sched` 코드를 wasm 커널로 옮겨 올지(Draft·병합 금지 코드) ③ SharedArrayBuffer를 위한 교차 출처 격리 헤더(보안 설정 변경) ④ 사이드카·자체 장치 경로는 Windows 실장치 측정 뒤.
+- 위험: 초월함수 끝자리 차(V8 fdlibm vs Rust libm) — 기준을 1e-12로 둠, 넘으면 같은 식의 다항 근사를 두 곳에서 쓰는 방법 검토 · wasm 빌드 사슬을 PC(Windows)에서 재현(rustup target add wasm32-unknown-unknown — 실 Windows 검증 남음) · Rust·JS 두 구현 유지 비용 · VM 벤치는 2코어 공유 기계라 숫자는 참고.
+- 새 결함 질문 거리(FIX-OR-FEATURE-01): 지금 발견한 결함 없음. (마스터 `step` 표본 호출 구조는 결함이 아니라 Rust 경계에 맞지 않을 뿐 — 블록 모으기로 바꾸는 것은 "코드로" 범위로 봄.)
