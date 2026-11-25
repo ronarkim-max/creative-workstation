@@ -1,0 +1,767 @@
+Renat Table(Creative Workstation) — 앱 안 Pure Data 엔진에 묶인 C 라이브러리 제3자 고지 (THIRD PARTY NOTICES)
+engine/puredata-lite/libs/notices.py가 고정 커밋 소스의 라이선스 파일에서 만든 글. 만든 판: libs-manifest.json mode=wasm
+
+========================================================================
+Pure Data 0.56.5 (f009fd8d7b537e209e09898d487fdf1bf547da2b) — "Standard Improved BSD License" (BSD-3)
+------------------------------------------------------------------------
+This software is copyrighted by Miller Puckette and others.  The following
+terms (the "Standard Improved BSD License") apply to all files associated with
+the software unless explicitly disclaimed in individual files:
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above  
+   copyright notice, this list of conditions and the following 
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+3. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior 
+   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,   
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+libpd (ba0dc63262901d658af8bbda5e619a60fa975e78) — BSD-3
+------------------------------------------------------------------------
+This software is copyrighted by Miller Puckette and others.  The following
+terms (the "Standard Improved BSD License") apply to all files associated with
+the software unless explicitly disclaimed in individual files:
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above  
+   copyright notice, this list of conditions and the following 
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+3. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior 
+   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,   
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+cyclone (397dc797c4a9977d5badddae9bdbf22be5e700cf) — BSD-3 (LICENSE.txt) · 묶인 클래스 219개
+------------------------------------------------------------------------
+Copyright (c) <2003-2020>, <Krzysztof Czaja, Fred Jan Kraan, Alexandre Porres, Derek Kwan, Matt Barber and others>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the <organization> nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+ELSE (d55f1ae5c6e286634ef3f60dc3c4fe39af938583) — 대부분 WTFPL v2 (License.txt · LICENSE/About the Licenses.txt) · 묶인 클래스 350개
+------------------------------------------------------------------------
+DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+                    Version 2, December 2004
+
+ Copyright (C) 2017-2023 Alexandre Torres Porres and others
+
+ Everyone is permitted to copy and distribute verbatim or modified
+ copies of this license document, and changing it is allowed as long
+ as the name is changed.
+
+            DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
+   TERMS AND CONDITIONS FOR COPYING, DISTRIBUTION AND MODIFICATION
+
+  0. You just DO WHAT THE FUCK YOU WANT TO.
+
+--- LICENSE/About the Licenses.txt ---
+Copyright © 2017-2024 Alexandre Torres Porres and others
+
+This work is free. You can redistribute it and/or modify it under the terms of the particular licenses, mostly under the "Do What The Fuck You Want To Public License, Version 2", as published by Sam Hocevar. See 'LICENSE WTFPL' for more details!
+
+Other licenses apply for specific objects and this is informed in the source code of objects, which also carries information on specific authorship of objects.
+
+Examples of other licenses include:
+- [beat~], [sfont~], [giga.rev~], [conv~], [lua] - licensed under the GNU GPL library
+- [circuit~] is licensed under the GPL v3.0, but contains libraries under a different license:
+  - AMD/COLAMD/SuiteSparse - BSD-3-Clause
+  - BTF/KLU - LGPL-2.1+
+- [sfz~] and band limited oscillators like [bl.saw~] - licensed under the BSD 2-Clause library
+- [plaits~], [osc.format], [osc.parse] and [osc.route] - licensed under the MIT library
+
+ELSE comes with a Live Electronics Tutorial as part of its documentation written by Alexandre Torres Porres, this work is licensed under a Creative Common (CC} License.
+
+For copies of the licenses and the terms, please check the files in this 'license' folder.
+
+========================================================================
+ELSE 안 libsamplerate (Erik de Castro Lopo) — BSD-2 (Source/Shared/libsamplerate 파일 머리)
+------------------------------------------------------------------------
+Copyright (c) 2002-2016, Erik de Castro Lopo <erikd@mega-nerd.com>
+This code is released under 2-clause BSD license. Please see the
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+ELSE 안 FFTease (Eric Lyon, Christopher Penrose) — MIT 꼴 (LICENSE/License FFTEASE)
+------------------------------------------------------------------------
+LICENSE FOR OBJECTS THAT ARE BASED ON FFTease (pvretune~ so far)
+
+ FFTease 3.0 is Copyright (c) 1999-2021 Eric Lyon and Christopher Penrose
+ 
+ Permission is hereby granted, free of charge, to any person obtaining a
+ copy of this software and associated documentation files (the
+ "Software"), to deal in the Software without restriction, including
+ without limitation the rights to use, copy, modify, merge, publish,
+ distribute, sublicense, and/or sell copies of the Software, and to
+ permit persons to whom the Software is furnished to do so, subject to
+ the following conditions:
+
+ The above copyright notice and this permission notice shall be included
+ in all copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+ OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+ELSE 안 BSD-2 글 원문 (LICENSE/LICENSE BSD — bl.* 대역 제한 발진기 등에 적용된다고 About에 적힘)
+------------------------------------------------------------------------
+BSD 2-Clause License
+
+Copyright (c) 2021-2023, sfizz contributors (detailed in AUTHORS.md) 
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+ELSE 안 MIT 글 원문 (LICENSE/License MIT)
+------------------------------------------------------------------------
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+물체 파일 머리의 저작권·라이선스 줄(위 라이선스 아래의 개별 저작자 — 기계로 모은 것)
+------------------------------------------------------------------------
+[cyclone] cyclone_objects/binaries/audio/acos.c (acos~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/acosh.c (acosh~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/asin.c (asin~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/asinh.c (asinh~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/atan.c (atan~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/atan2.c (atan2~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/atanh.c (atanh~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/atodb.c (atodb~):
+    Copyright (c) 2016 Marco Matteo Markidis
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/average.c (average~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/avg.c (avg~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/bitand.c (bitand~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/bitnot.c (bitnot~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/bitor.c (bitor~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/bitshift.c (bitshift~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/bitxor.c (bitxor~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/buffir.c (buffir~):
+    Copyright (c) 2003-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/capture.c (capture~):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/cartopol.c (cartopol~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/change.c (change~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/click.c (click~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/clip.c (clip~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/cosh.c (cosh~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/cosx.c (cosx~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/count.c (count~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/curve.c (curve~):
+    Copyright (c) 2004 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/cycle.c (cycle~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/dbtoa.c (dbtoa~):
+    Copyright (c) 2016 Marco Matteo Markidis
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/delay.c (delay~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/delta.c (delta~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/deltaclip.c (deltaclip~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/edge.c (edge~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/equals.c (equals~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/frameaccum.c (frameaccum~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/framedelta.c (framedelta~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/greaterthan.c (greaterthan~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/greaterthaneq.c (greaterthaneq~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/index.c (index~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/kink.c (kink~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/lessthan.c (lessthan~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/lessthaneq.c (lessthaneq~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/line.c (line~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/lores.c (lores~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/matrix.c (matrix~):
+    Copyright (c) 2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/maximum.c (maximum~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/minimum.c (minimum~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/minmax.c (minmax~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/modulo.c (modulo~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/mstosamps.c (mstosamps~):
+    Copyright (c) 2003 krzYszcz, and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/notequals.c (notequals~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/onepole.c (onepole~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/overdrive.c (overdrive~):
+    Copyright (c) 2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/peakamp.c (peakamp~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/peek.c (peek~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/phasewrap.c (phasewrap~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/play.c (play~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/poke.c (poke~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/poltocar.c (poltocar~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/pow.c (pow~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/rampsmooth.c (rampsmooth~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/rand.c (rand~):
+    Copyright (c) 1997-2003 Miller Puckette, krzYszcz, and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/rdiv.c (rdiv~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/record.c (record~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/reson.c (reson~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/rminus.c (rminus~):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/audio/sah.c (sah~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/sampstoms.c (sampstoms~):
+    Copyright (c) 2003 krzYszcz, and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/sinh.c (sinh~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/sinx.c (sinx~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/slide.c (slide~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/snapshot.c (snapshot~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/spike.c (spike~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/svf.c (svf~):
+    Copyright (c) 2003-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/tanh.c (tanh~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/tanx.c (tanx~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/thresh.c (thresh~):
+    Copyright (c) 2016 Porres
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/train.c (train~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/trapezoid.c (trapezoid~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/triangle.c (triangle~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/vectral.c (vectral~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/wave.c (wave~):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/audio/zerox.c (zerox~):
+    Copyright (c) 2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/accum.c (accum):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/acos.c (acos):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/active.c (active):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/anal.c (anal):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/append.c (append):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/asin.c (asin):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/atodb.c (atodb):
+    Copyright (c) 2016 Marco Matteo Markidis
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/bangbang.c (bangbang):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/bondo.c (bondo):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/borax.c (borax):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/bucket.c (bucket):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/buddy.c (buddy):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/capture.c (capture):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/cartopol.c (cartopol):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/clip.c (clip):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/coll.c (coll):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/cosh.c (cosh):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/counter.c (counter):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/cycle.c (cycle):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/dbtoa.c (dbtoa):
+    Copyright (c) 2016 Marco Matteo Markidis
+[cyclone] cyclone_objects/binaries/control/decide.c (decide):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/decode.c (decode):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/drunk.c (drunk):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/flush.c (flush):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/forward.c (forward):
+    Copyright (c) 1997-2002 Miller Puckette, krzYszcz, and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/fromsymbol.c (fromsymbol):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/funbuff.c (funbuff):
+    Copyright (c) 2002-2004 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/funnel.c (funnel):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/gate.c (gate):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/grab.c (grab):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/histo.c (histo):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/iter.c (iter):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/linedrive.c (linedrive):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/loadmess.c (loadmess):
+    Copyright (c) 2000-2006 Thomas Musil @ IEM KUG Graz Austria
+    Copyright (c) 2016      Joel Matthys
+    Copyright (c) 2016      Marco Matteo Markidis
+[cyclone] cyclone_objects/binaries/control/match.c (match):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/maximum.c (maximum):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/mean.c (mean):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/midiflush.c (midiflush):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/midiformat.c (midiformat):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/midiparse.c (midiparse):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/minimum.c (minimum):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/mousefilter.c (mousefilter):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/mousestate.c (mousestate):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/mtr.c (mtr):
+    Copyright (c) 2003-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/next.c (next):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/offer.c (offer):
+    Copyright (c) 2002-2004 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/onebang.c (onebang):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/past.c (past):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/peak.c (peak):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/poltocar.c (poltocar):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/prepend.c (prepend):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/prob.c (prob):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/pv.c (pv):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/rdiv.c (rdiv):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/control/rminus.c (rminus):
+    Copyright (c) 2016 Porres.
+[cyclone] cyclone_objects/binaries/control/scale.c (scale):
+    Copyright (c) 2016 Marco Matteo Markidis
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/seq.c (seq):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/sinh.c (sinh):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/speedlim.c (speedlim):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/spell.c (spell):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/split.c (split):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/spray.c (spray):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/sprintf.c (sprintf):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/substitute.c (substitute):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/switch.c (switch):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/table.c (table):
+    Copyright (c) 2004-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/tanh.c (tanh):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/thresh.c (thresh):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/togedge.c (togedge):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/tosymbol.c (tosymbol):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/trough.c (trough):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/universal.c (universal):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/urn.c (urn):
+    Copyright (c) 2002-2005 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/uzi.c (uzi):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/xbendin.c (xbendin):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/xbendin2.c (xbendin2):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/xbendout.c (xbendout):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/xbendout2.c (xbendout2):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/xnotein.c (xnotein):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/xnoteout.c (xnoteout):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[cyclone] cyclone_objects/binaries/control/zl.c (zl, zl.ecils, zl.group, zl.iter…):
+    Copyright (c) 2002-2003 krzYszcz and others.
+    WARRANTIES, see the file, "LICENSE.txt," in this distribution.
+[else] Source/Audio/bassdrum~.c (bassdrum~):
+    Based on plaits' bassdrums by Mutable Instruments copyright Emilie Gillet (MIT License)
+[else] Source/Audio/pvretune~.c (pvretune~):
+    see fftease license in LICENSE folder
+[else] Source/Control/osc.parse.c (osc.parse):
+    Audio Technologies, University of California, Berkeley.  Copyright (c)
+    licensing agreement, is hereby granted, provided that the above copyright
+
+========================================================================
+묶지 않은 물체(라이선스·의존·GUI — 이 배포본에 없음)
+------------------------------------------------------------------------
+[cyclone] listfunnel: GPL/LGPL 표시(cyclone_objects/binaries/control/listfunnel.c)
+[cyclone] scope~: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(cyclone_objects/binaries/audio/scope.c)
+[cyclone] comment: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(cyclone_objects/binaries/control/comment.c)
+[cyclone] cyclone: exclude.txt: 라이브러리 이름표 물체: setup이 c_externdir(정적 링크에는 없음)를 읽고 GUI 플러그인을 부름. 안의 연산자(!-·!/·==~ 등)는 빠짐 — LIBS.md
+[else] bicoeff: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/bicoeff.c)
+[else] button: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/button.c)
+[else] else: exclude.txt: 라이브러리 이름표 물체: c_externdir(정적 링크에는 없음)를 읽고 GUI 플러그인 글을 부름
+[else] function: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/function.c)
+[else] keyboard: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/keyboard.c)
+[else] knob: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/knob.c)
+[else] messbox: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/messbox.c)
+[else] messcoll: exclude.txt: 파일 읽기 스레드(pthread) — 앱 안 Pd(wasm)에 스레드 없음. 같은 일은 cyclone/coll(스레드 끈 판)
+[else] mouse: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/mouse.c)
+[else] note: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/note.c)
+[else] openfile: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/openfile.c)
+[else] osc.format: exclude.txt: 원본 결함: class_new는 A_DEFFLOAT인데 oscformat_new(void) — wasm에서 만들 때 멈춤(11-25 확인)
+[else] osc.route: GPL/LGPL 표시(Source/Control/osc.route.c)
+[else] pad: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/pad.c)
+[else] pdlink: exclude.txt: Ableton Link·네트워크(C++ link 라이브러리) — 앱 안 Pd에 소켓 없음
+[else] pic: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/pic.c)
+[else] popmenu: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Control/popmenu.c)
+[else] sfinfo: exclude.txt: ffmpeg(libavcodec) 필요 — 함께 짓지 않음(크기·라이선스: ffmpeg은 LGPL/GPL 판)
+[else] sfload: exclude.txt: 위와 같음
+[else] beat~: GPL(ELSE LICENSE/About the Licenses.txt)
+[else] conv~: GPL(ELSE LICENSE/About the Licenses.txt)
+[else] fdn.rev~: GPL/LGPL 표시(Source/Audio/fdn.rev~.c)
+[else] giga.rev~: GPL(ELSE LICENSE/About the Licenses.txt)
+[else] numbox~: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Audio/numbox~.c)
+[else] pdlink~: exclude.txt: 위와 같음 + opus 압축(따로 받아야 하는 라이브러리)
+[else] play.file~: exclude.txt: ffmpeg(libavcodec) 필요
+[else] scope~: 화면 위젯(GUI) 물체 — 앱 안 Pd에는 Tk 캔버스가 없음(Source/Audio/scope~.c)
+[else] slew2~: exclude.txt: 원본 결함: class_new는 A_DEFFLOAT 2개인데 slew2_new(t_symbol *s, float, float) — wasm에서 만들 때 함수 꼴 불일치로 멈춤(11-25 확인). 고치면 다시 넣기
+[else] streamin~: exclude.txt: ffmpeg(libavcodec) 필요 · 네트워크
+[else] streamout~: exclude.txt: vorbis(따로 받아야 하는 라이브러리)·네트워크
+

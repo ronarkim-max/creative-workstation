@@ -25,6 +25,7 @@ if [ "${PD_LIBS:-1}" != 0 ]; then
   printf '%s\n' "${objs[@]}" > "$OUT/core-objs.txt"
   LIBOBJS=$(python3 -I "$HERE/libs/build_libs.py" --mode "$MODE" --out "$OUT/o" --cc "$CC" --defs "$DEFS" --ext "${EXT:-/home/claude/ext}" --nm "$NM" --core-objs "$OUT/core-objs.txt")
   objs+=($LIBOBJS); LIBDEF=""
+  [ "$MODE" = wasm ] && python3 -I "$HERE/libs/notices.py" "$OUT/libs-manifest.json" --ext "${EXT:-/home/claude/ext}" > "$HERE/libs/THIRD_PARTY_NOTICES.txt"  # 앱 묶음 고지(app/tools/notices.ts가 붙임)
 else rm -f "$OUT"/o/lib_*.o; LIBDEF="-DPDE_NO_LIBS"; fi
 $CC $DEFS $LIBDEF -c "$HERE/libs/pd_libs.c" -o "$OUT/o/pd_libs.o"; objs+=("$OUT/o/pd_libs.o")
 $CC $DEFS -c "$EXTRA" -o "$OUT/o/extra.o"; objs+=("$OUT/o/extra.o")

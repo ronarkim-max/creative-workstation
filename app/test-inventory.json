@@ -3774,7 +3774,7 @@
     "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 가상 프로브(원본 그대로) .pd 파일 꼴(하위 패치 포함)도 읽어 하위 패치 안 지점에 프로브",
     "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 가상 프로브(원본 그대로) 객체별 입출력 측정: FM 패치의 각 신호 출구(진폭 = 계산값)",
     "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 introspection DSP 실행 순서: 재구성(d_ugen 규칙) — (있으면) 계측 네이티브의 실제 순서와 모든 예제에서 같음",
-    "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 introspection 연결 오류·비정상: 끊긴 신호 입력 · 지연 없는 신호 고리(+엔진 DSP loop 로그) · 못 만든 상자(Max 이름 cycle~)",
+    "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 introspection 연결 오류·비정상: 끊긴 신호 입력 · 지연 없는 신호 고리(+엔진 DSP loop 로그) · 못 만든 상자(Max 이름 groove~)",
     "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 introspection (있으면) 객체별 CPU·RSS: 모든 신호 상자가 블록마다 불림 · 몫 합 1",
     "unit tools/pd-dsptest.test.ts › PD-MCP-PORT-01 신호 분석(합성 신호) stats: RMS·Peak·DC·클리핑·NaN·Inf·비정상(denormal)·무음",
     "unit tools/pd-dsptest.test.ts › PD-MCP-PORT-01 신호 분석(합성 신호) FFT 스펙트럼: 주 성분 주파수(보간 ±0.5Hz)·진폭·배음(톱니는 1/k)·여러 봉우리",
@@ -4290,6 +4290,19 @@
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 상자 i·선 → 그 문장, 커서 → 상자·선(서로 되돌아옴)",
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 clear 뒤부터 다시 셈(Pd 만들기 차례와 같음)",
     "unit src/app/pd-bridge.test.ts › PD-LITE-01 화면 Pd 다리 PD-INTEG 거래 질문: patch = 지금 글 · probe = 글을 앱 안 Pd에 돌린 구조 · set = 한 번에(실행 취소 한 칸) · 그새 글이 바뀌면 안 덮음(CAS) · 나쁜 글 거절",
-    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번"
+    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (a) 묶은 모든 클래스가 <lib>/<이름>으로 만들어짐",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (b) vanilla 이름은 덮지 않음 · lib/이름과 앞 이름 없는 이름",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/cycle~ 440 → 440Hz 사인(진폭 1)",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) 앞 이름 없는 cycle~ 220 도 cyclone(vanilla에 없는 이름)",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/line~ \"0, 1 100\" → 50ms에 0.5 · 150ms에 1",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/scale 0 127 0 1 : 63.5 → 0.5",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/zl len : 목록 1 2 3 4 → 4",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/zl.rev → 목록 뒤집기 첫 값(unpack)",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/coll(파일 없이): store 7 0.25 → 7 → 0.25",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/counter 0 10 : bang 3번 → 2",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) cyclone/selector~ 2 2 : 둘째 입력(700Hz) 선택",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) else/saw~ 220 → 주 성분 220Hz + 배음(2배 ≈ 1/2)",
+    "unit tools/pd-libs.test.ts › PD-LIBS-01 cyclone·ELSE in 앱 안 Pd(wasm) (c) else/lowpass~ 1000 (잡음) → −3dB ≈ 1kHz"
   ]
 }
