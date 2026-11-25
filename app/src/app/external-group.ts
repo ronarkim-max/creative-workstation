@@ -9,7 +9,7 @@
  *    사이드카에 직접 보내는 길(edit의 expect CAS)은 측정 도구(`tools/txn-measure.ts`)가 쓴다.
  * 기록: 작품 파일이 아니라 이 컴퓨터의 작업 기록(localStorage `cw.externalTx.v1`의 `groups` 칸 — external-tx 거래 기록과 한 자리, CW-006). 다시 켜면 `recover`.
  */
-import { GroupJournal, makeGroup, recover, redoGroup, runGroup, undoGroup, type Answer, type Group, type GroupStep, type Ports, type StepPort } from '../loop/external-group.ts'
+import { GroupJournal, makeGroup, recover, redoAny, redoGroup, runGroup, undoGroup, type Answer, type Group, type GroupStep, type Ports, type StepPort } from '../loop/external-group.ts'
 import { externalTx, PROGRAM_CAS, STORE_KEY as TX_STORE_KEY, type TxResult } from './external-tx.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalChange } from '../loop/external-history.ts'
@@ -122,6 +122,8 @@ export class GroupStore {
   }
   undo(id: string, ports: Ports) { const g = this.journal.get(id); return g ? undoGroup(g, ports, this.save) : Promise.resolve(undefined) }
   redo(id: string, ports: Ports) { const g = this.journal.get(id); return g ? redoGroup(g, ports, this.save) : Promise.resolve(undefined) }
+  /** UNDO-GROUP-01: 일부만 되돌린 묶음·다시 실행이 실패한 묶음도 다시 실행(사람이 바꾼 걸음은 빼고 — `redoAny`) */
+  resume(id: string, ports: Ports) { const g = this.journal.get(id); return g ? redoAny(g, ports, this.save) : Promise.resolve(undefined) }
   /** 다시 켠 뒤: 지난 실행의 끝나지 않은 묶음을 되돌린다 */
   recover(ports: Ports) { return recover(this.journal.open(), ports, this.runId, this.save) }
 }

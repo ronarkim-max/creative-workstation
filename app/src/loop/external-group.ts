@@ -43,6 +43,8 @@ export interface Group {
   phase: GroupPhase
   /** 앞으로 가다 멈춘 걸음(실패·모름) */
   stopAt?: number
+  /** UNDO-GROUP-01: 실행 취소 때 사람·다른 쪽이 그새 바꿔 우리가 덮지 않은 걸음 — 다시 실행해도 이 걸음은 보내지 않는다(사람 몫) */
+  left?: number[]
   log: { at: number; text: string }[]
 }
 export type Answer = 'applied' | 'refused' | 'conflict' | 'unknown'
@@ -156,6 +158,24 @@ export function undoGroup(g: Group, ports: Ports, save: Save = () => undefined):
 export function redoGroup(g: Group, ports: Ports, save: Save = () => undefined): Promise<Group> {
   if (g.phase !== 'undone') return Promise.resolve(g)
   g.state = g.steps.map(() => 'pending'); g.phase = 'running'; delete g.stopAt; g.log.push({ at: Date.now(), text: '다시 실행' }); save(g)
+  return runGroup(g, ports, save)
+}
+
+/**
+ * UNDO-GROUP-01: 다시 실행(화면의 Ctrl+Shift+Z·다시 실행 단추)을 끝까지 되돌린 묶음(undone)뿐 아니라 일부만 되돌린 묶음(needs-person —
+ * 실행 취소 때 사람이 그새 바꾼 걸음이 있었음)과 다시 실행이 실패해 원래대로 돌아간 묶음(rolled-back)에서도 한다.
+ *  - 원래 값으로 돌아간 걸음(undone·not-applied·refused·conflict·pending)만 다시 보낸다(같은 CAS — 그새 바뀌었으면 멈추고 거꾸로).
+ *  - 우리 값이 그대로 남은 걸음(undo-refused)은 됨으로, 되돌리기 답이 없던 걸음(undo-unknown)은 모름으로(다음 실행 취소 때 먼저 봄).
+ *  - 사람이 그새 바꿔 덮지 않은 걸음(undo-conflict)은 left에 적고 다시 실행에서도 보내지 않는다(사람 작업 보호 — 이유는 log).
+ */
+export function redoAny(g: Group, ports: Ports, save: Save = () => undefined): Promise<Group> {
+  if (g.phase !== 'undone' && g.phase !== 'needs-person' && g.phase !== 'rolled-back') return Promise.resolve(g)
+  const left = new Set(g.left ?? [])
+  g.state.forEach((s, i) => { if (s === 'undo-conflict') left.add(i) })
+  g.state = g.state.map((s, i): StepState => (left.has(i) ? 'conflict' : s === 'undo-refused' || s === 'applied' ? 'applied' : s === 'undo-unknown' || s === 'unknown' ? 'unknown' : 'pending'))
+  if (left.size) g.left = [...left].sort((a, b) => a - b)
+  g.phase = 'running'; delete g.stopAt
+  g.log.push({ at: Date.now(), text: left.size ? `다시 실행 — 사람이 바꾼 ${left.size}걸음은 빼고(${[...left].map((i) => g.steps[i]!.label).join(', ')})` : '다시 실행' }); save(g)
   return runGroup(g, ports, save)
 }
 

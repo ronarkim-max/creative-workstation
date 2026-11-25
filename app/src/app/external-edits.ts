@@ -27,6 +27,7 @@ function sendRaw(c: ExternalChange, forward: boolean, opId?: string): Promise<Ex
     if (c.source === 'blender') return (forward ? x?.blenderUnbranch?.({ id: c.id }) : x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops })) ?? notConnected
     return (forward ? x?.tdUnbranch?.({ id: c.id }) : x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops })) ?? notConnected
   }
+  if (c.kind === 'group') return Promise.resolve({ status: 'rejected', detail: '묶음은 걸음마다 따로 보내요(undo-group)' })
   if (c.source === 'blender') return (forward ? x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.blenderUnbranch?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
@@ -168,6 +169,11 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
  * 답을 기다리는 동안은 다른 실행 취소·다시 실행을 받지 않는다(앞지르지 않음). 거절·연결 안 됨 → 기록 그대로 + 알림.
  * 결과 불명 → 기록을 옮기되 "확인 안 됨"으로(다음 구조에서 정리 — 다시 하기·되돌리기 모두, CW-206), 알림.
  */
+/** UNDO-GROUP-01: 묶음 칸(kind 'group')의 실행 취소·다시 실행 — `undo-group.ts`가 등록한다(순환 import 없이). move = 기록을 옮김 */
+export type GroupStepper = (c: Extract<ExternalChange, { kind: 'group' }>, forward: boolean, store: DocumentStore) => Promise<{ move: boolean; ok: boolean; text: string }>
+let groupStepper: GroupStepper | undefined
+export function setGroupStepper(f: GroupStepper): void { groupStepper = f }
+
 export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string) => void = () => undefined) {
   const docUndone: number[] = []
   let busy = false
@@ -176,10 +182,17 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
   const sync = (store: DocumentStore) => { const n = store.getHistory().future.length; if (docUndone.length > n) docUndone.splice(0, docUndone.length - n) }
   // PK-18: 지난 실행에서 정리되지 않은 외부 쓰기를 앱을 켠 뒤 한 번 알린다(기존 알림 자리 — 새 패널 없음)
   setTimeout(() => { const n = externalTx.previousRunNotice(); if (n) onError(n) }, 0)
-  const external = async (c: ExternalChange, forward: boolean) => {
+  const external = async (c: ExternalChange, forward: boolean, store: DocumentStore) => {
     setBusy(true)
     externalHistory.touch(c.source, Date.now()) // TIMELINE-HAND: 보내는 때를 남긴다(기록은 답을 받은 뒤 옮겨지므로)
     try {
+      if (c.kind === 'group') {
+        // UNDO-GROUP-01: 한 행동이 바꾼 여러 프로그램을 한 번에 — 앱이 적용했다고 답한 것만 '되돌림'(undo-group.ts)
+        const r = groupStepper ? await groupStepper(c, forward, store) : { move: false, ok: false, text: '이 묶음을 되돌릴 길이 없어요 · 기록은 그대로예요' }
+        if (r.move) { if (forward) externalHistory.redo(); else externalHistory.undo(Date.now()) }
+        ;(r.ok ? onNote : onError)(r.text)
+        return
+      }
       // PK-18: 되돌리기·다시 하기도 거래 하나(CAS: 되돌리기는 우리가 넣은 값 그대로일 때만)
       const r = await sendTx(c, forward ? 'redo' : 'undo', forward ? externalHistory.undoTxOf(c) : c.tx)
       const what = `${forward ? '다시 실행' : '실행 취소'}: ${c.label}`
@@ -203,19 +216,20 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
       sync(store)
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       if (which === 'doc') { const r = store.undo(); if (!r.ok) onError(r.error.message); else docUndone.push(Date.now()) }
-      if (which === 'ext') void external(externalHistory.peekUndo()!, false)
+      if (which === 'ext') void external(externalHistory.peekUndo()!, false, store)
     },
     redo(store: DocumentStore) {
       if (busy) return
       sync(store)
       const which = pickRedo(store.getSnapshot().canRedo ? docUndone.at(-1) ?? 0 : undefined, externalHistory.lastUndoneAt())
       if (which === 'doc') { const r = store.redo(); if (!r.ok) onError(r.error.message); else docUndone.pop() }
-      if (which === 'ext') void external(externalHistory.peekRedo()!, true)
+      if (which === 'ext') void external(externalHistory.peekRedo()!, true, store)
     },
     /** 다음 실행 취소가 무엇인지(단추 설명용) */
     undoLabel(store: DocumentStore): string | undefined {
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       const c = externalHistory.peekUndo()
+      if (which === 'ext' && c!.kind === 'group') return `${c!.label} (한 번에 ${c!.steps}곳: ${c!.apps.join('·')})`
       return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? (c!.kind === 'build' ? ' (확인 안 됨 — 어디까지 지었는지 몰라요 · 실행 취소 = 그 짓기가 만든 것만 지우기)' : ' (적용 확인 안 됨)') : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
     },
   }

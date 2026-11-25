@@ -47,7 +47,7 @@ function ParRow({ source, path, p, editable, onNote }: { source: StructureSource
 }
 
 /** 사건 타임라인의 표시: 외부 기록 종류 → 이름과 매체 색(디자인 시스템 v1: 색은 의미만). */
-const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' }, 'remove-copy': { name: '복사본 지움', color: 'var(--m-event)' }, build: { name: '뒤에서 짓기', color: 'var(--m-geometry, var(--m-image))' } } as const
+const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' }, 'remove-copy': { name: '복사본 지움', color: 'var(--m-event)' }, build: { name: '뒤에서 짓기', color: 'var(--m-geometry, var(--m-image))' }, group: { name: '여러 프로그램 묶음', color: 'var(--m-control)' } } as const
 
 /**
  * TIMELINE-EDIT-01(사용자 2026-11-09 14:3x "새 분기로"): 고른 순간(구간이면 그 시작 순간)의 **기록된 값**을 보여 주고, 사람이 바꾼 값을 그 순간 값 위에 얹어

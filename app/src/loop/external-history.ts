@@ -15,6 +15,11 @@ export type ExternalAction =
   | { kind: 'remove-copy'; id: string; root: string; ops: TdOp[]; momentAt: number }
   /** MCP-UNDO-01(사용자 2026-11-08 "권장하는 대로"): MCP로 뒤에서 지은 것 하나. 되돌리기 = 그 짓기가 만든 것만 통째로 지우기, 다시 하기 = 다시 짓기. */
   | { kind: 'build'; build: string }
+  /**
+   * UNDO-GROUP-01: 사람 행동(또는 AI 한 번) 하나가 여러 프로그램(작품·앱 안 Blender·TD·Max·Blender·Live)을 바꾼 묶음 하나 —
+   * 실행 취소 한 번 = 묶음 전체를 거꾸로(`app/undo-group.ts` → TXN-GROUP-01 엔진). once = 되돌릴 수 없어 되돌린다고 말하지 않는 것(이미 나간 소리 등).
+   */
+  | { kind: 'group'; group: string; steps: number; apps: string[]; once?: string[] }
 export type ExternalChange = ExternalAction & {
   source: 'td' | 'blender' | 'ableton' | 'max'; label: string; at: number
   /** EXT-ACK-01: 보냈지만 그 프로그램의 답을 못 받음(됐는지 모름). 다음 구조에서 값이 보이면 확인됨/안 됨으로 정리한다. */
