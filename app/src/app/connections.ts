@@ -206,6 +206,10 @@ export interface CreativeConnections {
   appToTd?(input: { width: number; height: number; rgba: Uint8Array }): Promise<{ status: 'sent' | 'busy' | 'not-connected'; sent: number; dropped: number }>
   /** DEVICE-KIT-01: 실기기 시험 기록(CW_DEVICE_LOG)에 화면 쪽 판정을 남김. 기록이 꺼졌으면 { logged: false } — ping: true는 켜졌는지만 물음 */
   deviceNote?(input: object): Promise<{ logged: boolean }>
+  /** CRASH-REC-01: 방금 앱 화면이 죽어 main이 다시 띄운 것이면 그 까닭(한 번 알리면 지움) · 아니면 null */
+  crashNote?(): Promise<{ reason: string; exitCode: number | null; at: number; times: number } | null>
+  /** CRASH-REC-01: 자동 저장을 쓴 직후 이 컴퓨터 저장소를 디스크로 바로 내림(앱이 강제로 꺼져도 남게) */
+  flushAutosave?(): Promise<{ flushed: boolean }>
   /** WIN-KIT-01 · CW-204: 대량 라이브러리 글을 따로 만든 시험 저장소에 쓰고 다시 읽은 시간(시험 기록 + 시험 라이브러리 폴더가 없으면 { status: 'off' }) */
   winKitBulk?(json: string): Promise<{ status: 'measured' | 'write-failed' | 'off'; writeMs?: number; readMs?: number; bytes?: number; files?: number; diskBytes?: number; missing?: number | null; json?: string | null; detail?: string; message?: string }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */

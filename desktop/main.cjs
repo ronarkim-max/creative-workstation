@@ -153,6 +153,10 @@ for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td',
   });
 }
 
+const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
+const rendererCrash = require('./renderer-crash.cjs').createRendererCrash({ log: bootLog.phase, flush: flushStorage, ask: (o) => dialog.showMessageBox(mainWindow, o) });
+ipcMain.handle('cw:crash-note', (e) => { assertTrustedFrame(e); return rendererCrash.take(); });
+ipcMain.handle('cw:autosave-flush', (e) => { assertTrustedFrame(e); return rendererCrash.flushNow(); });
 // DEVICE-KIT-01: 화면 쪽 시험 판정(그림 방향 시험 등)을 실기기 시험 기록에 남김 — CW_DEVICE_LOG가 없으면 아무것도 쓰지 않고 { logged: false }(화면은 시험 단추를 숨김)
 ipcMain.handle('cw:device-note', (event, payload) => {
   assertTrustedFrame(event);
@@ -446,8 +450,7 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => bootLog.phase('did-finish-load'));
   // PK-01 요청 승인(§16.3): preload·renderer·다리 단계 — 기록은 CW_BOOT_LOG 있을 때만(사용자 실행본은 동작 같음)
   win.webContents.on('preload-error', (_e, preloadPath, error) => bootLog.phase('preload-error', { preloadPath, message: String((error && error.message) || error) }));
-  win.webContents.on('render-process-gone', (_e, d) => bootLog.phase('render-process-gone', { reason: d && d.reason, exitCode: d && d.exitCode }));
-  win.on('unresponsive', () => bootLog.phase('unresponsive'));
+  rendererCrash.watch(win, () => win.loadFile(INDEX).catch(() => {})); // CRASH-REC-01
   if (bootLog.enabled) win.webContents.on('did-finish-load', () => {
     win.webContents.executeJavaScript("({ bridge: typeof window.creativeConnections === 'object', root: (document.getElementById('root')?.childElementCount ?? 0) })")
       .then((r) => bootLog.phase('renderer-check', r), (e) => bootLog.phase('renderer-check', { error: String(e) }));
@@ -496,9 +499,7 @@ if (!gotLock) {
     // TD-TOKEN-OWNER-01: 다른 실행본이 살아서 주인이면 그 값을 같이 씀(덮어서 그 앱의 TD 연결을 깨지 않음)
     try { const dir = [path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)); if (dir) bootLog.phase('bridge-home', require('./bridge-home.cjs').syncBridgeHome({ srcDir: dir }).files); } catch (e) { bootLog.phase('bridge-home', { error: String(e && e.message) }); } // CW-BRIDGE-HOME: TD 다리를 고정 자리에
     try { const t = ensureLinkToken(); connections.setLinkToken(t.token); if (t.adopted) bootLog.phase('link-token-adopted'); app.on('will-quit', () => releaseLinkToken()); } catch (e) { console.error('link token not written; links accept any local program', e); }
-    // 자동 저장(이 컴퓨터 저장소 localStorage)은 Chromium이 디스크에 최대 약 5초 늦게 쓴다 — 그 사이 앱이 강제로 꺼지면
-    // "이어서 하기" 기록이 사라진다(real-app 3.1에서 "웬만하면 안 뜸"). 2초마다 디스크로 내려 늦어도 2초 안에 남게 한다.
-    const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
+    // 자동 저장을 2초마다 디스크로(까닭: renderer-crash.cjs 머리말)
     setInterval(flushStorage, 2000).unref();
     app.on('before-quit', flushStorage);
     bootLog.phase('session-hardened');

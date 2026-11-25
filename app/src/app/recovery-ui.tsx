@@ -2,10 +2,9 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { aiBuild } from './ai-build-progress.ts'
-import { AUTOSAVE_KEY, PREVIOUS_KEY, clearAutosave, keepPrevious, keepPreviousVersions, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
+import { AUTOSAVE_DELAY_MS, AUTOSAVE_KEY, PREVIOUS_KEY, autosaveDelay, clearAutosave, crashLine, keepPrevious, keepPreviousVersions, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
 
 const store = (): Storage | null => { try { return window.localStorage } catch { return null } }
-const AUTOSAVE_DELAY_MS = 800
 const time = (at: number) => new Date(at).toLocaleString()
 /** 지금 시각(이벤트·효과 안에서만 부름) */
 const now = () => Date.now()
@@ -32,18 +31,27 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   // WIN-KIT-01 · CW-203: 시험 기록이 켜진 실행본이면 켤 때 복구 물음이 나왔는지 남김(꺼졌으면 다리가 아무것도 쓰지 않음 · 작품 내용·이름은 남기지 않음)
   useEffect(() => { const r = pendingRecovery.current; void window.creativeConnections?.deviceNote?.({ kind: 'recovery-probe', prompt: r !== null, ok: r ? r.ok : null, dirty: r && r.ok ? r.dirty : null, nodes: r && r.ok ? r.document.composition.nodeOrder.length : null })?.catch(() => undefined) }, [])
   useEffect(() => { pendingRecovery.current = recovery }, [recovery])
+  // CRASH-REC-01: main이 죽은 화면을 다시 띄운 것이면 그 까닭을 기존 복구 알림(남은 작업이 있으면) 또는 알림 줄(없으면)에 한 줄로 — 새 화면 없음
+  const [crash, setCrash] = useState<{ reason: string; times: number } | null>(null)
+  useEffect(() => { void window.creativeConnections?.crashNote?.()?.then((n) => { if (n && typeof n.reason === 'string') setCrash({ reason: n.reason, times: Number(n.times) || 1 }) }, () => undefined) }, [])
+  // 처음 안 쓴 바뀜이 생긴 시각 — 계속 바뀌어도 AUTOSAVE_MAX_WAIT_MS 안에 한 번은 씀(CRASH-REC-01)
+  const pendingSince = useRef<number | null>(null)
 
   // 자동 저장(바뀐 뒤 잠깐 기다렸다가). 복구를 아직 정하지 않았으면 먼저 그 작업을 "직전 작업"으로 옮겨 둔다.
   useEffect(() => {
     if (clean.store !== original) return
+    if (dirty && pendingSince.current === null) pendingSince.current = now()
     const t = setTimeout(() => {
+      pendingSince.current = null
       const s = store(); if (!s) { setWarning('이 컴퓨터 저장소를 쓸 수 없어 자동 저장이 꺼져 있어요 · 파일로 저장해 두세요'); return }
       if (!dirty) return // 바뀐 것이 없으면 기록을 건드리지 않음(복구를 아직 정하지 않았어도 그대로)
       const r = pendingRecovery.current
       if (r && !r.ok) return // 깨진 기록은 사람이 보기 전에는 덮지 않음
       if (r?.ok) { keepPrevious(s, r.document, r.at); setHasPrevious(true); setRecovery(null) } // 정하지 않은 복구 작업은 "직전 작업"으로 옮긴 뒤 씀
-      setWarning(writeAutosave(s, committed.document, true, now()) ?? '')
-    }, AUTOSAVE_DELAY_MS)
+      const w = writeAutosave(s, committed.document, true, now())
+      setWarning(w ?? ''); setCrash(null)
+      if (!w) void window.creativeConnections?.flushAutosave?.()?.catch(() => undefined) // 데스크톱: 바로 디스크로(앱이 강제로 꺼져도 남게)
+    }, pendingSince.current === null ? AUTOSAVE_DELAY_MS : autosaveDelay(pendingSince.current, now()))
     return () => clearTimeout(t)
   }, [committed, dirty, clean.store, original])
 
@@ -80,7 +88,7 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     restoredRef.current?.(r.document, from) // 버전(실험 갈래)도 같은 작품이면 되살림
     // 복구한 작업은 아직 파일이 아님 → 저장 안 된 상태로 둔다(다음 렌더에서 새 작품이 깨끗한 출발이 되므로 표시만 남김)
     setPendingDirty(true)
-    if (from === 'recovery') setRecovery(null)
+    if (from === 'recovery') { setRecovery(null); setCrash(null) }
   }
   const [pendingDirty, setPendingDirty] = useState(false)
   if (pendingDirty && clean.store === original && clean.rev !== -1) { setPendingDirty(false); setClean({ store: original, rev: -1, doc: null }) }
@@ -97,14 +105,14 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   const building = useSyncExternalStore(aiBuild.subscribe, () => aiBuild.get().status !== 'idle', () => false)
   const prompt: ReactNode = recovery && !building && <div className="safety-dialog recovery" role="alertdialog" aria-label="저장하지 않은 작업 복구">
     {recovery.ok ? <>
-      <p><strong>지난번에 저장하지 않은 작업이 남아 있어요</strong> · {time(recovery.at)} · 노드 {recovery.document.composition.nodeOrder.length}개</p>
+      <p><strong>지난번에 저장하지 않은 작업이 남아 있어요</strong> · 「{recovery.document.name}」 · {time(recovery.at)} · 노드 {recovery.document.composition.nodeOrder.length}개 · 이어서 하기 = 이 컴퓨터의 사본을 화면에 열어요(작품 파일은 바꾸지 않음)</p>
       <div className="safety-actions">
-        <button className="primary" onClick={() => restore(recovery, 'recovery')}>이어서 하기</button>
-        <button onClick={() => { const s = store(); if (s) { keepPrevious(s, recovery.document, recovery.at); keepPreviousVersions(s); setHasPrevious(true); clearAutosave(s) } setRecovery(null) }}>지금은 안 함(직전 작업으로 남김)</button>
+        <button className="primary" onClick={() => { if (dirty) setConfirm({ label: '이어서 하기', run: () => restore(recovery, 'recovery') }); else restore(recovery, 'recovery') }}>이어서 하기</button>
+        <button onClick={() => { const s = store(); if (s) { keepPrevious(s, recovery.document, recovery.at); keepPreviousVersions(s); setHasPrevious(true); clearAutosave(s) } setRecovery(null); setCrash(null) }}>지금은 안 함(직전 작업으로 남김)</button>
       </div>
     </> : <>
       <p><strong>자동 저장 기록을 열 수 없어요</strong> · {recovery.reason}. 기록은 지우지 않았어요(이 컴퓨터 저장소 {AUTOSAVE_KEY}).</p>
-      <div className="safety-actions"><button onClick={() => setRecovery(null)}>닫기</button></div>
+      <div className="safety-actions"><button onClick={() => { setRecovery(null); setCrash(null) }}>닫기</button></div>
     </>}
   </div>
   const restorePrevious = () => {
@@ -114,5 +122,7 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   }
   /** 다시 켰을 때 복구 질문에 아직 답하지 않음 — 그동안 버전 자동 저장이 남은 기록을 덮지 않게 */
   const recoveryPending = recovery !== null
-  return { dirty, warning, dialog, prompt, guard, markSaved, hasPrevious, restorePrevious, recoveryPending }
+  // 알림 줄에 한 줄(복구 알림은 시작 칸과 겹치지 않게 그대로 둠) — 복구를 정하거나 다음 자동 저장 때 지워짐
+  const shownWarning = crash && !warning ? crashLine(crash, recovery !== null) : warning
+  return { dirty, warning: shownWarning, dialog, prompt, guard, markSaved, hasPrevious, restorePrevious, recoveryPending }
 }

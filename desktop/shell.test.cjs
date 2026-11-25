@@ -9,7 +9,7 @@ const opener={fn:null}; // 우리 식 → 새 Max 패치: main이 운영체제 �
 // AI-ATTACH-01: cw:attach-* 은 ai-attach.cjs가 처리(첨부 사본 — ai-attach.test.cjs가 따로 시험)
 // SOAK-01: cw:soak-* 는 soak-log.cjs가 처리(CW_SOAK가 없으면 null·{ logged: false } — soak-log.test.cjs가 따로 시험)
 // TD-BACK-01: cw:td-back-listen 은 td-back.cjs가 처리(TD 되돌림 값 받기 소켓 — td-back.test.cjs가 따로 시험)
-const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-auto-get','cw:app-auto-set','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:app-work-answer','cw:attach-derived','cw:attach-pick','cw:attach-read','cw:blend-analyze','cw:blend-import','cw:blend-near','cw:blend-render-image','cw:blend-request','cw:blend-reset','cw:blend-status','cw:device-note','cw:library-read','cw:library-write','cw:pd-answer','cw:rt-debug','cw:soak-config','cw:soak-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat','cw:td-back-listen','cw:win-kit-bulk'];
+const QUIET_CHANNELS=['cw:ai-model-role-set','cw:ai-models-status','cw:app-auto-get','cw:app-auto-set','cw:app-run-start','cw:app-run-status','cw:app-run-stop','cw:app-work-answer','cw:attach-derived','cw:attach-pick','cw:attach-read','cw:autosave-flush','cw:blend-analyze','cw:blend-import','cw:blend-near','cw:blend-render-image','cw:blend-request','cw:blend-reset','cw:blend-status','cw:crash-note','cw:device-note','cw:library-read','cw:library-write','cw:pd-answer','cw:rt-debug','cw:soak-config','cw:soak-write','cw:source-intake-check','cw:source-intake-list','cw:source-intake-pick','cw:source-intake-read-maxpat','cw:td-back-listen','cw:win-kit-bulk'];
 // 모양 검사를 main 안에서 하는 채널은 믿는 화면의 한 번 부름에 맞는 모양을 줌(모양이 틀리면 그 채널이 거절하는 게 맞음)
 const TRUSTED_INPUT={'cw:pd-answer':{id:1},'cw:td-back-listen':{on:false},'cw:app-work-answer':{id:1}}; // 묻지 않은 번호 → 버림({status:'ignored'})
 function shell(){
@@ -43,7 +43,7 @@ test('IPC rejects other windows, subframes, navigated frames and null frames',()
   assert.equal(added,want,`${channel}: 믿는 화면에서 connections.cjs 호출 ${added}번(기대 ${want}번)`);
  }
  // IPC-PARITY-01: 손으로 세던 수(58) 대신 — 모든 채널은 믿는 화면에서만 connections.cjs에 닿고, 닿지 않는 채널은 아래 것뿐
- // (라이브러리 파일 · 분석 사본 · 내장 Blender 실행기는 제 모듈이 처리 — library-store.test · source-intake.test · blender-sidecar.test가 따로 시험 · cw:rt-debug = 환경 변수 글만 — rt-debug.test). 새 IPC는 이 목록을 고칠 필요가 없다;
+ // (라이브러리 파일 · 분석 사본 · 내장 Blender 실행기는 제 모듈이 처리 — library-store.test · source-intake.test · blender-sidecar.test가 따로 시험 · cw:rt-debug = 환경 변수 글만 — rt-debug.test · cw:crash-note·cw:autosave-flush = 화면 죽음 복구 — renderer-crash.test). 새 IPC는 이 목록을 고칠 필요가 없다;
  // connections.cjs를 거치지 않는 새 채널을 만들 때만 여기에 이유와 함께 더한다.
  assert.deepEqual(quiet.sort(),QUIET_CHANNELS);
  assert.ok(Object.keys(ipc).length>=60,`IPC 채널을 못 읽음: ${Object.keys(ipc).length}`);

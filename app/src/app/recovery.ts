@@ -117,3 +117,24 @@ export function readVersions(storage: Storage, workId: string, key = VERSIONS_KE
 export function keepPreviousVersions(storage: Storage): void {
   try { const t = storage.getItem(VERSIONS_KEY); if (t !== null) storage.setItem(PREVIOUS_VERSIONS_KEY, t) } catch { /* 저장소가 막혀 있으면 할 수 없음 */ }
 }
+
+// ---- CRASH-REC-01: 계속 바뀌는 동안에도 자동 저장 · 화면이 죽어 다시 띄웠을 때 알림 ----
+export const AUTOSAVE_DELAY_MS = 800
+/** 계속 바뀌어도(외부 값 잇기·AI 짓기가 1초에 여러 번 고침) 이만큼 안에는 한 번 쓴다 — 전에는 바뀔 때마다 기다림을 새로 시작해 바뀜이 멈출 때까지 한 번도 안 썼음 */
+export const AUTOSAVE_MAX_WAIT_MS = 2000
+
+/** 처음 안 쓴 바뀜이 생긴 시각(pendingSince)부터 따져 다음 쓰기까지 기다릴 ms */
+export function autosaveDelay(pendingSince: number, at: number, delay = AUTOSAVE_DELAY_MS, maxWait = AUTOSAVE_MAX_WAIT_MS): number {
+  return Math.max(0, Math.min(delay, pendingSince + maxWait - at))
+}
+
+const CRASH_REASON: Record<string, string> = { crashed: '오류로 멈춤', oom: '메모리 부족', killed: '강제로 꺼짐', 'abnormal-exit': '비정상 종료', 'launch-failed': '켜지 못함', 'integrity-failure': '무결성 오류', 'memory-eviction': '메모리 회수' }
+/** main이 화면을 다시 띄웠을 때 알릴 한 줄. 무엇을 잃었을 수 있는지까지 정직하게 */
+export function crashLine(note: { reason: string; times: number }, unsaved: boolean): string {
+  const why = CRASH_REASON[note.reason] ?? note.reason
+  const head = `앱 화면이 갑자기 꺼져(${why}${note.times > 1 ? ` · 1분 안에 ${note.times}번째` : ''}) 다시 띄웠어요`
+  const tail = '꺼지기 직전 1~2초의 편집은 빠졌을 수 있어요'
+  return unsaved
+    ? `${head} · 저장하지 않은 작업은 이 컴퓨터에 자동 저장돼 있어요("이어서 하기"로 되찾기) — ${tail}`
+    : `${head} · 이 컴퓨터에 남은 저장하지 않은 작업은 없어요 — ${tail}`
+}
