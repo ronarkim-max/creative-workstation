@@ -116,3 +116,33 @@ export function resolveGnInput(l: GnTarget, scene: BlendScene | null | undefined
   if (same.length > 1) return { state: 'unresolved', why: `'${l.input}' 이름의 입력이 ${same.length}개예요`, candidates: same.map((i) => i.id ?? `#${i.index}`) }
   return { state: 'unresolved', why: `입력 '${l.input}'이 없어요`, candidates: [] }
 }
+
+/**
+ * USER_ACTION_QUEUE 101(사용자 11-25 "알아서해" → 길 ① 코드로): Max 다리는 이름 없는 상자를 패치 안 차례(`/max/o3`)로 부르고,
+ * 저장된 상자 id(`p:max:<패치>#obj-N`)는 **패치에 저장 안 된 바뀜이 없을 때만** 준다(cw_max_patch.js savedId). 그래서 사람이 Max에서 앞 상자를
+ * 지우면 바로 그 순간(패치가 '저장 안 됨'이 됨) 뒤 상자들의 경로가 하나씩 당겨지고 id도 사라져, 경로+종류만으로는 다른 상자(같은 flonum)를
+ * '같음'으로 볼 수 있었다. 여기서 바로 앞 스냅숏에 id가 있던 상자 중 **종류·갈래·자리(패치 안 x·y)가 그대로인** 것에 그 id를 이어 붙인다 —
+ * 지운 상자 말고는 자리가 그대로라 같은 상자를 같은 대상으로 맞춤(resolveTarget이 'moved' → 새 경로로 · 지운 상자의 잇기는 미해결).
+ * ASSUMPTION MAX-UID-CARRY(Claude 11-25): 자리·종류가 같으면 같은 상자로 본다. 지키는 것 —
+ *  - 새 스냅숏에 파일 id가 하나라도 있으면(저장된 패치) 다리 답이 정본: 손대지 않음.
+ *  - 이어 붙일 상자는 앞에서도 뒤에서도 그 (종류·갈래·자리)에 **하나뿐**, 그 id를 이미 가진 상자가 없음.
+ *  - 새 스냅숏 상자 절반 이상이 앞 스냅숏의 id를 이어받아야 함(다른 패치를 연 것이면 이어 붙이지 않음). 다리가 다시 붙으면 앞 스냅숏을 잊음(bridges.ts).
+ *  - 옮긴 상자·글을 바꿔 종류가 바뀐 상자는 id 없음 → 지금처럼 경로+종류. 지운 상자의 바로 그 자리로 같은 종류 상자를 옮겨 놓으면 그 id를
+ *    물려받는다(남은 한계 — 저장하면 다리의 파일 id가 정본으로 돌아옴).
+ */
+export function carryMaxUids(prev: TdStructure | null | undefined, next: TdStructure): TdStructure {
+  const isFile = (u?: string) => !!u && uidScope(u) === 'file'
+  if (!prev || prev.root !== next.root || next.ops.some((o) => isFile(o.uid))) return next
+  const spot = (o: TdOp) => `${o.family}\u0000${o.type}\u0000${o.x}\u0000${o.y}`
+  const count = (ops: TdOp[]) => { const m = new Map<string, number>(); for (const o of ops) m.set(spot(o), (m.get(spot(o)) ?? 0) + 1); return m }
+  const before = count(prev.ops), after = count(next.ops)
+  const donor = new Map(prev.ops.filter((o) => isFile(o.uid) && before.get(spot(o)) === 1).map((o) => [spot(o), o.uid!]))
+  const taken = new Set(next.ops.map((o) => o.uid).filter(Boolean))
+  const give = new Map<TdOp, string>()
+  for (const o of next.ops) {
+    const u = o.uid ? undefined : donor.get(spot(o))
+    if (u && after.get(spot(o)) === 1 && !taken.has(u)) { give.set(o, u); taken.add(u) }
+  }
+  if (!give.size || give.size * 2 < next.ops.length) return next
+  return { ...next, ops: next.ops.map((o) => give.has(o) ? { ...o, uid: give.get(o)! } : o) }
+}

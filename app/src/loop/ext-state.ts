@@ -7,6 +7,7 @@ import { EXT_APPS, EXT_LIMITS } from '../model/ext-state.ts'
 import type { Project } from '../model/types.ts'
 import type { ExternalChange } from './external-history.ts'
 import { momentChanges, type TdStructure } from './td-structure.ts'
+import { uidScope } from './target-resolve.ts'
 
 /** 구조 사본 하나의 상한(글자) — 넘으면 사본은 빼고 그렇다고 적음(우리 몫은 그대로) */
 export const STRUCTURE_COPY_MAX = 400_000
@@ -104,6 +105,8 @@ export function compareExternalApp(app: ExtApp, saved: ExtAppState, current: TdS
   const sets = saved.sets.map((item): SetCompare => {
     if (!current) return { item, status: 'unknown', path: item.path }
     let op = byPath.get(item.path), renamed = false
+    // USER_ACTION_QUEUE 101: 그 경로에 **다른** 저장 id(같은 자리 비교 — uidScope)가 있으면 그 상자가 아님(Max에서 앞 상자를 지워 차례 이름이 밀림) → id로 찾음
+    if (op && item.uid && op.uid && op.uid !== item.uid && uidScope(op.uid) === uidScope(item.uid)) op = undefined
     if (!op && item.uid) { op = current.ops.find((o) => o.uid === item.uid); renamed = !!op }
     if (!op) return { item, status: 'missing', path: item.path, why: '그 자리가 지금 구조에 없어요' }
     const p = op.pars.find((q) => q.name === item.par)

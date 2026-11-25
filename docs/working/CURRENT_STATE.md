@@ -1,6 +1,13 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## USER_ACTION_QUEUE 101 Max 상자를 지워 차례 이름이 밀려도 같은 상자로(11-25 · `claude/core-maxid` · 사용자 "알아서해" → 길 ① 코드로) — PC 미반영
+- 문제: Max 다리는 이름 없는 상자를 패치 안 차례(`/max/o3`)로 부르고 저장 id(`p:max:<패치>#obj-N`)는 패치에 저장 안 된 바뀜이 없을 때만 준다 → 앞 상자를 지우면 뒤 경로가 당겨지고 id도 사라져, 경로+종류만으로 다른 상자(같은 flonum)를 '같음'으로 볼 수 있었음.
+- 고친 것: 경로 표기는 그대로. `carryMaxUids`(`app/src/loop/target-resolve.ts`) — 저장 안 된 스냅숏에서 바로 앞 스냅숏에 id가 있던 상자 중 종류·갈래·패치 자리(x·y)가 그대로이고 하나뿐인 것에 그 id를 이어 붙임(새 스냅숏에 파일 id가 있으면 다리 답이 정본 · 절반 미만이 맞으면 다른 패치로 보고 안 붙임 · 다리가 다시 붙으면 잊음 — `app/src/app/bridges.ts`). 그래서 기존 I119-B 길(resolveTarget 'moved' → 새 경로 · 지운 상자의 잇기는 미해결 · 다시 고르기)이 그대로 맞는 상자를 가리킴. 랜덤 구조의 Max 잇기도 expect(저장 id 포함)를 적음(`ext-random.ts`) · EXT-STATE 다시 열기 비교는 그 경로에 다른 저장 id가 있으면 id로 찾음(`ext-state.ts`). id가 없는 상자는 지금처럼 경로+종류.
+- ASSUMPTION MAX-UID-CARRY(Claude): 자리·종류가 같으면 같은 상자. 남은 한계 — 지운 상자의 바로 그 자리로 같은 종류 상자를 옮겨 놓으면 그 id를 물려받음(저장하면 다리의 파일 id가 정본으로 돌아옴) · 옮긴 상자/종류 바뀐 상자는 id 없이 경로+종류.
+- 시험: 단위 `target-resolve.test.ts`(101 두 개) · `ext-state.test.ts`(101 하나) — 25/25 · 가짜 Max e2e `i119-chain` · `ext-state` · `blend-max` 3/3 · tsc 통과. 전체 `npm run check`는 안 돌림(지시). 진짜 Max 9에서 상자 지우기·더하기 확인은 안 함.
+- Philosophy fit: 사람이 Max에서 직접 상자를 지우고 더하는 편집 자유를 지키면서 잇기가 다른 상자에 조용히 쓰지 않게 함(원본·정직) · 줄인 것 없음.
+
 ## EXT-EDIT-IN-01 외부 프로그램에서 직접 고친 것 반영 — Blender 고친 파일 받아들이기 넓힘 · TD·Max 선 번호(11-25 · `claude/core-extedit` · 가이드 P0-01) — PC 미반영
 - 한 일(Blender): MOMENT-01의 상태 비교를 `app/src/loop/blend-edit-in.ts`로 옮겨 넓힘(blend-moment.ts는 다시 내보냄). 사이드카 `state`에 노드 자리·설정 전부(글+종류)·램프·곡선·값 노드 출력 · 재질 노드 트리 전부(`shaders`) · 모디파이어 평문 설정·렌더 켜기 · 부모 역행렬 · 앱이 더한 표 · 메시 점·면·UV 지문(기본 도형이면 `primitive`) · 키프레임(물체·GN 그룹·재질 트리) · 드라이버를 더함. 새 구조 편집 셋(`blender_struct_edit.py` — 되돌리기 짝 포함): `node-move` · `mod-set`(수정자 설정) · `fcurve-set`(키프레임 곡선 통째). `invert` partial(편집마다 따로 — 거절은 Blender가 말한 이유, 나머지는 앞 편집이 든 장면 기준으로 차례로). 앱 `adoptResolve`가 되돌리기를 사이드카에 물어 작품 명령 한 칸으로(받아들이기 칸 '순간'은 그대로 — 새 화면 없음).
 - 함께 고친 결함(코드로): 앱이 더한 셰이더 무늬 노드(Noise 등)를 빼기(=실행 취소)가 거절되던 것(안쪽 Texture Mapping 블록 — 새 노드와 같으면 받음) · 앱이 더한 기본 도형에 UV가 없던 것(Blender Add → Mesh와 점·면·UV가 같게 — 여섯 도형) · -0 든 되돌리기를 작품 형식이 거절하던 것.

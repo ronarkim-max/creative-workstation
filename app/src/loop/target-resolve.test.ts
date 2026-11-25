@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expectFrom, repickBinding, repickCandidates, resolveGnInput, resolveTarget, uidScope, writePath } from './target-resolve.ts'
+import { carryMaxUids, expectFrom, repickBinding, repickCandidates, resolveGnInput, resolveTarget, uidScope, writePath } from './target-resolve.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 import type { ExternalBinding } from '../model/types.ts'
 import type { BlendScene } from './blend-sidecar.ts'
@@ -126,5 +126,36 @@ describe('I119-B 남은 몫: 다리가 주는 안정 ID 두 갈래(세션 s: · 
     expect(resolveTarget(nb!, s)).toEqual({ state: 'same', path: '/max/gain' })
     expect(repickBinding(b, s, '/max/t')).toBeNull() // 종류가 다른 것은 고를 수 없음
     expect(repickBinding(b, s, '/max/none')).toBeNull()
+  })
+})
+
+describe('USER_ACTION_QUEUE 101 Max 상자를 지워 차례 이름(/max/oN)이 밀려도 저장 id가 같은 상자를 같은 대상으로', () => {
+  const box = (path: string, x: number, uid?: string, type = 'flonum'): TdOp => ({ ...op(path, type, 'BOX', [par('value', 0)], uid), x, y: -40 })
+  const saved = S(box('/max/o0', 0, 'p:max:m#obj-1'), box('/max/o1', 90, 'p:max:m#obj-2'), box('/max/o2', 180, 'p:max:m#obj-3'), box('/max/o3', 270, 'p:max:m#obj-4'))
+  // 사람이 앞 상자 obj-2를 지움 → 패치가 '저장 안 됨'이라 다리는 id를 안 줌 · 뒤 상자들이 하나씩 당겨짐(o2 → o1, o3 → o2)
+  const dirty = S(box('/max/o0', 0), box('/max/o1', 180), box('/max/o2', 270))
+  it('자리·종류가 그대로인 상자에 앞 스냅숏의 id를 이어 붙임 → 잇기는 옮겨진 같은 상자로 · 지운 상자의 잇기는 미해결(다른 상자에 안 씀)', () => {
+    const now = carryMaxUids(saved, dirty)
+    expect(now.ops.map((o) => o.uid)).toEqual(['p:max:m#obj-1', 'p:max:m#obj-3', 'p:max:m#obj-4'])
+    const toO2: ExternalBinding = { program: 'max', path: '/max/o2', par: 'value', label: 'x', expect: expectFrom(saved.ops[2]!, 'value') }
+    expect(resolveTarget(toO2, now)).toMatchObject({ state: 'moved', path: '/max/o1' })
+    expect(resolveTarget(toO2, dirty)).toEqual({ state: 'same', path: '/max/o2' }) // 고치기 전: 다른 상자(obj-4)를 같다고 봄
+    const toDeleted: ExternalBinding = { program: 'max', path: '/max/o1', par: 'value', label: 'x', expect: expectFrom(saved.ops[1]!, 'value') }
+    expect(resolveTarget(toDeleted, now).state).toBe('unresolved')
+    // 계속 저장 안 된 채로 다음 스냅숏 — 이어 붙인 id가 이어짐
+    expect(carryMaxUids(now, dirty).ops.map((o) => o.uid)).toEqual(['p:max:m#obj-1', 'p:max:m#obj-3', 'p:max:m#obj-4'])
+  })
+  it('id가 없던 패치(저장 안 됨) · 다리가 id를 준 스냅숏(저장됨 — 다리 답이 정본) · 다른 패치 · 옮긴 상자 · 종류 바뀐 상자 · 같은 자리 둘은 이어 붙이지 않음', () => {
+    expect(carryMaxUids(null, dirty)).toBe(dirty)
+    expect(carryMaxUids(S(box('/max/o0', 0), box('/max/o1', 90)), dirty)).toBe(dirty)
+    const clean = S(box('/max/o0', 0, 'p:max:m#obj-1'), box('/max/o1', 180))
+    expect(carryMaxUids(saved, clean)).toBe(clean)
+    expect(carryMaxUids(saved, S(box('/max/o0', 500), box('/max/o1', 600), box('/max/o2', 0)))).toEqual(S(box('/max/o0', 500), box('/max/o1', 600), box('/max/o2', 0))) // 절반 넘게 안 맞음 = 다른 패치일 수 있음
+    // obj-3을 옮기고(180 → 185) obj-4는 글을 바꿔 종류가 바뀜(toggle) — 절반(obj-1·obj-2)은 그대로라 이어 붙이되 두 상자는 id 없음
+    const moved = carryMaxUids(saved, S(box('/max/o0', 0), box('/max/o1', 90), box('/max/o2', 185), box('/max/o3', 270, undefined, 'toggle')))
+    expect(moved.ops.map((o) => o.uid)).toEqual(['p:max:m#obj-1', 'p:max:m#obj-2', undefined, undefined])
+    const twin = carryMaxUids(saved, S(box('/max/o0', 0), box('/max/o1', 180), box('/max/o2', 180), box('/max/o3', 270)))
+    expect(twin.ops.map((o) => o.uid)).toEqual(['p:max:m#obj-1', undefined, undefined, 'p:max:m#obj-4'])
+    expect(carryMaxUids({ ...saved, root: '/other' }, dirty)).toBe(dirty)
   })
 })

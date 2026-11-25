@@ -24,6 +24,7 @@ import { MAX_EXPR_VOICES, exprVoiceNode } from './expr-voice.ts'
 import { exprPictureNode } from './expr-picture.ts'
 import { oscNode } from './oscillators.ts'
 import { LIVE_WRITE_SAFE, MESH_NAMES, MESH_TAG, VALUE_PORT, readNode, writeNode, type MeshProgram } from './mesh.ts'
+import { expectFrom } from './target-resolve.ts'
 import { TOPOLOGY_LABEL, type Topology } from './start.ts'
 
 export interface ExtSources { td: TdStructure | null; blender: TdStructure | null; ableton: TdStructure | null; max: TdStructure | null }
@@ -62,8 +63,9 @@ export function extSlots(s: ExtSources): { reads: Slot[]; writes: Slot[] } {
     const p = o.pars.find((q) => q.name === 'value' && num(q.value))
     if (!p) continue
     const [lo, hi] = rangeOf(p), name = o.path.split('/').pop() ?? o.name
-    reads.push({ b: { program: 'max', path: o.path, par: 'value', label: name }, label: `${name} · Max 값`, lo, hi, program: 'max' })
-    if (/_in$/.test(o.path)) writes.push({ b: { program: 'max', path: o.path, par: 'value', label: name }, label: `${name} · Max 입력 상자`, lo, hi, program: 'max' })
+    const expect = expectFrom(o, 'value') // USER_ACTION_QUEUE 101: 잇는 순간 본 상자(저장 id 포함) — 앞 상자를 지워 차례 이름이 밀려도 같은 상자로/미해결
+    reads.push({ b: { program: 'max', path: o.path, par: 'value', label: name, expect }, label: `${name} · Max 값`, lo, hi, program: 'max' })
+    if (/_in$/.test(o.path)) writes.push({ b: { program: 'max', path: o.path, par: 'value', label: name, expect }, label: `${name} · Max 입력 상자`, lo, hi, program: 'max' })
   }
   for (const o of (s.ableton?.ops ?? []).filter((x) => x.family === 'DEVICE' && !BRIDGE.test(x.name)))
     for (const p of o.pars.filter((q) => constNum(q) && !TOGGLE.test(`${q.name} ${q.label}`)).slice(0, 4)) {
