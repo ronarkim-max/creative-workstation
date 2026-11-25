@@ -76,7 +76,7 @@ describe('EXT-STATE-01 다시 열었을 때 비교', () => {
 describe('USER_ACTION_QUEUE 101 다시 열었을 때 그 경로에 다른 저장 id의 상자가 있으면(차례 이름이 밀림) id로 찾음', () => {
   it('같은 경로 · 다른 id → 그 id의 상자(옮겨짐) · 그 id가 없으면 없음(다른 상자 값으로 비교하지 않음)', () => {
     const box = (path: string, uid: string, v: number): TdStructure['ops'][number] => ({ path, name: path, type: 'flonum', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'value', label: '값', value: v, mode: 'constant' }], uid })
-    const saved = { sets: [{ path: '/max/o2', par: 'value', value: 5, label: 'o2', uid: 'p:max:m#obj-3' }], plugs: [], builds: [] }
+    const saved = { savedAt: 0, sets: [{ path: '/max/o2', par: 'value', value: 5, label: 'o2', uid: 'p:max:m#obj-3' }], plugs: [], builds: [] }
     const shifted: TdStructure = { v: 1, root: '/max', ops: [box('/max/o1', 'p:max:m#obj-3', 5), box('/max/o2', 'p:max:m#obj-4', 9)] }
     expect(compareExternalApp('max', saved, shifted).sets[0]).toMatchObject({ status: 'same', path: '/max/o1', renamed: true })
     const gone: TdStructure = { v: 1, root: '/max', ops: [box('/max/o2', 'p:max:m#obj-4', 9)] }
