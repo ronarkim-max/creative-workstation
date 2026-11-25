@@ -138,14 +138,15 @@ test('바깥 겹(같은 플래그로 띄운 탐침): 파일 쓰기·다른 파�
     const env = Object.keys(process.env).filter((k) => k !== 'ELECTRON_RUN_AS_NODE');
     require(${JSON.stringify(CHILD)}); // 안쪽 파일이 켜는 모듈 막기
     t('netModule', () => require('node:net')); t('httpModule', () => require('node:http')); t('dnsModule', () => require('dns')); t('fsAgain', () => require('fs'));
+    t('stdout', () => process.stdout); t('stdin', () => process.stdin); t('handles', () => process._getActiveHandles()); // CM-05: 스트림(net.Socket) 길 없음
     out.env = env.length;
-    process.stdout.write(JSON.stringify(out) + '\\n'); process.exit(0);`);
+    fs.writeSync(1, JSON.stringify(out) + '\\n'); process.exit(0);`);
   const { cmd, argv, env } = childSpawn({ quickjs: QJ, netns: netnsAvailable(), entry: probe, extraRead: [CHILD] });
   const r = cp.spawnSync(cmd, argv, { env, encoding: 'utf8', timeout: 10000, input: '' });
   const out = JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('{"write"')));
   assert.equal(out.write, 'ERR_ACCESS_DENIED'); assert.equal(out.readOther, 'ERR_ACCESS_DENIED');
   assert.equal(out.spawn, 'ERR_ACCESS_DENIED'); assert.equal(out.worker, 'ERR_ACCESS_DENIED');
-  for (const k of ['netModule', 'httpModule', 'dnsModule', 'fsAgain']) assert.equal(out[k], 'threw', k);
+  for (const k of ['netModule', 'httpModule', 'dnsModule', 'fsAgain', 'stdout', 'stdin', 'handles']) assert.equal(out[k], 'threw', k);
   assert.equal(out.env, 0);
   assert.equal(fs.existsSync(path.join(dir, 'w.txt')), false);
   if (netnsAvailable()) { // 모듈 막기 전에 네트워크를 쥔 경우도: 이름공간 안에는 밖으로 가는 길이 없음
