@@ -432,7 +432,7 @@ class Converter:
                     else:
                         notes.append(f'list length from {cls.get(sb["id"]) or sb.get("maxclass")} unknown — lists of 3+ numbers play only their first segment in vline~')
                 ctx['objects'][b['id']] = {'pd': 'vline~', 'how': 'rule:line~→vline~', 'n_in': 3, 'n_out': 1, 'level': level, 'basis': 'doc+run+max',
-                                           'why': 'Max line~ "target time ..." segments → vline~ "target time delay" chained; same shape, timing within ±2 samples (Max 9 recorded on PC, AIX-2 2026-11-26: shape error 0.0022, segment end ~1.7 samples apart — Max line~ vs vline~ end-of-segment sample handling)' + ('; ' + '; '.join(notes) if notes else '')}
+                                           'why': 'Max line~ "target time ..." segments → vline~ "target time delay" chained; same formula; measured only for a 2-segment literal message (1 2 0 405) at 44.1 kHz: Max 9 one PC recording (AIX-2, re-judged 2026-11-26 with a line-fit judge tested on synthetic waveforms) peak and zero times within ±1 sample of the formula (Max decay ramp ~0.47 sample earlier than Pd vline~), largest shape gap 0.0022 at the segment corner (Max sets the target on the last sample of a segment); not checked: other sample rates, signal vector sizes, Max version/overdrive, longer segment lists, retriggering mid-ramp (the earlier "1.7 samples apart" came from a threshold bias in the old judge, not from the engines)' + ('; ' + '; '.join(notes) if notes else '')}
         return ctx
 
     def outlet_kind(self, b, so, cls):
