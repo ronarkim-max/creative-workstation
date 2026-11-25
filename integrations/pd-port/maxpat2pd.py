@@ -11,6 +11,12 @@
 - 고치는 것(뜻을 지키려고): `#0`→`$0`, `#1..`→`$1..` · trigger/pack/unpack 인자 `i`→`f` · Max `; dsp start|stop` → `; pd dsp 1|0` ·
   신호 산술(`*~ 0.5` 등)의 오른쪽 입구에 신호 선이 오면 인자를 뺌(Pd는 인자가 있으면 오른쪽 입구가 수만 받음 — d_arithmetic.c) ·
   DB가 Pd 입출구 수를 알 때 그 밖으로 가는 선은 빼고 보고.
+- 사건 순서(SEMPORT-01, 11-25): Max는 한 출구에서 여러 입구로 갈 때 **받는 입구의 자리**로 순서를 정한다(오른쪽 → 왼쪽, 같으면 아래 → 위 —
+  Cycling '74 Max 8 Tutorial 5 "Message Order and Debugging" [doc]). Pd는 선을 만든 차례로 보낸다(0.56.5 m_obj.c obj_connect가 끝에 붙임 — 공식적으로는
+  "정해지지 않음") → 제어 출구 갈래가 둘 이상이면 Max 차례로 펼친 `[t a a …]`를 모든 Max 상자 뒤에 넣는다(Pd trigger는 오른쪽 → 왼쪽이 문서로 보장 ·
+  사람이 보고 고칠 수 있는 보통 상자). 신호 출구 갈래는 순서가 뜻이 없어 그대로. `--order none` = 옛 동작(선 차례 그대로 — 비교 기준선).
+- 의미 계약(SEMPORT-01): 보고 `semantic`에 항목(상자·사건 순서·시간)마다 exact(의미 보존)/conditional(조건부 동등)/approximate(근사)/unsupported(미지원)
+  + 이유 + 근거(source/doc/run/belief). 전체 = 가장 약한 것. 진짜 엔진 대조는 app/tools/semport.test.ts(사건 열).
 - 하지 않는 것(지금): 메시지 글의 뜻 바꾸기(예 Max `line~`용 "1 3, 0 260" → `vline~`용) · gate↔spigot 선 바꿔 꽂기 · tapin~/tapout~
   짝을 이름으로 바꾸기 · poly~/pfft~/gen~/js/bpatcher. 모두 "못 옮김 + 이유"로 보고.
 - 근거 등급: 이 변환 결과는 RECONSTRUCTED(DB 규칙으로 짜 맞춤)다. **진짜 Pd 엔진에서 열어 보고 소리를 잰 것은 B·C 몫** —
@@ -122,10 +128,13 @@ class ConvertError(Exception):
 
 
 class Converter:
-    def __init__(self, db, libs=('vanilla',), fudi=False):
-        self.db, self.libs, self.fudi = db, set(libs), fudi
+    def __init__(self, db, libs=('vanilla',), fudi=False, order='max'):
+        if order not in ('max', 'none'):
+            raise ValueError('order must be max or none')
+        self.db, self.libs, self.fudi, self.order = db, set(libs), fudi, order
         self.report = {'evidence': 'RECONSTRUCTED (objects.json rules — not opened in a real Pd engine)', 'engine_checked': False,
-                       'libs': sorted(self.libs), 'converted': [], 'unconverted': [], 'dropped_cords': [], 'warnings': [], 'needs_declare': [], 'port_moves': []}
+                       'libs': sorted(self.libs), 'converted': [], 'unconverted': [], 'dropped_cords': [], 'warnings': [], 'needs_declare': [], 'port_moves': [],
+                       'event_order': [], 'order_mode': order}
 
     def warn(self, where, msg):
         self.report['warnings'].append({'at': where, 'text': msg})
@@ -257,6 +266,7 @@ class Converter:
             out.append(f'{kind} {x} {y} {text};' if self.fudi else f'#X {kind} {x} {y} {text};')
             if len(r) > 6:
                 notes.append((x, y + 24, f'max2pd: not converted — see report ({b["id"]})'))
+        kept = []
         for l in lines:
             (s, so), (d, di) = l['source'], l['destination']
             if s not in index or d not in index:
@@ -266,11 +276,82 @@ class Converter:
             if (n_out is not None and so >= n_out) or (n_in is not None and di >= n_in):
                 self.report['dropped_cords'].append({'at': path, 'cord': [s, so, d, di], 'why': f'Pd box has {n_out} outlets / {n_in} inlets'})
                 continue
-            c = f'connect {index[s]} {so} {index[d]} {di};'
+            kept.append((s, so, d, di))
+        byid = {b['id']: b for b in boxes}
+        conns, n_extra = [], len(boxes)
+        groups = {}
+        for c in kept:
+            groups.setdefault((c[0], c[1]), []).append(c)
+        done_groups = set()
+        for c in kept:
+            key = (c[0], c[1])
+            grp = groups[key]
+            if len(grp) < 2:
+                conns.append((index[c[0]], c[1], index[c[2]], c[3]))
+                continue
+            if key in done_groups:
+                continue
+            done_groups.add(key)
+            rows = self.fan_out(path, byid, cls, key, grp)
+            if rows is None:  # 신호·모름·--order none → 선 차례 그대로
+                conns.extend((index[g[0]], g[1], index[g[2]], g[3]) for g in grp)
+                continue
+            src = byid[key[0]]
+            sx, sy, _, sh = (list(src.get('patching_rect') or [0, 0, 0, 22]) + [0, 22])[:4]
+            n = len(rows)
+            tx, ty = int(round(sx)), int(round(sy + (sh or 22) + 4))
+            out.append(f'obj {tx} {ty} t' + ' a' * n + ';' if self.fudi else f'#X obj {tx} {ty} t' + ' a' * n + ';')
+            ti = n_extra
+            n_extra += 1
+            conns.append((index[key[0]], key[1], ti, 0))
+            for k, g in enumerate(rows):  # rows = Max 차례(처음 받는 곳이 먼저) → trigger 오른쪽 출구부터
+                conns.append((ti, n - 1 - k, index[g[2]], g[3]))
+        for a, ao, b, bi in conns:
+            c = f'connect {a} {ao} {b} {bi};'
             out.append(c if self.fudi else '#X ' + c)
         for x, y, t in notes:
             out.append(f'text {x} {y} {esc(t)};' if self.fudi else f'#X text {x} {y} {esc(t)};')
         return out
+
+    @staticmethod
+    def inlet_xy(b, inlet):
+        """Max 입구 자리(받는 입구의 자리가 순서를 정함 — 선 모양 아님 [doc]). 입구 i = 상자 왼쪽 + i·(폭−7)/(입구 수−1)."""
+        x, y, w = (list(b.get('patching_rect') or [0, 0, 0]) + [0, 0, 0])[:3]
+        n = int(b.get('numinlets') or 1)
+        return (x + (inlet * (w - 7) / (n - 1) if n > 1 else 0), y)
+
+    def fan_out(self, path, byid, cls, key, grp):
+        """한 출구 → 여러 입구. Max 차례(오른쪽 → 왼쪽, 같으면 아래 → 위)로 줄 세운 연결들 또는 None(그대로 두기)."""
+        s, so = key
+        src = byid[s]
+        where = f"{path}/{s}"
+        ot = (src.get('outlettype') or [])
+        kind = ot[so] if so < len(ot) else None
+        if kind is None and src.get('maxclass') == 'newobj':
+            kind = 'signal?' if cls.get(s, '').endswith('~') else None
+        if kind in ('signal', 'multichannelsignal'):
+            return None  # 신호 갈래: 더하기·DSP 정렬이라 차례가 뜻이 없음
+        pd_order = [f"{g[2]}:{g[3]}" for g in grp]
+        rows = sorted(grp, key=lambda g: tuple(-v for v in self.inlet_xy(byid[g[2]], g[3])))
+        max_order = [f"{g[2]}:{g[3]}" for g in rows]
+        pos = [self.inlet_xy(byid[g[2]], g[3]) for g in rows]
+        tie = len(set(pos)) < len(pos)
+        ent = {'at': where, 'outlet': so, 'max_order': max_order, 'pd_cord_order': pd_order, 'same_as_cords': max_order == pd_order}
+        if kind == 'signal?':
+            ent.update(action='kept-cord-order', level='conditional', why='outlet type not saved and box is a ~ object — assumed signal (no trigger); if it is a control outlet, Pd order = cord creation order')
+            self.report['event_order'].append(ent)
+            return None
+        if self.order == 'none':
+            ent.update(action='kept-cord-order', level='conditional',
+                       why='--order none: Pd sends in cord creation order (m_obj.c obj_connect appends; documented as undefined) — matches Max only by chance' + ('' if not ent['same_as_cords'] else ' (here the cord order happens to equal Max order)'))
+            self.report['event_order'].append(ent)
+            return None
+        ent.update(action='trigger-inserted', trigger_outlets=len(rows),
+                   level='conditional' if tie else 'exact',
+                   why=('two receiving inlets at the same place — Max order between them is not documented' if tie else
+                        'fan-out expanded into [t a …] in Max order (right-to-left, then bottom-to-top of receiving inlets [doc]); Pd trigger fires right-to-left [doc]'))
+        self.report['event_order'].append(ent)
+        return rows
 
     def port_x_order(self, boxes, path):
         """[in N]/[in~ N](그리고 out)의 Max 번호 순서 = Pd x 순서가 되게 x를 정함. 원래 x들을 번호 순서대로 다시 나눠 주고
@@ -326,6 +407,7 @@ class Converter:
             raise
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
             raise ConvertError('bad-structure', f'unexpected .maxpat structure: {type(e).__name__}: {e}') from None
+        self.report['semantic'] = semantic(self.report, self.db)
         if self.fudi:
             if self.report['needs_declare']:
                 self.warn('', 'needs libraries: ' + ' '.join(self.report['needs_declare']) + ' (not in the app-embedded Pd yet)')
@@ -338,6 +420,50 @@ class Converter:
             head.append(f'#X declare {libs};')
             body.append(f'#X obj 0 0 declare {libs};')
         return '\n'.join(head + body) + '\n'
+
+
+LEVELS = ('exact', 'conditional', 'approximate', 'unsupported')
+LEVEL_KO = {'exact': '의미 보존', 'conditional': '조건부 동등', 'approximate': '근사', 'unsupported': '미지원'}
+
+
+def semantic(rep, db):
+    """의미 계약 요약(SEMPORT-01) — 상자·사건 순서·시간 항목마다 네 분류 + 이유 + 근거. 전체 = 가장 약한 것(미지원이 있으면 의미 보존이라 하지 않음).
+    근거: doc(공식 문서) · source(소스를 읽음) · belief(DB의 모형 지식 — 확인 전) · rule(이 변환기 규칙). 진짜 엔진 대조(run)는 시험이 따로 붙인다."""
+    items = []
+    for c in rep['converted']:
+        how, at = c['how'], c['at']
+        if how == 'vanilla':
+            o = db.get(split_text(c['max'])[0]) if c['max'] else None
+            diffs = [f"{d['text']} [{d['basis']}]" for d in (o['semantic_diff'] if o else [])]
+            lv = 'exact' if c.get('match') == 'exact' else 'conditional'
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': lv,
+                          'why': ('objects.json match=exact' if lv == 'exact' else 'objects.json match=near — holds under: ' + ' | '.join(diffs[:3])),
+                          'basis': 'db:' + ','.join(sorted({d['basis'] for d in (o['semantic_diff'] if o else [])}) or ['none'])})
+        elif how == 'cyclone':
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'conditional', 'why': 'cyclone is a Max-compatibility clone — not run against Max here', 'basis': 'doc'})
+        elif how == 'else':
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'approximate', 'why': 'ELSE counterpart; argument meaning may differ', 'basis': 'belief'})
+        elif how == 'ui':
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'conditional', 'why': 'UI box → Pd GUI (number types, ranges, display differ)', 'basis': 'belief'})
+        else:  # message · subpatch · port
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'exact', 'why': how, 'basis': 'rule'})
+    for w in rep['warnings']:
+        if 'message to Max' in w['text']:
+            items.append({'at': w['at'], 'aspect': 'object', 'level': 'unsupported', 'why': w['text'], 'basis': 'rule'})
+    for u in rep['unconverted']:
+        items.append({'at': u['at'], 'aspect': 'object', 'max': u['max'], 'level': 'unsupported', 'why': u['why'], 'basis': 'db'})
+    for d in rep['dropped_cords']:
+        items.append({'at': d['at'], 'aspect': 'cord', 'level': 'unsupported', 'why': f"cord {d['cord']} dropped: {d['why']}", 'basis': 'rule'})
+    for e in rep['event_order']:
+        items.append({'at': e['at'], 'aspect': 'event-order', 'level': e['level'], 'why': e['why'], 'basis': 'doc',
+                      'max_order': e['max_order'], 'pd': e['action']})
+    if any(c['pd'].split(' ')[0].endswith('~') for c in rep['converted'] if c.get('pd')):
+        items.append({'at': '/', 'aspect': 'time', 'level': 'conditional', 'basis': 'doc',
+                      'why': 'sample rate and Max signal vector size are not stored in .maxpat — compare at the same rate; Pd block = 64 (block-quantized events like line~/sig~ land on 64-sample boundaries)'})
+    worst = max((LEVELS.index(i['level']) for i in items), default=0)
+    count = {lv: sum(1 for i in items if i['level'] == lv) for lv in LEVELS}
+    return {'overall': LEVELS[worst], 'overall_ko': LEVEL_KO[LEVELS[worst]], 'count': count, 'items': items,
+            'engine_checked': False, 'note': 'levels are claims from rules/docs; engine trace comparison is separate (app/tools/semport.test.ts)'}
 
 
 def pd_to_ops(text):
@@ -389,6 +515,7 @@ def main(argv=None):
     ap.add_argument('--fudi', action='store_true', help='dynamic-patching sentences (obj/msg/connect) for the app-embedded Pd canvas')
     ap.add_argument('--ops', action='store_true', help='JSON op list for the common patch control layer (B: desktop/patch-control.cjs runTx)')
     ap.add_argument('--force', action='store_true')
+    ap.add_argument('--order', default='max', choices=('max', 'none'), help='max: expand control fan-outs into [t a ..] in Max order (default) · none: keep cord order (baseline)')
     a = ap.parse_args(argv)
     src = os.path.abspath(a.maxpat)
     for dst in (a.out, a.report):
@@ -396,7 +523,7 @@ def main(argv=None):
             sys.exit('refusing to write over the input file')
         if dst and os.path.exists(dst) and not a.force:
             sys.exit(f'{dst} exists (use --force)')
-    conv = Converter(load_db(), libs=[s.strip() for s in a.libs.split(',') if s.strip()], fudi=a.fudi)
+    conv = Converter(load_db(), libs=[s.strip() for s in a.libs.split(',') if s.strip()], fudi=a.fudi, order=a.order)
     if a.ops and a.fudi:
         sys.exit('--ops and --fudi are exclusive')
     try:
@@ -430,7 +557,7 @@ def main(argv=None):
         with open(a.report, 'w', encoding='utf-8') as f:
             f.write(rep + '\n')
     r = conv.report
-    print(f"converted {len(r['converted'])} · unconverted {len(r['unconverted'])} · dropped cords {len(r['dropped_cords'])} · warnings {len(r['warnings'])}", file=sys.stderr)
+    print(f"converted {len(r['converted'])} · unconverted {len(r['unconverted'])} · dropped cords {len(r['dropped_cords'])} · warnings {len(r['warnings'])} · fan-outs ordered {sum(1 for e in r['event_order'] if e['action'] == 'trigger-inserted')} · semantic {r['semantic']['overall']}", file=sys.stderr)
 
 
 if __name__ == '__main__':

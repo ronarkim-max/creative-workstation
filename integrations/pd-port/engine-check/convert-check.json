@@ -1,29 +1,45 @@
 {
- "at": "2026-11-25T06:23:44.828Z",
- "commit": "a92625bf",
+ "at": "2026-11-25T12:11:54.993Z",
+ "commit": "f92d51f6",
  "engine": "pd-serve(Pd 0.56.5 f009fd8) LOAD + dsptest wasm 2초",
  "summary": {
-  "files": 18,
-  "loaded": 17,
-  "boxes": 396,
+  "files": 19,
+  "loaded": 18,
+  "boxes": 421,
   "placeholders": 62,
   "unexpectedFailed": 0,
-  "connectionsKeptAll": 17,
+  "connectionsKeptAll": 18,
   "withLogErrors": 0,
   "intentPass": 2,
   "intentTried": 2,
-  "audible": 3,
-  "nan": 0
+  "audible": 4,
+  "nan": 0,
+  "triggers": 11,
+  "orderFixed": 10
  },
  "rows": [
   {
    "file": "app/e2e/assets/ref/a/patch.maxpat",
-   "convertMs": 106,
+   "convertMs": 207,
    "report": {
     "converted": 4,
     "unconverted": 0,
     "droppedCords": 0,
     "warnings": 11
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "conditional",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 0
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -52,7 +68,7 @@
      "clipped": 2,
      "silent": false
     },
-    "ms": 80
+    "ms": 94
    },
    "lint": [],
    "intent": {
@@ -66,12 +82,26 @@
   },
   {
    "file": "app/e2e/assets/ref/b/patch.maxpat",
-   "convertMs": 163,
+   "convertMs": 95,
    "report": {
     "converted": 5,
     "unconverted": 0,
     "droppedCords": 0,
     "warnings": 12
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "conditional",
+    "count": {
+     "exact": 1,
+     "conditional": 5,
+     "approximate": 0,
+     "unsupported": 0
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -100,7 +130,7 @@
      "clipped": 1,
      "silent": false
     },
-    "ms": 95
+    "ms": 18
    },
    "lint": [],
    "intent": {
@@ -114,20 +144,34 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/A-irregular.maxpat",
-   "convertMs": 263,
+   "convertMs": 112,
    "report": {
     "converted": 37,
     "unconverted": 13,
     "droppedCords": 1,
     "warnings": 50
    },
+   "eventOrder": {
+    "fanOuts": 1,
+    "triggers": 1,
+    "differedFromCordOrder": 1
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 7,
+     "conditional": 32,
+     "approximate": 0,
+     "unsupported": 14
+    }
+   },
    "loadMs": 1,
    "engine": {
-    "boxes": 50,
+    "boxes": 51,
     "failedPlaceholders": 13,
     "failedOther": [],
-    "connections": 37,
-    "fileConnections": 37,
+    "connections": 38,
+    "fileConnections": 38,
     "connectionsKept": true,
     "logErrors": [],
     "couldntCreate": 13,
@@ -148,7 +192,7 @@
      "clipped": 0,
      "silent": false
     },
-    "ms": 52
+    "ms": 43
    },
    "lint": [
     "feedback-loop-no-delay@34",
@@ -161,12 +205,26 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/C-saved-before-edit.maxpat",
-   "convertMs": 172,
+   "convertMs": 112,
    "report": {
     "converted": 3,
     "unconverted": 0,
     "droppedCords": 0,
     "warnings": 1
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "conditional",
+    "count": {
+     "exact": 1,
+     "conditional": 2,
+     "approximate": 0,
+     "unsupported": 0
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -195,7 +253,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 40
+    "ms": 17
    },
    "lint": [
     "no-output@"
@@ -207,12 +265,26 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/voice.maxpat",
-   "convertMs": 172,
+   "convertMs": 250,
    "report": {
     "converted": 5,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 6
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 3,
+     "conditional": 3,
+     "approximate": 0,
+     "unsupported": 1
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -241,7 +313,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 3
+    "ms": 59
    },
    "lint": [
     "no-output@",
@@ -251,14 +323,28 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/coupled.maxpat",
-   "convertMs": 152,
+   "convertMs": 340,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
    },
-   "loadMs": 0,
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
+   },
+   "loadMs": 2,
    "engine": {
     "boxes": 5,
     "failedPlaceholders": 1,
@@ -285,7 +371,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 56
+    "ms": 146
    },
    "lint": [
     "no-output@",
@@ -295,14 +381,28 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/driven.maxpat",
-   "convertMs": 150,
+   "convertMs": 233,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
    },
-   "loadMs": 3,
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
+   },
+   "loadMs": 0,
    "engine": {
     "boxes": 5,
     "failedPlaceholders": 1,
@@ -329,7 +429,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 14
+    "ms": 37
    },
    "lint": [
     "no-output@",
@@ -339,14 +439,28 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/fall.maxpat",
-   "convertMs": 173,
+   "convertMs": 107,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
    },
-   "loadMs": 3,
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
+   },
+   "loadMs": 4,
    "engine": {
     "boxes": 5,
     "failedPlaceholders": 1,
@@ -373,7 +487,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 36
+    "ms": 61
    },
    "lint": [
     "no-output@",
@@ -383,12 +497,26 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/leaky.maxpat",
-   "convertMs": 354,
+   "convertMs": 150,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -417,7 +545,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 36
+    "ms": 49
    },
    "lint": [
     "no-output@",
@@ -427,12 +555,26 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/pendulum.maxpat",
-   "convertMs": 170,
+   "convertMs": 120,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -461,7 +603,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 7
+    "ms": 109
    },
    "lint": [
     "no-output@",
@@ -471,12 +613,26 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/routed.maxpat",
-   "convertMs": 84,
+   "convertMs": 187,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -505,7 +661,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 32
+    "ms": 27
    },
    "lint": [
     "no-output@",
@@ -515,12 +671,26 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/spring.maxpat",
-   "convertMs": 162,
+   "convertMs": 60,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 1,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
    },
    "loadMs": 0,
    "engine": {
@@ -549,7 +719,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 4
+    "ms": 182
    },
    "lint": [
     "no-output@",
@@ -559,20 +729,34 @@
   },
   {
    "file": "integrations/artworks/sound-test/max/sound_test.maxpat",
-   "convertMs": 100,
+   "convertMs": 339,
    "report": {
     "converted": 25,
     "unconverted": 6,
     "droppedCords": 0,
     "warnings": 37
    },
+   "eventOrder": {
+    "fanOuts": 2,
+    "triggers": 2,
+    "differedFromCordOrder": 2
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 11,
+     "conditional": 17,
+     "approximate": 0,
+     "unsupported": 6
+    }
+   },
    "loadMs": 0,
    "engine": {
-    "boxes": 31,
+    "boxes": 33,
     "failedPlaceholders": 6,
     "failedOther": [],
-    "connections": 32,
-    "fileConnections": 32,
+    "connections": 34,
+    "fileConnections": 34,
     "connectionsKept": true,
     "logErrors": [],
     "couldntCreate": 6,
@@ -593,7 +777,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 39
+    "ms": 71
    },
    "lint": [
     "failed-object@5",
@@ -606,20 +790,34 @@
   },
   {
    "file": "integrations/artworks/tidewell/max/tidewell_fdn.maxpat",
-   "convertMs": 195,
+   "convertMs": 99,
    "report": {
     "converted": 206,
     "unconverted": 23,
     "droppedCords": 30,
     "warnings": 320
    },
+   "eventOrder": {
+    "fanOuts": 3,
+    "triggers": 3,
+    "differedFromCordOrder": 1
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 40,
+     "conditional": 170,
+     "approximate": 0,
+     "unsupported": 53
+    }
+   },
    "loadMs": 2,
    "engine": {
-    "boxes": 229,
+    "boxes": 232,
     "failedPlaceholders": 23,
     "failedOther": [],
-    "connections": 269,
-    "fileConnections": 269,
+    "connections": 272,
+    "fileConnections": 272,
     "connectionsKept": true,
     "logErrors": [],
     "couldntCreate": 23,
@@ -640,7 +838,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 84
+    "ms": 92
    },
    "lint": [
     "failed-object@1",
@@ -653,14 +851,28 @@
   },
   {
    "file": "integrations/creative_workstation.maxpat",
-   "convertMs": 179,
+   "convertMs": 174,
    "report": {
     "converted": 6,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 4
    },
-   "loadMs": 0,
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 2,
+     "conditional": 4,
+     "approximate": 0,
+     "unsupported": 1
+    }
+   },
+   "loadMs": 1,
    "engine": {
     "boxes": 7,
     "failedPlaceholders": 1,
@@ -687,7 +899,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 11
+    "ms": 13
    },
    "lint": [
     "no-output@",
@@ -697,14 +909,28 @@
   },
   {
    "file": "integrations/live-max/creative_workstation_bridge.maxpat",
-   "convertMs": 165,
+   "convertMs": 120,
    "report": {
     "converted": 9,
     "unconverted": 6,
     "droppedCords": 0,
     "warnings": 13
    },
-   "loadMs": 0,
+   "eventOrder": {
+    "fanOuts": 1,
+    "triggers": 0,
+    "differedFromCordOrder": 1
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 2,
+     "conditional": 9,
+     "approximate": 0,
+     "unsupported": 6
+    }
+   },
+   "loadMs": 4,
    "engine": {
     "boxes": 15,
     "failedPlaceholders": 6,
@@ -731,7 +957,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 51
+    "ms": 69
    },
    "lint": [
     "failed-object@3",
@@ -744,20 +970,34 @@
   },
   {
    "file": "integrations/live-max/creative_workstation_max_mcp.maxpat",
-   "convertMs": 142,
+   "convertMs": 129,
    "report": {
     "converted": 6,
     "unconverted": 5,
     "droppedCords": 0,
     "warnings": 14
    },
-   "loadMs": 0,
+   "eventOrder": {
+    "fanOuts": 2,
+    "triggers": 2,
+    "differedFromCordOrder": 2
+   },
+   "semantic": {
+    "overall": "unsupported",
+    "count": {
+     "exact": 5,
+     "conditional": 3,
+     "approximate": 0,
+     "unsupported": 5
+    }
+   },
+   "loadMs": 1,
    "engine": {
-    "boxes": 11,
+    "boxes": 13,
     "failedPlaceholders": 5,
     "failedOther": [],
-    "connections": 13,
-    "fileConnections": 13,
+    "connections": 15,
+    "fileConnections": 15,
     "connectionsKept": true,
     "logErrors": [],
     "couldntCreate": 5,
@@ -778,7 +1018,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 21
+    "ms": 37
    },
    "lint": [
     "no-output@",
@@ -788,6 +1028,60 @@
     "failed-object@11",
     "failed-object@12"
    ]
+  },
+  {
+   "file": "integrations/pd-port/fixtures/event-order.maxpat",
+   "convertMs": 110,
+   "report": {
+    "converted": 14,
+    "unconverted": 0,
+    "droppedCords": 0,
+    "warnings": 18
+   },
+   "eventOrder": {
+    "fanOuts": 3,
+    "triggers": 3,
+    "differedFromCordOrder": 3
+   },
+   "semantic": {
+    "overall": "conditional",
+    "count": {
+     "exact": 13,
+     "conditional": 5,
+     "approximate": 0,
+     "unsupported": 0
+    }
+   },
+   "loadMs": 0,
+   "engine": {
+    "boxes": 17,
+    "failedPlaceholders": 0,
+    "failedOther": [],
+    "connections": 15,
+    "fileConnections": 15,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 0,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0.3536,
+     "peak": 0.5,
+     "nan": 0,
+     "clipped": 0,
+     "silent": false
+    },
+    "out1": {
+     "rms": 0.1768,
+     "peak": 0.25,
+     "nan": 0,
+     "clipped": 0,
+     "silent": false
+    },
+    "ms": 38
+   },
+   "lint": []
   }
  ]
 }

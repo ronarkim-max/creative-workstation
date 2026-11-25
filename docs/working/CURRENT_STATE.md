@@ -6,6 +6,14 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## AI-EXT-01 · SEMPORT-01 Max 사건 순서를 Pd에서 보존 + 의미 계약 분류(11-25 · `claude/ai-ext` · 사용자 11-25 21:01 지시 · 계획·AC: [AI_EXT_20261125.md](AI_EXT_20261125.md)) — PC 미반영
+- 찾은 것(진짜 Pd로 확인): Max는 한 출구 → 여러 입구를 받는 입구 자리 순(오른쪽→왼쪽, 아래→위 · Max 8 Tutorial 5), Pd 0.56.5는 선 만든 순 → 변환기가 `.maxpat` 선 차례로 쓰면 이름이 맞아도 차례가 틀림(`[+ ]` 두 입구 갈래: Max 2,4,6 / 옛 변환 Pd 1,3,5). 저장소 .maxpat 갈래 8개 중 7개가 실제로 달랐음.
+- 한 것: `maxpat2pd.py` 제어 갈래 → Max 차례 `[t a …]`(신호 갈래는 그대로 · `--order none` = 옛 동작) · 보고 `semantic`(항목마다 의미 보존/조건부 동등/근사/미지원 + 이유 + 근거, 전체 = 가장 약한 것) · fixture `integrations/pd-port/fixtures/event-order.maxpat` · 시험 `app/tools/semport.test.ts`(Max 규칙 신탁 + 진짜 Pd 사건 열 · 기준선이 틀림을 잡음 · 사람 편집 → 출력 바뀜 · 저장·다시 열기 · 원본 SHA) · `convert-check.ts`에 갈래·등급 열 · SKILL.md 규칙 `[run]`.
+- 시험: semport 6 · 파이썬 368(149 건너뜀) · convert-check 회귀 같음(18 열림·연결 18/18·의도 2/2) · tsc -b · oxlint · docs-rules·arch·responsibility. 전체 `npm run check` 안 돌림.
+- 남은 것: Max 실행 대조(PC — AI_EXT 문서 PC 확인 목록) · 입구 자리 어림 · loadbang 차례·하위 패치 입출구는 범위 밖.
+- Philosophy fit: 이식이 이름에서 원리(차례) 보존으로 · 결과는 사람이 고치는 보통 상자 · 항목마다 근거 등급 · 원본 그대로 · 줄인 것 없음.
+- 읽은 원문: 사용자 지시 첨부 전문 · 연구 보고서 전문(부록 A·B·C) · AGENTS.md·CLAUDE.md·PROJECT_VISION·CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY·OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 전문 · DECISIONS_CURRENT 1~264줄(11-22~11-09 절, AI-MCP-01·PD-LITE-01 원문 포함) · PD_MCP_PORT_STATUS 전문 · PD_MCP_RESULTS 8-B·11·12절 · pd-port README·maxpat2pd.py 전문 · SKILL.md 2~5절.
+
 ## PD-SNAP-01 [snapshot~] → [s cw_out_…] 바로 잇기도 값이 옴(11-25 · `claude/pd-snap` · 사용자 FIX-OR-FEATURE-01 '코드로' 15:45) — PC 미반영
 - 원인(진짜 엔진에서 재현 · 계측): Pd 0.56 `[snapshot~]`은 다채널이라 bang에 `outlet_list`로 답함(`d_ctl.c` snapshot_tilde_bang — 수 하나도 원소 하나짜리 list). libpd 수신자(`x_libpdreceive.c`)는 list를 listhook으로만 넘기는데 `pd_engine.c`가 floathook만 걸어 값이 버려짐. [f]·[print]는 list를 수로 받아서 그 모양은 됐음. pd-serve(네이티브)도 같은 `pd_engine.o`라 같은 결함(실측) → 같이 고쳐짐.
 - 고친 것: `engine/puredata-lite/pd_engine.c`에 `pde_listhook`(원소 하나인 수 list → 기존 floathook과 같은 장부 · Pd `pd_defaultlist`와 같은 규칙) + `pde_init`에 `libpd_set_listhook` 한 줄. libpd·Pd 소스·build.sh 안 바꿈. 할당·잠금 없음(소리 스레드 그대로). `app/src/worklets/pd/pd-lite.wasm` 다시 지음(1,056,335 → 1,056,544바이트 · 짓기 재현 확인 — engine README).
