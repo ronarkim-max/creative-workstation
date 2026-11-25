@@ -8,6 +8,15 @@
 - 시험: 단위 `target-resolve.test.ts`(101 두 개) · `ext-state.test.ts`(101 하나) — 25/25 · 가짜 Max e2e `i119-chain` · `ext-state` · `blend-max` 3/3 · tsc 통과. 전체 `npm run check`는 안 돌림(지시). 진짜 Max 9에서 상자 지우기·더하기 확인은 안 함.
 - Philosophy fit: 사람이 Max에서 직접 상자를 지우고 더하는 편집 자유를 지키면서 잇기가 다른 상자에 조용히 쓰지 않게 함(원본·정직) · 줄인 것 없음.
 
+## GRAPH-NAV-01 큰 그래프 찾기·바로 가기·자동 정리(11-25 · `claude/core-graphnav` · 가이드 P1-09)
+- 한 일(새 패널·새 모양 없음 — 기존 명령 검색 ⌘K·F3에 묶음 셋): ① **노드 찾기** — 작품 노드(이름·종류·값 이름·값) + 바깥 구조(TD·Max·Blender·Live 연산자 이름·종류·경로·값, 프로그램마다 5000개까지) → 고르면 작품 노드는 선택 + 구조 보기(그 노드로 화면 이동은 기존 setCenter), 바깥 연산자는 그 프로그램 구조 탭 + 그 경로 고름(structureTabRequest). ② **고른 노드에서** — 결과와 나란히 보기 · 구조에서 보기 · 그 노드 값의 월드 타임라인 레인으로(laneFocus). ③ **구조 자동 정리** — 작품 노드를 연결 깊이 열 · 열 안은 지금 위아래 차례 · 잰 높이 + 틈으로 겹침 없이(node.move 묶음 한 거래 = 실행 취소 한 칸, 연결·값 안 바뀜).
+- 파일: `app/src/app/graph-nav.ts`(순수) · `graph-nav-commands.tsx`(명령) · App.tsx는 두 줄 연결(91.5KB/92KB).
+- 시험: 단위 `graph-nav.test.ts` 6(진짜 저장소·실행 취소 · 3000 연산자 찾기) · e2e `graph-nav.spec.ts` 1(찾기 → 선택 · 나란히 · 정리 겹침 0 · Ctrl+Z로 원래 자리) + 기존 `one-graph.spec.ts`·`one-graph-ui.test.ts` 통과 · tsc -b 통과. 전체 check 안 돌림(지시).
+- 안 한 것: 음악 보기로 가는 길(작품 노드 ↔ 음악 트랙을 잇는 자료가 모델에 없음 — 지어내지 않음) · 결과 화면에서 그 노드의 물체를 골라 주기(노드 → 결과 물체 대응 없음 → 나란히 보기로 대신) · '하나로' 보기의 바깥 연산자 정리(그 보기 자리는 이미 보기 전용 · 겹침 없는 틀) · 명령 검색 목록 수천 줄의 화면 속도 측정 · 사람 손 확인(요청표 14).
+- Philosophy fit: 반복 조작·찾기 비용을 줄임(새 시스템·패널 없이 기존 검색 재사용) · 자리만 바꾸고 직접 편집·연결은 그대로 · 실행 취소 한 칸 · 못 하는 길(음악)은 지어내지 않고 기록. 줄인 것 없음.
+- ASSUMPTION(승인 전): 정리 배치 규칙(깊이 열 · 위아래 차례 유지) · 바깥 연산자 5000개 상한.
+- 읽은 원문: AGENTS.md·CLAUDE.md · PROJECT_VISION 전문 · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 앞부분 · 가이드 09절 · 상태표 P1-09 · 코드 command-palette·one-graph-view/layout/interact·structure·world-lane-touch·music-host.
+
 ## EXT-EDIT-IN-01 외부 프로그램에서 직접 고친 것 반영 — Blender 고친 파일 받아들이기 넓힘 · TD·Max 선 번호(11-25 · `claude/core-extedit` · 가이드 P0-01) — PC 미반영
 - 한 일(Blender): MOMENT-01의 상태 비교를 `app/src/loop/blend-edit-in.ts`로 옮겨 넓힘(blend-moment.ts는 다시 내보냄). 사이드카 `state`에 노드 자리·설정 전부(글+종류)·램프·곡선·값 노드 출력 · 재질 노드 트리 전부(`shaders`) · 모디파이어 평문 설정·렌더 켜기 · 부모 역행렬 · 앱이 더한 표 · 메시 점·면·UV 지문(기본 도형이면 `primitive`) · 키프레임(물체·GN 그룹·재질 트리) · 드라이버를 더함. 새 구조 편집 셋(`blender_struct_edit.py` — 되돌리기 짝 포함): `node-move` · `mod-set`(수정자 설정) · `fcurve-set`(키프레임 곡선 통째). `invert` partial(편집마다 따로 — 거절은 Blender가 말한 이유, 나머지는 앞 편집이 든 장면 기준으로 차례로). 앱 `adoptResolve`가 되돌리기를 사이드카에 물어 작품 명령 한 칸으로(받아들이기 칸 '순간'은 그대로 — 새 화면 없음).
 - 함께 고친 결함(코드로): 앱이 더한 셰이더 무늬 노드(Noise 등)를 빼기(=실행 취소)가 거절되던 것(안쪽 Texture Mapping 블록 — 새 노드와 같으면 받음) · 앱이 더한 기본 도형에 UV가 없던 것(Blender Add → Mesh와 점·면·UV가 같게 — 여섯 도형) · -0 든 되돌리기를 작품 형식이 거절하던 것.
