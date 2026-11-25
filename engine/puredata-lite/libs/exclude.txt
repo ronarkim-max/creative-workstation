@@ -1,0 +1,11 @@
+# PD-LIBS-01 — 라이선스 검사 밖에서 일부러 빼는 물체. 꼴: <라이브러리>:<클래스 이름>  # 이유
+# (GPL/LGPL 표시·GUI 물체는 build_libs.py가 파일을 읽어 스스로 뺀다 — 여기 적지 않음)
+cyclone:cyclone  # 라이브러리 이름표 물체: setup이 c_externdir(정적 링크에는 없음)를 읽고 GUI 플러그인을 부름. 안의 연산자(!-·!/·==~ 등)는 빠짐 — LIBS.md
+else:pdlink  # Ableton Link·네트워크(C++ link 라이브러리) — 앱 안 Pd에 소켓 없음
+else:pdlink~  # 위와 같음 + opus 압축(따로 받아야 하는 라이브러리)
+else:sfinfo  # ffmpeg(libavcodec) 필요 — 함께 짓지 않음(크기·라이선스: ffmpeg은 LGPL/GPL 판)
+else:sfload  # 위와 같음
+else:streamout~  # vorbis(따로 받아야 하는 라이브러리)·네트워크
+else:else  # 라이브러리 이름표 물체: c_externdir(정적 링크에는 없음)를 읽고 GUI 플러그인 글을 부름
+else:play.file~  # ffmpeg(libavcodec) 필요
+else:streamin~  # ffmpeg(libavcodec) 필요 · 네트워크
