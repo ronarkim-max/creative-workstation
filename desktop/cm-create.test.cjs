@@ -73,7 +73,7 @@ test('CM-06 사람 채택 자리(IPC): 신뢰 프레임만 · host 없으면 꺼
   const win = { isDestroyed: () => false, webContents: { send: (ch, x) => sent.push([ch, x]) } };
   const cm = setupCmAdopt({ ipcMain, window: () => win, assertTrustedFrame: (e) => { if (!e.trusted) throw new Error('untrusted'); } });
   assert.ok(handlers['cw:cm-adopt']);
-  await assert.rejects(handlers['cw:cm-adopt']({ trusted: false }, { action: 'commit', runId: 'run_x' }), /untrusted/);
+  assert.throws(() => handlers['cw:cm-adopt']({ trusted: false }, { action: 'commit', runId: 'run_x' }), /untrusted/); // 동기 거절(shell.test와 같은 규칙 — act 전에 throw)
   assert.equal((await handlers['cw:cm-adopt']({ trusted: true }, { action: 'commit', runId: 'run_x' })).error.code, 'off');
   const calls = [];
   cm.host({ commit: async (id, o) => { calls.push(['commit', id, o]); return { status: 'ok', state: 'committed' }; }, rollback: async () => ({}), view: (id) => ({ runId: id }), reproduce: async () => ({}), saveProcedure: () => ({}), registerProcedure: () => ({}) });
