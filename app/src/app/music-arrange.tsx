@@ -9,7 +9,7 @@
  * 모든 편집은 한 번의 실행 취소 한 칸(api.apply). 재생 위치 선은 다시 그리지 않고 스타일만(소리는 오디오 시계).
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { MUSIC_PPQ, TICKS_PER_BAR, type ArrClip, type MusicTrack } from '../model/music.ts'
+import { MUSIC_PPQ, TICKS_PER_BAR, type ArrClip, type ArrLoop, type MusicTrack } from '../model/music.ts'
 import { ARR_MIN_LEN, addClip, arrangementEnd, barBeat, clipEnd, duplicateClip, moveClip, moveClipToTrackReport, moveClips, removeClip, removeClips, resizeClip, setClipLoop, setLoopRegion, splitClip, startArrange, stopArrange, trimClipLeft, unlinkClip } from '../model/music-arrange.ts'
 import { CLIP_NAME_MAX, clampShift, duplicateClips, moveClipsAcross, renameClip } from '../model/music-arrange3.ts'
 import { SNAPS, arrangeScroll, arrangeView, selectedClips, snapTicks, snapTo, type SnapId } from './arrange-view-state.ts'
@@ -21,6 +21,9 @@ type Drag = { kind: 'move' | 'resize' | 'trim' | 'dup'; track: string; clip: str
 
 export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: number) => void }) {
   const { music, apply } = api
+  // STIME-01: 되풀이 구간은 작품에 하나(타임라인과 같은 것 — model/world-loop.ts)
+  const loopNow = api.loop ? api.loop.now : music.loop ?? null
+  const setLoop = (l: ArrLoop | null, label: string) => (api.loop ? api.loop.set(l, label) : apply((m) => setLoopRegion(m, l), label))
   const view = useSyncExternalStore(arrangeView.subscribe, arrangeView.get)
   const ppt = view.pxPerBeat / MUSIC_PPQ // 틱당 픽셀
   const end = arrangementEnd(music)
@@ -34,7 +37,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   useEffect(() => { const el = scroller.current; if (el) el.scrollLeft = arrangeScroll.get(); return arrangeScroll.subscribe((px, from) => { if (from !== scroller && scroller.current) scroller.current.scrollLeft = px }) }, [view.open])
   useEffect(() => { const el = scroller.current; if (!el) return; const fit = () => setViewW(el.clientWidth); fit(); if (typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect() }, [])
   // 길이 제한 없음: 마지막 클립(또는 재생 위치·되풀이 끝) 뒤로 늘 8마디 여유 — 놓을수록 늘어남
-  const lastTick = Math.max(end ?? 0, view.pos, music.loop?.to ?? 0)
+  const lastTick = Math.max(end ?? 0, view.pos, loopNow?.to ?? 0)
   const widthTicks = Math.max(lastTick + 8 * TICKS_PER_BAR, Math.ceil((viewW - HEAD_W) / ppt))
   const bars = Math.ceil(widthTicks / TICKS_PER_BAR)
   const barPx = TICKS_PER_BAR * ppt, labelEvery = barPx >= 34 ? 1 : barPx >= 17 ? 2 : barPx >= 8 ? 4 : barPx >= 4 ? 8 : 16
@@ -131,7 +134,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
     if (!d) return
     if (d.kind === 'loop') {
       const a = snapTo(tickAtX(Math.min(d.x0, d.x1)), view.snap), b = snapTo(tickAtX(Math.max(d.x0, d.x1)), view.snap)
-      if (b - a >= ARR_MIN_LEN) apply((m) => setLoopRegion(m, { from: a, to: b }), `되풀이 구간 ${barBeat(a)} – ${barBeat(b)}`)
+      if (b - a >= ARR_MIN_LEN) setLoop({ from: a, to: b }, `되풀이 구간 ${barBeat(a)} – ${barBeat(b)}`)
       return
     }
     if (Math.abs(d.dx) < 3 && d.over === d.track) return
@@ -176,7 +179,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   }
   const refocus = (id: string) => requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(id)}"]`)?.focus())
   const loopDrag = drag?.kind === 'loop' ? { a: snapTo(tickAtX(Math.min(drag.x0, drag.x1)), view.snap), b: snapTo(tickAtX(Math.max(drag.x0, drag.x1)), view.snap) } : null
-  const loop = loopDrag ? { from: loopDrag.a, to: loopDrag.b } : music.loop
+  const loop = loopDrag ? { from: loopDrag.a, to: loopDrag.b } : loopNow
 
   return <section className="arr" aria-label="편곡" data-open={view.open || undefined} data-end-tick={end ?? ''} data-bars={bars} data-bar-px={barPx}>
     <div className="arr-bar" role="toolbar" aria-label="편곡 도구">
@@ -188,8 +191,8 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
       <button aria-label="편곡 확대" title="확대" onClick={() => arrangeView.zoom(view.pxPerBeat * 1.5)}>+</button>
       <button aria-label="새 클립" title="재생 위치에 새 클립(고른 클립의 트랙 · 없으면 첫 트랙) — 줄의 빈 곳을 두 번 눌러도 돼요" disabled={!music.tracks.length}
         onClick={() => { const t = selTrack ?? music.tracks[0]; if (!t) return; if (t.arr === undefined) { begin(t); return } newAt(t, snapTo(view.pos, view.snap)) }}>+ 클립</button>
-      <button aria-pressed={!!music.loop} aria-label="되풀이 구간" title="되풀이 구간 켬/끔 — 눈금자를 Shift+끌어 구간을 정함(없으면 고른 클립, 그것도 없으면 재생 위치부터 4마디)"
-        onClick={() => apply((m) => setLoopRegion(m, m.loop ? null : selClip ? { from: selClip.start, to: clipEnd(selClip) } : { from: view.pos, to: view.pos + 4 * TICKS_PER_BAR }), music.loop ? '되풀이 구간 끔' : '되풀이 구간 켬')}>⟲ 구간</button>
+      <button aria-pressed={!!loopNow} aria-label="되풀이 구간" title="되풀이 구간 켬/끔 — 눈금자를 Shift+끌어 구간을 정함(없으면 고른 클립, 그것도 없으면 재생 위치부터 4마디)"
+        onClick={() => setLoop(loopNow ? null : selClip ? { from: selClip.start, to: clipEnd(selClip) } : { from: view.pos, to: view.pos + 4 * TICKS_PER_BAR }, loopNow ? '되풀이 구간 끔' : '되풀이 구간 켬')}>⟲ 구간</button>
       {selTrack && selClip && <span className="arr-clip-tools" role="group" aria-label="고른 클립">
         <b>{selTrack.name} · {barBeat(selClip.start)}–{barBeat(clipEnd(selClip))}{view.multi.length ? ` 외 ${view.multi.length}개` : ''}</b>
         <button onClick={() => (view.multi.length ? act.dupMany() : act.dup(selTrack, selClip))} title="복제(Ctrl+D) — 바로 뒤에(여러 개면 묶음 뒤에 전부)">복제</button>

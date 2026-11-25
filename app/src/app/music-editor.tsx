@@ -13,7 +13,7 @@ import { aiCollabBus } from './ai-collab-bus.ts'
 import { musicStepsContext } from '../loop/ai-collab.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
-import { TRACK_DIVS, TICKS_PER_BAR, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
+import { TRACK_DIVS, TICKS_PER_BAR, type ArrLoop, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
 import {
   TRACK_PRESETS, addTrack, clearSteps, copyAttrs, cycleAccent, duplicateTrack, invertSteps, moveTrack, paintSteps, pasteAttrs, removeTrack, rotateSteps,
   setDiv, setLength, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
@@ -22,6 +22,7 @@ import { moduleDef } from '../model/music-modules.ts'
 import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { playMusicOf } from '../loop/play-music.ts'
+import { worldLoop, worldLoopOps } from '../model/world-loop.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
@@ -84,7 +85,13 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     return true
   }
   const api: MusicApi = { music, apply, notify, busy }
-  const arrApi: MusicApi = { music: raw, apply: (f, label) => apply(f, label, true), notify, busy } // 편곡(클립 놓기)은 진짜 음악을 바로
+  // STIME-01: 되풀이 구간은 작품에 하나 — 편곡이 타임라인 구간도 보이고 고침(model/world-loop.ts · 한 거래 = 실행 취소 한 칸)
+  const setWorldLoop = (l: ArrLoop | null, label: string): boolean => {
+    if (store.getSnapshot().gesture) return false
+    const ops = worldLoopOps(store.getSnapshot().document, l, 'music'); if (!ops.length) return true
+    const r = store.dispatch(transaction(ops, label)); if (!r.ok) notify(r.error.message); return r.ok
+  }
+  const arrApi: MusicApi = { music: raw, apply: (f, label) => apply(f, label, true), notify, busy, loop: { now: worldLoop(snap.document), set: setWorldLoop } } // 편곡(클립 놓기)은 진짜 음악을 바로
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
   useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)

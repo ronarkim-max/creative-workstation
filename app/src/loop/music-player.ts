@@ -77,7 +77,7 @@ export class MusicPlayer {
   loops = 0
   private ids = new EventIds()
   /** 계획한 셀 묶음 번호 → 가장 이른 틱(편집 취소 판단) */
-  private groups = new Map<number, number>()
+  private groups = new Map<number, { tick: number; frame: number }>()
   fill = false
   private fillLog = new Map<string, Map<number, boolean>>()
   private sentCount = 0
@@ -87,6 +87,14 @@ export class MusicPlayer {
   private o: PlayerOptions
   /** Pd 트랙 ID들(월드 시계를 블록마다 보냄) — 작품이 바뀔 때 다시 셈 */
   private pdIds: string[] = []
+  /** STIME-01: 지나온·앞날 구간(계획은 소리보다 앞서 구간을 넘김 — 블록마다 보내는 Pd 시계와 편집 경계는 '그 프레임의' 구간을 써야 함) */
+  private hist: { seg: { tick: number; frame: number }; bpm: number; loops: number }[] = []
+  private mark(reset = false) { if (reset) this.hist = []; this.hist.push({ seg: this.seg, bpm: this.bpm, loops: this.loops }); if (this.hist.length > 32) this.hist.shift() }
+  /** 그 프레임에 들리는 구간(지난 것은 버림) */
+  private segAt(f: number) {
+    while (this.hist.length > 1 && this.hist[1]!.seg.frame <= f) this.hist.shift()
+    return this.hist[0] ?? { seg: this.seg, bpm: this.bpm, loops: this.loops }
+  }
 
   /** makeDsp: 엔진을 만드는 함수(실시간 처리기·WAV가 같은 인자로 musicDsp를 부름 — 엔진 인자가 늘어도 재생기는 그대로) */
   constructor(sampleRate: number, makeDsp: () => MusicDsp, o: PlayerOptions = {}) {
@@ -115,7 +123,7 @@ export class MusicPlayer {
     this.dsp.graph(engineGraph(this.withBpm(music), this.seg))
     this.scheduledTo = fromTick
     this.restoreAt = fromTick > 0 ? fromTick : undefined
-    this.loopOn = this.loopOf(music, fromTick); this.loops = 0
+    this.loopOn = this.loopOf(music, fromTick); this.loops = 0; this.mark(true)
     this.playing = true
     this.plan(now)
   }
@@ -132,14 +140,17 @@ export class MusicPlayer {
     this.music = music; this.pdIds = pdTrackIds(music)
     if (!prev) return
     const prevIds = prev.tracks.map((t) => t.id)
-    if (!this.playing) { this.bpm = tempoAtTick(music, this.seg.tick); this.dsp.graph(engineGraph(this.withBpm(music), this.seg, prevIds)); return }
+    if (!this.playing) { this.bpm = tempoAtTick(music, this.seg.tick); this.mark(true); this.dsp.graph(engineGraph(this.withBpm(music), this.seg, prevIds)); return }
     const cutFrame = this.dsp.frame, sr = this.sampleRate
+    // STIME-01: 계획이 이미 앞날 구간(되풀이 다음 바퀴·템포 경계)으로 넘어갔으면 경계 프레임의 구간으로 되돌리고 그 뒤 계획을 모두 지움 → 경계부터 다시 계획(이음매를 다시 넘음)
+    const pf = this.seg.frame > cutFrame ? this.seg.frame : null
+    if (pf !== null) { const a = this.segAt(cutFrame); this.seg = a.seg; this.bpm = a.bpm; this.loops = a.loops; this.hist = this.hist.filter((h) => h.seg.frame <= cutFrame); this.scheduledTo = Infinity; this.restoreAt = undefined }
     const cutTick = Math.max(this.seg.tick, Math.ceil(frameToTick(cutFrame, this.bpm, sr, this.seg)))
     const nb = tempoAtTick(music, cutTick)
-    if (nb !== this.bpm || nextChange(music, this.seg.tick)?.tick !== nextChange(prev, this.seg.tick)?.tick) { this.seg = { tick: cutTick, frame: tickToFrame(cutTick, this.bpm, sr, this.seg) }; this.bpm = nb }
+    if (nb !== this.bpm || nextChange(music, this.seg.tick)?.tick !== nextChange(prev, this.seg.tick)?.tick) { this.seg = { tick: cutTick, frame: tickToFrame(cutTick, this.bpm, sr, this.seg) }; this.bpm = nb; this.mark() }
     this.outEdits.push({ cutTick, sentFrom: this.sentCount, frame: cutFrame })
     const drop: number[] = []
-    for (const [g, tick] of this.groups) if (tick >= cutTick) drop.push(g)
+    for (const [g, x] of this.groups) if (x.tick >= cutTick || (pf !== null && x.frame >= pf)) drop.push(g)
     this.dsp.cancel(drop)
     this.dsp.graph(engineGraph(this.withBpm(music), this.seg, prevIds))
     this.ids.fresh(); this.groups.clear()
@@ -180,7 +191,7 @@ export class MusicPlayer {
         for (let i = 0; i < ev.length; i++) {
           const e = ev[i]!, p = plan[i]!
           const g = this.groups.get(e.g)
-          if (g === undefined || p.tick < g) this.groups.set(e.g, p.tick)
+          if (g === undefined || p.tick < g.tick) this.groups.set(e.g, { tick: p.tick, frame: e.f })
           const s: SentEvent = { ...p, frame: e.f, n: this.sentCount++, id: e.id }
           if (this.o.onSent) this.o.onSent(s); else this.outSent.push(s)
         }
@@ -190,13 +201,13 @@ export class MusicPlayer {
     } else this.scheduledTo = Math.max(this.scheduledTo, from)
     if (lp && wrap && this.scheduledTo >= lp.to && !(nc && cross && nc.tick < lp.to)) {
       this.seg = { tick: lp.from, frame: tickToFrame(lp.to, bpm, sr, this.seg) }; this.bpm = tempoAtTick(music, lp.from)
-      this.scheduledTo = lp.from; this.restoreAt = lp.from > 0 ? lp.from : undefined; this.loops++
+      this.scheduledTo = lp.from; this.restoreAt = lp.from > 0 ? lp.from : undefined; this.loops++; this.mark()
       this.ids.fresh() // 같은 음 글이 다음 바퀴에 다시 나옴 — 새 번호로(앞 바퀴의 끄기와 섞이지 않게)
       this.dsp.graph(engineGraph(this.withBpm(music), this.seg))
       return true
     }
     if (!nc || !cross || this.scheduledTo < nc.tick) return false
-    this.seg = { tick: nc.tick, frame: tickToFrame(nc.tick, bpm, sr, this.seg) }; this.bpm = nc.bpm
+    this.seg = { tick: nc.tick, frame: tickToFrame(nc.tick, bpm, sr, this.seg) }; this.bpm = nc.bpm; this.mark()
     this.dsp.graph(engineGraph(this.withBpm(music), this.seg))
     return true
   }
@@ -209,11 +220,12 @@ export class MusicPlayer {
   }
   /** 이 블록 첫 프레임의 월드 위치 → Pd 트랙마다(월드 시계 이름과 같음 — world-clock-run의 OSC /cw/world/…와 같은 뜻) */
   private pdClock(now: number): void {
-    const m = this.music!, tick = Math.max(0, frameToTick(now, this.bpm, this.sampleRate, this.seg)), whole = Math.floor(tick)
-    const sec = (framesBetween(m, 0, whole, this.sampleRate) + ((tick - whole) * this.sampleRate * 60) / (3840 * this.bpm)) / this.sampleRate
+    // STIME-01: 이 블록에 들리는 구간으로(계획이 앞서 넘긴 되풀이·템포 구간이 아니라) — 예전에는 이음매 앞 약 2048프레임 동안 박이 구간 시작 앞으로 튀었음
+    const a = this.segAt(now), m = this.music!, tick = Math.max(0, frameToTick(now, a.bpm, this.sampleRate, a.seg)), whole = Math.floor(tick)
+    const sec = (framesBetween(m, 0, whole, this.sampleRate) + ((tick - whole) * this.sampleRate * 60) / (3840 * a.bpm)) / this.sampleRate
     for (const id of this.pdIds) {
       this.dsp.rackMessage(id, { send: 'cw_time', v: sec }); this.dsp.rackMessage(id, { send: 'cw_beat', v: tick / 3840 })
-      this.dsp.rackMessage(id, { send: 'cw_bpm', v: this.bpm }); this.dsp.rackMessage(id, { send: 'cw_play', v: 1 })
+      this.dsp.rackMessage(id, { send: 'cw_bpm', v: a.bpm }); this.dsp.rackMessage(id, { send: 'cw_play', v: 1 })
     }
     // 월드 타임라인 레인 → Pd [r 이름](ART-TIDEWELL-01 고리 5): 시계와 같은 블록·같은 박 — 실시간과 WAV가 같은 값
     const lanes = m.pdLanes

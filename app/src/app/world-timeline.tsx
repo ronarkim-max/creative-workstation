@@ -1,7 +1,7 @@
 /**
  * WORLD-TIME-01(사용자 2026-11-21 15:27 "타임라인이 없거든. 그 시간축 기반의 편집도 가능하게 타임라인도 만들어주고 … 모든 워크스테이션에서 다 호환이 되는
  * 그 월드 타임라인 … 시퀀서랑 연동"): 월드 타임라인 칸 — 어느 보기(결과·구조·나란히·음악)에서나 위 막대의 '타임라인'(Alt+5)으로 아래에 연다.
- *  - 눈금자(마디.박 + 초) · 재생 막대 · 재생/멈추기 · 옮기기(눈금자 누르기·끌기) · 반복 구간(작품의 timeline.loop — 켜면 끝에서 처음으로 돌아감).
+ *  - 눈금자(마디.박 + 초) · 재생 막대 · 재생/멈추기 · 옮기기(눈금자 누르기·끌기) · 반복 구간(작품의 되풀이 구간 하나 — model/world-loop.ts · 편곡과 같은 것 · 재생기가 샘플 단위로 넘김).
  *  - 값 레인: 노드 값 하나를 골라 레인을 더하고, 눌러 점을 찍고 끌어 옮긴다(직선·부드럽게·계단). 작품에 저장(timeline.lanes) · 편집마다 실행 취소 한 칸.
  *  - 다른 프로그램이 따라오는지(Blender 프레임 · TD·Max OSC · Pd)를 정직하게 한 줄씩.
  * 시계는 하나(loop/world-clock.ts — 음악 재생기의 소리 시계). 이 파일은 화면만. main.tsx가 띄움(App.tsx를 키우지 않음 — music-host와 같은 길).
@@ -13,6 +13,7 @@ import type { DocumentStore } from '../model/history.ts'
 import type { LaneCurve } from '../model/music-seqtypes.ts'
 import { defaultTimeline } from '../model/timeline.ts'
 import { arrangementEnd } from '../model/music-arrange.ts'
+import { loopToBeats, worldLoop, worldLoopOps } from '../model/world-loop.ts'
 import { MUSIC_PPQ } from '../model/music.ts'
 import type { CompTimeline, Project } from '../model/types.ts'
 import { addWorldLane, lanesOf, pdLaneNames, pdLaneNode, setWorldLaneCurve, setWorldLanePoint, WORLD_LANE_MAX } from '../model/world-lanes.ts'
@@ -127,13 +128,20 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
     setTimeline((t) => setWorldLanePoint(addWorldLane(t, { id, node: x.node, param: x.param, min: x.min, max: x.max, points: [] }), id, 0, v, 'linear'), `타임라인 레인 더하기 · ${x.label}`)
     setPick('')
   }
-  const loopOn = !!tl?.loop
+  // STIME-01: 되풀이 구간은 작품에 하나(model/world-loop.ts) — 편곡의 구간이든 여기서 켠 것이든 같은 것을 보이고 고침(재생기가 샘플 단위로 넘김)
+  const wl = loopToBeats(worldLoop(p)), loopOn = !!wl
   const selN = lanes.some((l) => l.id === sel.lane) ? sel.beats.length : 0
-  const setLoop = (on: boolean, startBar?: number, bars?: number) => setTimeline((t) => {
-    const { lanes: keep, ...rest } = t
-    const loop = on ? { startBeat: Math.max(0, ((startBar ?? (t.loop ? t.loop.startBeat / t.beatsPerBar + 1 : Math.floor(w.positionBeats / bpb) + 1)) - 1) * t.beatsPerBar), lengthBeats: Math.max(1, bars ?? (t.loop ? t.loop.lengthBeats / t.beatsPerBar : 4)) * t.beatsPerBar } : null
-    return { ...rest, loop, ...(keep ? { lanes: keep } : {}) }
-  }, on ? '타임라인 반복 구간' : '타임라인 반복 끄기')
+  const setLoop = (on: boolean, startBar?: number, bars?: number): boolean => {
+    if (store.getSnapshot().gesture) return false
+    const doc = store.getSnapshot().document, cur = loopToBeats(worldLoop(doc)), b = doc.timeline?.beatsPerBar ?? bpb
+    const startBeat = Math.max(0, ((startBar ?? (cur ? cur.startBeat / b + 1 : Math.floor(w.positionBeats / b) + 1)) - 1) * b)
+    const lengthBeats = Math.max(1, bars ?? (cur ? Math.max(1, Math.round(cur.lengthBeats / b)) : 4)) * b
+    const ops = worldLoopOps(doc, on ? { from: Math.round(startBeat * MUSIC_PPQ), to: Math.round((startBeat + lengthBeats) * MUSIC_PPQ) } : null, 'timeline')
+    if (!ops.length) return true
+    const r = store.dispatch(transaction(ops, on ? '타임라인 반복 구간' : '타임라인 반복 끄기'))
+    if (!r.ok) { setNote(r.error.message); return false }
+    setNote(''); return true
+  }
 
   const bars = Array.from({ length: Math.ceil(totalBeats / bpb) }, (_, i) => i)
   const barEvery = ppb * bpb < 36 ? Math.ceil(36 / (ppb * bpb)) : 1
@@ -146,10 +154,9 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
         title="재생 자리 — 끌기·화살표(1박)·값 넣기로 옮김(눈금자와 같은 시계)" onChange={(e) => worldClock.seek(Math.max(0, Number(e.target.value)))} />
       <output className="wt-pos" aria-live="off" data-testid="world-pos">{barBeatText(w.positionBeats, bpb)} · {fmtSec(w.positionSeconds)} · {Math.round(w.bpm * 100) / 100} BPM</output>
       <label className="wt-loop"><input type="checkbox" checked={loopOn} onChange={(e) => setLoop(e.target.checked)} /> 반복</label>
-      {!tl?.loop && w.loop && <span className="muted" data-testid="world-arr-loop" title="음악 탭 편곡의 되풀이 구간 — 재생기가 그 구간을 돌아요(여기서 '반복'을 켜면 타임라인 구간이 먼저)">편곡 구간 {barBeatText(w.loop.startBeat, bpb)}–{barBeatText(w.loop.startBeat + w.loop.lengthBeats, bpb)}</span>}
-      {tl?.loop && <>
-        <label>마디 <input type="number" aria-label="반복 시작 마디" min={1} max={9999} value={Math.round(tl.loop.startBeat / tl.beatsPerBar) + 1} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) setLoop(true, v) }} /></label>
-        <label>길이 <input type="number" aria-label="반복 길이(마디)" min={1} max={999} value={Math.max(1, Math.round(tl.loop.lengthBeats / tl.beatsPerBar))} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) setLoop(true, undefined, v) }} /></label>
+      {wl && <>
+        <label>마디 <input type="number" aria-label="반복 시작 마디" min={1} max={9999} value={Math.round(wl.startBeat / bpb) + 1} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) setLoop(true, v) }} /></label>
+        <label>길이 <input type="number" aria-label="반복 길이(마디)" min={1} max={999} value={Math.max(1, Math.round(wl.lengthBeats / bpb))} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1) setLoop(true, undefined, v) }} /></label>
       </>}
       <span className="wt-zoom"><button aria-label="타임라인 좁게" onClick={() => setPpb((x) => Math.max(6, x / 1.5))}>−</button><button aria-label="타임라인 넓게" onClick={() => setPpb((x) => Math.min(96, x * 1.5))}>＋</button></span>
       <button className="wt-close" aria-label="타임라인 닫기" onClick={onClose}>×</button>
@@ -166,7 +173,7 @@ function WorldTimeline({ store, onClose, focus }: { store: DocumentStore; onClos
           onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); seeking.current = true; worldClock.seek(beatAt(e)) }}
           onPointerMove={(e) => { if (seeking.current && !w.playing) worldClock.seek(beatAt(e)) }}
           onPointerUp={(e) => { if (seeking.current && w.playing) worldClock.seek(beatAt(e)); seeking.current = false }}>
-          {tl?.loop && <span className="wt-loop-region" aria-hidden="true" style={{ left: tl.loop.startBeat * ppb, width: tl.loop.lengthBeats * ppb }} />}
+          {wl && <span className="wt-loop-region" aria-hidden="true" style={{ left: wl.startBeat * ppb, width: wl.lengthBeats * ppb }} />}
           {bars.filter((i) => i % barEvery === 0).map((i) => <span key={i} className="wt-bar-mark" aria-hidden="true" style={{ left: i * bpb * ppb }}>{i + 1}<small>{fmtSec(beatsToSeconds(worldClock.tempo(), i * bpb)).replace(/\.\d+$/, '')}</small></span>)}
           <span className="wt-playhead" aria-hidden="true" style={{ left: w.positionBeats * ppb }} />
         </div>

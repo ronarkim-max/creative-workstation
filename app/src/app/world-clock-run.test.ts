@@ -40,18 +40,20 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     expect(worldClock.get()).toMatchObject({ playing: true, positionBeats: 6, positionSeconds: 4 })
     worldClock.stop(); expect(stop).toHaveBeenCalled(); expect(worldClock.get()).toMatchObject({ playing: false, positionBeats: 6 })
   })
-  it('반복 구간: 재생 중 끝을 넘으면 구간 처음부터 다시(재생기를 그 박부터)', async () => {
+  it('반복 구간(STIME-01): 타임라인 구간도 재생기가 샘플 단위로 넘김 — 재생기가 받는 음악에 그 구간(틱) · 끝을 넘어도 다시 켜지 않음(예전 WORLD-LOOP-GAP)', async () => {
     const store = createDocumentStore(createSeedProject())
     const play = vi.spyOn(musicTransport, 'play').mockImplementation(async () => { musicTransport.state = 'playing' })
     vi.spyOn(musicTransport, 'stop').mockImplementation(() => { musicTransport.state = 'off' })
     detach = worldRun.attach(store)
     store.dispatch(tx([{ type: 'timeline.set', args: { timeline: { ...defaultTimeline(store.getSnapshot().document), loop: { startBeat: 4, lengthBeats: 4 } } } }]))
     worldClock.seek(4); worldClock.play(); await Promise.resolve()
-    const heard = vi.spyOn(musicTransport, 'heardTickSmooth').mockReturnValue(8.1 * 3840)
+    expect(play.mock.calls.at(-1)![0].loop).toEqual({ from: 4 * 3840, to: 8 * 3840 })
+    const calls = play.mock.calls.length
+    const heard = vi.spyOn(musicTransport, 'heardTickSmooth').mockReturnValue(7.9 * 3840)
     vi.advanceTimersByTime(40)
-    expect(play.mock.calls.at(-1)![1]).toBe(4 * 3840)
-    heard.mockReturnValue(4 * 3840); vi.advanceTimersByTime(40)
-    expect(worldClock.get().positionBeats).toBe(4)
+    heard.mockReturnValue(4.1 * 3840); vi.advanceTimersByTime(40) // 재생기가 넘김 → 들리는 자리가 구간 처음 쪽
+    expect(play.mock.calls.length).toBe(calls)
+    expect(worldClock.get().positionBeats).toBeCloseTo(4.1, 9)
   })
   it('TouchDesigner·Max(WORLD-UDP-01): 다리가 안 이어져도 /cw/world/seconds·beat·bpm·playing을 UDP로 보냄(받는 패치만 있으면 따라감) · 다리 상태는 글로 · 받았는지는 모름', async () => {
     const store = createDocumentStore(createSeedProject())

@@ -80,6 +80,7 @@
 - ASSUMPTION WORLD-STOP-MARKER: 타임라인의 멈추기 = 그 자리에 머묾(이어서 재생) · 시퀀서 화면의 정지 = 편곡 시작 자리로 돌아감(시퀀서의 예전 동작 그대로).
 - ASSUMPTION WORLD-LOOP-ARR: 반복 구간은 `timeline.loop`가 먼저, 없으면 편곡의 `music.loop`를 그대로 보임(그때는 재생기가 샘플 단위로 넘김). 계약의 "편곡 구간을 timeline.loop에"는 하지 않음 — 편곡 구간(틱 · 재생기가 넘김)과 타임라인 구간(박 · 다시 켜서 넘김 = ASSUMPTION WORLD-LOOP-GAP, 아주 짧게 끊길 수 있음)이 다른 방식이라 하나로 합치면 편곡의 이음매 없는 되풀이를 잃음.
 - ASSUMPTION WORLD-RESULT-CLOCK: 결과 화면의 계산 시계(쉬지 않고 흐르는 초)는 그대로 — 월드 타임라인이 움직이는 것은 시퀀서·값 레인·다른 프로그램.
+- **11-25 STIME-01이 위 WORLD-LOOP-ARR·WORLD-LOOP-GAP·WORLD-RESULT-CLOCK을 끝냄(가이드 P0-02 — 있는 기능의 결함·임시 선택 정리, 새 화면 없음):** 되풀이 구간은 작품에 하나(`model/world-loop.ts` — 읽기는 timeline.loop가 먼저 그다음 music.loop, 쓰기는 지금 사는 자리에·다른 사본 지움 · ASSUMPTION STIME-LOOP-HOME: 구간이 없으면 고친 화면의 자리 — 타임라인·공통 시간표 → timeline.loop, 편곡·AI → music.loop) · 타임라인 구간도 재생기가 샘플 단위로 넘김 · 결과 계산 시계는 재생 중 월드 초를 따름(멈추면 제 빠르기 · Live 따라가기가 먼저). ASSUMPTION STIME-LOOP-AFTER: 구간 끝 뒤에서 재생을 시작하면 되풀이하지 않고 앞으로(편곡·에이블톤 규칙 — 예전 타임라인 구간은 바로 구간 처음으로 끌어감). 상세: CURRENT_STATE STIME-01 절.
 - AI에게: 짓기 규칙 한 줄(loop/ai-xbuild.ts)로 위 이름들을 알림 — 지은 작품이 월드 시간에 맞추게.
 
 ## 2026-11-22 — ARRANGE-3 편곡의 남은 넷 (USER_STATED 11-21 15:27 "진짜 에이블톤 같은 시퀀서" · 19:09 "아직 안된것 일단 구현하고" · 11-22 13:48 "병렬로 빨리" · 사용자 사전 구두 승인 11-22 00:55 · 구현 선택은 ASSUMPTION)

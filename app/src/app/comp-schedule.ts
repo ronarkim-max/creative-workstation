@@ -9,6 +9,7 @@
  *  템포 주인이 Live면 Live가 알린 템포(CWV1)를 작품 시간이 따라감(작품 파일은 그대로).
  * Mock 대체 없음 — 길이 없으면 기다림/거절.
  */
+import { loopToBeats, worldLoop } from '../model/world-loop.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { CompSchedule } from '../loop/comp-sched.ts'
@@ -109,7 +110,8 @@ export function createCompScheduleApp(store: DocumentStore, deps: { clock: Clock
   const note = () => { for (const p of ports) p.note() }
   // 작품 시간축(템포 지도·반복·leader) — 처음 + 작품이 바뀔 때마다(열기·편집·Undo) 같은 길
   let tlKey = ''
-  const syncTimeline = () => { const tl = doc(store).timeline ?? null, k = JSON.stringify(tl); if (k !== tlKey) { tlKey = k; sched.setTimeline(tl); note() } }
+  // STIME-01: 반복 = 작품의 되풀이 구간 하나(편곡 구간도 — model/world-loop.ts)
+  const syncTimeline = () => { const d = doc(store), tl0 = d.timeline ?? null, tl = tl0 && { ...tl0, loop: loopToBeats(worldLoop(d)) }, k = JSON.stringify(tl); if (k !== tlKey) { tlKey = k; sched.setTimeline(tl); note() } }
   // 결과 바퀴 → 작품 시간(실행기 바퀴보다 먼저 등록). 템포 주인이 Live면 Live 템포를 따라감
   const offClock = deps.clock.on((t) => {
     const lb = deps.ext()?.liveBeat?.()

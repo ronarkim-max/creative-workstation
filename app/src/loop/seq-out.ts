@@ -37,8 +37,9 @@ export class SeqOutPlayer {
   private lastOn = new Map<string, { pitch: number; vel: number }>()
   private sent = new Map<string, number>()
   private started = false
+  private lastTick = 0
   /** 재생 시작(또는 위치를 옮김): 그 틱을 덮는 음은 그 틱에서 다시 켬(계획기 restoreAt) */
-  reset(at = 0) { this.planned = Math.max(0, at); this.pending = []; this.sounding.clear(); this.lastOn.clear(); this.sent.clear(); this.started = false }
+  reset(at = 0) { this.planned = Math.max(0, at); this.lastTick = Math.max(0, at); this.pending = []; this.sounding.clear(); this.lastOn.clear(); this.sent.clear(); this.started = false }
   /** 끌 때: 켜진 음마다 끔 메시지(note) · 게이트 0 — 바깥 앱에 음이 걸려 남지 않게 */
   release(music: MusicSection, tick: number): SeqMsg[] {
     const out: SeqMsg[] = []
@@ -51,6 +52,11 @@ export class SeqOutPlayer {
     return out
   }
   advance(music: MusicSection, tick: number): SeqMsg[] {
+    // STIME-01: 들리는 틱이 뒤로 감(되풀이 구간 처음으로 · 재생 중 옮기기) — 예전에는 지난 계획 끝까지 아무것도 안 나가고 켜진 음이 바깥 앱에 걸려 남았음.
+    //   켜진 음을 끄고 그 틱부터 다시(재생기와 같은 규칙: 되풀이 처음을 덮는 음은 그 틱에서 다시 켬)
+    if (this.started && tick < this.lastTick - 480) { // 480틱(1/8박) — 화면 시계 흔들림(수 ms)은 되감기로 보지 않음
+      const off = this.release(music, tick); return [...off, ...this.advance(music, tick)] }
+    this.lastTick = tick
     const outs = (music.outs ?? []).filter((o) => o.on)
     if (!outs.length) { this.planned = Math.max(this.planned, Math.floor(tick) + 1); return [] }
     const out: SeqMsg[] = []
