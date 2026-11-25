@@ -4337,7 +4337,7 @@
     "unit src/loop/pd-out.test.ts › PD-OUT-01 하나로 보기 · 그물 [s cw_out_lfo] 상자에 \"값\" 자리 · Blender 값으로 이으면 Pd 잇기(실행 취소 한 칸) · 그 묶음 선이 상자에서 나옴",
     "unit src/loop/pd-out.test.ts › PD-OUT-01 하나로 보기 · 그물 TD 값으로 이으면 그물(Pd 받기 → TD 보내기) · 받은 값이 범위대로 보내짐 · [s]를 지우면 원천 없음 자리",
     "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut 1 Hz 사인을 512표본마다 잡은 값이 나옴 · −1..1 · 1초 동안 움직임 · 장부가 받아 범위 바꾸기",
-    "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut 실측 기록: [snapshot~] → [s cw_out_…] 바로 잇기는 값이 안 옴(사이에 [f]면 옴) — 바뀌면 이 시험이 알려 줌",
+    "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut PD-SNAP-01 [osc~ 1] → [snapshot~] → [s cw_out_lfo] 바로 잇기도 값이 옴(사이에 [f] 낀 모양도 그대로) · 여러 원소 list는 받지 않음",
     "e2e pd-out.spec.ts › @realtime PD-OUT-01: Pd [s cw_out_…] → trackOut → 기존 잇기로 Blender 값(범위 바꿈 · 같은 값 안 보냄) · [s] 지우면 원천 없음",
     "node CM-01 registry: 등록 정책 ∩ 실제 연결만 · 서버가 광고한 도구(TD execute_code)는 등록 안 됨 · 틀린 등록 거절",
     "node CM-01 같은 인자·권한 검사가 두 길에 동일(거절 글 한 글자까지) · 통과도 같음",

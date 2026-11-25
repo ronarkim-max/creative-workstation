@@ -44,6 +44,13 @@ static void pde_floathook(const char *recv, float x) {
   for (i = 0; i < pde_qn; i++) if (!strcmp(pde_q[i].name, recv)) { pde_q[i].v = x; return; } /* 같은 이름은 마지막 값 */
   if (pde_qn < PDE_OUTQ) { strncpy(pde_q[pde_qn].name, recv, 63); pde_q[pde_qn].name[63] = 0; pde_q[pde_qn].v = x; pde_qn++; }
 }
+/* PD-SNAP-01: 이 판 Pd(0.56)의 [snapshot~](다채널)은 bang에 outlet_list로 답한다(d_ctl.c snapshot_tilde_bang) — 수 하나도 원소 하나짜리 list.
+   libpd 수신자는 list를 listhook으로만 넘기므로 floathook만 있으면 [snapshot~] → [s cw_out_…] 값이 버려졌다([f]·[print]는 list를 수로 받음).
+   Pd 자신의 규칙(pd_defaultlist: 원소 하나인 수 list = 그 수)과 같게, 수 하나짜리 list만 수로 받는다. 원소가 여럿인 list(다채널 [snapshot~] 등)는
+   지금처럼 받지 않음 — 한 이름에 한 값인 장부 모양을 바꾸지 않음(한계로 기록). 할당·잠금 없음(소리 스레드 안전 그대로). */
+static void pde_listhook(const char *recv, int argc, t_atom *argv) {
+  if (argc == 1 && argv[0].a_type == A_FLOAT) pde_floathook(recv, argv[0].a_w.w_float);
+}
 
 /* 패치 글을 맨 위 캔버스로 연다(파일 없이 — binbuf_evalfile과 같은 뜻). 처리기 안에는 파일이 없다. */
 static t_canvas *pde_open_text(const char *text, int len, const char *name) {
@@ -79,6 +86,7 @@ int pde_init(int rate) {
   pde_rate = rate > 0 ? rate : 48000;
   libpd_set_printhook(pde_print);
   libpd_set_floathook(pde_floathook);
+  libpd_set_listhook(pde_listhook);
   libpd_init();
   libpd_init_audio(0, 2, pde_rate);
   pde_host = pde_open_text(PDE_HOST, (int)strlen(PDE_HOST), "host.pd");
