@@ -13,6 +13,7 @@
 #include <string.h>
 #include <time.h>
 #include <sys/resource.h>
+#include <unistd.h>
 #include "z_libpd.h"
 #include "m_pd.h"
 #include "g_canvas.h"
@@ -98,7 +99,10 @@ static void patch_chain(void) {
 }
 
 static void jstr(FILE *f, const char *s) { fputc('"', f); for (; *s; s++) { if (*s == '"' || *s == '\\') fputc('\\', f); if ((unsigned char)*s < 0x20) fprintf(f, "\\u%04x", *s); else fputc(*s, f); } fputc('"', f); }
-static long rss_kb(void) { struct rusage u; getrusage(RUSAGE_SELF, &u); return u.ru_maxrss; }
+/* 지금 RSS(kB) — /proc/self/statm(ru_maxrss는 fork 전 부모 몫이 섞여 쓰지 않음) */
+static long rss_kb(void) { long a = 0, r = 0; FILE *f = fopen("/proc/self/statm", "r"); if (f) { if (fscanf(f, "%ld %ld", &a, &r) != 2) r = 0; fclose(f); } return r * (sysconf(_SC_PAGESIZE) / 1024); }
+/* 시간 재기 자체의 값(호출 1번 = now_ns 2번): 객체별 ns에서 빼야 하는 몫 */
+static double timer_overhead(void) { double t0 = now_ns(); volatile double z = 0; for (int i = 0; i < 20000; i++) { double a = now_ns(); z += now_ns() - a; } return (now_ns() - t0) / 20000.0; }
 
 int main(int argc, char **argv) {
   if (argc < 6) { fprintf(stderr, "usage: dsptest_host fudi secs out.f32 nch report.json [sr]\n"); return 2; }
@@ -131,7 +135,7 @@ int main(int argc, char **argv) {
   int ll = pde_takelog();
   FILE *j = fopen(argv[5], "wb");
   fprintf(j, "{\"engine\":\"native-instrumented\",\"sr\":%d,\"block\":%d,\"nch\":%d,\"frames\":%d,\"messages\":%d,\"chainSize\":%d,", rate, bs, nch, frames, c, chainsize);
-  fprintf(j, "\"sortNs\":%.0f,\"renderNs\":%.0f,\"otherNs\":%.0f,\"rssKb\":{\"start\":%ld,\"afterPatch\":%ld,\"afterRender\":%ld},", sort_ns, render_ns, other_ns, rss0, rss1, rss2);
+  fprintf(j, "\"sortNs\":%.0f,\"renderNs\":%.0f,\"otherNs\":%.0f,\"rssKb\":{\"start\":%ld,\"afterPatch\":%ld,\"afterRender\":%ld},\"timerOverheadNs\":%.1f,", sort_ns, render_ns, other_ns, rss0, rss1, rss2, timer_overhead());
   fprintf(j, "\"objects\":["); for (int i = 0; i < nobj; i++) { fprintf(j, "%s{\"path\":", i ? "," : ""); jstr(j, objs[i].path); fprintf(j, ",\"text\":"); jstr(j, objs[i].text); fprintf(j, ",\"ns\":%.0f,\"calls\":%ld}", obj_ns[i], obj_calls[i]); } fprintf(j, "],");
   fprintf(j, "\"dspOrder\":["); { int w = 0; for (int i = 0; i < norder; i++) if (order[i] >= 0) { fprintf(j, "%s", w++ ? "," : ""); jstr(j, objs[order[i]].path); } } fprintf(j, "],");
   fprintf(j, "\"log\":"); jstr(j, ll > 0 ? pde_replybuf() : ""); fprintf(j, "}\n");

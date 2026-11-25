@@ -1,0 +1,78 @@
+/**
+ * PD-MCP-PORT-01 6B — 오프라인 실행 틀: 패치 글 + 시간 → 진짜 Pd 엔진에서 블록 처리(실시간 아님, 결정적) → 출력 채널 + 프로브 신호.
+ *
+ * 두 엔진(같은 C: Pure Data f009fd8 + libpd ba0dc63 + engine/puredata-lite/pd_engine.c):
+ *  - 'wasm'  : 앱이 실제로 쓰는 app/src/worklets/pd/pd-lite.wasm 을 Node에서 새 인스턴스로(읽기만 — 앱 오디오 스레드는 건드리지 않음).
+ *              출력이 2채널뿐이라 프로브는 "프로브 2개당 한 번 더 그림": 사본에서 원래 dac~는 범위 밖 채널(999)로 보내 조용히 하고,
+ *              프로브 탭을 dac~ 1·2 로. 엔진이 결정적이라(새 인스턴스·같은 글) 각 그림의 같은 지점 신호는 같다(시험이 확인).
+ *  - 'native': integrations/pd-port/dsptest/native 계측 주인(빌드: native/build.sh, 저장소 밖 /home/claude/pd-native-c).
+ *              채널 = 2 + 프로브 수로 한 번에 그림 + 실제 DSP 정렬 순서 + 객체별 CPU(ns) + RSS.
+ * 오디오 스레드·네트워크와 무관한 시험 도구(오프라인).
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { pdEngine } from '../../src/worklets/pd-kernel.ts'
+import { parsePatch, toFudi, withProbeTaps, type PdCanvas, type Probe } from './patch.ts'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+export const WASM_PATH = resolve(HERE, '../../src/worklets/pd/pd-lite.wasm')
+export const NATIVE_HOST = process.env.PD_DSPTEST_HOST ?? '/home/claude/pd-native-c/dsptest-host'
+
+export interface RunOptions { seconds: number; sampleRate?: number; probes?: Probe[]; engine?: 'wasm' | 'native'; block?: number;
+  /** 그리기 전에 보낼 FUDI(예: `__send freq 220;`) — 시간 0에 */ before?: string }
+export interface NativeReport { engine: string; sr: number; block: number; nch: number; frames: number; chainSize: number; sortNs: number; renderNs: number; otherNs: number;
+  rssKb: { start: number; afterPatch: number; afterRender: number }; timerOverheadNs: number; objects: { path: string; text: string; ns: number; calls: number }[]; dspOrder: string[]; log: string }
+export interface RunResult { engine: 'wasm' | 'native'; sampleRate: number; frames: number; out: Float32Array[]; probes: Record<string, Float32Array>; log: string;
+  graph?: { objects: { i: number; ok: number; text: string }[] }; native?: NativeReport; renders: number; ms: number; fudi: string }
+
+let mod: object | null = null
+// oxlint-disable-next-line no-explicit-any
+const wasmModule = () => (mod ??= new (globalThis as any).WebAssembly.Module(readFileSync(WASM_PATH)) as object)
+
+export const nativeAvailable = () => existsSync(NATIVE_HOST)
+
+function drawWasm(fudi: string, frames: number, sr: number, block: number, before?: string) {
+  const e = pdEngine(wasmModule(), sr)
+  if (!e.ok) throw new Error('pd wasm init 실패')
+  e.fudi(fudi); if (before) e.fudi(before); e.fudi('__dsp 1;')
+  const L = new Float32Array(frames), R = new Float32Array(frames)
+  for (let f = 0; f < frames; f += block) { const v = e.render(block); for (let i = 0; i < block; i++) { L[f + i] = v[i * 2]!; R[f + i] = v[i * 2 + 1]! } }
+  return { L, R, log: e.log(), graph: e.graph() }
+}
+
+/** 패치 실행. patch = 앱 FUDI 글 또는 .pd 파일 글. 원본 글은 바뀌지 않는다(사본에만 탭). */
+export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
+  const t0 = performance.now()
+  const sr = o.sampleRate ?? 48000, block = o.block ?? 64, engine = o.engine ?? 'wasm'
+  const frames = Math.floor((o.seconds * sr) / block) * block
+  const tree = typeof patch === 'string' ? parsePatch(patch) : patch
+  const probes = o.probes ?? []
+  const baseFudi = toFudi(tree)
+  if (engine === 'native') {
+    if (!nativeAvailable()) throw new Error(`계측 주인 없음: ${NATIVE_HOST} (integrations/pd-port/dsptest/native/build.sh)`)
+    const dir = mkdtempSync(join(tmpdir(), 'pd-dsptest-'))
+    const nch = 2 + probes.length
+    const fudi = toFudi(withProbeTaps(tree, probes, 3)) + (o.before ?? '')
+    writeFileSync(join(dir, 'p.fudi'), fudi)
+    execFileSync(NATIVE_HOST, [join(dir, 'p.fudi'), String(frames / sr), join(dir, 'o.f32'), String(nch), join(dir, 'r.json'), String(sr)], { stdio: 'pipe' })
+    const raw = new Float32Array(readFileSync(join(dir, 'o.f32')).buffer.slice(0))
+    const rep = JSON.parse(readFileSync(join(dir, 'r.json'), 'utf8')) as NativeReport
+    const n = rep.frames, ch = Array.from({ length: nch }, () => new Float32Array(n))
+    for (let i = 0; i < n; i++) for (let c = 0; c < nch; c++) ch[c]![i] = raw[i * nch + c]!
+    const pr: Record<string, Float32Array> = {}; probes.forEach((p, i) => { pr[p.id] = ch[2 + i]! })
+    return { engine, sampleRate: sr, frames: n, out: [ch[0]!, ch[1]!], probes: pr, log: rep.log, native: rep, renders: 1, ms: performance.now() - t0, fudi }
+  }
+  const main = drawWasm(baseFudi, frames, sr, block, o.before)
+  const pr: Record<string, Float32Array> = {}; let renders = 1
+  for (let i = 0; i < probes.length; i += 2) {
+    const pair = probes.slice(i, i + 2)
+    const r = drawWasm(toFudi(withProbeTaps(tree, pair, 1, true)), frames, sr, block, o.before); renders++
+    pr[pair[0]!.id] = r.L; if (pair[1]) pr[pair[1].id] = r.R
+  }
+  // oxlint-disable-next-line no-explicit-any
+  let graph: any; try { graph = JSON.parse(main.graph) } catch { graph = undefined }
+  return { engine, sampleRate: sr, frames, out: [main.L, main.R], probes: pr, log: main.log, graph, renders, ms: performance.now() - t0, fudi: baseFudi }
+}
