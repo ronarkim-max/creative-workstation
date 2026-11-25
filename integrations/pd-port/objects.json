@@ -3,7 +3,7 @@
  "version": 1,
  "generated": "2026-11-25",
  "author": "worker A (claude/pd-survey) — PD-MCP-PORT-01 deliverable 3",
- "honesty": "Nothing in this file has been run in a real Pd engine yet. examples[].verified is false until B/C run them (engine/puredata-lite). semantic_diff[].basis: source = read in the C source at the commits below; doc = official reference/help text; belief = model knowledge, must be checked. io_basis: belief — B can check inlet/outlet counts against pde_graph in/out. max_doc_io = inlet/outlet counts in the Max reference digests shipped with the Max MCP (docs.json); 18 entries were corrected against it on 2026-11-25. Variable-count objects (trigger, pack, dac~, matrix~ ...) list one role per kind in max.inlets/outlets.",
+ "honesty": "2026-11-25 engine check (see engine_check): every vanilla box template was created in a real Pd 0.56.5 engine (pd-serve) and every example without cyclone/ELSE was run; examples[].verified + verified_level say what was measured (intent / signal-finite / structure). cyclone/ELSE are NOT in the engine (engine_note). Re-run: cd app && node tools/pd-dsptest/verify-db.ts --write. semantic_diff[].basis: source = read in the C source at the commits below; doc = official reference/help text; belief = model knowledge, must be checked. io_basis: engine = inlet/outlet counts and signal flags measured with pd-serve PROBE (roles written 'role 미기입' were filled from the engine and still need role text); belief = not measured (no vanilla single-box template). max_doc_io = inlet/outlet counts in the Max reference digests shipped with the Max MCP (docs.json); 18 entries were corrected against it on 2026-11-25. Variable-count objects (trigger, pack, dac~, matrix~ ...) list one role per kind in max.inlets/outlets.",
  "name_check_commits": {
   "pure-data": "5182c4f90c4d79fc78e2c58048fe78f155631167",
   "pd-cyclone": "397dc797c4a9977d5badddae9bdbf22be5e700cf",
@@ -119,10 +119,12 @@
      "desc": "440 Hz sine to both channels",
      "max": "cycle~ 440 -> dac~",
      "pd_fudi": "obj 20 20 osc~ 440;\nobj 20 60 *~ 0.1;\nobj 20 100 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 2 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#cycle~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/cycle~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/osc~-help.pd",
@@ -218,10 +220,12 @@
      "desc": "1 Hz ramp",
      "max": "phasor~ 1",
      "pd_fudi": "obj 20 20 phasor~ 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#phasor~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/phasor~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/phasor~-help.pd"
@@ -300,7 +304,9 @@
      "desc": "110 Hz saw",
      "max": "saw~ 110",
      "pd_fudi": "obj 20 20 phasor~ 110;\nobj 20 50 *~ 2;\nobj 20 80 -~ 1;\nconnect 0 0 1 0;\nconnect 1 0 2 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#saw~",
+     "verified_level": "intent"
     }
    ],
    "io_basis": "belief",
@@ -388,7 +394,9 @@
      "desc": "pulse 220 Hz",
      "max": "rect~ 220 0.3",
      "pd_fudi": "obj 20 20 phasor~ 220;\nobj 20 50 expr~ ($v1 < 0.3)*2-1;\nconnect 0 0 1 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#rect~",
+     "verified_level": "intent"
     }
    ],
    "io_basis": "belief",
@@ -470,7 +478,9 @@
      "desc": "tri 220 Hz",
      "max": "tri~ 220",
      "pd_fudi": "obj 20 20 phasor~ 220;\nobj 20 50 -~ 0.5;\nobj 20 80 abs~;\nobj 20 110 *~ 4;\nobj 20 140 -~ 1;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 3 0 4 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#tri~",
+     "verified_level": "intent"
     }
    ],
    "io_basis": "belief",
@@ -545,10 +555,12 @@
      "desc": "noise",
      "max": "noise~",
      "pd_fudi": "obj 20 20 noise~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#noise~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/noise~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/noise~-help.pd",
@@ -610,7 +622,8 @@
      "desc": "pink",
      "max": "pink~",
      "pd_fudi": "obj 20 20 cyclone/pink~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -684,7 +697,8 @@
      "desc": "random at 5 Hz",
      "max": "rand~ 5",
      "pd_fudi": "obj 20 20 cyclone/rand~ 5;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -769,10 +783,12 @@
      "desc": "const 0.5",
      "max": "sig~ 0.5",
      "pd_fudi": "obj 20 20 sig~ 0.5;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#sig~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/sig~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/sig~-help.pd"
@@ -855,7 +871,8 @@
      "desc": "100 ms pulses",
      "max": "train~ 100",
      "pd_fudi": "obj 20 20 cyclone/train~ 100;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -950,10 +967,12 @@
      "desc": "gain 0.5",
      "max": "*~ 0.5",
      "pd_fudi": "obj 20 20 *~ 0.5;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#*~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/*~"
    ],
@@ -1043,10 +1062,12 @@
      "desc": "gain 0.5",
      "max": "+~ 0.5",
      "pd_fudi": "obj 20 20 +~ 0.5;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#+~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/+~"
    ],
@@ -1136,10 +1157,12 @@
      "desc": "gain 0.5",
      "max": "-~ 0.5",
      "pd_fudi": "obj 20 20 -~ 0.5;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#-~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/-~"
    ],
@@ -1233,10 +1256,12 @@
      "desc": "gain 0.5",
      "max": "/~ 0.5",
      "pd_fudi": "obj 20 20 /~ 0.5;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#/~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference//~"
    ],
@@ -1338,10 +1363,12 @@
      "desc": "limit -1..1",
      "max": "clip~ -1. 1.",
      "pd_fudi": "obj 20 20 clip~ -1 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#clip~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/clip~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/clip~-help.pd",
@@ -1403,7 +1430,9 @@
      "desc": "soft clip",
      "max": "tanh~",
      "pd_fudi": "obj 20 20 expr~ tanh($v1);",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#tanh~",
+     "verified_level": "intent"
     }
    ],
    "io_basis": "belief",
@@ -1473,10 +1502,12 @@
      "desc": "abs",
      "max": "abs~",
      "pd_fudi": "obj 20 20 abs~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#abs~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/abs~"
    ],
@@ -1546,10 +1577,12 @@
      "desc": "sqrt",
      "max": "sqrt~",
      "pd_fudi": "obj 20 20 sqrt~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#sqrt~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/sqrt~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/src/d_math.c"
@@ -1607,8 +1640,22 @@
     "text": "pow~ {exponent}",
     "cyclone": "cyclone/pow~",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -1623,10 +1670,11 @@
      "desc": "square",
      "max": "pow~ 2",
      "pd_fudi": "obj 20 20 cyclone/pow~ 2;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/pow~",
     "https://github.com/porres/pd-cyclone/blob/397dc797c4a9977d5badddae9bdbf22be5e700cf/documentation/help_files/pow~-help.pd"
@@ -1697,10 +1745,12 @@
      "desc": "A4",
      "max": "mtof~",
      "pd_fudi": "obj 20 20 mtof~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#mtof~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/mtof~"
    ],
@@ -1770,10 +1820,12 @@
      "desc": "ftom",
      "max": "ftom~",
      "pd_fudi": "obj 20 20 ftom~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#ftom~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/ftom~"
    ],
@@ -1817,8 +1869,18 @@
     "text": "dbtorms~",
     "cyclone": "cyclone/dbtoa~",
     "else": "else/db2lin~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -1833,10 +1895,11 @@
      "desc": "-6 dB",
      "max": "dbtoa~",
      "pd_fudi": "obj 20 20 cyclone/dbtoa~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/dbtoa~",
     "https://github.com/porres/pd-cyclone/blob/397dc797c4a9977d5badddae9bdbf22be5e700cf/documentation/help_files/dbtoa~-help.pd",
@@ -1882,8 +1945,18 @@
     "text": "rmstodb~",
     "cyclone": "cyclone/atodb~",
     "else": "else/lin2db~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -1898,10 +1971,11 @@
      "desc": "to dB",
      "max": "atodb~",
      "pd_fudi": "obj 20 20 cyclone/atodb~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/atodb~",
     "https://github.com/porres/pd-cyclone/blob/397dc797c4a9977d5badddae9bdbf22be5e700cf/documentation/help_files/atodb~-help.pd",
@@ -2009,7 +2083,8 @@
      "desc": "0..1 -> 100..1000",
      "max": "scale~ 0. 1. 100. 1000.",
      "pd_fudi": "obj 20 20 cyclone/scale~ 0 1 100 1000;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -2123,10 +2198,12 @@
      "desc": "attack 10ms release 200ms",
      "max": "line~ <- [1 10 0 200(",
      "pd_fudi": "msg 20 20 1 10 \\, 0 200 10;\nobj 20 60 vline~;\nconnect 0 0 1 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#line~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/line~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/vline~-help.pd",
@@ -2219,7 +2296,8 @@
      "desc": "curve",
      "max": "curve~",
      "pd_fudi": "obj 20 20 cyclone/curve~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -2333,7 +2411,8 @@
      "desc": "adsr",
      "max": "adsr~ 10 100 0.5 300",
      "pd_fudi": "obj 20 20 else/adsr~ 10 100 0.5 300;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -2417,7 +2496,8 @@
      "desc": "smooth 441 samps",
      "max": "rampsmooth~ 441 441",
      "pd_fudi": "obj 20 20 cyclone/rampsmooth~ 441 441;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -2500,7 +2580,8 @@
      "desc": "slide 100",
      "max": "slide~ 100 100",
      "pd_fudi": "obj 20 20 cyclone/slide~ 100 100;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -2569,8 +2650,30 @@
     "text": "vcf~ {q}",
     "cyclone": "cyclone/lores~",
     "else": "else/lowpass~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -2589,10 +2692,11 @@
      "desc": "lowpass 800",
      "max": "lores~ 800 0.5",
      "pd_fudi": "obj 20 20 cyclone/lores~ 800 0.5;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/lores~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/vcf~-help.pd",
@@ -2667,8 +2771,26 @@
     "text": "bp~ {center} {q}",
     "cyclone": "cyclone/reson~",
     "else": "else/resonant~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -2683,10 +2805,11 @@
      "desc": "bp 1k",
      "max": "reson~ 1. 1000. 10.",
      "pd_fudi": "obj 20 20 cyclone/reson~ 1 1000 10;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/reson~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/bp~-help.pd",
@@ -2784,7 +2907,8 @@
      "desc": "svf",
      "max": "svf~ 1000 0.5",
      "pd_fudi": "obj 20 20 cyclone/svf~ 1000 0.5;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -2908,10 +3032,12 @@
      "desc": "identity",
      "max": "biquad~ 1. 0. 0. 0. 0.",
      "pd_fudi": "obj 20 20 biquad~ 0 0 1 0 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#biquad~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/biquad~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/biquad~-help.pd",
@@ -3004,10 +3130,12 @@
      "desc": "lp 500",
      "max": "onepole~ 500",
      "pd_fudi": "obj 20 20 lop~ 500;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#onepole~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/onepole~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/lop~-help.pd",
@@ -3088,7 +3216,9 @@
      "desc": "xover 1k",
      "max": "cross~ 1000",
      "pd_fudi": "obj 20 20 lop~ 1000;\nobj 120 20 hip~ 1000;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#cross~",
+     "verified_level": "signal-finite"
     }
    ],
    "io_basis": "belief",
@@ -3192,7 +3322,8 @@
      "desc": "comb",
      "max": "comb~ 50 10 1 0 0.8",
      "pd_fudi": "obj 20 20 cyclone/comb~ 50 10 1 0 0.8;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -3276,7 +3407,8 @@
      "desc": "ap",
      "max": "allpass~ 50 10 0.7",
      "pd_fudi": "obj 20 20 cyclone/allpass~ 50 10 0.7;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -3360,10 +3492,12 @@
      "desc": "500 ms echo",
      "max": "tapin~ 1000 -> tapout~ 500",
      "pd_fudi": "obj 20 20 adc~;\nobj 20 60 delwrite~ $0-dl 1000;\nobj 20 100 delread4~ $0-dl 500;\nconnect 0 0 1 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#tapin~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/tapin~",
     "https://github.com/porres/pd-else/blob/d55f1ae5c6e286634ef3f60dc3c4fe39af938583/Documentation/Extra-files/del~-help.pd"
@@ -3448,10 +3582,12 @@
      "desc": "tap 250",
      "max": "tapout~ 250",
      "pd_fudi": "obj 20 20 delread4~ $0-dl 250;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#tapout~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/tapout~",
     "https://github.com/porres/pd-else/blob/d55f1ae5c6e286634ef3f60dc3c4fe39af938583/Documentation/Extra-files/del~-help.pd"
@@ -3531,7 +3667,8 @@
      "desc": "100 samples",
      "max": "delay~ 44100 100",
      "pd_fudi": "obj 20 20 cyclone/delay~ 44100 100;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -3652,10 +3789,12 @@
      "desc": "load file",
      "max": "buffer~ smp drum.wav",
      "pd_fudi": "obj 20 20 array define $0-smp;\nmsg 20 60 read -resize drum.wav $0-smp;\nobj 20 100 soundfiler;\nconnect 1 0 2 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#buffer~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/buffer~",
     "https://github.com/porres/pd-cyclone/blob/397dc797c4a9977d5badddae9bdbf22be5e700cf/documentation/help_files/buffer~-help.pd",
@@ -3722,8 +3861,22 @@
     "text": "tabread4~ $0-buf",
     "cyclone": "cyclone/play~",
     "else": "else/tabplayer~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -3738,10 +3891,12 @@
      "desc": "play",
      "max": "play~ smp",
      "pd_fudi": "obj 20 20 tabread4~ $0-smp;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#play~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/play~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/tabread4~-help.pd",
@@ -3832,7 +3987,8 @@
      "desc": "loop",
      "max": "groove~ smp",
      "pd_fudi": "obj 20 20 else/tabplayer~ $0-smp;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -3898,8 +4054,13 @@
     "text": "tabwrite~ $0-buf",
     "cyclone": "cyclone/record~",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "near",
    "semantic_diff": [
@@ -3914,10 +4075,12 @@
      "desc": "record",
      "max": "record~ smp",
      "pd_fudi": "obj 20 20 tabwrite~ $0-smp;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#record~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/record~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/tabwrite~-help.pd",
@@ -3981,8 +4144,18 @@
     "text": "tabread $0-buf",
     "cyclone": "cyclone/peek~",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -3997,10 +4170,12 @@
      "desc": "read idx",
      "max": "peek~ smp",
      "pd_fudi": "obj 20 20 tabread $0-smp;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#peek~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/peek~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/tabread-help.pd",
@@ -4072,7 +4247,8 @@
      "desc": "poke",
      "max": "poke~ smp",
      "pd_fudi": "obj 20 20 cyclone/poke~ $0-smp;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -4131,8 +4307,18 @@
     "text": "tabread~ $0-buf",
     "cyclone": "cyclone/index~",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -4142,10 +4328,12 @@
      "desc": "index",
      "max": "index~ smp",
      "pd_fudi": "obj 20 20 tabread~ $0-smp;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#index~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/index~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/tabread~-help.pd",
@@ -4218,7 +4406,8 @@
      "desc": "wave",
      "max": "wave~ tbl",
      "pd_fudi": "obj 20 20 cyclone/wave~ $0-tbl;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -4288,8 +4477,22 @@
     "text": "readsf~ {channels}",
     "cyclone": null,
     "else": "else/play.file~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "partial",
    "semantic_diff": [
@@ -4308,10 +4511,12 @@
      "desc": "play file",
      "max": "sfplay~ 2",
      "pd_fudi": "obj 20 20 readsf~ 2;\nmsg 20 0 open drum.wav \\, 1;\nconnect 1 0 0 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sfplay~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/sfplay~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/readsf~-help.pd",
@@ -4372,8 +4577,13 @@
     "text": "writesf~ {channels}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "near",
    "semantic_diff": [
@@ -4388,10 +4598,12 @@
      "desc": "rec",
      "max": "sfrecord~ 2",
      "pd_fudi": "obj 20 20 writesf~ 2;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sfrecord~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/sfrecord~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/writesf~-help.pd"
@@ -4478,10 +4690,11 @@
      "desc": "read 100 ms",
      "max": "snapshot~ 100",
      "pd_fudi": "obj 20 20 cyclone/snapshot~ 100;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/snapshot~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/snapshot~-help.pd",
@@ -4552,7 +4765,8 @@
      "desc": "peak",
      "max": "peakamp~ 100",
      "pd_fudi": "obj 20 20 cyclone/peakamp~ 100;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -4629,7 +4843,8 @@
      "desc": "rms",
      "max": "average~ 1000 rms",
      "pd_fudi": "obj 20 20 cyclone/average~ 1000 rms;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -4680,8 +4895,26 @@
     "text": "vu",
     "cyclone": null,
     "else": "else/meter~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "partial",
    "semantic_diff": [
@@ -4696,10 +4929,12 @@
      "desc": "meter",
      "max": "meter~",
      "pd_fudi": "obj 20 20 env~;\nobj 20 50 - 100;\nobj 20 80 vu;\nconnect 0 0 1 0;\nconnect 1 0 2 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#meter~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/meter~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/vu-help.pd",
@@ -4749,8 +4984,26 @@
     "text": "threshold~ 0.5 0 0.5 0",
     "cyclone": "cyclone/edge~",
     "else": "else/trig2bang~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -4765,10 +5018,11 @@
      "desc": "edge",
      "max": "edge~",
      "pd_fudi": "obj 20 20 cyclone/edge~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/edge~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/threshold~-help.pd",
@@ -4845,7 +5099,8 @@
      "desc": "thr",
      "max": "thresh~ 0.1 0.5",
      "pd_fudi": "obj 20 20 cyclone/thresh~ 0.1 0.5;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -4907,8 +5162,22 @@
     "text": "samphold~",
     "cyclone": "cyclone/sah~",
     "else": "else/sh~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -4923,10 +5192,11 @@
      "desc": "s&h",
      "max": "sah~ 0.5",
      "pd_fudi": "obj 20 20 cyclone/sah~ 0.5;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/sah~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/samphold~-help.pd",
@@ -4989,7 +5259,8 @@
      "desc": "change",
      "max": "change~",
      "pd_fudi": "obj 20 20 cyclone/change~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -5038,8 +5309,22 @@
     "text": "rzero~ 1",
     "cyclone": "cyclone/delta~",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [
@@ -5054,10 +5339,12 @@
      "desc": "diff",
      "max": "delta~",
      "pd_fudi": "obj 20 20 rzero~ 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#delta~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/delta~",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/rzero~-help.pd",
@@ -5127,7 +5414,8 @@
      "desc": "zx",
      "max": "zerox~",
      "pd_fudi": "obj 20 20 cyclone/zerox~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -5204,8 +5492,22 @@
     "text": "rfft~",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "partial",
    "semantic_diff": [
@@ -5224,10 +5526,12 @@
      "desc": "fft",
      "max": "fft~ 1024",
      "pd_fudi": "obj 20 20 block~ 1024;\nobj 20 50 inlet~;\nobj 20 80 rfft~;\nconnect 1 0 2 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#fft~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/fft~"
    ],
@@ -5290,8 +5594,22 @@
     "text": "rifft~",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "partial",
    "semantic_diff": [
@@ -5306,10 +5624,12 @@
      "desc": "ifft",
      "max": "ifft~",
      "pd_fudi": "obj 20 20 rifft~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#ifft~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/ifft~"
    ],
@@ -5446,7 +5766,8 @@
      "desc": "c2p",
      "max": "cartopol~",
      "pd_fudi": "obj 20 20 cyclone/cartopol~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -5513,7 +5834,8 @@
      "desc": "p2c",
      "max": "poltocar~",
      "pd_fudi": "obj 20 20 cyclone/poltocar~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -5570,8 +5892,18 @@
     "text": "fexpr~ {expression}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "none",
    "semantic_diff": [
@@ -5594,10 +5926,12 @@
      "desc": "one-pole in fexpr",
      "max": "gen~ (history)",
      "pd_fudi": "obj 20 20 fexpr~ $x1*0.1 + $y1[-1]*0.9;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#gen~",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/gen~"
    ],
@@ -5683,7 +6017,8 @@
      "desc": "8 voices",
      "max": "poly~ voice 8",
      "pd_fudi": "obj 20 20 poly 8 1;\nobj 20 60 clone voice 8;",
-     "verified": false
+     "verified": false,
+     "engine_note": "abstraction 파일 필요(예제 글에 voice.pd가 없음 — clone voice 8). 9절 폴리포닉 과제에서 abstraction을 만들어 따로 확인"
     }
    ],
    "io_basis": "belief",
@@ -5771,10 +6106,12 @@
      "desc": "stereo in",
      "max": "adc~ 1 2",
      "pd_fudi": "obj 20 20 adc~ 1 2;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#adc~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/adc~"
    ],
@@ -5853,10 +6190,12 @@
      "desc": "stereo out",
      "max": "dac~",
      "pd_fudi": "obj 20 20 dac~ 1 2;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#dac~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/dac~"
    ],
@@ -5901,8 +6240,17 @@
     "text": "dac~",
     "cyclone": null,
     "else": "else/out~",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "signal/float",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "near",
    "semantic_diff": [
@@ -5913,7 +6261,7 @@
    ],
    "alternative": "",
    "examples": [],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/ezdac~",
     "https://github.com/porres/pd-else/blob/d55f1ae5c6e286634ef3f60dc3c4fe39af938583/Documentation/Help-files/out~-help.pd"
@@ -5960,8 +6308,13 @@
     "text": "send~ $0-{name}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "signal/float",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "near",
    "semantic_diff": [
@@ -5980,10 +6333,12 @@
      "desc": "send",
      "max": "send~ x",
      "pd_fudi": "obj 20 20 send~ $0-x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#send~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/send~"
    ],
@@ -6034,8 +6389,18 @@
     "text": "receive~ $0-{name}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "signal/float",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6045,10 +6410,12 @@
      "desc": "recv",
      "max": "receive~ x",
      "pd_fudi": "obj 20 20 receive~ $0-x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#receive~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/receive~"
    ],
@@ -6128,7 +6495,8 @@
      "desc": "2 inputs",
      "max": "selector~ 2 1",
      "pd_fudi": "obj 20 20 cyclone/selector~ 2 1;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -6207,7 +6575,8 @@
      "desc": "gate",
      "max": "gate~ 2",
      "pd_fudi": "obj 20 20 cyclone/gate~ 2;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -6294,7 +6663,8 @@
      "desc": "2x2",
      "max": "matrix~ 2 2",
      "pd_fudi": "obj 20 20 cyclone/matrix~ 2 2;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -6376,7 +6746,8 @@
      "desc": "count",
      "max": "count~",
      "pd_fudi": "obj 20 20 cyclone/count~;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -6459,7 +6830,8 @@
      "desc": "degrade",
      "max": "degrade~ 0.25 8",
      "pd_fudi": "obj 20 20 cyclone/degrade~ 0.25 8;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -6531,7 +6903,8 @@
      "desc": "od",
      "max": "overdrive~ 4",
      "pd_fudi": "obj 20 20 cyclone/overdrive~ 4;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -6813,10 +7186,12 @@
      "desc": "100 ms",
      "max": "metro 100",
      "pd_fudi": "obj 20 20 metro 100;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#metro",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/metro",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/metro-help.pd",
@@ -6909,10 +7284,12 @@
      "desc": "500 ms",
      "max": "delay 500",
      "pd_fudi": "obj 20 20 delay 500;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#delay",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/delay",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/delay-help.pd"
@@ -6975,8 +7352,22 @@
     "text": "pipe {delay}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -6991,10 +7382,12 @@
      "desc": "pipe 200",
      "max": "pipe 200",
      "pd_fudi": "obj 20 20 pipe 200;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pipe",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/pipe",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/pipe-help.pd"
@@ -7110,7 +7503,8 @@
      "desc": "0..7",
      "max": "counter 7",
      "pd_fudi": "obj 20 20 cyclone/counter 7;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -7178,8 +7572,22 @@
     "text": "random {range}",
     "cyclone": null,
     "else": "else/rand.i",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -7194,10 +7602,12 @@
      "desc": "0..99",
      "max": "random 100",
      "pd_fudi": "obj 20 20 random 100;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#random",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/random",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/random-help.pd",
@@ -7280,7 +7690,8 @@
      "desc": "walk",
      "max": "drunk 128 4",
      "pd_fudi": "obj 20 20 cyclone/drunk 128 4;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -7359,7 +7770,8 @@
      "desc": "urn 8",
      "max": "urn 8",
      "pd_fudi": "obj 20 20 cyclone/urn 8;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -7427,8 +7839,26 @@
     "text": "select {values}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [
@@ -7443,10 +7873,12 @@
      "desc": "sel 1 2",
      "max": "sel 1 2",
      "pd_fudi": "obj 20 20 select 1 2;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#select",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/select",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/select-help.pd"
@@ -7506,8 +7938,26 @@
     "text": "route {selectors}",
     "cyclone": null,
     "else": "else/route2",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -7526,10 +7976,12 @@
      "desc": "route",
      "max": "route a b",
      "pd_fudi": "obj 20 20 route a b;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#route",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/route",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/route-help.pd",
@@ -7611,7 +8063,8 @@
      "desc": "gate 2",
      "max": "gate 2",
      "pd_fudi": "obj 20 20 cyclone/gate 2;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -7698,7 +8151,8 @@
      "desc": "switch",
      "max": "switch 2",
      "pd_fudi": "obj 20 20 cyclone/switch 2;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -7755,8 +8209,22 @@
     "text": "trigger {types}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -7775,10 +8243,12 @@
      "desc": "t b f",
      "max": "t b f",
      "pd_fudi": "obj 20 20 trigger bang float;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#trigger",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/trigger",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/trigger-help.pd"
@@ -7836,8 +8306,22 @@
     "text": "pack {types}",
     "cyclone": null,
     "else": "else/pack2",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -7852,10 +8336,12 @@
      "desc": "pack 0 0",
      "max": "pack 0 0",
      "pd_fudi": "obj 20 20 pack 0 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pack",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/pack",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/pack-help.pd",
@@ -7920,7 +8406,8 @@
      "desc": "pak",
      "max": "pak 0 0",
      "pd_fudi": "obj 20 20 cyclone/pak 0 0;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -7976,8 +8463,22 @@
     "text": "unpack {types}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [
@@ -7992,10 +8493,12 @@
      "desc": "unpack",
      "max": "unpack 0 0",
      "pd_fudi": "obj 20 20 unpack 0 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#unpack",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/unpack",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/unpack-help.pd"
@@ -8061,8 +8564,22 @@
     "text": "list {split|append|...}",
     "cyclone": "cyclone/zl",
     "else": "else/list.seq",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -8077,10 +8594,12 @@
      "desc": "zl len",
      "max": "zl len",
      "pd_fudi": "obj 20 20 list length;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#zl",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/zl",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/list-help.pd",
@@ -8156,8 +8675,22 @@
     "text": "text define $0-{name}",
     "cyclone": "cyclone/coll",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "partial",
    "semantic_diff": [
@@ -8172,10 +8705,11 @@
      "desc": "coll",
      "max": "coll notes",
      "pd_fudi": "obj 20 20 cyclone/coll notes;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/coll",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/text-help.pd",
@@ -8240,8 +8774,18 @@
     "text": "tabread $0-{name}",
     "cyclone": "cyclone/table",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -8256,10 +8800,12 @@
      "desc": "table",
      "max": "table t",
      "pd_fudi": "obj 20 20 tabread $0-t;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#table",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/table",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/tabread-help.pd",
@@ -8335,8 +8881,26 @@
     "text": "line 0 {grain}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -8351,10 +8915,12 @@
      "desc": "line",
      "max": "line",
      "pd_fudi": "obj 20 20 line 0 20;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#line",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/line",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/line-help.pd"
@@ -8456,7 +9022,9 @@
      "desc": "0..127 -> 0..1",
      "max": "scale 0 127 0. 1.",
      "pd_fudi": "obj 20 20 expr $f1/127;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#scale",
+     "verified_level": "intent"
     }
    ],
    "io_basis": "belief",
@@ -8507,8 +9075,18 @@
     "text": "mtof",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -8518,10 +9096,12 @@
      "desc": "mtof",
      "max": "mtof",
      "pd_fudi": "obj 20 20 mtof;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#mtof",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/mtof"
    ],
@@ -8567,8 +9147,18 @@
     "text": "ftom",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -8583,10 +9173,12 @@
      "desc": "ftom",
      "max": "ftom",
      "pd_fudi": "obj 20 20 ftom;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#ftom",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/ftom"
    ],
@@ -8660,8 +9252,30 @@
     "text": "makenote {velocity} {duration}",
     "cyclone": null,
     "else": "else/makenote2",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -8671,10 +9285,12 @@
      "desc": "makenote",
      "max": "makenote 100 500",
      "pd_fudi": "obj 20 20 makenote 100 500;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#makenote",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/makenote",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/makenote-help.pd",
@@ -8734,8 +9350,21 @@
     "text": "notein",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -8750,10 +9379,12 @@
      "desc": "notein",
      "max": "notein",
      "pd_fudi": "obj 20 20 notein;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#notein",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/notein"
    ],
@@ -8808,8 +9439,21 @@
     "text": "noteout",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "near",
    "semantic_diff": [
@@ -8824,10 +9468,12 @@
      "desc": "noteout",
      "max": "noteout",
      "pd_fudi": "obj 20 20 noteout;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#noteout",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/noteout"
    ],
@@ -8890,8 +9536,21 @@
     "text": "ctlin",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -8901,10 +9560,12 @@
      "desc": "ctlin",
      "max": "ctlin 1",
      "pd_fudi": "obj 20 20 ctlin 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#ctlin",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/ctlin"
    ],
@@ -8960,8 +9621,22 @@
     "text": "list prepend {message}",
     "cyclone": "cyclone/prepend",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -8976,10 +9651,12 @@
      "desc": "prepend set",
      "max": "prepend set",
      "pd_fudi": "obj 20 20 list prepend set;\nobj 20 50 list trim;\nconnect 0 0 1 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#prepend",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/prepend",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/list-help.pd",
@@ -9033,8 +9710,22 @@
     "text": "list append {message}",
     "cyclone": "cyclone/append",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -9049,10 +9740,12 @@
      "desc": "append",
      "max": "append x",
      "pd_fudi": "obj 20 20 list append x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#append",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/append",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/list-help.pd",
@@ -9106,8 +9799,18 @@
     "text": "makefilename {format}",
     "cyclone": "cyclone/sprintf",
     "else": "else/format",
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "partial",
    "semantic_diff": [
@@ -9122,10 +9825,12 @@
      "desc": "fmt",
      "max": "sprintf %d",
      "pd_fudi": "obj 20 20 makefilename %d;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sprintf",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/sprintf",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/makefilename-help.pd",
@@ -9196,7 +9901,8 @@
      "desc": "limit 50",
      "max": "speedlim 50",
      "pd_fudi": "obj 20 20 cyclone/speedlim 50;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -9261,8 +9967,18 @@
     "text": "change",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -9277,10 +9993,12 @@
      "desc": "change",
      "max": "change",
      "pd_fudi": "obj 20 20 change;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#change",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/change",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/change-help.pd"
@@ -9336,8 +10054,22 @@
     "text": "timer",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [
@@ -9352,10 +10084,12 @@
      "desc": "timer",
      "max": "timer",
      "pd_fudi": "obj 20 20 timer;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#timer",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/timer",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/timer-help.pd"
@@ -9418,7 +10152,8 @@
      "desc": "togedge",
      "max": "togedge",
      "pd_fudi": "obj 20 20 cyclone/togedge;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -9494,8 +10229,26 @@
     "text": "moses {threshold}",
     "cyclone": "cyclone/split",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -9510,10 +10263,11 @@
      "desc": "split 0 10",
      "max": "split 0 10",
      "pd_fudi": "obj 20 20 cyclone/split 0 10;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/split",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/moses-help.pd",
@@ -9581,8 +10335,26 @@
     "text": "clip {min} {max}",
     "cyclone": "cyclone/clip",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -9592,10 +10364,12 @@
      "desc": "clip",
      "max": "clip 0 1",
      "pd_fudi": "obj 20 20 clip 0 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#clip",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/clip",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/clip-help.pd",
@@ -9659,8 +10433,22 @@
     "text": "int {initial}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -9675,10 +10463,12 @@
      "desc": "i",
      "max": "i 3",
      "pd_fudi": "obj 20 20 int 3;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#int",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/int",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/int-help.pd"
@@ -9740,8 +10530,22 @@
     "text": "float {initial}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "입구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -9751,10 +10555,12 @@
      "desc": "f",
      "max": "f 0.5",
      "pd_fudi": "obj 20 20 float 0.5;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#float",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/float",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/float-help.pd"
@@ -9809,8 +10615,18 @@
     "text": "value {name}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -9825,10 +10641,12 @@
      "desc": "v",
      "max": "v x",
      "pd_fudi": "obj 20 20 value x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#value",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/value",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/value-help.pd"
@@ -9881,8 +10699,18 @@
     "text": "value $0-{name}",
     "cyclone": "cyclone/pv",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -9897,10 +10725,12 @@
      "desc": "pv",
      "max": "pv x",
      "pd_fudi": "obj 20 20 value $0-x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pv",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/pv",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/value-help.pd",
@@ -9951,8 +10781,13 @@
     "text": "send {name}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "exact",
    "semantic_diff": [
@@ -9971,10 +10806,12 @@
      "desc": "s",
      "max": "s x",
      "pd_fudi": "obj 20 20 send x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#send",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/send"
    ],
@@ -10027,8 +10864,13 @@
     "text": "receive {name}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [
@@ -10043,10 +10885,12 @@
      "desc": "r",
      "max": "r x",
      "pd_fudi": "obj 20 20 receive x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#receive",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/receive"
    ],
@@ -10092,8 +10936,13 @@
     "text": "loadbang",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10108,10 +10957,12 @@
      "desc": "lb",
      "max": "loadbang",
      "pd_fudi": "obj 20 20 loadbang;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#loadbang",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/loadbang",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/loadbang-help.pd"
@@ -10180,7 +11031,9 @@
      "desc": "lm",
      "max": "loadmess 1",
      "pd_fudi": "obj 20 20 loadbang;\nmsg 20 50 1;\nconnect 0 0 1 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#loadmess",
+     "verified_level": "structure"
     }
    ],
    "io_basis": "belief",
@@ -10232,8 +11085,13 @@
     "text": "print {prefix}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": []
    },
    "match": "exact",
    "semantic_diff": [
@@ -10248,10 +11106,12 @@
      "desc": "print",
      "max": "print x",
      "pd_fudi": "obj 20 20 print x;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#print",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/print",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/print-help.pd"
@@ -10298,8 +11158,18 @@
     "text": "bng",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [
@@ -10314,10 +11184,12 @@
      "desc": "bng",
      "max": "button",
      "pd_fudi": "obj 20 20 bng;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#button",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/button",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/bng-help.pd"
@@ -10366,8 +11238,18 @@
     "text": "tgl",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10382,10 +11264,12 @@
      "desc": "tgl",
      "max": "toggle",
      "pd_fudi": "obj 20 20 tgl;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#toggle",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/toggle"
    ],
@@ -10438,8 +11322,18 @@
     "text": "floatatom 5 0 0 0 - - - 0",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10454,10 +11348,12 @@
      "desc": "num",
      "max": "number",
      "pd_fudi": "floatatom 20 20 5 0 0 0 - - - 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#number",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/number"
    ],
@@ -10508,8 +11404,18 @@
     "text": "floatatom 5 0 0 0 - - - 0",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -10519,10 +11425,12 @@
      "desc": "flo",
      "max": "flonum",
      "pd_fudi": "floatatom 20 20 5 0 0 0 - - - 0;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#flonum",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/flonum"
    ],
@@ -10571,8 +11479,18 @@
     "text": "hsl",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10587,10 +11505,12 @@
      "desc": "slider",
      "max": "slider",
      "pd_fudi": "obj 20 20 hsl;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#slider",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/slider"
    ],
@@ -10699,8 +11619,18 @@
     "text": "msg",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10715,10 +11645,12 @@
      "desc": "msg",
      "max": "message 440",
      "pd_fudi": "msg 20 20 440;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#message",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/message"
    ],
@@ -10771,8 +11703,18 @@
     "text": "expr {expression}",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10787,10 +11729,12 @@
      "desc": "expr",
      "max": "expr $f1*2",
      "pd_fudi": "obj 20 20 expr $f1*2;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#expr",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/expr",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/expr-help.pd"
@@ -10842,8 +11786,18 @@
     "text": "expr if($f1>0, 1, 0)",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "near",
    "semantic_diff": [
@@ -10858,10 +11812,12 @@
      "desc": "if",
      "max": "if $i1 > 0 then 1 else 0",
      "pd_fudi": "obj 20 20 expr if($f1>0 \\, 1 \\, 0);",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#if",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/if",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/expr-help.pd"
@@ -10947,7 +11903,8 @@
      "desc": "uzi 8",
      "max": "uzi 8",
      "pd_fudi": "obj 20 20 cyclone/uzi 8;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11016,7 +11973,8 @@
      "desc": "iter",
      "max": "iter",
      "pd_fudi": "obj 20 20 cyclone/iter;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11095,7 +12053,8 @@
      "desc": "ob",
      "max": "onebang",
      "pd_fudi": "obj 20 20 cyclone/onebang;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11165,7 +12124,8 @@
      "desc": "funnel",
      "max": "funnel 3",
      "pd_fudi": "obj 20 20 cyclone/funnel 3;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11222,8 +12182,30 @@
     "text": "route 0 1 2",
     "cyclone": "cyclone/spray",
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 3 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "exact",
    "semantic_diff": [],
@@ -11233,10 +12215,12 @@
      "desc": "spray",
      "max": "spray 3",
      "pd_fudi": "obj 20 20 route 0 1 2;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#spray",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/spray",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/route-help.pd",
@@ -11303,7 +12287,8 @@
      "desc": "buddy",
      "max": "buddy 2",
      "pd_fudi": "obj 20 20 cyclone/buddy 2;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11381,7 +12366,8 @@
      "desc": "accum",
      "max": "accum",
      "pd_fudi": "obj 20 20 cyclone/accum;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11448,7 +12434,8 @@
      "desc": "past",
      "max": "past 10",
      "pd_fudi": "obj 20 20 cyclone/past 10;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11516,7 +12503,8 @@
      "desc": "prob",
      "max": "prob",
      "pd_fudi": "obj 20 20 cyclone/prob;",
-     "verified": false
+     "verified": false,
+     "engine_note": "엔진 없음(cyclone/ELSE)"
     }
    ],
    "io_basis": "belief",
@@ -11733,8 +12721,22 @@
     "text": "text define",
     "cyclone": null,
     "else": null,
-    "inlets": null,
-    "outlets": null
+    "inlets": [
+     {
+      "type": "any",
+      "role": "입구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     },
+     {
+      "type": "any",
+      "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
+     }
+    ]
    },
    "match": "none",
    "semantic_diff": [
@@ -11745,7 +12747,7 @@
    ],
    "alternative": "Keys as line numbers in [text define] or one [value]/[array] per key; structured state lives in the app document.",
    "examples": [],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/dict",
     "https://github.com/pure-data/pure-data/blob/5182c4f90c4d79fc78e2c58048fe78f155631167/doc/5.reference/text-help.pd"
@@ -11963,10 +12965,12 @@
      "desc": "add",
      "max": "+ 1",
      "pd_fudi": "obj 20 20 + 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#+",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/+"
    ],
@@ -12056,10 +13060,12 @@
      "desc": "subtract",
      "max": "- 1",
      "pd_fudi": "obj 20 20 - 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#-",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/-"
    ],
@@ -12149,10 +13155,12 @@
      "desc": "multiply",
      "max": "* 1",
      "pd_fudi": "obj 20 20 * 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#*",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/*"
    ],
@@ -12242,10 +13250,12 @@
      "desc": "divide",
      "max": "/ 1",
      "pd_fudi": "obj 20 20 / 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#/",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference//"
    ],
@@ -12339,10 +13349,12 @@
      "desc": "modulo (remainder)",
      "max": "% 1",
      "pd_fudi": "obj 20 20 % 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#%",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/%"
    ],
@@ -12432,10 +13444,12 @@
      "desc": "greater than",
      "max": "> 1",
      "pd_fudi": "obj 20 20 > 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#>",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/>"
    ],
@@ -12525,10 +13539,12 @@
      "desc": "less than",
      "max": "< 1",
      "pd_fudi": "obj 20 20 < 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#<",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/<"
    ],
@@ -12618,10 +13634,12 @@
      "desc": "equal",
      "max": "== 1",
      "pd_fudi": "obj 20 20 == 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#==",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/=="
    ],
@@ -12711,10 +13729,12 @@
      "desc": "not equal",
      "max": "!= 1",
      "pd_fudi": "obj 20 20 != 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#!=",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/!="
    ],
@@ -12804,10 +13824,12 @@
      "desc": "greater or equal",
      "max": ">= 1",
      "pd_fudi": "obj 20 20 >= 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#>=",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/>="
    ],
@@ -12897,10 +13919,12 @@
      "desc": "less or equal",
      "max": "<= 1",
      "pd_fudi": "obj 20 20 <= 1;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#<=",
+     "verified_level": "intent"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/<="
    ],
@@ -12965,10 +13989,12 @@
      "desc": "voice inlet",
      "max": "in 1",
      "pd_fudi": "obj 20 20 inlet;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#in",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/in"
    ],
@@ -13033,10 +14059,12 @@
      "desc": "voice out",
      "max": "out~ 1",
      "pd_fudi": "obj 20 20 outlet~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#out~",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/out~"
    ],
@@ -13080,11 +14108,20 @@
     "text": "inlet~",
     "cyclone": null,
     "else": null,
-    "inlets": [],
+    "inlets": [
+     {
+      "type": "any",
+      "role": "상자 자체 입구(엔진 pd-serve 0.56.5에서 잼 — 역할 미확인)"
+     }
+    ],
     "outlets": [
      {
       "type": "signal",
       "role": "input"
+     },
+     {
+      "type": "any",
+      "role": "바깥 [pd] 입구로 온 메시지를 내보냄(fwd, Pd 0.54+ 도움말 [doc]) — 수는 엔진으로 잼"
      }
     ]
    },
@@ -13101,10 +14138,12 @@
      "desc": "voice in~",
      "max": "in~ 1",
      "pd_fudi": "obj 20 20 inlet~;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#in~",
+     "verified_level": "signal-finite"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/in~"
    ],
@@ -13169,10 +14208,12 @@
      "desc": "voice out",
      "max": "out 1",
      "pd_fudi": "obj 20 20 outlet;",
-     "verified": false
+     "verified": true,
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#out",
+     "verified_level": "structure"
     }
    ],
-   "io_basis": "belief",
+   "io_basis": "engine",
    "sources": [
     "https://docs.cycling74.com/reference/out"
    ],
@@ -13495,5 +14536,11 @@
     "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
    }
   }
- ]
+ ],
+ "engine_check": {
+  "at": "2026-11-25T06:02:54.991Z",
+  "commit": "2a992d4a",
+  "summary": "엔진 확인: 입출구 DB와 일치 102·엔진 값으로 채움 0/104(io_basis=engine) · 예제 의도 44·신호 12·구조 41·엔진 없음 54·파일 필요 1·실패 0",
+  "evidence": "integrations/pd-port/engine-check/db-engine-check.json"
+ }
 }

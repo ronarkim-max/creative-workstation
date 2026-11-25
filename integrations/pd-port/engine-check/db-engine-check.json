@@ -1,0 +1,5286 @@
+{
+ "summary": {
+  "engine": "pd-serve Pd 0.56.5 f009fd8 + libpd ba0dc63 (VM Linux) · 신호 = dsptest wasm(app/src/worklets/pd/pd-lite.wasm, 같은 C)",
+  "commit": "2a992d4a",
+  "ms": 756,
+  "io": {
+   "probed": 104,
+   "created": 102,
+   "countMatch": 102,
+   "filledFromEngine": 0,
+   "countMismatch": [],
+   "notCreated": [
+    "poly~(clone 1)",
+    "iter([list split 1] loop)"
+   ],
+   "sigDiff": [
+    "*~",
+    "+~",
+    "-~",
+    "/~"
+   ],
+   "skipped": 64
+  },
+  "examples": {
+   "total": 152,
+   "intent": 44,
+   "signalFinite": 12,
+   "structure": 41,
+   "noEngine": 54,
+   "needsFile": 1,
+   "fail": 0,
+   "failed": []
+  }
+ },
+ "objects": [
+  {
+   "id": "cycle~",
+   "match": "near",
+   "vanilla": "osc~",
+   "io": {
+    "text": "osc~ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "440 Hz sine to both channels",
+     "structure": {
+      "boxes": 3,
+      "failed": [],
+      "connections": 3,
+      "wantConnections": 3,
+      "log": []
+     },
+     "signal": {
+      "probe": 1,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "sine",
+        "pass": true,
+        "measured": {
+         "dominantHz": 440.039,
+         "amp": 0.098,
+         "worstHarmDb": -145.211
+        },
+        "reason": "440.039Hz 사인(배음 -145.211dB)"
+       },
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.0707,
+         "peak": 0.1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "phasor~",
+   "match": "near",
+   "vanilla": "phasor~",
+   "io": {
+    "text": "phasor~ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "1 Hz ramp",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0.5,
+         "rms": 0.5773,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "saw~",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "110 Hz saw",
+     "structure": {
+      "boxes": 3,
+      "failed": [],
+      "connections": 2,
+      "wantConnections": 2,
+      "log": []
+     },
+     "signal": {
+      "probe": 2,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "sine",
+        "pass": true,
+        "measured": {
+         "dominantHz": 109.98,
+         "amp": 0.557,
+         "worstHarmDb": -6.279
+        },
+        "reason": "109.98Hz 사인(배음 -6.279dB)"
+       },
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0.0026,
+         "rms": 0.5773,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "rect~",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "pulse 220 Hz",
+     "structure": {
+      "boxes": 2,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "signal": {
+      "probe": 1,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "sine",
+        "pass": true,
+        "measured": {
+         "dominantHz": 220.022,
+         "amp": 1.024,
+         "worstHarmDb": -4.579
+        },
+        "reason": "220.022Hz 사인(배음 -4.579dB)"
+       },
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": -0.4,
+         "rms": 1,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "tri~",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "tri 220 Hz",
+     "structure": {
+      "boxes": 5,
+      "failed": [],
+      "connections": 4,
+      "wantConnections": 4,
+      "log": []
+     },
+     "signal": {
+      "probe": 4,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "sine",
+        "pass": true,
+        "measured": {
+         "dominantHz": 220.022,
+         "amp": 0.806,
+         "worstHarmDb": -18.988
+        },
+        "reason": "220.022Hz 사인(배음 -18.988dB)"
+       },
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.5774,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "noise~",
+   "match": "near",
+   "vanilla": "noise~",
+   "io": {
+    "text": "noise~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "noise",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0.0006,
+         "rms": 0.5769,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "pink~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "pink",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "rand~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "random at 5 Hz",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "sig~",
+   "match": "exact",
+   "vanilla": "sig~",
+   "io": {
+    "text": "sig~ 0",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "const 0.5",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0.5,
+         "rms": 0.5,
+         "peak": 0.5
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "train~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "100 ms pulses",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "*~",
+   "match": "near",
+   "vanilla": "*~",
+   "io": {
+    "text": "*~ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": true
+   },
+   "examples": [
+    {
+     "desc": "gain 0.5",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.3536,
+         "peak": 0.5
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "+~",
+   "match": "near",
+   "vanilla": "+~",
+   "io": {
+    "text": "+~ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": true
+   },
+   "examples": [
+    {
+     "desc": "gain 0.5",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0.5,
+         "rms": 0.866,
+         "peak": 1.5
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "-~",
+   "match": "near",
+   "vanilla": "-~",
+   "io": {
+    "text": "-~ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": true
+   },
+   "examples": [
+    {
+     "desc": "gain 0.5",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": -0.5,
+         "rms": 0.866,
+         "peak": 1.5
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "/~",
+   "match": "near",
+   "vanilla": "/~",
+   "io": {
+    "text": "/~ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": true
+   },
+   "examples": [
+    {
+     "desc": "gain 0.5",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 1.4142,
+         "peak": 2
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "clip~",
+   "match": "near",
+   "vanilla": "clip~",
+   "io": {
+    "text": "clip~ 0 0",
+    "ok": 1,
+    "in": 3,
+    "out": 1,
+    "sigin": [
+     1,
+     0,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "limit -1..1",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.7071,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "tanh~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "soft clip",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.5752,
+         "peak": 0.7616
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "abs~",
+   "match": "exact",
+   "vanilla": "abs~",
+   "io": {
+    "text": "abs~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "abs",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0.6366,
+         "rms": 0.7071,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "sqrt~",
+   "match": "exact",
+   "vanilla": "sqrt~",
+   "io": {
+    "text": "sqrt~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "sqrt",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "sig~ 4",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 2,
+         "rms": 2,
+         "peak": 2
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "pow~",
+   "match": "near",
+   "vanilla": "pow~",
+   "io": {
+    "text": "pow~",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "square",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "mtof~",
+   "match": "exact",
+   "vanilla": "mtof~",
+   "io": {
+    "text": "mtof~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "A4",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "sig~ 69",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 440,
+         "rms": 440,
+         "peak": 440
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "ftom~",
+   "match": "near",
+   "vanilla": "ftom~",
+   "io": {
+    "text": "ftom~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "ftom",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "sig~ 440",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 69,
+         "rms": 69,
+         "peak": 69
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "dbtoa~",
+   "match": "near",
+   "vanilla": "dbtorms~",
+   "io": {
+    "text": "dbtorms~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "-6 dB",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "atodb~",
+   "match": "near",
+   "vanilla": "rmstodb~",
+   "io": {
+    "text": "rmstodb~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "to dB",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "scale~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "0..1 -> 100..1000",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "line~",
+   "match": "partial",
+   "vanilla": "vline~",
+   "io": {
+    "text": "vline~",
+    "ok": 1,
+    "in": 3,
+    "out": 1,
+    "sigin": [
+     0,
+     0,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "attack 10ms release 200ms",
+     "structure": {
+      "boxes": 2,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "signal": {
+      "probe": 1,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "curve~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "curve",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "adsr~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "adsr",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "rampsmooth~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "smooth 441 samps",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "slide~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "slide 100",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "lores~",
+   "match": "near",
+   "vanilla": "vcf~",
+   "io": {
+    "text": "vcf~",
+    "ok": 1,
+    "in": 3,
+    "out": 2,
+    "sigin": [
+     1,
+     1,
+     0
+    ],
+    "sigout": [
+     1,
+     1
+    ],
+    "dbIn": 3,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "lowpass 800",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "reson~",
+   "match": "near",
+   "vanilla": "bp~",
+   "io": {
+    "text": "bp~",
+    "ok": 1,
+    "in": 3,
+    "out": 1,
+    "sigin": [
+     1,
+     0,
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "bp 1k",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "svf~",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "svf",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "biquad~",
+   "match": "near",
+   "vanilla": "biquad~",
+   "io": {
+    "text": "biquad~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "identity",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.7071,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "onepole~",
+   "match": "near",
+   "vanilla": "lop~",
+   "io": {
+    "text": "lop~ 1",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "lp 500",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 5000",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.0741,
+         "peak": 0.1047
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "cross~",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "xover 1k",
+     "structure": {
+      "boxes": 2,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 1,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "comb~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "comb",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "allpass~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "ap",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "tapin~",
+   "match": "near",
+   "vanilla": "delwrite~",
+   "io": {
+    "text": "delwrite~ $0-dl 0",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     1
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "500 ms echo",
+     "structure": {
+      "boxes": 3,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "signal": {
+      "probe": 2,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "tapout~",
+   "match": "near",
+   "vanilla": "delread4~",
+   "io": {
+    "text": "delread4~ $0-dl 0",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "tap 250",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "delay~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "100 samples",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "buffer~",
+   "match": "partial",
+   "vanilla": "array define",
+   "io": {
+    "text": "array define $0-buf",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "load file",
+     "structure": {
+      "boxes": 3,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "play~",
+   "match": "near",
+   "vanilla": "tabread4~",
+   "io": {
+    "text": "tabread4~ $0-buf",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "play",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "groove~",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "loop",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "record~",
+   "match": "near",
+   "vanilla": "tabwrite~",
+   "io": {
+    "text": "tabwrite~ $0-buf",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     1
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "record",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "peek~",
+   "match": "near",
+   "vanilla": "tabread",
+   "io": {
+    "text": "tabread $0-buf",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "read idx",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "poke~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "poke",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "index~",
+   "match": "exact",
+   "vanilla": "tabread~",
+   "io": {
+    "text": "tabread~ $0-buf",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "index",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "wave~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "wave",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "sfplay~",
+   "match": "partial",
+   "vanilla": "readsf~",
+   "io": {
+    "text": "readsf~ 1",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     1,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "play file",
+     "structure": {
+      "boxes": 2,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "sfrecord~",
+   "match": "near",
+   "vanilla": "writesf~",
+   "io": {
+    "text": "writesf~ 1",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     1
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "rec",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "snapshot~",
+   "match": "near",
+   "vanilla": "snapshot~",
+   "io": {
+    "text": "snapshot~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "read 100 ms",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "peakamp~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "peak",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "average~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "rms",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "meter~",
+   "match": "partial",
+   "vanilla": "vu",
+   "io": {
+    "text": "vu",
+    "ok": 1,
+    "in": 2,
+    "out": 2,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "meter",
+     "structure": {
+      "boxes": 3,
+      "failed": [],
+      "connections": 2,
+      "wantConnections": 2,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "edge~",
+   "match": "near",
+   "vanilla": "threshold~",
+   "io": {
+    "text": "threshold~ 0.5 0 0.5 0",
+    "ok": 1,
+    "in": 2,
+    "out": 2,
+    "sigin": [
+     1,
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "edge",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "thresh~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "thr",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "sah~",
+   "match": "near",
+   "vanilla": "samphold~",
+   "io": {
+    "text": "samphold~",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "s&h",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "change~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "change",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "delta~",
+   "match": "exact",
+   "vanilla": "rzero~",
+   "io": {
+    "text": "rzero~ 1",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "diff",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "osc~ 220",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 0,
+         "rms": 0.0204,
+         "peak": 0.0288
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "zerox~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "zx",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "fft~",
+   "match": "partial",
+   "vanilla": "rfft~",
+   "io": {
+    "text": "rfft~",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1,
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "fft",
+     "structure": {
+      "boxes": 3,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "signal": {
+      "probe": 2,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "ifft~",
+   "match": "partial",
+   "vanilla": "rifft~",
+   "io": {
+    "text": "rifft~",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "ifft",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "pfft~",
+   "match": "none",
+   "vanilla": "block~",
+   "io": {
+    "skipped": "템플릿이 vanilla가 아님((subpatch) block~ {fft-size} {overlap})"
+   },
+   "examples": []
+  },
+  {
+   "id": "cartopol~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "c2p",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "poltocar~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "p2c",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "gen~",
+   "match": "none",
+   "vanilla": "expr~",
+   "io": {
+    "text": "fexpr~",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     1
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "one-pole in fexpr",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": "sig~ 1",
+      "verdicts": [
+       {
+        "kind": "stat",
+        "pass": true,
+        "measured": {
+         "dc": 1,
+         "rms": 1,
+         "peak": 1
+        },
+        "reason": "기대값 안"
+       }
+      ]
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "poly~",
+   "match": "partial",
+   "vanilla": "clone",
+   "io": {
+    "text": "clone 1",
+    "ok": 0,
+    "in": 0,
+    "out": 0,
+    "sigin": [],
+    "sigout": [],
+    "dbIn": null,
+    "dbOut": null,
+    "filled": false,
+    "match": false,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "8 voices",
+     "structure": {
+      "boxes": 2,
+      "failed": [
+       "clone voice 8"
+      ],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": [
+       "error: clone: can't create subpatch 'voice'",
+       "error: ... couldn't create"
+      ]
+     },
+     "result": "needs-file",
+     "why": "abstraction 파일 필요(예제 글에 voice.pd가 없음 — clone voice 8). 9절 폴리포닉 과제에서 abstraction을 만들어 따로 확인"
+    }
+   ]
+  },
+  {
+   "id": "adc~",
+   "match": "exact",
+   "vanilla": "adc~",
+   "io": {
+    "text": "adc~ 1 2",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     1,
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "stereo in",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "dac~",
+   "match": "exact",
+   "vanilla": "dac~",
+   "io": {
+    "text": "dac~ 1 2",
+    "ok": 1,
+    "in": 2,
+    "out": 0,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [],
+    "dbIn": 2,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "stereo out",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "ezdac~",
+   "match": "near",
+   "vanilla": "dac~",
+   "io": {
+    "text": "dac~",
+    "ok": 1,
+    "in": 2,
+    "out": 0,
+    "sigin": [
+     1,
+     1
+    ],
+    "sigout": [],
+    "dbIn": 2,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": []
+  },
+  {
+   "id": "send~",
+   "match": "near",
+   "vanilla": "send~",
+   "io": {
+    "text": "send~ $0-cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     1
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "send",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "receive~",
+   "match": "exact",
+   "vanilla": "receive~",
+   "io": {
+    "text": "receive~ $0-cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     1
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "recv",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "selector~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "2 inputs",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "gate~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "gate",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "matrix~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "2x2",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "count~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "count",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "degrade~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "degrade",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "overdrive~",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "od",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "number~",
+   "match": "partial",
+   "vanilla": "snapshot~",
+   "io": {
+    "skipped": "템플릿이 vanilla가 아님(snapshot~ + floatatom)"
+   },
+   "examples": []
+  },
+  {
+   "id": "scope~",
+   "match": "partial",
+   "vanilla": "tabwrite~",
+   "io": {
+    "skipped": "템플릿이 vanilla가 아님(tabwrite~ $0-scope (+ array graph))"
+   },
+   "examples": []
+  },
+  {
+   "id": "spectroscope~",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "metro",
+   "match": "near",
+   "vanilla": "metro",
+   "io": {
+    "text": "metro 5",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "100 ms",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "delay",
+   "match": "exact",
+   "vanilla": "delay",
+   "io": {
+    "text": "delay 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "500 ms",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "pipe",
+   "match": "near",
+   "vanilla": "pipe",
+   "io": {
+    "text": "pipe",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "pipe 200",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "counter",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "0..7",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "random",
+   "match": "near",
+   "vanilla": "random",
+   "io": {
+    "text": "random 1",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "0..99",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "drunk",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "walk",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "urn",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "urn 8",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "select",
+   "match": "exact",
+   "vanilla": "select",
+   "io": {
+    "text": "select",
+    "ok": 1,
+    "in": 2,
+    "out": 2,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "sel 1 2",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "route",
+   "match": "near",
+   "vanilla": "route",
+   "io": {
+    "text": "route",
+    "ok": 1,
+    "in": 2,
+    "out": 2,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "route",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "gate",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "gate 2",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "switch",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "switch",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "trigger",
+   "match": "near",
+   "vanilla": "trigger",
+   "io": {
+    "text": "trigger",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "t b f",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "pack",
+   "match": "near",
+   "vanilla": "pack",
+   "io": {
+    "text": "pack",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "pack 0 0",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "pak",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "pak",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "unpack",
+   "match": "exact",
+   "vanilla": "unpack",
+   "io": {
+    "text": "unpack",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "unpack",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "zl",
+   "match": "near",
+   "vanilla": "list",
+   "io": {
+    "text": "list",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "zl len",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "coll",
+   "match": "partial",
+   "vanilla": "text",
+   "io": {
+    "text": "text define $0-cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "coll",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "table",
+   "match": "near",
+   "vanilla": "tabread",
+   "io": {
+    "text": "tabread $0-cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "table",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "line",
+   "match": "near",
+   "vanilla": "line",
+   "io": {
+    "text": "line 0 20",
+    "ok": 1,
+    "in": 3,
+    "out": 1,
+    "sigin": [
+     0,
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "line",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "scale",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "0..127 -> 0..1",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 127,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "mtof",
+   "match": "exact",
+   "vanilla": "mtof",
+   "io": {
+    "text": "mtof",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "mtof",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 69,
+      "want": 440,
+      "got": 440
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "ftom",
+   "match": "near",
+   "vanilla": "ftom",
+   "io": {
+    "text": "ftom",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "ftom",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 440,
+      "want": 69,
+      "got": 69
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "makenote",
+   "match": "exact",
+   "vanilla": "makenote",
+   "io": {
+    "text": "makenote 0 0",
+    "ok": 1,
+    "in": 3,
+    "out": 2,
+    "sigin": [
+     0,
+     0,
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 3,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "makenote",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "notein",
+   "match": "near",
+   "vanilla": "notein",
+   "io": {
+    "text": "notein",
+    "ok": 1,
+    "in": 0,
+    "out": 3,
+    "sigin": [],
+    "sigout": [
+     0,
+     0,
+     0
+    ],
+    "dbIn": 0,
+    "dbOut": 3,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "notein",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "noteout",
+   "match": "near",
+   "vanilla": "noteout",
+   "io": {
+    "text": "noteout",
+    "ok": 1,
+    "in": 3,
+    "out": 0,
+    "sigin": [
+     0,
+     0,
+     0
+    ],
+    "sigout": [],
+    "dbIn": 3,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "noteout",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "ctlin",
+   "match": "exact",
+   "vanilla": "ctlin",
+   "io": {
+    "text": "ctlin",
+    "ok": 1,
+    "in": 0,
+    "out": 3,
+    "sigin": [],
+    "sigout": [
+     0,
+     0,
+     0
+    ],
+    "dbIn": 0,
+    "dbOut": 3,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "ctlin",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "prepend",
+   "match": "near",
+   "vanilla": "list prepend",
+   "io": {
+    "text": "list prepend",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "prepend set",
+     "structure": {
+      "boxes": 2,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "append",
+   "match": "near",
+   "vanilla": "list append",
+   "io": {
+    "text": "list append",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "append",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "sprintf",
+   "match": "partial",
+   "vanilla": "makefilename",
+   "io": {
+    "text": "makefilename",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "fmt",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "speedlim",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "limit 50",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "change",
+   "match": "near",
+   "vanilla": "change",
+   "io": {
+    "text": "change",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "change",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "timer",
+   "match": "exact",
+   "vanilla": "timer",
+   "io": {
+    "text": "timer",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "timer",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "togedge",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "togedge",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "split",
+   "match": "near",
+   "vanilla": "moses",
+   "io": {
+    "text": "moses",
+    "ok": 1,
+    "in": 2,
+    "out": 2,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "split 0 10",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "clip",
+   "match": "exact",
+   "vanilla": "clip",
+   "io": {
+    "text": "clip",
+    "ok": 1,
+    "in": 3,
+    "out": 1,
+    "sigin": [
+     0,
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "clip",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "int",
+   "match": "near",
+   "vanilla": "int",
+   "io": {
+    "text": "int 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "i",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5.7,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "float",
+   "match": "exact",
+   "vanilla": "float",
+   "io": {
+    "text": "float 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "f",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "value",
+   "match": "near",
+   "vanilla": "value",
+   "io": {
+    "text": "value cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "v",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "pv",
+   "match": "near",
+   "vanilla": "value",
+   "io": {
+    "text": "value $0-cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "pv",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "send",
+   "match": "exact",
+   "vanilla": "send",
+   "io": {
+    "text": "send cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     0
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "s",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "receive",
+   "match": "exact",
+   "vanilla": "receive",
+   "io": {
+    "text": "receive cwtest",
+    "ok": 1,
+    "in": 0,
+    "out": 1,
+    "sigin": [],
+    "sigout": [
+     0
+    ],
+    "dbIn": 0,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "r",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "loadbang",
+   "match": "near",
+   "vanilla": "loadbang",
+   "io": {
+    "text": "loadbang",
+    "ok": 1,
+    "in": 0,
+    "out": 1,
+    "sigin": [],
+    "sigout": [
+     0
+    ],
+    "dbIn": 0,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "lb",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "loadmess",
+   "match": "near",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "lm",
+     "structure": {
+      "boxes": 2,
+      "failed": [],
+      "connections": 1,
+      "wantConnections": 1,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "print",
+   "match": "exact",
+   "vanilla": "print",
+   "io": {
+    "text": "print cwtest",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     0
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "print",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "button",
+   "match": "exact",
+   "vanilla": "bng",
+   "io": {
+    "text": "bng",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "bng",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "toggle",
+   "match": "near",
+   "vanilla": "tgl",
+   "io": {
+    "text": "tgl",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "tgl",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "number",
+   "match": "near",
+   "vanilla": "floatatom",
+   "io": {
+    "text": "floatatom 5 0 0 0 - - - 0",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "num",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "flonum",
+   "match": "exact",
+   "vanilla": "floatatom",
+   "io": {
+    "text": "floatatom 5 0 0 0 - - - 0",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "flo",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "slider",
+   "match": "near",
+   "vanilla": "hsl",
+   "io": {
+    "text": "hsl",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "slider",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "dial",
+   "match": "partial",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "message",
+   "match": "near",
+   "vanilla": "msg",
+   "io": {
+    "text": "msg",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "msg",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "expr",
+   "match": "near",
+   "vanilla": "expr",
+   "io": {
+    "text": "expr",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "expr",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 10,
+      "got": 10
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "if",
+   "match": "near",
+   "vanilla": "expr",
+   "io": {
+    "text": "expr if($f1>0, 1, 0)",
+    "ok": 1,
+    "in": 1,
+    "out": 1,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "if",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "uzi",
+   "match": "near",
+   "vanilla": "until",
+   "io": {
+    "skipped": "템플릿이 vanilla가 아님([until] + [f]x[+ 1])"
+   },
+   "examples": [
+    {
+     "desc": "uzi 8",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "iter",
+   "match": "near",
+   "vanilla": "list split",
+   "io": {
+    "text": "[list split 1] loop",
+    "ok": 0,
+    "in": 0,
+    "out": 0,
+    "sigin": [],
+    "sigout": [],
+    "dbIn": null,
+    "dbOut": null,
+    "filled": false,
+    "match": false,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "iter",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "onebang",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "ob",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "funnel",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "funnel",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "spray",
+   "match": "exact",
+   "vanilla": "route",
+   "io": {
+    "text": "route 0 1 2",
+    "ok": 1,
+    "in": 1,
+    "out": 4,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 4,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "spray",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "buddy",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "buddy",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "accum",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "accum",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "past",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "past",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "prob",
+   "match": "exact",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": [
+    {
+     "desc": "prob",
+     "result": "no-engine",
+     "why": "엔진 없음 — cyclone/ELSE 상자(앱 wasm·VM pd-serve에 그 라이브러리를 함께 빌드하지 않음, PC 설치는 승인 대상)"
+    }
+   ]
+  },
+  {
+   "id": "js",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "pattr",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "dict",
+   "match": "none",
+   "vanilla": "text",
+   "io": {
+    "text": "text define",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     0,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": []
+  },
+  {
+   "id": "udpsend",
+   "match": "partial",
+   "vanilla": "netsend",
+   "io": {
+    "skipped": "템플릿이 vanilla가 아님(oscformat + netsend -u -b)"
+   },
+   "examples": []
+  },
+  {
+   "id": "udpreceive",
+   "match": "partial",
+   "vanilla": "netreceive",
+   "io": {
+    "skipped": "템플릿이 vanilla가 아님(netreceive -u -b {port} + oscparse)"
+   },
+   "examples": []
+  },
+  {
+   "id": "+",
+   "match": "near",
+   "vanilla": "+",
+   "io": {
+    "text": "+ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "add",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 6,
+      "got": 6
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "-",
+   "match": "near",
+   "vanilla": "-",
+   "io": {
+    "text": "- 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "subtract",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 4,
+      "got": 4
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "*",
+   "match": "near",
+   "vanilla": "*",
+   "io": {
+    "text": "* 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "multiply",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "/",
+   "match": "near",
+   "vanilla": "/",
+   "io": {
+    "text": "/ 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "divide",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 5,
+      "got": 5
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "%",
+   "match": "near",
+   "vanilla": "%",
+   "io": {
+    "text": "% 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "modulo (remainder)",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 0,
+      "got": 0
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": ">",
+   "match": "exact",
+   "vanilla": ">",
+   "io": {
+    "text": "> 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "greater than",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "<",
+   "match": "exact",
+   "vanilla": "<",
+   "io": {
+    "text": "< 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "less than",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 0,
+      "got": 0
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "==",
+   "match": "exact",
+   "vanilla": "==",
+   "io": {
+    "text": "== 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "equal",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 1,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "!=",
+   "match": "exact",
+   "vanilla": "!=",
+   "io": {
+    "text": "!= 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "not equal",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": ">=",
+   "match": "exact",
+   "vanilla": ">=",
+   "io": {
+    "text": ">= 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "greater or equal",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 1,
+      "want": 1,
+      "got": 1
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "<=",
+   "match": "exact",
+   "vanilla": "<=",
+   "io": {
+    "text": "<= 0",
+    "ok": 1,
+    "in": 2,
+    "out": 1,
+    "sigin": [
+     0,
+     0
+    ],
+    "sigout": [
+     0
+    ],
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "less or equal",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "intent": {
+      "in": 5,
+      "want": 0,
+      "got": 0
+     },
+     "result": "intent"
+    }
+   ]
+  },
+  {
+   "id": "in",
+   "match": "near",
+   "vanilla": "inlet",
+   "io": {
+    "text": "inlet",
+    "ok": 1,
+    "in": 0,
+    "out": 1,
+    "sigin": [],
+    "sigout": [
+     0
+    ],
+    "dbIn": 0,
+    "dbOut": 1,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "voice inlet",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "out~",
+   "match": "near",
+   "vanilla": "outlet~",
+   "io": {
+    "text": "outlet~",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     1
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "voice out",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "in~",
+   "match": "near",
+   "vanilla": "inlet~",
+   "io": {
+    "text": "inlet~",
+    "ok": 1,
+    "in": 1,
+    "out": 2,
+    "sigin": [
+     0
+    ],
+    "sigout": [
+     1,
+     0
+    ],
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "voice in~",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "signal": {
+      "probe": 0,
+      "feed": null,
+      "verdicts": [
+       {
+        "kind": "finite",
+        "pass": true,
+        "measured": {
+         "rms": 0,
+         "peak": 0,
+         "dc": 0,
+         "nan": 0
+        },
+        "reason": "유한(NaN·Inf 없음)"
+       }
+      ]
+     },
+     "result": "signal-finite"
+    }
+   ]
+  },
+  {
+   "id": "out",
+   "match": "near",
+   "vanilla": "outlet",
+   "io": {
+    "text": "outlet",
+    "ok": 1,
+    "in": 1,
+    "out": 0,
+    "sigin": [
+     0
+    ],
+    "sigout": [],
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
+    "match": true,
+    "sigDiff": false
+   },
+   "examples": [
+    {
+     "desc": "voice out",
+     "structure": {
+      "boxes": 1,
+      "failed": [],
+      "connections": 0,
+      "wantConnections": 0,
+      "log": []
+     },
+     "result": "structure",
+     "why": "제어 상자 — 엔진에서 만들어지고 연결·로그 정상(의도 측정 표 없음)"
+    }
+   ]
+  },
+  {
+   "id": "thispoly~",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "node.script",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "v8",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "pattrstorage",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  },
+  {
+   "id": "autopattr",
+   "match": "none",
+   "vanilla": null,
+   "io": {
+    "skipped": "엔진 없음 — vanilla 대응 없음(cyclone/ELSE만 또는 none: 앱·VM Pd에 그 라이브러리가 없음)"
+   },
+   "examples": []
+  }
+ ]
+}
