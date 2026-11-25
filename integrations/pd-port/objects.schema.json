@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "objects.schema.json",
+  "title": "Max <-> Pure Data object compatibility DB (PD-MCP-PORT-01 deliverable 3)",
+  "description": "One entry per Max object. Pd side lists vanilla, cyclone and ELSE counterparts. Nothing is 'verified' until run in a real Pd engine (examples[].verified).",
+  "type": "object",
+  "required": [
+    "version",
+    "honesty",
+    "name_check_commits",
+    "match_levels",
+    "objects"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "const": 1
+    },
+    "generated": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "honesty": {
+      "type": "string",
+      "minLength": 20
+    },
+    "name_check_commits": {
+      "type": "object",
+      "required": [
+        "pure-data",
+        "pd-cyclone",
+        "pd-else"
+      ],
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{40}$"
+      }
+    },
+    "match_levels": {
+      "type": "object",
+      "required": [
+        "exact",
+        "near",
+        "partial",
+        "none"
+      ]
+    },
+    "objects": {
+      "type": "array",
+      "minItems": 80,
+      "items": {
+        "$ref": "#/$defs/object"
+      }
+    }
+  },
+  "$defs": {
+    "io": {
+      "type": "object",
+      "required": [
+        "type",
+        "role"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^(signal|float|int|bang|list|symbol|any|tapconnect)(/(signal|float|int|bang|list|symbol|any|stop))*$"
+        },
+        "role": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "arg": {
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "default": {},
+        "optional": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "object": {
+      "type": "object",
+      "required": [
+        "id",
+        "category",
+        "max",
+        "pd",
+        "match",
+        "semantic_diff",
+        "alternative",
+        "examples",
+        "io_basis",
+        "sources",
+        "name_check"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "pattern": "^(msp|control)(\\.[a-z]+)?$"
+        },
+        "max": {
+          "type": "object",
+          "required": [
+            "name",
+            "aliases",
+            "function",
+            "inlets",
+            "outlets",
+            "args",
+            "messages",
+            "attributes",
+            "dsp"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "aliases": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "function": {
+              "type": "string",
+              "minLength": 3
+            },
+            "inlets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/io"
+              }
+            },
+            "outlets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/io"
+              }
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/arg"
+              }
+            },
+            "messages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dsp": {
+              "type": "string"
+            }
+          }
+        },
+        "pd": {
+          "type": "object",
+          "required": [
+            "vanilla",
+            "text",
+            "cyclone",
+            "else",
+            "inlets",
+            "outlets"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "vanilla": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Pd box text template; {arg} = Max argument by name"
+            },
+            "cyclone": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^cyclone/"
+            },
+            "else": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^else/"
+            },
+            "inlets": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/io"
+              }
+            },
+            "outlets": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/$defs/io"
+              }
+            }
+          }
+        },
+        "match": {
+          "enum": [
+            "exact",
+            "near",
+            "partial",
+            "none"
+          ]
+        },
+        "semantic_diff": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "text",
+              "basis"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "basis": {
+                "enum": [
+                  "source",
+                  "doc",
+                  "belief"
+                ]
+              }
+            }
+          }
+        },
+        "alternative": {
+          "type": "string"
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "desc",
+              "max",
+              "pd_fudi",
+              "verified"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "desc": {
+                "type": "string"
+              },
+              "max": {
+                "type": "string"
+              },
+              "pd_fudi": {
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              },
+              "verified_by": {
+                "type": "string",
+                "description": "who/what ran it in a real Pd engine (required when verified is true)"
+              }
+            }
+          }
+        },
+        "io_basis": {
+          "enum": [
+            "source",
+            "doc",
+            "belief",
+            "engine"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^https://"
+          }
+        },
+        "name_check": {
+          "type": "object",
+          "required": [
+            "vanilla",
+            "cyclone",
+            "else"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "vanilla": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "cyclone": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "else": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        },
+        "max_doc_io": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "inlets",
+            "outlets",
+            "source"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "inlets": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "outlets": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "description": "Inlet/outlet counts from the Max reference digests (docs.json of the Max MCP) — cross-check for max.inlets/outlets"
+        }
+      }
+    }
+  }
+}
