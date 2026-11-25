@@ -12914,6 +12914,586 @@
     "outlets": 1,
     "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
    }
+  },
+  {
+   "id": "in",
+   "category": "msp.structure",
+   "max": {
+    "name": "in",
+    "aliases": [],
+    "function": "Message inlet of a poly~ voice patcher (numbered).",
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "message from poly~ inlet N"
+     }
+    ],
+    "args": [
+     {
+      "name": "inlet-number",
+      "type": "int"
+     }
+    ],
+    "messages": [],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "inlet",
+    "text": "inlet",
+    "cyclone": null,
+    "else": null,
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "message"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "In a [clone] abstraction use plain [inlet]; ports are ordered by x position, not by number argument. [clone] prepends the instance number only when addressed as \"N msg\" at the clone inlet.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "voice inlet",
+     "max": "in 1",
+     "pd_fudi": "obj 20 20 inlet;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/in"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": {
+    "inlets": 2,
+    "outlets": 1,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
+  },
+  {
+   "id": "out~",
+   "category": "msp.structure",
+   "max": {
+    "name": "out~",
+    "aliases": [],
+    "function": "Signal outlet of a poly~ voice patcher (numbered).",
+    "inlets": [
+     {
+      "type": "signal",
+      "role": "voice output"
+     }
+    ],
+    "outlets": [],
+    "args": [
+     {
+      "name": "outlet-number",
+      "type": "int"
+     }
+    ],
+    "messages": [],
+    "attributes": [],
+    "dsp": "Voice outputs are summed by poly~."
+   },
+   "pd": {
+    "vanilla": "outlet~",
+    "text": "outlet~",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "signal",
+      "role": "voice output"
+     }
+    ],
+    "outlets": []
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "[clone] sums signal outlets of all instances like poly~; ordering by x position, not number argument.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "voice out",
+     "max": "out~ 1",
+     "pd_fudi": "obj 20 20 outlet~;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/out~"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": {
+    "inlets": 2,
+    "outlets": 0,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
+  },
+  {
+   "id": "in~",
+   "category": "msp.structure",
+   "max": {
+    "name": "in~",
+    "aliases": [],
+    "function": "Signal inlet of a poly~ voice patcher.",
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "signal",
+      "role": "input N"
+     }
+    ],
+    "args": [
+     {
+      "name": "inlet-number",
+      "type": "int"
+     }
+    ],
+    "messages": [],
+    "attributes": [],
+    "dsp": "Signal input."
+   },
+   "pd": {
+    "vanilla": "inlet~",
+    "text": "inlet~",
+    "cyclone": null,
+    "else": null,
+    "inlets": [],
+    "outlets": [
+     {
+      "type": "signal",
+      "role": "input"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Ordered by x position in Pd.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "voice in~",
+     "max": "in~ 1",
+     "pd_fudi": "obj 20 20 inlet~;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/in~"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": {
+    "inlets": 2,
+    "outlets": 1,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
+  },
+  {
+   "id": "out",
+   "category": "msp.structure",
+   "max": {
+    "name": "out",
+    "aliases": [],
+    "function": "Message outlet of a poly~ voice patcher.",
+    "inlets": [
+     {
+      "type": "any",
+      "role": "message"
+     }
+    ],
+    "outlets": [],
+    "args": [
+     {
+      "name": "outlet-number",
+      "type": "int"
+     }
+    ],
+    "messages": [],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "outlet",
+    "text": "outlet",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "any",
+      "role": "message"
+     }
+    ],
+    "outlets": []
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Ordered by x position in Pd.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "voice out",
+     "max": "out 1",
+     "pd_fudi": "obj 20 20 outlet;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/out"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": {
+    "inlets": 2,
+    "outlets": 0,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
+  },
+  {
+   "id": "thispoly~",
+   "category": "msp.structure",
+   "max": {
+    "name": "thispoly~",
+    "aliases": [],
+    "function": "Voice control inside poly~ (busy/mute state, voice number).",
+    "inlets": [
+     {
+      "type": "any",
+      "role": "mute/busy messages"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int",
+      "role": "voice number"
+     }
+    ],
+    "args": [],
+    "messages": [
+     "mute",
+     "int"
+    ],
+    "attributes": [],
+    "dsp": "Controls voice allocation and DSP muting."
+   },
+   "pd": {
+    "vanilla": null,
+    "text": null,
+    "cyclone": null,
+    "else": null,
+    "inlets": null,
+    "outlets": null
+   },
+   "match": "none",
+   "semantic_diff": [
+    {
+     "text": "[clone]: instance number is $1 of the abstraction (creation argument); muting = [switch~] inside; busy/free state must be tracked by [poly] outside.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "$1 for voice number; [switch~] for mute; [poly] outside for busy state.",
+   "examples": [],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/thispoly~"
+   ],
+   "name_check": {
+    "vanilla": null,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": {
+    "inlets": 2,
+    "outlets": 3,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
+  },
+  {
+   "id": "node.script",
+   "category": "control.code",
+   "max": {
+    "name": "node.script",
+    "aliases": [],
+    "function": "Node.js script host.",
+    "inlets": [
+     {
+      "type": "any",
+      "role": "messages"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "messages"
+     }
+    ],
+    "args": [
+     {
+      "name": "file",
+      "type": "symbol"
+     }
+    ],
+    "messages": [
+     "script start",
+     "script stop"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": null,
+    "text": null,
+    "cyclone": null,
+    "else": null,
+    "inlets": null,
+    "outlets": null
+   },
+   "match": "none",
+   "semantic_diff": [
+    {
+     "text": "No JavaScript/Node host in Pd vanilla. Networking/file work must not run inside the audio engine (guide 8); in Renat Table the desktop app does it.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "Move the logic to the app side (desktop) and talk to Pd with [r name] / FUDI.",
+   "examples": [],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/node.script"
+   ],
+   "name_check": {
+    "vanilla": null,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": null
+  },
+  {
+   "id": "v8",
+   "category": "control.code",
+   "max": {
+    "name": "v8",
+    "aliases": [],
+    "function": "Modern JavaScript (V8) object.",
+    "inlets": [
+     {
+      "type": "any",
+      "role": "inlets"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "outlets"
+     }
+    ],
+    "args": [
+     {
+      "name": "file",
+      "type": "symbol"
+     }
+    ],
+    "messages": [
+     "anything"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": null,
+    "text": null,
+    "cyclone": null,
+    "else": null,
+    "inlets": null,
+    "outlets": null
+   },
+   "match": "none",
+   "semantic_diff": [
+    {
+     "text": "Same as js: no JS in Pd vanilla.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "Rewrite as Pd objects / expr, or an External after user approval (guide 6-E).",
+   "examples": [],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/v8"
+   ],
+   "name_check": {
+    "vanilla": null,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": null
+  },
+  {
+   "id": "pattrstorage",
+   "category": "control.state",
+   "max": {
+    "name": "pattrstorage",
+    "aliases": [],
+    "function": "Preset storage for pattr-named state.",
+    "inlets": [
+     {
+      "type": "any",
+      "role": "store/recall/read/write"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "info"
+     }
+    ],
+    "args": [
+     {
+      "name": "name",
+      "type": "symbol",
+      "optional": true
+     }
+    ],
+    "messages": [
+     "store",
+     "recall",
+     "read",
+     "write",
+     "interp"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": null,
+    "text": null,
+    "cyclone": null,
+    "else": "else/presets",
+    "inlets": null,
+    "outlets": null
+   },
+   "match": "none",
+   "semantic_diff": [
+    {
+     "text": "No pattr system in Pd. App work document + Undo + branches is the canonical state store in Renat Table.",
+     "basis": "doc"
+    },
+    {
+     "text": "else/presets exists but its model differs (not checked).",
+     "basis": "belief"
+    }
+   ],
+   "alternative": "Expose parameters as [r name]; store/recall values in the app document.",
+   "examples": [],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/pattrstorage"
+   ],
+   "name_check": {
+    "vanilla": null,
+    "cyclone": null,
+    "else": true
+   },
+   "max_doc_io": {
+    "inlets": 1,
+    "outlets": 1,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
+  },
+  {
+   "id": "autopattr",
+   "category": "control.state",
+   "max": {
+    "name": "autopattr",
+    "aliases": [],
+    "function": "Expose UI objects to pattr automatically.",
+    "inlets": [
+     {
+      "type": "any",
+      "role": "messages"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "any",
+      "role": "info"
+     }
+    ],
+    "args": [],
+    "messages": [
+     "anything"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": null,
+    "text": null,
+    "cyclone": null,
+    "else": null,
+    "inlets": null,
+    "outlets": null
+   },
+   "match": "none",
+   "semantic_diff": [
+    {
+     "text": "No pattr system in Pd.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "IEM GUI send/receive names give the same remote addressability.",
+   "examples": [],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/autopattr"
+   ],
+   "name_check": {
+    "vanilla": null,
+    "cyclone": null,
+    "else": null
+   },
+   "max_doc_io": {
+    "inlets": 1,
+    "outlets": 4,
+    "source": "ersatzben/maxmsp-mcp docs.json ff70f6ab (Cycling '74 reference digests; counts are for the default/example arguments — variable-count objects differ)"
+   }
   }
  ]
 }
