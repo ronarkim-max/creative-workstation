@@ -126,7 +126,7 @@ function productParts() {
   const stub = process.env.CW_BENCH_PRODUCT_STUB ? require(path.resolve(process.env.CW_BENCH_PRODUCT_STUB)) : null;
   const pick = (k, m) => (stub && typeof stub[k] === 'function' ? stub[k] : m && typeof m[k] === 'function' ? m[k] : null);
   return {
-    buildContext: pick('buildContext', ctx), searchCaps: pick('searchCaps', ctx), recommendRoute: pick('recommendRoute', route), contract,
+    buildContext: pick('buildContext', ctx), searchCaps: pick('searchCaps', ctx), adaptExecuteTool: pick('adaptExecuteTool', ctx), recommendRoute: pick('recommendRoute', route), contract,
     source: stub ? 'stub(시험용 — 제품 아님)' : 'product',
   };
 }
@@ -265,7 +265,7 @@ async function openEnv({ arm, task, blender, pdServe, runDir, now = Date.now, pr
   let fx = null;
   if (spec.codeMode) {
     if (spec.router && !product.recommendRoute) throw Object.assign(new Error('H: Router(recommendRoute — claude/cmo-router desktop/cm-route.cjs)가 이 사본에 없음 → H는 blocked(가짜 추천을 만들지 않음)'), { blocked: true });
-    fx = await codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLocal, now, locks, product, prompt });
+    fx = await codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLocal, now, locks, product, prompt, directTools: direct.map((t) => t.name) });
     env.codeMode = fx;
   }
   tools = [...direct, ...(fx ? fx.tools : [])];
@@ -293,7 +293,7 @@ async function openEnv({ arm, task, blender, pdServe, runDir, now = Date.now, pr
 }
 
 /** Code Mode arm(B·C·B+·C+·H): 같은 쓰기 façade(createWriteFacade + run 상태 기계) — 노출 도구 같음, route·허락 계산만 다름 */
-async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLocal, now, locks, product, prompt }) {
+async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLocal, now, locks, product, prompt, directTools = [] }) {
   const C = require(D('cm-contract.cjs'));
   const { createRegistry, BUILTIN } = require(D('cm-registry.cjs'));
   const { createJournal } = require(D('cm-journal.cjs'));
@@ -350,7 +350,9 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
   let context = null, contextError = null, recommendation = null;
   if (spec.context && product.buildContext) {
     try {
-      context = product.buildContext({ request: prompt, apps, av: av(), registry: reg, allowed: caps, routes: { mcp: true, native: mixed, cli: false }, ...(spec.router && product.recommendRoute ? { recommend: product.recommendRoute } : {}) });
+      // CODE_MODE_OPT_CONTEXT 4절 방법 그대로: 이 run의 허락·열린 길·실제 연결 + Router 끼움(제품 ai-mcp contextFor도 Router가 있으면 늘 끼움 → B+/C+도 같음) ·
+      // H만 직접 도구 이름을 넘김(대체 경로로 직접 MCP 도구를 안내할 수 있게 — 그 arm에 실제로 보이는 도구만)
+      context = product.buildContext({ request: String(prompt).slice(0, 4000), apps, av: av(), registry: reg, allowed: caps, routes: { mcp: true, native: mixed }, directTools, codeMode: true, ...(product.recommendRoute ? { recommend: product.recommendRoute } : {}) });
       const errs = product.contract && product.contract.contextErrors ? product.contract.contextErrors(context) : [];
       if (errs.length) { contextError = `계약 모양 틀림: ${errs.slice(0, 5).join(' · ')}`; }
       recommendation = context && context.route ? context.route : null;
@@ -358,14 +360,16 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
   }
   if (spec.router && !recommendation && product.recommendRoute && context && context.task) { try { recommendation = product.recommendRoute(context.task, context); } catch (e) { contextError = `${contextError || ''} router: ${e.message}`.trim(); } }
 
-  const sdkSearch = (q, o) => (product.searchCaps && spec.context ? (product.searchCaps(av(), reg, q, { allowed: caps, routes: { mcp: true, native: mixed, cli: false }, limit: o.limit }).results || []) : f.tx.broker.search(q, o));
+  const sdkSearch = (q, o) => f.tx.broker.search(q, o); // 제품 cm_search와 같은 길(broker → registry.search — claude/cmo-context가 동의어·대체 개선을 여기 넣음)
   const search = { ...FACADE_TOOLS.find((t) => t.name === 'cm_search'), description: 'Code Mode: find capabilities (read AND write) by words. Returns short {id, app, effect, description}.' };
   const describe = FACADE_TOOLS.find((t) => t.name === 'cm_describe');
   const inspect = { name: 'cm_inspect', description: 'Code Mode: status, journal and diff of a run started by cm_execute in this session.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } };
   const exec = WRITE_TOOLS.find((t) => t.name === 'cm_execute');
   const ctxText = context && typeof context.text === 'string' ? context.text : '';
-  const recText = spec.router && recommendation ? `\nROUTE ADVICE (local router — advice only, every tool stays open): ${recommendation.route}${recommendation.tool ? ` (${recommendation.tool})` : ''} — ${(recommendation.why || []).slice(0, 3).join('; ')}` : '';
-  const execTool = ctxText || recText ? { ...exec, description: `${exec.description}${ctxText ? `\n\n${ctxText}` : ''}${recText}` } : exec;
+  const recText = spec.router && recommendation && !(context && context.route) ? `\nROUTE ADVICE (local router — advice only, every tool stays open): ${recommendation.route}${recommendation.tool ? ` (${recommendation.tool})` : ''} — ${(recommendation.why || []).slice(0, 3).join('; ')}` : '';
+  // 제품 adaptExecuteTool(고정 capability 이름 목록을 빼고 Context 글을 붙임)이 있으면 그것 — 없으면(시험 stub 등) 설명 끝에 붙임
+  const adapted = context && product.adaptExecuteTool ? product.adaptExecuteTool(exec, context) : ctxText ? { ...exec, description: `${exec.description}\n\n${ctxText}` } : exec;
+  const execTool = recText ? { ...adapted, description: `${adapted.description}${recText}` } : adapted;
   const tools = [search, describe, execTool, ...WRITE_TOOLS.filter((t) => t.name !== 'cm_execute'), inspect];
   let creative = null;
   if (spec.explore) {

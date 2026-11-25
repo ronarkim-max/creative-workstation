@@ -234,15 +234,21 @@ function chosenRoute(calls) {
   return n.length ? 'direct' : null;
 }
 
-/** 못 쓰는 capability 추천: 모델에게 보인 글(도구 설명·Context·검색 답) 속 id 중 이 run에서 부를 수 없는 것 + 부름이 거절(허락 밖·길 없음)된 것 */
+/**
+ * 못 쓰는 capability **추천**(9절 "0건" · 계약 unavailableRecommended): 모델에게 보인 글(도구 설명·Context·검색 답)에 이름이 나온 id 중 이 run에서 부를 수 없는 것
+ * — 단 Context가 스스로 "못 씀"으로 표시한 것(unavailable[] — 이유·대체와 함께 안내)은 추천이 아니라 안내라 뺌 — + Context 추천 중 못 쓰는 것
+ * + 그렇게 추천·노출된 id를 불렀다가 거절된 수. 추천 안 된 것을 모델이 지어 불러 거절된 것은 rejectedOther로 따로(추천 위반 아님)
+ */
 function unavailableOf(env) {
-  if (!env.codeMode) return { total: 0, shown: [], rejected: [], context: [] };
+  if (!env.codeMode) return { total: 0, shown: [], rejected: [], rejectedOther: [], context: [] };
   const cm = env.codeMode, callable = new Set(cm.callable);
-  const shown = mentionedIds(`${env.shownText || ''}\n${(env.discoveryAnswers || []).join('\n')}`).filter((id) => !callable.has(id) && !(id.endsWith('*')));
-  const rejected = [];
-  for (const r of cm.journal.list()) for (const c of (cm.journal.get(r.runId) || { calls: [] }).calls) if (c.status === 'rejected' && c.error && /not-allowed|route/.test(String(c.error.code))) rejected.push(`${c.capability}:${c.error.code}`);
+  const marked = new Set(cm.context && Array.isArray(cm.context.unavailable) ? cm.context.unavailable.map((u) => u.id) : []);
+  const shown = mentionedIds(`${env.shownText || ''}\n${(env.discoveryAnswers || []).join('\n')}`).filter((id) => !callable.has(id) && !marked.has(id));
   const context = cm.context ? cm.context.recommended.map((h) => h.id).filter((id) => !callable.has(id)) : [];
-  return { total: new Set([...shown, ...context]).size + rejected.length, shown, rejected, context };
+  const pushed = new Set([...shown, ...context, ...(cm.context ? cm.context.recommended.map((h) => h.id) : [])]);
+  const rejected = [], rejectedOther = [];
+  for (const r of cm.journal.list()) for (const c of (cm.journal.get(r.runId) || { calls: [] }).calls) if (c.status === 'rejected' && c.error && /not-allowed|route/.test(String(c.error.code))) (pushed.has(c.capability) ? rejected : rejectedOther).push(`${c.capability}:${c.error.code}`);
+  return { total: new Set([...shown, ...context]).size + rejected.length, shown, rejected, rejectedOther, context, markedUnavailable: [...marked] };
 }
 
 async function main() {

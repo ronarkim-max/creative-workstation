@@ -48,7 +48,7 @@ test('PD-EXT-GEN 짓기 dryRun(기본): 글·계획만, 폴더에 아무것도 �
   assert.equal(fs.existsSync(path.join(STORE, 'cw_wavefold~')), false);
 });
 
-test('PD-EXT-GEN 격리 빌드: 토큰 붙이기로 정적 검사를 피한 system도 지은 .so의 바깥 기호 검사가 거절 · 빌드는 네트워크 없는 namespace', { skip: NOCC }, () => {
+test('PD-EXT-GEN 격리 빌드: 토큰 붙이기로 정적 검사를 피한 system도 지은 .so의 바깥 기호 검사가 거절 · 빌드는 네트워크 없는 namespace', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOCC }, () => {
   const r = g.build({ name: DANGER.pastedSystem.name, source: DANGER.pastedSystem.source }, { dryRun: false });
   assert.equal(r.ok, false); assert.equal(r.phase, 'symbols'); assert.match(r.errors[0], /system/);
   const net = spawnSync('unshare', ['-rn', 'sh', '-c', 'cat /proc/net/dev | wc -l']);
@@ -68,7 +68,7 @@ for (const ex of EXAMPLES) {
   });
 }
 
-test('PD-EXT-GEN 진짜 Pd: 제어 External(수 하나 본문 · 출구 2 · 상태) — [r trig] 5.5 → cw_wrapscale 0.5 → sig~ = 0.75(2.75의 소수 부분)', { skip: NOENG }, () => {
+test('PD-EXT-GEN 진짜 Pd: 제어 External(수 하나 본문 · 출구 2 · 상태) — [r trig] 5.5 → cw_wrapscale 0.5 → sig~ = 0.75(2.75의 소수 부분)', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOENG }, () => {
   const { WRAPSCALE, CONTROL_TEST } = require(path.join(EXT, 'examples.cjs'));
   const b = g.build({ spec: WRAPSCALE }, { dryRun: false }); assert.equal(b.ok, true, JSON.stringify(b.errors)); assert.equal(b.warnings, 0);
   const v = g.verify(b.name, b.hash, CONTROL_TEST);
@@ -76,7 +76,7 @@ test('PD-EXT-GEN 진짜 Pd: 제어 External(수 하나 본문 · 출구 2 · 상
   assert.equal(v.verdicts[0].measured.dc, 0.75);
 });
 
-test('PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제한이 끊고 · 0 나누기 충돌·NaN도 격리 안에서만(이 프로세스는 그대로)', { skip: NOENG }, () => {
+test('PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제한이 끊고 · 0 나누기 충돌·NaN도 격리 안에서만(이 프로세스는 그대로)', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOENG }, () => {
   const run = (spec, lim) => { const b = g.build({ spec }, { dryRun: false }); assert.equal(b.ok, true, JSON.stringify(b.errors)); return g.verify(b.name, b.hash, { patch: chain('osc~ 220', spec.name), spec: { seconds: 1, checks: [{ kind: 'healthy' }] } }, lim); };
   const t0 = Date.now(), spin = run(DANGER.infiniteLoop, { seconds: 6, cpu: 2 });
   assert.equal(spin.pass, false); assert.match(spin.errors[0], /제한/); assert.ok(Date.now() - t0 < 15000);
@@ -85,7 +85,7 @@ test('PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제�
   assert.ok(process.pid > 0); // 여기까지 왔다 = 시험 프로세스는 살아 있음
 });
 
-test('PD-EXT-GEN 승인 문: 검증 전 요청 거절 · AI 도구(pd_ext_approve)는 요청만 · ext-approve.cjs는 터미널 아니면 거절 · 사람 승인 뒤에만 쓰는 Pd(PD_EXT_USE)에 보임', { skip: NOENG }, async () => {
+test('PD-EXT-GEN 승인 문: 검증 전 요청 거절 · AI 도구(pd_ext_approve)는 요청만 · ext-approve.cjs는 터미널 아니면 거절 · 사람 승인 뒤에만 쓰는 Pd(PD_EXT_USE)에 보임', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOENG }, async () => {
   const ex = EXAMPLES[0];
   const b = g.build({ spec: { ...ex.spec, name: 'cw_wavefold_a~' } }, { dryRun: false });
   assert.equal(g.approvalStatus(b.name, b.hash).ok, false); // 검증 전
@@ -110,7 +110,7 @@ test('PD-EXT-GEN 승인 문: 검증 전 요청 거절 · AI 도구(pd_ext_approv
   } finally { delete process.env.PD_EXT_USE; await srv.close(); }
 });
 
-test('PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun', { skip: NOENG }, async () => {
+test('PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOENG }, async () => {
   const { createServer, TOOLS } = require('./pd-mcp-server.cjs');
   const names = TOOLS.map((t) => t[0]);
   for (const n of ['pd_ext_search', 'pd_ext_build', 'pd_ext_verify', 'pd_ext_approve', 'pd_apply', 'pd_run_code', 'pd_create_object']) assert.ok(names.includes(n), n);
@@ -130,7 +130,7 @@ const W = require(path.join(EXT, 'ext-win.cjs'));
 const HAVE_WINCC = spawnSync('sh', ['-c', 'command -v clang && command -v lld-link && command -v llvm-dlltool']).status === 0;
 const VANILLA = '/home/claude/pd-native-ext/vanilla/pd';
 
-test('PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절', { skip: HAVE_WINCC ? false : 'clang·lld-link·llvm-dlltool 없음' }, () => {
+test('PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: HAVE_WINCC ? false : 'clang·lld-link·llvm-dlltool 없음' }, () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-ext-win-')), inc = path.join(d, 'inc');
   try {
     // VM 전용 막대 헤더(MSVC 대상 · CRT 없음) — PC에서는 zig가 mingw 헤더를 가짐
@@ -155,7 +155,7 @@ test('PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Wind
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
 
-test('PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`가 패치 폴더의 External을 로드해 1초를 WAV로 쓰고 · wavcheck가 의도(배음·양자화)를 판정(PC test-ext.ps1과 같은 패치·판정)', { skip: NOENG || (fs.existsSync(VANILLA) ? false : `바닐라 pd 없음 — build-vanilla-pd.sh`) }, () => {
+test('PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`가 패치 폴더의 External을 로드해 1초를 WAV로 쓰고 · wavcheck가 의도(배음·양자화)를 판정(PC test-ext.ps1과 같은 패치·판정)', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOENG || (fs.existsSync(VANILLA) ? false : `바닐라 pd 없음 — build-vanilla-pd.sh`) }, () => {
   for (const ex of EXAMPLES) {
     const b = g.build({ spec: ex.spec }, { dryRun: false }); assert.equal(b.ok, true);
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-ext-batch-'));
@@ -172,7 +172,7 @@ test('PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`�
   }
 });
 
-test('PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음', { skip: NOENG || (!fs.existsSync('/home/claude/tools/wasi-sdk-34.0-x86_64-linux/bin/clang') ? 'wasi-sdk 없음' : !fs.existsSync('/home/claude/pd-native-ext/wasm/o/pd_engine.o') ? 'wasm 오브젝트 없음(30초 시험 시간 안에 못 지음) — 먼저 OUT=/home/claude/pd-native-ext/wasm bash engine/puredata-lite/build.sh wasm' : false) }, () => {
+test('PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: NOENG || (!fs.existsSync('/home/claude/tools/wasi-sdk-34.0-x86_64-linux/bin/clang') ? 'wasi-sdk 없음' : !fs.existsSync('/home/claude/pd-native-ext/wasm/o/pd_engine.o') ? 'wasm 오브젝트 없음(30초 시험 시간 안에 못 지음) — 먼저 OUT=/home/claude/pd-native-ext/wasm bash engine/puredata-lite/build.sh wasm' : false) }, () => {
   const { buildWasm } = require(path.join(EXT, 'ext-wasm.cjs'));
   const appWasm = path.join(__dirname, '..', 'app', 'src', 'worklets', 'pd', 'pd-lite.wasm'), appBefore = fs.readFileSync(appWasm);
   const out = '/home/claude/pd-native-ext/wasm';

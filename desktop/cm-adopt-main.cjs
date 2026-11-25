@@ -39,7 +39,7 @@ function setupCmAdopt({ ipcMain, window, assertTrustedFrame, channels = { push: 
     const pid = id80(a.procedureId); if (!pid) return { status: 'rejected', error: { code: 'schema', detail: 'procedureId' } };
     return host.registerProcedure(pid);
   }
-  ipcMain.handle(channels.act, async (event, a) => { assertTrustedFrame(event); return act(a); });
+  ipcMain.handle(channels.act, (event, a) => { assertTrustedFrame(event); return act(a); }); // 동기 거절(믿지 못할 화면은 act 전에 throw — shell.test)
   return { host: (h) => { host = h; }, notify: send, act };
 }
 

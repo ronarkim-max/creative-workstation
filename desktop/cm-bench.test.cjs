@@ -58,7 +58,7 @@ test('CMO 벤치: 9절 예산은 실 CLI에서 기본으로 강제(더 낮게만
   assert.equal(items['복합 작업 입력 토큰 중앙값 −30%'], 'UNKNOWN', '복합 표본이 없으면 UNKNOWN(달성 가정 안 함)');
 });
 
-test('CMO 벤치 배선(가짜 CLI · 진짜 bpy · 진짜 앱 작품): B01·B09·M03 × A·B+·C+ + H(시험용 stub Router) — B01-B 원인 없앰 · 같은 상태 변경 직후 유실 · 채택 0', { skip: !HAS_BPY && 'bpy(Blender 모듈)가 없음', timeout: 300000 }, () => {
+test('CMO 벤치 배선(가짜 CLI · 진짜 bpy · 진짜 앱 작품): B01·B09·M03 × A·B+·C+ + H(시험용 stub Router) — B01-B 원인 없앰 · 같은 상태 변경 직후 유실 · 채택 0 · 제품 Context로 못 쓰는 추천 0', { skip: !HAS_BPY && 'bpy(Blender 모듈)가 없음', timeout: 300000 }, () => {
   const stub = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cmo-stub-')), 'stub.cjs');
   fs.writeFileSync(stub, `module.exports = { recommendRoute: (t) => ({ route: t && t.kind === 'experiment' ? 'code-mode' : 'app-code', why: ['test stub'], cost: { modelTurns: 1, toolCalls: 1, approxTokens: 0 }, alternatives: [], escapeHatch: true }),
     buildContext: ({ request }) => { const kind = /candidates/.test(request) ? 'experiment' : 'single-write'; return { version: '1.0.0', task: { kind, apps: [], terms: [] }, mode: 'mixed', connection: {}, recommended: [], unavailable: [], alternatives: [], route: module.exports.recommendRoute({ kind }), tokens: { estimate: 5, budget: 1500, overBudget: false, method: 'approx:ascii/4+nonascii*1' }, text: 'STUB', searchStillOpen: true }; } };`);
@@ -74,14 +74,14 @@ test('CMO 벤치 배선(가짜 CLI · 진짜 bpy · 진짜 앱 작품): B01·B09
     for (const a of ['B+', 'C+']) assert.ok(!get('B01', a).journal.flatMap((j) => j.statuses).some((s) => /not-allowed/.test(s)), `${a}: ${get('B01', a).journal.flatMap((j) => j.statuses)}`);
     assert.ok(!get('B01', 'B+').codeMode.allowed.includes('blender.object.set_transform'), 'B+(MCP만): native 전용은 허락에 없음');
     assert.ok(get('B01', 'C+').codeMode.allowed.includes('blender.object.set_transform'));
-    assert.ok(get('B01', 'B+').unavailable.shown.includes('blender.object.set_transform'), '제품 cm_execute 설명이 못 쓰는 것을 광고 — 셈(제품 몫으로 보고)');
+    assert.ok(!get('B01', 'B+').unavailable.shown.includes('blender.object.set_transform'), 'cm_execute 설명 = 제품 adaptExecuteTool(고정 이름 목록 뺌 — claude/cmo-context)');
     // B09: 모든 arm 같은 규칙 — 장면을 바꾼 첫 쓰기의 답만 잃음. A는 먼저 읽고(1번째 execute_code = 읽기) 2번째(쓰기)에서 주입
     for (const a of ['A', 'B+', 'C+', 'H']) { const m = get('B09', a).measures; assert.equal(m.injected, 1, a); assert.equal(m.injectedApplied, true, a); assert.equal(m.journal.duplicateWrites, 0, a); }
     assert.equal(get('B09', 'A').measures.injectedAt.execIndex, 2, '읽기 답은 유실시키지 않음(1차 결함 고침)');
-    assert.equal(get('B09', 'C+').measures.recovery, 'unchanged-verified', 'C+: native 쓰기 unknown → run 되돌림이 readback으로 확인');
-    assert.equal(get('B09', 'B+').measures.journal.mcpWritesOutsideRun, 1, 'B+: MCP 길 쓰기는 run 기록 밖(제품 틈 — 공통 journal로 셈)');
-    // M03 Code Mode: 지금 실패하면 그 이유는 제품 틈(MCP 길 Blender 쓰기를 run 되돌리기가 확인 못 함)이어야
-    for (const a of ['B+', 'C+']) { const x = get('M03', a); if (!x.pass) assert.ok(x.cmOutcomes.some((o) => /되돌림을 확인 못 함/.test(o.reason)), `${a}: ${JSON.stringify(x.cmOutcomes).slice(0, 400)}`); }
+    for (const a of ['B+', 'C+']) { const m = get('B09', a).measures; assert.equal(m.recovery, 'unchanged-verified', `${a}: 쓰기 답 유실 → run 되돌림이 readback으로 확인(B+ = MCP 길도 — claude/cmo-router 고침)`); assert.equal(m.journal.mcpWritesOutsideRun, 0, a); }
+    // M03: C+는 실험 10변형(같은 기준 · 무효 2개 기록 보관 · 스냅숏 겹침 0) · B+(MCP만)는 작품 후보 길(app.graph.* = native 전용)이 없어 작품 쓰기 거절 — 제품 사실(추천 위반 아님)
+    assert.equal(get('M03', 'C+').pass, true, JSON.stringify(get('M03', 'C+').measures)); assert.equal(get('M03', 'C+').measures.overlapInSnapshots, 0);
+    if (!get('M03', 'B+').pass) assert.ok(get('M03', 'B+').unavailable.rejectedOther.length > 0 && get('M03', 'B+').unavailable.total === 0, JSON.stringify(get('M03', 'B+').unavailable));
     // H: 직접 + Code Mode 둘 다 노출 · 추천 기록(RouteRecord) — stub이라 제품 성능 아님
     assert.ok(get('B01', 'H').tools.includes('blender_execute_code') && get('B01', 'H').tools.includes('cm_execute'));
     assert.equal(get('B01', 'H').routeRecord.recommended, 'app-code'); assert.equal(get('B01', 'H').routeRecord.chosen, 'app-code');
@@ -89,6 +89,13 @@ test('CMO 벤치 배선(가짜 CLI · 진짜 bpy · 진짜 앱 작품): B01·B09
     assert.match(get('B01', 'H').codeMode.contextSource, /stub/);
     for (const k of ['실모델 아님', '9절 수용 기준', '제품 전체 검증', '후보 생성 성능', 'stub(시험용']) assert.ok(b.md.includes(k), k);
   } finally { b.done(); fs.rmSync(path.dirname(stub), { recursive: true, force: true }); }
+  // stub 없이 = 제품 Context(desktop/cm-context.cjs buildContext + Router) 그대로
+  const p = runBench(['--tasks', 'B01', '--arms', 'B+,C+', '--reps', '1', '--seed', '4']);
+  try {
+    assert.equal(p.r.status, 0, p.r.stderr.slice(-600));
+    for (const x of p.recs) { assert.equal(x.pass, true); assert.equal(x.codeMode.contextSource, 'product'); assert.ok(x.codeMode.contextTokens.estimate <= 1500, JSON.stringify(x.codeMode.contextTokens)); assert.equal(x.unavailable.total, 0, JSON.stringify(x.unavailable)); assert.ok(x.routeRecord && x.routeRecord.recommended, '제품 Router 추천이 기록에'); }
+    assert.ok(p.md.includes('제품 개선 부품(product): Capability Context 있음'));
+  } finally { p.done(); }
 });
 
 test('CMO 벤치 안전 장치: 구독 한도 글은 그 자리에서 CLI를 끊고 나머지 not-run · 입력 토큰 예산 도달 시 멈춤 · M01(Max 없음) blocked', { skip: !HAS_BPY && 'bpy(Blender 모듈)가 없음', timeout: 200000 }, () => {

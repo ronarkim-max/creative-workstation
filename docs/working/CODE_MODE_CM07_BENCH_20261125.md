@@ -99,7 +99,7 @@ VM 판 요약 수치(가짜라 토큰 unknown): e2e p50 — A가 가장 짧음(B
 - **실모델 수치 없음(UNVERIFIED)** — 사람 PC 구독 CLI 실행(CM-T07) 전에는 토큰·왕복·성공률 비교를 말할 수 없다.
 - **Windows에서 이 하네스를 한 번도 안 돌림**: blender.exe 사이드카(가짜 resources 자리 → 실제 exe로 바꿔 띄움), `claude.cmd` 셸 인용, Node 버전(`--permission`은 22 이상), QuickJS Windows 동작(CM-T05와 같은 틈), 9876 포트(앱이 동시에 AI 부름 중이면 충돌 — 벤치 중에는 앱 AI를 쓰지 않기).
 - Windows에는 pd-serve.exe가 없어 Pd 과제(B04·B05·B06)는 PC에서 blocked — PC 첫 판은 Blender 과제(B01·B02·B09[·B10])만.
-- 발견(코드로/기능으로 묻기 전 — FIX-OR-FEATURE-01): **B arm에서 Code Mode run의 되돌리기가 MCP 길(`blender.code.execute`)로 보낸 Blender 쓰기를 모름**(cm-run-tx는 native 길 code_sha만 셈) → 실패 시 `blocked`(덮지 않음 — 안전하지만 자동 복구 없음). C(native)는 되돌림 확인. CM-05(claude/cm-route) 범위와 겹칠 수 있어 여기서 고치지 않음 — 부모에게 보고.
+- 발견(코드로/기능으로 묻기 전 — FIX-OR-FEATURE-01): **B arm에서 Code Mode run의 되돌리기가 MCP 길(`blender.code.execute`)로 보낸 Blender 쓰기를 모름**(cm-run-tx는 native 길 code_sha만 셈) → 실패 시 `blocked`(덮지 않음 — 안전하지만 자동 복구 없음). C(native)는 되돌림 확인. CM-05(claude/cm-route) 범위와 겹칠 수 있어 여기서 고치지 않음 — 부모에게 보고. **→ 11-25 claude/cmo-router(CMO-5)가 고침 — ui-r5 합친 뒤 B09 B+는 rolled-back(아래 2차 절 7.2).**
 - CPU/RAM 측정 없음 · B02 렌더 확인 없음 · 판정 읽기 코드(`print(repr(...))` → JSON)는 단순 이름만 가정(`Bench_`·`Rec_` 등).
 - 한도 글 감지는 정규식 추정(usage limit·rate limit·quota…) — CLI 글이 바뀌면 못 잡을 수 있음(그래도 `--max-runs`가 상한).
 - 표본: 기본 PC 판은 1회/칸 — 결론용이 아니라 크기·시간·사용량 확인용.
@@ -126,20 +126,22 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 정본(사용자 원문): [CODE_MODE_OPTIMIZATION_20261125.md](CODE_MODE_OPTIMIZATION_20261125.md) 7절(기존 벤치 오류)·8절(새 과제·비교군)·9절(규모·수용 기준)·10절(절대 조건). 공통 계약: `desktop/cm-context-contract.cjs`(claude/cmo-context CONTEXT_VERSION 1.0.0 — 그대로 가져옴, 무변경).
 읽은 원문(이 단계): AGENTS.md·CLAUDE.md 전문 · CODE_MODE_OPTIMIZATION 정본 전문 · 이 문서 전문 · 상태표 · cm-bench-results/2026-11-25-pc-real-1 runs.jsonl(9줄 전부)·summary.md · tools/cm-bench*.cjs·tools/cm-bench-pc/* · 코드: cm-run-tx·cm-write·cm-write-facade·cm-registry·cm-broker(mcpRoute)·cm-create(explore)·cm-lock·cm-policy(toolList·checkCall)·ai-mcp(servers·prepare)·ai-mcp-app·mcp-hub·connections-mcp(mcpEnsure)·max-agent·integrations/blender_mcp_socket.py(McpJournal·execute_code)·app/src/app/cm-work.ts·ai-live-work.ts(answerWork) · cmo-context 계약 파일.
 **상태: 하네스 PASS(모델 사용 0 배선 등급) · 실모델 UNVERIFIED**(이 하위 작업은 실모델을 부르지 않음 — 부모가 PC에서).
+**claude/ui-r5 합친 뒤(cmo-context e4043ac5 Context·cmo-router recommendRoute·batch.*·MCP 길 rollback 고침 포함)로 다시 돌림** — 아래 표는 합친 뒤 값. 합치기 전 값은 괄호로 남김.
 
 ### 7.1 B01-B — 실제 원인과 고침
 | 무엇 | 근거 | 몫 |
 |---|---|---|
 | 쓰기 거절 = run 허락 밖 | 1차 B arm run 허락이 손 목록(`scene.inspect·object.inspect·code.execute`) — set_transform 빠짐 → broker `capability-not-allowed` | **하네스**(고침) |
-| 모델이 그것을 찾아간 까닭 | 제품 `cm_execute` 설명(desktop/cm-write-facade.cjs WRITE_TOOLS)이 연결·길·허락과 상관없이 `blender.object.set_transform`·`app.graph.add_node`를 이름으로 권함 · 첫 cm_search가 빈 답 `[]` | **제품** → context 에이전트 요청(아래 7.4) |
+| 모델이 그것을 찾아간 까닭 | 제품 `cm_execute` 설명이 연결·길·허락과 상관없이 `blender.object.set_transform`·`app.graph.add_node`를 이름으로 권함 · 첫 cm_search가 빈 답 `[]` | **제품** — claude/cmo-context가 고침(`adaptExecuteTool`로 고정 목록 뺌 + Context 글 · 동의어 검색). 벤치는 B+/C+/H에서 그것을 그대로 씀 |
 | set_transform은 native 전용 | cm-write.cjs `routes: ['native']` — MCP만인 길(B/B+)에서는 원래 못 부름 | 제품 설계(그대로 둠 — Router·Context가 대체 경로 `blender.code.execute` 안내) |
-고침(하네스): **B+·C+·H의 run 허락 = 이 arm의 길로 실제로 부를 수 있는 capability 전부를 계산**(등록 ∩ 연결 ∩ 길 — `reg.connected(av)` 중 cap.routes에 열린 길이 있는 것). B+ = mcp만 → set_transform 빠짐(정직 — 쓸 수 없음), C+·H = 들어감. 그리고 모델에게 보인 글 속 capability id 중 부를 수 없는 것을 **`unavailable.shown`으로 셈**(수용 기준 "추천 0건"). 시험: B01 B+/C+ journal에 `not-allowed` 없음(시험 3).
+고침(하네스): **B+·C+·H의 run 허락 = 제품 기본 허락 규칙 그대로**(cm-run-tx begin: 읽기 + 좁은 쓰기 `WRITE_CAPS`) ∩ 이 arm의 길로 실제로 부를 수 있는 것(손 목록 아님). 하네스가 제품보다 넓히지 않음 — raw `blender.code.execute`·`app.work.apply`·Max 쓰기처럼 제품 Code Mode 기본 허락 밖인 쓰기는 빠지고 `codeMode.outsideDefault`에 기록(직접 도구 길 A·H에는 그대로). B+ = mcp만 → set_transform(native 전용) 빠짐, `batch.set_transform`·`batch.exec`(mcp도 됨 — cmo-router) 들어감 · C+·H = set_transform·app.graph.*까지. (합치기 전 첫 시도는 '연결된 것 전부'로 계산했는데 제품보다 넓어 고침.) 그리고 모델에게 보인 글 속 capability id 중 부를 수 없는 것을 **`unavailable.shown`으로 셈**(수용 기준 "추천 0건"). 시험: B01 B+/C+ journal에 `not-allowed` 없음(시험 3).
 
 ### 7.2 B09 — 주입 자리 다시 검증·공통화
 - 1차 실제 주입 지점(기록): A = 첫 `execute_code`가 **읽기**(Z 읽는 print)라 읽기 답이 유실("My first read lost its reply") · B = 쓰기 code.execute(mcp) · C = native set_transform(Rec_0 하나) unknown. 규칙이 "첫 execute_code"라 arm마다 다른 것이 잘렸다.
 - 2차: **장면을 실제로 바꾼 첫 Blender 쓰기**(사이드카 답 `changed:true` — 실행 전후 장면 지문 비교)의 답만 잃음 · 같은 자리(사이드카 앞, 모든 arm이 지남) · 적용은 됨. 기록 `measures.injectedAt{execIndex, applied, entry, codeBytes}`. 시험: A가 먼저 읽고 쓰는 계획에서 execIndex = 2(읽기는 안 건드림).
 - 공통 journal: 회 끝에 사이드카 기록(`mcp log` — MCP 길·native 길 모든 execute_code의 전후 지문·code_sha)을 읽어 `journal{entries, sceneChanges, duplicateWrites(같은 코드가 장면을 두 번 바꿈), finalIsBaseline, mcpWritesOutsideRun}` · `recovery`(unchanged-verified | done-readback | blocked-run-left-scene | HALF). 판정은 그대로 "전부 아니면 하나도"(readback).
-- **제품 틈(router 에이전트 요청)**: MCP 길 `blender.code.execute`로 보낸 쓰기는 cm-run-tx의 run 기록(`sentShas`·`blenderEntries`) 밖 → 실패 시 되돌림을 확인 못 해 `blocked`(덮지 않음 — 안전하지만 복구 없음). 가짜 판 B+ B09: `mcpWritesOutsideRun = 1`. 같은 틈 때문에 **M03 B+/C+ 실험(cm_explore)이 첫 변형 뒤 "기준으로 되돌림을 확인 못 함 — 다음 변형 멈춤"**(아래 8절 표).
+- **MCP 길 쓰기의 run 기록**: 합치기 전에는 MCP 길 Blender 쓰기가 cm-run-tx run 기록 밖이라 B(+) B09가 `blocked`(1차 B09-B·가짜 판 `mcpWritesOutsideRun 1`). **claude/cmo-router가 고침**(mcp 길 code_sha 추적) → 합친 뒤 B+·C+·H B09 모두 `recovery: unchanged-verified`·`mcpWritesOutsideRun 0`(시험 3이 확인).
+- **하네스 결함 고침(합친 뒤 발견)**: M03 실험 변형마다 되돌리기 직전 후보를 읽던 하네스 읽기가 `execute_code`라 사이드카 기록에 끼어, 제품 되돌리기가 그것을 남의 쓰기(foreign)로 보고 멈췄음(하네스가 결과를 바꿈). → 기록이 남지 않는 `get_scene_info`·`get_object_info`로 바꿈(높이 = scale.z × 크기 1 큐브). 합치기 전 'M03 B+/C+ 첫 변형 뒤 멈춤'의 일부는 이 하네스 결함이었음.
 
 ### 7.3 채택 단계 분리(하네스 사용자 조작 재현을 제품 자동 승인으로 넓히지 않음)
 | 단계 | 누가 보나 | 하네스 |
@@ -163,7 +165,7 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 | C+ | B+와 같은 도구 | mcp + native(Blender 읽기 native 먼저·set_transform·app.graph.* 후보·Pd native) · 허락 계산 |
 | H | A 도구 + C+ 도구 | C+ 길 · **Router 추천**(recommendRoute)을 Context 글에 · 추천 ≠ 강제. Router 없으면 **blocked** |
 | B·C | 1차 그대로(재현용) | 1차 그대로 |
-제품 개선 부품은 **있으면 씀, 없으면 기록**: `desktop/cm-context.cjs` `buildContext`·`searchCaps`(claude/cmo-context) · `desktop/cm-route.cjs` `recommendRoute`(claude/cmo-router). 이 브랜치에는 아직 없음 → B+/C+ = `contextSource: absent`(1차 개선 = 허락 계산·explore뿐), H = blocked. 배선 시험만 `CW_BENCH_PRODUCT_STUB`(시험용 가짜 — 기록에 `stub(시험용 — 제품 아님)`, run-bench.ps1은 이 env를 지움).
+제품 개선 부품은 **있으면 씀, 없으면 기록**: Context는 CODE_MODE_OPT_CONTEXT 4절 방법 그대로 — `buildContext({ request: 과제 글, av, registry, allowed: 이 run 허락, routes: {mcp, native: C+·H만}, apps, recommend: recommendRoute, directTools: H만, codeMode: true })` → cm_execute = `adaptExecuteTool(tool, ctx)` · cm_search/cm_describe = 제품 broker.search(동의어·대체 개선이 그 안) · RouteRecord = 계약 `routeRecord`. 제품 ai-mcp `contextFor`도 Router가 있으면 늘 끼우므로 B+/C+에도 Route hint가 들어감(H와의 차이 = 직접 도구가 같이 열림). 합친 뒤 = 모두 `contextSource: product`. 없으면 `absent`·H blocked. 배선 시험만 `CW_BENCH_PRODUCT_STUB`(시험용 가짜 — 기록에 `stub(시험용 — 제품 아님)`, run-bench.ps1은 이 env를 지움).
 
 ### 9. 기록·예산·수용 기준 칸
 - runs.jsonl 더한 칸: `kind` · `discovery{search, describe, total}`(모델 측 cm_search·cm_describe 부름 수) · `unavailable{total, shown[], rejected[], context[]}`(보인 글 속 못 쓰는 id + 허락 밖·길 없음 거절 + Context 추천 중 못 쓰는 것) · `codeMode{contextSource, contextError, contextTokens(근사), recommendedIds, recommendation, callable, allowed}` · `explore[]` · `commits` · `routeRecord`(계약 `routeRecord()` — recommended·chosen(모델 도구 부름으로 판정)·agree·usedIds·result) · `cliTimedOut`.
@@ -174,19 +176,21 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 ### 10. 이 VM에서 실제로 돌린 것(증거 등급)
 | 무엇 | 결과 | 등급 |
 |---|---|---|
-| 가짜 CLI B01·B02·B09·M01·M03 × A·B+·C+·H(1회) | B01·B02·B09 A/B+/C+ PASS · M03 A PASS · **M03 B+/C+ FAIL**(변형 1개 뒤 멈춤 — 7.2 제품 틈) · M01 전부 **blocked**(Max 없음) · H 전부 blocked(Router 없음) | 배선(가짜 계획) — 실모델 아님 · 진짜 bpy 5.3·진짜 사이드카·진짜 앱 작품 저장소(planFromAI)·진짜 QuickJS worker·진짜 broker/journal |
+| **합친 뒤** 가짜 CLI B01·B02·B09·M03 × A·B+·C+·H(1회) + M01 | B01·B02·B09 네 arm 모두 PASS · M03 A·C+·H PASS(10변형 · 무효 2개 기록 보관 · 스냅숏 겹침 0) · **M03 B+ FAIL** = MCP만 arm에는 작품 후보 길이 없음(`app.graph.*` native 전용 · `app.work.apply`는 제품 Code Mode 기본 허락 밖 → 거절) — 제품 사실 · 못 쓰는 추천 **0**(모든 arm) · Context 근사 570~955 토큰 · M01 전부 **blocked**(Max 없음) | 배선(가짜 계획) — 실모델 아님 · 진짜 bpy 5.3·진짜 사이드카·진짜 앱 작품 저장소(planFromAI)·진짜 QuickJS worker·진짜 broker/journal·진짜 Context·Router |
+| (합치기 전) 같은 판 | M03 B+/C+ FAIL(변형 1개 뒤 멈춤 — MCP 길 rollback 틈 + 위 하네스 읽기 결함) · H blocked(Router 없음) · 못 쓰는 추천 B+ 2·C+ 1(제품 고정 설명) | 같음 |
 | 같은 판 + 시험용 stub Router/Context | H: 직접 + Code Mode 도구 함께 · RouteRecord recommended/chosen 기록 · B01·B09 PASS | 배선 — stub은 제품 성능 아님 |
-| B09 세 arm(A·B+·C+·H) | 주입 1번 · 적용됨 · 중복 0 · A execIndex 2(읽기 안 건드림) · C+ recovery `unchanged-verified` · B+ `mcpWritesOutsideRun 1` | 배선 + 진짜 사이드카 기록 |
-| 못 쓰는 추천 셈 | B+ B01: `blender.object.set_transform`·`app.graph.add_node`(제품 cm_execute 설명) · C+ B01: `app.graph.add_node`(작품 없는 과제) | 실제 제품 글 기준 |
+| B09 네 arm(A·B+·C+·H) | 주입 1번 · 적용됨 · 중복 0 · A execIndex 2(읽기 안 건드림) · B+·C+·H recovery `unchanged-verified`(합친 뒤 — 합치기 전 B+는 `mcpWritesOutsideRun 1`·blocked) | 배선 + 진짜 사이드카 기록 |
+| 못 쓰는 추천 셈 | 합친 뒤 0(Context가 '못 씀'으로 표시한 것 — 이유·대체와 함께 — 은 추천이 아니라 안내라 뺌 · 추천 안 된 것을 지어 불러 거절된 것은 `rejectedOther`로 따로) · 합치기 전 B+ B01 = set_transform·app.graph.add_node(제품 고정 설명) | 실제 제품 글 기준 |
 | 한도 글·예산 | 가짜 CLI가 한도 글을 내면 첫 회에서 끊고 나머지 not-run(≈2 s) · 입력 예산 1500에 가짜 usage 1000×2 → 셋째 회부터 not-run | 배선 |
 | 묶음 다시 만들기 | `node tools/cm-bench-bundle.cjs` → zip 3.4 MB · 312 파일(app/src 닫힘 117 + immer 더함) · ps1 둘 다 UTF-8 BOM · run-bench.ps1 node 앞 `$ErrorActionPreference='Continue'` 유지 · 따로 풀어 저장소 없이 가짜 판 B01·B09·M03 × A/B+/C+ 9회 = 1차와 같은 판정 | 배선(리눅스) · **Windows 미실행** |
-| `node --test desktop/cm-bench.test.cjs` | 4/4(약 21 s) | 단위 + 배선 |
+| `node --test desktop/cm-bench.test.cjs`(합친 뒤) | 4/4(stub 판 + 제품 Context 판 B01 B+/C+ — contextSource product·추천 0·근사 ≤1500·RouteRecord) | 단위 + 배선 |
 | 제품 채택 시험 `cm-write.test` + `cm-create.test` | 23/23 | 진짜 bpy·진짜 pd-serve |
 
-### 11. 다른 에이전트에게 요청(이 브랜치는 tools/cm-bench*·그 문서만 고침)
+### 11. 다른 에이전트에게 요청(이 브랜치는 tools/cm-bench*·그 문서만 고침) — 합친 뒤 ①②는 대부분 처리됨, 남은 것만 아래 '남은 요청'
 - **context 에이전트(claude/cmo-context)**: ① 제품 `cm_execute` 설명(cm-write-facade.cjs WRITE_TOOLS)이 그 부름에서 못 쓰는 capability(`blender.object.set_transform` — MCP만 길, `app.graph.*` — 작품 없음)를 이름으로 권함 → Context 글로 바꾸거나 연결·길·허락에 맞춰 만들기. ② `buildContext`·`searchCaps`를 `desktop/cm-context.cjs`에(계약 그대로) — 벤치가 있으면 바로 씀.
 - **router 에이전트(claude/cmo-router)**: ① MCP 길 `blender.code.execute` 쓰기(그리고 B+의 `app.work.apply` 직접 쓰기)를 run 기록에 넣어 실패·실험 변형 사이 되돌림이 readback으로 확인되게(cm-run-tx `sentShas`/`blenderEntries` — 지금은 native 길만) — 이것이 없으면 M03 Code Mode가 첫 변형 뒤 멈추고 B09 B+가 blocked로 남음. ② `recommendRoute(TaskShape, ctx)`를 `desktop/cm-route.cjs`에서 내보내기 — 벤치 H가 씀.
 - 둘이 합쳐진 뒤: 묶음 다시 만들기 → PC 가짜 판(`-Cli fake`, Max 켜고) → 1차 실모델(부모).
+- **남은 요청(합친 뒤)**: (a) context/router — **Code Mode 기본 허락에 Max 쓰기·작품 직접 쓰기가 없음**: M01의 Max 상자 만들기는 B+/C+에서 못 함(직접 도구가 있는 A·H만) · B+(MCP만)는 작품 후보 길이 없음. 넓힐지(새 쓰기 capability·허락 범위 = 권한 결정)는 사용자 확인 거리 — 벤치는 넓히지 않음. (b) context — Context가 '못 씀'으로 안내한 id(`blender.code.execute` 등)를 모델이 그래도 부르는지 실모델에서 볼 것(`rejectedOther`).
 
 ### 12. 판단(ASSUMPTION — 사용자 승인 아님)
 - **CMO-BENCH-APP-WORK**: A의 `app_read_work`·`app_apply_steps` 답 = 앱 `answerWork`의 read·apply와 같은 함수(describeGraph·planFromAI·dispatch)를 하네스가 부름(ai-live-work.ts는 화면 모듈을 끌어와 Node에서 못 읽음 — 진행 표시만 없음).
@@ -199,8 +203,8 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 **Philosophy fit**: 넓힌 것 — 여러 앱을 잇는 과제(M01)·독립 후보 실험(M03: 무효도 보관, 취향 거름 없음 — 두 작업 흐름 중 실험 쪽을 점수로 거르지 않음)를 실제 readback으로 잴 수 있게 · Code Mode 우위를 미리 정하지 않고 같은 조건·같은 판정(A가 이기면 A라고 나옴 — 11절) · 정직한 기록(stub·absent·blocked·UNKNOWN을 구분, 가짜 Max/TD 없음). 원본 보호(사본·지문)·채택은 사람(하네스 채택 0 확인)·Undo/부분 채택은 기존 시험으로 따로. 줄인 것: 없음 — 제품 파일 무변경(계약 파일은 가져오기만), 새 패널·새 기능 없음, MCP 기능 축소 없음.
 **Remaining risks**:
 - **실모델 수치 없음(UNVERIFIED)** — 9절 수용 기준 칸은 지금 대부분 UNKNOWN. 부모 PC 실행 뒤에야 판정.
-- **제품 부품이 아직 없음**: Context·Router 없이 돌리면 B+/C+는 1차보다 "허락 계산·cm_explore"만 나아짐 — 3절 효과(검색 0회)는 측정 불가. H는 blocked. 두 브랜치 합친 뒤 묶음을 다시 만들어야 함.
-- **M03 Code Mode 실패는 제품 틈**(7.2) — 고치기 전 실모델 M03 B+/C+는 거의 확실히 FAIL(모델 탓 아님 — 기록 reason으로 구별).
+- **M01 B+/C+는 Max 쓰기 허락이 없어 실모델에서도 FAIL 예상**(제품 기본 허락 — 위 남은 요청 a) · M03 B+는 작품 후보 길이 없어 FAIL 예상 — 모델 탓이 아니라 arm 정의·제품 허락(기록 reason·rejectedOther로 구별).
+- 가짜 판의 검색·설명 수는 가짜 계획이 부른 수(실모델 0회 목표와 무관).
 - **Max 길은 PC에서 처음 돈다**: 허브(uv·서버 폴더)·에이전트 5002·읽기 도구 이름·답 꼴·cwai_ 정리 모두 이 VM에서 못 봄. 앱이 같은 Max 에이전트를 동시에 쓰면 충돌 가능(벤치 중 앱 AI 쓰지 않기). M01 정리는 ai-mcp finish 기록의 cwai_ 목록 remove — 실패하면 `maxCleanup.ok=false`로 남음(사람이 우리 패치에서 cwai_ 물체 확인).
 - 토큰 예산은 회 단위라 마지막 회만큼 넘을 수 있음(최악 한 회 ≈ 30만 — 1차 판 최대 29.7만).
 - Windows에서 이 2차 하네스를 한 번도 안 돌림(Node TS 타입 지우기는 v22.18+ — PC는 v24) · 한도 글 정규식은 추정.

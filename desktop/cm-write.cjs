@@ -43,6 +43,42 @@ function blenderTransformCode(a) {
   ].join('\n');
 }
 
+/**
+ * CODE-MODE-OPTIMIZATION-01 5절 — 물체 여럿의 transform을 **앱이 쓴 bpy 글 하나**로(반복은 Blender 안). 모두 먼저 찾고(없으면 아무것도 안 바꾸고 KeyError)
+ * 그다음 한꺼번에 — 한 기록(작업 줄 하나·실행 전 장면 사본 하나) = 되돌리기 한 번. 답은 개수만(큰 중간 결과를 모델·worker로 안 보냄).
+ */
+const MAX_BATCH = 1000;
+const MAX_CODE_BYTES = 60000; // 사이드카 check_code MAX_CODE(64KB) 안쪽
+function blenderBatchTransformCode(a) {
+  if (!a || !Array.isArray(a.items) || !a.items.length || a.items.length > MAX_BATCH) throw new Error(`items: 1~${MAX_BATCH}개`);
+  const rows = a.items.map((it, i) => {
+    try { blenderTransformCode(it); } catch (e) { throw new Error(`items[${i}]: ${e.message}`); }
+    return `(${JSON.stringify(it.object)}, ${JSON.stringify(it.channel)}, (${it.value.map((v) => Number(v).toString()).join(', ')}))`;
+  });
+  const code = [
+    '_rows = [', ...rows.map((r) => `    ${r},`), ']',
+    '_objs = bpy.context.scene.objects',
+    '_miss = [n for (n, _c, _v) in _rows if _objs.get(n) is None]',
+    'if _miss:',
+    '    raise KeyError("물체가 없어요(아무것도 안 바꿈): " + ", ".join(_miss[:10]))',
+    '_n = 0',
+    'for (_name, _ch, _val) in _rows:',
+    '    _o = _objs.get(_name)',
+    "    _cur = _o.location if _ch == 'location' else _o.rotation_euler if _ch == 'rotation_euler' else _o.scale",
+    '    if tuple(round(float(v), 6) for v in _cur) != tuple(round(float(v), 6) for v in _val):',
+    '        _n += 1',
+    "    if _ch == 'location':",
+    '        _o.location = _val',
+    "    elif _ch == 'rotation_euler':",
+    '        _o.rotation_euler = _val',
+    '    else:',
+    '        _o.scale = _val',
+    "print(repr({'count': len(_rows), 'changed': _n}))",
+  ].join('\n');
+  if (Buffer.byteLength(code) > MAX_CODE_BYTES) throw new Error(`bpy 글이 사이드카 한도(${MAX_CODE_BYTES}바이트)를 넘어요 — items를 나눠 여러 번(각각 기록 하나)`);
+  return code;
+}
+
 const STEP = {
   'app.graph.add_node': (a) => ({ add: a.kind, as: a.as, ...(a.label ? { label: a.label } : {}), ...(a.code ? { code: a.code } : {}) }), // code = 식 노드(expr)의 계산 법칙(CM-06 — 같은 단계 말 · planFromAI가 해석 검사)
   'app.graph.set_value': (a) => ({ set: { node: a.node, param: a.param, value: a.value } }),
@@ -56,6 +92,19 @@ const WRITE_CAPS = Object.freeze([
     lower: (a) => ({ code: blenderTransformCode(a) }),
     example: 'await tools.call("blender.object.set_transform", { object: "Cube", channel: "location", value: [0, 0, 1.5] })',
     description: '앱 안 Blender(앱 관리 사본) 물체 하나의 location·rotation_euler·scale을 숫자 셋으로(앱이 쓴 bpy · 사이드카 코드 검사 · 실행 전 장면 사본 → 되돌리기 = snapshot)' }),
+  // CODE-MODE-OPTIMIZATION-01 5절: Code Mode 안에서 그 프로그램의 배치 실행을 부름 — 새 위험 경로 없음(아래 둘 다 기존 blender_execute_code와 같은 차례:
+  // lower → 공통 정책 checkCall('blender_execute_code') → 사이드카 check_code·제한 builtins·실행 전 장면 사본·작업 줄 하나). 보낸 글의 code_sha를 run이 알아
+  // run rollback(사이드카 기록)에 들어감. routes: native(사이드카 바로) 먼저, 없으면 mcp(직접 길과 같은 call — 같은 사이드카 기록).
+  base({ id: 'blender.batch.set_transform', tool: 'blender_execute_code', app: 'blender', effect: 'write-owned', ownership: 'blender:own-scene-copy', rollback: 'snapshot', routes: ['native', 'mcp'], limits: L(140000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', minItems: 1, maxItems: MAX_BATCH, items: { type: 'object', additionalProperties: false, required: ['object', 'channel', 'value'], properties: { object: { type: 'string', minLength: 1, maxLength: 63 }, channel: { type: 'string', enum: [...CHANNELS] }, value: { type: 'array', minItems: 3, maxItems: 3, items: NUM } } } } } },
+    lower: (a) => ({ code: blenderBatchTransformCode(a) }),
+    example: 'await tools.call("blender.batch.set_transform", { items: names.map((n, i) => ({ object: n, channel: "location", value: [i, 0, 3] })) })  // 100개 = 부름 1번',
+    description: '앱 안 Blender 물체 여럿(최대 1000 · bpy 글 60KB 안)의 location·rotation_euler·scale을 앱이 쓴 bpy 글 하나로 한꺼번에(반복은 Blender 안 · 없는 물체가 있으면 아무것도 안 바꿈 · 기록 하나 = 되돌리기 한 번) — 답은 개수만' }),
+  base({ id: 'blender.batch.exec', tool: 'blender_execute_code', app: 'blender', effect: 'write-owned', ownership: 'blender:own-scene-copy', rollback: 'snapshot', routes: ['native', 'mcp'], limits: L(140000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', minLength: 1, maxLength: 200000 } } },
+    lower: (a) => ({ code: a.code }),
+    example: 'await tools.call("blender.batch.exec", { code: "for i in range(100):\\n    o = bpy.context.scene.objects.get(f\'Rec_{i}\')\\n    if o: o.location.z = 3\\nprint(\'ok\')" })',
+    description: '앱 안 Blender에서 bpy 글 하나 실행(반복·측정·조건을 Blender 안에서 — 직접 MCP blender_execute_code와 같은 검사: 사이드카 코드 검사·제한 builtins·실행 전 장면 사본) · Code Mode run 후보(사람 채택 전 작품 반영 아님) · run rollback에 포함 · print()가 답' }),
   base({ id: 'app.graph.add_node', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
     inputSchema: { type: 'object', additionalProperties: false, required: ['kind', 'as'], properties: { kind: { type: 'string', minLength: 1, maxLength: 64 }, as: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,32}$' }, label: { type: 'string', maxLength: 60 }, code: { type: 'string', minLength: 1, maxLength: 2000 } } },
     lower: (a) => ({ steps: [STEP['app.graph.add_node'](a)] }),
@@ -77,7 +126,7 @@ const WRITE_CAPS = Object.freeze([
 ]);
 /** 읽기 BUILTIN도 이 run에서는 사이드카 길(native)로 — 세션(mcp)이 없을 때 */
 const NATIVE_TOO = new Set(['blender.scene.inspect', 'blender.object.inspect']);
-const SIDE_KIND = Object.freeze({ 'blender.scene.inspect': 'get_scene_info', 'blender.object.inspect': 'get_object_info', 'blender.object.set_transform': 'execute_code' });
+const SIDE_KIND = Object.freeze({ 'blender.scene.inspect': 'get_scene_info', 'blender.object.inspect': 'get_object_info', 'blender.object.set_transform': 'execute_code', 'blender.batch.set_transform': 'execute_code', 'blender.batch.exec': 'execute_code' });
 
 for (const c of WRITE_CAPS) { const e = C.capabilityErrors(c); if (e.length) throw new Error(`CM-03 ${c.id}: ${e.join(' · ')}`); }
 
@@ -90,12 +139,8 @@ function withWrites(reg) {
   const widen = (c) => (c && NATIVE_TOO.has(c.id) ? Object.freeze({ ...c, routes: [...new Set([...c.routes, 'native'])] }) : c);
   const get = (id) => extra.get(id) || widen(reg.get(id));
   const connected = (av = {}) => [...reg.connected(av).map(widen), ...WRITE_CAPS.filter((c) => av[c.app] && av[c.app].ok)];
-  const brief = (c) => ({ id: c.id, app: c.app, effect: c.effect, description: c.description });
-  function search(av, query = '', { app, effect, limit = 20, only } = {}) {
-    const q = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
-    return connected(av).filter((c) => (!app || c.app === app) && (!effect || c.effect === effect) && (!only || only.has(c.id))
-      && q.every((w) => `${c.id} ${c.description} ${c.tool}`.toLowerCase().includes(w))).slice(0, Math.max(1, Math.min(200, limit | 0 || 20))).map(brief);
-  }
+  /** CMO-3: 한/영·동의어·순위·빈 결과 관련 기능·허락 밖 대체(cm-context searchList) — 표면·범위 그대로(등록 ∩ 연결 ∩ only) */
+  const search = (av, query = '', opts = {}) => require('./cm-context.cjs').searchList(connected(av), query, opts);
   function describe(av, ids = [], only) {
     const now = new Map(connected(av).map((c) => [c.id, c]));
     return (Array.isArray(ids) ? ids : [ids]).slice(0, 50).map((id) => now.get(id)).filter((c) => c && (!only || only.has(c.id)))
@@ -149,4 +194,4 @@ function writeRoute({ car, app, txOf }) {
 }
 const safeJson = (t) => { try { return JSON.parse(String(t)); } catch { return String(t ?? '').slice(0, 4000); } };
 
-module.exports = { WRITE_CAPS, CHANNELS, blenderTransformCode, withWrites, writeRoute, GEN, codeSha };
+module.exports = { WRITE_CAPS, CHANNELS, blenderTransformCode, blenderBatchTransformCode, MAX_BATCH, withWrites, writeRoute, GEN, codeSha };
