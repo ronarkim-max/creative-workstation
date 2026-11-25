@@ -2138,10 +2138,21 @@ def _mesh_print(me):
     h = hashlib.sha1()
     h.update(repr([round(c, 5) + 0.0 for v in me.vertices for c in v.co]).encode('ascii'))
     h.update(repr([tuple(p.vertices) for p in me.polygons]).encode('ascii'))
-    for uv in me.uv_layers:  # UV 자료도 — 무늬가 같은 자리에 붙는지
+    # 모양 지문(점·면(돌림 맞춤)·UV 층 이름) — 기본 도형 알아보기용. Blender 5.3의 UV 구는 GUI(primitive_uv_sphere_add)·bmesh(create_uvsphere) 모두
+    # 앞선 상태에 따라 UV V 좌표가 한 칸(1/16)씩 밀려 만들어짐(11-25 진짜 bpy로 확인 — 점·면은 같음) → UV 값까지 넣으면 같은 도형을 못 알아봄
+    # 같은 도형도 면 순서·각 면 꼭짓점 목록의 시작 자리가 만들 때마다 다를 수 있어(같은 면 집합 — UV가 한 칸 밀리는 까닭) 돌림 맞춤 + 정렬로 셈
+    def _rot(t):
+        i = t.index(min(t))
+        return t[i:] + t[:i]
+    s = hashlib.sha1()
+    s.update(repr([round(c, 5) + 0.0 for v in me.vertices for c in v.co]).encode('ascii'))
+    s.update(repr(sorted(_rot(tuple(p.vertices)) for p in me.polygons)).encode('ascii'))  # 면 순서도 만들 때마다 바뀜(같은 면 집합) → 정렬
+    for uv in me.uv_layers:
+        s.update(uv.name.encode('utf-8'))
+    for uv in me.uv_layers:  # UV 자료도 — 무늬가 같은 자리에 붙는지(사람이 고친 것 잡기 — 그대로)
         h.update(uv.name.encode('utf-8'))
         h.update(repr([round(c, 4) + 0.0 for d in uv.data for c in d.uv]).encode('ascii'))
-    return {'verts': len(me.vertices), 'faces': len(me.polygons), 'hash': h.hexdigest()}
+    return {'verts': len(me.vertices), 'faces': len(me.polygons), 'hash': h.hexdigest(), 'shape': s.hexdigest()}
 
 
 def _primitive_of(mp):
@@ -2150,9 +2161,9 @@ def _primitive_of(mp):
             if kind == 'empty':
                 continue
             me = se._mesh_for(kind, '__cw_prim_probe')
-            _PRIMS[_mesh_print(me)['hash']] = kind
+            _PRIMS[_mesh_print(me)['shape']] = kind
             bpy.data.meshes.remove(me)
-    return _PRIMS.get(mp['hash'])
+    return _PRIMS.get(mp.get('shape'))
 
 
 def _state_hash(st):
