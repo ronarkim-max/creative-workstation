@@ -103,3 +103,47 @@ export function summary(a: QdResult<StructGenome>) {
   const el = a.cells.filter((c): c is NonNullable<typeof c> => !!c)
   return { filled: a.filled, evaluations: a.evaluations, runnable: (a.evaluations - a.broken.count) / a.evaluations, broken: a.broken.reasons, distinctRules: new Set(el.map((e) => ruleSet(e.genome))).size, rules: [...new Set(el.map((e) => ruleSet(e.genome)))].sort() }
 }
+
+// ───────────────────────── SEMPORT-08 포착 → 격리 개입 → 원리 추출 → 재조합 ─────────────────────────
+export type Intervention = { stage: number; kind: 'remove' | 'constant' }
+/** 사본 유전자에 개입 하나(원본은 안 바꿈). constant = 링 발진기 0 Hz(상수 1 — 곱하기가 통과)·되먹임 이득 0(상태 고리 끊기)·저역/자르기는 해당 없음(null) */
+export function intervene(g: StructGenome, iv: Intervention): StructGenome | null {
+  const st = g.stages.map((s) => ({ ...s })), s = st[iv.stage]; if (!s) return null
+  if (iv.kind === 'remove') { st.splice(iv.stage, 1); return { base: g.base, stages: st } }
+  if (s.kind === 'ring') st[iv.stage] = { ...s, hz: 0 }
+  else if (s.kind === 'delayfb') st[iv.stage] = { ...s, gain: 0 }
+  else return null
+  return { base: g.base, stages: st }
+}
+export interface Effect { stage: number; principle: string; kind: Intervention['kind']; desc: [number, number]; change: number; evidence: '개입으로 달라짐' | '개입해도 그대로' }
+/** 성질 변화(정규화 거리 — 두 축 범위로 나눔). 문턱 0.1 = 칸 하나 남짓(6칸) */
+const dist = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) / (RANGES[0][1] - RANGES[0][0]), (a[1] - b[1]) / (RANGES[1][1] - RANGES[1][0]))
+export function interventions(g: StructGenome): { base: Measured; repro: boolean; effects: Effect[] } {
+  const base = measureStruct(g), again = measureStruct(g)
+  const repro = base.ok && again.ok && base.desc[0] === again.desc[0] && base.desc[1] === again.desc[1]
+  const effects: Effect[] = []
+  g.stages.forEach((s, i) => {
+    for (const kind of ['remove', 'constant'] as const) {
+      const v = intervene(g, { stage: i, kind }); if (!v) continue
+      const m = measureStruct(v); if (!m.ok) continue
+      const change = dist(base.desc, m.desc)
+      effects.push({ stage: i, principle: principleOf({ base: g.base, stages: [s] }), kind, desc: m.desc, change: Math.round(change * 1e4) / 1e4, evidence: change > 0.1 ? '개입으로 달라짐' : '개입해도 그대로' })
+    }
+  })
+  return { base, repro, effects }
+}
+/** 원리 = 현상(성질)을 문턱 안에서 지키는 가장 작은 단 부분집합(빼기만 — 차례는 원래대로). 지수 탐색이지만 단 ≤ 4라 ≤ 16번 */
+export function extractPrinciple(g: StructGenome, tol = 0.1): { stages: Stage[]; desc: [number, number]; tried: number } {
+  const base = measureStruct(g), n = g.stages.length
+  let best: { stages: Stage[]; desc: [number, number] } = { stages: g.stages, desc: base.desc }, tried = 0
+  for (let mask = 0; mask < 1 << n; mask++) {
+    const st = g.stages.filter((_, i) => mask & (1 << i)); if (st.length >= best.stages.length) continue
+    const m = measureStruct({ base: g.base, stages: st }); tried++
+    if (m.ok && dist(base.desc, m.desc) <= tol) best = { stages: st, desc: m.desc }
+  }
+  return { ...best, tried }
+}
+/** 재조합: 뽑은 단을 다른 원천(base)에 — 같은 성질이 유지되나(일반화 — 재현과 따로) */
+export function transplant(stages: Stage[], bases: number[], want: [number, number], tol = 0.1) {
+  return bases.map((b) => { const m = measureStruct({ base: b, stages }); return { base: b, ok: m.ok, desc: m.desc, change: Math.round(dist(want, m.desc) * 1e4) / 1e4, kept: m.ok && dist(want, m.desc) <= tol } })
+}

@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { PD_SERVE, runPatch } from './pd-dsptest/engine.ts'
-import { explore, measureStruct, patchOf, principleOf, ruleSet, summary, type Mode } from './pd-struct-explore.ts'
+import { explore, extractPrinciple, interventions, measureStruct, patchOf, principleOf, ruleSet, summary, transplant, type Mode } from './pd-struct-explore.ts'
 
 describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-07 구조 탐색(진짜 Pd)', () => {
   it('무음은 깨짐이 아님 · 되먹임 지연 패치는 이름이 단마다 달라 열림', () => {
@@ -34,4 +34,27 @@ describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-07 구조 탐색(진짜 Pd)', ()
     expect(edited).not.toBe(text)
     expect(Math.abs(rms(edited) - rms(text))).toBeGreaterThan(1e-5)
   }, 600_000)
+})
+
+describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-08 포착 → 격리 개입 → 원리 추출 → 재조합(진짜 Pd)', () => {
+  it('링 변조가 만든 시간 변화: 개입 기록 · 재현 · 최소 단 · 다른 원천에서 따로 잼 · 원본 그대로', () => {
+    // 포착: 사람이 고른 후보(구조 탐색에서 나온 꼴 — 링 변조 2 Hz가 진폭을 흔들고, 저역·자르기는 덧붙은 단)
+    const picked = { base: 110, stages: [{ kind: 'lop', hz: 3000 }, { kind: 'ring', hz: 2 }, { kind: 'clip', drive: 1.5 }] } as const
+    const g = structuredClone(picked) as Parameters<typeof interventions>[0], before = JSON.stringify(g)
+    const r = interventions(g)
+    console.log('[SEMPORT-08] 현상', r.base.desc, '재현', r.repro, JSON.stringify(r.effects))
+    expect(r.repro).toBe(true)
+    const ring = r.effects.filter((e) => e.stage === 1)
+    expect(ring.map((e) => e.kind).sort()).toEqual(['constant', 'remove'])
+    expect(ring.every((e) => e.evidence === '개입으로 달라짐')).toBe(true) // 링을 빼거나 상수로 → 시간 변화가 사라짐(이 시험에서 영향을 지지 — 필요충분이라 하지 않음)
+    expect(r.effects.find((e) => e.stage === 0 && e.kind === 'remove')!.evidence).toBe('개입해도 그대로')
+    const p = extractPrinciple(g)
+    console.log('[SEMPORT-08] 원리', principleOf({ base: g.base, stages: p.stages }), p.desc, '시도', p.tried)
+    expect(p.stages.map((s) => s.kind)).toContain('ring')
+    expect(p.stages.length).toBeLessThan(g.stages.length)
+    const t = transplant(p.stages, [220, 55], r.base.desc)
+    console.log('[SEMPORT-08] 다른 원천', JSON.stringify(t))
+    for (const x of t) expect(x.ok).toBe(true) // 유지됐는지(kept)는 결과 그대로 기록 — 기준을 정해 두지 않음
+    expect(JSON.stringify(g)).toBe(before) // 개입은 사본에서만
+  }, 300_000)
 })
