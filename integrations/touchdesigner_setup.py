@@ -390,6 +390,26 @@ def _read_commands():
         _optional("app picture", _apply_blender_picture, newest_app, "from_app")
     return True
 
+def _missing_picture_top(name):
+    """TD-FROMAPP-01 (PC P49 11-25: 'app picture' switched off — op('from_app') None). Bridge refresh only replaces
+    our code, so a cw_probe made by an older setup lacks the from_app Script TOP. Add it inside OUR bridge component
+    only (never the user's network), with the same callbacks as from_blender, and join it to our combine TOP."""
+    here = parent()
+    source = op("from_blender")
+    if here is None or source is None or name != "from_app":
+        return None
+    made = here.create(scriptTOP, name)
+    made.par.callbacks = source.par.callbacks.eval()
+    combine = op("combine")
+    if combine is not None:
+        try:
+            combine.inputConnectors[len(combine.inputs)].connect(made)
+        except (IndexError, AttributeError):
+            made.outputConnectors[0].connect(combine)
+    made.nodeX, made.nodeY = source.nodeX, source.nodeY - 150
+    print("Creative Workstation: added missing from_app picture input to the bridge")
+    return made
+
 def _apply_blender_picture(body, name="from_blender"):
     """COMBINE-01: hand the newest Blender picture (uint16 width, height + RGBA rows bottom-up) to our own
     from_blender Script TOP, which copies it into its texture when it cooks."""
@@ -397,6 +417,10 @@ def _apply_blender_picture(body, name="from_blender"):
     if not (16 <= width <= 1280 and 16 <= height <= 1280) or len(body) != 4 + width * height * 4:
         return
     target = op(name)
+    if target is None:
+        target = _missing_picture_top(name)  # TD-FROMAPP-01: a bridge made before FOUR-01 has no from_app TOP
+        if target is None:
+            return
     target.store("cw_frame", (width, height, body[4:]))
     target.cook(force=True)
 

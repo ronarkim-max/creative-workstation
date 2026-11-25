@@ -22,7 +22,7 @@ export function LatCompRows() {
           <option value="off">끔(제때 보냄)</option>{a !== 'pd' && <option value="measured">잰 값만큼 앞당김</option>}<option value="manual">직접 ms</option>
         </select></label>
         {s.mode === 'manual' && <> <NumberField style={NF} label={`${LAT_LABEL[a]} 직접 ms`} min={LEAD_MIN_MS} max={LEAD_MAX_MS} step={0.5} value={s.manualMs} onCommit={(v) => latCompRun.setManual(a, v)} />ms(+ 앞당김 · − 늦춤)</>}
-        {(a === 'touchdesigner' || a === 'max') && <> <button disabled={latCompRun.probing !== null} onClick={() => { void latCompRun.probe(a) }}>{latCompRun.probing === a ? '재는 중…' : '확인 왕복으로 재기'}</button></>}
+        {(a === 'touchdesigner' || a === 'max') && <> <button aria-label={`${LAT_LABEL[a]} 확인 왕복으로 재기`} disabled={latCompRun.probing !== null} onClick={() => { void latCompRun.probe(a) }}>{latCompRun.probing === a ? '재는 중…' : '확인 왕복으로 재기'}</button></>}
         <br /><span className="muted" aria-label={`${LAT_LABEL[a]} 지금 보정`}>지금: {lead.text}{latCompRun.lastProbe[a] ? ` · 마지막 재기: ${latCompRun.lastProbe[a]}` : ''} · 재는 길: {LAT_VIA[a]}</span>
       </li>
     })}</ul>

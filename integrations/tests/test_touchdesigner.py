@@ -506,6 +506,21 @@ class BlenderPicture(unittest.TestCase):
         app.sendall(b'CWB1' + struct.pack('>I', too_big))
         self.assertIs(self.g['_read_commands'](), False, '한도 넘는 길이는 연결을 끊음(틀이 깨진 것)')
 
+class OldBridgeFromApp(unittest.TestCase):
+    """TD-FROMAPP-01(PC P49 11-25 Textport: 'app picture' switched off — op('from_app') None): 다리 새로고침은 코드만
+    바꾸므로 FOUR-01 전에 만든 cw_probe에는 from_app이 없다. 앱 그림이 오면 우리 다리 안에만 만들어 받는다."""
+
+    def test_missing_from_app_is_added_inside_our_bridge_and_receives_the_picture(self):
+        td = build()
+        td.find('/cw_probe/from_app').destroy()
+        g = td.run_dat('/cw_probe/send_picture')
+        g['_apply_blender_picture'](picture(32, 18, 4), 'from_app')
+        made = td.find('/cw_probe/from_app')
+        self.assertIsNotNone(made, '우리 다리 안에 다시 만듦')
+        self.assertEqual(made.fetch('cw_frame')[2][2], 4)
+        self.assertEqual(made.cooks, 1)
+        self.assertEqual(made.par.callbacks.eval(), td.find('/cw_probe/from_blender').par.callbacks.eval())
+
 class AppPicture(unittest.TestCase):
     """FOUR-01: 앱의 실제 3D·입자 그림(CWA1)이 from_app으로 가서 Blender 그림과 섞이지 않고 따로 쿡된다(같은 모양·한도)."""
 
