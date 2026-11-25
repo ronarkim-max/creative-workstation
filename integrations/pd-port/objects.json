@@ -8015,6 +8015,66 @@
    }
   },
   {
+   "id": "ftom",
+   "category": "control",
+   "max": {
+    "name": "ftom",
+    "aliases": [],
+    "function": "Hz to MIDI.",
+    "inlets": [
+     {
+      "type": "float",
+      "role": "Hz"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "midi"
+     }
+    ],
+    "args": [],
+    "messages": [
+     "float"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "ftom",
+    "text": "ftom",
+    "cyclone": null,
+    "else": null,
+    "inlets": null,
+    "outlets": null
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Pd ftom returns -1500 for input <= 0.",
+     "basis": "source"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "ftom",
+     "max": "ftom",
+     "pd_fudi": "obj 20 20 ftom;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/ftom"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
    "id": "makenote",
    "category": "control",
    "max": {
@@ -10014,7 +10074,7 @@
     ],
     "args": [
      {
-      "name": "expression",
+      "name": "expression...",
       "type": "symbol"
      }
     ],
@@ -10082,7 +10142,7 @@
     ],
     "args": [
      {
-      "name": "expression",
+      "name": "expression...",
       "type": "symbol"
      }
     ],
@@ -11045,6 +11105,978 @@
    "io_basis": "belief",
    "sources": [
     "https://docs.cycling74.com/reference/udpreceive"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "+",
+   "category": "control.math",
+   "max": {
+    "name": "+",
+    "aliases": [],
+    "function": "Add (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "+",
+    "text": "+ {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Max does INTEGER arithmetic when the argument has no decimal point (e.g. [/ 2] on 5 gives 2, [* 0.5] is float); Pd has only floats ([/ 2] on 5 gives 2.5). Add [int]/[i] after the box, or write the argument with a point in Max to compare.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "add",
+     "max": "+ 1",
+     "pd_fudi": "obj 20 20 + 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/+"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "-",
+   "category": "control.math",
+   "max": {
+    "name": "-",
+    "aliases": [],
+    "function": "Subtract (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "-",
+    "text": "- {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Max does INTEGER arithmetic when the argument has no decimal point (e.g. [/ 2] on 5 gives 2, [* 0.5] is float); Pd has only floats ([/ 2] on 5 gives 2.5). Add [int]/[i] after the box, or write the argument with a point in Max to compare.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "subtract",
+     "max": "- 1",
+     "pd_fudi": "obj 20 20 - 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/-"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "*",
+   "category": "control.math",
+   "max": {
+    "name": "*",
+    "aliases": [],
+    "function": "Multiply (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "*",
+    "text": "* {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Max does INTEGER arithmetic when the argument has no decimal point (e.g. [/ 2] on 5 gives 2, [* 0.5] is float); Pd has only floats ([/ 2] on 5 gives 2.5). Add [int]/[i] after the box, or write the argument with a point in Max to compare.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "multiply",
+     "max": "* 1",
+     "pd_fudi": "obj 20 20 * 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/*"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "/",
+   "category": "control.math",
+   "max": {
+    "name": "/",
+    "aliases": [],
+    "function": "Divide (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "/",
+    "text": "/ {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Max does INTEGER arithmetic when the argument has no decimal point (e.g. [/ 2] on 5 gives 2, [* 0.5] is float); Pd has only floats ([/ 2] on 5 gives 2.5). Add [int]/[i] after the box, or write the argument with a point in Max to compare.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "divide",
+     "max": "/ 1",
+     "pd_fudi": "obj 20 20 / 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference//"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "%",
+   "category": "control.math",
+   "max": {
+    "name": "%",
+    "aliases": [],
+    "function": "Modulo (remainder) (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "%",
+    "text": "% {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "near",
+   "semantic_diff": [
+    {
+     "text": "Max does INTEGER arithmetic when the argument has no decimal point (e.g. [/ 2] on 5 gives 2, [* 0.5] is float); Pd has only floats ([/ 2] on 5 gives 2.5). Add [int]/[i] after the box, or write the argument with a point in Max to compare.",
+     "basis": "doc"
+    },
+    {
+     "text": "Pd [%] works on integers (truncates inputs) and differs from [mod] for negative numbers (Pd [mod] is always >= 0).",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "modulo (remainder)",
+     "max": "% 1",
+     "pd_fudi": "obj 20 20 % 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/%"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": ">",
+   "category": "control.math",
+   "max": {
+    "name": ">",
+    "aliases": [],
+    "function": "Greater than (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": ">",
+    "text": "> {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "exact",
+   "semantic_diff": [
+    {
+     "text": "Output is 0/1 in both; Max outputs int, Pd float.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "greater than",
+     "max": "> 1",
+     "pd_fudi": "obj 20 20 > 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/>"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "<",
+   "category": "control.math",
+   "max": {
+    "name": "<",
+    "aliases": [],
+    "function": "Less than (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "<",
+    "text": "< {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "exact",
+   "semantic_diff": [
+    {
+     "text": "Output is 0/1 in both; Max outputs int, Pd float.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "less than",
+     "max": "< 1",
+     "pd_fudi": "obj 20 20 < 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/<"
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "==",
+   "category": "control.math",
+   "max": {
+    "name": "==",
+    "aliases": [],
+    "function": "Equal (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "==",
+    "text": "== {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "exact",
+   "semantic_diff": [
+    {
+     "text": "Output is 0/1 in both; Max outputs int, Pd float.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "equal",
+     "max": "== 1",
+     "pd_fudi": "obj 20 20 == 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/=="
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "!=",
+   "category": "control.math",
+   "max": {
+    "name": "!=",
+    "aliases": [],
+    "function": "Not equal (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "!=",
+    "text": "!= {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "exact",
+   "semantic_diff": [
+    {
+     "text": "Output is 0/1 in both; Max outputs int, Pd float.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "not equal",
+     "max": "!= 1",
+     "pd_fudi": "obj 20 20 != 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/!="
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": ">=",
+   "category": "control.math",
+   "max": {
+    "name": ">=",
+    "aliases": [],
+    "function": "Greater or equal (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": ">=",
+    "text": ">= {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "exact",
+   "semantic_diff": [
+    {
+     "text": "Output is 0/1 in both; Max outputs int, Pd float.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "greater or equal",
+     "max": ">= 1",
+     "pd_fudi": "obj 20 20 >= 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/>="
+   ],
+   "name_check": {
+    "vanilla": true,
+    "cyclone": null,
+    "else": null
+   }
+  },
+  {
+   "id": "<=",
+   "category": "control.math",
+   "max": {
+    "name": "<=",
+    "aliases": [],
+    "function": "Less or equal (right inlet sets the argument, left inlet is hot).",
+    "inlets": [
+     {
+      "type": "int/float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "int/float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "int/float",
+      "role": "result"
+     }
+    ],
+    "args": [
+     {
+      "name": "argument",
+      "type": "float",
+      "default": 0,
+      "optional": true
+     }
+    ],
+    "messages": [
+     "bang",
+     "int",
+     "float",
+     "set"
+    ],
+    "attributes": [],
+    "dsp": "Control (message) object — runs in the scheduler, not per sample."
+   },
+   "pd": {
+    "vanilla": "<=",
+    "text": "<= {argument}",
+    "cyclone": null,
+    "else": null,
+    "inlets": [
+     {
+      "type": "float",
+      "role": "left (hot)"
+     },
+     {
+      "type": "float",
+      "role": "right"
+     }
+    ],
+    "outlets": [
+     {
+      "type": "float",
+      "role": "result"
+     }
+    ]
+   },
+   "match": "exact",
+   "semantic_diff": [
+    {
+     "text": "Output is 0/1 in both; Max outputs int, Pd float.",
+     "basis": "doc"
+    }
+   ],
+   "alternative": "",
+   "examples": [
+    {
+     "desc": "less or equal",
+     "max": "<= 1",
+     "pd_fudi": "obj 20 20 <= 1;",
+     "verified": false
+    }
+   ],
+   "io_basis": "belief",
+   "sources": [
+    "https://docs.cycling74.com/reference/<="
    ],
    "name_check": {
     "vanilla": true,
