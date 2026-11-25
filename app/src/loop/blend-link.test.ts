@@ -147,3 +147,18 @@ describe('#111 연결: 첨부 .blend → 내장 Blender가 읽은 장면 → 근
     expect((part as { notRead: string[] }).notRead).toEqual(['없음: //textures/bark.png', '지원 안 함: 소켓 종류 NodeSocketMenu'])
   })
 })
+
+describe('SEMPORT-05 다른 길이 몬 평가도 나오는 잇기로(feedEvaluated)', () => {
+  const out: BlendLinks = { inputs: [], outputs: [{ id: 'o', measure: 'area', object: 'Branches', target: { trackId: 't', moduleId: 'pd', param: 'cw_area' }, map: { inMin: 0, inMax: 4, outMin: 0, outMax: 4 } }] }
+  it('들어가는 잇기가 없어도 실제 평가 값을 보냄 · 같은 받는 곳은 간격마다 한 번 · 없는 값·NaN은 안 보냄', () => {
+    let t = 0; const got: number[] = []
+    const link = new BlendLink(out, { send: () => Promise.reject(new Error('보내지 않아야 함')), nowMs: () => t, gen: () => ({ work: 'w', seq: 0 }), onMusicParam: (_t, v) => got.push(v) }, { minIntervalMs: 0, musicMinIntervalMs: 50 })
+    link.tick() // 들어가는 값이 없으니 요청도 없음
+    expect(link.feedEvaluated([{ object: 'Branches', name: 'area', value: 1.5 }])).toBe(1)
+    t = 10; expect(link.feedEvaluated([{ object: 'Branches', name: 'area', value: 1.7 }])).toBe(0) // 50 ms 안
+    t = 60; expect(link.feedEvaluated([{ object: 'Other', name: 'area', value: 9 }])).toBe(0)
+    expect(link.feedEvaluated([{ object: 'Branches', name: 'area', value: Number.NaN }])).toBe(0)
+    expect(link.feedEvaluated([{ object: 'Branches', name: 'area', value: 2.25 } as Measure])).toBe(1)
+    expect(got).toEqual([1.5, 2.25])
+  })
+})

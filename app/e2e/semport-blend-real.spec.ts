@@ -11,7 +11,6 @@
 import { test, expect, _electron } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,14 +39,15 @@ test.beforeAll(() => {
 
 const conv = () => execFileSync('python3', ['-I', join(REPO, 'integrations/pd-port/maxpat2pd.py'), join(REPO, 'integrations/pd-port/fixtures/world-lfo.maxpat'), '--fudi'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
 /** 같은 장면을 bpy로 따로 열어 Spread 값마다 Branches 평가 메시 면적(세계 좌표·삼각형 합) — 앱·사이드카를 거치지 않음(mesh-embed-real과 같은 잼) */
-function bpyAreas(spreads: number[]): number[] {
+function bpyAreas(spreads: (number | null)[]): number[] { // null = 파일에 저장된 Spread 그대로(작품 값)
   const py = `import bpy, bmesh
 bpy.ops.wm.open_mainfile(filepath=${JSON.stringify(SCENE)})
 o = bpy.data.objects['Branches']; m = o.modifiers['GeometryNodes']
 it = next(i for i in m.node_group.interface.items_tree if getattr(i, 'in_out', '') == 'INPUT' and i.name == 'Spread')
 ins = getattr(getattr(m, 'properties', None), 'inputs', None)
-for v in ${JSON.stringify(spreads)}:
-    if ins is not None and hasattr(ins, it.identifier): getattr(ins, it.identifier).value = v
+for v in ${JSON.stringify(spreads).replace(/null/g, 'None')}:
+    if v is None: pass
+    elif ins is not None and hasattr(ins, it.identifier): getattr(ins, it.identifier).value = v
     else: m[it.identifier] = v
     o.update_tag(); dg = bpy.context.evaluated_depsgraph_get(); dg.update()
     e = o.evaluated_get(dg); me = e.to_mesh(); bm = bmesh.new(); bm.from_mesh(me); bm.transform(e.matrix_world); bmesh.ops.triangulate(bm, faces=bm.faces[:])
@@ -97,12 +97,15 @@ test('SEMPORT-05 진짜 종단: Max에서 옮긴 Pd 원리 → 앱 안 Blender(b
     await page.locator(`[data-one-port="app:${scene}/in/gn:Branches:Spread"]`).click()
     await expect(page.getByTestId('one-msg')).toContainText('내장 Blender 장면')
 
-    type Ev = { steps: { program: string; write: string; state: string; value: number }[] }
-    const spreads = async () => (await page.evaluate(() => (globalThis as Any).__cwChain.chain.events() as Ev[])).flatMap((e) => e.steps).filter((s) => s.program === 'blender' && s.write === `blend:${scene}#gn:Branches:Spread` && s.state === 'applied').map((s) => s.value)
+    type Ev = { steps: { program: string; write: string; state: string; value: number; sentAt: number }[] }
+    // 적용 확인(applied) · 그 뒤 다음 단계가 본 것(seen)
+    const spreads = async () => (await page.evaluate(() => (globalThis as Any).__cwChain.chain.events() as Ev[])).flatMap((e) => e.steps).filter((s) => s.program === 'blender' && s.write === `blend:${scene}#gn:Branches:Spread` && (s.state === 'applied' || s.state === 'seen')).map((s) => s.value)
+    /** 이 시각(앱 단조 시계) 뒤에 그물이 Spread로 보낸 값 — 적용 확인·본 것·더 새 값에 덮인 것 모두(보낸 수 그대로) + 적용 확인 수 */
+    const after = async (t: number) => { const st = (await page.evaluate(() => (globalThis as Any).__cwChain.chain.events() as Ev[])).flatMap((e) => e.steps).filter((x) => x.program === 'blender' && x.write === `blend:${scene}#gn:Branches:Spread` && x.sentAt > t); return { values: st.map((x) => x.value), confirmed: st.filter((x) => x.state === 'applied' || x.state === 'seen').length } }
     const outs = () => page.evaluate(() => ((globalThis as Any).__cwMusic.transport.report?.trackOut ?? null) as Record<string, Record<string, number>> | null)
     await openMusic()
-    // Pd가 처리기 보고로 낸 값을 모두 모음(화면 안에서 5 ms마다 — 그물은 그중 그 바퀴의 값을 보냄)
-    await page.evaluate(() => { const g = globalThis as Any; g.__pdSeen = []; g.__pdTimer = setInterval(() => { const o = g.__cwMusic.transport.report?.trackOut; const v = o && (Object.values(o)[0] as Any)?.cw_out_spread; if (typeof v === 'number' && g.__pdSeen.at(-1) !== v) g.__pdSeen.push(v) }, 5) })
+    // Pd가 처리기 보고로 낸 값을 모두 모음(보고가 올 때마다 — 그물은 그중 그 바퀴의 값을 보냄)
+    await page.evaluate(() => { const g = globalThis as Any; g.__pdSeen = []; const t = g.__cwMusic.transport; t.subscribe(() => { const o = t.report?.trackOut; const v = o && (Object.values(o)[0] as Any)?.cw_out_spread; if (typeof v === 'number' && g.__pdSeen.at(-1) !== v) g.__pdSeen.push(v) }) }) // 처리기 보고마다(창이 가려져도 — 타이머는 느려질 수 있음)
     await page.getByRole('button', { name: '재생' }).first().click()
     await expect.poll(async () => new Set(await spreads()).size, { timeout: 60_000 }).toBeGreaterThanOrEqual(20)
     const s1 = await spreads(), seen = await page.evaluate(() => (globalThis as Any).__pdSeen as number[])
@@ -123,28 +126,36 @@ test('SEMPORT-05 진짜 종단: Max에서 옮긴 Pd 원리 → 앱 안 Blender(b
     await page.locator('[data-one-port$=":9/in/@name"]').click()
     await expect(page.getByTestId('one-msg')).toContainText('cw_area')
     await openMusic()
+    // 3D 잰 면적(사이드카가 실제로 평가한 값) → 잇기 범위 0..1(잇기 판 기본 — 넘으면 1) → Pd [r cw_area] → [s cw_out_area]
     const areas: number[] = [], pairs: { measured: number; value: number }[] = []
+    const ours = async () => (await page.evaluate(() => Object.entries(((globalThis as Any).__cwBlendLink.view?.outputs ?? {}) as Record<string, { measured: number; value: number }>))).filter(([id]) => id.startsWith('blink-og-')).map(([, v]) => v)
     await expect.poll(async () => {
       const o = await outs(); const v = o && Object.values(o)[0]!.cw_out_area; if (typeof v === 'number' && !areas.includes(v)) areas.push(v)
-      const bl = await page.evaluate(() => Object.values(((globalThis as Any).__cwBlendLink.view?.outputs ?? {}) as Record<string, { measured: number; value: number }>))
-      for (const x of bl) if (!pairs.some((q) => q.measured === x.measured)) pairs.push(x)
-      return areas.length }, { timeout: 60_000 }).toBeGreaterThanOrEqual(5)
-    console.log('[SEMPORT-05] 3D 잰 값 → Pd 값', JSON.stringify(pairs.slice(0, 8)))
-    console.log('[SEMPORT-05] 잇기', JSON.stringify(await page.evaluate(() => ({ links: (globalThis as Any).__cwBlendLink.links, inputs: (globalThis as Any).__cwBlendLink.view.inputs }))).slice(0, 1500))
-    const s2 = [...new Set(await spreads())].slice(-120)
-    const table = bpyAreas(s2)
-    const matched = areas.filter((a) => table.some((b) => Math.abs(a - b) / b < 1e-3))
-    console.log(`[SEMPORT-05] Pd로 되돌아온 면적 ${areas.map((a) => a.toFixed(4)).join(' ')} · bpy 따로 잰 면적(Spread ${s2.length}개) ${Math.min(...table).toFixed(4)}..${Math.max(...table).toFixed(4)} · 일치 ${matched.length}/${areas.length}`)
-    expect(matched.length).toBeGreaterThanOrEqual(Math.ceil(areas.length * 0.8)) // 늦게 온 한두 값은 120개 창 밖일 수 있음
+      for (const x of await ours()) if (!pairs.some((q) => q.measured === x.measured)) pairs.push(x)
+      return Math.min(areas.length, pairs.length) }, { timeout: 60_000 }).toBeGreaterThanOrEqual(5)
+    // 그물이 보낸 Spread(사건 장부)는 바퀴마다 한 번만 적힘 — 사이드카가 평가한 값은 Pd가 낸 값 가운데 하나이므로 Pd가 낸 값 전부로 bpy 표를 만듦
+    const s2 = [...new Set(await page.evaluate(() => (globalThis as Any).__pdSeen as number[]))]
+    const table = bpyAreas([null, ...s2]) // 첫 칸 = 작품 값(그물이 몰기 전·사이 평가)
+    const matched = pairs.filter((q) => table.some((b) => Math.abs(q.measured - b) / b < 1e-5))
+    console.log(`[SEMPORT-05] 3D 잰 면적(앱이 받은 값) ${pairs.slice(0, 8).map((q) => q.measured.toFixed(4)).join(' ')} · bpy가 같은 Spread들로 따로 잰 면적 ${Math.min(...table).toFixed(4)}..${Math.max(...table).toFixed(4)} · 일치 ${matched.length}/${pairs.length}`)
+    expect(matched.length).toBeGreaterThanOrEqual(Math.ceil(pairs.length * 0.8)) // (표 = 같은 장면·같은 Spread를 bpy가 따로 잰 값)
+    for (const q of pairs) expect(q.value).toBeCloseTo(Math.min(1, q.measured), 9) // 잇기 범위 맵(0..1에서 잘림)
+    // Pd가 되돌려 낸 값(32비트) = bpy 면적 곡선(0..1로 자름) 위의 값. 보고 구독은 모든 Pd 값을 잡지 못해(보고마다 알리지 않음) 위 표 대신
+    // Spread 0.1..0.9를 1e-4 격자로 bpy가 따로 잰 곡선에서 찾음 — 오차 = 이웃 격자 두 칸 사이(곡선 위에 있는가)
+    const grid = Array.from({ length: 8001 }, (_, i) => 0.1 + i * 1e-4), curve = bpyAreas(grid).map((b) => Math.min(1, b))
+    const onCurve = (a: number) => curve.some((v, i) => i > 0 && Math.min(v, curve[i - 1]!) - 1e-6 <= a && a <= Math.max(v, curve[i - 1]!) + 1e-6)
+    const pdMatched = areas.filter((a) => a === 1 ? curve.includes(1) : onCurve(a))
+    console.log(`[SEMPORT-05] Pd가 되돌려 낸 값 ${areas.map((a) => a.toFixed(4)).join(' ')} · bpy 면적 곡선(0..1로 자름) 위 ${pdMatched.length}/${areas.length}`)
+    expect(pdMatched.length).toBe(areas.length)
 
     // 사람이 옮긴 원리의 깊이를 고침: [*~ 0.4] → [*~ 0.05] → Blender Spread가 0.45..0.55로
     await openPd()
     const cur = (await text.inputValue())
     await text.fill(cur.replace('*~ 0.4;', '*~ 0.05;')); await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()
-    const n0 = (await spreads()).length
-    await expect.poll(async () => (await spreads()).length - n0, { timeout: 60_000 }).toBeGreaterThanOrEqual(30)
-    const s3 = (await spreads()).slice(n0 + 10)
-    console.log(`[SEMPORT-05] 고친 뒤 Spread 범위 ${Math.min(...s3).toFixed(3)}..${Math.max(...s3).toFixed(3)}`)
+    const t0 = await page.evaluate(() => performance.now())
+    await expect.poll(async () => { const a = await after(t0 + 1500); return Math.min(a.values.length, a.confirmed * 3) }, { timeout: 60_000 }).toBeGreaterThanOrEqual(30) // 고친 패치가 다시 지어지는 틈(1.5초)은 뺌
+    const s3 = (await after(t0 + 1500)).values
+    console.log(`[SEMPORT-05] 고친 뒤 Spread ${s3.length}개 범위 ${Math.min(...s3).toFixed(3)}..${Math.max(...s3).toFixed(3)}`)
     for (const v of s3) { expect(v).toBeGreaterThanOrEqual(0.45 - 2e-3); expect(v).toBeLessThanOrEqual(0.55 + 2e-3) }
     await page.screenshot({ path: 'test-results/semport-blend-real.png' })
 
@@ -154,9 +165,9 @@ test('SEMPORT-05 진짜 종단: Max에서 옮긴 Pd 원리 → 앱 안 Blender(b
     for (let i = 0; i < 4; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(200) }
     await page.getByRole('button', { name: '재생' }).first().click()
     await page.waitForTimeout(1500)
-    const n1 = (await spreads()).length
+    const t1 = await page.evaluate(() => performance.now())
     await page.waitForTimeout(3000)
-    expect((await spreads()).length).toBe(n1)
+    expect((await after(t1)).values).toEqual([]) // 잇기가 빠져 Pd 원리가 Blender로 더 안 감
     expect(errors).toEqual([])
   } finally { await app.close() }
 })

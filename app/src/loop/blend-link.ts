@@ -278,6 +278,24 @@ export class BlendLink {
       this.d.onMusicParam(o.target, mapRange(m.value, o.map), m)
     }
   }
+  /**
+   * SEMPORT-05(코드로 — 있는 잇기의 결함): 이 잇기가 보낸 평가가 아니어도(그물·사람 편집·타임라인이 장면을 몬 평가) 사이드카가 **실제로 평가한** 대표 값을
+   * 나오는 잇기(3D → 음악·Pd)로 보낸다. 전에는 들어가는 잇기가 보낸 평가의 답에서만 나와, 장면을 다른 길이 움직이면 3D → Pd가 멈춰 있었다(진짜 bpy e2e로 찾음).
+   * 같은 받는 곳은 musicMinIntervalMs마다 한 번(onReply와 같은 규칙) · 값이 없거나 수가 아니면 보내지 않음(지어내지 않음).
+   */
+  feedEvaluated(measures: readonly Measure[]): number {
+    const now = this.d.nowMs(); let sent = 0
+    for (const o of this.links.outputs) {
+      const m = measures.find((x) => x.name === o.measure && x.object === o.object)
+      if (!m || !Number.isFinite(m.value)) continue
+      const key = `${o.target.trackId}:${o.target.moduleId}:${o.target.param}`
+      if (now - (this.lastMusicAt.get(key) ?? -Infinity) < this.musicMinIntervalMs) continue
+      this.lastMusicAt.set(key, now)
+      this.stats.musicSent++; sent++
+      this.d.onMusicParam(o.target, mapRange(m.value, o.map), m)
+    }
+    return sent
+  }
   /** 왕복으로 추정한 실행 시각 오차(±RTT/2) — 공통 시간표 외부 실행기와 같은 근거. 없으면 null(지어내지 않음) */
   estimatedErrorMs(): number | null { return this.stats.lastRttMs === null ? null : this.stats.lastRttMs / 2 }
 }
