@@ -51,7 +51,7 @@ function createLocks({ now = Date.now } = {}) {
     return { ok: true, resources: got };
   }
   function releaseOne(r, holder) { const e = res.get(r); if (!e || e.holder !== holder) return false; e.holder = null; grant(r); return true; }
-  function release(holder) { let n = 0; for (const [r, e] of [...res]) if (e.holder === holder) { releaseOne(r, holder); n++; } return n; }
+  function release(holder) { const mine = []; for (const [r, e] of res) if (e.holder === holder) mine.push(r); for (const r of mine) releaseOne(r, holder); return mine.length; }
   /** fn을 자원 잡고 돌림(직접 부름 한 번용) */
   async function guard(r, holder, fn, opts) {
     const before = holderOf(r);

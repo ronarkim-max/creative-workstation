@@ -50,10 +50,17 @@ function chooseRoute(task = {}) {
 function out(route, why, apps, escapeHatch, searchFirst) { return Object.freeze({ route, why: Object.freeze(why.slice()), apps: Object.freeze(apps.slice()), escapeHatch, searchFirst }); }
 
 /** 고른 경로를 journal(cm-journal)의 그 run 칸에 남김 — run이 없으면(직접 호출) 고른 기록만 돌려줌 */
-function noteRoute(journal, runId, decision, task = {}) {
-  const entry = { kind: 'route', route: decision.route, why: decision.why.slice(0, 8), apps: decision.apps.slice(), escapeHatch: decision.escapeHatch, planned: Array.isArray(task.calls) ? task.calls.length : 0 };
+function noteRoute(journal, runId, decision, task = {}, chosen = decision.route) {
+  const entry = { kind: 'route', chosen, recommended: decision.route, agree: chosen === decision.route, route: decision.route, why: decision.why.slice(0, 8), apps: decision.apps.slice(), escapeHatch: decision.escapeHatch, planned: Array.isArray(task.calls) ? task.calls.length : 0 };
   if (journal && runId && typeof journal.note === 'function') journal.note(runId, entry);
   return entry;
 }
 
-module.exports = { chooseRoute, noteRoute };
+/** 끝난 run의 실제 부름(journal)으로 "이 작업에 맞는 길"을 다시 봄 → 고른 길(code-mode)과 함께 기록(맞았는지 CM-07 집계용) */
+function noteRunRoute(journal, runId, chosen = 'code-mode') {
+  const j = journal && journal.get ? journal.get(runId) : null; if (!j) return null;
+  const calls = j.calls.filter((c) => c.status !== 'rejected').map((c) => ({ capability: c.capability, app: c.app, effect: c.effect }));
+  return noteRoute(journal, runId, chooseRoute({ calls }), { calls }, chosen);
+}
+
+module.exports = { chooseRoute, noteRoute, noteRunRoute };

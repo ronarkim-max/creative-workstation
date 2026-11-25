@@ -239,7 +239,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
   async function settled(runId, waitMs = 30000) {
     const r = runs.get(runId); if (!r) return { settled: true, pending: 0 };
     if (!r.inflight.size) return { settled: true, pending: 0 };
-    let timer; await Promise.race([Promise.allSettled([...r.inflight]), new Promise((res1) => { timer = setTimeout(res1, waitMs); })]); clearTimeout(timer);
+    let timer; await Promise.race([Promise.allSettled(r.inflight), new Promise((res1) => { timer = setTimeout(res1, waitMs); })]); clearTimeout(timer);
     return { settled: !r.inflight.size, pending: r.inflight.size };
   }
   /** reconcile이 보는 것: 앱마다 run 시작 baseline · 이 run 마지막 쓰기 뒤 revision · 잡은 자원 · 진행 중 수 */
@@ -249,7 +249,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
   const search = (query, opts = {}) => registry.search(env().av, query, { ...opts, only: only(opts.runId) });
   const describe = (ids, opts = {}) => registry.describe(env().av, ids, only(opts.runId));
   const inspect = (runId) => (runs.has(runId) ? journal.get(runId) : null);
-  return { createRun, call, endRun, cancel, settled, releaseLocks, runInfo, readArtifact, search, describe, inspect, last: () => journal.last(), runs: () => journal.list(), locks, revisionOf: revisionOf ? revOf : null };
+  return { createRun, call, endRun, cancel, settled, releaseLocks, runInfo, readArtifact, search, describe, inspect, last: () => journal.last(), runs: () => journal.list(), journal, locks, revisionOf: revisionOf ? revOf : null };
 }
 
 module.exports = { createBroker, mcpRoute, patchControlRoute };

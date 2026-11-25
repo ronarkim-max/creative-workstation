@@ -38,6 +38,7 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
     if (!ctx || !ctx.runId) return ctx;
     if (onStart) onStart(ctx.runId); // CM-05: 달리는 동안에도 취소할 수 있게(누가 이 run을 가졌는지)
     const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId, new Set(ctx.allowedCapabilities)) });
+    require('./cm-route.cjs').noteRunRoute(journal, ctx.runId, 'code-mode'); // CM-05: 고른 길·맞는 길·이유(journal)
     const f = await tx.finish(ctx.runId, w);
     const out = { runId: ctx.runId, ...f, worker: { status: w.status, value: w.value ?? null, error: w.error || null, logs: (w.logs || []).slice(-20) } };
     recs.set(ctx.runId, out); while (recs.size > 50) recs.delete(recs.keys().next().value);

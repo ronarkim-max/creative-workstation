@@ -16,7 +16,7 @@ const { createLocks, createArtifacts, resourceOf, resourceOfDirect } = require('
 const { createRunner, reconcile, hubRevision, makeRevisionOf } = require('./cm-reconcile.cjs');
 const { createJournal } = require('./cm-journal.cjs');
 const { createRegistry } = require('./cm-registry.cjs');
-const { createBroker, mcpRoute } = require('./cm-broker.cjs');
+const { createBroker } = require('./cm-broker.cjs');
 const { createSandbox, findQuickJs } = require('./cm-sandbox.cjs');
 const { createPdEngineBroker } = require('./cm-adapters.cjs');
 const { PdServe, DEFAULT_BIN } = require('./patch-control-pd.cjs');
@@ -27,7 +27,7 @@ const NOPD = fs.existsSync(DEFAULT_BIN) ? false : `pd-serve 없음(${DEFAULT_BIN
 const NOQJS = findQuickJs() ? false : 'QuickJS 파일 없음';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const save = async (srv) => JSON.parse((await srv.callTool('pd_save_patch', {})).text).text;
-const objLines = (t) => t.split('\n').filter((l) => /^#X obj /.test(l)).map((l) => l.replace(/^#X obj \d+ \d+ /, '').replace(/;$/, ''));
+const objLines = (t) => t.split('\n').filter((l) => l.startsWith('#X obj ')).map((l) => l.replace(/^#X obj \d+ \d+ /, '').replace(/;$/, ''));
 
 // ───────── 1. 경로 고르기(순수 함수) ─────────
 test('CM-05 경로 고르기(설계 4절 표): 단일 → direct · 반복·다단계·다앱·대량·모름 → code-mode · 실시간 → engine · escape hatch 두 쪽 · 사람이 뺀 앱 · journal 기록', () => {
@@ -191,6 +191,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const [a, b] = await Promise.all([rA.run({ code: prog('phasor~', 20), apps: ['pd'] }), sleep(30).then(() => rB.run({ code: prog('osc~', 20), apps: ['pd'] }))]);
       assert.equal(a.state, 'done', JSON.stringify(a).slice(0, 300)); assert.equal(b.state, 'done', JSON.stringify(b).slice(0, 300));
       assert.ok(a.worker.value.every((s) => s === 'ok') && b.worker.value.every((s) => s === 'ok'));
+      const rn = bA.inspect(a.runId).notes.find((n) => n.kind === 'route');
+      assert.equal(rn.chosen, 'code-mode'); assert.equal(rn.recommended, 'code-mode'); assert.equal(rn.agree, true, '부름 40개 = 복합 → Code Mode가 맞음(기록)');
       const ja = bA.inspect(a.runId).calls, jb = bB.inspect(b.runId).calls;
       const aEnd = Math.max(...ja.map((c) => c.at + (c.ms || 0))), bStart = Math.min(...jb.map((c) => c.at));
       assert.ok(bStart >= aEnd, `B 첫 부름(${bStart})은 A 마지막 답(${aEnd}) 뒤`);

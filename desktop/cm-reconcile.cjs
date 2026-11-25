@@ -93,7 +93,7 @@ async function reconcile({ broker, runId, compensate = {}, settleMs = 30000, jou
  * 끝: worker ok · 결과 모르는 쓰기 없음 → 'done'(쓰기는 그 엔진에 남음 — 엔진 자신의 실행 취소 칸).
  *     worker 실패(throw·cpu·wall-timeout·취소·crash) 또는 결과 모르는 쓰기 → broker.cancel → reconcile → 'rolled-back' | 'blocked'.
  */
-function createRunner({ broker, sandbox, compensate = {}, settleMs = 30000, journal = null }) {
+function createRunner({ broker, sandbox, compensate = {}, settleMs = 30000, journal = broker && broker.journal }) {
   const live = new Map(); // runId → { cancelled }
   const sdk = (runId) => async (method, p, ctx) => {
     if (ctx.runId !== runId) throw Object.assign(new Error('다른 실행의 부름'), { code: 'run-unknown' });
@@ -110,6 +110,7 @@ function createRunner({ broker, sandbox, compensate = {}, settleMs = 30000, jour
     const me = { cancelled: null }; live.set(ctx.runId, me);
     const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId) });
     live.delete(ctx.runId);
+    if (journal) require('./cm-route.cjs').noteRunRoute(journal, ctx.runId, 'code-mode'); // CM-05: 고른 길·맞는 길·이유
     const calls = (broker.inspect(ctx.runId) || { calls: [] }).calls;
     const bad = calls.find((c) => c.effect && c.effect !== 'read' && (c.status === 'unknown' || c.status === 'sent'));
     if (w.status === 'ok' && !bad && !me.cancelled) { broker.endRun(ctx.runId); return { runId: ctx.runId, state: 'done', worker: w }; }
