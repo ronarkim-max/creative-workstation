@@ -59,6 +59,7 @@ const DESKTOP_WRITES: Record<string, string> = {
   'device-log.cjs': '실기기 시험 기록(CW_DEVICE_LOG가 있을 때만 · 외부 앱 호출의 시간·성공·답 모양 — 글 내용·그림 픽셀은 안 남김 · DEVICE-KIT-01)', 'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
   'pd-mcp-server.cjs': 'pd_port_maxpat(SEMPORT-03): 받은 .maxpat 글을 OS 임시 폴더(mkdtemp)에 사본으로 써 변환기(파이썬, 따로 프로세스)에 넘기고 끝나면 그 폴더를 지움 — 작품·라이브러리·원본에는 안 씀',
   'soak-log.cjs': '장시간 구동 시험 기록(CW_SOAK가 있을 때만 · ~/Documents/Creative-Workstation/logs/soak-*.jsonl·.json 새 파일 — 수·시각만 · SOAK-01)',
+  'save-download.cjs': 'SAVE-WIN-01: 화면 내려받기(저장·내보내기)를 사람이 저장 창에서 고른 자리에 씀(main.cjs에서 옮겨 옴 — 상한 STRUCT-WIRING-01)',
   'main.cjs': '음악 WAV 내보내기의 이벤트 로그를 임시 폴더에서 사람이 고른 WAV 옆으로 옮김(같은 이름이 있으면 묻고, WAV를 취소하면 지움 — MUSIC-EXPORT-ONE-DIALOG)',
 }
 const PANELS: Record<string, string> = { outline: '작품 목록', structure: '구조 편집', inspector: '속성', ai: 'AI 요청', experiment: '실험 비교', review: '변경 검토', external: '외부 연결' }

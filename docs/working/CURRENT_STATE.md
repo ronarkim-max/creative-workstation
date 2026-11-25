@@ -1,6 +1,9 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금(11-26 05:00) 이번 순환 마무리 — [HANDOFF_20261126_0500.md](HANDOFF_20261126_0500.md)
+- INTERPLAY-01 PC P55 PASS · 갈래 셋 합침 · 하루 끝 전체 검사 통과(단위 3176 · 데스크톱·파이썬 · e2e 408 · 목록 4512) · BLOCKED Q-RUST-1(PC Rust 설치 — 사용자 확인 필요).
+
 ## PERF-MAP-01 · RUST-PART-01 전체 병목 실측 + 첫 Rust 이전 실험(11-25 21~22시 · `claude/rust-perf` · main 아님)
 - 실측 지도 [PERF_BOTTLENECK_MAP_20261125.md](PERF_BOTTLENECK_MAP_20261125.md): 가장 큰 병목 = 결과 한 바퀴의 CPU 상태 계산(1000노드 dense 82 ms — form3d 29%·입자 12%·밀어내기 7%), 소리 블록은 평균 예산의 3~11%, 통신은 병목 아님(Blender는 GN 평가가 지배). 첫 실행의 1.6 s는 얼리지 않은 객체로 잰 잘못(정정 기록). 질문 Q-PERF-1~3.
 - 입자 Rust 판 [RUST_MIGRATION_EXPERIMENTS_20261125.md](RUST_MIGRATION_EXPERIMENTS_20261125.md): JS와 비트까지 같음(네이티브 차등 520사례·CW-408 지문·긴 실행), 네이티브 벤치 −43~68% · 스위치 `PARTICLES_RS.on` 기본 끔. **wasm 짓기 BLOCKED**(wasm32 표준 라이브러리 내려받기 403) → 제품에선 아직 JS 판. 질문 Q-RUST-1·2.
