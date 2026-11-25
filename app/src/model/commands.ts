@@ -5,6 +5,7 @@ import { analyzeExecution } from './execution.ts'
 import type { Edge, EdgeId, Endpoint, GraphNode, LayerBlend, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing, CompTimeline } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
+import { RESERVED_KEYS, jsonIssue, markTrusted, trusted } from './json-check.ts'
 import { parseExpr } from './expr.ts'
 import { JS_BOX } from './js-box.ts'
 import { wekProblem, type WekSpec } from './wek.ts'
@@ -203,6 +204,7 @@ function commit(state: CommandState, tx: Transaction): CommandSuccess {
   }
   if (!ops.every((op) => SAFE_FOR_FILE.has(op.type))) checkSaveable(after)
 
+  markTrusted(after, before, patches) // 바뀐 자리만 JSON 검사(같은 답) — 다음 거래의 checkState가 전체를 다시 훑지 않게
   const revisionAfter = state.revision + 1
   const entry: CommandEntry = Object.freeze({
     transactionId: tx.id,
@@ -554,10 +556,12 @@ function checkState(state: CommandState): void {
     fail('invalid-state', `revision must be a non-negative safe integer, got ${show(revision)}`)
   }
   if (!isRecord(document)) fail('invalid-state', 'document must be an object')
+  if (trusted(document)) return // PERF-GRAPH-01: 이미 이 검사를 통과한 얼린 문서(json-check.ts)
   const issue = jsonIssue(document, 'document')
   if (issue) fail('invalid-state', issue)
   const issues = validateProject(document)
   if (issues.length > 0) fail('invalid-state', 'document fails project validation', issues)
+  markTrusted(document)
 }
 
 /** Validates the header and returns owned, structurally checked clones of the ops. */
@@ -718,50 +722,8 @@ function requireNumber(value: unknown, at: string): number {
   return value
 }
 
-/** Keys that would hit prototype machinery (and that Immer refuses to patch). */
-const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
-
 const isId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && !RESERVED_KEYS.has(value)
-
-/**
- * Returns a description of the first value that would not survive a JSON round trip
- * unchanged (functions, class instances, Map/Set/Date, cycles, undefined, NaN/Infinity, -0,
- * holes, accessors, symbol or reserved keys), or undefined if `value` is plain JSON.
- */
-function jsonIssue(value: unknown, path: string, ancestors: Set<object> = new Set()): string | undefined {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return `${path} is a non-finite number`
-    return Object.is(value, -0) ? `${path} is -0, which JSON cannot preserve` : undefined
-  }
-  if (typeof value !== 'object') return `${path} is a ${typeof value}, which is not JSON`
-  if (ancestors.has(value)) return `${path} is part of a cycle`
-  const isArray = Array.isArray(value)
-  const proto: unknown = Object.getPrototypeOf(value)
-  if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
-    return `${path} is not a plain object or array`
-  }
-  if (Object.getOwnPropertySymbols(value).length > 0) return `${path} has symbol keys`
-  const names = Object.getOwnPropertyNames(value).filter((name) => !(isArray && name === 'length'))
-  if (isArray && (names.length !== (value as unknown[]).length || names.some((name, i) => name !== String(i)))) {
-    return `${path} is a sparse array or has extra properties`
-  }
-  ancestors.add(value)
-  try {
-    for (const name of names) {
-      const at = isArray ? `${path}[${name}]` : `${path}.${name}`
-      if (RESERVED_KEYS.has(name)) return `${at} uses a reserved key`
-      const descriptor = Object.getOwnPropertyDescriptor(value, name)
-      if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) return `${at} is not a plain data property`
-      const issue = jsonIssue(descriptor.value, at, ancestors)
-      if (issue) return issue
-    }
-    return undefined
-  } finally {
-    ancestors.delete(value)
-  }
-}
 
 // ------------------------------------------------------------------ helpers
 

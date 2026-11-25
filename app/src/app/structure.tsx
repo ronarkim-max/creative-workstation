@@ -9,7 +9,7 @@ import type { GraphNode, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
 import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
-import { resultCoverage, upstream } from './view.ts'
+import { coverageOf, upstream } from './view.ts'
 import { plan, supportLine, type Executor } from '../loop/plan.ts'
 import { transaction } from './editing.ts'
 import { mediumOf } from './medium.ts'
@@ -120,10 +120,14 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     }, 60)
     return () => window.clearTimeout(id)
   }, [selectedId])
-  const related = useMemo(() => upstream(project, selectedId ?? ''), [project, selectedId])
-  const report = useMemo(() => analyzeExecution(project.composition), [project])
-  const coverage = useMemo(() => resultCoverage(project), [project])
-  const executorsOf = useMemo(() => new Map(plan(project).nodes.map((n) => [n.id, n.executors])), [project])
+  // PERF-GRAPH-01: 노드를 끄는 한 걸음은 배치(layout)만 바꾼다 — 구조에서 나오는 것(판정·실행 계획·위쪽 따라가기)은 배치 밖이 바뀔 때만 다시 계산.
+  // 전에는 걸음마다 plan을 두 번(결과 반영 표시 + 실행 줄) 돌려 1000노드 작품에서 한 걸음이 수 초였다(측정 표: CURRENT_STATE PERF-GRAPH-01).
+  const { composition: comp, pictures, timing, music, timeline, external } = project
+  const related = useMemo(() => { const u = upstream(project, selectedId ?? ''); return { nodeIds: new Set(u.nodeIds), edgeIds: new Set(u.edgeIds) } }, [comp, selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const report = useMemo(() => analyzeExecution(comp), [comp])
+  const planNow = useMemo(() => plan(project), [comp, pictures, timing, music, timeline, external]) // eslint-disable-line react-hooks/exhaustive-deps
+  const coverage = useMemo(() => coverageOf(planNow), [planNow])
+  const executorsOf = useMemo(() => new Map(planNow.nodes.map((n) => [n.id, n.executors])), [planNow])
   // 라이브러리가 잰 노드 크기를 기억해 다음에 노드 목록을 새로 만들 때 되돌려 준다(onNodesChange의 'dimensions').
   // 안 그러면 끌 때마다 크기가 지워져 느린 컴퓨터에서 "drag a node that is not initialized"(error015)가 빨간 띠로 뜬다(real-app 3.2).
   const [measured, setMeasured] = useState<Record<string, { width: number; height: number }>>({})
@@ -150,7 +154,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     const m = new Map<string, Set<string>>(), add = (n: string, p: string) => { let s = m.get(n); if (!s) { s = new Set(); m.set(n, s) } s.add(p) }
     for (const id of project.composition.edgeOrder) { const e = project.composition.edges[id]; if (e) { add(e.source.nodeId, e.source.portId); add(e.target.nodeId, e.target.portId) } }
     return m
-  }, [project])
+  }, [comp])
   // PD-12 GAP-025: 조절 입력 우클릭 → "MIDI 노브로 움직이기"(다음에 돌린 CC 하나가 이 입력에 이어짐 · 노드 더하기 + 잇기 = 실행 취소 한 칸)
   const [portMenu, setPortMenu] = useState<{ nodeId: string; portId: string; x: number; y: number } | null>(null)
   const [learning, setLearning] = useState<{ label: string; cancel: () => void } | null>(null)
@@ -173,19 +177,32 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     })
     setLearning({ label, cancel })
   }
-  const lookup = useMemo<PortLookup>(() => (nodeId, portId) => project.composition.nodes[nodeId]?.ports.find((p) => p.id === portId), [project])
+  const lookup = useMemo<PortLookup>(() => (nodeId, portId) => comp.nodes[nodeId]?.ports.find((p) => p.id === portId), [comp])
   const none = useMemo(() => new Set<string>(), [])
-  const nodes: ModuleNode[] = project.composition.nodeOrder.flatMap(id => {
-    const module = project.composition.nodes[id], position = project.layout.nodes[id]
-    return module && position ? [{ id, ariaLabel: `${module.label} · ${id}`, type: 'module' as const, position, data: { module, coverage: coverage.get(id), executors: executorsOf.get(id) ?? [], connected: connectedPorts.get(id) ?? none, lookup, onPortMenu, timed: heldCount(project, id) }, selected: id === selectedId || !!selectedIds?.includes(id), className: related.nodeIds.includes(id) ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }] : []
-  })
-  const edges = project.composition.edgeOrder.flatMap(id => {
-    const e = project.composition.edges[id]
+  // PERF-GRAPH-01: 바뀌지 않은 노드는 같은 객체를 그대로 넘긴다(React Flow가 그 노드를 다시 그리지 않음) — 끄는 동안 다시 그려지는 것은 끄는 노드 하나
+  const nodeCache = useRef(new Map<string, { key: readonly unknown[]; node: ModuleNode }>())
+  const nodes: ModuleNode[] = useMemo(() => {
+    const prev = nodeCache.current, next = new Map<string, { key: readonly unknown[]; node: ModuleNode }>(), sel = new Set(selectedIds ?? [])
+    const out = comp.nodeOrder.flatMap(id => {
+      const module = comp.nodes[id], position = project.layout.nodes[id]
+      if (!module || !position) return []
+      const key = [module, position, coverage.get(id), executorsOf.get(id), connectedPorts.get(id), lookup, onPortMenu, heldCount(project, id), id === selectedId || sel.has(id), related.nodeIds.has(id), measured[id]] as const
+      const old = prev.get(id)
+      if (old && old.key.length === key.length && old.key.every((v, i) => v === key[i])) { next.set(id, old); return [old.node] }
+      const node: ModuleNode = { id, ariaLabel: `${module.label} · ${id}`, type: 'module' as const, position, data: { module, coverage: key[2], executors: key[3] ?? [], connected: key[4] ?? none, lookup, onPortMenu, timed: key[7] }, selected: key[8], className: key[9] ? 'dependency-node' : '', width: 210, ...(measured[id] ? { measured: measured[id] } : {}) }
+      next.set(id, { key, node }); return [node]
+    })
+    nodeCache.current = next
+    return out
+  }, [comp, project.layout, timeline, coverage, executorsOf, connectedPorts, lookup, onPortMenu, selectedId, selectedIds, related, measured, none]) // eslint-disable-line react-hooks/exhaustive-deps
+  const edges = useMemo(() => comp.edgeOrder.flatMap(id => {
+    const e = comp.edges[id]
     // EDGE-VCV 선 색: 보내는 쪽 단자의 종류(소리·그림·값·사건)를 선에도 — 단자 글자와 같은 색(VCV처럼 선만 보고도 무엇이 흐르는지)
-    const domain = e ? project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.domain : undefined
-    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: `${related.edgeIds.includes(id) ? 'dependency-edge' : ''} ${domain ? `edge-domain-${domain}` : ''}`.trim(), interactionWidth: 32, selected: id === selectedEdge, ...(layerLabel(project, id) ? { label: layerLabel(project, id) } : {}) }] : []
-  })
+    const domain = e ? comp.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.domain : undefined
+    return e ? [{ id, source: e.source.nodeId, target: e.target.nodeId, sourceHandle: e.source.portId, targetHandle: e.target.portId, className: `${related.edgeIds.has(id) ? 'dependency-edge' : ''} ${domain ? `edge-domain-${domain}` : ''}`.trim(), interactionWidth: 32, selected: id === selectedEdge, ...(layerLabel(project, id) ? { label: layerLabel(project, id) } : {}) }] : []
+  }), [comp, related, selectedEdge]) // eslint-disable-line react-hooks/exhaustive-deps
   const dispatch = (ops: Parameters<typeof transaction>[0], label: string) => { const r = store.dispatch(transaction(ops, label)); if (!r.ok) onError(r.error.message) }
+  const dispatchRef = useRef(dispatch); dispatchRef.current = dispatch
   const connect = (c: Connection) => {
     if (!c.sourceHandle || !c.targetHandle) return
     const layer = !replace && wantsLayer(project, c.source, c.target, c.targetHandle) // IMAGE-LAYERS-01: 식 그림 위에 식 그림 = 레이어로 더함(교체를 켜면 바꿔 끼움)
@@ -223,7 +240,11 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
     if (!r.ok) onError(r.error.message)
   }
   const hasMicNode = project.composition.nodeOrder.some((id) => project.composition.nodes[id]?.external?.program === 'mic')
-  const endpoints = (direction: 'in' | 'out') => project.composition.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
+  const endpoints = (direction: 'in' | 'out') => comp.nodeOrder.flatMap(id => project.composition.nodes[id]?.ports.filter(p => p.direction === direction).map(p => <option key={`${id}/${p.id}`} value={`${id}/${p.id}`}>{project.composition.nodes[id]?.label} · {p.label}</option>) ?? [])
+  // PERF-GRAPH-01: 연결 편집(키보드 대안)의 고르기 목록·연결 목록은 구성이 바뀔 때만 다시 만듦(끄는 걸음마다 수천 줄을 다시 맞추지 않게)
+  const outOptions = useMemo(() => endpoints('out'), [comp]) // eslint-disable-line react-hooks/exhaustive-deps
+  const inOptions = useMemo(() => endpoints('in'), [comp]) // eslint-disable-line react-hooks/exhaustive-deps
+  const edgeList = useMemo(() => <ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id), e = project.composition.edges[id], u = e ? edgeUnitNote(project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.unit, project.composition.nodes[e.target.nodeId]?.ports.find((p) => p.id === e.target.portId)?.unit) : null; return <li key={id} data-edge-id={id} data-unit={u?.kind}><span title={id}>{t}</span>{u && <small className="muted" data-testid="edge-unit-note"> {u.text}</small>}<button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatchRef.current([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul>, [comp]) // eslint-disable-line react-hooks/exhaustive-deps
   const menuNode = portMenu ? project.composition.nodes[portMenu.nodeId] : undefined, menuPort = menuNode?.ports.find((q) => q.id === portMenu?.portId)
   return <section className="structure-view" aria-label="작품 구조">
     {learning && <p className="midi-learn" role="status">MIDI 노브를 돌려 주세요 → {learning.label}{midiDevice.fake ? ' · 가짜 MIDI(시험) 켜짐' : midiDevice.connected ? '' : ' · MIDI 장치가 아직 안 켜졌어요(우클릭 메뉴에서 켜기)'} · Esc 취소</p>}
@@ -252,11 +273,11 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
         onError(message)
       }}><Controls showInteractive={false} onZoomIn={() => { userMoved.current = true; zoomed.current = true }} onZoomOut={() => { userMoved.current = true; zoomed.current = true }} onFitView={() => { userMoved.current = false }} /></ReactFlow>}
     </div><details className="connection-editor"><summary>연결 편집 · 키보드 대안</summary><div className="control-row">
-      <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{endpoints('out')}</select></label>
-      <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{endpoints('in')}</select></label>
+      <label>출력<select aria-label="출력 포트" value={from} onChange={e => setFrom(e.target.value)}><option value="">선택</option>{outOptions}</select></label>
+      <label>입력<select aria-label="입력 포트" value={to} onChange={e => setTo(e.target.value)}><option value="">선택</option>{inOptions}</select></label>
       <label className="check"><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />기존 연결 교체</label>
       <button disabled={!from || !to} onClick={() => { const [source, sourceHandle] = from.split('/'), [target, targetHandle] = to.split('/'); if (source && sourceHandle && target && targetHandle) connect({ source, sourceHandle, target, targetHandle }) }}>연결</button>
-    </div><ul className="edge-list">{project.composition.edgeOrder.map(id => { const t = edgeText(project, id), e = project.composition.edges[id], u = e ? edgeUnitNote(project.composition.nodes[e.source.nodeId]?.ports.find((p) => p.id === e.source.portId)?.unit, project.composition.nodes[e.target.nodeId]?.ports.find((p) => p.id === e.target.portId)?.unit) : null; return <li key={id} data-edge-id={id} data-unit={u?.kind}><span title={id}>{t}</span>{u && <small className="muted" data-testid="edge-unit-note"> {u.text}</small>}<button aria-label={`${t} — ${id} 연결 해제`} onClick={() => dispatch([{ type: 'edge.disconnect', args: { edgeId: id } }], '연결 해제')}>해제</button></li> })}</ul></details>
+    </div>{edgeList}</details>
     <div className="structure-report" data-testid="structure-report"><p>구조 판정: {report.ok ? report.executable ? '실행 가능한 구조' : '실행 차단 있음 — 막힌 연결은 그대로 두고(지우지 않음) 그 연결만 계산하지 않아요' : '문서 구조 오류'}</p>
       {report.ok && !report.executable && <ul aria-label="막힌 연결">{report.edges.filter(e => e.status === 'blocked').map(e => {
         const edge = project.composition.edges[e.edgeId], name = (id?: string) => (id && project.composition.nodes[id]?.label) || id || '?'

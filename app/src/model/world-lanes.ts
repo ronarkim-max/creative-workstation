@@ -8,7 +8,7 @@
  * 화면·장치에 기대지 않음(시험됨).
  */
 import type { LaneCurve } from './music-seqtypes.ts'
-import type { CompTimeline, Project } from './types.ts'
+import type { CompTimeline, Param, Project } from './types.ts'
 import { PD_RECEIVE_NAME } from './music-pd.ts'
 
 export interface WorldLanePoint { beat: number; value: number; curve: LaneCurve }
@@ -113,9 +113,10 @@ export function applyWorldLanes(p: Project, beat: number): Project {
     if (k < 0 || n.params[k]!.base === v) continue
     nodes ??= { ...p.composition.nodes }
     const q = n.params[k]!, value = Math.min(q.max, Math.max(q.min, v))
-    nodes[l.node] = { ...n, params: n.params.map((x, j) => (j === k ? { ...x, base: value } : x)) }
+    nodes[l.node] = Object.freeze({ ...n, params: Object.freeze(n.params.map((x, j) => (j === k ? Object.freeze({ ...x, base: value }) : x))) as Param[] })
   }
-  return nodes ? { ...p, composition: { ...p.composition, nodes } } : p
+  // PERF-GRAPH-01: 새로 만든 껍데기만 얼림(나머지는 작품 기록 그대로 — 이미 얼어 있음) → 결과 바퀴의 구성 색인·판정 기억(model/graph-index.ts)이 이 판에도 듦
+  return nodes ? Object.freeze({ ...p, composition: Object.freeze({ ...p.composition, nodes: Object.freeze(nodes) }) }) as Project : p
 }
 
 // ------------------------------------------------------------ 편집(순수 — 새 시간축을 돌려줌 · 화면이 timeline.set으로 넣음)

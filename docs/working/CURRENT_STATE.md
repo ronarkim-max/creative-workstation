@@ -37,6 +37,24 @@
 - 읽은 원문: AGENTS.md·CLAUDE.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·PROGRAM-FIRST-01) · 부모 지시 전문 · 가이드 P0-01 절 · 상태표 P0-01 줄 · 이 문서 MOMENT-01 절 · `blend-moment.ts`·`blender_struct_edit.py` 전체 · `blender_sidecar.py`(state·invert·edit·_describe) · `blend-moments-panel.tsx` · `evidence/MOMENT-20261118` README·measure.mjs·human_edit.py · `one-graph.ts` 머리·바깥 노드 · `td-structure.ts` 머리 · TD `_snapshot` · `cw_max_patch.js` snapshot · `validateTdStructure`. (PROJECT_VISION.md 등 철학 문서는 이 갈래에서 다시 읽지 않음.)
 - Philosophy fit: 넓힘 — 사람이 바깥 프로그램 창에서 한 구조 고침(노드·재질·수정자·물체·키프레임·TD/Max 선 번호)이 우리 작품 구조로 정확히 들어와(실행 취소 한 칸 · 원본 사본 그대로) 직접 편집 자유·매체 사이 왕복이 넓어짐. 줄인 것 없음 — 못 옮기는 것은 지어내지 않고 줄마다 이유(Blender가 거절하면 그 말).
 
+## PERF-GRAPH-01 큰 작품(노드 200·500·1000) 불필요한 재계산 제거 + 측정 틀(11-25 · `claude/core-perfgraph` · 가이드 P0-04) — PC 미반영
+- **측정 틀**: `src/test/big-graph.ts`(노드 n개 · 여러 종류 · 실제 연결 · 모두 결과에 닿음) · 단위 `src/loop/perf-graph.test.ts`(값 바꾸기 한 번 · 끌기 한 걸음 · SimLive 한 바퀴 · validate · 저장 · 판정 · plan · controlAt, 중앙값 ms · 넉넉한 상한) · e2e `e2e/perf-graph.spec.ts`(진짜 Chromium: 열기·마우스 끌기·Inspector 값 · 그동안 오디오 놓침 — `CW_PERF_UI=1`일 때만, 아래 '남은 것').
+- **전후(논리 · 같은 VM · ms 중앙값 · 2코어에 다른 에이전트 부하 있음 — 상대 비교만)**:
+
+| 노드(연결) | 값 바꾸기 | 끌기 한 걸음 | SimLive 한 바퀴 | validate | 판정 | plan | controlAt | 저장 |
+|---|---|---|---|---|---|---|---|---|
+| 200(266) 전→후 | 13.3→6.7 | 5.7→0.3 | 48.7→13.0 | 0.95→0.09 | 1.3→0* | 46→3.9 | 0.40→0.01 | 9.1→10.2 |
+| 500(661) 전→후 | 15.2→7.0 | 14.6→0.8 | 296→34 | 2.3→0.3 | 3.6→0* | 287→15 | 1.12→0.01 | 14.7→12.5 |
+| 1000(1317) 전→후 | 30.4→11.9 | 30.5→1.9 | **1112→91** | 5.4→0.7 | 7.6→0* | 1058→21 | 2.02→0.01 | 28.6→29.0 |
+
+  \* 판정·구조검사는 같은 얼린 구성이면 기억한 답(다시 계산 안 함) — "0"은 계산이 빨라진 것이 아니라 바뀌지 않은 작품을 다시 재지 않는 것.
+- **고친 것(코드로 · 화면·기능 그대로)**: ① `zeroDelayCycleEdges`가 controlAt 한 번마다 구성 전체를 JSON 서명으로 만들던 것 → 얼린 구성은 객체로 기억 · 값만 다른 판(월드 레인)은 구조 객체 비교(이것이 한 바퀴 1.1 s의 주원인) ② 입력 포트로 들어오는 연결·결과까지 닿음을 얼린 구성 색인으로(`model/graph-index.ts` — 같은 순서·같은 거르기) ③ `analyzeExecution`·`validateStructure` 얼린 구성 기억(답도 얼림/사본) ④ 거래 `checkState`: 이미 검사한 얼린 문서는 다시 안 훑고, 새 문서는 immer patch 자리만 JSON 검사(`model/json-check.ts` · 어긋나면 전처럼 전체 검사) ⑤ 구조 화면: plan 한 번만(전 두 번) · 배치만 바뀌는 끌기에 구조 계산 안 다시 함 · 바뀌지 않은 노드는 같은 객체 ⑥ `applyWorldLanes` 새 껍데기 얼림(색인·기억이 듦). 얼지 않은 구성(시험의 날 객체)은 전처럼 매번 계산 — 제자리 고침에 낡은 답 없음.
+- **화면(e2e, 고친 뒤 1회 · 부하 load 5.7)**: 200노드 열기 2.0 s · 끌기 한 걸음 1.8 s · 값 1번 2.3 s · **오디오 놓침·늦음·넘침 0**(화면 렉이 소리에 안 닿음) · 1000노드는 끌기에서 시간 초과(전에는 200노드도 끌기 전 고르기에서 시간 초과). 프로파일: 남은 시간 대부분이 결과 계산 자체(`form3d step`·`stepPushCpu`·`particles step` — 화면 줄에서 돎), 그래프 크기 비용은 아님.
+- **남은 것**: 고밀도 결과 계산(3D 표면·밀어내기 장·입자)이 화면 줄에서 돌아 큰 작품에서 끌기·값 입력이 느림 → 일꾼(worker)으로 옮길지 등은 FIX-OR-FEATURE-01 질문 대상(요청표에 아직 안 넣음 — 부모가 묻기) · 그 전까지 e2e 측정은 `CW_PERF_UI=1`로만 · 저장(serialize)은 그대로(약 29 ms/1000노드).
+- 시험: 단위 `perf-graph.test.ts` 1 + src/model·src/loop·view·structure 관련 1846 통과 · tsc 통과 · 전체 check는 지시대로 안 돌림.
+- Philosophy fit: 넓힘 — 노드 1000개 작품도 결과 한 바퀴가 실시간 근처(91 ms)로, 큰 구조를 뜯고 고치는 일이 가능해짐. 줄인 것 없음(기능·편집·판정 의미 그대로, 기억은 바뀔 수 없는 얼린 객체에만).
+- 읽은 원문: AGENTS.md · CLAUDE.md · 부모 지시 · 앞 에이전트 diff 전문 · 앞 측정 기록(/tmp pg-before.json·pg-ui-before.txt·prof-ui.txt).
+
 ## CRASH-REC-01 비정상 종료 복구 점검·고침(11-25 · `claude/core-crashrec` · 가이드 P0-03 '원본 보존·자동 저장·충돌·비정상 종료 복구' · P0-04 '외부 프로그램 충돌') — PC 미반영
 - **찾은 빈틈 셋(시험으로 재현)**: ① 자동 저장이 바뀔 때마다 0.8초 기다림을 **새로** 시작 → 외부 값 잇기(TD·Max가 1초에 여러 번 값을 넣음)·AI 짓기처럼 계속 고치는 동안에는 **한 번도 안 씀** — 그 사이 화면이 죽으면 잇기 시작 뒤의 사람 편집까지 잃음(`recovery-crash.test.tsx` — 고치기 전 실패 확인) ② 렌더러가 죽으면(crashed·oom·killed) main은 기록만 남기고 **빈 창**으로 둠 — 사람이 앱을 껐다 켜야 복구 알림을 봄 ③ 복구 알림이 **어느 작품**인지·이어서 하기가 무엇을 바꾸는지 말하지 않았고, 지금 화면에 저장 안 한 변경이 있어도 묻지 않고 덮음.
 - **고침(코드로 · 새 화면 없음)**: ① 계속 바뀌어도 처음 바뀐 뒤 **2초 안에 한 번** 씀(`recovery.ts` `autosaveDelay` · 멈추면 예전처럼 0.8초) + 쓴 직후 데스크톱이 저장소를 디스크로 바로 내림(`cw:autosave-flush` — 2초마다 내리기는 그대로) ② `desktop/renderer-crash.cjs`: 죽는 순간 저장소를 디스크로 → 0.3초 뒤 **같은 창에 화면 다시 띄움** → 화면이 `cw:crash-note`로 까닭을 받아 **기존 알림 줄**에 한 줄(꺼지기 직전 1~2초는 빠졌을 수 있다고 정직하게) + 기존 복구 알림 · 1분 안에 네 번째면 되풀이를 멈추고 '다시 띄우기/그대로 두기'를 물음 · clean-exit·멈춤(unresponsive)은 다시 띄우지 않음(기록만) ③ 복구 알림에 「작품 이름」 + '이어서 하기 = 이 컴퓨터의 사본을 화면에 열어요(작품 파일은 바꾸지 않음)' · 지금 화면이 dirty면 기존 '저장하지 않은 변경' 물음을 먼저.

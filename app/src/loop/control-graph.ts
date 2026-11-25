@@ -37,6 +37,7 @@ export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code &
 /** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
 export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'
+import { edgesInto, isFrozenComposition } from '../model/graph-index.ts'
 import { windAt, windShape, type WindShape } from './signal.ts'
 
 export const CONTROL_TICK_S = 1 / 30
@@ -78,6 +79,14 @@ export function controlSupport(p: Project, id: NodeId): ControlSupport {
 }
 
 const cycleCache = new WeakMap<Composition, { sig: string; edges: ReadonlySet<EdgeId> }>()
+const FROZEN = '\u0000frozen'
+let lastFrozen: { c: Composition; edges: ReadonlySet<EdgeId> } | null = null
+/** 둘 다 얼린 구성: 판정이 읽는 것(연결 기록·순서·노드마다 종류·포트·즉시 통과·지연)가 모두 같은 객체인가 */
+function sameStructure(a: Composition, b: Composition): boolean {
+  if (a.edges !== b.edges || a.edgeOrder !== b.edgeOrder || a.nodeOrder !== b.nodeOrder) return false
+  for (const id of b.nodeOrder) { const x = a.nodes[id], y = b.nodes[id]; if (x === y) continue; if (!x || !y || x.kind !== y.kind || x.ports !== y.ports || x.feedthrough !== y.feedthrough || x.delay !== y.delay) return false }
+  return true
+}
 /** 판정에 닿는 것만(연결·포트·즉시 통과·지연) — 작품을 제자리에서 고쳐도 낡은 답을 주지 않게 내용으로 비교 */
 const cycleSignature = (c: Composition) => JSON.stringify([
   c.edgeOrder.map((id) => { const e = c.edges[id]; return e ? [id, e.source.nodeId, e.source.portId, e.target.nodeId, e.target.portId] : [id] }),
@@ -85,18 +94,26 @@ const cycleSignature = (c: Composition) => JSON.stringify([
 ])
 /** 구조 판정이 0-지연 순환으로 막은 연결(같은 구조면 다시 계산하지 않음). */
 export function zeroDelayCycleEdges(c: Composition): ReadonlySet<EdgeId> {
-  const sig = cycleSignature(c), hit = cycleCache.get(c)
+  const hit = cycleCache.get(c)
+  // PERF-GRAPH-01: 끝까지 얼린 구성(작품 기록·immer가 만든 것)은 바뀔 수 없다 → 같은 객체면 같은 답(서명을 다시 만들지 않음).
+  // 전에는 controlAt 한 번마다 전체 구성을 JSON으로 만들어 1000노드 작품의 결과 한 바퀴가 약 1 s였다(측정 표: CURRENT_STATE PERF-GRAPH-01).
+  if (hit && hit.sig === FROZEN) return hit.edges
+  const frozen = isFrozenComposition(c)
+  // 같은 구조에 값만 다른 판(월드 타임라인 레인이 바퀴마다 만드는 판 — 연결·포트·즉시 통과·지연 객체가 같음)은 앞 판의 답을 그대로
+  if (frozen && lastFrozen && sameStructure(lastFrozen.c, c)) { cycleCache.set(c, { sig: FROZEN, edges: lastFrozen.edges }); lastFrozen = { c, edges: lastFrozen.edges }; return lastFrozen.edges }
+  const sig = frozen ? FROZEN : cycleSignature(c)
   if (hit && hit.sig === sig) return hit.edges
   const r = analyzeExecution(c)
   const edges = new Set(r.ok ? r.edges.filter((e) => e.reasons.includes('zero-delay-cycle')).map((e) => e.edgeId) : [])
   cycleCache.set(c, { sig, edges })
+  if (frozen) lastFrozen = { c, edges }
   return edges
 }
 
 /** 입력 포트로 들어오는 연결들(작품 순서). 0-지연 순환으로 막힌 연결은 뺀다. */
 function incoming(p: Project, nodeId: NodeId, portId: string, blocked: ReadonlySet<EdgeId>) {
-  const { edges, edgeOrder, nodes } = p.composition
-  const all = edgeOrder.map((id) => edges[id]).filter((e) => !!e && !blocked.has(e.id) && e.target.nodeId === nodeId && e.target.portId === portId && !!nodes[e.source.nodeId])
+  const { nodes } = p.composition
+  const all = edgesInto(p.composition, nodeId, portId).filter((e) => !blocked.has(e.id) && !!nodes[e.source.nodeId]) // PERF-GRAPH-01 색인(얼린 구성) — 순서·거르기는 전과 같음
   const port = nodes[nodeId]?.ports.find((x) => x.id === portId)
   return port?.combine === 'control-sum' || port?.combine === 'control-max' ? all : all.slice(0, 1)
 }
