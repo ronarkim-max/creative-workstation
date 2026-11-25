@@ -3,7 +3,8 @@
 // 꼭짓점 uniform 벡터 256. 셈은 선언된 것 전부(쓰이지 않아 빠지는 것까지 — 위쪽 어림). 지금 길(full)과 안전 길(RT_SAFE) 둘 다.
 // 그리고 렌더러가 묶는 텍스처 칸 번호(그림자 8 + i)가 16칸 안인지.
 import { describe, expect, it } from 'vitest'
-import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
+import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
+import { SHADOW_HASH_FS } from './blend-rt-caustic.ts'
 import { FINAL_FS } from './blend-rt-tone.ts'
 import { SHADOW_MAX } from './blend-rt-scene.ts'
 import { RT_OFF_KEYS, rtCuts, type RtOffKey } from './blend-rt-debug.ts'
@@ -43,7 +44,7 @@ function countUniforms(src: string): { samplers: number; vectors: number; names:
   }
   return { samplers, vectors, names }
 }
-const PROGRAMS: Record<string, [string, string]> = { opaque: [RT_VS, RT_OPAQUE_FS], trans: [RT_VS, RT_TRANS_FS], film: [RT_VS, RT_FILM_FS], shadow: [SHADOW_VS, SHADOW_FS], fog: [QUAD_VS, FOG_FS], compose: [QUAD_VS, COMPOSE_FS], down: [QUAD_VS, DOWN_FS], up: [QUAD_VS, UP_FS], final: [QUAD_VS, FINAL_FS], fxaa: [QUAD_VS, FXAA_FS] }
+const PROGRAMS: Record<string, [string, string]> = { opaque: [RT_VS, RT_OPAQUE_FS], trans: [RT_VS, RT_TRANS_FS], film: [RT_VS, RT_FILM_FS], shadow: [SHADOW_VS, SHADOW_HASH_FS], fog: [QUAD_VS, FOG_FS], compose: [QUAD_VS, COMPOSE_FS], down: [QUAD_VS, DOWN_FS], up: [QUAD_VS, UP_FS], final: [QUAD_VS, FINAL_FS], fxaa: [QUAD_VS, FXAA_FS] }
 /** ANGLE D3D11 기준(= WebGL2 보장 최소) */
 const D3D11 = { fragSamplers: 16, fragVectors: 224, vertVectors: 256 }
 

@@ -751,6 +751,7 @@ class Sidecar:
                 pass
             reply['frame'] = int(scene.frame_current)
             reply['view'] = rt.view_settings(scene, req.get('knownLut'))  # TIDE-LIGHT-01: 보기 변환 표 — 앱이 가진 표(knownLut)면 키만
+            reply['render'] = rt.render_settings(scene)  # RT-CAUSTIC-01: 커스틱 켬(투과 그림자)
             try:
                 reply['bounce'] = rt.bounce_lights(scene, dg)  # TIDE-LIGHT-01: 간접광 점(빛마다 처음 맞는 겉면 덩이)
             except Exception:

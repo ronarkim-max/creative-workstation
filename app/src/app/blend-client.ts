@@ -183,7 +183,7 @@ class NodeSync {
     this.meshSent += ev.sent ?? ev.meshes.length
     this.lutKept = keepViewLut(this.lutKept, ev)
     this.retries = 0
-    this.set({ state: 'ready', scene, shaMatches: scene.file.sha256 === (spec.asset.kept?.sha256 ?? spec.asset.source.sha256), meshes, measures: ev.measures, cameras: ev.cameras ?? [], rt: ev.world ? { materials: ev.materials, lights: ev.lights, world: ev.world, view: ev.view, bounce: ev.bounce } : null, evalMs: ev.ms, evalSeq: this.live.evalSeq + 1, sceneBehind: this.needRead })
+    this.set({ state: 'ready', scene, shaMatches: scene.file.sha256 === (spec.asset.kept?.sha256 ?? spec.asset.source.sha256), meshes, measures: ev.measures, cameras: ev.cameras ?? [], rt: ev.world ? { materials: ev.materials, lights: ev.lights, world: ev.world, view: ev.view, bounce: ev.bounce, render: ev.render } : null, evalMs: ev.ms, evalSeq: this.live.evalSeq + 1, sceneBehind: this.needRead })
   }
   /** PERF-LINK-01: 장면 지문 · 읽기를 미룬 것이 있나 · 구조가 바뀌었을 수 있어 꼭 읽어야 하나 · 센 것(시험·화면) */
   /** PERF-LINK-01: 도는 중에 들어온 월드 프레임(마지막 것 하나) — 다음 바퀴 첫머리에 보냄 */

@@ -42,7 +42,8 @@ export interface RtWorld { color: number[]; strength: number; /** TIDE-LIGHT-01:
 /** 렌더러가 받는 장면 빛 묶음(+ 보기 설정 — 칸이 없으면 노출 0) */
 export interface RtScene { materials: RtMaterial[]; lights: RtLight[]; world: RtWorld; exposure?: number; /** Blender 보기 Look(예: 'AgX - Medium High Contrast') — 표가 없을 때 대비만 근사 */ look?: string
   /** TIDE-LIGHT-01: 장면 보기 변환 그대로(Blender OCIO 3D 표 — 사이드카 view.lut) · 없으면 AgX 근사 */ viewLut?: RtViewLut
-  /** TIDE-LIGHT-01: 간접광 점(사이드카 bounce — 빛마다 처음 맞는 겉면 덩이) · 없으면 예전 한 번 튐 근사 */ bounce?: RtBounce }
+  /** TIDE-LIGHT-01: 간접광 점(사이드카 bounce — 빛마다 처음 맞는 겉면 덩이) · 없으면 예전 한 번 튐 근사 */ bounce?: RtBounce
+  /** RT-CAUSTIC-01: Cycles 굴절 커스틱 켬(사이드카 render.causticsRefractive) — 켜면 투과 물체가 그 통과율만큼 그림자에 구멍(blend-rt-caustic) */ causticsRefractive?: boolean }
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const vec = (v: unknown, n: number, d: number[]): number[] => (Array.isArray(v) && v.length >= n && v.slice(0, n).every(fin) ? v.slice(0, n) as number[] : d)
@@ -80,7 +81,7 @@ export function rtSceneOf(x: unknown): RtScene | null {
   const look = typeof (o as { look?: unknown }).look === 'string' ? (o as { look: string }).look : typeof (o.view as { look?: unknown } | undefined)?.look === 'string' ? (o.view as { look: string }).look : undefined
   const viewLut = viewLutOf((o.view as { lut?: unknown } | undefined)?.lut), bounce = bounceOf((o as { bounce?: unknown }).bounce)
   return { materials: (Array.isArray(o.materials) ? o.materials : []).map(material).filter((m): m is RtMaterial => !!m), lights: o.lights.map(light).filter((l): l is RtLight => !!l),
-    world: { color: vec(w.color, 3, [0.05, 0.05, 0.05]), strength: num(w.strength, 1, 0), ...(fin(w.visibility) ? { visibility: Math.min(1, Math.max(0, w.visibility)) } : {}), ...(fog ? { fog } : {}), ...(fogVolumes.length ? { fogVolumes } : {}) }, exposure, ...(look ? { look } : {}), ...(viewLut ? { viewLut } : {}), ...(bounce ? { bounce } : {}) }
+    world: { color: vec(w.color, 3, [0.05, 0.05, 0.05]), strength: num(w.strength, 1, 0), ...(fin(w.visibility) ? { visibility: Math.min(1, Math.max(0, w.visibility)) } : {}), ...(fog ? { fog } : {}), ...(fogVolumes.length ? { fogVolumes } : {}) }, exposure, ...(look ? { look } : {}), ...(viewLut ? { viewLut } : {}), ...(bounce ? { bounce } : {}), ...(typeof (o as { render?: { causticsRefractive?: unknown } }).render?.causticsRefractive === 'boolean' ? { causticsRefractive: (o as { render: { causticsRefractive: boolean } }).render.causticsRefractive } : {}) }
 }
 
 /** 행 우선 16 → 자리·축(빛은 −Z를 비춤) */
