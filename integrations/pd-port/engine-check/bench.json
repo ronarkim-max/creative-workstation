@@ -1,16 +1,16 @@
 {
- "at": "2026-11-25T06:00:42.646Z",
- "commit": "5e2caea8",
+ "at": "2026-11-25T06:02:58.245Z",
+ "commit": "2a992d4a",
  "host": "VM Linux · node v22.23.4",
  "engine": "pd-serve (Pd 0.56.5 f009fd8 + libpd ba0dc63) — 실행 중 엔진에서 RENDER",
  "stdio": {
   "tools": 34,
   "getStateMs": {
-   "p50": 0.09,
-   "p95": 0.967,
-   "max": 2.589
+   "p50": 0.136,
+   "p95": 0.789,
+   "max": 1.278
   },
-  "runCodeFmMs": 57.818,
+  "runCodeFmMs": 37.144,
   "runCodeOk": true
  },
  "results": [
@@ -20,17 +20,17 @@
    "ok": true,
    "toolCalls": 1,
    "verifyCalls": 1,
-   "wallMs": 95,
+   "wallMs": 90,
    "latencyMs": {
-    "mean": 46.876,
-    "max": 46.876
+    "mean": 44.473,
+    "max": 44.473
    },
    "respBytes": 251,
-   "renderMsPerAudioSec": 5.539,
+   "renderMsPerAudioSec": 5.245,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 58.333,
-   "pdServeRssKb": 4168,
-   "nodeRssKb": 84944,
+   "nodeCpuMs": 78.78,
+   "pdServeRssKb": 4152,
+   "nodeRssKb": 84884,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -66,17 +66,17 @@
    "ok": true,
    "toolCalls": 5,
    "verifyCalls": 2,
-   "wallMs": 94,
+   "wallMs": 69,
    "latencyMs": {
-    "mean": 10.458,
-    "max": 46.21
+    "mean": 10.333,
+    "max": 47.587
    },
    "respBytes": 1333,
-   "renderMsPerAudioSec": 6.302,
+   "renderMsPerAudioSec": 3.837,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 50.624,
-   "pdServeRssKb": 4112,
-   "nodeRssKb": 85664,
+   "nodeCpuMs": 42.141,
+   "pdServeRssKb": 4048,
+   "nodeRssKb": 85436,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -132,17 +132,17 @@
    "ok": true,
    "toolCalls": 1,
    "verifyCalls": 1,
-   "wallMs": 79,
+   "wallMs": 66,
    "latencyMs": {
-    "mean": 43.363,
-    "max": 43.363
+    "mean": 36.62,
+    "max": 36.62
    },
    "respBytes": 299,
-   "renderMsPerAudioSec": 3.47,
+   "renderMsPerAudioSec": 3.819,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 34.773,
-   "pdServeRssKb": 4448,
-   "nodeRssKb": 91168,
+   "nodeCpuMs": 43.761,
+   "pdServeRssKb": 4564,
+   "nodeRssKb": 90740,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -177,17 +177,17 @@
    "ok": true,
    "toolCalls": 2,
    "verifyCalls": 1,
-   "wallMs": 57,
+   "wallMs": 66,
    "latencyMs": {
-    "mean": 18.16,
-    "max": 35.886
+    "mean": 21.673,
+    "max": 42.588
    },
    "respBytes": 481,
-   "renderMsPerAudioSec": 4.127,
+   "renderMsPerAudioSec": 4.676,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 22.715,
-   "pdServeRssKb": 5060,
-   "nodeRssKb": 102048,
+   "nodeCpuMs": 24.697,
+   "pdServeRssKb": 5076,
+   "nodeRssKb": 101748,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -219,17 +219,17 @@
    "ok": true,
    "toolCalls": 4,
    "verifyCalls": 1,
-   "wallMs": 98,
+   "wallMs": 127,
    "latencyMs": {
-    "mean": 9.671,
-    "max": 36.058
+    "mean": 10.621,
+    "max": 38.075
    },
    "respBytes": 689,
-   "renderMsPerAudioSec": 4.604,
+   "renderMsPerAudioSec": 5.51,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 66.404,
-   "pdServeRssKb": 4956,
-   "nodeRssKb": 106144,
+   "nodeCpuMs": 88.324,
+   "pdServeRssKb": 5004,
+   "nodeRssKb": 106000,
    "errors": 1,
    "recovered": 1,
    "dsp": {
@@ -263,17 +263,17 @@
    "ok": true,
    "toolCalls": 2,
    "verifyCalls": 1,
-   "wallMs": 163,
+   "wallMs": 168,
    "latencyMs": {
-    "mean": 70.233,
-    "max": 135.671
+    "mean": 71.017,
+    "max": 137.553
    },
    "respBytes": 2271,
-   "renderMsPerAudioSec": 8.287,
-   "pdServeCpuMs": 30,
-   "nodeCpuMs": 87.076,
-   "pdServeRssKb": 5188,
-   "nodeRssKb": 115232,
+   "renderMsPerAudioSec": 9.659,
+   "pdServeCpuMs": 40,
+   "nodeCpuMs": 97.75,
+   "pdServeRssKb": 5192,
+   "nodeRssKb": 113552,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -296,11 +296,11 @@
       "nan": 0
      }
     ],
-    "renderMsPer1s": 8.302,
-    "realtimeFactor": 120.457
+    "renderMsPer1s": 9.687,
+    "realtimeFactor": 103.227
    },
    "notes": [
-    "엔진 다시 읽기: 상자 1000 · 연결 1000 · 거래 84ms"
+    "엔진 다시 읽기: 상자 1000 · 연결 1000 · 거래 68ms"
    ]
   },
   {
@@ -309,17 +309,17 @@
    "ok": true,
    "toolCalls": 401,
    "verifyCalls": 0,
-   "wallMs": 648,
+   "wallMs": 699,
    "latencyMs": {
-    "mean": 1.607,
-    "max": 15.388
+    "mean": 1.733,
+    "max": 6.567
    },
-   "respBytes": 80276,
+   "respBytes": 80275,
    "renderMsPerAudioSec": null,
-   "pdServeCpuMs": 260,
-   "nodeCpuMs": 380.814,
-   "pdServeRssKb": 3900,
-   "nodeRssKb": 124064,
+   "pdServeCpuMs": 290,
+   "nodeCpuMs": 430.524,
+   "pdServeRssKb": 4020,
+   "nodeRssKb": 122896,
    "errors": 0,
    "recovered": 0,
    "dsp": null,
@@ -333,17 +333,17 @@
    "ok": true,
    "toolCalls": 4,
    "verifyCalls": 3,
-   "wallMs": 73,
+   "wallMs": 55,
    "latencyMs": {
-    "mean": 11.754,
-    "max": 44.201
+    "mean": 10.172,
+    "max": 36.187
    },
    "respBytes": 1028,
-   "renderMsPerAudioSec": 1.915,
+   "renderMsPerAudioSec": 2.31,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 30.139,
-   "pdServeRssKb": 3924,
-   "nodeRssKb": 125344,
+   "nodeCpuMs": 29.819,
+   "pdServeRssKb": 3840,
+   "nodeRssKb": 124432,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -391,7 +391,7 @@
       }
      ]
     },
-    "setValueMs": 0.437
+    "setValueMs": 0.365
    },
    "notes": [
     "osc~는 고치지 않아 위상·연결 유지(제자리 글 고치기: *~만 다시 만듦)"
@@ -403,17 +403,17 @@
    "ok": true,
    "toolCalls": 11,
    "verifyCalls": 2,
-   "wallMs": 22,
+   "wallMs": 21,
    "latencyMs": {
-    "mean": 0.33,
-    "max": 1.32
+    "mean": 0.433,
+    "max": 2.436
    },
    "respBytes": 2439,
-   "renderMsPerAudioSec": 2.721,
+   "renderMsPerAudioSec": 2.981,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 20.611,
-   "pdServeRssKb": 4080,
-   "nodeRssKb": 125600,
+   "nodeCpuMs": 21.132,
+   "pdServeRssKb": 4156,
+   "nodeRssKb": 124688,
    "errors": 5,
    "recovered": 5,
    "dsp": {
@@ -451,17 +451,17 @@
    "ok": true,
    "toolCalls": 3,
    "verifyCalls": 2,
-   "wallMs": 185,
+   "wallMs": 151,
    "latencyMs": {
-    "mean": 7.08,
-    "max": 17.585
+    "mean": 5.371,
+    "max": 11.868
    },
    "respBytes": 1916,
-   "renderMsPerAudioSec": 3.481,
+   "renderMsPerAudioSec": 3.656,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 73.919,
-   "pdServeRssKb": 4568,
-   "nodeRssKb": 126752,
+   "nodeCpuMs": 75.625,
+   "pdServeRssKb": 4524,
+   "nodeRssKb": 141464,
    "errors": 0,
    "recovered": 0,
    "dsp": {

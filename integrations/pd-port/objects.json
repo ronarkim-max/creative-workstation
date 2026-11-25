@@ -120,7 +120,7 @@
      "max": "cycle~ 440 -> dac~",
      "pd_fudi": "obj 20 20 osc~ 440;\nobj 20 60 *~ 0.1;\nobj 20 100 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 2 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#cycle~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#cycle~",
      "verified_level": "intent"
     }
    ],
@@ -221,7 +221,7 @@
      "max": "phasor~ 1",
      "pd_fudi": "obj 20 20 phasor~ 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#phasor~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#phasor~",
      "verified_level": "intent"
     }
    ],
@@ -305,7 +305,7 @@
      "max": "saw~ 110",
      "pd_fudi": "obj 20 20 phasor~ 110;\nobj 20 50 *~ 2;\nobj 20 80 -~ 1;\nconnect 0 0 1 0;\nconnect 1 0 2 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#saw~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#saw~",
      "verified_level": "intent"
     }
    ],
@@ -395,7 +395,7 @@
      "max": "rect~ 220 0.3",
      "pd_fudi": "obj 20 20 phasor~ 220;\nobj 20 50 expr~ ($v1 < 0.3)*2-1;\nconnect 0 0 1 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#rect~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#rect~",
      "verified_level": "intent"
     }
    ],
@@ -479,7 +479,7 @@
      "max": "tri~ 220",
      "pd_fudi": "obj 20 20 phasor~ 220;\nobj 20 50 -~ 0.5;\nobj 20 80 abs~;\nobj 20 110 *~ 4;\nobj 20 140 -~ 1;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 3 0 4 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#tri~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#tri~",
      "verified_level": "intent"
     }
    ],
@@ -556,7 +556,7 @@
      "max": "noise~",
      "pd_fudi": "obj 20 20 noise~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#noise~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#noise~",
      "verified_level": "intent"
     }
    ],
@@ -784,7 +784,7 @@
      "max": "sig~ 0.5",
      "pd_fudi": "obj 20 20 sig~ 0.5;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#sig~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#sig~",
      "verified_level": "intent"
     }
    ],
@@ -968,7 +968,7 @@
      "max": "*~ 0.5",
      "pd_fudi": "obj 20 20 *~ 0.5;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#*~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#*~",
      "verified_level": "intent"
     }
    ],
@@ -1063,7 +1063,7 @@
      "max": "+~ 0.5",
      "pd_fudi": "obj 20 20 +~ 0.5;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#+~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#+~",
      "verified_level": "intent"
     }
    ],
@@ -1158,7 +1158,7 @@
      "max": "-~ 0.5",
      "pd_fudi": "obj 20 20 -~ 0.5;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#-~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#-~",
      "verified_level": "intent"
     }
    ],
@@ -1257,7 +1257,7 @@
      "max": "/~ 0.5",
      "pd_fudi": "obj 20 20 /~ 0.5;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#/~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#/~",
      "verified_level": "intent"
     }
    ],
@@ -1364,7 +1364,7 @@
      "max": "clip~ -1. 1.",
      "pd_fudi": "obj 20 20 clip~ -1 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#clip~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#clip~",
      "verified_level": "intent"
     }
    ],
@@ -1431,7 +1431,7 @@
      "max": "tanh~",
      "pd_fudi": "obj 20 20 expr~ tanh($v1);",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#tanh~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#tanh~",
      "verified_level": "intent"
     }
    ],
@@ -1503,7 +1503,7 @@
      "max": "abs~",
      "pd_fudi": "obj 20 20 abs~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#abs~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#abs~",
      "verified_level": "intent"
     }
    ],
@@ -1578,7 +1578,7 @@
      "max": "sqrt~",
      "pd_fudi": "obj 20 20 sqrt~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#sqrt~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#sqrt~",
      "verified_level": "intent"
     }
    ],
@@ -1746,7 +1746,7 @@
      "max": "mtof~",
      "pd_fudi": "obj 20 20 mtof~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#mtof~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#mtof~",
      "verified_level": "intent"
     }
    ],
@@ -1821,7 +1821,7 @@
      "max": "ftom~",
      "pd_fudi": "obj 20 20 ftom~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#ftom~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#ftom~",
      "verified_level": "intent"
     }
    ],
@@ -2199,7 +2199,7 @@
      "max": "line~ <- [1 10 0 200(",
      "pd_fudi": "msg 20 20 1 10 \\, 0 200 10;\nobj 20 60 vline~;\nconnect 0 0 1 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#line~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#line~",
      "verified_level": "signal-finite"
     }
    ],
@@ -3033,7 +3033,7 @@
      "max": "biquad~ 1. 0. 0. 0. 0.",
      "pd_fudi": "obj 20 20 biquad~ 0 0 1 0 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#biquad~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#biquad~",
      "verified_level": "intent"
     }
    ],
@@ -3131,7 +3131,7 @@
      "max": "onepole~ 500",
      "pd_fudi": "obj 20 20 lop~ 500;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#onepole~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#onepole~",
      "verified_level": "intent"
     }
    ],
@@ -3217,7 +3217,7 @@
      "max": "cross~ 1000",
      "pd_fudi": "obj 20 20 lop~ 1000;\nobj 120 20 hip~ 1000;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#cross~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#cross~",
      "verified_level": "signal-finite"
     }
    ],
@@ -3493,7 +3493,7 @@
      "max": "tapin~ 1000 -> tapout~ 500",
      "pd_fudi": "obj 20 20 adc~;\nobj 20 60 delwrite~ $0-dl 1000;\nobj 20 100 delread4~ $0-dl 500;\nconnect 0 0 1 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#tapin~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#tapin~",
      "verified_level": "signal-finite"
     }
    ],
@@ -3583,7 +3583,7 @@
      "max": "tapout~ 250",
      "pd_fudi": "obj 20 20 delread4~ $0-dl 250;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#tapout~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#tapout~",
      "verified_level": "signal-finite"
     }
    ],
@@ -3790,7 +3790,7 @@
      "max": "buffer~ smp drum.wav",
      "pd_fudi": "obj 20 20 array define $0-smp;\nmsg 20 60 read -resize drum.wav $0-smp;\nobj 20 100 soundfiler;\nconnect 1 0 2 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#buffer~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#buffer~",
      "verified_level": "structure"
     }
    ],
@@ -3892,7 +3892,7 @@
      "max": "play~ smp",
      "pd_fudi": "obj 20 20 tabread4~ $0-smp;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#play~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#play~",
      "verified_level": "signal-finite"
     }
    ],
@@ -4076,7 +4076,7 @@
      "max": "record~ smp",
      "pd_fudi": "obj 20 20 tabwrite~ $0-smp;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#record~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#record~",
      "verified_level": "structure"
     }
    ],
@@ -4171,7 +4171,7 @@
      "max": "peek~ smp",
      "pd_fudi": "obj 20 20 tabread $0-smp;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#peek~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#peek~",
      "verified_level": "structure"
     }
    ],
@@ -4329,7 +4329,7 @@
      "max": "index~ smp",
      "pd_fudi": "obj 20 20 tabread~ $0-smp;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#index~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#index~",
      "verified_level": "signal-finite"
     }
    ],
@@ -4512,7 +4512,7 @@
      "max": "sfplay~ 2",
      "pd_fudi": "obj 20 20 readsf~ 2;\nmsg 20 0 open drum.wav \\, 1;\nconnect 1 0 0 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sfplay~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sfplay~",
      "verified_level": "signal-finite"
     }
    ],
@@ -4599,7 +4599,7 @@
      "max": "sfrecord~ 2",
      "pd_fudi": "obj 20 20 writesf~ 2;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sfrecord~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sfrecord~",
      "verified_level": "structure"
     }
    ],
@@ -4930,7 +4930,7 @@
      "max": "meter~",
      "pd_fudi": "obj 20 20 env~;\nobj 20 50 - 100;\nobj 20 80 vu;\nconnect 0 0 1 0;\nconnect 1 0 2 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#meter~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#meter~",
      "verified_level": "structure"
     }
    ],
@@ -5340,7 +5340,7 @@
      "max": "delta~",
      "pd_fudi": "obj 20 20 rzero~ 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#delta~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#delta~",
      "verified_level": "intent"
     }
    ],
@@ -5527,7 +5527,7 @@
      "max": "fft~ 1024",
      "pd_fudi": "obj 20 20 block~ 1024;\nobj 20 50 inlet~;\nobj 20 80 rfft~;\nconnect 1 0 2 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#fft~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#fft~",
      "verified_level": "signal-finite"
     }
    ],
@@ -5625,7 +5625,7 @@
      "max": "ifft~",
      "pd_fudi": "obj 20 20 rifft~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#ifft~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#ifft~",
      "verified_level": "signal-finite"
     }
    ],
@@ -5927,7 +5927,7 @@
      "max": "gen~ (history)",
      "pd_fudi": "obj 20 20 fexpr~ $x1*0.1 + $y1[-1]*0.9;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#gen~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#gen~",
      "verified_level": "intent"
     }
    ],
@@ -6107,7 +6107,7 @@
      "max": "adc~ 1 2",
      "pd_fudi": "obj 20 20 adc~ 1 2;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#adc~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#adc~",
      "verified_level": "signal-finite"
     }
    ],
@@ -6191,7 +6191,7 @@
      "max": "dac~",
      "pd_fudi": "obj 20 20 dac~ 1 2;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#dac~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#dac~",
      "verified_level": "structure"
     }
    ],
@@ -6334,7 +6334,7 @@
      "max": "send~ x",
      "pd_fudi": "obj 20 20 send~ $0-x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#send~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#send~",
      "verified_level": "structure"
     }
    ],
@@ -6411,7 +6411,7 @@
      "max": "receive~ x",
      "pd_fudi": "obj 20 20 receive~ $0-x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#receive~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#receive~",
      "verified_level": "signal-finite"
     }
    ],
@@ -7187,7 +7187,7 @@
      "max": "metro 100",
      "pd_fudi": "obj 20 20 metro 100;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#metro",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#metro",
      "verified_level": "structure"
     }
    ],
@@ -7285,7 +7285,7 @@
      "max": "delay 500",
      "pd_fudi": "obj 20 20 delay 500;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#delay",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#delay",
      "verified_level": "structure"
     }
    ],
@@ -7383,7 +7383,7 @@
      "max": "pipe 200",
      "pd_fudi": "obj 20 20 pipe 200;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pipe",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pipe",
      "verified_level": "structure"
     }
    ],
@@ -7603,7 +7603,7 @@
      "max": "random 100",
      "pd_fudi": "obj 20 20 random 100;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#random",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#random",
      "verified_level": "structure"
     }
    ],
@@ -7874,7 +7874,7 @@
      "max": "sel 1 2",
      "pd_fudi": "obj 20 20 select 1 2;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#select",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#select",
      "verified_level": "structure"
     }
    ],
@@ -7977,7 +7977,7 @@
      "max": "route a b",
      "pd_fudi": "obj 20 20 route a b;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#route",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#route",
      "verified_level": "structure"
     }
    ],
@@ -8244,7 +8244,7 @@
      "max": "t b f",
      "pd_fudi": "obj 20 20 trigger bang float;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#trigger",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#trigger",
      "verified_level": "structure"
     }
    ],
@@ -8337,7 +8337,7 @@
      "max": "pack 0 0",
      "pd_fudi": "obj 20 20 pack 0 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pack",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pack",
      "verified_level": "structure"
     }
    ],
@@ -8494,7 +8494,7 @@
      "max": "unpack 0 0",
      "pd_fudi": "obj 20 20 unpack 0 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#unpack",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#unpack",
      "verified_level": "intent"
     }
    ],
@@ -8595,7 +8595,7 @@
      "max": "zl len",
      "pd_fudi": "obj 20 20 list length;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#zl",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#zl",
      "verified_level": "intent"
     }
    ],
@@ -8801,7 +8801,7 @@
      "max": "table t",
      "pd_fudi": "obj 20 20 tabread $0-t;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#table",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#table",
      "verified_level": "structure"
     }
    ],
@@ -8916,7 +8916,7 @@
      "max": "line",
      "pd_fudi": "obj 20 20 line 0 20;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#line",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#line",
      "verified_level": "intent"
     }
    ],
@@ -9023,7 +9023,7 @@
      "max": "scale 0 127 0. 1.",
      "pd_fudi": "obj 20 20 expr $f1/127;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#scale",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#scale",
      "verified_level": "intent"
     }
    ],
@@ -9097,7 +9097,7 @@
      "max": "mtof",
      "pd_fudi": "obj 20 20 mtof;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#mtof",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#mtof",
      "verified_level": "intent"
     }
    ],
@@ -9174,7 +9174,7 @@
      "max": "ftom",
      "pd_fudi": "obj 20 20 ftom;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#ftom",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#ftom",
      "verified_level": "intent"
     }
    ],
@@ -9286,7 +9286,7 @@
      "max": "makenote 100 500",
      "pd_fudi": "obj 20 20 makenote 100 500;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#makenote",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#makenote",
      "verified_level": "structure"
     }
    ],
@@ -9380,7 +9380,7 @@
      "max": "notein",
      "pd_fudi": "obj 20 20 notein;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#notein",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#notein",
      "verified_level": "structure"
     }
    ],
@@ -9469,7 +9469,7 @@
      "max": "noteout",
      "pd_fudi": "obj 20 20 noteout;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#noteout",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#noteout",
      "verified_level": "structure"
     }
    ],
@@ -9561,7 +9561,7 @@
      "max": "ctlin 1",
      "pd_fudi": "obj 20 20 ctlin 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#ctlin",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#ctlin",
      "verified_level": "structure"
     }
    ],
@@ -9652,7 +9652,7 @@
      "max": "prepend set",
      "pd_fudi": "obj 20 20 list prepend set;\nobj 20 50 list trim;\nconnect 0 0 1 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#prepend",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#prepend",
      "verified_level": "structure"
     }
    ],
@@ -9741,7 +9741,7 @@
      "max": "append x",
      "pd_fudi": "obj 20 20 list append x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#append",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#append",
      "verified_level": "structure"
     }
    ],
@@ -9826,7 +9826,7 @@
      "max": "sprintf %d",
      "pd_fudi": "obj 20 20 makefilename %d;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sprintf",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#sprintf",
      "verified_level": "structure"
     }
    ],
@@ -9994,7 +9994,7 @@
      "max": "change",
      "pd_fudi": "obj 20 20 change;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#change",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#change",
      "verified_level": "intent"
     }
    ],
@@ -10085,7 +10085,7 @@
      "max": "timer",
      "pd_fudi": "obj 20 20 timer;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#timer",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#timer",
      "verified_level": "structure"
     }
    ],
@@ -10365,7 +10365,7 @@
      "max": "clip 0 1",
      "pd_fudi": "obj 20 20 clip 0 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#clip",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#clip",
      "verified_level": "intent"
     }
    ],
@@ -10464,7 +10464,7 @@
      "max": "i 3",
      "pd_fudi": "obj 20 20 int 3;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#int",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#int",
      "verified_level": "intent"
     }
    ],
@@ -10556,7 +10556,7 @@
      "max": "f 0.5",
      "pd_fudi": "obj 20 20 float 0.5;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#float",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#float",
      "verified_level": "intent"
     }
    ],
@@ -10642,7 +10642,7 @@
      "max": "v x",
      "pd_fudi": "obj 20 20 value x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#value",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#value",
      "verified_level": "structure"
     }
    ],
@@ -10726,7 +10726,7 @@
      "max": "pv x",
      "pd_fudi": "obj 20 20 value $0-x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pv",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#pv",
      "verified_level": "structure"
     }
    ],
@@ -10807,7 +10807,7 @@
      "max": "s x",
      "pd_fudi": "obj 20 20 send x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#send",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#send",
      "verified_level": "structure"
     }
    ],
@@ -10886,7 +10886,7 @@
      "max": "r x",
      "pd_fudi": "obj 20 20 receive x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#receive",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#receive",
      "verified_level": "structure"
     }
    ],
@@ -10958,7 +10958,7 @@
      "max": "loadbang",
      "pd_fudi": "obj 20 20 loadbang;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#loadbang",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#loadbang",
      "verified_level": "structure"
     }
    ],
@@ -11032,7 +11032,7 @@
      "max": "loadmess 1",
      "pd_fudi": "obj 20 20 loadbang;\nmsg 20 50 1;\nconnect 0 0 1 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#loadmess",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#loadmess",
      "verified_level": "structure"
     }
    ],
@@ -11107,7 +11107,7 @@
      "max": "print x",
      "pd_fudi": "obj 20 20 print x;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#print",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#print",
      "verified_level": "structure"
     }
    ],
@@ -11185,7 +11185,7 @@
      "max": "button",
      "pd_fudi": "obj 20 20 bng;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#button",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#button",
      "verified_level": "structure"
     }
    ],
@@ -11265,7 +11265,7 @@
      "max": "toggle",
      "pd_fudi": "obj 20 20 tgl;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#toggle",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#toggle",
      "verified_level": "structure"
     }
    ],
@@ -11349,7 +11349,7 @@
      "max": "number",
      "pd_fudi": "floatatom 20 20 5 0 0 0 - - - 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#number",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#number",
      "verified_level": "structure"
     }
    ],
@@ -11426,7 +11426,7 @@
      "max": "flonum",
      "pd_fudi": "floatatom 20 20 5 0 0 0 - - - 0;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#flonum",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#flonum",
      "verified_level": "structure"
     }
    ],
@@ -11506,7 +11506,7 @@
      "max": "slider",
      "pd_fudi": "obj 20 20 hsl;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#slider",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#slider",
      "verified_level": "structure"
     }
    ],
@@ -11646,7 +11646,7 @@
      "max": "message 440",
      "pd_fudi": "msg 20 20 440;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#message",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#message",
      "verified_level": "structure"
     }
    ],
@@ -11730,7 +11730,7 @@
      "max": "expr $f1*2",
      "pd_fudi": "obj 20 20 expr $f1*2;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#expr",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#expr",
      "verified_level": "intent"
     }
    ],
@@ -11813,7 +11813,7 @@
      "max": "if $i1 > 0 then 1 else 0",
      "pd_fudi": "obj 20 20 expr if($f1>0 \\, 1 \\, 0);",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#if",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#if",
      "verified_level": "intent"
     }
    ],
@@ -12216,7 +12216,7 @@
      "max": "spray 3",
      "pd_fudi": "obj 20 20 route 0 1 2;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#spray",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#spray",
      "verified_level": "structure"
     }
    ],
@@ -12966,7 +12966,7 @@
      "max": "+ 1",
      "pd_fudi": "obj 20 20 + 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#+",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#+",
      "verified_level": "intent"
     }
    ],
@@ -13061,7 +13061,7 @@
      "max": "- 1",
      "pd_fudi": "obj 20 20 - 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#-",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#-",
      "verified_level": "intent"
     }
    ],
@@ -13156,7 +13156,7 @@
      "max": "* 1",
      "pd_fudi": "obj 20 20 * 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#*",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#*",
      "verified_level": "intent"
     }
    ],
@@ -13251,7 +13251,7 @@
      "max": "/ 1",
      "pd_fudi": "obj 20 20 / 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#/",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#/",
      "verified_level": "intent"
     }
    ],
@@ -13350,7 +13350,7 @@
      "max": "% 1",
      "pd_fudi": "obj 20 20 % 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#%",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#%",
      "verified_level": "intent"
     }
    ],
@@ -13445,7 +13445,7 @@
      "max": "> 1",
      "pd_fudi": "obj 20 20 > 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#>",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#>",
      "verified_level": "intent"
     }
    ],
@@ -13540,7 +13540,7 @@
      "max": "< 1",
      "pd_fudi": "obj 20 20 < 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#<",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#<",
      "verified_level": "intent"
     }
    ],
@@ -13635,7 +13635,7 @@
      "max": "== 1",
      "pd_fudi": "obj 20 20 == 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#==",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#==",
      "verified_level": "intent"
     }
    ],
@@ -13730,7 +13730,7 @@
      "max": "!= 1",
      "pd_fudi": "obj 20 20 != 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#!=",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#!=",
      "verified_level": "intent"
     }
    ],
@@ -13825,7 +13825,7 @@
      "max": ">= 1",
      "pd_fudi": "obj 20 20 >= 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#>=",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#>=",
      "verified_level": "intent"
     }
    ],
@@ -13920,7 +13920,7 @@
      "max": "<= 1",
      "pd_fudi": "obj 20 20 <= 1;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#<=",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 의도 측정 통과 · 증거 integrations/pd-port/engine-check/db-engine-check.json#<=",
      "verified_level": "intent"
     }
    ],
@@ -13990,7 +13990,7 @@
      "max": "in 1",
      "pd_fudi": "obj 20 20 inlet;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#in",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#in",
      "verified_level": "structure"
     }
    ],
@@ -14060,7 +14060,7 @@
      "max": "out~ 1",
      "pd_fudi": "obj 20 20 outlet~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#out~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#out~",
      "verified_level": "structure"
     }
    ],
@@ -14139,7 +14139,7 @@
      "max": "in~ 1",
      "pd_fudi": "obj 20 20 inlet~;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#in~",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조+신호 유한(의도 측정 표 없음) · 증거 integrations/pd-port/engine-check/db-engine-check.json#in~",
      "verified_level": "signal-finite"
     }
    ],
@@ -14209,7 +14209,7 @@
      "max": "out 1",
      "pd_fudi": "obj 20 20 outlet;",
      "verified": true,
-     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 7563228b · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#out",
+     "verified_by": "pd-serve(Pd 0.56.5 f009fd8, 앱과 같은 C)+dsptest wasm · 저장소 2a992d4a · 구조만(제어 상자) · 증거 integrations/pd-port/engine-check/db-engine-check.json#out",
      "verified_level": "structure"
     }
    ],
@@ -14538,9 +14538,9 @@
   }
  ],
  "engine_check": {
-  "at": "2026-11-25T05:54:03.677Z",
-  "commit": "7563228b",
-  "summary": "엔진 확인: 입출구 DB와 일치 38·엔진 값으로 채움 63/104(io_basis=engine) · 예제 의도 44·신호 12·구조 41·엔진 없음 54·파일 필요 1·실패 0",
+  "at": "2026-11-25T06:02:54.991Z",
+  "commit": "2a992d4a",
+  "summary": "엔진 확인: 입출구 DB와 일치 102·엔진 값으로 채움 0/104(io_basis=engine) · 예제 의도 44·신호 12·구조 41·엔진 없음 54·파일 필요 1·실패 0",
   "evidence": "integrations/pd-port/engine-check/db-engine-check.json"
  }
 }

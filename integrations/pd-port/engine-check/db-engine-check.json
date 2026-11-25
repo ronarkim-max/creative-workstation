@@ -1,16 +1,14 @@
 {
  "summary": {
   "engine": "pd-serve Pd 0.56.5 f009fd8 + libpd ba0dc63 (VM Linux) · 신호 = dsptest wasm(app/src/worklets/pd/pd-lite.wasm, 같은 C)",
-  "commit": "7563228b",
-  "ms": 625,
+  "commit": "2a992d4a",
+  "ms": 756,
   "io": {
    "probed": 104,
    "created": 102,
-   "countMatch": 38,
-   "filledFromEngine": 63,
-   "countMismatch": [
-    "in~(inlet~: 엔진 1/2 DB 0/1)"
-   ],
+   "countMatch": 102,
+   "filledFromEngine": 0,
+   "countMismatch": [],
    "notCreated": [
     "poly~(clone 1)",
     "iter([list split 1] loop)"
@@ -19,8 +17,7 @@
     "*~",
     "+~",
     "-~",
-    "/~",
-    "in~"
+    "/~"
    ],
    "skipped": 64
   },
@@ -854,9 +851,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -985,9 +982,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1014,9 +1011,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1175,9 +1172,9 @@
      1,
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 3,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1206,9 +1203,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1575,9 +1572,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1640,9 +1637,9 @@
      1
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1676,9 +1673,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1727,9 +1724,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1795,9 +1792,9 @@
      1,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1845,9 +1842,9 @@
      1
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1942,9 +1939,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -1980,9 +1977,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2025,9 +2022,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2070,9 +2067,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2137,9 +2134,9 @@
      1,
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2190,9 +2187,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2281,9 +2278,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2456,9 +2453,9 @@
      1
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2477,9 +2474,9 @@
      1
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2513,9 +2510,9 @@
     "sigout": [
      1
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2757,9 +2754,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2809,9 +2806,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2877,9 +2874,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2915,9 +2912,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -2982,9 +2979,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3019,9 +3016,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3071,9 +3068,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3112,9 +3109,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3153,9 +3150,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3182,9 +3179,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3220,9 +3217,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3286,9 +3283,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3326,9 +3323,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3369,9 +3366,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 3,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3405,9 +3402,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 0,
+    "dbOut": 3,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3441,9 +3438,9 @@
      0
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 3,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3477,9 +3474,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 0,
+    "dbOut": 3,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3514,9 +3511,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3551,9 +3548,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3587,9 +3584,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3638,9 +3635,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3679,9 +3676,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3732,9 +3729,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3763,9 +3760,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 3,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3804,9 +3801,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3845,9 +3842,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 2,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3885,9 +3882,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3921,9 +3918,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3955,9 +3952,9 @@
      0
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -3989,9 +3986,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 0,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4023,9 +4020,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 0,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4079,9 +4076,9 @@
      0
     ],
     "sigout": [],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 0,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4115,9 +4112,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4151,9 +4148,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4187,9 +4184,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4223,9 +4220,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4259,9 +4256,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4304,9 +4301,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4340,9 +4337,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4380,9 +4377,9 @@
     "sigout": [
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 1,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4493,9 +4490,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 4,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -4608,9 +4605,9 @@
      0,
      0
     ],
-    "dbIn": null,
-    "dbOut": null,
-    "filled": true,
+    "dbIn": 1,
+    "dbOut": 2,
+    "filled": false,
     "match": true,
     "sigDiff": false
    },
@@ -5169,11 +5166,11 @@
      1,
      0
     ],
-    "dbIn": 0,
-    "dbOut": 1,
+    "dbIn": 1,
+    "dbOut": 2,
     "filled": false,
-    "match": false,
-    "sigDiff": true
+    "match": true,
+    "sigDiff": false
    },
    "examples": [
     {

@@ -1,6 +1,6 @@
 {
- "at": "2026-11-25T05:56:05.005Z",
- "commit": "d3d0b85e",
+ "at": "2026-11-25T06:02:56.415Z",
+ "commit": "2a992d4a",
  "engine": "pd-serve(Pd 0.56.5 f009fd8) LOAD + dsptest wasm 2초",
  "summary": {
   "files": 18,
@@ -18,7 +18,7 @@
  "rows": [
   {
    "file": "app/e2e/assets/ref/a/patch.maxpat",
-   "convertMs": 44,
+   "convertMs": 41,
    "report": {
     "converted": 4,
     "unconverted": 0,
@@ -52,7 +52,7 @@
      "clipped": 2,
      "silent": false
     },
-    "ms": 22
+    "ms": 29
    },
    "lint": [],
    "intent": {
@@ -66,7 +66,7 @@
   },
   {
    "file": "app/e2e/assets/ref/b/patch.maxpat",
-   "convertMs": 44,
+   "convertMs": 47,
    "report": {
     "converted": 5,
     "unconverted": 0,
@@ -114,14 +114,14 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/A-irregular.maxpat",
-   "convertMs": 42,
+   "convertMs": 45,
    "report": {
     "converted": 37,
     "unconverted": 13,
     "droppedCords": 1,
     "warnings": 50
    },
-   "loadMs": 0,
+   "loadMs": 1,
    "engine": {
     "boxes": 50,
     "failedPlaceholders": 13,
@@ -148,7 +148,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 10
+    "ms": 19
    },
    "lint": [
     "unconnected-signal-input@32",
@@ -159,7 +159,7 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/C-saved-before-edit.maxpat",
-   "convertMs": 41,
+   "convertMs": 50,
    "report": {
     "converted": 3,
     "unconverted": 0,
@@ -193,7 +193,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 4
+    "ms": 5
    },
    "lint": [
     "no-output@"
@@ -205,7 +205,7 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/voice.maxpat",
-   "convertMs": 42,
+   "convertMs": 51,
    "report": {
     "converted": 5,
     "unconverted": 1,
@@ -254,14 +254,14 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/coupled.maxpat",
-   "convertMs": 43,
+   "convertMs": 46,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
    },
-   "loadMs": 1,
+   "loadMs": 0,
    "engine": {
     "boxes": 5,
     "failedPlaceholders": 1,
@@ -288,7 +288,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 5
+    "ms": 6
    },
    "lint": [
     "no-output@"
@@ -330,7 +330,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 7
+    "ms": 11
    },
    "lint": [
     "no-output@"
@@ -338,7 +338,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/fall.maxpat",
-   "convertMs": 45,
+   "convertMs": 44,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -380,14 +380,56 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/leaky.maxpat",
-   "convertMs": 43,
+   "convertMs": 44,
    "report": {
     "converted": 4,
     "unconverted": 1,
     "droppedCords": 0,
     "warnings": 5
    },
-   "loadMs": 1,
+   "loadMs": 0,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 7
+   },
+   "lint": [
+    "no-output@"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/pendulum.maxpat",
+   "convertMs": 45,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 0,
    "engine": {
     "boxes": 5,
     "failedPlaceholders": 1,
@@ -421,50 +463,8 @@
    ]
   },
   {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/pendulum.maxpat",
-   "convertMs": 44,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
-    "failedPlaceholders": 1,
-    "failedOther": [],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [],
-    "couldntCreate": 1,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 4
-   },
-   "lint": [
-    "no-output@"
-   ]
-  },
-  {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/routed.maxpat",
-   "convertMs": 44,
+   "convertMs": 48,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -498,7 +498,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 12
+    "ms": 3
    },
    "lint": [
     "no-output@"
@@ -506,7 +506,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/spring.maxpat",
-   "convertMs": 50,
+   "convertMs": 49,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -540,7 +540,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 11
+    "ms": 21
    },
    "lint": [
     "no-output@"
@@ -548,7 +548,7 @@
   },
   {
    "file": "integrations/artworks/sound-test/max/sound_test.maxpat",
-   "convertMs": 51,
+   "convertMs": 45,
    "report": {
     "converted": 25,
     "unconverted": 6,
@@ -582,13 +582,13 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 9
+    "ms": 16
    },
    "lint": []
   },
   {
    "file": "integrations/artworks/tidewell/max/tidewell_fdn.maxpat",
-   "convertMs": 51,
+   "convertMs": 57,
    "report": {
     "converted": 206,
     "unconverted": 23,
@@ -622,13 +622,13 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 12
+    "ms": 8
    },
    "lint": []
   },
   {
    "file": "integrations/creative_workstation.maxpat",
-   "convertMs": 42,
+   "convertMs": 45,
    "report": {
     "converted": 6,
     "unconverted": 1,
@@ -662,7 +662,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 4
+    "ms": 9
    },
    "lint": [
     "no-output@"
@@ -670,7 +670,7 @@
   },
   {
    "file": "integrations/live-max/creative_workstation_bridge.maxpat",
-   "convertMs": 41,
+   "convertMs": 44,
    "report": {
     "converted": 9,
     "unconverted": 6,
@@ -704,13 +704,13 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 3
+    "ms": 5
    },
    "lint": []
   },
   {
    "file": "integrations/live-max/creative_workstation_max_mcp.maxpat",
-   "convertMs": 44,
+   "convertMs": 42,
    "report": {
     "converted": 6,
     "unconverted": 5,
