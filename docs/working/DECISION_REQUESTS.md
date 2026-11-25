@@ -553,3 +553,4 @@
 - ASSUMPTION PD-EXT-WIN-DENY: PC(Windows)는 namespace 격리가 없고 mingw CRT 시작 코드가 KERNEL32를 여럿 가져와서, PE 가져오기 검사를 pd.dll은 허용 목록·다른 DLL은 금지 목록으로 함(Linux보다 약함 — 사람 승인 때 가져오기 전체를 보여 줌).
 - ASSUMPTION PD-EXT-ZIG-VER: zig **0.15.2**(ziglang.org 공식 index.json의 x86_64-windows zip sha256 `3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c`, 92,614,574바이트) — PD-EXT-CC의 "고정 버전".
 
+- 2026-11-25 15:45 CM-T04(격리 실행기 환경변수·네트워크 틈) → "코드로 해결 (권장)" · 앱 안 Pd [snapshot~]→[s cw_out_…] 값 안 나감 → "코드로 해결 (권장)"
