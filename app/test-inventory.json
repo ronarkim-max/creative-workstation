@@ -995,6 +995,7 @@
     "python test_toe_analyze.AnalyzeFixture.test_fixture_is_what_td_answers",
     "python test_touchdesigner.AiBuild.test_ai_build_reaches_out_picture_through_a_select_and_undo_restores",
     "python test_touchdesigner.AppPicture.test_app_and_blender_pictures_go_to_their_own_script_tops",
+    "python test_touchdesigner.OldBridgeFromApp.test_missing_from_app_is_added_inside_our_bridge_and_receives_the_picture",
     "python test_touchdesigner.AppPicture.test_swarm_and_surface_channels_are_received_within_limits",
     "python test_touchdesigner.Autostart.test_install_in_a_new_project_makes_the_start_file_and_sets_the_preference",
     "python test_touchdesigner.BlenderPicture.test_of_several_waiting_pictures_only_the_newest_is_used",
