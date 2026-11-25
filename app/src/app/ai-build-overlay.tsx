@@ -5,6 +5,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { listenAppWork } from './ai-live-work.ts'
+import { setCmStore } from './cm-work.ts'
 import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
@@ -39,6 +40,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
   const scene = useSyncExternalStore(aiBuild.subscribe, aiBuild.scene, aiBuild.scene)
   const live = useSyncExternalStore(aiBuild.subscribe, aiBuild.live, aiBuild.live)
   useEffect(() => listenAppWork(), []) // LIVE-BUILD-01: AI의 app_apply_steps가 이 작품에 바로 넣음(첫 짓기 중에만 답함)
+  useEffect(() => { setCmStore(store); return () => setCmStore(null) }, [store]) // CM-03: Code Mode 쓰기 질문(cm-*)이 이 작품에 답함(데스크톱 플래그 꺼지면 묻지 않음)
   const revision = useSyncExternalStore(store.subscribe, () => store.getSnapshot().committedRevision, () => store.getSnapshot().committedRevision)
   if (s.status === 'idle') return null
   const card = <section className="ai-build-card" role="region" aria-label="AI 짓기" aria-live="polite">

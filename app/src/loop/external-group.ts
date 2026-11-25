@@ -17,7 +17,7 @@
  *    절반만 된 작품을 남기지도, 사람이 보지 않은 채 나머지를 마저 쓰지도 않는다 — 원래 상태가 더 안전한 쪽).
  */
 
-export type StepEngine = 'td' | 'blender' | 'max' | 'live' | 'embedded-blender' | 'internal'
+export type StepEngine = 'td' | 'blender' | 'max' | 'live' | 'embedded-blender' | 'internal' | 'cm-blender' // cm-blender = CM-03 Code Mode가 앱 안 Blender 사본에 쓴 것(사이드카 실행 전 장면 사본 → mcp revert)
 /** 값 바꾸기 한 걸음. where = 그 프로그램 안의 자리(경로·이름) — 어댑터가 읽는다. */
 export interface GroupStep { id: string; engine: StepEngine; label: string; where: Record<string, unknown>; before: unknown; after: unknown }
 export type StepState =
