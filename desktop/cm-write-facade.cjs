@@ -11,16 +11,17 @@ const C = require('./cm-contract.cjs');
 const { createRunTx } = require('./cm-run-tx.cjs');
 
 const WRITE_TOOLS = [
-  { name: 'cm_execute', description: 'Code Mode (write preview): run a short async JS program in an isolated sandbox. Inside: await tools.call(id, args) → {status, callId, data, error} for read AND narrow write capabilities (blender.object.set_transform, app.graph.add_node/set_value/connect — find them with capabilities.search). Loops over many objects belong INSIDE the program that does the work: one blender.batch.set_transform {items} or blender.batch.exec {code: bpy} call instead of many single calls (same checks, one snapshot, one undo step). A large result comes back as an artifact handle; pass it on as { $artifact: handle } instead of copying it. Writes become a CANDIDATE only: Blender writes go to the app-managed scene copy with a snapshot, Renat graph writes stay staged outside the work. The answer has runId, state (preview | rolled-back | blocked) and a real diff. A person adopts or discards the candidate; if your program throws or times out, everything is rolled back and checked by reading the scene again.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, intent: { type: 'string' } }, required: ['code'] } },
+  { name: 'cm_execute', description: 'Code Mode (write preview): run a short async JS program in an isolated sandbox. Inside: await tools.call(id, args) → {status, callId, data, error} for read AND narrow write capabilities (blender.object.set_transform, app.graph.add_node/set_value/connect, app.work.apply, app.recipe.apply, app.music.apply, pd.patch.apply/code — find them with capabilities.search). Loops over many objects belong INSIDE the program that does the work: one blender.batch.set_transform {items} or blender.batch.exec {code: bpy} call instead of many single calls (same checks, one snapshot, one undo step). A large result comes back as an artifact handle; pass it on as { $artifact: handle } instead of copying it. Writes become a CANDIDATE only: Blender writes go to the app-managed scene copy with a snapshot, Renat graph, recipe, sequencer and in-app Pd writes stay staged outside the work (one undo step when adopted). The answer has runId, state (preview | rolled-back | blocked) and a real diff. A person adopts or discards the candidate; if your program throws or times out, everything is rolled back and checked by reading the scene again.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, intent: { type: 'string' } }, required: ['code'] } },
   { name: 'cm_rollback', description: 'Code Mode: discard the candidate of a run (Blender back to the snapshot, staged graph steps dropped) and report the readback.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } },
 ];
 
 /** @param {{ sandbox: object, registry: object, journal: object, car?: object, app?: object, av: () => object, now?: () => number }} o */
-function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now, makeTx = null, locks, lockWaitMs, onStart = null, routes, session, ext }) {
+function createWriteFacade({ sandbox, registry, journal, car = null, app = null, pd = null, av, now = Date.now, makeTx = null, locks, lockWaitMs, onStart = null, routes, session, ext, pdTx, pdVerify }) {
   // CM-06: makeTx = run 상태 기계를 감싸 다른 앱(따로 도는 Pd 엔진 등)의 baseline·되돌리기를 더하는 곳(cm-create.cjs) — 없으면 예전 그대로
   // CM-05: locks·lockWaitMs는 어느 쪽이든 같은 run 상태 기계(broker)로 — lock 먼저 → baseline
   // CMO-CAPS: routes.mcp·session = 그 AI 부름의 같은 call(직접 길과 같은 정책·소유권·호출 상한) · ext = Max·TD run 되돌리기(ai-mcp undoOne)
-  const o = { registry, journal, car, app, av, now, locks, lockWaitMs, ...(routes ? { routes } : {}), ...(session ? { session } : {}), ...(ext ? { ext } : {}) };
+  // CMO-CAND: pd = 앱 안 Pd 화면 질문(Pd 쓰기를 후보 글로 — 같은 거래 함수) · pdTx·pdVerify = 시험 주입(없으면 pd-app-tx 그대로)
+  const o = { registry, journal, car, app, pd, av, now, locks, lockWaitMs, ...(pdTx ? { pdTx } : {}), ...(pdVerify !== undefined ? { pdVerify } : {}), ...(routes ? { routes } : {}), ...(session ? { session } : {}), ...(ext ? { ext } : {}) };
   const tx = makeTx ? makeTx(o) : createRunTx(o);
   const recs = new Map();
   const sdk = (runId, allowed, seed) => async (method, p, ctx) => {
@@ -80,7 +81,7 @@ module.exports = { WRITE_TOOLS, createWriteFacade, codeModeWriteOn };
  * 앱 작품 연결(av.app)은 화면 질문(work.ask)이 있으면 켜짐 — 화면이 cm-work 작품을 안 넣었으면 begin이 baseline을 못 잡아 정직하게 거절.
  * 채택(commit)은 사람만: ai-mcp가 돌려주는 codeModeWrite.commit(runId, {parts}) — 화면 승인 단추 연결은 다음 작업(CM-03 문서 5절).
  */
-function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now, locks = require('./cm-lock.cjs').shared }) {
+function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, pd = null, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now, locks = require('./cm-lock.cjs').shared }) {
   // CM-05(세션 오염): ai-mcp 부름(key)마다 façade 하나(그 부름의 연결 상태 av로) · 채택·취소·카드는 runId → 그 façade(byRun). lock은 앱 본체 하나(shared)라 부름이 달라도 같은 Blender는 직렬.
   // CM-06: façade마다 창작(실험·재현·절차) 하나 — 절차 후보·등록은 모든 부름이 함께 봄(procs 하나) · 실험 job은 그 job을 만든 façade로(jobOwner)
   const byKey = new WeakMap(), byRun = new Map(), crOf = new WeakMap(), jobOwner = new Map(), procs = new Map();
@@ -106,7 +107,7 @@ function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry =
     const avOf = ctx.av ? () => ctx.av : () => lastAv;
     const j = journal();
     // CMO-CAPS(사용자 11-25 18:18 결정 3): 그 부름의 실제 연결 전부(Max·TD·Pd 포함 — 등록 ∩ 연결로만 보임) + mcp 길 = 그 부름의 같은 call(ctx.session)
-    f = createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: j, car, app: work ? { ask: work.ask } : null,
+    f = createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: j, car, app: work ? { ask: work.ask } : null, pd: pd && pd.ask ? { ask: (q) => pd.ask(q) } : null,
       av: () => { const av = avOf() || {}; return { ...av, blender: { ok: !!(car && av.blender && av.blender.ok) }, app: { ok: !!work } }; }, now, locks,
       // 세션 연결 상태에도 이 façade와 같은 Blender·작품 칸(작품은 화면 연결이라 세션 av에 없음 — broker가 세션 av를 씀)
       ...(ctx.session ? { routes: { mcp: require('./cm-broker.cjs').mcpRoute() }, session: () => { const s = ctx.session(); if (!s) return null; const av = s.av || {}; return { ...s, av: { ...av, blender: { ...(av.blender || {}), ok: !!(car && av.blender && av.blender.ok) }, app: { ok: !!work } } }; } } : {}), ...(ctx.ext ? { ext: ctx.ext } : {}),

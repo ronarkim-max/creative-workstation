@@ -18,9 +18,8 @@ import type { NodeId } from '../model/types.ts'
 import { aiBuild } from './ai-build-progress.ts'
 import { blendSync } from './blend-client.ts'
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
-import { worldLoop } from '../model/world-loop.ts'
-import { applyMusicOps, describeMusic } from '../loop/ai-music-ops.ts'
-import { newMusicId } from './music-shared.ts'
+import { describeMusic } from '../loop/ai-music-ops.ts'
+import { musicTxOps } from './cm-candidates.ts'
 import { answerCm, isCmOp, type CmAsk } from './cm-work.ts'
 
 type Ok = Extract<PlanOutcome, { ok: true }>
@@ -63,11 +62,11 @@ export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe' | 'mus
   if (q.op === 'read') return { ok: true, text: JSON.stringify({ ...describeGraph(now.document), sequencer: describeMusic(now.document.music) }).slice(0, MAX_READ) }
   // ARRANGE-2: 시퀀서(편곡)를 바로 지음 — 사람의 편집과 같은 함수 · music.set 한 번 = 실행 취소 한 칸 · 틀리면 아무것도 안 바뀜
   if (q.op === 'music') {
-    let made: ReturnType<typeof applyMusicOps>
+    let made: ReturnType<typeof musicTxOps>
     // STIME-01: 되풀이 구간은 작품에 하나 — 타임라인에 사는 구간을 AI가 고치면 그 구간을 음악 쪽으로 옮겨 고침(같은 구간 · 사본 안 남김 — model/world-loop.ts)
-    const d = now.document, loopOp = (q.ops ?? []).some((o) => (o as { op?: unknown } | null)?.op === 'loop'), lift = loopOp && !!d.timeline?.loop && !!d.music
-    try { made = applyMusicOps(lift ? { ...d.music!, loop: worldLoop(d)! } : d.music, q.ops ?? [], newMusicId) } catch (e) { return { ok: false, error: `안 넣었어요(시퀀서 그대로): ${e instanceof Error ? e.message : String(e)}` } }
-    const op: Op = { type: 'music.set', args: { music: made.music } }, ops: Op[] = [op, ...(lift ? [{ type: 'timeline.set', args: { timeline: { ...d.timeline!, loop: null } } } as Op] : [])]
+    // CMO-CAND: Code Mode 후보(cm-work)와 같은 함수(cm-candidates.ts musicTxOps)
+    try { made = musicTxOps(now.document, q.ops ?? []) } catch (e) { return { ok: false, error: `안 넣었어요(시퀀서 그대로): ${e instanceof Error ? e.message : String(e)}` } }
+    const ops = made.ops
     const r = s.store.dispatch({ id: `ai-music-${Date.now().toString(36)}-${s.calls}`, label: `AI가 짓는 중(시퀀서) · ${made.summary}`, origin: 'ai', ops })
     if (!r.ok) return { ok: false, error: `안 넣었어요(시퀀서 그대로): ${r.error.message}` }
     s.ops.push(...ops); s.calls++

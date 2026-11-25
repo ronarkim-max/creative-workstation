@@ -53,7 +53,7 @@ const { codeSha } = require('./cm-write.cjs');
  */
 function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = codeModeOn(), codeModeWrite = process.env.CW_CODE_MODE_WRITE === '1', locks = cmLock.shared, lockWaitMs = 5000 } = {}) {
   let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
-  const cmw = aiMcpWriteHook({ on: codeMode && codeModeWrite, car, work, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
+  const cmw = aiMcpWriteHook({ on: codeMode && codeModeWrite, car, work, pd, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
   const live = new Map(); // CM-05: 지금 도는 부름(id → run) — 동시 부름(parts)이 서로의 세션을 보지 않게
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
   // PC-CARD-01(PC 11-22 09:55): 동시 짓기의 프로그램별 부름(withApp:false · 앱 하나)은 자기 칸에 — 예전엔 같은 last를 덮어 늦게 끝난 Pd 부름의 기록

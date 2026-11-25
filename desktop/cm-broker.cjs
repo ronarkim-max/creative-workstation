@@ -157,6 +157,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     const pc = cap.policy === 'server' ? { ok: true, args } : checkCall(cap.tool, low, { av: e.av, calls: e.session ? e.session.calls() : 0, mineMax: e.session ? e.session.mineMax() : new Set() });
     if (!pc.ok) return no(pc.limit ? CODES.CALL_LIMIT : CODES.POLICY, pc.detail);
     const write = cap.effect !== 'read';
+    const revApp = cap.revisionApp || cap.app; // CMO-CAND: 상태가 다른 앱 문서 안에 사는 capability(앱 안 Pd 트랙 패치 = 작품 문서) — 그 앱 revision으로 stale 검사
     // CM-05 lock: 같은 앱·대상 쓰기는 한 run씩(잡은 것은 endRun·releaseLocks까지 — 미리 보기 동안도 남이 위에 쓰지 않게)
     const resource = write ? resourceOf(cap, e) : null;
     if (resource && !r.held.has(resource)) {
@@ -169,8 +170,8 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     }
     let warnings;
     if (write && revisionOf) {
-      const cur = await revOf(cap.app);
-      const seen = r.revs[cap.app] !== undefined ? r.revs[cap.app] : r.revision;
+      const cur = await revOf(revApp);
+      const seen = r.revs[revApp] !== undefined ? r.revs[revApp] : r.revision;
       if (cur === null || !seen) { // CM-05: 지금 상태를 못 읽음 = stale 검사를 못 함 — 정직하게
         if (unknownRevision === 'block') return no(CODES.REVISION_UNKNOWN, `${cap.app}의 지금 상태(revision)를 읽을 수 없어 사람이 그새 고쳤는지 확인 못 해요 — 쓰지 않음`);
         warnings = [`${CODES.REVISION_UNKNOWN}: ${cap.app}의 revision을 몰라 stale 검사를 못 했어요(lock으로 다른 실행과는 섞이지 않음 · 사람 직접 편집은 못 알아봄)`];
@@ -199,7 +200,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
       res = write ? { ...C.unknown(null, routeName, `${tmo}ms 넘음 — 됐는지 몰라요(자동 재시도 없음 · 다시 보내지 말고 읽어 보기)`), error: { code: CODES.TIMEOUT, detail: `${tmo}ms 넘음 — 됐는지 몰라요(자동 재시도 없음 · readback)`, retryable: false } } : C.failed(null, routeName, CODES.TIMEOUT, `${tmo}ms 넘음`, true);
       const tracked = real.then(async (late) => { // 늦게 온 진짜 답: 기록 · 쓰기였으면 지금 revision을 이 run 기준으로(lock을 잡은 채라 남의 것이 아님)
         journal.late(callId, late || {});
-        if (write && revisionOf && late && (late.status === 'ok' || late.status === 'failed')) { const nr = await revOf(cap.app); if (nr) r.revs[cap.app] = nr; }
+        if (write && revisionOf && cap.rollback !== 'copy-only' && late && (late.status === 'ok' || late.status === 'failed')) { const nr = await revOf(revApp); if (nr) r.revs[revApp] = nr; }
       }).catch(() => {}).finally(() => { r.inflight.delete(tracked); maybeRelease(runId); });
       r.inflight.delete(real); r.inflight.add(tracked); // settled()는 늦은 답 기록까지 기다림
     } else { res = raced; r.inflight.delete(real); }
@@ -211,7 +212,8 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
       if (put.ok) res = { ...res, data: undefined, text: undefined, artifactIds: [put.handle], artifact: { handle: put.handle, bytes: put.bytes, json: res.data !== undefined }, preview: full.slice(0, 1024) };
       else { const keep = Math.max(0, r.ctx.maxOutputBytes - 256); res = { ...res, data: undefined, text: full.slice(0, keep), truncated: { bytes: ob, limit: r.ctx.maxOutputBytes, code: CODES.OUTPUT_TOO_BIG, artifact: put.code } }; }
     }
-    if (write && revisionOf && (res.status === 'ok' || res.status === 'failed')) { const nr = await revOf(cap.app); r.revs[cap.app] = nr ?? ''; r.revision = nr ?? ''; if (nr) res.revision = nr; } // 우리 쓰기(실패해도 장면이 바뀌었을 수 있음)로 바뀐 revision을 이 run의 기준으로 // 우리 쓰기로 바뀐 revision을 이 run의 기준으로
+    // CMO-CAND: 후보 쓰기(copy-only — 앱을 안 바꿈)는 기준을 옮기지 않음(그 사이 사람 편집을 우리 것으로 삼지 않게)
+    if (write && revisionOf && cap.rollback !== 'copy-only' && (res.status === 'ok' || res.status === 'failed')) { const nr = await revOf(revApp); r.revs[revApp] = nr ?? ''; r.revision = nr ?? ''; if (nr) res.revision = nr; } // 우리 쓰기(실패해도 장면이 바뀌었을 수 있음)로 바뀐 revision을 이 run의 기준으로 // 우리 쓰기로 바뀐 revision을 이 run의 기준으로
     journal.settle(callId, res);
     return res;
     }

@@ -55,7 +55,7 @@ function sceneDiff(before, after) {
  * CMO-CAPS: o.ext = 실물에 바로 쓰는 앱(Max·TD)의 run 되돌리기 — 직접 길 AI 카드 되돌리기와 같은 함수(ai-mcp undoOne)를 주입:
  *   undo({max:[varname], td:[path]}) → {ok, text} · check({max, td}) → {max:[아직 있는 것], td:[…]} | null(못 읽음) · forget({max, td})(세션 기록에서 뺌)
  */
-function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now, locks, lockWaitMs, ext = null } = {}) {
+function createRunTx({ registry, journal, car = null, app = null, pd = null, av = () => ({}), routes = {}, session = () => null, now = Date.now, locks, lockWaitMs, ext = null, pdTx = null, pdVerify } = {}) { // CMO-CAND: pd = 앱 안 Pd 화면 질문({ask}) — Pd 쓰기 후보
   const txs = new Map();
   const reg = withWrites(registry);
   const log = () => BC.readLog(car, GEN); // 체크포인트 공통 부분(blender-checkpoint.cjs — 직접 MCP AI 부름과 같은 함수)
@@ -77,7 +77,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     if (a !== '*') return ''; // 그 밖의 앱(예: 따로 도는 Pd 엔진) — revision 공급자 없음(CM-04 그대로 · stale 검사 꺼짐을 정직하게)
     return app ? `a:${await appRevision()}` : ''; // '*' = 작품 기준
   }
-  const wr = writeRoute({ car, app, txOf: (id) => txs.get(id) });
+  const wr = writeRoute({ car, app, pd, txOf: (id) => txs.get(id), pdTx, ...(pdVerify !== undefined ? { pdVerify } : {}) });
   // CM-06: 다른 native 길(예: 따로 도는 Pd 엔진 — cap.via 있음)이 오면 via로 나눔 · 없으면 예전 그대로
   const native = routes.native ? { available: (cap) => (cap.via ? routes.native.available(cap) : wr.available(cap)), exec: (cap, a, env) => (cap.via ? routes.native.exec(cap, a, env) : wr.exec(cap, a, env)) } : wr;
   // CODE-MODE-OPTIMIZATION-01 5절(CM-07 B arm 발견 고침): mcp 길(ai-mcp의 같은 call)로 보낸 Blender 코드 실행도 이 run의 쓰기로 셈 —
@@ -123,7 +123,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       }
       if (app && a.app && a.app.ok && apps.includes('app')) base.app = { revision: await appRevision() };
     } catch (e) { if (base.blender && base.blender.pin) await mcp('unpin', { pin: base.blender.pin }); broker.endRun(ctx.runId); return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
-    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], ext: { max: [], td: [] }, extKept: false, extUndone: false, preview: null, outcome: null, at: now() });
+    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], music: [], pd: null, ext: { max: [], td: [] }, extKept: false, extUndone: false, preview: null, outcome: null, at: now() });
     return ctx;
   }
 
@@ -157,6 +157,10 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   }
 
   const extAny = (tx) => tx.ext.max.length + tx.ext.td.length > 0;
+  /** CMO-CAND: 작품 후보 전부(단계·시퀀서·앱 안 Pd 글) — 화면 cm-preview·cm-commit에 한꺼번에 */
+  const pdCand = (tx) => (tx.pd && tx.pd.patch !== tx.pd.base ? { patch: tx.pd.patch, expect: tx.pd.base, track: tx.pd.track } : null);
+  const appAny = (tx) => tx.staged.length > 0 || tx.music.length > 0 || !!pdCand(tx);
+  const appCand = (tx) => ({ steps: tx.staged.slice(), music: tx.music.slice(), pd: pdCand(tx) });
   /** CMO-CAPS: 이 run이 Max·TD에 더한 것 지우고 다시 읽어 확인 — 남았거나 못 읽으면 unknown(덮지 않음·정직하게) */
   async function undoExt0(tx, why) {
     if (!extAny(tx)) return { status: 'none' };
@@ -183,9 +187,9 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     // 확인 못 했고 이 run 쓰기가 장면에 남았을 수 있으면(blocked) lock을 그대로 — 그 위에 다른 쓰기가 섞이지 않게(사람이 확인 뒤 release(runId)).
     // 이 run 쓰기가 하나도 없으면(남이 바꿔 blocked) 지킬 것이 없어 놓음
     if (b.status !== 'unknown' || b.mine === 0) { if (!keepLocks) broker.releaseLocks(runId); } else tx.lockKept = true;
-    const dropped = tx.staged.length; tx.staged = [];
+    const dropped = tx.staged.length, droppedM = tx.music.length, droppedP = pdCand(tx) ? 1 : 0; tx.staged = []; tx.music = []; tx.pd = null;
     tx.state = b.status === 'unknown' || e.status === 'unknown' ? 'blocked' : 'rolled-back';
-    tx.outcome = { reason: String(reason).slice(0, 300), blender: b, app: { status: 'rolled-back', detail: dropped ? `후보 ${dropped}단계 버림(작품은 그대로)` : '작품 후보 없음' }, ...(e.status !== 'none' ? { ext: e } : {}) };
+    tx.outcome = { reason: String(reason).slice(0, 300), blender: b, app: { status: 'rolled-back', detail: dropped || droppedM || droppedP ? `후보 버림(작품은 그대로): 단계 ${dropped} · 시퀀서 연산 ${droppedM} · 앱 안 Pd 글 ${droppedP}` : '작품 후보 없음' }, ...(e.status !== 'none' ? { ext: e } : {}) };
     return { status: tx.state === 'blocked' ? 'unknown' : 'ok', state: tx.state, ...tx.outcome };
   }
 
@@ -197,9 +201,9 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       const st = await runEntries(tx);
       out.blender = { before: tx.baseline.blender.hash, after: st.hash, changed: st.hash !== tx.baseline.blender.hash, entries: st.entries.map((e) => e.id), diff: sceneDiff(tx.baseline.blender.scene, await sceneInfo()), writes: tx.blenderEntries.length };
     }
-    if (tx.staged.length) {
-      const r = await app.ask({ op: 'cm-preview', steps: tx.staged });
-      out.app = { steps: tx.staged.slice(), ok: !!(r && r.ok), ...(r && r.ok ? { preview: JSON.parse(r.text) } : { error: (r && r.error) || '화면 답 없음' }) };
+    if (appAny(tx)) {
+      const r = await app.ask({ op: 'cm-preview', ...appCand(tx) });
+      out.app = { steps: tx.staged.slice(), ...(tx.music.length ? { music: tx.music.length } : {}), ...(pdCand(tx) ? { pd: { chars: tx.pd.patch.length, calls: tx.pd.calls } } : {}), ok: !!(r && r.ok), ...(r && r.ok ? { preview: JSON.parse(r.text) } : { error: (r && r.error) || '화면 답 없음' }) };
     }
     if (extAny(tx)) out.ext = { max: tx.ext.max.slice(), td: tx.ext.td.slice(), note: 'Max·TD에 이미 들어가 있음(앱이 만든 우리 패치·/cw_ai 안 · 버리면 지우고 다시 읽어 확인)' };
     tx.preview = out; tx.state = 'preview';
@@ -249,10 +253,10 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       if (e.status !== 'none') notes.push(e.detail);
     }
     const extStep = extAny(tx) ? { runId, max: tx.ext.max.slice(), td: tx.ext.td.slice() } : null;
-    const steps = wantA ? tx.staged.slice() : [];
-    if (!wantA && tx.staged.length) notes.push(`작품 후보 ${tx.staged.length}단계 안 채택(버림)`);
-    if (!blender && !steps.length && !extStep) { await dropPin(tx); tx.state = 'committed'; tx.outcome = { empty: true, notes }; rel(); return { status: 'ok', state: 'committed', empty: true, notes }; }
-    const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), steps, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender, ...(extStep ? { ext: extStep } : {}) });
+    const cand = wantA ? appCand(tx) : { steps: [], music: [], pd: null };
+    if (!wantA && appAny(tx)) notes.push(`작품 후보 안 채택(버림): 단계 ${tx.staged.length} · 시퀀서 연산 ${tx.music.length} · 앱 안 Pd 글 ${pdCand(tx) ? 1 : 0}`);
+    if (!blender && !cand.steps.length && !cand.music.length && !cand.pd && !extStep) { await dropPin(tx); tx.state = 'committed'; tx.outcome = { empty: true, notes }; rel(); return { status: 'ok', state: 'committed', empty: true, notes }; }
+    const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), ...cand, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender, ...(extStep ? { ext: extStep } : {}) });
     if (!r || !r.ok) {
       const rb = await rollback(runId, `화면이 채택을 거절: ${(r && r.error) || '답 없음'}`, { keepLocks });
       return { ...rb, status: rb.state === 'blocked' ? 'unknown' : 'rejected', error: { code: /stale/.test(String(r && r.error)) ? C.CODES.STALE_REVISION : C.CODES.TOOL_ERROR, detail: String((r && r.error) || '화면 답 없음').slice(0, 600) } };
@@ -279,7 +283,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
 
   /** 사람이 blocked run을 확인한 뒤 lock을 놓음(자동으로는 안 놓음) */
   const release = (runId) => { const t = txs.get(runId); if (!t) return false; t.lockKept = false; return broker.releaseLocks(runId); };
-  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), ext: { max: t.ext.max.slice(), td: t.ext.td.slice(), kept: t.extKept, undone: t.extUndone }, blenderWrites: t.blenderEntries.length, pin: t.baseline.blender ? { id: t.baseline.blender.pin || null, kept: !!t.baseline.blender.pinKept, dropped: !!t.baseline.blender.pinDropped } : null, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
+  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), music: t.music.slice(), pd: t.pd ? { chars: t.pd.patch.length, base: t.pd.base.length, calls: t.pd.calls, changed: t.pd.patch !== t.pd.base } : null, ext: { max: t.ext.max.slice(), td: t.ext.td.slice(), kept: t.extKept, undone: t.extUndone }, blenderWrites: t.blenderEntries.length, pin: t.baseline.blender ? { id: t.baseline.blender.pin || null, kept: !!t.baseline.blender.pinKept, dropped: !!t.baseline.blender.pinDropped } : null, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
   return { broker, registry: reg, begin, finish, preview, commit, rollback, release, state, undoExt, STATES };
 }
 

@@ -105,7 +105,7 @@ function runView(out, journal) {
   const p = out.preview || null;
   const parts = [];
   if (p && p.blender && p.blender.changed) parts.push('blender');
-  if (p && p.app && p.app.steps && p.app.steps.length) parts.push('app');
+  if (p && p.app && ((p.app.steps && p.app.steps.length) || p.app.music || p.app.pd)) parts.push('app'); // CMO-CAND: 시퀀서·앱 안 Pd 후보만 있어도 작품 몫
   if (p && p.pd && p.pd.changed) parts.push('pd');
   const failed = !['preview', 'committed'].includes((out.tx && out.tx.state) || out.state);
   const we = out.worker && out.worker.status !== 'ok' && out.worker.error ? out.worker.error : null;

@@ -17,6 +17,7 @@
  */
 const crypto = require('node:crypto');
 const C = require('./cm-contract.cjs');
+const CAND = require('./cm-candidates.cjs'); // CMO-CAND(사용자 11-26 06:0x "코드로"): recipe·music·앱 안 Pd 쓰기 후보 판
 /** 사이드카 기록의 code_sha와 같은 꼴(sha256 앞 16자) — 이 run이 보낸 쓰기만 골라 되돌리려고 */
 const codeSha = (code) => crypto.createHash('sha256').update(String(code), 'utf8').digest('hex').slice(0, 16);
 
@@ -129,7 +130,9 @@ const WRITE_CAPS = Object.freeze([
     description: 'Renat 작품에 단계 묶음({add}·{set}·{connect} — 직접 app_apply_steps와 같은 말)을 후보로(채택 전에는 작품 밖 · 같은 검사 planFromAI로 미리 보기 · 채택 = 작품 명령 한 칸)' }),
   base({ id: 'app.graph.read', tool: 'app_read_work', app: 'app', effect: 'read', ownership: 'app:work', rollback: 'none', routes: ['native'], limits: L(15000, 150000),
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-    description: 'Renat 작품 그래프(노드·포트·연결·값) 지금 그대로 + 이 run의 후보 단계' }),
+    description: 'Renat 작품 그래프(노드·포트·연결·값)·시퀀서 지금 그대로 + 이 run의 후보 단계' }),
+  // CMO-CAND: 시작 조각·시퀀서·앱 안 Pd 쓰기도 후보로(같은 도구·같은 공통 정책 · 채택 = 작품 명령 한 칸) — cm-candidates.cjs
+  ...CAND.CAND_CAPS,
 ]);
 /** 읽기 BUILTIN도 이 run에서는 사이드카 길(native)로 — 세션(mcp)이 없을 때 */
 const NATIVE_TOO = new Set(['blender.scene.inspect', 'blender.object.inspect']);
@@ -153,7 +156,8 @@ function withWrites(reg) {
   const extra = new Map(WRITE_CAPS.map((c) => [c.id, c]));
   const widen = (c) => (c && NATIVE_TOO.has(c.id) ? Object.freeze({ ...c, routes: [...new Set([...c.routes, 'native'])] }) : c);
   const get = (id) => extra.get(id) || widen(reg.get(id));
-  const connected = (av = {}) => [...reg.connected(av).filter((c) => !extra.has(c.id)).map(widen), ...WRITE_CAPS.filter((c) => av[c.app] && av[c.app].ok)]; // 같은 id면 Code Mode 판(후보)이 이김
+  const on = (c, av) => (CAND.IDS.has(c.id) ? CAND.candConnected(c, av) : !!(av[c.app] && av[c.app].ok));
+  const connected = (av = {}) => [...reg.connected(av).filter((c) => !extra.has(c.id)).map(widen), ...WRITE_CAPS.filter((c) => on(c, av))]; // 같은 id면 Code Mode 판(후보)이 이김
   /** CMO-3: 한/영·동의어·순위·빈 결과 관련 기능·허락 밖 대체(cm-context searchList) — 표면·범위 그대로(등록 ∩ 연결 ∩ only) */
   const search = (av, query = '', opts = {}) => require('./cm-context.cjs').searchList(connected(av), query, opts);
   function describe(av, ids = [], only) {
@@ -168,11 +172,14 @@ function withWrites(reg) {
  * native route(사이드카 + 화면 후보). tx = cm-run-tx의 run 상태 칸(blenderEntries·staged). 이 route는 기록만 하고 판정은 broker가 이미 끝냄.
  * car = 사이드카 관리자({ internal }) · app = { ask(q) } (app-work-main의 ask와 같은 꼴, cm- 질문)
  */
-function writeRoute({ car, app, txOf }) {
+function writeRoute({ car, app, pd = null, txOf, pdTx = null, pdVerify }) {
+  /** 지금까지의 작품 후보 전체(단계·시퀀서·Pd 글) — 화면 cm-preview·cm-commit이 한꺼번에 같은 검사로 */
+  const stagedFor = (tx) => (o = {}) => ({ steps: tx.staged, music: tx.music || [], pd: tx.pd && tx.pd.patch !== tx.pd.base ? { patch: tx.pd.patch, expect: tx.pd.base, track: tx.pd.track } : null, ...o });
   return {
     available: (cap) => {
       if (SIDE_KIND[cap.id]) return car ? true : '앱 안 Blender 관리자가 없어요';
-      if (cap.app === 'app' && (STEP[cap.id] || cap.id === 'app.work.apply') || cap.id === 'app.graph.read') return app ? true : '화면(작품)이 없어요';
+      if (CAND.PD_IDS.has(cap.id)) return app && pd ? true : '화면(작품)·앱 안 Pd가 없어요';
+      if (cap.app === 'app' && (STEP[cap.id] || CAND.IDS.has(cap.id) || cap.id === 'app.work.apply') || cap.id === 'app.graph.read') return app ? true : '화면(작품)이 없어요';
       return 'CM-03 길이 아닌 capability';
     },
     exec: async (cap, args, env) => {
@@ -193,15 +200,29 @@ function writeRoute({ car, app, txOf }) {
         if (a.status !== 'success') return C.failed(null, 'native', C.CODES.TOOL_ERROR, a.message || 'Blender가 거절', false, entry !== null ? { data: { entry } } : {});
         return C.ok(null, 'native', kind === 'execute_code' ? { entry, changed: !!a.result.changed, printed: String(a.result.result || '').slice(0, 2000) } : a.result);
       }
+      if (CAND.PD_IDS.has(cap.id)) {
+        const r = await CAND.pdCandidate({ cap, lowered: env.lowered, tx, pd, app, pdTx: pdTx || require('./pd-app-tx.cjs').appPdTx, verify: pdVerify === undefined ? require('./pd-app-tx.cjs').verifyPatch : pdVerify, stagedFor: stagedFor(tx) });
+        return r;
+      }
+      if (cap.id === 'app.music.apply') {
+        const more = env.lowered.ops;
+        if (tx.music.length + more.length > CAND.MAX_MUSIC) return C.rejected(null, 'native', C.CODES.CALL_LIMIT, `한 run의 시퀀서 후보는 ${CAND.MAX_MUSIC}연산까지(지금 ${tx.music.length})`);
+        const r = await app.ask({ op: 'cm-preview', ...stagedFor(tx)({ music: [...tx.music, ...more] }) });
+        if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, `후보에 안 넣었어요(작품 그대로): ${(r && r.error) || '화면 답 없음'}`);
+        tx.music.push(...more);
+        return C.ok(null, 'native', { stagedMusic: tx.music.length, preview: safeJson(r.text) });
+      }
       if (cap.id === 'app.graph.read') {
-        const r = await app.ask({ op: 'cm-read', steps: tx.staged.slice() });
+        const r = await app.ask({ op: 'cm-read', ...stagedFor(tx)({ steps: tx.staged.slice() }) });
         if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, (r && r.error) || '화면 답 없음', true);
         return C.ok(null, 'native', safeJson(r.text));
       }
       // 작품 후보: 같은 검사(화면 planFromAI)를 지금까지의 후보 + 이 단계로 미리 봄 — 통과해야 후보에 둠(작품은 그대로)
-      const more = cap.id === 'app.work.apply' ? env.lowered.steps : [STEP[cap.id](args)];
+      const more = cap.id === 'app.work.apply' ? env.lowered.steps
+        : cap.id === 'app.recipe.apply' ? [{ recipe: { name: args.name, params: { ...(args.law ? { law: args.law } : {}), ...(args.voice ? { voice: args.voice } : {}), ...(args.picture ? { picture: args.picture } : {}) }, ...(args.as ? { as: args.as } : {}) } }]
+          : [STEP[cap.id](args)];
       if (tx.staged.length + more.length > 64) return C.rejected(null, 'native', C.CODES.CALL_LIMIT, `한 run의 작품 후보는 64단계까지(지금 ${tx.staged.length})`);
-      const r = await app.ask({ op: 'cm-preview', steps: [...tx.staged, ...more] });
+      const r = await app.ask({ op: 'cm-preview', ...stagedFor(tx)({ steps: [...tx.staged, ...more] }) });
       if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, `후보에 안 넣었어요(작품 그대로): ${(r && r.error) || '화면 답 없음'}`);
       tx.staged.push(...more);
       return C.ok(null, 'native', { staged: tx.staged.length, preview: safeJson(r.text) });

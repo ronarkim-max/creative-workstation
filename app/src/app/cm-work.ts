@@ -2,15 +2,20 @@
  * CODE-MODE-HYBRID-01 CM-03 — 화면 쪽 Code Mode 쓰기 답(데스크톱 cm-run-tx.cjs가 app-work 질문 'cm-*'로 묻는다).
  * 작품의 정본은 화면 문서 저장소 — 데스크톱은 작품을 갖지 않는다(LIVE-BUILD-01과 같은 꼴). 새 그래프·새 Undo를 만들지 않는다:
  *  - cm-revision: 작품 committed revision(run baseline · 쓰기 전 stale 검사)
- *  - cm-read:     작품 그래프 그대로(describeGraph) + 이 run 후보 단계
+ *  - cm-read:     작품 그래프 그대로(describeGraph) + 시퀀서 + 이 run 후보 단계
+ *  CMO-CAND(사용자 11-26 06:0x "코드로"): 후보 = 단계 말({add}·{set}·{connect}… + {recipe}) · 시퀀서 연산(music) · 앱 안 Pd 트랙 후보 글(pd) —
+ *    셋 다 작품 문서 안이라 미리 보기·채택이 같은 작품 명령 하나(cm-candidates.ts — 직접 길과 같은 함수·같은 검사)
  *  - cm-preview:  후보 단계를 같은 검사(planFromAI)로 지금 작품 위에 **돌려 보기만**(작품 그대로) → 요약 + 값 바꾸기 전/후(diff)
  *  - cm-commit:   revision이 baseline 그대로일 때만(사람이 그새 고쳤으면 stale — 덮지 않음) planFromAI → 작품 명령 한 칸(origin 'ai')
  *                 + Blender 걸음('cm-blender', cm-blender-port.ts)을 runGrouped 묶음 하나 = **실행 취소 한 칸**(Ctrl+Z 한 번에 둘 다).
  * 첫 짓기 세션(ai-live-work)과 따로 — Code Mode는 대화·요청 어디서든 그 작품(setCmStore)에.
  */
 import type { DocumentStore } from '../model/history.ts'
-import type { Op } from '../model/commands.ts'
+import { executeTransaction, type Op } from '../model/commands.ts'
 import { describeGraph, planFromAI } from '../loop/ai-plan.ts'
+import { musicOrEmpty } from '../model/timeline.ts'
+import { describeMusic } from '../loop/ai-music-ops.ts'
+import { expandRecipes, musicTxOps, withPdCandidate, type CmPd } from './cm-candidates.ts'
 import type { GroupStep } from '../loop/external-group.ts'
 import { runGrouped } from './undo-group.ts'
 
@@ -18,7 +23,7 @@ let store: DocumentStore | null = null
 /** Code Mode가 쓸 작품(AI 부름을 시작한 쪽이 넣음 · null = 끔) */
 export function setCmStore(s: DocumentStore | null): void { store = s }
 
-export interface CmAsk { op: string; steps?: unknown[]; baseRevision?: string | null; label?: string; runId?: string; blender?: { entry: number; before: string; after: string; /** CMO-BTX: run 체크포인트(있으면 Ctrl+Z가 이것으로 run 시작 장면에) */ pin?: number } | null; /** CMO-CAPS: 이 run이 Max·TD에 더한 것(채택하면 Ctrl+Z 한 칸 — 화면은 runId만 보냄) */ ext?: { runId: string; max: string[]; td: string[] } | null }
+export interface CmAsk { op: string; steps?: unknown[]; /** CMO-CAND: 시퀀서 연산(app_music 말) */ music?: unknown[]; /** CMO-CAND: 앱 안 Pd 트랙 후보 글(데스크톱 patch-control 거래가 만든 것) */ pd?: CmPd | null; baseRevision?: string | null; label?: string; runId?: string; blender?: { entry: number; before: string; after: string; /** CMO-BTX: run 체크포인트(있으면 Ctrl+Z가 이것으로 run 시작 장면에) */ pin?: number } | null; /** CMO-CAPS: 이 run이 Max·TD에 더한 것(채택하면 Ctrl+Z 한 칸 — 화면은 runId만 보냄) */ ext?: { runId: string; max: string[]; td: string[] } | null }
 type Answer = { ok: boolean; text?: string; error?: string }
 export const isCmOp = (op: unknown): boolean => typeof op === 'string' && op.startsWith('cm-')
 
@@ -35,26 +40,60 @@ function brief(ops: readonly Op[]) {
 }
 const fail = (o: { problems: string[] }) => o.problems.slice(0, 8).join(' · ')
 
+type Built = { ok: true; tx: { id: string; label: string; origin: 'ai'; ops: Op[] }; summary: string; graphOps: Op[]; aliases: string[]; music: { summary: string; ops: number } | null; pd: { track: string; chars: number } | null } | { ok: false; error: string }
+/** 후보 전부(단계·시퀀서·Pd) → 지금 작품 위 작품 명령 하나(돌려 보기까지 — 작품은 그대로). 틀리면 이유(아무것도 안 넣음) */
+function build(q: CmAsk): Built {
+  const now = store!.getCommittedState()
+  const ex = expandRecipes(Array.isArray(q.steps) ? q.steps.slice(0, 64) : [])
+  if ('error' in ex) return { ok: false, error: ex.error }
+  const music = Array.isArray(q.music) ? q.music.slice(0, 256) : [], pd = q.pd && typeof q.pd === 'object' ? q.pd : null
+  if (!ex.steps.length && !music.length && !pd) return { ok: false, error: '후보가 비었어요' }
+  let graphOps: Op[] = [], base: { id: string; label: string; origin: 'ai'; ops: Op[] } = { id: `cm-${Date.now().toString(36)}`, label: 'Code Mode', origin: 'ai', ops: [] }
+  const parts: string[] = []
+  if (ex.steps.length) {
+    const o = plan(ex.steps)
+    if (!o.ok) return { ok: false, error: fail(o) }
+    graphOps = o.ops; base = { ...structuredClone(o.proposal.transaction), origin: 'ai' }; parts.push(o.summary)
+  }
+  let extra: Op[] = [], mSum: { summary: string; ops: number } | null = null, pdOut: { track: string; chars: number } | null = null
+  if (music.length || pd) {
+    const d = now.document
+    let m = d.music
+    if (music.length) {
+      try { const r = musicTxOps(d, music); extra = r.ops; m = r.music; mSum = { summary: r.summary, ops: music.length }; parts.push(`시퀀서: ${r.summary}`) } catch (e) { return { ok: false, error: `시퀀서 후보: ${e instanceof Error ? e.message : String(e)}` } }
+    }
+    if (pd) {
+      const w = withPdCandidate(musicOrEmpty({ music: m, timeline: d.timeline }), pd)
+      if ('error' in w) return { ok: false, error: w.error }
+      const set: Op = { type: 'music.set', args: { music: w.music } }
+      extra = extra.length ? [set, ...extra.slice(1)] : [set]
+      pdOut = { track: w.track, chars: pd.patch.length }; parts.push(`앱 안 Pd 패치(${pd.patch.length}자)`)
+    }
+  }
+  const tx = { ...base, ops: [...base.ops, ...extra] }
+  if (extra.length) { const dry = executeTransaction(now, tx); if (!dry.ok) return { ok: false, error: `작품 명령이 거절(작품 그대로): ${dry.error.message}` } }
+  return { ok: true, tx, summary: parts.join(' · '), graphOps, aliases: ex.aliases, music: mSum, pd: pdOut }
+}
+
 export async function answerCm(q: CmAsk): Promise<Answer> {
   if (!store) return { ok: false, error: 'Code Mode가 쓸 작품이 없어요' }
   const now = store.getCommittedState()
   if (q.op === 'cm-revision') return { ok: true, text: JSON.stringify({ revision: String(now.revision) }) }
   const steps = Array.isArray(q.steps) ? q.steps.slice(0, 64) : []
-  if (q.op === 'cm-read') return { ok: true, text: JSON.stringify({ ...describeGraph(now.document), revision: String(now.revision), staged: steps }).slice(0, 150_000) }
+  if (q.op === 'cm-read') return { ok: true, text: JSON.stringify({ ...describeGraph(now.document), sequencer: describeMusic(now.document.music), revision: String(now.revision), staged: steps, ...(Array.isArray(q.music) && q.music.length ? { stagedMusic: q.music.length } : {}), ...(q.pd ? { stagedPd: { chars: q.pd.patch.length } } : {}) }).slice(0, 150_000) }
   if (q.op === 'cm-preview') {
-    if (!steps.length) return { ok: false, error: 'steps가 비었어요' }
-    const o = plan(steps)
-    if (!o.ok) return { ok: false, error: fail(o) }
-    return { ok: true, text: JSON.stringify({ summary: o.summary, ops: brief(o.ops), revision: String(now.revision) }) }
+    const b = build(q)
+    if (!b.ok) return { ok: false, error: b.error }
+    return { ok: true, text: JSON.stringify({ summary: b.summary, ops: brief(b.graphOps), revision: String(now.revision), ...(b.aliases.length ? { aliases: b.aliases } : {}), ...(b.music ? { music: b.music } : {}), ...(b.pd ? { pd: b.pd } : {}) }) }
   }
   if (q.op === 'cm-commit') {
     if (q.baseRevision != null && String(now.revision) !== String(q.baseRevision)) return { ok: false, error: `stale-revision: 작품이 이 run이 본 뒤에 바뀌었어요(${q.baseRevision} → ${now.revision}) — 덮지 않음` }
     const label = (q.label || 'Code Mode').slice(0, 120)
     let doc
-    if (steps.length) {
-      const o = plan(steps)
-      if (!o.ok) return { ok: false, error: `안 넣었어요(작품 그대로): ${fail(o)}` }
-      doc = { ...structuredClone(o.proposal.transaction), label: `${label} · ${o.summary}`, origin: 'ai' as const }
+    if (steps.length || (Array.isArray(q.music) && q.music.length) || q.pd) {
+      const b = build(q)
+      if (!b.ok) return { ok: false, error: `안 넣었어요(작품 그대로): ${b.error}` }
+      doc = { ...b.tx, label: `${label} · ${b.summary}`.slice(0, 200), origin: 'ai' as const }
     }
     const extStep: GroupStep[] = q.ext && typeof q.ext.runId === 'string' ? [{ id: 'cm-ext', engine: 'cm-ext', label: `Max·TD(Code Mode) ${[...(q.ext.max || []), ...(q.ext.td || [])].length}개`, where: { runId: q.ext.runId }, before: 'absent', after: 'present' }] : []
     const extra: GroupStep[] = [...extStep, ...(q.blender ? [{ id: 'cm-blender', engine: 'cm-blender' as const, label: '앱 안 Blender(Code Mode)', where: { entry: q.blender.entry, ...(Number.isInteger(q.blender.pin) ? { pin: q.blender.pin } : {}) }, before: q.blender.before, after: q.blender.after }] : [])]

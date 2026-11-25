@@ -7,7 +7,7 @@ export const musicTransport = new MusicTransport()
 // 시험·검증 손잡이(읽기 위주): 실제 적용 기록·보낸 계획·같은 엔진으로 그리기
 ;(globalThis as unknown as { __cwMusic?: unknown }).__cwMusic = { transport: musicTransport, render: renderMusic, sessionSamples }
 
-export const newMusicId = (p: string): string => `${p}-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
+export { newMusicId } from './music-id.ts'
 
 export interface MusicApi {
   music: MusicSection

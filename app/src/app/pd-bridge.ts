@@ -12,13 +12,13 @@
  * 표시(mark)만으로는 작품을 바꾸지 않는다(11-19 PC: 빈 트랙이 남던 것).
  */
 import { transaction } from './editing.ts'
-import { addTrack } from '../model/music-edit.ts'
+import { addPdTrack } from './cm-candidates.ts'
 import type { MusicSection, MusicTrack } from '../model/music.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { graphToFudi, pdProblems, PD_PATCH_MAX, type PdGraph } from '../model/music-pd.ts'
 import { pdEngine } from '../worklets/pd-kernel.ts'
 import { loadPd } from './pd-wasm-load.ts'
-import { musicTransport, newMusicId } from './music-shared.ts'
+import { musicTransport } from './music-shared.ts'
 import { musicStoreNow } from './music-store.ts'
 
 export const PD_PATCH_COMPACT = 48000
@@ -74,9 +74,7 @@ function ensureTrack(): { music: MusicSection; track: MusicTrack } | { error: st
   const m = musicOrEmpty(store.getSnapshot().document)
   const have = pdTrack(m)
   if (have) { target = have.id; return { music: m, track: have } }
-  const made = addTrack(m, 'bass', newMusicId, 'Pd · AI')
-  const id = made.trackId
-  const next = { ...made.music, tracks: made.music.tracks.map((t) => (t.id === id ? { ...t, pd: { patch: '' } } : t)) }
+  const { music: next, trackId: id } = addPdTrack(m, '') // CMO-CAND: Code Mode 후보 채택과 같은 함수
   const err = commit(next, 'Pd 트랙 만들기(AI)')
   if (err) return { error: err }
   target = id

@@ -59,7 +59,7 @@ test('기본 허락 목록: 결정 1·3에서 더한 것 = 직접 길이 이미 
   for (const id of DEFAULT_EXTRA) { const c = reg.get(id); assert.ok(c, id); assert.ok(direct.has(c.tool), `${id} → ${c.tool}는 직접 길 도구`); }
   const aw = WRITE_CAPS.find((c) => c.id === 'app.work.apply');
   assert.equal(aw.ownership, 'app:work-candidate'); assert.deepEqual(aw.routes, ['native'], 'Code Mode 안 작품 쓰기는 후보로만(mcp 직접 넣기 길 없음)');
-  assert.ok(!DEFAULT_EXTRA.some((id) => id.startsWith('pd.')), 'Pd 앱 안 쓰기는 이번에 안 넣음(후보 층 없음 — 감사 문서)');
+  assert.ok(!DEFAULT_EXTRA.some((id) => id.startsWith('pd.')), 'DEFAULT_EXTRA(바로 쓰는 앱)에는 Pd 없음 — 앱 안 Pd 쓰기는 후보 판(cm-candidates.cjs · 감사 문서 7절)');
   assert.equal(hasVar('{"varname": "cwai_a"}', 'cwai_a'), true); assert.equal(hasVar('{"varname": "cwai_ab"}', 'cwai_a'), false);
 });
 
