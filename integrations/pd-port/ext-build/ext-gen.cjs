@@ -53,7 +53,7 @@ const MACROS = new Set(['CLIP', 'AT', 'OUT', 'WRAP01', 'CW_PI', 'CW_TWOPI', 'CW_
 const RESERVED = new Set(['x', 'w', 'sp', 'n', 'cw_i', 'main', 'system']);
 
 function tokens(src) {
-  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(\d+\.?\d*(?:[eE][+-]?\d+)?f?|\.\d+(?:[eE][+-]?\d+)?f?)|([A-Za-z_]\w*)|(&&|\|\||==|!=|<=|>=|\+=|-=|\*=|\/=|\+\+|--|<<|>>|[-+*\/%<>=!?:;,(){}&|^~])|([\s\S])/g;
+  const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(\d+\.?\d*(?:[eE][+-]?\d+)?f?|\.\d+(?:[eE][+-]?\d+)?f?)|([A-Za-z_]\w*)|(&&|\|\||==|!=|<=|>=|\+=|-=|\*=|\/=|\+\+|--|<<|>>|[-+*/%<>=!?:;,(){}&|^~])|([\s\S])/g;
   const out = []; let m;
   while ((m = re.exec(src))) { if (m[1]) out.push({ t: 'num', v: m[1] }); else if (m[2]) out.push({ t: 'id', v: m[2] }); else if (m[3]) out.push({ t: 'op', v: m[3] }); else if (m[4]) out.push({ t: 'bad', v: m[4] }); }
   return out;
@@ -276,10 +276,9 @@ function build(input, { dryRun = true, timeoutS = 30 } = {}) {
 
 /** 이름 충돌: 바닐라·Cyclone·ELSE·Max 이름(objects.json) · 이미 승인된 다른 글의 같은 이름 */
 function collision(name, hash) {
-  const bare = name.replace(/^cw_/, '');
   for (const o of db()) for (const v of [o.pd?.vanilla, o.pd?.cyclone, o.pd?.else, o.max?.name]) if (v && (v === name || String(v).split('/').pop() === name)) return `이름 ${name}이 기존 객체 ${v}와 같음`;
   for (const b of listBuilt()) if (b.name === name && b.hash !== hash && b.status === 'approved') return `${name}은 이미 승인된 다른 글(${b.hash})이 있음 — 새 이름(예 ${name.replace(/~?$/, (t) => `_2${t}`)})을 쓰거나 사람이 그 승인을 거두어야 함`;
-  void bare; return null;
+  return null;
 }
 function listBuilt() {
   if (!fs.existsSync(STORE)) return [];
@@ -347,7 +346,7 @@ function approvalStatus(name, hash) {
   const dir = path.join(STORE, name, hash), mp = path.join(dir, 'meta.json');
   if (!fs.existsSync(mp)) return { ok: false, errors: ['지은 것 없음'] };
   const meta = JSON.parse(fs.readFileSync(mp, 'utf8')), ap = approvalOf(name, hash);
-  if (ap) return { ok: true, status: 'approved', by: ap.by, at: ap.at, use: useInfo(name, hash) };
+  if (ap) return { ok: true, status: 'approved', by: ap.by, at: ap.at, use: usageInfo(name, hash) };
   if (!meta.verified?.pass) return { ok: false, status: meta.status, errors: ['검증(pd_ext_verify) 통과 전에는 승인 요청도 안 됨'] };
   meta.status = 'awaiting-approval'; meta.requestedAt = new Date().toISOString(); fs.writeFileSync(mp, JSON.stringify(meta, null, 1));
   return { ok: true, status: 'awaiting-approval', human: `사람이 터미널에서: node integrations/pd-port/ext-build/ext-approve.cjs ${name} ${hash}  (C 글을 보여 주고 이름을 다시 쳐야 승인 — AI 도구로는 승인 안 됨)`,
@@ -362,7 +361,7 @@ function recordApproval(name, hash, by) {
 }
 function revokeApproval(name) { const a = readApprovals(); a.approved = a.approved.filter((x) => x.name !== name); fs.writeFileSync(APPROVALS(), JSON.stringify(a, null, 1)); fs.rmSync(path.join(STORE, 'approved', `${name}.pd_linux`), { force: true }); }
 /** 승인된 것만 모인 폴더 — 쓰는 pd-serve는 이 폴더를 cwd로(격리 실행 글 그대로) */
-function useInfo(name, hash) { return approvalOf(name, hash) ? { dir: path.join(STORE, 'approved'), object: name, note: '쓰는 pd-serve도 격리 실행 글(run-pd-serve.sh 꼴)로 — 앱 안 wasm에는 아직 못 넣음(문서 4절: 승인 후 엔진 재빌드)' } : null; }
+function usageInfo(name, hash) { return approvalOf(name, hash) ? { dir: path.join(STORE, 'approved'), object: name, note: '쓰는 pd-serve도 격리 실행 글(run-pd-serve.sh 꼴)로 — 앱 안 wasm에는 아직 못 넣음(문서 4절: 승인 후 엔진 재빌드)' } : null; }
 
 /** 승인된 것만 있는 폴더(STORE/approved)에서 오래 켜 두는 격리 pd-serve(시간·CPU 제한 없음 — 조작 주인이므로, 네트워크 없음·파일 쓰기 0·메모리 제한은 그대로) */
 function sandboxServeApproved() {

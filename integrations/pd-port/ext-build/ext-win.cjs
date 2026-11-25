@@ -10,7 +10,6 @@
  * 파일은 인자로 받은 곳에만 쓴다.
  */
 const fs = require('node:fs');
-const path = require('node:path');
 const g = require('./ext-gen.cjs');
 const { EXAMPLES } = require('./examples.cjs');
 

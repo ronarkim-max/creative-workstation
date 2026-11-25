@@ -163,3 +163,26 @@ test('PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`�
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   }
 });
+
+test('PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음', { skip: NOENG || (fs.existsSync('/home/claude/tools/wasi-sdk-34.0-x86_64-linux/bin/clang') ? false : 'wasi-sdk 없음') }, () => {
+  const { buildWasm } = require(path.join(EXT, 'ext-wasm.cjs'));
+  const appWasm = path.join(__dirname, '..', 'app', 'src', 'worklets', 'pd', 'pd-lite.wasm'), appBefore = fs.readFileSync(appWasm);
+  const out = '/home/claude/pd-native-ext/wasm';
+  const prevAp = path.join(STORE, 'approvals.json'), saved = fs.existsSync(prevAp) ? fs.readFileSync(prevAp) : null;
+  try {
+    fs.rmSync(prevAp, { force: true });
+    assert.equal(buildWasm({ out }).ok, false); // 승인 없음
+    const ex = EXAMPLES[0], b = g.build({ spec: ex.spec }, { dryRun: false }); assert.equal(g.verify(b.name, b.hash, ex.test).pass, true);
+    g.recordApproval(b.name, b.hash, 'test-human');
+    const r = buildWasm({ out, names: [b.name] });
+    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.importsSameAsBase, true); assert.deepEqual(r.externals.map((e) => e.name), [b.name]);
+    assert.ok(Buffer.compare(appBefore, fs.readFileSync(appWasm)) === 0, '앱 wasm 그대로');
+    const env = { ...process.env, PD_DSPTEST_WASM: r.wasm, PD_SERVE: g.sandboxServe(b.dir).sh, NODE_NO_WARNINGS: '1' };
+    const v = spawnSync(process.execPath, ['tools/pd-dsptest/cli.ts', 'verify-stdin'], { cwd: path.join(__dirname, '..', 'app'), input: JSON.stringify({ patch: ex.test.patch, spec: ex.test.spec }), encoding: 'utf8', env });
+    const j = JSON.parse(v.stdout); assert.equal(j.pass, true, v.stdout); assert.equal(j.run.engine, 'wasm');
+    const cmp = spawnSync(process.execPath, ['--input-type=module', '-e', `import { runPatch } from './tools/pd-dsptest/engine.ts'; const p = ${JSON.stringify(ex.test.patch)};
+      const a = runPatch(p, { seconds: 1, engine: 'wasm' }).out[0], n = runPatch(p, { seconds: 1, engine: 'native' }).out[0]; let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== n[i]) d++; console.log(JSON.stringify({ frames: a.length, diff: d }))`],
+      { cwd: path.join(__dirname, '..', 'app'), encoding: 'utf8', env });
+    assert.deepEqual(JSON.parse(cmp.stdout.trim()), { frames: 48000, diff: 0 }, cmp.stderr);
+  } finally { if (saved) fs.writeFileSync(prevAp, saved); }
+});

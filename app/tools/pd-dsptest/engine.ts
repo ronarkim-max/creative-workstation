@@ -20,7 +20,8 @@ import { pdEngine } from '../../src/worklets/pd-kernel.ts'
 import { parsePatch, toFudi, withProbeTaps, type PdCanvas, type Probe } from './patch.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-export const WASM_PATH = resolve(HERE, '../../src/worklets/pd/pd-lite.wasm')
+/** PD_DSPTEST_WASM: 다른 wasm(예 승인된 External을 넣어 다시 지은 pd-lite-ext.wasm — integrations/pd-port/ext-build/ext-wasm.cjs)으로 시험 */
+export const WASM_PATH = process.env.PD_DSPTEST_WASM ?? resolve(HERE, '../../src/worklets/pd/pd-lite.wasm')
 export const PD_SERVE = process.env.PD_SERVE ?? '/home/claude/pd-native/pd-serve'
 /** 옛 계측 주인(따로 바이너리) — 환경으로 주거나, pd-serve가 INTROSPECT를 모르는 옛 판일 때(다른 갈래가 같은 자리에 옛 판을 지은 경우) 있으면 */
 const OLD_HOST = '/home/claude/pd-native-c/dsptest-host'
