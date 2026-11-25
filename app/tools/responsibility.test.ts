@@ -24,7 +24,7 @@ const STORAGE: Record<string, string> = {
   'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.ai-apps': '설정 — AI가 쓸 바깥 프로그램 고르기(이 창 동안 sessionStorage · PICK-APPS-01)', 'cw.testScenes.v1': '설정 — 시험 전용 입구(EXTERNAL-BASE-01: 화면 시험 고정틀만 켬, 앱에 켜는 길 없음)', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.externalBlender.v1': '설정 — 따로 설치한 Blender 다리 쓰기(기본 꺼짐 · BLEND-ALL-01 사용자 11-18 22:07)', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)', 'cw.latComp.v1': '설정 — 앱별 지연 보정(LAT-COMP-01 · 이 컴퓨터의 지연 · 기본 끔 · 작품 파일 아님)',
   'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호', 'cw.theme.v1': '보기 선호(UX-R5-01 밝은·어두운 판)',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
-  'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
+  'cw.replayWorker': '실행 선택(PERF-WORKER-01 — 0이면 다시 돌리기를 메인에서)', 'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
   // WIN-KIT-01: 시험 기록(CW_DEVICE_LOG)이 켜진 별도 프로필에서만 "저장소 부족 흉내"가 잠깐 쓰고 지움 — 작품 데이터 아님(cw.autosave.v1은 건드리지 않음을 시험)
   'cw.winkit.autosave-probe': '시험 전용 — 저장소 부족 때 자동 저장 경고 확인(쓰고 바로 지움)', 'cw.winkit.junk.': '시험 전용 — 저장소 채우기 조각(쓰고 바로 지움)',
 }
@@ -71,7 +71,7 @@ describe('CW-006 책임 지도 ↔ 코드', () => {
   })
   it('따로 도는 실행기(Worker·AudioWorklet)는 이 목록뿐 — 기능마다 새 엔진을 만들지 않음', () => {
     const workers = all.filter(({ s }) => /new Worker\(/.test(s)).map(({ p }) => p)
-    expect(workers, 'Worker를 만드는 파일').toEqual(['app/blend-gl-remote.ts', 'app/js-box.ts'])
+    expect(workers, 'Worker를 만드는 파일').toEqual(['app/blend-gl-remote.ts', 'app/js-box.ts', 'app/replay-offload.ts' /* PERF-WORKER-01: 같은 순수 계산(replayedSoundEffect)을 화면 밖 줄에서 — 새 엔진 아님 */])
     const worklets = found(/addModule\(workletUrl\(['"]([\w-]+)['"]\)\)/g).map((w) => `AudioWorklet:${w}`)
     expect(['Worker:js-box', 'Worker:blend-gl', ...worklets].sort()).toEqual(Object.keys(EXECUTORS).sort())
     expect(all.some(({ s }) => /new SharedWorker\(|navigator\.serviceWorker\.register/.test(s))).toBe(false)
