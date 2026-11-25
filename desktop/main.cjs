@@ -157,7 +157,8 @@ const flushStorage = () => { try { session.defaultSession.flushStorageData(); } 
 const rendererCrash = require('./renderer-crash.cjs').createRendererCrash({ log: bootLog.phase, flush: flushStorage, ask: (o) => dialog.showMessageBox(mainWindow, o) });
 ipcMain.handle('cw:crash-note', (e) => { assertTrustedFrame(e); return rendererCrash.take(); });
 ipcMain.handle('cw:autosave-flush', (e) => { assertTrustedFrame(e); return rendererCrash.flushNow(); });
-// DEVICE-KIT-01: 화면 쪽 시험 판정(그림 방향 시험 등)을 실기기 시험 기록에 남김 — CW_DEVICE_LOG가 없으면 아무것도 쓰지 않고 { logged: false }(화면은 시험 단추를 숨김)
+require('./autosave-disk.cjs').wireApp(ipcMain, assertTrustedFrame, app); // 요청표 97
+// DEVICE-KIT-01: 화면 쪽 시험 판정을 실기기 시험 기록에 — CW_DEVICE_LOG가 없으면 안 쓰고 { logged: false }(화면은 시험 단추를 숨김)
 ipcMain.handle('cw:device-note', (event, payload) => {
   assertTrustedFrame(event);
   if (!deviceLog) return { logged: false };

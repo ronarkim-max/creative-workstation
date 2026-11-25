@@ -2,12 +2,19 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { aiBuild } from './ai-build-progress.ts'
-import { AUTOSAVE_DELAY_MS, AUTOSAVE_KEY, PREVIOUS_KEY, autosaveDelay, clearAutosave, crashLine, keepPrevious, keepPreviousVersions, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
+import { AUTOSAVE_DELAY_MS, AUTOSAVE_KEY, PREVIOUS_KEY, autosaveDelay, autosaveText, clearAutosave, crashLine, keepPreviousVersions, newerRecord, parseAutosave, readAutosave, writeAutosave, type AutosaveRead } from './recovery.ts'
 
 const store = (): Storage | null => { try { return window.localStorage } catch { return null } }
 const time = (at: number) => new Date(at).toLocaleString()
 /** 지금 시각(이벤트·효과 안에서만 부름) */
 const now = () => Date.now()
+/** AUTOSAVE-DISK-01: 데스크톱이면 자동 저장 파일 다리(브라우저는 없음 — 지금 그대로 이 컴퓨터 저장소만) */
+const diskApi = () => window.creativeConnections?.autosaveDisk
+type Slot = 'autosave' | 'previous'
+const readDisk = (slot: Slot): Promise<{ rec: AutosaveRead; broken: number }> => {
+  const d = diskApi(); if (!d) return Promise.resolve({ rec: null, broken: 0 })
+  return d({ action: 'read', slot }).then((r) => r.status === 'ok' ? { rec: parseAutosave(r.text), broken: r.broken } : { rec: null, broken: r.status === 'none' ? r.broken : 0 }, () => ({ rec: null, broken: 0 }))
+}
 
 /**
  * PROJECT-RECOVERY-01 (Q-03): 원래 작품의 저장 안 된 변경 추적 · 자동 저장 · 바꾸기 전 확인 · 다시 켰을 때 복구.
@@ -36,6 +43,39 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   useEffect(() => { void window.creativeConnections?.crashNote?.()?.then((n) => { if (n && typeof n.reason === 'string') setCrash({ reason: n.reason, times: Number(n.times) || 1 }) }, () => undefined) }, [])
   // 처음 안 쓴 바뀜이 생긴 시각 — 계속 바뀌어도 AUTOSAVE_MAX_WAIT_MS 안에 한 번은 씀(CRASH-REC-01)
   const pendingSince = useRef<number | null>(null)
+  // AUTOSAVE-DISK-01: 복구 물음에 이미 답했는지(디스크 답이 늦게 와도 다시 묻지 않게) · 디스크의 직전 작업(이 컴퓨터 저장소보다 새로울 때)
+  const answered = useRef(false)
+  const diskPrevious = useRef<AutosaveRead>(null)
+  /** 자동 저장 한 번 = 이 컴퓨터 저장소 + (데스크톱) 앱 데이터 폴더 파일. 돌려줌: 이 컴퓨터 저장소 실패 알림(없으면 null) — 디스크 결과는 나중에 알림 줄로 */
+  const persist = (slot: Slot, project: Project, dirty: boolean, at: number): string | null => {
+    const text = autosaveText(project, dirty, at), s = store()
+    const w = s ? writeAutosave(s, project, dirty, at, slot === 'autosave' ? AUTOSAVE_KEY : PREVIOUS_KEY, text) : '이 컴퓨터 저장소를 쓸 수 없어요 · 파일로 저장해 두세요'
+    const d = diskApi(); if (!d) return w
+    void d({ action: 'write', slot, at, text }).then((r) => {
+      if (r.status === 'written') { if (w) setWarning(`이 컴퓨터 저장소에는 자동 저장하지 못했지만 앱 데이터 폴더(autosave)의 파일에는 남겼어요 · 그래도 파일로 저장해 두세요`); return }
+      const why = r.status === 'too-big' ? `작품이 ${Math.round(r.bytes / 1048576)} MB로 파일 한도 ${Math.round(r.max / 1048576)} MB를 넘음` : 'detail' in r ? r.detail : r.status
+      setWarning(w ? `${w} · 앱 데이터 폴더 파일에도 쓰지 못했어요(${why})` : `자동 저장 파일을 쓰지 못했어요(${why}) · 이 컴퓨터 저장소에는 남아 있어요`)
+    }, () => undefined)
+    return w
+  }
+  // 데스크톱: 다시 켰을 때 디스크 파일도 본다 — 이 컴퓨터 저장소가 비었거나 더 오래됐으면 디스크 것을 복구 후보로(깨진 저장소 기록은 그대로 먼저 보임)
+  useEffect(() => {
+    if (!diskApi()) return
+    let live = true
+    void Promise.all([readDisk('autosave'), readDisk('previous')]).then(([a, p]) => {
+      if (!live) return
+      const s = store()
+      const local = s ? readAutosave(s) : null
+      const pick = newerRecord(local, a.rec)
+      if (!answered.current && pick && pick === a.rec && pick.ok && pick.dirty) setRecovery(pick)
+      const lp = s ? readAutosave(s, PREVIOUS_KEY) : null
+      const pp = newerRecord(lp && lp.ok ? lp : null, p.rec)
+      if (pp && pp.ok && pp === p.rec) { diskPrevious.current = pp; setHasPrevious(true) }
+      const broken = a.broken + p.broken
+      if (broken) setWarning(`앱 데이터 폴더(autosave)의 자동 저장 파일 ${broken}개가 깨져 있어 이름 끝에 .broken을 붙여 옆에 두었어요(지우지 않음)`)
+    })
+    return () => { live = false }
+  }, [])
 
   // 자동 저장(바뀐 뒤 잠깐 기다렸다가). 복구를 아직 정하지 않았으면 먼저 그 작업을 "직전 작업"으로 옮겨 둔다.
   useEffect(() => {
@@ -43,12 +83,12 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     if (dirty && pendingSince.current === null) pendingSince.current = now()
     const t = setTimeout(() => {
       pendingSince.current = null
-      const s = store(); if (!s) { setWarning('이 컴퓨터 저장소를 쓸 수 없어 자동 저장이 꺼져 있어요 · 파일로 저장해 두세요'); return }
+      const s = store(); if (!s && !diskApi()) { setWarning('이 컴퓨터 저장소를 쓸 수 없어 자동 저장이 꺼져 있어요 · 파일로 저장해 두세요'); return }
       if (!dirty) return // 바뀐 것이 없으면 기록을 건드리지 않음(복구를 아직 정하지 않았어도 그대로)
       const r = pendingRecovery.current
       if (r && !r.ok) return // 깨진 기록은 사람이 보기 전에는 덮지 않음
-      if (r?.ok) { keepPrevious(s, r.document, r.at); setHasPrevious(true); setRecovery(null) } // 정하지 않은 복구 작업은 "직전 작업"으로 옮긴 뒤 씀
-      const w = writeAutosave(s, committed.document, true, now())
+      if (r?.ok) { answered.current = true; persist('previous', r.document, true, r.at); diskPrevious.current = null; setHasPrevious(true); setRecovery(null) } // 정하지 않은 복구 작업은 "직전 작업"으로 옮긴 뒤 씀
+      const w = persist('autosave', committed.document, true, now())
       setWarning(w ?? ''); setCrash(null)
       if (!w) void window.creativeConnections?.flushAutosave?.()?.catch(() => undefined) // 데스크톱: 바로 디스크로(앱이 강제로 꺼져도 남게)
     }, pendingSince.current === null ? AUTOSAVE_DELAY_MS : autosaveDelay(pendingSince.current, now()))
@@ -78,17 +118,17 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
     if (saveFirst && !saveFirst()) return
     if (saveFirst) markSaved()
     const s = store()
-    if (s) { const w = keepPrevious(s, committed.document, now()); if (!w) setHasPrevious(true); else setWarning(w); keepPreviousVersions(s) }
+    { const w = persist('previous', committed.document, true, now()); diskPrevious.current = null; if (!w || diskApi()) setHasPrevious(true); if (w) setWarning(w); if (s) keepPreviousVersions(s) }
     setConfirm(null); c.run()
   }
   /** 파일로 저장했을 때 */
-  const markSaved = () => { setClean({ store: original, rev: committed.revision, doc: committed.document }); const s = store(); if (s) setWarning(writeAutosave(s, committed.document, false, now()) ?? '') }
+  const markSaved = () => { setClean({ store: original, rev: committed.revision, doc: committed.document }); setWarning(persist('autosave', committed.document, false, now()) ?? '') }
   const restore = (r: AutosaveRead & { ok: true }, from: 'recovery' | 'previous') => {
     replace(r.document)
     restoredRef.current?.(r.document, from) // 버전(실험 갈래)도 같은 작품이면 되살림
     // 복구한 작업은 아직 파일이 아님 → 저장 안 된 상태로 둔다(다음 렌더에서 새 작품이 깨끗한 출발이 되므로 표시만 남김)
     setPendingDirty(true)
-    if (from === 'recovery') { setRecovery(null); setCrash(null) }
+    if (from === 'recovery') { answered.current = true; setRecovery(null); setCrash(null) }
   }
   const [pendingDirty, setPendingDirty] = useState(false)
   if (pendingDirty && clean.store === original && clean.rev !== -1) { setPendingDirty(false); setClean({ store: original, rev: -1, doc: null }) }
@@ -108,15 +148,15 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
       <p><strong>지난번에 저장하지 않은 작업이 남아 있어요</strong> · 「{recovery.document.name}」 · {time(recovery.at)} · 노드 {recovery.document.composition.nodeOrder.length}개 · 이어서 하기 = 이 컴퓨터의 사본을 화면에 열어요(작품 파일은 바꾸지 않음)</p>
       <div className="safety-actions">
         <button className="primary" onClick={() => { if (dirty) setConfirm({ label: '이어서 하기', run: () => restore(recovery, 'recovery') }); else restore(recovery, 'recovery') }}>이어서 하기</button>
-        <button onClick={() => { const s = store(); if (s) { keepPrevious(s, recovery.document, recovery.at); keepPreviousVersions(s); setHasPrevious(true); clearAutosave(s) } setRecovery(null); setCrash(null) }}>지금은 안 함(직전 작업으로 남김)</button>
+        <button onClick={() => { answered.current = true; const s = store(); persist('previous', recovery.document, true, recovery.at); diskPrevious.current = null; if (s) { keepPreviousVersions(s); clearAutosave(s) } if (diskApi()) persist('autosave', recovery.document, false, now()); if (s || diskApi()) setHasPrevious(true); setRecovery(null); setCrash(null) }}>지금은 안 함(직전 작업으로 남김)</button>
       </div>
     </> : <>
       <p><strong>자동 저장 기록을 열 수 없어요</strong> · {recovery.reason}. 기록은 지우지 않았어요(이 컴퓨터 저장소 {AUTOSAVE_KEY}).</p>
-      <div className="safety-actions"><button onClick={() => { setRecovery(null); setCrash(null) }}>닫기</button></div>
+      <div className="safety-actions"><button onClick={() => { answered.current = true; setRecovery(null); setCrash(null) }}>닫기</button></div>
     </>}
   </div>
   const restorePrevious = () => {
-    const s = store(); const r = s ? readAutosave(s, PREVIOUS_KEY) : null
+    const s = store(); const r = newerRecord(s ? readAutosave(s, PREVIOUS_KEY) : null, diskPrevious.current)
     if (!r?.ok) { setWarning(r ? r.reason : '직전 작업이 없어요'); return }
     guard('직전 작업 되찾기', () => restore(r, 'previous'))
   }
