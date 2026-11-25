@@ -28,6 +28,7 @@ function brief(ops: readonly Op[]) {
   return ops.slice(0, 64).map((o) => {
     if (o.type === 'param.set') { const a = o.args; return { type: o.type, node: a.nodeId, param: a.paramId, before: d[a.nodeId]?.params.find((p) => p.id === a.paramId)?.base ?? null, after: a.base } }
     if (o.type === 'node.add') return { type: o.type, node: o.args.node.id, kind: o.args.node.kind }
+    if (o.type === 'node.code.set') return { type: o.type, node: o.args.nodeId, source: String(o.args.source).slice(0, 300) } // CM-06: 사람이 카드에서 실제 식을 봄
     if (o.type === 'edge.connect') return { type: o.type, from: `${o.args.edge.source.nodeId}.${o.args.edge.source.portId}`, to: `${o.args.edge.target.nodeId}.${o.args.edge.target.portId}` }
     return { type: o.type }
   })

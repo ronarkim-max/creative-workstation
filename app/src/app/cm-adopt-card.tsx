@@ -14,10 +14,10 @@ const fmt = (v: unknown) => (Array.isArray(v) ? `[${v.join(', ')}]` : String(v))
 function Diff({ e }: { e: CmEntry }) {
   const d = e.run.diff
   if (!d) return null
-  const app = Array.isArray(d.app) ? (d.app as { type: string; node?: string; param?: string; before?: number | null; after?: number; kind?: string; from?: string; to?: string }[]) : null
+  const app = Array.isArray(d.app) ? (d.app as { type: string; node?: string; param?: string; before?: number | null; after?: number; kind?: string; from?: string; to?: string; source?: string }[]) : null
   return <ul className="ai-build-apps" aria-label="실제로 바뀌는 것(전/후)" data-testid="cm-diff">
     {d.blender?.map((b, i) => <li key={`b${i}`} data-part="blender"><b>Blender</b> {b.object} {b.change}{b.before ? ` ${fmt(b.before)} → ${fmt(b.after)}` : ''}</li>)}
-    {app?.map((o, i) => <li key={`a${i}`} data-part="app"><b>작품</b> {o.type === 'param.set' ? `${o.node}.${o.param} ${o.before ?? '?'} → ${o.after}` : o.type === 'node.add' ? `노드 더함 ${o.node}(${o.kind})` : o.type === 'edge.connect' ? `연결 ${o.from} → ${o.to}` : o.type}</li>)}
+    {app?.map((o, i) => <li key={`a${i}`} data-part="app"><b>작품</b> {o.type === 'param.set' ? `${o.node}.${o.param} ${o.before ?? '?'} → ${o.after}` : o.type === 'node.add' ? `노드 더함 ${o.node}(${o.kind})` : o.type === 'edge.connect' ? `연결 ${o.from} → ${o.to}` : o.type === 'node.code.set' ? `식 ${o.node}: ${o.source}` : o.type}</li>)}
     {d.app && !app && <li data-part="app"><b>작품</b> 미리 보기 실패: {String((d.app as { error?: string }).error)}</li>}
     {d.pd?.changed && <li data-part="pd"><b>Pd 엔진</b> 쓰기 {d.pd.writes}번 · {JSON.stringify(d.pd.state).slice(0, 120)}</li>}
   </ul>

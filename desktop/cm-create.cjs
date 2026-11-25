@@ -97,10 +97,12 @@ function runView(out, journal) {
   if (p && p.app && p.app.steps && p.app.steps.length) parts.push('app');
   if (p && p.pd && p.pd.changed) parts.push('pd');
   const failed = !['preview', 'committed'].includes((out.tx && out.tx.state) || out.state);
+  const we = out.worker && out.worker.status !== 'ok' && out.worker.error ? out.worker.error : null;
+  const wtext = we ? `프로그램 ${out.worker.status}: ${[we.code, we.message || we.detail].filter(Boolean).join(' — ')}` : '';
   return {
     runId: out.runId, intent: out.intent || '', seed: out.seed ?? null, state: (out.tx && out.tx.state) || out.state || out.status, codeSha: out.code ? sha(out.code) : null,
     worker: out.worker ? { status: out.worker.status, error: out.worker.error ? String(out.worker.error.message || out.worker.error.detail || out.worker.error.code || out.worker.error).slice(0, 400) : null, logs: (out.worker.logs || []).slice(-5) } : null,
-    reason: failed ? String(out.reason || (out.tx && out.tx.outcome && out.tx.outcome.reason) || (out.error && out.error.detail) || (out.worker && out.worker.error && (out.worker.error.message || out.worker.error.code)) || '').slice(0, 500) : null,
+    reason: failed ? String(wtext || out.reason || (out.tx && out.tx.outcome && out.tx.outcome.reason) || (out.error && out.error.detail) || (out.worker && out.worker.error && (out.worker.error.message || out.worker.error.code)) || '').slice(0, 500) : null,
     rolledBack: failed ? { blender: out.blender || null, app: out.app || null, pd: out.pd || null } : null,
     diff: p ? { blender: p.blender ? p.blender.diff : null, app: p.app ? (p.app.ok ? p.app.preview.ops : { error: p.app.error }) : null, appSummary: p.app && p.app.ok ? p.app.preview.summary : null, pd: p.pd ? { changed: p.pd.changed, writes: p.pd.writes, state: p.pd.state } : null } : null,
     parts,
@@ -115,7 +117,11 @@ function runView(out, journal) {
 /** 미리 보기 지문(같은 seed 다시 돌림 = 같은 구조인지) — 시간·runId 빼고 구조만 */
 function fingerprint(p) {
   if (!p) return null;
-  return sha(JSON.stringify({ b: p.blender ? p.blender.diff : null, ba: p.blender ? p.blender.after : null, a: p.app ? (p.app.ok ? p.app.preview.ops : p.app.error) : null, pd: p.pd ? p.pd.after : null }));
+  let a = JSON.stringify(p.app ? (p.app.ok ? p.app.preview.ops : p.app.error) : null);
+  // 새 노드 id는 화면이 그때그때 만듦(무작위) — 구조 비교에서는 더한 차례 번호로 바꿈
+  const added = p.app && p.app.ok ? p.app.preview.ops.filter((o) => o.type === 'node.add').map((o) => o.node) : [];
+  added.forEach((id, i) => { a = a.split(String(id)).join(`$new${i}`); });
+  return sha(JSON.stringify({ b: p.blender ? p.blender.diff : null, ba: p.blender ? p.blender.after : null, a, pd: p.pd ? p.pd.after : null }));
 }
 
 /**
@@ -216,4 +222,10 @@ const CREATE_TOOLS = Object.freeze([
 /** 창작 경로 지시(플래그 켜졌을 때만 MCP 안내에 덧붙임) — 첫 짓기·대화 수정·실험·구조 분석이 Code Mode를 기본 후보로 */
 const CODE_MODE_NOTE = 'CODE MODE (preferred for multi-step work): when a task needs several reads/writes, loops, conditions, measurements or more than one program (first build, a change asked in chat, variations, structure analysis), write ONE short program and run it with cm_execute instead of many single calls. Inside: capabilities.search/describe, tools.call. Writes become a candidate the person adopts (all or part) from the AI card — you cannot adopt. For variations use cm_explore with several seeds (no taste filtering). For structure analysis, read the real structure (app.graph.read, blender.scene.inspect, pd.engine.graph) and mark anything you infer as inferred. Single simple reads/edits may still use the direct tools.';
 
-module.exports = { withPdEngine, runView, fingerprint, createCreative, CREATE_TOOLS, CODE_MODE_NOTE, MAX_SEEDS };
+/** 따로 도는 Pd 엔진을 쓰는 run의 registry — 앱 안 Pd(pd.patch.* · 같은 도구 이름 pd_apply·pd_run_code)는 빼고(도구 이름 하나 = capability 하나 규칙) 나머지 BUILTIN 그대로 */
+function registryForPdEngine() {
+  const { createRegistry, BUILTIN } = require('./cm-registry.cjs');
+  return createRegistry({ builtin: BUILTIN.filter((c) => c.app !== 'pd') });
+}
+
+module.exports = { registryForPdEngine, withPdEngine, runView, fingerprint, createCreative, CREATE_TOOLS, CODE_MODE_NOTE, MAX_SEEDS };
