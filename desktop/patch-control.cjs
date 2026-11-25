@@ -99,10 +99,11 @@ async function preflight(adapter, ops, startModels) {
   const caps = adapter.caps;
   const st = new TxState(startModels);
   const specCache = new Map();
+  // 엔진이 글을 바로잡아 줄 수 있으면(caps.canonical — Pd CANON: 1.50→1.5, 빈칸 하나, $1 꼴) 모든 꼴을 엔진에 묻고 그 글을 예상 글로 쓴다
   const spec = async (kind, text) => {
-    const f = fixedSpec(kind); if (f) return f;
+    const f = caps.canonical ? null : fixedSpec(kind); if (f) return { ...f, text };
     const k = `${kind}\u0000${text}`;
-    if (!specCache.has(k)) specCache.set(k, await adapter.specOf(text));
+    if (!specCache.has(k)) specCache.set(k, await adapter.specOf(text, kind));
     return specCache.get(k);
   };
   const ids = new Set();
@@ -129,7 +130,7 @@ async function preflight(adapter, ops, startModels) {
       if (!s || !s.ok) { errors.push(`${at}: ${adapter.engine}가 "${text}" 상자를 못 만듦(이름·인자 확인)`); continue; }
       const x = op.x ?? 20 + 160 * Math.floor(autoY / 40), y = op.y ?? 20 + 30 * (autoY++ % 40);
       const j = cv.model.objects.length;
-      cv.model.objects.push({ i: j, kind: kind === 'floatatom' ? 'atom' : kind, cls: s.cls, text, x, y, in: s.in, out: s.out, ok: 1, sigin: [...(s.sigin || [])], sigout: [...(s.sigout || [])], ...(s.sub ? { sub: s.sub } : {}) });
+      cv.model.objects.push({ i: j, kind: kind === 'floatatom' ? 'atom' : kind, cls: s.cls, text: s.text ?? text, x, y, in: s.in, out: s.out, ok: 1, sigin: [...(s.sigin || [])], sigout: [...(s.sigout || [])], ...(s.sub ? { sub: s.sub } : {}) });
       cv.origin.push(null);
       if (op.id !== undefined) cv.ids.set(op.id, j);
       if (s.sub && op.id !== undefined) { st.subOf.set(op.id, s.sub); if (!st.canvas(s.sub)) st.addCanvas(s.sub, { objects: [], connections: [] }); }
@@ -149,7 +150,7 @@ async function preflight(adapter, ops, startModels) {
       const keepId = [...cv.ids].find(([, v]) => v === j)?.[0]; const keepOrigin = cv.origin[j];
       st.remove(cv, j);
       const nj = cv.model.objects.length;
-      cv.model.objects.push({ ...old, i: nj, cls: s.cls, text: op.text.trim(), in: s.in, out: s.out, sigin: [...(s.sigin || [])], sigout: [...(s.sigout || [])] });
+      cv.model.objects.push({ ...old, i: nj, cls: s.cls, text: s.text ?? op.text.trim(), in: s.in, out: s.out, sigin: [...(s.sigin || [])], sigout: [...(s.sigout || [])] });
       cv.origin.push(keepOrigin); if (keepId) cv.ids.set(keepId, nj);
       const shift = (k) => (k === j ? nj : k > j ? k - 1 : k);
       const re = [];

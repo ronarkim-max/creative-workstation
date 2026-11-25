@@ -194,3 +194,14 @@ test('PD-MCP-PORT-01 CLI: .pd 파일을 시작 패치로 열고 연산 JSON 적�
   assert.equal(fs.readFileSync(pdFile, 'utf8'), '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 440;\n#X obj 10 100 dac~;\n', '원본 .pd는 그대로');
   fs.rmSync(dir, { recursive: true });
 });
+
+test('PD-MCP-PORT-01 진짜 Pd: 엔진이 바로잡는 글(440.0→440 · 빈칸 · $1 · 세미콜론 메시지)도 예상과 맞고, 저장 글 → 되돌림이 $1·세미콜론을 그대로 지킴', { skip: NOPD }, async () => {
+  await reset();
+  const r = await runTx(ad, [{ op: 'create', text: 'osc~ 440.0' }, { op: 'create', kind: 'msg', text: '$1 15' }, { op: 'create', kind: 'msg', text: String.raw`\; freq 880` }, { op: 'create', kind: 'text', text: 'two   spaces' }, { op: 'create', kind: 'msg', text: '1.50 2' }]);
+  assert.equal(r.ok, true, r.errors.join('\n'));
+  const texts = (await pd.graph()).objects.map((o) => o.text);
+  assert.deepEqual(texts, ['osc~ 440', String.raw`\$1 15`, String.raw`\; freq 880`, 'two spaces', '1.5 2']);
+  const saved = await pd.save();
+  assert.equal(await pd.text('LOAD', `pd-canvas\n${saved}`), ''); assert.equal(await pd.save(), saved, 'LOAD가 \\$1을 0으로 바꾸지 않음');
+  assert.equal((await pd.log()).includes('argument number out of range'), false);
+});

@@ -85,12 +85,13 @@ function pdAdapter(pd, opts = {}) {
   const all = new Set(['create', 'delete', 'move', 'edit', 'connect', 'disconnect', 'send', 'dsp']);
   const ad = {
     engine: 'Pd',
-    caps: { ops: all, rebuild: fudiOnly, why: {} },
+    caps: { ops: all, rebuild: fudiOnly, canonical: true, why: {} },
     async models() { return { main: await pd.graph(MAIN) }; },
     async canvasModel(name) { try { return await pd.graph(canvasName(name)); } catch { return null; } },
-    async specOf(text) {
-      const g = await pd.probe(text); const o = g.objects[0];
-      return o ? { ok: o.ok, cls: o.cls, in: o.in, out: o.out, sigin: o.sigin, sigout: o.sigout, sub: o.sub } : null;
+    /** 진짜 엔진에서 그 꼴(obj·msg·text·floatatom) 하나를 만들어 봄: 입출구·신호 여부·Pd가 바로잡은 글 */
+    async specOf(text, kind = 'obj') {
+      const g = JSON.parse(await pd.text('CANON', `${kind} ${text}`)); const o = g.objects[0];
+      return o ? { ok: o.ok, cls: o.cls, in: o.in, out: o.out, sigin: o.sigin, sigout: o.sigout, sub: o.sub, text: o.text } : null;
     },
     /** 되돌리기 기준 = Pd 저장 글 + 배열 값(저장 글에 값이 안 남는 [array define]·[table]도 — 되돌림 뒤 값까지 같게) */
     async snapshot() {

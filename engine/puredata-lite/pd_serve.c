@@ -4,7 +4,7 @@
  *   캔버스 저장 글(canvas "saveto" — Pd가 .pd 파일에 쓰는 바로 그 글) · 그 글로 되돌리기 · 제자리 지우기·옮기기 ·
  *   상자별 신호/제어 입출구 · 하위 패치 · 배열 값 읽기 · 상자 미리 만들어 보기(probe).
  * 요청: "<명령> <바이트 수>\n<본문>" · 답: "OK <바이트 수>\n<본문>" 또는 "ERR <바이트 수>\n<이유>".
- * 명령: FUDI · GRAPH · SAVE · LOAD · DEL · MOVE · RENDER · FLOAT · LISTEN · TAKE · LOG · ARRAY · PROBE · QUIT (아래 main).
+ * 명령: FUDI · GRAPH · SAVE · LOAD · DEL · MOVE · RENDER · FLOAT · LISTEN · TAKE · LOG · ARRAY · PROBE · CANON · QUIT (아래 main).
  * 파일 I/O 없음(저장 글은 메모리 binbuf). 그리기(RENDER)와 조작은 한 스레드에서 차례로 — 조작이 그리기 도중에 끼어들지 않는다.
  * 쓰기: build-serve.sh → $OUT/pd-serve. Pd·libpd는 BSD-3(LICENSE.txt). */
 #include <stdio.h>
@@ -99,16 +99,16 @@ static int save(const char *name) {
 
 /* SAVE 글로 캔버스를 다시 짓기: 비우고, 머리 문장 다음부터를 그 캔버스 안에서 읽는다(파일 열기와 같은 길 — 하위 패치·배열 포함) */
 static int load(const char *name, const char *text, int len) {
-  t_canvas *gl = canvas_named(name); t_binbuf *b; t_atom *v; int n, i, skip = 0, dsp;
+  t_canvas *gl = canvas_named(name); int skip = 0, dsp;
   if (!gl) return 0;
   dsp = canvas_suspend_dsp();
   pd_typedmess(&gl->gl_pd, gensym("clear"), 0, 0);
-  b = binbuf_new(); binbuf_text(b, text, len);
-  n = binbuf_getnatom(b); v = binbuf_getvec(b);
-  if (n > 1 && v[0].a_type == A_SYMBOL && !strcmp(v[0].a_w.w_symbol->s_name, "#N")) { for (i = 0; i < n; i++) if (v[i].a_type == A_SEMI) { skip = i + 1; break; } }
+  /* 머리 문장(#N canvas …;)은 글에서 잘라 냄 — 원자로 바꿨다가 binbuf_restore하면 "\$1"이 $1(인자)로 바뀌어 0이 됨 */
+  { int i = 0; while (i < len && (text[i] == ' ' || text[i] == '\n' || text[i] == '\r' || text[i] == '\t')) i++;
+    if (len - i > 2 && !strncmp(text + i, "#N", 2)) { for (; i < len; i++) { if (text[i] == '\\') { i++; continue; } if (text[i] == ';') { skip = i + 1; break; } } } }
   {
     t_binbuf *body = binbuf_new(); t_pd *bx = s__X.s_thing, *bn = s__N.s_thing, *ba = gensym("#A")->s_thing;
-    binbuf_restore(body, n - skip, v + skip);
+    binbuf_text(body, text + skip, len - skip);
     s__X.s_thing = &gl->gl_pd; s__N.s_thing = &pd_canvasmaker; gensym("#A")->s_thing = 0;
     canvas_setcurrent(gl);
     binbuf_eval(body, 0, 0, 0);
@@ -116,7 +116,6 @@ static int load(const char *name, const char *text, int len) {
     s__X.s_thing = bx; s__N.s_thing = bn; gensym("#A")->s_thing = ba;
     binbuf_free(body);
   }
-  binbuf_free(b);
   canvas_resume_dsp(dsp);
   return 1;
 }
@@ -166,15 +165,19 @@ int main(int argc, char **argv) {
       if (!a || !garray_getfloatwords(a, &n, &w)) ok = 0;
       else for (int i = 0; i < n; i++) putf("%s%.9g", i ? " " : "", w[i].w_float);
     }
-    else if (!strcmp(cmd, "PROBE")) { /* 상자 하나를 숨은 캔버스에 만들어 입출구를 읽고 지움(그 사이 그리기 없음) */
-      t_canvas *pc = canvas_named("pd-__probe");
-      if (!pc || len + 16 >= pde_inbuf_size()) ok = 0;
+    else if (!strcmp(cmd, "PROBE") || !strcmp(cmd, "CANON")) {
+      /* PROBE <상자 글> = obj 하나 · CANON <obj|msg|text|floatatom> <글> = 그 꼴 하나. 숨은 캔버스에 만들어 입출구·Pd가 고친 글(1.50→1.5)을
+         읽고 지움(그 사이 그리기 없음) */
+      t_canvas *pc = canvas_named("pd-__probe"); const char *sel = "obj"; char *txt = body; int tl = (int)len;
+      if (cmd[0] == 'C') { char *sp = strchr(body, ' '); if (sp) { *sp = 0; sel = body; txt = sp + 1; tl = (int)(len - (txt - body)); } else { sel = body; txt = body + len; tl = 0; }
+        if (strcmp(sel, "obj") && strcmp(sel, "msg") && strcmp(sel, "text") && strcmp(sel, "floatatom")) pc = 0; }
+      if (!pc) ok = 0;
       else {
         int dsp = canvas_suspend_dsp();
         pd_typedmess(&pc->gl_pd, gensym("clear"), 0, 0);
-        { t_binbuf *b = binbuf_new(); binbuf_text(b, body, (int)len); t_atom *v = binbuf_getvec(b); int n = binbuf_getnatom(b);
+        { t_binbuf *b = binbuf_new(); binbuf_text(b, txt, tl); t_atom *v = binbuf_getvec(b); int n = binbuf_getnatom(b);
           t_atom *a = (t_atom *)getbytes((n + 2) * sizeof(t_atom)); SETFLOAT(a, 0); SETFLOAT(a + 1, 0); memcpy(a + 2, v, n * sizeof(t_atom));
-          pd_typedmess(&pc->gl_pd, gensym("obj"), n + 2, a); freebytes(a, (n + 2) * sizeof(t_atom)); binbuf_free(b); }
+          pd_typedmess(&pc->gl_pd, gensym(sel), n + 2, a); freebytes(a, (n + 2) * sizeof(t_atom)); binbuf_free(b); }
         ok = graph("pd-__probe");
         pd_typedmess(&pc->gl_pd, gensym("clear"), 0, 0);
         canvas_resume_dsp(dsp);

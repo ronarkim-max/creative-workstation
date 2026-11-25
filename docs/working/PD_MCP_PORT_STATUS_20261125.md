@@ -4,7 +4,7 @@
 
 | 결과물(가이드 11절) | 상태 | 증거 |
 |---|---|---|
-| 1 실제 작동 Pd MCP | 진행(VM 진짜 엔진에서 작동 · 앱/PC 연결 전) | `desktop/pd-mcp-server.cjs`(도구 34개, jfboisvenue 이름 호환) + CLI `desktop/pd-cli.cjs` + `engine/puredata-lite/pd_serve.c`(진짜 Pd 0.56.5) · 시험 `desktop/patch-control.test.cjs` 10개 통과 · [PD_ENGINE_RUN](PD_ENGINE_RUN_20261125.md) — 남음: Windows 빌드·앱 연결·Claude Code 실제 붙임 확인 |
+| 1 실제 작동 Pd MCP | 진행(VM 진짜 엔진에서 작동 · 앱/PC 연결 전) | `desktop/pd-mcp-server.cjs`(도구 34개, jfboisvenue 이름 호환) + CLI `desktop/pd-cli.cjs` + `engine/puredata-lite/pd_serve.c`(진짜 Pd 0.56.5) · 시험 `desktop/patch-control.test.cjs` 11개 통과 · [PD_ENGINE_RUN](PD_ENGINE_RUN_20261125.md) — 남음: Windows 빌드·앱 연결·Claude Code 실제 붙임 확인 |
 | 2 Max MCP 전체 기능 대응표 | 시작 | |
 | 3 Max↔Pd 객체 호환 DB | 시작 | |
 | 4 Pd용 AI 조작 Skill | 시작 | |
