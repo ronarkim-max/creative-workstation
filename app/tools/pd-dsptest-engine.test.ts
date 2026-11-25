@@ -42,6 +42,12 @@ describe('PD-MCP-PORT-01 가상 프로브(원본 그대로)', () => {
     expect(same(b.probes.gain!, b.out[0]!)).toBe(true)
     expect(b.renders).toBe(3)
   })
+  it('(있으면) 앱 wasm과 계측 네이티브 출력이 비트까지 같음(9 예제) · 네이티브 프로브 채널(3+)이 출력·프로브 값을 바꾸지 않음', () => {
+    if (!nativeAvailable()) return
+    for (const e of EXAMPLES) { const o = { seconds: 0.5, before: e.spec.before }; expect(same(runPatch(e.patch, o).out[0]!, runPatch(e.patch, { ...o, engine: 'native' }).out[0]!)).toBe(true) }
+    const p = EXAMPLES[2]!.patch, w = runPatch(p, { seconds: 0.5, probes: [{ id: 'm', path: '2' }] }), n = runPatch(p, { seconds: 0.5, engine: 'native', probes: [{ id: 'm', path: '2' }] })
+    expect(same(w.out[0]!, n.out[0]!)).toBe(true); expect(same(w.probes.m!, n.probes.m!)).toBe(true); expect(n.renders).toBe(1)
+  })
   it('.pd 파일 꼴(하위 패치 포함)도 읽어 하위 패치 안 지점에 프로브', () => {
     const pd = '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 300;\n#N canvas 0 50 450 300 gain 0;\n#X obj 10 10 inlet~;\n#X obj 10 40 *~ 0.25;\n#X obj 10 70 outlet~;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n#X restore 10 40 pd gain;\n#X obj 10 70 dac~;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n'
     expect(toFudi(parsePatch(pd))).toMatch(/__send pd-gain obj 10 40 \*~ 0.25;/)

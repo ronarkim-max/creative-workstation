@@ -3780,6 +3780,7 @@
     "unit tools/pd-dsptest.test.ts › PD-MCP-PORT-01 신호 분석(합성 신호) 창별 시간 변화 · 트랜지언트(클릭 3개) · 낟알 세기(Hann 창 25/초) · 엔벨로프 어택/릴리스",
     "unit tools/pd-dsptest.test.ts › PD-MCP-PORT-01 신호 분석(합성 신호) 지연(교차 상관): 잡음을 12000샘플 늦춤 → 250ms · 감쇠 기울기(−60dB/s → T60 1s)",
     "unit tools/pd-dsptest.test.ts › PD-MCP-PORT-01 신호 분석(합성 신호) 주파수 응답: 잡음 → 한 극 저역 통과(계수로 −3dB 계산값) · 2배 지점 감쇠",
+    "unit tools/pd-dsptest-engine.test.ts › PD-MCP-PORT-01 가상 프로브(원본 그대로) (있으면) 앱 wasm과 계측 네이티브 출력이 비트까지 같음(9 예제) · 네이티브 프로브 채널(3+)이 출력·프로브 값을 바꾸지 않음",
     "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) FUDI로 지은 사인: RMS 0.1/√2 · 440Hz · 좌우 같음 · 블록 64와 4096 바이트 같음 · (있으면) 네이티브 기준과 같음",
     "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) 구조: 상자·연결·못 만든 상자(ok 0)를 그대로 읽고 · graphToFudi로 다시 지으면 같은 구조·같은 소리",
     "unit tools/pd-engine.test.ts › PD-LITE-01 앱 안 Pure Data(libpd wasm) 메시지 상자의 ; , $1 이 구조 → FUDI → 다시 짓기에서 살아남음(탈출 글)",

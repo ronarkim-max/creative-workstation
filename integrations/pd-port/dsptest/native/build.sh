@@ -9,6 +9,6 @@ OUT=${PD_NATIVE_DIR:-/home/claude/pd-native-c}
 L=$(bash "$ROOT/engine/puredata-lite/sources.sh")
 DEFS="-DPD -DUSEAPI_DUMMY -DPD_INTERNAL -DHAVE_UNISTD_H -DHAVE_ALLOCA_H -DHAVE_ENDIAN_H -DLIBPD_EXTRA -I$L/libpd_wrapper -I$L/libpd_wrapper/util -I$L/pure-data/src -O2 -ffp-contract=off -w"
 gcc $DEFS -c "$HERE/dsptest_host.c" -o "$OUT/dsptest_host.o"
-objs=$(ls "$OUT"/o/*.o | grep -v "/host.o$")
+objs=$(ls "$OUT"/o/*.o | grep -v -e "/host.o$" -e "/pd_serve.o$")   # 다른 주인(main) 빼기 — pd-engine의 pd-serve와 같은 폴더여도 됨
 gcc $objs "$OUT/dsptest_host.o" -Wl,--wrap=dsp_add -Wl,--wrap=dsp_addv -lm -ldl -lpthread -o "$OUT/dsptest-host"
 echo "$OUT/dsptest-host"
