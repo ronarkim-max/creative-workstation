@@ -10,7 +10,7 @@ import { BarKnob, RingKnob, useValueDrag } from './param-controls.tsx'
 import { knobStyle } from './knob-style.ts'
 import { mediumOf } from './medium.ts'
 import { soundEffectOf } from '../loop/control-graph.ts'
-import { replayedSoundEffect } from '../loop/sim-live.ts'
+import { useReplayedSoundEffect } from './replay-offload.ts'
 import { parseExpr } from '../model/expr.ts'
 import { soundingFmIds } from '../loop/fm.ts'
 import { causeProbe } from './cause-probe.ts'
@@ -94,11 +94,14 @@ function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
   const off = useSyncExternalStore(causeProbe.subscribe, causeProbe.get)
   const e = useMemo(() => soundEffectOf(project, nodeId, soundingFmIds(project)), [project, nodeId])
   // CW-503: 상태(입자)를 거치면 처음부터 다시 돌려 비교(근사 — 화면과 간격이 달라 똑같은 상태는 아님). 바깥 입력이 길에 있으면 다시 돌릴 수 없음(null)
-  const replayed = useMemo(() => e.viaState ? replayedSoundEffect(project, nodeId, soundingFmIds(project)) : null, [e.viaState, project, nodeId])
+  // PERF-WORKER-01: 그 계산은 다른 줄(Worker)에서 — 답이 올 때까지 앞 답을 흐리게(계산 중이라고 말함). 스레드가 없으면 전처럼 여기서 바로
+  const voices = useMemo(() => e.viaState ? soundingFmIds(project) : null, [e.viaState, project])
+  const { state: rs, stale } = useReplayedSoundEffect(project, nodeId, voices)
+  const pending = rs?.status === 'pending', shown = rs?.status === 'done' ? rs : stale?.status === 'done' ? stale : null, replayed = shown?.status === 'done' ? shown.result : null
   if (!e.reaches) return null
   const pct = Math.round(e.change * 100), on = off.has(nodeId)
   return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
-    {e.viaState ? replayed ? <p data-grade="replayed-approx"><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="상태를 가진 노드(입자·상태 식)를 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사</span></p>
+    {e.viaState ? pending && !shown ? <p data-replay="pending"><strong>빼면 소리가</strong> <span className="muted">처음부터 다시 돌려 보는 중…(다른 줄에서 계산 — 화면은 그대로 움직여요)</span></p> : replayed ? <p data-grade="replayed-approx" data-replay={pending ? 'stale' : 'done'} style={pending ? { opacity: 0.6 } : undefined}><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="상태를 가진 노드(입자·상태 식)를 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사{pending ? ' · 바뀐 작품으로 다시 계산 중' : ''}</span></p>
       : <p><strong>빼면 소리가</strong> 바깥 입력(장치 값)을 거쳐 닿아서 다시 계산할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
     <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>}
     <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>

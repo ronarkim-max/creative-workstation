@@ -7,7 +7,7 @@
  * PK-17: 같은 자리에서(새 패널 없음) 도구가 **받는 것·만드는 것·확인된 정도**를 펼쳐 보고, 쓰기 전 **미리 보기**(값 규칙·범위 맞추기·외부 프로그램·판 고정·전후 값),
  * 다른 작품에서 같은 절차를 다시 했으면 **시연으로 더하기**(규칙 확인 → 새 판). 쓰기는 미리 본 그대로 한 트랜잭션(실행 취소 한 칸).
  */
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { DocumentStore, HistoryEntry } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { MAX_SKILLS, unlinkSkill } from '../loop/library.ts'
@@ -33,6 +33,8 @@ const STATE = { draft: '초안(시험 안 됨)', tested: '시험 통과 · 등�
  */
 export function SkillTools({ store, library, selectedId, onError, onNotice, onPendingState }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void; onPendingState?: (m: SkillPreview['stateFor'], entry: HistoryEntry) => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  // PERF-WORKER-01: 원리 지도는 작품 문서가 바뀔 때만 다시 읽음(전에는 이 칸이 다시 그려질 때마다 — 같은 문서면 같은 답)
+  const principleMap = useMemo(() => mapOfProject(snap.document), [snap.document])
   const past = store.getHistory().past
   const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false), [query, setQuery] = useState('')
   const [choices, setChoices] = useState<ApplyChoices>({}), [preview, setPreview] = useState<SkillPreview | null>(null)
@@ -124,7 +126,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     {trash.length > 0 && <><button aria-expanded={showTrash} onClick={() => setShowTrash((x) => !x)}>휴지통 {trash.length}</button>
       {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit(unlinkSkill({ ...library.state, skills: all.filter((x) => x.id !== s.id) }, s.id)); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
     <PrincipleArchive library={library} onNotice={onNotice} onError={onError} />
-    <PrincipleMapPanel map={mapOfProject(snap.document)} project={snap.document} />
+    <PrincipleMapPanel map={principleMap} project={snap.document} />
   </section>
 }
 

@@ -22,6 +22,7 @@
  */
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
+import { edgesInto } from '../model/graph-index.ts'
 
 export const FORM_NODE_TEMPLATE_ID = 'node-form3d'
 
@@ -184,9 +185,7 @@ export function resultFormIds(p: Project): NodeId[] {
 }
 /** 형태의 field 입력에 이어진 노드(첫 연결) */
 export function fieldSource(p: Project, formId: NodeId): NodeId | null {
-  const { edges, edgeOrder } = p.composition
-  for (const id of edgeOrder) { const e = edges[id]; if (e && e.target.nodeId === formId && e.target.portId === 'field') return e.source.nodeId }
-  return null
+  return edgesInto(p.composition, formId, 'field')[0]?.source.nodeId ?? null // PERF-WORKER-01 색인(같은 첫 연결)
 }
 
 /** 화면 좌표로 투영(그리기·고르기 공통). 회전 angle(y축) + 약간 내려다봄. 돌려준 값: 화면 x·y(px), 깊이(작을수록 앞) */

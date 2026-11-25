@@ -4228,6 +4228,9 @@
     "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 식의 입력 쪽에 쓰면 고리라 거절",
     "e2e law-transfer.spec.ts › LAW-TRANSFER-01: 식의 규칙만 다른 매체(입자 Force)에 쓰고 · 다른 점을 근거와 함께 보이고 · 실행 취소 한 번",
     "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 후보 객체를 그대로 넘겨도 연결에는 노드·포트만(화면이 고른 것 그대로)",
-    "unit src/loop/perf-graph.test.ts › PERF-GRAPH-01 큰 작품 측정(논리) 노드 200·500·1000: 작품이 유효·저장 가능하고 결과에 닿으며, 한 번 조작·한 바퀴가 넉넉한 상한 안"
+    "unit src/loop/perf-graph.test.ts › PERF-GRAPH-01 큰 작품 측정(논리) 노드 200·500·1000: 작품이 유효·저장 가능하고 결과에 닿으며, 한 번 조작·한 바퀴가 넉넉한 상한 안",
+    "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 구조화 복제한 작품을 스레드처럼 계산한 답 = 메인 답(비트 일치)",
+    "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 도는 사이 들어온 요청은 가장 새 것 하나만 · 답은 같은 key에만 · 스레드 답 = 메인 답",
+    "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 스레드가 없으면 메인에서 바로(전과 같음) · 스레드가 죽으면 맡긴 요청을 메인에서 같은 답으로"
   ]
 }
