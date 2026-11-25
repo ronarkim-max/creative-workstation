@@ -55,6 +55,7 @@ const TOOLS = [
   ['pd_ext_build', 'External 짓기. spec{name(cw_…~),kind:signal|control,signalIn,signalOut,outlets,params[{name,default}],state[{name,init}],arrays[{name,size(2의 거듭제곱)}],perform(한 샘플 C 본문: in0… → out0…)|onFloat(수 하나 본문: f → OUT(k,v))} 또는 source(C 글 전체)+name. dryRun 기본 true(생성 글·정적 검사·계획만) — false면 격리 gcc(네트워크 없음·시간·CPU·메모리 제한) + 바깥 기호 허용 목록 검사', S({ spec: { type: 'object' }, source: str, name: str, dryRun: { type: 'boolean' } })],
   ['pd_ext_verify', '지은 External을 별도 격리 pd-serve(앱 프로세스 아님, 네트워크 없음, CPU·시간 제한)에서 로드 + 시험 패치(FUDI)를 그려 dsptest 검사(healthy 늘 + 의도 checks)', S({ name: str, hash: str, patch: str, spec: { type: 'object' } }, ['name', 'hash', 'patch', 'spec'])],
   ['pd_ext_approve', '승인 요청·상태만(AI는 승인 못 함). 검증 통과한 것에 사람이 할 명령(ext-approve.cjs, 터미널)을 돌려줌 · 승인됐으면 쓰는 법', S({ name: str, hash: str }, ['name', 'hash'])],
+  ['pd_port_maxpat', 'Max 패치(.maxpat JSON 글)를 Pd로 옮김(SEMPORT — integrations/pd-port/maxpat2pd.py): 구조 그대로 + Max 사건 순서(갈래 → [t a …]) + 이웃을 보는 의미 규칙(tapin~/tapout~ 이름 짝 · line~ → vline~ · gate 1 → spigot). 답 = 의미 계약(항목마다 exact 의미 보존/conditional 조건부 동등/approximate 근사/unsupported 미지원 + 이유 · 전체 = 가장 약한 것) · 못 옮긴 상자 · 버린 선. apply=true면 그 결과를 지금 캔버스에 거래 하나로 넣음(사전 검사 — 못 옮긴 자리 상자가 있으면 통째로 거절 · pd_undo 한 번). apply 없이 = 미리 보기(Pd 글 포함). 원본 글은 바꾸지 않음. "근사"·"조건부"를 원본 추출이라 부르지 말 것', S({ maxpat: str, apply: { type: 'boolean' }, order: { type: 'string', enum: ['max', 'none'] }, libs: str }, ['maxpat'])],
   ['pd_render_check', '소리 판정 한 부름: 패치(없으면 지금 캔버스의 저장 글 사본 + 배열 값)를 진짜 Pd(pd-serve 새 프로세스, 없으면 앱 wasm)에서 seconds초 오프라인으로 그려 의도 명세로 판정 — 답은 판정·측정값·이유만(오디오 없음). 조작 중인 패치는 안 바뀜. spec = {checks:[{kind:sine|filter|fm|am|delay|decay|envelope|density|healthy|silent,…}], probes?, before?(시간 0 FUDI)} 또는 checks 배열. 신호 이름 out0·out1(dac~ 1·2)·프로브 id. 예 {"checks":[{"kind":"sine","hz":440},{"kind":"healthy"}]}',
     S({ patch: str, seconds: { type: 'number' }, spec: { type: ['object', 'array'] }, probes: { type: 'array', items: { type: 'object' } }, engine: { type: 'string', enum: ['auto', 'native', 'wasm'] }, timeoutMs: num }, ['spec'])],
 ];
@@ -68,6 +69,26 @@ function extGen() {
 }
 /** PD_EXT_USE=1: 사람이 승인한 External만 있는 폴더에서 격리 pd-serve(네트워크 없음·파일 쓰기 0)로 — 승인 안 된 것은 보이지 않음 */
 function extServeBin() { return process.env.PD_EXT_USE === '1' ? extGen().sandboxServeApproved() : undefined; }
+
+/** SEMPORT: .maxpat 글 → 변환기(파이썬, 따로 프로세스 · 임시 폴더 · 원본 글은 읽기만) → { pd 글, 연산(ops), 보고, 의미 계약 }. 실패 = 변환기 오류 보고 그대로. */
+function portMaxpat(maxpatText, o = {}) {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  if (!maxpatText.trim()) return { ok: false, why: 'maxpat 글이 비었음' };
+  if (maxpatText.length > 4_000_000) return { ok: false, why: 'maxpat 글이 4 MB보다 큼' };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-port-')), src = path.join(dir, 'in.maxpat'), out = path.join(dir, 'out.pd'), rep = path.join(dir, 'rep.json'), ops = path.join(dir, 'ops.json');
+  const conv = process.env.CW_MAXPAT2PD ?? path.resolve(__dirname, '../integrations/pd-port/maxpat2pd.py');
+  const extra = [...(o.order ? ['--order', o.order === 'none' ? 'none' : 'max'] : []), ...(o.libs ? ['--libs', String(o.libs).replace(/[^a-z,]/g, '')] : [])];
+  try {
+    fs.writeFileSync(src, maxpatText);
+    try { execFileSync('python3', ['-I', conv, src, '-o', out, '--report', rep, ...extra], { stdio: 'pipe', timeout: 60000 }); } catch (e) {
+      const j = fs.existsSync(rep) ? JSON.parse(fs.readFileSync(rep, 'utf8')) : null; return { ok: false, why: j?.error?.message ?? String(e.stderr ?? e.message).slice(0, 400), error: j?.error };
+    }
+    execFileSync('python3', ['-I', conv, src, '-o', ops, '--ops', '--force', ...extra], { stdio: 'pipe', timeout: 60000 });
+    const report = JSON.parse(fs.readFileSync(rep, 'utf8'));
+    return { ok: true, pd: fs.readFileSync(out, 'utf8'), ops: JSON.parse(fs.readFileSync(ops, 'utf8')).ops, report, semantic: { overall: report.semantic.overall, overall_ko: report.semantic.overall_ko, count: report.semantic.count,
+      notExact: report.semantic.items.filter((i) => i.level !== 'exact').slice(0, 60).map((i) => ({ at: i.at, aspect: i.aspect, max: i.max, pd: i.pd, level: i.level, why: String(i.why).slice(0, 240) })), note: report.semantic.note } };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 
 function createServer(opts = {}) {
   const pd = opts.pd ?? new PdServe(opts.bin ?? extServeBin());
@@ -132,6 +153,16 @@ function createServer(opts = {}) {
     pd_ext_verify: async (a) => extGen().verify(String(a.name), String(a.hash), { patch: String(a.patch), spec: a.spec }),
     pd_ext_approve: async (a) => extGen().approvalStatus(String(a.name), String(a.hash)),
     pd_render_check: (a) => renderCheck(pd, a, { MAIN, cli: opts.dsptestCli }),
+    pd_port_maxpat: async (a) => {
+      const r = portMaxpat(String(a.maxpat ?? ''), { order: a.order, libs: a.libs });
+      if (!r.ok) return r;
+      const out = { ok: true, semantic: r.semantic, unconverted: r.report.unconverted.slice(0, 40), droppedCords: r.report.dropped_cords.slice(0, 40),
+        eventOrder: r.report.event_order.slice(0, 40), pairedCords: (r.report.paired_cords ?? []).length, needsDeclare: r.report.needs_declare, warnings: r.report.warnings.length };
+      if (!a.apply) return { ...out, applied: false, pd: r.pd.length <= 60000 ? r.pd : undefined, pdBytes: r.pd.length };
+      const t = await tx(r.ops);
+      if (!t.ok) return { ...out, ok: false, applied: false, why: '사전 검사에서 거절(못 옮긴 자리 상자 max/… 또는 엔진이 못 만드는 상자) — 그대로 넣지 않음. 미지원 항목을 Pd로 직접 다시 짓거나 apply 없이 글을 받아 고친 뒤 pd_restore_patch', tx: t };
+      return { ...out, applied: true, tx: t, after: summary(await pd.graph(MAIN)) };
+    },
   };
   async function callTool(name, args) {
     const h = handlers[name]; if (!h) return { isError: true, text: `모르는 도구 ${name}` };
@@ -159,4 +190,4 @@ function serveStdio() {
 }
 
 if (require.main === module) serveStdio();
-module.exports = { createServer, TOOLS };
+module.exports = { portMaxpat, createServer, TOOLS };
