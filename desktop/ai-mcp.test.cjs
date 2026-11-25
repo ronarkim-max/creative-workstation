@@ -341,3 +341,27 @@ test('PK-18 짓는 도중 앱 안 Blender 실행기가 멈추면: 멈추기 전�
   const rec2 = await p2.finish();
   assert.equal(rec2.writes.blender, 1); assert.equal(rec2.lost, undefined); assert.equal(rec2.servers.blender.down, undefined);
 });
+
+test('PD-INTEG: Pd가 켜진 부름에 pd_apply·pd_run_code가 붙고, 거래 하나 = 화면 set 한 번 · 지은 것 1번 · 소리 검사 줄이 기록에(진짜 Pd)', { skip: fs.existsSync(require('./patch-control-pd.cjs').DEFAULT_BIN) ? false : 'pd-serve 없음' }, async () => {
+  car = fakeCar(); const base = fakeHub({ blender: false, td: false, max: false }); const hub = async (b) => (b.server === 'pd' ? { ok: false, error: '설치한 Pd MCP 없음' } : base(b));
+  let patch = 'obj 20 20 osc~ 440;\nobj 20 80 dac~;', sets = 0;
+  const { PdServe } = require('./patch-control-pd.cjs'); const probePd = new PdServe();
+  const pd = { bridge: { open: async () => ({ ok: true }), close: async () => {}, inject: () => 1 }, ask: async (q) => {
+    if (q.op === 'mark') return { ok: true, track: 't', objects: 2, mark: 7 };
+    if (q.op === 'patch') return { ok: true, track: 't', patch };
+    if (q.op === 'set') { if (q.expect !== patch) return { ok: false, error: 'cas' }; patch = q.patch; sets++; return { ok: true, track: 't' }; }
+    return { ok: false, error: q.op };
+  } };
+  try {
+    const m = createAiMcp({ hub, car, pd, node: () => ({ command: process.execPath }) });
+    const p = await m.prepare({ apps: ['pd'], withApp: false });
+    assert.ok(p.tools.includes('pd_apply') && p.tools.includes('pd_run_code'), p.tools.join(','));
+    const run = m._run();
+    const r = await m._call(run, run.servers, 'pd_apply', { ops: [{ op: 'create', id: 'g', text: '*~ 0.2', x: 20, y: 50 }, { op: 'connect', from: 0, to: 'g' }, { op: 'connect', from: 'g', to: 1 }, { op: 'connect', from: 'g', to: 1, inlet: 1 }], spec: { seconds: 1, checks: [{ kind: 'sine', hz: 440 }] } });
+    assert.equal(r.isError, false, JSON.stringify(r));
+    assert.equal(sets, 1);
+    const last = await p.finish();
+    assert.equal(last.writes.pd, 1); assert.match(last.pdVerify[0], /Pd 소리 검사 통과: sine ○/);
+    assert.equal(last.undo.pd, 7, '부름 전체 되돌리기(mark)도 그대로');
+  } finally { await probePd.close(); }
+});

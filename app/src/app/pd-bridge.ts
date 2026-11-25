@@ -1,7 +1,7 @@
 /**
  * PD-LITE-01 화면 쪽 Pd 다리: 데스크톱의 FUDI 다리(127.0.0.1:3000 — 설치한 Pd MCP가 말을 거는 곳, AI 부름 동안만)가 받은 문장을
  * 작품의 Pd 트랙 패치에 넣는다(작품 명령 'music.set' = 실행 취소 한 칸). 소리 처리기는 문서가 바뀌면 같은 패치를 받아 이어 짓는다(pd-kernel build:
- * 앞 패치에 이어 붙인 글이면 그 나머지만 보내 소리가 끊기지 않음). AI MCP가 묻는 mark·graph·revert에도 답한다.
+ * 앞 패치에 이어 붙인 글이면 그 나머지만 보내 소리가 끊기지 않음). AI MCP가 묻는 mark·graph·revert와 거래용 patch·probe·set에도 답한다.
  *
  * 문장 처리:
  *  - obj·msg·floatatom·…·connect·disconnect·clear → 패치 글에 그대로 이어 붙임(같은 글을 다시 돌리면 같은 캔버스 — Pd 만들기는 결정적).
@@ -100,7 +100,7 @@ export async function applyFudi(statements: string[], source: string): Promise<s
 }
 
 /** AI MCP의 질문에 답 */
-export async function answerAsk(q: { op: string; mark?: number }): Promise<Record<string, unknown>> {
+export async function answerAsk(q: { op: string; mark?: number; patch?: unknown; expect?: unknown; label?: unknown }): Promise<Record<string, unknown>> {
   if (q.op === 'mark') {
     // 11-19 PC: 표시만 하는데 빈 'Pd · AI' 트랙을 만들어(따로 한 칸) 문장이 안 와도 트랙이 남았고, 카드의 실행 취소 뒤에도 남았음
     // → 표시는 작품을 바꾸지 않음. 트랙은 실제 문장이 올 때(applyFudi) 처음 만든다.
@@ -119,6 +119,32 @@ export async function answerAsk(q: { op: string; mark?: number }): Promise<Recor
     if (!t) return { ok: false, error: 'Pd 트랙이 없어요' }
     const g = await probeGraph(t.pd!.patch)
     return g ? { ok: true, graph: JSON.stringify({ track: t.id, name: t.name, ...g }) } : { ok: false, error: '앱 안 Pd를 못 켰어요' }
+  }
+  // PD-INTEG: 공통 조작 계층 거래(desktop/pd-app-tx.cjs) — 지금 글 읽기 · 글을 앱 안 Pd에 돌려 본 구조 · 끝난 글을 한 번에(실행 취소 한 칸, CAS)
+  if (q.op === 'patch') {
+    const store = musicStoreNow()
+    if (!store) return { ok: false, error: '작품이 열려 있지 않아요' }
+    const t = pdTrack(musicOrEmpty(store.getSnapshot().document))
+    return { ok: true, track: t ? t.id : null, patch: t ? t.pd!.patch : '' }
+  }
+  if (q.op === 'probe') {
+    if (typeof q.patch !== 'string' || q.patch.length > PD_PATCH_MAX) return { ok: false, error: 'patch(글)' }
+    const g = await probeGraph(q.patch)
+    return g ? { ok: true, graph: JSON.stringify(g) } : { ok: false, error: '앱 안 Pd를 못 켰어요' }
+  }
+  if (q.op === 'set') {
+    if (typeof q.patch !== 'string' || typeof q.expect !== 'string') return { ok: false, error: 'patch·expect(글)' }
+    const store = musicStoreNow()
+    if (!store) return { ok: false, error: '작품이 열려 있지 않아요' }
+    const now = pdTrack(musicOrEmpty(store.getSnapshot().document))
+    if ((now ? now.pd!.patch : '') !== q.expect) return { ok: false, error: '사람이 그새 Pd 패치를 고쳤어요(덮지 않음) — 다시 읽고 다시 하세요' }
+    const probs = pdProblems({ patch: q.patch }, 'pd')
+    if (probs.length) return { ok: false, error: probs.slice(0, 3).join(' · ') }
+    const got = ensureTrack()
+    if ('error' in got) return { ok: false, error: got.error }
+    const m = musicOrEmpty(store.getSnapshot().document)
+    const err = commit(setTrackPatch(m, got.track.id, q.patch), typeof q.label === 'string' ? q.label.slice(0, 80) : 'Pd · AI 거래')
+    return err ? { ok: false, error: err } : { ok: true, track: got.track.id }
   }
   if (q.op === 'revert') {
     const mk = typeof q.mark === 'number' ? marks.get(q.mark) : undefined

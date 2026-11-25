@@ -1,6 +1,7 @@
 /**
  * PD-MCP-PORT-01 dsptest 명령줄(AI·Code Mode가 한 번 불러 판정만 받는 길 — 도구 호출 하나에 실행·분석·판정).
  *   node tools/pd-dsptest/cli.ts verify <패치(.pd|FUDI)> <명세.json> [--native]   → 판정 JSON
+ *   node tools/pd-dsptest/cli.ts verify-stdin  (표준 입력 {patch, spec, native?})                → 판정 JSON (앱 AI 거래 뒤 검사 — desktop/pd-app-tx.cjs, 파일 안 씀)
  *   node tools/pd-dsptest/cli.ts probe  <패치> <초> <경로[:출구]>… [--native]     → 지점별 stats·주 성분
  *   node tools/pd-dsptest/cli.ts inspect <패치> [--native]                        → DSP 순서(실제|재구성)·점검·객체별 신호(·CPU)
  *   node tools/pd-dsptest/cli.ts report                                            → 예제 전체 결과 표(markdown, 문서용)
@@ -21,6 +22,10 @@ const fmt = (m: Record<string, unknown>) => Object.entries(m).map(([k, v]) => `$
 if (cmd === 'verify') {
   const r = verify(readFileSync(args[0]!, 'utf8'), JSON.parse(readFileSync(args[1]!, 'utf8')), engine)
   console.log(JSON.stringify(r, null, 1)); process.exit(r.pass ? 0 : 1)
+} else if (cmd === 'verify-stdin') {
+  const q = JSON.parse(readFileSync(0, 'utf8')) as { patch: string; spec: Parameters<typeof verify>[1]; native?: boolean }
+  const r = verify(q.patch, q.spec, q.native && nativeAvailable() ? 'native' : engine)
+  console.log(JSON.stringify(r)); process.exit(r.pass ? 0 : 1)
 } else if (cmd === 'probe') {
   const patch = readFileSync(args[0]!, 'utf8'), probes = args.slice(2).map((p) => { const [path, o] = p.split(':'); return { id: p, path: path!, outlet: o ? +o : 0 } })
   const r = runPatch(patch, { seconds: +args[1]!, probes, engine })
