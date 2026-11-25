@@ -272,3 +272,60 @@ test('CM-04 쓰기 보냈는데 답 없음(허브 시간 넘음): broker는 fail
     assert.ok(s.D.ai._run().writes.td.some((w) => w.unknown), '직접 길 기록에도 모름(되돌리기가 그 경로를 지우러 감)');
   } finally { await s.done(); }
 });
+
+// ───────── CM-04 증거: 진짜 Pd 엔진 위 Code Mode run 하나(격리 QuickJS 프로그램 → broker → pd.engine.*) ─────────
+test('CM-04 증거(진짜 pd-serve): Code Mode 프로그램 하나가 반복문으로 상자 102·연결 102를 짓고(미리 보기 → 거래) · 구조를 읽어 확인 · render_check로 소리 판정(healthy 통과 · 틀린 의도 silent 실패) · 실행 취소 바이트 같음', { skip: NOPD || NOQJS, timeout: 120000 }, async (t) => {
+  const { createSandbox } = require('./cm-sandbox.cjs');
+  const srv = createServer({ pd: new PdServe() });
+  const sb = createSandbox();
+  try {
+    await srv.pd.ready;
+    const before = (await srv.callTool('pd_save_patch', {})).text;
+    const broker = createPdEngineBroker({ server: srv });
+    const run = await broker.createRun({ intent: 'CM-04 evidence: 100 osc bank', apps: ['pd'] }); // 서버(호스트)가 runId·허락 목록·한도를 정함
+    // 호스트 SDK 다리(façade가 할 일의 최소판 — 시험 하네스): tools.call → broker.call(이 run) · capabilities → broker(이 run 허락 안)
+    const handle = async (method, p) => {
+      if (method === 'tools.call') return broker.call(run.runId, String(p.id), p.args || {});
+      if (method === 'capabilities.search') return broker.search(String((p && p.query) || ''), { runId: run.runId });
+      if (method === 'capabilities.describe') return broker.describe(p.ids || [], { runId: run.runId });
+      throw Object.assign(new Error('없음'), { code: 'unknown-method' });
+    };
+    const program = `
+      const found = await capabilities.search('pd.engine');
+      const ops = [{ op: 'create', text: '*~ 0.005', x: 400, y: 300, id: 'mix' }, { op: 'create', text: 'dac~', x: 400, y: 360, id: 'out' }];
+      for (let i = 0; i < 100; i++) {
+        ops.push({ op: 'create', text: 'osc~ ' + (110 + i * 7.5), x: 10 + (i % 10) * 70, y: 10 + Math.floor(i / 10) * 25, id: 'o' + i });
+        ops.push({ op: 'connect', from: 'o' + i, outlet: 0, to: 'mix', inlet: 0 });
+      }
+      ops.push({ op: 'connect', from: 'mix', to: 'out', inlet: 0 }, { op: 'connect', from: 'mix', to: 'out', inlet: 1 });
+      const preview = await tools.call('pd.engine.apply', { ops, dryRun: true });
+      if (preview.status !== 'ok') return { stage: 'preview', preview };
+      const tx = await tools.call('pd.engine.apply', { ops });
+      const state = await tools.call('pd.engine.state', {});
+      const good = await tools.call('pd.engine.render_check', { spec: { checks: [{ kind: 'healthy' }] }, seconds: 1 });
+      const wrong = await tools.call('pd.engine.render_check', { spec: { checks: [{ kind: 'silent' }] }, seconds: 1 });
+      const denied = await tools.call('pd.engine.ext_build', { spec: {} });
+      return { found: found.map((f) => f.id), preview: preview.data.diff, tx: { status: tx.status, diff: tx.data && tx.data.diff }, state: state.data,
+        good: { status: good.status, data: good.data }, wrong: { status: wrong.status, data: wrong.data }, denied: denied.status + ':' + (denied.error && denied.error.code) };`;
+    const t0 = Date.now();
+    const r = await sb.run({ runId: run.runId, code: program, handle });
+    const wall = Date.now() - t0;
+    assert.equal(r.status, 'ok', JSON.stringify(r.error));
+    const v = r.value;
+    t.diagnostic(`CM-04 evidence: wall ${wall}ms · cpu ${r.stats.cpuMs}ms · calls ${r.stats.calls} · netns ${r.stats.netns} · preview ${JSON.stringify(v.preview)} · state ${JSON.stringify(v.state)} · good ${JSON.stringify(v.good).slice(0, 400)} · wrong ${JSON.stringify(v.wrong).slice(0, 300)} · denied ${v.denied}`);
+    assert.equal(v.found.length, PD_ENGINE_CAPS.length);
+    assert.equal(v.preview.added, 102); assert.equal(v.preview.connAdded, 102);
+    assert.equal(v.tx.status, 'ok'); assert.equal(v.tx.diff.added, 102); assert.equal(v.tx.diff.connAdded, 102);
+    assert.deepEqual([v.state.objects, v.state.connections, v.state.broken.length], [102, 102, 0], '엔진이 실제로 가진 구조');
+    assert.equal(v.good.status, 'ok'); assert.equal(v.good.data.pass, true, JSON.stringify(v.good.data).slice(0, 300));
+    assert.equal(v.good.data.verdicts[0].measured.clipped, 0); assert.ok(v.good.data.verdicts[0].measured.rms > 0.01, '진짜 소리 남');
+    assert.equal(v.wrong.status, 'ok', '부름은 성공(판정 결과가 답 — 직접 길과 같음)'); assert.equal(v.wrong.data.pass, false, '틀린 의도(silent)는 판정 실패');
+    assert.match(v.denied, /^rejected:/, '표에 없는 서버 도구는 프로그램에서 못 부름');
+    assert.equal((await srv.callTool('pd_get_state', {})).isError, false);
+    const j = broker.inspect(run.runId);
+    assert.deepEqual(j.calls.filter((c) => c.status === 'ok').map((c) => c.capability), ['pd.engine.apply', 'pd.engine.apply', 'pd.engine.state', 'pd.engine.render_check', 'pd.engine.render_check']);
+    broker.endRun(run.runId);
+    const undo = JSON.parse((await srv.callTool('pd_undo', {})).text);
+    assert.deepEqual(undo, { ok: true, exact: true }); assert.equal((await srv.callTool('pd_save_patch', {})).text, before, '실행 취소 = 원래 바이트');
+  } finally { await srv.close(); }
+});
