@@ -42,3 +42,39 @@ Blender 되돌리기 32칸 한도 → **코드로**: 한도 늘리기 임시방�
 ## 4. Philosophy fit · Remaining risks
 **Philosophy fit**: 넓힌 것 — AI·사람이 Code Mode로 Blender를 수십~수백 번 고치는 실험(물체 하나씩 다루는 급진 실험 포함)을 해도 시작 상태·Ctrl+Z 한 칸·원본 보호가 지켜짐(되돌리기 자유) · 정직한 판정(복구를 확인 못 하면 blocked, 상한에서 실행 전 멈춤, 오래된 Ctrl+Z는 거절로 말함). 줄인 것: 없음 — 직접 MCP 32칸 그대로, 새 패널·새 기능 없음, 권한 넓히지 않음(화면은 채택된 pin만).
 **Remaining risks**: ① **직접 MCP AI 부름(Code Mode 아님)** 은 여전히 32칸 — 한 부름이 33번 넘게 쓰면 그 부름의 AI 카드 되돌리기가 "못 되돌림"(같은 체크포인트를 ai-mcp 부름에도 쓸지는 새 질문 거리 · FIX-OR-FEATURE-01). ② 사이드카가 다시 켜지면 pin(임시 폴더)이 사라짐 → 그 run rollback·Ctrl+Z는 blocked/거절(정직). ③ 기록 사슬 검사는 장면 지문(_describe)에 들어가는 것만 봄 — 지문 밖 변경(예: 지문에 없는 데이터)은 못 알아봄(예전과 같은 경계). ④ Windows·Electron·실모델 미검증(PC P52에서 확인 거리). ⑤ kept pin은 장면 사본 파일 하나씩(큰 장면이면 디스크) — 32개 상한.
+
+## 5. 직접 MCP AI 부름도 체크포인트 하나(2026-11-26 · 사용자 06:0x "코드로 (권장) — 코드 모드 체크포인트 방식을 그대로 씀")
+읽은 원문(이 단계): AGENTS.md·CLAUDE.md · PROJECT_VISION·OPEN_CREATIVE·CREATIVE_TECHNOLOGY·CONTINUOUS_CHARTER 전문 · Issue #40 1절 · DECISION_REQUESTS 11-25 18:18·11-26 01:10·06:04~06:10 · 이 문서 1~4절 · 코드: blender_mcp_socket.py(McpJournal)·blender_sidecar.py(mcp)·blender-sidecar.cjs(MCP_SCREEN/INTERNAL)·cm-run-tx·ai-mcp·ai-mcp-cli·ai-mcp-report/line·cm-blender-port·cm-work·undo-group.
+
+**문제(4절 Remaining risks ①)**: Code Mode 밖 직접 길(`blender_execute_code` — 설치한 Blender MCP 또는 앱이 바로)은 쓰기마다 실행 전 사본 + 32칸. 한 부름이 33번 넘게 쓰면 카드 '실행 취소'(`aiMcpUndo` → `undoLast` → 첫 기록 `revert`)가 "그 기록이 없어요"로 **못 되돌림**. 되돌릴 때 사람 편집을 보지 않고 첫 기록으로 덮는 것도 같은 길.
+
+**고친 것(새 엔진·패널·권한 없음 · 화면 그대로 · 32칸 안 늘림)**
+| 칸 | 무엇 | 어디 |
+|---|---|---|
+| 공통 | 기록 사슬·남의 쓰기 가르기(`chainState`)·restore 뒤 readback(`restorePin`)·기록 읽기(`readLog`)를 한 파일로 — Code Mode(`cm-run-tx` runEntries·rollback)와 직접 부름이 **같은 함수** | `desktop/blender-checkpoint.cjs` |
+| 부름 시작 | `prepare`가 Blender를 쓸 수 있으면 `mcp pin` 하나(부름 = 거래 하나) | `callCheckpoint.begin` · ai-mcp prepare |
+| 부름 안 | 쓰기는 사본 없이 기록만(pin이 덮음) · 보내기 **전에** code_sha를 부름에 적음(답이 사라져도 기록에서 알아봄) | ai-mcp direct |
+| 부름 끝 | 성공·실패·취소·응답 끊김 모두(connections `finally`): 이 부름 뒤 기록이 있으면 `keep`(사용자 되돌리기 한 칸 — 답 잃은 쓰기·멈춘 직후 늦게 닿은 쓰기까지) · 없으면 `unpin` · 체크포인트가 사라졌으면(실행기 재시작) 되돌릴 수 없다고 기록 | `callCheckpoint.end` |
+| 되돌리기 | 카드 '실행 취소' 한 번 = 부름 하나: 사슬 검사(사람 화면 편집 = 기록 밖 → 덮지 않음) · 남의 쓰기(겹친 다른 AI 부름) → 덮지 않음 · pin 없음 → 거절 · 깨끗하면 `restore` → 지문 = 부름 전일 때만 '됨' | `callCheckpoint.undo` · ai-mcp undoOne |
+| 요약 기록 | 남긴 체크포인트의 기록을 한 줄 요약(첫 before·마지막 after·안의 끊김 gaps·code_sha 목록)으로 — 끝난 뒤 32칸에 밀려 사슬 검사를 못 하게 되지 않게 · 다른 열린 pin이 있으면 안 함 | `McpJournal._compact` (keep_pin) |
+| 시작 전 제한 | pin을 못 뜨면(디스크·열린 pin 4개) 예전 32칸으로 쓰되 **33번째 쓰기는 실행 전 거절**(안전 중단 — 장면 그대로, 되돌리기 가능) | `callCheckpoint.guard` |
+
+ASSUMPTION AIMCP-OWN: 사이드카 기록은 앱 본체의 AI 길만 씀(화면은 command 불가 — MCP_SCREEN). code_sha를 모르는 기록(같은 부름 안 Code Mode native 쓰기)은 그 사이 Blender를 쓴 **다른 부름이 없을 때만** 이 부름 것 · 겹쳤으면 남의 것(덮지 않음).
+ASSUMPTION AIMCP-INSTALLED-SHA: 설치한 Blender MCP는 code를 그대로 넘김(Code Mode mcp 길과 같은 가정) — 바꿔 넘기면 그 기록은 남의 것으로 보여 되돌리기가 거절됨(덮지 않는 쪽).
+
+**시험(증거 등급: 진짜 bpy 5.3 모듈 + 진짜 사이드카·관리자 + 진짜 ai-mcp 다리(prepare → 직접 길 call → finish → undoLast) — 프록시·CLI·실모델·Electron 화면·Windows 아님)**
+`CW_BPY_PYTHON=<bpy python> node --test desktop/ai-mcp-btx.test.cjs` **11/11**
+| 시험 | 결과 |
+|---|---|
+| 32·33·110회 쓰기 한 부름 → 카드 '실행 취소' 한 번 | 열린 pin 1 · 기록 n개 모두 pin 아래 · 끝나면 kept · 되돌리기 한 번 = 부름 전 지문 · 원본·사본 파일 그대로 |
+| 중간 실패(41번째 글이 바꾸고 예외) | 부름 전 장면(쓰기 41번) |
+| 취소(50번째에서 멈춤 + 늦게 닿은 2번) | 멈출 때 kept · 늦은 쓰기까지 함께 부름 전 장면(52번) |
+| 응답 끊김(35번째 답 버림 — 사이드카는 실행) | 다시 안 보냄 · 성공 34로 셈 · 되돌리기는 35번 모두 |
+| 사람 동시 편집(부름 중 화면 edit) | "기록 밖 Blender 변경 — 덮지 않음" · 사람 값·장면 그대로 |
+| 겹친 부름(본래 + Blender 부름 섞여 씀) | 둘 다 "다른 AI 쓰기 — 덮지 않음" · 장면 그대로 |
+| 쓰기 없는 부름 | pin 바로 정리 · 체크포인트 밖 쓰기는 예전 사본 기록(32칸 그대로) |
+| 체크포인트 못 뜨는 관리자(가짜) | 32번까지 · 33번째 실행 전 거절(사이드카에 안 보냄) · 되돌리기 = 예전 첫 기록 |
+회귀: `cm-blender-tx`(진짜 bpy) 10/10 · `ai-mcp`·`cm-write`·`blender-sidecar` 통과(넷 합쳐 52/52) · `node --test desktop/*.test.cjs`(동시 4) 562 중 547 통과·11 실패 → 실패 파일만 혼자 다시(cm-opt-router 10/10 · connections 42/42 · cm-sandbox·integrations·mcp-build-picture·app-work-main — TD 그림 서버 포트 시험 하나만 다른 시험과 포트가 겹쳐 흔들림, 이 변경과 무관한 길) · Python `integrations/tests/run.py`(진짜 bpy) 374 OK(7 건너뜀) · `npm run check:changed` 타입·린트 통과, 단위 실패 1(5초 시간 초과 — 혼자 다시 3/3 통과 · 다른 갈래 TS 변경 묶음).
+
+**Philosophy fit**: 넓힌 것 — AI가 직접 MCP로 Blender를 수십~수백 번 고치는 부름도 시작 장면·되돌리기 한 번이 지켜짐(급진 실험의 되돌리기 자유) · 되돌릴 때 사람 편집·다른 AI 쓰기를 덮지 않음(예전엔 첫 기록으로 덮었음 — 원본·사람 작업 보호) · 못 하면 이유로 말함(정직). 줄인 것: 체크포인트를 못 뜨는 드문 경우 33번째 직접 쓰기를 막음(예전엔 쓰고 나서 되돌릴 수 없었음 — 사용자 결정 "복구 보장 못 하면 시작 전 제한 또는 안전 중단").
+**Remaining risks**: ① 되돌리기가 사람 편집 때문에 거절되면 카드에서 "그래도 되돌리기"는 없음(새 기능 거리 — FIX-OR-FEATURE-01로 물을 것) · 카드는 예전처럼 한 번 누르면 '되돌림'으로 표시됨(Blender 줄에 거절 이유). ② 지문(_describe) 밖 변경은 못 봄(4절 ③과 같음) — 애니메이션 물체가 있는 장면에서 프레임 이동이 지문을 바꾸면 기록 밖 변경으로 보여 거절될 수 있음(덮는 쪽이 아니라 거절 쪽). ③ 겹친 부름·같은 부름 안 Code Mode native 쓰기는 AIMCP-OWN 가정. ④ 사이드카 재시작이면 pin이 사라짐(거절 · 정직). ⑤ Windows·Electron·실모델·설치한 Blender MCP 실연결 미검증.
