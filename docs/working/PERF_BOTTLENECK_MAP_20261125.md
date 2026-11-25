@@ -19,7 +19,7 @@ node tools/perf/prof-top.ts .check/perf-prof/graph.cpuprofile --top 20          
 ```
 - 측정 틀(`tools/perf/perf-map.perf.ts`)은 **제품 함수를 그대로 부른다**(소리 = 실제 music-dsp + Cardinal wasm + Pd wasm + 마스터·드라이브, 그래프 = PERF-GRAPH-01의 큰 작품 `test/big-graph.ts`, 메시 = 데스크톱 `blend-store.cjs typedMeshes`, OSC = `connections-seq.cjs`). 평소 시험(`npm test`·`check`)에는 안 들어감(`*.perf.ts`).
 - 통계: 표본마다 ms → 평균·p50·p95·p99·최대(가장 가까운 순위). 데우기 뒤. heap 차이(gc 뒤)·RSS도 기록. 기존 측정 재사용: PERF-GRAPH-01(같은 큰 작품·같은 함수), CW-405(입자 단계), I119(통신 지연 — 그대로 인용), CM07(AI 도구 호출 — 인용).
-- 원자료: `docs/working/evidence/PERF-20261125/` — `2026-11-25T12-35-48-127Z.json`(본 실행, 아래 표) · `…12-07-49…`·`…12-11-39…`(첫 두 실행 — **그래프 줄은 잘못 잰 것**, 2절 정정) · `…12-35-15…`(프로파일과 같이 돈 실행) · `particles-bench-native.json`(RUST-PART-01).
+- 원자료: `docs/working/evidence/PERF-20261125/` — `2026-11-25T12-35-48-127Z.json`(본 실행, 아래 표) · `…12-07-49…`·`…12-11-39…`(첫 두 실행 — **그래프 줄은 잘못 잰 것**, 2절 정정) · `…12-35-15…`(프로파일과 같이 돈 실행) · `…13-00-58…`(반복) · `particles-bench-native.json`(RUST-PART-01) · `prof/*-top.txt`(영역별 프로파일 위 함수).
 
 ## 2. 정정 — 첫 실행의 "1000노드 한 바퀴 1.6초"는 제품 길이 아니었음
 첫 두 실행에서 `SimLive.step`(1000노드) 평균 **1,622 ms**, `plan` 1,652 ms, `controlAt` 3.6 ms/번이 나왔다. 프로파일: 59%가 `control-graph.ts cycleSignature`.
@@ -64,6 +64,18 @@ node tools/perf/prof-top.ts .check/perf-prof/graph.cpuprofile --top 20          
 | IPC | 작품 통째 구조적 복제 1000노드 | 11.7 | 21.2 | — | 21.2 | |
 
 첫 실행(부하 2.9 → 8.1)과 비교하면 같은 함수가 1.5~3배 느렸다(예: DSP perc-send p99 4.36 ms = 예산의 163%) — **VM 부하가 p99를 크게 흔든다**. 판단에는 본 실행 + 같은 조건 번갈아 잰 비교(RUST-PART-01 벤치)만 쓴다.
+
+### 3.1 반복(같은 틀, 22:00 · 부하 3.4 → 4.3 — `…13-00-58…json`)
+| 측정 | 본 실행 평균 / p99 | 반복 평균 / p99 |
+|---|---|---|
+| SimLive.step 1000 dense | 81.6 / 162.1 | 69.5 / 100.4 |
+| SimLive.step 200 dense | 16.8 / 29.0 | 16.4 / 27.6 |
+| plan 1000 | 19.4 / 40.5 | 32.5 / 60.4 |
+| 입자 2000 radius3·attract·lag4 | 17.0 / 25.9 | 16.0 / 32.9 |
+| DSP 블록 perc-send | 0.29 / 1.95 | 0.33 / 4.25 |
+| 메시 50만 점 풀기 | 59.2 / 78.2 | 99.6 / 173.2 |
+| 거래 1000 | 13.4 / 23.1 | 16.0 / 38.4 |
+- 순위는 같다(1위 결과 한 바퀴의 상태 계산 · 큰 입자). 평균은 ±0~70%, p99는 2배까지 흔들림 — 부하가 높을수록 메시·저장·DSP p99가 크게 늘었다. 절대값은 이 정도 폭으로 읽는다.
 
 ## 4. 원인 가르기(프로파일 근거)
 | 영역 | 프로파일(자기 시간) | 원인 | Rust로 풀리나 |
