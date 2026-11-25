@@ -17,8 +17,9 @@
 - `name_check`: `name_check_commits`의 pure-data / pd-cyclone / pd-else 소스 트리에서 그 이름(도움말 파일·`class_new`)이 있는지 기계로 확인한 결과. `null` = 그 칸이 비었음. (이름이 있다는 것만 — 동작이 같다는 뜻 아님.)
 - `objects.json`이 정본이다(처음 한 번 만든 생성 스크립트는 저장소에 두지 않음 — 고칠 때 이 파일을 직접 고치고 시험을 돌린다).
 - `max_doc_io`: Max MCP에 딸린 Max 참고 문서 요약(`docs.json`)의 입출구 수 — `max.inlets/outlets`를 맞대 볼 기준(기본 인자 기준이라 개수가 바뀌는 물체는 다름). 11-25에 이것으로 18개를 고침.
-- `io_basis: belief` — 입출구 개수·유형은 아직 엔진으로 재지 않음. **B가 `pde_graph`의 `in`/`out`으로 잰 뒤 `engine`으로 바꾸면 된다.**
-- `examples[].verified`: 지금 모두 `false`. 진짜 Pd 엔진(engine/puredata-lite native 또는 PC의 Pd)에서 돌려 결과(신호 측정 등)를 확인한 사람이 `true` + `verified_by`(무엇으로·어느 커밋·증거 경로)를 적는다. 시험이 `verified_by` 없는 `true`를 거절한다.
+- `io_basis: engine` — pd-serve PROBE/CANON으로 잰 입출구 수·신호 여부(11-25, 102개). `belief` = 아직 안 잼(vanilla 상자 하나 틀이 없음). 다시 재기: `cd app && node tools/pd-dsptest/verify-db.ts --write`.
+- `examples[].verified`: 진짜 엔진에서 돌린 것만 `true` + `verified_by`(엔진·커밋·증거) + `verified_level`(`intent` 의도 측정 / `signal-finite` / `structure`). 못 한 것은 `engine_note`(cyclone/ELSE 엔진 없음·파일 필요). 시험이 `verified_by` 없는 `true`를 거절한다. 증거: `engine-check/db-engine-check.json`.
+- `engine-check/`: 엔진 확인 결과(DB·변환기 `convert-check.json`·9절 과제 `bench.json`). `wintest/`: PC 진짜 Pd 시험 패치와 ps1.
 
 ## 주의
 - cyclone·ELSE 칸은 **앱 안 Pd(wasm)에 아직 없다**(동적 로딩 없음 — 함께 빌드해야 함, 사용자 승인 대상). 바깥 PC Pd에 설치하는 것도 사용자 승인 대상.

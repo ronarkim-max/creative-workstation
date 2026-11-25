@@ -46,7 +46,7 @@ description: AI가 Renat Table 안팎의 Pure Data를 조작할 때(패치 짓�
 
 ## 4. 신호 규칙 (`~`)
 - 블록 = 64샘플(기본). 서브패치 `[block~ N 겹침]`으로 바꾼다(FFT 크기 = 그 캔버스 블록). `[switch~]`는 그 캔버스 DSP를 켜고 끈다(목소리 아끼기).
-- **물체 왼쪽 신호 입구는 수도 받는다**. 그 밖의 입구는 물체마다 — `[*~]`·`[+~]`·`[-~]`·`[/~]`·`[min~]`·`[max~]`는 **인자를 주고 만들면 오른쪽 입구가 수만 받는다**, 인자 없이 만들면 신호를 받는다 `[src d_arithmetic.c any_binop/scalarbinop]`. `[osc~]`·`[phasor~]` 오른쪽 입구는 위상 **리셋**(수만) — Max `cycle~`의 연속 위상 입력과 다르다.
+- **물체 왼쪽 신호 입구는 수도 받는다**. 그 밖의 입구는 물체마다 — `[*~]`·`[+~]`·`[-~]`·`[/~]`·`[min~]`·`[max~]`는 **인자를 주고 만들면 오른쪽 입구가 수만 받는다**, 인자 없이 만들면 신호를 받는다 `[src d_arithmetic.c any_binop/scalarbinop]` `[run 11-25 verify-db: 엔진 sigin [1,0]]`. `[osc~]`·`[phasor~]` 오른쪽 입구는 위상 **리셋**(수만) — Max `cycle~`의 연속 위상 입력과 다르다.
 - 한 신호 입구로 여러 선이 오면 **더해진다**(Max와 같음).
 - **DSP 고리는 금지** — 엔진이 정렬하다 `DSP loop detected (some tilde objects weren't scheduled)`를 낸다 `[src d_ugen.c:1342]`. 되먹임은 `[delwrite~]`/`[delread4~]`(최소 한 블록 지연) 또는 `[send~]`/`[receive~]`, 합치기는 `[throw~]`/`[catch~]`. 이름에 `$0-`.
 - 물체를 더하거나 지우면 Pd가 그 최상위 캔버스의 **DSP 체인을 다시 정렬**한다(짧은 끊김이 날 수 있음 — C가 재는 중). 많이 고칠 때는 한 덩어리로.
@@ -84,6 +84,13 @@ description: AI가 Renat Table 안팎의 Pure Data를 조작할 때(패치 짓�
 
 ## 8. 조작 인터페이스 (자리만 — B의 보고를 따름)
 공통 조작 계층(MCP·CLI/Code Mode·프로그램 API가 같은 뒷단을 씀)의 **도구 이름과 인자는 B(claude/pd-engine)가 정하는 중**이다. 정해지면 이 절에 넣는다: 읽기(구조·콘솔·물체 정보·DB 찾기) / 일괄 짓기(선언형 그래프 또는 FUDI 덩어리 → 엔진이 준 번호) / 부분 수정 / 트랜잭션(미리보기·적용·되돌리기) / 프로브·측정(C). 참고(확정 아님, 11-25 B 가지 `origin/claude/pd-engine` 0dda1198): `desktop/patch-control.cjs`의 거래 `runTx(adapter, ops)` — 연산 `create {id?, kind:obj|msg|floatatom|text, text, x, y, canvas?}` · `delete {ref}` · `move` · `edit {ref, text}` · `connect`/`disconnect {from, outlet, to, inlet}` · `send {receiver, atoms}` · `dsp {on}`; ref는 숫자(거래 시작 때 번호) 또는 이 거래에서 만든 id. `maxpat2pd.py --ops`가 이 꼴을 낸다. 그때까지 앱 안 Pd는 지금 허락된 `pd_*` 도구(`desktop/ai-mcp-pd.cjs` PD_TOOLS)와 `pd_read_canvas`로만 조작한다.
+
+## 8.1 엔진에서 배운 것 `[run]` (11-25, docs/working/PD_MCP_RESULTS_20261125.md)
+- `inlet~`/`outlet~`의 엔진 class 이름은 `inlet`/`outlet` — 신호 여부를 class 끝 `~`로 판단하지 말고 상자 글 또는 엔진 `sigin/sigout`으로.
+- `inlet`/`outlet~`에 Max식 번호 인자(`in 1`)를 주면 Pd 0.56.5는 만들지 못한다(순서는 x좌표).
+- `pd -batch`에서도 `; pd dsp 1`을 보내야 그려진다 · `writesf~`에는 open/start/stop만.
+- 앱 안 Pd(wasm)는 ASCII 글만 받는다 — 주석에 `·` 같은 글자를 넣으면 패치 전체가 거절된다.
+- FUDI로 넣은 `[loadbang]`은 저절로 안 울린다 → `;pd-<캔버스> loadbang`.
 
 ## 9. 하지 말 것
 - 파일을 쓰는 도구(python 상자·체크포인트·프리셋 파일·내보내기)는 앱이 막는다 — 우회하지 않는다.
