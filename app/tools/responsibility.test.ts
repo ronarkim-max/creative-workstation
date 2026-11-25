@@ -44,6 +44,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 }
 /** 데스크톱 껍데기가 디스크에 쓰는 곳(책임 지도 3절) — 새로 생기면 지도에 적고 더한다 */
 const DESKTOP_WRITES: Record<string, string> = {
+  'autosave-disk.cjs': '자동 저장·직전 작업 기록의 사본(userData/autosave/<칸>-<시각>.json · 칸마다 최근 5개 돌려 씀 · 임시 파일 → 이름 바꾸기 · 깨진 파일은 .broken으로 옆에 둠 · 사람의 작품 파일은 안 건드림 — AUTOSAVE-DISK-01 요청표 97)',
   'ai-attach.cjs': '첫 짓기 첨부 사본(userData/ai-attach — 사람이 열기 창에서 고른 파일의 사본 · 뽑은 장면 PNG·측정 글 · 원본은 읽기만 — AI-ATTACH-01)',
   'app-autoopen.cjs': '앱 켤 때 TD·Max도 켜기 설정(userData/app-autoopen.json — 켬/끔 하나뿐(사람 설정) — AUTO-OPEN-01)',
   'max-agent.cjs': 'Max MCP 에이전트 js 두 개·socket.io를 사람이 깐 maxmsp-mcp에서 앱 설치 폴더 integrations\\live-max로 복사(없거나 다를 때만 — MAX-AGENT-01)',

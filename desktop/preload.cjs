@@ -138,6 +138,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   deviceNote: payload => ipcRenderer.invoke('cw:device-note', payload), // DEVICE-KIT-01(시험 기록이 켜졌을 때만 남김)
   crashNote: () => ipcRenderer.invoke('cw:crash-note'), // CRASH-REC-01: 방금 화면이 죽어 다시 띄운 것인지(한 번)
   flushAutosave: () => ipcRenderer.invoke('cw:autosave-flush'), // CRASH-REC-01: 자동 저장을 디스크로 바로
+  autosaveDisk: a => ipcRenderer.invoke('cw:autosave-disk', a), // AUTOSAVE-DISK-01: 자동 저장·직전 작업을 앱 데이터 폴더 파일로도 {action:'write'|'read', slot}
   winKitBulk: json => ipcRenderer.invoke('cw:win-kit-bulk', json), // WIN-KIT-01 · CW-204(시험 기록 + 시험 라이브러리 폴더일 때만 — 아니면 { status: 'off' })
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);

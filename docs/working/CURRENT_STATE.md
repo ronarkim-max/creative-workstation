@@ -82,6 +82,14 @@
 - Philosophy fit: 넓힘 — 노드 1000개 작품도 결과 한 바퀴가 실시간 근처(91 ms)로, 큰 구조를 뜯고 고치는 일이 가능해짐. 줄인 것 없음(기능·편집·판정 의미 그대로, 기억은 바뀔 수 없는 얼린 객체에만).
 - 읽은 원문: AGENTS.md · CLAUDE.md · 부모 지시 · 앞 에이전트 diff 전문 · 앞 측정 기록(/tmp pg-before.json·pg-ui-before.txt·prof-ui.txt).
 
+## AUTOSAVE-DISK-01 자동 저장을 디스크 파일로도(11-25 · `claude/core-autosave` · 사용자 결정 요청표 97 "디스크 파일도" · CRASH-REC-01 이어서) — PC 미반영
+- **무엇**: 데스크톱은 자동 저장·직전 작업을 이 컴퓨터 저장소(localStorage · 출처당 약 10 MB) **말고도** 앱 데이터 폴더 `userData/autosave/<칸>-<시각>-<순번>.json`에 같은 기록으로 씀(`desktop/autosave-disk.cjs` · main은 한 줄 · preload `autosaveDisk` 채널 `cw:autosave-disk`). 임시 파일(.tmp) → 이름 바꾸기 · 칸(autosave·previous)마다 최근 5개만 돌려 씀(우리 .json만 지움 · 폴더의 다른 파일은 안 건드림) · 한 기록 64 MB 상한(넘으면 쓰지 않고 알림) · 깨진 파일은 지우지 않고 `.broken`을 붙여 옆에 두고 알림 줄에 개수. 사람의 작품 파일·작품 폴더는 쓰지 않음.
+- **복구**: 다시 켤 때 `recovery-ui.tsx`가 디스크도 읽어 저장소와 디스크 중 **더 새 것**(`recovery.ts` `newerRecord`)을 기존 복구 알림으로 물음 — 저장소가 비어도 디스크에서 · 저장소 기록이 깨졌으면 그것을 먼저 보임(덮지 않음) · '직전 작업'도 디스크에서 되찾음 · 저장소가 가득 차 못 써도 디스크에 남았으면 그렇다고 알림 · 디스크 쓰기 실패도 알림. 새 화면 없음. 브라우저는 그대로(저장소만).
+- **시험**: node `desktop/autosave-disk.test.cjs` 7(진짜 디스크) · `shell`·`ipc-parity` · 단위 `recovery-disk.test.tsx` 8(디스크 다리는 메모리 가짜) · 기존 `recovery*` 통과 · `responsibility`(DESKTOP_WRITES에 등록). Electron userData 자리·실제 강제 종료 뒤 복구는 PC 확인(요청표 96과 함께).
+- **남은 것**: 버전(실험 갈래) 자동 저장은 아직 저장소에만(App.tsx 안 · 읽는 길도 App.tsx — 다음에 자기 파일로 빼며 디스크로) · main.cjs가 상한 40100 바이트에 꼭 닿음(0 남음).
+- Philosophy fit: 넓힘 — 큰 작품·긴 작업도 저장하지 않은 작업이 남음 · 무엇을 못 썼는지 정직하게. 줄인 것 없음(작품 파일은 여전히 사람이 저장할 때만 · 원본 그대로).
+- 읽은 원문: AGENTS.md · CLAUDE.md · USER_ACTION_QUEUE 96·97 · CURRENT_STATE CRASH-REC-01 절 전문 · recovery.ts·recovery-ui.tsx·renderer-crash.cjs·main.cjs 해당 부분.
+
 ## CRASH-REC-01 비정상 종료 복구 점검·고침(11-25 · `claude/core-crashrec` · 가이드 P0-03 '원본 보존·자동 저장·충돌·비정상 종료 복구' · P0-04 '외부 프로그램 충돌') — PC 미반영
 - **찾은 빈틈 셋(시험으로 재현)**: ① 자동 저장이 바뀔 때마다 0.8초 기다림을 **새로** 시작 → 외부 값 잇기(TD·Max가 1초에 여러 번 값을 넣음)·AI 짓기처럼 계속 고치는 동안에는 **한 번도 안 씀** — 그 사이 화면이 죽으면 잇기 시작 뒤의 사람 편집까지 잃음(`recovery-crash.test.tsx` — 고치기 전 실패 확인) ② 렌더러가 죽으면(crashed·oom·killed) main은 기록만 남기고 **빈 창**으로 둠 — 사람이 앱을 껐다 켜야 복구 알림을 봄 ③ 복구 알림이 **어느 작품**인지·이어서 하기가 무엇을 바꾸는지 말하지 않았고, 지금 화면에 저장 안 한 변경이 있어도 묻지 않고 덮음.
 - **고침(코드로 · 새 화면 없음)**: ① 계속 바뀌어도 처음 바뀐 뒤 **2초 안에 한 번** 씀(`recovery.ts` `autosaveDelay` · 멈추면 예전처럼 0.8초) + 쓴 직후 데스크톱이 저장소를 디스크로 바로 내림(`cw:autosave-flush` — 2초마다 내리기는 그대로) ② `desktop/renderer-crash.cjs`: 죽는 순간 저장소를 디스크로 → 0.3초 뒤 **같은 창에 화면 다시 띄움** → 화면이 `cw:crash-note`로 까닭을 받아 **기존 알림 줄**에 한 줄(꺼지기 직전 1~2초는 빠졌을 수 있다고 정직하게) + 기존 복구 알림 · 1분 안에 네 번째면 되풀이를 멈추고 '다시 띄우기/그대로 두기'를 물음 · clean-exit·멈춤(unresponsive)은 다시 띄우지 않음(기록만) ③ 복구 알림에 「작품 이름」 + '이어서 하기 = 이 컴퓨터의 사본을 화면에 열어요(작품 파일은 바꾸지 않음)' · 지금 화면이 dirty면 기존 '저장하지 않은 변경' 물음을 먼저.

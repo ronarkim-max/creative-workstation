@@ -11,6 +11,9 @@ export interface AIAnswer { model: string; summary: string; changes: { nodeId: s
 export type { AppRunStatus, RunApp, RunState }
 /** 내장 Blender 실행기 상태 — 'restarted'(onBlendState만): 멈췄다 다시 켜 사본을 다시 엶 → 저장 안 한 편집을 다시 보내야 함 */
 export interface BlendSidecarStatus { state: 'missing' | 'off' | 'starting' | 'ready' | 'crashed' | 'restarted' | 'failed'; kind: 'embedded' | 'bpy-python' | 'none'; detail: string; blenderVersion: string; opened: string | null; restarts: number; queued: number }
+/** AUTOSAVE-DISK-01: 데스크톱 자동 저장 파일 답 */
+export type AutosaveDiskResult = { status: 'written'; file: string } | { status: 'ok'; text: string; file: string; broken: number } | { status: 'none'; broken: number } | { status: 'too-big'; bytes: number; max: number } | { status: 'rejected' | 'error'; detail: string }
+
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
@@ -210,6 +213,8 @@ export interface CreativeConnections {
   crashNote?(): Promise<{ reason: string; exitCode: number | null; at: number; times: number } | null>
   /** CRASH-REC-01: 자동 저장을 쓴 직후 이 컴퓨터 저장소를 디스크로 바로 내림(앱이 강제로 꺼져도 남게) */
   flushAutosave?(): Promise<{ flushed: boolean }>
+  /** AUTOSAVE-DISK-01(요청표 97): 자동 저장·직전 작업을 앱 데이터 폴더 파일로도(최근 몇 개 돌려 씀 · 작품 파일은 안 건드림) */
+  autosaveDisk?(input: { action: 'write'; slot: 'autosave' | 'previous'; at: number; text: string } | { action: 'read'; slot: 'autosave' | 'previous' }): Promise<AutosaveDiskResult>
   /** WIN-KIT-01 · CW-204: 대량 라이브러리 글을 따로 만든 시험 저장소에 쓰고 다시 읽은 시간(시험 기록 + 시험 라이브러리 폴더가 없으면 { status: 'off' }) */
   winKitBulk?(json: string): Promise<{ status: 'measured' | 'write-failed' | 'off'; writeMs?: number; readMs?: number; bytes?: number; files?: number; diskBytes?: number; missing?: number | null; json?: string | null; detail?: string; message?: string }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */

@@ -5,6 +5,7 @@
  * - 직전 작업: 다른 작품으로 바꾸기 직전의 작업을 따로 하나 남긴다(바꾼 뒤에도 되찾을 수 있게).
  * - 복구: 다시 켰을 때 저장하지 않은 작업이 남아 있으면 이어서 할지 묻는다.
  * 읽을 때는 작품 파일 열기와 같은 엄격한 검사(parseProject)를 거친다. 깨진 기록은 지우지 않고 알린다.
+ * 데스크톱은 같은 기록을 앱 데이터 폴더 파일로도 남긴다(AUTOSAVE-DISK-01 · desktop/autosave-disk.cjs) — 다시 켤 때 둘 중 더 새 것을 묻는다(recovery-ui).
  * ASSUMPTION: 한 컴퓨터·한 창 기준. 버전(이번 실행의 갈래)은 자동 저장에 넣지 않는다(기존 그대로 실행 동안만).
  */
 import { parseProject, serializeProject } from '../model/session.ts'
@@ -25,10 +26,15 @@ export interface AutosaveRecord {
 
 export type AutosaveRead = { ok: true; at: number; dirty: boolean; document: Project } | { ok: false; reason: string } | null
 
-export function writeAutosave(storage: Storage, project: Project, dirty: boolean, at: number, key = AUTOSAVE_KEY): string | null {
+/** 자동 저장 기록 한 줄(이 컴퓨터 저장소와 디스크 파일에 같은 글을 씀 — AUTOSAVE-DISK-01) */
+export function autosaveText(project: Project, dirty: boolean, at: number): string {
+  const record: AutosaveRecord = { v: 1, at, dirty, project: serializeProject(project) }
+  return JSON.stringify(record)
+}
+
+export function writeAutosave(storage: Storage, project: Project, dirty: boolean, at: number, key = AUTOSAVE_KEY, text?: string): string | null {
   try {
-    const record: AutosaveRecord = { v: 1, at, dirty, project: serializeProject(project) }
-    storage.setItem(key, JSON.stringify(record))
+    storage.setItem(key, text ?? autosaveText(project, dirty, at))
     return null
   } catch (e) {
     return `자동 저장을 하지 못했어요(${e instanceof Error ? e.name : '알 수 없음'}) · 파일로 저장해 두세요`
@@ -40,6 +46,11 @@ export function readAutosave(storage: Storage, key = AUTOSAVE_KEY): AutosaveRead
   let text: string | null
   try { text = storage.getItem(key) } catch { return { ok: false, reason: '이 컴퓨터 저장소를 읽을 수 없어요' } }
   if (text === null) return null
+  return parseAutosave(text)
+}
+
+/** 기록 글 → 작품(작품 파일 열기와 같은 엄격한 검사). 디스크 파일에서 읽은 글도 같은 길로 */
+export function parseAutosave(text: string): Exclude<AutosaveRead, null> {
   let rec: Partial<AutosaveRecord>
   try { rec = JSON.parse(text) as Partial<AutosaveRecord> } catch { return { ok: false, reason: '자동 저장 기록이 깨졌어요' } }
   if (rec?.v !== 1 || typeof rec.at !== 'number' || !Number.isFinite(rec.at) || typeof rec.dirty !== 'boolean' || typeof rec.project !== 'string') return { ok: false, reason: '자동 저장 기록의 모양이 달라요' }
@@ -138,4 +149,12 @@ export function crashLine(note: { reason: string; times: number }, unsaved: bool
   return unsaved
     ? `${head} · 저장하지 않은 작업은 이 컴퓨터에 자동 저장돼 있어요("이어서 하기"로 되찾기) — ${tail}`
     : `${head} · 이 컴퓨터에 남은 저장하지 않은 작업은 없어요 — ${tail}`
+}
+
+// ---- AUTOSAVE-DISK-01(요청표 97): 디스크 파일 기록과 이 컴퓨터 저장소 기록 중 무엇을 복구 후보로 ----
+/** disk가 local보다 새로우면 disk. 이 컴퓨터 저장소 기록이 깨졌으면 그대로 둔다(사람이 보기 전에는 덮지 않음 — 깨진 기록을 먼저 보임) */
+export function newerRecord(local: AutosaveRead, disk: AutosaveRead): AutosaveRead {
+  if (!disk || !disk.ok) return local
+  if (local && !local.ok) return local
+  return !local || disk.at > local.at ? disk : local
 }
