@@ -191,3 +191,36 @@ npx vitest run -c tools/perf/vitest.perf.config.ts                              
 - push: 네이티브 Rust가 JS보다 4~5배 빠르다(2000 0.08→0.018 ms, 10000 0.39→0.087 ms). **push wasm의 차등·벤치 길(`--wasm`)은 아직 없다**(다음 일).
 - form3d: Rust가 이득 없음(detail 5에서 오히려 느림). 잇지 않는다는 결정 그대로.
 - 남은 것: wasm 바이트를 커밋할지 · `PARTICLES_RS.on` 기본값 · Electron 화면 안에서 결과 바퀴가 실제로 Rust 판으로 도는지 확인(스위치를 켜는 설정 칸이 아직 없음) → 사용자에게 묻는다.
+
+### 14. RUST-ON-01 — 입자·밀어내기 Rust wasm 기본 켬 + 설정 한 줄(11-26 06:4x 사용자 "켜기 + 화면 확인 (권장)" · `claude/rust-on`)
+> 읽은 원문(이 단계): AGENTS.md · CLAUDE.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · RUST_INTEGRATION_ARCHITECTURE_20261125.md 전문(M1–M8 · §1.5 되돌림) · 이 문서 전문(12·13절) · DECISION_REQUESTS.md 끝(11-26 06:04·06:4x 답) · DEV_CHECKS CHECK-BATCH-01.
+
+**한 것**
+- wasm 바이트 커밋: `app/src/loop/rust/cw_particles.wasm`(12,713) · `cw_push.wasm`(12,862) — PC rustc/cargo 1.100.0 stable, 소스 커밋 0d58abac(그 뒤 engine/ 바뀜 없음), sha256 = `evidence/PERF-20261125/pc-q1/wasm-sha256.txt`. 출처·다시 짓기 = `app/src/loop/rust/wasm-manifest.json`, 대조 시험 `app/tools/rust-wasm-manifest.test.ts`(크기·sha256·ABI 1).
+- 배포본에 실제로 들어가는가: `vite build` 결과 `index-*.js`와 `replay-worker-*.js` 안 base64를 풀면 두 파일 모두 **sha256 그대로**(package-windows.sh는 이 app/dist를 씀). **찾아서 고친 결함**: 다시 돌려 보기 스레드 묶음(vite worker)에는 `?b64` 플러그인이 없어, wasm 파일이 생기자 빌드가 실패했다(파일이 없던 동안은 빈 목록이라 안 보였음) → `vite.config.ts worker.plugins`에 같은 플러그인(코드로 — 기존 동작 안의 빌드 설정 결함).
+- `PARTICLES_RS.on`·`PUSH_RS.on` 기본 **켬**. `on`은 사람이 고른 설정이고, 되돌아감은 설정을 바꾸지 않고 `available = false + why`로 보인다.
+- 입자 되돌림 길(전에는 단계 중 트랩이면 예외를 올리고 스위치를 껐음 → 이제 이어 감):
+  - 만들기 실패(못 올림·CSP·인스턴스·ABI 판·init 거절) → 그 시뮬레이션은 JS + 까닭.
+  - 단계 중 트랩 → Rust 판일 때 단계마다 JS 쪽에 둔 **단계 전 상태**(x·y·a·t·lastSpeed + 숨은 상태: 뽑은 난수 수·lag 고리 거울)로 JS 판을 만들어 **그 단계를 JS로 다시**, 그 뒤 JS. 결과 = JS만으로 돈 것과 비트 같음(상태를 반쯤 바꾼 뒤 트랩을 내는 시험).
+  - **켜고 끄면 도는 시뮬레이션이 같은 객체 그대로 다음 단계부터 옮겨 감**(기록기 `objs`가 "처음부터 다시 생김"으로 보지 않음). Rust→JS = `ParticleSim.resume`(난수는 `seededRandomAt` — mulberry32는 뽑을 때마다 상태가 상수만큼 늘어 O(1)로 건너뜀). JS→Rust = wasm init에 줄 seed를 **골라** 난수 위치를 맞추고(Rust `Mulberry32::new(seed·7919+1)`의 상태가 원하는 값이 되는 수 — JS에서 같은 IEEE 식으로 확인) lag 고리는 더미 단계(빠르기·결합·잡음 0, lag 8)로 오래된 것부터 채운 뒤 보이는 상태를 덮어씀. wasm ABI·바이트는 그대로(새로 짓지 않음).
+  - JS `ParticleSim`에는 `hidden()`·`resume()`·뽑은 수 세기만 더함 — step 계산 그대로(CW-408 지문 통과).
+- 밀어내기: `tools/perf/push-diff.ts --wasm`(제품 잇는 곳 `stepPushCpuSel` 그대로, wasm 단계 수를 세서 0번이면 실패) — 고정 1 + 성질 300 × seed 42·1126 **비트 같음**(wasm 단계 6,741·6,940번, JS로 물러난 단계 0) · 일부러 상수 1ulp를 바꾸면 반례를 찾음 → 같은 방식으로 기본 켬. 트랩이면 그 단계를 JS로 다시(상태가 JS 배열 주인이라 값 같음) + 그 뒤 JS.
+- 설정 한 줄(새 패널 없음): 명령 검색(⌘K) '설정' 묶음 `Rust 계산 켜짐 — 입자: Rust wasm · 밀어내기(CPU 길): Rust wasm · 누르면 끄기(JS로)` / 꺼짐이면 `JS(꺼 둠)` / 못 쓰면 `JS로 되돌아감 — <까닭>`. 이 컴퓨터에만 기억(`localStorage cw.rustEngine.v1` — 작품 파일과 따로). 다시 켜면 되돌아갔던 것을 한 번 다시 올려 봄. 결과 무대 `data-sim-impl`(입자마다 rs/js) · 다시 돌려 보기 스레드도 이 설정을 받음. 코드 `app/src/app/rust-engine-setting.ts`(App.tsx는 두 줄).
+- 정직: 밀어내기 장의 제품 기본은 WebGPU — CPU 길(Rust wasm)은 GPU를 못 쓸 때·다시 돌리기·기록 재현에서만 돈다(줄 글에 "CPU 길"이라 씀).
+
+**검증(등급)**
+| 무엇 | 등급 | 결과 |
+|---|---|---|
+| `particles-rs.test.ts` 9 — 저장소 진짜 wasm: 기본 켬 · CW-408 지문(Rust 판이 JS 고정 지문 그대로) · attract·lag·radius 비트 같음 · lag 1~8 고리 찬 채 양방향 옮기기 · 켜고 끄기 fast-check 150(옮겨 감 100번 넘게, 고리 든 채 50번 넘게) · 트랩 25번째 단계 → 그 뒤 JS 비트 같음 · 만들기 실패 3종 · SimLive 켬=끔=섞음 같은 흐름·같은 객체 | unit(진짜 wasm) | 9/9 · **변이 3개**(건너뛰기에서 고리 몫 빼기 · 고리 하나 덜 채우기 · 거울에 단계 뒤 a)를 모두 잡음 |
+| `push-rs.test.ts` 3(진짜 wasm 3000입자 90단계 켬·끔 비트 같음 포함) · `rust-engine-setting.test.ts` 4 · `rust-wasm-manifest.test.ts` 2 | unit | 통과 |
+| `particles-diff.ts --wasm --runs 300 --seed 1126`(VM · 새 잇는 곳) | 차등 | 고정 6/6 · 성질 300/300 비트 같음 |
+| 관련 단위(vitest related, 바뀐 소스 9개) | unit | 177파일 · 1,375 통과 |
+| e2e `rust-engine.spec.ts`(vite preview = 배포본 CSP 머리글): 줄 글 Rust wasm → 끄면 결과 입자 js(정렬도 계속 나옴) → 켜면 rs · 두 판 비교 같음(`__cwRust.compare` — 제품 묶음 안 진짜 wasm) · 끔을 다시 열어도 기억 | e2e | 1/1 · 화면 사진 눈 확인(줄 글 보임) |
+| e2e @core 17 · `sim.spec.ts` 6 | e2e | 17/17 · 6/6 |
+| `rust-engine-real.spec.ts` — **진짜 Electron 45.2.1**(file:// · 배포본 CSP 메타): `__cwRust.describe()` 입자·밀어내기 Rust wasm · 비교 같음 · 입자 예제 결과 화면 rs → 끄면 js → 켜면 rs · 화면 오류 0 | e2e-real-electron(Linux) | 1/1 · 화면 사진 눈 확인 |
+| 벤치(VM, 같은 프로세스, `evidence/PERF-20261125/rust-on/particles-bench-vm-wasm-newbridge.json`) | bench(VM 참고) | wasm/지금 JS: n300 −25% · n2000 −47% · 무거운 둘 −4%·+2%. **옛 잇는 곳으로 바로 이어 잰 것도 같은 숫자**(−24 · −54 · −5 · −1%) → 새 되돌림 길(단계 전 복사)의 비용은 잴 수 없을 만큼 작음. 무거운 설정의 VM 이득이 PC(−32~34%)보다 작은 까닭은 모름(VM 2코어 공유 · 이 V8 판의 가져오기 부르기 비용 추정 — 확인 안 함). **판단 근거는 PC 값**(13절). |
+| 전체 `npm run check` | — | 안 함(CHECK-BATCH-01 — PC 실행본 전·하루 끝에 부모가) |
+
+**Philosophy fit**: 넓힘 — 같은 기계에서 더 큰 입자 수·넓은 이웃을 예산 안에서(PC 실측 −28~47%). 지킴 — 결과 비트 같음(작품·되살리기·궤적·고른 입자 그대로) · 직접 편집(x·y·a 배열을 그대로 읽고 씀, 판을 바꿔도 같은 객체) · 원본·Undo(작품 문서 무관 — 설정은 작품 밖) · 정직(어느 판인지·되돌아간 까닭이 줄 글·data-sim-impl에 보임, 조용한 전환 없음). 줄인 것 없음. ASSUMPTION RUST-ON-SET: 설정 하나로 입자·밀어내기를 같이 켜고 끔(사용자가 "같은 설정 칸"이라 함 — 따로 고를 필요가 생기면 둘로).
+
+**남은 위험**: Windows 배포본 화면에서 실제로 Rust 판이 도는지·속도 체감은 PC 확인 전 · 상태 0인 난수 위치(확률 2^-32)는 JS→Rust로 못 옮김(JS 그대로 + 까닭) · 단계마다 3n+lag n 복사(측정 차 없음) · 다시 돌려 보기 스레드는 설정을 요청마다 받음(스레드 안 되돌아감 까닭은 화면 줄 글에 안 보임 — 결과는 같음).
