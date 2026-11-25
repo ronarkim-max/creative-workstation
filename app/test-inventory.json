@@ -4377,6 +4377,7 @@
     "node 3. 재현: seed 23 후보를 다시 돌림 → 지문 같음(exact) · 부모 = 그 후보 → 사람이 전부 채택 → Ctrl+Z 한 번(작품+Blender)",
     "node 4. 재사용 절차 후보: 성공 run → 저장·검증 → AI 목록에는 아직 없음 → 사람만 등록 → 자동 실행 없음 · 실패 run은 거절",
     "node 5. 실패 주입: Pd 쓴 뒤 프로그램이 throw → 세 매체 모두 rollback(Pd 바이트·Blender 지문·작품) · 카드에 이유",
+    "node 6. 앱 길 끝까지(플래그 켬): ai-mcp 고리 cm_execute → 카드로 보냄(미리 보기) → 사람 IPC 채택(작품만) → Ctrl+Z 한 번 · AI는 채택 못 함",
     "node lower: 형식 있는 인자만 앱이 쓴 bpy 글로(이름은 JSON 글자 · 틀리면 throw)",
     "node 1. 끝까지: preview(작품 그대로 · 실제 diff) → commit(실행 취소 한 칸) → Ctrl+Z 한 번 = 작품·Blender 둘 다 원래 · 원본 지문 그대로",
     "node 2. 중간 실패(Blender 쓴 뒤 throw) → rollback · readback",

@@ -251,4 +251,32 @@ test('CM-06 진짜 bpy + 진짜 Pd 엔진: 다매체 run → 카드 요약 → �
     const v = cr.view(f.inspect(r.runId));
     assert.match(v.reason, /일부러 Pd 뒤 실패/); assert.ok(v.rolledBack.pd);
   });
+  await t.test('6. 앱 길 끝까지(플래그 켬): ai-mcp 고리 cm_execute → 카드로 보냄(미리 보기) → 사람 IPC 채택(작품만) → Ctrl+Z 한 번 · AI는 채택 못 함', async () => {
+    const handlers = {}, sent = [];
+    const win = { isDestroyed: () => false, webContents: { send: (ch, x) => sent.push([ch, x]) } };
+    const cm = setupCmAdopt({ ipcMain: { handle: (n, fn) => { handlers[n] = fn; } }, window: () => win, assertTrustedFrame: () => {} });
+    const hook = aiMcpWriteHook({ on: true, car, work: { ask: app.ask, cm }, sandbox: () => sandbox });
+    const names = hook.tools([], { blender: { ok: true } }).map((x) => x.name);
+    assert.ok(!names.some((n) => /commit/.test(n)));
+    assert.equal((await hook.call('cm_commit', { runId: 'x' }).catch(() => ({ isError: true }))).isError, true, 'AI가 commit을 불러도 없음');
+    const r = await hook.call('cm_execute', { intent: '앱 길 시험', code: `
+      const sun = await tools.call('blender.object.inspect', { name: 'Sun' });
+      const s = await tools.call('app.graph.set_value', { node: 'node-sensor-noise', param: 'rate', value: Math.round(sun.data.location[2]) / 10 });
+      const b = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [0, 0, 1.5] });
+      return [s.status, b.status];` });
+    const out = JSON.parse(r.text);
+    assert.equal(out.state, 'preview', r.text.slice(0, 1500)); assert.equal(out.code, undefined, 'AI 답에 코드 되풀이 안 함');
+    const pushed = sent.filter(([ch, x]) => ch === 'cw:cm-run' && x.kind === 'run').at(-1)[1];
+    assert.equal(pushed.run.state, 'preview'); assert.deepEqual(pushed.run.parts, ['blender', 'app']);
+    const rate = () => nodes()['node-sensor-noise'].params.find((p) => p.id === 'rate').base;
+    const before = rate();
+    const c = await handlers['cw:cm-adopt']({}, { action: 'commit', runId: out.runId, parts: ['app'] });
+    assert.equal(c.state, 'committed', JSON.stringify(c));
+    assert.equal(rate(), 0.8); assert.equal(await sceneHash(), base.scene, 'Blender 안 채택 → 되돌림');
+    assert.equal(sent.at(-1)[1].run.state, 'committed', '채택 뒤 카드 갱신');
+    u.undo(store); await idle();
+    assert.equal(rate(), before, 'Ctrl+Z 한 번');
+    const sp = await handlers['cw:cm-adopt']({}, { action: 'procedure-save', runId: out.runId });
+    assert.equal(sp.procedure.status, 'verified');
+  });
 });
