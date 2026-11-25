@@ -7,6 +7,7 @@ import { adoptItems, baseProposalFor, aiActivity, conflictsNow, editItem, itemsF
 import { route, TASK_LABEL, TOOL_LABEL, type RouteDecision } from '../loop/ai-router.ts'
 import { validateAIAnswer } from './connections.ts'
 import { editExternalValue } from './external-edits.ts'
+import { runGrouped } from './undo-group.ts'
 import { localAIError } from './local-ai-error.ts'
 import { aiName, ga, useAIName } from './ai-name.ts'
 import { aiCollabBus, isAICollabKey } from './ai-collab-bus.ts'
@@ -106,12 +107,11 @@ export function AICollabHost({ store }: { store: DocumentStore }) {
     const label = `${aiName()}와 함께 · ${pending.ctx.label}`
     if (pending.ctx.apply.kind === 'external') {
       const ext = pending.ctx.apply
+      const sets = picked.map((i) => ({ source: ext.source, path: ext.path, par: i.key.split('/')[1]!, label: i.label, before: pending.ctx.read(doc, i.key) ?? i.before, after: i.value }))
+      // UNDO-GROUP-01: AI 한 번의 여러 값 = 묶음 하나(하나라도 안 되면 앞서 보낸 값까지 원래대로 · 되면 실행 취소 한 번에 모두)
+      if (sets.length > 1) { const g = await runGrouped(store, { label, sets }); if (g.ok) finish(pending, picked, edited, g.text); else setNote(g.text); return }
       let ok = 0
-      for (const i of picked) {
-        const now = pending.ctx.read(doc, i.key) ?? i.before
-        const r = await editExternalValue(ext.source, { path: ext.path, par: i.key.split('/')[1]!, label: i.label, before: now, after: i.value })
-        if (r.status === 'applied' || r.status === 'sent') ok++
-      }
+      for (const s of sets) { const r = await editExternalValue(ext.source, s); if (r.status === 'applied' || r.status === 'sent') ok++ }
       finish(pending, picked, edited, `${ok}/${picked.length}개 외부 앱에 보냄(외부 실행 취소로 되돌려요)`)
       return
     }
