@@ -18,6 +18,7 @@ import struct
 PORT_BACK = 7414
 root = op('/')
 old = root.op('interplay')
+kept_before = old.fetch('out_picture_before', None) if old is not None else None  # 다시 지어도 '처음 입력'을 그대로(되돌리기용)
 if old is not None:
     old.destroy()
 ip = root.create(baseCOMP, 'interplay')
@@ -200,6 +201,26 @@ def onFrameStart(frame):
 ''' % PORT_BACK
 setp(frame, 'framestart', True)
 setp(frame, 'active', True)
+
+# ---- 앱 결과 화면으로(조수정 짓기 글과 같은 방법): /cw_probe 안 Select TOP 'interplay_in'(top = /interplay/out) → out_picture 입력 ----
+# 진짜 PC 11-25: 앱 그물의 TD 보내기(/interplay/from_app value0)는 앱이 받은 TD 구조에 그 대상이 있어야 보냄(I119-B 대조) —
+# 앱이 받는 구조는 out_picture에서 거슬러 올라간 망이라, 이 작품 그림이 out_picture로 가야 from_app까지 보임(잡음 식의 op() 참조로).
+out_picture = probe.op('out_picture') if probe is not None else None
+if out_picture is not None:
+    pick = probe.op('interplay_in') or probe.create(selectTOP, 'interplay_in')
+    pick.par.top = out.path
+    before = kept_before if kept_before is not None else [i.path for i in out_picture.inputs if i.path != pick.path]
+    ip.store('out_picture_before', before)
+    out_picture.inputConnectors[0].connect(pick)
+else:
+    skipped.append('/cw_probe/out_picture 없음 — 앱 결과 화면에 안 보이고 앱 → TD 값(from_app)도 대조가 안 돼 안 감')
+unwire = place(ip.create(textDAT, 'unwire'), 1600, -400)
+unwire.text = """# /cw_probe/out_picture를 이 작품 앞의 입력으로 되돌림: op('/interplay/unwire').run()
+before = op('/interplay').fetch('out_picture_before', [])
+dst = op('/cw_probe/out_picture')
+if dst is not None and before and op(before[0]) is not None:
+    dst.inputConnectors[0].connect(op(before[0]))
+"""
 
 ip.store('skipped', skipped)
 _tox = globals().get('INTERPLAY_TOX')  # 있으면 이 COMP를 .tox로 저장(작품 폴더 · 사람 .toe는 건드리지 않음)
