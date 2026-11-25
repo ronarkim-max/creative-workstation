@@ -33,7 +33,9 @@ const walk = (s: Suite, file: string) => {
 }
 for (const s of e2e.suites) walk(s, s.file ?? s.title ?? '?')
 // 앱 밖 시험(2026-11-05 편입): 데스크톱·loopback(node --test JUnit) · TD/Blender 스크립트 fake-sdk(Python)
-const entity = (t: string) => t.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const entity1 = (t: string) => t.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+// node 22.23 junit은 이름을 두 번 이스케이프한다(&amp;quot;) — 바뀌지 않을 때까지 풂(11-25 VM에서 따옴표 든 시험 3개가 다른 이름으로 보였음)
+const entity = (t: string) => { let a = t; for (let i = 0; i < 3; i++) { const b = entity1(a); if (b === a) break; a = b } return a }
 const nodeXml = resolve(app, '.check/outside-node.xml')
 if (!existsSync(nodeXml)) { console.error('.check/outside-node.xml가 없어요 — npm run check로 만드세요'); process.exit(2) }
 for (const m of readFileSync(nodeXml, 'utf8').matchAll(/<testcase name="([^"]*)"[^>]*?(?:\/>|>([\s\S]*?)<\/testcase>)/g)) {
