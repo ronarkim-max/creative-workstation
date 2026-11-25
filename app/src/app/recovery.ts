@@ -8,6 +8,7 @@
  * ASSUMPTION: 한 컴퓨터·한 창 기준. 버전(이번 실행의 갈래)은 자동 저장에 넣지 않는다(기존 그대로 실행 동안만).
  */
 import { parseProject, serializeProject } from '../model/session.ts'
+import { serializeProject as serializePlain } from '../model/format.ts'
 import type { Project } from '../model/types.ts'
 
 export const AUTOSAVE_KEY = 'cw.autosave.v1'
@@ -80,7 +81,7 @@ export interface SavedVersion {
 /** workId = 이 버전들이 갈라져 나온 작품의 id(다른 작품에 잘못 붙지 않게) */
 export function writeVersions(storage: Storage, workId: string, versions: readonly SavedVersion[], at: number, key = VERSIONS_KEY): string | null {
   try {
-    const list = versions.slice(-MAX_SAVED_VERSIONS).map((v) => ({ ...v, base: serializeProject(v.base), current: serializeProject(v.current) }))
+    const list = versions.slice(-MAX_SAVED_VERSIONS).map((v) => ({ ...v, base: serializePlain(v.base), current: serializePlain(v.current) /* EXT-STATE-01: 버전에는 지금 바깥 앱 사본을 덧붙이지 않음 */ }))
     storage.setItem(key, JSON.stringify({ v: 1, at, workId, versions: list }))
     return versions.length > MAX_SAVED_VERSIONS ? `버전이 많아 최근 ${MAX_SAVED_VERSIONS}개만 이 컴퓨터에 자동 저장했어요` : null
   } catch (e) {

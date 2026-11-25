@@ -15,6 +15,7 @@ import { CompSchedulePanel } from './comp-schedule-panel.tsx'
 import { PictureProbeButton } from './device-probe-button.tsx'
 import { WinProbePanel } from './win-probe-panel.tsx'
 import { TdBackSection } from './td-back-section.tsx'
+import { ExtStateSection } from './ext-state-section.tsx'
 import { embeddedToTd, embeddedToTdText } from './blend-to-td.ts'
 
 /** 처음 고르는 값: Mapper Amount가 있으면 그것(전부터의 동작), 없으면 이 작품에서 값이 있는 첫 노드의 첫 값 */
@@ -133,6 +134,7 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     {bridge?.mcpBuild && <McpBuildRow />}
     <PictureProbeButton />
     <TdBackSection store={store} />
+    <ExtStateSection store={store} />
     <WinProbePanel store={store} />
 
     <BlendImportRow store={store} />

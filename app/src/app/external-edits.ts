@@ -4,7 +4,7 @@ import type { BuildPicture, ExternalResult } from './connections.ts'
 import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
-import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource } from '../loop/td-structure.ts'
+import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource, type TdOp } from '../loop/td-structure.ts'
 import { classifyBuild, externalTx, type TxResult, type TxRole } from './external-tx.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
@@ -158,6 +158,15 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
   const chosen = bind && Object.keys(bind).length ? { bind: { ...bind } } : {}
   const c: ExternalChange = { kind: 'plug', id, root: item.rootPath, ops: item.ops, source: 'td', label: `${item.name} 꽂기`, at: Date.now(), ...chosen }
   return describeResult('td', settle(c, await sendTx(c, 'do')), `${item.name}을(를) TouchDesigner 결과 앞에 끼웠어요(우리 /cw_plugged 안에만)`, 'plug')
+}
+
+/**
+ * EXT-STATE-01: 작품 파일에 담긴, 앱이 전에 꽂은 조각을 **같은 id로** 다시 꽂는다(TD가 이미 있으면 거절 — 덮지 않음).
+ * 보통 꽂기와 같은 거래·기록(실행 취소 = 빼기).
+ */
+export async function replugExternal(p: { id: string; root: string; ops: readonly TdOp[]; label: string; bind?: Record<string, string> }): Promise<string> {
+  const c: ExternalChange = { kind: 'plug', id: p.id, root: p.root, ops: [...p.ops], source: 'td', label: p.label, at: Date.now(), ...(p.bind && Object.keys(p.bind).length ? { bind: { ...p.bind } } : {}) }
+  return describeResult('td', settle(c, await sendTx(c, 'do')), `${p.label} — 작품 파일의 조각을 TouchDesigner에 다시 꽂았어요(우리 /cw_plugged 안에만)`, 'plug')
 }
 
 /**

@@ -226,6 +226,17 @@ class Picture(unittest.TestCase):
         no_top['id'] = 'other'
         self.assertIn('does not end in a TOP', self.g['_apply_plug'](no_top))
 
+    def test_ext_state_plug_shows_in_structure_under_its_id_and_replug_is_refused(self):
+        # EXT-STATE-01: 앱은 다시 연 작품의 '꽂은 조각'이 TD에 있는지 구조의 /cw_plugged/p_<id> 경로로 가린다 —
+        # 꽂으면 out_picture에서 거슬러 오르는 구조에 그 경로가 들어오고, 같은 id로 다시 꽂기(복원)는 덮지 않고 거절, 빼면 사라짐.
+        snap = lambda: [o['path'] for o in self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))['ops']]
+        self.assertFalse(any(p.startswith('/cw_plugged/p_frag_1') for p in snap()))
+        self.assertIs(self.g['_apply_plug'](self.fragment()), True)
+        self.assertTrue(any(p.startswith('/cw_plugged/p_frag_1/') for p in snap()), snap())
+        self.assertIn('already exists', self.g['_apply_plug'](self.fragment()))
+        self.assertIs(self.g['_apply_unplug']('frag-1'), True)
+        self.assertFalse(any(p.startswith('/cw_plugged/p_frag_1') for p in snap()))
+
     def test_bind_choices_fill_outside_inputs(self):
         frag = self.fragment()
         frag['ops'][0]['inputs'] = ['/lib/src_a']            # n1 had no inputs; give it an outside one

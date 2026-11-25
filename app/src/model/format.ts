@@ -4,6 +4,7 @@
  * "명령은 받아들였는데 저장·다시 열기는 안 되는 작품"이 생기지 않게 한다. session.ts는 같은 이름을 다시 내보낸다.
  */
 import { timelineProblem } from './timeline.ts'
+import { extStateProblem } from './ext-state.ts'
 import { wekProblem } from './wek.ts'
 import { blendProblem } from './blend.ts'
 import { freeze } from 'immer'
@@ -302,7 +303,7 @@ function checkShape(data: unknown): Project {
     throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 3 (or 2, migrated).`)
   }
   const v2 = data.schemaVersion === 2
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing', 'music', 'timeline'])
+  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing', 'music', 'timeline', 'external'])
   text(root.id, '$.id')
   text(root.name, '$.name')
   const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
@@ -349,6 +350,7 @@ function checkShape(data: unknown): Project {
     if (problems.length) shapeError('$.music', problems.slice(0, 5).join(' · '))
   }
   if (!v2 && root.timeline !== undefined) { const bad = timelineProblem(root.timeline); if (bad) shapeError('$.timeline', bad) }
+  if (!v2 && root.external !== undefined) { const bad = extStateProblem(root.external); if (bad) shapeError('$.external', bad) } // EXT-STATE-01
   if (!v2) return data as unknown as Project
   // v2 → v3: 같은 내용, 잇기만 그래프로(새 객체)
   const { links, ...rest } = JSON.parse(JSON.stringify(data)) as Record<string, unknown> & { links?: ExternalLinks }
