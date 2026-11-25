@@ -6,6 +6,13 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## AI-EXT-01 · SEMPORT-05~08 다른 매체 · Skill · 구조 탐색 · 개입 실험(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 5~8) — PC 미반영
+- 05 진짜 종단 e2e `app/e2e/semport-blend-real.spec.ts`(Electron 45.2.1 + bpy 5.3 + Pd wasm): Max에서 옮긴 Pd LFO → 하나로 → 앱 안 Blender Spread(29/29 Pd 값 그대로) → 잰 면적 17/17 = bpy 따로 잰 값 → Pd로 되돌아옴(5/5 곡선 위) → 사람이 Pd 글 고침 → Spread 0.45..0.55 → 실행 취소. 고침(코드로): `[send cw_out_…]` 인식(처리기·원천·하나로) · 3D → 음악/Pd 잇기가 다른 길이 몬 실제 평가 값도 받음(`BlendLink.feedEvaluated`). 요청표 AIX-3(한 입력을 두 길이 몲 — 경고 없음).
+- 06 잇기 절차 → 기존 Skill 초안·격리 시험·사람만 등록·다른 작품 다시 쓰기(`app/tools/semport-skill.test.ts`) · 한계: Pd 원천은 역할 아님 → AIX-4.
+- 07 `map-elites.ts` `qdSearch<G>`(같은 보관소 규칙) + `app/tools/pd-struct-explore.ts` 진짜 Pd 구조 탐색 — 48회×시드 3: 파라미터만 칸 10·규칙 1 / 구조 무작위 12·8.7 / 구조 ME 9.3·7.0(이 예산에서 ME 이득 없음 — 그대로 기록) · 무음은 깨짐 아님.
+- 08 개입(빼기·상수화)·최소 원리·재조합 — 근거 등급, `lop~` 계수 잘림(통과 상자)을 개입이 찾음, 새 원천 일반화 실패도 기록.
+- 설치(VM): 공식 Electron 45.2.1 linux-x64(SHA256 일치) `/home/claude/ext/electron/dist`.
+
 ## AI-EXT-01 · SEMPORT-03·04 Pd MCP `pd_port_maxpat` + 이식 규칙 기억(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 3·4) — PC 미반영
 - `desktop/pd-mcp-server.cjs` 도구 `pd_port_maxpat`: Max 패치 글 → 의미 계약 미리 보기(Pd 글 포함) · apply = 거래 하나(사전 검사 — 못 옮긴 자리가 있으면 통째로 거절) · pd_undo · 쓴 규칙 기록(`rules` — 조건·반례·근거·판 다르면 다시 잴 것). 시험 `desktop/pd-port-mcp.test.cjs` 3(진짜 Pd — 넣은 뒤 사건 열 Max 차례 · tidewell 거절·캔버스 그대로 · 사람이 지연 31.7 → 10 고치면 메아리 간격 그대로 바뀜).
 - `objects.json` `port_rules` 8개(+스키마) · 보고 `semantic.rules` · 파이썬 시험이 코드↔기억 어긋남을 잡음.
