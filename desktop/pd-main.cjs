@@ -7,7 +7,7 @@
 const { createPdBridge } = require('./pd-bridge.cjs');
 
 const ASK_MS = 8000;
-const OPS = new Set(['mark', 'graph', 'revert']);
+const OPS = new Set(['mark', 'graph', 'revert', 'patch', 'probe', 'set']); // patch·probe·set = PD-INTEG 거래(pd-app-tx.cjs)
 
 /**
  * @param {object} o

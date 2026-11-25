@@ -6,6 +6,12 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## PD-INTEG Pd를 앱 창작 흐름에 잇기(11-25 · `claude/pd-integ` · PD-MCP-PORT-01 가이드 8절) — PC 미반영
+- 한 것: pd-serve 하나에 계측(INTROSPECT — 실제 DSP 순서·객체별 CPU) · 앱 AI 길 `pd_apply`/`pd_run_code` + 옛 이름이 공통 조작 계층 거래로(사전 검사 → 전후 비교 → 끝난 글을 작품에 한 번 = 실행 취소 한 칸 · CAS) · 넣은 뒤 진짜 Pd 소리 검사(dsptest, 따로 프로세스) → 답·카드·알림 · Pd 구조 칸 상자·선 ↔ 패치 글 선택 맞춤. 새 패널 없음, App.tsx 안 건드림, Max 길 그대로.
+- 빈틈(결정 필요 — FIX-OR-FEATURE-01): Pd `[s cw_out_…]` 값은 앱이 듣지만 TD·Blender로 보내는 길이 없음(그물에 Pd 프로그램 없음).
+- 시험: node 36(patch-control 12·pd-app-tx 4·ai-mcp 15·pd-bridge 5) · 단위 pd-dsptest 22·pd-select 3·pd-bridge 8 · e2e pd-integ 1·pd-track 2 · tsc·arch 통과. 전체 `npm run check` 안 돌림(지시).
+- 자세히: [상태표 6행](PD_MCP_PORT_STATUS_20261125.md) · [PD_ENGINE_RUN](PD_ENGINE_RUN_20261125.md) INTROSPECT · [PD_DSP_TEST](PD_DSP_TEST_20261125.md).
+
 ## USER_ACTION_QUEUE 101 Max 상자를 지워 차례 이름이 밀려도 같은 상자로(11-25 · `claude/core-maxid` · 사용자 "알아서해" → 길 ① 코드로) — PC 미반영
 - 문제: Max 다리는 이름 없는 상자를 패치 안 차례(`/max/o3`)로 부르고 저장 id(`p:max:<패치>#obj-N`)는 패치에 저장 안 된 바뀜이 없을 때만 준다 → 앞 상자를 지우면 뒤 경로가 당겨지고 id도 사라져, 경로+종류만으로 다른 상자(같은 flonum)를 '같음'으로 볼 수 있었음.
 - 고친 것: 경로 표기는 그대로. `carryMaxUids`(`app/src/loop/target-resolve.ts`) — 저장 안 된 스냅숏에서 바로 앞 스냅숏에 id가 있던 상자 중 종류·갈래·패치 자리(x·y)가 그대로이고 하나뿐인 것에 그 id를 이어 붙임(새 스냅숏에 파일 id가 있으면 다리 답이 정본 · 절반 미만이 맞으면 다른 패치로 보고 안 붙임 · 다리가 다시 붙으면 잊음 — `app/src/app/bridges.ts`). 그래서 기존 I119-B 길(resolveTarget 'moved' → 새 경로 · 지운 상자의 잇기는 미해결 · 다시 고르기)이 그대로 맞는 상자를 가리킴. 랜덤 구조의 Max 잇기도 expect(저장 id 포함)를 적음(`ext-random.ts`) · EXT-STATE 다시 열기 비교는 그 경로에 다른 저장 id가 있으면 id로 찾음(`ext-state.ts`). id가 없는 상자는 지금처럼 경로+종류.

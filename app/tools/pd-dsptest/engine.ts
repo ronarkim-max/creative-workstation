@@ -5,8 +5,10 @@
  *  - 'wasm'  : 앱이 실제로 쓰는 app/src/worklets/pd/pd-lite.wasm 을 Node에서 새 인스턴스로(읽기만 — 앱 오디오 스레드는 건드리지 않음).
  *              출력이 2채널뿐이라 프로브는 "프로브 2개당 한 번 더 그림": 사본에서 원래 dac~는 범위 밖 채널(999)로 보내 조용히 하고,
  *              프로브 탭을 dac~ 1·2 로. 엔진이 결정적이라(새 인스턴스·같은 글) 각 그림의 같은 지점 신호는 같다(시험이 확인).
- *  - 'native': integrations/pd-port/dsptest/native 계측 주인(빌드: native/build.sh, 저장소 밖 /home/claude/pd-native-c).
+ *  - 'native': pd-serve(engine/puredata-lite/build-serve.sh → /home/claude/pd-native/pd-serve)의 INTROSPECT 명령 — 조작 주인과 계측이
+ *              한 바이너리(앞 integrations/pd-port/dsptest/native/dsptest_host.c의 계측을 옮김, 11-25 PD-INTEG).
  *              채널 = 2 + 프로브 수로 한 번에 그림 + 실제 DSP 정렬 순서 + 객체별 CPU(ns) + RSS.
+ *              PD_DSPTEST_HOST에 옛 dsptest-host 경로를 주면 그 길(파일 인자)을 그대로 쓴다.
  * 오디오 스레드·네트워크와 무관한 시험 도구(오프라인).
  */
 import { execFileSync } from 'node:child_process'
@@ -19,7 +21,19 @@ import { parsePatch, toFudi, withProbeTaps, type PdCanvas, type Probe } from './
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const WASM_PATH = resolve(HERE, '../../src/worklets/pd/pd-lite.wasm')
-export const NATIVE_HOST = process.env.PD_DSPTEST_HOST ?? '/home/claude/pd-native-c/dsptest-host'
+export const PD_SERVE = process.env.PD_SERVE ?? '/home/claude/pd-native/pd-serve'
+/** 옛 계측 주인(따로 바이너리) — 환경으로 주거나, pd-serve가 INTROSPECT를 모르는 옛 판일 때(다른 갈래가 같은 자리에 옛 판을 지은 경우) 있으면 */
+const OLD_HOST = '/home/claude/pd-native-c/dsptest-host'
+let serveCan: boolean | null = null
+/** 이 pd-serve가 INTROSPECT를 아는가(한 번만 물어봄 — 약 10ms) */
+function serveIntrospects(): boolean {
+  if (serveCan !== null) return serveCan
+  if (!existsSync(PD_SERVE)) return (serveCan = false)
+  try { serveCan = execFileSync(PD_SERVE, [], { input: 'INTROSPECT 3\n0 2QUIT 0\n', stdio: ['pipe', 'pipe', 'pipe'] }).toString('latin1').includes('"engine":"pd-serve-instrumented"') } catch { serveCan = false }
+  return serveCan
+}
+const legacyHost = () => process.env.PD_DSPTEST_HOST ?? (!serveIntrospects() && existsSync(OLD_HOST) ? OLD_HOST : undefined)
+export const NATIVE_HOST = process.env.PD_DSPTEST_HOST ?? PD_SERVE
 
 export interface RunOptions { seconds: number; sampleRate?: number; probes?: Probe[]; engine?: 'wasm' | 'native'; block?: number;
   /** 그리기 전에 보낼 FUDI(예: `__send freq 220;`) — 시간 0에 */ before?: string }
@@ -28,11 +42,29 @@ export interface NativeReport { engine: string; sr: number; block: number; nch: 
 export interface RunResult { engine: 'wasm' | 'native'; sampleRate: number; frames: number; out: Float32Array[]; probes: Record<string, Float32Array>; log: string;
   graph?: { objects: { i: number; ok: number; text: string }[] }; native?: NativeReport; renders: number; ms: number; fudi: string }
 
+/** pd-serve 한 번 켜서 FUDI → INTROSPECT → QUIT (동기, 오프라인). 답 = 보고 JSON 한 줄 + float32 교차. */
+export function introspectServe(fudi: string, seconds: number, nch: number, sr = 48000): { raw: Float32Array; rep: NativeReport } {
+  const req = (c: string, b: string | Buffer) => { const buf = Buffer.isBuffer(b) ? b : Buffer.from(b); return Buffer.concat([Buffer.from(`${c} ${buf.length}\n`), buf]) }
+  const input = Buffer.concat([req('FUDI', fudi), req('INTROSPECT', `${seconds} ${nch}`), req('QUIT', '')])
+  const outb = execFileSync(PD_SERVE, [String(sr)], { input, maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'pipe'] })
+  const replies: { tag: string; body: Buffer }[] = []
+  for (let at = 0; at < outb.length;) {
+    const nl = outb.indexOf(10, at); const [tag, n] = outb.subarray(at, nl).toString().split(' '); const len = Number(n)
+    replies.push({ tag: tag!, body: outb.subarray(nl + 1, nl + 1 + len) }); at = nl + 1 + len
+  }
+  const r = replies[2]
+  if (!r || r.tag !== 'OK') throw new Error(`pd-serve INTROSPECT 실패: ${r?.body.toString() ?? replies.map((x) => x.tag).join(',')}`)
+  const j = r.body.indexOf(10)
+  const rep = JSON.parse(r.body.subarray(0, j).toString('utf8')) as NativeReport
+  const bytes = r.body.subarray(j + 1); const raw = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length))
+  return { raw, rep }
+}
+
 let mod: object | null = null
 // oxlint-disable-next-line no-explicit-any
 const wasmModule = () => (mod ??= new (globalThis as any).WebAssembly.Module(readFileSync(WASM_PATH)) as object)
 
-export const nativeAvailable = () => existsSync(NATIVE_HOST)
+export const nativeAvailable = () => !!legacyHost() || serveIntrospects()
 
 function drawWasm(fudi: string, frames: number, sr: number, block: number, before?: string) {
   const e = pdEngine(wasmModule(), sr)
@@ -53,13 +85,17 @@ export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
   const baseFudi = toFudi(tree)
   if (engine === 'native') {
     if (!nativeAvailable()) throw new Error(`계측 주인 없음: ${NATIVE_HOST} (integrations/pd-port/dsptest/native/build.sh)`)
-    const dir = mkdtempSync(join(tmpdir(), 'pd-dsptest-'))
     const nch = 2 + probes.length
     const fudi = toFudi(withProbeTaps(tree, probes, 3)) + (o.before ?? '')
-    writeFileSync(join(dir, 'p.fudi'), fudi)
-    execFileSync(NATIVE_HOST, [join(dir, 'p.fudi'), String(frames / sr), join(dir, 'o.f32'), String(nch), join(dir, 'r.json'), String(sr)], { stdio: 'pipe' })
-    const raw = new Float32Array(readFileSync(join(dir, 'o.f32')).buffer.slice(0))
-    const rep = JSON.parse(readFileSync(join(dir, 'r.json'), 'utf8')) as NativeReport
+    let raw: Float32Array, rep: NativeReport
+    const LEGACY_HOST = legacyHost()
+    if (LEGACY_HOST) {
+      const dir = mkdtempSync(join(tmpdir(), 'pd-dsptest-'))
+      writeFileSync(join(dir, 'p.fudi'), fudi)
+      execFileSync(LEGACY_HOST, [join(dir, 'p.fudi'), String(frames / sr), join(dir, 'o.f32'), String(nch), join(dir, 'r.json'), String(sr)], { stdio: 'pipe' })
+      raw = new Float32Array(readFileSync(join(dir, 'o.f32')).buffer.slice(0))
+      rep = JSON.parse(readFileSync(join(dir, 'r.json'), 'utf8')) as NativeReport
+    } else ({ raw, rep } = introspectServe(fudi, frames / sr, nch, sr))
     const n = rep.frames, ch = Array.from({ length: nch }, () => new Float32Array(n))
     for (let i = 0; i < n; i++) for (let c = 0; c < nch; c++) ch[c]![i] = raw[i * nch + c]!
     const pr: Record<string, Float32Array> = {}; probes.forEach((p, i) => { pr[p.id] = ch[2 + i]! })

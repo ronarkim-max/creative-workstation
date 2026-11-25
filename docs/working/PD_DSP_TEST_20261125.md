@@ -28,7 +28,8 @@
 ## 엔진 두 길(같은 C)
 둘 다 Pure Data `f009fd8`(0.56.5) + libpd `ba0dc63` + `engine/puredata-lite/pd_engine.c`, `-O2 -ffp-contract=off`.
 - **wasm**(기본, 늘 있음): 앱이 실제로 쓰는 `app/src/worklets/pd/pd-lite.wasm`을 Node에서 새 인스턴스로 연다(읽기만, 앱 AudioWorklet 코드는 안 고침). 출력이 2채널이라 프로브는 "2개당 한 번 더 그림": 사본에서 원래 `dac~`는 범위 밖 채널(999, 입구 수 같음 → Pd가 조용히 버림)로, 프로브 탭은 `dac~ 1`·`dac~ 2`로. 엔진이 결정적이라 다른 그림에서 잰 같은 지점이 비트까지 같다(시험).
-- **native 계측 주인**(있으면): `bash integrations/pd-port/dsptest/native/build.sh` → `/home/claude/pd-native-c/dsptest-host`(저장소 밖, 시스템 패키지 설치 없음, gcc만). `engine/puredata-lite/build.sh native`의 같은 오브젝트에 `dsptest_host.c`만 더해 링크. **Pd 소스는 고치지 않는다**:
+- **native = pd-serve INTROSPECT**(11-25 PD-INTEG에서 한 바이너리로 합침 — `engine/puredata-lite/build-serve.sh` → `/home/claude/pd-native/pd-serve`; 아래 옛 따로 주인은 `PD_DSPTEST_HOST`로 주거나 pd-serve가 옛 판일 때만 씀). 계측 내용은 같다.
+- **(옛) native 계측 주인**(있으면): `bash integrations/pd-port/dsptest/native/build.sh` → `/home/claude/pd-native-c/dsptest-host`(저장소 밖, 시스템 패키지 설치 없음, gcc만). `engine/puredata-lite/build.sh native`의 같은 오브젝트에 `dsptest_host.c`만 더해 링크. **Pd 소스는 고치지 않는다**:
   - 실제 DSP 순서: 패치 안 모든 클래스의 `dsp` 메서드 포인터(`t_class.c_methods[].me_fun`)를 트램펄린으로 바꿔, `d_ugen.c ugen_done_graph → ugen_doit → mess1(obj,"dsp")` 호출 순서를 그대로 기록.
   - 객체별 CPU: 링커 `--wrap=dsp_add,dsp_addv`로 각 객체가 DSP 사슬에 넣는 perform 칸을 기록 → 정렬 뒤 그 칸만 시간 재는 트램펄린으로 바꿈. d_ugen 내부 칸(팬인 합산·복사·block 머리)은 'pd 내부'(`otherNs`, 지금은 내부 칸을 감싸지 않아 0).
   - 채널 = 2 + 프로브 수 → 프로브가 한 번의 그림에 다 들어감. RSS는 `/proc/self/statm`.
@@ -38,6 +39,7 @@
 ```
 cd app
 node tools/pd-dsptest/cli.ts verify 패치.fudi 명세.json [--native]     # 판정 JSON, 통과 0 / 실패 1
+echo '{"patch":"…","spec":{…}}' | node tools/pd-dsptest/cli.ts verify-stdin   # 같은 판정(앱 AI 거래 뒤 — 파일 안 씀)
 node tools/pd-dsptest/cli.ts probe  패치.pd 1 0 3/1 5:1 [--native]     # 지점별 stats·주 성분
 node tools/pd-dsptest/cli.ts inspect 패치.fudi [--native]               # DSP 순서·점검·객체별 신호(·CPU)
 node tools/pd-dsptest/cli.ts report                                     # 아래 표

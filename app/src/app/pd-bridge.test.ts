@@ -62,4 +62,18 @@ describe('PD-LITE-01 화면 Pd 다리', () => {
     expect((await answerAsk({ op: 'revert', mark: m2.mark as number })).ok).toBe(true)
     expect(tracks(store).some((x) => x.pd)).toBe(false)
   })
+  it('PD-INTEG 거래 질문: patch = 지금 글 · probe = 글을 앱 안 Pd에 돌린 구조 · set = 한 번에(실행 취소 한 칸) · 그새 글이 바뀌면 안 덮음(CAS) · 나쁜 글 거절', async () => {
+    const store = createDocumentStore(aiCanvasProject()); setMusicStore(store)
+    expect(await answerAsk({ op: 'patch' })).toEqual({ ok: true, track: null, patch: '' })
+    const pr = await answerAsk({ op: 'probe', patch: 'obj 1 1 osc~ 2;\nobj 1 9 dac~;\nconnect 0 0 1 0;' })
+    expect((JSON.parse(pr.graph as string) as PdGraph).connections).toEqual([[0, 0, 1, 0]])
+    const s1 = await answerAsk({ op: 'set', patch: 'obj 1 1 osc~ 2;', expect: '', label: 'Pd · AI 거래' })
+    expect(s1.ok).toBe(true)
+    expect(tracks(store).find((x) => x.pd)!.pd!.patch).toBe('obj 1 1 osc~ 2;')
+    expect((await answerAsk({ op: 'set', patch: 'obj 1 1 f;', expect: 'something else' })).error).toMatch(/사람이 그새/)
+    expect((await answerAsk({ op: 'set', patch: 'rm -rf;', expect: 'obj 1 1 osc~ 2;' })).ok).toBe(false)
+    expect(await answerAsk({ op: 'patch' })).toMatchObject({ ok: true, patch: 'obj 1 1 osc~ 2;' })
+    store.undo() // 거래 한 칸
+    expect(tracks(store).find((x) => x.pd)!.pd!.patch).toBe('')
+  })
 })
