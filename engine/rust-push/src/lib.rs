@@ -2,7 +2,9 @@
 //! JS는 f64 연산 뒤 `Math.fround`로 f32를 흉내 낸다. f32 두 수의 +,−,×,÷,√를 f64로 한 뒤 f32로 반올림하면 f32로 바로 한 것과 같다
 //! (f64 가수 53비트 ≥ 2·24+2 — 이중 반올림이 생기지 않음) → 이 판은 f32 연산 그대로 써도 비트가 같아야 한다(차등 시험이 확인).
 //! 초월함수 없음(√만). step 안 할당 없음.
-#![cfg_attr(not(test), no_std)]
+// wasm은 std로 짓는다: 안정판 Rust에서 no_std의 f32 √는 core::arch::wasm32::f32_sqrt(불안정 기능 wasm_numeric_instr)뿐이라
+// PC rustc 1.100 stable에서 wasm 짓기가 막힘(Q-RUST-1, 11-26). std의 f32::sqrt는 wasm에서 f32.sqrt 명령 하나(IEEE 정확 반올림) — 뜻 같음.
+#![cfg_attr(not(any(test, target_arch = "wasm32")), no_std)]
 
 /// JS Math.max/min (NaN이면 NaN · ±0 규칙)
 #[inline] fn jmax(a: f32, b: f32) -> f32 { if a.is_nan() || b.is_nan() { f32::NAN } else if a > b { a } else if b > a { b } else if a.is_sign_positive() { a } else { b } }
@@ -33,7 +35,7 @@ pub fn step(pos: &mut [f32], vel: &mut [f32], count: usize, c: &[f32; 8], limit:
 }
 #[inline]
 fn sqrt(x: f32) -> f32 {
-    #[cfg(target_arch = "wasm32")] { core::arch::wasm32::f32_sqrt(x) }
+    #[cfg(target_arch = "wasm32")] { x.sqrt() } // f32.sqrt(std)
     #[cfg(not(target_arch = "wasm32"))] { // 네이티브: SSE sqrtss(IEEE 정확 반올림)
         unsafe { core::arch::x86_64::_mm_cvtss_f32(core::arch::x86_64::_mm_sqrt_ss(core::arch::x86_64::_mm_set_ss(x))) }
     }
@@ -88,6 +90,5 @@ mod wasm {
         }
         unsafe fn dealloc(&self, _p: *mut u8, _l: core::alloc::Layout) {}
     }
-    #[panic_handler]
-    fn panic(_: &core::panic::PanicInfo) -> ! { core::arch::wasm32::unreachable() }
+    // 패닉: std + profile panic = "abort" → 트랩(전과 같음 · JS가 그 단계를 JS 판으로 다시)
 }
