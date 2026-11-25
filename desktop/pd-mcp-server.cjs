@@ -31,6 +31,10 @@ const TOOLS = [
   ['pd_clear_canvas', '주 캔버스 비우기(실행 취소 됨)', S({})],
   ['pd_resync_index', '구조 다시 읽기(요약)', S({})],
   ['pd_get_state', '구조 요약(상자 수·연결 수·못 만든 상자)', S({ canvas: str })],
+  ['pd_snapshot', '이름 붙인 기준점(메모리 — 저장 글+배열 값). jfboisvenue와 달리 git 폴더에 쓰지 않음', S({ label: str }, ['label'])],
+  ['pd_restore', '기준점으로 되돌리기(실행 취소 됨)', S({ ref: str }, ['ref'])],
+  ['pd_list_checkpoints', '기준점 목록', S({})],
+  ['pd_diff', '두 기준점(또는 지금) 사이 저장 글 줄 차이', S({ from_ref: str, to_ref: str }, ['from_ref'])],
   // 확장
   ['pd_get_graph', '캔버스 구조 전체(상자 class·신호 입출구·하위 패치·연결). 큰 패치는 limit', S({ canvas: str, limit: num })],
   ['pd_probe_object', '상자를 진짜 엔진에서 미리 만들어 입출구·신호 여부 확인(패치는 안 바뀜)', S({ text: str }, ['text'])],
@@ -50,7 +54,7 @@ const TOOLS = [
 function createServer(opts = {}) {
   const pd = opts.pd ?? new PdServe(opts.bin);
   const ad = pdAdapter(pd);
-  const undo = [], redo = [];
+  const undo = [], redo = []; const marks = new Map();
   const unwrap = (a) => (a && typeof a === 'object' && Object.keys(a).length === 1 && a.params && typeof a.params === 'object' ? a.params : a || {});
   const summary = (g) => ({ objects: g.objects.length, connections: g.connections.length, broken: g.objects.filter((o) => !o.ok).map((o) => ({ i: o.i, text: o.text })).slice(0, 20) });
   const tx = async (ops, o = {}) => {
@@ -77,6 +81,16 @@ function createServer(opts = {}) {
     pd_send_message: (a) => tx([{ op: 'send', receiver: a.receiver, atoms: (a.atoms ?? []).map((x) => (/^-?\d+(\.\d+)?(e-?\d+)?$/.test(String(x)) ? Number(x) : String(x))) }]),
     pd_clear_canvas: async () => { const g = await pd.graph(MAIN); if (!g.objects.length) return { ok: true, objects: 0 }; return tx(g.objects.map((_, i) => ({ op: 'delete', ref: i }))); },
     pd_resync_index: async () => summary(await pd.graph(MAIN)), pd_get_state: async (a) => summary(await pd.graph(a.canvas ?? MAIN)),
+    pd_snapshot: async (a) => { marks.set(String(a.label), await ad.snapshot()); if (marks.size > 50) marks.delete(marks.keys().next().value); return { ok: true, label: a.label, count: marks.size }; },
+    pd_restore: async (a) => { const s = marks.get(String(a.ref)); if (!s) return { ok: false, why: `기준점 ${a.ref} 없음` }; const before = await ad.snapshot(); await ad.restore(s); undo.push({ before, after: s }); redo.length = 0; return { ok: true, exact: ad.sameSnapshot(await ad.snapshot(), s) }; },
+    pd_list_checkpoints: async () => ({ labels: [...marks.keys()] }),
+    pd_diff: async (a) => {
+      const text = async (ref) => (ref === undefined ? (await pd.save(MAIN)) : marks.has(ref) ? JSON.parse(marks.get(ref)).text : null);
+      const A = await text(String(a.from_ref)), B = await text(a.to_ref === undefined ? undefined : String(a.to_ref));
+      if (A === null || B === null) return { ok: false, why: '기준점 없음' };
+      const la = A.split('\n'), lb = B.split('\n'); const sa = new Set(la), sb = new Set(lb);
+      return { ok: true, removed: la.filter((l) => !sb.has(l)).slice(0, 100), added: lb.filter((l) => !sa.has(l)).slice(0, 100) };
+    },
     pd_get_graph: async (a) => { const g = await pd.graph(a.canvas ?? MAIN); const lim = a.limit ?? 500; return { ...g, objects: g.objects.slice(0, lim), connections: g.connections.slice(0, lim * 2), total: summary(g) }; },
     pd_probe_object: async (a) => { const o = (await pd.probe(String(a.text))).objects[0]; return o ? { ok: !!o.ok, cls: o.cls, in: o.in, out: o.out, sigin: o.sigin, sigout: o.sigout } : { ok: false }; },
     pd_delete_object: (a) => tx([{ op: 'delete', ref: a.ref, ...xy(a) }]),

@@ -53,9 +53,10 @@ AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
 
 ## 4. MCP·Code Mode (가이드 7절)
 
-- 서버: `node desktop/pd-mcp-server.cjs` (stdio JSON-RPC, 요청은 받은 순서대로). 도구 32개: jfboisvenue/앱 직접 길 이름 16개(`pd_create_object`… `{params:{…}}`도 받음) + `pd_get_graph pd_probe_object pd_delete_object pd_move_object pd_edit_object pd_apply pd_run_code pd_save_patch pd_restore_patch pd_undo pd_redo pd_read_array pd_set_value pd_log`.
+- 서버: `node desktop/pd-mcp-server.cjs` (stdio JSON-RPC, 요청은 받은 순서대로). 도구 34개: jfboisvenue/앱 직접 길 이름 16개(`pd_create_object`… `{params:{…}}`도 받음) + jfboisvenue 기준점 4개(`pd_snapshot pd_restore pd_list_checkpoints pd_diff` — 그쪽은 git 폴더에 쓰지만 여기는 메모리) + `pd_get_graph pd_probe_object pd_delete_object pd_move_object pd_edit_object pd_apply pd_run_code pd_save_patch pd_restore_patch pd_undo pd_redo pd_read_array pd_set_value pd_log`.
   호환 이름도 사전 검사를 거친다(다른 점 — 없는 상자는 엔진에 닿기 전에 거절).
 - 대량: `pd_apply {ops:[…]}` 또는 `pd_run_code {code}` — 상자 100 + 연결 100 = **도구 부름 1번**, 답 4KB 미만. Code Mode 스크립트는 `node --permission` 따로 프로세스(파일 쓰기·자식 프로세스 막힘, 128MB, 시간 넘으면 죽임) 안 vm에서 돌아 **연산 목록만** 낸다.
+- CLI(MCP 없이 같은 백엔드): `node desktop/pd-cli.cjs [--patch a.pd] [--dry] [--save] [--render 초] <ops.json|script.js|->` → 요약 JSON 한 줄(+ `--save`면 패치 글, `--render`면 RMS·Peak). 파일은 읽기만. jfboisvenue의 `pd_export_pd`(파일 쓰기)·presets·templates·py4pd는 아직 없음.
 - Claude Code에 붙이기 예: `claude mcp add renat-pd -e PD_SERVE=/home/claude/pd-native/pd-serve -- node /path/desktop/pd-mcp-server.cjs`. 유료 LLM API 없음.
 
 ## 5. 시험(진짜 엔진) — `node --test desktop/patch-control.test.cjs`
@@ -69,6 +70,7 @@ AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
 | 실행 중 `send freq 880` → 실제 출력 주파수 440→880(영점 교차 ±2Hz) · 고치기·옮기기·지우기 제자리, 연결 유지, 진폭 0.25 | 통과 |
 | FUDI만 되는 길의 지우기 = 제자리 지우기와 같은 구조 | 통과 |
 | MCP: 호환 이름·pd_run_code 100+100 1번·undo/redo 바이트 같음·미리 보기는 안 바꿈 | 통과 |
+| CLI: .pd 열기 → 연산 JSON → RMS = 0.5/√2(진짜 소리), 원본 .pd 그대로 | 통과 |
 | Max 어댑터(가짜 call): 같은 연산 → add_max_object/connect_max_objects · 보상 되돌림 | 통과(가짜 — 실제 Max 미확인) |
 
 ## 6. 한계(정직하게)

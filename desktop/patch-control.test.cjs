@@ -174,4 +174,23 @@ test('PD-MCP-PORT-01 Pd MCP 서버: 호환 이름(pd_create_object·pd_connect) 
   assert.deepEqual(await j('pd_redo', {}), { ok: true, exact: true, isError: false }); assert.equal((await j('pd_save_patch', {})).text, after);
   const pv = await j('pd_apply', { ops: [{ op: 'delete', ref: 0 }], dryRun: true }); assert.equal(pv.phase, 'preview'); assert.equal(pv.diff.removed, 1);
   assert.equal((await j('pd_get_state', {})).objects, 102, '미리 보기는 안 바꿈');
+  assert.equal((await j('pd_snapshot', { params: { label: 'big' } })).ok, true);
+  await j('pd_delete_object', { ref: 0 });
+  assert.ok((await j('pd_diff', { from_ref: 'big' })).removed.includes('#X obj 10 10 osc~ 440;'));
+  assert.deepEqual(await j('pd_restore', { ref: 'big' }), { ok: true, exact: true, isError: false });
+  assert.equal((await j('pd_save_patch', {})).text, after);
+});
+
+test('PD-MCP-PORT-01 CLI: .pd 파일을 시작 패치로 열고 연산 JSON 적용 → 요약 + 진짜 소리(RMS 0.5/√2) · 파일은 읽기만', { skip: NOPD }, async () => {
+  const { execFileSync } = require('node:child_process'); const os = require('node:os'); const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-cli-'));
+  const pdFile = path.join(dir, 'start.pd'); const opsFile = path.join(dir, 'ops.json');
+  fs.writeFileSync(pdFile, '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 440;\n#X obj 10 100 dac~;\n');
+  fs.writeFileSync(opsFile, JSON.stringify([{ op: 'create', id: 'g', text: '*~ 0.5', x: 10, y: 50 }, { op: 'connect', from: 0, to: 'g' }, { op: 'connect', from: 'g', to: 1 }, { op: 'dsp', on: true }]));
+  const out = execFileSync(process.execPath, [path.join(__dirname, 'pd-cli.cjs'), '--patch', pdFile, '--render', '0.5', '--save', opsFile], { encoding: 'utf8' });
+  const [line, ...rest] = out.split('\n'); const r = JSON.parse(line);
+  assert.equal(r.ok, true); assert.ok(Math.abs(r.render.rms - 0.5 / Math.SQRT2) < 1e-3, String(r.render.rms));
+  assert.match(rest.join('\n'), /#X connect 0 0 2 0;\n#X connect 2 0 1 0;/);
+  assert.equal(fs.readFileSync(pdFile, 'utf8'), '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 440;\n#X obj 10 100 dac~;\n', '원본 .pd는 그대로');
+  fs.rmSync(dir, { recursive: true });
 });

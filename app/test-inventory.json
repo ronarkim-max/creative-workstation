@@ -4240,6 +4240,7 @@
     "node PD-MCP-PORT-01 진짜 Pd: 중간 실패 → 되돌림 후 원래 패치와 바이트 같음(하위 패치·배열 포함) · 사전 검사를 끈 잘못된 연결도 엔진 결과 비교로 잡아 되돌림",
     "node PD-MCP-PORT-01 진짜 Pd: 실행 중 파라미터 수정(send 연산 — [r freq] → osc~)이 실제 소리 주파수를 바꾸고 · 지우기·옮기기·고치기는 제자리, 다른 상자 연결은 유지",
     "node PD-MCP-PORT-01 FUDI만 되는 길(caps.rebuild): 지우기를 다시 짓기로 — 제자리 지우기와 같은 구조",
-    "node PD-MCP-PORT-01 Pd MCP 서버: 호환 이름(pd_create_object·pd_connect) · pd_run_code 한 번에 상자 100·연결 100 · 실행 취소/다시 하기 바이트 같음"
+    "node PD-MCP-PORT-01 Pd MCP 서버: 호환 이름(pd_create_object·pd_connect) · pd_run_code 한 번에 상자 100·연결 100 · 실행 취소/다시 하기 바이트 같음",
+    "node PD-MCP-PORT-01 CLI: .pd 파일을 시작 패치로 열고 연산 JSON 적용 → 요약 + 진짜 소리(RMS 0.5/√2) · 파일은 읽기만"
   ]
 }
