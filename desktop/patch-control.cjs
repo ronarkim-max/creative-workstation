@@ -134,14 +134,16 @@ async function preflight(adapter, ops, startModels) {
       if (op.id !== undefined) cv.ids.set(op.id, j);
       if (s.sub && op.id !== undefined) { st.subOf.set(op.id, s.sub); if (!st.canvas(s.sub)) st.addCanvas(s.sub, { objects: [], connections: [] }); }
       plan.push({ op: 'create', canvas: cname, kind, text, x, y, id: op.id });
+      if (cname !== 'main') syncParent(st, cname);
       continue;
     }
     if (op.op === 'delete' || op.op === 'move' || op.op === 'edit') {
       const j = st.index(cv, op.ref); if (j < 0) { errors.push(`${at}: ${cname}에 ${JSON.stringify(op.ref)} 상자 없음`); continue; }
-      if (op.op === 'delete') { st.remove(cv, j); plan.push({ op: 'delete', canvas: cname, index: j }); continue; }
+      if (op.op === 'delete') { const gone = cv.model.objects[j].sub; if (gone) { st.canvases.delete(gone); for (const [k, v] of st.subOf) if (v === gone) st.subOf.delete(k); } st.remove(cv, j); plan.push({ op: 'delete', canvas: cname, index: j }); if (cname !== 'main') syncParent(st, cname); continue; }
       if (op.op === 'move') { cv.model.objects[j].x = op.x; cv.model.objects[j].y = op.y; plan.push({ op: 'move', canvas: cname, index: j, x: op.x, y: op.y }); continue; }
       // edit: 지움 + 끝에 새로 + 맞는 연결 다시(Pd가 상자 글을 고칠 때와 같은 꼴). 안 맞는 연결은 거절(dropInvalid면 경고로 버림)
       const old = cv.model.objects[j]; const kind = old.kind === 'atom' ? 'floatatom' : old.kind;
+      if (old.sub) { errors.push(`${at}: 하위 패치 상자 글 고치기는 거절(안 내용이 사라짐)`); continue; }
       const s = await spec(kind, op.text.trim()); if (!s || !s.ok) { errors.push(`${at}: "${op.text}" 상자를 못 만듦`); continue; }
       const touching = cv.model.connections.filter((c) => c[0] === j || c[2] === j);
       const keepId = [...cv.ids].find(([, v]) => v === j)?.[0]; const keepOrigin = cv.origin[j];
@@ -152,11 +154,12 @@ async function preflight(adapter, ops, startModels) {
       const shift = (k) => (k === j ? nj : k > j ? k - 1 : k);
       const re = [];
       for (const [a, o, b, i] of touching) {
-        const c = [shift(a), o, shift(b), i]; const why = connectProblem(cv.model, c);
+        const c = [shift(a), o, shift(b), i]; const why = connectProblem(cv.model, c, caps.signalRule ?? 'pd');
         if (why) { (op.dropInvalid ? warnings : errors).push(`${at}: 고친 뒤 연결 ${a}:${o}→${b}:${i} ${why}`); continue; }
         cv.model.connections.push(c); re.push(c);
       }
       plan.push({ op: 'edit', canvas: cname, index: j, kind, text: op.text.trim(), x: old.x, y: old.y, reconnect: re });
+      if (cname !== 'main') syncParent(st, cname);
       continue;
     }
     // connect / disconnect
@@ -165,7 +168,7 @@ async function preflight(adapter, ops, startModels) {
     const c = [a, op.outlet ?? 0, b, op.inlet ?? 0];
     const has = cv.model.connections.findIndex((x) => x.every((v, k) => v === c[k]));
     if (op.op === 'connect') {
-      const why = connectProblem(cv.model, c) || (has >= 0 ? '이미 있음' : '');
+      const why = connectProblem(cv.model, c, caps.signalRule ?? 'pd') || (has >= 0 ? '이미 있음' : '');
       if (why) { errors.push(`${at}: 연결 ${describe(cv.model, c)} ${why}`); continue; }
       cv.model.connections.push(c);
     } else {
@@ -177,14 +180,23 @@ async function preflight(adapter, ops, startModels) {
   return { errors, warnings, state: errors.length ? null : st, plan };
 }
 
+/** 하위 패치 안의 [inlet]·[inlet~]·[outlet]·[outlet~]가 바뀌면 바깥 [pd 이름] 상자의 입출구(x 순서 — Pd와 같음)를 다시 셈 */
+function syncParent(st, subName) {
+  const sub = st.canvas(subName); if (!sub) return;
+  const ports = (a, b) => sub.model.objects.filter((o) => o.cls === a || o.cls === b).sort((p, q) => p.x - q.x).map((o) => (o.cls.endsWith('~') ? 1 : 0));
+  for (const cv of st.canvases.values()) for (const o of cv.model.objects) if (o.sub === subName) {
+    o.sigin = ports('inlet', 'inlet~'); o.in = o.sigin.length; o.sigout = ports('outlet', 'outlet~'); o.out = o.sigout.length;
+  }
+}
+
 const describe = (m, [a, o, b, i]) => `${m.objects[a]?.text || m.objects[a]?.kind || a}:${o} → ${m.objects[b]?.text || m.objects[b]?.kind || b}:${i}`;
 /** 연결 규칙(Pd canvas_connect와 같은 뜻): 출구·입구 범위, 신호 출구 → 제어 입구 금지 */
-function connectProblem(m, [a, o, b, i]) {
+function connectProblem(m, [a, o, b, i], rule = 'pd') {
   const A = m.objects[a], B = m.objects[b];
   if (!A || !B) return '상자 없음';
   if (o >= A.out) return `출구 ${o} 없음(${A.out}개)`;
   if (i >= B.in) return `입구 ${i} 없음(${B.in}개)`;
-  if (A.sigout?.[o] && !B.sigin?.[i]) return '신호 출구(~)를 제어 입구에 이을 수 없음';
+  if (rule === 'pd' && A.sigout?.[o] && !B.sigin?.[i]) return '신호 출구(~)를 제어 입구에 이을 수 없음';
   return '';
 }
 

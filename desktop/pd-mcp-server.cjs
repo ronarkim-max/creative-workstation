@@ -56,7 +56,10 @@ function createServer(opts = {}) {
   const tx = async (ops, o = {}) => {
     const r = await runTx(ad, ops, o);
     if (r.ok && r.snapshot) { undo.push(r.snapshot); if (undo.length > 100) undo.shift(); redo.length = 0; }
-    const { snapshot, ...rest } = r; return rest;
+    const { snapshot: _snapshot, ...rest } = r;
+    const ids = Object.entries(rest.created ?? {});
+    if (ids.length > 200) { rest.created = Object.fromEntries(ids.slice(0, 200)); rest.createdTruncated = ids.length; } // 답은 요약만(나머지는 pd_get_graph)
+    return rest;
   };
   const xy = (a) => ({ ...(Number.isInteger(a.x) ? { x: a.x } : {}), ...(Number.isInteger(a.y) ? { y: a.y } : {}), ...(a.canvas ? { canvas: a.canvas } : {}) });
   const one = async (op) => { const r = await tx([{ ...op, id: 'new' }]); return r.ok ? { ...r, index: r.created?.new } : r; };
@@ -86,9 +89,9 @@ function createServer(opts = {}) {
       return { ...(await tx(made.ops, { dryRun: !!a.dryRun })), generatedOps: made.ops.length };
     },
     pd_save_patch: async (a) => ({ text: await pd.save(a.canvas ?? MAIN) }),
-    pd_restore_patch: async (a) => { const before = await pd.save(MAIN); await pd.load(MAIN, String(a.text)); const after = await pd.save(MAIN); undo.push({ before, after }); redo.length = 0; return { ok: true, ...summary(await pd.graph(MAIN)) }; },
-    pd_undo: async () => { const s = undo.pop(); if (!s) return { ok: false, why: '되돌릴 것 없음' }; await pd.load(MAIN, s.before); redo.push(s); return { ok: true, exact: (await pd.save(MAIN)) === s.before }; },
-    pd_redo: async () => { const s = redo.pop(); if (!s) return { ok: false, why: '다시 할 것 없음' }; await pd.load(MAIN, s.after); undo.push(s); return { ok: true, exact: (await pd.save(MAIN)) === s.after }; },
+    pd_restore_patch: async (a) => { const before = await ad.snapshot(); await pd.load(MAIN, String(a.text)); const after = await ad.snapshot(); undo.push({ before, after }); redo.length = 0; return { ok: true, ...summary(await pd.graph(MAIN)) }; },
+    pd_undo: async () => { const s = undo.pop(); if (!s) return { ok: false, why: '되돌릴 것 없음' }; await ad.restore(s.before); redo.push(s); return { ok: true, exact: ad.sameSnapshot(await ad.snapshot(), s.before) }; },
+    pd_redo: async () => { const s = redo.pop(); if (!s) return { ok: false, why: '다시 할 것 없음' }; await ad.restore(s.after); undo.push(s); return { ok: true, exact: ad.sameSnapshot(await ad.snapshot(), s.after) }; },
     pd_read_array: async (a) => { const v = await pd.array(String(a.name)); return { name: a.name, length: v.length, min: Math.min(...v), max: Math.max(...v), head: v.slice(0, a.head ?? 8) }; },
     pd_set_value: async (a) => { await pd.setFloat(String(a.receiver), Number(a.value)); return { ok: true }; },
     pd_log: async () => ({ text: (await pd.log()).slice(-8000) }),
@@ -103,7 +106,10 @@ function createServer(opts = {}) {
 function serveStdio() {
   const srv = createServer();
   const send = (m) => process.stdout.write(JSON.stringify(m) + '\n');
-  readline.createInterface({ input: process.stdin }).on('line', async (line) => {
+  let chain = Promise.resolve(); // 요청을 받은 순서대로 하나씩(앞 거래가 끝난 뒤 다음 조회 — 엔진 상태가 섞이지 않게)
+  readline.createInterface({ input: process.stdin }).on('line', (line) => { chain = chain.then(() => handle(line)).catch(() => {}); })
+    .on('close', () => { chain.finally(() => srv.close().finally(() => process.exit(0))); });
+  async function handle(line) {
     let m; try { m = JSON.parse(line); } catch { return; }
     const { id, method, params } = m;
     if (id === undefined) return; // 알림
@@ -112,7 +118,7 @@ function serveStdio() {
     if (method === 'tools/list') return send({ jsonrpc: '2.0', id, result: { tools: srv.tools } });
     if (method === 'tools/call') { const r = await srv.callTool(params?.name, params?.arguments); return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: r.text }], isError: !!r.isError } }); }
     send({ jsonrpc: '2.0', id, error: { code: -32601, message: `no method ${method}` } });
-  }).on('close', () => { srv.close().finally(() => process.exit(0)); });
+  }
 }
 
 if (require.main === module) serveStdio();

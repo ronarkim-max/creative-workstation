@@ -4231,6 +4231,15 @@
     "unit src/loop/perf-graph.test.ts › PERF-GRAPH-01 큰 작품 측정(논리) 노드 200·500·1000: 작품이 유효·저장 가능하고 결과에 닿으며, 한 번 조작·한 바퀴가 넉넉한 상한 안",
     "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 구조화 복제한 작품을 스레드처럼 계산한 답 = 메인 답(비트 일치)",
     "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 도는 사이 들어온 요청은 가장 새 것 하나만 · 답은 같은 key에만 · 스레드 답 = 메인 답",
-    "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 스레드가 없으면 메인에서 바로(전과 같음) · 스레드가 죽으면 맡긴 요청을 메인에서 같은 답으로"
+    "unit src/app/replay-offload.test.ts › PERF-WORKER-01 다시 돌려 보기 다른 줄 스레드가 없으면 메인에서 바로(전과 같음) · 스레드가 죽으면 맡긴 요청을 메인에서 같은 답으로",
+    "node PD-MCP-PORT-01 사전 검사: 없는 상자·없는 출구·신호→제어 입구·없는 연결 끊기는 엔진에 닿기 전에 이유와 함께 거절",
+    "node PD-MCP-PORT-01 Code Mode: 스크립트 → 연산 목록(엔진 중립) · 격리 프로세스는 파일 쓰기·무한 반복을 막음",
+    "node PD-MCP-PORT-01 Max 어댑터: 같은 연산 → 기존 maxmsp-mcp 도구(add_max_object·connect_max_objects, varname cwai_) · 중간 실패는 보상 연산으로 되돌림 · DSP는 못 함으로 알림",
+    "node PD-MCP-PORT-01 진짜 Pd: 상자 100개 + 연결 100개를 거래 한 번으로 → 엔진 구조(GRAPH)·저장 글이 그대로",
+    "node PD-MCP-PORT-01 진짜 Pd: 잘못된 연결(신호 출구 → 제어 입구, 없는 입구)은 사전 거절 — 패치 바이트 그대로",
+    "node PD-MCP-PORT-01 진짜 Pd: 중간 실패 → 되돌림 후 원래 패치와 바이트 같음(하위 패치·배열 포함) · 사전 검사를 끈 잘못된 연결도 엔진 결과 비교로 잡아 되돌림",
+    "node PD-MCP-PORT-01 진짜 Pd: 실행 중 파라미터 수정(send 연산 — [r freq] → osc~)이 실제 소리 주파수를 바꾸고 · 지우기·옮기기·고치기는 제자리, 다른 상자 연결은 유지",
+    "node PD-MCP-PORT-01 FUDI만 되는 길(caps.rebuild): 지우기를 다시 짓기로 — 제자리 지우기와 같은 구조",
+    "node PD-MCP-PORT-01 Pd MCP 서버: 호환 이름(pd_create_object·pd_connect) · pd_run_code 한 번에 상자 100·연결 100 · 실행 취소/다시 하기 바이트 같음"
   ]
 }

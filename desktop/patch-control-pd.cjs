@@ -92,8 +92,19 @@ function pdAdapter(pd, opts = {}) {
       const g = await pd.probe(text); const o = g.objects[0];
       return o ? { ok: o.ok, cls: o.cls, in: o.in, out: o.out, sigin: o.sigin, sigout: o.sigout, sub: o.sub } : null;
     },
-    async snapshot() { return pd.save(MAIN); },
-    async restore(text) { await pd.load(MAIN, text); return true; },
+    /** 되돌리기 기준 = Pd 저장 글 + 배열 값(저장 글에 값이 안 남는 [array define]·[table]도 — 되돌림 뒤 값까지 같게) */
+    async snapshot() {
+      const text = await pd.save(MAIN); const arrays = {};
+      for (const name of arrayNames(text)) { try { arrays[name] = await pd.array(name); } catch { /* 이름 같은 배열 여럿·$0 이름 — 건너뜀(한계) */ } }
+      return JSON.stringify({ text, arrays });
+    },
+    async restore(snap) {
+      const { text, arrays } = JSON.parse(snap); await pd.load(MAIN, text);
+      const lines = [];
+      for (const [name, v] of Object.entries(arrays)) for (let k = 0; k < v.length; k += 1000) lines.push(`__send ${name} ${k} ${v.slice(k, k + 1000).map((x) => (Number.isFinite(x) ? x : 0)).join(' ')};`);
+      if (lines.length) await pd.fudi(lines.join('\n'));
+      return true;
+    },
     sameSnapshot(a, b) { return a === b; },
     expectLoose(plan, start) { loose = { plan, start }; },
     async verifyLoose() {
@@ -138,6 +149,15 @@ function pdAdapter(pd, opts = {}) {
   return ad;
 }
 
+/** 저장 글에서 배열 이름: [array define (-k) 이름] · [table 이름] · #X array 이름 ($ 들어간 이름은 뺌) */
+function arrayNames(text) {
+  const out = new Set();
+  for (const m of text.matchAll(/#X obj -?\d+ -?\d+ array define((?: -\w+)*) ([^\s;$\\]+)/g)) out.add(m[2]);
+  for (const m of text.matchAll(/#X obj -?\d+ -?\d+ table ([^\s;$\\]+)/g)) out.add(m[1]);
+  for (const m of text.matchAll(/#X array ([^\s;$\\]+) /g)) out.add(m[1]);
+  return [...out];
+}
+
 /** FUDI만 되는 길의 지우기: 캔버스 구조를 읽어 그 상자 없이 다시 짓기(번호는 뒤가 하나씩 당겨짐 — Pd 제자리 지우기와 같은 결과) */
 async function rebuildWithout(pd, canvas, index) {
   const g = await pd.graph(canvas);
@@ -148,4 +168,4 @@ async function rebuildWithout(pd, canvas, index) {
   await pd.fudi(lines.join('\n'));
 }
 
-module.exports = { PdServe, pdAdapter, createFudi, MAIN, DEFAULT_BIN, binDir: path.dirname(DEFAULT_BIN) };
+module.exports = { PdServe, pdAdapter, createFudi, arrayNames, MAIN, DEFAULT_BIN, binDir: path.dirname(DEFAULT_BIN) };

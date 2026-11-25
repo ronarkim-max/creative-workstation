@@ -16,7 +16,7 @@ function maxAdapter(call, opts = {}) {
   let model = null; // { objects:[{varname, text, in, out, sigin, sigout}], connections:[[a,o,b,i]] } — Max 답을 공통 꼴로
   const ad = {
     engine: 'Max',
-    caps: { ops: new Set(['create', 'delete', 'edit', 'connect', 'disconnect', 'send']), rebuild: false,
+    caps: { ops: new Set(['create', 'delete', 'edit', 'connect', 'disconnect', 'send']), rebuild: false, signalRule: 'none', // Max는 신호 출구를 아무 입구에나 이을 수 있음(Pd와 다름)
       why: { dsp: 'maxmsp-mcp에 DSP 켬/끔 도구가 없음(Max 오디오 설정은 사람이)', move: 'maxmsp-mcp에 옮기기 도구가 없음' } },
     call,
     async models() { model = await readModel(); return { main: model }; },
