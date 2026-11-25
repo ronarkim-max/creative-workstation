@@ -44,7 +44,7 @@ function sceneDiff(before, after) {
  * @param {() => object} [o.av]  연결 상태({ blender:{ok}, app:{ok} })
  * @param {object} [o.routes]   더 붙일 route(mcp 등)
  */
-function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now } = {}) {
+function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now, locks, lockWaitMs } = {}) {
   const txs = new Map();
   const reg = withWrites(registry);
   const log = async () => {
@@ -66,19 +66,21 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     if (a === 'app') return app ? `a:${await appRevision()}` : '';
     return app ? `a:${await appRevision()}` : ''; // '*' = 작품 기준
   }
-  const broker = createBroker({ registry: reg, journal, routes: { ...routes, native: writeRoute({ car, app, txOf: (id) => txs.get(id) }) }, session, av, revisionOf, now });
+  const broker = createBroker({ registry: reg, journal, routes: { ...routes, native: writeRoute({ car, app, txOf: (id) => txs.get(id) }) }, session, av, revisionOf, now, ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
 
   async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits } = {}) {
     const base = { blender: null, app: null };
     const a = av();
+    // 기본 허락 = 읽기 + CM-03 좁은 write만(raw bpy 실행 등 다른 쓰기는 이 run에 없음 — 새 위험 경로 금지)
+    const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
+    // CM-05: lock 먼저(createRun이 쓰기 자원 — 같은 Blender 사이드카 — 을 잡음, 다른 run이 미리 보기로 잡고 있으면 기다리고 넘으면 locked) → 그다음 baseline
+    let ctx;
+    try { ctx = await broker.createRun({ intent, apps, capabilities: caps, limits, lock: true }); } catch (e) { return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
+    if (!ctx || !ctx.runId) return ctx;
     try {
       if (car && a.blender && a.blender.ok && apps.includes('blender')) { const l = await log(); base.blender = { ...l, scene: await sceneInfo() }; }
       if (app && a.app && a.app.ok && apps.includes('app')) base.app = { revision: await appRevision() };
-    } catch (e) { return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
-    // 기본 허락 = 읽기 + CM-03 좁은 write만(raw bpy 실행 등 다른 쓰기는 이 run에 없음 — 새 위험 경로 금지)
-    const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
-    const ctx = await broker.createRun({ intent, apps, capabilities: caps, limits });
-    if (!ctx || !ctx.runId) return ctx;
+    } catch (e) { broker.endRun(ctx.runId); return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
     txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], preview: null, outcome: null, at: now() });
     return ctx;
   }
@@ -100,7 +102,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     let st;
     try { st = await runEntries(tx); } catch (e) { return { status: 'unknown', detail: e.message }; }
     if (st.hash === tx.baseline.blender.hash) return { status: 'rolled-back', detail: st.entries.length ? '장면이 이미 baseline과 같음' : 'Blender 쓰기 없음', readback: st.hash };
-    if (!st.entries.length) return { status: 'unknown', detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash };
+    if (!st.entries.length) return { status: 'unknown', mine: 0, detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash };
     if (st.foreign.length) return { status: 'unknown', detail: `이 run의 Blender 쓰기 뒤에 다른 쓰기 ${st.foreign.length}개가 끼었어요 — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
     const first = Math.min(...st.entries.map((e) => e.id));
     const r = await car.internal({ type: 'mcp', action: 'revert', entry: first, gen: GEN }).catch((e) => ({ ok: false, error: e.message }));
@@ -113,8 +115,12 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     const tx = txs.get(runId);
     if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
     if (tx.state === 'committed' || tx.state === 'rolled-back') return { status: 'ok', state: tx.state, detail: `이미 ${tx.state}` };
-    broker.endRun(runId);
-    const b = await rollbackBlender(tx);
+    broker.endRun(runId, { keepLocks: true }); // 되돌리는 동안 lock을 잡은 채(남이 그 사이에 쓰지 않게)
+    const st0 = await broker.settled(runId, 30000); // CM-05: 시간 넘은 쓰기가 아직 돌면 끝날 때까지(늦게 바뀐 장면까지 되돌리게)
+    const b = st0.settled ? await rollbackBlender(tx) : { status: 'unknown', detail: `시간 넘은 쓰기 ${st0.pending}개가 아직 안 끝남 — 되돌리지 않음(lock 잡은 채 · 사람 확인)` };
+    // 확인 못 했고 이 run 쓰기가 장면에 남았을 수 있으면(blocked) lock을 그대로 — 그 위에 다른 쓰기가 섞이지 않게(사람이 확인 뒤 release(runId)).
+    // 이 run 쓰기가 하나도 없으면(남이 바꿔 blocked) 지킬 것이 없어 놓음
+    if (b.status !== 'unknown' || b.mine === 0) broker.releaseLocks(runId); else tx.lockKept = true;
     const dropped = tx.staged.length; tx.staged = [];
     tx.state = b.status === 'unknown' ? 'blocked' : 'rolled-back';
     tx.outcome = { reason: String(reason).slice(0, 300), blender: b, app: { status: 'rolled-back', detail: dropped ? `후보 ${dropped}단계 버림(작품은 그대로)` : '작품 후보 없음' } };
@@ -141,12 +147,14 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   async function finish(runId, worker) {
     const tx = txs.get(runId);
     if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
-    broker.endRun(runId);
+    broker.endRun(runId, { keepLocks: true }); // 미리 보기 동안 Blender 후보 위에 남이 쓰지 않게 — commit·rollback에서 놓음
     if (!worker || worker.status !== 'ok') return { worker: worker && worker.status, ...(await rollback(runId, `worker ${worker && worker.status}: ${worker && worker.error && (worker.error.message || worker.error.code || worker.error)}`)) };
     const calls = (journal.get(runId) || { calls: [] }).calls;
     const bad = calls.find((c) => c.effect && c.effect !== 'read' && (c.status === 'unknown' || c.status === 'sent'));
     if (bad) return { worker: 'ok', ...(await rollback(runId, `쓰기 ${bad.capability}의 결과를 몰라요(${bad.status})`)) };
-    return { worker: 'ok', status: 'ok', state: 'preview', preview: await preview(runId) };
+    const pv = await preview(runId);
+    if (!pv.blender || !pv.blender.changed) broker.releaseLocks(runId); // 지킬 Blender 후보가 없으면 lock을 바로 놓음(작품 후보는 copy-only — 채택 때 revision으로 지킴)
+    return { worker: 'ok', status: 'ok', state: 'preview', preview: pv };
   }
 
   /** 부분 채택: parts ⊆ ['blender','app'] — 채택 = 화면 실행 취소 한 칸(runGrouped) */
@@ -167,18 +175,20 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     }
     const steps = wantA ? tx.staged.slice() : [];
     if (!wantA && tx.staged.length) notes.push(`작품 후보 ${tx.staged.length}단계 안 채택(버림)`);
-    if (!blender && !steps.length) { tx.state = 'committed'; tx.outcome = { empty: true, notes }; return { status: 'ok', state: 'committed', empty: true, notes }; }
+    if (!blender && !steps.length) { tx.state = 'committed'; tx.outcome = { empty: true, notes }; broker.releaseLocks(runId); return { status: 'ok', state: 'committed', empty: true, notes }; }
     const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), steps, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender });
     if (!r || !r.ok) {
       const rb = await rollback(runId, `화면이 채택을 거절: ${(r && r.error) || '답 없음'}`);
       return { ...rb, status: rb.state === 'blocked' ? 'unknown' : 'rejected', error: { code: /stale/.test(String(r && r.error)) ? C.CODES.STALE_REVISION : C.CODES.TOOL_ERROR, detail: String((r && r.error) || '화면 답 없음').slice(0, 600) } };
     }
-    tx.state = 'committed'; tx.outcome = { notes, screen: r.text };
+    tx.state = 'committed'; tx.outcome = { notes, screen: r.text }; broker.releaseLocks(runId);
     return { status: 'ok', state: 'committed', text: r.text, notes };
   }
 
-  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), blenderWrites: t.blenderEntries.length, preview: t.preview, outcome: t.outcome } : null; };
-  return { broker, registry: reg, begin, finish, preview, commit, rollback, state, STATES };
+  /** 사람이 blocked run을 확인한 뒤 lock을 놓음(자동으로는 안 놓음) */
+  const release = (runId) => { const t = txs.get(runId); if (!t) return false; t.lockKept = false; return broker.releaseLocks(runId); };
+  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), blenderWrites: t.blenderEntries.length, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
+  return { broker, registry: reg, begin, finish, preview, commit, rollback, release, state, STATES };
 }
 
 module.exports = { createRunTx, sceneDiff, STATES };

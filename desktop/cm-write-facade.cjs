@@ -16,14 +16,15 @@ const WRITE_TOOLS = [
 ];
 
 /** @param {{ sandbox: object, registry: object, journal: object, car?: object, app?: object, av: () => object, now?: () => number }} o */
-function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now }) {
-  const tx = createRunTx({ registry, journal, car, app, av, now });
+function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now, locks, lockWaitMs, onStart = null }) {
+  const tx = createRunTx({ registry, journal, car, app, av, now, locks, lockWaitMs });
   const recs = new Map();
   const sdk = (runId, allowed) => async (method, p, ctx) => {
     if (ctx.runId !== runId) throw Object.assign(new Error('다른 실행의 부름'), { code: C.CODES.RUN_UNKNOWN });
     if (method === 'capabilities.search') return tx.broker.search(String((p && p.query) || ''), { app: p && p.app, limit: Math.min(50, Number(p && p.limit) || 20), runId });
     if (method === 'capabilities.describe') return tx.broker.describe(Array.isArray(p && p.ids) ? p.ids.slice(0, 20) : [], { runId });
     if (method === 'project.inspect') return { runId, state: (tx.state(runId) || {}).state, capabilities: allowed.size };
+    if (method === 'artifacts.read') { const a = tx.broker.readArtifact(runId, String(p && p.handle), (p && p.range) || {}); if (!a.ok) throw Object.assign(new Error(a.detail), { code: a.code }); return a; } // CM-05: broker handle(이 run 것만)
     if (method === 'tools.call') {
       const id = String(p && p.id);
       const r = await tx.broker.call(runId, id, p.args && typeof p.args === 'object' && !Array.isArray(p.args) ? p.args : {});
@@ -35,6 +36,7 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
     if (typeof code !== 'string') return { status: 'rejected', error: { code: C.CODES.SCHEMA, detail: 'code(글)가 필요해요' } };
     const ctx = await tx.begin({ intent: String(intent || '').slice(0, 300), capabilities });
     if (!ctx || !ctx.runId) return ctx;
+    if (onStart) onStart(ctx.runId); // CM-05: 달리는 동안에도 취소할 수 있게(누가 이 run을 가졌는지)
     const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId, new Set(ctx.allowedCapabilities)) });
     const f = await tx.finish(ctx.runId, w);
     const out = { runId: ctx.runId, ...f, worker: { status: w.status, value: w.value ?? null, error: w.error || null, logs: (w.logs || []).slice(-20) } };
@@ -52,7 +54,14 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
   }
   /** 사람(화면 승인)만: 부분 채택 → 화면 실행 취소 한 칸 */
   const commit = (runId, opts) => tx.commit(runId, opts);
-  return { call, execute, commit, rollback: (id) => tx.rollback(id, '사람이 버림'), inspect, tx };
+  /** CM-05 취소(사람·호스트): worker 강제 종료 + broker 그 뒤 call 거절 → execute의 finish가 rollback·readback(이미 미리 보기면 바로 rollback) */
+  async function cancel(runId) {
+    const st = tx.state(runId); if (!st) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
+    tx.broker.cancel(runId, '취소');
+    if (st.state === 'running') { sandbox.cancel(runId); return { status: 'ok', state: 'cancelling' }; }
+    return tx.rollback(runId, '취소');
+  }
+  return { call, execute, commit, cancel, rollback: (id) => tx.rollback(id, '사람이 버림'), inspect, tx };
 }
 
 const codeModeWriteOn = (env = process.env) => env.CW_CODE_MODE === 'hybrid-preview' && env.CW_CODE_MODE_WRITE === '1';
@@ -64,22 +73,30 @@ module.exports = { WRITE_TOOLS, createWriteFacade, codeModeWriteOn };
  * 앱 작품 연결(av.app)은 화면 질문(work.ask)이 있으면 켜짐 — 화면이 cm-work 작품을 안 넣었으면 begin이 baseline을 못 잡아 정직하게 거절.
  * 채택(commit)은 사람만: ai-mcp가 돌려주는 codeModeWrite.commit(runId, {parts}) — 화면 승인 단추 연결은 다음 작업(CM-03 문서 5절).
  */
-function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now }) {
-  let f = null; let blenderOk = false;
-  const facade = () => (f = f || createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: journal(), car, app: work ? { ask: work.ask } : null, av: () => ({ blender: { ok: blenderOk && !!car }, app: { ok: !!work } }), now }));
+function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now, locks = require('./cm-lock.cjs').shared }) {
+  // CM-05(세션 오염): 예전엔 façade 하나 + 마지막 tools()가 정한 blenderOk 하나 → 동시 부름(parts)이 서로의 연결 상태를 덮었음.
+  // 이제 ai-mcp 부름(key)마다 façade 하나(그 부름의 연결 상태 av로) · 채택·취소는 runId → 그 façade. lock은 앱 본체 하나(shared)라 부름이 달라도 같은 Blender는 직렬.
+  const byKey = new WeakMap(); const byRun = new Map();
+  const facadeFor = (ctx = {}) => {
+    const key = ctx.key || facadeFor; let f = byKey.get(key);
+    if (!f) { const av = ctx.av || {}; f = createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: journal(), car, app: work ? { ask: work.ask } : null, av: () => ({ blender: { ok: !!(car && av.blender && av.blender.ok) }, app: { ok: !!work } }), now, locks, onStart: (id) => { byRun.set(id, f); while (byRun.size > 200) byRun.delete(byRun.keys().next().value); } }); byKey.set(key, f); }
+    return f;
+  };
   return {
     on,
     /** 그 부름의 도구 목록에 쓰기 façade(읽기 façade의 cm_execute를 쓰기 쪽으로 바꿈) */
-    tools(tools, av) {
+    tools(tools) {
       if (!on) return tools;
-      blenderOk = !!(av && av.blender && av.blender.ok);
       const inspect = { name: 'cm_inspect', description: 'Code Mode: status, journal and diff of a run started by cm_execute in this session.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } };
       return [...tools.filter((t) => t.name !== 'cm_execute' && t.name !== 'cm_inspect'), ...WRITE_TOOLS, inspect];
     },
     handles: (name) => on && /^cm_(execute|rollback|inspect)$/.test(name),
-    call: (name, args) => facade().call(name, args),
-    commit: (runId, opts) => facade().commit(runId, opts),
-    rollback: (runId) => facade().rollback(runId),
+    async call(name, args, ctx) {
+      return facadeFor(ctx).call(name, args);
+    },
+    commit: (runId, opts) => (byRun.get(runId) ? byRun.get(runId).commit(runId, opts) : Promise.resolve(C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId'))),
+    rollback: (runId) => (byRun.get(runId) ? byRun.get(runId).rollback(runId) : Promise.resolve(C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId'))),
+    cancel: (runId) => (byRun.get(runId) ? byRun.get(runId).cancel(runId) : Promise.resolve(C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId'))),
   };
 }
 
