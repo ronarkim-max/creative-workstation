@@ -6,6 +6,8 @@
  *     앱 안 Blender: 장면 프레임 = 시작 프레임 + 초 × fps(사이드카 frame · 쉴 때만 · 약 8번/초) · TouchDesigner·Max: OSC /cw/world/seconds·beat·bpm·playing(약 20번/초)
  *     · Pure Data(앱 안): Pd 트랙마다 [r cw_time] [r cw_beat] [r cw_bpm] [r cw_play] — 소리 엔진의 재생기가 블록마다 보냄(이 실행기는 상태만 · ART-TIDEWELL-01).
  *     받았는지는 모름(UDP) — 상태에는 '보냄'과 '이어짐/안 이어짐'만 정직하게.
+ * LAT-COMP-01: TD·Max·앱 안 Blender로 보내는 월드 시간은 그 앱의 보정 값(lat-comp-run — 끔·잰 값·직접 ms)만큼 **앞선 시간**(재생 중일 때만 · 템포 지도·반복대로).
+ *  앱 안 Blender 프레임 맞춤의 왕복(보냄→답)은 Blender 지연 표본으로 넣음. Pd(앱 안)는 소리 엔진이 블록마다 보내므로 손대지 않음.
  * ASSUMPTION WORLD-RESULT-CLOCK: 결과 화면의 계산 시계(쉬지 않고 흐르는 초)는 그대로 둔다 — 월드 타임라인이 움직이는 것은 시퀀서·값 레인·다른 프로그램.
  */
 import type { DocumentStore } from '../model/history.ts'
@@ -18,6 +20,8 @@ import { blendLinkRun, playMusicOf } from './blend-link-run.ts'
 import { blendSync } from './blend-client.ts'
 import { arrangePos } from './arrange-view-state.ts'
 import { blendRt } from './blend-rt-run.ts'
+import { latCompRun } from './lat-comp-run.ts'
+import { aheadWorld, type LatApp } from '../loop/lat-comp.ts'
 
 export const TICKS_PER_BEAT = 3840
 const PULSE_MS = 33, OSC_MS = 50, BLENDER_MS = 120
@@ -122,6 +126,8 @@ class WorldRun {
     const scene = p ? Object.values(p.composition.nodes).some(isBlendNode) : false
     if (!scene) this.setRow('blender', { state: 'off', why: '앱 안 3D 장면이 없어요' })
   }
+  /** 그 앱이 받을 때의 월드 시간(보정 끔이면 그대로) */
+  private ahead(w: WorldState, app: LatApp): WorldState { return aheadWorld(w, worldClock.tempo(), latCompRun.lead(app).ms) }
   private messages(w: WorldState) {
     return [{ address: '/cw/world/seconds', args: [Math.min(1e6, w.positionSeconds)] }, { address: '/cw/world/beat', args: [Math.min(1e6, w.positionBeats)] }, { address: '/cw/world/bpm', args: [w.bpm] }, { address: '/cw/world/playing', args: [w.playing ? 1 : 0] }]
   }
@@ -134,7 +140,7 @@ class WorldRun {
       // 예전에는 다리(구조 7424·TD 그림 다리)가 붙어 있을 때만 보내 다리가 멈추면 Max·TD 패치가 박을 영영 못 받았음. 이제 늘 보내고, 다리 상태는 글로만.
       const linked = !!structureStores[src].get()?.structure
       const why = linked ? '보냄(받았는지는 모름 · /cw/world/…)' : `보냄(받았는지는 모름 · /cw/world/…) · ${name} 다리는 안 이어짐 — 받는 패치가 있으면 따라가요`
-      b.streamSeq({ target, messages: this.messages(w) }).then(
+      b.streamSeq({ target, messages: this.messages(this.ahead(w, target)) }).then(
         (r) => { if (r.status === 'streamed-unconfirmed' || r.status === 'ok') this.setRow(app, { state: 'following', why, sent: this.view[app].sent + 4 }); else this.setRow(app, { state: 'off', why: r.note ?? r.status }) },
         (e: unknown) => this.setRow(app, { state: 'off', why: e instanceof Error ? e.message : String(e) }))
     }
@@ -153,10 +159,10 @@ class WorldRun {
     if (!node) { this.setRow('blender', { state: 'off', why: '앱 안 3D 장면이 없어요' }); return }
     if (this.blenderBusy) return
     this.blenderBusy = true
-    const sec = w.positionSeconds
-    void blendSync.frame(node.id, sec).then((r) => {
+    const sec = w.positionSeconds, t0 = performance.now()
+    void blendSync.frame(node.id, this.ahead(w, 'blender').positionSeconds).then((r) => {
       this.blenderBusy = false
-      if (r) { this.lastBlenderSec = sec; this.setRow('blender', { state: 'following', why: `장면 프레임 ${r.frame}(${Math.round(r.fps * 100) / 100}fps)`, sent: this.view.blender.sent + 1 }) }
+      if (r) { latCompRun.record('blender', performance.now() - t0); this.lastBlenderSec = sec; this.setRow('blender', { state: 'following', why: `장면 프레임 ${r.frame}(${Math.round(r.fps * 100) / 100}fps)`, sent: this.view.blender.sent + 1 }) }
       else if (this.view.blender.state === 'off') this.setRow('blender', { state: 'off', why: '앱 안 Blender가 지금 이 장면을 열고 있지 않거나 바빠요' })
     })
   }
