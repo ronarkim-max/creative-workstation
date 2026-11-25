@@ -1,4 +1,4 @@
-# PD-EXT-GEN: 휴대용 zig(C 컴파일러) 받기 — 사용자 결정 11-25 14:55 "PC에서도 짓기" · ASSUMPTION PD-EXT-CC.
+﻿# PD-EXT-GEN: 휴대용 zig(C 컴파일러) 받기 — 사용자 결정 11-25 14:55 "PC에서도 짓기" · ASSUMPTION PD-EXT-CC.
 # 관리자 권한 없음 · 설치 프로그램 없음 · 레지스트리·PATH 안 바꿈. 받는 곳: %LOCALAPPDATA%\Renat Table\toolchain\zig\<판>
 # 판·sha256 고정(ziglang.org 공식 index.json, github.com/ziglang/www.ziglang.org assets/download/index.json 에서 옮김). 불일치면 받은 것을 지우고 멈춤.
 # 쓰기:  powershell -ExecutionPolicy Bypass -File get-zig.ps1          (무엇을 받을지만 알림 — 아무것도 안 받음)
@@ -31,6 +31,8 @@ if ($got -ne $Sha256 -or $len -ne $Size) {
   Remove-Item -Force $Zip
   throw "sha256/크기 불일치 — 받은 것을 지우고 멈춤 (받은 sha256 $got, 크기 $len)"
 }
+# PC 11-25: Expand-Archive는 .zip 확장자만 받음('.part' 거절) — 지문 확인 뒤에 이름을 바꿔 푼다
+$Ok = [IO.Path]::ChangeExtension($Zip, $null); if (Test-Path $Ok) { Remove-Item -Force $Ok }; Move-Item -Path $Zip -Destination $Ok; $Zip = $Ok
 Expand-Archive -Path $Zip -DestinationPath $Stage
 $inner = Join-Path $Stage "zig-x86_64-windows-$Version"
 if (-not (Test-Path (Join-Path $inner 'zig.exe'))) { Remove-Item -Recurse -Force $Stage; Remove-Item -Force $Zip; throw "zip 안에 zig.exe 없음" }
