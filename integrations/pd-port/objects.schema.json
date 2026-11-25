@@ -55,6 +55,30 @@
       "items": {
         "$ref": "#/$defs/object"
       }
+    },
+    "engine_check": {
+      "type": "object",
+      "required": [
+        "at",
+        "commit",
+        "summary",
+        "evidence"
+      ],
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {
@@ -303,6 +327,18 @@
               "verified_by": {
                 "type": "string",
                 "description": "who/what ran it in a real Pd engine (required when verified is true)"
+              },
+              "verified_level": {
+                "enum": [
+                  "intent",
+                  "signal-finite",
+                  "structure"
+                ],
+                "description": "what the engine run checked: intent = measured against an intent table; signal-finite = built + signal outlet measured finite; structure = built, connections and log clean (control boxes)"
+              },
+              "engine_note": {
+                "type": "string",
+                "description": "why not verified in a real engine (no cyclone/ELSE build, needs a file/abstraction, or failure reason)"
               }
             }
           }
