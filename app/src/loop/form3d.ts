@@ -127,10 +127,11 @@ export class SurfaceForm {
   /** 마지막 단계에서 비정상 값을 0으로 바꾼 횟수(0이 아니면 화면에 표시) */
   nonFinite = 0
   private readonly wander: [number, number, number, number]
+  private readonly press: Float32Array
   constructor(detail: number, seed: number) {
     this.detail = detail; this.seed = seed; this.mesh = icosphere(detail)
     const n = this.mesh.pos.length / 3
-    this.d = new Float32Array(n); this.v = new Float32Array(n)
+    this.d = new Float32Array(n); this.v = new Float32Array(n); this.press = new Float32Array(n)
     const r = seededRandom(seed * 104729 + 17)
     this.wander = [r() * 6.283, r() * 6.283, 0.11 + r() * 0.2, 0.07 + r() * 0.17]
   }
@@ -146,10 +147,11 @@ export class SurfaceForm {
     const push = clamp(fin(inp.push), -4, 4), pulse = clamp(fin(inp.pulse), -4, 4), twist = clamp(fin(inp.twist), -4, 4)
     const { pos, nbr, nbrStart } = this.mesh, n = this.d.length, d = this.d, v = this.v
     // 입자 누르기: 꼭짓점마다 그 자리에 있는 입자 수(이번 바퀴) — 입자 상태 → 표면 힘
-    const press = new Float32Array(n)
+    // RUST-FORM-01(11-25 '코드로' — Rust 판과 같은 구조): 누르기 칸은 미리 잡아 비움(바퀴마다 새 배열 없음) · 자리 찾기 표는 한 번 꺼냄(vertexAt과 같은 식)
+    const press = this.press; press.fill(0)
     if (inp.field && s.swarmGain > 0) {
-      const f = inp.field, k = s.swarmGain * 2400 / Math.max(1, f.count) // 입자 수가 달라도 전체 세기는 비슷하게
-      for (let i = 0; i < f.count; i++) press[vertexAt(this.detail, f.x[i]!, f.y[i]!)]! += k
+      const f = inp.field, k = s.swarmGain * 2400 / Math.max(1, f.count), lk = vertexLookup(this.detail) // 입자 수가 달라도 전체 세기는 비슷하게
+      for (let i = 0; i < f.count; i++) { const x = f.x[i]!, y = f.y[i]!; press[lk[(Math.min(LON - 1, Math.floor(((x % 1) + 1) % 1 * LON))) * LAT + Math.min(LAT - 1, Math.floor(((y % 1) + 1) % 1 * LAT))]!]! += k }
     }
     const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps
     let bad = 0
@@ -160,7 +162,9 @@ export class SurfaceForm {
         let lap = 0; for (let k = a0; k < a1; k++) lap += d[nbr[k]!]!
         lap = lap / (a1 - a0) - d[i]!
         const dot = pos[i * 3]! * px + pos[i * 3 + 1]! * py + pos[i * 3 + 2]! * pz
-        const drive = s.pushGain * push * Math.max(0, dot) ** 6 * 6 + pulse * 0.8 - press[i]! * 0.12
+        // max(0, dot)이 +0이면 (+0)**6 = +0 — 거듭제곱을 부르지 않고 같은 값(곱셈 식은 그대로라 0의 부호까지 같음). 표면의 약 절반이 바람 반대쪽
+        const m0 = Math.max(0, dot), w6 = m0 === 0 ? 0 : m0 ** 6
+        const drive = s.pushGain * push * w6 * 6 + pulse * 0.8 - press[i]! * 0.12
         let acc = s.tension * lap * 60 - s.stiffness * d[i]! * 4 - s.damping * v[i]! * 2 + drive
         if (!Number.isFinite(acc)) { acc = 0; bad++ }
         let vi = v[i]! + acc * h; if (!Number.isFinite(vi)) { vi = 0; bad++ }

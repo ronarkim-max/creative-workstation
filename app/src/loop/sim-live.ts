@@ -19,9 +19,10 @@ import { exprParsed, runExpr } from '../model/expr.ts'
 import { isJsBox } from './js-box.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
-import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, stepPushCpu, type PushFieldSettings, type PushState } from './push-field.ts'
+import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, type PushFieldSettings, type PushState } from './push-field.ts'
 import { isPushNode, pushNodeSettings } from './push-node.ts'
 import { edgesInto, reachSet, withGraphScope } from '../model/graph-index.ts'
+import { stepPushCpuSel } from './push-rs.ts' // RUST-PUSH-01 스위치(기본 JS 판 — 그대로)
 
 /**
  * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
@@ -168,7 +169,7 @@ export class SimLive {
       if (!e.cpu || e.backend !== 'cpu') { e.cpu = initPushState(s.count, s.seed, s.bound); e.value = 0; e.valueTick = -1; freshLog(e) }
       e.backend = 'cpu'
       e.ran = Math.min(s.count, PUSH_CPU_MAX)
-      if (stepped) { const c = pushConstants(s, dt); stepPushCpu(e.cpu, c, PUSH_CPU_MAX); logStep(e, c); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
+      if (stepped) { const c = pushConstants(s, dt); stepPushCpuSel(e.cpu, c, PUSH_CPU_MAX); logStep(e, c); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
       e.label = g?.label ?? pushBackendLabel({ kind: 'cpu', probe: { reason: '이 실행 길에는 WebGPU 실행기가 없음 — CPU 기준 그대로' }, count: s.count, ran: e.ran })
       if (this.pushAt) {
         const h = e.hist ??= new Map()

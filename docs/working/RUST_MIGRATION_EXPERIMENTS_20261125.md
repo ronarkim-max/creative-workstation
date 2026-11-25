@@ -114,9 +114,22 @@ cargo build --release                      # particles-cli.exe (차등·벤치�
 cargo rustc --release --lib --target wasm32-unknown-unknown --crate-type cdylib
 New-Item -ItemType Directory -Force ..\..\app\src\loop\rust | Out-Null
 Copy-Item target\wasm32-unknown-unknown\release\cw_particles.wasm ..\..\app\src\loop\rust\cw_particles.wasm
+cd ..\rust-push
+cargo test --release                       # 1/1 (ABI 층)
+cargo build --release                      # push-cli.exe
+cargo rustc --release --lib --target wasm32-unknown-unknown --crate-type cdylib
+Copy-Item target\wasm32-unknown-unknown\release\cw_push.wasm ..\..\app\src\loop\rust\cw_push.wasm
+cd ..\rust-form3d
+cargo build --release                      # form3d-cli.exe (차등·벤치만 — 제품에 잇지 않음)
 cd ..\..\app
 npm ci
 # 4) 확인 — 순서대로, 결과 파일은 docs\working\evidence\PERF-20261125\ 에
+npx vitest run src/loop/push-rs.test.ts src/loop/form3d-fingerprint.test.ts src/loop/incremental-check.test.ts   # 잇는 곳·지문·Q-PERF 차등
+node tools/perf/push-diff.ts --runs 300                                         # 네이티브 Rust push = JS
+node tools/perf/form3d-diff.ts --runs 300                                       # 옛 JS = 새 JS · Rust form(네이티브)
+node tools/perf/pow-diff.ts 2000000                                             # Windows V8 pow ↔ fdlibm 옮긴 판(참고)
+node --expose-gc tools/perf/push-bench.ts --rounds 5
+node --expose-gc tools/perf/form3d-bench.ts --rounds 5
 node tools/perf/particles-trig-diff.ts 2000000                                   # 네이티브 fdlibm = V8 (mismatches 0·0·0 바람)
 npx vitest run src/loop/particles-rs.test.ts src/loop/perf-model.test.ts          # 잇는 곳 5 + 지문
 node tools/perf/particles-diff.ts --runs 300 --seed 42                           # 네이티브 Rust = JS (옛·새)
@@ -125,9 +138,29 @@ node --expose-gc tools/perf/particles-bench.ts --rounds 5 --out ..\docs\working\
 node --expose-gc tools/perf/particles-bench.ts --rounds 5 --wasm --out ..\docs\working\evidence\PERF-20261125\particles-bench-pc-wasm.json   # ★ 목표: Rust(wasm)가 새 JS보다 −30%
 npx vitest run -c tools/perf/vitest.perf.config.ts                               # 전체 지도 PC 판(.check\perf-map\*.json)
 ```
+- push wasm은 아직 차등·벤치 도구에 `--wasm` 길이 없다(다음 일 — 지금은 잇는 곳 시험만). 입자 wasm이 PC에서 통과하면 같은 꼴로 더한다.
 - 바라는 결과: `--wasm` 차등이 "고정 6/6 · 성질 300/300 비트 같음". 하나라도 다르면 스위치를 켜지 않고 그 반례(출력에 나옴)를 보낸다.
 - 그 뒤(별도 결정): wasm 바이트를 커밋할지, `PARTICLES_RS.on` 기본값을 바꿀지 — **사용자에게 묻는다**(지금은 기본 꺼짐). Electron 화면 안 확인(결과 바퀴에서 실제로 Rust 판이 도는지)은 스위치를 켜는 길(설정 칸)이 아직 없어 다음 일.
 - `bash engine/rust-particles/build-wasm.sh`(Git Bash)도 3번의 wasm 짓기·복사와 같은 일.
+
+## RUST-FORM-01 — 3D 형태 표면 단계(`form3d.ts SurfaceForm.step`) · 11-25 22:4x(총괄 지시 2)
+- 측정: 1000노드 dense 한 바퀴의 자기 시간 29%(가장 큼). 한 단계(dt 1/60 = 하위 단계 4번 · 바람 2 · 입자 600 누르기): detail 4(642점) 0.21 ms · detail 5(2562점) 0.78 ms.
+- **JS 판 구조 먼저**(`form3d.ts`): 누르기 칸을 생성 때 잡아 비움(바퀴마다 새 배열 없음) · 자리 찾기 표를 한 번 꺼냄(vertexAt과 같은 식) · `max(0, dot)`이 +0이면 거듭제곱을 부르지 않음((+0)**6 = +0, 곱셈 식은 그대로라 0의 부호까지 같음). 옛 단계는 `tools/perf/form3d-js-old.ts`.
+- 뜻 같음: **새 고정 지문 시험** `src/loop/form3d-fingerprint.test.ts`(바꾸기 전 코드로 뽑음 — detail 3·4·5 · 바람·숨·입자 누르기·큰 값) 통과 · `form3d-diff.ts` 고정 5 + fast-check 300(seed 1125) **옛 JS = 새 JS 305/305**.
+- Rust 판 `engine/rust-form3d`: 같은 순서·같은 연산, 메시(pos·이웃)·자리 찾기 표는 **JS가 만든 것을 받음**(Math.hypot 등 생성 식은 옮기지 않음 — 상태 아님), step 안 할당 없음.
+  - 삼각 = fdlibm 옮긴 판(V8과 비트 같음). **pow는 V8과 같게 옮기지 못함**: glibc pow는 V8과 약 10%, fdlibm e_pow 옮긴 판도 약 4.5%(밑 [0,1]·지수 6, 200만 개 — `tools/perf/pow-diff.ts`) 끝자리가 다르다. 두 예에서 옮긴 판이 참값에 더 가까웠음(V8은 다른 알고리즘으로 보임 — 무엇인지 못 찾음). 제품 wasm은 JS Math.pow를 가져오므로 이 차이가 없다(설계).
+  - 차등(네이티브): 바람 0인 155열 **비트 같음**(pow가 값에 안 닿음) · 바람이 있는 150열도 **150/150 비트 같음**(pow의 f64 끝자리 차이가 f32 상태로 저장될 때 사라짐 — 늘 그렇다는 보장은 아님).
+- 벤치(번갈아 5라운드, `evidence/PERF-20261125/form3d-bench-native.json`, ms 평균 중앙값): detail 4 옛 JS 0.211 · 새 JS 0.206(−2.7%) · Rust 0.163(−23%) / detail 5 옛 0.780 · 새 0.815(+4.4%, 흔들림 안) · Rust 0.563(−28%, 새 JS 대비 −31%).
+- **판단: 목표(−30%)에 못 미쳐 Rust 판은 잇지 않음(스위치 없음 — 기존 JS 유지).** 원인: 하위 단계마다 꼭짓점 절반에서 pow를 부르는데 그 비용(네이티브는 소프트웨어 fdlibm)이 Rust 단계 시간의 상당 부분이고, 이웃 모으기는 메모리 접근이 대부분이라 언어 차이가 작다. wasm에서는 pow를 JS에서 가져오므로 더 나아질지 나빠질지 모름. JS 구조 바꿈은 뜻이 같고 할당을 없애 남김(속도는 흔들림 안).
+
+## RUST-PUSH-01 — 입자 밀어내기 장 CPU 단계(`push-field.ts stepPushCpu`) · 11-25 22:5x
+- 측정: 1000노드 dense 한 바퀴 자기 시간 7%. 제품 기본은 WebGPU(CPU 판은 GPU를 못 쓸 때·다시 돌리기·시험의 기준).
+- JS 판 구조: **바꿀 것 없음**(이미 형식 배열·할당 없음·Math.fround로 f32 흉내) → 대조군 없음.
+- Rust 판 `engine/rust-push`: f32 연산 그대로(f32 두 수의 +−×÷√를 f64로 한 뒤 f32로 반올림 = f32로 바로 한 것 — 이중 반올림 없음). 초월함수 없음.
+- 차등(네이티브): 고정(입자 1만·120단계·중심 움직임) + fast-check **300/300 비트 같음**(입자 0~4000·1만, limit 작음/큼, 반경 0, 힘 ±50, 감쇠 0~20, 상자 1e-6~4, dt 0·1e-9·0.5) — pos·vel 바이트 + 단계마다 반경 안 수·돌린 수 · cargo test ABI 층 1/1.
+- 벤치(번갈아 5라운드, `evidence/PERF-20261125/push-bench-native.json`): 입자 2천 JS 0.126 → Rust **0.028 ms(−77%)** · 1만 0.585 → **0.152 ms(−74%)**.
+- 잇는 곳 `app/src/loop/push-rs.ts`: 스위치 `PUSH_RS.on` **기본 끔** · `stepPushCpuSel`이 sim-live·push-traj의 CPU 단계 자리(한 줄씩). 상태는 JS 배열이 주인 — 단계마다 wasm 칸으로 복사·되복사(1만 = 왕복 320 KB, **이 비용은 wasm이 없어 못 잼**). wasm 실패 = 그 단계를 JS 판으로 다시(상태 그대로라 값 같음) + 스위치 끔. 시험 `src/loop/push-rs.test.ts` 3/3(가짜 wasm 출구 — 진짜 Rust wasm 아님).
+- 판단: 네이티브로는 목표를 크게 넘음 → 스위치 뒤에 둠(기본 끔). 켤지는 PC wasm 결과(복사 비용 포함) 뒤 사용자에게.
 
 ### 질문 거리
 - **Q-RUST-1** wasm 대상 내려받기 허용(`static.rust-lang.org`) 또는 사용자 PC에서 `rustup target add wasm32-unknown-unknown` 후 build-wasm.sh — 승인 대기.

@@ -11,6 +11,10 @@
 
 #![cfg_attr(not(test), no_std)]
 extern crate alloc;
+// fdlibm 옮긴 판은 네이티브 시험 전용(std의 sqrt를 씀) — wasm에는 넣지 않음(제품 wasm은 JS Math를 가져옴)
+#[cfg(not(target_arch = "wasm32"))]
+extern crate std;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod fdlibm;
 use alloc::vec;
 use alloc::vec::Vec;

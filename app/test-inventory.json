@@ -4446,6 +4446,10 @@
     "unit src/loop/particles-rs.test.ts › RUST-PART-01 스위치·잇기 못 만들면(인스턴스 실패·ABI 판 다름·init 거절) JS 판으로 물러나고 이유를 남김 · 단계가 실패하면 스위치를 끄고 그 실패를 감추지 않음",
     "unit src/loop/incremental-check.test.ts › Q-PERF-1~3 기억이 답을 바꾸지 않음(차등) 무작위 거래 열(값·끌기·연결 끊기/다시 잇기·노드 지우기·이름) 뒤마다 검사·실행 분석·plan·0-지연 판정이 기억 없는 계산과 같다",
     "unit src/loop/incremental-check.test.ts › Q-PERF-1~3 기억이 답을 바꾸지 않음(차등) 문제 있는 얼린 판(immer로 직접 — 범위 밖 값 · 없는 포트로 가는 연결 · 다시 고친 판)도 같은 문제·같은 순서",
-    "unit src/loop/incremental-check.test.ts › Q-PERF-1~3 기억이 답을 바꾸지 않음(차등) 읽기 덩어리(결과 한 바퀴) 안의 기억: 얼린 작품과 얼지 않은 사본의 한 바퀴 값이 같고, 덩어리 밖 제자리 고침은 다음 바퀴에 바로 보인다"
+    "unit src/loop/incremental-check.test.ts › Q-PERF-1~3 기억이 답을 바꾸지 않음(차등) 읽기 덩어리(결과 한 바퀴) 안의 기억: 얼린 작품과 얼지 않은 사본의 한 바퀴 값이 같고, 덩어리 밖 제자리 고침은 다음 바퀴에 바로 보인다",
+    "unit src/loop/form3d-fingerprint.test.ts › RUST-FORM-01 3D 형태 단계 고정 지문(구조 바꾸기 전 값과 비트까지 같음)",
+    "unit src/loop/push-rs.test.ts › RUST-PUSH-01 스위치·잇기 기본은 JS 판(꺼짐) · 켜도 wasm 파일이 없으면 JS 판 + 이유",
+    "unit src/loop/push-rs.test.ts › RUST-PUSH-01 스위치·잇기 켜고 출구가 있으면 그 길로: 같은 pos·vel·inside·tick·돌린 수 · dt 0이면 돌지 않음(JS와 같음) · limit 넘김(올림·NaN = 0)",
+    "unit src/loop/push-rs.test.ts › RUST-PUSH-01 스위치·잇기 ABI 판 다름·init 거절 → JS 판 · 단계 실패 → 그 단계를 JS 판으로 다시(값 같음) + 스위치 끔 · 작업 칸보다 큰 상태 → JS 판"
   ]
 }

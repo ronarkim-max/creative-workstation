@@ -3,6 +3,7 @@
 //!       → stdout: a·x·y(f32 LE 바이트) + t·last_speed(f64 LE). force-mode: 숫자 하나(고정) 또는 "cycle17"(JS 지문 시험과 같은 (i%17)/8)
 //!   (run·bench는 fdlibm 판 삼각함수 — V8과 같은 식. 환경 변수 CW_TRIG=std면 glibc)
 //!   particles-cli trig <fd|std>  ← stdin: f64 LE 쌍(y, x) 여러 개 → stdout: 쌍마다 cos(y)·sin(y)·atan2(y,x) f64 LE (V8 Math와 비트 비교용)
+//!   particles-cli pow  ← stdin: f64 LE 쌍(x, y) → fdlibm pow (V8 Math.pow와 비트 비교: tools/perf/pow-diff.ts)
 //!   particles-cli bench <n> <steps> <attract> <lag> <radius> <reps> → 한 단계 ms 표본(줄마다 하나)
 use cw_particles::{Settings, Sim, Trig};
 use std::io::{Read, Write};
@@ -52,6 +53,12 @@ fn main() {
                 let v = if fd { [cw_particles::fdlibm::cos(y).unwrap_or(f64::NAN), cw_particles::fdlibm::sin(y).unwrap_or(f64::NAN), FdTrig.atan2(y, x)] } else { [StdTrig.cos(y), StdTrig.sin(y), StdTrig.atan2(y, x)] };
                 for v in v { buf.extend_from_slice(&v.to_le_bytes()) }
             }
+            out.write_all(&buf).unwrap();
+        }
+        Some("pow") => { // stdin: f64 LE 쌍(x, y) → fdlibm pow(x, y) f64 LE
+            let mut inp = Vec::new(); std::io::stdin().read_to_end(&mut inp).unwrap();
+            let mut buf = Vec::with_capacity(inp.len() / 2);
+            for c in inp.chunks_exact(16) { let x = f64::from_le_bytes(c[0..8].try_into().unwrap()); let y = f64::from_le_bytes(c[8..16].try_into().unwrap()); buf.extend_from_slice(&cw_particles::fdlibm::pow(x, y).to_le_bytes()) }
             out.write_all(&buf).unwrap();
         }
         Some("bench") => {

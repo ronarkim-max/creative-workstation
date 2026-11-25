@@ -5,6 +5,7 @@
 - 실측 지도 [PERF_BOTTLENECK_MAP_20261125.md](PERF_BOTTLENECK_MAP_20261125.md): 가장 큰 병목 = 결과 한 바퀴의 CPU 상태 계산(1000노드 dense 82 ms — form3d 29%·입자 12%·밀어내기 7%), 소리 블록은 평균 예산의 3~11%, 통신은 병목 아님(Blender는 GN 평가가 지배). 첫 실행의 1.6 s는 얼리지 않은 객체로 잰 잘못(정정 기록). 질문 Q-PERF-1~3.
 - 입자 Rust 판 [RUST_MIGRATION_EXPERIMENTS_20261125.md](RUST_MIGRATION_EXPERIMENTS_20261125.md): JS와 비트까지 같음(네이티브 차등 520사례·CW-408 지문·긴 실행), 네이티브 벤치 −43~68% · 스위치 `PARTICLES_RS.on` 기본 끔. **wasm 짓기 BLOCKED**(wasm32 표준 라이브러리 내려받기 403) → 제품에선 아직 JS 판. 질문 Q-RUST-1·2.
 - Q-RUST-2 '코드로'(총괄): 같은 구조를 제품 JS `particles.ts`에 — 옛 JS = 새 JS = Rust 비트 같음(CW-408·차등 300) · 무거운 설정 −31% · 기본 설정은 VM에서 판정 보류(Q-RUST-3, PC 벤치). PC에서 할 wasm 짓기·확인 명령 = 실험 문서 12절.
+- Q-PERF-1~3 '코드로'(지도 §8): unfrozen 한 바퀴 44.5→13.7 ms · 거래 1000 12.7→6.7 ms · plan 1000 20→15 ms(차등 시험 incremental-check). form3d: JS 구조(지문 고정 시험 새로)·Rust 네이티브 −23~28%로 목표 미달 → 잇지 않음. push-field: Rust 네이티브 −74~77%, 비트 같음 → `PUSH_RS` 스위치(기본 끔). wasm은 그대로 BLOCKED.
 
 ## 지금 (11-25 12:35 · P50 f492b6b 설치됨 · CORE-GUIDE-R R3)
 - PC P50: 지연 재기 실측 — TD 왕복 p50 7.6/p95 10.3 ms, Max 1.3/2.9 ms(각 20/20). 병합: GRAPH-NAV-01·LAW-TRANSFER-01·MAX-ID(요청표 101)·PERF-GRAPH-01·RT-CAUSTIC-01·ZIP-01/DEN-01·TD-FROMAPP-01(옛 TD 다리 'app picture' 꺼짐 결함). 전체 check는 P50과 같은 커밋으로 돌리는 중(CHECK-BATCH-01).

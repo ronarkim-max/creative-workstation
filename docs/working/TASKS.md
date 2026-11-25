@@ -64,7 +64,7 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
-- [ ] RUST-PART-01(`claude/rust-perf`): 입자 Rust 판 wasm 짓기·wasm 차등(`particles-diff.ts --wasm`)·벤치 — **BLOCKED**(wasm32 대상 내려받기 403, 질문 Q-RUST-1) · 다음 후보 form3d·push-field(PERF_BOTTLENECK_MAP §5)
+- [ ] RUST-PART-01(`claude/rust-perf`): 입자 Rust 판 wasm 짓기·wasm 차등(`particles-diff.ts --wasm`)·벤치 — **BLOCKED**(wasm32 대상 내려받기 403, 질문 Q-RUST-1) · form3d(잇지 않음 — 목표 미달)·push-field(스위치 기본 끔) 끝 · 남은: push wasm 차등 도구(--wasm)·Electron 안 확인
 - [ ] CODE-MODE-HYBRID-01 CM-02~08(CM-00 PARTIAL · CM-01 PASS — `claude/cm-core`) · 단계별 상태는 [CODE_MODE_STATUS_20261125.md](CODE_MODE_STATUS_20261125.md)
 - [ ] AI-BLEND-KEEP-01(11-22 무인 · R4 남은 일 5번 · `claude/fix-ai-blend-keep`): AI가 MCP로 고친 Blender 장면을 부름 끝에 새 사본으로 떠 둬 작품에(`blend.keep` 한 칸) — 재현·고침·단위·e2e·진짜 bpy·진짜 Electron 종단 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · PC에서 진짜 Claude로 첫 짓기 → 저장 → 다시 열기 · 남은 것: 부름 도중 사이드카가 죽으면 그때까지의 MCP 고침 잃음 · 떠 둔 사본 정리
 - [x] PC-CARD-01 · PC-SMALLBOX-01(11-22 · `claude/pc-fix-card-box`): 동시 짓기 카드 MCP 줄(늦게 끝난 프로그램별 부름 기록이 덮음 · off 빠짐) · TD 그림 앞 작은 칸 겹침 — 고침·desktop·단위·e2e 2 → PC 사람 확인은 다음 업데이트 파일 뒤
