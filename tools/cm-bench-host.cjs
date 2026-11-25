@@ -186,6 +186,9 @@ async function openEnv({ arm, task, blender, pdServe, runDir, now = Date.now, pr
       if (!r || !r.ok || r.answer.status !== 'success') throw new Error(`판정 읽기 실패: ${(r && (r.error || (r.answer && r.answer.message))) || ''}`);
       return pyRepr(r.answer.result.result);
     };
+    // 기록이 남지 않는 읽기(사이드카 get_scene_info·get_object_info — execute_code가 아니라 사이드카 journal에 안 들어감):
+    // run 도중(실험 변형 되돌리기 직전) 후보를 읽을 때 씀 — execute_code로 읽으면 그 기록이 run 뒤에 끼어 되돌리기가 'foreign'으로 멈춤(하네스가 결과를 바꿈)
+    env.blenderInfo = async (name) => { const r = await raw.internal({ type: 'mcp', action: 'command', command: name ? { type: 'get_object_info', params: { name } } : { type: 'get_scene_info', params: {} }, gen: GEN }); return r && r.ok && r.answer && r.answer.status === 'success' ? r.answer.result : null; };
     env.sidecarLog = async () => { const l = await raw.internal({ type: 'mcp', action: 'log', gen: GEN }); return { hash: l && l.hash, entries: (l && l.entries) || [] }; };
     env.sceneHash = async () => (await env.sidecarLog()).hash;
     if (task.setupBlender) await env.blenderRead(task.setupBlender); // 시작 상태(모든 arm 같음) — 판정 읽기와 같은 길, 계측 밖
@@ -329,9 +332,15 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
   let caps;
   if (spec.legacy === 'B') caps = [...(car ? ['blender.scene.inspect', 'blender.object.inspect', 'blender.code.execute'] : []), ...(hasPd ? ['pd.engine.*'] : [])];
   else if (spec.legacy === 'C') caps = [...(car ? ['blender.scene.inspect', 'blender.object.inspect', 'blender.object.set_transform', 'blender.code.execute'] : []), ...(hasPd ? ['pd.engine.*'] : [])];
-  else { // B+·C+·H: 이 arm의 길로 **실제로 부를 수 있는 것 전부**(등록 ∩ 연결 ∩ 길) — 손 목록 아님
+  else { // B+·C+·H: **제품 기본 허락 규칙 그대로**(cm-run-tx begin: 읽기 + 좁은 쓰기 WRITE_CAPS) ∩ 이 arm의 길로 실제로 부를 수 있는 것 — 손 목록 아님(B01-B 고침) ·
+    // 하네스가 제품보다 넓히지 않음(raw blender.code.execute·app.work.apply·max 쓰기 등 제품 Code Mode 기본 허락 밖은 빼고 기록 — 직접 길(A·H의 직접 도구)에는 그대로 있음)
+    // 따로 도는 Pd 엔진(pd.engine.*)은 CM-06 cm-create와 같이 run에 넣음(제품 앱 부름 배선은 아직 — CM04-ENGINE-WIRE)
+    const NARROW = new Set(require(D('cm-write.cjs')).WRITE_CAPS.map((c) => c.id));
     const nativeOk = (c) => (c.via === 'pdEngine' ? hasPd : c.app === 'blender' ? !!car : c.app === 'app' ? !!appCm : false);
-    caps = reg.connected(av()).filter((c) => c.routes.some((r) => (r === 'mcp' && !!routes.mcp && (!c.via || hasPd)) || (r === 'native' && mixed && nativeOk(c)))).map((c) => c.id);
+    const routeOk = (c) => c.routes.some((r) => (r === 'mcp' && !!routes.mcp && (!c.via || hasPd)) || (r === 'native' && mixed && nativeOk(c)));
+    const conn = reg.connected(av());
+    caps = conn.filter((c) => (c.effect === 'read' || NARROW.has(c.id) || c.via === 'pdEngine') && routeOk(c)).map((c) => c.id);
+    env.outsideDefault = conn.filter((c) => c.effect !== 'read' && !NARROW.has(c.id) && c.via !== 'pdEngine').map((c) => c.id); // 기록: 제품 Code Mode 기본 허락 밖 쓰기
   }
   const allowedIds = (list) => { const all = reg.connected(av()).map((c) => c.id); return [...new Set(all.filter((id) => list.some((p) => (p.endsWith('*') ? id.startsWith(p.slice(0, -1)) : id === p))))]; };
   const callable = allowedIds(caps);
@@ -379,7 +388,7 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
     if (name === 'cm_explore' && creative) { const j = await creative.explore({ code: args.code, intent: args.intent, seeds: args.seeds, apps, capabilities: caps }); (env.exploreJobs = env.exploreJobs || []).push(j); for (const c of (j.candidates || [])) record({ state: c.status, reason: c.reason }); return { isError: j.status === 'rejected', text: JSON.stringify(j).slice(0, 100000) }; }
     return f.call(name, args);
   };
-  return { tools, call, facade: f, journal, caps, callable, inCaps, context, contextError, recommendation, contextSource: spec.context ? (product.buildContext ? product.source : 'absent') : 'none', creative };
+  return { tools, call, facade: f, journal, caps, callable, inCaps, context, contextError, recommendation, contextSource: spec.context ? (product.buildContext ? product.source : 'absent') : 'none', creative, outsideDefault: env.outsideDefault || [] };
 }
 
 module.exports = { openEnv, mcpStdioClient, openBridge, pyRepr, mentionedIds, productParts, ARMS, PD_TOOLS, ROOT, GEN, sha256 };

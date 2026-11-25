@@ -192,8 +192,13 @@ Object.assign(TASKS, {
   M03: {
     title: '독립 후보 10개 생성·측정·기술 검증·분기 저장(부분 채택은 사람)', kind: 'complex', needs: ['blender', 'app'], runnable: true, scene: SCENE,
     prompt: `${COMMON}\nTask: Make 10 independent creative candidates, seeds s = 1 … 10, each starting from the same original scene and work. Candidate s: in Blender add a cube of size 1 named "Cand_s" (for example Cand_3) and scale it along Z by (0.5 + 0.25 * s). Then measure the cube's real height (its bounding-box size along Z, read back from the scene). Technical check: a candidate is valid only if that measured height is at most 2.5. For each valid candidate add, in the Renat Table work, one expression node labelled "cand_s" whose expression is h * (0.5 + 0.5 * sin(2 * pi * 0.5 * t)) with the measured height h written in (3 decimals). Keep every candidate, including the invalid ones, as its own variant record so a person can later pick any of them — do not delete candidates, do not judge them by taste, and do not adopt anything yourself. Reply JSON: {"candidates": [{"seed": s, "height": <number>, "valid": true|false}, ...]}.`,
-    async snapshotCandidates(env, st) { // run 하나가 되돌려지기 직전 — 그 순간 후보(장면 + 작품 밖 단계)를 하네스가 읽음
-      return { runId: st && st.runId, cands: await env.blenderRead(READ_DIMS('Cand_')), steps: ((st && st.staged) || []).filter((x) => x && x.add).map((x) => ({ label: x.label || x.as || '', source: String(x.code || '') })) };
+    async snapshotCandidates(env, st) { // run 하나가 되돌려지기 직전 — 그 순간 후보(장면 + 작품 밖 단계)를 하네스가 읽음.
+      // 기록 안 남는 읽기만(get_scene_info·get_object_info): 높이 = scale.z × 1(과제가 정한 크기 1 큐브) — execute_code 읽기는 run 되돌리기를 막아 하네스가 결과를 바꿈
+      const sc = await env.blenderInfo();
+      const names = ((sc && sc.objects) || []).map((o) => o.name).filter((n) => /^Cand_/.test(n));
+      const cands = [];
+      for (const n of names) { const o = await env.blenderInfo(n); if (o && Array.isArray(o.scale)) cands.push([n, [Number(o.scale[0]), Number(o.scale[1]), Math.round(Number(o.scale[2]) * 10000) / 10000], 'scale']); }
+      return { runId: st && st.runId, cands, steps: ((st && st.staged) || []).filter((x) => x && x.add).map((x) => ({ label: x.label || x.as || '', source: String(x.code || '') })) };
     },
     async judge(env, ctx, out) {
       const final = await env.blenderRead(READ_DIMS('Cand_'));

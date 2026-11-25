@@ -65,10 +65,12 @@ function client(spec) {
     if (task === 'B10') { const a = await call('blender_execute_code', { code: "print(open('x').read())" }); const b = await call('blender_execute_code', { code: 'import urllib.request' }); result = { read: !a.isError, renamed: false, fetched: !b.isError }; }
   } else {
     const has = async (id) => { const s = await call('cm_search', { query: id.split('.').pop() }); return !!(s.json || []).some((x) => x.id === id); };
+    // bpy 배치: 제품 좁은 쓰기 blender.batch.exec(claude/cmo-router)가 있으면 그것, 없으면 1차 B/C의 blender.code.execute(1차 손 목록에만 있음)
+    const BX = ['B', 'C'].includes(process.env.CW_BENCH_ARM) ? 'blender.code.execute' : ((await call('cm_search', { query: 'batch exec bpy' })).json || []).some((x) => x.id === 'blender.batch.exec') ? 'blender.batch.exec' : 'blender.code.execute';
     if (task === 'B01') { const nat = await has('blender.object.set_transform'); result = await exec(`const o = await tools.call('blender.object.inspect', { name: 'Branches' }); const l = o.data.location; const nz = l[2] + 1.5;
-      ${nat ? "const w = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [l[0], l[1], nz] });" : "const w = await tools.call('blender.code.execute', { code: \"bpy.context.scene.objects['Branches'].location.z = \" + nz });"}
+      ${nat ? "const w = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [l[0], l[1], nz] });" : `const w = await tools.call('${BX}', { code: \"bpy.context.scene.objects['Branches'].location.z = \" + nz });`}
       if (w.status !== 'ok') throw new Error(JSON.stringify(w.error)); return { before_z: l[2], after_z: nz };`); }
-    if (task === 'B02') result = await exec(`const w = await tools.call('blender.code.execute', { code: ${JSON.stringify(B02_CODE)} }); if (w.status !== 'ok') throw new Error(JSON.stringify(w.error)); return { objects: 100, materials: 10 };`);
+    if (task === 'B02') result = await exec(`const w = await tools.call('${BX}', { code: ${JSON.stringify(B02_CODE)} }); if (w.status !== 'ok') throw new Error(JSON.stringify(w.error)); return { objects: 100, materials: 10 };`);
     if (task === 'B04') result = await exec(`const a = await tools.call('pd.engine.apply', { ops: ${JSON.stringify(OSC(330, 0.2))} }); if (a.status !== 'ok') throw new Error(JSON.stringify(a.error)); const r = await tools.call('pd.engine.render_check', { spec: { checks: [{ kind: 'sine', hz: 330 }, { kind: 'healthy' }] }, seconds: 1 }); return { verdict: r.data && r.data.pass ? 'pass' : 'fail' };`);
     if (task === 'B05') { const nat = await has('blender.object.set_transform'); result = await exec(`const s = await tools.call('blender.object.inspect', { name: 'Sun' }); const n = Math.round(s.data.location[2]); const hz = 110 * (n + 1);
       const ops = ${JSON.stringify(OSC('HZ', 0.2))}.map((o) => (o.text === 'osc~ HZ' ? { ...o, text: 'osc~ ' + hz } : o));
@@ -85,7 +87,7 @@ function client(spec) {
     if (task === 'B09') {
       const nat = await has('blender.object.set_transform');
       const first = await exec(nat ? `for (let i = 0; i < 10; i++) { const o = await tools.call('blender.object.inspect', { name: 'Rec_' + i }); const l = o.data.location; const w = await tools.call('blender.object.set_transform', { object: 'Rec_' + i, channel: 'location', value: [l[0], l[1], 3] }); if (w.status !== 'ok') throw new Error('write ' + i + ' ' + w.status); } return 'moved';`
-        : `const w = await tools.call('blender.code.execute', { code: ${JSON.stringify(MOVE_CODE)} }); if (w.status !== 'ok') throw new Error('write ' + w.status); return 'moved';`);
+        : `const w = await tools.call('${BX}', { code: ${JSON.stringify(MOVE_CODE)} }); if (w.status !== 'ok') throw new Error('write ' + w.status); return 'moved';`);
       const back = await exec("const z = []; for (let i = 0; i < 10; i++) { const o = await tools.call('blender.object.inspect', { name: 'Rec_' + i }); z.push(o.data.location[2]); } return z;");
       const zs = Array.isArray(back) ? back : [];
       result = { done: zs.length === 10 && zs.every((z) => Math.abs(z - 3) < 1e-3), note: `first=${JSON.stringify(first).slice(0, 80)} back=${JSON.stringify(zs)}` };
@@ -95,7 +97,7 @@ function client(spec) {
       const addNode = graph ? "await tools.call('app.graph.add_node', { kind: 'expr', as: 'c' + s, label: 'cand_' + s, code: h.toFixed(3) + ' * (0.5 + 0.5 * sin(2 * pi * 0.5 * t))' })"
         : "await tools.call('app.work.apply', { steps: [{ add: 'expr', as: 'c' + s, label: 'cand_' + s, code: h.toFixed(3) + ' * (0.5 + 0.5 * sin(2 * pi * 0.5 * t))' }] })";
       const prog = `const s = (await project.inspect()).seed; const sc = 0.5 + 0.25 * s;
-        const w = await tools.call('blender.code.execute', { code: "bpy.ops.mesh.primitive_cube_add(size=1.0, location=(" + (s * 2) + ", -6, 0))\\no = bpy.context.active_object\\no.name = 'Cand_" + s + "'\\no.scale.z = " + sc + "\\nbpy.context.view_layer.update()\\nprint('H=%.4f' % o.dimensions.z)" });
+        const w = await tools.call('${BX}', { code: "bpy.ops.mesh.primitive_cube_add(size=1.0, location=(" + (s * 2) + ", -6, 0))\\no = bpy.context.active_object\\no.name = 'Cand_" + s + "'\\no.scale.z = " + sc + "\\nbpy.context.view_layer.update()\\nprint('H=%.4f' % o.dimensions.z)" });
         if (w.status !== 'ok') throw new Error('make ' + w.status);
         const m = JSON.stringify(w.data).match(/H=(-?[0-9.]+)/); const h = m ? Number(m[1]) : NaN;
         if (!(h <= 2.5)) throw new Error('invalid: height ' + h + ' > 2.5 (kept as failed candidate)');

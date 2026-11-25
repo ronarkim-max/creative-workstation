@@ -314,7 +314,7 @@ async function main() {
         if (env.codeMode) {
           const cm = env.codeMode;
           rec.journal = cm.journal.list().map((r) => { const g = cm.journal.get(r.runId) || { calls: [] }; return { runId: r.runId, state: r.state, tx: (cm.facade.tx.state(r.runId) || {}).state || null, calls: g.calls.length, statuses: g.calls.map((c) => `${c.capability}:${c.route || '-'}:${c.status}${c.error && c.error.code ? `(${c.error.code})` : ''}`).slice(0, 60) }; });
-          rec.codeMode = { contextSource: cm.contextSource, contextError: cm.contextError, contextTokens: cm.context ? cm.context.tokens : null, recommendedIds: cm.context ? cm.context.recommended.map((h) => h.id) : [], recommendation: cm.recommendation ? { route: cm.recommendation.route, why: (cm.recommendation.why || []).slice(0, 4) } : null, callable: cm.callable.length, allowed: cm.caps };
+          rec.codeMode = { contextSource: cm.contextSource, contextError: cm.contextError, contextTokens: cm.context ? cm.context.tokens : null, recommendedIds: cm.context ? cm.context.recommended.map((h) => h.id) : [], recommendation: cm.recommendation ? { route: cm.recommendation.route, why: (cm.recommendation.why || []).slice(0, 4) } : null, callable: cm.callable.length, allowed: cm.caps, outsideDefault: cm.outsideDefault };
           if (env.exploreJobs) rec.explore = env.exploreJobs.map((j) => ({ jobId: j.jobId, candidates: (j.candidates || []).map((c) => `${c.seed}:${c.status}`) }));
         }
         rec.unavailable = unavailableOf(env);
