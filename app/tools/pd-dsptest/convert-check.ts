@@ -63,7 +63,7 @@ async function main() {
       for (const b of g.objects) { if (b.kind === 'text' && b.ok !== 0) continue; boxes++; if (b.ok === 0) (/^max\//.test(b.text) ? failedPlace : failedOther).push(b.text); if (b.sub) await walk(b.sub) }
     }
     await walk('pd-canvas')
-    const log = (await pd.log()).split('\n').filter((l: string) => /error|couldn't|no such|bad arg|failed|no method/i.test(l))
+    const log = (await pd.log()).split('\n').filter((l: string) => /error|couldn't|no such|bad arg|failed|no method|multiply defined/i.test(l))
     row.engine = { boxes, failedPlaceholders: failedPlace.length, failedOther, connections: conns, fileConnections: fileConn, connectionsKept: conns === fileConn, logErrors: log.filter((l: string) => !/couldn't create/.test(l)).slice(0, 5), couldntCreate: log.filter((l: string) => /couldn't create/.test(l)).length }
     row.engine.unexplainedCouldntCreate = row.engine.couldntCreate - failedPlace.length - failedOther.length
     try {

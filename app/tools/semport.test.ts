@@ -7,7 +7,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
@@ -39,6 +39,7 @@ function maxOracle(maxpat: Any) {
     const [name, ...args] = boxes.get(id)!.text.split(' ')
     if (name === 'print') log.push(`${args[0] ?? 'print'}: ${v}`)
     else if (name === '+') { if (inlet === 1) store.set(id, v); else send(id, 0, Math.trunc(v + (store.get(id) ?? Number(args[0] ?? 0)))) } // Max [+ ] 인자 없음 = 정수
+    else if (name === 'gate') { if (inlet === 0) store.set(id, v); else if (store.get(id)) send(id, 0, v) } // gate 1: 왼쪽 = 열기(0 닫힘), 오른쪽 = 값
     else if (name === 't' || name === 'trigger') for (let o = args.length - 1; o >= 0; o--) send(id, o, v)
     else if (!name!.endsWith('~')) throw new Error(`신탁이 모르는 상자 ${name}`)
   }
@@ -124,6 +125,24 @@ describe.skipIf(!haveEngine)('SEMPORT-01 Max 사건 순서 → Pd(진짜 Pd 엔�
     const saved: string = await pd.save()
     const again = await trace(pd, saved)
     expect(again.rows).toEqual(r.rows)
+  })
+
+  it('SEMPORT-02 gate 1 → spigot(입구 맞바꿈): 진짜 Pd 사건 열 = 신탁 · 옛 변환기는 못 옮김(자리 상자)', async () => {
+    const mp = { patcher: { boxes: [
+      { box: { id: 'obj-1', maxclass: 'newobj', text: 'r ctl', numinlets: 0, numoutlets: 1, outlettype: [''], patching_rect: [20, 20, 40, 22] } },
+      { box: { id: 'obj-2', maxclass: 'newobj', text: 'r val', numinlets: 0, numoutlets: 1, outlettype: [''], patching_rect: [120, 20, 40, 22] } },
+      { box: { id: 'obj-3', maxclass: 'newobj', text: 'gate 1', numinlets: 2, numoutlets: 1, outlettype: [''], patching_rect: [20, 80, 120, 22] } },
+      { box: { id: 'obj-4', maxclass: 'newobj', text: 'print OUT', numinlets: 1, numoutlets: 0, outlettype: [], patching_rect: [20, 140, 60, 22] } }],
+    lines: [{ patchline: { source: ['obj-1', 0], destination: ['obj-3', 0] } }, { patchline: { source: ['obj-2', 0], destination: ['obj-3', 1] } }, { patchline: { source: ['obj-3', 0], destination: ['obj-4', 0] } }] } }
+    const f = join(tmp, 'gate.maxpat'), o = join(tmp, 'gate.pd'); writeFileSync(f, JSON.stringify(mp))
+    execFileSync('python3', ['-I', CONV, f, '-o', o, '--force'], { stdio: 'pipe' })
+    const steps: [string, number][] = [['val', 5], ['ctl', 1], ['val', 6], ['val', 7], ['ctl', 0], ['val', 8]]
+    const orc = maxOracle(mp), want = steps.map(([r, v]) => orc(r, v))
+    const empty = await pd.save(); await pd.load('pd-canvas', empty); await pd.log(); await pd.load('pd-canvas', readFileSync(o, 'utf8')); await pd.log()
+    const got: string[][] = []
+    for (const [r, v] of steps) { await pd.fudi(`__send ${r} ${v};`); got.push((await pd.log() as string).split('\n').filter(Boolean)) }
+    expect(want).toEqual([[], [], ['OUT: 6'], ['OUT: 7'], [], []])
+    expect(got).toEqual(want)
   })
 
   it('AC5 원본 .maxpat 그대로(SHA-256)', () => { convert('max'); convert('none'); expect(sha(FIX)).toBe(before) })

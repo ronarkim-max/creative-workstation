@@ -86,11 +86,14 @@ def split_text(text):
 def mechanical(o):
     """DB의 vanilla 틀을 기계적으로 채울 수 있나."""
     t = o['pd']['text']
-    if not o['pd']['vanilla'] or not t:
+    if not t:
         return False
     head = t.split()[0]
+    if not o['pd']['vanilla'] and not (head in ('expr', 'expr~') and o['match'] == 'exact' and not o['max']['args']):
+        return False
     if head in ('expr', 'expr~', 'fexpr~'):
-        return '{' in t  # 틀에 식 자리가 있어야(고정 식 예시는 옮기기 아님)
+        # 틀에 식 자리가 있어야(고정 식 예시는 옮기기 아님) — 단, 인자 없는 Max 물체의 exact 짝(예 tanh~ → expr~ tanh($v1))은 그 식이 곧 뜻(SEMPORT-02)
+        return '{' in t or (o['match'] == 'exact' and not o['max']['args'])
     return not any(k in t for k in ('[', ' + ', ' x ', '(', ')'))
 
 
@@ -99,12 +102,16 @@ def fill(o, args):
     tmpl = o['pd']['text']
     names = [a['name'] for a in o['max']['args']]
     vals = {}
+    def put(n, v):  # DB 이름 'types/initial' = 틀 자리 {types}·{initial} 둘 다(SEMPORT-02: 전에는 [pack 0. 3000]이 인자 없는 [pack]이 됐음)
+        vals[n] = v
+        for part in n.split('/'):
+            vals.setdefault(part, v)
     for i, n in enumerate(names):
         if n.endswith('...'):
-            vals[n[:-3]] = ' '.join(args[i:])
+            put(n[:-3], ' '.join(args[i:]))
             break
         if i < len(args):
-            vals[n] = args[i]
+            put(n, args[i])
     placeholders = re.findall(r'\{([^}]+)\}', tmpl)
     out = re.sub(r'\{([^}]+)\}', lambda m: vals.get(m.group(1), ''), tmpl)
     out = re.sub(r'\s+', ' ', out).strip()
@@ -151,6 +158,11 @@ class Converter:
         x, y = (int(round(v)) for v in (b.get('patching_rect') or [0, 0])[:2])
         if mc == 'comment':
             return ('text', x, y, esc(dollar(b.get('text', ''))) or '-', None, None)
+        ctx = getattr(self, 'ctx', {})
+        if mc == 'message' and b.get('id') in ctx.get('msg_rewrite', {}):
+            t2 = ctx['msg_rewrite'][b['id']]
+            self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': t2, 'how': 'rule:line~-message'})
+            return ('msg', x, y, esc(t2), None, None)
         if mc == 'message':
             t = dollar(b.get('text', ''))
             t2 = re.sub(r';\s*dsp\s+start', '; pd dsp 1', t)
@@ -192,6 +204,12 @@ class Converter:
             pdname = POLY_PORTS[name]
             self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': pdname, 'how': 'port (Max number → Pd x order)'})
             return ('obj', x, y, pdname, None, None)
+        rule = ctx.get('objects', {}).get(b.get('id'))
+        if rule:
+            if rule.get('unsupported'):
+                return self.unconverted(where, x, y, name, args, rule['unsupported'])
+            self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': rule['pd'], 'how': rule['how'], 'level': rule['level'], 'why': rule['why'], 'basis': rule['basis']})
+            return ('obj', x, y, rule['pd'], rule.get('n_in'), rule.get('n_out'))
         o = self.db.get(name)
         if attrs:
             self.warn(where, f'{name}: Max attributes {" ".join(attrs)} dropped (Pd has no @attributes) — check alternative messages')
@@ -232,6 +250,9 @@ class Converter:
         self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': text, 'how': lib, 'match': o['match']})
         n_in = len(o['pd']['inlets']) if keep_io and o['pd']['inlets'] is not None else None
         n_out = len(o['pd']['outlets']) if keep_io and o['pd']['outlets'] is not None else None
+        v = variadic_io(text) if keep_io else None
+        if v:  # DB 입출구 수는 기본 인자 기준 — 인자로 수가 바뀌는 물체는 Pd 글에서 다시 셈(SEMPORT-02: 옛 규칙이 맞는 선 22개를 버렸음)
+            n_in, n_out = (v[0] if v[0] is not None else n_in), (v[1] if v[1] is not None else n_out)
         return ('obj', x, y, text, n_in, n_out)
 
     def unconverted(self, where, x, y, name, args, why):
@@ -251,6 +272,7 @@ class Converter:
                 touch = [cls.get(l['destination'][0] if l['source'][0] == b['id'] else l['source'][0], '') for l in lines if b['id'] in (l['source'][0], l['destination'][0])]
                 b['_signal'] = any(t.endswith('~') for t in touch) if touch else None
         xfix = self.port_x_order(boxes, path)
+        self.ctx = self.semantic_rules(boxes, lines, cls, path)
         out, notes, io = [], [], {}
         for b in boxes:
             r = self.convert_box(b, path, b['id'] in sig_right)
@@ -273,6 +295,9 @@ class Converter:
                 self.report['dropped_cords'].append({'at': path, 'cord': [s, so, d, di], 'why': 'box not found'})
                 continue
             n_out, n_in = io[s][1], io[d][0]
+            if (s, d) in self.ctx.get('paired_cords', set()):
+                self.report.setdefault('paired_cords', []).append({'at': path, 'cord': [s, so, d, di], 'how': 'tapin~ → tapout~ cord became a shared delay-line name (Pd pairs by name)'})
+                continue
             if (n_out is not None and so >= n_out) or (n_in is not None and di >= n_in):
                 self.report['dropped_cords'].append({'at': path, 'cord': [s, so, d, di], 'why': f'Pd box has {n_out} outlets / {n_in} inlets'})
                 continue
@@ -306,12 +331,117 @@ class Converter:
             conns.append((index[key[0]], key[1], ti, 0))
             for k, g in enumerate(rows):  # rows = Max 차례(처음 받는 곳이 먼저) → trigger 오른쪽 출구부터
                 conns.append((ti, n - 1 - k, index[g[2]], g[3]))
+        swap = self.ctx.get('inlet_swap', {})
+        rid = {v: k for k, v in index.items()}
         for a, ao, b, bi in conns:
+            bi = swap.get(rid.get(b), {}).get(bi, bi)  # Max 입구 번호 → Pd 입구 번호(예 gate ↔ spigot)
             c = f'connect {a} {ao} {b} {bi};'
             out.append(c if self.fudi else '#X ' + c)
         for x, y, t in notes:
             out.append(f'text {x} {y} {esc(t)};' if self.fudi else f'#X text {x} {y} {esc(t)};')
         return out
+
+    def semantic_rules(self, boxes, lines, cls, path):
+        """SEMPORT-02: 상자 하나가 아니라 **이웃과 함께** 뜻이 정해지는 Max 원리 — 바깥 선을 보고 Pd 구조를 정한다.
+        - tapin~/tapout~(지연·되먹임): Max는 선으로 짝을 짓고 Pd delwrite~/delread~는 **이름**으로 짓는다 → 짝마다 다른 이름 `$0-tap<번호>`.
+          옛 규칙(모두 `$0-dl`)은 여러 짝이 한 지연선에 겹쳐 쓰고(`multiply defined` 경고뿐) `delread4~ $0-dl 31.7`의 31.7은 Pd가 버려
+          지연이 0이 됐다(진짜 Pd 확인 11-25). float 지연(인자·수) → `delread~ 이름 ms`(조건부: 표본 반올림), 신호 지연 → `delread4~`(근사: 4점 보간 ≠ Max 선형).
+        - line~(envelope): Pd 짝은 vline~(표본 정확 시작). Max의 "목표 시간 목표 시간 …" 한 목록 = 여러 구간 → vline~에는
+          "목표 시간 지연"을 쉼표로 이어 써야 함 → **글자로 정해진 메시지 상자**는 그 꼴로 다시 씀(그 상자가 line~에만 갈 때). [pack a b]처럼
+          두 원소 목록만 오는 곳은 그대로. 그 밖(원소 수를 모르는 목록)은 조건부(셋 이상이면 첫 구간만). 끝 bang 출구(1)는 Pd에 없음 → 그 선은 미지원.
+          cyclone을 허락하면 cyclone/line~(Max 판 그대로)를 먼저 쓴다(옛 규칙)."""
+        ctx = {'objects': {}, 'msg_rewrite': {}, 'paired_cords': set()}
+        byid = {b['id']: b for b in boxes}
+        def argv(b):
+            return split_text(dollar(b.get('text', '')))[1] if b.get('maxclass') == 'newobj' else []
+        # ── tapin~/tapout~ ──
+        if 'vanilla' in self.libs:
+            for k, b in enumerate(boxes):
+                if cls.get(b['id']) != 'tapin~':
+                    continue
+                name = f'$0-tap{k}'
+                a = argv(b)
+                ctx['objects'][b['id']] = {'pd': f"delwrite~ {name} {a[0] if a else 0}".strip(), 'how': 'rule:tapin~→delwrite~', 'n_in': 1, 'n_out': 0,
+                                           'level': 'exact', 'basis': 'source+run', 'why': f'one delay line per tapin~ (name {name}); Pd pairs delwrite~/delread~ by name'}
+                for l in lines:
+                    if l['source'][0] != b['id']:
+                        continue
+                    d = byid.get(l['destination'][0])
+                    if not d or cls.get(d['id']) != 'tapout~':
+                        continue
+                    ctx['paired_cords'].add((b['id'], d['id']))
+                    taps = argv(d)
+                    others = [m for m in lines if m['destination'][0] == d['id'] and m['source'][0] != b['id']]
+                    sig = [m for m in others if self.outlet_kind(byid.get(m['source'][0]), m['source'][1], cls) in ('signal', 'signal?')]
+                    if len(taps) > 1:
+                        ctx['objects'][d['id']] = {'unsupported': f'tapout~ with {len(taps)} taps (Pd needs one delread~ per tap and separate outlets) — not converted yet'}
+                    elif sig:
+                        ctx['objects'][d['id']] = {'pd': f'delread4~ {name}', 'how': 'rule:tapout~(signal)→delread4~', 'n_in': 1, 'n_out': 1, 'level': 'approximate', 'basis': 'doc',
+                                                   'why': 'signal delay time → delread4~ (4-point interpolation; Max tapout~ interpolates linearly) — argument dropped'}
+                    else:
+                        ms = taps[0] if taps else '0'
+                        ctx['objects'][d['id']] = {'pd': f'delread~ {name} {ms}', 'how': 'rule:tapout~(float)→delread~', 'n_in': 1, 'n_out': 1, 'level': 'conditional', 'basis': 'source+run',
+                                                   'why': f'fixed/float delay {ms} ms → delread~ (no interpolation; Pd rounds to whole samples; feedback through it needs >= one 64-sample block)'}
+            for b in boxes:  # 짝 없는 tapout~
+                if cls.get(b['id']) == 'tapout~' and b['id'] not in ctx['objects']:
+                    ctx['objects'][b['id']] = {'unsupported': 'tapout~ without a tapin~ cord — no delay line to read'}
+        # ── gate 1 → spigot(입구 맞바꿈) ──
+        if 'vanilla' in self.libs:
+            for b in boxes:
+                if cls.get(b['id']) != 'gate':
+                    continue
+                a = argv(b)
+                if a[:1] != ['1'] or len(a) > 2:
+                    continue  # gate N>1(여러 출구)는 아직 못 옮김(옛 규칙대로 미지원)
+                init = a[1] if len(a) == 2 else '0'
+                ctx['objects'][b['id']] = {'pd': 'spigot' + ('' if init in ('0', '0.') else ' 1'), 'how': 'rule:gate 1→spigot', 'n_in': 2, 'n_out': 1, 'level': 'conditional', 'basis': 'doc',
+                                           'why': 'Max gate 1: left = open/close, right = data → Pd [spigot]: left = data, right = open/close — cords swapped. Holds for control 0/nonzero; Max gate with numbers > 1 or bang in the left inlet: not checked on Max'}
+                ctx.setdefault('inlet_swap', {})[b['id']] = {0: 1, 1: 0}
+        # ── line~ ──
+        if 'vanilla' in self.libs and 'cyclone' not in self.libs:
+            for b in boxes:
+                if cls.get(b['id']) != 'line~':
+                    continue
+                a = argv(b)
+                notes = []
+                level = 'conditional'
+                if a and a[0] not in ('0', '0.', '0.0'):
+                    notes.append(f'initial value {a[0]} not kept (vline~ starts at 0 until the first message)')
+                    level = 'approximate'
+                for l in lines:
+                    if l['destination'][0] != b['id'] or l['destination'][1] != 0:
+                        continue
+                    sb = byid.get(l['source'][0])
+                    if not sb:
+                        continue
+                    if sb.get('maxclass') == 'message':
+                        dests = [m['destination'][0] for m in lines if m['source'][0] == sb['id']]
+                        t = dollar(sb.get('text', ''))
+                        new = line_msg(t)
+                        if new is None:
+                            notes.append(f'message "{t}" has words vline~ does not know — left as is')
+                            level = 'approximate'
+                        elif all(cls.get(x) == 'line~' for x in dests):
+                            if new != t:
+                                ctx['msg_rewrite'][sb['id']] = new
+                        else:
+                            notes.append(f'message "{t}" also feeds other boxes — not rewritten; multi-pair lists play only the first segment')
+                            level = 'approximate'
+                    elif cls.get(sb['id']) == 'pack' and len(argv(sb)) == 2:
+                        pass  # 늘 "목표 시간" 두 원소
+                    else:
+                        notes.append(f'list length from {cls.get(sb["id"]) or sb.get("maxclass")} unknown — lists of 3+ numbers play only their first segment in vline~')
+                ctx['objects'][b['id']] = {'pd': 'vline~', 'how': 'rule:line~→vline~', 'n_in': 3, 'n_out': 1, 'level': level, 'basis': 'doc+run',
+                                           'why': 'Max line~ "target time ..." segments → vline~ "target time delay" chained; vline~ starts sample-accurately at logical time (Max line~ start within a signal vector: not checked on Max)' + ('; ' + '; '.join(notes) if notes else '')}
+        return ctx
+
+    def outlet_kind(self, b, so, cls):
+        if not b:
+            return None
+        ot = b.get('outlettype') or []
+        if so < len(ot) and ot[so]:
+            return ot[so]
+        return 'signal?' if cls.get(b['id'], '').endswith('~') else None
 
     @staticmethod
     def inlet_xy(b, inlet):
@@ -422,6 +552,69 @@ class Converter:
         return '\n'.join(head + body) + '\n'
 
 
+def variadic_io(text):
+    """인자로 입출구 수가 바뀌는 Pd vanilla 물체 → (입구 수, 출구 수) 또는 None. 근거: Pd 0.56.5 소스
+    x_connective.c(trigger_new: 인자 없으면 2 · route_new: 인자 없으면 1개 → 출구 = 인자+1 · pack/unpack: 없으면 2 · select: 출구 = 인자+1,
+    인자 하나면 오른쪽 입구) · x_vexp_if.c(expr: 입구 = 가장 큰 $f/$i/$s/$v 번호(없으면 1), 출구 = ';'로 나뉜 식 수). 진짜 엔진 대조는 convert-check(연결 엔진=파일)."""
+    toks = text.split()
+    if not toks:
+        return None
+    name, args = toks[0], toks[1:]
+    n = len(args)
+    if name in ('trigger', 't'):
+        return (1, n or 2)
+    if name == 'route':
+        return (1 if n else 2, (n or 1) + 1)
+    if name == 'pack':
+        return (n or 2, 1)
+    if name == 'unpack':
+        return (1, n or 2)
+    if name in ('select', 'sel'):
+        return (2 if n <= 1 else 1, (n or 1) + 1)
+    if name in ('expr', 'expr~', 'fexpr~'):
+        body = ' '.join(args)
+        idx = [int(m) for m in re.findall(r'\$[fisvx](\d+)', body)]
+        parts = [q for q in re.split(r'(?<!\\);', body) if q.strip()]
+        return (max(idx) if idx else 1, max(len(parts), 1))
+    return None
+
+
+NUM = re.compile(r'^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$|^\$\d+$')
+
+
+def line_msg(text):
+    """Max line~ 메시지 → vline~ 메시지. 쉼표 조각마다: 수 하나 = 바로 감 · "목표 시간 목표 시간 …" = 구간마다 "목표 시간 앞 시간들의 합".
+    모르는 낱말(stop 말고)이 있으면 None. ';'로 시작하는 보내기 조각은 그대로."""
+    parts, out = [p.strip() for p in text.split(',')], []
+    for p in parts:
+        toks = p.split()
+        if not toks or p.startswith(';'):
+            out.append(p)
+            continue
+        if toks == ['stop']:
+            out.append('stop')
+            continue
+        if not all(NUM.match(t) for t in toks):
+            return None
+        if len(toks) <= 2:
+            out.append(' '.join(toks))
+            continue
+        if any(t.startswith('$') for t in toks):
+            return None
+        pairs = [toks[i:i + 2] for i in range(0, len(toks), 2)]
+        acc = 0.0
+        for tg in pairs:
+            if len(tg) == 1:
+                tg = tg + ['0']
+            out.append(f"{tg[0]} {tg[1]} {fmt(acc)}" if acc else f"{tg[0]} {tg[1]}")
+            acc += float(tg[1])
+    return ', '.join(out)
+
+
+def fmt(v):
+    return str(int(v)) if float(v).is_integer() else repr(round(v, 6))
+
+
 LEVELS = ('exact', 'conditional', 'approximate', 'unsupported')
 LEVEL_KO = {'exact': '의미 보존', 'conditional': '조건부 동등', 'approximate': '근사', 'unsupported': '미지원'}
 
@@ -439,6 +632,10 @@ def semantic(rep, db):
             items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': lv,
                           'why': ('objects.json match=exact' if lv == 'exact' else 'objects.json match=near — holds under: ' + ' | '.join(diffs[:3])),
                           'basis': 'db:' + ','.join(sorted({d['basis'] for d in (o['semantic_diff'] if o else [])}) or ['none'])})
+        elif how.startswith('rule:') and 'level' in c:
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': c['level'], 'why': c['why'], 'basis': c['basis']})
+        elif how == 'rule:line~-message':
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'exact', 'why': 'Max line~ segment list rewritten as chained vline~ segments (same targets and times)', 'basis': 'doc+run'})
         elif how == 'cyclone':
             items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'conditional', 'why': 'cyclone is a Max-compatibility clone — not run against Max here', 'basis': 'doc'})
         elif how == 'else':

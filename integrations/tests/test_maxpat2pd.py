@@ -95,9 +95,14 @@ class Maxpat2Pd(unittest.TestCase):
 
     def test_libraries_only_when_allowed(self):
         p = patch([box(1, '1 10, 0 200', cls='message'), box(2, 'line~'), box(3, 'dac~')], [cord(1, 0, 2, 0), cord(2, 0, 3, 0)])
+        # SEMPORT-02(11-25): vanilla만이면 line~ → vline~ 의미 규칙(전에는 max/line~ 자리 — 이 시험이 그 옛 동작을 적고 있었음).
+        # 두 원소 목록만 쉼표로 이은 메시지는 그대로(구간 이어 쓰기는 한 목록 안 여러 쌍일 때만). cyclone을 허락하면 Max 판(cyclone/line~)이 먼저.
         text, rep = run(p)
-        self.assertIn('#X obj 0 0 max/line~;', lines_of(text))
-        self.assertIn('cyclone/line~', rep['unconverted'][0]['why'])
+        self.assertIn('#X obj 0 0 vline~;', lines_of(text))
+        self.assertIn('#X msg 0 0 1 10 \\, 0 200;', lines_of(text))
+        self.assertEqual(rep['unconverted'], [])
+        lv = [i for i in rep['semantic']['items'] if i.get('max') == 'line~']
+        self.assertEqual([i['level'] for i in lv], ['conditional'])
         text, rep = run(p, libs=['vanilla', 'cyclone'])
         ls = lines_of(text)
         self.assertEqual(ls[1], '#X declare -lib cyclone;')
@@ -108,11 +113,42 @@ class Maxpat2Pd(unittest.TestCase):
         check_indices(self, text)
 
     def test_cords_beyond_known_pd_outlets_are_dropped_and_reported(self):
-        text, rep = run(patch([box(1, 'tapin~ 1000'), box(2, 'tapout~ 250')], [cord(1, 0, 2, 0)]))
-        self.assertNotIn('#X connect 0 0 1 0;', lines_of(text))
+        # line~ 끝 bang(출구 1)은 vline~에 없음 → 그 선은 버리고 보고 + 의미 계약에 미지원
+        text, rep = run(patch([box(1, 'line~'), box(2, 'print END')], [cord(1, 1, 2, 0)]))
         self.assertEqual(len(rep['dropped_cords']), 1)
-        self.assertIn('#X obj 0 0 delwrite~ $0-dl 1000;', lines_of(text))
-        self.assertIn('#X obj 0 0 delread4~ $0-dl 250;', lines_of(text))
+        self.assertNotIn('#X connect 0 1 1 0;', lines_of(text))
+        self.assertIn('unsupported', [i['level'] for i in rep['semantic']['items'] if i['aspect'] == 'cord'])
+
+    def test_gate1_becomes_spigot_with_swapped_inlets(self):
+        # SEMPORT-02: Max gate 1(왼쪽 = 열고 닫기, 오른쪽 = 값) → Pd spigot(왼쪽 = 값, 오른쪽 = 열고 닫기) — 선의 입구 번호를 맞바꿈
+        text, rep = run(patch([box(1, 'r ctl'), box(2, 'r val'), box(3, 'gate 1'), box(4, 'print OUT'), box(5, 'gate 3')],
+                              [cord(1, 0, 3, 0), cord(2, 0, 3, 1), cord(3, 0, 4, 0)]))
+        ls = lines_of(text)
+        self.assertIn('#X obj 0 0 spigot;', ls)
+        self.assertIn('#X connect 0 0 2 1;', ls)
+        self.assertIn('#X connect 1 0 2 0;', ls)
+        self.assertEqual([u['max'] for u in rep['unconverted']], ['gate 3'])
+        self.assertEqual([i['level'] for i in rep['semantic']['items'] if i.get('max') == 'gate 1'], ['conditional'])
+
+    def test_tap_pairs_get_their_own_delay_line_and_keep_delay_time(self):
+        # SEMPORT-02(11-25): 옛 규칙은 모든 짝을 $0-dl 하나로(여러 짝이면 multiply defined) · delread4~ $0-dl 250의 250을 Pd가 버려 지연 0이었음
+        # (진짜 Pd 확인) — 이 시험이 그 옛 동작을 정답으로 적고 있었다. 이제 짝마다 이름 · float 지연 = delread~ 이름 ms · 선은 '이름 짝'으로 보고.
+        text, rep = run(patch([box(1, 'tapin~ 1000'), box(2, 'tapout~ 250'), box(3, 'tapin~ 500'), box(4, 'tapout~ 20')], [cord(1, 0, 2, 0), cord(3, 0, 4, 0)]))
+        ls = lines_of(text)
+        self.assertIn('#X obj 0 0 delwrite~ $0-tap0 1000;', ls)
+        self.assertIn('#X obj 0 0 delread~ $0-tap0 250;', ls)
+        self.assertIn('#X obj 0 0 delwrite~ $0-tap2 500;', ls)
+        self.assertIn('#X obj 0 0 delread~ $0-tap2 20;', ls)
+        self.assertEqual(rep['dropped_cords'], [])
+        self.assertEqual(len(rep['paired_cords']), 2)
+        self.assertFalse(any(l.startswith('#X connect') for l in ls))
+        # 신호 지연 시간 → delread4~(근사 — 보간이 다름) · 여러 탭 tapout~는 미지원(정직하게)
+        text, rep = run(patch([box(1, 'tapin~ 100'), box(2, 'tapout~ 5'), box(3, 'sig~ 7', ), box(5, 'tapin~ 100'), box(6, 'tapout~ 5 10')],
+                              [cord(1, 0, 2, 0), cord(3, 0, 2, 0), cord(5, 0, 6, 0)]))
+        self.assertIn('#X obj 0 0 delread4~ $0-tap0;', lines_of(text))
+        self.assertEqual([i['level'] for i in rep['semantic']['items'] if i.get('max') == 'tapout~ 5'], ['approximate'])
+        self.assertEqual([u['max'] for u in rep['unconverted']], ['tapout~ 5 10'])
+        check_indices(self, text)
 
     def test_subpatch_and_fudi_mode(self):
         sub = {'boxes': [box(10, None, cls='inlet'), box(11, '* 2'), box(12, None, cls='outlet')], 'lines': [cord(10, 0, 11, 0), cord(11, 0, 12, 0)]}

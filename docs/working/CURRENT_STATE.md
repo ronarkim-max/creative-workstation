@@ -6,6 +6,11 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## AI-EXT-01 · SEMPORT-02 envelope·되먹임 지연·gate 원리 Max → Pd, 진짜 PCM 대조(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 2) — PC 미반영
+- 옛 변환기의 조용한 결함 4를 진짜 Pd로 찾고 고침: tap 짝 이름 겹침(multiply defined) · `delread4~ $0-dl 31.7` 지연 0 · `[pack 0. 30]` 인자 잃음 · 인자로 입출구 수 바뀌는 물체의 맞는 선 22개 버림. 새 규칙: tap 짝마다 `$0-tapN`·float 지연 `delread~` · line~ → vline~(구간 메시지 다시 씀) · gate 1 → spigot(입구 맞바꿈) · tanh~ → expr~.
+- 결과: tidewell FDN 못 옮김 = udpreceive 1(전 23) · 입력 넣으면 진짜 Pd 소리(옛: 무음). 시험 `app/tools/semport-dsp.test.ts` 6 + semport 7 · 파이썬 370(옛 결함을 적은 시험 2개 새 뜻으로) · convert-check(자리 62→38, 연결 20/20, 의도 2/2).
+- 남은 것: Max 실행 대조·tidewell 레벨 대조(PC) · tapout~ 여러 탭·gate N>1.
+
 ## AI-EXT-01 · SEMPORT-01 Max 사건 순서를 Pd에서 보존 + 의미 계약 분류(11-25 · `claude/ai-ext` · 사용자 11-25 21:01 지시 · 계획·AC: [AI_EXT_20261125.md](AI_EXT_20261125.md)) — PC 미반영
 - 찾은 것(진짜 Pd로 확인): Max는 한 출구 → 여러 입구를 받는 입구 자리 순(오른쪽→왼쪽, 아래→위 · Max 8 Tutorial 5), Pd 0.56.5는 선 만든 순 → 변환기가 `.maxpat` 선 차례로 쓰면 이름이 맞아도 차례가 틀림(`[+ ]` 두 입구 갈래: Max 2,4,6 / 옛 변환 Pd 1,3,5). 저장소 .maxpat 갈래 8개 중 7개가 실제로 달랐음.
 - 한 것: `maxpat2pd.py` 제어 갈래 → Max 차례 `[t a …]`(신호 갈래는 그대로 · `--order none` = 옛 동작) · 보고 `semantic`(항목마다 의미 보존/조건부 동등/근사/미지원 + 이유 + 근거, 전체 = 가장 약한 것) · fixture `integrations/pd-port/fixtures/event-order.maxpat` · 시험 `app/tools/semport.test.ts`(Max 규칙 신탁 + 진짜 Pd 사건 열 · 기준선이 틀림을 잡음 · 사람 편집 → 출력 바뀜 · 저장·다시 열기 · 원본 SHA) · `convert-check.ts`에 갈래·등급 열 · SKILL.md 규칙 `[run]`.
