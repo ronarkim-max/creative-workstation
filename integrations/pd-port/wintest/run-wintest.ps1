@@ -1,10 +1,11 @@
-# PD-MCP-PORT-01 Windows 실기기 시험: 사용자 PC의 진짜 Pure Data(pd.com -nogui -batch)로 시험 패치를 돌려 writesf~ wav를 만든다.
+﻿# PD-MCP-PORT-01 Windows 실기기 시험: 사용자 PC의 진짜 Pure Data(pd.com -nogui -batch)로 시험 패치를 돌려 writesf~ wav를 만든다.
 # 설치 없음(이미 있는 Pd만 씀). 패치·wav는 이 폴더 안에만 쓴다. 분석은 VM에서: node app/tools/pd-dsptest/wintest-analyze.ts <wav 폴더>
 #
 # 쓰기(PowerShell):
 #   1) 이 폴더(integrations/pd-port/wintest)의 *.pd 와 이 파일을 %USERPROFILE%\Documents\Creative-Workstation\pd-wintest 로 복사
 #   2) powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Documents\Creative-Workstation\pd-wintest\run-wintest.ps1"
 #   3) 같은 폴더에 sine440.wav · fm.wav · lowpass.wav · delay.wav + wintest-log.txt 가 생김 → VM으로 가져와 분석
+# PC 11-25 15:11: -batch는 계산이 실시간보다 훨씬 빨라 writesf~ 쓰기 줄이 따라가지 못하고 `pd quit`에 잘림('Bad file descriptor', 3초 중 0.1초만) → -nosound(실시간 시계)로 돌림.
 # 패치 규칙(11-25 PC에서 배운 것): -batch에서도 `; pd dsp 1`을 보내야 소리가 그려진다 · writesf~에는 open/start/stop만(bang 금지) ·
 #   [t b b b] 오른쪽부터: dsp 켬 → open+start → delay 뒤 stop + `; pd quit`.
 param(
@@ -28,7 +29,7 @@ foreach ($n in $names) {
   if (Test-Path $wav) { Remove-Item $wav }   # 이 시험이 만든 wav만(같은 이름) 다시 만듦
   $err = Join-Path $Dir "$n.stderr.txt"
   $t0 = Get-Date
-  $p = Start-Process -FilePath $PdCom -ArgumentList @('-nogui', '-batch', '-stderr', '-open', "`"$pd`"") -WorkingDirectory $Dir -NoNewWindow -PassThru -RedirectStandardError $err
+  $p = Start-Process -FilePath $PdCom -ArgumentList @('-nogui', '-nosound', '-stderr', '-open', "`"$pd`"") -WorkingDirectory $Dir -NoNewWindow -PassThru -RedirectStandardError $err
   $done = $p.WaitForExit($TimeoutSec * 1000)
   if (-not $done) { $p.Kill(); $why = "시간 넘음($TimeoutSec s) — 죽임" } else { $why = "끝남 코드 $($p.ExitCode)" }
   $ms = [int]((Get-Date) - $t0).TotalMilliseconds

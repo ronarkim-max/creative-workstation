@@ -27,3 +27,5 @@
 - 처음 두 번 실패(기록): ① [t b b] 오른쪽이 writesf~에 bang → 'no method for bang' ② -batch에서 `pd dsp 1` 없이 → 헤더만(80바이트). 둘 다 시험 패치 결함(Pd 규칙: batch도 DSP를 켜야 함) — Skill에 넣을 지식.
 
 결과물 5 곁가지(A): `integrations/pd-port/maxpat2pd.py`(.maxpat→.pd/FUDI, 못 옮긴 상자는 `max/<이름>`으로 자리·선 유지) + 시험 8개 — RECONSTRUCTED, 진짜 Pd에서 연 것 0건(B·C).
+
+- **15:11 PC 4개 과제 실측(Windows Pd 0.57, run-wintest.ps1 -nosound)**: sine440 → 440.039 Hz(배음 −145 dB) · fm → 측대역 fc±k·fm(k≤2) 모두 · lowpass(lop~ 1000) → −3 dB 1073.9 Hz(VM 1071 Hz와 같음) · delay → 250 ms — **4/4 통과**, 모두 healthy. 처음엔 -batch라 writesf~가 잘려 3/4 실패('Bad file descriptor') → -nosound로 고침(스크립트 반영).
