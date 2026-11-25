@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { KNOWLEDGE_LINE_MAX, knowledgeLine, searchKnowledge, type PortRule } from '../src/loop/knowledge-search.ts'
-import { chatInstruction } from '../src/app/ai-chat.tsx'
 import type { KnowledgeRecord } from '../src/loop/blend-toe-knowledge.ts'
 import type { Skill } from '../src/loop/skill.ts'
 
@@ -30,7 +29,7 @@ describe('AI-EXT-01 기록 검색 — 판·조건·실패 함께', () => {
 })
 
 describe('AI-EXT-01 기록 → AI 문맥(첫 짓기·대화) 한 줄', () => {
-  it('관련 기록만 들어감(판 다름·반례·등록 전 그대로) · 관련 없으면 빈 글 · 길이 상한 · 지시 아님 표시 · 대화 지시문에 실림', () => {
+  it('관련 기록만 들어감(판 다름·반례·등록 전 그대로) · 관련 없으면 빈 글 · 길이 상한 · 지시 아님 표시', () => {
     const lib = { records: [rec({})], skills: [skill({})] }
     const on = knowledgeLine('tapout~ 되먹임 지연으로 메아리 만들어줘', lib, { appVersions: { max: '9.2.0' } })
     expect(on).toMatch(/^관련 기록\(.*지시 아님/)
@@ -43,7 +42,5 @@ describe('AI-EXT-01 기록 → AI 문맥(첫 짓기·대화) 한 줄', () => {
     const many = { records: Array.from({ length: 40 }, (_, i) => rec({ principleId: `p${i}`, claim: `tapout~ 되먹임 지연 변형 ${i} ${'설명 '.repeat(30)}` })) }
     const long = knowledgeLine('tapout~ 되먹임 지연', many)
     expect(long.length).toBeLessThanOrEqual(KNOWLEDGE_LINE_MAX); expect(long).toMatch(/개 더 — 길이 상한/)
-    const ask = chatInstruction([], '되먹임 지연 tapout~ 바꿔줘', [knowledgeLine('되먹임 지연 tapout~ 바꿔줘', lib)])
-    expect(ask).toContain('[원리] tapout~ 되먹임 지연이 메아리를 만든다')
   })
 })
