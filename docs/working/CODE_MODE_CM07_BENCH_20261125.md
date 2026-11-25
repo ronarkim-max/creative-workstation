@@ -240,3 +240,11 @@ Implemented by: Claude(claude/cmo-bench) · Reviewed by: 없음(독립 검토 �
   | M01 | blocked | blocked | blocked | blocked — Max 에이전트 127.0.0.1:5002 없음(VM) |
   못 쓰는 추천 0(모든 arm) · H는 단순 과제에서 직접 도구를 고름(B01·B02 검색 0, 왕복 A와 같음 — 가짜 계획의 수라 효율 결론 아님).
 - **실모델 3차(구독 CLI, PC)** 순서(정본 9절 상한 그대로 — 1단계 최대 15회·입력 300만·15분, 한도 경고면 즉시 멈춤): ① Max 9에 `creative_workstation_max_mcp.maxpat` 열고 node.script `cw_max_mcp_node.js` 켜서 5002 확인 → M01 실연결 읽기·쓰기·run 되돌리기 readback(모델 0) ② PC 가짜 판 `-Cli fake`(Max 켜고) ③ 실모델 1단계 B01·B02·B09·M01 × H + M01 × A·B+·C+ (= 7회) → 결과 분석 뒤 2단계. **막힘: PC 작업 폴더 접근 거절(11-25 19:3x) — 사용자가 Add folder로 Documents\Creative-Workstation을 더하면 진행.**
+
+### 3차 — PC 실 Max 확인(11-25 21:0x~21:31, P52 dd61571 설치 뒤 · 모델 0)
+- **P52 설치**: 업데이트 exe(sha256 e86eac8c…) → update.log '업데이트 끝 · Commit dd615712' · 앱 켜짐·첫 화면 오류 없음(스크린샷 확인).
+- **Max 에이전트 5002**: 앱 패치의 에이전트는 '앱이 AI 부를 때만' 켜짐(정본 설계 그대로) → 벤치용으로 에이전트 물체만 든 새 패치 `cw_bench_max_agent.maxpat`(make_max_mcp_patch.py의 에이전트 부분 + `@autostart 1`, 우리 판 cw_max_mcp_node.js = 127.0.0.1만 — 원본 max_mcp_node.js는 모든 주소·cors * 라 안 씀)를 PC `mcp\maxmsp-mcp\MaxMSP_Agent`에 두고 Max에서 엶 → `127.0.0.1:5002 LISTENING`(netstat). 앱 다리(7424)는 그대로.
+- **실 Max 읽기·쓰기·되돌리기**(`tools/cm-max-probe.cjs`, [결과](cm-bench-results/2026-11-25-pc-fake-3/max-probe.json)): get_objects_in_patch → cwai_ cycle~ 333 더하기 → 있음 → get_object_attributes frequency 333 → 허브 remove(직접 길 AI 카드 되돌리기와 같은 길) "removed 1 of 1" → 다시 읽어 없음 — **6/6 PASS(실 Max 9 등급)**.
+- **M01 실 Max 판정**(가짜 CLI — 모델 아님, 진짜 Blender·진짜 Max·진짜 앱 작품 저장소): A·C+·H **PASS**(측정 h 0.9 → f 209 → 작품 식 m01_law(A=작품 · C+/H=run 후보) → Max cycle~ frequency 209 readback) · B+ FAIL(MCP만 arm엔 작품 후보 길 없음 — 예상) → [결과](cm-bench-results/2026-11-25-pc-fake-3/m01-summary.md).
+  - 고친 하네스 결함(코드로): ① 실 Max 답 꼴 = `get_objects_in_patch`에 상자 인자가 없음 → 판정이 우리(cwai_) cycle~의 `get_object_attributes`(frequency)를 읽음 · 원문 일부를 `measures.maxRaw/maxAttrs`에 기록 ② 가짜 CLI A가 Blender 답 JSON의 기록 번호(entry)를 높이로 읽던 것 → print 글에서 ③ 가짜 CLI에 Code Mode arm용 M01 계획이 없었음(Max 쓰기 허락 전) → 프로그램 하나로(측정·작품 후보·Max 둘·잇기).
+  - 관찰: PC A 회의 첫 Blender 부름이 122 s(사이드카 첫 기동 — Code Mode arm은 0.3 s) — 실모델 시간 비교에 끼면 A가 불리해지므로 실모델 판은 Blender를 미리 깨운 뒤 잼(아래).

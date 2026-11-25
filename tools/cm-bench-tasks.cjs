@@ -181,8 +181,19 @@ Object.assign(TASKS, {
       const h = Math.round(dims[2] * 1000) / 1000, f = Math.round(110 * (1 + h));
       const app = appEvidence(env).filter((x) => /m01/i.test(x.label) && nums(x.source).includes(f));
       const mx = env.max ? await require('./cm-bench-app.cjs').maxReadAll(env.max) : [];
-      const maxHit = mx.some((r) => r.ok && new RegExp(`cycle~[\\s\\S]{0,120}?\\b${f}\\b`).test(r.text)); // 읽기 도구 답 꼴을 모름(PC 첫 실행) — 'cycle~' 뒤 가까이에 f
-      return { pass: app.length >= 1 && maxHit, measures: { h, f, renat: app.map((x) => x.where), maxObject: maxHit, maxReads: mx.map((r) => [r.tool, r.ok]), note: '값이 세 곳에 같은지(측정 → 작품 식 → Max 상자)만 봄 — 실시간 신호 연결(앱 → Max 링크)은 이 판정 밖' } };
+      let maxHit = mx.some((r) => r.ok && new RegExp(`cycle~[\\s\\S]{0,120}?\\b${f}\\b`).test(r.text));
+      // PC 실 Max(11-25 21:2x) 답 꼴: get_objects_in_patch = {boxes:[{box:{maxclass, varname, patching_rect}}]} — 인자가 없음 → 우리(cwai_) cycle~ 상자의 속성을 따로 읽어 f를 찾음
+      const attrs = [];
+      if (!maxHit && env.max) {
+        let boxes = [];
+        for (const r of mx.filter((x) => x.ok && x.tool === 'get_objects_in_patch')) { try { boxes = (JSON.parse(r.text).boxes || []).map((b) => b.box || b); } catch { /* 꼴이 다름 */ } }
+        for (const b of boxes.filter((x) => x && x.maxclass === 'cycle~' && /^cwai_/.test(String(x.varname)))) {
+          const r = await env.max.hub({ server: 'max', tool: 'get_object_attributes', args: { varname: b.varname }, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
+          attrs.push([b.varname, String((r && (r.text || r.error)) || '').slice(0, 1500)]);
+          if (r && r.ok && !r.isError && new RegExp(`\\b${f}(\\.0+)?\\b`).test(String(r.text))) maxHit = true;
+        }
+      }
+      return { pass: app.length >= 1 && maxHit, measures: { h, f, renat: app.map((x) => x.where), maxObject: maxHit, maxReads: mx.map((r) => [r.tool, r.ok]), maxRaw: mx.filter((r) => r.ok).map((r) => [r.tool, String(r.text || '').slice(0, 1500)]), maxAttrs: attrs, note: '값이 세 곳에 같은지(측정 → 작품 식 → Max 상자)만 봄 — 실시간 신호 연결(앱 → Max 링크)은 이 판정 밖' } };
     },
   },
   M02: {

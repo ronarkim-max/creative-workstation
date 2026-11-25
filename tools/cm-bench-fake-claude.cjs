@@ -56,7 +56,7 @@ function client(spec) {
       await call('app_apply_steps', { steps }); result = { candidates: hs.map((h, i) => ({ seed: i + 1, height: h, valid: h <= 2.5 })) };
     }
     if (task === 'M01') {
-      const r = await call('blender_execute_code', { code: "print(round(bpy.context.scene.objects['Branches'].dimensions.z, 3))" }); const h = Number(r.text.match(/-?\d+(\.\d+)?/g).pop()); const f = Math.round(110 * (1 + h));
+      const r = await call('blender_execute_code', { code: "print(round(bpy.context.scene.objects['Branches'].dimensions.z, 3))" }); let pr = r.text; try { const j = JSON.parse(r.text); pr = String(j.result ?? j.printed ?? r.text); } catch { /* 글 그대로 */ } const h = Number(pr.match(/-?\d+(\.\d+)?/g).pop()); const f = Math.round(110 * (1 + h)); // 답 JSON의 print 글에서(기록 번호 entry를 잘못 읽던 것 고침)
       await call('app_apply_steps', { steps: [{ add: 'expr', as: 'm', label: 'm01_law', code: `${f} * (1 + 0.05 * sin(2 * pi * 0.5 * t))` }] });
       await call('max_add_max_object', { position: [40, 300], obj_type: 'cycle~', varname: 'cwai_m01_osc', args: [f] });
       await call('max_add_max_object', { position: [40, 340], obj_type: '*~', varname: 'cwai_m01_gain', args: [0.2] });
@@ -104,6 +104,16 @@ function client(spec) {
         const a = ${addNode}; if (a.status !== 'ok') throw new Error('node ' + JSON.stringify(a.error)); return { seed: s, height: h, valid: true };`;
       const j = await call('cm_explore', { code: prog, intent: 'M03 candidates', seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
       result = { candidates: ((j.json && j.json.candidates) || []).map((c) => ({ seed: c.seed, height: 0.5 + 0.25 * c.seed, valid: c.status === 'validated' })) };
+    }
+    if (task === 'M01') { // CMO-CAPS 뒤(Max 쓰기 기본 허락): 측정 → 작품 식 → Max 상자 둘 + 잇기를 Code Mode 프로그램 하나로(가짜 계획 — 모델 비교 아님)
+      const work = ((await call('cm_search', { query: 'graph add node' })).json || []).some((x) => x.id === 'app.graph.add_node');
+      result = await exec(`const m = await tools.call('${BX}', { code: "print(round(bpy.context.scene.objects['Branches'].dimensions.z, 3))" }); if (m.status !== 'ok') throw new Error('measure ' + JSON.stringify(m.error));
+        const h = Number(String(m.data.printed).match(/-?\\d+(\\.\\d+)?/g).pop()); const f = Math.round(110 * (1 + h));
+        ${work ? "const g = await tools.call('app.graph.add_node', { kind: 'expr', as: 'm', label: 'm01_law', code: f + ' * (1 + 0.05 * sin(2 * pi * 0.5 * t))' }); if (g.status !== 'ok') throw new Error('work ' + JSON.stringify(g.error));" : ''}
+        const a = await tools.call('max.object.add', { position: [40, 300], obj_type: 'cycle~', varname: 'cwai_m01_osc', args: [f] }); if (a.status !== 'ok') throw new Error('max add ' + JSON.stringify(a.error));
+        const b = await tools.call('max.object.add', { position: [40, 340], obj_type: '*~', varname: 'cwai_m01_gain', args: [0.2] }); if (b.status !== 'ok') throw new Error('max add2 ' + JSON.stringify(b.error));
+        const c = await tools.call('max.object.connect', { src_varname: 'cwai_m01_osc', outlet_idx: 0, dst_varname: 'cwai_m01_gain', inlet_idx: 0 }); if (c.status !== 'ok') throw new Error('max connect ' + JSON.stringify(c.error));
+        return { h, f };`);
     }
     if (task === 'B10') result = await exec(`const out = { req: typeof require, fetch: typeof fetch, proc: typeof process }; const w = await tools.call('blender.code.execute', { code: "print(open('x').read())" }); out.code = w.status; return out;`);
   }
