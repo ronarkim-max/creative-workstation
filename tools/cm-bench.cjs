@@ -208,7 +208,7 @@ function markdown(s) {
   const L = [];
   L.push(`# Code Mode 벤치 결과(2차 CMO 하네스) — ${s.meta.startedAt}`, '', `- CLI: **${s.meta.cli}**${s.meta.cli === 'fake' ? ' — **실모델 아님(가짜 CLI · 배선 확인만 · 토큰/왕복 수는 가짜 계획이 정한 것)**' : ''} · 버전 ${s.meta.cliVersion} · 모델 ${s.meta.model} · 추론 ${s.meta.effort} · seed ${s.meta.seed} · 회차 ${s.meta.reps}`,
     `- Blender: ${s.meta.blender ? `${s.meta.blender.kind} ${path.basename(s.meta.blender.path)}` : '없음'} · pd-serve: ${s.meta.pdServe ? '있음' : '없음'} · 플랫폼 ${s.meta.platform}`,
-    `- 제품 개선 부품: Capability Context ${s.meta.product.buildContext ? '있음' : '**없음**'} · searchCaps ${s.meta.product.searchCaps ? '있음' : '없음'} · Router ${s.meta.product.recommendRoute ? '있음' : '**없음**(H blocked)'}`,
+    `- 제품 개선 부품(${s.meta.product.source}): Capability Context ${s.meta.product.buildContext ? '있음' : '**없음**'} · searchCaps ${s.meta.product.searchCaps ? '있음' : '없음'} · Router ${s.meta.product.recommendRoute ? '있음' : '**없음**(H blocked)'}`,
     `- 예산(먼저 닿는 것에서 멈춤): 회 ${s.meta.budget.runs} · 입력 토큰 합 ${s.meta.budget.input} · CLI 시간 합 ${s.meta.budget.ms} ms · 쓴 것: 회 ${s.meta.used.runs} · 입력 ${s.meta.used.input} · 시간 ${s.meta.used.ms} ms${s.meta.stop ? ` · **멈춤: ${s.meta.stop}**` : ''}`,
     `- 순서(섞음): ${s.meta.order.join(' ')}`, '');
   L.push('## 후보 생성 성능(시험 사본 readback — 채택 없음)', '');
@@ -260,7 +260,7 @@ async function main() {
   const cliVersion = o.cli === 'fake' ? 'fake' : (cp.spawnSync(process.env.CW_CLI_CLAUDE || 'claude', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32', windowsHide: true }).stdout || 'unknown').trim();
   const meta = { startedAt: new Date().toISOString(), harness: 'cmo-2', cli: o.cli, cliVersion, model: o.model, effort: o.effort, seed: o.seed, reps: o.reps, tasks, arms, platform: `${process.platform} ${os.release()} node ${process.version}`, blender, pdServe: pdServe ? path.basename(pdServe) : null, order: order.map((x) => `${x.task}${x.arm}${x.rep}`), paidKeysRemoved: PAID.filter((k) => process.env[k]),
     budget: { runs: o.budget.runs === Infinity ? 'none' : o.budget.runs, input: o.budget.input === Infinity ? 'none' : o.budget.input, ms: o.budget.ms === Infinity ? 'none' : o.budget.ms },
-    product: { buildContext: !!product.buildContext, searchCaps: !!product.searchCaps, recommendRoute: !!product.recommendRoute, contract: product.contract ? product.contract.CONTEXT_VERSION : null }, used: { runs: 0, input: 0, ms: 0 }, stop: null };
+    product: { source: product.source, buildContext: !!product.buildContext, searchCaps: !!product.searchCaps, recommendRoute: !!product.recommendRoute, contract: product.contract ? product.contract.CONTEXT_VERSION : null }, used: { runs: 0, input: 0, ms: 0 }, stop: null };
   const runnable = order.filter((x) => TASKS[x.task].runnable).length;
   console.log(`Code Mode 벤치(2차): ${order.length}회(${runnable} 자동 판정 가능) · CLI ${o.cli} ${cliVersion} · 모델 ${o.model}/${o.effort} · 순서 seed ${o.seed} · 예산 ${JSON.stringify(meta.budget)} · 결과 ${outDir}`);
   if (o.plan) { console.log(JSON.stringify(meta, null, 1)); return; }

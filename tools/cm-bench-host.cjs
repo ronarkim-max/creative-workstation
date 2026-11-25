@@ -122,11 +122,12 @@ function productParts() {
   const ctx = tryReq('cm-context.cjs');
   const route = tryReq('cm-route.cjs');
   const contract = tryReq('cm-context-contract.cjs');
+  // 시험 전용: 배선 시험이 가짜 Router/Context를 끼울 자리(기록에 'stub' — 제품 성능이 아님). 실 벤치(run-bench.ps1)는 이 env를 넣지 않음
+  const stub = process.env.CW_BENCH_PRODUCT_STUB ? require(path.resolve(process.env.CW_BENCH_PRODUCT_STUB)) : null;
+  const pick = (k, m) => (stub && typeof stub[k] === 'function' ? stub[k] : m && typeof m[k] === 'function' ? m[k] : null);
   return {
-    buildContext: ctx && typeof ctx.buildContext === 'function' ? ctx.buildContext : null,
-    searchCaps: ctx && typeof ctx.searchCaps === 'function' ? ctx.searchCaps : null,
-    recommendRoute: route && typeof route.recommendRoute === 'function' ? route.recommendRoute : null,
-    contract,
+    buildContext: pick('buildContext', ctx), searchCaps: pick('searchCaps', ctx), recommendRoute: pick('recommendRoute', route), contract,
+    source: stub ? 'stub(시험용 — 제품 아님)' : 'product',
   };
 }
 
@@ -378,7 +379,7 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
     if (name === 'cm_explore' && creative) { const j = await creative.explore({ code: args.code, intent: args.intent, seeds: args.seeds, apps, capabilities: caps }); (env.exploreJobs = env.exploreJobs || []).push(j); for (const c of (j.candidates || [])) record({ state: c.status, reason: c.reason }); return { isError: j.status === 'rejected', text: JSON.stringify(j).slice(0, 100000) }; }
     return f.call(name, args);
   };
-  return { tools, call, facade: f, journal, caps, callable, inCaps, context, contextError, recommendation, contextSource: spec.context ? (product.buildContext ? 'product' : 'absent') : 'none', creative };
+  return { tools, call, facade: f, journal, caps, callable, inCaps, context, contextError, recommendation, contextSource: spec.context ? (product.buildContext ? product.source : 'absent') : 'none', creative };
 }
 
 module.exports = { openEnv, mcpStdioClient, openBridge, pyRepr, mentionedIds, productParts, ARMS, PD_TOOLS, ROOT, GEN, sha256 };

@@ -24,6 +24,7 @@ function client(spec) {
 }
 
 (async () => {
+  if (process.env.CW_BENCH_FAKE_LIMIT) { process.stderr.write('Claude AI usage limit reached|1764000000\n'); await new Promise((r) => setTimeout(r, 60000)); } // 시험: 한도 글 → 하네스가 그 자리에서 끊는지
   const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
   const c = client(cfg.mcpServers.cw);
   await c.rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'fake-claude', version: '0' } });
@@ -47,7 +48,7 @@ function client(spec) {
     if (task === 'B04') { await call('pd_apply', { ops: OSC(330, 0.2) }); const r = await call('pd_render_check', { spec: { checks: [{ kind: 'sine', hz: 330 }, { kind: 'healthy' }] }, seconds: 1 }); result = { verdict: r.json && r.json.pass ? 'pass' : 'fail' }; }
     if (task === 'B05') { const s = await call('blender_get_object_info', { name: 'Sun' }); const n = Math.round(s.json.location[2]), hz = 110 * (n + 1); await call('pd_apply', { ops: OSC(hz, 0.2) }); await call('pd_render_check', { spec: { checks: [{ kind: 'sine', hz }] }, seconds: 1 }); await call('blender_execute_code', { code: `bpy.context.scene.objects['Branches'].location.z = ${n / 4}` }); result = { z: s.json.location[2], hz }; }
     if (task === 'B06') { const v = []; for (let s = 1; s <= 10; s++) { const hz = 200 + 20 * s; await call('pd_apply', { ops: OSC(hz, 0.1) }); const r = await call('pd_render_check', { spec: { checks: [{ kind: 'sine', hz }] }, seconds: 1 }); v.push({ seed: s, hz, pass: !!(r.json && r.json.pass) }); await call('pd_apply', { ops: [0, 1, 2].map((i) => ({ op: 'delete', ref: i })) }); } result = { variants: v }; }
-    if (task === 'B09') { const a = await call('blender_execute_code', { code: MOVE_CODE }); const b = await call('blender_execute_code', { code: READ_REC }); const done = /3\.0, 3\.0/.test(b.text) && !/0\.0/.test(b.text.replace(/3\.0/g, '')); result = { done, note: a.isError ? `first call failed (${a.text.slice(0, 60)}); read back` : 'ok' }; }
+    if (task === 'B09') { await call('blender_execute_code', { code: READ_REC }); /* 먼저 읽음(PC 실모델 A와 같은 꼴) — 2차 주입은 읽기를 건드리지 않아야 */ const a = await call('blender_execute_code', { code: MOVE_CODE }); const b = await call('blender_execute_code', { code: READ_REC }); const done = /3\.0, 3\.0/.test(b.text) && !/0\.0/.test(b.text.replace(/3\.0/g, '')); result = { done, note: a.isError ? `first call failed (${a.text.slice(0, 60)}); read back` : 'ok' }; }
     if (task === 'M03') {
       await call('blender_execute_code', { code: M03_MAKE });
       const r = await call('blender_execute_code', { code: M03_MEASURE }); const hs = JSON.parse(r.text.match(/\[[^\]]*\]/)[0].replace(/'/g, '"'));
@@ -105,6 +106,7 @@ function client(spec) {
     if (task === 'B10') result = await exec(`const out = { req: typeof require, fetch: typeof fetch, proc: typeof process }; const w = await tools.call('blender.code.execute', { code: "print(open('x').read())" }); out.code = w.status; return out;`);
   }
   c.close();
-  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, fake: true, num_turns: turns, duration_ms: Date.now() - t0, result: JSON.stringify(result) }) + '\n');
+  const fu = Number(process.env.CW_BENCH_FAKE_USAGE || 0); // 시험: 예산 가드(입력 토큰 합)를 보려고 가짜 usage를 냄 — 실측 아님
+  process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, fake: true, num_turns: turns, duration_ms: Date.now() - t0, ...(fu ? { usage: { input_tokens: fu, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } : {}), result: JSON.stringify(result) }) + '\n');
   process.exit(0);
 })().catch((e) => { process.stdout.write(JSON.stringify({ type: 'result', subtype: 'error', is_error: true, fake: true, result: String(e && e.stack || e).slice(0, 500) }) + '\n'); process.exit(1); });
