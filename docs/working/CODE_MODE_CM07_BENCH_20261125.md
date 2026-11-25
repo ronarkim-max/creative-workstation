@@ -226,3 +226,17 @@ Implemented by: Claude(claude/cmo-bench) · Reviewed by: 없음(독립 검토 �
 - 검색·설명 0회 목표 FAIL(B+ 최대 2·C+ 최대 1, 복합 중앙값 B+ 6·C+ 2) — Context가 줄였지만 0은 아님.
 - 사용할 수 없는 추천 0건 PASS · 원본·권한·무단 채택·중복 쓰기 위반 0 PASS · 종량제 0원 PASS.
 - 1차 대비: B01 C+ 8→4 왕복·187.8k→108.4k(−42%), B02 C+ 6→3·162k→83k(−49%) — Context·라우터 효과로 단순 작업 격차가 크게 줄었으나 아직 A보다 무거움.
+
+
+## 3차 준비(사용자 11-25 18:18 결정 4) — 모델 없는 자동 판(VM 11-25 20:01) · 실모델은 PC 폴더 접근 뒤
+18:18에 맡긴 서브에이전트 브랜치 claude/cmo-bench2는 GitHub에 올라오지 않아(옛 VM과 함께 사라짐) 이 세션이 다시 함.
+- 하네스를 제품 규칙에 맞춤: B+·C+·H run 허락 = 제품 기본 허락(읽기 + WRITE_CAPS + **DEFAULT_EXTRA** — 결정 1·3에서 더한 bpy 일괄·Max 쓰기·TD 짓기) ∩ 그 arm의 길 · run에 제품과 같은 Max·TD 되돌리기(`ai-mcp cmExt` = 같은 undoOne + readback). 하네스가 제품보다 넓히지 않음은 그대로.
+- 결정 2 반영: 개별 쓰기 100번도 run 체크포인트로 되돌림(CMO-BTX) — 예전 'B 개별 쓰기 = blocked'는 더 나오지 않음.
+- **모델 0 자동 판**(가짜 CLI — **실모델 아님**, 진짜 bpy 5.3·진짜 사이드카·진짜 pd-serve·진짜 QuickJS worker·진짜 broker·제품 Context·Router): `node tools/cm-bench.cjs --cli fake --tasks B01,B02,B09,M01,M03 --arms A,B+,C+,H --seed 20261125` → [결과](cm-bench-results/2026-11-25-vm-3-fake/summary.md)
+  | 과제 | A | B+ | C+ | H |
+  |---|---|---|---|---|
+  | B01·B02·B09 | PASS | PASS | PASS | PASS |
+  | M03 | PASS | FAIL(MCP만 arm엔 작품 후보 길 없음 — app.work.apply도 Code Mode에서는 후보=native만, 예상됨) | PASS | PASS |
+  | M01 | blocked | blocked | blocked | blocked — Max 에이전트 127.0.0.1:5002 없음(VM) |
+  못 쓰는 추천 0(모든 arm) · H는 단순 과제에서 직접 도구를 고름(B01·B02 검색 0, 왕복 A와 같음 — 가짜 계획의 수라 효율 결론 아님).
+- **실모델 3차(구독 CLI, PC)** 순서(정본 9절 상한 그대로 — 1단계 최대 15회·입력 300만·15분, 한도 경고면 즉시 멈춤): ① Max 9에 `creative_workstation_max_mcp.maxpat` 열고 node.script `cw_max_mcp_node.js` 켜서 5002 확인 → M01 실연결 읽기·쓰기·run 되돌리기 readback(모델 0) ② PC 가짜 판 `-Cli fake`(Max 켜고) ③ 실모델 1단계 B01·B02·B09·M01 × H + M01 × A·B+·C+ (= 7회) → 결과 분석 뒤 2단계. **막힘: PC 작업 폴더 접근 거절(11-25 19:3x) — 사용자가 Add folder로 Documents\Creative-Workstation을 더하면 진행.**

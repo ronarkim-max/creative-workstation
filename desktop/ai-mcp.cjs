@@ -409,7 +409,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => call(r, r.servers, n, a, o), done: () => r.done } : null;
   };
   const sessions = () => [...live.values()].filter((r) => !r.done).map((r) => ({ id: r.id, part: r.part, started: r.started, apps: Object.keys(r.servers).filter((k) => r.servers[k] && r.servers[k].ok) }));
-  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current };
+  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current, cmExt: (id) => require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run: (typeof id === 'string' ? live.get(id) : current) || null }) }; // CMO-CAPS: 같은 Max·TD 되돌리기(벤치 하네스·시험)
 }
 
 /** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */

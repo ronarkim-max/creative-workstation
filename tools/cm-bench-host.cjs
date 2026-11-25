@@ -265,7 +265,7 @@ async function openEnv({ arm, task, blender, pdServe, runDir, now = Date.now, pr
   let fx = null;
   if (spec.codeMode) {
     if (spec.router && !product.recommendRoute) throw Object.assign(new Error('H: Router(recommendRoute — claude/cmo-router desktop/cm-route.cjs)가 이 사본에 없음 → H는 blocked(가짜 추천을 만들지 않음)'), { blocked: true });
-    fx = await codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLocal, now, locks, product, prompt, directTools: direct.map((t) => t.name) });
+    fx = await codeModeArm({ arm, spec, car, session, ext: aiMcp.cmExt(), env, task, pdChild, pdLocal, now, locks, product, prompt, directTools: direct.map((t) => t.name) });
     env.codeMode = fx;
   }
   tools = [...direct, ...(fx ? fx.tools : [])];
@@ -293,7 +293,7 @@ async function openEnv({ arm, task, blender, pdServe, runDir, now = Date.now, pr
 }
 
 /** Code Mode arm(B·C·B+·C+·H): 같은 쓰기 façade(createWriteFacade + run 상태 기계) — 노출 도구 같음, route·허락 계산만 다름 */
-async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLocal, now, locks, product, prompt, directTools = [] }) {
+async function codeModeArm({ arm, spec, car, session, ext = null, env, task, pdChild, pdLocal, now, locks, product, prompt, directTools = [] }) {
   const C = require(D('cm-contract.cjs'));
   const { createRegistry, BUILTIN } = require(D('cm-registry.cjs'));
   const { createJournal } = require(D('cm-journal.cjs'));
@@ -315,7 +315,7 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
   const appCm = mixed && env.app ? env.app.cm : null; // app.graph.*(native · 후보는 작품 밖) — MCP만인 arm에는 없음(그 arm의 작품 쓰기는 app.work.apply = 직접 길)
   const av = () => ({ ...(session() ? session().av : {}), blender: { ok: !!car }, ...(appCm || (env.app && session() && session().av.app && session().av.app.ok) ? { app: { ok: true } } : {}), ...(hasPd ? { pdEngine: { ok: true, tools: PD_TOOLS } } : {}) });
   const sess = () => { const s = session(); return s ? { ...s, av: { ...s.av, ...(hasPd ? { pdEngine: { ok: true, tools: PD_TOOLS } } : {}), blender: s.av.blender } } : null; };
-  const makeTx = (o) => createRunTx({ ...o, av, routes, session: sess, now });
+  const makeTx = (o) => createRunTx({ ...o, av, routes, session: sess, now, ...(ext ? { ext } : {}) }); // CMO-CAPS: 제품과 같은 Max·TD run 되돌리기
   const sandbox = createSandbox({ node: { command: process.execPath } });
   const journal = createJournal();
   const f = createWriteFacade({ sandbox, registry, journal, car, app: appCm, av, now, makeTx, locks });
@@ -335,7 +335,7 @@ async function codeModeArm({ arm, spec, car, session, env, task, pdChild, pdLoca
   else { // B+·C+·H: **제품 기본 허락 규칙 그대로**(cm-run-tx begin: 읽기 + 좁은 쓰기 WRITE_CAPS) ∩ 이 arm의 길로 실제로 부를 수 있는 것 — 손 목록 아님(B01-B 고침) ·
     // 하네스가 제품보다 넓히지 않음(raw blender.code.execute·app.work.apply·max 쓰기 등 제품 Code Mode 기본 허락 밖은 빼고 기록 — 직접 길(A·H의 직접 도구)에는 그대로 있음)
     // 따로 도는 Pd 엔진(pd.engine.*)은 CM-06 cm-create와 같이 run에 넣음(제품 앱 부름 배선은 아직 — CM04-ENGINE-WIRE)
-    const NARROW = new Set(require(D('cm-write.cjs')).WRITE_CAPS.map((c) => c.id));
+    const NARROW = new Set([...require(D('cm-write.cjs')).WRITE_CAPS.map((c) => c.id), ...(require(D('cm-write.cjs')).DEFAULT_EXTRA || [])]); // CMO-CAPS: 제품 기본 허락(11-25 18:18 결정 1·3)과 같게
     const nativeOk = (c) => (c.via === 'pdEngine' ? hasPd : c.app === 'blender' ? !!car : c.app === 'app' ? !!appCm : false);
     const routeOk = (c) => c.routes.some((r) => (r === 'mcp' && !!routes.mcp && (!c.via || hasPd)) || (r === 'native' && mixed && nativeOk(c)));
     const conn = reg.connected(av());
