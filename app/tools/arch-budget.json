@@ -4,6 +4,7 @@
  "typeCycleMax": 12,
  "files": {
   "desktop/connections.cjs": 31000,
+  "desktop/main.cjs": 40100,
   "app/src/app/App.tsx": 92000,
   "app/src/app/td-structure-view.tsx": 43000,
   "app/src/loop/trajectory.ts": 64000,

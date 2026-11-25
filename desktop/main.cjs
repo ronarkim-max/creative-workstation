@@ -353,6 +353,7 @@ ipcMain.handle('cw:app-run-stop', (event, payload) => { assertTrustedFrame(event
 ipcMain.handle('cw:app-run-status', (event) => { assertTrustedFrame(event); return appRunner.status(); });
 // AUTO-OPEN-01(사용자 11-21 09:26 "우리 앱을 키면은 터치 디자이너랑 맥스가 자동으로 열리게"): 설정(기본 켬)이면 앱 시작 때 설치된 TD·Max를 뒤에서 켬 + Claude 부르기 전에 깨움
 require('./rt-debug.cjs').wire(ipcMain, assertTrustedFrame); // RT-TDR-01
+require('./soak-log.cjs').wireApp(ipcMain, assertTrustedFrame, app); // SOAK-01
 const autoOpen = require('./app-autoopen.cjs').wireAutoOpen({ ipcMain, assertTrustedFrame, runner: appRunner, ensure: (t) => connections.mcpEnsure(t), file: () => path.join(app.getPath('userData'), 'app-autoopen.json') });
 
 // BLEND-EMBED-01(#112): 배포본 안 Blender(창 없음·공장 설정·자동 실행 끔)를 다른 프로세스로 — 화면은 줄 JSON 요청만(GPL 경계: 앱은 bpy를 불러들이지 않음).
