@@ -83,6 +83,8 @@ export const meshLive = {
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f) } },
 }
 const publish = (next: Map<NodeId, MeshNow>) => { now = next; version++; subs.forEach((f) => f()) }
+/** 시험·진단용(다른 __cw* 와 같이) — 받기·보내기 노드의 지금 값과 보낸 기록 */
+;(globalThis as unknown as { __cwMesh?: unknown }).__cwMesh = { live: meshLive, trace: meshTrace }
 
 /** 받기 노드 하나의 지금 값(받은 그대로) — 없거나 오래되면 null */
 export function readRaw(b: ExternalBinding, t = Date.now()): number | null {

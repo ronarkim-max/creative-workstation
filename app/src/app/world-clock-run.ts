@@ -17,6 +17,7 @@ import { worldClock, type WorldState } from '../loop/world-clock.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { musicTransport } from './music-shared.ts'
 import { blendLinkRun, playMusicOf } from './blend-link-run.ts'
+import { seqOutRun } from './seq-out-run.ts'
 import { blendSync } from './blend-client.ts'
 import { arrangePos } from './arrange-view-state.ts'
 import { blendRt } from './blend-rt-run.ts'
@@ -64,6 +65,8 @@ class WorldRun {
     const sync = () => { const p = this.doc(); if (!p) return; const tl = p.timeline, loop = worldLoop(p)
       // STIME-01: 되풀이 구간은 작품에 하나(model/world-loop.ts) — 재생기가 늘 샘플 단위로 넘김(타임라인 구간도 · 예전 WORLD-LOOP-GAP의 다시 켜기 없음)
       this.playerLoops = !!loop
+      // INTERPLAY-01 결함(코드로): 시퀀서 출력(SEQ-OUT-01)이 음악 편집 화면이 열려 있을 때만 음악을 알았음 → 타임라인 재생에서 TD·Max로 안 나감. 작품이 바뀔 때마다 여기서도 알림(편집 화면과 같은 식)
+      seqOutRun.setMusic(p.music ? playMusicOf(p) : null)
       worldClock.setTempo(tl?.tempo ?? [{ atBeat: 0, bpm: p.music?.bpm ?? p.timing?.bpm ?? 120 }], tl?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4, loopToBeats(loop)) }
     this.unsubStore = store.subscribe(sync); sync()
     worldClock.setDriver({

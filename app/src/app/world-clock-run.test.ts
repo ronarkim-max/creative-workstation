@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
-import { addTrack } from '../model/music-edit.ts'
+import { addTrack, paintSteps } from '../model/music-edit.ts'
+import { emptyMusic } from '../model/music.ts'
+import { seqOutRun } from './seq-out-run.ts'
 import { defaultTimeline } from '../model/timeline.ts'
 import { structureStores, type TdStructure } from '../loop/td-structure.ts'
 import { worldClock } from '../loop/world-clock.ts'
@@ -54,6 +56,27 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     heard.mockReturnValue(4.1 * 3840); vi.advanceTimersByTime(40) // 재생기가 넘김 → 들리는 자리가 구간 처음 쪽
     expect(play.mock.calls.length).toBe(calls)
     expect(worldClock.get().positionBeats).toBeCloseTo(4.1, 9)
+  })
+  it('INTERPLAY-01 결함: 시퀀서 출력(SEQ-OUT-01)은 음악 편집 화면 없이 타임라인 재생에서도 나감 — 월드 실행기가 작품 음악을 알려 줌', async () => {
+    const store = createDocumentStore(createSeedProject())
+    let k = 0
+    const nid = (x: string) => `${x}-ip${++k}`
+    let m = addTrack(emptyMusic(), 'bass', nid).music
+    const t = m.tracks[0]!.id
+    m = paintSteps(m, t, [0, 4, 8, 12], 'on')
+    m = { ...m, tracks: m.tracks.map((tr) => ({ ...tr, steps: tr.steps.map((s, i) => ({ ...s, id: `s-ip-${i}` })) })) }
+    m = { ...m, outs: [{ id: 'o-ip', app: 'touchdesigner', track: t, what: 'note', name: 'ip_pulse', min: 0, max: 1, on: true }] }
+    const r = store.dispatch(tx([{ type: 'music.set', args: { music: { ...m, bpm: 120 } } }])); expect(r.ok, JSON.stringify(r)).toBe(true)
+    vi.spyOn(musicTransport, 'play').mockImplementation(async () => { musicTransport.state = 'playing'; (musicTransport as unknown as { emit(): void }).emit() })
+    vi.spyOn(musicTransport, 'stop').mockImplementation(() => { musicTransport.state = 'off'; (musicTransport as unknown as { emit(): void }).emit() })
+    const heard = vi.spyOn(musicTransport, 'heardTickSmooth').mockReturnValue(0)
+    detach = worldRun.attach(store) // 음악 편집 화면(music-editor)은 이 시험에 없음
+    worldClock.seek(0); worldClock.play(); await Promise.resolve()
+    expect(seqOutRun.getView().running).toBe(true)
+    heard.mockReturnValue(3840 * 4); vi.advanceTimersByTime(200); await Promise.resolve()
+    const seq = sent.filter((x) => x.target === 'touchdesigner').flatMap((x) => x.messages).filter((x) => x.address === '/cw/seq/ip_pulse')
+    expect(seq.length).toBeGreaterThan(0)
+    worldClock.stop(); expect(seqOutRun.getView().running).toBe(false)
   })
   it('TouchDesigner·Max(WORLD-UDP-01): 다리가 안 이어져도 /cw/world/seconds·beat·bpm·playing을 UDP로 보냄(받는 패치만 있으면 따라감) · 다리 상태는 글로 · 받았는지는 모름', async () => {
     const store = createDocumentStore(createSeedProject())
