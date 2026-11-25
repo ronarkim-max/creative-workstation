@@ -43,4 +43,21 @@ function pdDirectFudi(tool, a) {
   }
 }
 
-module.exports = { PD_TOOLS, PD_ATOM, pdAtoms, pdXY, pdMcpArgs, pdDirectFudi };
+/**
+ * PD-INTEG: 직접 길의 만들기·잇기·끊기 도구를 공통 조작 계층(patch-control) 연산 하나로 — 이름·인자는 그대로(pdDirectFudi가 먼저 검사).
+ * 다른 점(pd-mcp-server.cjs 호환 이름과 같음): 없는 상자·없는 입출구·신호→제어는 작품에 닿기 전에 이유와 함께 거절. 해당 없는 도구는 null.
+ */
+function pdLegacyOps(tool, a) {
+  const xy = { x: pdXY(a.x, 50), y: pdXY(a.y, 50) };
+  const fixed = { pd_create_bang: 'bng', pd_create_toggle: 'tgl', pd_create_number_box: 'nbx', pd_create_slider: 'hsl' };
+  switch (tool) {
+    case 'pd_create_object': return [{ op: 'create', text: [a.type, ...(a.args ?? [])].join(' '), ...xy }];
+    case 'pd_create_message': return [{ op: 'create', kind: 'msg', text: a.atoms.join(' '), ...xy }];
+    case 'pd_create_floatatom': return [{ op: 'create', kind: 'floatatom', ...xy }];
+    case 'pd_create_comment': return [{ op: 'create', kind: 'text', text: (a.atoms ?? a.text.split(/\s+/)).join(' '), ...xy }];
+    case 'pd_connect': case 'pd_disconnect': return [{ op: tool === 'pd_connect' ? 'connect' : 'disconnect', from: a.source_id, outlet: a.source_outlet ?? 0, to: a.target_id, inlet: a.target_inlet ?? 0 }];
+    default: return fixed[tool] ? [{ op: 'create', text: fixed[tool], ...xy }] : null;
+  }
+}
+
+module.exports = { PD_TOOLS, PD_ATOM, pdAtoms, pdXY, pdMcpArgs, pdDirectFudi, pdLegacyOps };

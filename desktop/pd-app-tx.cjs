@@ -21,6 +21,7 @@ const { opsFromCodeIsolated } = require('./patch-control-code.cjs');
 const { splitFudi } = require('./pd-bridge.cjs');
 
 const MAIN = 'pd-canvas';
+const PATCH_COMPACT = 48000;
 const DSPTEST_CLI = path.join(__dirname, '..', 'app', 'tools', 'pd-dsptest', 'cli.ts');
 /** 기본 건강 검사: 가짜 음 하나(시퀀서와 같은 받는 이름) 뒤 1초 — NaN·Inf·클리핑·DC·무음 */
 const DEFAULT_SPEC = { seconds: 1, before: '__send cw_pitch 60;\n__send cw_vel 0.8;\n__send cw_gate 1;', checks: [{ kind: 'healthy' }] };
@@ -126,6 +127,7 @@ async function appPdTx({ ask, inject, ops, code, dryRun = false, spec, label, en
     const out = { ok: r.ok, phase: r.phase, errors: r.errors, errorCount: r.errorCount, warnings, diff: r.diff, created: r.created, engine: engine ? 'pd-serve(같은 C)' : '앱 안 Pd(wasm)', committed: false };
     if (r.rollback) out.rollback = { done: true, note: '작품에는 아무것도 안 넣음' };
     if (!r.ok || dryRun) { out.ms = Date.now() - t0; return out; }
+    if (text.patch.length > PATCH_COMPACT) text.patch = graphToFudi(await probe(text.patch)); // 이어 붙인 글이 길면 정본 꼴로(pd-bridge.ts PD_PATCH_COMPACT와 같은 규칙)
     if (text.patch !== (cur.patch || '')) {
       const set = await ask({ op: 'set', patch: text.patch, expect: cur.patch || '', label: label || `Pd · AI 거래 · 연산 ${ops.length}개` });
       if (!set || !set.ok) { out.ok = false; out.phase = 'commit'; out.errors = [String((set && set.error) || '화면이 안 받음')]; out.ms = Date.now() - t0; return out; }

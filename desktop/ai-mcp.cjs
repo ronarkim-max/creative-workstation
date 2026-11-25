@@ -33,7 +33,7 @@ const BLENDER_MCP_PORT = 9876;
 const READ_PREFIX = /^(get|list|read|describe|find|search|inspect)_/;
 const MAX_WRITE = new Set(['add_max_object', 'connect_max_objects', 'set_number', 'set_message_text', 'set_object_attribute', 'remove_max_object']);
 const MAX_CALLS = 120;
-const { PD_TOOLS, pdMcpArgs, pdDirectFudi } = require('./ai-mcp-pd.cjs');
+const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 const { appPdTx, APP_TX_TOOLS, APP_TX_NAMES, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
 
@@ -294,6 +294,15 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       if (name === 'pd_get_state' || name === 'pd_resync_index') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
       const f = pdDirectFudi(name, a);
       if (f.error) return done(f.error, true);
+      const lops = pdLegacyOps(name, a);
+      if (lops) { // PD-INTEG: 같은 이름·인자 → 공통 조작 계층 거래 하나(사전 검사·전후 비교·한 번에 넣기 = 실행 취소 한 칸)
+        const r = await appPdTx({ ask: pd.ask, inject: pd.bridge.inject, ops: lops, verify: null, label: `Pd · AI · ${name}` });
+        if (r.phase !== 'read') { // 'read' = 화면이 거래 질문(patch)을 모름(옛 화면) → 아래 옛 길(문장 그대로)
+          rec.route = 'direct-tx';
+          if (r.committed) run.writes.pd.push({ tool: name, at: rec.at });
+          return r.ok ? done(JSON.stringify({ ok: true, sent: f.fudi, objects: r.objects, engine: r.engine })) : done(`Pd가 받지 않음(${r.phase}): ${(r.errors || []).join(' · ').slice(0, 400)}`, true);
+        }
+      }
       const n = pd.bridge.inject(f.fudi, 'ai-direct');
       if (!n) return done(`앱이 이 글을 받지 않았어요: ${pd.bridge.stats().lastReject}`, true);
       run.writes.pd.push({ tool: name, at: rec.at });
