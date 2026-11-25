@@ -20,6 +20,7 @@
 | CMO-8 새 과제·비교군(정본 8절) | **PARTIAL** — M01(Blender→Renat→Max: Max 실앱 없으면 blocked — VM blocked 확인 · B+/C+는 제품 기본 허락에 Max 쓰기 없음) · M02 blocked(TD 허브 미구현) · M03(가짜 판 A·C+·H PASS · B+ FAIL = MCP만 arm에 작품 후보 길 없음) · 비교군 A/B+/C+/H — 제품 Context·Router 씀(CODE_MODE_OPT_CONTEXT 4절 방법) · 못 쓰는 추천 0 | 같은 문서 8·10절 |
 | CMO-9 1차 실모델 시험 | **PARTIAL(실측 12회 · 11-25 18:14 PC)** — 복합 M03: C+ 토큰 −66%·왕복 −63%·시간 −58% PASS · 단순 B01·B09 FAIL(A보다 무거움) · 검색·설명 0회 FAIL · M01 blocked(Max 에이전트 5002) · H arm 미실행 · 표본 1회/칸 | [결과](cm-bench-results/2026-11-25-pc-real-2-cmo/summary.md) |
 
+| CMO-BTX Blender run 트랜잭션(사용자 11-25 18:18 결정 2) | **PASS(진짜 bpy 등급)** — run 하나 = 사이드카 체크포인트(pin) 하나 · 내부 변경 수(32·33·110·300회)와 사용자 Ctrl+Z(채택 run 하나 = 한 칸) 분리 · 실패·취소·응답 유실 rollback readback · 사람 동시 편집 blocked · pin 못 뜨면 시작 안 함 · 상한에서 실행 전 멈춤 · 직접 MCP 32칸은 그대로. 빠진 것: 직접 MCP AI 부름 32칸(질문 거리) · Windows·Electron·실모델 | [CODE_MODE_OPT_BLENDER_TX_20261125.md](CODE_MODE_OPT_BLENDER_TX_20261125.md) · `node --test desktop/cm-blender-tx.test.cjs` 10/10 · cm-write 13/13 · blender-sidecar 통과 |
 
 판정 등급: PASS/PARTIAL/FAIL/BLOCKED/UNVERIFIED. fake CLI·가짜 앱은 실모델·실앱 증거 아님.
 

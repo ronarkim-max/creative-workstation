@@ -1,4 +1,5 @@
 'use strict';
+// cw-outside-file-timeout: 900000 — 파일 전체(격리 gcc·pd-serve·wasm 짓기 여럿)가 30초를 넘음: check:outside가 이 파일만 이 한도로 따로 돌림(app/tools/run-outside.ts)
 // PD-EXT-GEN(가이드 6E) 시험: 생성기·정적 검사(엔진 없이) + 격리 빌드·기호 검사(gcc) + 격리 pd-serve 로드·DSP 검증(진짜 Pd) + 승인 문 + MCP 도구.
 // External을 받는 pd-serve가 없으면 엔진 시험은 이유와 함께 건너뜀(짓기: OUT=/home/claude/pd-native-ext PD_SERVE_DLOPEN=1 bash engine/puredata-lite/build-serve.sh).
 const { test, after } = require('node:test');
@@ -130,7 +131,7 @@ const W = require(path.join(EXT, 'ext-win.cjs'));
 const HAVE_WINCC = spawnSync('sh', ['-c', 'command -v clang && command -v lld-link && command -v llvm-dlltool']).status === 0;
 const VANILLA = '/home/claude/pd-native-ext/vanilla/pd';
 
-test('PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: HAVE_WINCC ? false : 'clang·lld-link·llvm-dlltool 없음' }, () => {
+test('PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절', { timeout: 180000 /* 격리 gcc·pd-serve·CPU 제한 시험 — 전체 검사 부하에서 30초를 넘음(11-25) */, skip: !HAVE_WINCC ? 'clang·lld-link·llvm-dlltool 없음' : !fs.existsSync(path.join(process.env.PD_SRC || '/home/claude/ext/pure-data_pure-data/src', 'm_pd.h')) ? 'Pd 소스(m_pd.h) 없음 — bash engine/puredata-lite/sources.sh' : false }, () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-ext-win-')), inc = path.join(d, 'inc');
   try {
     // VM 전용 막대 헤더(MSVC 대상 · CRT 없음) — PC에서는 zig가 mingw 헤더를 가짐

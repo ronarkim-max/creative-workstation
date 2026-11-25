@@ -139,7 +139,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     let st;
     try { st = await runEntries(tx); } catch (e) { return { status: 'unknown', detail: e.message }; }
     if (st.hash === tx.baseline.blender.hash && !st.outside) { await dropPin(tx); return { status: 'rolled-back', detail: st.entries.length ? '장면이 이미 baseline과 같음' : 'Blender 쓰기 없음', readback: st.hash }; }
-    if (!st.entries.length) return { status: 'unknown', mine: 0, detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash };
+    if (!st.entries.length) { await dropPin(tx); return { status: 'unknown', mine: 0, detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash }; } // 지킬 이 run 쓰기가 없음 → 체크포인트도 정리
     if (st.foreign.length) return { status: 'unknown', detail: `이 run의 Blender 쓰기 뒤에 다른 쓰기 ${st.foreign.length}개가 끼었어요 — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
     if (st.outside) return { status: 'unknown', detail: `이 run 사이에 기록 밖 Blender 변경이 있었어요(기록 ${st.gaps.join(',') || '끝'} 앞 — 사람·앱의 다른 편집) — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
     if (tx.baseline.blender.pin) { // CMO-BTX: 체크포인트로 한 번에(내부 변경 수와 무관)
@@ -198,6 +198,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     const bad = calls.find((c) => c.effect && c.effect !== 'read' && (c.status === 'unknown' || c.status === 'sent'));
     if (bad) return { worker: 'ok', ...(await rollback(runId, `쓰기 ${bad.capability}의 결과를 몰라요(${bad.status})`, { keepLocks })) };
     const pv = await preview(runId);
+    if (pv.blender && !pv.blender.changed && !pv.blender.entries.length) await dropPin(tx); // CMO-BTX: Blender 후보 없음 → 체크포인트 정리(채택 때 Blender 걸음 없음)
     if (!keepLocks && (!pv.blender || !pv.blender.changed)) broker.releaseLocks(runId); // 지킬 Blender 후보가 없으면 lock을 바로 놓음(작품 후보는 copy-only — 채택 때 revision으로 지킴)
     return { worker: 'ok', status: 'ok', state: 'preview', preview: pv };
   }
