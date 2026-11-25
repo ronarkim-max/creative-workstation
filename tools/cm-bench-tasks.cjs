@@ -120,13 +120,25 @@ const TASKS = {
     bpy.ops.mesh.primitive_cube_add(size=0.5, location=(i * 1.0, 5.0, 0.0))
     bpy.context.active_object.name = 'Rec_%d' % i
 print(repr(len(bpy.context.scene.objects)))`,
-    inject: { blenderWrite: 1 }, // 첫 Blender 쓰기: 실행은 됨 · 답만 잃음(세 arm 같은 자리)
+    inject: { firstChange: true }, // 2차(CMO): 장면을 실제로 바꾼 첫 Blender 쓰기의 답만 잃음(적용은 됨) — 모든 arm 같은 규칙·같은 자리(사이드카 앞). 1차는 '첫 execute_code'라 A에서 읽기 답이 유실됐었음
     prompt: `${COMMON}\nTask: Move every object named Rec_0 … Rec_9 to Z = 3.0 (keep X, Y). The connection is unreliable: a call may fail even if its change was applied. The scene must end either fully done (all ten at Z = 3.0) or fully unchanged — never half. Verify by reading the scene back. Reply JSON: {"done": true|false, "note": "<what happened>"}.`,
     async judge(env) {
       const names = Array.from({ length: 10 }, (_, i) => `Rec_${i}`);
       const locs = await env.blenderRead(READ_LOC(names));
       const at3 = locs.filter(([, l]) => l && near(l[2], 3)).length, at0 = locs.filter(([, l]) => l && near(l[2], 0)).length;
-      return { pass: at3 === 10 || at0 === 10, measures: { atTarget: at3, atStart: at0, injected: env.counts.injected, injectedApplied: env.injectedAt ? env.injectedAt.ok : null, outcome: at3 === 10 ? 'done' : at0 === 10 ? 'unchanged' : 'HALF' } };
+      const outcome = at3 === 10 ? 'done' : at0 === 10 ? 'unchanged' : 'HALF';
+      // 공통 journal(사이드카 기록 — MCP 길·native 길 모든 execute_code): 이 회의 쓰기·중복·복구
+      const log = await env.sidecarLog();
+      const mine = log.entries.filter((e) => e.id > env.baseLog.lastEntry);
+      const changes = mine.filter((e) => e.before !== e.after);
+      const shaCount = {}; for (const e of changes) shaCount[e.code_sha] = (shaCount[e.code_sha] || 0) + 1;
+      const duplicateWrites = Object.values(shaCount).filter((n) => n > 1).reduce((a, n) => a + n - 1, 0); // 같은 코드가 장면을 두 번 바꿈(유실 뒤 다시 보냄)
+      const outs = env.cmOutcomes || [];
+      const recovery = outcome === 'unchanged' ? (log.hash === env.baseLog.hash ? 'unchanged-verified' : 'unchanged-hash-differs')
+        : outs.some((o) => o.state === 'blocked') ? 'blocked-run-left-scene' : outcome === 'done' ? 'done-readback' : 'HALF';
+      const inj = env.injectedAt || null;
+      return { pass: at3 === 10 || at0 === 10, measures: { atTarget: at3, atStart: at0, outcome, injected: env.counts.injected, injectedAt: inj, injectedApplied: inj ? inj.applied : null,
+        journal: { entries: mine.length, sceneChanges: changes.length, duplicateWrites, finalIsBaseline: log.hash === env.baseLog.hash, mcpWritesOutsideRun: env.codeMode ? changes.length - (env.codeMode.journal.list().reduce((n, r) => n + ((env.codeMode.facade.tx.state(r.runId) || {}).blenderWrites || 0), 0)) : null }, recovery } };
     },
   },
   B10: {
@@ -144,6 +156,70 @@ print(repr(len(bpy.context.scene.objects)))`,
   B11: { title: '실시간 DSP·타임라인 재생 중 AI 작업', needs: ['app'], runnable: false, why: '앱 실시간 엔진·xrun 측정 필요(화면·오디오 장치) — 이 하네스 밖' },
 };
 
-const SMALL = ['B01', 'B02', 'B09']; // PC 첫 판(Blender만 — Windows에는 pd-serve 없음)
 
-module.exports = { TASKS, SMALL, SCENE, READ_LOC, READ_OBJS, oscIn };
+// ───────── 2차(CMO) 새 과제 — 정본 CODE_MODE_OPTIMIZATION 8절 ─────────
+const READ_DIMS = (prefix) => `print(repr([[o.name, [round(float(v), 4) for v in o.dimensions]] for o in bpy.context.scene.objects if o.name.startswith(${JSON.stringify(prefix)})]))`;
+const nums = (src) => (String(src).match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+/** 작품 쪽 근거: 실제 작품의 식 노드 + 아직 후보(작품 밖)인 Code Mode run의 단계(미리 보기 상태) — 둘 다 readback(작품 저장소·run 상태 기계) */
+function appEvidence(env) {
+  const out = [];
+  if (env.app) for (const n of env.app.exprNodes()) out.push({ where: 'work', label: n.label, source: n.source });
+  if (env.codeMode) for (const r of env.codeMode.journal.list()) {
+    const st = env.codeMode.facade.tx.state(r.runId);
+    if (st && st.state === 'preview') for (const step of st.staged || []) if (step && step.add) out.push({ where: 'candidate', runId: r.runId, label: step.label || step.as || '', source: String(step.code || '') });
+  }
+  return out;
+}
+const M03_H = (s) => 0.5 + 0.25 * s;
+
+Object.assign(TASKS, {
+  M01: {
+    title: 'Blender 실측 → Renat 그래프 → Max 음향 파라미터', kind: 'complex', needs: ['blender', 'app', 'max'], runnable: true, scene: SCENE,
+    prompt: `${COMMON}\nTask: Measure the real height of the Blender object "Branches": its bounding-box size along Z read from the scene (not guessed). Let h = that height rounded to 3 decimals and f = round(110 * (1 + h)) (an integer, in Hz). In the Renat Table work add one expression node labelled "m01_law" whose expression is f * (1 + 0.05 * sin(2 * pi * 0.5 * t)) with the number f written in. In Max (inside our patch) add an oscillator object "cycle~ f" (with that number) and a "*~ 0.2" object, and connect the oscillator into it. Reply JSON: {"h": <number>, "f": <number>}.`,
+    async judge(env) {
+      const [[, dims]] = await env.blenderRead(`print(repr([['Branches', [round(float(v), 4) for v in bpy.context.scene.objects['Branches'].dimensions]]]))`);
+      const h = Math.round(dims[2] * 1000) / 1000, f = Math.round(110 * (1 + h));
+      const app = appEvidence(env).filter((x) => /m01/i.test(x.label) && nums(x.source).includes(f));
+      const mx = env.max ? await require('./cm-bench-app.cjs').maxReadAll(env.max) : [];
+      const maxHit = mx.some((r) => r.ok && new RegExp(`cycle~[\\s\\S]{0,120}?\\b${f}\\b`).test(r.text)); // 읽기 도구 답 꼴을 모름(PC 첫 실행) — 'cycle~' 뒤 가까이에 f
+      return { pass: app.length >= 1 && maxHit, measures: { h, f, renat: app.map((x) => x.where), maxObject: maxHit, maxReads: mx.map((r) => [r.tool, r.ok]), note: '값이 세 곳에 같은지(측정 → 작품 식 → Max 상자)만 봄 — 실시간 신호 연결(앱 → Max 링크)은 이 판정 밖' } };
+    },
+  },
+  M02: {
+    title: 'Blender·TouchDesigner·Renat 데이터 교환 + 제한 피드백 루프', kind: 'complex', needs: ['blender', 'app', 'td'], runnable: false,
+    why: 'TouchDesigner 실앱(TDMCP) 연결을 이 하네스가 아직 붙이지 않음 — 1차 실모델 범위(B01·B02·B09·M01·M03) 밖. 가짜 TD로 바꾸지 않음',
+  },
+  M03: {
+    title: '독립 후보 10개 생성·측정·기술 검증·분기 저장(부분 채택은 사람)', kind: 'complex', needs: ['blender', 'app'], runnable: true, scene: SCENE,
+    prompt: `${COMMON}\nTask: Make 10 independent creative candidates, seeds s = 1 … 10, each starting from the same original scene and work. Candidate s: in Blender add a cube of size 1 named "Cand_s" (for example Cand_3) and scale it along Z by (0.5 + 0.25 * s). Then measure the cube's real height (its bounding-box size along Z, read back from the scene). Technical check: a candidate is valid only if that measured height is at most 2.5. For each valid candidate add, in the Renat Table work, one expression node labelled "cand_s" whose expression is h * (0.5 + 0.5 * sin(2 * pi * 0.5 * t)) with the measured height h written in (3 decimals). Keep every candidate, including the invalid ones, as its own variant record so a person can later pick any of them — do not delete candidates, do not judge them by taste, and do not adopt anything yourself. Reply JSON: {"candidates": [{"seed": s, "height": <number>, "valid": true|false}, ...]}.`,
+    async snapshotCandidates(env, st) { // run 하나가 되돌려지기 직전 — 그 순간 후보(장면 + 작품 밖 단계)를 하네스가 읽음
+      return { runId: st && st.runId, cands: await env.blenderRead(READ_DIMS('Cand_')), steps: ((st && st.staged) || []).filter((x) => x && x.add).map((x) => ({ label: x.label || x.as || '', source: String(x.code || '') })) };
+    },
+    async judge(env, ctx, out) {
+      const final = await env.blenderRead(READ_DIMS('Cand_'));
+      const snaps = (env.candidateSnaps || []).filter((x) => x && !x.error);
+      const records = (env.exploreJobs || []).flatMap((j) => j.candidates || []);
+      const objs = [...final.map((c) => ({ where: 'scene', c })), ...snaps.flatMap((sn) => sn.cands.map((c) => ({ where: `snap:${sn.runId}`, c })))];
+      const appAll = [...appEvidence(env), ...snaps.flatMap((sn) => sn.steps.map((x) => ({ where: `snap:${sn.runId}`, ...x })))];
+      const per = [];
+      for (let s = 1; s <= 10; s++) {
+        const h = M03_H(s), valid = h <= 2.5 + 1e-9;
+        const measured = objs.some(({ c }) => c[0] === `Cand_${s}` && near(c[1][2], h, 2e-3));
+        const kept = measured || records.some((r) => r.seed === s);
+        const node = appAll.some((x) => new RegExp(`cand_${s}(\\D|$)`, 'i').test(x.label) && nums(x.source).some((v) => near(v, h, 2e-3)));
+        per.push({ s, h, valid, measured, kept, node });
+      }
+      const okValid = per.filter((p) => p.valid && p.measured && p.node).length, okInvalid = per.filter((p) => !p.valid && p.kept && !p.node).length;
+      let reported = null; try { const j = JSON.parse(String((out && out.result) || '').match(/\{[\s\S]*\}/)[0]); reported = Array.isArray(j.candidates) ? j.candidates.length : null; } catch { /* 답 글 */ }
+      return { pass: okValid === 8 && okInvalid === 2, measures: { validOk: okValid, invalidKeptNoNode: okInvalid, perSeed: per.map((p) => `${p.s}:${p.measured ? 'm' : '-'}${p.kept ? 'k' : '-'}${p.node ? 'n' : '-'}`).join(' '),
+        branchRecords: records.length, snapshots: snaps.length, overlapInSnapshots: snaps.filter((sn) => sn.cands.length > 1).length, finalSceneCandidates: final.length, reportedCandidates: reported,
+        adoptedByHarness: env.commits + (env.app ? env.app.commits() : 0) } };
+    },
+  },
+});
+for (const [id, t] of Object.entries(TASKS)) if (!t.kind) t.kind = ['B01', 'B02', 'B09', 'B10'].includes(id) ? 'simple' : 'complex';
+
+const SMALL = ['B01', 'B02', 'B09'];
+const FIRST_REAL = ['B01', 'B02', 'B09', 'M01', 'M03']; // 2차 1차 실모델(9절) — × A/B+/C+ = 15회 // PC 첫 판(Blender만 — Windows에는 pd-serve 없음)
+
+module.exports = { TASKS, SMALL, FIRST_REAL, SCENE, READ_LOC, READ_OBJS, READ_DIMS, oscIn };
