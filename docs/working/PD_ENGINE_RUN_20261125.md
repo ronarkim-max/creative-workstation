@@ -1,0 +1,86 @@
+# 진짜 Pd 엔진 돌리기 · 공통 조작 계층 (PD-MCP-PORT-01, 브랜치 claude/pd-engine)
+
+정본 가이드: [PD_MCP_PORT_GUIDE_20261125.md](PD_MCP_PORT_GUIDE_20261125.md) 4·6C·7절. 상태: [PD_MCP_PORT_STATUS_20261125.md](PD_MCP_PORT_STATUS_20261125.md).
+
+## 1. 엔진(pd-serve) — 패치를 실제로 실행하는 시험 기반
+
+- 무엇: 앱 안 Pd와 **같은 C**(Pure Data 0.56.5 `f009fd8` + libpd `ba0dc63` + `engine/puredata-lite/pd_engine.c`)에 `pd_serve.c`를 더한 네이티브 프로그램. 오래 켜 두고 표준 입출력으로 조작한다. Mock 아님 — Pd 자신이 상자를 만들고 DSP를 돈다.
+- 짓기(새 시스템 패키지 없음, gcc만, 산출물은 저장소 밖):
+  ```
+  OUT=/home/claude/pd-native bash engine/puredata-lite/build-serve.sh   # → /home/claude/pd-native/pd-serve (약 25초, 소스는 sources.sh가 /home/claude/ext에)
+  ```
+  `pd_engine.c`·`build.sh`는 고치지 않았다(앱 wasm과 같은 판 유지).
+- 말하는 법: 요청 `"<명령> <바이트 수>\n<본문>"` → 답 `"OK <n>\n<본문>"` / `"ERR <n>\n<이유>"`.
+
+| 명령 | 본문 | 답 |
+|---|---|---|
+| FUDI | FUDI 글(`__send pd-canvas obj 10 10 osc~ 440;` · `__dsp 1;` · `__send freq 880;`) | 처리한 문장 수 |
+| GRAPH | 캔버스 이름(빈 = `pd-canvas`, 하위 패치 `pd-voice`) | JSON: 상자 `{i,kind,cls,x,y,in,out,ok,sigin[],sigout[],text,sub?}` + connections `[a,출구,b,입구]` |
+| SAVE | 캔버스 이름 | Pd가 .pd 파일에 쓰는 그 글(canvas `saveto`, 하위 패치·배열 포함 — 파일은 안 씀) |
+| LOAD | `캔버스\n저장 글` | 비우고 그 글로 다시 지음(되돌리기) |
+| DEL / MOVE | `캔버스 차례` / `캔버스 차례 x y` | 제자리 지우기(뒤 번호 당겨짐)·옮기기 |
+| PROBE | 상자 글 | 숨은 캔버스에 만들어 본 JSON(입출구·신호 여부·ok) 뒤 지움 |
+| CANON | `obj·msg·text·floatatom` 중 하나 + 글 | 그 꼴 하나를 만들어 본 JSON — Pd가 바로잡은 글(`440.0`→`440`, 빈칸 하나, `$1`→`\$1`) |
+| RENDER | 프레임 수(64의 배수) | float32 스테레오 교차 바이트 |
+| FLOAT / LISTEN / TAKE | `이름 값` / `cw_out_이름` / — | [r]에 수 · [s cw_out_…] 받기 · 받은 값 |
+| ARRAY | 배열 이름 | 값들(빈칸 구분) |
+| LOG | — | Pd 콘솔 글(오류 포함) |
+
+- node에서: `const { PdServe } = require('desktop/patch-control-pd.cjs'); const pd = new PdServe(); await pd.fudi('…'); const { left, right } = await pd.render(48000)` (환경 `PD_SERVE`로 경로 바꿈). **C 에이전트(pd-dsptest)는 이 `render`·`graph`·`probe`를 그대로 쓰면 된다** — 오디오 분석·DSP 검증 코드는 그쪽 몫.
+- 오디오 스레드: pd-serve는 한 스레드에서 조작과 그리기를 차례로 한다(조작이 블록 도중에 끼지 않음). AI·네트워크·파일 I/O는 그리기 안에 없다.
+
+## 2. 공통 조작 계층 (가이드 4절)
+
+```
+AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
+   ─ Code Mode(patch-control-code.cjs)┼─ runTx(patch-control.cjs) ─┬─ Pd 어댑터(patch-control-pd.cjs) ─ pd-serve / FUDI만 되는 길
+   ─ 프로그램 API(require)          ─┘                            └─ Max 어댑터(patch-control-max.cjs) ─ 기존 maxmsp-mcp 도구(ai-mcp.cjs max_*)
+```
+- 구조 꼴은 새 IR이 아니라 앱의 `PdGraph`(app/src/model/music-pd.ts, pde_graph JSON)를 넓힌 것(cls·sigin·sigout·sub 추가).
+- 연산: `create{id?,kind?,text,x?,y?,canvas?}` `delete{ref}` `move{ref,x,y}` `edit{ref,text,dropInvalid?}` `connect/disconnect{from,outlet,to,inlet}` `send{receiver,atoms}` `dsp{on}`. ref = 거래 **시작 때** 차례 번호 또는 이 거래에서 만든 id. canvas = 하위 패치 이름(`pd-voice`) 또는 만든 `[pd voice]`의 id.
+- 의미 차이는 숨기지 않음: Pd는 신호 출구 → 제어 입구 금지(Pd `canvas_connect` 규칙), Max 어댑터는 그 규칙 없음(`signalRule:'none'`). Max는 DSP 켬/끔·옮기기 도구가 없어 `caps`로 거절 이유를 말함. 엔진 고유: Pd `adapter.pd`(SAVE·PROBE·ARRAY·RENDER), Max `adapter.call(도구, 인자)`.
+- 기존 Max 길(ai-mcp.cjs·cw_max_patch.js·connections-mcp.cjs)은 하나도 고치거나 지우지 않았다 — Max 어댑터는 감싸기만.
+
+## 3. 거래 (가이드 6C)
+
+`runTx(adapter, ops, {dryRun, check, faultAfter, verbose})`:
+1. **사전 검사**: 모양 → 상자마다 진짜 엔진 CANON(없는 이름 거절, 입출구 수·신호 여부, Pd가 바로잡은 글을 예상 글로) → 출구/입구 범위 · 신호→제어 · 이미 있는 연결 · 없는 연결 끊기 · 하위 패치 안 inlet/outlet이 바뀌면 바깥 `[pd]` 입출구를 x 순서로 다시 셈.
+2. **미리 보기**: 예상 모델과 시작 모델의 diff(더함·지움·옮김·고침·연결 더함/끊음 수). `dryRun`이면 여기서 끝(엔진 안 바뀜).
+3. **적용**: FUDI 문장은 모아 한 번에, 지우기·옮기기 앞에서 비움.
+4. **전후 비교**: 적용 뒤 각 캔버스 GRAPH가 예상 모델과 같은지(kind·글·연결·ok). 다르면 실패.
+5. **되돌림**: 적용 전 기준 = SAVE 글 + 배열 값(저장 글에 값이 안 남는 `[array define]`·`[table]`도) → LOAD + 값 다시 씀 → 다시 저장해 **바이트 비교**(`rollback.exact`).
+- 답은 요약만(`ok·phase·errors·diff 수·created·ms`) + `snapshot{before,after}` = 실행 취소 한 칸(MCP 서버 `pd_undo/pd_redo`가 씀).
+- 앱과 이을 자리(아직 안 이음): `snapshot.before/after`가 `loop/external-history.ts`의 외부 변경 한 칸·`app/external-tx.ts`(PK-18 거래)와 같은 역할이고, 여러 프로그램 묶음은 `app/undo-group.ts` `runGrouped`(UNDO-GROUP-01)의 외부 걸음 하나로 넣으면 된다 — 되돌릴 때 CAS = "지금 저장 글이 after와 같을 때만 before로"(사람이 그새 Pd에서 고쳤으면 덮지 않음). `send`(이미 나간 메시지)는 그 엔진의 once(되돌리지 않음)로 적는다. App.tsx는 건드리지 않았다. 앱 안 Pd 트랙(pd-bridge.ts — 패치 글이 작품에 있음)에는 FUDI만 되는 길(`pdAdapter(pd, {fudiOnly:true})` — 지우기는 구조에서 다시 짓기, 옮기기 없음)을 wasm `pde_fudi/pde_graph` 위에 붙이면 된다.
+
+## 4. MCP·Code Mode (가이드 7절)
+
+- 서버: `node desktop/pd-mcp-server.cjs` (stdio JSON-RPC, 요청은 받은 순서대로). 도구 34개: jfboisvenue/앱 직접 길 이름 16개(`pd_create_object`… `{params:{…}}`도 받음) + jfboisvenue 기준점 4개(`pd_snapshot pd_restore pd_list_checkpoints pd_diff` — 그쪽은 git 폴더에 쓰지만 여기는 메모리) + `pd_get_graph pd_probe_object pd_delete_object pd_move_object pd_edit_object pd_apply pd_run_code pd_save_patch pd_restore_patch pd_undo pd_redo pd_read_array pd_set_value pd_log`.
+  호환 이름도 사전 검사를 거친다(다른 점 — 없는 상자는 엔진에 닿기 전에 거절).
+- 대량: `pd_apply {ops:[…]}` 또는 `pd_run_code {code}` — 상자 100 + 연결 100 = **도구 부름 1번**, 답 4KB 미만. Code Mode 스크립트는 `node --permission` 따로 프로세스(파일 쓰기·자식 프로세스 막힘, 128MB, 시간 넘으면 죽임) 안 vm에서 돌아 **연산 목록만** 낸다.
+- CLI(MCP 없이 같은 백엔드): `node desktop/pd-cli.cjs [--patch a.pd] [--dry] [--save] [--render 초] <ops.json|script.js|->` → 요약 JSON 한 줄(+ `--save`면 패치 글, `--render`면 RMS·Peak). 파일은 읽기만. jfboisvenue의 `pd_export_pd`(파일 쓰기)·presets·templates·py4pd는 아직 없음.
+- Claude Code에 붙이기 예: `claude mcp add renat-pd -e PD_SERVE=/home/claude/pd-native/pd-serve -- node /path/desktop/pd-mcp-server.cjs`. 유료 LLM API 없음.
+
+## 5. 시험(진짜 엔진) — `node --test desktop/patch-control.test.cjs`
+
+| 시험 | 결과(11-25 VM) |
+|---|---|
+| 상자 100 + 연결 100 한 거래 → GRAPH·저장 글 일치 | 통과(수십 ms) · 1000+1000 = 117ms |
+| 신호→제어·없는 입구 연결 → 사전 거절, 패치 바이트 그대로 | 통과 |
+| 80개 중 50번째 뒤 일부러 실패 → 되돌림, 원래 저장 글과 바이트 같음(하위 패치·배열 값 포함) | 통과 |
+| 사전 검사 끄고 잘못된 연결 → 엔진 거절을 전후 비교로 잡아 되돌림 | 통과 |
+| 실행 중 `send freq 880` → 실제 출력 주파수 440→880(영점 교차 ±2Hz) · 고치기·옮기기·지우기 제자리, 연결 유지, 진폭 0.25 | 통과 |
+| FUDI만 되는 길의 지우기 = 제자리 지우기와 같은 구조 | 통과 |
+| MCP: 호환 이름·pd_run_code 100+100 1번·undo/redo 바이트 같음·미리 보기는 안 바꿈 | 통과 |
+| 엔진이 바로잡는 글(440.0·빈칸·$1·`\;` 메시지)도 예상과 일치 · LOAD가 `\$1`을 0으로 바꾸지 않음(고친 결함) | 통과 |
+| CLI: .pd 열기 → 연산 JSON → RMS = 0.5/√2(진짜 소리), 원본 .pd 그대로 | 통과 |
+| Max 어댑터(가짜 call): 같은 연산 → add_max_object/connect_max_objects · 보상 되돌림 | 통과(가짜 — 실제 Max 미확인) |
+
+## 6. 한계(정직하게)
+
+- 되돌림은 **구조 + 배열 값**까지. 상자 안 실행 상태(osc~ 위상, [f]·[delay] 안 값)는 처음으로 돌아간다. 보낸 메시지(`send`)는 되돌리지 않는다. `$0`이 든 배열 이름은 값 복원에서 빠진다.
+- 하위 패치 상자의 글 고치기는 거절(안 내용이 사라짐). 하위 패치를 지우면 그 안 캔버스 추적도 지움.
+- PROBE는 상자를 잠깐 진짜로 만든다 — `[netreceive 3000]` 같은 상자는 그 순간 포트를 연다.
+- Code Mode 격리: Node 22 권한 모델은 네트워크를 막지 않는다. 스크립트는 사용자의 구독 AI가 쓴 것만 받는 전제(ASSUMPTION PD-CODE-ISO).
+- Max 어댑터는 가짜 call로만 시험 — 실제 Max 9 + maxmsp-mcp에서 `get_objects_in_patch` 답 모양 확인 필요(PC). 상자 글 고치기는 Max에서 아직 안 함.
+- Windows: pd-serve는 Linux VM에서만 지어 봤다. Windows용은 같은 C를 MinGW/MSVC로 짓거나 앱 안 wasm 길(fudiOnly)을 쓴다 — 미확인.
+- 앱 화면(구조 보기·선택 동기화·Preview/Apply UI)과는 아직 잇지 않음(가이드 8절 — 다음 작업).
