@@ -6,9 +6,20 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## PD-OUT-01 앱 안 Pd [s cw_out_…] 값 → Blender·TD·Max(11-25 · `claude/pd-out` · 사용자 FIX-OR-FEATURE-01 '코드로' 15:05) — PC 미반영
+- 한 것(새 화면·새 패널 없음 · App.tsx 안 건드림 · 소리 스레드 안 바꿈): 처리기 보고의 `trackOut`을 메인 스레드 장부 `loop/pd-out.ts`(`pdOut`)가 받음(재생이 멈추면 지움). 외부 값 묶음에 `program 'pd'`(경로 `/pd/<트랙 id>` · 이름 `cw_out_<이름>`), `LinkRoute.from.program?: 'pd'`(없으면 TD — 옛 작품 그대로 · cleanRoutes·routeProblem·명령 검사·validate·format 확장).
+  - 잇기: Pd 구조 칸 안에 기존 잇기 고르기(`RoutePanel` — 원천만 Pd)를 그대로 보임 → [s cw_out_…] 고르기 → Blender 값 · 범위 바꾸기·곡선·부드럽게·묶기·같은 값 안 보냄·2초 다시 보내기 규칙 = TD 잇기와 같은 `drive`(route-runner). 원천(트랙·[s])이 없으면 '원천 없음 — …' · 보내지 않음.
+  - 그물: '하나로' 보기에서 Pd [s cw_out_…] 상자에 '값' 자리 → TD 값·Max 상자·Live 값에 이으면 그물(받기 노드 `앱 안 Pd에서 받기` → 보내기) · Blender 값이면 잇기 · 우리 노드면 받기. MeshProgram에 'pd'(받기만 — 쓰는 길 없음 · Pd로는 기존 [r 이름]). 원천이 없으면 그물 받기는 '미해결' + 까닭, 하나로 보기에는 '원천 없음' 자리.
+- 시험: 단위 `src/loop/pd-out.test.ts` 7(cleanRoutes 옛/새 · 저장·다시 열기·검사 · 범위 바꾸기 · 원천 상태 · 같은 값 안 알림 · 하나로 보기 → 잇기/그물 · 실행 취소) · **진짜 Pd wasm** `tools/pd-out.test.ts` 2([osc~ 1] → [snapshot~] → [f] → [s cw_out_lfo]가 커널 outputs = trackOut에 −1..1로 움직임) · e2e `pd-out.spec.ts` 1(진짜 Chromium·진짜 Pd wasm 재생 → trackOut → Pd 칸 잇기 → 가짜 Blender에 0.25 → 0.5 · 같은 값 2.5초 안 보냄 · [s] 지우면 원천 없음 · 실행 취소) · 관련 단위 25파일 224 · tsc -b · arch 위반 0. 전체 `npm run check` 안 돌림(지시).
+- 찾은 것(정직): 앱 안 Pd에서 **[snapshot~]를 [s cw_out_…]에 바로 이으면 값이 trackOut에 안 옴**([print]에는 찍힘 · 사이에 [f]를 두면 옴) — 원인은 C 쪽(`engine/puredata-lite/pd_engine.c` floathook ↔ libpd) 미확인, 이번에 안 고침(소리 스레드·wasm 범위 밖). 시험이 지금 모습을 적어 둠 → FIX-OR-FEATURE-01로 물을 것.
+- 남은 것: TD 값·Max 상자로 가는 그물 길은 화면 e2e 없음(단위만) · 진짜 Blender·TD·Max(PC) 미확인 · 하나로 보기의 Pd 원천 고쳐 잇기(retarget)는 바깥 프로그램 값으로만 · 그물 받기 범위 기본 0..1(사람이 '이 값을 0으로·1으로' 고침).
+- ASSUMPTION PD-OUT-PATH(경로 `/pd/<트랙 id>`) · PD-OUT-STOP(재생이 멈추면 값 지움 — Pd는 값이 바뀔 때만 보내므로 재생 중에는 마지막 값이 지금 값).
+- Philosophy fit: 넓힘 — 앱 안 Pd가 실제로 계산한 값이 다른 세 프로그램을 움직이는 원천이 됨(매체 동등 · Pd도 시작점) · 새 시스템 없이 기존 잇기·그물·하나로 보기 재사용 · 잇기·받기 노드는 그대로 직접 고침 · 실행 취소 한 칸 · 원천이 없으면 지어내지 않음. 줄인 것 없음.
+- 읽은 원문: AGENTS.md·CLAUDE.md · PROJECT_VISION 전문 · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 전문 · 이 문서 PD-INTEG·MESH-EMBED-01·ISOLATE/COMBINE-01 절 · 코드 pd-kernel·music-dsp report·music-transport·routes·route-runner·route-ui·links·mesh·mesh-runner·one-graph(-edit)·adapter-caps·mic-input.
+
 ## PD-INTEG Pd를 앱 창작 흐름에 잇기(11-25 · `claude/pd-integ` · PD-MCP-PORT-01 가이드 8절) — PC 미반영
 - 한 것: pd-serve 하나에 계측(INTROSPECT — 실제 DSP 순서·객체별 CPU) · 앱 AI 길 `pd_apply`/`pd_run_code` + 옛 이름이 공통 조작 계층 거래로(사전 검사 → 전후 비교 → 끝난 글을 작품에 한 번 = 실행 취소 한 칸 · CAS) · 넣은 뒤 진짜 Pd 소리 검사(dsptest, 따로 프로세스) → 답·카드·알림 · Pd 구조 칸 상자·선 ↔ 패치 글 선택 맞춤. 새 패널 없음, App.tsx 안 건드림, Max 길 그대로.
-- 빈틈(결정 필요 — FIX-OR-FEATURE-01): Pd `[s cw_out_…]` 값은 앱이 듣지만 TD·Blender로 보내는 길이 없음(그물에 Pd 프로그램 없음).
+- ~~빈틈: Pd `[s cw_out_…]` 값을 TD·Blender로 보내는 길이 없음~~ → 사용자 '코드로'(11-25 15:05) → **PD-OUT-01**(아래 절 · `claude/pd-out`)로 메움: 잇기(Pd → Blender)·그물(Pd 받기 → TD 값·Max 상자·Live 값) 원천.
 - 시험: node 36(patch-control 12·pd-app-tx 4·ai-mcp 15·pd-bridge 5) · 단위 pd-dsptest 22·pd-select 3·pd-bridge 8 · e2e pd-integ 1·pd-track 2 · tsc·arch 통과. 전체 `npm run check` 안 돌림(지시).
 - 자세히: [상태표 6행](PD_MCP_PORT_STATUS_20261125.md) · [PD_ENGINE_RUN](PD_ENGINE_RUN_20261125.md) INTROSPECT · [PD_DSP_TEST](PD_DSP_TEST_20261125.md).
 

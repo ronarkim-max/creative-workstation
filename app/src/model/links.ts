@@ -22,33 +22,34 @@ export function linksOf(project: Project): ExternalLinks {
     const inE = edgeOrder.map((e) => edges[e]).find((e) => e && e.target.nodeId === id && e.target.portId === 'in')
     const outE = edgeOrder.map((e) => edges[e]).find((e) => e && e.source.nodeId === id && e.source.portId === 'out')
     const src = inE ? nodes[inE.source.nodeId]?.external : undefined, dst = outE ? nodes[outE.target.nodeId]?.external : undefined
-    if (src?.program !== 'td' || dst?.program !== 'blender') continue
-    routes.push({ id, from: { path: src.path, chan: src.chan }, to: { path: dst.path, par: dst.par, label: dst.label }, ...(JSON.parse(JSON.stringify(n.mapping)) as typeof n.mapping) }) // JSON 복사: 명령 안(Immer 초안)에서도 부름
+    if ((src?.program !== 'td' && src?.program !== 'pd') || dst?.program !== 'blender') continue
+    routes.push({ id, from: { path: src.path, chan: src.chan, ...(src.program === 'pd' ? { program: 'pd' as const } : {}) }, to: { path: dst.path, par: dst.par, label: dst.label }, ...(JSON.parse(JSON.stringify(n.mapping)) as typeof n.mapping) }) // JSON 복사: 명령 안(Immer 초안)에서도 부름
   }
   return { routes, mix: { ...pictures.mix }, blenderToTd: pictures.blenderToTd }
 }
 
 /** 외부 값 하나의 노드 id(같은 TD 채널·같은 Blender 값이면 같은 노드 — 여러 잇기가 함께 씀) */
 export function externalNodeId(b: ExternalBinding): string {
-  const key = b.program === 'td' ? `td\u0000${b.path}\u0000${b.chan}` : `blender\u0000${b.path}\u0000${b.par}`
+  const key = b.program === 'td' || b.program === 'pd' ? `${b.program}\u0000${b.path}\u0000${b.chan}` : `blender\u0000${b.path}\u0000${'par' in b ? b.par : ''}`
   let h = 0x811c9dc5
   for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
-  return `ext-${b.program === 'td' ? 'td' : 'bl'}-${h.toString(16).padStart(8, '0')}`
+  return `ext-${b.program === 'td' ? 'td' : b.program === 'pd' ? 'pd' : 'bl'}-${h.toString(16).padStart(8, '0')}`
 }
 export const routeEdgeIds = (routeId: string) => ({ in: `${routeId}~in`, out: `${routeId}~out` })
 
 /** 잇기 하나를 그래프 조각으로(없는 외부 노드만 새로). 배치는 예제 구조 아래 줄(사람이 옮길 수 있음). */
 export function routeGraph(route: LinkRoute, existing: Record<string, GraphNode>, row: number): { nodes: { node: GraphNode; position: { x: number; y: number } }[]; edges: Edge[] } {
-  const src: ExternalBinding = { program: 'td', path: route.from.path, chan: route.from.chan }
+  const pd = route.from.program === 'pd', src: ExternalBinding = { program: pd ? 'pd' : 'td', path: route.from.path, chan: route.from.chan }
+  const srcName = pd ? `Pd ${pdSendLabel(route.from.chan)}` : `TD ${route.from.chan}`
   const dst: ExternalBinding = { program: 'blender', path: route.to.path, par: route.to.par, label: route.to.label }
   const srcId = externalNodeId(src), dstId = externalNodeId(dst)
   const control = 'control' as const
   const out: { node: GraphNode; position: { x: number; y: number } }[] = []
   const y = 420 + row * 130
-  if (!existing[srcId]) out.push({ node: { id: srcId, kind: 'external', label: `TD ${route.from.chan}`, mock: false, external: src, params: [], ports: [{ id: 'out', label: route.from.chan, direction: 'out', domain: control }] }, position: { x: 260, y } })
-  const { id: _id, from: _f, to: _t, ...mapping } = route
+  if (!existing[srcId]) out.push({ node: { id: srcId, kind: 'external', label: srcName, mock: false, external: src, params: [], ports: [{ id: 'out', label: route.from.chan, direction: 'out', domain: control }] }, position: { x: 260, y } })
+  const { id: _id, from: _f, to: _t, ...mapping } = route // from.program은 받기 노드(external)가 말함
   void _id; void _f; void _t
-  out.push({ node: { id: route.id, kind: 'mapping', label: `잇기 ${route.from.chan} → ${route.to.label}`.slice(0, 120), mock: false, mapping: JSON.parse(JSON.stringify(mapping)) as typeof mapping, params: [], ports: [{ id: 'in', label: 'TD', direction: 'in', domain: control, accepts: 'single' }, { id: 'out', label: 'Blender', direction: 'out', domain: control }], feedthrough: [['in', 'out']] }, position: { x: 540, y } })
+  out.push({ node: { id: route.id, kind: 'mapping', label: `잇기 ${pd ? srcName : route.from.chan} → ${route.to.label}`.slice(0, 120), mock: false, mapping: JSON.parse(JSON.stringify(mapping)) as typeof mapping, params: [], ports: [{ id: 'in', label: pd ? 'Pd' : 'TD', direction: 'in', domain: control, accepts: 'single' }, { id: 'out', label: 'Blender', direction: 'out', domain: control }], feedthrough: [['in', 'out']] }, position: { x: 540, y } })
   if (!existing[dstId]) out.push({ node: { id: dstId, kind: 'external', label: `Blender ${route.to.label}`.slice(0, 120), mock: false, external: dst, params: [], ports: [{ id: 'in', label: route.to.par, direction: 'in', domain: control, accepts: 'multi' }] }, position: { x: 820, y } })
   const e = routeEdgeIds(route.id)
   return { nodes: out, edges: [{ id: e.in, source: { nodeId: srcId, portId: 'out' }, target: { nodeId: route.id, portId: 'in' } }, { id: e.out, source: { nodeId: route.id, portId: 'out' }, target: { nodeId: dstId, portId: 'in' } }] }
@@ -66,6 +67,12 @@ export function migrateLinksIntoGraph(project: Project, links: ExternalLinks): v
 }
 
 const PATH = /^\/[\w./-]*$/
+/** PD-OUT-01: 앱 안 Pd 원천 — 경로 '/pd/<트랙 id>' · 이름 [s cw_out_<이름>]의 cw_out_<이름> */
+export const PD_OUT_PREFIX = 'cw_out_'
+export const pdSourcePath = (trackId: string) => `/pd/${trackId}`
+export const pdTrackOfPath = (path: string): string | null => (path.startsWith('/pd/') && path.length > 4 && !path.slice(4).includes('/') ? path.slice(4) : null)
+export const pdSendLabel = (chan: string) => (chan.startsWith(PD_OUT_PREFIX) ? chan.slice(PD_OUT_PREFIX.length) : chan)
+const PD_SEND = /^cw_out_[A-Za-z0-9_]{1,57}$/
 const PAR = /^\w{1,64}$/
 const fin = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
 const hasControl = (v: string): boolean => [...v].some((c) => c.charCodeAt(0) < 32)
@@ -75,6 +82,7 @@ const text = (v: unknown, max: number): v is string => typeof v === 'string' && 
 export function routeProblem(r: LinkRoute): string | null {
   if (!text(r.id, 64)) return 'id'
   if (!text(r.from?.path, 256) || !PATH.test(r.from.path) || !text(r.from?.chan, 64) || hasControl(r.from.chan)) return 'from'
+  if (r.from.program !== undefined && (r.from.program !== 'pd' || !pdTrackOfPath(r.from.path) || !PD_SEND.test(r.from.chan))) return 'from' // PD-OUT-01
   if (!text(r.to?.path, 256) || !PATH.test(r.to.path) || typeof r.to?.par !== 'string' || !PAR.test(r.to.par) || !text(r.to?.label, 128)) return 'to'
   if (![r.inMin, r.inMax, r.outMin, r.outMax].every(fin)) return 'range-not-finite'
   if (r.inMin === r.inMax) return 'range-empty'
@@ -126,8 +134,8 @@ export function linksProblems(l: ExternalLinks): string[] {
   const groups = new Map<string, string>()
   for (const r of l.routes) {
     if (r?.group === undefined) continue
-    const src = `${r.from?.path}\u0000${r.from?.chan}`
-    if (groups.has(r.group) && groups.get(r.group) !== src) out.push(`group ${r.group}: members must share one TD channel`)
+    const src = `${r.from?.program ?? 'td'}\u0000${r.from?.path}\u0000${r.from?.chan}`
+    if (groups.has(r.group) && groups.get(r.group) !== src) out.push(`group ${r.group}: members must share one source channel`)
     groups.set(r.group, src)
   }
   const m = mixProblem(l.mix)

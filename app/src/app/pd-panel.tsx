@@ -10,6 +10,9 @@ import { pdProblems, type PdGraph } from '../model/music-pd.ts'
 import { musicTransport, type MusicApi } from './music-shared.ts'
 import { probeGraph } from './pd-bridge.ts'
 import { pickAt, samePick, spanOfConnection, spanOfObject, type PdPick } from './pd-select.ts'
+import { RoutePanel } from './route-ui.tsx'
+import { pdSendNames } from '../loop/pd-out.ts'
+import { pdSourcePath } from '../model/links.ts'
 
 const shown = (t: string) => t.replace(/\\([$;,\\])/g, '$1') // Pd 화면처럼(\$1 → $1)
 const receivesOf = (g: PdGraph | null) => [...new Set((g?.objects ?? []).map((o) => /^(?:r|receive)\s+([A-Za-z_][\w-]*)$/.exec(o.text)?.[1]).filter((x): x is string => !!x))]
@@ -58,5 +61,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
       <input aria-label="보낼 수" type="number" value={send.v} onChange={(e) => setSend({ ...send, v: e.target.value })} />
       <button disabled={!send.name || send.v === '' || !Number.isFinite(Number(send.v))} onClick={() => musicTransport.pdSend(t.id, send.name, Number(send.v))}>보내기(연주 값)</button>
     </div>}
+    {/* PD-OUT-01: [s cw_out_이름] 값 → Blender(기존 잇기 고르기 그대로). TD 값·Max 상자로는 '하나로' 보기에서 그 [s] 상자의 '값'을 이어 그물로 */}
+    {window.creativeConnections?.blenderSet && <RoutePanel key={t.id} op={{ path: pdSourcePath(t.id), name: t.name, chans: pdSendNames(patch) }} program="pd" />}
   </section>
 }

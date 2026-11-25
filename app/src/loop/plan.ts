@@ -190,7 +190,7 @@ export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력
  * MOCK-REMOVE-01: 모든 길이 실제 계산 — 같은 노드가 소리와 앱 그림을 함께 조절하면 둘 다 말한다.
  */
 export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, executors: readonly Executor[]): string {
-  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
+  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크', pd: 'Pure Data(앱 안)' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
   if (m.kind === 'mapping') return '잇기 · 앱 중계'
   if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 그리고 울리는지는 들어오는 노드가 말함
   const sound = executors.includes('web-audio'), picture = executors.includes('orbit')

@@ -75,7 +75,7 @@ export interface Observed {
 }
 
 export function engineOfBinding(b: ExternalBinding): EngineId {
-  return b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program
+  return b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program === 'pd' ? 'app-audio' : b.program // PD-OUT-01: 앱 안 Pd는 음악 처리기(앱 소리 스레드)
 }
 function ownerOf(n: GraphNode, structure?: TdStructure | null): { owner: OwnerRef; role: Role; time: TimeDomain; binding?: BindingDuty } {
   // PK-04 6차(EXTERNAL-BASE-01, 11-16 "mock가 존재하면 안되니까 … 외부 워크스테이션에 기반"): MOCK 표시는 **주인을 정하지 않는다** —

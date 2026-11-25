@@ -1,6 +1,6 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
 import { isFrozenComposition } from './graph-index.ts'
-import { linksOf, linksProblems } from './links.ts'
+import { linksOf, linksProblems, pdTrackOfPath } from './links.ts'
 import { musicProblems } from './music.ts'
 
 export type IssueCode =
@@ -253,7 +253,9 @@ export function validateProject(project: Project): ValidationIssue[] {
       const midiOk = b.program === 'midi' && typeof b.path === 'string' && b.path.length > 0 && b.path.length <= 128 && !/[\u0000-\u001f]/.test(b.path)
         && /^cc:(?:[1-9]|1[0-6]):(?:\d|[1-9]\d|1[01]\d|12[0-7])$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
       const micOk = b.program === 'mic' && b.path === 'mic' && (b.par === 'level' || b.par === 'pitch') && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128
-      const ok = b.program === 'midi' ? midiOk : b.program === 'mic' ? micOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
+      // PD-OUT-01: 앱 안 Pd [s cw_out_…] — 경로 '/pd/<트랙 id>' · 이름 cw_out_<이름>
+      const pdOk = b.program === 'pd' && !!pdTrackOfPath(b.path) && /^cw_out_[A-Za-z0-9_]{1,57}$/.test(b.chan)
+      const ok = b.program === 'midi' ? midiOk : b.program === 'mic' ? micOk : b.program === 'pd' ? pdOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
         : b.program === 'blender' || b.program === 'ableton' || b.program === 'max' || b.program === 'td-par' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
       if (!ok || (b.program !== 'midi' && b.program !== 'mic' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
       // I119-B: 잇기 때 본 대상의 모습(선택) — 짧은 글만 · 값 종류는 number|boolean

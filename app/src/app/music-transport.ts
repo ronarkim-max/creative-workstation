@@ -18,6 +18,7 @@ import type { Pcm } from '../loop/music-samples.ts'
 import { budget, musicLatencyParts, type ClockMap, type LatencyBudget } from '../loop/latency.ts'
 import { MAX_VOLUME } from './audio-engine.ts'
 import { workletUrl } from '../worklets/url.ts'
+import { pdOut } from '../loop/pd-out.ts'
 
 /** 재생 시작을 지금보다 이만큼 뒤로(장치 출력 지연 안에서 첫 음이 잘리지 않게). 계획 자체는 처리기가 함 */
 export const START_LEAD_S = 0.08
@@ -81,7 +82,7 @@ export class MusicTransport {
   private makeContext: () => AudioContext
   constructor(makeContext: () => AudioContext = () => new AudioContext({ latencyHint: 'interactive' })) { this.makeContext = makeContext }
   subscribe(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f) } }
-  private emit() { for (const f of this.listeners) f() }
+  private emit() { if (this.state !== 'playing') pdOut.clear(); for (const f of this.listeners) f() } // PD-OUT-01: 멈추면 Pd 값을 지움(남은 값으로 움직이는 척 안 함)
 
   private async ensure(): Promise<boolean> {
     if (this.ctx && this.node && this.ctx.state !== 'closed') { if (this.ctx.state === 'suspended') await this.ctx.resume(); return true }
@@ -128,6 +129,7 @@ export class MusicTransport {
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
+      if (r.trackOut) pdOut.receive(r.trackOut) // PD-OUT-01: 메인 스레드에서만 — 잇기·그물이 읽음
       if (r.probe) this.probeData = r.probe
       if (r.seg && this.state === 'playing' && (r as { run?: number }).run === this.run) this.setSeg(r.seg, typeof r.bpm === 'number' ? r.bpm : this.segBpm)
       for (const s of r.sent ?? []) {

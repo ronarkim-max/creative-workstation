@@ -4,7 +4,7 @@
  */
 import type { Op } from '../model/commands.ts'
 import type { Edge, ExternalBinding, GraphNode, LinkRoute, Project } from '../model/types.ts'
-import { linksOf, MAX_LINK_ROUTES } from '../model/links.ts'
+import { linksOf, MAX_LINK_ROUTES, pdSourcePath } from '../model/links.ts'
 import { BLEND_LIMITS, type BlendLinkSpec, type GnSocketRef } from '../model/blend.ts'
 import { fudiStatements, PD_LINK_MODULE } from '../model/music-pd.ts'
 import { readNode, writeNode, VALUE_PORT, LIVE_WRITE_SAFE } from './mesh.ts'
@@ -12,7 +12,7 @@ import { expectFrom } from './target-resolve.ts'
 import { TD_BACK_PATH, tdBackReadNode } from './td-back.ts'
 import type { TdOp } from './td-structure.ts'
 import {
-  EXT_PORT, NAME_PORT, NO_WIRE_EDIT, PROGRAM_NAME, TD_BACK_NODE, findPort, gnNodeId, pdObjects, pdReceiveName,
+  EXT_PORT, NAME_PORT, PD_SEND_PORT, pdSendName, NO_WIRE_EDIT, PROGRAM_NAME, TD_BACK_NODE, findPort, gnNodeId, pdObjects, pdReceiveName,
   type End, type ExtProgram, type OneEdge, type OneGraph, type OneGraphInput, type OneNode, type OnePort,
 } from './one-graph.ts'
 
@@ -41,6 +41,7 @@ const opOf = (input: OneGraphInput, n: OneNode): TdOp | undefined => {
 function bindingFor(input: OneGraphInput, n: OneNode, port: OnePort, side: 'read' | 'write'): ExternalBinding | null {
   const o = opOf(input, n), name = parName(port.id)
   if (n.id === TD_BACK_NODE) return side === 'read' ? { program: 'td', path: TD_BACK_PATH, chan: name } : null
+  if (n.program === 'pd') { const nm = pdSendNameOf(input, n); return side === 'read' && port.id === PD_SEND_PORT && nm ? { program: 'pd', path: pdSourcePath(pdTrack(n.id)), chan: nm } : null } // PD-OUT-01
   const expect = o ? { expect: expectFrom(o, port.id.startsWith('chan:') ? undefined : name) } : {}
   const label = `${n.label} · ${port.name}`.slice(0, 128)
   if (n.program === 'td') return side === 'read' ? (port.id.startsWith('chan:') ? { program: 'td', path: n.path, chan: name, ...expect } : null) : port.id.startsWith('par:') ? { program: 'td-par', path: n.path, par: name, label, ...expect } : null
@@ -71,6 +72,17 @@ function judge(g: OneGraph, from: End, to: End, input?: OneGraphInput): { ok: tr
   }
   // Blender 화면 → TD from_blender (이 한 쌍만)
   if (nb.program === 'td' && nb.label === 'from_blender' && pb.id === 'wire:0' && ((isExt(na) && na.program === 'blender' && pa.id === 'wire') || (isDocApp(na) && na.program === 'blender' && pa.id === 'image'))) return { ok: true, kind: 'blenderToTd', via: 'blenderToTd' }
+  // PD-OUT-01: Pd [s cw_out_…]의 값 → Blender 값(잇기) · TD 값·Max 상자·Live 값(그물) · 우리 노드(받기). 원천 없음 자리·Pd 안으로는 아님
+  if (na.program === 'pd' && pa.id === PD_SEND_PORT) {
+    if (na.ghost) return { ok: false, why: '원천 없음 — 그 Pd 트랙이나 [s] 상자가 없어요' }
+    if (nb.program === 'pd') return { ok: false, why: 'Pd 안에서는 [r 이름]으로 받아요 — 같은 이름 [r]을 쓰세요' }
+    if (isDocApp(nb) && !pb.synthetic) return { ok: true, kind: 'read', via: 'mesh' }
+    if (!isExt(nb) || !pb.writable) return { ok: false, why: isExt(nb) ? (nb.ghost ? '지금 구조에 없는 대상이라 쓰지 않아요' : `${PROGRAM_NAME[nb.program]}의 이 값은 식·내보내기·묶임이라 덮어쓰지 않아요(상수 값만)`) : '이 둘을 잇는 길이 아직 없어요' }
+    if (pb.kind !== 'value') return { ok: false, why: `값(숫자) 말고 ${pb.kind}를 보내는 길은 없어요` }
+    if (nb.program === 'blender') { const full = input ? linksOf(input.project).routes.length >= MAX_LINK_ROUTES : false; return full ? { ok: false, why: `잇기는 ${MAX_LINK_ROUTES}개까지예요` } : { ok: true, kind: 'route', via: 'route' } }
+    const liveWarn = nb.program === 'live' && !LIVE_WRITE_SAFE ? { why: 'Live로 보내기는 실제 PC에서 Live가 멈춘 적이 있어요(LIVE-HANG) — 천천히 확인하세요' } : {}
+    return { ok: true, kind: 'mesh', via: nb.program === 'max' ? 'maxSend' : 'mesh', ...liveWarn }
+  }
   // Pd 상자끼리(같은 트랙)
   if (na.program === 'pd' && nb.program === 'pd') {
     if (na.id.split(':')[1] !== nb.id.split(':')[1]) return { ok: false, why: '다른 트랙의 Pd 패치끼리는 선으로 잇지 않아요 — [s 이름]/[r 이름]으로 이으세요' }
@@ -122,6 +134,11 @@ const posOf = (p: Project, nodeId: string) => p.layout.nodes[nodeId] ?? { x: 0, 
 const lowest = (p: Project) => Math.max(0, ...Object.values(p.layout.nodes).map((q) => q.y)) + 140
 const music = (p: Project) => JSON.parse(JSON.stringify(p.music)) as NonNullable<Project['music']>
 const pdTrack = (id: string) => id.split(':')[1]!
+/** PD-OUT-01: Pd 상자 노드의 [s cw_out_…] 이름(작품의 패치 글에서) */
+const pdSendNameOf = (input: OneGraphInput, n: OneNode): string | null => {
+  const t = input.project.music?.tracks.find((x) => x.id === pdTrack(n.id)), o = t?.pd ? pdObjects(t.pd.patch)[pdIndex(n.id)] : undefined
+  return o ? pdSendName(o) : null
+}
 const pdIndex = (id: string) => Number(id.split(':')[2])
 const pdPort = (port: string) => Number(port.split(':')[1])
 /** Pd 패치 글의 connect 한 줄 더하기·빼기(music.set 한 번) */
@@ -180,8 +197,9 @@ function connectOps(g: OneGraph, input: OneGraphInput, from: End, to: End, kind:
     }
     case 'route': {
       const par = opOf(input, b.node)?.pars.find((x) => x.name === parName(to.port)), [outMin, outMax] = par?.range ?? [0, 1]
-      const route: LinkRoute = { id: fresh(p, 'route-og', taken), from: { path: a.node.path, chan: parName(from.port) }, to: { path: b.node.path, par: parName(to.port), label: `${b.node.label} · ${b.port.name}`.slice(0, 128) }, inMin: 0, inMax: 1, outMin, outMax, round: false, on: true }
-      return { ops: [{ type: 'link.route.add', args: { route } }], note: `잇기: TD ${a.node.label}.${route.from.chan} → Blender ${route.to.label}` }
+      const pdFrom = a.node.program === 'pd' ? bindingFor(input, a.node, a.port, 'read') : null // PD-OUT-01
+      const route: LinkRoute = { id: fresh(p, 'route-og', taken), from: pdFrom?.program === 'pd' ? { path: pdFrom.path, chan: pdFrom.chan, program: 'pd' } : { path: a.node.path, chan: parName(from.port) }, to: { path: b.node.path, par: parName(to.port), label: `${b.node.label} · ${b.port.name}`.slice(0, 128) }, inMin: 0, inMax: 1, outMin, outMax, round: false, on: true }
+      return { ops: [{ type: 'link.route.add', args: { route } }], note: `잇기: ${pdFrom ? 'Pd' : 'TD'} ${a.node.label}.${route.from.chan} → Blender ${route.to.label}` }
     }
     case 'blenderToTd': return { ops: [{ type: 'link.blenderToTd.set', args: { on: true } }], note: 'Blender 화면 → TD 켜기' }
     case 'pd': {

@@ -25,8 +25,9 @@ import { EMBEDDED_BLENDER_MISSING, driveId, embeddedChoice, normalizedLaw, type 
 import { isBlendNode } from '../model/blend.ts'
 import { meshEval, type RawAt } from './mesh-eval.ts'
 
-export type MeshProgram = 'live' | 'td' | 'max' | 'blender'
-export const MESH_NAMES: Record<MeshProgram, string> = { live: 'Ableton Live', td: 'TouchDesigner', max: 'Max', blender: 'Blender' }
+/** PD-OUT-01: 'pd' = 앱 안 Pd 트랙의 [s cw_out_…] — 그물에서는 받기만(쓰는 길 없음 · Pd로는 [r 이름] 잇기) */
+export type MeshProgram = 'live' | 'td' | 'max' | 'blender' | 'pd'
+export const MESH_NAMES: Record<MeshProgram, string> = { live: 'Ableton Live', td: 'TouchDesigner', max: 'Max', blender: 'Blender', pd: '앱 안 Pd' }
 /** MIDI 장치(PD-12 GAP-025)는 프로그램이 아니라 그물(mesh)에 들지 않는다 — mesh 읽기·쓰기 노드에는 오지 않음(isMeshRead가 mesh 태그만) */
 export const programOf = (b: ExternalBinding): MeshProgram => b.program === 'ableton' ? 'live' : b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'midi' || b.program === 'mic' ? 'live' : b.program
 export const MESH_TAG = 'mesh'
@@ -298,7 +299,7 @@ export const MESH_ORDER: readonly [MeshProgram, MeshProgram][] = [['live', 'td']
 export function meshOps(p: Project, c: MeshChoice, stamp: string): { ops: Op[]; links: [MeshProgram, MeshProgram][] } {
   const ops: Op[] = [], links: [MeshProgram, MeshProgram][] = []
   const progs: MeshProgram[] = ['live', 'td', 'max', 'blender']
-  const col: Record<MeshProgram, number> = { live: 0, td: 1, max: 2, blender: 3 }
+  const col: Record<MeshProgram, number> = { live: 0, td: 1, max: 2, blender: 3, pd: 4 }
   const rid = (k: MeshProgram) => `node-mesh-${k}-in-${stamp}`, wid = (k: MeshProgram) => `node-mesh-${k}-out-${stamp}`
   for (const k of progs) {
     const r = c.reads[k], w = c.writes[k]

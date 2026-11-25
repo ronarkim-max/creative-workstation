@@ -40,7 +40,7 @@ export function expectFrom(op: TdOp, par?: string): TargetExpect {
 
 /** 그 구조에서 이 잇기가 가리키는 대상(TD 채널은 path·chan, 나머지는 path·par) */
 export function resolveTarget(b: ExternalBinding, s: TdStructure | null | undefined): Resolution {
-  if (b.program === 'midi' || b.program === 'mic') return { state: 'same', path: b.path }
+  if (b.program === 'midi' || b.program === 'mic' || b.program === 'pd') return { state: 'same', path: b.path } // PD-OUT-01: 앱 안 Pd 원천은 작품 안(트랙·[s]) — mesh-runner가 pdSourceState로 대조
   if (!s) return { state: 'unchecked', why: '그 프로그램의 구조를 아직 못 받았어요' }
   const x = b.expect, par = 'par' in b ? b.par : null
   const check = (o: TdOp): string | null => {
@@ -77,7 +77,7 @@ export function resolveTarget(b: ExternalBinding, s: TdStructure | null | undefi
  * 이름이 같은 것 · 원래 경로에 있는 것 먼저, 최대 limit개. 고르지 않는다 — 사람이 누른 것만 잇는다(repickBinding).
  */
 export function repickCandidates(b: ExternalBinding, s: TdStructure | null | undefined, limit = 8): string[] {
-  if (!s || b.program === 'midi' || b.program === 'mic') return []
+  if (!s || b.program === 'midi' || b.program === 'mic' || b.program === 'pd') return []
   const x = b.expect, par = 'par' in b ? b.par : null, want = nameOf(b.path)
   const fits = (o: TdOp) => (!x?.type || o.type === x.type) && (!x?.family || o.family === x.family)
     && (b.program === 'td' ? !!o.chans?.includes(b.chan) : !!par && o.pars.some((p) => p.name === par && (!x?.valueType || valueTypeOf(p.value) === x.valueType)))

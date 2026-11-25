@@ -9,7 +9,7 @@
  * 층: loop(model 위) — 그물 받기·보내기 노드(mesh.ts)·TD 되돌림(td-back.ts)·구조 형식(td-structure.ts)을 다시 쓰려고 여기 둠.
  */
 import type { GraphNode, PortDomain, Project } from '../model/types.ts'
-import { defaultPictures } from '../model/links.ts'
+import { defaultPictures, PD_OUT_PREFIX, pdTrackOfPath } from '../model/links.ts'
 import { fudiStatements, PD_LINK_MODULE, type PdGraph } from '../model/music-pd.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { wireIn, wireOut, type TdOp, type TdStructure } from './td-structure.ts'
@@ -65,6 +65,10 @@ export const refKey = (r: GnRef) => [r.object, r.modifier, r.group, ...(r.materi
 export const gnNodeId = (sceneId: string, r: GnRef, node: string) => `blender:gn:${sceneId}:${refKey(r)}:${node}`
 export const EXT_PORT = '@ext'
 export const NAME_PORT = '@name'
+/** PD-OUT-01: Pd [s cw_out_이름] 상자의 '값' 자리(Pd 선이 아니라 앱이 처리기 보고로 받는 값 — 그물 받기·Blender 잇기의 원천) */
+export const PD_SEND_PORT = '@send'
+/** [s cw_out_…]이면 그 이름(cw_out_ 포함 — 처리기가 듣는 모양과 같게 's'만) */
+export const pdSendName = (o: { head: string; text: string }) => { const m = o.head === 'obj' ? /^s\s+(cw_out_[A-Za-z0-9_]+)$/.exec(o.text) : null; return m ? m[1]! : null }
 /** 바깥 프로그램 구조 선을 앱에서 바꾸는 길이 없는 까닭(빈 곳 1~3 · 계약 문서) */
 export const NO_WIRE_EDIT: Record<ExtProgram, string> = {
   td: 'TouchDesigner 선·연산자는 앱에서 바꾸지 않아요(TD-WRITE·EXT-ADOPT-Q: 값만) — TD에서 직접 이으세요',
@@ -102,7 +106,7 @@ function extNode(program: ExtProgram, o: TdOp, outs = 1): OneNode {
 /** 앱 노드가 가리키는 바깥 노드·포트(없으면 null — MIDI·마이크는 프로그램 구조가 없음) */
 function bindingOf(n: GraphNode): { program: ExtProgram; path: string; port: string; side: 'read' | 'write'; role: NonNullable<OneNode['role']>; via: string } | null {
   const b = n.external
-  if (!b || b.program === 'midi' || b.program === 'mic') return null
+  if (!b || b.program === 'midi' || b.program === 'mic' || b.program === 'pd') return null // Pd 원천은 5절(Pd 상자 뒤)에서 묶음
   const program: ExtProgram = b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program
   if (isMeshWrite(n)) return { program, path: b.path, port: `par:${'par' in b ? b.par : ''}`, side: 'write', role: 'write', via: program === 'max' ? 'maxSend' : 'mesh' }
   const readPort = b.program === 'td' ? `chan:${b.chan}` : `val:${b.par}`
@@ -172,8 +176,9 @@ export function buildOneGraph(input: OneGraphInput): OneGraph {
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]!, bind = bindingOf(n)
     const ports: OnePort[] = n.ports.map((p) => ({ id: p.id, name: p.label, dir: p.direction, kind: DOMAIN_KIND[p.domain] }))
+    if (n.external?.program === 'pd') ports.push({ id: EXT_PORT, name: 'Pd에서', dir: 'in', kind: 'value', synthetic: true })
     if (bind) ports.push({ id: EXT_PORT, name: bind.side === 'read' ? '바깥에서' : '바깥으로', dir: bind.side === 'read' ? 'in' : 'out', kind: 'value', synthetic: true })
-    add({ id: appId(id), program: isBlendNode(n) ? 'blender' : 'app', label: n.label, type: n.kind, path: id, ports, editable: true, ...(isBlendNode(n) ? { group: '내장 Blender' } : {}), ...(bind ? { role: bind.role } : {}) })
+    add({ id: appId(id), program: isBlendNode(n) ? 'blender' : 'app', label: n.label, type: n.kind, path: id, ports, editable: true, ...(isBlendNode(n) ? { group: '내장 Blender' } : {}), ...(bind ? { role: bind.role } : n.external?.program === 'pd' ? { role: n.kind === 'external' ? 'route-end' as const : isMeshRead(n) ? 'read' as const : 'source' as const } : {}) })
   }
   for (const eid of c.edgeOrder) {
     const e = c.edges[eid]!
@@ -228,6 +233,7 @@ export function buildOneGraph(input: OneGraphInput): OneGraph {
       for (let k = 0; k < nIn; k++) ports.push({ id: `in:${k}`, name: `입구 ${k}`, dir: 'in', kind })
       for (let k = 0; k < nOut; k++) ports.push({ id: `out:${k}`, name: `출구 ${k}`, dir: 'out', kind })
       if (pdReceiveName(o)) ports.push({ id: NAME_PORT, name: `이름 ${pdReceiveName(o)}`, dir: 'in', kind: 'value', synthetic: true })
+      if (pdSendName(o)) ports.push({ id: PD_SEND_PORT, name: `값 ${pdSendName(o)!.slice(PD_OUT_PREFIX.length)}`, dir: 'out', kind: 'value', readable: true, synthetic: true })
       add({ id: pdNodeId(t.id, o.i), program: 'pd', label: `${o.head === 'obj' ? '' : `${o.head} `}${o.text}`.trim() || o.head, type: `${o.head}${known ? '' : ' (입출구 추정)'}`, path: `${t.id}/${o.i}`, ports, group: `Pd · ${t.name}`, editable: true })
     }
     for (const [a, o, b, i] of conns) {
@@ -241,6 +247,23 @@ export function buildOneGraph(input: OneGraphInput): OneGraph {
         edges.push(e); flows.push({ id: `flow:${e.id}`, from: e.from, to: e.to, via: 'pdRecv', through: [] })
       }
     }
+  }
+
+  // PD-OUT-01: 작품 노드(그물 받기 · Pd → Blender 잇기 끝)의 Pd 원천 → 그 트랙의 [s cw_out_…] 상자. 트랙·[s]가 없으면 '원천 없음' 자리(지어내지 않음)
+  for (const id of c.nodeOrder) {
+    const b = c.nodes[id]?.external
+    if (b?.program !== 'pd') continue
+    const tr = pdTrackOfPath(b.path), t = tracks.find((x) => x.id === tr)
+    const box = t?.pd ? pdObjects(t.pd.patch).find((o) => pdSendName(o) === b.chan) : undefined
+    let from: End
+    if (box && t) from = { node: pdNodeId(t.id, box.i), port: PD_SEND_PORT }
+    else {
+      const gid = `pd:${tr ?? '?'}:gone:${b.chan}`
+      if (!nodes.has(gid)) add({ id: gid, program: 'pd', label: `[s ${b.chan}]`, type: '(원천 없음)', path: b.path, ports: [{ id: PD_SEND_PORT, name: `값 ${b.chan.slice(PD_OUT_PREFIX.length)}`, dir: 'out', kind: 'value', readable: true, synthetic: true }], group: t ? `Pd · ${t.name}` : 'Pd(트랙 없음)', editable: false, ghost: true })
+      from = { node: gid, port: PD_SEND_PORT }
+    }
+    nodes.get(appId(id))!.binds = from
+    edge({ id: `bind:${id}`, from, to: { node: appId(id), port: EXT_PORT }, via: c.nodes[id]!.kind === 'external' ? 'route' : 'mesh', editable: true, kind: 'bind', program: 'cross', ...(box ? {} : { why: t ? `원천 없음 — 트랙 ${t.name}의 Pd 패치에 [s ${b.chan}]가 없어요(지워졌거나 이름이 바뀜)` : '원천 없음 — 그 Pd 트랙이 작품에 없어요' }) })
   }
 
   // 6. 내장 Blender 잇기(음악 박 → GN 입력 · 잰 3D 값 → 음악 모듈 / Pd [r 이름])

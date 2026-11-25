@@ -207,6 +207,8 @@ export type ExternalBinding = (
   | { program: 'midi'; path: string; par: string; label: string }
   /** MIC-INPUT-01(사용자 2026-11-12): 마이크에서 뽑은 숫자 하나를 작품 **입력**으로 — path = 'mic', par = 'level'(세기) | 'pitch'(음높이). 소리 자체는 문서에 없다 */
   | { program: 'mic'; path: string; par: string; label: string }
+  /** PD-OUT-01(사용자 11-25 '코드로'): 앱 안 Pd 트랙의 [s cw_out_<이름>] 값 하나를 **받기**로 — path = '/pd/<트랙 id>', chan = 'cw_out_<이름>'(패치 글 그대로). 쓰는 길은 [r 이름](따로) */
+  | { program: 'pd'; path: string; chan: string }
 ) & { expect?: TargetExpect }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
@@ -247,8 +249,8 @@ export interface EditorLayout {
  */
 export interface LinkRoute {
   id: string
-  /** TD CHOP 채널 */
-  from: { path: string; chan: string }
+  /** TD CHOP 채널 · PD-OUT-01: program 'pd'면 앱 안 Pd 트랙(path '/pd/<트랙 id>')의 [s chan] 값. program이 없으면 TD(옛 작품 그대로) */
+  from: { path: string; chan: string; program?: 'pd' }
   /** Blender 물체·모디파이어 값 */
   to: { path: string; par: string; label: string }
   inMin: number

@@ -7,13 +7,16 @@ import { drivenKey, setDrivenPars, structureStores } from '../loop/td-structure.
 import './connections.ts'
 import { externalHistory } from './external-edits.ts'
 import { routeUndo } from './route-undo.ts'
+import { pdOut, pdSourceState, pdSourceWhy } from '../loop/pd-out.ts'
+import type { Route } from '../loop/routes.ts'
 
 /** 잇기마다 지금 값(화면 표시용): TD에서 온 값, Blender로 보낸 값, 상태. */
 /**
  * Q-22: 'sending' = 보냈음(Blender가 적용했는지는 모름 — 흐르는 값은 답을 기다리지 않는 빠른 길).
  * 'seen' = 마지막으로 보낸 값이 Blender가 보낸 실제 구조에 보임(구조는 1초에 한 번 → 확인은 늦게 옴). seenAt = 그때.
  */
-export interface RouteLive { input: number | null; output: number | null; status: 'waiting' | 'sending' | 'seen' | 'not-connected' | 'refused'; observed: { min: number; max: number } | null; seenAt?: number }
+/** PD-OUT-01: 'no-source' = 원천(Pd 트랙·그 [s cw_out_…])이 작품에 없음 — 보내지 않음(why에 까닭) */
+export interface RouteLive { input: number | null; output: number | null; status: 'waiting' | 'sending' | 'seen' | 'not-connected' | 'refused' | 'no-source'; observed: { min: number; max: number } | null; seenAt?: number; why?: string }
 let live = new Map<string, RouteLive>()
 let version = 0
 const listeners = new Set<() => void>()
@@ -103,17 +106,8 @@ export function useRouteRunner() {
       }
       if (next) publish(next)
     })
-    const offValues = b.onTdValues((values) => {
-      const at = Date.now(); watched.forEach((c, i) => {
-        const v = values[i]; if (typeof v !== 'number' || !Number.isFinite(v)) return
-        const k = `${c.path}\u0000${c.chan}`; tdChannelValues.set(k, { value: v, at })
-        const seen = tdChannelObserved.get(k) ?? new ObservedRange(); seen.add(v); tdChannelObserved.set(k, seen)
-      })
-      const next = new Map(live)
-      for (const r of currentLinks().routes) {
-        if (!r.on) continue
-        const i = watched.findIndex((c) => c.path === r.from.path && c.chan === r.from.chan)
-        const input = i >= 0 ? values[i] ?? null : null
+    /** 잇기 하나: 들어온 값 → 범위 바꾸기·부드럽게·새롭게 → 같은 값이 아니면 Blender로(TD·Pd 원천 공통) */
+    const drive = (r: Route, input: number | null, next: Map<string, RouteLive>) => {
         const seen = observed.get(r.id) ?? new ObservedRange(); seen.add(input); observed.set(r.id, seen)
         const mapped = input === null ? null : mapValue({ ...r, round: false }, input)
         let output: number | null = null
@@ -132,7 +126,7 @@ export function useRouteRunner() {
         // 같은 값은 다시 안 보내되, Blender 구조에 아직 안 보였으면(보낸 것 ≠ 적용된 것) 2초마다 다시 보낸다.
         // 실제 확인(2026-11-06): 값이 변하지 않는 채널은 한 번 보낸 뒤 영영 다시 안 보내서, 첫 값이 못 닿으면 "보내는 중"에서 안 풀렸다.
         const now2 = Date.now(), unseen = prev?.status !== 'seen'
-        if (output === null || (lastSent.get(r.id) === output && !(unseen && now2 - (sentAt.get(r.id) ?? 0) >= 2000))) continue
+        if (output === null || (lastSent.get(r.id) === output && !(unseen && now2 - (sentAt.get(r.id) ?? 0) >= 2000))) return
         routeUndo.driving(r) // 처음 보내기 직전의 Blender 값 = 켜기 전 값(ROUTE-UNDO-VALUE-01)
         routeUndo.sent(r, output, now2)
         lastSent.set(r.id, output); sentAt.set(r.id, now2)
@@ -140,17 +134,50 @@ export function useRouteRunner() {
         externalHistory.touch('blender', Date.now()); void b.blenderSet!({ path: r.to.path, par: r.to.par, value: output })
           .then((res) => { const cur = live.get(r.id); if (cur) publish(new Map(live).set(r.id, { ...cur, status: res.status === 'sent' ? 'sending' : 'not-connected' })) })
           .catch(() => { const cur = live.get(r.id); if (cur) publish(new Map(live).set(r.id, { ...cur, status: 'refused' })) })
+          }
+    const offValues = b.onTdValues((values) => {
+      const at = Date.now(); watched.forEach((c, i) => {
+        const v = values[i]; if (typeof v !== 'number' || !Number.isFinite(v)) return
+        const k = `${c.path}\u0000${c.chan}`; tdChannelValues.set(k, { value: v, at })
+        const seen = tdChannelObserved.get(k) ?? new ObservedRange(); seen.add(v); tdChannelObserved.set(k, seen)
+      })
+      const next = new Map(live)
+      for (const r of currentLinks().routes) {
+        if (!r.on || r.from.program === 'pd') continue // PD-OUT-01: Pd 원천은 아래 pdOut 구독이 몲
+        const i = watched.findIndex((c) => c.path === r.from.path && c.chan === r.from.chan)
+        drive(r, i >= 0 ? values[i] ?? null : null, next)
       }
       publish(next)
     })
+    // PD-OUT-01: Pd 원천 잇기 — 처리기 보고(메인 스레드)에서 값이 바뀔 때만 같은 drive로(같은 값은 안 보냄 · 2초 다시 보내기 규칙 그대로). 원천이 없으면 '원천 없음'
+    const pdStates = (next: Map<string, RouteLive>) => {
+      const doc = activeDocument.get()?.getSnapshot().document, ok: Route[] = []
+      for (const r of currentLinks().routes) {
+        if (!r.on || r.from.program !== 'pd') continue
+        const st = pdSourceState(doc, r.from.path, r.from.chan)
+        if (st === 'ok') { ok.push(r); continue }
+        const cur = next.get(r.id)
+        if (cur?.status !== 'no-source') next.set(r.id, { input: null, output: null, status: 'no-source', observed: observed.get(r.id)?.get() ?? null, why: pdSourceWhy(st, r.from.chan) })
+        lastSent.delete(r.id)
+      }
+      return ok
+    }
+    const runPd = () => {
+      const next = new Map(live), ok = pdStates(next)
+      for (const r of ok) { const v = pdOut.get(r.from.path, r.from.chan); if (v) drive(r, v.value, next); else if (next.get(r.id)?.status === 'no-source') next.set(r.id, { input: null, output: null, status: 'waiting', observed: observed.get(r.id)?.get() ?? null }) }
+      publish(next)
+    }
+    const offPd = pdOut.subscribe(runPd)
+    const offPdRoutes = subscribeLinks(runPd)
     // real-app 2026-11-07: TD는 값이 바뀔 때만 보낸다(CHOP Execute). 위의 "2초마다 다시"가 TD 값이 올 때만 돌아서,
     // 값이 멈춘 채널(상수 1 등)의 첫 값이 못 닿으면 Blender가 0인 채 영영 "보내는 중"이었다 → TD 값과 상관없이 1초마다 살핀다.
     const resend = window.setInterval(() => {
       const t = Date.now()
+      { const next = new Map(live), before = [...next.values()].filter((x) => x.status === 'no-source').length; pdStates(next); if ([...next.values()].filter((x) => x.status === 'no-source').length !== before) publish(next) } // 트랙·[s]를 지우면 1초 안에 '원천 없음'
       for (const r of currentLinks().routes) {
         if (!r.on) continue
         const value = lastSent.get(r.id), cur = live.get(r.id)
-        if (value === undefined || !cur || cur.status === 'seen' || t - (sentAt.get(r.id) ?? 0) < 2000) continue
+        if (value === undefined || !cur || cur.status === 'seen' || cur.status === 'no-source' || t - (sentAt.get(r.id) ?? 0) < 2000) continue
         sentAt.set(r.id, t); routeUndo.driving(r); routeUndo.sent(r, value, t)
         const hist = (recentSent.get(r.id) ?? []).filter((h) => t - h.t < 3000); hist.push({ v: value, t }); recentSent.set(r.id, hist.slice(-200))
         externalHistory.touch('blender', Date.now()); void b.blenderSet!({ path: r.to.path, par: r.to.par, value })
@@ -158,6 +185,6 @@ export function useRouteRunner() {
           .catch(() => { const c = live.get(r.id); if (c) publish(new Map(live).set(r.id, { ...c, status: 'refused' })) })
       }
     }, 1000)
-    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offPreview(); offState?.(); offBlender?.(); offSeen(); offValues(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
+    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offPreview(); offState?.(); offBlender?.(); offSeen(); offValues(); offPd(); offPdRoutes(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
   }, [])
 }
