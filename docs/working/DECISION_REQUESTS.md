@@ -542,3 +542,11 @@
 ## 2026-11-25 14:55 사용자 답(PD-MCP-PORT-01)
 - Cyclone·ELSE → "앱 안 Pd에 함께 빌드 (권장)" (PC Pd 설치는 아님)
 - AI의 새 Pd External 짓기(가이드 6E) → "PC에서도 짓기" — PC에 C 컴파일러가 필요(새 설치). ASSUMPTION PD-EXT-CC: 관리자 권한 없는 휴대용 zig(ziglang.org 공식 zip, sha256 확인, %LOCALAPPDATA% 아래)로 `zig cc` — 설치 전에 무엇을 받는지 사용자에게 한 줄로 알림.
+
+## 2026-11-25 PD-EXT-GEN(가이드 6E) 임시 선택 — 사용자 확인 필요(되돌리기 쉬움)
+- ASSUMPTION PD-EXT-APPROVE-UI: External 사용 승인은 지금 **사람이 터미널에서** `node integrations/pd-port/ext-build/ext-approve.cjs <이름> <hash>`(C 글·검증 결과를 보고 이름을 다시 침, TTY 아니면 거절). AI 도구 `pd_ext_approve`는 요청·상태만. 앱 화면 승인 단추는 아직 없음(새 UI — 만들지 FIX-OR-FEATURE로 물을 것).
+- ASSUMPTION PD-EXT-WASM-MANUAL: 승인된 External을 넣은 앱 wasm은 `/home/claude/pd-native-ext/wasm/pd-lite-ext.wasm`으로만 짓고, 앱의 `app/src/worklets/pd/pd-lite.wasm` 바꾸기는 사람이(전체 검사 뒤) 한다.
+- ASSUMPTION PD-EXT-TEMPLATE: 생성 템플릿 본문은 포인터 없는 **한 샘플**(신호)·**수 하나**(제어) 꼴 — 안전 때문에 좁힘. 블록 단위(FFT 등)는 C 글 전체(`source`)로 넣되 같은 검사(포인터 패턴이 거칠어 거절될 수 있음). 넓힐지 결정 필요.
+- ASSUMPTION PD-EXT-WIN-DENY: PC(Windows)는 namespace 격리가 없고 mingw CRT 시작 코드가 KERNEL32를 여럿 가져와서, PE 가져오기 검사를 pd.dll은 허용 목록·다른 DLL은 금지 목록으로 함(Linux보다 약함 — 사람 승인 때 가져오기 전체를 보여 줌).
+- ASSUMPTION PD-EXT-ZIG-VER: zig **0.15.2**(ziglang.org 공식 index.json의 x86_64-windows zip sha256 `3a0ed1e8799a2f8ce2a6e6290a9ff22e6906f8227865911fb7ddedc3cc14cb0c`, 92,614,574바이트) — PD-EXT-CC의 "고정 버전".
+

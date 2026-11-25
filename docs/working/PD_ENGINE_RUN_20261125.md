@@ -10,6 +10,7 @@
   OUT=/home/claude/pd-native bash engine/puredata-lite/build-serve.sh   # → /home/claude/pd-native/pd-serve (약 25초, 소스는 sources.sh가 /home/claude/ext에)
   ```
   `pd_engine.c`·`build.sh`는 고치지 않았다(앱 wasm과 같은 판 유지).
+  External(.pd_linux)을 받는 판(PD-EXT-GEN): `OUT=/home/claude/pd-native-ext PD_SERVE_DLOPEN=1 bash engine/puredata-lite/build-serve.sh` — Pd 로더를 `HAVE_LIBDL`로 다시 짓고 `-rdynamic`(기본 판은 로더가 꺼져 External을 못 받음). 쓰는 법·격리: [PD_EXT_GEN_20261125.md](PD_EXT_GEN_20261125.md).
 - 말하는 법: 요청 `"<명령> <바이트 수>\n<본문>"` → 답 `"OK <n>\n<본문>"` / `"ERR <n>\n<이유>"`.
 
 | 명령 | 본문 | 답 |
