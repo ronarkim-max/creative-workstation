@@ -18,7 +18,7 @@ const PD_IMPORTS = ['class_new', 'class_addmethod', 'class_domainsignalin', 'cla
   'floatinlet_new', 'dsp_add', 'atom_getfloatarg', 'sys_getsr', 'post', 'pd_error'];
 const PD_DATA = ['s_signal', 's_float', 's_bang'];
 /** Windows 가져오기 금지(정적 검사·Linux 기호 허용 목록과 같은 뜻). Windows는 mingw CRT 시작 코드가 KERNEL32를 여럿 가져와서 허용 목록 대신 금지 목록 + 사람에게 전부 보여 줌 */
-const WIN_DENY = /^(system|_?popen|_?wsystem|_?exec\w*|_?spawn\w*|CreateProcess\w*|WinExec|ShellExecute\w*|LoadLibrary\w*|GetProcAddress|CreateFile\w*|DeleteFile\w*|MoveFile\w*|CopyFile\w*|WriteFile|fopen|_wfopen|_?open|socket|connect|WSA\w*|URLDownload\w*|Internet\w*|WinHttp\w*|CreateRemoteThread|WriteProcessMemory|OpenProcess|RegSetValue\w*|RegCreateKey\w*|getenv|_putenv)$/;
+const WIN_DENY = /^(system|_?popen|_?wsystem|_?w?exec[lv]p?e?|_?spawn\w*|CreateProcess\w*|WinExec|ShellExecute\w*|LoadLibrary\w*|GetProcAddress|CreateFile\w*|DeleteFile\w*|MoveFile\w*|CopyFile\w*|WriteFile|fopen|_wfopen|_?open|socket|connect|WSA\w*|URLDownload\w*|Internet\w*|WinHttp\w*|CreateRemoteThread|WriteProcessMemory|OpenProcess|RegSetValue\w*|RegCreateKey\w*|getenv|_putenv)$/;
 const WIN_DENY_DLL = /^(ws2_32|wininet|winhttp|urlmon|shell32|advapi32|ole32|crypt32|wsock32)\.dll$/i;
 
 function exampleOrSpec(a) { const ex = EXAMPLES.find((e) => e.spec.name === a || e.spec.name === `${a}~` || e.spec.name.replace(/^cw_|~$/g, '') === a); return ex ? ex.spec : JSON.parse(fs.readFileSync(a, 'utf8')); }

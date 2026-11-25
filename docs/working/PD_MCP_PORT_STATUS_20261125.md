@@ -33,3 +33,5 @@
 결과물 5 곁가지(A): `integrations/pd-port/maxpat2pd.py`(.maxpat→.pd/FUDI, 못 옮긴 상자는 `max/<이름>`으로 자리·선 유지) + 시험 8개 — RECONSTRUCTED, 진짜 Pd에서 연 것 0건(B·C).
 
 - **15:11 PC 4개 과제 실측(Windows Pd 0.57, run-wintest.ps1 -nosound)**: sine440 → 440.039 Hz(배음 −145 dB) · fm → 측대역 fc±k·fm(k≤2) 모두 · lowpass(lop~ 1000) → −3 dB 1073.9 Hz(VM 1071 Hz와 같음) · delay → 250 ms — **4/4 통과**, 모두 healthy. 처음엔 -batch라 writesf~가 잘려 3/4 실패('Bad file descriptor') → -nosound로 고침(스크립트 반영).
+
+- **16:30 PC Windows에서 AI External 짓기·검증 끝까지(6E)**: 휴대용 zig 0.15.2(ziglang.org 공식 zip 88.3 MB, sha256 일치 확인 · %LOCALAPPDATA%\Renat Table\toolchain\zig · 사용자 승인 11-25 15:30) → `build-ext.ps1` `zig cc`로 cw_wavefold~.dll·cw_bitcrush~.dll → 가져오기 표 검사 통과 → `test-ext.ps1`(PC Pd 0.57 `pd.com -nogui -batch`) 실제 소리 판정: wavefold 배음 [0, −171.8, **+3.0**, −186.6, **−4.5**] dB(VM +3.1/−4.2와 같음) **pass** · bitcrush levels **17**·meanHold **9.68**(VM 17/9.68) **pass**, 둘 다 healthy(NaN·잘림 0). 고친 것 2: get-zig.ps1(Expand-Archive가 .part 거절 → 지문 확인 뒤 .zip으로 이름 바꿈), ext-win.cjs 금지 이름표가 `_?exec\w*`라 MinGW CRT 시작 함수 `_execute_onexit_table`까지 거절 → exec 계열만(`_?w?exec[lv]p?e?`) — system·execv 등은 여전히 거절(확인).
