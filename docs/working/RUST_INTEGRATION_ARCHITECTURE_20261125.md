@@ -91,6 +91,16 @@ JS 모양: `{ make() → st, process(st, L, R, o, n, pre, hard, mix, out, aa, os
 - 시험: `app/src/loop/master-rust.test.ts`(M1–M6) · `engine/rust-dsp` 안 `cargo test`(Rust 쪽 단위·할당 0).
 - **rust-perf가 다른 자리를 고르면 그쪽 실측·실험이 우선** — 이 표는 제안이다.
 
+### 1.7 측정이 바꾼 순서 (11-25 21:55 — rust-perf `PERF_BOTTLENECK_MAP_20261125.md` 81979be 반영)
+- rust-perf 실측: 소리 블록은 평균 예산의 3~11%(이미 여유 큼 — 마스터는 그중 24%) · **가장 큰 병목은 소리가 아니라 결과 한 바퀴의 CPU 상태 계산**(1000노드 dense `SimLive.step` 82ms — 그중 `form3d` 29%·`particles` 12%·`push-field` 7%) · 입자 2000·radius3 하나가 17ms로 60fps 예산을 넘음. 이 설계의 독립 재현은 §7.
+- 그래서 **실제 첫 Rust 이전은 입자(`particles.ts`) → 형태(`form3d.ts`) → 밀어내기 장(`push-field.ts`)**, 오디오 `cw_master`는 "실시간 경로용 계약을 증명하는 작은 조각"으로 뒤로(이득 약 1%p — §6 실측). 이 절이 §1.1 표보다 우선.
+- 같은 계약(§1.2)을 비실시간 상태 계산에 쓰는 법(입자 실험 `particles-rs.ts`가 이미 이 꼴 — 그쪽 미푸시 작업 파일을 읽어 확인):
+  - 상태는 **wasm 메모리 위 Float32Array 보기**(x·y·a)를 JS 쪽 다른 코드(그리기·되살리기·궤적)가 그대로 읽고 씀 → 복사 0(진짜 zero-copy — 오디오와 달리 출력 배열을 우리가 소유).
+  - 할당은 `init(count, seed)` 한 번 · 이후 grow 없음 → 보기가 떨어지지 않음. 숨은 상태(난수 위치)도 wasm 안 → 되살리기·분기 맞추기가 JS 판과 같음(원본·Undo 보호).
+  - 초월함수는 JS `Math`를 들여와(import) V8과 비트까지 같게 — 마스터 시험(§6)의 1ulp 차를 피하는 좋은 방법. **권장: 오디오 커널도 기준이 JS인 동안은 같은 방법(sin·tanh·exp를 import)을 고려** — 다만 처리기 안에서는 import 호출 비용을 M8로 잼.
+  - 스위치 기본 끔 · 파일 없음/올리기 실패 → JS 판 + 이유 기록(`particlesRsStatus`) = §1.5와 같은 뜻.
+  - 어디서 도나: 지금 길 그대로(결과 바퀴 — 메인 또는 PERF-WORKER-01의 Worker). wasm이라 렌더러·Worker·Node 시험이 같은 바이트.
+
 ---
 
 ## 2. 기존 구조 분석 (읽은 코드 기준 — 2026-11-25 `dd61571`)
@@ -179,3 +189,17 @@ JS 모양: `{ make() → st, process(st, L, R, o, n, pre, hard, mix, out, aa, os
 - BLOCKED(VM): `wasm32-unknown-unknown` 표준 라이브러리 받기가 막힘(static.rust-lang.org 거절) → wasm 커널 빌드·M1(wasm)·M5·M7은 허용 목록이 열리거나 PC에서. native 판으로 식·기준은 먼저 확인 가능.
 - 위험: 초월함수 끝자리 차(V8 fdlibm vs Rust libm) — 기준을 1e-12로 둠, 넘으면 같은 식의 다항 근사를 두 곳에서 쓰는 방법 검토 · wasm 빌드 사슬을 PC(Windows)에서 재현(rustup target add wasm32-unknown-unknown — 실 Windows 검증 남음) · Rust·JS 두 구현 유지 비용 · VM 벤치는 2코어 공유 기계라 숫자는 참고.
 - 새 결함 질문 거리(FIX-OR-FEATURE-01): 지금 발견한 결함 없음. (마스터 `step` 표본 호출 구조는 결함이 아니라 Rust 경계에 맞지 않을 뿐 — 블록 모으기로 바꾸는 것은 "코드로" 범위로 봄.)
+
+## 7. 독립 검증 (Agent F 일부 — rust-perf 결과)
+### 7.1 PERF-MAP-01(81979be) 재현 — 11-25 21:53, 같은 VM, 그쪽 측정 틀을 이 작업 폴더에 잠깐 풀어 `PERF_ONLY=dsp,particles,graph`로 한 번(틀 파일은 커밋 안 함·지움)
+- 부하: 내 실행 loadavg 7.8 → 9.0(그쪽 본 실행 3.5 → 3.2) — 같은 조건이 아님. 그래서 **p50과 순위**만 비교.
+| 측정 | 내 p50 | 그쪽 p50 | 내 평균 / 그쪽 평균 |
+|---|---|---|---|
+| DSP block128 basic · drums-fm · poly-filter · perc-send | 0.048 · 0.060 · 0.068 · 0.180 ms | 0.038 · 0.058 · 0.065 · 0.248 ms | 1.29 · 1.35 · 1.33 · 0.90배 |
+| SimLive.step 200 dense / 1000 dense | 17.2 / 105.1 ms | 16.1 / 73.7 ms | 1.53 / 1.61배 |
+| SimLive.step 200 unfrozen(제품 길 아님) | 57.5 ms | 46.1 ms | 1.69배 — 얼린 것보다 3.3배 느림, 그쪽 정정(§2)과 같은 방향 |
+| ParticleSim 2000 radius3·attract·lag4 | 26.5 ms | 16.3 ms | 2.42배 |
+| ParticleSim 1000 | 0.663 ms | 0.652 ms | 같음 |
+- 판정: **재현됨(방향·순위)** — 가장 큰 것은 결과 한 바퀴(dense 1000)와 큰 입자, 소리 블록은 p50이 예산의 2~7%. 절대값은 부하 때문에 내 쪽이 1~4배 큼(p99는 더 흔들림 — 그쪽 문서의 "VM 부하가 p99를 흔든다"와 같음). 등급: 같은 VM 재실행(독립 실행자, 같은 측정 틀 — 틀 자체의 독립 검토는 아님).
+- 맞는지 따로 본 것: 마스터 커널 몫 — 그쪽 프로파일 "master-dsp step 24%" vs 내 직접 측정(리미터 켬, 입력 sin 포함) JS 블록당 50µs·Rust 18µs(§6). 마스터 기본 설정은 리미터 꺼짐이라 그쪽 몫이 더 작게 나오는 것이 자연스러움 — 어긋남 없음.
+- 아직 못 함: 입자 Rust 판(RUST-PART-01)은 원격에 아직 없음(그쪽 작업 폴더에만 — 커밋 전). 올라오면 차등 시험(비트 같음)·지문(CW-408)·벤치를 독립 재실행해 이 절에 더함. wasm은 양쪽 다 BLOCKED(§6)라 native 판만 검증 가능.
