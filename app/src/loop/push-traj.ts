@@ -10,7 +10,8 @@
  */
 import type { GraphNode, NodeId } from '../model/types.ts'
 import { PUSH_LOG_MAX, type SimLive } from './sim-live.ts'
-import { PUSH_CPU_MAX, initPushState, insideRatio, stepPushCpu } from './push-field.ts'
+import { PUSH_CPU_MAX, initPushState, insideRatio } from './push-field.ts'
+import { stepPushCpuSel } from './push-rs.ts' // RUST-PUSH-01 스위치(기본 JS 판 — 그대로)
 
 /** '위치·속도 전부'로 담는 입자 수 상한(8 × 2,500 = 2만 숫자 — 궤적 저장 상한 6만 안) */
 export const PUSH_TRAJ_FULL = 2500
@@ -44,7 +45,7 @@ export function restorePushRecord(book: SimLive, s: StateRecord, nodeId: NodeId,
     if (n * Math.min(count, PUSH_CPU_MAX) > budget.left) return { result: 'failed', why: `다시 걷기엔 너무 김(${n}단계 × 입자 ${count}) — 처음부터` }
     budget.left -= n * Math.min(count, PUSH_CPU_MAX)
     const c = new Float32Array(8), data = Float32Array.from(log)
-    for (let k = 0; k < n; k++) { c.set(data.subarray(8 * k, 8 * k + 8)); stepPushCpu(st, c, PUSH_CPU_MAX); if (k >= n - HIST) hist.set(st.tick, insideRatio(st, Math.min(count, PUSH_CPU_MAX))) }
+    for (let k = 0; k < n; k++) { c.set(data.subarray(8 * k, 8 * k + 8)); stepPushCpuSel(st, c, PUSH_CPU_MAX); if (k >= n - HIST) hist.set(st.tick, insideRatio(st, Math.min(count, PUSH_CPU_MAX))) }
     e.log = { data: data.length ? data : new Float32Array(8 * 256), n }
   } else if (s.scalars.form === 1) {
     if (s.data[0]?.length !== st.pos.length || s.data[1]?.length !== st.vel.length) return { result: 'failed', why: '상태 크기가 다름' }

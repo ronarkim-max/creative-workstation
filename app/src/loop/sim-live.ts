@@ -12,15 +12,17 @@
  */
 import type { NodeId, Project } from '../model/types.ts'
 import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
+import { makeParticleSim } from './particles-rs.ts' // RUST-PART-01 스위치(기본 JS 판 — 그대로)
 import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
 import { isJsBox } from './js-box.ts'
 import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
-import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, stepPushCpu, type PushFieldSettings, type PushState } from './push-field.ts'
+import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, type PushFieldSettings, type PushState } from './push-field.ts'
 import { isPushNode, pushNodeSettings } from './push-node.ts'
-import { edgesInto, reachSet } from '../model/graph-index.ts'
+import { edgesInto, reachSet, withGraphScope } from '../model/graph-index.ts'
+import { stepPushCpuSel } from './push-rs.ts' // RUST-PUSH-01 스위치(기본 JS 판 — 그대로)
 
 /**
  * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
@@ -111,7 +113,7 @@ export class SimLive {
     for (const id of ids) {
       const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
       const e = this.entries.get(id)
-      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key, draws: 3 * st.count }); this.counters.created++ }
+      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: makeParticleSim(st.count, st.seed), key, draws: 3 * st.count }); this.counters.created++ }
     }
     for (const id of [...this.entries.keys()]) if (!ids.includes(id)) { this.entries.delete(id); this.counters.released++ }
     return ids
@@ -167,7 +169,7 @@ export class SimLive {
       if (!e.cpu || e.backend !== 'cpu') { e.cpu = initPushState(s.count, s.seed, s.bound); e.value = 0; e.valueTick = -1; freshLog(e) }
       e.backend = 'cpu'
       e.ran = Math.min(s.count, PUSH_CPU_MAX)
-      if (stepped) { const c = pushConstants(s, dt); stepPushCpu(e.cpu, c, PUSH_CPU_MAX); logStep(e, c); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
+      if (stepped) { const c = pushConstants(s, dt); stepPushCpuSel(e.cpu, c, PUSH_CPU_MAX); logStep(e, c); e.value = insideRatio(e.cpu, e.ran); e.valueTick = e.cpu.tick }
       e.label = g?.label ?? pushBackendLabel({ kind: 'cpu', probe: { reason: '이 실행 길에는 WebGPU 실행기가 없음 — CPU 기준 그대로' }, count: s.count, ran: e.ran })
       if (this.pushAt) {
         const h = e.hist ??= new Map()
@@ -218,7 +220,9 @@ export class SimLive {
     for (const id of oscIds(p)) this.ensureOsc(id, oscSettings(p.composition.nodes[id]!))
     for (const id of livePushIds(p)) this.ensurePush(id, pushNodeSettings(p.composition.nodes[id]!, () => 0)) // 열쇠(count|seed)는 조절 입력과 무관
   }
-  step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
+  /** 결과 한 바퀴. 작품(p)은 읽기만 — 그래서 바퀴 동안 구성 색인·0-지연 판정을 한 번만 만든다(Q-PERF-1 withGraphScope, 얼지 않은 객체도) */
+  step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> { return withGraphScope(() => this.lap(p, t, dt, off)) }
+  private lap(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
     const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined, rec = this.recorder
     rec?.begin(p, t, dt)
     // 상태 노드가 받은 조절 입력: 계산한 그 값을 그대로 기록(다시 계산하지 않음)
