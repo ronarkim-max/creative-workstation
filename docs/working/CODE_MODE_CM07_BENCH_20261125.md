@@ -105,3 +105,17 @@ VM 판 요약 수치(가짜라 토큰 unknown): e2e p50 — A가 가장 짧음(B
 - 표본: 기본 PC 판은 1회/칸 — 결론용이 아니라 크기·시간·사용량 확인용.
 
 Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전) · Verified with: 7절 명령(가짜 CLI 63회 · 실 CLI 인증 실패 2회 · 묶음 단독 15회 · `node --test desktop/cm-bench.test.cjs` 2/2) · 증거 등급: 배선(가짜 CLI)·진짜 bpy·진짜 Pd 엔진 — 실모델·Windows·실 TD/Max 없음 · Approval pending: 없음(새 설치·비용·권한 없음 — 구독 사용은 사람이 PC에서 실행할 때) · 다음: PC 작은 판(CM-T07) → 수치로 5절 추정 고침 → 필요하면 -Reps 3.
+
+
+## 첫 실모델 판 — PC 11-25 17:10 (Windows, 구독 claude 2.1.292, opus/medium, 과제 3 × arm 3 × 1회, 결과: [cm-bench-results/2026-11-25-pc-real-1](cm-bench-results/2026-11-25-pc-real-1/summary.md))
+| 과제 | A 왕복/입력 토큰/시간 | B | C | 판정 |
+|---|---|---|---|---|
+| B01 단일 수정 | 3 / 76,641 / 13.9 s | 8 / 212,684 / 27.5 s | 8 / 187,848 / 24.2 s | A·C PASS · **B FAIL** |
+| B02 물체 많이 | 3 / 77,665 / 18.6 s | 6 / 162,308 / 23.5 s | 6 / 162,287 / 28.8 s | 셋 다 PASS |
+| B09 실패 주입 | 6 / 157,845 / 22.3 s | 7 / 188,758 / 31.4 s | 10 / 297,302 / 40.0 s | 셋 다 PASS |
+**정직한 판정: 목표(입력 토큰 −30%·왕복 −50%) 미달 — 이 작은 판에서는 Code Mode가 왕복·토큰·시간 모두 더 많음.** 표본 1회/칸이라 결론은 아니지만 방향은 분명.
+원인(runs.jsonl로 확인):
+1. **발견 비용**: B·C는 cm_search(빈 답 2번 포함)·cm_describe를 먼저 부름 → 왕복 +3~5. A는 처음부터 도구 스키마를 받음.
+2. **B01-B FAIL은 판정 방식 차이**: Code Mode 쓰기는 설계상 **사람 채택 전 미리 보기(preview)** 로 남는데(커밋은 사람만), 하네스가 채택 단계를 흉내 내지 않아 장면이 안 바뀐 채 판정됨(원본 그대로). A는 바로 적용. → 공정 비교를 하려면 하네스가 '사람 채택' 한 번을 같은 자리에서 넣어야 함.
+3. **A가 이미 코드 실행을 가짐**: A의 blender_execute_code가 bpy 글 하나로 100개를 만들어 B02를 도구 1번에 끝냄 — 설계 10절대로 기존 batch/code 능력 허용이라 공정하지만, Blender 단일 앱 과제에서는 Code Mode의 이점이 없음. 이점이 날 곳은 여러 앱·반복·측정이 섞인 과제(B05·B06·B08)인데 Windows pd-serve가 없어 이번 판에 못 넣음.
+4. PC에서 처음엔 run-bench.ps1이 PS 5.1 `$ErrorActionPreference='Stop'` 때문에 node stderr 한 줄에 끊김 → 고침.
