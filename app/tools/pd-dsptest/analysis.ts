@@ -73,16 +73,17 @@ export function peaks(s: Spectrum, minDb = -60, max = 16): Peak[] {
   return out.sort((p, q) => q.amp - p.amp).slice(0, max)
 }
 export const dominant = (s: Spectrum): Peak | null => peaks(s, -120, 1)[0] ?? null
+/** hz 근처(±tolHz) 가장 큰 bin의 크기(선형) — 포물선(dB) 보간으로 bin 사이 손실(Hann 최대 1.4dB) 보정 */
+export function ampNear(s: Spectrum, hz: number, tolHz = s.binHz * 2): number {
+  let mk = -1, mx = 0; const a = Math.max(1, Math.floor((hz - tolHz) / s.binHz)), b = Math.ceil((hz + tolHz) / s.binHz)
+  for (let k = a; k <= b && k < s.mag.length - 1; k++) if (s.mag[k]! > mx) { mx = s.mag[k]!; mk = k }
+  if (mk < 0 || mx <= 0) return 0
+  const l = DB(s.mag[mk - 1]!), c = DB(mx), r = DB(s.mag[mk + 1]!), d = 0.5 * (l - r) / (l - 2 * c + r || 1e-12)
+  return Math.abs(d) <= 1 ? Math.pow(10, (c - 0.25 * (l - r) * d) / 20) : mx
+}
 /** f0 배음 k=1..n 의 크기(dB, 기본음 기준) */
 export function harmonics(s: Spectrum, f0: number, n = 8): number[] {
-  const at = (hz: number) => { const k = Math.round(hz / s.binHz); let mx = 0; for (let j = k - 2; j <= k + 2; j++) mx = Math.max(mx, s.mag[j] ?? 0); return mx }
-  const base = at(f0); return Array.from({ length: n }, (_, i) => DB(at(f0 * (i + 1)) / (base || 1e-12)))
-}
-/** hz 근처(±tolHz) 가장 큰 크기(선형) */
-export function ampNear(s: Spectrum, hz: number, tolHz = s.binHz * 2): number {
-  let mx = 0; const a = Math.max(0, Math.floor((hz - tolHz) / s.binHz)), b = Math.ceil((hz + tolHz) / s.binHz)
-  for (let k = a; k <= b && k < s.mag.length; k++) mx = Math.max(mx, s.mag[k]!)
-  return mx
+  const base = ampNear(s, f0); return Array.from({ length: n }, (_, i) => DB(ampNear(s, f0 * (i + 1)) / (base || 1e-12)))
 }
 
 export interface Window { t: number; rms: number; peak: number }

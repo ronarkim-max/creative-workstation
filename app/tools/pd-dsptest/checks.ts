@@ -31,7 +31,7 @@ registerCheck('healthy', (c, x) => {
 registerCheck('silent', (c, x) => { const s = stats(x.sig(c.signal, c.skip)); return { pass: s.silent, measured: { rms: s.rms }, reason: s.silent ? '무음' : `소리 있음 rms ${r3(s.rms)}` } })
 
 /** 사인: 주 성분이 hz(±tolHz), 배음이 maxHarmDb 아래 */
-registerCheck('sine', (c, x) => {
+registerCheck('sine', (c, x): Omit<Verdict, 'kind'> => {
   const hz = num(c, 'hz'), tol = num(c, 'tolHz', 1), maxH = num(c, 'maxHarmDb', -40)
   const sp = spectrum(x.sig(c.signal, c.skip), x.sr, 16384), d = dominant(sp)
   if (!d || d.amp < 1e-5) return { pass: false, measured: { dominantHz: 0 }, reason: '성분 없음(무음)' }
