@@ -9,6 +9,7 @@
 ## RUST-ANYTHING-01 · RUST-ARCH-01 RustAnything 조사·도입 + Rust 통합 설계(11-25 · `claude/rust-anything` · 사용자 21:00 지시) — 제품 코드 변경 없음
 - 설계: `RUST_INTEGRATION_ARCHITECTURE_20261125.md` — AudioWorklet 유지, JS 커널과 같은 모양의 Rust→wasm 커널(1순위 `cw_master`), 기본 'js'·실패 시 JS로 되돌림, 받아들임 기준 M1–M8. 도입: `RUST_ANYTHING_ADOPTION_20261125.md` — v4.1.0 VM 설치·MCP 21도구·master-dsp Rust 판 36/36 비트 같음(native)·bench 4.0배·gate 통과 · 스킬 `.claude/skills/rust-anything`+`.agents/skills/rust-anything`(MCP는 예시만).
 - BLOCKED: VM `rustup target add wasm32-unknown-unknown`(static.rust-lang.org 바깥 연결 거절) — 처리기용 wasm 시험은 허용 목록이 열리거나 PC에서.
+- 독립 검증(Agent F 일부, 설계 §7): rust-perf PERF-MAP-01 방향·순위 재현 · RUST-PART-01 native 비트 같음(새 seed 80/80 · 1ulp 변이를 잡음)·벤치 −42~68% 재현 — wasm 제품 길은 아무도 못 잼(BLOCKED).
 
 ## PD-SNAP-01 [snapshot~] → [s cw_out_…] 바로 잇기도 값이 옴(11-25 · `claude/pd-snap` · 사용자 FIX-OR-FEATURE-01 '코드로' 15:45) — PC 미반영
 - 원인(진짜 엔진에서 재현 · 계측): Pd 0.56 `[snapshot~]`은 다채널이라 bang에 `outlet_list`로 답함(`d_ctl.c` snapshot_tilde_bang — 수 하나도 원소 하나짜리 list). libpd 수신자(`x_libpdreceive.c`)는 list를 listhook으로만 넘기는데 `pd_engine.c`가 floathook만 걸어 값이 버려짐. [f]·[print]는 list를 수로 받아서 그 모양은 됐음. pd-serve(네이티브)도 같은 `pd_engine.o`라 같은 결함(실측) → 같이 고쳐짐.
