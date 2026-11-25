@@ -542,3 +542,4 @@
 ## 2026-11-25 14:55 사용자 답(PD-MCP-PORT-01)
 - Cyclone·ELSE → "앱 안 Pd에 함께 빌드 (권장)" (PC Pd 설치는 아님)
 - AI의 새 Pd External 짓기(가이드 6E) → "PC에서도 짓기" — PC에 C 컴파일러가 필요(새 설치). ASSUMPTION PD-EXT-CC: 관리자 권한 없는 휴대용 zig(ziglang.org 공식 zip, sha256 확인, %LOCALAPPDATA% 아래)로 `zig cc` — 설치 전에 무엇을 받는지 사용자에게 한 줄로 알림.
+- 2026-11-25 15:05 Pd 패치 값([s cw_out_…]) → TD·Blender·Max 길이 없음 → 사용자 "코드로 해결 (권장)" — 기존 잇기·그물에 Pd 내보내기를 원천으로 끼움(새 화면 없음).
