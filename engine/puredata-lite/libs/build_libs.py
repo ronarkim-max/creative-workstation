@@ -46,6 +46,38 @@ COPY_RE = re.compile(r'Copyright[^\n]{0,100}|\(c\)[^\n]{0,80}', re.I)
 ELSE_ABOUT_GPL = {'beat~', 'sfont~', 'giga.rev~', 'conv~', 'lua', 'circuit~'}
 
 
+# 짓기 때 고치는 곳(원본 받은 폴더는 그대로 — 고친 사본을 <OUT>/patched/에 쓰고 그것을 짓는다). 줄마다 이유. 고칠 글이 없으면 멈춤(판이 바뀐 것).
+PATCHES = {
+    ('cyclone', 'cyclone_objects/binaries/control/coll.c'): [
+        # [coll]은 만들 때 파일 읽기용 스레드를 기본으로 켠다(COLLTHREAD 1). 앱 안 Pd(wasm)에는 스레드가 없고, 상자 만들기가 오디오 처리기 안에서
+        # 일어나므로 스레드를 기다리는 sched_yield 고리는 멈춤이 된다 → 기본을 0(Max [coll]처럼 바로 읽기)으로, wasm은 @threaded 1도 끔.
+        ('#define COLLTHREAD 1', '#ifndef COLLTHREAD\n#define COLLTHREAD 1\n#endif\n#ifndef COLLTHREAD_MAX\n#define COLLTHREAD_MAX 1\n#endif'),
+        ('threaded = curf != 0 ? 1 : 0;', 'threaded = curf != 0 ? COLLTHREAD_MAX : 0;'),
+    ],
+}
+MODE_DEFS = {  # 모드별 -D(소스는 그대로)
+    'wasm': {'cyclone': ['-DSHARED_HIOFFSET=1', '-DSHARED_LOWOFFSET=0', '-DCOLLTHREAD_MAX=0', '-Dpthread_exit(x)=((void)(x))'], 'else': []},  # coll 스레드 함수(wasm에서 안 불림)의 pthread_exit — wasi에 선언 없음. wasm32는 little-endian(shared.h가 모르는 대상)
+    'native': {'cyclone': [], 'else': []},
+}
+COMMON_DEFS = {'cyclone': ['-DHAVE_STRUCT_TIMESPEC', '-DCOLLTHREAD=0'], 'else': []}
+
+
+def patched_source(lib, root, rel, outdir):
+    src = os.path.join(root, rel)
+    if (lib, rel) not in PATCHES:
+        return src
+    t = read(src)
+    for old, new in PATCHES[(lib, rel)]:
+        if t.count(old) != 1:
+            raise SystemExit(f'고칠 글이 없거나 여럿: {lib} {rel}: {old!r}')
+        t = t.replace(old, new.replace('\\n', '\n'))
+    dst = os.path.join(outdir, 'patched', lib, rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    with open(dst, 'w') as f:
+        f.write(t)
+    return dst
+
+
 def read(p):
     with open(p, encoding='utf-8', errors='replace') as f:
         return f.read()
@@ -151,7 +183,14 @@ def objname(lib, rel):
 
 
 def compile_one(cc, flags, src, obj):
-    r = subprocess.run(cc.split() + flags + ['-c', src, '-o', obj], capture_output=True, text=True)
+    cmd = cc.split() + flags + ['-c', src, '-o', obj]
+    stamp = obj + '.cmd'
+    if os.path.exists(obj) and os.path.getmtime(obj) > os.path.getmtime(src) and os.path.exists(stamp) and read(stamp) == ' '.join(cmd):
+        return 0, ''  # 같은 명령·소스가 그대로 — 다시 짓지 않음
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode == 0:
+        with open(stamp, 'w') as f:
+            f.write(' '.join(cmd))
     return r.returncode, r.stderr[-2000:]
 
 
@@ -196,12 +235,12 @@ def main():
         for lib, root in libs.items():
             mains, shared, dropped = select(lib, root, excludes)
             incs = ['-I' + os.path.join(root, 'shared')] if lib == 'cyclone' else ['-I' + os.path.join(root, 'Source', 'Shared'), '-I' + os.path.join(root, 'Source', 'Shared', 'libsamplerate')]
-            flags = base + incs + [f'-D{k}={v}' for k, v in sorted(renames.get(lib, {}).items())]
-            if lib == 'cyclone':
-                flags += ['-DHAVE_STRUCT_TIMESPEC']
+            flags = base + incs + COMMON_DEFS[lib] + MODE_DEFS[a.mode][lib] + [f'-D{k}={v}' for k, v in sorted(renames.get(lib, {}).items())]
             per[lib] = {'mains': mains, 'shared': shared, 'dropped': dropped, 'flags': flags}
             for rel in list(mains) + shared:
-                jobs.append((lib, rel, os.path.join(root, rel), os.path.join(a.out, objname(lib, rel)), flags))
+                src = patched_source(lib, root, rel, os.path.dirname(a.out.rstrip('/')))
+                fl = flags + (['-I' + os.path.dirname(os.path.join(root, rel))] if src != os.path.join(root, rel) else [])
+                jobs.append((lib, rel, src, os.path.join(a.out, objname(lib, rel)), fl))
         with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as ex:
             res = list(ex.map(lambda j: (j, compile_one(a.cc, j[4], j[2], j[3])), jobs))
         bad = [(j[0], j[1], e) for j, (rc, e) in res if rc != 0]
@@ -254,15 +293,24 @@ def main():
         all_objs += objs
         manifest['libs'][lib] = {
             'commit': COMMITS[lib], 'included': setups, 'shared': p['shared'], 'dropped': p['dropped'],
-            'renamed_symbols': renames.get(lib, {}), 'object_bytes': sum(os.path.getsize(o) for o in objs),
+            'renamed_symbols': renames.get(lib, {}), 'patches': [{'file': r, 'edits': len(e)} for (l2, r), e in PATCHES.items() if l2 == lib],
+            'defines': COMMON_DEFS[lib] + MODE_DEFS[a.mode][lib], 'object_bytes': sum(os.path.getsize(o) for o in objs),
             'copyright_lines': sorted({m.strip() for s in setups for m in COPY_RE.findall(read(os.path.join(root, s['source'])))[:3]}),
         }
     keep = set(os.path.basename(o) for o in all_objs)
     for f in os.listdir(a.out):  # 예전 판에서 남은 라이브러리 오브젝트(빠진 물체)가 pd-serve(o/*.o 전부 링크)에 끼지 않게
-        if f.startswith('lib_') and f.endswith('.o') and f not in keep:
+        if f.startswith('lib_') and (f.endswith('.o') and f not in keep or f.endswith('.o.cmd') and f[:-4] not in keep):
             os.remove(os.path.join(a.out, f))
     with open(os.path.join(os.path.dirname(a.out.rstrip('/')), 'libs-manifest.json'), 'w') as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
+    # 모드와 무관한 목록(클래스·뺀 것) — 저장소에 둠(앱 시험 app/tools/pd-libs.test.ts·LIBS.md·objects.json 표시가 읽음). 다를 때만 씀.
+    short = {'note': 'build_libs.py가 만든 목록(고치지 말 것) — 앱 안 Pd·pd-serve에 함께 지은 cyclone·ELSE 클래스', 'commits': COMMITS,
+             'libs': {lib: {'classes': sorted(c for s in v['included'] for c in s['classes']), 'dropped': v['dropped']} for lib, v in manifest['libs'].items()}}
+    txt = json.dumps(short, ensure_ascii=False, indent=1) + '\n'
+    dst = os.path.join(HERE, 'libs-objects.json')
+    if not os.path.exists(dst) or read(dst) != txt:
+        with open(dst, 'w') as f:
+            f.write(txt)
     print(' '.join(all_objs))
 
 

@@ -20,6 +20,12 @@ void cw_lib_else_all_setup(void);
 #endif
 static int pde_libs_count[2];
 
+#if defined(__wasm__) && !defined(PDE_NO_LIBS)
+/* cyclone [coll]의 (wasm에서 끈) 스레드 기다림 고리가 부르는 sched_yield — wasi-libc는 이것을 WASI 가져오기(sched_yield)로 잇는데,
+   앱 처리기의 WASI 대역(pd-kernel.ts wasiStubs)에는 없다. 여기서 정의해 새 가져오기가 생기지 않게 한다(가져오기 목록 = 라이브러리 전과 같음). */
+int sched_yield(void) { return 0; }
+#endif
+
 #ifndef PDE_NO_LIBS
 /* ELSE [note.out]·[ctl.out] 등은 Pd 앱 쪽 s_midi.c의 sys_putmidibyte를 부른다. libpd에는 그 파일 대신 s_libpdmidi.c가 있어 없다 —
    vanilla [midiout]과 같은 길(outmidi_byte → libpd MIDI 갈고리)로 보낸다. */
