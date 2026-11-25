@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { meshChoice, meshLoops, meshOps, meshPlan } from './mesh.ts'
-import { EMBEDDED_BLENDER_MISSING, driveId, embeddedChoice, normalizedLaw, parseBlendReadKey, parseDriveId, sceneNodeOf, type SceneNode } from './mesh-embed.ts'
+import { EMBEDDED_BLENDER_MISSING, driveId, embeddedChoice, normalizedLaw, parseBlendReadKey, parseDriveId, sceneNodeOf, graphDrivenInputs, type SceneNode } from './mesh-embed.ts'
 import { ChainTracker, meshHops } from './mesh-chain.ts'
 import { externalBlender } from './external-blender.ts'
 import { aiCanvasProject } from './templates.ts'
@@ -14,6 +14,7 @@ import { blendSceneNode } from '../model/blend.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { validateProject } from '../model/validate.ts'
 import { parseProject, serializeProject } from '../model/session.ts'
+import type { Project } from '../model/types.ts'
 import type { TdOp, TdStructure } from './td-structure.ts'
 
 const op = (o: Partial<TdOp> & Pick<TdOp, 'path' | 'name' | 'family'>): TdOp => ({ type: 'x', x: 0, y: 0, inputs: [], refs: [], pars: [], ...o })
@@ -134,5 +135,15 @@ describe('MESH-EMBED-01 그물의 Blender 몫 = 앱 안 Blender', () => {
     expect(parseDriveId(driveId(SCENE, IN))).toEqual({ scene: SCENE, port: IN })
     expect(parseBlendReadKey(`${SCENE}:${AREA}`)).toEqual({ scene: SCENE, port: AREA })
     expect(normalizedLaw('x % 1 + max(x, 0)', 1, 3)).toBe('((x - 1) / 2) % 1 + max(((x - 1) / 2), 0)')
+  })
+})
+
+describe('AIX-3 그래프 선도 모는 노출 입력', () => {
+  it('장면 노드의 gn:<물체>:<입력> 포트로 들어오는 선만 · 다른 노드·다른 포트는 빼고', () => {
+    const p = { composition: { edgeOrder: ['e1', 'e2', 'e3'], edges: {
+      e1: { id: 'e1', source: { nodeId: 'r', portId: 'value' }, target: { nodeId: 'S', portId: 'gn:Branches:Spread' } },
+      e2: { id: 'e2', source: { nodeId: 'r', portId: 'value' }, target: { nodeId: 'X', portId: 'gn:Branches:Spread' } },
+      e3: { id: 'e3', source: { nodeId: 'r', portId: 'value' }, target: { nodeId: 'S', portId: 'image' } } } } } as unknown as Project
+    expect([...graphDrivenInputs(p, 'S')]).toEqual(['Branches\u0000Spread'])
   })
 })

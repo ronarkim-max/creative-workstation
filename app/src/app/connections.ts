@@ -81,6 +81,8 @@ export interface CreativeConnections {
   cmAdopt?(a: import('./cm-adopt.ts').CmAct): Promise<import('./cm-adopt.ts').CmActResult>
   onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
+  /** AIX-1: Max 패치(.maxpat 글) → 앱 안 Pd FUDI 글 + 의미 계약(SEMPORT) — 앱에는 넣지 않음 */
+  pdPortMaxpat?(maxpat: string): Promise<PdPortAnswer>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
   /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
   onAppRunReconnect?(callback: (app: RunApp) => void): () => void
@@ -264,3 +266,7 @@ export interface AiMcpReport {
   lost?: { blender?: number }
   undone?: boolean
 }
+
+/** AIX-1: 변환기 답(desktop/pd-main.cjs cw:pd-port-maxpat) */
+export type PdPortLevel = 'exact' | 'conditional' | 'approximate' | 'unsupported'
+export type PdPortAnswer = { ok: false; why: string } | { ok: true; fudi: string; semantic: { overall: PdPortLevel; overall_ko: string; count: Record<PdPortLevel, number>; notExact: { at: string; aspect: string; max?: string; pd?: string; level: PdPortLevel; why: string }[] }; unconverted: { at: string; max: string; why: string }[]; droppedCords: number; rules: { id: string; level: PdPortLevel; conditions: string[] }[] }

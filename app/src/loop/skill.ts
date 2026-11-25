@@ -23,8 +23,12 @@ import { executeTransaction, type CommandState, type Op, type Transaction } from
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { fnv1a } from './closure.ts'
 import type { SkillEvidence, SkillGeneralize } from './skill-evidence.ts'
+import { pdSendNames } from './pd-out.ts'
+import { pdSourcePath, pdTrackOfPath } from '../model/links.ts'
 
-export interface RoleSpec { role: string; kind: GraphNode['kind']; ports: string[]; params: string[]; example: string; /** 기록할 때 그 역할이었던 노드 ID(격리 시험에 씀) */ from: string }
+export interface RoleSpec { role: string; kind: GraphNode['kind']; ports: string[]; params: string[]; example: string; /** 기록할 때 그 역할이었던 노드 ID(격리 시험에 씀) */ from: string
+  /** AIX-4(사용자 일괄 승인 → 권장안 코드로): **Pd 원천 역할** — 받기 노드가 듣는 앱 안 Pd 트랙(그 트랙 패치에 [s|send 이 이름]이 있어야). 묶는 값 = 트랙 id, from = 기록 때 트랙 id. 역할 이름 `$pN` */
+  pd?: { chan: string } }
 export interface Skill {
   id: string
   name: string
@@ -100,7 +104,19 @@ export function skillFromOps(name: string, txs: readonly Transaction[], fixture:
   const edgeRefs: Record<string, EdgeRef> = {}
   for (const o of ops) { const e = cut(o); if (e && o.type === 'edge.disconnect') edgeRefs[o.args.edgeId] = { source: { nodeId: roleOf.get(e.source.nodeId) ?? e.source.nodeId, portId: e.source.portId }, target: { nodeId: roleOf.get(e.target.nodeId) ?? e.target.nodeId, portId: e.target.portId } } }
   const fresh = [...created]
-  const generic = mode === 'tool' ? ops.map((o) => mapIds(o, (x) => roleOf.get(x) ?? x)) : ops
+  let generic = mode === 'tool' ? ops.map((o) => mapIds(o, (x) => roleOf.get(x) ?? x)) : ops
+  if (mode === 'tool') { // AIX-4: 새로 만든 받기 노드가 듣는 Pd 원천(트랙)도 역할로 — 다른 작품에서는 그 작품의 Pd 트랙을 고름
+    const pdRole = new Map<string, string>()
+    generic = generic.map((o) => {
+      if (o.type !== 'node.add') return o
+      const ex = (o.args.node as GraphNode).external
+      if (!ex || ex.program !== 'pd' || typeof ex.path !== 'string') return o
+      const tr = pdTrackOfPath(ex.path); if (!tr) return o
+      let role = pdRole.get(ex.path)
+      if (!role) { role = `$p${pdRole.size + 1}`; pdRole.set(ex.path, role); roles.push({ role, kind: 'external', ports: [], params: [], example: fixture.music?.tracks.find((t) => t.id === tr)?.name ?? tr, from: tr, pd: { chan: String(ex.chan) } }) }
+      const c = structuredClone(o) as typeof o; (c.args.node as GraphNode).external = { ...ex, path: role }; return c
+    })
+  }
   const s = { mode, ops: generic, roles, fresh, ...(Object.keys(edgeRefs).length ? { edgeRefs } : {}) }
   return { id: `skill-${fnv1a(name + JSON.stringify(s)).slice(0, 8)}`, name, origin, ...s, state: 'draft', revision: revisionOf(s), fixture: structuredClone(fixture) }
 }
@@ -135,6 +151,12 @@ export type Bindings = Record<string, NodeId>
 export function checkBindings(s: Skill, p: Project, b: Bindings): string[] {
   const why: string[] = []
   for (const r of s.roles) {
+    if (r.pd) { // AIX-4: Pd 원천 — 그 트랙이 있고 패치에 [s|send 이름]이 있어야
+      const t = p.music?.tracks.find((x) => x.id === b[r.role])
+      if (!t?.pd) why.push(`${r.role}: 이 작품에 고른 Pd 트랙이 없어요 — 필요한 것: 패치에 [send ${r.pd.chan}]가 있는 앱 안 Pd 트랙 · 시연 때는 ${r.example}`)
+      else if (!pdSendNames(t.pd.patch).includes(r.pd.chan)) why.push(`${r.role}: ${t.name} 패치에 [send ${r.pd.chan}]가 없어요`)
+      continue
+    }
     const n = p.composition.nodes[b[r.role] ?? '']
     // CW-604: 원래 작품의 노드가 여기 없을 때 — 무엇이 필요한지와 고칠 길을 함께 말한다(도구는 노드 id가 아니라 역할의 모양으로 찾음)
     if (!n) { const need = [...r.ports.map((x) => `${x} 포트`), ...r.params.map((x) => `${x} 값`)].join('·'); why.push(`${r.role}: 이 작품에 맞는 노드가 없어요(또는 고르지 않음) — 필요한 것: ${r.kind} 종류${need ? `에 ${need}` : ''} · 시연 때는 ${r.example}. 그런 노드를 더하거나 역할 칸에서 직접 고르면 쓸 수 있어요`); continue }
@@ -161,7 +183,12 @@ export function resolveEdges(s: Skill, p: Project, b: Bindings): { ids: Map<stri
 export function instantiate(s: Skill, b: Bindings, salt = `${Date.now().toString(36)}${(++runSeq).toString(36)}`, edges: ReadonlyMap<string, string> = new Map()): Op[] {
   if (s.mode === 'macro') return s.ops.map((o) => structuredClone(o))
   const fresh = new Map(s.fresh.map((id) => [id, `${id}-${salt}`]))
-  return s.ops.map((o) => mapIds(o, (x) => ROLE.test(x) ? (b[x] ?? x) : fresh.get(x) ?? edges.get(x) ?? x))
+  const pdRoles = new Set(s.roles.filter((r) => r.pd).map((r) => r.role))
+  return s.ops.map((o) => {
+    const m = mapIds(o, (x) => ROLE.test(x) ? (b[x] ?? x) : fresh.get(x) ?? edges.get(x) ?? x)
+    if (m.type === 'node.add') { const node = m.args.node as GraphNode, ex = node.external; if (ex && pdRoles.has(String(ex.path)) && b[String(ex.path)]) node.external = { ...ex, path: pdSourcePath(b[String(ex.path)]!) } } // AIX-4
+    return m
+  })
 }
 
 export type RunResult = { ok: true; state: CommandState; ops: Op[] } | { ok: false; message: string }
@@ -248,6 +275,7 @@ export const revisionOk = (s: Skill) => revisionOf(s) === s.revision
 export function roleCandidates(s: Skill, p: Project, selected: NodeId | null = null): Record<string, { id: NodeId; label: string }[]> {
   const out: Record<string, { id: NodeId; label: string }[]> = {}
   for (const r of s.roles) {
+    if (r.pd) { out[r.role] = (p.music?.tracks ?? []).filter((t) => checkBindings({ ...s, roles: [r] }, p, { [r.role]: t.id }).length === 0).map((t) => ({ id: t.id, label: `${t.name} · [send ${r.pd!.chan}]` })); continue } // AIX-4
     const fit = p.composition.nodeOrder.filter((id) => checkBindings({ ...s, roles: [r] }, p, { [r.role]: id }).length === 0)
     fit.sort((a, b) => (a === selected ? -1 : b === selected ? 1 : 0))
     out[r.role] = fit.map((id) => ({ id, label: p.composition.nodes[id]!.label }))

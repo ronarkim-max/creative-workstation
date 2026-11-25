@@ -89,13 +89,17 @@ test('SEMPORT-05 진짜 종단: Max에서 옮긴 Pd 원리 → 앱 안 Blender(b
     // 시험 장면 작품에는 킥 박 → 같은 Spread 잇기(음악 잇기)가 이미 있음 — 두 갈래가 한 입력을 몰면 나중 값이 이김(MESH-EMBED 기록).
     // 사람이 그 잇기를 지움(구조 › 내장 Blender › 잇기 판) — 이 시험이 보려는 Pd 원리만 Spread를 몰게
     const one = async () => { await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByTestId('structure-tab-one').click() }
-    await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
-    await page.getByRole('button', { name: '잇기 지우기: Spread' }).click()
-    await expect(page.getByRole('button', { name: '잇기 지우기: Spread' })).toHaveCount(0)
     await one()
     await page.locator('[data-one-port$=":7/out/@send"]').click()
     await page.locator(`[data-one-port="app:${scene}/in/gn:Branches:Spread"]`).click()
     await expect(page.getByTestId('one-msg')).toContainText('내장 Blender 장면')
+    // AIX-3: 잇기 판의 킥 → Spread 줄이 "그래프 선도 이 입력을 몰아요"를 알림 → 사람이 그 잇기를 지움(알림도 사라짐)
+    await page.getByRole('button', { name: '구조', exact: true }).click(); await page.getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
+    await expect(page.locator('[data-blend-twice]')).toHaveCount(1)
+    await expect(page.locator('[data-blend-twice]')).toContainText('나중 값이 이김')
+    await page.getByRole('button', { name: '잇기 지우기: Spread' }).click()
+    await expect(page.getByRole('button', { name: '잇기 지우기: Spread' })).toHaveCount(0)
+    await expect(page.locator('[data-blend-twice]')).toHaveCount(0)
 
     type Ev = { steps: { program: string; write: string; state: string; value: number; sentAt: number }[] }
     // 적용 확인(applied) · 그 뒤 다음 단계가 본 것(seen)
@@ -159,10 +163,10 @@ test('SEMPORT-05 진짜 종단: Max에서 옮긴 Pd 원리 → 앱 안 Blender(b
     for (const v of s3) { expect(v).toBeGreaterThanOrEqual(0.45 - 2e-3); expect(v).toBeLessThanOrEqual(0.55 + 2e-3) }
     await page.screenshot({ path: 'test-results/semport-blend-real.png' })
 
-    // 실행 취소: 깊이 고침 → 면적 잇기 → 되받기 상자 → Spread 잇기(4칸) — 그 뒤 Pd 원리가 Blender로 더 안 감(킥 잇기 지우기는 남김)
+    // 실행 취소: 깊이 고침 → 면적 잇기 → 되받기 상자 → 킥 잇기 지우기 → Spread 잇기(5칸) — 그 뒤 Pd 원리가 Blender로 더 안 감
     await page.getByRole('button', { name: '정지' }).first().click().catch(() => undefined)
     await page.evaluate(() => { const d = (globalThis as unknown as { document: { activeElement: { blur?: () => void } | null } }).document; d.activeElement?.blur?.() })
-    for (let i = 0; i < 4; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(200) }
+    for (let i = 0; i < 5; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(200) }
     await page.getByRole('button', { name: '재생' }).first().click()
     await page.waitForTimeout(1500)
     const t1 = await page.evaluate(() => performance.now())

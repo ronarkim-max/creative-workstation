@@ -16,10 +16,29 @@ const OPS = new Set(['mark', 'graph', 'revert', 'patch', 'probe', 'set']); // pa
  * @param {(event: any) => void} o.assertTrustedFrame
  * @param {{fudi: string, ask: string}} [o.channels]  보내는 채널 이름(main.cjs가 정함 — ipc-parity 시험이 main.cjs에서 읽음)
  */
+/** 변환기용 Python: CW_PYTHON → 배포본의 내장 Blender Python(resources/blender/<판>/python/bin/python(.exe) — Blender가 함께 싣는 표준 Python) → 개발 중 python3 */
+function portPython({ env = process.env, resources = process.resourcesPath || '', platform = process.platform, exists = require('node:fs').existsSync } = {}) {
+  if (env.CW_PYTHON) return env.CW_PYTHON;
+  const fs = require('node:fs'), path = require('node:path'), dir = resources ? path.join(resources, 'blender') : '';
+  try { for (const v of dir && exists(dir) ? fs.readdirSync(dir) : []) { const py = path.join(dir, v, 'python', 'bin', platform === 'win32' ? 'python.exe' : 'python3'); if (exists(py)) return py; } } catch { /* 없음 */ }
+  return platform === 'win32' ? null : 'python3';
+}
+
 function setupPd({ ipcMain, window, assertTrustedFrame, port, channels = { fudi: 'cw:pd-fudi', ask: 'cw:pd-ask' } }) {
   const send = (channel, x) => { const w = window(); if (w && !w.isDestroyed()) { w.webContents.send(channel, x); return true; } return false; };
   const bridge = createPdBridge({ deliver: (batch) => { send(channels.fudi, batch); }, ...(port ? { port } : {}) });
   let seq = 0; const waiting = new Map();
+  // AIX-1(사용자 일괄 승인 → 권장안 코드로): Pd 구조 칸의 'Max 패치에서 옮기기' — 변환기(파이썬, 따로 프로세스 · 원본 글은 읽기만)로 FUDI 글 + 의미 계약. 앱 안 Pd에는 넣지 않음(사람이 글 칸에서 '패치 고치기')
+  ipcMain.handle('cw:pd-port-maxpat', (event, a) => {
+    assertTrustedFrame(event);
+    if (!a || typeof a.maxpat !== 'string' || !a.maxpat.length || a.maxpat.length > 4_000_000) throw new TypeError('pd port: { maxpat: .maxpat 글(4 MB까지) }');
+    const python = portPython();
+    if (!python) return { ok: false, why: '변환기를 돌릴 Python을 찾지 못했어요(배포본의 내장 Blender Python 또는 CW_PYTHON)' };
+    let r;
+    try { r = require('./pd-mcp-server.cjs').portMaxpat(a.maxpat, { fudi: true, python }); } catch (e) { return { ok: false, why: `변환기를 돌리지 못했어요: ${String(e.message || e).slice(0, 200)}` }; }
+    if (!r.ok) return { ok: false, why: r.why };
+    return { ok: true, fudi: r.fudi, semantic: r.semantic, unconverted: r.report.unconverted.slice(0, 60), droppedCords: r.report.dropped_cords.length, rules: (r.report.semantic.rules ?? []).map((x) => ({ id: x.id, level: x.level, conditions: x.conditions })) };
+  });
   ipcMain.handle('cw:pd-answer', (event, a) => {
     assertTrustedFrame(event);
     if (!a || typeof a !== 'object' || !Number.isInteger(a.id)) throw new TypeError('pd answer: { id, … } for a question we asked');
@@ -41,4 +60,4 @@ function setupPd({ ipcMain, window, assertTrustedFrame, port, channels = { fudi:
   return { bridge, ask };
 }
 
-module.exports = { setupPd };
+module.exports = { portPython, setupPd };

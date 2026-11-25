@@ -91,6 +91,7 @@ const { createRegistry, BUILTIN } = require('./cm-registry.cjs');
 const { createJournal } = require('./cm-journal.cjs');
 const { createBroker, mcpRoute } = require('./cm-broker.cjs');
 const { PD_ENGINE_CAPS, createPdEngineBroker, registerPdEngine, pdEngineAv } = require('./cm-adapters.cjs');
+const EO = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../integrations/pd-port/fixtures/event-order.maxpat'), 'utf8'); // AI-EXT-01 fixture
 const { PdServe, DEFAULT_BIN } = require('./patch-control-pd.cjs');
 const { createServer } = require('./pd-mcp-server.cjs');
 const NOPD = fs.existsSync(DEFAULT_BIN) ? false : `pd-serve 없음(${DEFAULT_BIN})`;
@@ -143,6 +144,9 @@ test('CM-04 Pd 엔진 동등성(진짜 pd-serve 두 개): 같은 (도구, 인자
       ['pd_render_check', { spec: { checks: [{ kind: 'healthy' }] }, seconds: 0.5 }],
       ['pd_render_check', { spec: { checks: [{ kind: 'silent' }] }, seconds: 0.5 }],            // 틀린 의도 → 판정 실패
       ['pd_render_check', { spec: { checks: [] } }],                                           // 인자 꼴 틀림
+      ['pd_port_maxpat_preview', { maxpat: EO }],                                              // AI-EXT-01: Max → Pd 미리 보기(read — 캔버스 안 바뀜)
+      ['pd_port_maxpat', { maxpat: EO, apply: true }],                                         // 넣기(같은 거래)
+      ['pd_port_maxpat_preview', { maxpat: '{"patcher": {' }],                                 // 깨진 글 → 둘 다 거절
     ];
     let same = 0;
     for (const [tool, args] of cases) {
@@ -160,6 +164,8 @@ test('CM-04 Pd 엔진 동등성(진짜 pd-serve 두 개): 같은 (도구, 인자
     const noName = await broker.call(run.runId, 'pd.engine.array', {});
     assert.equal(noName.status, 'rejected'); assert.equal(noName.error.code, C.CODES.SCHEMA);
     assert.equal((await A.callTool('pd_read_array', {})).isError, true);
+    const noApply = await broker.call(run.runId, 'pd.engine.port_apply', { maxpat: EO }); // 넣기는 apply: true를 밝혀야(미리 보기와 헷갈리지 않게)
+    assert.equal(noApply.status, 'rejected'); assert.equal(noApply.error.code, C.CODES.SCHEMA)
     const tooMany = await broker.call(run.runId, 'pd.engine.apply', { ops: [] });
     assert.equal(tooMany.error.code, C.CODES.SCHEMA); assert.equal((await A.callTool('pd_apply', { ops: [] })).isError, true, '빈 연산: 직접 길도 거절(글은 다름 — schema가 먼저)');
     assert.equal((await B.callTool('pd_save_patch', {})).text, s0, '거절된 부름은 엔진을 안 바꿈');
@@ -331,4 +337,15 @@ test('CM-04 증거(진짜 pd-serve): Code Mode 프로그램 하나가 반복문�
     const undo = JSON.parse((await srv.callTool('pd_undo', {})).text);
     assert.deepEqual(undo, { ok: true, exact: true }); assert.equal((await srv.callTool('pd_save_patch', {})).text, before, '실행 취소 = 원래 바이트');
   } finally { await srv.close(); }
+});
+
+test('AI-EXT-01 pd.engine.port_*: 등록 모양 · 검색 "Max 패치를 Pd로 이식"이 미리 보기·넣기를 앞에 · 미리 보기 = read(캔버스 안 바뀜) · 넣기 = write-owned·snapshot', () => {
+  const { matchCaps } = require('./cm-context.cjs');
+  const pv = PD_ENGINE_CAPS.find((c) => c.id === 'pd.engine.port_preview'), ap = PD_ENGINE_CAPS.find((c) => c.id === 'pd.engine.port_apply');
+  assert.equal(pv.effect, 'read'); assert.equal(pv.rollback, 'none'); assert.equal(pv.tool, 'pd_port_maxpat_preview');
+  assert.equal(ap.effect, 'write-owned'); assert.equal(ap.rollback, 'snapshot'); assert.deepEqual(ap.inputSchema.required, ['maxpat', 'apply']);
+  for (const q of ['Max 패치를 Pd로 이식해줘', 'convert this maxpat to pure data', '맥스 패치 옮겨']) {
+    const m = matchCaps(PD_ENGINE_CAPS, q).caps.slice(0, 2).map((c) => c.id).sort();
+    assert.deepEqual(m, ['pd.engine.port_apply', 'pd.engine.port_preview'], q);
+  }
 });

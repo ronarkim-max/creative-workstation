@@ -111,7 +111,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
         return <>
           {s.state === 'tested' && <button onClick={() => setOne(s.id, (x) => registerSkill(x, 'user'))} title="사람만 등록해요(AI가 만든 초안도). 시험은 기록할 때 작품에서만 — 장치·외부 프로그램은 시험 안 함">등록</button>}
           {s.state === 'draft' && <span className="muted" role="status">시험 실패: {s.test?.message ?? '시험 안 됨'}</span>}
-          {s.roles.map((r) => { const c = cands(s)[r.role]!, b = bindingsFor(s)[r.role]; return <label key={r.role}>{r.role} {r.kind}<select aria-label={`도구 역할 ${r.role}에 쓸 노드`} value={b} onChange={(e) => setChosen({ ...chosen, [r.role]: e.target.value })}>{c.length ? c.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">맞는 노드 없음</option>}</select></label> })}
+          {s.roles.map((r) => { const c = cands(s)[r.role]!, b = bindingsFor(s)[r.role]; return <label key={r.role}>{r.role} {r.pd ? `Pd 원천 [send ${r.pd.chan}]` : r.kind}<select aria-label={r.pd ? `도구 역할 ${r.role}에 쓸 Pd 트랙` : `도구 역할 ${r.role}에 쓸 노드`} value={b} onChange={(e) => setChosen({ ...chosen, [r.role]: e.target.value })}>{c.length ? c.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">맞는 노드 없음</option>}</select></label> })}
           <button onClick={() => setPreview(previewOf(s))} title="작품을 바꾸지 않고: 역할·값 규칙·범위 맞추기·외부 프로그램·판·전후 값">미리 보기</button>
           <button disabled={s.state !== 'registered'} onClick={use} title="역할마다 고른 노드에 이 도구를 씀 — 미리 본 그대로 한 트랜잭션, 실행 취소 한 칸">이 작품에 쓰기</button>
           <button onClick={() => addDemo(s)} title="같은 절차를 이 작품에서 다시 했으면 그 변경을 이 도구의 시연으로 — 값이 '그대로'인지 '범위 안 같은 자리'인지 시연끼리 맞춰 봄">시연으로 더하기</button>
