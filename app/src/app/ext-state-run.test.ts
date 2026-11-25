@@ -11,7 +11,7 @@ import { createSeedProject } from '../model/seed.ts'
 import { structureStores, type TdStructure } from '../loop/td-structure.ts'
 import { compareExternalApp } from '../loop/ext-state.ts'
 import { editExternalValue, externalHistory, makeUnifiedUndo } from './external-edits.ts'
-import { bindWork, entriesFor, restoreApp } from './ext-state-run.ts'
+import { bindWork, entriesFor, restoreApp, restorePick, restorePicks } from './ext-state-run.ts'
 
 type Edit = { path: string; par: string; value: number | boolean; expect?: number | boolean }
 const W = window as unknown as { creativeConnections?: Record<string, unknown> }
@@ -52,7 +52,7 @@ describe('EXT-STATE-01 저장·복원 실행', () => {
     expect(max.sets[0]!.status).toBe('differs')
     const before = externalHistory.entries().length
     const lines = await restoreApp(max)
-    expect(lines[0]).toContain('복원했어요')
+    expect(lines[0]).toContain('되살렸어요')
     expect(f.calls.at(-1)).toMatchObject({ path: '/max/freq', par: 'value', value: 440, expect: 220 })
     expect(externalHistory.entries().length).toBe(before + 1)
     // 실행 취소 한 칸 = Max 220으로
@@ -86,5 +86,43 @@ describe('EXT-STATE-01 저장·복원 실행', () => {
     bindWork(b.id, Date.now() + 1)
     expect(entriesFor(b.id)).toEqual([]); expect(entriesFor(a.id)).toEqual([])
     expect(JSON.parse(serializeProject(b))).not.toHaveProperty('external')
+  })
+})
+
+describe('EXT-RESTORE-01 차이 보여 주고 고르기(사용자 결정 11-25)', () => {
+  const two = (a: number, b: number): TdStructure => ({ v: 1, root: '/max', ops: [
+    { path: '/max/a', name: 'a', type: 'flonum', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'value', label: 'v', value: a, mode: 'constant' }] },
+    { path: '/max/b', name: 'b', type: 'flonum', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'value', label: 'v', value: b, mode: 'constant' }] },
+    { path: '/max/c', name: 'c', type: 'flonum', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'value', label: 'v', value: 5, mode: 'constant' }] },
+  ] })
+  const saved = { savedAt: 1, plugs: [], builds: [], sets: [
+    { path: '/max/a', par: 'value', value: 1, label: 'A' }, { path: '/max/b', par: 'value', value: 2, label: 'B' },
+    { path: '/max/c', par: 'value', value: 5, label: 'C' }, { path: '/max/gone', par: 'value', value: 9, label: 'D' },
+  ] }
+  it('고르기 목록 = 다른 것만(같은 것·못 찾은 것 빠짐) · 하나 되살리기 = 그 하나만 씀 · 실행 취소 한 칸', async () => {
+    const f = fake(); W.creativeConnections = f.bridge
+    f.vals.set('/max/a|value', 10); f.vals.set('/max/b|value', 20); structureStores.max.set(two(10, 20))
+    const c = compareExternalApp('max', saved, structureStores.max.get()!.structure)
+    const picks = restorePicks(c)
+    expect(picks.map((x) => (x.kind === 'set' ? x.s.item.label : ''))).toEqual(['A', 'B'])
+    expect(c.sets.find((x) => x.item.label === 'D')!.status).toBe('missing')
+    const n = externalHistory.entries().length, sent = f.calls.length
+    const lines = await restorePick('max', picks[1]!)
+    expect(lines[0]).toContain('되살렸어요'); expect(lines[1]).toContain('그 앱 자신의 실행 취소')
+    expect(f.calls.slice(sent)).toEqual([expect.objectContaining({ path: '/max/b', par: 'value', value: 2, expect: 20 })])
+    expect(f.vals.get('/max/a|value')).toBe(10)
+    expect(externalHistory.entries().length).toBe(n + 1)
+  })
+  it('전부 되살리기 = 다른 값 둘을 거래 하나로(실행 취소 기록 한 칸 · group) · 못 찾은 자리에는 안 씀', async () => {
+    const f = fake(); W.creativeConnections = f.bridge
+    f.vals.set('/max/a|value', 10); f.vals.set('/max/b|value', 20); structureStores.max.set(two(10, 20))
+    const c = compareExternalApp('max', saved, structureStores.max.get()!.structure)
+    const n = externalHistory.entries().length, sent = f.calls.length
+    const lines = await restoreApp(c, createDocumentStore(createSeedProject()))
+    expect(lines[0]).toContain('실행 취소 한 번으로 모두')
+    const wrote = f.calls.slice(sent).map((x) => x.path)
+    expect(wrote).toEqual(['/max/a', '/max/b']); expect(wrote).not.toContain('/max/gone')
+    expect(f.vals.get('/max/a|value')).toBe(1); expect(f.vals.get('/max/b|value')).toBe(2)
+    expect(externalHistory.entries().length).toBe(n + 1); expect(externalHistory.entries().at(-1)!.kind).toBe('group')
   })
 })
