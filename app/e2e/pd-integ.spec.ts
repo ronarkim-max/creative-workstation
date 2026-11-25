@@ -56,12 +56,12 @@ test('PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 
   await panel.getByRole('button', { name: 'Pd 상자 13 고르기' }).click()
   await expect(panel.getByRole('status', { name: 'Pd 고른 것' })).toHaveText('고른 상자 13')
   const text = panel.getByLabel('FM 베이스 Pd 패치 글')
-  expect(await text.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toMatch(/^obj 120 180 lop~ 1200;$/)
+  expect(await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => el.value.slice(el.selectionStart, el.selectionEnd))).toMatch(/^obj 120 180 lop~ 1200;$/)
   // 선 → connect 문장
   await panel.getByRole('button', { name: 'Pd 선 13 0 12 1 고르기' }).click()
-  expect(await text.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('connect 13 0 12 1;')
+  expect(await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('connect 13 0 12 1;')
   // 글 → 구조: 첫 문장(r cw_pitch)에 커서
-  await text.evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(3, 3) }); await page.keyboard.press('ArrowRight') // 사람이 글에서 커서를 옮김
+  await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => { el.focus(); el.setSelectionRange(3, 3) }); await page.keyboard.press('ArrowRight') // 사람이 글에서 커서를 옮김
   await expect(panel.getByRole('button', { name: 'Pd 상자 0 고르기' })).toHaveAttribute('aria-pressed', 'true')
   await page.screenshot({ path: test.info().outputPath('pd-integ.png') })
 
