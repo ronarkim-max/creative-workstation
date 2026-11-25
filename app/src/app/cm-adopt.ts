@@ -1,3 +1,6 @@
+import type { CreativeConnections } from './connections.ts'
+/** 창(DOM)이 없는 시험 환경에서도 읽히게 globalThis로 */
+const conn = (): CreativeConnections | undefined => (globalThis as { creativeConnections?: CreativeConnections }).creativeConnections
 /**
  * CODE-MODE-HYBRID-01 CM-06 — 사람 채택(화면 쪽 상태). 데스크톱 cm-adopt-main.cjs가 'cw:cm-run'으로 Code Mode run·실험 요약을 보내면 여기 모으고,
  * 기존 AI 카드(ai-build-overlay.tsx의 같은 카드 꼴 — 새 패널 아님)가 보여 준다. 사람이 누른 채택·부분 채택·되돌리기·다시 돌려 보기·절차 저장/등록은
@@ -51,7 +54,7 @@ export const cmAdopt = {
   close(runId: string): void { set({ runs: st.runs.filter((r) => r.run.runId !== runId) }) },
   closeJob(): void { set({ job: null }) },
   async act(a: CmAct): Promise<CmActResult> {
-    const c = typeof window !== 'undefined' ? window.creativeConnections : undefined
+    const c = conn()
     if (!c?.cmAdopt) return { status: 'rejected', error: { detail: '데스크톱 앱이 아니에요' } }
     set({ busy: true })
     if (a.action === 'commit') pendingParts.set(a.runId, a.parts ?? ['blender', 'app', 'pd'])
@@ -68,9 +71,9 @@ export const cmAdopt = {
 
 /** 데스크톱 보내기를 듣기 시작(카드가 한 번) — 끄는 함수 */
 export function listenCmRuns(): () => void {
-  const c = typeof window !== 'undefined' ? window.creativeConnections : undefined
+  const c = conn()
   if (!c?.onCmRun) return () => {}
-  return c.onCmRun((x) => cmAdopt.push(x))
+  return c.onCmRun((x: Parameters<typeof cmAdopt.push>[0]) => cmAdopt.push(x))
 }
 
 export const PART_TEXT: Record<'blender' | 'app' | 'pd', string> = { app: '작품(앱 노드)', blender: '앱 안 Blender', pd: 'Pd 엔진' }

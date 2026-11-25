@@ -20,7 +20,7 @@ function Diff({ e }: { e: CmEntry }) {
     {d.blender?.map((b, i) => <li key={`b${i}`} data-part="blender"><b>Blender</b> {b.object} {b.change}{b.before ? ` ${fmt(b.before)} → ${fmt(b.after)}` : ''}{off('blender')}</li>)}
     {app?.map((o, i) => <li key={`a${i}`} data-part="app"><b>작품</b> {o.type === 'param.set' ? `${o.node}.${o.param} ${o.before ?? '?'} → ${o.after}` : o.type === 'node.add' ? `노드 더함 ${o.node}(${o.kind})` : o.type === 'edge.connect' ? `연결 ${o.from} → ${o.to}` : o.type === 'node.code.set' ? `식 ${o.node}: ${o.source}` : o.type}{off('app')}</li>)}
     {d.app && !app && <li data-part="app"><b>작품</b> 미리 보기 실패: {String((d.app as { error?: string }).error)}</li>}
-    {d.pd?.changed && <li data-part="pd"><b>Pd 엔진</b> 쓰기 {d.pd.writes}번 · {JSON.stringify(d.pd.state).slice(0, 120)}{off('pd')}</li>}
+    {!!d.pd?.changed && <li data-part="pd"><b>Pd 엔진</b> 쓰기 {d.pd.writes}번 · {String(JSON.stringify(d.pd.state)).slice(0, 120)}{off('pd')}</li>}
   </ul>
 }
 
