@@ -248,3 +248,19 @@ Implemented by: Claude(claude/cmo-bench) · Reviewed by: 없음(독립 검토 �
 - **M01 실 Max 판정**(가짜 CLI — 모델 아님, 진짜 Blender·진짜 Max·진짜 앱 작품 저장소): A·C+·H **PASS**(측정 h 0.9 → f 209 → 작품 식 m01_law(A=작품 · C+/H=run 후보) → Max cycle~ frequency 209 readback) · B+ FAIL(MCP만 arm엔 작품 후보 길 없음 — 예상) → [결과](cm-bench-results/2026-11-25-pc-fake-3/m01-summary.md).
   - 고친 하네스 결함(코드로): ① 실 Max 답 꼴 = `get_objects_in_patch`에 상자 인자가 없음 → 판정이 우리(cwai_) cycle~의 `get_object_attributes`(frequency)를 읽음 · 원문 일부를 `measures.maxRaw/maxAttrs`에 기록 ② 가짜 CLI A가 Blender 답 JSON의 기록 번호(entry)를 높이로 읽던 것 → print 글에서 ③ 가짜 CLI에 Code Mode arm용 M01 계획이 없었음(Max 쓰기 허락 전) → 프로그램 하나로(측정·작품 후보·Max 둘·잇기).
   - 관찰: PC A 회의 첫 Blender 부름이 122 s(사이드카 첫 기동 — Code Mode arm은 0.3 s) — 실모델 시간 비교에 끼면 A가 불리해지므로 실모델 판은 Blender를 미리 깨운 뒤 잼(아래).
+
+### 3차 실모델 판 — PC 11-25 21:34~21:48(구독 CLI · claude-opus-5-5 · medium · 7회, [결과](cm-bench-results/2026-11-25-pc-real-3/summary.md))
+| 과제 | A(1·2차·이번) | C+ | H |
+|---|---|---|---|
+| B01 단일 | 3 / 76,644 / 11.4 s(2차) | 4 / 108,398 / 16.7 s(2차) | **3 / 76,884 / 9.9 s PASS** |
+| B02 물체 100 | 3 / 77,588 / 16.7 s(2차) | 3 / 83,415 / 17.4 s(2차) | **3 / 77,632 / 12.1 s PASS** |
+| B09 실패 복구 | 5 / 130,491 / 17.5 s(2차) | 6 / 180,825 / 32.2 s(2차) | **5 / 137,595 / 14.9 s PASS** |
+| **M01 Blender→Renat→Max(복합, 처음 실 Max)** | **22 / 695,749 / 298.6 s PASS(이번)** | **8 / 246,514 / 34.2 s PASS** | 21 / 705,302 / 176.8 s PASS |
+(왕복 / 입력 토큰 합 / CLI 시간 · B+ M01 = 13 / 425,974 / 52.5 s FAIL — MCP만 arm엔 작품 후보 길 없음, 예상)
+**9절 판정(표본 1회 — 결론 아님, 방향):**
+- **H 단순 과제 = A 효율 유지 PASS**: B01 토큰 +0.3%·시간 −13% · B02 +0.1%·−28% · B09 +5.4%·−15%(모두 10% 기준 안 · 시간은 A보다 짧음 — 표본 1, 2차 A와 다른 시각). 검색·설명 0회. → 2차의 '단순 작업은 A보다 무거움(FAIL)'은 H(직접 도구 + Code Mode 함께, Router 추천)에서 해소.
+- **M01(복합 · 실 Max) C+ vs A**: 입력 **−64.6%**, 왕복 **−63.6%**, CLI 시간 **−88.5%**, 성공률 같음 → 복합 기준 3개 PASS(2차 M03 C+와 같은 방향).
+- **H M01은 이득 없음**(A와 비슷 — 토큰 +1.4%·왕복 −1·시간 −41%): Router가 code-mode를 권했지만 모델이 직접 도구로 감(추천 ≠ 강제 · 정본 4절 "추천하지 않은 capability 접근을 막지 마라"). 새 발견 → 질문 거리(아래).
+- 검색·설명: 단순 0회 PASS · 복합 중앙값 C+ 2·B+ 4 → '복합 중앙값 1회 이하' FAIL. 못 쓰는 추천 0 PASS. 원본·권한·무단 채택 0 PASS. 종량제 0원 PASS.
+- 관찰: A M01 CLI 298 s 중 첫 Blender 부름이 길었음(PC 사이드카 첫 기동 — 가짜 판에서도 122 s) → A 시간에 기동 비용이 섞임(시간 비교는 낮춰 봐야 함 · 토큰·왕복은 영향 없음).
+**질문 거리(FIX-OR-FEATURE-01)**: H에서 복합 과제 때 모델이 Router의 code-mode 추천을 따르지 않음 — 코드로(추천 글 위치·강도, 직접 도구 설명에 '여러 앱이면 cm_execute' 안내) / 새 기능으로.
