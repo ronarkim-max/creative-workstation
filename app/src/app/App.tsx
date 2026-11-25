@@ -78,6 +78,7 @@ import { blendTab } from './blend-tab.ts'
 import { useBlendStart } from './blend-example.ts'
 import { ManualPanel } from './manual-panel.tsx'
 import { ResultTools, FloatingTools, ToolTarget, OPEN_TOOL_EVENT } from './result-tools.tsx'
+import { useGraphNavCommands } from './graph-nav-commands.tsx'
 import type { PanelId } from './dock-model.ts'
 import { setMusicStore } from './music-store.ts'
 import { TraceRecorder } from '../loop/trace.ts'
@@ -671,6 +672,7 @@ function WorkspaceApp() {
     const el = document.querySelector<HTMLElement>(`[data-panel-id="${id}"] .free-panel-move`); el?.scrollIntoView({ block: 'nearest' }); el?.focus()
   }
   const icon = (I: typeof Search) => <I size={15} strokeWidth={1.5} aria-hidden="true" />
+  const navCmds = useGraphNavCommands({ project: snapshot.document, store, selected, select, setView, notify, setError, icon: icon(Search), ...(notStarted ? { disabledWhy: notStarted } : {}) }) // GRAPH-NAV-01
   const commands: PaletteCommand[] = [
     ...([['result', '결과', 'Alt+1', Eye], ['structure', '구조', 'Alt+2', Network], ['split', '나란히', 'Alt+3', Columns2]] as const).map(([v, l, k, I]) => ({ id: `view-${v}`, group: '보기', label: `${l} 보기`, hint: k, icon: icon(I), keywords: ['보기', 'view'], disabledWhy: notStarted, run: () => setView(v) })),
     { id: 'undo', group: '편집', label: '실행 취소', hint: 'Ctrl+Z', icon: icon(Undo2), keywords: ['undo', '되돌리기'], disabledWhy: notStarted ?? gestureWhy ?? (undoBusy ? '외부 프로그램의 답을 기다리는 중' : canUndoAny ? undefined : '되돌릴 것이 없어요'), run: undo },
@@ -694,6 +696,7 @@ function WorkspaceApp() {
     { id: 'preview-3d', group: '설정', label: `3D ${preview.d3 === 'light' ? '원래 품질로 보기' : '가볍게 보기'}(결과 화면만 · 작품·내보내기는 원래)`, icon: icon(SlidersHorizontal), keywords: ['미리보기', '품질', 'preview', '가볍게', '3D'], run: () => previewQuality.set({ ...preview, d3: preview.d3 === 'light' ? 'full' : 'light' }) },
     { id: 'preview-particles', group: '설정', label: `입자 ${preview.particles === 'light' ? '원래 품질로 보기' : '가볍게 보기'}(결과 화면만 · 작품·내보내기는 원래)`, icon: icon(SlidersHorizontal), keywords: ['미리보기', '품질', 'preview', '가볍게', '입자'], run: () => previewQuality.set({ ...preview, particles: preview.particles === 'light' ? 'full' : 'light' }) },
     ...(['ring', 'bar'] as const).map((k) => ({ id: `knob-${k}`, group: '설정', label: `숫자 조절 모양 · ${KNOB_STYLE_LABEL[k]}${knobNow === k ? ' (지금)' : ''}`, icon: icon(SlidersHorizontal), keywords: ['노브', 'knob', '슬라이더', '막대'], run: () => knobStyle.set(k) })),
+    ...navCmds,
   ]
   const viewHint = 'Alt+1/2/3 보기 · 보기 영역에서 Tab 전환 · Undo는 작품만 복원'
   const truthBadge = `${mixing ? `${PICTURE_NAMES[mix.top === 'td' ? 'blender' : 'td']} + ${PICTURE_NAMES[mix.top]} 겹친 실제 화면` : frontPicture ? `${PICTURE_NAMES[frontPicture]} 실제 화면${tdHasBlender ? '(Blender 화면이 TD 안에서 합쳐짐)' : ''}` : ownPicture} · ${window.creativeConnections ? '로컬 AI·외부 연결 사용 가능' : '브라우저 조작 시험'}`
