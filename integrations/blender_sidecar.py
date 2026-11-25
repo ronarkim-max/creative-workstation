@@ -1522,7 +1522,7 @@ class Sidecar:
             if r is None:
                 raise Fail('not-found', '그 기록이 없어요(이미 되돌렸거나 오래돼 지워짐): %s' % eid)
             if r.get('error') == 'covered':
-                raise Fail('bad-request', 'Code Mode run 안 기록이라 하나씩 못 되돌려요 — run 체크포인트(pin %s)로 통째로 되돌려요' % r.get('pin'))
+                raise Fail('bad-request', '체크포인트가 덮는 기록(Code Mode run·AI 부름 안)이라 하나씩 못 되돌려요 — 체크포인트(pin %s)로 통째로 되돌려요' % r.get('pin'))
             self.mcp_dirty = True  # 되돌린 장면도 작품 기록·떠 둔 사본과 다를 수 있음
             return {'type': 'mcp', **r}
         if action == 'command':  # the same commands the socket serves, straight from the host (the app's own MCP proxy, no port)

@@ -48,8 +48,9 @@ DENY_NAMES = frozenset({
     'unpack', 'export_scene', 'export_mesh', 'export_anim', 'import_scene', 'import_mesh', 'import_image', 'reload', 'texts',
 })
 MAX_CODE = 64 * 1024
-MAX_ENTRIES = 32        # 하나씩 되돌릴 수 있는 기록(기록마다 실행 전 장면 사본) — 직접 MCP 부름용. Code Mode run은 아래 체크포인트를 씀.
+MAX_ENTRIES = 32        # 하나씩 되돌릴 수 있는 기록(기록마다 실행 전 장면 사본) — 체크포인트 없는 쓰기용(올리지 않음). Code Mode run·직접 MCP AI 부름은 아래 체크포인트를 씀.
 # CMO-BTX(사용자 11-25 18:18 결정 2 "코드로" — 한도 늘리기 금지): Code Mode run 하나 = 체크포인트(pin) 하나.
+# 11-26 06:0x 사용자 '코드로': 직접 MCP AI 부름 하나도 같은 체크포인트(desktop/blender-checkpoint.cjs callCheckpoint — 부름 시작 pin · 끝 keep · 되돌리기 restore).
 #  - run 시작 때 장면 사본 1개(pin)를 떠 두고, 그 run이 끝날 때까지 기록 번호가 from 이상인 쓰기는 **사본을 따로 뜨지 않고**(저장 효율)
 #    기록(전후 지문·code_sha)만 남김 → 내부 변경이 32·100·수백 번이어도 시작 상태로 한 번에 돌아감(restore).
 #  - 내부 변경 횟수(run 안 쓰기 수)와 사용자 Undo 횟수(채택한 run 수 = 남겨 둔 kept pin 수)를 나눔.
@@ -337,12 +338,41 @@ class McpJournal:
         if p is None:
             return None
         p['state'] = 'kept'
+        self._compact(p)
         kept = sorted([q for q in self.pins.values() if q['state'] == 'kept'], key=lambda q: q['id'])
         gone = []
         while len(kept) > MAX_KEPT_PINS:
             gone.append(kept.pop(0)['id'])
             self.unpin(gone[-1])
         return {'kept': pid, 'dropped': gone}
+
+    MAX_SUMMARY_SHAS = 500
+
+    def _compact(self, p):
+        '''끝난(남긴) 체크포인트가 덮는 기록을 한 줄 요약으로(11-26 직접 MCP AI 부름): 끝난 뒤 기록 칸(MAX_ENTRIES)에 밀려 사라지면 되돌리기 전
+        기록 사슬·남의 쓰기 검사를 못 하므로 — 요약 = 첫 before·마지막 after·안의 사슬 끊김(gaps)·code_sha 목록(많으면 shas_more).
+        다른 열린 체크포인트가 있으면(그 run이 아직 도는 중 — 그 기록을 삼키면 안 됨) 하지 않음.'''
+        if any(q['state'] == 'open' for q in self.pins.values()):
+            return
+        rng = [e for e in self.entries if e['id'] >= p['from']]
+        if len(rng) < 2 or any(e['_path'] for e in rng):
+            return
+        gaps, shas, more = [], [], False
+        for i, e in enumerate(rng):
+            gaps.extend(e.get('gaps') or [])
+            if i and e['before'] != rng[i - 1]['after']:
+                gaps.append(e['id'])
+            more = more or bool(e.get('shas_more'))
+            for h in (e.get('shas') if 'shas' in e else [e['code_sha']]):
+                if h not in shas:
+                    shas.append(h)
+        if len(shas) > self.MAX_SUMMARY_SHAS:
+            shas, more = [], True
+        last = rng[-1]
+        summary = {'id': last['id'], 'at': last['at'], 'before': rng[0]['before'], 'after': last['after'], 'ok': all(e['ok'] for e in rng),
+                   'code_sha': None, 'shas': shas, 'shas_more': more, 'gaps': gaps, 'count': sum(e.get('count', 1) for e in rng),
+                   'note': '체크포인트 %d 안 쓰기 %d번(요약)' % (p['id'], len(rng)), 'pin': p['id'], '_path': None}
+        self.entries = [e for e in self.entries if e['id'] < p['from']] + [summary]
 
     def unpin(self, pid):
         p = self.pins.pop(pid, None)
@@ -397,7 +427,7 @@ def run_command(bpy, journal, cmd):
             if why:
                 return {'status': 'error', 'message': why}
             if journal.tx_full():  # CMO-BTX: run 하나 안 쓰기 상한 — 실행 전에 멈춤(장면 그대로 · 체크포인트로 전부 되돌릴 수 있음)
-                return {'status': 'error', 'message': '이 Code Mode run 안 Blender 쓰기가 %d번에 닿았어요 — 더 쓰지 않고 멈춤(시작 상태로 되돌릴 수 있음). 반복은 Blender 안 bpy 한 번(batch.exec)으로 묶어 주세요' % MAX_TX_ENTRIES, 'tx_full': True}
+                return {'status': 'error', 'message': '이 run(Code Mode run 또는 AI 부름 하나) 안 Blender 쓰기가 %d번에 닿았어요 — 더 쓰지 않고 멈춤(시작 상태로 되돌릴 수 있음). 반복은 Blender 안 bpy 한 번(batch.exec)으로 묶어 주세요' % MAX_TX_ENTRIES, 'tx_full': True}
             before = journal.scene_hash()
             eid, path = journal.keep()
             out = io.StringIO()

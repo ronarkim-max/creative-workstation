@@ -25,6 +25,7 @@ const { createBroker } = require('./cm-broker.cjs');
 const C = require('./cm-contract.cjs');
 const { withWrites, writeRoute, GEN, WRITE_CAPS, DEFAULT_EXTRA, codeSha } = require('./cm-write.cjs');
 const { tdBuildCode } = require('./ai-mcp-td.cjs');
+const BC = require('./blender-checkpoint.cjs'); // CMO-BTX 체크포인트 공통(직접 MCP AI 부름과 함께 씀)
 const NARROW = new Set([...WRITE_CAPS.map((c) => c.id), ...DEFAULT_EXTRA]); // CMO-CAPS: 기본 허락 = 읽기 + 이것(사용자 11-25 18:18 결정 1·3)
 
 const STATES = Object.freeze(['running', 'preview', 'committed', 'rolled-back', 'blocked']);
@@ -57,11 +58,7 @@ function sceneDiff(before, after) {
 function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now, locks, lockWaitMs, ext = null } = {}) {
   const txs = new Map();
   const reg = withWrites(registry);
-  const log = async () => {
-    const r = await car.internal({ type: 'mcp', action: 'log', gen: GEN });
-    if (!r || !r.ok) throw new Error(`Blender 기록을 못 읽어요: ${(r && r.error) || '답 없음'}`);
-    return { hash: String(r.hash), lastEntry: (r.entries || []).reduce((m, e) => Math.max(m, e.id), 0), entries: r.entries || [], pins: r.pins || [] };
-  };
+  const log = () => BC.readLog(car, GEN); // 체크포인트 공통 부분(blender-checkpoint.cjs — 직접 MCP AI 부름과 같은 함수)
   const mcp = (action, extra = {}) => car.internal({ type: 'mcp', action, gen: GEN, ...extra }).catch((e) => ({ ok: false, error: e.message }));
   /** 끝난 run의 체크포인트 정리(채택해 keep한 것은 그대로 — 사용자 Ctrl+Z용) */
   const dropPin = async (tx) => { const b = tx.baseline.blender; if (b && b.pin && !b.pinKept && !b.pinDropped) { b.pinDropped = true; await mcp('unpin', { pin: b.pin }); } };
@@ -133,17 +130,9 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   /** 이 run의 Blender 기록(baseline 뒤) — 우리 답이 사라졌어도(시간 초과) 사이드카 기록에서 찾음 */
   async function runEntries(tx) {
     if (!tx.baseline.blender) return { entries: [], hash: null };
-    const l = await log();
-    const after = l.entries.filter((e) => e.id > tx.baseline.blender.lastEntry);
-    const mine = after.filter((e) => tx.sentShas.has(e.code_sha));
-    // 우리 첫 기록 뒤에 남의 기록(다른 쓰기)이 끼었으면 우리 첫 기록으로 되돌릴 때 그것까지 지워짐 → foreign으로 알림(덮지 않음)
-    const first = mine.length ? Math.min(...mine.map((e) => e.id)) : null;
-    const foreign = after.filter((e) => !tx.sentShas.has(e.code_sha) && first !== null && e.id > first);
-    // CMO-BTX: 기록 사슬 — baseline 지문에서 기록마다 before→after로 이어져 지금 지문에 닿아야 함. 끊기면 기록 밖 변경(사람·앱의 다른 편집·실행기 재시작)
-    let at = tx.baseline.blender.hash; const gaps = [];
-    for (const e of after.slice().sort((x, y) => x.id - y.id)) { if (e.before !== at) gaps.push(e.id); at = e.after; }
-    const outside = gaps.length > 0 || (after.length > 0 && at !== l.hash);
-    return { entries: mine, foreign, others: after.length - mine.length, hash: l.hash, outside, gaps, count: after.length, pinAlive: !tx.baseline.blender.pin || (l.pins || []).some((p) => p.id === tx.baseline.blender.pin) };
+    // 우리 첫 기록 뒤에 남의 기록(다른 쓰기)이 끼었으면 foreign(덮지 않음) · CMO-BTX 기록 사슬(baseline 지문 → before→after → 지금 지문)이 끊기면 outside
+    const b = tx.baseline.blender;
+    return BC.chainState(await log(), { hash: b.hash, lastEntry: b.lastEntry, mine: (e) => tx.sentShas.has(e.code_sha), pin: b.pin || null });
   }
 
   async function rollbackBlender(tx) {
@@ -156,10 +145,9 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     if (st.outside) return { status: 'unknown', detail: `이 run 사이에 기록 밖 Blender 변경이 있었어요(기록 ${st.gaps.join(',') || '끝'} 앞 — 사람·앱의 다른 편집) — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
     if (tx.baseline.blender.pin) { // CMO-BTX: 체크포인트로 한 번에(내부 변경 수와 무관)
       if (!st.pinAlive) return { status: 'unknown', detail: `run 체크포인트(pin ${tx.baseline.blender.pin})가 없어졌어요(실행기 재시작 등) — 되돌림 확인 못 함`, readback: st.hash };
-      const r = await mcp('restore', { pin: tx.baseline.blender.pin });
-      let back = null; try { back = (await log()).hash; } catch { /* 아래에서 unknown */ }
-      if (back === tx.baseline.blender.hash) { await dropPin(tx); return { status: 'rolled-back', detail: `Blender: run 체크포인트로 되돌림(이 run 쓰기 ${st.entries.length}번 · readback 지문 = baseline)`, readback: back, writes: st.entries.length }; }
-      return { status: 'unknown', detail: `Blender 되돌림을 확인 못 함(${r && r.ok ? '되돌렸지만 지문이 baseline과 다름' : (r && r.error) || '답 없음'})`, readback: back };
+      const r = await BC.restorePin(car, GEN, tx.baseline.blender.pin, tx.baseline.blender.hash);
+      if (r.ok) { await dropPin(tx); return { status: 'rolled-back', detail: `Blender: run 체크포인트로 되돌림(이 run 쓰기 ${st.entries.length}번 · readback 지문 = baseline)`, readback: r.back, writes: st.entries.length }; }
+      return { status: 'unknown', detail: `Blender 되돌림을 확인 못 함(${r.error})`, readback: r.back };
     }
     const first = Math.min(...st.entries.map((e) => e.id));
     const r = await car.internal({ type: 'mcp', action: 'revert', entry: first, gen: GEN }).catch((e) => ({ ok: false, error: e.message }));

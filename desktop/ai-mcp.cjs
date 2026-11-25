@@ -39,6 +39,8 @@ const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 fa�
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
+const { callCheckpoint } = require('./blender-checkpoint.cjs'); // 11-26 '코드로': 부름 하나 = Blender 체크포인트 하나
+const { codeSha } = require('./cm-write.cjs');
 
 /**
  * @param {object} o
@@ -58,6 +60,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   // ('Blender·TD·Max는 사람이 뺌 · app 한 프로그램만')이 카드에 나왔음. 화면이 보는 기록 = 본래 부름 + 그와 겹쳐 돈 프로그램별 부름(합침).
   const parts = {}; // app → { rec, started, ended }
   let current = null; // 지금(또는 마지막) 부름 — 시험이 도구를 바로 부를 때(_run)
+  const bcp = car ? callCheckpoint({ car, gen: { work: 'ai-mcp', seq: 0 } }) : null, bcalls = []; // Blender를 쓴 부름(남의 쓰기 가르기)
 
   async function servers(apps, withApp = true) {
     const out = {};
@@ -151,6 +154,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       rec0.why = 'MCP 프록시를 돌릴 node가 없어요'; if (run.part) parts[run.part].ended = now(); run.done = true; live.delete(run.id);
       return { used: false, why: rec0.why, finish: async () => rec0 };
     }
+    if (bcp && av.blender?.ok) { run.cp = await bcp.begin(`AI 부름 ${run.id}`); run.shas = new Set(); bcalls.push(run); if (bcalls.length > 50) bcalls.shift(); } // 시작 장면 1개(못 뜨면 guard 32)
     const token = crypto.randomBytes(24).toString('hex');
     const server = net.createServer((sock) => onConn(sock, token, tools, run, av));
     await new Promise((res, rej) => { server.once('error', rej); server.listen(0, '127.0.0.1', res); });
@@ -243,7 +247,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (!pc.ok) return done(pc.detail, true);
     args = pc.args;
     if (pc.app === 'blender') {
-      const kind = pc.kind;
+      const kind = pc.kind, g = kind === 'execute_code' && bcp && bcp.guard(run.cp, run.bw = (run.bw || 0) + 1);
+      if (g) return done(g, true);
+      if (kind === 'execute_code' && run.shas) run.shas.add(codeSha(String(args.code))); // 보내기 전에(답이 사라져도 기록에서 이 부름 것을 알아봄)
       if (av.blender.route === 'installed-mcp') {
         const tool = { get_scene_info: 'get_scene_info', get_object_info: 'get_object_info', execute_code: 'execute_blender_code' }[kind];
         const r = await hub({ server: 'blender', tool, args: kind === 'get_scene_info' ? {} : kind === 'get_object_info' ? { object_name: args.name } : { code: args.code }, timeout: 120 }, 140000).catch((e) => ({ ok: false, error: e.message }));
@@ -342,12 +348,14 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (run.dir) { try { fs.rmSync(run.dir, { recursive: true, force: true }); } catch { /* 임시 */ } }
     // Blender: 설치한 MCP로 쓴 것은 사이드카 기록에서 이 부름 뒤 것을 찾아 되돌릴 번호를 정함
     if (car && run.servers.blender?.ok) {
-      const lg = await car.internal({ type: 'mcp', action: 'log', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null);
-      const mine = lg && lg.ok ? lg.entries.filter((e) => e.at * 1000 >= run.started - 1000) : [];
-      run.blenderFirst = mine.length ? mine[0].id : null;
+      if (run.cp && run.cp.pin) { const e = await bcp.end(run.cp); run.blenderFirst = e.undo && { ...e.undo, run: run.id }; run.cpNote = e.note; run.ended = now(); } else {
+        const lg = await car.internal({ type: 'mcp', action: 'log', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null);
+        const mine = lg && lg.ok ? lg.entries.filter((e) => e.at * 1000 >= run.started - 1000) : [];
+        run.blenderFirst = mine.length ? mine[0].id : null;
+      }
       await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null); // 부름이 끝나면 9876을 닫음
     }
-    const rec = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path), pd: run.writes.pd.length && run.servers.pd?.ok ? run.servers.pd.mark : null } };
+    const rec = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path), pd: run.writes.pd.length && run.servers.pd?.ok ? run.servers.pd.mark : null }, ...(run.cpNote ? { blenderNote: run.cpNote } : {}) };
     if (run.part) { parts[run.part] = { rec, started: run.started, ended: now() }; return rec; }
     last = rec;
     return last;
@@ -392,7 +400,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       const r = await pd.ask({ op: 'revert', mark: u.pd }).catch((e) => ({ ok: false, error: e.message }));
       out.push(`Pd: ${r && r.ok ? '부름 전 패치로' : `못 되돌림(${(r && r.error) || ''})`.slice(0, 200)}`);
     }
-    if (u.blender != null && car) {
+    if (u.blender != null && typeof u.blender === 'object' && bcp) out.push(`Blender: ${(await bcp.undo(u.blender, bcp.mineOf(bcalls, u.blender.run))).text}`); // 체크포인트(사슬·남의 쓰기 검사 → restore · readback)
+    else if (u.blender != null && car) {
       const r = await car.internal({ type: 'mcp', action: 'revert', entry: u.blender, gen: { work: 'ai-mcp', seq: 0 } });
       out.push(`Blender: ${r.ok ? '실행 전 장면으로' : `못 되돌림(${r.error})`}`);
     }
