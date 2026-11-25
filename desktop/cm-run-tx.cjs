@@ -18,7 +18,7 @@
  */
 const { createBroker } = require('./cm-broker.cjs');
 const C = require('./cm-contract.cjs');
-const { withWrites, writeRoute, GEN, WRITE_CAPS } = require('./cm-write.cjs');
+const { withWrites, writeRoute, GEN, WRITE_CAPS, codeSha } = require('./cm-write.cjs');
 const NARROW = new Set(WRITE_CAPS.map((c) => c.id));
 
 const STATES = Object.freeze(['running', 'preview', 'committed', 'rolled-back', 'blocked']);
@@ -70,7 +70,20 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   const wr = writeRoute({ car, app, txOf: (id) => txs.get(id) });
   // CM-06: 다른 native 길(예: 따로 도는 Pd 엔진 — cap.via 있음)이 오면 via로 나눔 · 없으면 예전 그대로
   const native = routes.native ? { available: (cap) => (cap.via ? routes.native.available(cap) : wr.available(cap)), exec: (cap, a, env) => (cap.via ? routes.native.exec(cap, a, env) : wr.exec(cap, a, env)) } : wr;
-  const broker = createBroker({ registry: reg, journal, routes: { ...routes, native }, session, av, revisionOf, now, ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
+  // CODE-MODE-OPTIMIZATION-01 5절(CM-07 B arm 발견 고침): mcp 길(ai-mcp의 같은 call)로 보낸 Blender 코드 실행도 이 run의 쓰기로 셈 —
+  // 보내기 **전에** code_sha를 적고(답이 사라져도 사이드카 기록에서 알아봄) 답의 기록 번호를 남김 → rollback·commit·preview가 native 길과 같게 봄.
+  // 낮춘 인자(lower — batch.set_transform 등)는 낮춘 글을 보냄(직접 길 도구는 code만 받음).
+  const trackMcp = (rt) => (rt ? { available: rt.available, exec: async (cap, a, env) => {
+    const code = cap.tool === 'blender_execute_code';
+    const args = cap.lower ? env.lowered : a;
+    const tx = code && env.run ? txs.get(env.run.runId) : null;
+    if (tx) tx.sentShas.add(codeSha(String(args.code)));
+    const r = await rt.exec(cap, args, env);
+    const d = r && r.data && typeof r.data === 'object' ? r.data : null;
+    if (tx && d && Number.isInteger(d.entry)) tx.blenderEntries.push({ entry: d.entry, at: Date.now(), cap: cap.id, ok: r.status === 'ok', via: 'mcp' });
+    return r;
+  } } : rt);
+  const broker = createBroker({ registry: reg, journal, routes: { ...routes, ...(routes.mcp ? { mcp: trackMcp(routes.mcp) } : {}), native }, session, av, revisionOf, now, ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
 
   async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits, seed } = {}) {
     const base = { blender: null, app: null };
