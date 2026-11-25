@@ -6,6 +6,12 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## CODE-MODE-HYBRID-01 CM-00·CM-01(11-25 · `claude/cm-core` · 설계 정본 CODE_MODE_HYBRID_ARCHITECTURE_20261125.md) — PC 미반영
+- CM-00 PARTIAL: [인벤토리·기준선·위협 모델·격리 ADR 후보·AC](CODE_MODE_CM00_INVENTORY_20261125.md). 실측으로 새로 찾은 틈: Pd Code Mode 격리 프로세스가 앱 환경변수 전부를 받고 네트워크가 열려 있음(파일·자식 프로세스는 막힘) → 요청표 CM-T04(코드로/기능으로).
+- CM-01 PASS(단위·가짜 허브·진짜 Pd 엔진): `desktop/cm-contract.cjs`(계약) · `cm-policy.cjs`(ai-mcp.cjs에서 뽑은 정책 — 직접 길과 broker가 같은 함수, 동작 그대로) · `cm-registry.cjs`(등록 ∩ 연결) · `cm-journal.cjs`(runId/callId, 메모리) · `cm-broker.cjs`(run·앱·capability·schema·정책·revision·한도·기록 → mcp route = 기존 ai-mcp call · native route = 기존 patch-control runTx/Code Mode). 폴더 대신 평평한 `desktop/cm-*.cjs`(포장·바깥 시험이 한 층만 봄 — ASSUMPTION CM-FLAT). 상태표: [CODE_MODE_STATUS_20261125.md](CODE_MODE_STATUS_20261125.md).
+- 시험: `cm-broker.test.cjs` 8 · 회귀 96/96 · responsibility · arch. 전체 `npm run check` 안 돌림(지시). 실제 Claude CLI·실앱으로 broker 경유 확인은 아직(CM-02/03).
+- Philosophy fit: 새 창작 행위는 아직 없음(바탕 공사) · 직접 MCP 길·도구·권한·Undo 그대로(줄인 것 없음) · 같은 판정을 두 길이 공유해 Code Mode가 원본 보호·소유권을 우회할 수 없게 함.
+
 ## PD-INTEG Pd를 앱 창작 흐름에 잇기(11-25 · `claude/pd-integ` · PD-MCP-PORT-01 가이드 8절) — PC 미반영
 - 한 것: pd-serve 하나에 계측(INTROSPECT — 실제 DSP 순서·객체별 CPU) · 앱 AI 길 `pd_apply`/`pd_run_code` + 옛 이름이 공통 조작 계층 거래로(사전 검사 → 전후 비교 → 끝난 글을 작품에 한 번 = 실행 취소 한 칸 · CAS) · 넣은 뒤 진짜 Pd 소리 검사(dsptest, 따로 프로세스) → 답·카드·알림 · Pd 구조 칸 상자·선 ↔ 패치 글 선택 맞춤. 새 패널 없음, App.tsx 안 건드림, Max 길 그대로.
 - 빈틈(결정 필요 — FIX-OR-FEATURE-01): Pd `[s cw_out_…]` 값은 앱이 듣지만 TD·Blender로 보내는 길이 없음(그물에 Pd 프로그램 없음).

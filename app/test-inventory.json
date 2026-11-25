@@ -4290,6 +4290,14 @@
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 상자 i·선 → 그 문장, 커서 → 상자·선(서로 되돌아옴)",
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 clear 뒤부터 다시 셈(Pd 만들기 차례와 같음)",
     "unit src/app/pd-bridge.test.ts › PD-LITE-01 화면 Pd 다리 PD-INTEG 거래 질문: patch = 지금 글 · probe = 글을 앱 안 Pd에 돌린 구조 · set = 한 번에(실행 취소 한 칸) · 그새 글이 바뀌면 안 덮음(CAS) · 나쁜 글 거절",
-    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번"
+    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번",
+    "node CM-01 registry: 등록 정책 ∩ 실제 연결만 · 서버가 광고한 도구(TD execute_code)는 등록 안 됨 · 틀린 등록 거절",
+    "node CM-01 같은 인자·권한 검사가 두 길에 동일(거절 글 한 글자까지) · 통과도 같음",
+    "node CM-01 권한 밖 앱: run이 안 받은 앱 · 사람이 뺀 앱 · 등록 안 된 capability → 거절, 프로그램에 안 감",
+    "node CM-01 위조·끝난·시한 지난 runId 거절 · 세션이 끝나면 mcp 길 없음 · 한도는 낮추기만",
+    "node CM-01 schema·크기·prototype 칸·세션 MAX_CALLS · 쓰기 revision(사람이 그새 고침 → 덮지 않음)",
+    "node CM-01 journal 동시성: 두 run을 섞어 돌려도 각자 기록만 · callId 겹침 없음 · legacy last()는 마지막으로 끝난 run",
+    "node CM-01 결과 크기 한도: 쓰기가 됐으면 상태는 ok 그대로 · 글만 자르고 잘랐다고 적음 · 쓰기 중 예외는 unknown(재시도 없음)",
+    "node CM-01 patch-control route: broker → 기존 runTx(사전 검사·dryRun·적용) · Code Mode는 opsFromCodeIsolated 그대로(진짜 Pd)"
   ]
 }

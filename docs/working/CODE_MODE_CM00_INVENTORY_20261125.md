@@ -55,6 +55,7 @@ route 표기: **hub** = 사용자가 설치한 MCP(허브) · **direct** = 앱�
 | 프록시 띄우기 + initialize | 37 ms | 단위(진짜 프록시 프로세스·가짜 다리) |
 | 프록시 tools/call 왕복(가짜 다리, 200회) | p50 0.08 ms · p95 0.36 ms | 단위 |
 | Code Mode 격리 프로세스(상자 100 + 연결 99 → 연산 목록, 5회) | p50 67 ms · 최대 132 ms (같은 vm 프로세스 안 2.0 ms → 비용 대부분이 프로세스 띄우기) | 단위 |
+| broker 경유 vs 직접 길 같은 읽기 도구(가짜 허브, 55회) | 직접 p50 0.002/p95 0.018 ms · broker p50 0.013/p95 0.29 ms(run 확인·schema·정책·journal 포함 — 더해지는 것 ≈ 0.01 ms) | 단위 |
 | TD / Max 실제 왕복 | TD p50 7.6/p95 10.3 ms · Max p50 1.3/p95 2.9 ms (각 20/20) | PC 실측(11-25 12:35 CURRENT_STATE — 이 세션이 잰 것 아님) |
 | 모델 토큰·왕복 수 | 미측정(CLI usage 필요 — CM-07) | 미검증 |
 재현: `/tmp`의 일회용 측정 스크립트(저장소에 안 넣음) — 같은 수치는 `node --test desktop/cm-broker.test.cjs`의 시간 줄로 일부 다시 확인 가능.
