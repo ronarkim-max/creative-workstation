@@ -84,8 +84,8 @@ const BLOCK = 64
 /** 카디널 커널과 같은 모양의 Pd 커널 */
 export function pdKernel(SR: number, getModule: () => WasmModule | null) {
   type P = { engine: 'pd'; patch: string; eng: PdEngine | null; noteId: number; waiting: boolean; buf: Float32Array; at: number; heard: Set<string> }
-  /** 패치에 있는 [s cw_out_…]를 모두 듣기(만든 뒤 · 이어 붙인 뒤 — 처리 전에 묶어야 첫 값부터 옴) */
-  function hear(p: P) { if (!p.eng) return; for (const nm of p.patch.match(/\bs cw_out_[A-Za-z0-9_]+/g) ?? []) { const n = nm.slice(2); if (!p.heard.has(n)) { p.heard.add(n); p.eng.listen(n) } } }
+  /** 패치에 있는 [s cw_out_…]·[send cw_out_…](같은 Pd 물체 — SEMPORT-05: Max에서 옮긴 패치는 send로 씀)를 모두 듣기(만든 뒤 · 이어 붙인 뒤 — 처리 전에 묶어야 첫 값부터 옴) */
+  function hear(p: P) { if (!p.eng) return; for (const nm of p.patch.match(/\b(?:s|send) cw_out_[A-Za-z0-9_]+/g) ?? []) { const n = nm.slice(nm.indexOf('cw_out_')); if (!p.heard.has(n)) { p.heard.add(n); p.eng.listen(n) } } }
   function build(g: any, prev: P | null): P {
     if (prev && prev.eng && prev.patch === g.patch) return prev // 같은 패치: 상태 이어 씀
     if (prev && prev.eng && typeof g.patch === 'string' && g.patch.startsWith(prev.patch) && !/(^|\n)\s*clear\s*;/.test(g.patch.slice(prev.patch.length))) {

@@ -68,7 +68,7 @@ describe('PD-OUT-01 잇기 원천 = Pd', () => {
   it('원천 상태: 있음 · [s]를 지움 → no-send · 트랙을 지움 → no-track', () => {
     const { p, tr } = pdProject()
     expect(pdSendNames(PATCH)).toEqual(['cw_out_lfo'])
-    expect(pdSendNames('obj 0 0 s cw_out_a;\nobj 0 0 send cw_out_b;\nobj 0 0 s other;\nobj 0 0 s cw_out_a;')).toEqual(['cw_out_a']) // 처리기가 듣는 모양만
+    expect(pdSendNames('obj 0 0 s cw_out_a;\nobj 0 0 send cw_out_b;\nobj 0 0 s other;\nobj 0 0 s cw_out_a;')).toEqual(['cw_out_a', 'cw_out_b']) // [send]도 같은 Pd 물체(SEMPORT-05 — Max에서 옮긴 패치는 send로 씀 · 처리기도 둘 다 들음)
     expect(pdSources(p)).toEqual([{ trackId: tr, trackName: p.music!.tracks[0]!.name, path: `/pd/${tr}`, chans: ['cw_out_lfo'] }])
     expect(pdSourceState(p, `/pd/${tr}`, 'cw_out_lfo')).toBe('ok')
     p.music!.tracks[0]!.pd = { patch: 'obj 20 20 osc~ 1;' }
