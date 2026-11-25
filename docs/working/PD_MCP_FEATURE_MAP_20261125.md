@@ -29,6 +29,22 @@
 
 **더 나은 구현을 찾아봄(WebSearch 11-25):** 검색에 나온 Pd MCP는 위 네 개(+PyPI의 nikmaniatis 재포장)뿐. **진짜 엔진 상태(물체 내부 값·DSP 순서·신호)를 AI에게 주는 공개 구현은 찾지 못함** — 공개 Pd MCP는 모두 "보낸 글을 서버가 기억"하는 방식이고 Pd를 다시 읽지 않는다. 우리 `engine/puredata-lite/pd_engine.c`의 `pde_graph`(앱 안 Pd를 정말로 다시 읽음)가 이미 그보다 앞섬. Max 쪽은 갈래(ersatzben)가 원조보다 많이 앞섬.
 
+### 0.2 공개 Pd MCP 도구 비교 (코드를 읽고 셈 — 실행은 안 함)
+| 능력 | jfboisvenue (30개) | damagethundercat (21개) | chrisdonahue (16개) | nikmaniatis (9개) | 우리 앱 지금 |
+|---|---|---|---|---|---|
+| 물체·메시지·GUI 만들기 | O(종류별 도구) | O(`pd_live_add_object`) | O | O | O(허락 목록) |
+| 잇기·끊기 | O | O | O | O | O |
+| 지우기·옮기기·글 바꾸기 | 지우기 없음(clear만) | O — **캔버스 비우고 다시 지음** | O — 다시 지음(`sync_patch`) | delete(OSC 데몬 경유 — 데몬이 Pd에 무엇을 보내는지 코드에서 확인 못 함) | 없음 |
+| 일괄(그래프 한 번에) | 틀(template)·preset | `pd_live_replace_graph` | — | — | 없음(B) |
+| Pd가 정말 가진 구조 읽기 | 없음(서버 기억·`pd_resync_index`) | 없음(서버 기억) | 없음(서버 기억) | 없음 | **O `pde_graph`(못 만든 상자 `ok:0`)** |
+| 콘솔 | — | 로그(프로세스 stdout) | — | — | 엔진 print 후킹 있음(`pde_print`·`pde_takelog`) — AI 도구 아직 없음 |
+| 되돌리기·이력 | 체크포인트(git)·diff·recover | — | — | — | 작품 명령 실행 취소 한 칸 |
+| 저장·내보내기 | `.pd` 내보내기 | `pd_save_patch` | — | save/load | 작품 문서(FUDI) |
+| 신호 측정 | 없음 | 없음 | 없음 | 없음 | 없음(C) — pdharness가 렌더 후 분석(별도 프로세스) |
+| 문서 검색 | guide | resources | `search_pd_objects`·`get_pd_object_doc` | — | 객체 DB(이번) |
+| Pd 프로세스 띄우기·오디오 장치 | — | O | — | — | 앱 안 libpd(프로세스 없음) |
+(도구 수 = 각 저장소의 `@mcp.tool`·`registerTool` 수(nikmaniatis는 `mcp_tools.json`). pd-mcp-server 30 = 위 0절 목록 + 체크포인트·프리셋·틀·python 상자 등.)
+
 ### 0.1 저장소 안 지금 구조 (전수)
 | 자리 | 하는 일 |
 |---|---|
