@@ -15,6 +15,10 @@ export function readCaptureLength(): CaptureLength {
 }
 export function writeCaptureLength(v: CaptureLength): void { try { store()?.setItem(LENGTH_KEY, String(v)) } catch { /* 선택 기억 실패는 작업을 막지 않는다 */ } }
 
+/** AI-EXT-01: AI 문맥이 읽는 지금 라이브러리(읽기만 — 화면이 연 라이브러리의 마지막 상태). 열기 전이면 null */
+let libraryLatest: LibraryState | null = null
+export const libraryNow = (): LibraryState | null => libraryLatest
+
 /** 라이브러리 상태 + 저장. 저장 실패는 메시지로 알린다(조용히 잃지 않음). */
 export function useLibrary() {
   // Q-05: 깨졌거나 읽지 못한 항목이 있으면 원래 기록을 따로 보관한 뒤에만 쓰기(덮어서 잃지 않게). 보관본이 이미 있으면 덮지 않음.
@@ -33,7 +37,7 @@ export function useLibrary() {
   const [where, setWhere] = useState<string>(backend ? '' : '이 컴퓨터 저장소(localStorage)')
   const phase = useRef<'loading' | 'ready' | 'blocked'>(backend ? 'loading' : 'ready')
   const latest = useRef(state)
-  useEffect(() => { latest.current = state }, [state])
+  useEffect(() => { latest.current = state; libraryLatest = state }, [state])
   const dirty = useRef(false)
   const persist = useCallback((next: LibraryState) => {
     if (!backend) { const r = writeLibrary(store(), next); setWarning(r.ok ? '' : r.message); return }

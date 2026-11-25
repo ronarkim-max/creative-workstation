@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { knowledgeFor } from './ai-knowledge.ts'
 import { applyAI } from '../loop/lane-touch.ts'
 import { evidenceLines, type EvidenceBundle } from '../loop/evidence-observer.ts' // PK-12: 고치기 반복에 실행 계약 근거 + 실제 증거 묶음
 import { aiEvidence } from './ai-evidence.ts'
@@ -172,7 +173,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? partsReady(xReadyNow()) : undefined, first?.request)
       const lv = first ? liveFirstRequest(store, mk, (rows) => aiBuild.setRows(rows)) : null, req = lv ? lv.first : mk(base), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 돌려 보고 확인
-      const graph = first ? firstBuildGraph(req.graph) : req.graph, ask = first ? `${text}\n${intentInstruction()}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text
+      const kn = knowledgeFor(text), graph = first ? firstBuildGraph(req.graph) : req.graph, ask = (first ? `${text}\n${intentInstruction()}${req.must ? `\n${req.must}` : ''}${att.length ? `\n${attachments.line()}` : ''}` : text) + (kn ? `\n${kn}` : '')
       const parse = lv ? lv.parse : req.parse, observe = lv ? lv.observe : req.observe
       if (fitNote) evidenceNote += `\n(${fitNote})`
       let model: string | null = null, boundary: AIBoundary | null = null
@@ -219,7 +220,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     try {
       const base = store.getCommittedState(), t0 = Date.now(), world = worldNow()
       const req = buildRequest(base, null, world, webglCompiler(), selectedId ? [selectedId] : [])
-      const ask = chatInstruction(history, text, world.max ? [CHAT_MAX_LINE] : [])
+      const kn = knowledgeFor(text), ask = chatInstruction(history, text, [...(world.max ? [CHAT_MAX_LINE] : []), ...(kn ? [kn] : [])])
       let model: string | null = null, boundary: AIBoundary | null = null
       const call = async (feedback: string | null) => { const a = await bridge.askLocalAIPlan!({ instruction: ask, graph: req.graph, feedback, chat: true, ...appsField() }); model = a.model; boundary = a.boundary ?? null; return a.content }
       const firstRaw = await call(null)
