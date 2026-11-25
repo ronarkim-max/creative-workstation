@@ -32,7 +32,7 @@ const EST = Object.freeze({ TURN_TOKENS: 25500, TURN_MS: 4600, WORKER_MS: 200, I
  */
 const APP_CODE = Object.freeze({
   blender: Object.freeze({ tool: 'blender_execute_code', inner: ['blender.batch.exec', 'blender.batch.set_transform'], logic: true, max: Infinity }),
-  pd: Object.freeze({ tool: 'pd_apply', codeTool: 'pd_run_code', inner: ['pd.engine.apply', 'pd.patch.apply', 'pd.engine.code', 'pd.patch.code'], logic: 'graph', max: 20000 }),
+  pd: Object.freeze({ tool: 'pd_apply', codeTool: 'pd_run_code', inner: ['pd.engine.apply', 'pd.patch.apply', 'pd.engine.code', 'pd.patch.code'], logic: 'graph', max: 2e4 }),
   td: Object.freeze({ tool: 'td_build', inner: ['td.network.build'], logic: false, max: Infinity }),
   max: null,
   app: Object.freeze({ tool: 'app_apply_steps', inner: ['app.work.apply'], logic: false, max: 64 }),

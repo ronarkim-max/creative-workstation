@@ -47,7 +47,7 @@ test('CM-07 벤치 배선(가짜 CLI · 진짜 bpy): B01·B09 세 arm — 도구
     const b9 = (a) => recs.find((x) => x.task === 'B09' && x.arm === a);
     assert.ok(['A', 'B', 'C'].every((a) => b9(a).measures.injected === 1), '세 arm 모두 같은 자리에서 응답 유실 주입');
     assert.equal(b9('C').cmOutcomes[0].state, 'rolled-back', 'C: native 쓰기는 run 되돌림이 readback으로 확인');
-    assert.equal(b9('B').cmOutcomes[0].state, 'blocked', 'B: MCP 길 쓰기는 run 기록 밖 → 되돌림을 확인 못 해 blocked(덮지 않음)');
+    assert.equal(b9('B').cmOutcomes[0].state, 'rolled-back', 'B: MCP 길 쓰기도 run 기록(code_sha)에 들어가 되돌림이 readback으로 확인(CMO-5 — 예전 blocked 고침)');
     assert.ok(fs.readFileSync(path.join(dir, 'summary.md'), 'utf8').includes('실모델 아님'));
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });

@@ -88,7 +88,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits, seed } = {}) {
     const base = { blender: null, app: null };
     const a = av();
-    // 기본 허락 = 읽기 + CM-03 좁은 write만(raw bpy 실행 등 다른 쓰기는 이 run에 없음 — 새 위험 경로 금지)
+    // 기본 허락 = 읽기 + cm-write WRITE_CAPS(CM-03 좁은 write + CMO-5 blender.batch.* — batch.exec의 bpy 글은 직접 MCP blender_execute_code와 같은 검사 차례: 공통 정책 → 사이드카 check_code·제한 builtins·실행 전 사본. 그 밖의 쓰기는 부른 쪽이 capabilities로 줄 때만)
     const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
     // CM-05: lock 먼저(createRun이 쓰기 자원 — 같은 Blender 사이드카 — 을 잡음, 다른 run이 미리 보기로 잡고 있으면 기다리고 넘으면 locked) → 그다음 baseline
     let ctx;
