@@ -1,6 +1,16 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## LAT-COMP-01 앱별 지연 재기·보정(11-25 · `claude/core-lat` · 사용자 가이드 P0-02 '프로그램별 지연 자동 측정 및 보정' · 상태표 0절 후보 2) — PC 미반영
+- **만든 것**: 외부 연결 → 공통 시간표 칸 안 접힌 줄 '지연 보정(앱마다 미리 보내기)'(새 패널 아님). 앱마다(TouchDesigner · Max · 앱 안 Blender · 밖 Pd) 잰 값(왕복 p50·p95·지터·표본 → 한쪽 = 왕복의 반, **추정**) · 방식 끔(기본)/잰 값만큼 앞당김/직접 ms(−1000~1000 · 음수 = 일부러 늦춤) · 지금 보정 글.
+- **보정이 걸리는 곳**: 시퀀서 출력(`app/seq-out-run.ts` — 앱마다 계산기를 따로 두고 lead ms 뒤의 틱까지 읽어 보냄) · 월드 시간 보내기(`app/world-clock-run.ts` — TD·Max OSC와 앱 안 Blender 프레임을 lead ms 앞선 초·박으로 · 재생 중만 · 템포 지도·반복대로). 앱 안 Pd의 월드 시계는 소리 엔진이 블록마다 보내므로 손대지 않음.
+- **재기**: TD = 그림 다리로 아무것도 안 쓰는 확인 요청(없는 자리 `/cw_latency_probe`의 없는 값 → TD가 거절 답 — TD 스크립트 안 바꿈) · Max = 다리 7424 쓰기 기록 읽기(stats) · 앱 안 Blender = 재생 중 프레임 맞춤 답(저절로) · 밖 Pd(FUDI) = 답 없음 → 직접 ms만. 재는 길(TCP·IPC)과 받는 길(UDP 7401·7405)이 다름을 글로 그대로. 표본 5개 미만·2분 넘게 낡음 → '정확도 모름'(앞당기지 않음).
+- 계산 `loop/lat-comp.ts` · 실행기 `app/lat-comp-run.ts`(설정 = 이 컴퓨터 localStorage `cw.latComp.v1` — ASSUMPTION LAT-COMP-STORE, 요청표 95) · 줄 `app/lat-comp-panel.tsx`.
+- **시험**: 단위 `lat-comp.test.ts` 5 · `lat-comp-run.test.ts` 4(가짜 다리 TD·Max 재기 · 진짜 SeqOutPlayer로 Max만 125 ms 앞 = 960틱 먼저 · 월드 시간 TD 0.1초 앞) · e2e `comp-schedule.spec.ts` LAT-COMP-01(기본 끔·모름·직접 40 ms 다시 열어도 그대로·다리 없으면 못 잰다고) · 같이 돈 것: world-clock-run·seq-types 단위 · comp-schedule·seq-types·world-timeline e2e 통과. 전체 `npm run check`는 안 돌림.
+- **남은 것**: PC 실측·귀 확인(요청표 94 · 82) · 공통 예약(CW-302)의 TD 실행기는 `tdSet`을 확인 없이 보내('sent') 왕복 표본이 실제로는 안 쌓임 — 그 실행기의 기존 RTT/2 보정은 PC에서 늘 '정확도 모름'(결함 후보 — FIX-OR-FEATURE-01로 물을 것) · 지연을 작품 파일에 둘지(요청표 95) · 시퀀서 출력의 앱별 템포 하나 가정(템포 지도 중간 바뀜은 lead ms를 첫 템포로 틱 환산).
+- Philosophy fit: 넓힘 — 사람이 앱마다 지연 값을 보고 직접 고침(음수로 일부러 늦추기도) · 잰 값·추정·모름 구분. 줄인 것 없음(기본 끔 = 예전 동작 그대로).
+- 읽은 원문: CLAUDE.md · AGENTS.md · PROJECT_VISION · CORE_REMAINING_DEV_GUIDE_20261125 P0 · CORE_GUIDE_STATUS 0절·P0-02 · latency-events·comp-executors·seq-out·world-clock 코드.
+
 ## 지금(11-25 09:25) P48(4ee5be6) PC 설치 · 전체 검사 통과(단위 2969 · 데스크톱·파이썬 · e2e 전부) · 가이드 상태표 CORE_GUIDE_STATUS_20261125.md
 - PC 실측: 소리 시험 작품 재생 → Max 시험 패치가 월드 박 36→318개 받음(WORLD-UDP-01 실기기 확인) · 진짜 TD /cw_probe world_seconds·world_beat·world_bpm=100·world_playing=1 들어옴(Textport, 09:35) → 요청표 76 ③④ 실사용 확인 · 앱 출력 표시 'Max 63'.
 - (정정 SEQ-FLOOD 아님) 핑 수는 3분에 581개(초당 3.2 = 100BPM 8분음과 같음) — 큰 숫자는 앞 세션(조수정 재생)에서 쌓인 것. 앱·데스크톱 보내기 코드도 사건마다 한 번.

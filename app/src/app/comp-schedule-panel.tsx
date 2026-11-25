@@ -15,6 +15,7 @@ import { schedEngine } from './sched-audio.ts'
 import { bridgeValues } from './bridges.ts'
 import { transaction } from './editing.ts'
 import { NumberField } from './number-field.tsx'
+import { LatCompRows } from './lat-comp-panel.tsx'
 
 const apps = new WeakMap<DocumentStore, CompScheduleApp>()
 let tdOn = false, blenderOn = false
@@ -96,6 +97,7 @@ export function CompSchedulePanel({ store }: { store: DocumentStore }) {
       </div>}
     {err && <p role="alert">{err}</p>}
     <ul aria-label="실행기 상태">{s.executors().map((e) => <li key={e.id}>{DOMAIN_LABEL[e.domain]} · {e.id} · {STATE_TEXT[e.state()]} · 시각 {e.capability.reportsActualTime === 'exact' ? '실제' : e.capability.reportsActualTime === 'observed' ? '추정(확인 왕복)' : '모름'}</li>)}</ul>
+    <LatCompRows />
     {lines.length > 0 && <ul aria-label="공통 시간표 알림">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
     <p className="muted">허용 오차: 앱 소리끼리 1샘플 · 앱 그림 33ms · 외부 앱 ±20ms — 확인 못 하면 "정확도 모름"으로 계속. 박으로 예약한 것은 템포가 바뀌면 그 박으로 다시 맞춤(이미 보낸 외부 명령은 취소 못 함). 이미 나온 소리·외부 앱에 생긴 일은 Undo로 되돌아가지 않아요. Max 시각은 〔미확인 — 실측 전〕.</p>
   </section>

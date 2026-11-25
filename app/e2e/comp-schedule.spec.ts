@@ -112,3 +112,28 @@ test('@realtime CW-302 S2: 템포 지도(0박 90 → 4박 150) — 음악 처리
   expect(fb / fa).toBeCloseTo(150 / 90, 2) // 박 길이 비 = 템포 비
   await page.getByRole('button', { name: '정지' }).click()
 })
+
+// LAT-COMP-01: 공통 시간표 칸 안의 지연 보정 — 기본 끔·못 재면 정확도 모름 · 사람이 앱마다 ms를 직접 정함(이 컴퓨터에 저장 — 다시 열어도 그대로) · 다리 없으면 못 잰다고
+test('LAT-COMP-01: 지연 보정 — 기본 끔 · 잰 값 없으면 정확도 모름 · Max 직접 40 ms(다시 열어도 그대로) · 다리 없는 TD 재기는 데스크톱에서만', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  const panel = page.getByRole('region', { name: '공통 시간표' })
+  await panel.getByText('지연 보정(앱마다 미리 보내기)').click()
+  await expect(panel.getByText('지연 보정(앱마다 미리 보내기)')).toContainText('TouchDesigner 끔 · Max 끔 · 앱 안 Blender 끔 · Pure Data(밖) 끔')
+  await expect(panel.getByLabel('Max 잰 값')).toHaveText('잰 값 없음(정확도 모름)')
+  await panel.getByLabel('Max 보정 방식').selectOption('measured')
+  await expect(panel.getByLabel('Max 지금 보정')).toContainText('정확도 모름')
+  await panel.getByLabel('Max 보정 방식').selectOption('manual')
+  const ms = panel.getByRole('spinbutton', { name: 'Max 직접 ms' })
+  await ms.fill('40'); await ms.press('Enter')
+  await expect(panel.getByLabel('Max 지금 보정')).toContainText('직접 40 ms 앞당김')
+  await expect(panel.getByLabel('Pure Data(밖) 보정 방식').locator('option')).toHaveText(['끔(제때 보냄)', '직접 ms']) // Pd는 잴 길이 없어 '잰 값' 없음
+  await panel.locator('li[data-app="touchdesigner"]').getByRole('button', { name: '확인 왕복으로 재기' }).click()
+  await expect(panel.getByLabel('TouchDesigner 지금 보정')).toContainText('데스크톱 앱에서만')
+  await panel.screenshot({ path: test.info().outputPath('lat-comp.png') })
+  await page.reload()
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await expect(page.getByRole('region', { name: '공통 시간표' }).getByText('지연 보정(앱마다 미리 보내기)')).toContainText('Max 40 ms')
+})
