@@ -30,27 +30,29 @@ const save = async (srv) => JSON.parse((await srv.callTool('pd_save_patch', {}))
 const objLines = (t) => t.split('\n').filter((l) => l.startsWith('#X obj ')).map((l) => l.replace(/^#X obj \d+ \d+ /, '').replace(/;$/, ''));
 
 // ───────── 1. 경로 고르기(순수 함수) ─────────
-test('CM-05 경로 고르기(설계 4절 표): 단일 → direct · 반복·다단계·다앱·대량·모름 → code-mode · 실시간 → engine · escape hatch 두 쪽 · 사람이 뺀 앱 · journal 기록', () => {
+test('CM-05 → CMO 4절 경로 고르기(옛 칸 호환): 단일 → direct · 한 앱 여러 부름·반복·변환·대량 → app-code(그 프로그램 배치) · 조건 분기·다앱·모름 → code-mode · 실시간 → engine · escape hatch · 뺀 앱 · journal', () => {
   const R = (t) => chooseRoute(t).route;
   assert.equal(R({ calls: [{ app: 'blender', effect: 'read' }] }), 'direct');
   assert.equal(R({ calls: [{ app: 'td', effect: 'write-owned' }] }), 'direct');
-  assert.equal(R({ calls: [{ app: 'pd', effect: 'read' }, { app: 'pd', effect: 'write-owned' }] }), 'code-mode');
-  assert.equal(R({ calls: [{ app: 'pd', effect: 'read' }], loop: true }), 'code-mode');
-  assert.equal(R({ calls: [{ app: 'pd' }], branches: true }), 'code-mode');
-  assert.equal(R({ calls: [{ app: 'pd' }], transform: true }), 'code-mode');
-  assert.equal(R({ calls: [{ app: 'blender' }], apps: ['blender', 'pd'] }), 'code-mode');
-  assert.equal(R({ bulk: 100, apps: ['blender'] }), 'code-mode');
-  assert.equal(R({}), 'code-mode'); assert.equal(chooseRoute({}).searchFirst, true, '모르면 기능 조회 먼저');
+  // CMO 4절: 한 프로그램 안에서 끝나는 일은 그 프로그램의 기존 코드 실행(예전 CM-05 표는 code-mode였음 — 사용자 원문 4절로 바뀜)
+  assert.equal(R({ calls: [{ app: 'pd', effect: 'read' }, { app: 'pd', effect: 'write-owned' }] }), 'app-code');
+  assert.equal(chooseRoute({ calls: [{ app: 'pd' }, { app: 'pd' }] }).recommendation.tool, 'pd_apply');
+  assert.equal(R({ calls: [{ app: 'pd', effect: 'read' }], loop: true }), 'app-code');
+  assert.equal(R({ calls: [{ app: 'pd' }], transform: true }), 'app-code');
+  assert.equal(R({ bulk: 100, apps: ['blender'] }), 'app-code', '물체 수만으로 code-mode 아님');
+  assert.equal(R({ calls: [{ app: 'pd' }], branches: true }), 'code-mode', '결과로 조건 판단 = Code Mode');
+  assert.equal(R({ calls: [{ app: 'blender' }], apps: ['blender', 'pd'] }), 'code-mode', '여러 앱(의존 모름) = Code Mode');
+  assert.equal(R({}), 'code-mode'); assert.equal(chooseRoute({}).searchFirst, true, '모르면 Code Mode 안에서 기능 조회 먼저');
   assert.equal(R({ realtime: true, loop: true, apps: ['pd'] }), 'engine', '실시간 DSP는 기존 엔진(prefer보다 먼저)');
   assert.equal(R({ realtime: true, prefer: 'code-mode' }), 'engine');
   const d = chooseRoute({ calls: [{ app: 'pd' }, { app: 'td' }], loop: true, prefer: 'direct' });
-  assert.equal(d.route, 'direct'); assert.equal(d.escapeHatch, true); assert.match(d.why.join(' '), /경고: .*반복/, '막지 않되 경고');
+  assert.equal(d.route, 'direct'); assert.equal(d.recommended, 'code-mode'); assert.equal(d.escapeHatch, true); assert.match(d.why.join(' '), /경고: 추천은 code-mode/, '막지 않되 경고');
   assert.equal(R({ calls: [{ app: 'pd', effect: 'read' }], prefer: 'code-mode' }), 'code-mode');
   const ex = chooseRoute({ calls: [{ app: 'td' }, { app: 'max' }], excluded: ['max'] });
   assert.deepEqual([...ex.apps], ['td']); assert.equal(ex.route, 'direct', '뺀 앱의 부름은 계획에서 지움 → 남은 것은 단일'); assert.match(ex.why[0], /사람이 뺀 앱.*max/);
   assert.deepEqual(chooseRoute({ calls: [{ app: 'pd' }], loop: true }), chooseRoute({ calls: [{ app: 'pd' }], loop: true }), '같은 입력 = 같은 답');
   const j = createJournal(); j.begin({ runId: 'run_x' });
-  const e = noteRoute(j, 'run_x', chooseRoute({ calls: [{ app: 'pd' }, { app: 'pd' }] }), { calls: [{}, {}] });
+  const e = noteRoute(j, 'run_x', chooseRoute({ calls: [{ app: 'pd' }, { app: 'td' }] }), { calls: [{}, {}] });
   assert.equal(e.route, 'code-mode'); assert.equal(j.get('run_x').notes[0].kind, 'route'); assert.equal(j.get('run_x').notes[0].planned, 2);
 });
 
@@ -192,7 +194,10 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       assert.equal(a.state, 'done', JSON.stringify(a).slice(0, 300)); assert.equal(b.state, 'done', JSON.stringify(b).slice(0, 300));
       assert.ok(a.worker.value.every((s) => s === 'ok') && b.worker.value.every((s) => s === 'ok'));
       const rn = bA.inspect(a.runId).notes.find((n) => n.kind === 'route');
-      assert.equal(rn.chosen, 'code-mode'); assert.equal(rn.recommended, 'code-mode'); assert.equal(rn.agree, true, '부름 40개 = 복합 → Code Mode가 맞음(기록)');
+      // CMO 4절: 한 엔진에 상자 20개를 하나씩 = 그 프로그램 배치(pd_apply 한 번)가 맞았던 일 → 기록은 agree=false(다음 개선 근거) · 실제 결과도 기록(route-record)
+      assert.equal(rn.chosen, 'code-mode'); assert.equal(rn.recommended, 'app-code'); assert.equal(rn.agree, false); assert.match(rn.why.join(' '), /pd_apply/);
+      const rr = bA.inspect(a.runId).notes.find((n) => n.kind === 'route-record');
+      assert.equal(rr.contextVersion, '1.0.0'); assert.equal(rr.recommended, 'app-code'); assert.equal(rr.chosen, 'code-mode'); assert.ok(rr.usedIds.includes('pd.engine.apply'));
       const ja = bA.inspect(a.runId).calls, jb = bB.inspect(b.runId).calls;
       const aEnd = Math.max(...ja.map((c) => c.at + (c.ms || 0))), bStart = Math.min(...jb.map((c) => c.at));
       assert.ok(bStart >= aEnd, `B 첫 부름(${bStart})은 A 마지막 답(${aEnd}) 뒤`);

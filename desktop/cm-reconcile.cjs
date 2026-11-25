@@ -110,7 +110,7 @@ function createRunner({ broker, sandbox, compensate = {}, settleMs = 30000, jour
     const me = { cancelled: null }; live.set(ctx.runId, me);
     const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId) });
     live.delete(ctx.runId);
-    if (journal) require('./cm-route.cjs').noteRunRoute(journal, ctx.runId, 'code-mode'); // CM-05: 고른 길·맞는 길·이유
+    if (journal) require('./cm-route.cjs').noteRunRoute(journal, ctx.runId, 'code-mode', { status: w.status === 'ok' ? 'ok' : 'failed' }); // CM-05 + CMO 4절: 고른 길·맞는 길·이유 + worker 결과
     const calls = (broker.inspect(ctx.runId) || { calls: [] }).calls;
     const bad = calls.find((c) => c.effect && c.effect !== 'read' && (c.status === 'unknown' || c.status === 'sent'));
     if (w.status === 'ok' && !bad && !me.cancelled) { broker.endRun(ctx.runId); return { runId: ctx.runId, state: 'done', worker: w }; }
