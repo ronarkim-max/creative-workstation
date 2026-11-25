@@ -11,6 +11,7 @@ const readline = require('node:readline');
 const { PdServe, pdAdapter, MAIN } = require('./patch-control-pd.cjs');
 const { runTx } = require('./patch-control.cjs');
 const { opsFromCodeIsolated } = require('./patch-control-code.cjs');
+const { renderCheck } = require('./pd-render-check.cjs');
 
 const S = (props, req = []) => ({ type: 'object', properties: props, required: req });
 const num = { type: 'integer' }, str = { type: 'string' }, strs = { type: 'array', items: { type: 'string' } };
@@ -49,6 +50,8 @@ const TOOLS = [
   ['pd_read_array', '배열 값(요약: 길이·최소·최대·앞 몇 개)', S({ name: str, head: num }, ['name'])],
   ['pd_set_value', '[r 이름]에 수 하나(실시간 값)', S({ receiver: str, value: { type: 'number' } }, ['receiver', 'value'])],
   ['pd_log', 'Pd 콘솔 글(오류 포함) 가져오고 비움', S({})],
+  ['pd_render_check', '소리 판정 한 부름: 패치(없으면 지금 캔버스의 저장 글 사본 + 배열 값)를 진짜 Pd(pd-serve 새 프로세스, 없으면 앱 wasm)에서 seconds초 오프라인으로 그려 의도 명세로 판정 — 답은 판정·측정값·이유만(오디오 없음). 조작 중인 패치는 안 바뀜. spec = {checks:[{kind:sine|filter|fm|am|delay|decay|envelope|density|healthy|silent,…}], probes?, before?(시간 0 FUDI)} 또는 checks 배열. 신호 이름 out0·out1(dac~ 1·2)·프로브 id. 예 {"checks":[{"kind":"sine","hz":440},{"kind":"healthy"}]}',
+    S({ patch: str, seconds: { type: 'number' }, spec: { type: ['object', 'array'] }, probes: { type: 'array', items: { type: 'object' } }, engine: { type: 'string', enum: ['auto', 'native', 'wasm'] }, timeoutMs: num }, ['spec'])],
 ];
 
 function createServer(opts = {}) {
@@ -109,6 +112,7 @@ function createServer(opts = {}) {
     pd_read_array: async (a) => { const v = await pd.array(String(a.name)); return { name: a.name, length: v.length, min: Math.min(...v), max: Math.max(...v), head: v.slice(0, a.head ?? 8) }; },
     pd_set_value: async (a) => { await pd.setFloat(String(a.receiver), Number(a.value)); return { ok: true }; },
     pd_log: async () => ({ text: (await pd.log()).slice(-8000) }),
+    pd_render_check: (a) => renderCheck(pd, a, { MAIN, cli: opts.dsptestCli }),
   };
   async function callTool(name, args) {
     const h = handlers[name]; if (!h) return { isError: true, text: `모르는 도구 ${name}` };

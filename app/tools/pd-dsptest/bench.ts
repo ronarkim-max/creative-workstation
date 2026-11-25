@@ -88,18 +88,17 @@ const TASKS: Task[] = [
     const s = await t.render(3); t.verifyCalls()
     const v = t.check(s, [{ kind: 'decay', minT60: 0.7, maxT60: 1.4 }, { kind: 'healthy', signal: 'out0' }]); return { ok: r.ok && v.pass, dsp: v } } },
   { name: 'FFT 스펙트럼 처리(rfft~ 마스크 저역 2kHz, block~ 1024)', guide: 'FFT 기반 Spectral Processing', async run(t) {
+    // 11-25 결함 1(syncParent가 inlet~을 제어로 셈) 고친 뒤: 우회 없이 첫 pd_run_code가 그대로 받아들여져야 함
     const r = await t.call('pd_run_code', { code: code.fft })
-    const notes = [`1차 pd_run_code: ok=${r.ok} ${r.ok ? '' : `— ${JSON.stringify(r.errors)} (사전 검사 결함: Pd가 inlet~의 class를 'inlet'으로 알려 바깥 [pd] 입구를 제어로 셈 — patch-control.cjs syncParent)`}`]
-    if (!r.ok) { // 같은 패치를 .pd 글로 열기(LOAD — 연결 사전 검사 없음, 엔진이 판단) — 결함 우회로 DSP만 재기
-      const pdText = ['#N canvas 0 50 450 300 12;', '#X obj 200 10 array define mask 1024;', '#X obj 10 10 noise~;', '#N canvas 0 50 450 300 12;', '#X obj 10 10 block~ 1024;', '#X obj 10 40 inlet~;', '#X obj 10 70 rfft~;', '#X obj 120 70 tabreceive~ mask;', '#X obj 10 100 *~;', '#X obj 60 100 *~;', '#X obj 10 130 rifft~;', '#X obj 10 160 *~ 0.000976562;', '#X obj 10 190 outlet~;',
-        '#X connect 1 0 2 0;', '#X connect 2 0 4 0;', '#X connect 2 1 5 0;', '#X connect 3 0 4 1;', '#X connect 3 0 5 1;', '#X connect 4 0 6 0;', '#X connect 5 0 6 1;', '#X connect 6 0 7 0;', '#X connect 7 0 8 0;', '#X restore 10 60 pd spec;', '#X obj 10 110 dac~;', '#X connect 1 0 2 0;', '#X connect 2 0 3 0;', '#X connect 1 0 3 1;', ''].join('\n')
-      const l = await t.call('pd_restore_patch', { text: pdText }); await t.call('pd_send_message', { receiver: 'mask', atoms: ['0', ...Array(43).fill('1')] }); await t.call('pd_set_dsp', { on: true })
-      notes.push(`2차 pd_restore_patch(.pd 글) ok=${l.ok} 상자 ${l.objects} 연결 ${l.connections}`)
-    }
+    const notes = [`1차 pd_run_code: ok=${r.ok}${r.ok ? ' (우회 없음)' : ` — ${JSON.stringify(r.errors)}`}`]
+    const checks: CheckSpec[] = [{ kind: 'filter', type: 'lowpass', cutoffHz: 2015, tolPct: 15, input: 'out1', output: 'out0', skip: 0.1 }, { kind: 'healthy', signal: 'out0', maxDc: 0.05 }]
     const s = await t.render(3); t.verifyCalls()
-    const v = t.check({ out0: s.out0!, in: s.out1! }, [{ kind: 'filter', type: 'lowpass', cutoffHz: 2015, tolPct: 15, input: 'in', output: 'out0', skip: 0.1 }, { kind: 'finite', signal: 'out0' }])
+    const v = t.check({ out0: s.out0!, out1: s.out1! }, checks)
+    // 같은 판정을 MCP 도구 하나로(pd_render_check — 지금 캔버스 사본 + mask 배열 값, 새 pd-serve 프로세스): 검증 부름 대신 MCP 부름 1
+    const rc = await t.call('pd_render_check', { seconds: 3, spec: { checks } })
+    notes.push(`pd_render_check(지금 캔버스 사본): ok=${rc.ok} pass=${rc.pass} 엔진 ${rc.engine} ${rc.ms}ms · ${(rc.verdicts ?? []).map((d: Any) => `${d.kind} ${d.reason}`).join(' / ')}${rc.error ? ` 오류 ${rc.error}` : ''}`)
     notes.push('창 없음·겹침 1(사각 블록) — 블록 경계 불연속은 남음(−3dB·8배 감쇠로만 판정)')
-    return { ok: v.pass, dsp: v, errors: r.ok ? 0 : 1, recovered: r.ok ? 0 : (v.pass ? 1 : 0), notes } } },
+    return { ok: r.ok && v.pass && rc.pass === true, dsp: { running: v, renderCheck: { pass: rc.pass, verdicts: rc.verdicts } }, errors: r.ok ? 0 : 1, recovered: 0, notes } } },
   { name: '대규모 1000상자·1000연결(신호 사슬)', guide: '다수의 객체와 연결', async run(t) {
     const r = await t.call('pd_run_code', { code: code.big }); const st = await t.call('pd_get_state', {})
     const t0 = performance.now(); const s = await t.render(1); const renderMs = performance.now() - t0; t.verifyCalls()

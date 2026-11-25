@@ -10,7 +10,7 @@ import type { Probe } from './patch.ts'
 export interface CheckSpec { kind: string; signal?: string; /** 앞 몇 초는 버림(시작 과도) */ skip?: number; [k: string]: unknown }
 export interface Verdict { kind: string; pass: boolean; measured: Record<string, number | string | number[]>; reason: string }
 export interface IntentSpec { seconds: number; probes?: Probe[]; before?: string; checks: CheckSpec[] }
-export interface VerifyResult { pass: boolean; verdicts: Verdict[]; run: Pick<RunResult, 'engine' | 'frames' | 'renders' | 'ms' | 'log'> }
+export interface VerifyResult { pass: boolean; verdicts: Verdict[]; run: Pick<RunResult, 'engine' | 'frames' | 'renders' | 'ms' | 'log' | 'commentsEscaped'> }
 
 type Ctx = { sig: (name?: string, skip?: number) => Float32Array; sr: number }
 type Checker = (c: CheckSpec, x: Ctx) => Omit<Verdict, 'kind'>
@@ -135,5 +135,5 @@ export function verify(patch: string, spec: IntentSpec, engine: RunOptions['engi
     if (!fn) return { kind: c.kind, pass: false, measured: {}, reason: `모르는 검사 '${c.kind}' (있는 것: ${checkKinds().join(', ')})` }
     try { return { kind: c.kind, ...fn(c, ctx) } } catch (e) { return { kind: c.kind, pass: false, measured: {}, reason: `검사 오류: ${(e as Error).message}` } }
   })
-  return { pass: verdicts.every((v) => v.pass), verdicts, run: { engine: run.engine, frames: run.frames, renders: run.renders, ms: Math.round(run.ms), log: run.log } }
+  return { pass: verdicts.every((v) => v.pass), verdicts, run: { engine: run.engine, frames: run.frames, renders: run.renders, ms: Math.round(run.ms), log: run.log, commentsEscaped: run.commentsEscaped } }
 }

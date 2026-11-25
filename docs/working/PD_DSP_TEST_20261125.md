@@ -104,6 +104,8 @@ node tools/pd-dsptest/cli.ts report                                     # 아래
 - 객체별 CPU는 시간 재기 몫(≈30ns/호출)을 뺀 **추정**; 아주 싼 객체(`*~`)는 몫이 그 오차 안. d_ugen 내부 칸(팬인 합산 등)은 아직 따로 안 잼. 메모리는 프로세스 RSS뿐 — 객체별 메모리는 못 잼(Pd에 객체 크기 정보가 없음, getbytes 감싸기가 후속 후보).
 - 객체 내부 상태 조회·메시지 전달 경로 추적(6A 나머지)은 이 몫에서 안 함. "분석 결과를 바탕으로 한 자동 수정"(6B 끝)은 판정 `reason`·`measured`를 AI가 읽고 고치는 데까지 — 자동 고침 루프는 공통 조작 계층(pd-engine)의 거래·되돌림과 묶어야 해서 후속.
 - 네이티브 계측 주인은 Linux(gcc)에서만 확인. Windows PC 실행은 미확인(wasm 길은 Node만 있으면 PC에서도 같은 파일).
+- ASCII 밖 글자(11-25 결함 4 고침): 앱 wasm은 ASCII만 받는다. 주석은 엔진 전에 `U+00B7` 꼴로 바꾼 사본으로 그리고(`RunResult.commentsEscaped`), 상자·메시지 글에 있으면 wasm 길은 경로를 말하는 오류(pd-serve 길은 UTF-8 그대로). `fudi()`가 −1이면 조용한 무음 대신 오류.
+- MCP에서 한 부름으로: `pd_render_check`(desktop/pd-render-check.cjs → `cli.ts verify-stdin`, 오류는 `{pass:false,error}` 종료 코드 2).
 - 실시간(AudioWorklet) 경로는 건드리지 않았다 — 이것은 오프라인 시험 도구다(오디오 스레드에 AI·파일 I/O 없음).
 
 ## 후속 후보

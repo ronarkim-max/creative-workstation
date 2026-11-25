@@ -83,3 +83,21 @@ describe('PD-MCP-PORT-01 introspection', () => {
     expect(r.native!.rssKb.afterRender).toBeGreaterThan(0)
   })
 })
+
+describe('PD-FIX-04 ASCII 밖 글자(진짜 Pd wasm)', () => {
+  const PD = '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 440;\n#X obj 10 50 *~ 0.25;\n#X obj 10 90 dac~;\n#X text 100 10 sine · 440Hz 사인;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n'
+  it('주석의 "·"·한글은 U+XXXX로 바꾼 사본으로 그려 소리가 남(옛 판: 패치 전체 무음) · 원본 글 그대로 · 바꾼 것을 알림', () => {
+    const before = PD
+    const r = runPatch(PD, { seconds: 0.2 })
+    expect(stats(r.out[0]!).rms).toBeCloseTo(0.25 / Math.SQRT2, 3)
+    expect(r.commentsEscaped).toEqual([{ path: '3', from: 'sine · 440Hz 사인', to: 'sine U+00B7 440Hz U+C0ACU+C778' }])
+    expect(PD).toBe(before)
+    if (nativeAvailable()) expect(same(runPatch(PD, { seconds: 0.2, engine: 'native' }).out[0]!, r.out[0]!)).toBe(true) // 두 엔진 같은 사본 → 비트 같음
+  })
+  it('상자·메시지 글의 ASCII 밖 글자는 바꾸지 않고 어디인지 말하는 오류 · wasm fudi()가 −1이면(너무 긴 글) 조용한 무음 대신 오류', () => {
+    expect(() => runPatch(PD.replace('*~ 0.25', 's 소리'), { seconds: 0.1 })).toThrow(/상자·메시지 글.*1 obj "s 소리"/)
+    expect(() => runPatch('#N canvas 0 50 450 300 12;\n#X msg 10 10 ✓ go;\n', { seconds: 0.1 })).toThrow(/0 msg/)
+    const long = Array.from({ length: 40000 }, (_, i) => `obj 0 ${i} f ${i};`).join('\n')
+    expect(() => runPatch(long, { seconds: 0.1 })).toThrow(/pd wasm이 받지 않음: 패치 글/)
+  })
+})

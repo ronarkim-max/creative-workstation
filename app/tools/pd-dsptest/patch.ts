@@ -102,3 +102,28 @@ export function withProbeTaps(root: PdCanvas, probes: Probe[], firstChannel: num
   })
   return c
 }
+
+/** ASCII 밖 글자(코드 포인트 > 0x7e, 또는 제어 문자)가 있나 */
+const NON_ASCII = /[^\x20-\x7e\t\n\r]/
+const escapeCp = (s: string) => s.replace(/[^\x20-\x7e\t\n\r]/gu, (ch) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)
+
+export interface AsciiPrep { tree: PdCanvas; commentsEscaped: { path: string; from: string; to: string }[]; nonAsciiBoxes: { path: string; head: string; text: string }[] }
+/**
+ * 엔진에 넣기 전 ASCII 정리(11-25 결함 4): 앱 wasm의 fudi()는 ASCII만 받아 −1을 돌려준다.
+ * - 주석([text])의 ASCII 밖 글자는 `U+00B7` 꼴로 바꾼 **사본**을 돌려줌(주석은 소리에 영향 없음 — 무엇을 바꿨는지 목록으로).
+ * - 상자·메시지·숫자 상자 글에 있으면 바꾸지 않고 목록으로(뜻이 바뀌므로 — 부르는 쪽이 명확한 오류를 냄).
+ * 원본 나무는 고치지 않는다.
+ */
+export function asciiPrep(root: PdCanvas): AsciiPrep {
+  const tree = clone(root); const commentsEscaped: AsciiPrep['commentsEscaped'] = []; const nonAsciiBoxes: AsciiPrep['nonAsciiBoxes'] = []
+  for (const { path, box } of allBoxes(tree)) {
+    const whole = box.atoms.join(' ')
+    if (!NON_ASCII.test(whole)) continue
+    if (box.head === 'text') {
+      const from = box.text
+      box.atoms = box.atoms.map(escapeCp); box.text = escapeCp(box.text)
+      commentsEscaped.push({ path, from, to: box.text })
+    } else nonAsciiBoxes.push({ path, head: box.head, text: box.text || whole })
+  }
+  return { tree, commentsEscaped, nonAsciiBoxes }
+}

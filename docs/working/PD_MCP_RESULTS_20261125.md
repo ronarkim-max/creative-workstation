@@ -34,20 +34,20 @@ node tools/pd-dsptest/wintest-analyze.ts --vm   # Windows 시험 패치의 VM �
 |---|---|---|---|---|---|---|---|---|
 | e2e ref/a (cycle~ 220 × cycle~ 2) | 4/0/0 | 4 | 0+0 | 4/4 | 없음 | rms 0.5 | — | **통과** — 엔벨로프 초당 4.5번(링, 기대 4)·rms 0.5 |
 | e2e ref/b (cycle~ 3 ×100 +440 → cycle~) | 5/0/0 | 5 | 0+0 | 5/5 | 없음 | rms 0.7071 | — | **통과** — 330–550Hz 띠 몫 0.997·rms 0.7071 |
-| fixtures A-irregular | 37/13/1 | 50 | 13+0 | 37/37 | 없음 | 무음 | 끊긴 신호 입구 3·지연 없는 고리 1(재구성 휴리스틱 — 확인 필요) | — |
+| fixtures A-irregular | 37/13/1 | 50 | 13+0 | 37/37 | 없음 | ~~무음~~ → **rms 0.27**(11-25 결함 4 고친 뒤 — 변환기가 단 주석의 `—`가 wasm 길 전체를 무음으로 만들고 있었음) | 지연 없는 고리 1(재구성 휴리스틱 — 확인 필요) | — |
 | fixtures C-saved-before-edit | 3/0/0 | 3 | 0+0 | 2/2 | 없음 | 무음 | dac~ 없음 | — |
-| fixtures broken | **변환기가 죽음**(깨진 JSON에서 traceback — 정직한 오류 보고가 아님) | | | | | | | |
-| fixtures voice | 5/1/0 | 6 | 1+**2**(`inlet 1`·`outlet~ 1`) | 4/4 | **`bad arguments for message 'inlet'`** | 무음 | — | — |
+| fixtures broken | ~~변환기가 죽음(traceback)~~ → **고침**: 종료 코드 2 + 보고 JSON `{ok:false, error:{code:'bad-json', message:'… line 4 column 76 …'}}`, .pd 안 씀 | | | | | | | |
+| fixtures voice | 5/1/0 | 6 | 1+~~2~~ **0**(고침: `in 1`→`inlet`·`out~ 1`→`outlet~`, 번호는 x 순서로) | 4/4 | ~~bad arguments~~ 없음 | 무음(입력 없는 목소리 — 정상) | — | — |
 | PHYS2MAX 7개(coupled·driven·fall·leaky·pendulum·routed·spring) | 각 4/1/0 | 각 5 | 각 1(`gen~`)+0 | 각 4/4 | 없음 | 무음(gen~가 핵심) | dac~ 없음 | — |
 | sound_test | 25/6/0 | 31 | 6+0 | 32/32 | 없음 | 무음(UDP 7405 입력이 있어야 소리) | — | 불가(입력 필요) |
 | tidewell_fdn | 206/23/30 | 229 | 23+0(line~ 18·gate 2·tanh~ 2·udpreceive 1) | 269/269 | 없음 | 무음(line~ 18개가 자리) | — | 불가 |
 | creative_workstation 3개 | 6/1 · 9/6 · 6/5 | 7·15·11 | 1·6·5 + 0 | 7/7·16/16·13/13 | 없음 | 무음(다리 패치 — 소리 없음이 정상) | — | — |
 
-요약: 18개 중 **17개 열림**, 상자 396개 중 변환기 자리(`max/…`) 62개 말고 못 만든 상자 **2개**(voice의 `inlet 1`·`outlet~ 1`), **연결은 17개 모두 파일과 엔진이 같음**(자리 상자도 선을 받음 — Pd 규칙 확인), 의도 검사 가능한 2개 **2/2 통과**. 찾은 결함(아래 11절): ① `in N`/`out~ N`의 Max 인자를 Pd `inlet`/`outlet~`에 그대로 넘김(Pd 0.56.5는 인자를 거절) ② 깨진 `.maxpat`에서 변환기가 죽음 ③ `tanh~`는 DB에서 exact(`expr~ tanh($v1)`)인데 변환기가 틀을 못 써 못 옮김 ④ `line~` 18개가 못 옮김 — 소리 나는 큰 작품(tidewell) 변환이 막히는 주원인.
+요약(11-25 결함 고친 뒤 다시 잼 — `convert-check.json`): 18개 중 **17개 열림**(broken은 정직한 오류 보고), 상자 396개 중 변환기 자리(`max/…`) 62개 말고 못 만든 상자 **0개**(전: voice의 `inlet 1`·`outlet~ 1` 2개), Pd 로그 오류 0, **연결은 17개 모두 파일과 엔진이 같음**(자리 상자도 선을 받음 — Pd 규칙 확인), 의도 검사 가능한 2개 **2/2 통과**, 소리 나는 것 2 → **3**(A-irregular). 찾은 결함(아래 11절): ~~① `in N`/`out~ N` 인자~~ ~~② 깨진 `.maxpat`에서 죽음~~(둘 다 고침) ③ `tanh~`는 DB에서 exact(`expr~ tanh($v1)`)인데 변환기가 틀을 못 써 못 옮김 ④ `line~` 18개가 못 옮김 — 소리 나는 큰 작품(tidewell) 변환이 막히는 주원인.
 
 ## 8-C. 가이드 9절 과제 실측 — `bench.ts`
 방법: `createServer()`(= `desktop/pd-mcp-server.cjs`의 stdio 서버가 부르는 **같은 도구 처리기**)로 과제를 도구 부름으로 수행 → **실행 중인 그 엔진에서** RENDER → dsptest 검사기(`checks.ts judge`, 이번에 더함)로 판정. "검증 부름" = MCP에 아직 그리기·판정 도구가 없어 AI가 dsptest CLI/변환 CLI를 따로 부르는 횟수. CPU: pd-serve `/proc` utime+stime(해상도 10ms — 대부분 0으로 나옴, 그래서 **그리기 ms/오디오 1초**를 따로 적음). 토큰: AI를 이 안에서 부르지 않아 못 잼 → 도구 답 바이트로 대신.
-stdio 왕복(진짜 서버 프로세스, `pd_get_state` 50번): p50 **0.14ms** · p95 0.79ms · 최대 1.28ms · FM `pd_run_code` 37ms(격리 프로세스 띄우기 포함) · 도구 34개.
+stdio 왕복(진짜 서버 프로세스, `pd_get_state` 50번): p50 **0.14ms** · p95 0.79ms · 최대 1.28ms · FM `pd_run_code` 37ms(격리 프로세스 띄우기 포함) · 도구 34개(11-25 `pd_render_check` 더해 35개 — 다시 잰 값 p50 0.16ms, FFT 줄만 이 표에서 새 값).
 
 | 과제(가이드 9절) | 성공 | MCP 부름 + 검증 부름 | 전체 ms | 부름 지연 평균/최대 ms | 답 바이트 | 그리기 ms/오디오 1s | pd-serve RSS kB | 오류/복구 | 실제 DSP 측정(판정) |
 |---|---|---|---|---|---|---|---|---|---|
@@ -55,7 +55,7 @@ stdio 왕복(진짜 서버 프로세스, `pd_get_state` 50번): p50 **0.14ms** �
 | 폴리포닉(poly 4 + 목소리 하위 패치 4, 연산 98) | O | 5 + 2 | 69 | 10/48 | 1333 | 3.8 | 4048 | 0/0 | 60·64·67 → 262·330·392Hz 모두(0.3/0.5/0.3dB) · 64 끔 → 330Hz −87dB, 나머지 유지(목소리 할당·해제 실제) |
 | 그래뉼러(낟알 20/s, 낟알마다 samphold~ 음높이) | O | 1 + 1 | 66 | 37/37 | 299 | 3.8 | 4564 | 0/0 | 초당 20낟알 · 주 성분 822Hz(600–1000 안) · healthy |
 | 피드백(100ms 고리·이득 0.5) | O | 2 + 1 | 66 | 22/43 | 481 | 4.7 | 5076 | 0/0 | T60 0.997s(기대 ≈1s) · healthy |
-| FFT 스펙트럼(rfft~ 마스크, block~ 1024) | O(우회) | 4 + 1 | 127 | 11/38 | 689 | 5.5 | 5004 | 1/1 | −3dB **1987Hz**(마스크 43칸 × 46.9Hz = 2015) · 16kHz −67dB. **1차 `pd_run_code`는 사전 검사 결함으로 거절**(11절 ①) → `.pd` 글로 열어 우회 |
+| FFT 스펙트럼(rfft~ 마스크, block~ 1024) | **O(우회 없음)** | 2 + 1 | 699 | 304/512 | 853 | 9.1 | 5024 | 0/0 | −3dB **1987Hz**(마스크 43칸 × 46.9Hz = 2015) · 16kHz −67dB. 11-25 결함 1 고친 뒤 **첫 `pd_run_code`가 그대로 받아들여짐**(전: 사전 거절 → `.pd` 글로 우회). 부름 2번째 = `pd_render_check`(지금 캔버스 사본 + mask 배열 값, 새 pd-serve 프로세스) 509ms — 같은 판정 −3dB 1986.8Hz·8배 −72dB(실행 중 엔진 판정과 일치) |
 | 대규모 1000상자·1000연결(신호 사슬) | O | 2 + 1 | 168 | 71/138 | 2271 | 9.7(실시간 100배 빠름) | 5192 | 0/0 | 엔진 다시 읽기 1000/1000 · 440Hz 사인 배음 −145dB · 거래 68ms |
 | 같은 짓기를 낱개 도구로(200상자·199연결) | O | **401** + 0 | **699** | 1.7/6.6 | **80275** | — | 4020 | 0/0 | (구조만) — 1000상자 한 번 부름보다 상자 5분의 1인데 시간 4배·답 35배 |
 | 실시간 파라미터 수정 | O | 4 + 3 | 55 | 10/36 | 1028 | 2.3 | 3840 | 0/0 | 440 → `pd_set_value` **1.6ms** → 880Hz · `pd_edit_object`(*~ 0.25→0.1) 제자리 → 피크 0.100, osc~ 그대로 |
@@ -86,33 +86,33 @@ stdio 왕복(진짜 서버 프로세스, `pd_get_state` 50번): p50 **0.14ms** �
 | 엔진 되읽기(못 만든 상자·연결) | O(GRAPH, `ok:0`) | X(`pd_resync_index`는 수만) | X(서버 기억) | O(`get_objects_in_patch`, 상자 글은 못 읽음 — MAX-FLOAT-TEXT) |
 | 오류 진단 | 엔진 ok·로그·DSP 고리·끊긴 입구(실측 5/5 복구) | 로그 없음 | 프로세스 stdout 로그 | `get_max_console`·`check_signal_safety`(이름 짐작, 패치에 varname을 씀) |
 | 사전 검사·실패 되돌림 | O(CANON·신호→제어·바이트 같은 되돌림) | X | X | X(앱 허브 PK-18이 보상만) |
-| 실제 소리 측정·의도 판정 | O(render + 검사기 — MCP 도구로는 아직 없음, CLI 1번) | X | X | X |
+| 실제 소리 측정·의도 판정 | O(MCP `pd_render_check` 1부름 — 11-25 더함 · 판정·측정값·이유만) | X | X | X |
 | Code Mode(스크립트 → 거래 하나) | O(격리 프로세스) | X | 그래프 JSON 1번(코드 아님) | X |
 | 파일 쓰기 | 없음(앱 정책) | `.pd` 내보내기·git 체크포인트 | `.pd` 저장 | Max 저장 |
 토큰 대리값(답 바이트): FM 251B·1000상자 2.3KB(우리) vs 같은 서버 낱개 200상자 80KB — 공개 MCP의 낱개 방식은 이 낱개 열과 같은 꼴이라 상자 수에 비례해 늘어난다(추정).
 
 ## 11. 미구현 기능과 기술적 한계 (이 몫에서 찾은 것 포함)
-**이번에 진짜 엔진으로 찾은 결함 — 고치지 않음(FIX-OR-FEATURE-01: 사용자에게 "코드로/새 기능으로" 물어야 함)**
-1. **공통 계층 사전 검사**: Pd가 `inlet~`/`outlet~`의 class를 `inlet`/`outlet`으로 알려 주는데 `desktop/patch-control.cjs syncParent`가 class 끝 `~`로 신호 여부를 정함 → 거래 안에서 만든 `[pd 이름]`의 신호 입출구를 제어로 셈 → `noise~ → [pd spec]` 같은 정상 연결을 거절(FFT 과제). 권장(코드): 상자 글 첫 낱말 또는 엔진 `sigout`로 판단.
-2. **변환기 `in N`/`out~ N`**: Max 인자를 Pd `inlet`/`outlet~`에 넘김 → Pd 0.56.5가 `bad arguments`로 거절(voice.maxpat). 권장(코드): 인자 버리고 x 순서로 번호 맞춤(Pd 규칙).
-3. **변환기가 깨진 `.maxpat`에서 죽음**(traceback) — 보고 JSON으로 오류를 내야 함.
-4. **dsptest wasm 길이 ASCII 아닌 글(주석의 `·` 등)이 든 패치를 조용히 무음으로 그림**: `pd-kernel.ts`의 `fudi()`는 ASCII만 받고 -1을 돌려주는데(설계대로 — 앱은 pdProblems가 막음) `engine.ts drawWasm`이 돌려준 값을 안 봄. pd-serve 길은 UTF-8을 그대로 받음. 권장(코드): drawWasm이 -1이면 오류를 던짐. (wintest 패치는 ASCII로 바꿔 피함.)
+**이번에 진짜 엔진으로 찾은 결함 1–4 — 사용자 결정(11-25 15:13) "코드로 해결" → 고침(브랜치 `claude/pd-fix`, 회귀 시험은 진짜 엔진)**
+1. ~~공통 계층 사전 검사가 `[pd 이름]`의 신호 입출구를 제어로 셈~~ → **고침**: `desktop/patch-control.cjs syncParent`가 이름 끝 `~` 대신 엔진 GRAPH/CANON의 class 정보로 판정(`[inlet~]` = 자기 sigout[0], `[outlet~]` = 자기 sigin[0], 엔진 정보 없는 어댑터만 글 첫 낱말로 물러남). 시험 `PD-FIX-01`(진짜 Pd: noise~ → [pd spec] → dac~ 한 거래 통과·소리 rms, 엔진 sigin [1,0] 일치, 제어 입구에 신호는 여전히 거절 — 옛 코드로 돌리면 실패 확인). bench FFT 과제가 **우회 없이 첫 시도 성공**.
+2. ~~변환기 `in N`/`out~ N` 인자 → bad arguments~~ → **고침**: `maxpat2pd.py`가 `in/in~/out/out~`의 번호 인자를 버리고, 번호 순서 = Pd x 순서가 되게 x를 정함(원래 x 값들을 번호 순서로 다시 나눔 — 자리 모음은 그대로, 같은 x는 1 띄움). **원래 x가 번호 순서와 어긋나면 x를 옮기고 보고 `port_moves`(x_from→x_to)와 경고에 적음**(원래 x 보존 못 함 — Pd 규칙상 불가피). 번호 빠짐(in 1·in 3)·겹침(in 1 + in~ 1 — Max는 바깥 입구 하나, Pd는 둘)은 경고. 시험 `test_poly_ports_drop_number_and_order_x_by_number` + `PD-FIX-02`(진짜 Pd: voice.maxpat 자리 말고 다 만들어짐·로그 bad arguments 없음, `[p v]` 안 in~ 1(x 200)·in 2(x 10) → Pd `[pd v]` sigin [1,0]).
+3. ~~깨진 `.maxpat`에서 traceback~~ → **고침**: 종료 코드 2 + 보고 JSON `{ok:false, error:{code, message, file}}`(stdout, `--report`면 그 파일에도), .pd는 안 씀. 코드: `bad-json`(줄·칸) · `no-patcher` · `bad-structure`(모양이 다른 상자·선) · `read-failed` · `not-utf8`. 성공 보고에도 `ok:true`. 시험 `test_broken_maxpat_reports_json_error_not_traceback`.
+4. ~~dsptest wasm 길이 ASCII 밖 글이 든 패치를 조용히 무음으로~~ → **고침**: `patch.ts asciiPrep`가 엔진 전에 주석의 ASCII 밖 글자를 `U+00B7` 꼴로 바꾼 **사본**을 만들고(두 엔진 같은 사본 → 비트 같음, 바꾼 것은 `commentsEscaped`), 상자·메시지 글에 있으면 바꾸지 않고 경로·글을 말하는 오류(wasm 길 — pd-serve 길은 UTF-8을 받음). `engine.ts drawWasm`은 `fudi()`가 −1이면(ASCII 밖·너무 긴 글) 오류를 던짐. 시험 `PD-FIX-04` 2개. **덤으로 드러난 것**: 변환기가 다는 주석(`max2pd: not converted — see report`)의 `—` 때문에 A-irregular 변환 결과가 그동안 dsptest에서 무음으로 나왔음 → 지금 rms 0.27(8-B 표).
 5. 변환기: `tanh~`(DB exact)·`line~`(partial) 틀을 못 써서 tidewell 같은 큰 작품 변환이 소리까지 못 감. 사전 검사는 `max/…` 자리가 든 거래를 통째로 거절(안전) — "옮길 수 있는 것만 적용"은 없음(새 기능 여부는 사용자 결정).
 
 **구조·환경 한계**
 - cyclone·ELSE: 엔진에 없음 → DB 예제 54개·변환 자리 상당수가 미확인. 함께 빌드하거나 PC 설치는 승인 대상.
 - 비교는 우리 것만 실측, 다른 MCP는 소스 추정. 같은 AI 모델·프롬프트 비교와 토큰 실측은 못 함(AI를 시험 안에서 부르는 길 없음 — 종량제 금지).
 - 오프라인 그리기만 — 오디오 장치 실시간 끊김·지연(라운드트립)은 안 잼. CPU는 /proc 10ms 해상도라 짧은 과제는 0으로 나옴(그리기 ms로 대신).
-- MCP 도구 목록에 그리기·판정(render/verify) 도구가 없음 → AI는 dsptest CLI를 따로 부름(과제마다 +1~3).
+- ~~MCP 도구 목록에 그리기·판정 도구가 없음~~ → `pd_render_check` 더함(11-25, 사용자 결정): 패치 또는 지금 캔버스 사본(SAVE 글 + 배열 값)을 새 pd-serve 프로세스(없으면 wasm)에서 그려 판정만. 한계: 사본에는 위상·`[f]` 안 값·이미 보낸 메시지 같은 실행 상태가 없음(답 `basis`에 적음, 필요하면 `spec.before`) · 부름 하나에 node 시작 포함 약 0.3–0.5초 · 시간 상한 기본 30초(최대 120초)·오디오 30초까지 · 재블록 하위 패치 안 프로브는 dsptest 한계 그대로 · bench의 다른 과제는 아직 실행 중 엔진 RENDER + 판정(검증 부름 칸)으로 잼.
 - Windows: pd-serve(MCP 엔진)는 Linux에서만 지음. PC에서는 `pd.com -batch` 시험(결과 대기)과 앱 wasm 길뿐.
 - Max MCP: PC 실측 안 함. Max 어댑터는 가짜 call 시험만.
 - DB 입출구 63개의 역할 글은 "미기입"(수·신호 여부만 엔진 값).
 - 객체 내부 상태·메시지 경로 추적·External 생성(가이드 6A 나머지·6E)은 이 몫 밖.
 
 ## 12. 후속 개선 계획(권장 순서 — 사용자 결정 필요한 것 표시)
-1. 위 결함 1–4 고치기 — **사용자에게 "코드로 해결" 확인 후**(FIX-OR-FEATURE-01). 1·2는 FFT·폴리 abstraction·변환의 막힘이라 먼저.
+1. ~~위 결함 1–4 고치기~~ — **완료**(11-25, 사용자 "코드로 해결", `claude/pd-fix`).
 2. PC에서 `run-wintest.ps1` 돌려 4개 wav 분석 → 이 문서 8-D와 상태표에 적기(부모/사용자 PC).
-3. MCP에 `pd_render_check`(실행 중 엔진 그리기 + dsptest 판정 한 부름) — 새 도구라 **새 기능인지 사용자 결정**. 있으면 과제마다 검증 부름 0.
+3. ~~MCP에 `pd_render_check`~~ — **더함**(11-25 사용자 결정). 남은 것: bench 나머지 과제를 이 도구로 옮겨 검증 부름 칸을 0으로(지금은 FFT만 둘 다 잼).
 4. 변환기 `line~`·`tanh~`·`gate` 기계 틀 + "옮길 수 있는 것만 적용" 선택(후자는 **새 기능 결정**).
 5. cyclone/ELSE를 엔진에 함께 빌드(라이선스 물체별 확인) — **사용자 승인 대상**. 그 뒤 `verify-db.ts`가 54개를 그대로 다시 잰다.
 6. 같은 모델 비교: 사용자 PC에서 Claude Code 구독으로 같은 프롬프트를 (a) 우리 MCP (b) jfboisvenue(설치된 판) (c) Max MCP에 주고 부름 수·시간·소리 판정을 `bench.ts` 판정기로 맞춤 — PC 시간·승인 필요.
@@ -120,3 +120,4 @@ stdio 왕복(진짜 서버 프로세스, `pd_get_state` 50번): p50 **0.14ms** �
 
 ## 읽은 원문(READ-STAGE-01)
 AGENTS.md·CLAUDE.md · 가이드 전문(9·11절) · 상태표(Windows 절 포함) · PD_MCP_FEATURE_MAP · PD_ENGINE_RUN · PD_DSP_TEST 전문 · integrations/pd-port/README.md · skill/SKILL.md · PROJECT_VISION · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE(앞부분) · 공개 MCP 소스(jfboisvenue server.py·damagethundercat tools.ts/prompts.ts·ersatzben server.py 도구 목록).
+결함 고침(11-25 `claude/pd-fix`): PD_MCP_RESULTS 전문(결함 서술·9절 FFT) · PD_ENGINE_RUN · PD_DSP_TEST 전문 · AGENTS.md·CLAUDE.md(FIX-OR-FEATURE-01·PHILOSOPHY-OPS-01).
