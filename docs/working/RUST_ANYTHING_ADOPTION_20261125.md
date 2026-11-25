@@ -50,6 +50,8 @@
 | `diff` 허용치 1e-12 | 43/43 | 실측 |
 | `bench` | masterRender(600 스테레오 표본) JS 319,535ns → Rust 79,625ns(**4.0배**, napi 다리·배열 복사 포함) · 계수 계산 133배 | 실측(VM 2코어 공유 — 참고값) |
 | `gate` | fmt 한 번 고친 뒤 **통과**(clippy 0 · 크기 2.9배 · 생성 lib.rs의 unsafe 3곳 SAFETY 주석) | 실측 |
+| 할당 0 | 세는 할당기로 `Master::step` 20만 표본 + set/reset 경로 — 할당·해제 0(세는 장치 작동도 확인) | 실측(native) |
+| 블록 시간 | 48kHz·128 블록 11,250개: Rust native 평균 18.4µs·p99 37µs / JS(같은 VM, node 22) 49.6µs·p99 131µs — 예산의 0.7% / 1.9% | 실측(VM 공유, 참고) |
 | wasm 빌드 | **BLOCKED** — `rustup target add wasm32-unknown-unknown`이 `static.rust-lang.org` 접속 거절(이 세션의 바깥 연결 허용 목록에 없음). 그래서 처리기용 wasm 커널·wasm-bindgen 다리는 VM에서 못 지음 | 막힘 증거(프록시 403) |
 → 뜻: 설계 §1의 1순위(`cw_master`)는 **같은 식을 Rust로 옮기면 비트까지 같은 소리**가 날 수 있고(native 기준), JS보다 빠르다는 첫 근거가 생김. wasm32에서는 Rust `libm`(compiler-builtins)이 glibc와 달라 끝자리 차가 날 수 있으므로 M1 허용치 1e-12는 그대로 둠 — wasm 측정은 위 막힘이 풀리면.
 
@@ -72,4 +74,4 @@
 - 새 결함 질문 거리(FIX-OR-FEATURE-01): 없음(표본율 검사 없음은 AudioContext가 늘 주므로 결함으로 보지 않음 — 다만 WAV 내보내기에 사람이 표본율을 넣는 길이 생기면 그때 질문).
 
 ## 9. 시험 자료 위치
-- `experiments/rust-anything-trial/`: `master-api.ts`(겉) · `master_port.rs`(Rust 판) · `make-inputs.py`(입력 — sha256 `ad3ad4af…46a2`가 시험 때 파일과 같음) · `bench.mjs`(profile 부하). 생성 크레이트·녹화 파일은 VM 작업 자리 `/home/claude/ra-trial/repo/rust/master-api-rs`(저장소 밖).
+- `experiments/rust-anything-trial/`: `master-api.ts`(겉) · `master_port.rs`(Rust 판) · `make-inputs.py`(입력 — sha256 `ad3ad4af…46a2`가 시험 때 파일과 같음) · `bench.mjs`(profile 부하) · `rt_alloc.rs`·`block_time.rs`(크레이트 tests/에 넣어 돌림) · `js_block_time.mjs`. 생성 크레이트·녹화 파일은 VM 작업 자리 `/home/claude/ra-trial/repo/rust/master-api-rs`(저장소 밖).

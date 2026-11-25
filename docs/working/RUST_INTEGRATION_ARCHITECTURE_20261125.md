@@ -175,6 +175,7 @@ JS 모양: `{ make() → st, process(st, L, R, o, n, pre, hard, mix, out, aa, os
 ## 6. 남은 위험·승인 대기
 - 승인 대기(사용자): ① 1단계 결과를 보고 Rust 커널을 기본으로 켤지 ② PR #101 `cw_sched` 코드를 wasm 커널로 옮겨 올지(Draft·병합 금지 코드) ③ SharedArrayBuffer를 위한 교차 출처 격리 헤더(보안 설정 변경) ④ 사이드카·자체 장치 경로는 Windows 실장치 측정 뒤.
 - 시험 근거(11-25 Agent A, `RUST_ANYTHING_ADOPTION_20261125.md` §4): `masterDsp` 클립·리미터·계량을 Rust로 옮긴 판이 native(x86-64)에서 실제 쓰는 범위 36사례 **비트까지 같음**, K-가중 계수만 8000Hz에서 1ulp 차 → M1 허용치 1e-12가 맞는 크기. napi 다리 포함 4.0배(VM 참고값). 옮길 때 지킬 세부: 리미터 지연선은 **Float32Array**(f32로 반올림됨) · `W = max(T+4, Math.round(0.0015·sr))`(JS 반올림) · `Math.max` NaN 전파.
+- 블록 시간(11-25 VM 2코어 · 부하 평균 3.7 · 48kHz 블록 128 · 클립+리미터 켬 · 입력 sin 계산 포함): Rust native 평균 18.4µs(p99 37µs) vs JS 49.6µs(p99 131µs) = 예산 2,667µs의 0.7% vs 1.9%. **정직한 뜻**: 마스터만 옮겨서 버는 것은 예산의 약 1%p — 마스터는 "길을 증명하는 안전한 첫 조각"이지 큰 이득이 아니다. 큰 이득은 목소리·모듈 수에 비례하는 부분(드라이브 오버샘플·랙/트랙 DSP)에서 나와야 하므로 **rust-perf의 실제 작품 프로파일로 2순위를 정한다**. `step` 할당 0(세는 할당기, 20만 표본·reset 경로 포함)도 native에서 확인(`experiments/rust-anything-trial/rt_alloc.rs`).
 - BLOCKED(VM): `wasm32-unknown-unknown` 표준 라이브러리 받기가 막힘(static.rust-lang.org 거절) → wasm 커널 빌드·M1(wasm)·M5·M7은 허용 목록이 열리거나 PC에서. native 판으로 식·기준은 먼저 확인 가능.
 - 위험: 초월함수 끝자리 차(V8 fdlibm vs Rust libm) — 기준을 1e-12로 둠, 넘으면 같은 식의 다항 근사를 두 곳에서 쓰는 방법 검토 · wasm 빌드 사슬을 PC(Windows)에서 재현(rustup target add wasm32-unknown-unknown — 실 Windows 검증 남음) · Rust·JS 두 구현 유지 비용 · VM 벤치는 2코어 공유 기계라 숫자는 참고.
 - 새 결함 질문 거리(FIX-OR-FEATURE-01): 지금 발견한 결함 없음. (마스터 `step` 표본 호출 구조는 결함이 아니라 Rust 경계에 맞지 않을 뿐 — 블록 모으기로 바꾸는 것은 "코드로" 범위로 봄.)
