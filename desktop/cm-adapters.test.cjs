@@ -81,3 +81,194 @@ test('CM-T04 한도: 연산 2만 개까지(조각으로 옮김) · 넘으면 거
   const bad = await opsFromCodeIsolated('obj("a"); nope();');
   assert.match(bad.error, /^스크립트: .*nope/); assert.equal(bad.ops, 1);
 });
+
+// ───────── CM-04 registry · 동등성(Pd 진짜 엔진) ─────────
+const C = require('./cm-contract.cjs');
+const { createRegistry, BUILTIN } = require('./cm-registry.cjs');
+const { createJournal } = require('./cm-journal.cjs');
+const { createBroker, mcpRoute } = require('./cm-broker.cjs');
+const { PD_ENGINE_CAPS, createPdEngineBroker, registerPdEngine, pdEngineAv } = require('./cm-adapters.cjs');
+const { PdServe, DEFAULT_BIN } = require('./patch-control-pd.cjs');
+const { createServer } = require('./pd-mcp-server.cjs');
+const NOPD = fs.existsSync(DEFAULT_BIN) ? false : `pd-serve 없음(${DEFAULT_BIN})`;
+const strip = (v) => JSON.parse(JSON.stringify(v), (k, x) => (k === 'ms' || k === 'wallMs' || k === 'isolation' ? undefined : x)); // 시간 칸만 뺌
+
+test('CM-04 registry: pd.engine.* = 이 표 ∩ 서버 실제 도구 · 표에 없는 서버 도구(pd_ext_build·pd_undo·pd_restore_patch·pd_set_value)는 broker로 못 감 · via/policy 위조 등록 거절', () => {
+  const reg = createRegistry({ builtin: [] });
+  assert.deepEqual(registerPdEngine(reg), []);
+  const fakeSrv = { tools: [{ name: 'pd_get_graph' }, { name: 'pd_apply' }, { name: 'pd_ext_build' }, { name: 'pd_undo' }] };
+  const ids = reg.connected({ pdEngine: pdEngineAv(fakeSrv) }).map((c) => c.id).sort();
+  assert.deepEqual(ids, ['pd.engine.apply', 'pd.engine.graph'], '서버가 가진 것 중 등록된 것만(표에만 있고 서버에 없는 것도 빠짐)');
+  assert.deepEqual(reg.connected({}).length, 0, '엔진이 안 붙었으면 0');
+  for (const c of PD_ENGINE_CAPS) {
+    assert.ok(c.effect !== 'write-owned' || c.rollback === 'snapshot', `${c.id} 쓰기는 snapshot`);
+    assert.equal(c.thread, 'worker'); assert.deepEqual(c.routes, ['native']);
+  }
+  // 'cw' 도구가 공통 정책을 건너뛰게 하는 등록은 거절
+  const evil = { ...BUILTIN.find((c) => c.id === 'max.object.add'), id: 'max.object.add2', via: 'max', policy: 'server', routes: ['native'] };
+  assert.equal(reg.register(evil).ok, false);
+  assert.equal(reg.register({ ...BUILTIN.find((c) => c.id === 'max.object.add'), id: 'max.object.add3', tool: 'max_x', policy: 'server' }).ok, false, 'policy server는 via 없이 안 됨');
+  const full = createRegistry(); // 앱 'cw' 정본 — CM-01 BUILTIN의 TD·Max 쓰기는 이름으로만 · 임의 코드 실행 도구는 없음
+  const td = full.get('td.network.build'); assert.equal(td.tool, 'td_build'); assert.equal(td.rollback, 'inverse'); assert.equal(td.ownership, 'td:/cw_ai');
+  assert.equal(full.get('td.mcp.execute_code'), null); assert.equal(full.get('max.mcp.add_max_object'), null, '무리 규칙은 읽기만');
+});
+
+test('CM-04 Pd 엔진 동등성(진짜 pd-serve 두 개): 같은 (도구, 인자) 표를 직접 MCP 길(callTool)과 broker로 → 같은 통과/거절 · 같은 답(시간 칸 뺌) · 같은 최종 저장 글', { skip: NOPD, timeout: 120000 }, async () => {
+  const A = createServer({ pd: new PdServe() }), B = createServer({ pd: new PdServe() });
+  try {
+    await Promise.all([A.pd.ready, B.pd.ready]);
+    const broker = createPdEngineBroker({ server: B });
+    const run = await broker.createRun({ intent: 'CM-04 parity', apps: ['pd'] });
+    assert.deepEqual([...run.allowedApps], ['pd']);
+    assert.equal(run.allowedCapabilities.length, PD_ENGINE_CAPS.length);
+    const capOf = new Map(PD_ENGINE_CAPS.map((c) => [c.tool, c.id]));
+    const cases = [
+      ['pd_get_state', {}],
+      ['pd_apply', { ops: [{ op: 'create', text: 'osc~ 440', x: 10, y: 10, id: 'o' }, { op: 'create', text: 'dac~', x: 10, y: 60, id: 'd' }, { op: 'connect', from: 'o', to: 'd' }, { op: 'connect', from: 'o', to: 'd', inlet: 1 }] }],
+      ['pd_apply', { ops: [{ op: 'create', text: 'nosuchthing~' }] }],                       // 엔진이 못 만드는 상자 → 사전 거절
+      ['pd_apply', { ops: [{ op: 'create', text: 'osc~', id: 'x' }, { op: 'connect', from: 'x', outlet: 3, to: 0 }] }], // 없는 출구
+      ['pd_apply', { ops: [{ op: 'delete', ref: 0 }], dryRun: true }],                       // 미리 보기만
+      ['pd_run_code', { code: 'for (const i of range(10)) { const o = obj("osc~ " + (300 + i), 200, 10 + 20 * i); connect(o, 0, 1, i % 2); }' }],
+      ['pd_run_code', { code: 'obj("osc~"); nope();' }],                                        // 스크립트 오류
+      ['pd_run_code', { code: 'const p = obj.constructor("return process")(); obj(String(Object.keys(p.env).length));' }], // 탈출 시도
+      ['pd_get_graph', { limit: 5 }],
+      ['pd_save_patch', {}],
+      ['pd_probe_object', { text: 'lop~ 1000' }],
+      ['pd_probe_object', { text: 'nosuchthing' }],
+      ['pd_read_array', { name: 'nosucharray' }],
+      ['pd_log', {}],
+      ['pd_render_check', { spec: { checks: [{ kind: 'healthy' }] }, seconds: 0.5 }],
+      ['pd_render_check', { spec: { checks: [{ kind: 'silent' }] }, seconds: 0.5 }],            // 틀린 의도 → 판정 실패
+      ['pd_render_check', { spec: { checks: [] } }],                                           // 인자 꼴 틀림
+    ];
+    let same = 0;
+    for (const [tool, args] of cases) {
+      const d = await A.callTool(tool, args);
+      const b = await broker.call(run.runId, capOf.get(tool), args);
+      assert.equal(b.route, 'native', tool);
+      if (d.isError) assert.notEqual(b.status, 'ok', `${tool} ${JSON.stringify(args).slice(0, 60)}: 직접 길 거절 → broker도 거절(${b.status})`);
+      else assert.equal(b.status, 'ok', `${tool}: 직접 길 통과 → broker도 통과 ${JSON.stringify(b.error)}`);
+      const norm = (t) => { try { return strip(JSON.parse(t)); } catch { return t; } };
+      if (b.status !== 'rejected') { assert.deepEqual(norm(b.text), norm(d.text), `${tool}: 같은 답`); same++; }
+    }
+    assert.ok(same >= cases.length - 2, `답 글 비교 ${same}건`);
+    // schema가 먼저 잡는 것(직접 길은 서버가 잡음) — 둘 다 거절, 엔진은 안 바뀜
+    const s0 = (await B.callTool('pd_save_patch', {})).text;
+    const noName = await broker.call(run.runId, 'pd.engine.array', {});
+    assert.equal(noName.status, 'rejected'); assert.equal(noName.error.code, C.CODES.SCHEMA);
+    assert.equal((await A.callTool('pd_read_array', {})).isError, true);
+    const tooMany = await broker.call(run.runId, 'pd.engine.apply', { ops: [] });
+    assert.equal(tooMany.error.code, C.CODES.SCHEMA); assert.equal((await A.callTool('pd_apply', { ops: [] })).isError, true, '빈 연산: 직접 길도 거절(글은 다름 — schema가 먼저)');
+    assert.equal((await B.callTool('pd_save_patch', {})).text, s0, '거절된 부름은 엔진을 안 바꿈');
+    // 표에 없는 서버 도구는 broker로 못 감(직접 길에서만 — escape hatch)
+    for (const id of ['pd.engine.ext_build', 'pd.engine.undo', 'pd.mcp.pd_ext_build']) assert.equal((await broker.call(run.runId, id, {})).status, 'rejected');
+    assert.equal((await A.callTool('pd_save_patch', {})).text, (await B.callTool('pd_save_patch', {})).text, '두 길 뒤 최종 저장 글 같음');
+    const j = broker.inspect(run.runId);
+    assert.ok(j.calls.length >= cases.length && j.calls.every((c) => c.callId.startsWith(run.runId)));
+    broker.endRun(run.runId);
+    assert.equal((await broker.call(run.runId, 'pd.engine.state', {})).error.code, C.CODES.RUN_ENDED);
+  } finally { await Promise.all([A.close(), B.close()]); }
+});
+
+// ───────── CM-04 TD·Max(가짜 허브 — 실TD·실Max 아님: PC 실앱 미검증) ─────────
+const { createAiMcp } = require('./ai-mcp.cjs');
+function hubFor({ stall = new Set() } = {}) {
+  const seen = [];
+  const hub = async (body) => {
+    seen.push(JSON.parse(JSON.stringify(body)));
+    if (body.list) {
+      if (body.server === 'blender') return { ok: false, error: '시험: 없음' };
+      if (body.server === 'td') return { ok: true, tools: ['get_td_info', 'list_nodes', 'get_node_params', 'execute_code', 'delete_node', 'create_node'], schemas: { list_nodes: { type: 'object', properties: { path: { type: 'string' } } } } };
+      if (body.server === 'max') return { ok: true, tools: ['get_objects_in_patch', 'get_object_attributes', 'add_max_object', 'connect_max_objects', 'set_number', 'set_message_text', 'remove_max_object', 'check_signal_safety', 'set_patch_lock', 'run_js'], schemas: {} };
+    }
+    if (stall.has(`${body.server}:${body.tool}`)) return { ok: false, unknown: true, error: '시간 안에 답이 없어요(시험) — 됐는지 몰라요' }; // mcp-hub의 시간 넘음 모양
+    if (body.server === 'max' && body.tool === 'check_signal_safety') return { ok: true, text: '{"safe": true, "warnings": []}', isError: false };
+    return { ok: true, text: `{"success": true, "tool": "${body.tool}"}`, isError: false };
+  };
+  hub.seen = seen; return hub;
+}
+const car = { status: () => ({ kind: 'embedded', state: 'ready', opened: 's.blend' }), internal: async (r) => (r.action === 'log' ? { ok: true, entries: [] } : { ok: true, listening: r.action === 'start' }) };
+async function twoWays(opts) {
+  const mk = async () => {
+    const hub = hubFor(opts);
+    const ai = createAiMcp({ hub, ensure: async () => ({ ok: true }), car, work: { ask: async () => ({ ok: true, text: 'ready' }) }, node: () => ({ command: process.execPath }) });
+    const p = await ai.prepare({ apps: ['td', 'max'] }); assert.equal(p.used, true);
+    return { hub, ai, p };
+  };
+  const D = await mk(), B = await mk(); // 같은 시작 상태 두 벌(직접 길 · broker)
+  const broker = createBroker({ registry: createRegistry(), journal: createJournal(), routes: { mcp: mcpRoute() }, session: B.ai.session });
+  const run = await broker.createRun({ intent: 'CM-04 td/max parity', apps: ['td', 'max'] });
+  return { D, B, broker, run, done: async () => { await D.p.finish(); await B.p.finish(); } };
+}
+const reg0 = createRegistry();
+const capFor = (tool) => (BUILTIN.find((c) => c.tool === tool) || reg0.forTool(tool) || { id: `x.unregistered.${tool}` }).id;
+
+test('CM-04 TD·Max 동등성(가짜 허브): 같은 인자 표 → 직접 길과 broker가 같은 통과/거절 · 정책 거절 글 같음 · 허브로 간 요청(틀 코드·varname·인자) 바이트 같음 · 임의 Python·run_js·set_patch_lock은 두 길 다 막힘', async () => {
+  const s = await twoWays();
+  try {
+    const cases = [
+      ['td_build', { nodes: [{ type: 'noiseTOP', name: 'n1', params: { period: 2 } }, { type: 'levelTOP', name: 'lv' }], connect: [{ from: 'n1', to: 'lv' }] }],
+      ['td_build', { nodes: [{ type: 'import os', name: 'x' }] }],                  // 연산자 이름 꼴 아님
+      ['td_build', { nodes: [{ type: 'noiseTOP', name: 'a b' }] }],                 // 이름 꼴
+      ['td_build', { nodes: [{ type: 'noiseTOP', name: 'n2', params: { period: 'x\nimport os' } }] }], // 여러 줄 값(코드 끼우기)
+      ['td_build', { nodes: [] }],
+      ['td_list_nodes', { path: '/cw_ai' }],
+      ['td_get_node_params', { path: '/cw_ai/n1' }],
+      ['td_execute_code', { code: 'import os' }],                                  // 서버엔 있으나 등록·정책 밖
+      ['td_create_node', { type: 'noiseTOP' }],
+      ['max_add_max_object', { varname: 'cwai_osc', obj_type: 'cycle~', args: [220.5], position: [10, 10] }],
+      ['max_add_max_object', { varname: 'osc', obj_type: 'cycle~' }],               // cwai_ 아님
+      ['max_add_max_object', { varname: 'cwai_osc', obj_type: 'cycle~' }],          // 이미 더함
+      ['max_connect_max_objects', { src_varname: 'cwai_osc', outlet_idx: 0, dst_varname: 'human_dac', inlet_idx: 0 }],
+      ['max_connect_max_objects', { src_varname: 'human_a', dst_varname: 'human_b' }],
+      ['max_set_number', { varname: 'cwai_osc', value: 0.25 }],
+      ['max_set_number', { varname: 'human_dial', value: 3 }],
+      ['max_set_message_text', { varname: 'human_msg', text: 'x' }],
+      ['max_check_signal_safety', {}],
+      ['max_get_objects_in_patch', {}],
+      ['max_run_js', { code: 'this.patcher.remove()' }],
+      ['max_set_patch_lock', { lock: 0 }],
+      ['max_remove_max_object', { varname: 'human_dac' }],
+      ['max_remove_max_object', { varname: 'cwai_osc' }],
+    ];
+    const rows = [];
+    for (const [tool, args] of cases) {
+      const dn = s.D.hub.seen.length, bn = s.B.hub.seen.length;
+      const d = await s.D.ai.session().call(tool, args);
+      const b = await s.broker.call(s.run.runId, capFor(tool), args);
+      const dSent = s.D.hub.seen.slice(dn), bSent = s.B.hub.seen.slice(bn);
+      rows.push({ tool, direct: d.isError ? 'reject' : 'ok', broker: b.status, code: b.error && b.error.code });
+      assert.equal(d.isError ? 'no' : 'ok', b.status === 'ok' ? 'ok' : 'no', `${tool} ${JSON.stringify(args).slice(0, 50)}: 직접 ${d.isError} / broker ${b.status} ${b.error && b.error.detail}`);
+      if (b.error && b.error.code === C.CODES.POLICY) assert.equal(b.error.detail, d.text, `${tool}: 정책 거절 글 같음`);
+      if (b.status === 'ok') assert.equal(b.text, d.text, `${tool}: 같은 답`);
+      assert.deepEqual(bSent, dSent, `${tool}: 허브로 간 요청 같음`);
+      if (d.isError) assert.equal(bSent.length, 0, `${tool}: 거절이면 앱에 아무것도 안 감`);
+    }
+    const sentTd = s.B.hub.seen.filter((x) => x.server === 'td' && x.tool === 'execute_code');
+    assert.equal(sentTd.length, 1, 'TD에 간 코드는 검사 통과한 td_build 틀 하나뿐');
+    assert.match(sentTd[0].args.code, /^import json\nspec = json\.loads\(/, '앱이 검토한 틀 + 선언형 데이터');
+    assert.ok(!s.B.hub.seen.some((x) => ['run_js', 'set_patch_lock', 'create_node', 'delete_node'].includes(x.tool)));
+    const addSent = s.B.hub.seen.find((x) => x.tool === 'add_max_object');
+    assert.deepEqual(addSent.args.args, ['220.5'], 'float 인자 보존(maxArgs가 글로 보냄 — 같은 함수)');
+    // 표 모양(문서 3절에 옮김)
+    assert.equal(rows.filter((r) => r.direct === 'ok').length, 9, JSON.stringify(rows));
+    // td_build 선언형 검사는 route 안(ai-mcp tdBuildCode — 직접 길과 같은 함수)이라 broker 상태는 failed(tool-error) — 같은 글, TD에 아무것도 안 감
+    assert.deepEqual(rows.filter((r) => r.tool === 'td_build' && r.direct === 'reject').map((r) => r.code), ['tool-error', 'tool-error', 'tool-error', 'tool-error']);
+  } finally { await s.done(); }
+});
+
+test('CM-04 쓰기 보냈는데 답 없음(허브 시간 넘음): broker는 failed가 아니라 unknown(다시 안 보냄 · readback 필요) · 직접 길도 기록에 "모름" · 읽기 시간 넘음은 그냥 failed', async () => {
+  const s = await twoWays({ stall: new Set(['td:execute_code', 'max:add_max_object', 'td:list_nodes']) });
+  try {
+    const td = await s.broker.call(s.run.runId, 'td.network.build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] });
+    assert.equal(td.status, 'unknown', JSON.stringify(td));
+    const mx = await s.broker.call(s.run.runId, 'max.object.add', { varname: 'cwai_a', obj_type: 'cycle~' });
+    assert.equal(mx.status, 'unknown');
+    const rd = await s.broker.call(s.run.runId, capFor('td_list_nodes'), { path: '/' });
+    assert.equal(rd.status, 'failed', '읽기는 모름이 아님');
+    assert.equal(s.B.hub.seen.filter((x) => x.tool === 'execute_code').length, 1, '자동 재시도 없음');
+    const d = await s.D.ai.session().call('td_build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] });
+    assert.equal(d.isError, true); assert.equal(d.unknown, true);
+    assert.ok(s.D.ai._run().writes.td.some((w) => w.unknown), '직접 길 기록에도 모름(되돌리기가 그 경로를 지우러 감)');
+  } finally { await s.done(); }
+});
