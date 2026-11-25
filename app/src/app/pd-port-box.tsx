@@ -26,6 +26,7 @@ export function PdPortBox({ onText }: { onText: (fudi: string) => void }) {
       {ans && !ans.ok && <p role="alert">{name}: {ans.why}</p>}
       {ans && ans.ok && <div aria-label="옮긴 결과">
         <p role="status" data-pd-port-overall={ans.semantic.overall}>{name} · 전체 {ans.semantic.overall_ko} · {(Object.keys(LV) as PdPortLevel[]).map((k) => `${LV[k]} ${ans.semantic.count[k] ?? 0}`).join(' · ')}{ans.droppedCords ? ` · 못 잇는 선 ${ans.droppedCords}` : ''}</p>
+        {ans.modes?.fudi && ans.modes.ops !== ans.modes.fudi && <p role="note" data-pd-port-modes={`${ans.modes.fudi}/${ans.modes.ops}`}>위 등급은 이 글(앱 안 Pd에 넣을 글) 기준 — 같은 패치를 .pd 파일·Pd MCP 넣기로 옮기면 {LV[ans.modes.ops]}(하위 패치 등을 그쪽은 지음)</p>}
         {ans.unconverted.length > 0 && <p role="note">못 옮긴 상자(Pd에서 점선 max/… 자리 — 선은 붙어 있음): {ans.unconverted.map((u) => u.max).join(' · ')}</p>}
         <ul aria-label="의미 보존이 아닌 것과 이유">{ans.semantic.notExact.map((i, k) => <li key={k} data-level={i.level}><b>{LV[i.level]}</b> {i.max ?? i.aspect} — {i.why}</li>)}</ul>
         <button onClick={() => onText(ans.fudi)}>옮긴 글을 패치 글 칸에(아직 안 넣음)</button>

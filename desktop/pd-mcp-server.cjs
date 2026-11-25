@@ -76,21 +76,30 @@ function portMaxpat(maxpatText, o = {}) {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
   if (!maxpatText.trim()) return { ok: false, why: 'maxpat 글이 비었음' };
   if (maxpatText.length > 4_000_000) return { ok: false, why: 'maxpat 글이 4 MB보다 큼' };
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-port-')), src = path.join(dir, 'in.maxpat'), out = path.join(dir, 'out.pd'), rep = path.join(dir, 'rep.json'), ops = path.join(dir, 'ops.json');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-port-')), src = path.join(dir, 'in.maxpat'), rep = path.join(dir, 'rep.json'), ops = path.join(dir, 'ops.json'), frep = path.join(dir, 'fudi-rep.json'), fout = path.join(dir, 'out.fudi');
   // 개발 트리(desktop/ 옆) · 배포본(resources/app 위 resources/integrations — main.cjs와 같은 두 자리)
   const conv = o.converter ?? process.env.CW_MAXPAT2PD ?? [path.join(__dirname, '..', 'integrations'), path.join(__dirname, '..', '..', 'integrations')].map((d) => path.join(d, 'pd-port', 'maxpat2pd.py')).find((f) => fs.existsSync(f)) ?? path.resolve(__dirname, '../integrations/pd-port/maxpat2pd.py');
   const py = o.python ?? process.env.CW_PYTHON ?? 'python3';
   const extra = [...(o.order ? ['--order', o.order === 'none' ? 'none' : 'max'] : []), ...(o.libs ? ['--libs', String(o.libs).replace(/[^a-z,]/g, '')] : [])];
+  const brief = (sem) => ({ overall: sem.overall, overall_ko: sem.overall_ko, count: sem.count,
+    notExact: sem.items.filter((i) => i.level !== 'exact').slice(0, 60).map((i) => ({ at: i.at, aspect: i.aspect, max: i.max, pd: i.pd, level: i.level, why: String(i.why).slice(0, 240) })), note: sem.note });
+  // 11-26 독립 검토 항목 1: 내놓는 글마다 **그 글을 만든 변환 한 번**의 보고를 붙인다. 전에는 .pd 변환 보고 하나를 --ops·--fudi 글(따로 돌린 변환)에 붙여,
+  // --fudi에서 하위 패치가 max/p 자리 상자가 돼도 앱 화면은 '의미 보존'이었다. 이제 ① --ops 한 번 = 연산 + 같은 .pd 글 + 그 보고(MCP 미리 보기·넣기)
+  // ② --fudi 한 번 = FUDI 글 + 그 보고(앱 Pd 칸). 두 모드의 전체 등급을 modes로 함께 — 다른 모드에서 생기는 손실을 숨기지 않음.
+  const once = (args, reportFile) => {
+    try { execFileSync(py, ['-I', conv, src, ...args, '--report', reportFile, '--force', ...extra], { stdio: 'pipe', timeout: 60000 }); return { report: JSON.parse(fs.readFileSync(reportFile, 'utf8')) }; } catch (e) {
+      const j = fs.existsSync(reportFile) ? JSON.parse(fs.readFileSync(reportFile, 'utf8')) : null; return { fail: { ok: false, why: j?.error?.message ?? String(e.stderr ?? e.message).slice(0, 400), error: j?.error } };
+    }
+  };
   try {
     fs.writeFileSync(src, maxpatText);
-    try { execFileSync(py, ['-I', conv, src, '-o', out, '--report', rep, ...extra], { stdio: 'pipe', timeout: 60000 }); } catch (e) {
-      const j = fs.existsSync(rep) ? JSON.parse(fs.readFileSync(rep, 'utf8')) : null; return { ok: false, why: j?.error?.message ?? String(e.stderr ?? e.message).slice(0, 400), error: j?.error };
-    }
-    execFileSync(py, ['-I', conv, src, '-o', ops, '--ops', '--force', ...extra], { stdio: 'pipe', timeout: 60000 });
-    const fudi = o.fudi ? (execFileSync(py, ['-I', conv, src, '-o', ops + '.fudi', '--fudi', '--force', ...extra], { stdio: 'pipe', timeout: 60000 }), fs.readFileSync(ops + '.fudi', 'utf8')) : undefined;
-    const report = JSON.parse(fs.readFileSync(rep, 'utf8'));
-    return { ok: true, pd: fs.readFileSync(out, 'utf8'), ...(fudi !== undefined ? { fudi } : {}), ops: JSON.parse(fs.readFileSync(ops, 'utf8')).ops, report, semantic: { overall: report.semantic.overall, overall_ko: report.semantic.overall_ko, count: report.semantic.count,
-      notExact: report.semantic.items.filter((i) => i.level !== 'exact').slice(0, 60).map((i) => ({ at: i.at, aspect: i.aspect, max: i.max, pd: i.pd, level: i.level, why: String(i.why).slice(0, 240) })), note: report.semantic.note } };
+    const a = once(['-o', ops, '--ops'], rep); if (a.fail) return a.fail;
+    const o1 = JSON.parse(fs.readFileSync(ops, 'utf8')), report = a.report;
+    let f = null;
+    if (o.fudi) { f = once(['-o', fout, '--fudi'], frep); if (f.fail) return f.fail; }
+    return { ok: true, pd: o1.pd, ops: o1.ops, report, semantic: brief(report.semantic),
+      ...(f ? { fudi: fs.readFileSync(fout, 'utf8'), fudiReport: f.report, fudiSemantic: brief(f.report.semantic) } : {}),
+      modes: { ops: report.semantic.overall, ...(f ? { fudi: f.report.semantic.overall } : {}) } };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 

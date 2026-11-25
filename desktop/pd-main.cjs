@@ -37,7 +37,9 @@ function setupPd({ ipcMain, window, assertTrustedFrame, port, channels = { fudi:
     let r;
     try { r = require('./pd-mcp-server.cjs').portMaxpat(a.maxpat, { fudi: true, python }); } catch (e) { return { ok: false, why: `변환기를 돌리지 못했어요: ${String(e.message || e).slice(0, 200)}` }; }
     if (!r.ok) return { ok: false, why: r.why };
-    return { ok: true, fudi: r.fudi, semantic: r.semantic, unconverted: r.report.unconverted.slice(0, 60), droppedCords: r.report.dropped_cords.length, rules: (r.report.semantic.rules ?? []).map((x) => ({ id: x.id, level: x.level, conditions: x.conditions })) };
+    // 11-26 항목 1: 화면에 보이는 의미 계약·못 옮긴 상자·규칙 = 글 칸에 넣을 FUDI를 만든 그 변환의 것(전에는 .pd 변환 보고 — 하위 패치가 빠져도 '의미 보존'). modes = 다른 모드(.pd/MCP 연산) 등급도 함께
+    const fr = r.fudiReport;
+    return { ok: true, fudi: r.fudi, semantic: r.fudiSemantic, unconverted: fr.unconverted.slice(0, 60), droppedCords: fr.dropped_cords.length, rules: (fr.semantic.rules ?? []).map((x) => ({ id: x.id, level: x.level, conditions: x.conditions })), modes: r.modes };
   });
   ipcMain.handle('cw:pd-answer', (event, a) => {
     assertTrustedFrame(event);

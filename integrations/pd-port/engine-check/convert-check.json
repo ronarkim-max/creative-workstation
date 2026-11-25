@@ -1,14 +1,14 @@
 {
- "at": "2026-11-25T12:23:15.260Z",
- "commit": "e305ab1d",
+ "at": "2026-11-25T21:46:18.191Z",
+ "commit": "3a8aa68b",
  "engine": "pd-serve(Pd 0.56.5 f009fd8) LOAD + dsptest wasm 2초",
  "summary": {
-  "files": 21,
-  "loaded": 20,
-  "boxes": 440,
+  "files": 23,
+  "loaded": 22,
+  "boxes": 496,
   "placeholders": 38,
   "unexpectedFailed": 0,
-  "connectionsKeptAll": 20,
+  "connectionsKeptAll": 22,
   "withLogErrors": 0,
   "intentPass": 2,
   "intentTried": 2,
@@ -20,7 +20,7 @@
  "rows": [
   {
    "file": "app/e2e/assets/ref/a/patch.maxpat",
-   "convertMs": 47,
+   "convertMs": 78,
    "report": {
     "converted": 4,
     "unconverted": 0,
@@ -68,7 +68,7 @@
      "clipped": 2,
      "silent": false
     },
-    "ms": 77
+    "ms": 70
    },
    "lint": [],
    "intent": {
@@ -82,7 +82,7 @@
   },
   {
    "file": "app/e2e/assets/ref/b/patch.maxpat",
-   "convertMs": 52,
+   "convertMs": 60,
    "report": {
     "converted": 5,
     "unconverted": 0,
@@ -130,7 +130,7 @@
      "clipped": 1,
      "silent": false
     },
-    "ms": 27
+    "ms": 44
    },
    "lint": [],
    "intent": {
@@ -144,12 +144,12 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/A-irregular.maxpat",
-   "convertMs": 57,
+   "convertMs": 78,
    "report": {
     "converted": 37,
     "unconverted": 13,
-    "droppedCords": 1,
-    "warnings": 50
+    "droppedCords": 0,
+    "warnings": 46
    },
    "eventOrder": {
     "fanOuts": 1,
@@ -159,13 +159,13 @@
    "semantic": {
     "overall": "unsupported",
     "count": {
-     "exact": 7,
-     "conditional": 32,
+     "exact": 8,
+     "conditional": 31,
      "approximate": 0,
-     "unsupported": 14
+     "unsupported": 13
     }
    },
-   "loadMs": 1,
+   "loadMs": 0,
    "engine": {
     "boxes": 51,
     "failedPlaceholders": 13,
@@ -179,20 +179,20 @@
    },
    "signal": {
     "out0": {
-     "rms": 0.2699,
-     "peak": 0.5007,
+     "rms": 0.6736,
+     "peak": 1.215,
      "nan": 0,
-     "clipped": 0,
+     "clipped": 16060,
      "silent": false
     },
     "out1": {
-     "rms": 0.2699,
-     "peak": 0.5007,
+     "rms": 0.6736,
+     "peak": 1.215,
      "nan": 0,
-     "clipped": 0,
+     "clipped": 16060,
      "silent": false
     },
-    "ms": 42
+    "ms": 43
    },
    "lint": [
     "feedback-loop-no-delay@34",
@@ -205,7 +205,7 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/C-saved-before-edit.maxpat",
-   "convertMs": 50,
+   "convertMs": 80,
    "report": {
     "converted": 3,
     "unconverted": 0,
@@ -253,7 +253,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 19
+    "ms": 52
    },
    "lint": [
     "no-output@"
@@ -265,7 +265,7 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/voice.maxpat",
-   "convertMs": 55,
+   "convertMs": 79,
    "report": {
     "converted": 5,
     "unconverted": 1,
@@ -313,7 +313,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 26
+    "ms": 32
    },
    "lint": [
     "no-output@",
@@ -323,7 +323,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/coupled.maxpat",
-   "convertMs": 64,
+   "convertMs": 92,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -371,7 +371,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 43
+    "ms": 49
    },
    "lint": [
     "no-output@",
@@ -381,7 +381,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/driven.maxpat",
-   "convertMs": 78,
+   "convertMs": 144,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -439,7 +439,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/fall.maxpat",
-   "convertMs": 71,
+   "convertMs": 107,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -487,7 +487,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 46
+    "ms": 45
    },
    "lint": [
     "no-output@",
@@ -497,7 +497,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/leaky.maxpat",
-   "convertMs": 55,
+   "convertMs": 129,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -545,7 +545,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 19
+    "ms": 23
    },
    "lint": [
     "no-output@",
@@ -555,7 +555,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/pendulum.maxpat",
-   "convertMs": 49,
+   "convertMs": 63,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -603,7 +603,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 37
+    "ms": 39
    },
    "lint": [
     "no-output@",
@@ -613,7 +613,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/routed.maxpat",
-   "convertMs": 51,
+   "convertMs": 154,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -661,7 +661,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 26
+    "ms": 16
    },
    "lint": [
     "no-output@",
@@ -671,7 +671,7 @@
   },
   {
    "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/spring.maxpat",
-   "convertMs": 48,
+   "convertMs": 103,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -719,7 +719,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 32
+    "ms": 24
    },
    "lint": [
     "no-output@",
@@ -729,7 +729,7 @@
   },
   {
    "file": "integrations/artworks/sound-test/max/sound_test.maxpat",
-   "convertMs": 50,
+   "convertMs": 110,
    "report": {
     "converted": 27,
     "unconverted": 4,
@@ -777,7 +777,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 23
+    "ms": 18
    },
    "lint": [
     "failed-object@5",
@@ -790,7 +790,7 @@
   },
   {
    "file": "integrations/artworks/tidewell/max/tidewell_fdn.maxpat",
-   "convertMs": 66,
+   "convertMs": 110,
    "report": {
     "converted": 228,
     "unconverted": 1,
@@ -811,7 +811,7 @@
      "unsupported": 1
     }
    },
-   "loadMs": 3,
+   "loadMs": 2,
    "engine": {
     "boxes": 232,
     "failedPlaceholders": 1,
@@ -838,7 +838,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 117
+    "ms": 54
    },
    "lint": [
     "failed-object@1",
@@ -847,7 +847,7 @@
   },
   {
    "file": "integrations/creative_workstation.maxpat",
-   "convertMs": 110,
+   "convertMs": 145,
    "report": {
     "converted": 6,
     "unconverted": 1,
@@ -868,7 +868,7 @@
      "unsupported": 1
     }
    },
-   "loadMs": 0,
+   "loadMs": 4,
    "engine": {
     "boxes": 7,
     "failedPlaceholders": 1,
@@ -895,7 +895,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 30
+    "ms": 31
    },
    "lint": [
     "no-output@",
@@ -905,7 +905,7 @@
   },
   {
    "file": "integrations/live-max/creative_workstation_bridge.maxpat",
-   "convertMs": 59,
+   "convertMs": 147,
    "report": {
     "converted": 9,
     "unconverted": 6,
@@ -953,7 +953,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 27
+    "ms": 16
    },
    "lint": [
     "failed-object@3",
@@ -966,7 +966,7 @@
   },
   {
    "file": "integrations/live-max/creative_workstation_max_mcp.maxpat",
-   "convertMs": 52,
+   "convertMs": 58,
    "report": {
     "converted": 6,
     "unconverted": 5,
@@ -1014,7 +1014,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 33
+    "ms": 20
    },
    "lint": [
     "no-output@",
@@ -1026,8 +1026,62 @@
    ]
   },
   {
+   "file": "integrations/pd-port/fixtures/delay-scopes.maxpat",
+   "convertMs": 88,
+   "report": {
+    "converted": 48,
+    "unconverted": 0,
+    "droppedCords": 0,
+    "warnings": 30
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "conditional",
+    "count": {
+     "exact": 32,
+     "conditional": 17,
+     "approximate": 0,
+     "unsupported": 0
+    }
+   },
+   "loadMs": 0,
+   "engine": {
+    "boxes": 48,
+    "failedPlaceholders": 0,
+    "failedOther": [],
+    "connections": 44,
+    "fileConnections": 44,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 0,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 29
+   },
+   "lint": []
+  },
+  {
    "file": "integrations/pd-port/fixtures/envelope.maxpat",
-   "convertMs": 52,
+   "convertMs": 107,
    "report": {
     "converted": 8,
     "unconverted": 0,
@@ -1075,13 +1129,13 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 17
+    "ms": 32
    },
    "lint": []
   },
   {
    "file": "integrations/pd-port/fixtures/event-order.maxpat",
-   "convertMs": 51,
+   "convertMs": 126,
    "report": {
     "converted": 14,
     "unconverted": 0,
@@ -1129,13 +1183,13 @@
      "clipped": 0,
      "silent": false
     },
-    "ms": 22
+    "ms": 24
    },
    "lint": []
   },
   {
    "file": "integrations/pd-port/fixtures/feedback-delay.maxpat",
-   "convertMs": 51,
+   "convertMs": 94,
    "report": {
     "converted": 11,
     "unconverted": 0,
@@ -1183,9 +1237,65 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 32
+    "ms": 24
    },
    "lint": []
+  },
+  {
+   "file": "integrations/pd-port/fixtures/world-lfo.maxpat",
+   "convertMs": 90,
+   "report": {
+    "converted": 8,
+    "unconverted": 0,
+    "droppedCords": 0,
+    "warnings": 12
+   },
+   "eventOrder": {
+    "fanOuts": 0,
+    "triggers": 0,
+    "differedFromCordOrder": 0
+   },
+   "semantic": {
+    "overall": "conditional",
+    "count": {
+     "exact": 2,
+     "conditional": 7,
+     "approximate": 0,
+     "unsupported": 0
+    }
+   },
+   "loadMs": 4,
+   "engine": {
+    "boxes": 8,
+    "failedPlaceholders": 0,
+    "failedOther": [],
+    "connections": 7,
+    "fileConnections": 7,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 0,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 21
+   },
+   "lint": [
+    "no-output@"
+   ]
   }
  ]
 }

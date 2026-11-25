@@ -141,7 +141,8 @@ class Converter:
         self.db, self.libs, self.fudi, self.order = db, set(libs), fudi, order
         self.report = {'evidence': 'RECONSTRUCTED (objects.json rules — not opened in a real Pd engine)', 'engine_checked': False,
                        'libs': sorted(self.libs), 'converted': [], 'unconverted': [], 'dropped_cords': [], 'warnings': [], 'needs_declare': [], 'port_moves': [],
-                       'event_order': [], 'order_mode': order}
+                       'event_order': [], 'order_mode': order, 'output': 'fudi' if fudi else 'pd', 'delay_lines': []}
+        self._tap_seq, self._taken = 0, set()  # 지연선 이름: 변환 전체에서 하나씩 발급(11-26 항목 3) · 패치에 이미 쓰인 낱말은 피함
 
     def warn(self, where, msg):
         self.report['warnings'].append({'at': where, 'text': msg})
@@ -152,13 +153,17 @@ class Converter:
             return split_text(b.get('text', ''))[0]
         return mc
 
-    def convert_box(self, b, path, sig_right):
-        """→ (Pd 줄 머리 'obj'/'msg'/..., 글, Pd 입출구 수(알면) , 하위 패치)"""
+    def convert_box(self, b, path, sig_right, ctx):
+        """→ (Pd 줄 머리 'obj'/'msg'/..., 글, Pd 입출구 수(알면) , 하위 패치). ctx = **이 캔버스의** 이웃 규칙(semantic_rules) — 호출마다 따로
+        (11-26 항목 2: 전에는 self.ctx 하나를 자식이 덮고 돌려놓지 않아, 하위 패치 뒤 부모 상자의 gate·line~·tap 규칙이 사라지거나 자식 것이 샜다)."""
         mc, where = b.get('maxclass', ''), f"{path}/{b.get('id')}"
         x, y = (int(round(v)) for v in (b.get('patching_rect') or [0, 0])[:2])
         if mc == 'comment':
-            return ('text', x, y, esc(dollar(b.get('text', ''))) or '-', None, None)
-        ctx = getattr(self, 'ctx', {})
+            t = esc(dollar(b.get('text', ''))) or '-'
+            if self.fudi and re.search(r'[^\x20-\x7e]', t):  # 앱 안 Pd 글(FUDI)은 ASCII만 받음 → 주석만(소리와 무관) U+XXXX로 바꾸고 알림. 상자·메시지 글은 뜻이 바뀌므로 그대로(앱이 이유를 말함)
+                t = re.sub(r'[^\x20-\x7e]', lambda m: f'U+{ord(m.group(0)):04X}', t)
+                self.warn(where, 'comment has non-ASCII letters — written as U+XXXX in the FUDI text (the app-embedded Pd takes ASCII only); the .pd output keeps them')
+            return ('text', x, y, t, None, None)
         if mc == 'message' and b.get('id') in ctx.get('msg_rewrite', {}):
             t2 = ctx['msg_rewrite'][b['id']]
             self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': t2, 'how': 'rule:line~-message'})
@@ -194,7 +199,8 @@ class Converter:
         name, args, attrs = split_text(dollar(b.get('text', '')))
         if name in ('p', 'patcher') and 'patcher' in b:
             if self.fudi:
-                return self.unconverted(where, x, y, name, args, 'subpatcher in --fudi mode (dynamic patching needs a second target canvas) — use .pd output')
+                n_in = count_boxes(b['patcher'])
+                return self.unconverted(where, x, y, name, args, f'subpatcher in --fudi mode ({n_in} boxes inside not converted — dynamic patching needs a second target canvas) — use .pd output (MCP pd_port_maxpat / Pd file)')
             sub = args[0] if args else 'sub'
             self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': f'pd {sub}', 'how': 'subpatch'})
             return ('sub', x, y, sub, None, b['patcher'])
@@ -272,10 +278,10 @@ class Converter:
                 touch = [cls.get(l['destination'][0] if l['source'][0] == b['id'] else l['source'][0], '') for l in lines if b['id'] in (l['source'][0], l['destination'][0])]
                 b['_signal'] = any(t.endswith('~') for t in touch) if touch else None
         xfix = self.port_x_order(boxes, path)
-        self.ctx = self.semantic_rules(boxes, lines, cls, path)
+        ctx = self.semantic_rules(boxes, lines, cls, path)  # 이 캔버스 것 — 자식 재귀가 덮지 못하게 지역 변수
         out, notes, io = [], [], {}
         for b in boxes:
-            r = self.convert_box(b, path, b['id'] in sig_right)
+            r = self.convert_box(b, path, b['id'] in sig_right, ctx)
             kind, x, y, text = r[0], r[1], r[2], r[3]
             if b['id'] in xfix:
                 x = xfix[b['id']]
@@ -287,7 +293,7 @@ class Converter:
                 continue
             out.append(f'{kind} {x} {y} {text};' if self.fudi else f'#X {kind} {x} {y} {text};')
             if len(r) > 6:
-                notes.append((x, y + 24, f'max2pd: not converted — see report ({b["id"]})'))
+                notes.append((x, y + 24, f'max2pd: not converted - see report ({b["id"]})'))  # ASCII만(앱 안 Pd 글은 ASCII만 받음 — 11-26 e2e: '—' 하나로 '패치 고치기'가 거절됐음)
         kept = []
         for l in lines:
             (s, so), (d, di) = l['source'], l['destination']
@@ -295,7 +301,7 @@ class Converter:
                 self.report['dropped_cords'].append({'at': path, 'cord': [s, so, d, di], 'why': 'box not found'})
                 continue
             n_out, n_in = io[s][1], io[d][0]
-            if (s, d) in self.ctx.get('paired_cords', set()):
+            if (s, d) in ctx.get('paired_cords', set()):
                 self.report.setdefault('paired_cords', []).append({'at': path, 'cord': [s, so, d, di], 'how': 'tapin~ → tapout~ cord became a shared delay-line name (Pd pairs by name)'})
                 continue
             if (n_out is not None and so >= n_out) or (n_in is not None and di >= n_in):
@@ -331,7 +337,7 @@ class Converter:
             conns.append((index[key[0]], key[1], ti, 0))
             for k, g in enumerate(rows):  # rows = Max 차례(처음 받는 곳이 먼저) → trigger 오른쪽 출구부터
                 conns.append((ti, n - 1 - k, index[g[2]], g[3]))
-        swap = self.ctx.get('inlet_swap', {})
+        swap = ctx.get('inlet_swap', {})
         rid = {v: k for k, v in index.items()}
         for a, ao, b, bi in conns:
             bi = swap.get(rid.get(b), {}).get(bi, bi)  # Max 입구 번호 → Pd 입구 번호(예 gate ↔ spigot)
@@ -356,13 +362,15 @@ class Converter:
             return split_text(dollar(b.get('text', '')))[1] if b.get('maxclass') == 'newobj' else []
         # ── tapin~/tapout~ ──
         if 'vanilla' in self.libs:
-            for k, b in enumerate(boxes):
+            for b in boxes:
                 if cls.get(b['id']) != 'tapin~':
                     continue
-                name = f'$0-tap{k}'
+                name = self.delay_name()
                 a = argv(b)
+                dl = {'name': name, 'tapin': f"{path}/{b['id']}", 'tapin_max': b.get('text', ''), 'tapout': []}
+                self.report['delay_lines'].append(dl)
                 ctx['objects'][b['id']] = {'pd': f"delwrite~ {name} {a[0] if a else 0}".strip(), 'how': 'rule:tapin~→delwrite~', 'n_in': 1, 'n_out': 0,
-                                           'level': 'exact', 'basis': 'source+run', 'why': f'one delay line per tapin~ (name {name}); Pd pairs delwrite~/delread~ by name'}
+                                           'level': 'exact', 'basis': 'source+run', 'why': f'one delay line per tapin~ (name {name}, unique in the whole conversion — subpatches share $0); Pd pairs delwrite~/delread~ by name'}
                 for l in lines:
                     if l['source'][0] != b['id']:
                         continue
@@ -370,6 +378,7 @@ class Converter:
                     if not d or cls.get(d['id']) != 'tapout~':
                         continue
                     ctx['paired_cords'].add((b['id'], d['id']))
+                    dl['tapout'].append(f"{path}/{d['id']}")
                     taps = argv(d)
                     others = [m for m in lines if m['destination'][0] == d['id'] and m['source'][0] != b['id']]
                     sig = [m for m in others if self.outlet_kind(byid.get(m['source'][0]), m['source'][1], cls) in ('signal', 'signal?')]
@@ -434,6 +443,16 @@ class Converter:
                 ctx['objects'][b['id']] = {'pd': 'vline~', 'how': 'rule:line~→vline~', 'n_in': 3, 'n_out': 1, 'level': level, 'basis': 'doc+run+max',
                                            'why': 'Max line~ "target time ..." segments → vline~ "target time delay" chained; same shape, timing within ±2 samples (Max 9 recorded on PC, AIX-2 2026-11-26: shape error 0.0022, segment end ~1.7 samples apart — Max line~ vs vline~ end-of-segment sample handling)' + ('; ' + '; '.join(notes) if notes else '')}
         return ctx
+
+    def delay_name(self):
+        """변환 전체에서 겹치지 않는 지연선 이름. 하위 패치(pd …)는 부모의 $0을 같이 쓰므로 캔버스 안 번호로는 형제·부모끼리 같은 이름이 났다
+        (11-26 항목 3 — 진짜 Pd에서 multiply defined · 서로 다른 지연선이 한 버퍼를 씀). 발급 차례 = 변환 차례(같은 입력 → 같은 이름)."""
+        while True:
+            name = f'$0-tap{self._tap_seq}'
+            self._tap_seq += 1
+            if name not in self._taken:
+                self._taken.add(name)
+                return name
 
     def outlet_kind(self, b, so, cls):
         if not b:
@@ -532,6 +551,7 @@ class Converter:
         if not isinstance(maxpat, dict) or not isinstance(maxpat.get('patcher'), dict):
             raise ConvertError('no-patcher', 'top level has no "patcher" object — not a .maxpat')
         try:
+            self._taken = used_words(maxpat['patcher'])
             body = self.patcher(maxpat['patcher'])
         except ConvertError:
             raise
@@ -550,6 +570,26 @@ class Converter:
             head.append(f'#X declare {libs};')
             body.append(f'#X obj 0 0 declare {libs};')
         return '\n'.join(head + body) + '\n'
+
+
+def walk_boxes(p, depth=0):
+    if depth > 16 or not isinstance(p, dict):
+        return
+    for w in p.get('boxes', []) or []:
+        b = w.get('box') if isinstance(w, dict) else None
+        if isinstance(b, dict):
+            yield b
+            if isinstance(b.get('patcher'), dict):
+                yield from walk_boxes(b['patcher'], depth + 1)
+
+
+def count_boxes(p):
+    return sum(1 for _ in walk_boxes(p))
+
+
+def used_words(p):
+    """패치 전체(하위 패치 포함)의 상자 글 낱말(#0 → $0) — 새로 짓는 이름이 사람이 쓴 이름과 겹치지 않게."""
+    return {t for b in walk_boxes(p) for t in dollar(str(b.get('text', ''))).replace(',', ' ').replace(';', ' ').split()}
 
 
 def variadic_io(text):
@@ -746,7 +786,8 @@ def main(argv=None):
         print(f'maxpat2pd: {code}: {msg}', file=sys.stderr)
         sys.exit(2)
     if a.ops:
-        text = json.dumps({'ops': pd_to_ops(text), 'report': 'see --report'}, ensure_ascii=False, indent=1) + '\n'
+        conv.report['output'] = 'ops'  # 연산 = 같은 변환의 .pd 글을 옮긴 것 — 글도 함께 실어 보고·글·연산이 한 변환에서 나옴(11-26 항목 1)
+        text = json.dumps({'ops': pd_to_ops(text), 'pd': text, 'report': 'see --report'}, ensure_ascii=False, indent=1) + '\n'
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             f.write(text)

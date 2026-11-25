@@ -74,3 +74,41 @@ test('pd_port_maxpat: 되먹임 지연을 넣고 사람이 Pd 글로 지연 시�
   assert.equal((await j('pd_undo', {})).ok, true); assert.equal((await j('pd_undo', {})).ok, true);
   assert.equal((await j('pd_get_state', {})).objects, 0);
 });
+
+// 11-26 독립 검토 항목 1: portMaxpat이 .pd 변환 보고를 돌려주고 --fudi 글을 따로 만들어, 하위 패치가 FUDI에서 max/p 자리가 돼도 앱 화면은 '의미 보존'이었다.
+// 기대(고치기 전에 적음): 돌려준 글마다 그 글을 만든 변환의 보고가 붙음 — fudi(앱 안 Pd에 넣을 글)의 전체 등급·미지원 목록 = fudi 변환 결과 · ops·pd(MCP 넣기) = 그 변환 결과 · 앱 IPC는 fudi 쪽을 보임 · 두 모드가 다르면 다르다고 함.
+const SUBPATCH = JSON.stringify({ patcher: { boxes: [
+  { box: { id: 'obj-1', maxclass: 'newobj', text: 'p child', numinlets: 0, numoutlets: 0, patching_rect: [10, 10, 60, 22], patcher: { boxes: [{ box: { id: 'obj-1', maxclass: 'newobj', text: 'r test', numinlets: 0, numoutlets: 1, outlettype: [''], patching_rect: [10, 10, 50, 22] } }], lines: [] } } },
+  { box: { id: 'obj-2', maxclass: 'newobj', text: 'print X', numinlets: 1, numoutlets: 0, patching_rect: [10, 60, 50, 22] } }], lines: [] } });
+test('portMaxpat: 돌려준 글마다 그 글의 의미 계약 — 하위 패치는 앱 안 Pd 글(FUDI)에서 미지원, .pd·연산에서는 의미 보존 · 두 모드 차이를 숨기지 않음', () => {
+  const { portMaxpat } = require('./pd-mcp-server.cjs');
+  const r = portMaxpat(SUBPATCH, { fudi: true });
+  assert.equal(r.ok, true, r.why);
+  assert.match(r.fudi, /^obj 10 10 max\/p child;$/m);
+  assert.equal(r.fudiSemantic.overall, 'unsupported');
+  assert.deepEqual(r.fudiReport.unconverted.map((u) => u.max), ['p child']);
+  assert.ok(r.fudiSemantic.notExact.some((i) => i.level === 'unsupported' && /1 boxes inside/.test(i.why)));
+  // .pd·연산(MCP 넣기)은 하위 패치를 그대로 지음 → 의미 보존 — 그리고 그 보고가 그 연산을 만든 변환의 것
+  assert.equal(r.semantic.overall, 'exact');
+  assert.equal(r.report.output, 'ops'); assert.equal(r.fudiReport.output, 'fudi');
+  assert.ok(r.ops.some((o) => o.op === 'create' && o.text === 'pd child'));
+  assert.ok(r.ops.some((o) => o.canvas && o.text === 'receive test'));
+  assert.match(r.pd, /#N canvas 0 50 640 480 child 0;/);
+  assert.deepEqual(r.modes, { ops: 'exact', fudi: 'unsupported' });
+});
+
+test('cw:pd-port-maxpat(앱 화면 길): 보이는 의미 계약 = 글 칸에 넣을 FUDI를 만든 변환의 것 · 다른 모드 등급도 함께', async () => {
+  const { setupPd } = require('./pd-main.cjs');
+  const h = {}; const ipcMain = { handle: (ch, fn) => { h[ch] = fn; } };
+  setupPd({ ipcMain, window: () => null, assertTrustedFrame: () => {} });
+  const a = await h['cw:pd-port-maxpat']({}, { maxpat: SUBPATCH });
+  assert.equal(a.ok, true, a.why);
+  assert.match(a.fudi, /max\/p child/);
+  assert.equal(a.semantic.overall, 'unsupported');
+  assert.deepEqual(a.unconverted.map((u) => u.max), ['p child']);
+  assert.ok(a.semantic.notExact.some((i) => i.max === 'p child' && i.level === 'unsupported'));
+  assert.deepEqual(a.modes, { ops: 'exact', fudi: 'unsupported' });
+  // 하위 패치 없는 fixture는 두 모드가 같음
+  const b = await h['cw:pd-port-maxpat']({}, { maxpat: FIX('event-order') });
+  assert.equal(b.semantic.overall, 'conditional'); assert.deepEqual(b.modes, { ops: 'conditional', fudi: 'conditional' });
+});
