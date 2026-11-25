@@ -8,7 +8,7 @@
 | CM-01 broker·registry·결과·journal | **PASS(단위·가짜 허브 + 진짜 Pd 엔진 등급)** — 계약 고정(아래) · 직접 MCP 길 정책을 cm-policy로 뽑아 두 길이 같은 함수 · patch-control runTx·Code Mode를 native route로 감쌈. 실Claude CLI·실앱 경유 broker는 미검증(CM-02/03) | `node --test desktop/cm-broker.test.cjs` 8/8 · 회귀 `ai-mcp`·`patch-control`·`pd-app-tx`·`mcp-ai-build`·`mcp-hub`·`mcp-build-picture`·`app-work-main`·`package-files`·`ai-apps`·`connections` 96/96 · responsibility 6/6 · arch 위반 0 |
 | CM-02 worker+façade(읽기) | **PARTIAL**(claude/cm-worker) — 격리 worker(QuickJS-wasm + `node --permission` + Linux `unshare -rn`, 새 설치 없음)·façade 4도구(기본 꺼짐 `CW_CODE_MODE=hybrid-preview`, 진짜 CM-01 broker 위)·공격 시험 PASS · **실제 구독 CLI 호출 UNVERIFIED**(이 VM CLI 인증 실패 → 요청표 CM-T05) · Windows/Electron UNVERIFIED | [CODE_MODE_CM02_WORKER_20261125.md](CODE_MODE_CM02_WORKER_20261125.md) · `desktop/cm-sandbox*.cjs`·`cm-facade.cjs`·`cm-sandbox.test.cjs` |
 | CM-03 Blender+Renat write 수직 | 미착수 | |
-| CM-04 Pd/TD/Max 어댑터 | 미착수 | (참고: Pd 공통 계층 desktop/patch-control*.cjs·Code Mode patch-control-code.cjs 이미 있음 — 재사용) |
+| CM-04 Pd/TD/Max 어댑터 | **PARTIAL**(claude/cm-adapt) — Pd: 따로 도는 엔진 `pd.engine.*` 9개 등록(직접 길과 같은 callTool) · **진짜 pd-serve 위 Code Mode run**(상자 102·연결 102 → render_check 판정 → 실행 취소 바이트 같음) · 동등성 19건 PASS(실엔진). TD·Max: CM-01 등록 그대로 + 동등성 23건 · 쓰기 답 없음 = unknown — **가짜 허브만, PC 실앱 UNVERIFIED**(절차 문서 5절). CM-T04 코드로 처리(Pd Code Mode → CM-02 worker, env 0·네트워크 막힘 실측) · 앱 부름에 pd.engine 배선은 아직(ASSUMPTION CM04-ENGINE-WIRE) | [CODE_MODE_CM04_20261125.md](CODE_MODE_CM04_20261125.md) · `node --test desktop/cm-adapters.test.cjs` 9/9 · 회귀 157/157 · arch 위반 0 |
 | CM-05 router·lock·reconcile | 미착수 | |
 | CM-06 창작 경로 통합 | 미착수 | |
 | CM-07 A/B/C 비교·Windows | 미착수 | |

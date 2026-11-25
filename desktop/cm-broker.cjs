@@ -74,12 +74,13 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
   async function createRun({ intent = '', baseRevision, apps, capabilities, limits = {}, projectId = '', branchId = 'main', seed } = {}) {
     const e = env();
     const sessCalls = e.session ? e.session.calls() : 0;
-    const okApps = C.APPS.filter((a) => e.av[a] && e.av[a].ok);
+    const conn = registry.connected(e.av);
+    const okApps = C.APPS.filter((a) => (e.av[a] && e.av[a].ok) || conn.some((c) => c.via && c.app === a)); // CM-04: 앱 'cw' 밖 연결(c.via)도 그 앱으로
     const want = Array.isArray(apps) ? apps.filter((a) => C.APPS.includes(a)) : okApps;
     const allowedApps = want.filter((a) => okApps.includes(a));
     const pats = Array.isArray(capabilities) ? capabilities.map(String) : null;
     const match = (id) => !pats || pats.some((p) => (p.endsWith('.*') ? id.startsWith(p.slice(0, -1)) : id === p));
-    const allowedCapabilities = registry.connected(e.av).filter((c) => allowedApps.includes(c.app) && match(c.id)).map((c) => c.id);
+    const allowedCapabilities = conn.filter((c) => allowedApps.includes(c.app) && match(c.id)).map((c) => c.id);
     let revision = typeof baseRevision === 'string' ? baseRevision : '';
     if (revisionOf) {
       const cur = String(await revisionOf('*'));
@@ -118,7 +119,8 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     if (ab > r.maxArgBytes) return no(CODES.ARGS_TOO_BIG, `인자가 너무 커요(${ab} > ${r.maxArgBytes} 바이트)`);
     const se = C.validate(cap.inputSchema, args);
     if (se.length) return no(CODES.SCHEMA, se.slice(0, 8).join(' · '));
-    const pc = checkCall(cap.tool, args, { av: e.av, calls: e.session ? e.session.calls() : 0, mineMax: e.session ? e.session.mineMax() : new Set() });
+    // 정책: 앱 'cw' 길 = 공통 checkCall(직접 길과 같은 함수) · CM-04 cap.policy 'server'(따로 도는 엔진) = 그 서버 자신의 검사(route가 직접 길과 같은 callTool을 부름)
+    const pc = cap.policy === 'server' ? { ok: true, args } : checkCall(cap.tool, args, { av: e.av, calls: e.session ? e.session.calls() : 0, mineMax: e.session ? e.session.mineMax() : new Set() });
     if (!pc.ok) return no(pc.limit ? CODES.CALL_LIMIT : CODES.POLICY, pc.detail);
     const write = cap.effect !== 'read';
     if (write && revisionOf) {

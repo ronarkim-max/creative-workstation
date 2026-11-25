@@ -160,6 +160,7 @@ const unknown = (callId, route, detail, extra = {}) => ({ status: 'unknown', cal
 function fromLegacy(callId, route, r) {
   const text = String((r && r.text) ?? '');
   let data; try { data = JSON.parse(text); } catch { data = undefined; }
+  if (r && r.isError && r.unknown) return unknown(callId, route, text, { text }); // CM-04: 쓰기를 보냈는데 답이 없음(허브 시간 넘음) — 실패가 아니라 모름(readback)
   if (r && r.isError) return failed(callId, route, CODES.TOOL_ERROR, text, false, { text, ...(data !== undefined ? { data } : {}) });
   return ok(callId, route, data, { text });
 }

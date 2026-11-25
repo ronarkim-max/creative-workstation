@@ -30,7 +30,7 @@ const { callApp, appNote } = require('./ai-mcp-app.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
-const { toolList, checkCall, MAX_CALLS } = require('./cm-policy.cjs');
+const { toolList, checkCall, MAX_CALLS, MAX_WRITE } = require('./cm-policy.cjs');
 const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
 const { createSandbox } = require('./cm-sandbox.cjs'); // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
@@ -239,7 +239,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (pc.app === 'max') {
       const tool = pc.tool;
       const r = await hub({ server: 'max', tool, args, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
-      if (!r || !r.ok) return done((r && r.error) || 'Max 답 없음', true);
+      if (!r || !r.ok) return Object.assign(done((r && r.error) || 'Max 답 없음', true), r && r.unknown && MAX_WRITE.has(tool) ? { unknown: true } : {}); // CM-04: 보냈는데 답 없음 = 됐는지 모름(broker unknown)
       const failed = !!r.isError || /"success":\s*false/.test(r.text || '');
       if (!failed && tool === 'add_max_object') run.writes.max.push({ varname: args.varname, at: rec.at });
       if (!failed && tool === 'remove_max_object') run.writes.max = run.writes.max.filter((w) => w.varname !== args.varname);
@@ -289,7 +289,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         const b = tdBuildCode(args);
         if (b.error) return done(b.error, true);
         const r = await hub({ server: 'td', tool: 'execute_code', args: { code: b.code }, timeout: 60 }, 120000).catch((e) => ({ ok: false, error: e.message }));
-        if (!r || !r.ok) { if (r && r.unknown) run.writes.td.push(...b.paths.map((p) => ({ path: p, unknown: true, at: rec.at }))); return done((r && r.error) || 'TD 답 없음', true); }
+        if (!r || !r.ok) { if (r && r.unknown) run.writes.td.push(...b.paths.map((p) => ({ path: p, unknown: true, at: rec.at }))); return Object.assign(done((r && r.error) || 'TD 답 없음', true), r && r.unknown ? { unknown: true } : {}); }
         if (!r.isError) run.writes.td.push(...b.paths.map((p) => ({ path: p, at: rec.at })));
         return done(r.text, !!r.isError);
       }

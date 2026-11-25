@@ -41,9 +41,10 @@ test('PD-MCP-PORT-01 Code Mode: 스크립트 → 연산 목록(엔진 중립) ·
   assert.equal(r.ops.length, 201);
   assert.deepEqual(r.ops[2], { op: 'connect', from: 'c1', outlet: 0, to: 'c0', inlet: 0 });
   const esc = await opsFromCodeIsolated('const p = obj.constructor("return process")(); p.mainModule.require("fs").writeFileSync("/tmp/pd-code-escape", "x");');
-  assert.match(esc.error, /restricted|ERR_ACCESS_DENIED|Access/); assert.equal(fs.existsSync('/tmp/pd-code-escape'), false);
+  // CM-T04(11-25): 격리는 CM-02 worker(QuickJS) — obj.constructor는 엔진 안 Function이라 process가 없음(예전 vm 길은 ERR_ACCESS_DENIED였음)
+  assert.match(esc.error, /restricted|ERR_ACCESS_DENIED|Access|not a function|not defined|cannot read|disallowed/i); assert.equal(fs.existsSync('/tmp/pd-code-escape'), false);
   const loop = await opsFromCodeIsolated('while (true) {}', { timeoutMs: 300 });
-  assert.match(loop.error, /timed out/);
+  assert.match(loop.error, /timed out|cpu-limit|cancelled/);
 });
 
 test('PD-MCP-PORT-01 Max 어댑터: 같은 연산 → 기존 maxmsp-mcp 도구(add_max_object·connect_max_objects, varname cwai_) · 중간 실패는 보상 연산으로 되돌림 · DSP는 못 함으로 알림', async () => {

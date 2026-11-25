@@ -59,13 +59,22 @@ function mk(id, tool, app, effect, ownership, rollback, def, what) {
   return Object.freeze({ id, version: '1.0.0', tool, app, effect, ownership, rollback, routes: ['mcp'], thread: 'app-main', limits: L(60000), inputSchema: s, outputSchema: TEXT_OUT, description: `${what}: ${tool}`, provenance: 'family' });
 }
 
+/** CM-04: 앱 'cw' 밖 연결 이름(정본 — 늘릴 때 여기). policy 'server'(그 서버 자신의 검사)는 via가 있을 때만 — 'cw' 도구가 공통 정책을 건너뛰지 못하게 */
+const VIAS = new Set(['pdEngine']);
+function viaErrors(c) {
+  const e = [];
+  if (c && c.via !== undefined && !VIAS.has(c.via)) e.push(`via: ${[...VIAS].join('|')}`);
+  if (c && c.policy !== undefined && !(c.policy === 'server' && c.via !== undefined)) e.push("policy 'server'는 via(앱 'cw' 밖 연결)가 있을 때만");
+  return e;
+}
+
 function createRegistry({ builtin = BUILTIN } = {}) {
   const byId = new Map(); const byTool = new Map();
   const add = (c) => { byId.set(c.id, c); byTool.set(c.tool, c); };
-  for (const c of builtin) { const e = capabilityErrors(c); if (e.length) throw new Error(`BUILTIN ${c.id}: ${e.join(' · ')}`); add(c); }
+  for (const c of builtin) { const e = [...capabilityErrors(c), ...viaErrors(c)]; if (e.length) throw new Error(`BUILTIN ${c.id}: ${e.join(' · ')}`); add(c); }
   /** 앱이 검토한 capability 하나 더함(동적 등록은 앱 정본만 — 설계 3절). 답 { ok } | { ok:false, errors } */
   function register(c) {
-    const errors = capabilityErrors(c);
+    const errors = [...capabilityErrors(c), ...viaErrors(c)];
     if (byId.has(c && c.id)) errors.push(`이미 있는 id: ${c.id}`);
     if (c && byTool.has(c.tool)) errors.push(`이미 다른 capability가 쓰는 도구: ${c.tool}`);
     if (errors.length) return { ok: false, errors };
@@ -77,6 +86,8 @@ function createRegistry({ builtin = BUILTIN } = {}) {
   function connected(av) {
     const out = [];
     for (const t of toolList(av || {})) { const c = forTool(t.name, t); if (c) out.push(c); }
+    // CM-04: 앱 'cw' 길이 아닌 연결(c.via — 예: 따로 도는 Pd 엔진 pdEngine)은 등록 ∩ 그 연결이 실제로 가진 도구 목록
+    for (const c of byId.values()) if (c.via && av && av[c.via] && av[c.via].ok && Array.isArray(av[c.via].tools) && av[c.via].tools.includes(c.tool)) out.push(c);
     return out;
   }
   /** 등록된(연결 무관) id → capability · 무리 이름은 id에서 도구 이름을 되짚음 */
@@ -104,4 +115,4 @@ function createRegistry({ builtin = BUILTIN } = {}) {
   return { register, get, forTool, connected, search, describe, ids: () => [...byId.keys()] };
 }
 
-module.exports = { createRegistry, BUILTIN, familyCap };
+module.exports = { createRegistry, BUILTIN, familyCap, VIAS };

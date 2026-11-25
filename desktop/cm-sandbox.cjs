@@ -13,7 +13,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const CHILD = path.join(__dirname, 'cm-sandbox-child.cjs');
-const DEFAULTS = Object.freeze({ cpuMs: 2000, memBytes: 64 << 20, maxOutBytes: 64 << 10, maxCalls: 120, wallMs: 15000, cpuGraceMs: 1000, heapMb: 64, maxParallel: 2, maxQueue: 8 });
+const DEFAULTS = Object.freeze({ cpuMs: 2000, memBytes: 64 << 20, maxOutBytes: 64 << 10, maxCalls: 120, wallMs: 15000, cpuGraceMs: 1000, heapMb: 64, maxParallel: 2, maxQueue: 8, maxCodeChars: 100000 });
 const SDK_METHODS = new Set(['capabilities.search', 'capabilities.describe', 'tools.call', 'artifacts.read', 'project.inspect']);
 const MAX_LINE = 1 << 20;
 
@@ -66,7 +66,7 @@ function createSandbox({ handle = null, node = null, limits = {}, quickjs = find
     if (typeof runId !== 'string' || !runId) return Promise.resolve({ status: 'rejected', error: { code: 'bad-run', detail: 'runId 없음' } });
     if (runs.has(runId)) return Promise.resolve({ status: 'rejected', error: { code: 'bad-run', detail: '같은 runId가 이미 돌아요' } });
     if (!quickjs) return Promise.resolve({ status: 'rejected', error: { code: 'runtime-unavailable', detail: status().why } });
-    if (typeof code !== 'string' || !code.trim() || code.length > 100000) return Promise.resolve({ status: 'rejected', error: { code: 'bad-code', detail: 'code(글, 10만 자까지)' } });
+    if (typeof code !== 'string' || !code.trim() || code.length > L.maxCodeChars) return Promise.resolve({ status: 'rejected', error: { code: 'bad-code', detail: `code(글, ${L.maxCodeChars}자까지)` } });
     if (active >= L.maxParallel && queue.length >= L.maxQueue) return Promise.resolve({ status: 'rejected', error: { code: 'busy', detail: `동시 ${L.maxParallel}개 · 줄 ${L.maxQueue}개가 다 찼어요` } });
     return new Promise((resolve) => {
       const job = { runId, code, resolve, cancelled: false, handle: perRun || handle };
