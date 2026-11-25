@@ -88,7 +88,7 @@ let shared = null;
 /** cm-sandbox 하나(동시 2·줄 8 — CM-02 한도 그대로). 시험이 바꿀 수 있게 */
 function sandboxFor(opts = {}) {
   if (opts.sandbox) return opts.sandbox;
-  if (!shared) shared = require('./cm-sandbox.cjs').createSandbox({ limits: { maxCalls: 1000 } });
+  if (!shared) shared = require('./cm-sandbox.cjs').createSandbox({ limits: { maxCalls: 1000, maxCodeChars: MAX_CODE + 8000 } }) // 스크립트 20만 자(예전 그대로) + 감싸는 글;
   return shared;
 }
 

@@ -4346,6 +4346,15 @@
     "node CM-01 schema·크기·prototype 칸·세션 MAX_CALLS · 쓰기 revision(사람이 그새 고침 → 덮지 않음)",
     "node CM-01 journal 동시성: 두 run을 섞어 돌려도 각자 기록만 · callId 겹침 없음 · legacy last()는 마지막으로 끝난 run",
     "node CM-01 결과 크기 한도: 쓰기가 됐으면 상태는 ok 그대로 · 글만 자르고 잘랐다고 적음 · 쓰기 중 예외는 unknown(재시도 없음)",
-    "node CM-01 patch-control route: broker → 기존 runTx(사전 검사·dryRun·적용) · Code Mode는 opsFromCodeIsolated 그대로(진짜 Pd)"
+    "node CM-01 patch-control route: broker → 기존 runTx(사전 검사·dryRun·적용) · Code Mode는 opsFromCodeIsolated 그대로(진짜 Pd)",
+    "node CM-T04 Pd Code Mode는 CM-02 worker(QuickJS)에서: 같은 연산 목록 · env·process·require·SDK 없음 · 앱 비밀 env가 안 넘어감 · (Linux) 네트워크 없는 이름공간",
+    "node CM-T04 옛 vm 길(QuickJS 없는 설치본용)도 같은 바깥 겹: vm을 빠져나와 process를 얻어도 env 0 · net·dgram·dns·http·https·tls·fs·child_process throw · process.binding·stdout(소켓 constructor) 막힘",
+    "node CM-T04 Linux 네트워크 이름공간: 옛 길의 바깥 프로세스에서 실제 연결 시도 → 닿지 않음(ENETUNREACH 등)",
+    "node CM-T04 한도: 연산 2만 개까지(조각으로 옮김) · 넘으면 거절 · 무한 반복 cpu-limit · 큰 graph(5000 상자) 읽힘 · 스크립트 오류는 이유와 함께",
+    "node CM-04 registry: pd.engine.* = 이 표 ∩ 서버 실제 도구 · 표에 없는 서버 도구(pd_ext_build·pd_undo·pd_restore_patch·pd_set_value)는 broker로 못 감 · via/policy 위조 등록 거절",
+    "node CM-04 Pd 엔진 동등성(진짜 pd-serve 두 개): 같은 (도구, 인자) 표를 직접 MCP 길(callTool)과 broker로 → 같은 통과/거절 · 같은 답(시간 칸 뺌) · 같은 최종 저장 글",
+    "node CM-04 TD·Max 동등성(가짜 허브): 같은 인자 표 → 직접 길과 broker가 같은 통과/거절 · 정책 거절 글 같음 · 허브로 간 요청(틀 코드·varname·인자) 바이트 같음 · 임의 Python·run_js·set_patch_lock은 두 길 다 막힘",
+    "node CM-04 쓰기 보냈는데 답 없음(허브 시간 넘음): broker는 failed가 아니라 unknown(다시 안 보냄 · readback 필요) · 직접 길도 기록에 \"모름\" · 읽기 시간 넘음은 그냥 failed",
+    "node CM-04 증거(진짜 pd-serve): Code Mode 프로그램 하나가 반복문으로 상자 102·연결 102를 짓고(미리 보기 → 거래) · 구조를 읽어 확인 · render_check로 소리 판정(healthy 통과 · 틀린 의도 silent 실패) · 실행 취소 바이트 같음"
   ]
 }

@@ -78,6 +78,9 @@ test('CM-T04 한도: 연산 2만 개까지(조각으로 옮김) · 넘으면 거
   assert.match(loop.error, /cpu-limit/);
   const g = await opsFromCodeIsolated('obj("n " + graph.objects.length + " " + graph.objects[4999].text)', { graph: { objects: Array.from({ length: 5000 }, (_, i) => ({ i, text: `osc~ ${i} "q"` })) } });
   assert.equal(g.ops[0].text, 'n 5000 osc~ 4999 "q"');
+  const long = await opsFromCodeIsolated(`obj("long"); /* ${'x'.repeat(190000)} */`);
+  assert.equal(long.error, undefined, '20만 자 가까운 스크립트도 그대로(예전 상한)'); assert.equal(long.ops.length, 1);
+  assert.match((await opsFromCodeIsolated('x'.repeat(200001))).error, /20만/);
   const bad = await opsFromCodeIsolated('obj("a"); nope();');
   assert.match(bad.error, /^스크립트: .*nope/); assert.equal(bad.ops, 1);
 });
