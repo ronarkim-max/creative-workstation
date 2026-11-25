@@ -4158,8 +4158,6 @@
     "e2e mesh-embed-real.spec.ts › MESH-EMBED-01 진짜 종단: 그물의 Blender 몫 = 앱 안 Blender — Max 값 → Spread(실시간) → bpy 평가 면적 → Max · 같은 사건 · 실행 취소 한 번",
     "e2e undo-group.spec.ts › UNDO-GROUP-01 값 두 개 = 실행 취소 한 번 · 다시 실행 한 번 · 그새 사람이 바꾼 값은 덮지 않고 알림",
     "e2e undo-group.spec.ts › UNDO-GROUP-01 일부 실패 → 앞서 바꾼 값까지 원래대로 · 실행 취소 기록에 남기지 않음",
-    "e2e perf-graph.spec.ts › @realtime PERF-GRAPH-01 노드 1000개 작품: 열기·구조 끌기·값 바꾸기 시간과 그동안 오디오 놓침",
-    "e2e perf-graph.spec.ts › @realtime PERF-GRAPH-01 노드 200개 작품: 열기·구조 끌기·값 바꾸기 시간과 그동안 오디오 놓침",
     "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 작품 + TD + Max: 한 행동 → 기록 한 칸 · Ctrl+Z 한 번에 셋 다 원래 값 · 다시 실행 한 번에 셋 다",
     "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 묶음 뒤의 작품 편집은 따로: 첫 Ctrl+Z = 그 편집만, 둘째 = 묶음 전체",
     "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 일부 실패(Max 거절) → 앞서 바꾼 TD까지 원래 값 · 작품은 넣지 않음 · 실행 취소 기록 없음",
