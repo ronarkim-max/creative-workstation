@@ -96,7 +96,7 @@ function matchCaps(caps, query) {
 
 // ── 대체 경로 표(정본 — 못 쓰는 capability → 같은 일을 하는 다른 길). 실제로 이 부름에서 쓸 수 있을 때만 내보냄 ──
 const ALT = Object.freeze({
-  'blender.object.set_transform': [{ use: 'blender.code.execute', how: 'tools.call("blender.code.execute", { code: "o = bpy.data.objects[\'Cube\']\\no.location.z = 1.5\\nprint(tuple(o.location))" }) — one bpy run (sidecar code check · snapshot)' }, { use: 'blender_execute_code', tool: true, how: 'direct MCP tool blender_execute_code with the same bpy code' }],
+  'blender.object.set_transform': [{ use: 'blender.batch.set_transform', how: 'tools.call("blender.batch.set_transform", { items: [{ object: "Cube", channel: "location", value: [0, 0, 1.5] }] }) — typed, one or many objects in one bpy run' }, { use: 'blender.batch.exec', how: 'tools.call("blender.batch.exec", { code: "o = bpy.context.scene.objects[\'Cube\']\no.location.z = 1.5\nprint(tuple(o.location))" }) — one bpy run inside Blender' }, { use: 'blender.code.execute', how: 'tools.call("blender.code.execute", { code: "o = bpy.data.objects[\'Cube\']\\no.location.z = 1.5\\nprint(tuple(o.location))" }) — one bpy run (sidecar code check · snapshot)' }, { use: 'blender_execute_code', tool: true, how: 'direct MCP tool blender_execute_code with the same bpy code' }],
   'blender.code.execute': [{ use: 'blender.object.set_transform', how: 'tools.call("blender.object.set_transform", { object, channel: "location"|"rotation_euler"|"scale", value: [x, y, z] }) — typed write, one object' }, { use: 'blender_execute_code', tool: true, how: 'direct MCP tool blender_execute_code' }],
   'app.graph.add_node': [{ use: 'app.work.apply', how: 'tools.call("app.work.apply", { steps: [{ add: kind, as }] })' }, { use: 'app_apply_steps', tool: true, how: 'direct MCP tool app_apply_steps' }],
   'app.graph.set_value': [{ use: 'app.work.apply', how: 'tools.call("app.work.apply", { steps: [{ set: { node, param, value } }] })' }, { use: 'app_apply_steps', tool: true, how: 'direct MCP tool app_apply_steps' }],
@@ -107,13 +107,15 @@ const ALT = Object.freeze({
   'pd.patch.code': [{ use: 'pd.patch.apply', how: 'ops list as one checked transaction' }, { use: 'pd_run_code', tool: true, how: 'direct MCP tool pd_run_code' }],
 });
 /** 앱마다 "한 프로그램 안에서 한 번에" 길(in-app-batch에 꼭 넣음) — 5절: 반복은 그 프로그램 안에서 */
-const BATCH = Object.freeze({ blender: ['blender.code.execute'], pd: ['pd.patch.apply', 'pd.patch.code', 'pd.engine.apply'], td: ['td.network.build'], app: ['app.work.apply', 'app.graph.add_node'] });
+const BATCH = Object.freeze({ blender: ['blender.batch.exec', 'blender.batch.set_transform', 'blender.code.execute'], pd: ['pd.patch.apply', 'pd.patch.code', 'pd.engine.apply'], td: ['td.network.build'], app: ['app.work.apply', 'app.graph.add_node'] });
 /** 알려진 반환 꼴(모르면 effect로 일반 글 — 지어내지 않음) */
 const RETURNS = Object.freeze({
   'blender.scene.inspect': 'data = Blender scene info JSON (objects[] with name …); big answers come back as an artifact handle → artifacts.read',
   'blender.object.inspect': 'data = one object JSON (name, type, location …)',
   'blender.object.set_transform': 'data/text = {object, channel, before[3], after[3]} · run state preview (a person adopts)',
   'blender.code.execute': 'data/text = what your bpy code printed (print(repr(...)) to return values)',
+  'blender.batch.exec': 'data/text = what your bpy code printed · part of this run\'s rollback (candidate)',
+  'blender.batch.set_transform': 'data = counts only (no object list) · nothing changes if any object is missing · one record = one undo',
   'app.graph.read': 'data = work graph (nodes, ports, links, values) + this run\'s staged steps',
   'app.work.read': 'text = work graph summary (nodes, ports, links, values, sequencer)',
 });
@@ -146,7 +148,8 @@ function constraintsOf(c, codeMode) {
   if (c.effect !== 'read' && codeMode) k.push('inside cm_execute writes are a CANDIDATE until a person adopts (you cannot adopt)');
   if (c.app === 'td') k.push('no arbitrary Python in TouchDesigner — declarative td_build inside /cw_ai only');
   if (/^max\./.test(c.id) && c.effect !== 'read') k.push('only objects added in this run (varname cwai_)');
-  if (c.id === 'blender.code.execute') k.push('sidecar code check (restricted builtins, no os/files/network); app-managed scene copy');
+  if (c.id === 'blender.batch.set_transform') k.push('≤1000 items · generated bpy ≤60KB');
+  if (c.id === 'blender.code.execute' || c.id === 'blender.batch.exec') k.push('sidecar code check (restricted builtins, no os/files/network); app-managed scene copy');
   if (c.limits && c.limits.timeoutMs) k.push(`timeout ${Math.round(c.limits.timeoutMs / 1000)}s`);
   return k;
 }
@@ -197,7 +200,8 @@ function modeOf(routes, conn, routeOf) {
 /**
  * 계약 서명(고정): buildContext({ request, project?, apps?, av, registry, allowed?, routes?, excluded?, budget?, recommend?, directTools?, codeMode? }) → CapabilityContext
  *  - allowed: 이 run capability 무늬(createRun capabilities와 같은 꼴) · routes: { mcp, native, cli } 또는 (cap) => 탈 길|null
- *  - directTools: 모델이 직접 부를 수 있는 MCP 도구 이름(대체 경로 'tool'을 내보낼지) · codeMode: 쓰기가 후보인 길(기본 true)
+ *  - directTools: 모델이 직접 부를 수 있는 MCP 도구 이름(대체 경로 'tool'을 내보낼지)
+ *  - codeMode: 이 부름에 cm_execute가 열려 있나(기본 true) — 안내의 '쓰기 = 후보' 제약에 쓰고 recommend(task, ctx, { codeMode })로 Router에 넘김
  */
 function buildContext({ request = '', project = null, apps, av = {}, registry, allowed, routes, excluded = [], budget = CC.DEFAULT_BUDGET, recommend = null, directTools = [], codeMode = true, maxRecommend: maxIn = 6 } = {}) {
   let maxRecommend = maxIn;
@@ -225,7 +229,10 @@ function buildContext({ request = '', project = null, apps, av = {}, registry, a
   if (['cross-app', 'experiment'].includes(task.kind) && maxRecommend === 6) maxRecommend = 8; // 앱마다 읽기 + 한 번에 길
   const pick = [];
   const seen = new Set();
-  const add = (c, why) => { if (!c || seen.has(c.id) || pick.length >= maxRecommend) return; seen.add(c.id); pick.push({ c, why }); };
+  // 같은 일을 하는 겹치는 길은 하나만(토큰 절약 — 빠진 것도 search/describe로 그대로): batch.exec가 되면 code.execute(같은 bpy · mcp 거울)는 빼고,
+  // 단일 작업에서 set_transform이 되면 batch.*는 뺌
+  const redundant = (id) => (id === 'blender.code.execute' && usableIds.has('blender.batch.exec')) || (/^blender\.batch\./.test(id) && ['single-write', 'single-read'].includes(task.kind) && usableIds.has('blender.object.set_transform'));
+  const add = (c, why) => { if (!c || seen.has(c.id) || pick.length >= maxRecommend || redundant(c.id)) return; seen.add(c.id); pick.push({ c, why }); };
   const ranked = usable.map((c) => ({ c, s: score(c) })).filter((x) => x.s > 0 && (!task.apps.length || task.apps.includes(x.c.app) || task.kind === 'cross-app')).sort((a, b) => b.s - a.s || (a.c.effect === 'read') - (b.c.effect === 'read'));
   const wantsWrite = task.write || ['in-app-batch', 'cross-app', 'experiment'].includes(task.kind);
   if (!wantsWrite) ranked.sort((a, b) => (a.c.effect !== 'read') - (b.c.effect !== 'read')); // 읽기 작업 = 읽기 먼저
@@ -265,7 +272,7 @@ function buildContext({ request = '', project = null, apps, av = {}, registry, a
   const recommended = pick.map(({ c, why }) => hint(c, routeOf(c), why, codeMode));
   const mode = modeOf(routes, conn, routeOf);
   const base = { version: CC.CONTEXT_VERSION, task, mode, connection, recommended, unavailable, alternatives, route: null, searchStillOpen: true };
-  if (typeof recommend === 'function') { try { const r = recommend(task, base); if (r && !CC.routeErrors(r).length) base.route = r; } catch { /* Router 실패 = 추천 없음(경로 강제 안 함) */ } }
+  if (typeof recommend === 'function') { try { const r = recommend(task, base, { codeMode }); if (r && !CC.routeErrors(r).length) base.route = r; } catch { /* Router 실패 = 추천 없음(경로 강제 안 함) */ } }
   let text = render(base, project);
   // 예산: 덜 맞는 뒤쪽 추천부터 예시를 줄이고, 그래도 넘으면 뒤쪽 추천을 '이름만'으로(앞 2개는 전부 유지 — 필요한 정보 희생 금지)
   for (let i = recommended.length - 1; CC.estimateTokens(text) > budget && i >= 2; i--) { recommended[i] = { ...recommended[i], example: undefined, brief: true }; text = render(base, project); }
@@ -296,7 +303,10 @@ function render(ctx, project) {
   }
   if (!ctx.recommended.length) L.push('- (nothing matched the request among usable capabilities — search with capabilities.search, or see alternatives)');
   for (const u of ctx.unavailable) L.push(`Not usable here: ${u.id} — ${u.reason}.${u.alternative ? ` Instead: ${u.alternative.how}` : ' No equivalent path in this call.'}`);
-  if (ctx.route) L.push(`Route hint: ${ctx.route.route}${ctx.route.tool ? ` (${ctx.route.tool})` : ''} — ${ctx.route.why.slice(0, 3).join('; ')}. A hint only; pick another path if it fits better.`);
+  if (ctx.route) {
+    const inner = Array.isArray(ctx.route.inner) ? ctx.route.inner.filter((x) => x && x.use && x.use.length).map((x) => `${x.app}: ${x.use.join(' | ')}`) : [];
+    L.push(`Route hint: ${ctx.route.route}${ctx.route.tool ? ` (${ctx.route.tool})` : ''} — ${ctx.route.why.slice(0, 3).join('; ')}.${inner.length ? ` Inside the program use: ${inner.join(' · ')}.` : ''} A hint only; pick another path if it fits better.`);
+  }
   return L.join('\n');
 }
 

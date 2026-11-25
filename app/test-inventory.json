@@ -437,6 +437,7 @@
     "node CM-07 벤치 배선(가짜 CLI · 진짜 bpy): B01·B09 세 arm — 도구 노출이 arm마다 다르고 판정·기록이 readback으로",
     "node CM-07 벤치: 순서 섞기는 seed로 재현 · CLI json(실제 2.1.332 꼴)에서 usage·num_turns를 읽고 없으면 unknown · 파이썬 repr 읽기",
     "node Router 끼움 자리: recommend(task, ctx)가 계약 꼴이면 route에 · 틀리거나 throw면 null(경로 강제 없음)",
+    "node Router(claude/cmo-router recommendRoute) 끼움: route·inner(프로그램 안에서 쓸 길)가 안내 글에 · codeMode 꺼짐이면 code-mode를 권하지 않음 · batch id 추천·대체",
     "node adaptExecuteTool: cm_execute의 고정 capability 이름 목록을 빼고 작업 적응형으로",
     "node 검색: 한/영·전문용어·동의어(위치=location=transform=이동 · 재질=material · 노드=node · 소리=audio=pd) · 순위",
     "node 계약: 모양 검사 · 근사 토큰(방법 표시) · RouteRecord는 모르는 값을 지어내지 않음",

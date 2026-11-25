@@ -86,7 +86,8 @@ test('작업 꼴: 단일 읽기·쓰기·한 프로그램 배치·여러 앱·�
   assert.deepEqual(X.analyzeTask('Blender 측정값을 Max 소리 파라미터로 보내').apps.sort(), ['blender', 'max']);
   // in-app-batch는 그 앱의 코드/배치 길을 맨 앞에(5절: 반복은 프로그램 안에서)
   const c = X.buildContext({ request: B02, av: { blender: { ok: true } }, registry: reg(), routes: { mcp: true, native: true } });
-  assert.equal(c.recommended[0].id, 'blender.code.execute', c.recommended.map((h) => h.id).join());
+  assert.ok(['blender.batch.exec', 'blender.batch.set_transform', 'blender.code.execute'].includes(c.recommended[0].id), c.recommended.map((h) => h.id).join());
+  assert.ok(!(c.recommended.some((h) => h.id === 'blender.batch.exec') && c.recommended.some((h) => h.id === 'blender.code.execute')), '같은 bpy 길 둘을 겹쳐 싣지 않음');
 });
 
 test('검색: 한/영·전문용어·동의어(위치=location=transform=이동 · 재질=material · 노드=node · 소리=audio=pd) · 순위', () => {
@@ -214,4 +215,22 @@ test('실측 판 과제 글 그대로(tools/cm-bench-tasks · "Renat Table" 제�
     assert.ok(!ids.includes('blender.object.set_transform') && ids.includes('blender.code.execute'), `${id}: ${ids}`);
     assert.ok(b.tokens.estimate <= 1500, `${id}: ${b.tokens.estimate}`);
   }
+});
+
+test('Router(claude/cmo-router recommendRoute) 끼움: route·inner(프로그램 안에서 쓸 길)가 안내 글에 · codeMode 꺼짐이면 code-mode를 권하지 않음 · batch id 추천·대체', () => {
+  const { recommendRoute } = require('./cm-route.cjs');
+  const T = require('../tools/cm-bench-tasks.cjs'); const tasks = T.TASKS || T;
+  const on = X.buildContext({ request: tasks.B09.prompt, av: { blender: { ok: true } }, registry: reg(), routes: { mcp: true, native: true }, apps: ['blender'], recommend: recommendRoute });
+  assert.deepEqual(CC.contextErrors(on), []);
+  assert.ok(on.route, '추천 경로'); assert.match(on.text, /Route hint: /);
+  if (on.route.route === 'code-mode') assert.match(on.text, /Inside the program use: blender: blender\.batch\.exec/);
+  assert.ok(on.recommended.some((h) => /^blender\.batch\./.test(h.id)), on.recommended.map((h) => h.id).join());
+  const off = X.buildContext({ request: tasks.B09.prompt, av: { blender: { ok: true } }, registry: reg(), routes: { mcp: true, native: true }, apps: ['blender'], recommend: recommendRoute, codeMode: false });
+  assert.notEqual(off.route.route, 'code-mode', 'cm_execute가 없는 부름에는 Code Mode를 권하지 않음');
+  const b2 = X.buildContext({ request: tasks.B02.prompt, av: { blender: { ok: true } }, registry: reg(), routes: { mcp: true }, apps: ['blender'], recommend: recommendRoute });
+  assert.equal(b2.route.route, 'app-code'); assert.equal(b2.route.tool, 'blender_execute_code');
+  // MCP 전용 + set_transform 허락 밖 + batch 허락 → 대체는 batch.set_transform(타입 있는 길, mcp로도 탐)
+  const b1 = X.buildContext({ request: tasks.B01.prompt, av: { blender: { ok: true } }, registry: reg(), routes: { mcp: true }, apps: ['blender'], allowed: [...ARM_B, 'blender.batch.*'] });
+  const u = b1.unavailable.find((x) => x.id === 'blender.object.set_transform');
+  assert.equal(u.alternative.use, 'blender.batch.set_transform'); assert.ok(b1.recommended.some((h) => h.id === 'blender.batch.set_transform' && h.route === 'mcp'));
 });
