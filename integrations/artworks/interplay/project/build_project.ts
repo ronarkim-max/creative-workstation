@@ -119,7 +119,8 @@ export function buildInterplayProject(scene: SceneRead, music: MusicSection): { 
   }
   run('ip-3', '조형 ↔ 노래 잇기(① 면적 → Pd · ④ 맥박 → Bloom)', [{ type: 'blend.links', args: { nodeId, links } }])
   const doc = store.getSnapshot().document
-  const tl = { ...defaultTimeline(doc), tempo: [{ atBeat: 0, bpm: BPM }], beatsPerBar: 4 }
+  // 32마디 되풀이(전시처럼 계속 돎 — PC 11-25: 되풀이 없이 끝을 지나면 소리·시퀀서 출력이 멈춤)
+  const tl = { ...defaultTimeline(doc), tempo: [{ atBeat: 0, bpm: BPM }], beatsPerBar: 4, loop: { startBeat: 0, lengthBeats: BARS * 4 } }
   run('ip-4', '월드 타임라인 96 BPM', [{ type: 'timeline.set', args: { timeline: tl } }])
   // ② 소리 → TD: 앱 안 Pd [s cw_out_level] → 법칙(사람이 고치는 식) → TD /interplay/from_app value0
   const lawLevel = exprNode(N.LAW_LEVEL, 'x'); lawLevel.label = 'Pd 소리 크기 → TD(그대로)'

@@ -2024,7 +2024,10 @@
       }
     ],
     "beatsPerBar": 4,
-    "loop": null,
+    "loop": {
+      "startBeat": 0,
+      "lengthBeats": 128
+    },
     "leader": "app-result",
     "tempoOwner": "app"
   }

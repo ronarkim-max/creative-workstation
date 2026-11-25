@@ -74,7 +74,7 @@ BEAT = "(op('/cw_probe/world_beat')['world_beat'] if op('/cw_probe/world_beat') 
 
 noise = place(ip.create(noiseTOP, 'noise'), 300, 300)
 setp(noise, 'resolutionw', 1280); setp(noise, 'resolutionh', 720); setp(noise, 'outputresolution', 'custom')
-setp(noise, 'type', 'sparse') or True
+setp(noise, 'type', 'simplex3d')  # GPU 잡음 — 'sparse'는 CPU로 1280x720을 매 프레임 계산(진짜 TD 11-25: FPS 31 → 3 의심)
 setp(noise, 'mono', False)
 expr(noise, 'tz', '%s * 0.25' % BEAT)
 expr(noise, 'amp', '0.15 + 1.2 * %s * op(\'/interplay/k_gain\')[\'gain\']' % LV)
