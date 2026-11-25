@@ -9,6 +9,7 @@
  */
 import { qdSearch, type QdResult, type Measured } from '../src/loop/map-elites.ts'
 import { spectralCentroid } from '../src/loop/ddsp.ts'
+import { createHash } from 'node:crypto'
 import { runPatch } from './pd-dsptest/engine.ts'
 
 export type Stage =
@@ -65,9 +66,21 @@ export const ruleSet = (g: StructGenome) => [...new Set(g.stages.map((s) => s.ki
 export const SR = 16000, SECONDS = 1
 export const RANGES: [[number, number], [number, number]] = [[Math.log2(50), Math.log2(8000)], [0, 1.2]]
 /** 진짜 Pd에서 그려 두 성질. 무음 = 무게중심 바닥 칸·변동 0(깨짐 아님) */
-export function measureStruct(g: StructGenome): Measured & { rms?: number } {
+/** 진짜 Pd 오프라인 그리기 한 번(모든 출력 채널 PCM float32) */
+export const renderStruct = (g: StructGenome) => runPatch(patchOf(g), { seconds: SECONDS, engine: 'native', sampleRate: SR })
+/**
+ * PCM 전체의 바이트 지문(검토 항목 7 · 11-26): 채널마다 float32 바이트 그대로 sha256 — '비트 같음'은 이 지문이 같을 때만 말한다.
+ * 계약 범위: 같은 pd-serve 바이너리·같은 기계·같은 표본율/길이에서의 재현. 다른 환경(다른 Pd 판·CPU·컴파일러)의 비트 동일은 계약이 아니다.
+ */
+export function pcmHash(out: readonly Float32Array[]): string {
+  const h = createHash('sha256')
+  for (const ch of out) { h.update(`ch${ch.length};`); h.update(new Uint8Array(ch.buffer, ch.byteOffset, ch.byteLength)) }
+  return h.digest('hex')
+}
+export function measureStruct(g: StructGenome, keep?: { pcm?: Float32Array[] }): Measured & { rms?: number } {
   let r
-  try { r = runPatch(patchOf(g), { seconds: SECONDS, engine: 'native', sampleRate: SR }) } catch (e) { return { ok: false, desc: [0, 0], why: `엔진: ${(e as Error).message.slice(0, 60)}` } }
+  try { r = renderStruct(g) } catch (e) { return { ok: false, desc: [0, 0], why: `엔진: ${(e as Error).message.slice(0, 60)}` } }
+  if (keep) keep.pcm = r.out
   if (/error|couldn't create/i.test(r.log)) return { ok: false, desc: [0, 0], why: '엔진 오류 줄' }
   const x = r.out[0]!
   for (let i = 0; i < x.length; i++) if (!Number.isFinite(x[i]!)) return { ok: false, desc: [0, 0], why: 'NaN/Inf' }
@@ -99,6 +112,10 @@ export function explore(mode: Mode, o: { budget: number; seed: number; bins?: [n
   }
   return qdSearch<StructGenome>({ ranges: RANGES, bins: o.bins ?? [6, 6], budget: o.budget, initial: Math.min(8, o.budget), seed: o.seed, random, mutate, evaluate: measureStruct, search: mode === 'struct-map-elites' ? 'map-elites' : 'random' })
 }
+/** 보관소 정규화(검토 항목 7): 칸 번호마다 유전자·성질 그대로 + 깨짐 기록 — '같은 보관소'는 이것이 같을 때만 */
+export function archiveOf(a: QdResult<StructGenome>) {
+  return { bins: a.bins, evaluations: a.evaluations, broken: a.broken, curve: a.curve, cells: a.cells.map((c, i) => (c ? { cell: i, genome: c.genome, desc: c.desc } : null)).filter((c) => c !== null) }
+}
 export function summary(a: QdResult<StructGenome>) {
   const el = a.cells.filter((c): c is NonNullable<typeof c> => !!c)
   return { filled: a.filled, evaluations: a.evaluations, runnable: (a.evaluations - a.broken.count) / a.evaluations, broken: a.broken.reasons, distinctRules: new Set(el.map((e) => ruleSet(e.genome))).size, rules: [...new Set(el.map((e) => ruleSet(e.genome)))].sort() }
@@ -118,9 +135,12 @@ export function intervene(g: StructGenome, iv: Intervention): StructGenome | nul
 export interface Effect { stage: number; principle: string; kind: Intervention['kind']; desc: [number, number]; change: number; evidence: '개입으로 달라짐' | '개입해도 그대로' }
 /** 성질 변화(정규화 거리 — 두 축 범위로 나눔). 문턱 0.1 = 칸 하나 남짓(6칸) */
 const dist = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) / (RANGES[0][1] - RANGES[0][0]), (a[1] - b[1]) / (RANGES[1][1] - RANGES[1][0]))
-export function interventions(g: StructGenome): { base: Measured; repro: boolean; effects: Effect[] } {
-  const base = measureStruct(g), again = measureStruct(g)
-  const repro = base.ok && again.ok && base.desc[0] === again.desc[0] && base.desc[1] === again.desc[1]
+export function interventions(g: StructGenome): { base: Measured; repro: boolean; reproHash: [string, string]; reproFrames: number; effects: Effect[] } {
+  // 재현 = 같은 조건 두 번 그린 PCM 전체의 바이트 지문이 같음(옛 판은 성질 숫자 두 개만 비교 — 그것으로 '비트 같음'이라 할 수 없었음)
+  const k1: { pcm?: Float32Array[] } = {}, k2: { pcm?: Float32Array[] } = {}
+  const base = measureStruct(g, k1), again = measureStruct(g, k2)
+  const h1 = k1.pcm ? pcmHash(k1.pcm) : '', h2 = k2.pcm ? pcmHash(k2.pcm) : ''
+  const repro = base.ok && again.ok && !!h1 && h1 === h2
   const effects: Effect[] = []
   g.stages.forEach((s, i) => {
     for (const kind of ['remove', 'constant'] as const) {
@@ -130,7 +150,7 @@ export function interventions(g: StructGenome): { base: Measured; repro: boolean
       effects.push({ stage: i, principle: principleOf({ base: g.base, stages: [s] }), kind, desc: m.desc, change: Math.round(change * 1e4) / 1e4, evidence: change > 0.1 ? '개입으로 달라짐' : '개입해도 그대로' })
     }
   })
-  return { base, repro, effects }
+  return { base, repro, reproHash: [h1, h2], reproFrames: k1.pcm?.[0]?.length ?? 0, effects }
 }
 /** 원리 = 현상(성질)을 문턱 안에서 지키는 가장 작은 단 부분집합(빼기만 — 차례는 원래대로). 지수 탐색이지만 단 ≤ 4라 ≤ 16번 */
 export function extractPrinciple(g: StructGenome, tol = 0.1): { stages: Stage[]; desc: [number, number]; tried: number } {

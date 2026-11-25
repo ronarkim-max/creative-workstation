@@ -17087,11 +17087,14 @@
     "lists arriving have 1–2 numbers, or come from rewritten literal messages",
     "end-of-ramp bang outlet has no Pd counterpart (cords reported unsupported)",
     "vline~ starts sample-accurately at logical time; Max line~ start within a vector not checked",
-    "initial argument other than 0 not kept (approximate)"
+    "initial argument other than 0 not kept (approximate)",
+    "Max-side timing measured only for: 2-segment literal message, 44.1 kHz, one Max 9 recording (vector size, exact Max version, overdrive not recorded)"
    ],
    "counterexamples": [
     "old converter: max/line~ placeholder → silence",
-    "envelope \"1 2 0 405\" vs analytic: error < one sample of the attack slope; peak/bottom ±1 sample; cyclone/line~ within the same bound"
+    "envelope \"1 2 0 405\" vs analytic: error < one sample of the attack slope; peak/bottom ±1 sample; cyclone/line~ within the same bound",
+    "Max 9 (PC, AIX-2, re-judged 2026-11-26 with app/tools/envelope-judge.ts): peak 88.20 / zero 17948.23 samples vs formula 88.2 / 17948.7 (within ±1); Max decay ramp ~0.47 sample earlier than Pd vline~; shape gap 0.0022 at the corner (Max puts the target on the segment's last sample); first exact-zero sample Max 17948 vs Pd 17949",
+    "old AIX-2 judge reported zero 1.7 samples early (FAIL): threshold |v|<=1e-4 compared with the true zero time — a judge bias (-D*1e-4 = -1.79 samples on an ideal waveform), not an engine difference"
    ],
    "evidence": {
     "engine": "Pure Data 0.56.5 (pd-serve, libpd)",
@@ -17099,10 +17102,18 @@
      "app/tools/semport-dsp.test.ts"
     ],
     "checked_at": "2026-11-25",
-    "grade": "real-engine (VM) — not run against Max"
+    "grade": "real-engine (VM) — not run against Max",
+    "max_check": {
+     "what": "one PC Max 9 recording of fixtures/envelope.maxpat (envelope-max.wav sha256 b9b2b1fd63f3e4be2c52f216c9f90e3d8febaf5867196ee63a50927def15c9e9)",
+     "result": "docs/working/evidence/AIX2-20261125/aix2-judge-v2-result.json",
+     "checked_at": "2026-11-26",
+     "grade": "real Max 9 recording ×1 (PC) — not repeated"
+    }
    },
    "revalidate_on": [
-    "Pd version change"
+    "Pd version change",
+    "other sample rate or signal vector size in Max",
+    "lists of 3+ segments or retrigger mid-ramp (not measured in Max)"
    ]
   },
   {

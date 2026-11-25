@@ -1,0 +1,79 @@
+{
+ "judge": "app/tools/envelope-judge.ts (정의는 파일 머리 · 시험 app/tools/envelope-judge.test.ts) · 허용 ±1표본·모양 1/A+1LSB(옛 판정기와 같음)",
+ "recording": {
+  "file": "envelope-max.wav",
+  "sha256": "b9b2b1fd63f3e4be2c52f216c9f90e3d8febaf5867196ee63a50927def15c9e9",
+  "sr": 44100,
+  "bits": 16,
+  "ch": 2,
+  "frames": 60736,
+  "how": "PC 실 Max 9 · envelope-rec.maxpat(시험 사본: dac~와 같은 신호 → sfrecord~ 2) · maxmsp-mcp로 dsp start → rec open/start → `go bang` → `go2 0.8` → stop · 2026-11-25 12:53Z · 표본 1회",
+  "notRecorded": "Max 정확한 판 번호 · 신호 벡터 크기 · 오디오 장치/드라이버 · 오버드라이브 설정"
+ },
+ "max": {
+  "onset": 7041.001361892394,
+  "attackSlope": 0.011337865654211727,
+  "decaySlope": -0.00005598947047061444,
+  "peakTime": 88.20002198813563,
+  "peakWant": 88.2,
+  "passPeak": true,
+  "decayStart": 87.72542019005414,
+  "zeroTime": 17948.226539321746,
+  "zeroWant": 17948.7,
+  "passZero": true,
+  "shapeErr": 0.0022524970748684092,
+  "shapeTol": 0.011368386058850623,
+  "passShape": true,
+  "firstExactZero": 17948,
+  "modelFirstExactZero": 17949,
+  "tolSamples": 1,
+  "legacy": {
+   "zeroAt": 17947,
+   "wantSameRule": 17946.913950000002
+  }
+ },
+ "pd": {
+  "onset": -0.9999989549207041,
+  "attackSlope": 0.011337868466043855,
+  "decaySlope": -0.00005598947397866193,
+  "peakTime": 88.20000011421298,
+  "peakWant": 88.2,
+  "passPeak": true,
+  "decayStart": 88.20000115183078,
+  "zeroTime": 17948.700001225214,
+  "zeroWant": 17948.7,
+  "passZero": true,
+  "shapeErr": 3.0725774702311526e-8,
+  "shapeTol": 0.011337868480725623,
+  "passShape": true,
+  "firstExactZero": 17949,
+  "modelFirstExactZero": 17949,
+  "tolSamples": 1,
+  "legacy": {
+   "zeroAt": 17947,
+   "wantSameRule": 17946.913950000002
+  }
+ },
+ "pd16": {
+  "onset": -1.0000584906804915,
+  "attackSlope": 0.01133785132671026,
+  "decaySlope": -0.00005598947399656063,
+  "peakTime": 88.20013344540436,
+  "peakWant": 88.2,
+  "passPeak": true,
+  "decayStart": 88.20046885604245,
+  "zeroTime": 17948.700463219786,
+  "zeroWant": 17948.7,
+  "passZero": true,
+  "shapeErr": 0.00001540294227453387,
+  "shapeTol": 0.011368386058850623,
+  "passShape": true,
+  "firstExactZero": 17950,
+  "modelFirstExactZero": 17950,
+  "tolSamples": 1,
+  "legacy": {
+   "zeroAt": 17947,
+   "wantSameRule": 17946.913950000002
+  }
+ }
+}
