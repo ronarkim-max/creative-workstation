@@ -58,3 +58,29 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
 const codeModeWriteOn = (env = process.env) => env.CW_CODE_MODE === 'hybrid-preview' && env.CW_CODE_MODE_WRITE === '1';
 
 module.exports = { WRITE_TOOLS, createWriteFacade, codeModeWriteOn };
+
+/**
+ * ai-mcp.cjs(직접 MCP 길)에 붙이는 작은 고리 — 플래그 켜졌을 때만. ai-mcp는 세 줄만 부른다(tools·handles·call) — 그 파일 크기를 늘리지 않으려고 여기.
+ * 앱 작품 연결(av.app)은 화면 질문(work.ask)이 있으면 켜짐 — 화면이 cm-work 작품을 안 넣었으면 begin이 baseline을 못 잡아 정직하게 거절.
+ * 채택(commit)은 사람만: ai-mcp가 돌려주는 codeModeWrite.commit(runId, {parts}) — 화면 승인 단추 연결은 다음 작업(CM-03 문서 5절).
+ */
+function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now }) {
+  let f = null; let blenderOk = false;
+  const facade = () => (f = f || createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: journal(), car, app: work ? { ask: work.ask } : null, av: () => ({ blender: { ok: blenderOk && !!car }, app: { ok: !!work } }), now }));
+  return {
+    on,
+    /** 그 부름의 도구 목록에 쓰기 façade(읽기 façade의 cm_execute를 쓰기 쪽으로 바꿈) */
+    tools(tools, av) {
+      if (!on) return tools;
+      blenderOk = !!(av && av.blender && av.blender.ok);
+      const inspect = { name: 'cm_inspect', description: 'Code Mode: status, journal and diff of a run started by cm_execute in this session.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } };
+      return [...tools.filter((t) => t.name !== 'cm_execute' && t.name !== 'cm_inspect'), ...WRITE_TOOLS, inspect];
+    },
+    handles: (name) => on && /^cm_(execute|rollback|inspect)$/.test(name),
+    call: (name, args) => facade().call(name, args),
+    commit: (runId, opts) => facade().commit(runId, opts),
+    rollback: (runId) => facade().rollback(runId),
+  };
+}
+
+module.exports.aiMcpWriteHook = aiMcpWriteHook;

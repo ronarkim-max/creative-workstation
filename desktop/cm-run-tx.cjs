@@ -79,7 +79,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
     const ctx = await broker.createRun({ intent, apps, capabilities: caps, limits });
     if (!ctx || !ctx.runId) return ctx;
-    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], staged: [], preview: null, outcome: null, at: now() });
+    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], preview: null, outcome: null, at: now() });
     return ctx;
   }
 
@@ -87,7 +87,12 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   async function runEntries(tx) {
     if (!tx.baseline.blender) return { entries: [], hash: null };
     const l = await log();
-    return { entries: l.entries.filter((e) => e.id > tx.baseline.blender.lastEntry), hash: l.hash };
+    const after = l.entries.filter((e) => e.id > tx.baseline.blender.lastEntry);
+    const mine = after.filter((e) => tx.sentShas.has(e.code_sha));
+    // 우리 첫 기록 뒤에 남의 기록(다른 쓰기)이 끼었으면 우리 첫 기록으로 되돌릴 때 그것까지 지워짐 → foreign으로 알림(덮지 않음)
+    const first = mine.length ? Math.min(...mine.map((e) => e.id)) : null;
+    const foreign = after.filter((e) => !tx.sentShas.has(e.code_sha) && first !== null && e.id > first);
+    return { entries: mine, foreign, others: after.length - mine.length, hash: l.hash };
   }
 
   async function rollbackBlender(tx) {
@@ -96,6 +101,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     try { st = await runEntries(tx); } catch (e) { return { status: 'unknown', detail: e.message }; }
     if (st.hash === tx.baseline.blender.hash) return { status: 'rolled-back', detail: st.entries.length ? '장면이 이미 baseline과 같음' : 'Blender 쓰기 없음', readback: st.hash };
     if (!st.entries.length) return { status: 'unknown', detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash };
+    if (st.foreign.length) return { status: 'unknown', detail: `이 run의 Blender 쓰기 뒤에 다른 쓰기 ${st.foreign.length}개가 끼었어요 — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
     const first = Math.min(...st.entries.map((e) => e.id));
     const r = await car.internal({ type: 'mcp', action: 'revert', entry: first, gen: GEN }).catch((e) => ({ ok: false, error: e.message }));
     let back = null; try { back = (await log()).hash; } catch { /* 아래에서 unknown */ }
@@ -154,6 +160,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     const st = tx.baseline.blender ? await runEntries(tx) : null;
     if (st && st.hash !== tx.baseline.blender.hash) {
       if (wantB) {
+        if (!st.entries.length || st.foreign.length) { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', error: { code: C.CODES.STALE_REVISION, detail: 'Blender 장면에 이 run 것이 아닌 쓰기가 섞였어요 — 채택하지 않음(사람 확인)' } }; }
         if (tx.preview && tx.preview.blender && tx.preview.blender.after !== st.hash) { const rb = await rollback(runId, 'Blender가 미리 보기 뒤에 바뀜'); return { ...rb, status: 'rejected', error: { code: C.CODES.STALE_REVISION, detail: 'Blender 장면이 미리 보기 뒤에 바뀌었어요 — 채택하지 않음' } }; }
         blender = { entry: Math.min(...st.entries.map((e) => e.id)), before: tx.baseline.blender.hash, after: st.hash };
       } else { const b = await rollbackBlender(tx); notes.push(`Blender 안 채택: ${b.detail}`); if (b.status === 'unknown') { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', blender: b }; } }

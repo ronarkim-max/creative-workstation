@@ -15,7 +15,10 @@
  * 등록: 기존 registry를 감싼다(withWrites) — cm-registry.cjs는 바꾸지 않음(CM-04 브랜치와 겹치지 않게). 연결 = 그 앱이 지금 붙음(av[app].ok).
  * 디스크에 쓰지 않음(Blender 사본 journal은 사이드카의 기존 임시 폴더).
  */
+const crypto = require('node:crypto');
 const C = require('./cm-contract.cjs');
+/** 사이드카 기록의 code_sha와 같은 꼴(sha256 앞 16자) — 이 run이 보낸 쓰기만 골라 되돌리려고 */
+const codeSha = (code) => crypto.createHash('sha256').update(String(code), 'utf8').digest('hex').slice(0, 16);
 
 const GEN = Object.freeze({ work: 'cm-write', seq: 0 });
 const NUM = { type: 'number', minimum: -1e6, maximum: 1e6 };
@@ -118,6 +121,7 @@ function writeRoute({ car, app, txOf }) {
       if (SIDE_KIND[cap.id]) {
         const kind = SIDE_KIND[cap.id];
         const params = kind === 'execute_code' ? { code: env.lowered.code } : kind === 'get_object_info' ? { name: args.name } : {};
+        if (kind === 'execute_code') tx.sentShas.add(codeSha(params.code)); // 보내기 전에(답이 사라져도 기록에서 우리 것을 알아봄)
         const r = await car.internal({ type: 'mcp', action: 'command', command: { type: kind, params }, gen: GEN });
         if (!r || !r.ok) {
           if (kind === 'execute_code') return C.unknown(null, 'native', `사이드카 답 없음(됐는지 몰라요 — 되돌리기는 장면 다시 읽기로 확인): ${r && r.error}`);
@@ -145,4 +149,4 @@ function writeRoute({ car, app, txOf }) {
 }
 const safeJson = (t) => { try { return JSON.parse(String(t)); } catch { return String(t ?? '').slice(0, 4000); } };
 
-module.exports = { WRITE_CAPS, CHANNELS, blenderTransformCode, withWrites, writeRoute, GEN };
+module.exports = { WRITE_CAPS, CHANNELS, blenderTransformCode, withWrites, writeRoute, GEN, codeSha };

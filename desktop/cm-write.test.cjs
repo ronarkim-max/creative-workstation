@@ -65,7 +65,8 @@ test('CM-03 진짜 bpy: 읽기 → 측정값으로 작품 값 → Blender 값 �
   const rate = () => store.getSnapshot().document.composition.nodes['node-sensor-noise'].params.find((p) => p.id === 'rate').base;
 
   let hook = null; // 실패 주입 자리(사이드카 명령 직전)
-  const carH = { internal: async (req) => { if (hook) await hook(req); return car.internal(req); } };
+  let lose = null; // 응답 유실 주입: 명령은 진짜로 보내고 답만 버림
+  const carH = { internal: async (req) => { if (hook) await hook(req); const r = await car.internal(req); if (lose && lose(req)) { lose = null; return { ok: false, error: '시간 초과(시험이 답을 버림)' }; } return r; } };
   const app = { ask: (q) => cmw.answerCm(q) };
   const sandbox = createSandbox();
   const journal = createJournal();
@@ -199,5 +200,48 @@ test('CM-03 진짜 bpy: 읽기 → 측정값으로 작품 값 → Blender 값 �
     assert.equal(await sceneHash(), changed, 'Blender는 덮지 않음'); assert.equal(rate(), 0.5, '작품 쪽은 되돌림');
     assert.match(errors.concat(notes).join('\n'), /덮지 않았|덮지 않음|바뀌어/);
     assert.equal(sha(original), shaOriginal, '원본 .blend 지문 끝까지 그대로');
+  });
+  await t.test('9. Blender stale: 사람이 run 도중 Blender를 고침 → Blender 쓰기 거절(덮지 않음) · 사람 값 그대로', async () => {
+    hook = async (req) => { if (req.command && req.command.type === 'get_object_info') { hook = null; await car.internal({ type: 'mcp', action: 'command', command: { type: 'execute_code', params: { code: "bpy.context.scene.objects['Camera'].location = (6, -6, 4)" } }, gen: G }); } };
+    const before = await sceneHash();
+    const r = await f.execute({ code: PROGRAM.replace('__TAIL__', '') });
+    assert.match(JSON.stringify(r.worker.error), /stale-revision/);
+    assert.equal(r.state, 'blocked', '이 run의 Blender 기록 없이 장면이 baseline과 달라짐 → 덮지 않고 UNKNOWN/BLOCKED');
+    assert.equal(r.blender.status, 'unknown'); assert.notEqual(await sceneHash(), before);
+    assert.deepEqual(await loc('Camera'), [6, -6, 4], '사람 값 그대로'); assert.equal(rate(), 0.5);
+  });
+
+  await t.test('10. 응답 유실(Blender 쓰기는 됐는데 답이 없음) → unknown · 다시 안 보냄 · 사이드카 기록으로 찾아 rollback · readback', async () => {
+    const start = await sceneHash();
+    lose = (req) => req.command && req.command.type === 'execute_code';
+    const r = await f.execute({ code: `
+      const b = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'scale', value: [2, 2, 2] });
+      return b.status;` });
+    assert.equal(r.worker.value, 'unknown', 'AI 프로그램은 unknown을 받음(성공으로 안 침)');
+    assert.equal(r.state, 'rolled-back', JSON.stringify(r)); assert.equal(r.blender.readback, start);
+    assert.equal(journal.get(r.runId).calls.filter((c) => c.capability === 'blender.object.set_transform').length, 1, '자동 재시도 없음');
+    assert.equal(sha(original), shaOriginal);
+  });
+  await t.test('11. 직접 MCP 길(ai-mcp.cjs)에 붙은 쓰기 façade: 플래그 꺼짐 = 없음 · 켜짐 = cm_execute(후보) → 사람 commit → Ctrl+Z', async () => {
+    const { createAiMcp } = require('./ai-mcp.cjs');
+    const work = { ask: (q) => cmw.answerCm(q) };
+    const start = await sceneHash(); // 8·9에서 사람 자리가 Camera를 바꿈 — 이 시험의 시작 장면
+    const off = createAiMcp({ car, work, node: () => ({ command: process.execPath }), codeMode: true, codeModeWrite: false });
+    const p0 = await off.prepare({ apps: ['blender'] }); assert.ok(!p0.tools.includes('cm_rollback')); await p0.finish();
+    const on = createAiMcp({ car, work, node: () => ({ command: process.execPath }), codeMode: true, codeModeWrite: true });
+    const p1 = await on.prepare({ apps: ['blender'] });
+    assert.ok(p1.tools.includes('cm_execute') && p1.tools.includes('cm_rollback') && !p1.tools.includes('cm_commit'), p1.tools.join(','));
+    const run = on._run();
+    const r = await on._call(run, run.servers, 'cm_execute', { code: PROGRAM.replace('__TAIL__', ''), intent: 'ai-mcp 길' });
+    assert.equal(r.isError, false, r.text);
+    const v = JSON.parse(r.text);
+    assert.equal(v.state, 'preview'); assert.equal(rate(), 0.5);
+    assert.deepEqual(run.calls.map((c) => [c.name, c.route, c.ok]), [['cm_execute', 'code-mode-write', true]]);
+    const c = await on.codeModeWrite.commit(v.runId, { label: 'ai-mcp Code Mode' });
+    assert.equal(c.state, 'committed', JSON.stringify(c)); assert.equal(rate(), 0.8);
+    await p1.finish();
+    u.undo(store); await idle();
+    assert.equal(rate(), 0.5); assert.equal(await sceneHash(), start, 'Blender도 시작 장면');
+    assert.equal(sha(original), shaOriginal);
   });
 });
