@@ -8,10 +8,11 @@ function setAiMcp(m) { aiMcp = m; }
 function aiMcpLast(a) { noArgs('aiMcpLast', a); const r = note ?? (aiMcp ? aiMcp.last() : null) ?? { used: false, why: 'AI를 아직 부르지 않았어요' }; return { status: r.used ? 'used' : 'off', ...r }; }
 async function aiMcpUndo(a) { noArgs('aiMcpUndo', a); const r = aiMcp ? await aiMcp.undoLast() : { ok: false, detail: 'MCP 다리가 없어요' }; return { status: r.ok ? 'applied' : 'rejected', ...r }; }
 /** 부름 하나 준비: { used, config, allowed, note, finish } 또는 null(이유는 aiMcpLast에) */
-async function prepareFor(id, opts) {
+async function prepareFor(id, opts, body) {
   note = null;
   if (id !== 'cli:claude' || !aiMcp) { note = { used: false, why: id === 'cli:codex' ? 'Codex 부름에는 아직 MCP를 붙이지 않았어요(Claude만)' : 'MCP 다리가 없어요' }; return null; }
-  try { return await aiMcp.prepare(opts && opts.apps !== undefined ? { apps: opts.apps } : {}); } catch (e) { note = { used: false, why: `MCP를 준비하지 못했어요: ${e.message}` }; return null; }
+  const request = body && Array.isArray(body.messages) ? body.messages.filter((m) => m && m.role !== 'system').map((m) => String(m.content || '')).join('\n').slice(-4000) : ''; // CMO-3: 요청 글 → 작업 적응형 안내
+  try { return await aiMcp.prepare({ ...(opts && opts.apps !== undefined ? { apps: opts.apps } : {}), request }); } catch (e) { note = { used: false, why: `MCP를 준비하지 못했어요: ${e.message}` }; return null; }
 }
 /** SPEED-PAR-01: 프로그램 하나만 짓는 부름의 다리 — 그 앱의 MCP 도구만(앱 안 작품 도구 없음) · 본래 부름의 기록(note)은 건드리지 않음 */
 async function prepareParts({ app }) {

@@ -139,12 +139,8 @@ function withWrites(reg) {
   const widen = (c) => (c && NATIVE_TOO.has(c.id) ? Object.freeze({ ...c, routes: [...new Set([...c.routes, 'native'])] }) : c);
   const get = (id) => extra.get(id) || widen(reg.get(id));
   const connected = (av = {}) => [...reg.connected(av).map(widen), ...WRITE_CAPS.filter((c) => av[c.app] && av[c.app].ok)];
-  const brief = (c) => ({ id: c.id, app: c.app, effect: c.effect, description: c.description });
-  function search(av, query = '', { app, effect, limit = 20, only } = {}) {
-    const q = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
-    return connected(av).filter((c) => (!app || c.app === app) && (!effect || c.effect === effect) && (!only || only.has(c.id))
-      && q.every((w) => `${c.id} ${c.description} ${c.tool}`.toLowerCase().includes(w))).slice(0, Math.max(1, Math.min(200, limit | 0 || 20))).map(brief);
-  }
+  /** CMO-3: 한/영·동의어·순위·빈 결과 관련 기능·허락 밖 대체(cm-context searchList) — 표면·범위 그대로(등록 ∩ 연결 ∩ only) */
+  const search = (av, query = '', opts = {}) => require('./cm-context.cjs').searchList(connected(av), query, opts);
   function describe(av, ids = [], only) {
     const now = new Map(connected(av).map((c) => [c.id, c]));
     return (Array.isArray(ids) ? ids : [ids]).slice(0, 50).map((id) => now.get(id)).filter((c) => c && (!only || only.has(c.id)))

@@ -159,7 +159,8 @@ test('PICK-APPS-01: 사람이 고른 앱(apps)이 MCP 준비까지 그대로 감
     await assert.rejects(c.askLocalAIPlan({ instruction: 'x', graph: {}, feedback: null, apps: ['ableton'] }), /apps must be/);
     await c.askLocalAIPlan({ instruction: 'x', graph: { nodes: [] }, feedback: null, apps: ['max', 'td'] });
     await c.askLocalAIPlan({ instruction: 'y', graph: { nodes: [] }, feedback: null });
-    assert.deepEqual(seen, [{ apps: ['td', 'max'] }, {}]);
+    assert.deepEqual(seen.map(({ request: _r, ...o }) => o), [{ apps: ['td', 'max'] }, {}]);
+    assert.ok(seen.every((o) => typeof o.request === 'string' && o.request.includes('instruction')), 'CMO-3: 요청 글(사용자 몫만)이 MCP 준비로 감 — 작업 적응형 capability 안내용');
     assert.deepEqual(await c.aiAppsCheck(['td']), { status: 'checked', apps: { td: { ok: true, why: '' } } });
     await assert.rejects(c.aiAppsCheck(['x']), /apps must be/);
   } finally { c.setAiMcp(null); srv.close(); await c.setLocalModel({ model: 'qwen3:4b-instruct' }).catch(() => undefined); }

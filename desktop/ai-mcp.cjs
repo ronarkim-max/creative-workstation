@@ -34,6 +34,7 @@ const { toolList, checkCall, MAX_CALLS, MAX_WRITE } = require('./cm-policy.cjs')
 const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
 const { createSandbox } = require('./cm-sandbox.cjs');
 const cmLock = require('./cm-lock.cjs'); // CM-05: 직접 길 쓰기도 Code Mode run과 같은 자원 lock(섞이지 않게)
+const cmCtx = require('./cm-context.cjs'); // CMO-3 Adaptive Capability Context
 const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview + CW_CODE_MODE_WRITE=1) // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
@@ -121,13 +122,15 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   // toolList(av) = cm-policy.cjs(CM-01 — 등록 정책 ∩ 실제 연결, broker registry와 같은 함수)
 
   /** 한 부름 시작: 다리 서버 + MCP 설정 파일. 쓸 MCP가 없으면 { used: false, why } */
-  async function prepare({ apps, withApp = true } = {}) {
+  async function prepare({ apps, withApp = true, request = '' } = {}) {
     const started = now();
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     let tools = toolList(av);
     if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
     tools = cmw.tools(tools, av); // CM-03(꺼져 있으면 그대로)
+    const cctx = codeMode ? cmCtx.contextFor({ request, av, tools, write: cmw.on, car, work, apps }) : null; // CMO-3: 작업 적응형 capability 안내(로컬 · 모델 호출 0)
+    if (cctx) tools = tools.map((t) => cmCtx.adaptExecuteTool(t, cctx, { append: false }));
     const run = { id: `sess_${crypto.randomBytes(8).toString('hex')}`, started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
     current = run; live.set(run.id, run);
     // PK-18(짓는 도중 끊김): 앱 안 Blender 실행기가 이 부름 중에 멈추면(사람이 끔·죽음·시간 초과) 다시 켠 실행기는 작품의 사본을 다시 연다 —
@@ -158,7 +161,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     const names = tools.map((t) => `mcp__cw__${t.name}`);
     return {
       used: true, session: run.id, config: cfg, allowed: names, tools: tools.map((t) => t.name), // CM-05: session = 이 부름 id
-      note: cmw.note ? cmw.note(noteFor(av, apps), tools) : noteFor(av, apps), // CM-06: 켜졌을 때만 Code Mode 기본 후보 단락
+      note: (cmw.note ? cmw.note(noteFor(av, apps), tools) : noteFor(av, apps)) + (cctx ? `\n\n${cctx.text}` : ''), // CM-06 + CMO-3
+      ...(cctx ? { context: cctx } : {}),
       finish: () => finish(run),
     };
   }

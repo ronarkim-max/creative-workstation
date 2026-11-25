@@ -135,7 +135,7 @@ function subscriptionOnlyEnv(env) {
 const aiMcpCli = require('./ai-mcp-cli.cjs');
 const { setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, noArgs } = aiMcpCli;
 async function runCli(id, body, opts) {
-  const mcp = await aiMcpCli.prepareFor(id, opts);
+  const mcp = await aiMcpCli.prepareFor(id, opts, body);
   try { return await runCliOnce(id, body, mcp && mcp.used ? mcp : null, opts); }
   finally { if (mcp) { try { await mcp.finish(); } catch { /* 기록만 못 남김 */ } } }
 }
