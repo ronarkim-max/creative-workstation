@@ -16,13 +16,8 @@
 | 10 설치·사용 가이드 | 완료(VM/WSL · Windows는 검증 길만) | [PD_MCP_GUIDE_INSTALL_20261125.md](PD_MCP_GUIDE_INSTALL_20261125.md) — 엔진 짓기·MCP 등록(Claude Code·Codex)·CLI/Code Mode 예(돌려 확인)·PC wintest |
 | 11 미구현·한계 | 완료(이번에 엔진으로 찾은 결함 4 — 고치지 않음, FIX-OR-FEATURE 질문 대기) | [RESULTS 11](PD_MCP_RESULTS_20261125.md): ① syncParent가 inlet~/outlet~를 제어로 셈(정상 연결 거절) ② 변환기 `in N`/`out~ N` 인자 ③ 깨진 .maxpat에서 변환기 죽음 ④ dsptest wasm이 ASCII 아닌 글을 조용히 무음으로 |
 | 12 후속 계획 | 완료(계획) | [RESULTS 12](PD_MCP_RESULTS_20261125.md) |
-
 | 6E Custom External 생성(사용자 11-25 14:55 "PC에서도 짓기") | 구현·VM 진짜 엔진 검증 — PC zig·pd.com 실행 전 · 앱 화면 승인 단추 없음 | 브랜치 `claude/pd-ext` · [PD_EXT_GEN_20261125.md](PD_EXT_GEN_20261125.md): 찾기(objects.json) → 칸만 채우는 템플릿(신호·제어) → 정적 검사(본문 낱말 허용 목록·헤더 화이트리스트·금지 이름) → 격리 gcc(`unshare -rn`·prlimit·timeout) → 바깥 기호 허용 목록 → 별도 격리 pd-serve 로드 + dsptest(healthy + 의도) → 사람 승인(TTY `ext-approve.cjs`, AI 도구는 요청만) → 사용(`PD_EXT_USE=1` 승인 폴더 · 앱 wasm은 승인 후 재빌드 `ext-wasm.cjs`, 앱 파일 안 바꿈) · 예제 `cw_wavefold~`(배음 3 +3.1dB·5 −4.2dB·2 −120.8dB)·`cw_bitcrush~`(값 17·유지 9.68) 통과, 틀린 쓰기 실패 · system·토큰 붙인 system·포인터·무한 반복·SIGFPE·NaN 거절/격리 · wasm 출력 = 네이티브 비트 같음 · PC ps1 3개(zig 0.15.2 sha256 고정) — 시험 `desktop/pd-ext-gen.test.cjs` 13(제어 External 포함) |
-| 8 실제 패치 실행·성능 결과 | 미착수 | |
-| 9 Max MCP와 비교표 | 미착수 | |
-| 10 설치·사용 가이드 | 미착수 | |
-| 11 미구현·한계 | 미착수 | |
-| 12 후속 계획 | 미착수 | |
+
 
 
 규칙: 코드·Mock 통과만으로 완료 아님(실제 Pd 엔진 실행 결과 필요). 기존 Max 연동 삭제 금지. 오디오 스레드에 AI·네트워크·파일 I/O 금지. PC 새 설치(Cyclone·ELSE 등)는 사용자 승인 후.
