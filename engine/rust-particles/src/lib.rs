@@ -209,7 +209,36 @@ impl Sim {
     }
 }
 
-// ───────────── wasm 입구(C ABI) — 한 인스턴스에 시뮬레이션 하나. JS 쪽: app/src/loop/particles-rs.ts
+// ───────────── 입구(C ABI) — 한 인스턴스에 시뮬레이션 하나. JS 쪽: app/src/loop/particles-rs.ts
+// 공통 ABI(RUST_INTEGRATION_ARCHITECTURE_20261125.md §1.2)와 맞춤: abi_version · init → 1/0 · 문자열 없음 · init 뒤 메모리 안 커짐 · 패닉 = 트랩.
+// 상태 다루기(`abi`)는 모든 대상에서 컴파일·시험된다(네이티브 cargo test) — wasm에만 있는 것은 가져오기·할당기·패닉 처리뿐.
+pub const ABI_VERSION: u32 = 1;
+/// 한 번에 다룰 수 있는 가장 큰 입자 수(JS simSettings 상한 2000의 여유)
+pub const MAX_COUNT: u32 = 100_000;
+pub mod abi {
+    use super::*;
+    static mut SIM: Option<Sim> = None;
+    #[allow(static_mut_refs)]
+    fn sim() -> &'static mut Sim { unsafe { SIM.as_mut().expect("init 먼저") } }
+    /// 1 = 됨 · 0 = 입자 수가 범위 밖(JS가 JS 판으로 물러남)
+    #[allow(static_mut_refs)]
+    pub fn init(count: u32, seed: f64) -> i32 { if count > MAX_COUNT { return 0 } unsafe { SIM = Some(Sim::new(count as usize, seed)) } 1 }
+    pub fn ptr_x() -> *const f32 { sim().x.as_ptr() }
+    pub fn ptr_y() -> *const f32 { sim().y.as_ptr() }
+    pub fn ptr_a() -> *const f32 { sim().a.as_ptr() }
+    pub fn get_t() -> f64 { sim().t }
+    pub fn set_t(v: f64) { sim().t = v }
+    pub fn get_last_speed() -> f64 { sim().last_speed }
+    pub fn set_last_speed(v: f64) { sim().last_speed = v }
+    #[allow(clippy::too_many_arguments)]
+    pub fn step<T: Trig>(trig: &T, dt: f64, speed: f64, coupling: f64, noise: f64, attract: f64, lag: f64, radius: f64, force: f64) {
+        sim().step(trig, dt, &Settings { speed, coupling, noise, attract, lag, radius }, force)
+    }
+    /// 시험용: 지금 시뮬레이션(네이티브 시험이 x·y·a를 읽음)
+    #[allow(static_mut_refs)]
+    pub fn current() -> Option<&'static Sim> { unsafe { SIM.as_ref() } }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wasm {
     use super::*;
@@ -226,21 +255,18 @@ mod wasm {
         #[inline] fn sin(&self, x: f64) -> f64 { unsafe { jsin(x) } }
         #[inline] fn atan2(&self, y: f64, x: f64) -> f64 { unsafe { jatan2(y, x) } }
     }
-    static mut SIM: Option<Sim> = None;
-    #[allow(static_mut_refs)]
-    fn sim() -> &'static mut Sim { unsafe { SIM.as_mut().expect("init 먼저") } }
-    #[no_mangle] #[allow(static_mut_refs)]
-    pub extern "C" fn init(count: u32, seed: f64) { unsafe { SIM = Some(Sim::new(count as usize, seed)) } }
-    #[no_mangle] pub extern "C" fn ptr_x() -> *const f32 { sim().x.as_ptr() }
-    #[no_mangle] pub extern "C" fn ptr_y() -> *const f32 { sim().y.as_ptr() }
-    #[no_mangle] pub extern "C" fn ptr_a() -> *const f32 { sim().a.as_ptr() }
-    #[no_mangle] pub extern "C" fn get_t() -> f64 { sim().t }
-    #[no_mangle] pub extern "C" fn set_t(v: f64) { sim().t = v }
-    #[no_mangle] pub extern "C" fn get_last_speed() -> f64 { sim().last_speed }
-    #[no_mangle] pub extern "C" fn set_last_speed(v: f64) { sim().last_speed = v }
+    #[no_mangle] pub extern "C" fn abi_version() -> u32 { ABI_VERSION }
+    #[no_mangle] pub extern "C" fn init(count: u32, seed: f64) -> i32 { abi::init(count, seed) }
+    #[no_mangle] pub extern "C" fn ptr_x() -> *const f32 { abi::ptr_x() }
+    #[no_mangle] pub extern "C" fn ptr_y() -> *const f32 { abi::ptr_y() }
+    #[no_mangle] pub extern "C" fn ptr_a() -> *const f32 { abi::ptr_a() }
+    #[no_mangle] pub extern "C" fn get_t() -> f64 { abi::get_t() }
+    #[no_mangle] pub extern "C" fn set_t(v: f64) { abi::set_t(v) }
+    #[no_mangle] pub extern "C" fn get_last_speed() -> f64 { abi::get_last_speed() }
+    #[no_mangle] pub extern "C" fn set_last_speed(v: f64) { abi::set_last_speed(v) }
     #[no_mangle]
     pub extern "C" fn step(dt: f64, speed: f64, coupling: f64, noise: f64, attract: f64, lag: f64, radius: f64, force: f64) {
-        sim().step(&JsTrig, dt, &Settings { speed, coupling, noise, attract, lag, radius }, force)
+        abi::step(&JsTrig, dt, speed, coupling, noise, attract, lag, radius, force)
     }
     #[global_allocator]
     static ALLOC: Bump = Bump;

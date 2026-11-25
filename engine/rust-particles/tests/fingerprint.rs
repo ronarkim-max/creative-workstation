@@ -66,3 +66,17 @@ fn positions_stay_in_unit_square_for_long_runs() {
     assert!(s.x.iter().chain(s.y.iter()).all(|v| (0.0..=1.0).contains(v)), "위치는 [0,1] 안(f32 반올림으로 1.0까지)");
     assert!(s.a.iter().all(|v| v.is_finite()));
 }
+
+#[test]
+fn abi_layer_same_as_sim_and_rejects_huge_count() {
+    use cw_particles::abi;
+    assert_eq!(abi::init(cw_particles::MAX_COUNT + 1, 1.0), 0);
+    assert_eq!(abi::init(300, 3.0), 1);
+    let mut s = Sim::new(300, 3.0);
+    let st = Settings { speed: 1.3, coupling: 0.2, noise: 0.4, attract: 0.3, lag: 2.0, radius: 2.0 };
+    for i in 0..50 { let f = (i % 17) as f64 / 8.0; abi::step(&Fd, 1.0 / 60.0, 1.3, 0.2, 0.4, 0.3, 2.0, 2.0, f); s.step(&Fd, 1.0 / 60.0, &st, f) }
+    let c = abi::current().unwrap();
+    assert_eq!(c.x, s.x); assert_eq!(c.a, s.a); assert_eq!(abi::get_t(), s.t); assert_eq!(abi::get_last_speed(), s.last_speed);
+    assert_eq!(abi::ptr_x(), c.x.as_ptr());
+    abi::set_t(9.0); assert_eq!(abi::get_t(), 9.0);
+}

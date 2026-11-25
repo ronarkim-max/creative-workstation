@@ -18,8 +18,8 @@ function fake(calls: number[][] = []): ParticlesRsFactory {
     let sim: ParticleSim | null = null, n = 0
     const v = (k: number) => new Float32Array(memory.buffer, k * 4 * n, n)
     const ex: Ex = {
-      memory,
-      init(count, seed) { n = count; sim = new ParticleSim(count, seed); const need = Math.ceil((12 * count) / 65536); if (need > 1) memory.grow(need - 1); v(0).set(sim.x); v(1).set(sim.y); v(2).set(sim.a) },
+      memory, abi_version: () => 1,
+      init(count, seed) { n = count; sim = new ParticleSim(count, seed); const need = Math.ceil((12 * count) / 65536); if (need > 1) memory.grow(need - 1); v(0).set(sim.x); v(1).set(sim.y); v(2).set(sim.a); return 1 },
       ptr_x: () => 0, ptr_y: () => 4 * n, ptr_a: () => 8 * n,
       get_t: () => sim!.t, set_t: (t) => { sim!.t = t }, get_last_speed: () => sim!.lastSpeed, set_last_speed: (s) => { sim!.lastSpeed = s },
       step(dt, speed, coupling, noise, attract, lag, radius, force) {
@@ -88,10 +88,15 @@ describe('RUST-PART-01 스위치·잇기', () => {
     expect(off.out.every(Number.isFinite)).toBe(true)
   })
 
-  it('못 만들면 JS 판으로 물러나고 이유를 남김 · 단계가 실패하면 스위치를 끄고 그 실패를 감추지 않음', () => {
+  it('못 만들면(인스턴스 실패·ABI 판 다름·init 거절) JS 판으로 물러나고 이유를 남김 · 단계가 실패하면 스위치를 끄고 그 실패를 감추지 않음', () => {
     setParticlesRsFactory(() => { throw new Error('인스턴스 실패') }); PARTICLES_RS.on = true
     expect(makeParticleSim(30, 1).constructor).toBe(ParticleSim)
     expect(particlesRsStatus().why).toMatch(/못 만듦/)
+    // ABI 판이 다르거나 init을 거절하면 JS 판
+    setParticlesRsFactory(() => ({ ...fake()(), abi_version: () => 2 })); PARTICLES_RS.on = true
+    expect(makeParticleSim(30, 1).constructor).toBe(ParticleSim); expect(particlesRsStatus().why).toMatch(/ABI/)
+    setParticlesRsFactory(() => ({ ...fake()(), init: () => 0 })); PARTICLES_RS.on = true
+    expect(makeParticleSim(30, 1).constructor).toBe(ParticleSim); expect(particlesRsStatus().why).toMatch(/init 거절/)
     const f = fake()
     setParticlesRsFactory(() => { const e = f(); return { ...e, memory: e.memory, step: () => { throw new Error('trap') } } }); PARTICLES_RS.on = true
     const r = makeParticleSim(30, 1)

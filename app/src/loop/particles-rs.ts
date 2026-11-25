@@ -18,9 +18,13 @@ export const PARTICLES_RS = { on: false }
 interface WasmMemory { readonly buffer: ArrayBuffer }
 interface WasmApi { Module: new (b: Uint8Array) => object; Instance: new (m: object, imports: object) => { exports: unknown } }
 const WA = () => (globalThis as unknown as { WebAssembly: WasmApi }).WebAssembly
+/** 공통 ABI 판(RUST_INTEGRATION_ARCHITECTURE_20261125.md §1.2) — 다르면 쓰지 않고 JS 판 */
+export const PARTICLES_ABI = 1
 interface Exports {
   memory: WasmMemory
-  init(count: number, seed: number): void
+  abi_version(): number
+  /** 1 = 됨 · 0 = 못 함(입자 수 범위 밖) */
+  init(count: number, seed: number): number
   ptr_x(): number; ptr_y(): number; ptr_a(): number
   get_t(): number; set_t(v: number): void
   get_last_speed(): number; set_last_speed(v: number): void
@@ -57,8 +61,9 @@ export class ParticleSimRs extends ParticleSim {
   private readonly w: Exports
   constructor(count: number, seed: number, w: Exports) {
     super(0, seed) // JS 쪽 배열·난수는 쓰지 않음(빈 것) — 상태는 모두 wasm 안
+    if (w.abi_version() !== PARTICLES_ABI) throw new Error(`ABI 판이 다름(${w.abi_version()} ≠ ${PARTICLES_ABI})`)
+    if (w.init(count, seed) !== 1) throw new Error(`init 거절(입자 ${count})`)
     this.w = w
-    w.init(count, seed)
     const buf = w.memory.buffer
     const view = (ptr: number) => new Float32Array(buf, ptr, count)
     Object.defineProperties(this, {
@@ -70,6 +75,7 @@ export class ParticleSimRs extends ParticleSim {
   }
   override step(dt: number, s: Pick<SimSettings, 'speed' | 'coupling' | 'noise'> & Partial<Pick<SimSettings, 'attract' | 'lag' | 'radius'>>, force: number): void {
     // JS 판과 같은 기본값(s.attract ?? 0 · s.lag ?? 0 · s.radius ?? 1). 거르기(dt·force·NaN)는 Rust가 JS와 같은 규칙으로
+    if (this.x.buffer !== this.w.memory.buffer) throw new Error('wasm 메모리가 커져 상태 보기가 떨어짐(init 뒤 커지면 안 됨)') // 방어 — 조용히 옛 보기를 쓰지 않음
     try { this.w.step(dt, s.speed, s.coupling, s.noise, s.attract ?? 0, s.lag ?? 0, s.radius ?? 1, force) } catch (e) {
       why = `wasm 단계 실패(이 뒤 새 입자는 JS 판): ${(e as Error).message}`; PARTICLES_RS.on = false; throw e // 조용히 다른 난수로 이어 가지 않음
     }

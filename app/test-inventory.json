@@ -4443,6 +4443,6 @@
     "unit src/loop/particles-rs.test.ts › RUST-PART-01 스위치·잇기 켜고 출구가 있으면 Rust 판 모양: 같은 입력이면 JS 판과 비트까지 같은 x·y·a·t·lastSpeed·정렬도·이웃 그래프",
     "unit src/loop/particles-rs.test.ts › RUST-PART-01 스위치·잇기 바깥에서 보기로 고친 상태(entrain·되살리기 x.set·t)가 다음 단계에 그대로 쓰임",
     "unit src/loop/particles-rs.test.ts › RUST-PART-01 스위치·잇기 SimLive(결과 한 바퀴)가 스위치를 따라 만들고, 켜고 끈 두 판의 정렬도 흐름이 같다",
-    "unit src/loop/particles-rs.test.ts › RUST-PART-01 스위치·잇기 못 만들면 JS 판으로 물러나고 이유를 남김 · 단계가 실패하면 스위치를 끄고 그 실패를 감추지 않음"
+    "unit src/loop/particles-rs.test.ts › RUST-PART-01 스위치·잇기 못 만들면(인스턴스 실패·ABI 판 다름·init 거절) JS 판으로 물러나고 이유를 남김 · 단계가 실패하면 스위치를 끄고 그 실패를 감추지 않음"
   ]
 }

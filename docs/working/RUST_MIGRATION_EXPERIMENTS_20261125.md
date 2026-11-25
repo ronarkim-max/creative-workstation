@@ -2,7 +2,7 @@
 
 > 사용자 지시(11-25 21:00 "RustAnything 도입 및 핵심 엔진 점진적 Rust 전환")의 Agent D 몫: 효과가 클 독립 모듈 하나부터 — 기존 동작 기록 → 기존 성능 → Rust 구현 → 잇는 곳 → 입출력 비교(차등) → 성질 기반 → 벤치(목표 −30%, 절대 기준 아님) → 기존과 병행·기능 스위치(기본 기존) → 실패 시 기존 복귀.
 > 'Rust로 썼다'는 성과가 아니다. 이 문서는 **무엇이 실제로 확인됐고 무엇이 막혔는지**를 나눠 적는다.
-> 읽은 원문: 위 지시 · AGENTS.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · DEV_CHECKS.md · `app/src/loop/particles.ts`·`sim-live.ts`·`port-state.ts`(되살리기)·`trajectory.ts`(기록)·`perf-model.test.ts`(CW-405·CW-408)·`expr-wasm.ts`(우리 wasm 선례) 본문. 병렬 `RUST_INTEGRATION_ARCHITECTURE_20261125.md`(claude/rust-anything)는 원격에 없었음 → 잇는 방식은 **ASSUMPTION**(아래 4절).
+> 읽은 원문: 위 지시 · AGENTS.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · DEV_CHECKS.md · `app/src/loop/particles.ts`·`sim-live.ts`·`port-state.ts`(되살리기)·`trajectory.ts`(기록)·`perf-model.test.ts`(CW-405·CW-408)·`expr-wasm.ts`(우리 wasm 선례) 본문. 병렬 `RUST_INTEGRATION_ARCHITECTURE_20261125.md`(claude/rust-anything)는 실험 도중 원격에 없었고(→ 처음엔 ASSUMPTION), 21:55 뒤 올라온 판(7459c9b) §1.2 공통 ABI·§1.7(첫 이전 = 입자 → 형태 → 밀어내기)을 읽고 ABI를 맞춤(4절).
 
 ## RUST-PART-01 — CPU 입자 시뮬레이션(`particles.ts ParticleSim`)
 
@@ -25,7 +25,7 @@ PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·a
 ### 4. Rust 구현과 잇는 곳
 | 파일 | 무엇 |
 |---|---|
-| `engine/rust-particles/src/lib.rs` | `Sim`(같은 순서·같은 연산) · mulberry32(u32 산술 = `>>>0`·`Math.imul`) · JS `Math.round`/`floor` 규칙 · **step 안 할당 없음**(칸 나누기 = 미리 잡은 CSR, lag 고리·작업 칸 미리) · 칸 감기 표(입자·칸마다 % 두 번 대신 — 값 같음) · 감싼 거리를 비교 셋으로(d ∈ [−1,1]에서 d − round(d)와 IEEE 연산이 같음 — 주석에 이유) · 삼각함수는 **밖에서 받음**(`Trig`) · wasm C ABI(`init`·`ptr_x/y/a`·`get/set_t`·`get/set_last_speed`·`step`) + 늘리기만 하는 할당기(init 한 번) |
+| `engine/rust-particles/src/lib.rs` | `Sim`(같은 순서·같은 연산) · `abi` 층(모든 대상에서 컴파일·cargo test — wasm 전용은 가져오기·할당기·패닉 처리뿐) · mulberry32(u32 산술 = `>>>0`·`Math.imul`) · JS `Math.round`/`floor` 규칙 · **step 안 할당 없음**(칸 나누기 = 미리 잡은 CSR, lag 고리·작업 칸 미리) · 칸 감기 표(입자·칸마다 % 두 번 대신 — 값 같음) · 감싼 거리를 비교 셋으로(d ∈ [−1,1]에서 d − round(d)와 IEEE 연산이 같음 — 주석에 이유) · 삼각함수는 **밖에서 받음**(`Trig`) · wasm C ABI(`abi_version`=1 · `init`→1/0(입자 수 > 100,000이면 0) · `ptr_x/y/a`·`get/set_t`·`get/set_last_speed`·`step`) + 늘리기만 하는 할당기(init 한 번) |
 | `engine/rust-particles/src/fdlibm.rs` | **네이티브 시험 전용** fdlibm cos·sin·atan2(Sun 1993 허락 문구 유지) — V8 `ieee754.cc`와 같은 식. 큰 각도(> 2^19·π/2) 줄이기는 안 옮김(그 범위면 멈추고 알림) |
 | `engine/rust-particles/src/bin/particles-cli.rs` | 네이티브 차등·벤치 입구(run·trig·bench) |
 | `engine/rust-particles/tests/fingerprint.rs` | CW-408 지문이 JS와 같음 · mulberry32 처음 값 · round/floor 규칙 · 나쁜 dt/force · 긴 실행 범위 |
@@ -33,7 +33,7 @@ PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·a
 | `app/src/loop/particles-rs.ts` | 스위치 `PARTICLES_RS.on`(기본 **false**) · `makeParticleSim` · `ParticleSimRs extends ParticleSim`(x·y·a = wasm 메모리 위 Float32Array 보기, t·lastSpeed = wasm 접근) · 삼각함수 가져오기 `{ m: { jcos: Math.cos, jsin: Math.sin, jatan2: Math.atan2 } }`(→ V8과 같은 값) · 시뮬레이션마다 인스턴스 하나(메모리가 init 뒤 안 커짐 → 보기가 떨어지지 않음) |
 | `app/src/loop/sim-live.ts` | 한 줄: `new ParticleSim(…)` → `makeParticleSim(…)`(스위치 꺼짐이면 같은 생성자) |
 
-- **ASSUMPTION(잇는 방식)**: 구조 문서가 없어 기존 선례(EXPR-WASM-01 — 우리 wasm + JS Math 가져오기 · CSP 'wasm-unsafe-eval' 이미 있음)를 따랐다. wasm-bindgen 같은 생성 도구는 쓰지 않음(의존·생성 코드 없음, C ABI 9개). 바뀌면 이 파일 하나만 고치면 된다.
+- 잇는 방식: 기존 선례(EXPR-WASM-01 — 우리 wasm + JS Math 가져오기 · CSP 'wasm-unsafe-eval' 이미 있음)를 따랐고, 구조 문서 §1.2 공통 ABI(abi_version·init 1/0·문자열 없음·init 뒤 메모리 안 커짐·패닉 = 트랩 → JS)와 맞췄다. 다른 점(의도): 오디오 커널의 'f64 표본 + in/out 칸 복사' 대신 상태를 **wasm 메모리 위 Float32Array 보기**로 바깥과 나눠 씀(JS 판이 f32 상태라 — 복사 0) · 단계 중 트랩이면 그 시뮬레이션을 JS로 몰래 이어 가지 않고 예외를 올림(난수 위치가 wasm 안이라 이어 가면 결정성이 깨짐 — §1.5의 '되돌림'은 다음에 만드는 시뮬레이션부터). 보기 방어: 단계 전 `x.buffer !== memory.buffer`면 멈춤(조용히 옛 보기 안 씀). wasm-bindgen 같은 생성 도구는 쓰지 않음(의존 0, C ABI 10개).
 - 물러나기: 스위치 꺼짐 = JS · 켜도 wasm 파일 없음/못 올림/인스턴스 실패 = JS + 이유(`particlesRsStatus().why`) · 단계 중 wasm이 실패하면 스위치를 끄고 **그 예외를 감추지 않음**(다른 난수로 조용히 이어 가면 결정성이 깨지므로).
 - 실시간 오디오 경로는 건드리지 않음(입자는 결과 화면 바퀴 — 메인 스레드).
 
@@ -42,10 +42,11 @@ PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·a
 |---|---|---|
 | 삼각함수 비트 비교 — V8 Math ↔ Rust(`tools/perf/particles-trig-diff.ts`, 각 2,000,000개: ±2π·±1000 누적각·f32 각·±700 이웃 합) | 실측(네이티브) | **glibc: cos 66,367 · sin 65,846 · atan2 432,633개 다름** → 네이티브 표준 함수로는 비트가 안 맞음. **fdlibm 옮긴 판: 0 · 0 · 0** |
 | 고정 사례 차등(JS ↔ Rust 네이티브, a·x·y 바이트 전부 + t·lastSpeed) | 실측(네이티브) | CW-408 세 조건 + 넓은 설정 셋(n 2000 radius3·attract·lag4 / n 1000 speed 5·noise 1·attract −1·lag 8·force 4 / dt 0.25·speed 0) **6/6 비트 같음** |
-| 성질 기반(fast-check — 입자 수·seed(음수 포함)·단계·dt(1e-9 포함)·설정 전 범위·force 범위 밖(−2~10)) | 실측(네이티브) | 100(seed 42) + 60(seed 7) + 60(seed 9) = **220/220 비트 같음**, 반례 없음 |
-| JS 대조군(`particles-js-opt.ts` — Rust와 같은 구조의 JS)도 같은 시험 | 실측 | 같은 220사례 + 고정 6 **비트 같음**(구조 바꿈이 뜻을 바꾸지 않음) |
-| cargo test(`tests/fingerprint.rs`) | 실측(네이티브) | 5/5 — **Rust 판이 JS CW-408 고정 지문을 그대로 냄** |
-| 잇는 곳(`src/loop/particles-rs.test.ts`) | unit + **가짜 wasm 출구**(진짜 Memory, 안은 JS 기준 판) | 5/5 — 기본 꺼짐 = 같은 생성자 · 보기·접근·기본값 넘기기 · 바깥 수정(entrain·x.set·t)이 다음 단계에 · SimLive 켜고 끈 정렬도 흐름 같음 · 물러나기·실패를 감추지 않음. **진짜 Rust wasm은 아님** |
+| 성질 기반(fast-check — 입자 수·seed(음수 포함)·단계·dt(1e-9 포함)·설정 전 범위·force 범위 밖(−2~10)) | 실측(네이티브) | 100(seed 42) + 60(seed 7) + 60(seed 9) + 300(seed 2026, ABI 층 고친 뒤) = **520/520 비트 같음**, 반례 없음 |
+| 긴 실행(누적 각이 커짐) | 실측(네이티브) | n 300 · 20,000단계 · noise 1(최대 |a| 385 rad) / n 200 · 10,000단계 · radius3·attract 0.5·lag 6(최대 655 rad) — **둘 다 비트 같음** |
+| JS 대조군(`particles-js-opt.ts` — Rust와 같은 구조의 JS)도 같은 시험 | 실측 | 같은 520사례 + 고정 6 **비트 같음**(구조 바꿈이 뜻을 바꾸지 않음) |
+| cargo test(`tests/fingerprint.rs`) | 실측(네이티브) | 6/6 — **Rust 판이 JS CW-408 고정 지문을 그대로 냄** · ABI 층(init 거절·포인터·접근)이 Sim과 같음 |
+| 잇는 곳(`src/loop/particles-rs.test.ts`) | unit + **가짜 wasm 출구**(진짜 Memory, 안은 JS 기준 판) | 5/5 — 기본 꺼짐 = 같은 생성자 · 보기·접근·기본값 넘기기 · 바깥 수정(entrain·x.set·t)이 다음 단계에 · SimLive 켜고 끈 정렬도 흐름 같음 · 물러나기(인스턴스 실패·ABI 판 다름·init 거절)·실패를 감추지 않음. **진짜 Rust wasm은 아님** — wasm 전용 줄(가져오기·할당기·패닉)은 **컴파일도 못 해 봄** |
 | 기존 시험 | unit | `check:changed` 단위 3,138 통과 · 1 실패 = `tools/notices.test.ts`(이 worktree의 node_modules 링크에서 `npm ls`가 ELSPROBLEMS — 이 변경을 빼도 같음, 환경 문제) · 화면 핵심 묶음 **@core 17/17 통과**(실제 빌드 · 2.7분) |
 | **wasm 판 차등·벤치** | — | **NOT RUN(BLOCKED, 6절)** — `particles-diff.ts --wasm`은 만들어 두었지만 한 번도 돌지 않음 |
 
