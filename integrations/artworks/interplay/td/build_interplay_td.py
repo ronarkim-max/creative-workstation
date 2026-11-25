@@ -144,14 +144,17 @@ def read_seq(here):
     pulse = float(sp.par.value0.eval()) * 0.90
     note = float(sn.par.value0.eval())
     if dat is not None and dat.numRows:
-        nc = dat.numCols
-        rows = [" ".join(str(dat[r, c].val) for c in range(nc)) for r in range(dat.numRows)]
+        # 진짜 TD 11-25: 받은 줄 전체를 매 프레임 읽으면 FPS 31 → 3(줄이 수천) → 끝에서부터 '마지막으로 본 줄'까지만(많아야 256줄)
+        nc, n = dat.numCols, dat.numRows
+        rows = []
+        for r in range(n - 1, max(-1, n - 257), -1):
+            line = " ".join(str(dat[r, c].val) for c in range(nc))
+            if _seen[0] and line == _seen[0]:
+                break
+            rows.append(line)
+        last = " ".join(str(dat[n - 1, c].val) for c in range(nc))
+        rows.reverse()
         start = 0
-        if _seen[0]:
-            for i in range(len(rows) - 1, -1, -1):
-                if rows[i] == _seen[0]:
-                    start = i + 1
-                    break
         for line in rows[start:]:
             words = line.split()
             idx = next((i for i, w in enumerate(words) if w.startswith("/cw/seq/")), -1)
@@ -170,7 +173,7 @@ def read_seq(here):
             elif addr == "/cw/seq/ip_note" and len(nums) >= 2 and nums[1] > 0:
                 note = (nums[0] %% 12) / 12.0
                 here.op("log").appendRow(["note", line[-60:]])
-        _seen[0] = rows[-1]
+        _seen[0] = last
     sp.par.value0 = pulse
     sn.par.value0 = note
 
