@@ -166,3 +166,28 @@ npx vitest run -c tools/perf/vitest.perf.config.ts                              
 - **Q-RUST-1** wasm 대상 내려받기 허용(`static.rust-lang.org`) 또는 사용자 PC에서 `rustup target add wasm32-unknown-unknown` 후 build-wasm.sh — 승인 대기.
 - **Q-RUST-2** → 총괄 답 '코드로' — 11절에서 함.
 - **Q-RUST-3** 기본 설정(radius 1)에서 새 JS가 느려졌는지 — PC 벤치로 확인 뒤, 느리면 그 경우만 옛 구조로(코드로) 할지.
+
+### 13. Q-RUST-1 PC 실행 결과(11-26 06:10~06:33 · 사용자 06:04 "러스트 관련은 허가할게")
+- PC: i5-12400F · Windows · node v24.22.1 · rustc/cargo 1.100.0 stable (msvc). **Rust는 이미 깔려 있었다.** 새로 받은 것은 `rustup target add wasm32-unknown-unknown`(rust-std) 하나. 작업 사본은 ui-r5 git archive → `Documents\Creative-Workstation\rustq1\cw-rust`(PC에는 저장소 사본이 없음).
+- 짓기: particles 네이티브 시험 6/6 · wasm 12,713바이트. **push wasm은 처음에 실패**했다: `core::arch::wasm32::f32_sqrt`가 stable에서 불안정 기능(E0658 wasm_numeric_instr)이었다. 코드로 고쳤다(0d58abac): wasm 쪽만 std로 짓고 `f32::sqrt`(f32.sqrt 명령, IEEE 정확 반올림)를 쓴다. 패닉은 abort 트랩 그대로다. 그 뒤 push 시험 1/1, wasm 12,862바이트. sha256은 `evidence/PERF-20261125/pc-q1/wasm-sha256.txt`.
+- 차등(PC 실측):
+  - 입자 네이티브 Rust = JS, 고정 6/6 · 성질 300/300 비트 같음.
+  - **입자 wasm Rust = JS, 고정 6/6 · 성질 300/300 비트 같음(seed 42).**
+  - 같은 wasm 바이트를 VM(Linux V8)에서 seed 7로 다시 돌려도 6/6 · 300/300 같았다.
+  - trig cos/sin/atan2 0/0/0.
+  - push 네이티브 차등 300 통과.
+  - form3d: 옛 JS = 새 JS = Rust, 0 어긋남.
+  - pow-diff는 참고용(fdlibm 옮긴 판 ≠ Windows V8 pow — 제품은 JS Math를 가져오므로 쓰지 않음).
+- 벤치(PC, 평균 ms · 5회 × 200, 같은 프로세스 · `pc-q1/particles-bench-pc-*.json`). '줄어듦'은 wasm이 지금 JS보다 얼마나 빠른가다.
+
+| 설정 | 옛 JS | 지금 JS | Rust 네이티브 | **Rust wasm** | 줄어듦(wasm, 지금 JS 대비) |
+|---|---|---|---|---|---|
+| n=300 기본 | 0.134 | 0.106 | 0.080 | 0.076 | **−28.1%** (목표 −30% 조금 못 미침) |
+| n=2000 기본 | 1.213 | 1.303 | 0.713 | 0.686 | **−47.4%** |
+| n=1000 r3·attract·lag4 | 3.053 | 2.411 | 1.427 | 1.634 | **−32.2%** |
+| n=2000 r3·attract·lag4 | 10.18 | 8.158 | 4.783 | 5.399 | **−33.8%** |
+
+- Q-RUST-3(기본 설정 회귀): PC에서도 n=2000 기본은 지금 JS가 옛 JS보다 **6~7% 느렸다**(두 번 모두: −6.2%, −7.4%). 무거운 설정은 20~25% 빨랐다. 절대 차는 0.08 ms다. 11절 판단대로, 그 부분만 옛 구조로 되돌릴지는 묻는다. wasm 스위치를 켜면 이 경로는 쓰이지 않는다.
+- push: 네이티브 Rust가 JS보다 4~5배 빠르다(2000 0.08→0.018 ms, 10000 0.39→0.087 ms). **push wasm의 차등·벤치 길(`--wasm`)은 아직 없다**(다음 일).
+- form3d: Rust가 이득 없음(detail 5에서 오히려 느림). 잇지 않는다는 결정 그대로.
+- 남은 것: wasm 바이트를 커밋할지 · `PARTICLES_RS.on` 기본값 · Electron 화면 안에서 결과 바퀴가 실제로 Rust 판으로 도는지 확인(스위치를 켜는 설정 칸이 아직 없음) → 사용자에게 묻는다.
