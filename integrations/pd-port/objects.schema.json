@@ -239,6 +239,129 @@
               "items": {
                 "$ref": "#/$defs/io"
               }
+            },
+            "lib_engine": {
+              "type": "object",
+              "description": "PD-LIBS-01: cyclone·ELSE 칸을 그 라이브러리를 함께 지은 진짜 엔진에서 PROBE한 결과(integrations/pd-port/lib_engine_check.py). 만들어진다는 것 — Max와 같은 동작이라는 뜻은 아님.",
+              "required": [
+                "cyclone",
+                "else"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "cyclone": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "created",
+                    "in_app_build",
+                    "in",
+                    "out",
+                    "sigin",
+                    "sigout",
+                    "verified_by"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "created": {
+                      "type": "boolean"
+                    },
+                    "in_app_build": {
+                      "type": "boolean",
+                      "description": "engine/puredata-lite/libs/libs-objects.json에 든 클래스(앱 wasm·pd-serve에 함께 지음)"
+                    },
+                    "in": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "out": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "sigin": {
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "sigout": {
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "verified_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "무엇으로 만들어 봤나(엔진·커밋·도구) — created true일 때만"
+                    }
+                  }
+                },
+                "else": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "required": [
+                    "created",
+                    "in_app_build",
+                    "in",
+                    "out",
+                    "sigin",
+                    "sigout",
+                    "verified_by"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "created": {
+                      "type": "boolean"
+                    },
+                    "in_app_build": {
+                      "type": "boolean",
+                      "description": "engine/puredata-lite/libs/libs-objects.json에 든 클래스(앱 wasm·pd-serve에 함께 지음)"
+                    },
+                    "in": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "out": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "sigin": {
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "sigout": {
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "verified_by": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "무엇으로 만들어 봤나(엔진·커밋·도구) — created true일 때만"
+                    }
+                  }
+                }
+              }
             }
           }
         },

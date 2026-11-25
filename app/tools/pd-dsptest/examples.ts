@@ -52,5 +52,5 @@ export const EXAMPLES: Example[] = [
 export const BROKEN = {
   /** lop~ 입력이 끊김 */ unconnected: L('obj 10 10 noise~', 'obj 10 40 lop~ 1000', 'obj 10 70 dac~', 'connect 1 0 2 0'),
   /** 지연 없는 신호 피드백: osc~ → +~ → *~ 0.5 → +~ 오른쪽 */ loop: L('obj 10 10 osc~ 220', 'obj 10 40 +~', 'obj 10 70 *~ 0.5', 'obj 10 100 dac~', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 1 1', 'connect 2 0 3 0'),
-  /** 없는 객체 이름 */ failed: L('obj 10 10 osc~ 220', 'obj 10 40 cycle~ 440', 'obj 10 70 dac~', 'connect 0 0 2 0', 'connect 1 0 2 1'),
+  /** 없는 객체 이름(Max groove~ — cyclone에도 없음. cycle~는 PD-LIBS-01 뒤 cyclone으로 만들어짐) */ failed: L('obj 10 10 osc~ 220', 'obj 10 40 groove~ 440', 'obj 10 70 dac~', 'connect 0 0 2 0', 'connect 1 0 2 1'),
 }

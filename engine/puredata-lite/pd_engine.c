@@ -81,7 +81,13 @@ int pde_init(int rate) {
   libpd_set_printhook(pde_print);
   libpd_set_floathook(pde_floathook);
   libpd_init();
-  pde_libs_setup(); /* PD-LIBS-01: 함께 지은 cyclone·ELSE(libs/pd_libs.c) — 초기화 때 한 번, 오디오 블록과 무관 */
+  { /* PD-LIBS-01: 함께 지은 cyclone·ELSE(libs/pd_libs.c) — 초기화 때 한 번, 오디오 블록과 무관.
+       cyclone setup은 올릴 때 안내를 pd_error로 찍는다("[cyclone/clip~] is deprecated …" 30여 줄). 바깥 Pd는 그 물체를 처음 쓸 때 한 번 보이지만
+       정적 링크는 전부 시작 때 나와 콘솔(오류 검사·dsptest lint)을 덮는다 → 그 줄만 버린다(그 안내는 objects.json semantic_diff·LIBS.md에 있음). */
+    int before = pde_loglen;
+    pde_libs_setup();
+    if (pde_loglen >= before) { pde_loglen = before; pde_log[before] = 0; }
+  }
   libpd_init_audio(0, 2, pde_rate);
   pde_host = pde_open_text(PDE_HOST, (int)strlen(PDE_HOST), "host.pd");
   if (!pde_host || !gensym("pd-canvas")->s_thing) return 0;

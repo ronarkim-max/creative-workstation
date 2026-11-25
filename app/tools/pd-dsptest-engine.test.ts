@@ -65,13 +65,13 @@ describe('PD-MCP-PORT-01 introspection', () => {
     expect(dspOrderReconstructed(EXAMPLES[3]!.patch)).toEqual(['1', '0', '2', '3', '4']) // 링: 나중에 만든 osc~ 120이 먼저
     if (nativeAvailable()) for (const e of EXAMPLES) expect(runPatch(e.patch, { seconds: 0.05, engine: 'native' }).native!.dspOrder).toEqual(dspOrderReconstructed(e.patch))
   })
-  it('연결 오류·비정상: 끊긴 신호 입력 · 지연 없는 신호 고리(+엔진 DSP loop 로그) · 못 만든 상자(Max 이름 cycle~)', () => {
+  it('연결 오류·비정상: 끊긴 신호 입력 · 지연 없는 신호 고리(+엔진 DSP loop 로그) · 못 만든 상자(Max 이름 groove~)', () => {
     const kinds = (p: string) => { const r = runPatch(p, { seconds: 0.05 }); return lint(p, r.log, r.graph) }
     expect(kinds(BROKEN.unconnected).map((i) => [i.kind, i.path])).toEqual([['unconnected-signal-input', '1']])
     const loop = kinds(BROKEN.loop)
     expect(loop.find((i) => i.kind === 'feedback-loop-no-delay')!.detail).toMatch(/\[1, 2\]/)
     expect(loop.some((i) => i.kind === 'engine-error' && /DSP loop/.test(i.text))).toBe(true)
-    const f = kinds(BROKEN.failed); expect(f.map((i) => i.kind)).toContain('failed-object'); expect(f.find((i) => i.kind === 'failed-object')!.text).toBe('cycle~ 440')
+    const f = kinds(BROKEN.failed); expect(f.map((i) => i.kind)).toContain('failed-object'); expect(f.find((i) => i.kind === 'failed-object')!.text).toBe('groove~ 440')
     expect(kinds(EXAMPLES[6]!.patch)).toEqual([]) // delwrite~/delread~ 고리는 정상
   })
   it('(있으면) 객체별 CPU·RSS: 모든 신호 상자가 블록마다 불림 · 몫 합 1', () => {
