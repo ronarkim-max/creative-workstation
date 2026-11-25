@@ -167,6 +167,16 @@ async function main() {
   const runnable = order.filter((x) => TASKS[x.task].runnable).length;
   console.log(`CM-07 벤치: ${order.length}회(${runnable} 자동 판정 가능) · CLI ${o.cli} ${cliVersion} · 모델 ${o.model}/${o.effort} · 순서 seed ${o.seed} · 결과 ${outDir}`);
   if (o.plan) { console.log(JSON.stringify(meta, null, 1)); return; }
+  // 미리 확인(모델 부르기 전 — 구독을 쓰지 않음): Code Mode worker가 이 PC에서 도는가(QuickJS·node --permission)
+  let cmBlocked = null;
+  if (arms.some((a) => a !== 'A')) {
+    const { createSandbox } = require(path.join(ROOT, 'desktop', 'cm-sandbox.cjs'));
+    const sb = createSandbox({ node: { command: process.execPath } });
+    const st = sb.status();
+    const r = st.ok ? await sb.run({ runId: 'preflight', code: 'return 1 + 1;', handle: async () => { throw new Error('없음'); } }) : { status: 'runtime-unavailable', error: { detail: st.why } };
+    meta.codeModePreflight = { status: r.status, value: r.value ?? null, netns: st.netns, error: r.error ? String(r.error.detail || r.error.message || r.error.code).slice(0, 200) : null };
+    if (r.status !== 'ok' || r.value !== 2) cmBlocked = `Code Mode worker가 이 PC에서 안 돎(${r.status}: ${meta.codeModePreflight.error || ''}) — Node 22 이상·QuickJS 파일 확인`;
+  }
   fs.mkdirSync(outDir, { recursive: true });
   const jsonl = path.join(outDir, 'runs.jsonl');
   const records = []; let stop = null, ran = 0;
@@ -175,6 +185,7 @@ async function main() {
     const task = TASKS[x.task];
     const rec = { i, task: x.task, arm: x.arm, rep: x.rep, title: task.title };
     if (!task.runnable) { Object.assign(rec, { status: 'blocked', why: task.why }); }
+    else if (cmBlocked && x.arm !== 'A') { Object.assign(rec, { status: 'blocked', why: cmBlocked }); }
     else if (stop) { Object.assign(rec, { status: 'not-run', why: stop }); }
     else if (ran >= o.maxRuns) { Object.assign(rec, { status: 'not-run', why: `--max-runs ${o.maxRuns}` }); }
     else {

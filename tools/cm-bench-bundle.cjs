@@ -15,7 +15,7 @@ const cp = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const outArg = process.argv.indexOf('--out');
-const OUT = outArg > 0 ? path.resolve(process.argv[outArg + 1]) : path.join(ROOT, 'out', 'cm-bench-pc');
+const OUT = outArg > 0 ? path.resolve(process.argv[outArg + 1]) : path.join(require('node:os').tmpdir(), 'cm-bench-pc'); // 저장소 밖(만든 것을 커밋하지 않음)
 const stage = path.join(OUT, 'stage', 'cm-bench');
 fs.rmSync(path.join(OUT, 'stage'), { recursive: true, force: true });
 fs.mkdirSync(stage, { recursive: true });
