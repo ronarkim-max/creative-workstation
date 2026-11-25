@@ -72,6 +72,7 @@
 | max-msp-reference | taylorbrook/MAX-MSP_CC_Framework(references 4개) | 입구 SKILL.md는 우리가 씀 |
 | find-skills | 우리가 씀(vercel-labs 생각 차용) | |
 | renat-tools | 우리가 씀 | PC 설치 Blender 확장·TD 팔레트 — 확장 소스·공식 문서에서 확인한 이름만 |
+| rust-anything (11-25 추가 · `.agents/skills/`에도 같은 사본 — Codex용) | erkamyaman/rust-anything v4.1.0(MIT) | `whole-app.md` 뺌(전면 재작성 금지) · `go --agent`·`enable` 막는 메모 · MCP는 예시 파일만. 안전 검토·VM 시험: `RUST_ANYTHING_ADOPTION_20261125.md` |
 
 각 들인 폴더에 `SOURCE.md`(URL·커밋·원 경로·뺀 것·우리가 확인한 것) + `LICENSE.txt`(원문 그대로). 원본 SKILL.md 본문은 고치지 않았다(맨 위에 "르네트 사본" 메모 한 단락만 더함).
 

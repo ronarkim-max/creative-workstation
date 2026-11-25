@@ -1,0 +1,6 @@
+# 르네트 — Codex 프로젝트 단위 예시(켜지 않음). 켜려면 사람이 이 내용을 저장소 .codex/config.toml에 옮긴다(Codex는 믿는 프로젝트에서만 읽음).
+# 위험한 도구는 끈다: go(--agent로 다른 에이전트를 넓은 권한으로 띄움) · enable/disable(원본 소스를 고침) · app_*(앱 전체 재작성 길) · package.
+[mcp_servers.rust-anything]
+command = "rust-anything"
+args = ["mcp"]
+disabled_tools = ["go", "enable", "disable", "app_record", "app_replay", "app_front_door", "app_wire", "app_lift", "package"]
