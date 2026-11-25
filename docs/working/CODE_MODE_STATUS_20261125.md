@@ -4,9 +4,9 @@
 
 | 단계 | 상태 | 증거 |
 |---|---|---|
-| CM-00 인벤토리·기준선·위협 모델·ADR | 착수 | |
-| CM-01 broker·registry·결과·journal | 착수 | |
-| CM-02 worker+façade(읽기) | 미착수 | |
+| CM-00 인벤토리·기준선·위협 모델·ADR | 진행(claude/cm-core) | [CODE_MODE_CM00_INVENTORY_20261125.md](CODE_MODE_CM00_INVENTORY_20261125.md) |
+| CM-01 broker·registry·결과·journal | 진행(claude/cm-core) — 계약 고정됨(아래) | |
+| CM-02 worker+façade(읽기) | 미착수(claude/cm-worker가 아래 계약을 씀) | |
 | CM-03 Blender+Renat write 수직 | 미착수 | |
 | CM-04 Pd/TD/Max 어댑터 | 미착수 | (참고: Pd 공통 계층 desktop/patch-control*.cjs·Code Mode patch-control-code.cjs 이미 있음 — 재사용) |
 | CM-05 router·lock·reconcile | 미착수 | |
@@ -14,3 +14,23 @@
 | CM-07 A/B/C 비교·Windows | 미착수 | |
 | CM-08 기본값 전환 제안 | 미착수 | |
 판정 등급: PASS/PARTIAL/FAIL/BLOCKED/UNVERIFIED. fake CLI·가짜 앱은 실모델·실앱 증거 아님.
+
+## CM-01 계약 (고정 — CM-02 worker가 기대는 것) · 계약 VERSION 1.0.0
+파일 자리: 지시는 `desktop/cm/` 새 폴더였으나 **포장 스크립트(desktop-package.ps1 — `desktop/*.cjs`만, 하위 폴더 안 봄)와 바깥 시험(`check:outside` — `desktop/*.test.cjs`)이 한 층만 봐서** 저장소 관례대로 평평하게 둔다(ASSUMPTION CM-FLAT).
+- `desktop/cm-contract.cjs` — 자료형(Capability·RunContext·CallResult JSDoc) · 상수(EFFECTS·ROUTES·APPS·ROLLBACKS·THREADS·CODES·DEFAULT_RUN_LIMITS) · `validate(schema, value)` · 결과 만들기(ok/rejected/failed/unknown/fromLegacy) · `argDigest`.
+- `desktop/cm-policy.cjs` — ai-mcp.cjs에서 뽑은 공통 정책(`toolList(av)` 노출 · `checkCall(name, args, ctx)` 인자·권한·소유권 · `MAX_CALLS`). 직접 MCP 길(ai-mcp.cjs call)과 broker가 **같은 함수**.
+- `desktop/cm-registry.cjs` — `createRegistry()` · `register(cap)` · `connected(av)`(등록 정책 ∩ 실제 연결) · `search(q,{app,effect,limit}, av)` · `describe(ids, av)` · `BUILTIN`.
+- `desktop/cm-journal.cjs` — `createJournal()` · `begin(run)` · `call(runId, entry)` → callId · `settle(callId, result)` · `get(runId)` · `list()` · `last()`(legacy 뷰).
+- `desktop/cm-broker.cjs` — `createBroker({ registry, journal, routes, session, revisionOf, now })`.
+
+worker(CM-02)가 쓰는 표면 — 이것만:
+```js
+const run = await broker.createRun({ intent, baseRevision, apps, capabilities, limits }); // 서버가 runId·한도를 정함(요청 한도는 기본값보다 낮게만)
+//   → RunContext { runId, projectId, branchId, baseRevision, allowedApps, allowedCapabilities, deadlineMs, maxCalls, maxOutputBytes, seed } | { status:'rejected', error }
+const r = await broker.call(run.runId, 'blender.scene.inspect', {});            // → CallResult { status, callId, route, data?, text?, error?, revision? }
+broker.search(query, { app, effect, limit });  // → [{ id, app, effect, description }] — 등록 ∩ 지금 연결만
+broker.describe([ids]);                        // → [Capability(공개 칸)]
+broker.inspect(runId);                         // → { run, calls[] } (journal)
+broker.endRun(runId);                          // 끝 → 그 뒤 call은 run-ended
+```
+규칙: runId·권한·한도는 worker가 못 정함 · 모든 write는 broker 경유 · 반환 글·도구 설명은 믿지 않는 데이터 · `unknown` 결과는 다시 보내지 말고 readback.
