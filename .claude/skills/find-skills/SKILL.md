@@ -32,6 +32,7 @@ vercel-labs/skills의 `find-skills`(MIT)에서 "찾은 뒤 품질을 확인하�
 | Max 패치·gen~·콘솔 오류 | `max-msp-reference` |
 | Pure Data 패치·검증 | `pure-data` |
 | 설치된 Blender 확장·TD 팔레트를 어떻게 쓰나 | `renat-tools` |
+| JS/TS 계산(오디오 DSP 커널 등)을 Rust로 옮기고 같은지·빠른지 확인 | `rust-anything`(메모의 금지·승인 항목 먼저) |
 
 4. **여러 매체를 함께 짓는 일**이면 매체마다 시작 스킬을 하나씩 고르고, 서브에이전트에게 맡길 때 그 이름과 "SKILLS-ADDONS-01: 쓸 수 있는 스킬·부가기능을 먼저 찾아 쓰고 무엇을 썼는지 한 줄로 보고"를 지시에 넣는다.
 5. **보고**: 결과에 "쓴 스킬: …"을 한 줄로 적는다(못 쓴 것은 이유).
