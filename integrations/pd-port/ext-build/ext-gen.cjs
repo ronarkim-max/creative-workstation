@@ -221,10 +221,10 @@ function checkSource(src) {
 /** 쓸 수 있는 격리 도구(VM에 이미 있는 것만): unshare(사용자+네트워크 namespace) · prlimit · timeout */
 const which = (b) => spawnSync('sh', ['-c', `command -v ${b}`]).status === 0;
 function sandboxPrefix({ seconds = 30, cpu = 20, memMB = 1024, fsizeMB = 32 } = {}) {
-  const pre = ['env', '-i', 'PATH=/usr/bin:/bin', 'LANG=C', 'timeout', '-s', 'KILL', String(seconds)];
+  const pre = ['env', '-i', 'PATH=/usr/bin:/bin', 'LANG=C', ...(seconds > 0 ? ['timeout', '-s', 'KILL', String(seconds)] : [])];
   const net = which('unshare') && spawnSync('unshare', ['-rn', 'true']).status === 0;
   if (net) pre.push('unshare', '-rn'); // 새 네트워크 namespace = lo만(밖으로 못 나감)
-  pre.push('prlimit', `--cpu=${cpu}`, `--as=${memMB * 1024 * 1024}`, `--fsize=${fsizeMB * 1024 * 1024}`, '--core=0', '--nofile=64');
+  pre.push('prlimit', ...(cpu > 0 ? [`--cpu=${cpu}`] : []), `--as=${memMB * 1024 * 1024}`, `--fsize=${fsizeMB * 1024 * 1024}`, '--core=0', '--nofile=64');
   return { pre, isolation: { network: net ? 'none(unshare -rn)' : '격리 못 함(unshare 없음)', timeoutS: seconds, cpuS: cpu, memMB, fsizeMB } };
 }
 /** 허용 기호(빌드된 .so가 밖에서 부르는 것) — Pd API 중 External에 필요한 것 + libm + memset/memcpy */
@@ -291,11 +291,11 @@ function listBuilt() {
 
 // ---------- 5. 로드·검증(별도 pd-serve 프로세스) ----------
 /** 격리 pd-serve 실행 글(셸): 그 External 폴더(lib)만 보이는 cwd에서, 네트워크 없이, CPU·시간·메모리 제한, 파일 쓰기 0 */
-function sandboxServe(dir, { seconds = 20, cpu = 10, memMB = 1024 } = {}) {
+function sandboxServe(dir, { seconds = 20, cpu = 10, memMB = 1024, libDir = path.join(dir, 'lib') } = {}) {
   if (!fs.existsSync(PD_SERVE_EXT)) throw new Error(`External을 받는 pd-serve 없음: ${PD_SERVE_EXT} — OUT=/home/claude/pd-native-ext PD_SERVE_DLOPEN=1 bash engine/puredata-lite/build-serve.sh`);
   const sb = sandboxPrefix({ seconds, cpu, memMB, fsizeMB: 0 });
   const sh = path.join(dir, 'run-pd-serve.sh');
-  fs.writeFileSync(sh, `#!/bin/sh\n# PD-EXT-GEN: 이 External만 보이는 격리 pd-serve(앱 프로세스 아님)\ncd '${path.join(dir, 'lib')}' || exit 9\nexec ${sb.pre.map((a) => `'${a}'`).join(' ')} '${PD_SERVE_EXT}' "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(sh, `#!/bin/sh\n# PD-EXT-GEN: 이 External만 보이는 격리 pd-serve(앱 프로세스 아님)\ncd '${libDir}' || exit 9\nexec ${sb.pre.map((a) => `'${a}'`).join(' ')} '${PD_SERVE_EXT}' "$@"\n`, { mode: 0o755 });
   return { sh, isolation: sb.isolation };
 }
 
@@ -364,4 +364,10 @@ function revokeApproval(name) { const a = readApprovals(); a.approved = a.approv
 /** 승인된 것만 모인 폴더 — 쓰는 pd-serve는 이 폴더를 cwd로(격리 실행 글 그대로) */
 function useInfo(name, hash) { return approvalOf(name, hash) ? { dir: path.join(STORE, 'approved'), object: name, note: '쓰는 pd-serve도 격리 실행 글(run-pd-serve.sh 꼴)로 — 앱 안 wasm에는 아직 못 넣음(문서 4절: 승인 후 엔진 재빌드)' } : null; }
 
-module.exports = { search, checkSpec, checkBody, checkSource, generate, build, verify, approvalStatus, approvalOf, recordApproval, revokeApproval, listBuilt, sandboxPrefix, sandboxServe, symbolsOf, specHash, cSym, STORE, PD_SERVE_EXT, ALLOWED_SYMBOLS, ALLOWED_INCLUDES };
+/** 승인된 것만 있는 폴더(STORE/approved)에서 오래 켜 두는 격리 pd-serve(시간·CPU 제한 없음 — 조작 주인이므로, 네트워크 없음·파일 쓰기 0·메모리 제한은 그대로) */
+function sandboxServeApproved() {
+  const ad = path.join(STORE, 'approved'); fs.mkdirSync(ad, { recursive: true });
+  return sandboxServe(STORE, { seconds: 0, cpu: 0, memMB: 2048, libDir: ad }).sh;
+}
+
+module.exports = { sandboxServeApproved, search, checkSpec, checkBody, checkSource, generate, build, verify, approvalStatus, approvalOf, recordApproval, revokeApproval, listBuilt, sandboxPrefix, sandboxServe, symbolsOf, specHash, cSym, STORE, PD_SERVE_EXT, ALLOWED_SYMBOLS, ALLOWED_INCLUDES };

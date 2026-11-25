@@ -1,0 +1,118 @@
+'use strict';
+// PD-EXT-GEN(가이드 6E) 시험: 생성기·정적 검사(엔진 없이) + 격리 빌드·기호 검사(gcc) + 격리 pd-serve 로드·DSP 검증(진짜 Pd) + 승인 문 + MCP 도구.
+// External을 받는 pd-serve가 없으면 엔진 시험은 이유와 함께 건너뜀(짓기: OUT=/home/claude/pd-native-ext PD_SERVE_DLOPEN=1 bash engine/puredata-lite/build-serve.sh).
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const STORE = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-ext-store-'));
+process.env.PD_EXT_STORE = STORE;
+const EXT = path.join(__dirname, '..', 'integrations', 'pd-port', 'ext-build');
+const g = require(path.join(EXT, 'ext-gen.cjs'));
+const { EXAMPLES, DANGER, WAVEFOLD, chain } = require(path.join(EXT, 'examples.cjs'));
+const HAVE_CC = spawnSync('sh', ['-c', 'command -v gcc && command -v nm']).status === 0;
+const NOCC = HAVE_CC ? false : 'gcc·nm 없음';
+const NOENG = !HAVE_CC ? NOCC : fs.existsSync(g.PD_SERVE_EXT) ? false : `External을 받는 pd-serve 없음(${g.PD_SERVE_EXT}) — PD_SERVE_DLOPEN=1 build-serve.sh`;
+after(() => fs.rmSync(STORE, { recursive: true, force: true }));
+
+test('PD-EXT-GEN 이름 규칙·본문 낱말 허용 목록: cw_ 접두·신호는 ~ · system/문자열/첨자/주소/포인터/모르는 이름은 거절, 수학 함수·CLIP·AT는 통과', () => {
+  assert.match(g.checkSpec({ ...WAVEFOLD, name: 'wavefold~' }).join(), /cw_/);
+  assert.match(g.checkSpec({ ...WAVEFOLD, name: 'cw_wavefold' }).join(), /~로 끝나야/);
+  assert.match(g.checkSpec({ name: 'cw_ctl~', kind: 'control', onFloat: 'OUT(0, f);' }).join(), /~ 없이/);
+  const bad = g.checkSpec(DANGER.systemInBody).join('\n');
+  assert.match(bad, /모르는 이름 'system'/); assert.match(bad, /허용 안 된 글자 '"'/);
+  for (const body of ['out0 = x->p_fold;', 'float *p = 0; out0 = in0;', 'out0 = in0; buf[3] = 1;', 'float q = 1; out0 = *&q;', 'out0 = getenv(0);', 'goto end;']) assert.ok(g.checkSpec({ ...WAVEFOLD, perform: body }).length > 0, body);
+  assert.deepEqual(g.checkSpec(WAVEFOLD), []);
+  assert.deepEqual(g.checkSpec({ ...WAVEFOLD, arrays: [{ name: 'buf', size: 1024 }], state: [{ name: 'k', init: 0 }], perform: 'AT(buf, k) = in0; k = k + 1.0f; out0 = CLIP(tanhf(AT(buf, k - 512.0f)), -1.0f, 1.0f);' }), []);
+  assert.match(g.checkSpec({ ...WAVEFOLD, arrays: [{ name: 'buf', size: 1000 }] }).join(), /2의 거듭제곱/);
+});
+
+test('PD-EXT-GEN 생성 글: 허용 헤더만 · 정적 검사 통과 · 사람이 읽을 수 있는 꼴(본문이 그대로 들어감) / 전체 글 검사는 stdlib·system·수→포인터를 거절', () => {
+  const src = g.generate(WAVEFOLD);
+  assert.deepEqual(g.checkSource(src), []);
+  assert.deepEqual([...src.matchAll(/#include\s*[<"]([^>"]+)/g)].map((m) => m[1]), ['math.h', 'string.h', 'm_pd.h']);
+  assert.ok(src.includes('float t = WRAP01((v + 1.0f) * 0.25f);') && src.includes('CW_EXPORT void cw_wavefold_tilde_setup(void)'));
+  const e1 = g.checkSource(DANGER.systemInSource.source).join('\n'); assert.match(e1, /stdlib\.h/); assert.match(e1, /'system'/);
+  assert.match(g.checkSource(DANGER.pointerMath.source).join(), /포인터/);
+  assert.match(g.checkSource('#include "m_pd.h"\n#pragma once\n').join(), /전처리/);
+  assert.match(g.checkSource('x'.repeat(70000)).join(), /크기/);
+});
+
+test('PD-EXT-GEN 짓기 dryRun(기본): 글·계획만, 폴더에 아무것도 안 생김 · 격리 수단을 정직하게 알림', () => {
+  const r = g.build({ spec: WAVEFOLD });
+  assert.equal(r.ok, true); assert.equal(r.dryRun, true); assert.ok(r.source.includes('cw_wavefold_tilde_perform'));
+  assert.match(r.plan.isolation.network, /unshare|격리 못 함/);
+  assert.equal(fs.existsSync(path.join(STORE, 'cw_wavefold~')), false);
+});
+
+test('PD-EXT-GEN 격리 빌드: 토큰 붙이기로 정적 검사를 피한 system도 지은 .so의 바깥 기호 검사가 거절 · 빌드는 네트워크 없는 namespace', { skip: NOCC }, () => {
+  const r = g.build({ name: DANGER.pastedSystem.name, source: DANGER.pastedSystem.source }, { dryRun: false });
+  assert.equal(r.ok, false); assert.equal(r.phase, 'symbols'); assert.match(r.errors[0], /system/);
+  const net = spawnSync('unshare', ['-rn', 'sh', '-c', 'cat /proc/net/dev | wc -l']);
+  if (net.status === 0) assert.ok(Number(String(net.stdout).trim()) <= 3, 'namespace 안에는 lo만');
+});
+
+for (const ex of EXAMPLES) {
+  test(`PD-EXT-GEN 진짜 Pd: ${ex.spec.name} 짓기 → 격리 pd-serve 로드 → "${ex.intent}" 통과 · 틀린 쓰기(${ex.wrong.why})는 실패`, { skip: NOENG }, () => {
+    const b = g.build({ spec: ex.spec }, { dryRun: false });
+    assert.equal(b.ok, true, JSON.stringify(b.errors)); assert.equal(b.warnings, 0);
+    const w = g.verify(b.name, b.hash, { patch: ex.wrong.patch, spec: ex.test.spec });
+    assert.equal(w.pass, false); assert.ok(w.verdicts.some((v) => !v.pass && v.kind !== 'healthy'));
+    const v = g.verify(b.name, b.hash, ex.test);
+    assert.equal(v.pass, true, JSON.stringify(v)); assert.equal(v.engine, 'native');
+    assert.equal(v.load.cls, ex.spec.name); assert.equal(v.load.in, 1 + ex.spec.params.length); assert.deepEqual(v.load.sigout, [1]);
+    assert.match(v.isolation.network, /none/);
+  });
+}
+
+test('PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제한이 끊고 · 0 나누기 충돌·NaN도 격리 안에서만(이 프로세스는 그대로)', { skip: NOENG }, () => {
+  const run = (spec, lim) => { const b = g.build({ spec }, { dryRun: false }); assert.equal(b.ok, true, JSON.stringify(b.errors)); return g.verify(b.name, b.hash, { patch: chain('osc~ 220', spec.name), spec: { seconds: 1, checks: [{ kind: 'healthy' }] } }, lim); };
+  const t0 = Date.now(), spin = run(DANGER.infiniteLoop, { seconds: 6, cpu: 2 });
+  assert.equal(spin.pass, false); assert.match(spin.errors[0], /제한/); assert.ok(Date.now() - t0 < 15000);
+  const crash = run(DANGER.crash, {}); assert.equal(crash.pass, false); assert.match(crash.errors[0], /충돌|SIGFPE/);
+  const nan = run(DANGER.nan, {}); assert.equal(nan.pass, false); assert.match(nan.verdicts.find((v) => v.kind === 'healthy').reason, /NaN/);
+  assert.ok(process.pid > 0); // 여기까지 왔다 = 시험 프로세스는 살아 있음
+});
+
+test('PD-EXT-GEN 승인 문: 검증 전 요청 거절 · AI 도구(pd_ext_approve)는 요청만 · ext-approve.cjs는 터미널 아니면 거절 · 사람 승인 뒤에만 쓰는 Pd(PD_EXT_USE)에 보임', { skip: NOENG }, async () => {
+  const ex = EXAMPLES[0];
+  const b = g.build({ spec: { ...ex.spec, name: 'cw_wavefold_a~' } }, { dryRun: false });
+  assert.equal(g.approvalStatus(b.name, b.hash).ok, false); // 검증 전
+  assert.equal(g.verify(b.name, b.hash, { ...ex.test, patch: ex.test.patch.replace(/cw_wavefold~/g, 'cw_wavefold_a~') }).pass, true);
+  const { createServer } = require('./pd-mcp-server.cjs');
+  const srv0 = createServer();
+  try {
+    const st = JSON.parse((await srv0.callTool('pd_ext_approve', { name: b.name, hash: b.hash })).text);
+    assert.equal(st.status, 'awaiting-approval'); assert.match(st.human, /ext-approve\.cjs/);
+    assert.equal(g.approvalOf(b.name, b.hash), null); // 요청만 — 승인 아님
+  } finally { await srv0.close(); }
+  const tty = spawnSync(process.execPath, [path.join(EXT, 'ext-approve.cjs'), b.name, b.hash], { input: `${b.name}\n`, env: { ...process.env } });
+  assert.equal(tty.status, 2); assert.match(String(tty.stderr), /TTY/); assert.equal(g.approvalOf(b.name, b.hash), null);
+  g.recordApproval(b.name, b.hash, 'test-human'); // 사람이 터미널에서 이름을 친 것과 같은 기록
+  process.env.PD_EXT_USE = '1';
+  const srv = createServer();
+  try {
+    const made = JSON.parse((await srv.callTool('pd_create_object', { type: b.name, args: ['3', '0.5'] })).text);
+    assert.equal(made.ok, true, JSON.stringify(made));
+    const other = await srv.callTool('pd_create_object', { type: 'cw_bitcrush~' }); // 승인 안 된 것(다른 시험에서 지음)은 안 보임
+    assert.equal(other.isError, true);
+  } finally { delete process.env.PD_EXT_USE; await srv.close(); }
+});
+
+test('PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun', { skip: NOENG }, async () => {
+  const { createServer, TOOLS } = require('./pd-mcp-server.cjs');
+  const names = TOOLS.map((t) => t[0]);
+  for (const n of ['pd_ext_search', 'pd_ext_build', 'pd_ext_verify', 'pd_ext_approve', 'pd_apply', 'pd_run_code', 'pd_create_object']) assert.ok(names.includes(n), n);
+  const srv = createServer();
+  try {
+    const s = JSON.parse((await srv.callTool('pd_ext_search', { query: 'degrade bit reduction sample rate' })).text);
+    assert.ok(s.objects.some((o) => o.max === 'degrade~'), JSON.stringify(s.objects.slice(0, 3)));
+    const d = JSON.parse((await srv.callTool('pd_ext_build', { spec: { ...WAVEFOLD, name: 'cw_dry~' } })).text);
+    assert.equal(d.dryRun, true); assert.equal(fs.existsSync(path.join(STORE, 'cw_dry~')), false);
+    const bad = await srv.callTool('pd_ext_build', { spec: DANGER.systemInBody, dryRun: false });
+    assert.equal(bad.isError, true);
+  } finally { await srv.close(); }
+});

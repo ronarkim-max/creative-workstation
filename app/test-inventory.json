@@ -4290,6 +4290,15 @@
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 상자 i·선 → 그 문장, 커서 → 상자·선(서로 되돌아옴)",
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 clear 뒤부터 다시 셈(Pd 만들기 차례와 같음)",
     "unit src/app/pd-bridge.test.ts › PD-LITE-01 화면 Pd 다리 PD-INTEG 거래 질문: patch = 지금 글 · probe = 글을 앱 안 Pd에 돌린 구조 · set = 한 번에(실행 취소 한 칸) · 그새 글이 바뀌면 안 덮음(CAS) · 나쁜 글 거절",
-    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번"
+    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번",
+    "node PD-EXT-GEN 이름 규칙·본문 낱말 허용 목록: cw_ 접두·신호는 ~ · system/문자열/첨자/주소/포인터/모르는 이름은 거절, 수학 함수·CLIP·AT는 통과",
+    "node PD-EXT-GEN 생성 글: 허용 헤더만 · 정적 검사 통과 · 사람이 읽을 수 있는 꼴(본문이 그대로 들어감) / 전체 글 검사는 stdlib·system·수→포인터를 거절",
+    "node PD-EXT-GEN 짓기 dryRun(기본): 글·계획만, 폴더에 아무것도 안 생김 · 격리 수단을 정직하게 알림",
+    "node PD-EXT-GEN 격리 빌드: 토큰 붙이기로 정적 검사를 피한 system도 지은 .so의 바깥 기호 검사가 거절 · 빌드는 네트워크 없는 namespace",
+    "node PD-EXT-GEN 진짜 Pd: cw_wavefold~ 짓기 → 격리 pd-serve 로드 → &quot;220Hz 사인을 접어 홀수 배음(3·5)이 생기고 짝수(2)는 없음&quot; 통과 · 틀린 쓰기(fold 0.8 — 접히지 않음(사인 그대로))는 실패",
+    "node PD-EXT-GEN 진짜 Pd: cw_bitcrush~ 짓기 → 격리 pd-serve 로드 → &quot;4비트(값 ≤ 17개) · 8샘플마다 잡기&quot; 통과 · 틀린 쓰기(16비트 · 잡기 1 — 거의 그대로)는 실패",
+    "node PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제한이 끊고 · 0 나누기 충돌·NaN도 격리 안에서만(이 프로세스는 그대로)",
+    "node PD-EXT-GEN 승인 문: 검증 전 요청 거절 · AI 도구(pd_ext_approve)는 요청만 · ext-approve.cjs는 터미널 아니면 거절 · 사람 승인 뒤에만 쓰는 Pd(PD_EXT_USE)에 보임",
+    "node PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun"
   ]
 }

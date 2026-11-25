@@ -49,10 +49,25 @@ const TOOLS = [
   ['pd_read_array', '배열 값(요약: 길이·최소·최대·앞 몇 개)', S({ name: str, head: num }, ['name'])],
   ['pd_set_value', '[r 이름]에 수 하나(실시간 값)', S({ receiver: str, value: { type: 'number' } }, ['receiver', 'value'])],
   ['pd_log', 'Pd 콘솔 글(오류 포함) 가져오고 비움', S({})],
+  // PD-EXT-GEN(가이드 6E): 새 External — 찾기 → 짓기(격리) → 검증(격리 pd-serve) → 사람 승인 → 사용
+  ['pd_ext_search', '새 External을 짓기 전에 먼저: 기존 객체(바닐라·Cyclone·ELSE·Max 대응 — objects.json)와 이미 지은 cw_ External을 낱말로 찾기', S({ query: str }, ['query'])],
+  ['pd_ext_build', 'External 짓기. spec{name(cw_…~),kind:signal|control,signalIn,signalOut,outlets,params[{name,default}],state[{name,init}],arrays[{name,size(2의 거듭제곱)}],perform(한 샘플 C 본문: in0… → out0…)|onFloat(수 하나 본문: f → OUT(k,v))} 또는 source(C 글 전체)+name. dryRun 기본 true(생성 글·정적 검사·계획만) — false면 격리 gcc(네트워크 없음·시간·CPU·메모리 제한) + 바깥 기호 허용 목록 검사', S({ spec: { type: 'object' }, source: str, name: str, dryRun: { type: 'boolean' } })],
+  ['pd_ext_verify', '지은 External을 별도 격리 pd-serve(앱 프로세스 아님, 네트워크 없음, CPU·시간 제한)에서 로드 + 시험 패치(FUDI)를 그려 dsptest 검사(healthy 늘 + 의도 checks)', S({ name: str, hash: str, patch: str, spec: { type: 'object' } }, ['name', 'hash', 'patch', 'spec'])],
+  ['pd_ext_approve', '승인 요청·상태만(AI는 승인 못 함). 검증 통과한 것에 사람이 할 명령(ext-approve.cjs, 터미널)을 돌려줌 · 승인됐으면 쓰는 법', S({ name: str, hash: str }, ['name', 'hash'])],
 ];
 
+/** External 생성기(저장소의 integrations/pd-port/ext-build — 포장본에는 없을 수 있음) */
+let extMod = null;
+function extGen() {
+  if (extMod) return extMod;
+  try { extMod = require(require('node:path').join(__dirname, '..', 'integrations', 'pd-port', 'ext-build', 'ext-gen.cjs')); } catch (e) { throw new Error(`External 생성기 없음(이 설치본): ${e.message}`); }
+  return extMod;
+}
+/** PD_EXT_USE=1: 사람이 승인한 External만 있는 폴더에서 격리 pd-serve(네트워크 없음·파일 쓰기 0)로 — 승인 안 된 것은 보이지 않음 */
+function extServeBin() { return process.env.PD_EXT_USE === '1' ? extGen().sandboxServeApproved() : undefined; }
+
 function createServer(opts = {}) {
-  const pd = opts.pd ?? new PdServe(opts.bin);
+  const pd = opts.pd ?? new PdServe(opts.bin ?? extServeBin());
   const ad = pdAdapter(pd);
   const undo = [], redo = []; const marks = new Map();
   const unwrap = (a) => (a && typeof a === 'object' && Object.keys(a).length === 1 && a.params && typeof a.params === 'object' ? a.params : a || {});
@@ -109,6 +124,10 @@ function createServer(opts = {}) {
     pd_read_array: async (a) => { const v = await pd.array(String(a.name)); return { name: a.name, length: v.length, min: Math.min(...v), max: Math.max(...v), head: v.slice(0, a.head ?? 8) }; },
     pd_set_value: async (a) => { await pd.setFloat(String(a.receiver), Number(a.value)); return { ok: true }; },
     pd_log: async () => ({ text: (await pd.log()).slice(-8000) }),
+    pd_ext_search: async (a) => extGen().search(String(a.query ?? '')),
+    pd_ext_build: async (a) => { const r = extGen().build(a.spec ? { spec: a.spec } : { source: a.source, name: a.name }, { dryRun: a.dryRun !== false }); if (r.source && r.source.length > 6000) r.source = `${r.source.slice(0, 6000)}\n/* …(잘림) */`; return r; },
+    pd_ext_verify: async (a) => extGen().verify(String(a.name), String(a.hash), { patch: String(a.patch), spec: a.spec }),
+    pd_ext_approve: async (a) => extGen().approvalStatus(String(a.name), String(a.hash)),
   };
   async function callTool(name, args) {
     const h = handlers[name]; if (!h) return { isError: true, text: `모르는 도구 ${name}` };
