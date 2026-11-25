@@ -1,0 +1,46 @@
+/**
+ * AI-EXT-01(지시 5절 "기존 KnowledgeRecord·Skill·실패 기록을 버전과 적용 조건에 맞게 검색"): 이미 있는 세 기록을 **한 질의**로 찾는다 — 새 저장소 없음(읽기만).
+ *  - 원리 기록 KnowledgeRecord(blend-toe-knowledge.ts · PK-15/16 — claim·적용 조건·반례·근거·원본 판)
+ *  - 도구 Skill(skill.ts — 이름·역할 모양·상태 draft/tested/registered·시험 기록(실패 글 포함))
+ *  - 엔진 간 이식 규칙 port_rules(integrations/pd-port/objects.json · SEMPORT-04 — 조건·반례·근거 엔진 판)
+ * 판·조건: 지금 환경(앱 판·Pd 엔진 판)과 근거의 판이 다르거나 모르면 `revalidate`에 그 이유(과거 성공을 새 판의 증거로 올리지 않음 — 보고서 6.1).
+ * 실패도 지식: 반례·시험 실패 글을 숨기지 않고 함께 돌려줌(`counter`). 순위 = 맞은 낱말 수(미학·인기 점수 없음). 결정적·순수 함수.
+ */
+import type { KnowledgeRecord } from './blend-toe-knowledge.ts'
+import type { Skill } from './skill.ts'
+
+export interface PortRule { id: string; applies_to: string[]; level: string; rule: string; conditions: string[]; counterexamples: string[]; evidence: { engine: string; tests: string[]; checked_at: string; grade: string }; revalidate_on: string[] }
+export interface KnowEnv { appVersions?: Partial<Record<string, string>>; pdEngine?: string }
+export interface KnowHit {
+  kind: 'principle' | 'skill' | 'port-rule'; id: string; title: string
+  /** 근거 등급(기록 그대로) */ grade: string
+  applies: string[]; counter: string[]
+  /** 다시 재야 하는 까닭(없으면 null) */ revalidate: string | null
+  matched: string[]
+}
+const words = (s: string) => [...new Set(s.toLowerCase().split(/[^\p{L}\p{N}~_.]+/u).filter((w) => w.length >= 2))]
+const hay = (...xs: (string | undefined | null)[]) => xs.filter(Boolean).join(' ').toLowerCase()
+
+export function searchKnowledge(query: string, src: { records?: readonly KnowledgeRecord[]; skills?: readonly Skill[]; portRules?: readonly PortRule[] }, env: KnowEnv = {}, limit = 20): KnowHit[] {
+  const q = words(query); if (!q.length) return []
+  const hits: KnowHit[] = []
+  const add = (h: Omit<KnowHit, 'matched'>, text: string) => { const m = q.filter((w) => text.includes(w)); if (m.length) hits.push({ ...h, matched: m }) }
+  for (const r of src.records ?? []) {
+    const now = env.appVersions?.[r.origin.app], ver = r.sourceVersion
+    const revalidate = !ver ? `근거의 ${r.origin.app} 판을 모름` : now && now !== ver ? `근거 ${r.origin.app} ${ver} · 지금 ${now}` : null
+    add({ kind: 'principle', id: r.principleId, title: r.claim, grade: r.evidence.map((e) => e.grade).join('·') || '근거 없음', applies: [...r.prerequisites, ...r.applicability], counter: [...r.counterexamples, ...r.alternativeExplanations.map((x) => `다른 설명: ${x}`)], revalidate },
+      hay(r.claim, r.mathOrAlgorithm?.source, ...r.prerequisites, ...r.applicability, ...r.counterexamples, r.origin.app, r.origin.file))
+  }
+  for (const s of src.skills ?? []) {
+    if (s.trashed) continue
+    const failed = s.test && !s.test.ok ? [`시험 실패: ${s.test.message}`] : []
+    add({ kind: 'skill', id: `${s.id}@${s.revision}`, title: s.name, grade: s.state, applies: s.roles.map((r) => r.pd ? `${r.role} Pd 원천 [send ${r.pd.chan}]` : `${r.role} ${r.kind}(${[...r.ports, ...r.params].join(',')})`), counter: failed, revalidate: s.state === 'registered' ? null : `등록 전(${s.state}) — 사람이 시험·등록해야 씀` },
+      hay(s.name, ...s.roles.map((r) => `${r.kind} ${r.example} ${r.pd?.chan ?? ''}`), s.test?.message))
+  }
+  for (const p of src.portRules ?? []) {
+    const revalidate = env.pdEngine && !p.evidence.engine.includes(env.pdEngine) ? `근거 엔진 ${p.evidence.engine} · 지금 ${env.pdEngine}` : null
+    add({ kind: 'port-rule', id: p.id, title: p.rule, grade: `${p.level} · ${p.evidence.grade}`, applies: [...p.applies_to.map((a) => `Max ${a}`), ...p.conditions], counter: p.counterexamples, revalidate },
+      hay(p.id, p.rule, ...p.applies_to, ...p.conditions, ...p.counterexamples))
+  }
+  return hits.sort((a, b) => b.matched.length - a.matched.length || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id)).slice(0, limit)
+}
