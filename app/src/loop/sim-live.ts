@@ -12,6 +12,7 @@
  */
 import type { NodeId, Project } from '../model/types.ts'
 import { ParticleSim, isSimNode, resultSimIds, simSettings } from './particles.ts'
+import { makeParticleSim } from './particles-rs.ts' // RUST-PART-01 스위치(기본 JS 판 — 그대로)
 import { isFormNode as isForm } from './form3d.ts'
 import { EFFECT_TIMES, controlAt, isExternalInput, isStatefulExpr, traceControl } from './control-graph.ts'
 import { exprParsed, runExpr } from '../model/expr.ts'
@@ -111,7 +112,7 @@ export class SimLive {
     for (const id of ids) {
       const st = simSettings(p.composition.nodes[id]!), key = `${st.count}|${st.seed}`
       const e = this.entries.get(id)
-      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: new ParticleSim(st.count, st.seed), key, draws: 3 * st.count }); this.counters.created++ }
+      if (!e || e.key !== key) { if (e) this.counters.released++; this.entries.set(id, { sim: makeParticleSim(st.count, st.seed), key, draws: 3 * st.count }); this.counters.created++ }
     }
     for (const id of [...this.entries.keys()]) if (!ids.includes(id)) { this.entries.delete(id); this.counters.released++ }
     return ids

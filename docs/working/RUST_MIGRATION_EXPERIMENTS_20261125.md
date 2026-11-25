@@ -1,0 +1,85 @@
+# Rust 이전 실험 기록 — 2026-11-25 (Agent D)
+
+> 사용자 지시(11-25 21:00 "RustAnything 도입 및 핵심 엔진 점진적 Rust 전환")의 Agent D 몫: 효과가 클 독립 모듈 하나부터 — 기존 동작 기록 → 기존 성능 → Rust 구현 → 잇는 곳 → 입출력 비교(차등) → 성질 기반 → 벤치(목표 −30%, 절대 기준 아님) → 기존과 병행·기능 스위치(기본 기존) → 실패 시 기존 복귀.
+> 'Rust로 썼다'는 성과가 아니다. 이 문서는 **무엇이 실제로 확인됐고 무엇이 막혔는지**를 나눠 적는다.
+> 읽은 원문: 위 지시 · AGENTS.md · PROJECT_VISION.md · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE.md · DEV_CHECKS.md · `app/src/loop/particles.ts`·`sim-live.ts`·`port-state.ts`(되살리기)·`trajectory.ts`(기록)·`perf-model.test.ts`(CW-405·CW-408)·`expr-wasm.ts`(우리 wasm 선례) 본문. 병렬 `RUST_INTEGRATION_ARCHITECTURE_20261125.md`(claude/rust-anything)는 원격에 없었음 → 잇는 방식은 **ASSUMPTION**(아래 4절).
+
+## RUST-PART-01 — CPU 입자 시뮬레이션(`particles.ts ParticleSim`)
+
+### 1. 왜 이것부터(측정 근거: PERF_BOTTLENECK_MAP_20261125.md)
+- 1000노드 dense 작품의 결과 한 바퀴 82 ms 중 약 절반이 CPU 상태 계산(3D 형태 29% · 입자 12% · 밀어내기 7%). 입자 하나(2000개 · radius 3 · attract · lag 4)가 혼자 평균 17 ms(60fps 예산 16.7 ms를 넘음).
+- 입력·출력이 Float32Array 상태라 경계가 좁고, **결정적**이라 차등 시험이 "비트까지 같음"으로 판정할 수 있다. 이미 JS 쪽에 고정 지문 시험(CW-408)이 있어 기준이 단단하다.
+- 후보 중 제외: 식·모듈레이션(이미 우리가 짠 wasm — EXPR-WASM-01), 이벤트 정렬(5백만 개/초 — 병목 아님), 그래프 순회(plan·controlAt — 원인이 알고리즘, Rust 경계가 작품 객체 복사를 늘림), 바이너리 처리(메시 base64 — 이미 네이티브, 원인은 형식).
+
+### 2. 기존 동작 기록(뜻의 기준 = JS 판)
+- 상태: x·y·a(Float32Array, 입자 수 10~2000) · t · lastSpeed. 숨은 상태: 난수 생성기(mulberry32, `seededRandom(seed·7919+1)`) · lag 고리(지난 방향 0~8단계).
+- 생성: 입자마다 x, y, a 순으로 난수 3개(합 3n). 단계: 입자마다 1개(n).
+- 단계: ① 12×12 칸에 입자를 번호 순으로 넣음 ② lag>0이면 지금 방향을 고리에 넣고 lag+1개만 남김 → 본 방향 = 가장 오래된 것 ③ 본 방향의 cos·sin(f64) ④ 입자마다 (2R+1)² 칸을 ox→oy 순, 칸 안은 번호 순으로 cos·sin 합(+ attract면 감싼 거리 d − round(d) 합) → 평균 방향 atan2 → 각 차이를 atan2(sin, cos)로 감싸 coupling만큼 돎(+ attract) + noise·(난수 − 0.5)·π → f32로 저장 ⑤ 빠르기 v = speed·(0.15 + 0.6·force)·0.12, 위치 = ((x + cos(a)·v·dt) mod 1 + 1) mod 1 → f32.
+- 거르기: dt가 양의 유한수가 아니면 아무것도 안 함 · force는 유한하면 0~4로 자름, 아니면 0 · lag·radius는 round 후 자름(NaN이면 lag = 안 씀, radius = 이웃 고리가 안 돎).
+- 바깥에서 쓰는 곳(모양을 지켜야 하는 것): SimLive(만들기·단계) · `entrain`(a를 직접 바꿈) · `neighbourGraph`·`coherence`(x·y·a 읽기) · 되살리기(port-state: x.set·t·lastSpeed + **더미 단계로 난수 위치 맞추기**) · 궤적 기록(trajectory: x·y·a 복사 + t·lastSpeed) · 결과 화면(lastSpeed) · 그리기.
+- 고정 지문: `perf-model.test.ts` CW-408(n = 10·300·2000, seed 3, 300단계, force (i%17)/8).
+
+### 3. 기존 성능(같은 VM, JS)
+PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·attract·lag4 4.39 ms · 2000 radius3·attract·lag4 **17.0 ms**(p99 25.9). 아래 벤치(번갈아)도 같은 크기.
+
+### 4. Rust 구현과 잇는 곳
+| 파일 | 무엇 |
+|---|---|
+| `engine/rust-particles/src/lib.rs` | `Sim`(같은 순서·같은 연산) · mulberry32(u32 산술 = `>>>0`·`Math.imul`) · JS `Math.round`/`floor` 규칙 · **step 안 할당 없음**(칸 나누기 = 미리 잡은 CSR, lag 고리·작업 칸 미리) · 칸 감기 표(입자·칸마다 % 두 번 대신 — 값 같음) · 감싼 거리를 비교 셋으로(d ∈ [−1,1]에서 d − round(d)와 IEEE 연산이 같음 — 주석에 이유) · 삼각함수는 **밖에서 받음**(`Trig`) · wasm C ABI(`init`·`ptr_x/y/a`·`get/set_t`·`get/set_last_speed`·`step`) + 늘리기만 하는 할당기(init 한 번) |
+| `engine/rust-particles/src/fdlibm.rs` | **네이티브 시험 전용** fdlibm cos·sin·atan2(Sun 1993 허락 문구 유지) — V8 `ieee754.cc`와 같은 식. 큰 각도(> 2^19·π/2) 줄이기는 안 옮김(그 범위면 멈추고 알림) |
+| `engine/rust-particles/src/bin/particles-cli.rs` | 네이티브 차등·벤치 입구(run·trig·bench) |
+| `engine/rust-particles/tests/fingerprint.rs` | CW-408 지문이 JS와 같음 · mulberry32 처음 값 · round/floor 규칙 · 나쁜 dt/force · 긴 실행 범위 |
+| `engine/rust-particles/build-wasm.sh` | wasm 짓기 → `app/src/loop/rust/cw_particles.wasm` (**BLOCKED**, 6절) |
+| `app/src/loop/particles-rs.ts` | 스위치 `PARTICLES_RS.on`(기본 **false**) · `makeParticleSim` · `ParticleSimRs extends ParticleSim`(x·y·a = wasm 메모리 위 Float32Array 보기, t·lastSpeed = wasm 접근) · 삼각함수 가져오기 `{ m: { jcos: Math.cos, jsin: Math.sin, jatan2: Math.atan2 } }`(→ V8과 같은 값) · 시뮬레이션마다 인스턴스 하나(메모리가 init 뒤 안 커짐 → 보기가 떨어지지 않음) |
+| `app/src/loop/sim-live.ts` | 한 줄: `new ParticleSim(…)` → `makeParticleSim(…)`(스위치 꺼짐이면 같은 생성자) |
+
+- **ASSUMPTION(잇는 방식)**: 구조 문서가 없어 기존 선례(EXPR-WASM-01 — 우리 wasm + JS Math 가져오기 · CSP 'wasm-unsafe-eval' 이미 있음)를 따랐다. wasm-bindgen 같은 생성 도구는 쓰지 않음(의존·생성 코드 없음, C ABI 9개). 바뀌면 이 파일 하나만 고치면 된다.
+- 물러나기: 스위치 꺼짐 = JS · 켜도 wasm 파일 없음/못 올림/인스턴스 실패 = JS + 이유(`particlesRsStatus().why`) · 단계 중 wasm이 실패하면 스위치를 끄고 **그 예외를 감추지 않음**(다른 난수로 조용히 이어 가면 결정성이 깨지므로).
+- 실시간 오디오 경로는 건드리지 않음(입자는 결과 화면 바퀴 — 메인 스레드).
+
+### 5. 검증(증거 등급)
+| 무엇 | 등급 | 결과 |
+|---|---|---|
+| 삼각함수 비트 비교 — V8 Math ↔ Rust(`tools/perf/particles-trig-diff.ts`, 각 2,000,000개: ±2π·±1000 누적각·f32 각·±700 이웃 합) | 실측(네이티브) | **glibc: cos 66,367 · sin 65,846 · atan2 432,633개 다름** → 네이티브 표준 함수로는 비트가 안 맞음. **fdlibm 옮긴 판: 0 · 0 · 0** |
+| 고정 사례 차등(JS ↔ Rust 네이티브, a·x·y 바이트 전부 + t·lastSpeed) | 실측(네이티브) | CW-408 세 조건 + 넓은 설정 셋(n 2000 radius3·attract·lag4 / n 1000 speed 5·noise 1·attract −1·lag 8·force 4 / dt 0.25·speed 0) **6/6 비트 같음** |
+| 성질 기반(fast-check — 입자 수·seed(음수 포함)·단계·dt(1e-9 포함)·설정 전 범위·force 범위 밖(−2~10)) | 실측(네이티브) | 100(seed 42) + 60(seed 7) + 60(seed 9) = **220/220 비트 같음**, 반례 없음 |
+| JS 대조군(`particles-js-opt.ts` — Rust와 같은 구조의 JS)도 같은 시험 | 실측 | 같은 220사례 + 고정 6 **비트 같음**(구조 바꿈이 뜻을 바꾸지 않음) |
+| cargo test(`tests/fingerprint.rs`) | 실측(네이티브) | 5/5 — **Rust 판이 JS CW-408 고정 지문을 그대로 냄** |
+| 잇는 곳(`src/loop/particles-rs.test.ts`) | unit + **가짜 wasm 출구**(진짜 Memory, 안은 JS 기준 판) | 5/5 — 기본 꺼짐 = 같은 생성자 · 보기·접근·기본값 넘기기 · 바깥 수정(entrain·x.set·t)이 다음 단계에 · SimLive 켜고 끈 정렬도 흐름 같음 · 물러나기·실패를 감추지 않음. **진짜 Rust wasm은 아님** |
+| 기존 시험 | unit | `check:changed` 단위 3,138 통과 · 1 실패 = `tools/notices.test.ts`(이 worktree의 node_modules 링크에서 `npm ls`가 ELSPROBLEMS — 이 변경을 빼도 같음, 환경 문제) · 화면 핵심 묶음 **@core 17/17 통과**(실제 빌드 · 2.7분) |
+| **wasm 판 차등·벤치** | — | **NOT RUN(BLOCKED, 6절)** — `particles-diff.ts --wasm`은 만들어 두었지만 한 번도 돌지 않음 |
+
+### 6. 벤치 — 번갈아 5라운드(`tools/perf/particles-bench.ts`, 원자료 `evidence/PERF-20261125/particles-bench-native.json`, 라운드마다 차례를 돌림, 부하 2.8~3.3)
+| 설정 | JS 평균 | JS 대조군(같은 구조 JS) | **Rust 네이티브** | 대조군 −% | Rust −%(JS 대비) | Rust −%(대조군 대비) |
+|---|---|---|---|---|---|---|
+| n=300 기본 | 0.230 | 0.201 | 0.132 | 12.7 | 42.9 | 34.6 |
+| n=2000 기본 | 2.264 | 2.189 | 1.156 | 3.3 | 49.0 | 47.2 |
+| n=1000 radius3·attract·lag4 | 6.313 | 4.886 | 2.424 | 22.6 | 61.6 | 50.4 |
+| n=2000 radius3·attract·lag4 | 25.98 | 18.49 | **8.28** | 28.8 | **68.1** | 55.2 |
+(ms, 라운드 중앙값. p95도 같은 꼴: 2000·r3 JS 34.1 → Rust 12.9)
+- 읽는 법: 같은 구조로 바꾼 JS가 3~29%, 그 위에 **언어(네이티브 컴파일)** 가 35~55% 더. 첫 Rust 판은 attract 경우 오히려 20~39% **느렸다**(감싼 거리 round를 정수 변환 floor로 셈) → 같은 값의 비교 셋으로 바꾼 뒤 위 표. 이 고침은 JS 대조군에도 넣어 공정하게 비교.
+- **이것은 네이티브 x86_64 값이지 wasm 값이 아니다.** 제품은 wasm(화면 스레드)이고 삼각함수를 JS에서 가져와 부르는 비용(단계당 약 9n번)이 더해진다. 목표 −30%를 wasm에서 넘는지는 **모름**.
+
+### 7. 막힌 것 — BLOCKED
+- **wasm32 대상 표준 라이브러리**: `rustup target add wasm32-unknown-unknown` → `static.rust-lang.org` 연결이 프록시 정책으로 거절(403, 재시도 안 함 · 다른 길로 돌아가지 않음). 이 VM의 rustc 1.97.0에는 x86_64 표준 라이브러리만 있다(rust-src 없음 → build-std도 불가). crates.io는 열려 있지만 core/std는 거기 없다.
+- 그래서: wasm 판 짓기·wasm 차등(`--wasm`)·wasm 벤치·Electron 화면 안 측정 = 못 함. 스위치는 켜도 JS 판이다(이유가 상태에 남음).
+- 풀리면 순서: `engine/rust-particles/build-wasm.sh` → `npx vitest run src/loop/particles-rs.test.ts` → `node tools/perf/particles-diff.ts --wasm --runs 300` → 벤치(Node + Chromium 화면 스레드) → 결과가 −30%를 넘고 비트가 같으면 스위치 기본값을 바꿀지 **사용자에게 묻기**(지금은 바꾸지 않음).
+
+### 8. 판단
+- 지금: **기존 JS 판 유지(기본)**. Rust 판은 스위치 뒤에만 있고 wasm이 없어 실제로는 꺼져 있는 것과 같다.
+- 네이티브 증거로는 뜻(비트)이 같고 빨라질 여지가 크다. 다만 그 이득이 wasm에서 남는지가 핵심이고 그것은 막혀 있다.
+- 같은 구조의 JS(대조군)만으로도 무거운 설정에서 23~29%가 나온다 — Rust가 막힌 동안 JS 쪽에서 얻을 수 있는 몫(제품 파일 particles.ts를 바꾸는 일이라 하지 않았음 — 질문 Q-RUST-2).
+
+### 9. Philosophy fit
+- 넓힌 것: 큰 입자 수·넓은 이웃(radius 3)·attract·lag를 실시간 예산 안에서 쓸 여지(창작 가능성 — 지금은 2000개 radius 3가 혼자 예산을 넘음).
+- 지킨 것: 결정성(같은 seed·같은 입력 = 같은 상태, 비트까지) · 되살리기의 난수 위치 맞추기 · 직접 편집(상태 배열을 그대로 읽고 씀 — entrain·고르기·궤적) · Undo/원본(작품 문서 무관) · 기본 동작 그대로.
+- 줄인 것: 없음. 임시 선택(ASSUMPTION): 잇는 방식(C ABI + 인스턴스 하나당 시뮬레이션 하나).
+
+### 10. 남은 위험
+- wasm→JS 삼각함수 부르기 비용 미측정. 큰 각도(> 82만 rad) fdlibm 줄이기 미이식 — 네이티브 시험 전용이라 제품 wasm에는 해당 없음(제품은 JS Math를 씀).
+- 인스턴스마다 wasm 메모리(최소 64 KB) — 1000노드 dense 작품(입자 약 70개)이면 약 4.5 MB.
+- 바깥 코드가 x·y·a를 **새 배열로 바꿔 끼우는** 곳이 생기면(지금은 없음 — set·직접 쓰기만) 보기와 어긋난다 → `readonly` 형식이 막고 있음.
+
+### 질문 거리
+- **Q-RUST-1** wasm 대상 내려받기 허용(`static.rust-lang.org`) 또는 사용자 PC에서 `rustup target add wasm32-unknown-unknown` 후 build-wasm.sh — 승인 대기.
+- **Q-RUST-2** Rust가 막힌 동안 JS 판(particles.ts)에 같은 구조 바꿈(미리 잡은 칸·감기 표·비교 셋 — 비트 같음 확인됨, 무거운 설정 −23~29%)을 넣을지(코드로).
