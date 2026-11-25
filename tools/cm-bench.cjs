@@ -67,18 +67,26 @@ function findPdServe(o) {
   return c.find((p) => fs.existsSync(p)) || null;
 }
 
+/** Windows: PATH의 claude 실제 파일(.exe면 셸 없이 바로 띄움) */
+function winWhere(name) {
+  if (process.platform !== 'win32') return null;
+  const r = cp.spawnSync('where', [name], { encoding: 'utf8', windowsHide: true });
+  const l = String(r.stdout || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  return l.find((x) => /\.exe$/i.test(x)) || l.find((x) => /\.cmd$/i.test(x)) || null;
+}
+
 /** CLI 한 번(앱과 같은 인자 + json 출력 + 모델·추론 수준 고정). 답: { exit, stdout, stderr, ms } */
 function runCli({ o, env, prompt, task, arm, runDir }) {
   const { claudeArgs } = require(path.join(ROOT, 'desktop', 'ai-mcp-cli.cjs'));
   const args = claudeArgs({ config: env.mcp.config, allowed: env.mcp.allowed }).map((a) => (a === 'text' ? 'json' : a));
   args.push('--model', o.model, '--effort', o.effort, '--no-session-persistence');
   const childEnv = { ...process.env }; for (const k of PAID) delete childEnv[k]; // 종량제 키 지움(구독만)
-  let command = o.cli === 'claude' ? (process.env.CW_CLI_CLAUDE || 'claude') : o.cli, cargs = args;
+  let command = o.cli === 'claude' ? (process.env.CW_CLI_CLAUDE || winWhere('claude') || 'claude') : o.cli, cargs = args;
   if (o.cli === 'fake') { command = process.execPath; cargs = [path.join(__dirname, 'cm-bench-fake-claude.cjs'), ...args]; childEnv.CW_BENCH_TASK = task; childEnv.CW_BENCH_ARM = arm; }
   const cwd = path.join(runDir, 'cwd'); fs.mkdirSync(cwd, { recursive: true }); // 빈 작업 폴더(저장소 CLAUDE.md 안 읽힘)
   const t0 = Date.now();
   return new Promise((res) => {
-    const shell = process.platform === 'win32' && o.cli === 'claude';
+    const shell = process.platform === 'win32' && o.cli === 'claude' && !/\.exe$/i.test(command); // .cmd(npm 설치)만 셸로 · .exe는 바로
     const ch = cp.spawn(command, shell ? cargs.map((a) => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)) : cargs, { cwd, env: childEnv, shell, windowsHide: true });
     let stdout = '', stderr = '';
     const kill = setTimeout(() => { try { ch.kill('SIGKILL'); } catch { /* */ } }, o.timeoutMs);
@@ -120,7 +128,7 @@ function summarize(records, meta) {
       turns_p50: q(rs.map((r) => r.cli && r.cli.num_turns), 0.5), input_total_p50: q(rs.map((r) => r.cli && r.cli.total_input), 0.5),
       input_uncached_p50: q(rs.map((r) => r.cli && r.cli.usage && r.cli.usage.input), 0.5), output_p50: q(rs.map((r) => r.cli && r.cli.usage && r.cli.usage.output), 0.5),
       modelTools_p50: q(rs.map((r) => r.counts && r.counts.modelTools), 0.5), caps_p50: q(rs.map((r) => r.capabilityCalls), 0.5), internal_p50: q(rs.map((r) => r.counts && r.counts.internal), 0.5),
-      blocked: rs.filter((r) => r.status === 'blocked').length, errors: rs.filter((r) => r.status === 'error').length,
+      blocked: rs.filter((r) => r.status === 'blocked').length, errors: rs.filter((r) => r.status === 'error' || r.status === 'cli-error').length,
     };
   });
   const vsA = rows.filter((r) => r.arm !== 'A').map((r) => {
@@ -193,8 +201,13 @@ async function main() {
         if (env.codeMode) rec.journal = env.codeMode.journal.list().map((r) => { const g = env.codeMode.journal.get(r.runId) || { calls: [] }; return { runId: r.runId, state: r.state, calls: g.calls.length, statuses: g.calls.map((c) => `${c.capability}:${c.route || '-'}:${c.status}`).slice(0, 60) }; });
         rec.tools = env.mcp.tools;
         rec.capabilityCalls = rec.journal ? rec.journal.reduce((n, r) => n + r.calls, 0) : env.counts.modelTools; // 프로그램이 부른 capability 수(A = 직접 도구 부름 수)
-        const j = await task.judge(env, ctx, rec.cli);
-        Object.assign(rec, { status: 'judged', pass: !!j.pass, measures: j.measures });
+        const apiFail = rec.cli.parsed && rec.cli.is_error && rec.counts.modelTools === 0 && (rec.cli.terminal_reason === 'api_error' || /authentication|log ?in|not logged/i.test(rec.cli.result));
+        if (apiFail) { // 모델이 한 번도 못 돎(인증·API 오류) — 모델 실패로 세지 않고 나머지도 멈춤(자동 재시도 없음)
+          Object.assign(rec, { status: 'cli-error', why: rec.cli.result.slice(0, 200) }); stop = `CLI가 모델을 못 부름: ${rec.cli.result.slice(0, 120)}`;
+        } else {
+          const j = await task.judge(env, ctx, rec.cli);
+          Object.assign(rec, { status: 'judged', pass: !!j.pass, measures: j.measures });
+        }
         if (env.original) rec.originalUnchanged = sha256(env.original.path) === env.original.sha;
         if (rec.cli.parsed && rec.cli.is_error && LIMIT_RE.test(rec.cli.result)) stop = `구독 한도로 보이는 답: ${rec.cli.result.slice(0, 160)}`;
         if (!rec.cli.parsed && LIMIT_RE.test(String(raw.stderr))) stop = '구독 한도로 보이는 stderr';
