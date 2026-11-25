@@ -126,7 +126,9 @@ function fakeCar() {
     internal: async (r) => {
       if (r.action === 'start') return { ok: true, listening: true };
       if (r.action === 'stop') return { ok: true, listening: false };
-      if (r.action === 'log') return { ok: true, hash: `h${entries.length}`, entries };
+      if (r.action === 'log') return { ok: true, hash: `h${entries.length}`, entries, pins: [] };
+      if (r.action === 'pin') return { ok: true, pin: next, from: next, hash: `h${entries.length}` }; // CMO-BTX: run 체크포인트(가짜 — 사본은 안 뜸)
+      if (r.action === 'unpin' || r.action === 'keep') return { ok: true };
       if (r.action === 'command') {
         if (r.command.type === 'execute_code') { const id = next++; entries.push({ id, at: Date.now() / 1000, code_sha: 'x' }); return { ok: true, answer: { status: 'success', result: { executed: true, entry: id } } }; }
         return { ok: true, answer: { status: 'success', result: { name: 'Scene', objects: [{ name: 'Cube', location: [0, 0, 0] }] } } };

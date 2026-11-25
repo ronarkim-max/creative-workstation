@@ -173,7 +173,7 @@ test('CMO-5 진짜 bpy: 배치 한 번 = 기록 하나 → rollback readback = �
     await f.rollback(miss.runId); assert.equal(await hash(), base);
   });
 
-  await t.test('c. 개별 set_transform 100번 = 쓰기 100번 · 사이드카 기록은 32칸뿐 → rollback이 시작으로 못 감 = blocked(되돌렸다고 거짓말 안 함) — 배치가 필요한 실제 이유', async () => {
+  await t.test('c. 개별 set_transform 100번 = 쓰기 100번 · CMO-BTX(사용자 11-25 18:18 결정 2) 뒤: run 체크포인트 하나로 rollback readback = 시작(예전: 32칸을 넘어 blocked) · Router는 여전히 배치를 권함(효율)', async () => {
     const base = await setup(); execs.n = 0;
     const f = mkF();
     const r = await f.execute({ code: "let ok = 0; for (let i = 0; i < 100; i++) { const w = await tools.call('blender.object.set_transform', { object: 'Opt_' + i, channel: 'location', value: [i, 5, 3] }); if (w.status !== 'ok') break; ok++; } return ok;", apps: ['blender'] });
@@ -181,7 +181,7 @@ test('CMO-5 진짜 bpy: 배치 한 번 = 기록 하나 → rollback readback = �
     const rec = f.inspect(r.runId).journal.notes.find((n) => n.kind === 'route');
     assert.equal(rec.recommended, 'app-code', '같은 앱 개별 쓰기 100번 → 맞는 길은 그 프로그램 배치(기록)'); assert.equal(rec.agree, false);
     const back = await f.rollback(r.runId);
-    assert.equal(back.state, 'blocked', JSON.stringify(back).slice(0, 400)); assert.notEqual(back.blender.readback, base);
+    assert.equal(back.state, 'rolled-back', JSON.stringify(back).slice(0, 400)); assert.equal(back.blender.readback, base); assert.match(back.blender.detail, /체크포인트/);
   });
 
   await t.test('d. mcp 길(ai-mcp 직접 길과 같은 call)로 보낸 blender.code.execute도 run 쓰기로 셈 — 답이 사라져도 rollback readback = 시작(CM-07 B09-B blocked 고침)', async () => {

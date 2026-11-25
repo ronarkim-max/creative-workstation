@@ -24,7 +24,9 @@ export interface CmCandidate { id: string; parents: string[]; seed: number; base
 export interface CmJob { jobId: string; intent: string; planRef: string; seeds: number[]; note: string; candidates: CmCandidate[] }
 export type CmPush = { kind: 'run'; run: CmRunView | null; result?: { status?: string; state?: string; text?: string; error?: { detail?: string }; pd?: { detail?: string } }; candidate?: { id: string; parents: string[]; fidelity: string; status: string } } | { kind: 'job'; job: CmJob }
 export type CmAct =
-  | { action: 'commit'; runId: string; parts?: ('blender' | 'app' | 'pd')[]; label?: string }
+  | { action: 'commit'; runId: string; parts?: ('blender' | 'app' | 'pd' | 'max' | 'td')[]; label?: string }
+  /** CMO-CAPS: Ctrl+Z의 cm-ext 걸음(이 run이 채택한 Max·TD만 지움) */
+  | { action: 'undo-ext'; runId: string }
   | { action: 'rollback'; runId: string }
   | { action: 'reproduce'; jobId: string; candidateId: string }
   | { action: 'procedure-save'; runId: string; name?: string }

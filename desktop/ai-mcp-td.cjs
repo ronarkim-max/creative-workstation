@@ -74,4 +74,12 @@ print(json.dumps({'removed': n}))
 `;
 }
 
-module.exports = { tdBuildCode, tdUndoCode };
+/** CMO-CAPS: /cw_ai 안 그 경로들이 아직 있는가(읽기만 — 앱이 쓴 글) → print {left:[…]} */
+function tdExistsCode(paths) {
+  const literal = JSON.stringify(JSON.stringify(paths.filter((p) => /^\/cw_ai\/[A-Za-z][A-Za-z0-9_]{0,40}$/.test(p))));
+  return `import json
+print(json.dumps({'left': [p for p in json.loads(${literal}) if op(p) is not None]}))
+`;
+}
+
+module.exports = { tdBuildCode, tdUndoCode, tdExistsCode };

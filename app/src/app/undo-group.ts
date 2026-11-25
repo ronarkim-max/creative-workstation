@@ -21,11 +21,12 @@ import type { Group, GroupStep, Ports, StepPort, StepState } from '../loop/exter
 import { externalGroups, externalPort } from './external-group.ts'
 import { externalHistory, setGroupStepper } from './external-edits.ts'
 import { cmBlenderPort } from './cm-blender-port.ts'
+import { cmExtPort } from './cm-ext-port.ts'
 
 type Value = number | boolean
 type Source = 'td' | 'blender' | 'max' | 'ableton'
 const ENGINE = { td: 'td', blender: 'blender', max: 'max', ableton: 'live' } as const
-const APP: Record<string, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', internal: '작품', 'embedded-blender': '앱 안 Blender', 'cm-blender': '앱 안 Blender(Code Mode)' }
+const APP: Record<string, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', internal: '작품', 'embedded-blender': '앱 안 Blender', 'cm-blender': '앱 안 Blender(Code Mode)', 'cm-ext': 'Max·TD(Code Mode)' }
 const IN = 'in', OUT = 'out'
 
 export interface GroupedSet { source: Source; path: string; par: string; before: Value; after: Value; label: string }
@@ -82,7 +83,7 @@ const outside: Ports = {
 const commands = new Map<string, Transaction>()
 export function groupPorts(store: DocumentStore | null): Ports {
   const doc = docEntryPort(() => store, commands)
-  return { ...outside, internal: doc, 'embedded-blender': doc, 'cm-blender': cmBlenderPort(() => bridge() as never) }
+  return { ...outside, internal: doc, 'embedded-blender': doc, 'cm-blender': cmBlenderPort(() => bridge() as never), 'cm-ext': cmExtPort(() => bridge() as never) }
 }
 
 const appsOf = (g: Group) => [...new Set(g.steps.map((s) => APP[s.engine] ?? s.engine))]

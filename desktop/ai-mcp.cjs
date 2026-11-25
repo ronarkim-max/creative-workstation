@@ -209,7 +209,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (cmw.handles(name)) { // CM-03: 쓰기 façade(후보까지만 — 채택은 사람: codeModeWrite.commit)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
       const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode-write' }; run.calls.push(rec);
-      const r = await cmw.call(name, args, { key: run, av: run.servers }); rec.ok = !r.isError; return { text: String(r.text).slice(0, 100000), isError: !!r.isError }; // CM-05: 이 부름의 연결 상태로(다른 부름 것 아님)
+      const r = await cmw.call(name, args, { key: run, av: run.servers, session: () => session(run), ext: require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run }) }); rec.ok = !r.isError; return { text: String(r.text).slice(0, 100000), isError: !!r.isError }; // CM-05: 이 부름의 연결 상태로(다른 부름 것 아님) // CMO-CAPS: mcp 길 = 이 부름의 같은 call · Max·TD run 되돌리기
     }
     if (codeMode && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
@@ -409,7 +409,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => call(r, r.servers, n, a, o), done: () => r.done } : null;
   };
   const sessions = () => [...live.values()].filter((r) => !r.done).map((r) => ({ id: r.id, part: r.part, started: r.started, apps: Object.keys(r.servers).filter((k) => r.servers[k] && r.servers[k].ok) }));
-  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel }, _call: call, _servers: servers, _run: () => current };
+  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current };
 }
 
 /** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */

@@ -81,8 +81,9 @@ const ENGINE_STEPS: Record<StepEngine, Omit<GroupStep, 'id'>> = {
   internal: { engine: 'internal', label: '작품 Rate', where: { nodeId: 'node-sensor-noise', paramId: 'rate' }, before: 0.5, after: 0.8 },
   // CM-03 Code Mode Blender 걸음: 이 측정의 ORDERS에는 없음(cm-write 시험이 따로 잼) — 형식만 채움
   'cm-blender': { engine: 'cm-blender', label: 'Code Mode Blender 물체 위치', where: { path: '/Cube', par: 'location' }, before: 0, after: 1 },
+  'cm-ext': { engine: 'cm-ext', label: 'Code Mode Max·TD 물체', where: { runId: 'cmr_x' }, before: 'absent', after: 'present' },
 }
-const HUMAN: Record<StepEngine, number> = { td: 640, blender: 1, live: 0.3, max: 440, 'embedded-blender': 0.25, internal: 0.2, 'cm-blender': 0.5 }
+const HUMAN: Record<StepEngine, number> = { td: 640, blender: 1, live: 0.3, max: 440, 'embedded-blender': 0.25, internal: 0.2, 'cm-blender': 0.5, 'cm-ext': 0.5 }
 const ORDERS: StepEngine[][] = [['td', 'blender', 'live', 'max', 'embedded-blender', 'internal'], ['internal', 'embedded-blender', 'max', 'live', 'blender', 'td']]
 const KINDS = ['refuse', 'human-before', 'lose-applied', 'lose-unsent', 'crash-sending', 'crash-in-flight', 'crash-rollback', 'human-during-rollback', 'undo-human', 'undo-lose'] as const
 type Kind = typeof KINDS[number] | 'commit-undo' | 'real-refuse'

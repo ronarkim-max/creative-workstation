@@ -23,8 +23,9 @@
  */
 const { createBroker } = require('./cm-broker.cjs');
 const C = require('./cm-contract.cjs');
-const { withWrites, writeRoute, GEN, WRITE_CAPS, codeSha } = require('./cm-write.cjs');
-const NARROW = new Set(WRITE_CAPS.map((c) => c.id));
+const { withWrites, writeRoute, GEN, WRITE_CAPS, DEFAULT_EXTRA, codeSha } = require('./cm-write.cjs');
+const { tdBuildCode } = require('./ai-mcp-td.cjs');
+const NARROW = new Set([...WRITE_CAPS.map((c) => c.id), ...DEFAULT_EXTRA]); // CMO-CAPS: 기본 허락 = 읽기 + 이것(사용자 11-25 18:18 결정 1·3)
 
 const STATES = Object.freeze(['running', 'preview', 'committed', 'rolled-back', 'blocked']);
 
@@ -49,7 +50,11 @@ function sceneDiff(before, after) {
  * @param {() => object} [o.av]  연결 상태({ blender:{ok}, app:{ok} })
  * @param {object} [o.routes]   더 붙일 route(mcp 등)
  */
-function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now, locks, lockWaitMs } = {}) {
+/**
+ * CMO-CAPS: o.ext = 실물에 바로 쓰는 앱(Max·TD)의 run 되돌리기 — 직접 길 AI 카드 되돌리기와 같은 함수(ai-mcp undoOne)를 주입:
+ *   undo({max:[varname], td:[path]}) → {ok, text} · check({max, td}) → {max:[아직 있는 것], td:[…]} | null(못 읽음) · forget({max, td})(세션 기록에서 뺌)
+ */
+function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now, locks, lockWaitMs, ext = null } = {}) {
   const txs = new Map();
   const reg = withWrites(registry);
   const log = async () => {
@@ -84,18 +89,25 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   const trackMcp = (rt) => (rt ? { available: rt.available, exec: async (cap, a, env) => {
     const code = cap.tool === 'blender_execute_code';
     const args = cap.lower ? env.lowered : a;
-    const tx = code && env.run ? txs.get(env.run.runId) : null;
+    const tx0 = env.run ? txs.get(env.run.runId) : null;
+    const tx = code ? tx0 : null;
     if (tx) tx.sentShas.add(codeSha(String(args.code)));
+    // CMO-CAPS: Max·TD — 보내기 **전에** 이 run이 만들 것을 적음(답이 사라져도 되돌릴 때 지움 · 없는 것을 지우는 것은 아무 일 없음)
+    const pre = tx0 && cap.id === 'max.object.add' && typeof args.varname === 'string' ? { max: [args.varname] } : tx0 && cap.id === 'td.network.build' ? { td: (tdBuildCode(args).paths || []) } : null;
+    if (pre) { for (const v of pre.max || []) if (!tx0.ext.max.includes(v)) tx0.ext.max.push(v); for (const p of pre.td || []) if (!tx0.ext.td.includes(p)) tx0.ext.td.push(p); }
     const r = await rt.exec(cap, args, env);
     const d = r && r.data && typeof r.data === 'object' ? r.data : null;
     if (tx && d && Number.isInteger(d.entry)) tx.blenderEntries.push({ entry: d.entry, at: Date.now(), cap: cap.id, ok: r.status === 'ok', via: 'mcp' });
+    if (tx0 && cap.id === 'max.object.remove' && r && r.status === 'ok') tx0.ext.max = tx0.ext.max.filter((v) => v !== args.varname); // 이 run이 더하고 스스로 지움
     return r;
   } } : rt);
   const broker = createBroker({ registry: reg, journal, routes: { ...routes, ...(routes.mcp ? { mcp: trackMcp(routes.mcp) } : {}), native }, session, av, revisionOf, now, ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
 
-  async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits, seed } = {}) {
+  async function begin({ intent = '', capabilities, apps: apps0, limits, seed } = {}) {
     const base = { blender: null, app: null };
     const a = av();
+    // CMO-CAPS: 기본 앱 = 지금 실제로 붙은 앱(예전 고정 ['blender','app'] — Max·TD가 붙어도 run에서 빠졌음) · 부른 쪽이 주면 그대로
+    const apps = Array.isArray(apps0) ? apps0 : [...new Set(['blender', 'app', ...C.APPS.filter((k) => a[k] && a[k].ok)])];
     // 기본 허락 = 읽기 + cm-write WRITE_CAPS(CM-03 좁은 write + CMO-5 blender.batch.* — batch.exec의 bpy 글은 직접 MCP blender_execute_code와 같은 검사 차례: 공통 정책 → 사이드카 check_code·제한 builtins·실행 전 사본. 그 밖의 쓰기는 부른 쪽이 capabilities로 줄 때만)
     const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
     // CM-05: lock 먼저(createRun이 쓰기 자원 — 같은 Blender 사이드카 — 을 잡음, 다른 run이 미리 보기로 잡고 있으면 기다리고 넘으면 locked) → 그다음 baseline
@@ -114,7 +126,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       }
       if (app && a.app && a.app.ok && apps.includes('app')) base.app = { revision: await appRevision() };
     } catch (e) { if (base.blender && base.blender.pin) await mcp('unpin', { pin: base.blender.pin }); broker.endRun(ctx.runId); return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
-    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], preview: null, outcome: null, at: now() });
+    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], ext: { max: [], td: [] }, extKept: false, extUndone: false, preview: null, outcome: null, at: now() });
     return ctx;
   }
 
@@ -156,6 +168,22 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     return { status: 'unknown', detail: `Blender 되돌림을 확인 못 함(${r && r.ok ? '되돌렸지만 지문이 baseline과 다름' : (r && r.error) || '답 없음'})`, readback: back };
   }
 
+  const extAny = (tx) => tx.ext.max.length + tx.ext.td.length > 0;
+  /** CMO-CAPS: 이 run이 Max·TD에 더한 것 지우고 다시 읽어 확인 — 남았거나 못 읽으면 unknown(덮지 않음·정직하게) */
+  async function undoExt0(tx, why) {
+    if (!extAny(tx)) return { status: 'none' };
+    const u = { max: tx.ext.max.slice(), td: tx.ext.td.slice() };
+    if (!ext) return { status: 'unknown', detail: `Max·TD 되돌리기 길이 없어요 — 이 run이 더한 것(${[...u.max, ...u.td].join(', ').slice(0, 300)})이 남았을 수 있음` };
+    let r; try { r = await ext.undo(u); } catch (e) { r = { ok: false, text: e.message }; }
+    let left = null; try { left = await ext.check(u); } catch { left = null; }
+    if (!left) return { status: 'unknown', detail: `${why}: Max·TD 지우기를 다시 읽어 확인 못 함(${String((r && r.text) || '').slice(0, 300)})`, ext: u };
+    const still = [...(left.max || []), ...(left.td || [])];
+    if (still.length) return { status: 'unknown', detail: `${why}: 아직 남음 ${still.join(', ').slice(0, 300)}`, ext: u };
+    try { if (ext.forget) await ext.forget(u); } catch { /* 세션 기록 정리 실패는 결과에 영향 없음 */ }
+    tx.ext = { max: [], td: [] };
+    return { status: 'rolled-back', detail: `${why}: Max ${u.max.length}·TD ${u.td.length}개 지움(readback 확인)`, ext: u };
+  }
+
   async function rollback(runId, reason = '취소', { keepLocks = false } = {}) { // keepLocks: 다른 앱(따로 도는 Pd 엔진 — cm-create)을 이어 되돌릴 때 부른 쪽이 놓음
     const tx = txs.get(runId);
     if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
@@ -163,12 +191,13 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     broker.endRun(runId, { keepLocks: true }); // 되돌리는 동안 lock을 잡은 채(남이 그 사이에 쓰지 않게)
     const st0 = await broker.settled(runId, 30000); // CM-05: 시간 넘은 쓰기가 아직 돌면 끝날 때까지(늦게 바뀐 장면까지 되돌리게)
     const b = st0.settled ? await rollbackBlender(tx) : { status: 'unknown', detail: `시간 넘은 쓰기 ${st0.pending}개가 아직 안 끝남 — 되돌리지 않음(lock 잡은 채 · 사람 확인)` };
+    const e = st0.settled ? await undoExt0(tx, '되돌림') : (extAny(tx) ? { status: 'unknown', detail: '시간 넘은 쓰기가 아직 안 끝나 Max·TD는 되돌리지 않음' } : { status: 'none' });
     // 확인 못 했고 이 run 쓰기가 장면에 남았을 수 있으면(blocked) lock을 그대로 — 그 위에 다른 쓰기가 섞이지 않게(사람이 확인 뒤 release(runId)).
     // 이 run 쓰기가 하나도 없으면(남이 바꿔 blocked) 지킬 것이 없어 놓음
     if (b.status !== 'unknown' || b.mine === 0) { if (!keepLocks) broker.releaseLocks(runId); } else tx.lockKept = true;
     const dropped = tx.staged.length; tx.staged = [];
-    tx.state = b.status === 'unknown' ? 'blocked' : 'rolled-back';
-    tx.outcome = { reason: String(reason).slice(0, 300), blender: b, app: { status: 'rolled-back', detail: dropped ? `후보 ${dropped}단계 버림(작품은 그대로)` : '작품 후보 없음' } };
+    tx.state = b.status === 'unknown' || e.status === 'unknown' ? 'blocked' : 'rolled-back';
+    tx.outcome = { reason: String(reason).slice(0, 300), blender: b, app: { status: 'rolled-back', detail: dropped ? `후보 ${dropped}단계 버림(작품은 그대로)` : '작품 후보 없음' }, ...(e.status !== 'none' ? { ext: e } : {}) };
     return { status: tx.state === 'blocked' ? 'unknown' : 'ok', state: tx.state, ...tx.outcome };
   }
 
@@ -184,6 +213,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       const r = await app.ask({ op: 'cm-preview', steps: tx.staged });
       out.app = { steps: tx.staged.slice(), ok: !!(r && r.ok), ...(r && r.ok ? { preview: JSON.parse(r.text) } : { error: (r && r.error) || '화면 답 없음' }) };
     }
+    if (extAny(tx)) out.ext = { max: tx.ext.max.slice(), td: tx.ext.td.slice(), note: 'Max·TD에 이미 들어가 있음(앱이 만든 우리 패치·/cw_ai 안 · 버리면 지우고 다시 읽어 확인)' };
     tx.preview = out; tx.state = 'preview';
     return out;
   }
@@ -199,12 +229,12 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     if (bad) return { worker: 'ok', ...(await rollback(runId, `쓰기 ${bad.capability}의 결과를 몰라요(${bad.status})`, { keepLocks })) };
     const pv = await preview(runId);
     if (pv.blender && !pv.blender.changed && !pv.blender.entries.length) await dropPin(tx); // CMO-BTX: Blender 후보 없음 → 체크포인트 정리(채택 때 Blender 걸음 없음)
-    if (!keepLocks && (!pv.blender || !pv.blender.changed)) broker.releaseLocks(runId); // 지킬 Blender 후보가 없으면 lock을 바로 놓음(작품 후보는 copy-only — 채택 때 revision으로 지킴)
+    if (!keepLocks && (!pv.blender || !pv.blender.changed) && !extAny(tx)) broker.releaseLocks(runId); // 지킬 Blender 후보가 없으면 lock을 바로 놓음(작품 후보는 copy-only — 채택 때 revision으로 지킴)
     return { worker: 'ok', status: 'ok', state: 'preview', preview: pv };
   }
 
   /** 부분 채택: parts ⊆ ['blender','app'] — 채택 = 화면 실행 취소 한 칸(runGrouped) */
-  async function commit(runId, { parts = ['blender', 'app'], label, keepLocks = false } = {}) {
+  async function commit(runId, { parts = ['blender', 'app', 'max', 'td'], label, keepLocks = false } = {}) {
     const rel = () => { if (!keepLocks) broker.releaseLocks(runId); };
     const tx = txs.get(runId);
     if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
@@ -221,10 +251,20 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
         blender = { entry: Math.min(...st.entries.map((e) => e.id)), before: tx.baseline.blender.hash, after: st.hash, ...(tx.baseline.blender.pin ? { pin: tx.baseline.blender.pin } : {}) };
       } else { const b = await rollbackBlender(tx); notes.push(`Blender 안 채택: ${b.detail}`); if (b.status === 'unknown') { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', blender: b }; } }
     }
+    // CMO-CAPS: Max·TD — 채택 안 한 쪽은 지우고 확인 · 채택한 쪽은 Ctrl+Z 한 칸의 cm-ext 걸음으로
+    const wantM = parts.includes('max'), wantT = parts.includes('td');
+    if (extAny(tx) && (!wantM || !wantT)) {
+      const keep = { max: wantM ? tx.ext.max : [], td: wantT ? tx.ext.td : [] };
+      const drop = { max: wantM ? [] : tx.ext.max, td: wantT ? [] : tx.ext.td };
+      tx.ext = drop; const e = await undoExt0(tx, '안 채택'); tx.ext = { max: keep.max.slice(), td: keep.td.slice() };
+      if (e.status === 'unknown') { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', ext: e }; }
+      if (e.status !== 'none') notes.push(e.detail);
+    }
+    const extStep = extAny(tx) ? { runId, max: tx.ext.max.slice(), td: tx.ext.td.slice() } : null;
     const steps = wantA ? tx.staged.slice() : [];
     if (!wantA && tx.staged.length) notes.push(`작품 후보 ${tx.staged.length}단계 안 채택(버림)`);
-    if (!blender && !steps.length) { await dropPin(tx); tx.state = 'committed'; tx.outcome = { empty: true, notes }; rel(); return { status: 'ok', state: 'committed', empty: true, notes }; }
-    const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), steps, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender });
+    if (!blender && !steps.length && !extStep) { await dropPin(tx); tx.state = 'committed'; tx.outcome = { empty: true, notes }; rel(); return { status: 'ok', state: 'committed', empty: true, notes }; }
+    const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), steps, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender, ...(extStep ? { ext: extStep } : {}) });
     if (!r || !r.ok) {
       const rb = await rollback(runId, `화면이 채택을 거절: ${(r && r.error) || '답 없음'}`, { keepLocks });
       return { ...rb, status: rb.state === 'blocked' ? 'unknown' : 'rejected', error: { code: /stale/.test(String(r && r.error)) ? C.CODES.STALE_REVISION : C.CODES.TOOL_ERROR, detail: String((r && r.error) || '화면 답 없음').slice(0, 600) } };
@@ -233,14 +273,26 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       const k = await mcp('keep', { pin: blender.pin });
       if (k && k.ok) tx.baseline.blender.pinKept = true; else notes.push(`Blender 체크포인트를 남기지 못했어요(Ctrl+Z가 첫 기록 되돌리기로 감 — 32칸이 지났으면 거절됨): ${(k && k.error) || '답 없음'}`);
     } else await dropPin(tx);
+    if (extStep) tx.extKept = true;
     tx.state = 'committed'; tx.outcome = { notes, screen: r.text }; rel();
     return { status: 'ok', state: 'committed', text: r.text, notes };
   }
 
+  /** CMO-CAPS: 채택한 run의 Max·TD를 되돌림(화면 Ctrl+Z의 cm-ext 걸음 — 화면은 runId만 보냄 · 이 run이 더한 것만) */
+  async function undoExt(runId) {
+    const tx = txs.get(runId);
+    if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
+    if (tx.state !== 'committed' || !tx.extKept) return C.rejected(null, 'native', C.CODES.RUN_ENDED, '채택한 Max·TD가 없는 run이에요');
+    if (tx.extUndone) return { status: 'ok', detail: '이미 되돌림' };
+    const e = await undoExt0(tx, 'Ctrl+Z');
+    if (e.status === 'rolled-back' || e.status === 'none') { tx.extUndone = true; return { status: 'ok', detail: e.detail || '되돌릴 것 없음' }; }
+    return { status: 'unknown', detail: e.detail };
+  }
+
   /** 사람이 blocked run을 확인한 뒤 lock을 놓음(자동으로는 안 놓음) */
   const release = (runId) => { const t = txs.get(runId); if (!t) return false; t.lockKept = false; return broker.releaseLocks(runId); };
-  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), blenderWrites: t.blenderEntries.length, pin: t.baseline.blender ? { id: t.baseline.blender.pin || null, kept: !!t.baseline.blender.pinKept, dropped: !!t.baseline.blender.pinDropped } : null, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
-  return { broker, registry: reg, begin, finish, preview, commit, rollback, release, state, STATES };
+  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), ext: { max: t.ext.max.slice(), td: t.ext.td.slice(), kept: t.extKept, undone: t.extUndone }, blenderWrites: t.blenderEntries.length, pin: t.baseline.blender ? { id: t.baseline.blender.pin || null, kept: !!t.baseline.blender.pinKept, dropped: !!t.baseline.blender.pinDropped } : null, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
+  return { broker, registry: reg, begin, finish, preview, commit, rollback, release, state, undoExt, STATES };
 }
 
 module.exports = { createRunTx, sceneDiff, STATES };

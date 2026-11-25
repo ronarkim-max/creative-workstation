@@ -96,7 +96,7 @@ test('CM-03 진짜 bpy: 읽기 → 측정값으로 작품 값 → Blender 값 �
     assert.equal(r.state, 'preview', JSON.stringify(r));
     const v = r.worker.value.v;
     assert.equal(r.worker.value.sunZ, 8); assert.equal(v, 0.8, '측정값(해 높이 8 → 0.8)');
-    assert.ok(!r.worker.value.found.includes('blender.code.execute'), 'raw bpy 실행은 CM-03 run에 없음');
+    assert.ok(r.worker.value.found.includes('blender.batch.exec'), 'CMO-CAPS 결정 1(11-25 18:18): AI가 쓴 bpy 일괄 실행이 기본 run에 있음(같은 사이드카 검사)');
     assert.equal(rate(), 0.5, '채택 전 작품은 그대로(후보는 문서 밖)');
     const p = r.preview;
     assert.equal(p.blender.before, base); assert.notEqual(p.blender.after, base);
@@ -160,9 +160,11 @@ test('CM-03 진짜 bpy: 읽기 → 측정값으로 작품 값 → Blender 값 �
     assert.deepEqual(r.worker.value, ['rejected:capability-not-allowed', 'rejected:capability-not-allowed', 'rejected:app-not-allowed']);
     assert.equal(r.state, 'preview'); assert.equal(r.preview.blender.changed, false);
     assert.equal((await car.request({ id: ++rid, gen: G, type: 'mcp', action: 'log' })).entries.length, before, 'Blender에 아무것도 안 감');
-    // 기본 run(capabilities 안 줌)에도 raw bpy 실행은 없음(CM-03은 좁은 write만)
-    const d = await f.execute({ code: "return (await tools.call('blender.code.execute', { code: 'x=1' })).error.code" });
-    assert.equal(d.worker.value, 'capability-not-allowed');
+    // CMO-CAPS 결정 1(11-25 18:18): 기본 run에 AI bpy 일괄 실행이 있음 — 검사는 그대로(사이드카 check_code가 파일·프로그램 접근을 거절, 장면 그대로)
+    const h0 = (await car.request({ id: ++rid, gen: G, type: 'mcp', action: 'log' })).hash;
+    const d = await f.execute({ code: "const r = await tools.call('blender.batch.exec', { code: 'import os\\nos.system(\"x\")' }); return r.status + ':' + (r.error && r.error.detail)" });
+    assert.match(d.worker.value, /^failed:.*(모듈|os)/, JSON.stringify(d.worker)); assert.equal((await car.request({ id: ++rid, gen: G, type: 'mcp', action: 'log' })).hash, h0, '장면 그대로');
+    await f.rollback(d.runId);
     // 형식 밖 인자 → schema(앱이 bpy 글을 안 만듦)
     const e = await f.execute({ code: "return (await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [0, 0, 1], code: 'import os' })).error.code" });
     assert.equal(e.worker.value, 'schema');
@@ -236,7 +238,8 @@ test('CM-03 진짜 bpy: 읽기 → 측정값으로 작품 값 → Blender 값 �
     assert.equal(r.isError, false, r.text);
     const v = JSON.parse(r.text);
     assert.equal(v.state, 'preview'); assert.equal(rate(), 0.5);
-    assert.deepEqual(run.calls.map((c) => [c.name, c.route, c.ok]), [['cm_execute', 'code-mode-write', true]]);
+    assert.deepEqual(run.calls[0] && [run.calls[0].name, run.calls[0].route, run.calls[0].ok], ['cm_execute', 'code-mode-write', true]);
+    assert.ok(run.calls.slice(1).every((c) => c.route === 'direct' && /^blender_/.test(c.name)), 'CMO-CAPS: Code Mode 안 mcp 길 부름도 이 부름의 같은 기록에(공통 기록 우회 없음)');
     const c = await on.codeModeWrite.commit(v.runId, { label: 'ai-mcp Code Mode' });
     assert.equal(c.state, 'committed', JSON.stringify(c)); assert.equal(rate(), 0.8);
     await p1.finish();

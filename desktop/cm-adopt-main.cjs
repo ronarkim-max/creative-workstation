@@ -6,8 +6,8 @@
  *    procedure-save(성공 run → 절차 후보 + 검증) · procedure-register(검증된 것만 등록). **AI 도구로는 닿지 않음**(채택·등록은 사람만 — 화면 신뢰 프레임만 받음).
  * host는 플래그가 켜졌을 때 cm-write-facade의 고리가 넣는다(꺼져 있으면 모든 요청 거절 — 기본 꺼짐 그대로).
  */
-const ACTIONS = new Set(['commit', 'rollback', 'reproduce', 'procedure-save', 'procedure-register']);
-const PARTS = new Set(['blender', 'app', 'pd']);
+const ACTIONS = new Set(['commit', 'rollback', 'reproduce', 'procedure-save', 'procedure-register', 'undo-ext']);
+const PARTS = new Set(['blender', 'app', 'pd', 'max', 'td']); // CMO-CAPS: Max·TD 부분 채택
 const id80 = (v) => (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,80}$/.test(v) ? v : null);
 
 function setupCmAdopt({ ipcMain, window, assertTrustedFrame, channels = { push: 'cw:cm-run', act: 'cw:cm-adopt' } }) {
@@ -23,6 +23,11 @@ function setupCmAdopt({ ipcMain, window, assertTrustedFrame, channels = { push: 
       const r = await host.commit(runId, { ...(parts ? { parts } : {}), ...(typeof a.label === 'string' ? { label: a.label.slice(0, 120) } : {}) });
       send({ kind: 'run', run: host.view(runId), result: r });
       return r;
+    }
+    if (a.action === 'undo-ext') { // CMO-CAPS: 화면 Ctrl+Z의 cm-ext 걸음 — runId만(그 run이 채택한 Max·TD만 지움 · 화면은 이름을 못 보냄)
+      if (!runId) return { status: 'rejected', error: { code: 'schema', detail: 'runId' } };
+      if (!host.undoExt) return { status: 'rejected', error: { code: 'off', detail: 'Max·TD 되돌리기 길이 없어요' } };
+      return host.undoExt(runId);
     }
     if (a.action === 'rollback') {
       if (!runId) return { status: 'rejected', error: { code: 'schema', detail: 'runId' } };

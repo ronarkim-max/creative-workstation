@@ -120,12 +120,27 @@ const WRITE_CAPS = Object.freeze([
     lower: (a) => ({ steps: [STEP['app.graph.connect'](a)] }),
     example: 'await tools.call("app.graph.connect", { from: "$law.out", to: "node-x.in" })',
     description: 'Renat 작품 연결 하나("노드.포트" → "노드.포트", 후보)' }),
+  // CMO-CAPS(사용자 11-25 18:18 결정 3 — 기존 허용 기능 중 Code Mode에 빠진 것): 작품 단계 묶음을 **후보로**(직접 길 app_apply_steps와 같은 단계 말·같은 공통 정책 ·
+  // 바로 넣지 않고 run 후보 — 채택 때 작품 명령 한 칸). 등록부의 app.work.apply(mcp — 바로 넣음)를 Code Mode 안에서는 이것으로 바꿔 씀(withWrites).
+  base({ id: 'app.work.apply', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['steps'], properties: { steps: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object' } } } },
+    lower: (a) => ({ steps: a.steps }),
+    example: 'await tools.call("app.work.apply", { steps: [{ add: "expr", as: "law", code: "0.5 + 0.5 * sin(t)" }, { connect: { from: "$law.out", to: "node-x.in" } }] })',
+    description: 'Renat 작품에 단계 묶음({add}·{set}·{connect} — 직접 app_apply_steps와 같은 말)을 후보로(채택 전에는 작품 밖 · 같은 검사 planFromAI로 미리 보기 · 채택 = 작품 명령 한 칸)' }),
   base({ id: 'app.graph.read', tool: 'app_read_work', app: 'app', effect: 'read', ownership: 'app:work', rollback: 'none', routes: ['native'], limits: L(15000, 150000),
     inputSchema: { type: 'object', additionalProperties: false, properties: {} },
     description: 'Renat 작품 그래프(노드·포트·연결·값) 지금 그대로 + 이 run의 후보 단계' }),
 ]);
 /** 읽기 BUILTIN도 이 run에서는 사이드카 길(native)로 — 세션(mcp)이 없을 때 */
 const NATIVE_TOO = new Set(['blender.scene.inspect', 'blender.object.inspect']);
+/**
+ * CMO-CAPS(사용자 11-25 18:18 결정 1·3): Code Mode run **기본 허락**에 더하는 기존 직접 길 쓰기 — 권한을 넓히지 않음(직접 MCP 길이 이미 허락한 같은 도구 ·
+ * 같은 공통 정책 checkCall · 같은 소유권: Max = 이번 부름에 AI가 더한 cwai_ 물체만 · TD = /cw_ai 안만). Code Mode에서는 mcp 길(그 AI 부름의 같은 call)로만 가고,
+ * run이 더한 Max 물체·TD 연산자를 기록해 실패·취소·버림 때 지우고 다시 읽어 확인(cm-run-tx ext) · 채택하면 Ctrl+Z 한 칸에 들어감(cm-ext 걸음).
+ *  - blender.code.execute: AI가 쓴 bpy(blender.batch.exec와 같은 도구·같은 검사 — 사이드카 check_code·제한 builtins · run 체크포인트)
+ * 넣지 않은 것과 이유: docs/working/CODE_MODE_OPT_CAPS_AUDIT_20261125.md
+ */
+const DEFAULT_EXTRA = Object.freeze(['blender.code.execute', 'max.object.add', 'max.object.connect', 'max.object.set_number', 'max.object.set_message_text', 'max.object.set_attribute', 'max.object.remove', 'td.network.build']);
 const SIDE_KIND = Object.freeze({ 'blender.scene.inspect': 'get_scene_info', 'blender.object.inspect': 'get_object_info', 'blender.object.set_transform': 'execute_code', 'blender.batch.set_transform': 'execute_code', 'blender.batch.exec': 'execute_code' });
 
 for (const c of WRITE_CAPS) { const e = C.capabilityErrors(c); if (e.length) throw new Error(`CM-03 ${c.id}: ${e.join(' · ')}`); }
@@ -138,7 +153,7 @@ function withWrites(reg) {
   const extra = new Map(WRITE_CAPS.map((c) => [c.id, c]));
   const widen = (c) => (c && NATIVE_TOO.has(c.id) ? Object.freeze({ ...c, routes: [...new Set([...c.routes, 'native'])] }) : c);
   const get = (id) => extra.get(id) || widen(reg.get(id));
-  const connected = (av = {}) => [...reg.connected(av).map(widen), ...WRITE_CAPS.filter((c) => av[c.app] && av[c.app].ok)];
+  const connected = (av = {}) => [...reg.connected(av).filter((c) => !extra.has(c.id)).map(widen), ...WRITE_CAPS.filter((c) => av[c.app] && av[c.app].ok)]; // 같은 id면 Code Mode 판(후보)이 이김
   /** CMO-3: 한/영·동의어·순위·빈 결과 관련 기능·허락 밖 대체(cm-context searchList) — 표면·범위 그대로(등록 ∩ 연결 ∩ only) */
   const search = (av, query = '', opts = {}) => require('./cm-context.cjs').searchList(connected(av), query, opts);
   function describe(av, ids = [], only) {
@@ -157,7 +172,7 @@ function writeRoute({ car, app, txOf }) {
   return {
     available: (cap) => {
       if (SIDE_KIND[cap.id]) return car ? true : '앱 안 Blender 관리자가 없어요';
-      if (cap.app === 'app' && STEP[cap.id] || cap.id === 'app.graph.read') return app ? true : '화면(작품)이 없어요';
+      if (cap.app === 'app' && (STEP[cap.id] || cap.id === 'app.work.apply') || cap.id === 'app.graph.read') return app ? true : '화면(작품)이 없어요';
       return 'CM-03 길이 아닌 capability';
     },
     exec: async (cap, args, env) => {
@@ -184,14 +199,15 @@ function writeRoute({ car, app, txOf }) {
         return C.ok(null, 'native', safeJson(r.text));
       }
       // 작품 후보: 같은 검사(화면 planFromAI)를 지금까지의 후보 + 이 단계로 미리 봄 — 통과해야 후보에 둠(작품은 그대로)
-      const step = STEP[cap.id](args);
-      const r = await app.ask({ op: 'cm-preview', steps: [...tx.staged, step] });
+      const more = cap.id === 'app.work.apply' ? env.lowered.steps : [STEP[cap.id](args)];
+      if (tx.staged.length + more.length > 64) return C.rejected(null, 'native', C.CODES.CALL_LIMIT, `한 run의 작품 후보는 64단계까지(지금 ${tx.staged.length})`);
+      const r = await app.ask({ op: 'cm-preview', steps: [...tx.staged, ...more] });
       if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, `후보에 안 넣었어요(작품 그대로): ${(r && r.error) || '화면 답 없음'}`);
-      tx.staged.push(step);
+      tx.staged.push(...more);
       return C.ok(null, 'native', { staged: tx.staged.length, preview: safeJson(r.text) });
     },
   };
 }
 const safeJson = (t) => { try { return JSON.parse(String(t)); } catch { return String(t ?? '').slice(0, 4000); } };
 
-module.exports = { WRITE_CAPS, CHANNELS, blenderTransformCode, blenderBatchTransformCode, MAX_BATCH, withWrites, writeRoute, GEN, codeSha };
+module.exports = { DEFAULT_EXTRA, WRITE_CAPS, CHANNELS, blenderTransformCode, blenderBatchTransformCode, MAX_BATCH, withWrites, writeRoute, GEN, codeSha };

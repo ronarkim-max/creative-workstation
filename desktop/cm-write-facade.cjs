@@ -16,10 +16,11 @@ const WRITE_TOOLS = [
 ];
 
 /** @param {{ sandbox: object, registry: object, journal: object, car?: object, app?: object, av: () => object, now?: () => number }} o */
-function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now, makeTx = null, locks, lockWaitMs, onStart = null }) {
+function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now, makeTx = null, locks, lockWaitMs, onStart = null, routes, session, ext }) {
   // CM-06: makeTx = run 상태 기계를 감싸 다른 앱(따로 도는 Pd 엔진 등)의 baseline·되돌리기를 더하는 곳(cm-create.cjs) — 없으면 예전 그대로
   // CM-05: locks·lockWaitMs는 어느 쪽이든 같은 run 상태 기계(broker)로 — lock 먼저 → baseline
-  const o = { registry, journal, car, app, av, now, locks, lockWaitMs };
+  // CMO-CAPS: routes.mcp·session = 그 AI 부름의 같은 call(직접 길과 같은 정책·소유권·호출 상한) · ext = Max·TD run 되돌리기(ai-mcp undoOne)
+  const o = { registry, journal, car, app, av, now, locks, lockWaitMs, ...(routes ? { routes } : {}), ...(session ? { session } : {}), ...(ext ? { ext } : {}) };
   const tx = makeTx ? makeTx(o) : createRunTx(o);
   const recs = new Map();
   const sdk = (runId, allowed, seed) => async (method, p, ctx) => {
@@ -67,7 +68,7 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
     if (st.state === 'running') { sandbox.cancel(runId); return { status: 'ok', state: 'cancelling' }; }
     return tx.rollback(runId, '취소');
   }
-  return { call, execute, commit, cancel, rollback: (id) => tx.rollback(id, '사람이 버림'), inspect, tx };
+  return { call, execute, commit, cancel, rollback: (id) => tx.rollback(id, '사람이 버림'), undoExt: (id) => tx.undoExt(id), inspect, tx };
 }
 
 const codeModeWriteOn = (env = process.env) => env.CW_CODE_MODE === 'hybrid-preview' && env.CW_CODE_MODE_WRITE === '1';
@@ -92,6 +93,7 @@ function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry =
     commit: (runId, opts) => (owner(runId) ? owner(runId).commit(runId, opts) : unknown()),
     rollback: (runId) => (owner(runId) ? owner(runId).rollback(runId) : unknown()),
     cancel: (runId) => (owner(runId) ? owner(runId).cancel(runId) : unknown()),
+    undoExt: (runId) => (owner(runId) ? owner(runId).undoExt(runId) : unknown()), // CMO-CAPS: 화면 Ctrl+Z(cm-ext 걸음)
     view: viewOf,
     reproduce: (jobId, cand) => (jobOwner.has(jobId) ? jobOwner.get(jobId).reproduce(jobId, cand) : Promise.resolve({ status: 'rejected', error: { code: C.CODES.RUN_UNKNOWN, detail: '모르는 실험 후보' } })),
     saveProcedure: (runId, o) => (owner(runId) ? crOf.get(owner(runId)).saveProcedure(runId, o) : { status: 'rejected', error: { code: C.CODES.RUN_UNKNOWN, detail: '모르는 runId' } }),
@@ -103,8 +105,11 @@ function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry =
     if (f) return f;
     const avOf = ctx.av ? () => ctx.av : () => lastAv;
     const j = journal();
+    // CMO-CAPS(사용자 11-25 18:18 결정 3): 그 부름의 실제 연결 전부(Max·TD·Pd 포함 — 등록 ∩ 연결로만 보임) + mcp 길 = 그 부름의 같은 call(ctx.session)
     f = createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: j, car, app: work ? { ask: work.ask } : null,
-      av: () => { const av = avOf() || {}; return { blender: { ok: !!(car && av.blender && av.blender.ok) }, app: { ok: !!work } }; }, now, locks,
+      av: () => { const av = avOf() || {}; return { ...av, blender: { ok: !!(car && av.blender && av.blender.ok) }, app: { ok: !!work } }; }, now, locks,
+      // 세션 연결 상태에도 이 façade와 같은 Blender·작품 칸(작품은 화면 연결이라 세션 av에 없음 — broker가 세션 av를 씀)
+      ...(ctx.session ? { routes: { mcp: require('./cm-broker.cjs').mcpRoute() }, session: () => { const s = ctx.session(); if (!s) return null; const av = s.av || {}; return { ...s, av: { ...av, blender: { ...(av.blender || {}), ok: !!(car && av.blender && av.blender.ok) }, app: { ok: !!work } } }; } } : {}), ...(ctx.ext ? { ext: ctx.ext } : {}),
       onStart: (id) => { byRun.set(id, f); while (byRun.size > 200) byRun.delete(byRun.keys().next().value); } });
     const { createCreative } = require('./cm-create.cjs');
     const cr = createCreative({ facade: f, journal: j, registry: f.tx.registry, now, procs });
@@ -143,6 +148,7 @@ function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry =
     commit: host.commit,
     rollback: host.rollback,
     cancel: host.cancel,
+    undoExt: host.undoExt,
   };
 }
 
