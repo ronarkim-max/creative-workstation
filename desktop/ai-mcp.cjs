@@ -36,6 +36,8 @@ const MAX_CALLS = 120;
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 const { appPdTx, APP_TX_TOOLS, APP_TX_NAMES, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
+const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CODE-MODE-HYBRID-01 CM-02(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
+const { createSandbox } = require('./cm-sandbox.cjs');
 
 /**
  * @param {object} o
@@ -46,7 +48,8 @@ const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
  * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string, woke?: boolean}>} [o.wake]  AUTO-OPEN-01: 안 붙은 TD·Max를 켜고 붙기를 기다림(app-autoopen.cjs)
  * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
-function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now } = {}) {
+function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = codeModeOn() } = {}) {
+  let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
   // PC-CARD-01(PC 11-22 09:55): 동시 짓기의 프로그램별 부름(withApp:false · 앱 하나)은 자기 칸에 — 예전엔 같은 last를 덮어 늦게 끝난 Pd 부름의 기록
   // ('Blender·TD·Max는 사람이 뺌 · app 한 프로그램만')이 카드에 나왔음. 화면이 보는 기록 = 본래 부름 + 그와 겹쳐 돈 프로그램별 부름(합침).
@@ -134,6 +137,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       for (const t of av.td.tools) if (READ_PREFIX.test(t)) tools.push({ name: `td_${t}`, description: `TouchDesigner 읽기 ${t}`, inputSchema: av.td.schemas[t] || { type: 'object' } });
       tools.push({ name: 'td_build', description: 'TouchDesigner /cw_ai 안에 연산자를 짓고 잇기(선언형). nodes:[{type:"noiseTOP", name:"n1", params:{period:2}}], connect:[{from:"n1", to:"out1", input:0}]. /cw_ai 밖은 못 건드림', inputSchema: { type: 'object', properties: { nodes: { type: 'array' }, connect: { type: 'array' } }, required: ['nodes'] } });
     }
+    if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
     return tools;
   }
 
@@ -241,6 +245,13 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       if (kind === 'execute_code' && a.result && Number.isInteger(a.result.entry)) run.writes.blender.push({ entry: a.result.entry, at: rec.at, t: now() });
       if (kind === 'execute_code' && Number.isInteger(a.entry)) run.writes.blender.push({ entry: a.entry, at: rec.at, failed: true, t: now() });
       return a.status === 'success' ? done(JSON.stringify(a.result)) : done(a.message, true);
+    }
+    if (codeMode && name.startsWith('cm_')) { // CM-02: worker 안 tools.call은 아래 같은 call()을 거침(같은 정책·같은 상한·같은 기록)
+      rec.target = 'code-mode'; rec.route = 'code-mode';
+      cmBox = cmBox || createSandbox({ node: node() });
+      run.cm = run.cm || createFacade({ sandbox: cmBox, capabilities: () => capsFrom(toolList(av)), callTool: (tool, a) => call(run, av, tool, a), project: () => ({ apps: Object.fromEntries(Object.entries(av).map(([k, v]) => [k, !!(v && v.ok)])) }), now });
+      const r = await run.cm.call(name, args);
+      return done(r.text, !!r.isError);
     }
     if (name.startsWith('app_') && av.app?.ok) { rec.target = 'app'; return callApp(name, args, work, run, rec, done); } // ai-mcp-app.cjs
     if (name.startsWith('max_') && av.max?.ok) {
