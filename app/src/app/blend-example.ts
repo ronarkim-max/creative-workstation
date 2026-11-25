@@ -5,6 +5,7 @@
  * 시험 열쇠(test-scenes.ts)가 켜졌을 때만 단추가 보이고, 장면 파일은 데스크톱이 CW_TEST_BLEND로 받은 시험 자산(app/e2e/assets/blend)뿐 — 배포본에는 없음.
  * 같은 실행 취소 한 칸에 음악(킥·하이햇·FM 베이스)과 잇기(킥 박 → Spread · 면적 → FM 변조 지수)를 넣는다. MOCK 없음.
  */
+import { noteObservedVersion } from './ai-knowledge.ts'
 import { useEffect, useState } from 'react'
 import { beatAreaExample, GN_LINK_INPUT, GN_LINK_REF } from '../loop/beat-area-example.ts'
 import type { BlendScene } from '../loop/blend-sidecar.ts'
@@ -42,7 +43,7 @@ export function useBlendStart(project: Project, begin: (name: string) => Promise
   useEffect(() => {
     const b = blendBridge(); if (!b?.blendStatus || !b.blendImport) return
     let live = true
-    const read = () => { void b.blendStatus!().then((r) => { if (live) setAvail(blendAvailability(r)) }, () => undefined) }
+    const read = () => { void b.blendStatus!().then((r) => { const a = blendAvailability(r); noteObservedVersion('blender', a.version); if (live) setAvail(a) }, () => undefined) } // 검토 항목 6: 관측한 판만 AI 기록 문맥에
     read()
     const off = b.onBlendState?.(read)
     return () => { live = false; off?.() }
