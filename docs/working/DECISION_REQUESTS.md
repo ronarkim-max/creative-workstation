@@ -538,3 +538,7 @@
 - 요청표 103 큰 작품 화면 느림 → "코드로 해결 (권장)"(FIX-OR-FEATURE-01: 에이전트가 설계까지 정해 고침)
 - P2-10 vs PROGRAM-FIRST-01 → "시험용 새 작품만 허용 (권장)" — 조수정(Tidewell)은 열기·시험만, 검증은 간단한 새 시험 작품으로
 - Ableton Live 연결 → "나중에 하자"(11-25 13:42)
+
+## 2026-11-25 14:55 사용자 답(PD-MCP-PORT-01)
+- Cyclone·ELSE → "앱 안 Pd에 함께 빌드 (권장)" (PC Pd 설치는 아님)
+- AI의 새 Pd External 짓기(가이드 6E) → "PC에서도 짓기" — PC에 C 컴파일러가 필요(새 설치). ASSUMPTION PD-EXT-CC: 관리자 권한 없는 휴대용 zig(ziglang.org 공식 zip, sha256 확인, %LOCALAPPDATA% 아래)로 `zig cc` — 설치 전에 무엇을 받는지 사용자에게 한 줄로 알림.
