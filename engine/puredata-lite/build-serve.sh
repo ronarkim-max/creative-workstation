@@ -7,6 +7,6 @@ OUT=${OUT:-/home/claude/pd-native}
 OUT="$OUT" bash "$HERE/build.sh" native >/dev/null
 DEFS="-DPD -DUSEAPI_DUMMY -DPD_INTERNAL -DHAVE_UNISTD_H -DHAVE_ALLOCA_H -DHAVE_ENDIAN_H -DLIBPD_EXTRA -I$L/libpd_wrapper -I$L/libpd_wrapper/util -I$L/pure-data/src -O2 -ffp-contract=off -w"
 ${CC:-gcc} $DEFS -c "$HERE/pd_serve.c" -o "$OUT/o/pd_serve.o"
-objs=$(ls "$OUT"/o/*.o | grep -v -e '/host.o$' -e '/pd_serve.o$')
-${CC:-gcc} $objs "$OUT/o/pd_serve.o" -lm -ldl -lpthread -o "$OUT/pd-serve"
+objs=$(ls "$OUT"/o/*.o | grep -v -e '/host.o$' -e '/pd_serve.o$' -e '/dsptest_host.o$')
+${CC:-gcc} $objs "$OUT/o/pd_serve.o" -Wl,--wrap=dsp_add -Wl,--wrap=dsp_addv -lm -ldl -lpthread -o "$OUT/pd-serve"
 echo "$OUT/pd-serve"

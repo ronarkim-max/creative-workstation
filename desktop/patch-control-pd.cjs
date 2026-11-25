@@ -67,6 +67,16 @@ class PdServe {
     for (let k = 0; k < frames; k++) { left[k] = f[2 * k]; right[k] = f[2 * k + 1]; }
     return { left, right };
   }
+  /** INTROSPECT: 지금 패치를 계측하며 seconds 그려 봄(오프라인) → { report(실제 DSP 순서·객체별 ns·RSS), channels[] }.
+   *  나중에 DSP 상태·채널 2로 돌아감. 실시간 그리기(RENDER)와 같은 스레드에서 차례로 — 끼어들지 않음. */
+  async introspect(seconds, nch = 2) {
+    const b = await this.cmd('INTROSPECT', `${seconds} ${nch}`); const j = b.indexOf(10);
+    const report = JSON.parse(b.subarray(0, j).toString('utf8')); const a = b.subarray(j + 1);
+    const f = new Float32Array(a.buffer.slice(a.byteOffset, a.byteOffset + a.length)); const n = report.frames, ch = report.nch;
+    const channels = Array.from({ length: ch }, () => new Float32Array(n));
+    for (let k = 0; k < n; k++) for (let c = 0; c < ch; c++) channels[c][k] = f[k * ch + c];
+    return { report, channels };
+  }
   async close() { try { await this.cmd('QUIT'); } catch { /* */ } try { this.child.kill(); } catch { /* */ } }
 }
 
