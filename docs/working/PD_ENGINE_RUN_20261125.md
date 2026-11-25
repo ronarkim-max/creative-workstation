@@ -25,6 +25,7 @@
 | FLOAT / LISTEN / TAKE | `이름 값` / `cw_out_이름` / — | [r]에 수 · [s cw_out_…] 받기 · 받은 값 |
 | ARRAY | 배열 이름 | 값들(빈칸 구분) |
 | LOG | — | Pd 콘솔 글(오류 포함) |
+| INTROSPECT | `초 [채널 수]` | (PD-INTEG) 지금 pd-canvas를 계측하며 그림: 보고 JSON 한 줄(실제 DSP 순서 `dspOrder`·객체별 `ns/calls`·RSS·정렬/그리기 ns·로그) + `\n` + float32 교차(채널 수). 끝나면 계측 끔·채널 2·원래 DSP 상태. 앞 `dsptest_host.c`의 `hook_class`·`__wrap_dsp_add(v)`·`patch_chain`을 옮김(링크 `--wrap=dsp_add,dsp_addv`) |
 
 - node에서: `const { PdServe } = require('desktop/patch-control-pd.cjs'); const pd = new PdServe(); await pd.fudi('…'); const { left, right } = await pd.render(48000)` (환경 `PD_SERVE`로 경로 바꿈). **C 에이전트(pd-dsptest)는 이 `render`·`graph`·`probe`를 그대로 쓰면 된다** — 오디오 분석·DSP 검증 코드는 그쪽 몫.
 - 오디오 스레드: pd-serve는 한 스레드에서 조작과 그리기를 차례로 한다(조작이 블록 도중에 끼지 않음). AI·네트워크·파일 I/O는 그리기 안에 없다.
@@ -83,4 +84,5 @@ AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
 - Code Mode 격리: Node 22 권한 모델은 네트워크를 막지 않는다. 스크립트는 사용자의 구독 AI가 쓴 것만 받는 전제(ASSUMPTION PD-CODE-ISO).
 - Max 어댑터는 가짜 call로만 시험 — 실제 Max 9 + maxmsp-mcp에서 `get_objects_in_patch` 답 모양 확인 필요(PC). 상자 글 고치기는 Max에서 아직 안 함.
 - Windows: pd-serve는 Linux VM에서만 지어 봤다. Windows용은 같은 C를 MinGW/MSVC로 짓거나 앱 안 wasm 길(fudiOnly)을 쓴다 — 미확인.
-- 앱 화면(구조 보기·선택 동기화·Preview/Apply UI)과는 아직 잇지 않음(가이드 8절 — 다음 작업).
+- 앱 화면과 이음(11-25 PD-INTEG — 상태표 6행): 앱 안 Pd 트랙 거래 `desktop/pd-app-tx.cjs` · 구조 칸 선택 맞춤 · 넣은 뒤 소리 검사.
+- 주의(11-25 실제로 겪음): `/home/claude/pd-native/pd-serve`는 여러 갈래가 같이 쓰는 자리라 다른 갈래가 옛 `build-serve.sh`로 다시 지으면 INTROSPECT가 사라진다 → `build-serve.sh`를 이 판으로 다시 돌리면 됨(dsptest는 옛 판을 알아보고 옛 계측 주인으로 물러남).
