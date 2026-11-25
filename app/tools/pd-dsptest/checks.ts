@@ -109,6 +109,26 @@ registerCheck('density', (c, x) => {
 })
 
 /** 명세 실행: 진짜 엔진에서 그리고 검사기마다 판정 */
+/** (PD-EXT-GEN) 배음 생김: 입력 f0 사인 → 출력에 배음 k(present)가 기본음 대비 minDb 위, absent는 maxDb 아래(웨이브폴더·새추레이터 등) */
+registerCheck('harmonics', (c, x) => {
+  const f0 = num(c, 'f0'), minDb = num(c, 'minDb', -30), maxDb = num(c, 'maxDb', -40)
+  const present = (c.present as number[] | undefined) ?? [3], absent = (c.absent as number[] | undefined) ?? []
+  const sp = spectrum(x.sig(c.signal, c.skip), x.sr, 16384), h = harmonics(sp, f0, Math.max(...present, ...absent, 1))
+  const lack = present.filter((k) => !(h[k - 1]! > minDb)), extra = absent.filter((k) => !(h[k - 1]! < maxDb))
+  const ok = lack.length === 0 && extra.length === 0
+  return { pass: ok, measured: { harmonicsDb: h.map(r3) }, reason: ok ? `배음 ${present.join(',')} 있음(${present.map((k) => r3(h[k - 1]!)).join(', ')}dB)` + (absent.length ? ` · ${absent.join(',')} 없음` : '')
+    : [lack.length && `빠진 배음 ${lack.map((k) => `${k}(${r3(h[k - 1]!)}dB)`).join(', ')}`, extra.length && `남은 배음 ${extra.map((k) => `${k}(${r3(h[k - 1]!)}dB)`).join(', ')}`].filter(Boolean).join(' · ') }
+})
+
+/** (PD-EXT-GEN) 양자화·샘플 잡기: 서로 다른 값 수 ≤ maxLevels, 같은 값이 이어지는 평균 길이 ≥ minHold(비트크러셔 등) */
+registerCheck('quantized', (c, x) => {
+  const s = x.sig(c.signal, c.skip), maxL = num(c, 'maxLevels', 1e9), minHold = num(c, 'minHold', 1)
+  const lv = new Set<number>(); let runs = 1
+  for (let i = 0; i < s.length; i++) { lv.add(s[i]!); if (i && s[i] !== s[i - 1]) runs++ }
+  const hold = s.length / runs, ok = lv.size <= maxL && hold >= minHold && lv.size > 1
+  return { pass: ok, measured: { levels: lv.size, meanHold: r3(hold) }, reason: ok ? `값 ${lv.size}개 · 평균 ${r3(hold)}샘플 유지` : lv.size <= 1 ? '값이 하나(무음·직류)' : lv.size > maxL ? `값 ${lv.size}개 > ${maxL}(양자화 안 됨)` : `평균 유지 ${r3(hold)} < ${minHold}샘플(샘플 잡기 안 됨)` }
+})
+
 export function verify(patch: string, spec: IntentSpec, engine: RunOptions['engine'] = 'wasm'): VerifyResult {
   const run = runPatch(patch, { seconds: spec.seconds, probes: spec.probes, before: spec.before, engine })
   const ctx: Ctx = {
