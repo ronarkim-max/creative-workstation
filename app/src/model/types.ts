@@ -301,6 +301,8 @@ export interface Project {
   music?: MusicSection
   /** 선택: 작품 시간축(CW-302 S2 — 사용자 결정 CW302-C-S1: 템포 지도·반복·leader 저장). 없으면 옛 작품 그대로(timing·music 각자) */
   timeline?: CompTimeline
+  /** 선택: EXT-STATE-01 작품 파일 안의 바깥 앱(TD·Max·Live) 상태 — 앱이 보낸·지은 것 + 구조 사본(model/ext-state.ts). 없으면 옛 파일 그대로 */
+  external?: import('./ext-state.ts').ExternalState
 }
 
 /** 작품의 템포: on일 때만 장면 전환을 다음 박·마디에 맞출 수 있다(앱 안 시계 — Ableton Link·MIDI clock은 아직) */

@@ -12,6 +12,7 @@ import {
 } from './commands.ts'
 import { createDocumentStore, type DocumentStore, type HistoryEntry } from './history.ts'
 import type { GraphNode, NodeId, ParamId, Project } from './types.ts'
+import { ProjectFormatException, serializeProject as serializePlain } from './format.ts'
 
 // ------------------------------------------------------------------ public types: proposals
 
@@ -150,11 +151,28 @@ export {
   MAX_PROJECT_BYTES,
   ProjectFormatException,
   parseProject,
-  serializeProject,
   type ParseProjectResult,
   type ProjectFormatError,
   type ProjectFormatErrorCode,
 } from './format.ts'
+
+/**
+ * EXT-STATE-01: 저장(파일 저장·자동 저장)할 때만 작품에 덧붙일 것 — 앱 층이 등록한다(바깥 앱 상태 사본 · app/ext-state-run.ts).
+ * 모델은 그것이 무엇인지 모른다. 덧붙인 판이 너무 크면(`too-large`) 덧붙이기 쪽에 한 번 더 작게 달라고 하고(lean),
+ * 그래도 안 되면 덧붙이지 않은 그대로 저장한다(저장이 실패하지 않게). 등록이 없으면 format.ts의 serializeProject와 같다.
+ */
+export type SaveExtras = (project: Project, lean: boolean) => Project
+let saveExtras: SaveExtras | null = null
+export function setSaveExtras(fn: SaveExtras | null): void { saveExtras = fn }
+export function serializeProject(project: Project): string {
+  if (!saveExtras) return serializePlain(project)
+  for (const lean of [false, true]) {
+    let extended: Project
+    try { extended = saveExtras(project, lean) } catch { break }
+    try { return serializePlain(extended) } catch (e) { if (!(e instanceof ProjectFormatException) || e.code !== 'too-large') break }
+  }
+  return serializePlain(project)
+}
 
 // ------------------------------------------------------------------ resource keys
 
