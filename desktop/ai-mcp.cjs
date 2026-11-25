@@ -156,7 +156,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     const names = tools.map((t) => `mcp__cw__${t.name}`);
     return {
       used: true, config: cfg, allowed: names, tools: tools.map((t) => t.name),
-      note: noteFor(av, apps),
+      note: cmw.note ? cmw.note(noteFor(av, apps), tools) : noteFor(av, apps), // CM-06: 켜졌을 때만 Code Mode 기본 후보 단락
       finish: () => finish(run),
     };
   }

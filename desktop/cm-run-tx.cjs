@@ -64,11 +64,15 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   async function revisionOf(a) {
     if (a === 'blender') return car ? `b:${(await log()).hash}` : '';
     if (a === 'app') return app ? `a:${await appRevision()}` : '';
+    if (a !== '*') return ''; // 그 밖의 앱(예: 따로 도는 Pd 엔진) — revision 공급자 없음(CM-04 그대로 · stale 검사 꺼짐을 정직하게)
     return app ? `a:${await appRevision()}` : ''; // '*' = 작품 기준
   }
-  const broker = createBroker({ registry: reg, journal, routes: { ...routes, native: writeRoute({ car, app, txOf: (id) => txs.get(id) }) }, session, av, revisionOf, now });
+  const wr = writeRoute({ car, app, txOf: (id) => txs.get(id) });
+  // CM-06: 다른 native 길(예: 따로 도는 Pd 엔진 — cap.via 있음)이 오면 via로 나눔 · 없으면 예전 그대로
+  const native = routes.native ? { available: (cap) => (cap.via ? routes.native.available(cap) : wr.available(cap)), exec: (cap, a, env) => (cap.via ? routes.native.exec(cap, a, env) : wr.exec(cap, a, env)) } : wr;
+  const broker = createBroker({ registry: reg, journal, routes: { ...routes, native }, session, av, revisionOf, now });
 
-  async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits } = {}) {
+  async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits, seed } = {}) {
     const base = { blender: null, app: null };
     const a = av();
     try {
@@ -77,7 +81,7 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     } catch (e) { return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
     // 기본 허락 = 읽기 + CM-03 좁은 write만(raw bpy 실행 등 다른 쓰기는 이 run에 없음 — 새 위험 경로 금지)
     const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
-    const ctx = await broker.createRun({ intent, apps, capabilities: caps, limits });
+    const ctx = await broker.createRun({ intent, apps, capabilities: caps, limits, ...(Number.isInteger(seed) ? { seed } : {}) }); // CM-06: 실험 seed(재현 정보 — 정수만)
     if (!ctx || !ctx.runId) return ctx;
     txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], preview: null, outcome: null, at: now() });
     return ctx;

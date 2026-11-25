@@ -44,7 +44,7 @@ function blenderTransformCode(a) {
 }
 
 const STEP = {
-  'app.graph.add_node': (a) => ({ add: a.kind, as: a.as, ...(a.label ? { label: a.label } : {}) }),
+  'app.graph.add_node': (a) => ({ add: a.kind, as: a.as, ...(a.label ? { label: a.label } : {}), ...(a.code ? { code: a.code } : {}) }), // code = 식 노드(expr)의 계산 법칙(CM-06 — 같은 단계 말 · planFromAI가 해석 검사)
   'app.graph.set_value': (a) => ({ set: { node: a.node, param: a.param, value: a.value } }),
   'app.graph.connect': (a) => ({ connect: { from: a.from, to: a.to } }),
 };
@@ -57,9 +57,9 @@ const WRITE_CAPS = Object.freeze([
     example: 'await tools.call("blender.object.set_transform", { object: "Cube", channel: "location", value: [0, 0, 1.5] })',
     description: '앱 안 Blender(앱 관리 사본) 물체 하나의 location·rotation_euler·scale을 숫자 셋으로(앱이 쓴 bpy · 사이드카 코드 검사 · 실행 전 장면 사본 → 되돌리기 = snapshot)' }),
   base({ id: 'app.graph.add_node', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
-    inputSchema: { type: 'object', additionalProperties: false, required: ['kind', 'as'], properties: { kind: { type: 'string', minLength: 1, maxLength: 64 }, as: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,32}$' }, label: { type: 'string', maxLength: 60 } } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['kind', 'as'], properties: { kind: { type: 'string', minLength: 1, maxLength: 64 }, as: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,32}$' }, label: { type: 'string', maxLength: 60 }, code: { type: 'string', minLength: 1, maxLength: 2000 } } },
     lower: (a) => ({ steps: [STEP['app.graph.add_node'](a)] }),
-    example: 'await tools.call("app.graph.add_node", { kind: "expr", as: "law" })  // 뒤 call에서 "$law"로',
+    example: 'await tools.call("app.graph.add_node", { kind: "expr", as: "law", code: "0.5 + 0.5 * sin(2 * pi * 0.5 * t)" })  // t = 공통 타임라인 초 · 뒤 call에서 "$law"로',
     description: 'Renat 작품 그래프에 노드 하나(후보 — 채택 전에는 작품 밖 · 같은 검사 planFromAI로 미리 보기)' }),
   base({ id: 'app.graph.set_value', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
     inputSchema: { type: 'object', additionalProperties: false, required: ['node', 'param', 'value'], properties: { node: { type: 'string', minLength: 1, maxLength: 120 }, param: { type: 'string', minLength: 1, maxLength: 64 }, value: NUM } },

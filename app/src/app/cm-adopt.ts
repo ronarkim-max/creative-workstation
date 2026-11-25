@@ -1,0 +1,73 @@
+/**
+ * CODE-MODE-HYBRID-01 CM-06 — 사람 채택(화면 쪽 상태). 데스크톱 cm-adopt-main.cjs가 'cw:cm-run'으로 Code Mode run·실험 요약을 보내면 여기 모으고,
+ * 기존 AI 카드(ai-build-overlay.tsx의 같은 카드 꼴 — 새 패널 아님)가 보여 준다. 사람이 누른 채택·부분 채택·되돌리기·다시 돌려 보기·절차 저장/등록은
+ * 'cw:cm-adopt'로 데스크톱에 — 실제 채택은 데스크톱 run 상태 기계(cm-run-tx)가 화면에 'cm-commit'을 물어 runGrouped 실행 취소 한 칸으로 넣는다.
+ * AI는 이 길에 닿지 않는다(채택은 사람만).
+ */
+export interface CmCall { callId: string; capability: string; route?: string; effect?: string; status: string; error?: string }
+export interface CmRunView {
+  runId: string; intent: string; seed: number | null; state: string; codeSha: string | null
+  worker: { status: string; error: string | null; logs: string[] } | null
+  reason: string | null
+  rolledBack: { blender: unknown; app: unknown; pd: unknown } | null
+  diff: { blender: { object: string; change: string; before?: number[]; after?: number[] }[] | null; app: unknown; appSummary: string | null; pd: { changed: boolean; writes: number; state: unknown } | null } | null
+  parts: ('blender' | 'app' | 'pd')[]
+  wrote: { capability: string; app: string; status: string }[]
+  read: string[]
+  journal: CmCall[]
+  derived: { fidelity: 'derived'; value: string } | null
+}
+export interface CmCandidate { id: string; parents: string[]; seed: number; baseRevision: string | null; planRef: string; branchRef: string | null; status: 'validated' | 'failed'; fidelity: string; reason: string | null; repro?: { codeSha: string; seed: number }; runId?: string; reproducedAs?: string }
+export interface CmJob { jobId: string; intent: string; planRef: string; seeds: number[]; note: string; candidates: CmCandidate[] }
+export type CmPush = { kind: 'run'; run: CmRunView | null; result?: { status?: string; state?: string; text?: string; error?: { detail?: string }; pd?: { detail?: string } }; candidate?: { id: string; parents: string[]; fidelity: string; status: string } } | { kind: 'job'; job: CmJob }
+export type CmAct =
+  | { action: 'commit'; runId: string; parts?: ('blender' | 'app' | 'pd')[]; label?: string }
+  | { action: 'rollback'; runId: string }
+  | { action: 'reproduce'; jobId: string; candidateId: string }
+  | { action: 'procedure-save'; runId: string; name?: string }
+  | { action: 'procedure-register'; procedureId: string }
+export type CmActResult = { status?: string; state?: string; text?: string; error?: { code?: string; detail?: string }; procedure?: { id: string; status: string; checks: string[] }; [k: string]: unknown }
+
+export interface CmEntry { run: CmRunView; note: string | null; candidate?: { id: string; parents: string[]; fidelity: string } | undefined; procedure?: { id: string; status: string; checks: string[] } | undefined }
+interface State { runs: CmEntry[]; job: CmJob | null; busy: boolean }
+let st: State = { runs: [], job: null, busy: false }
+const subs = new Set<() => void>()
+const set = (p: Partial<State>) => { st = { ...st, ...p }; for (const f of subs) f() }
+
+export const cmAdopt = {
+  get: (): State => st,
+  subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
+  /** 데스크톱이 보낸 것(시험도 바로 부름) */
+  push(x: CmPush): void {
+    if (x.kind === 'job') { set({ job: x.job }); return }
+    if (!x.run) return
+    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
+    const prev = st.runs.find((e) => e.run.runId === x.run!.runId)
+    const e: CmEntry = { ...prev, run: x.run, note: note ?? prev?.note ?? null, ...(x.candidate ? { candidate: x.candidate } : {}) }
+    set({ runs: [e, ...st.runs.filter((r) => r.run.runId !== x.run!.runId)].slice(0, 8) })
+  },
+  close(runId: string): void { set({ runs: st.runs.filter((r) => r.run.runId !== runId) }) },
+  closeJob(): void { set({ job: null }) },
+  async act(a: CmAct): Promise<CmActResult> {
+    const c = typeof window !== 'undefined' ? window.creativeConnections : undefined
+    if (!c?.cmAdopt) return { status: 'rejected', error: { detail: '데스크톱 앱이 아니에요' } }
+    set({ busy: true })
+    try {
+      const r = await c.cmAdopt(a)
+      if ((a.action === 'procedure-save' || a.action === 'procedure-register') && r.procedure) {
+        const runId = a.action === 'procedure-save' ? a.runId : st.runs.find((e) => e.procedure?.id === a.procedureId)?.run.runId
+        set({ runs: st.runs.map((e) => (e.run.runId === runId ? { ...e, procedure: r.procedure } : e)) })
+      }
+      return r
+    } catch (e) { return { status: 'rejected', error: { detail: e instanceof Error ? e.message : String(e) } } } finally { set({ busy: false }) }
+  },
+}
+
+/** 데스크톱 보내기를 듣기 시작(카드가 한 번) — 끄는 함수 */
+export function listenCmRuns(): () => void {
+  const c = typeof window !== 'undefined' ? window.creativeConnections : undefined
+  if (!c?.onCmRun) return () => {}
+  return c.onCmRun((x) => cmAdopt.push(x))
+}
+
+export const PART_TEXT: Record<'blender' | 'app' | 'pd', string> = { app: '작품(앱 노드)', blender: '앱 안 Blender', pd: 'Pd 엔진' }
