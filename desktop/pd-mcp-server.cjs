@@ -56,6 +56,7 @@ const TOOLS = [
   ['pd_ext_verify', '지은 External을 별도 격리 pd-serve(앱 프로세스 아님, 네트워크 없음, CPU·시간 제한)에서 로드 + 시험 패치(FUDI)를 그려 dsptest 검사(healthy 늘 + 의도 checks)', S({ name: str, hash: str, patch: str, spec: { type: 'object' } }, ['name', 'hash', 'patch', 'spec'])],
   ['pd_ext_approve', '승인 요청·상태만(AI는 승인 못 함). 검증 통과한 것에 사람이 할 명령(ext-approve.cjs, 터미널)을 돌려줌 · 승인됐으면 쓰는 법', S({ name: str, hash: str }, ['name', 'hash'])],
   ['pd_port_maxpat', 'Max 패치(.maxpat JSON 글)를 Pd로 옮김(SEMPORT — integrations/pd-port/maxpat2pd.py): 구조 그대로 + Max 사건 순서(갈래 → [t a …]) + 이웃을 보는 의미 규칙(tapin~/tapout~ 이름 짝 · line~ → vline~ · gate 1 → spigot). 답 = 의미 계약(항목마다 exact 의미 보존/conditional 조건부 동등/approximate 근사/unsupported 미지원 + 이유 · 전체 = 가장 약한 것) · 못 옮긴 상자 · 버린 선. apply=true면 그 결과를 지금 캔버스에 거래 하나로 넣음(사전 검사 — 못 옮긴 자리 상자가 있으면 통째로 거절 · pd_undo 한 번). apply 없이 = 미리 보기(Pd 글 포함). 원본 글은 바꾸지 않음. "근사"·"조건부"를 원본 추출이라 부르지 말 것', S({ maxpat: str, apply: { type: 'boolean' }, order: { type: 'string', enum: ['max', 'none'] }, libs: str }, ['maxpat'])],
+  ['pd_port_maxpat_preview', 'pd_port_maxpat의 미리 보기만(캔버스 안 바뀜 — apply 인자 없음): 의미 계약 · 못 옮긴 것 · 쓴 규칙 기록 · Pd 글', S({ maxpat: str, order: { type: 'string', enum: ['max', 'none'] }, libs: str }, ['maxpat'])],
   ['pd_render_check', '소리 판정 한 부름: 패치(없으면 지금 캔버스의 저장 글 사본 + 배열 값)를 진짜 Pd(pd-serve 새 프로세스, 없으면 앱 wasm)에서 seconds초 오프라인으로 그려 의도 명세로 판정 — 답은 판정·측정값·이유만(오디오 없음). 조작 중인 패치는 안 바뀜. spec = {checks:[{kind:sine|filter|fm|am|delay|decay|envelope|density|healthy|silent,…}], probes?, before?(시간 0 FUDI)} 또는 checks 배열. 신호 이름 out0·out1(dac~ 1·2)·프로브 id. 예 {"checks":[{"kind":"sine","hz":440},{"kind":"healthy"}]}',
     S({ patch: str, seconds: { type: 'number' }, spec: { type: ['object', 'array'] }, probes: { type: 'array', items: { type: 'object' } }, engine: { type: 'string', enum: ['auto', 'native', 'wasm'] }, timeoutMs: num }, ['spec'])],
 ];
@@ -153,6 +154,7 @@ function createServer(opts = {}) {
     pd_ext_verify: async (a) => extGen().verify(String(a.name), String(a.hash), { patch: String(a.patch), spec: a.spec }),
     pd_ext_approve: async (a) => extGen().approvalStatus(String(a.name), String(a.hash)),
     pd_render_check: (a) => renderCheck(pd, a, { MAIN, cli: opts.dsptestCli }),
+    pd_port_maxpat_preview: (a) => handlers.pd_port_maxpat({ maxpat: a.maxpat, order: a.order, libs: a.libs }),
     pd_port_maxpat: async (a) => {
       const r = portMaxpat(String(a.maxpat ?? ''), { order: a.order, libs: a.libs });
       if (!r.ok) return r;

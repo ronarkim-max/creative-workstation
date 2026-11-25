@@ -39,6 +39,7 @@ const CONCEPTS = Object.freeze({
   work: ['작품', '레나트', 'renat', 'work', 'timeline', '타임라인'],
   check: ['검사', '검증', 'check', 'verify', 'render_check', 'validate'],
   recipe: ['레시피', '조각', 'recipe', 'starter'],
+  port: ['이식', '옮기', '옮겨', '변환', '포팅', 'maxpat', 'port', 'porting', 'convert', 'translate'], // AI-EXT-01: Max 패치 → Pd(pd.engine.port_preview·port_apply)
 });
 /** 앱 알아보기(요청 글 → 앱). 여러 낱말은 원문 포함으로 */
 const APP_WORDS = Object.freeze({
