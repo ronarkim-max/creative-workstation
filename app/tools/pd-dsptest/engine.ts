@@ -22,9 +22,18 @@ import { parsePatch, toFudi, withProbeTaps, type PdCanvas, type Probe } from './
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const WASM_PATH = resolve(HERE, '../../src/worklets/pd/pd-lite.wasm')
 export const PD_SERVE = process.env.PD_SERVE ?? '/home/claude/pd-native/pd-serve'
-/** 옛 계측 주인(따로 바이너리) — 환경으로 줄 때만 */
-const LEGACY_HOST = process.env.PD_DSPTEST_HOST
-export const NATIVE_HOST = LEGACY_HOST ?? PD_SERVE
+/** 옛 계측 주인(따로 바이너리) — 환경으로 주거나, pd-serve가 INTROSPECT를 모르는 옛 판일 때(다른 갈래가 같은 자리에 옛 판을 지은 경우) 있으면 */
+const OLD_HOST = '/home/claude/pd-native-c/dsptest-host'
+let serveCan: boolean | null = null
+/** 이 pd-serve가 INTROSPECT를 아는가(한 번만 물어봄 — 약 10ms) */
+function serveIntrospects(): boolean {
+  if (serveCan !== null) return serveCan
+  if (!existsSync(PD_SERVE)) return (serveCan = false)
+  try { serveCan = execFileSync(PD_SERVE, [], { input: 'INTROSPECT 3\n0 2QUIT 0\n', stdio: ['pipe', 'pipe', 'pipe'] }).toString('latin1').includes('"engine":"pd-serve-instrumented"') } catch { serveCan = false }
+  return serveCan
+}
+const legacyHost = () => process.env.PD_DSPTEST_HOST ?? (!serveIntrospects() && existsSync(OLD_HOST) ? OLD_HOST : undefined)
+export const NATIVE_HOST = process.env.PD_DSPTEST_HOST ?? PD_SERVE
 
 export interface RunOptions { seconds: number; sampleRate?: number; probes?: Probe[]; engine?: 'wasm' | 'native'; block?: number;
   /** 그리기 전에 보낼 FUDI(예: `__send freq 220;`) — 시간 0에 */ before?: string }
@@ -55,7 +64,7 @@ let mod: object | null = null
 // oxlint-disable-next-line no-explicit-any
 const wasmModule = () => (mod ??= new (globalThis as any).WebAssembly.Module(readFileSync(WASM_PATH)) as object)
 
-export const nativeAvailable = () => existsSync(NATIVE_HOST)
+export const nativeAvailable = () => !!legacyHost() || serveIntrospects()
 
 function drawWasm(fudi: string, frames: number, sr: number, block: number, before?: string) {
   const e = pdEngine(wasmModule(), sr)
@@ -79,6 +88,7 @@ export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
     const nch = 2 + probes.length
     const fudi = toFudi(withProbeTaps(tree, probes, 3)) + (o.before ?? '')
     let raw: Float32Array, rep: NativeReport
+    const LEGACY_HOST = legacyHost()
     if (LEGACY_HOST) {
       const dir = mkdtempSync(join(tmpdir(), 'pd-dsptest-'))
       writeFileSync(join(dir, 'p.fudi'), fudi)

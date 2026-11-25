@@ -2,12 +2,14 @@
  * PD-LITE-01 Pd 구조 칸: 그 트랙의 Pd 패치를 **앱 안 Pd에 실제로 돌려 본** 구조(상자·선·못 만든 상자)로 보이고,
  * 패치 글(FUDI)을 사람이 직접 고친다(작품 검사 pdProblems → 실행 취소 한 칸). AI·Pd MCP가 지은 것과 사람이 고친 것이 같은 글이다.
  * 값 보내기([r 이름]에 수 하나)는 연주 값 — 작품 글에 남지 않음.
+ * PD-INTEG 선택 맞춤: 구조에서 상자·선을 고르면 패치 글에서 그 문장이 골라지고, 글에 커서를 두면 구조에서 그 상자·선이 골라진다(pd-select.ts).
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MusicTrack } from '../model/music.ts'
 import { pdProblems, type PdGraph } from '../model/music-pd.ts'
 import { musicTransport, type MusicApi } from './music-shared.ts'
 import { probeGraph } from './pd-bridge.ts'
+import { pickAt, samePick, spanOfConnection, spanOfObject, type PdPick } from './pd-select.ts'
 
 const shown = (t: string) => t.replace(/\\([$;,\\])/g, '$1') // Pd 화면처럼(\$1 → $1)
 const receivesOf = (g: PdGraph | null) => [...new Set((g?.objects ?? []).map((o) => /^(?:r|receive)\s+([A-Za-z_][\w-]*)$/.exec(o.text)?.[1]).filter((x): x is string => !!x))]
@@ -21,6 +23,14 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
   const [send, setSend] = useState<{ name: string; v: string }>({ name: '', v: '' })
   useEffect(() => { let live = true; void probeGraph(patch).then((g) => { if (live) { setGraph(g); setWhy(g ? '' : 'Pd를 불러오지 못했어요') } }); return () => { live = false } }, [patch])
   const recv = receivesOf(graph)
+  const ta = useRef<HTMLTextAreaElement>(null)
+  const [pick, setPick] = useState<PdPick | null>(null)
+  const choose = (p: PdPick) => { // 구조 → 글
+    setPick(p)
+    const sp = draft === patch ? (p.kind === 'object' ? spanOfObject(patch, p.i) : spanOfConnection(patch, p.c)) : null
+    if (sp && ta.current) { ta.current.focus(); ta.current.setSelectionRange(sp.start, sp.end) }
+  }
+  const fromText = () => { const el = ta.current; if (el && draft === patch) { const p = pickAt(patch, el.selectionStart); if (p && !samePick(p, pick)) setPick(p) } } // 글 → 구조
   const save = () => {
     const bad = pdProblems({ patch: draft }, 'Pd')
     if (bad.length) { setWhy(bad.slice(0, 3).join(' · ')); return }
@@ -34,11 +44,13 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
         : graph.objects.length === 0 ? <p role="status">패치 글은 있는데 앱 안 Pd가 만든 상자가 없어요 — 글을 확인하세요</p>
         : <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}</p>}
       <ol aria-label="Pd 상자" start={0}>{graph.objects.map((o) => <li key={o.i} style={o.ok ? undefined : { textDecoration: 'line-through dotted' }}>
-        <code>{o.kind === 'obj' ? `[${shown(o.text)}]` : o.kind === 'msg' ? `[${shown(o.text)}(` : `${o.kind} ${shown(o.text)}`}</code> {o.in}·{o.out}
-        {graph.connections.filter((c) => c[0] === o.i).map((c) => <span key={c.join('.')}> → {c[2]}:{c[3]}</span>)}
+        <button type="button" className="pd-pick" aria-pressed={pick?.kind === 'object' && pick.i === o.i} aria-label={`Pd 상자 ${o.i} 고르기`} onClick={() => choose({ kind: 'object', i: o.i })}>
+          <code>{o.kind === 'obj' ? `[${shown(o.text)}]` : o.kind === 'msg' ? `[${shown(o.text)}(` : `${o.kind} ${shown(o.text)}`}</code></button> {o.in}·{o.out}
+        {graph.connections.filter((c) => c[0] === o.i).map((c) => <button type="button" className="pd-pick" key={c.join('.')} aria-pressed={pick?.kind === 'connection' && pick.c.join() === c.join()} aria-label={`Pd 선 ${c.join(' ')} 고르기`} onClick={() => choose({ kind: 'connection', c })}> → {c[2]}:{c[3]}</button>)}
       </li>)}</ol>
+      {pick && <p role="status" aria-label="Pd 고른 것">{pick.kind === 'object' ? `고른 상자 ${pick.i}` : `고른 선 ${pick.c[0]}:${pick.c[1]} → ${pick.c[2]}:${pick.c[3]}`}{draft !== patch ? ' (고치는 중 — 글 자리는 고친 뒤 맞춤)' : ''}</p>}
     </> : <p role="status">{why || '구조를 읽는 중…'}</p>}
-    <label>패치 글(FUDI — obj·msg·connect …)<textarea aria-label={`${t.name} Pd 패치 글`} rows={8} spellCheck={false} value={draft} onChange={(e) => setEdit({ base: patch, text: e.target.value })} /></label>
+    <label>패치 글(FUDI — obj·msg·connect …)<textarea ref={ta} aria-label={`${t.name} Pd 패치 글`} rows={8} spellCheck={false} value={draft} onChange={(e) => setEdit({ base: patch, text: e.target.value })} onSelect={fromText} onClick={fromText} onKeyUp={fromText} /></label>
     <button disabled={draft === patch} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
     {why && graph && <span className="music-warn" role="note">{why}</span>}
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>

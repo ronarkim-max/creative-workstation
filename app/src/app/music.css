@@ -127,3 +127,8 @@
 .seq-cell:focus-visible { outline: 2px solid var(--text-hi) !important; outline-offset: 1px; }
 /* BAR-STILL-01: 도구가 숨은 동안 위 막대에 남기는 '음악' 자리(같은 글·같은 모양 — 보이지 않고 누를 수 없음). 이 자리가 있어 보기 단추가 숨김/보임 사이에 움직이지 않음 */
 .music-open.music-slot-keep { display: inline-flex; align-items: center; justify-content: center; visibility: hidden; pointer-events: none; }
+
+/* PD-INTEG: Pd 구조 칸 상자·선 고르기(패치 글과 선택 맞춤) */
+.pd-pick { background: none; border: 1px solid transparent; border-radius: 4px; padding: 0 3px; color: inherit; font: inherit; cursor: pointer; }
+.pd-pick:hover { border-color: currentColor; }
+.pd-pick[aria-pressed='true'] { background: rgba(120, 170, 255, 0.28); border-color: rgba(120, 170, 255, 0.9); }
