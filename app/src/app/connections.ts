@@ -270,4 +270,4 @@ export interface AiMcpReport {
 
 /** AIX-1: 변환기 답(desktop/pd-main.cjs cw:pd-port-maxpat) */
 export type PdPortLevel = 'exact' | 'conditional' | 'approximate' | 'unsupported'
-export type PdPortAnswer = { ok: false; why: string } | { ok: true; fudi: string; semantic: { overall: PdPortLevel; overall_ko: string; count: Record<PdPortLevel, number>; notExact: { at: string; aspect: string; max?: string; pd?: string; level: PdPortLevel; why: string }[] }; unconverted: { at: string; max: string; why: string }[]; droppedCords: number; rules: { id: string; level: PdPortLevel; conditions: string[] }[] }
+export type PdPortAnswer = { ok: false; why: string } | { ok: true; fudi: string; semantic: { overall: PdPortLevel; overall_ko: string; count: Record<PdPortLevel, number>; notExact: { at: string; aspect: string; max?: string; pd?: string; level: PdPortLevel; why: string }[] }; unconverted: { at: string; max: string; why: string }[]; droppedCords: number; rules: { id: string; level: PdPortLevel; conditions: string[] }[]; /** 11-26: 모드별 전체 등급 — fudi = 이 글(앱 안 Pd) · ops = .pd/Pd MCP 넣기(하위 패치를 지음) */ modes?: { ops: PdPortLevel; fudi?: PdPortLevel } }
