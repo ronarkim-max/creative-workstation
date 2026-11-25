@@ -34,6 +34,7 @@
 
 ## 반복 기록(CORE-GUIDE-R 랄프 루프)
 - R1(11-25 09:35, P48 4ee5be6): 월드 타임라인 → 진짜 Max(시험 패치 박 318개)·진짜 TD(/cw_probe world_* 값) 받음 = 요청표 76 ③④ **실사용 확인**(P0-02 '공통 시간축' 일부 → TD·Max 박 수신 몫 확인). SEQ-FLOOD는 오판(핑 속도 정상). Max 소리 귀 확인은 사용자 몫. 병렬: SOAK-01(장시간 틀) · LAT-COMP-01(지연 보정) · STIME-01(샘플 시간 묶기) 진행 중.
+- R2(11-25 12:05, P49 + 병합 bca1eb1f·63e38d88): PC P49에서 **MAX-REOPEN 실사용 확인**(창 이름 `….reopen-…`)·**네 프로그램 그물 앱 안 Blender Crystal area → TD motion 1.100 실사용 확인**(MESH-EMBED-01·MESH-TD-PROBE-01), TD 사건 칸은 '못 봄'(다음 입력 spin이 안 바뀜 — 남음). 지연 재기 버튼이 TD·Max 같은 이름이라 agent-desktop이 못 누름 → 앱별 이름으로 고침(P50에서 다시). TD Textport에서 **'app picture' 꺼짐 결함**(옛 다리에 from_app 없음) 발견 → TD-FROMAPP-01 코드로 고침(시험 추가). 병합: GRAPH-NAV-01(P1-09 노드 찾기·바로 가기·자동 정리), LAW-TRANSFER-01(P1-06 식 규칙만 다른 매체로), MAX-ID(요청표 101 코드로). 전체 check는 몰아서(CHECK-BATCH-01).
 
 ## P0-01 프로그램 간 완전한 통합
 
