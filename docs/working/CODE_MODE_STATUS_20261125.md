@@ -6,7 +6,7 @@
 |---|---|---|
 | CM-00 인벤토리·기준선·위협 모델·ADR | 진행(claude/cm-core) | [CODE_MODE_CM00_INVENTORY_20261125.md](CODE_MODE_CM00_INVENTORY_20261125.md) |
 | CM-01 broker·registry·결과·journal | 진행(claude/cm-core) — 계약 고정됨(아래) | |
-| CM-02 worker+façade(읽기) | 미착수(claude/cm-worker가 아래 계약을 씀) | |
+| CM-02 worker+façade(읽기) | **PARTIAL**(claude/cm-worker) — 격리 worker(QuickJS-wasm + `node --permission` + Linux `unshare -rn`, 새 설치 없음)·façade 4도구(기본 꺼짐 `CW_CODE_MODE=hybrid-preview`)·공격 시험 18/18 PASS · **실제 구독 CLI 호출 UNVERIFIED**(이 VM CLI 인증 실패 → 요청표 CM-T05) · Windows/Electron UNVERIFIED | [CODE_MODE_CM02_WORKER_20261125.md](CODE_MODE_CM02_WORKER_20261125.md) · `desktop/cm-sandbox*.cjs`·`cm-facade.cjs`·`cm-sandbox.test.cjs` |
 | CM-03 Blender+Renat write 수직 | 미착수 | |
 | CM-04 Pd/TD/Max 어댑터 | 미착수 | (참고: Pd 공통 계층 desktop/patch-control*.cjs·Code Mode patch-control-code.cjs 이미 있음 — 재사용) |
 | CM-05 router·lock·reconcile | 미착수 | |

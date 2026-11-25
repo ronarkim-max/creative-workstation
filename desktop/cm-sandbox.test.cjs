@@ -139,7 +139,6 @@ test('바깥 겹(같은 플래그로 띄운 탐침): 파일 쓰기·다른 파�
     require(${JSON.stringify(CHILD)}); // 안쪽 파일이 켜는 모듈 막기
     t('netModule', () => require('node:net')); t('httpModule', () => require('node:http')); t('dnsModule', () => require('dns')); t('fsAgain', () => require('fs'));
     out.env = env.length;
-    const net = process.mainModule ? null : null;
     process.stdout.write(JSON.stringify(out) + '\\n'); process.exit(0);`);
   const { cmd, argv, env } = childSpawn({ quickjs: QJ, netns: netnsAvailable(), entry: probe, extraRead: [CHILD] });
   const r = cp.spawnSync(cmd, argv, { env, encoding: 'utf8', timeout: 10000, input: '' });
