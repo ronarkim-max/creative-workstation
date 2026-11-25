@@ -21,6 +21,8 @@ import { workletUrl } from '../worklets/url.ts'
 
 /** 재생 시작을 지금보다 이만큼 뒤로(장치 출력 지연 안에서 첫 음이 잘리지 않게). 계획 자체는 처리기가 함 */
 export const START_LEAD_S = 0.08
+/** 음 번호 → 글 기억 상한(SOAK-01) */
+export const NOTE_TEXT_MAX = 4000
 
 export interface MusicReport { frame: number; missed: number; late: number; overflow: number; clipped: number; applied: number; voices: number; queued: number; staleMessages?: number; meters: [string, number][]
   /** 마스터 계량(MUSIC-PRO 5): 단기·순간 LUFS(근사), 보고 사이 최대 트루피크 dBTP, 리미터 최소 이득 dB, 리미터 지연 프레임 */
@@ -133,11 +135,13 @@ export class MusicTransport {
         const { id: _id, ...rest } = s
         this.sent.push({ ...rest, epoch })
       }
-      if (this.noteText.size > 20000) this.noteText.clear() // 오래 켜 두면: 지난 번호는 버림(최근 적용은 바로 앞 보고의 계획에 있음)
       for (const e of r.edits ?? []) { this.edits.push(e); if (this.edits.length > 200) this.edits.shift() }
       for (let i = 0; i < r.applied.length; i += 3) this.applied.push({ note: this.noteText.get(r.applied[i]!) ?? String(r.applied[i]), target: r.applied[i + 1]!, actual: r.applied[i + 2]!, epoch })
       for (let i = 0; i < r.missedLog.length; i += 3) this.missed.push({ note: this.noteText.get(r.missedLog[i]!) ?? String(r.missedLog[i]), target: r.missedLog[i + 1]!, at: r.missedLog[i + 2]! })
       if (this.sent.length > 4000) this.sent.splice(0, this.sent.length - 4000)
+      // SOAK-01: 번호 → 음 글은 가장 오래된 것부터 버림(Map은 넣은 차례) — 예전엔 2만 개까지 쌓았다가 통째로 비워 ① 1시간 넘게 힙이 오르고(약 0.16 MB/분 · 소리 시험 작품)
+      // ② 비운 바로 그 보고의 적용 음이 번호 글로 보였다. 계획은 적용보다 몇 초 앞설 뿐이라 보낸 계획 기록(sent)과 같은 4000개면 넉넉함.
+      if (this.noteText.size > NOTE_TEXT_MAX + 256) { let n = this.noteText.size - NOTE_TEXT_MAX; for (const k of this.noteText.keys()) { if (n-- <= 0) break; this.noteText.delete(k) } }
       if (this.applied.length > 2000) this.applied.splice(0, this.applied.length - 2000)
       if (this.missed.length > 2000) this.missed.splice(0, this.missed.length - 2000)
       this.emit()

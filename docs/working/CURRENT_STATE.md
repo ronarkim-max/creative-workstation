@@ -11,6 +11,28 @@
 - Philosophy fit: 넓힘 — 사람이 앱마다 지연 값을 보고 직접 고침(음수로 일부러 늦추기도) · 잰 값·추정·모름 구분. 줄인 것 없음(기본 끔 = 예전 동작 그대로).
 - 읽은 원문: CLAUDE.md · AGENTS.md · PROJECT_VISION · CORE_REMAINING_DEV_GUIDE_20261125 P0 · CORE_GUIDE_STATUS 0절·P0-02 · latency-events·comp-executors·seq-out·world-clock 코드.
 
+## SOAK-01 장시간 구동 시험 틀 — 가이드 P0-04 · 상태표 0절 후보 3 (11-25 · `claude/core-soak` · PC 실행본 미반영)
+- 만든 것(새 화면·UX 없음 — 시험·진단 손잡이): 기록기 `app/src/app/soak-run.ts`(전역 `__cwSoak` · start/stop/done/samples/result) · 판정 `app/src/loop/soak-analyze.ts`(순수) · 데스크톱 `desktop/soak-log.cjs`(`cw:soak-config`·`cw:soak-write` · 믿는 화면만) · 짧은 판 `app/e2e/soak.spec.ts`.
+  - 간격마다: JS 힙(**강제 GC 뒤** — `gc()`가 열렸을 때 · 그 GC 시간의 긴 일은 뺌) · DOM 노드 수 · 긴 일(≥ 50 ms) 수·최대·합 · 프레임 시간 p95·최대(보이는 창만) · 오디오 엔진 놓침·늦음·넘침·건너뜀(처리기 보고) · 오디오 처리기 시계 비율(1 = 제때 · 멈추면 0) · 월드 시계 재생·박·되풀이 누적(시계 알림마다 셈) · 데스크톱이면 앱 프로세스 전체 작업 메모리.
+  - 판정(기본 기준 `SOAK_LIMITS` · 설정 limits로 바꿈): 힙 기울기 ≤ 1 MB/분 · 앱 메모리 ≤ 4 MB/분 · DOM ≤ 30개/분(앞 30초 데우기 뺀 최소제곱 · **데우기 뺀 1.5분 미만이면 '모름'** — 통과라 하지 않음) · 오디오 놓침 늘어남 0 · 시계 비율 ≥ 0.9 · 긴 일 최대 ≤ 1 s · 긴 일 몫 ≤ 10% · 프레임 p95 ≤ 50 ms · 재생이 저절로 멈춤 0. 결과 = JSON + 짧은 표(`soakTable`).
+- **VM 짧은 판 수치**(headless Chromium · 진짜 Web Audio · 앱 안 Pd wasm · 배포 빌드 · 2코어 VM, 다른 작업과 함께 — 부하 4~8):
+
+  | 판 | 힙(GC 뒤) | 힙 기울기 | DOM | 놓침 | 시계 비율 최저 | 긴 일 최대·몫 | 프레임 p95 가운데 | 되풀이 | 판정 |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 3분(고치기 전) | 15.09→16.78 MB | 0.35 MB/분 | 674→674 | 0 | 0.98 | 56 ms · 0% | 50 ms | 21 | 통과 |
+  | 9분(고치기 전) | 15.02→17.76 MB | 0.19(7분 뒤 0.16) MB/분 | 674→674 | 0 | 0.99 | 177 ms · 1% | 67 ms | 58 | 통과 |
+  | 3분(고친 뒤) | 15.06→16.65 MB | 0.31 MB/분 | 674→674 | 0 | 0.98 | 209 ms · 3%(부하 8) | 83 ms | 19 | 통과 |
+
+  - 3분 안의 힙 오름은 상한 있는 기록(보낸 계획 4000 · 적용 2000 — 약 600·300개/분이라 6~7분에 참)이 차는 몫. 9분 판에서 그것이 다 찬 뒤에도 0.16 MB/분이 남아 원인을 찾음 ↓.
+  - 프레임: 이 VM의 headless는 GPU가 없어 rAF가 약 12~30번/초 → e2e만 프레임 기준 100 ms(ASSUMPTION SOAK-VM-FRAME). PC 기준은 50 ms 그대로.
+- **찾아 고친 결함 SOAK-NOTE-TEXT-01**(있는 기능의 결함 — 코드로): 재생기(`music-transport.ts`)가 처리기 보고의 '음 번호 → 음 글'을 **2만 개까지 쌓았다가 통째로 비움** → ① 소리 시험 작품 기준 약 65분 동안 힙이 계속 오름(9분 판 7분 뒤 남은 기울기) ② 비운 바로 그 보고의 적용 음이 글 대신 번호로 보임. 고침: 오래된 것부터 버려 4000개(`NOTE_TEXT_MAX`) 근처 유지 · 버림은 그 보고의 적용·놓침 글을 찾은 **뒤**. 회귀 시험 `music-transport-notes.test.ts`(고침 빼면 실패 확인: 크기 20000 > 4356). 고친 뒤 9분 판은 다시 안 돌림(3분 판만 — 4000개가 차는 13분 뒤 평평해지는지는 PC 긴 판에서).
+- 진짜 Electron 확인(일회용 — 저장소 밖 스크립트 · xvfb · 진짜 preload/main): `CW_SOAK={"minutes":1,"intervalS":5,"delayS":8,"play":true,"label":"el-check"}` → 8초 뒤 스스로 시작 · `gc` 열림 · `~/Documents/Creative-Workstation/logs/soak-el-check-<시각>-<pid>.jsonl`(시작·표본 14·끝) + `.json`(결과) · 표본에 앱 메모리(≈ 630 MB) 들어감. 프레임 p95 417 ms 넘음 = xvfb 소프트웨어 합성(PC 뜻 아님).
+- **PC 긴 판 켜는 법**(에이전트가 agent-desktop으로): 이 커밋이 든 실행본(P49 이후)이어야 함. ① Renat Table이 켜져 있으면 닫음(한 개만 뜨는 앱 — 켜진 것에 환경 변수가 안 들어감) ② PC 실측 열여섯째의 `CW_RT_OFF`와 같은 방식으로 환경 변수를 넣어 켬: `desktop_launch` env=`['CW_SOAK={"minutes":60,"intervalS":10,"delayS":90,"play":true,"label":"sound-test"}']` ③ 90초 안에 작품 파일 열기 → `integrations/artworks/sound-test/project/sound-test.cw.json`(열기만) → '결과' 보기(창은 보이게 — 숨은 창 프레임은 판정에서 빠짐) ④ 90초 뒤 기록기가 월드 시계 재생을 스스로 누름(이미 재생 중이면 그대로) ⑤ 60분 뒤 스스로 멈추고(자기가 누른 재생만 멈춤) `문서\Creative-Workstation\logs\soak-sound-test-<시각>-<pid>.json`(결과 · `table`이 짧은 표) · 같은 이름 `.jsonl`(10초마다 한 줄 — 중간에 앱이 죽어도 남음). 설정 열쇠: minutes(0~240] · intervalS 1~60 · delayS 0~600 · play · label · limits(기준 바꾸기). 모양이 틀리면 시작 안 하고 `soak-invalid-….jsonl`에 이유 한 줄. CW_SOAK가 없으면 아무 일도 안 함(파일도 없음).
+- 시험: 단위 `soak-analyze.test.ts` 10 · `music-transport-notes.test.ts` 1 · 데스크톱 `soak-log.test.cjs` 5 + `ipc-parity`·`shell`(새 채널 둘 등록) · e2e `soak.spec.ts` 1(평소 검사는 0.75분 — 틀이 재는지만 · 기울기는 '모름' · `CW_SOAK_MIN=3`으로 측정 판) · `tools/responsibility.test.ts`(새 쓰는 파일 soak-log.cjs). 시험 목록 손으로 17줄. `npx tsc -b` 0. `desktop/main.cjs` 39969 → 40049바이트(한 줄) → arch-budget에 40100 상한.
+- 남은 것(정직): PC 긴 판 실측(위 방법) · **내장 Blender·TD·Max·그물이 켜진 무거운 작품(조수정)**으로 같은 틀(진짜 bpy 종단 쪽에는 아직 안 붙임) · 외부 앱 프로세스(TD·Max·Blender) 메모리는 안 잼(앱 자체 프로세스만) · 장치 xrun은 처리기 보고로만(장치 실측 아님 — 요청표 32).
+- 읽은 원문: CORE_REMAINING_DEV_GUIDE_20261125 전문 · CORE_GUIDE_STATUS_20261125 0절·P0-02·P0-04 · AGENTS.md · CLAUDE.md · PROJECT_VISION · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE · 이 문서 PERF-LINK-01 · `desktop/live-soak.cjs`·`rt-debug.cjs`·`ai-last-log.cjs` · `music-transport.ts`·`music-health.tsx`·`world-clock(-run).ts` · `sound-test-artwork.test.ts`. 쓴 스킬·부가기능: 없음(앱 안 계측).
+- Philosophy fit: 창작 기능·작품 그대로(작품 파일 바이트 같음 확인) · 새 화면 없음 · 짧은 판은 기울기를 '모름'으로 남겨 통과로 속이지 않음 · 결함 고침은 적용 음 글을 더 정확히 보이게 함(줄인 것 없음).
+
 ## 지금(11-25 09:25) P48(4ee5be6) PC 설치 · 전체 검사 통과(단위 2969 · 데스크톱·파이썬 · e2e 전부) · 가이드 상태표 CORE_GUIDE_STATUS_20261125.md
 - PC 실측: 소리 시험 작품 재생 → Max 시험 패치가 월드 박 36→318개 받음(WORLD-UDP-01 실기기 확인) · 진짜 TD /cw_probe world_seconds·world_beat·world_bpm=100·world_playing=1 들어옴(Textport, 09:35) → 요청표 76 ③④ 실사용 확인 · 앱 출력 표시 'Max 63'.
 - (정정 SEQ-FLOOD 아님) 핑 수는 3분에 581개(초당 3.2 = 100BPM 8분음과 같음) — 큰 숫자는 앞 세션(조수정 재생)에서 쌓인 것. 앱·데스크톱 보내기 코드도 사건마다 한 번.
