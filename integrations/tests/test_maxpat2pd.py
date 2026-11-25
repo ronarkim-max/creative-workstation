@@ -167,8 +167,9 @@ class Maxpat2Pd(unittest.TestCase):
         ls = lines_of(text)
         self.assertIn('#X obj 0 0 delwrite~ $0-tap0 1000;', ls)
         self.assertIn('#X obj 0 0 delread~ $0-tap0 250;', ls)
-        self.assertIn('#X obj 0 0 delwrite~ $0-tap2 500;', ls)
-        self.assertIn('#X obj 0 0 delread~ $0-tap2 20;', ls)
+        # 11-26 항목 3: 이름 번호 = 변환 전체 발급 차례(전에는 캔버스 안 상자 번호 $0-tap2 — 형제 하위 패치끼리 겹쳤음)
+        self.assertIn('#X obj 0 0 delwrite~ $0-tap1 500;', ls)
+        self.assertIn('#X obj 0 0 delread~ $0-tap1 20;', ls)
         self.assertEqual(rep['dropped_cords'], [])
         self.assertEqual(len(rep['paired_cords']), 2)
         self.assertFalse(any(l.startswith('#X connect') for l in ls))
@@ -267,6 +268,144 @@ class Maxpat2Pd(unittest.TestCase):
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertNotIn('Traceback', r.stderr)
                 self.assertEqual(json.loads(r.stdout)['error']['code'], code)
+
+
+# ── 11-26 독립 검토 고침(항목 1·2·3) — 고치기 전에 기존 코드에서 실패하는 것을 확인한 회귀 시험 ──
+def canvases(text):
+    """.pd 글 → 캔버스별 상자 글 목록(경로 = 하위 패치 이름 이음)."""
+    out, stack = {}, [('', [])]
+    for ln in lines_of(text)[1:]:
+        if ln.startswith('#N canvas'):
+            stack.append((stack[-1][0] + '/' + ln.split()[6], []))
+        elif ln.startswith('#X restore'):
+            path, boxes = stack.pop()
+            out[path] = boxes
+            stack[-1][1].append(ln[3:-1].split(' ', 3)[3])
+        elif ln.startswith('#X obj') or ln.startswith('#X msg'):
+            stack[-1][1].append(ln[3:-1].split(' ', 3)[3])
+    out[''] = stack[0][1]
+    return out
+
+
+def parent_rules(prefix_boxes=(), suffix_boxes=(), ids=None):
+    """부모: gate 1(입구 맞바꿈) · line~ 메시지(다시 쓰기) · tapin~/tapout~(이름 짝). ids로 상자 번호를 고름(자식과 같은 번호를 쓰게)."""
+    n = ids or {k: k for k in range(1, 9)}
+    b = [box(n[1], 'r ctl'), box(n[2], 'r test'), box(n[3], 'gate 1'), box(n[4], 'print OUT'),
+         box(n[5], '1 2 0 405', cls='message'), box(n[6], 'line~'), box(n[7], 'tapin~ 400'), box(n[8], 'tapout~ 31.7')]
+    c = [cord(n[1], 0, n[3], 0), cord(n[2], 0, n[3], 1), cord(n[3], 0, n[4], 0), cord(n[5], 0, n[6], 0), cord(n[7], 0, n[8], 0)]
+    return list(prefix_boxes) + b + list(suffix_boxes), c
+
+
+def expect_parent_rules(test, text, rep):
+    top = canvases(text)['']
+    test.assertIn('spigot', top)
+    test.assertIn('1 2 \\, 0 405 2', top)
+    test.assertIn('vline~', top)
+    w = [t for t in top if t.startswith('delwrite~ ')]
+    r = [t for t in top if t.startswith('delread~ ')]
+    test.assertEqual(len(w), 1, top)
+    test.assertEqual(r, [f'delread~ {w[0].split()[1]} 31.7'])
+    test.assertFalse([u for u in rep['unconverted'] if u['at'].count('/') == 1 and u['max'] in ('gate 1', 'line~', 'tapout~ 31.7')], rep['unconverted'])
+    ls = lines_of(text)
+    # gate 1 → spigot: r ctl(열고 닫기) → 오른쪽(1), r test(값) → 왼쪽(0) — 부모 캔버스 연결에서
+    depth, conns = 0, []
+    for ln in ls[1:]:
+        if ln.startswith('#N canvas'):
+            depth += 1
+        elif ln.startswith('#X restore'):
+            depth -= 1
+        elif ln.startswith('#X connect') and depth == 0:
+            conns.append(tuple(int(v) for v in ln[11:-1].split()))
+    idx = [i for i, t in enumerate(top) if True]
+    gi = top.index('spigot')
+    ins = sorted((top[a], di) for a, _, b, di in conns if b == gi)
+    test.assertEqual(ins, [('receive ctl', 1), ('receive test', 0)])
+
+
+class SubpatchContext(unittest.TestCase):
+    """항목 2: patcher()가 self.ctx를 자식 것으로 덮고 돌려놓지 않아, 하위 패치 뒤의 부모 상자 규칙(gate 입구·line~ 메시지·tap 짝)이 사라졌다."""
+    def child(self, inner=None):
+        return {'boxes': inner or [box(1, 'r test')], 'lines': []}
+
+    def test_rules_hold_with_subpatch_before_middle_after_and_nested(self):
+        base_b, base_c = parent_rules()
+        want, rep0 = run(patch(base_b, base_c))
+        expect_parent_rules(self, want, rep0)
+        deep = {'boxes': [box(1, 'p mid', patcher={'boxes': [box(1, 'p leaf', patcher=self.child([box(1, 'gate 1'), box(2, 'line~')])), box(2, 'r x')], 'lines': []})], 'lines': []}
+        for where in ('before', 'middle', 'after'):
+            for kids in ([box(90, 'p child', patcher=self.child())], [box(90, 'p outer', patcher=deep)]):
+                b, c = parent_rules()
+                b = kids + b if where == 'before' else (b[:3] + kids + b[3:] if where == 'middle' else b + kids)
+                text, rep = run(patch(b, c))
+                with self.subTest(where=where, kids=kids[0]['box']['text']):
+                    expect_parent_rules(self, text, rep)
+                    check_indices(self, text)
+                    # 의미상 무관한 배열 차례 → 부모 상자 글 모임이 같음(하위 패치 상자 하나만 더함)
+                    self.assertEqual(sorted(t for t in canvases(text)[''] if not t.startswith('pd ')), sorted(canvases(want)['']))
+
+    def test_same_box_ids_in_parent_and_child_do_not_interfere(self):
+        # 자식이 부모와 같은 id(obj-3 = gate가 아님 · obj-6 = line~ 아님)를 씀 → 서로 규칙이 새지 않음
+        kid = {'boxes': [box(3, 'print K'), box(6, '+ 1'), box(5, '5 5 0 5', cls='message'), box(7, 'tapin~ 10'), box(8, 'tapout~ 2')],
+               'lines': [cord(7, 0, 8, 0), cord(5, 0, 6, 0)]}
+        b, c = parent_rules(prefix_boxes=[box(90, 'p child', patcher=kid)])
+        text, rep = run(patch(b, c))
+        expect_parent_rules(self, text, rep)
+        k = canvases(text)['/child']
+        self.assertIn('print K', k)
+        self.assertIn('+ 1', k)
+        self.assertIn('5 5 0 5', k)  # 자식 메시지는 line~로 안 가니 다시 쓰지 않음(부모의 msg_rewrite obj-5가 새면 안 됨)
+        self.assertNotIn('spigot', k)
+
+
+class DelayLineNames(unittest.TestCase):
+    """항목 3: 지연선 이름이 캔버스 안 상자 번호($0-tap{k})라, $0을 같이 쓰는 형제·부모 하위 패치끼리 같은 이름이 나왔다."""
+    def pair(self, ms, dly):
+        return {'boxes': [box(1, 'tapin~ ' + str(ms)), box(2, 'tapout~ ' + str(dly))], 'lines': [cord(1, 0, 2, 0)]}
+
+    def test_unique_across_parent_children_siblings_and_reproducible(self):
+        inner = {'boxes': [box(1, 'tapin~ 300'), box(2, 'tapout~ 7'), box(3, 'p deep', patcher=self.pair(200, 9))], 'lines': [cord(1, 0, 2, 0)]}
+        p = patch([box(1, 'tapin~ 1000'), box(2, 'tapout~ 50'), box(3, 'p a', patcher=self.pair(500, 11)), box(4, 'p b', patcher=self.pair(500, 13)),
+                   box(5, 'p c', patcher=inner), box(6, 'send~ #0-tap1')], [cord(1, 0, 2, 0)])
+        text, rep = run(p)
+        cv = canvases(text)
+        writes = [(path, t.split()[1]) for path, bs in cv.items() for t in bs if t.startswith('delwrite~')]
+        names = [n for _, n in writes]
+        self.assertEqual(len(writes), 5, cv)
+        self.assertEqual(len(set(names)), 5, writes)
+        self.assertNotIn('$0-tap1', names)  # 패치에 이미 쓰인 이름은 피함
+        for path, bs in cv.items():  # 각 캔버스의 delread~는 같은 캔버스의 delwrite~ 이름을 읽음
+            w = {t.split()[1] for t in bs if t.startswith('delwrite~')}
+            for t in bs:
+                if t.startswith('delread~'):
+                    self.assertIn(t.split()[1], w, (path, bs))
+        # 추적: 이름 → 원본 상자 자리
+        dl = {d['name']: d for d in rep['delay_lines']}
+        self.assertEqual(set(dl), set(names))
+        self.assertEqual(sorted(d['tapin'] for d in dl.values()), ['/obj-1', '/obj-3/obj-1', '/obj-4/obj-1', '/obj-5/obj-1', '/obj-5/obj-3/obj-1'])
+        self.assertTrue(all(d['tapout'] for d in dl.values()))
+        self.assertEqual(run(p)[0], text)  # 같은 입력 → 같은 글
+
+
+class FudiReportIsItsOwn(unittest.TestCase):
+    """항목 1(변환기 쪽): --fudi 결과의 보고는 그 결과(하위 패치 = 자리 상자)를 말한다 — 안쪽에서 빠진 상자 수까지."""
+    def test_fudi_report_says_subpatch_inside_is_missing(self):
+        p = patch([box(1, 'p child', patcher={'boxes': [box(1, 'r test'), box(2, 'print in')], 'lines': [cord(1, 0, 2, 0)]}), box(2, 'print X')], [])
+        _, rep = run(p)
+        self.assertEqual(rep['semantic']['overall'], 'exact')
+        fudi, rf = run(p, fudi=True)
+        self.assertEqual(rf['semantic']['overall'], 'unsupported')
+        self.assertIn('obj 0 0 max/p child;', lines_of(fudi))
+        u = [i for i in rf['semantic']['items'] if i['level'] == 'unsupported']
+        self.assertEqual([i['max'] for i in u], ['p child'])
+        self.assertIn('2 boxes inside', u[0]['why'])
+        self.assertEqual(rf['output'], 'fudi')
+        self.assertEqual(rep['output'], 'pd')
+        # 앱 안 Pd 글은 ASCII만 받는다 — 변환기가 다는 주석·Max 주석이 넣기를 막지 않게(주석만 U+XXXX, .pd는 그대로)
+        fudi2, rf2 = run(patch([box(1, 'p child', patcher={'boxes': [], 'lines': []}), box(2, '물결 — 메모', cls='comment')], []), fudi=True)
+        self.assertTrue(all(ord(ch) < 127 for ch in fudi2), fudi2)
+        self.assertIn('text 0 0 U+BB3CU+ACB0 U+2014 U+BA54U+BAA8;', lines_of(fudi2))
+        self.assertTrue(any('non-ASCII' in w['text'] for w in rf2['warnings']))
+        self.assertIn('물결 — 메모', run(patch([box(2, '물결 — 메모', cls='comment')], []))[0])
 
 
 if __name__ == '__main__':

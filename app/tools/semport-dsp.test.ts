@@ -12,6 +12,7 @@ import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PD_SERVE, runPatch } from './pd-dsptest/engine.ts'
+import { allBoxes, parsePatch } from './pd-dsptest/patch.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = resolve(HERE, '../..')
 const FIX = (n: string) => resolve(ROOT, `integrations/pd-port/fixtures/${n}.maxpat`)
@@ -115,5 +116,47 @@ describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-02 시간·상태 원리 Max →
     execFileSync('python3', ['-I', join(OLD, 'maxpat2pd.py'), src, '-o', oldOut, '--force'], { stdio: 'pipe' })
     expect(rms(render(readFileSync(oldOut, 'utf8'), 2, IN).out[0]!)).toBe(0)
     expect(createHash('sha256').update(readFileSync(src)).digest('hex')).toBe(before)
+  })
+
+  // 11-26 독립 검토 항목 3: 지연선 이름이 캔버스 안 상자 번호($0-tap{k})라 $0을 같이 쓰는 부모·형제·깊은 하위 패치가 같은 이름을 받았다.
+  // 기대(고치기 전에 적음): 네 지연선(부모 31.7 ms·0.5 · a 13·0.4 · b 21·0.3 · c/deep 7.5·0.6)이 이름 4개로 따로 · 한 입구만 치면 그 지연선만 울림(나머지 정확히 0)
+  // · 메아리 간격 ±1표본 · 크기 g^(k−1) ±1e-5 · 넷을 함께 쳐도 각자 혼자 칠 때와 같음 · 로그에 multiply defined 없음. 고치기 전 판(40dd10bb)은 이 시험에서 실패해야 함.
+  const UNITS = [{ imp: 'imp0', ms: 31.7, g: 0.5 }, { imp: 'imp1', ms: 13, g: 0.4 }, { imp: 'imp2', ms: 21, g: 0.3 }, { imp: 'imp3', ms: 7.5, g: 0.6 }]
+  const scopes = (text: string) => {
+    const reads = allBoxes(parsePatch(text)).filter((x) => x.box.cls === 'delread~')
+    // delread~ 이름 ms → 어느 단위인지(지연 시간으로)
+    return reads.map((x) => ({ id: `u${UNITS.findIndex((u) => String(u.ms) === x.box.atoms[4])}`, path: x.path, name: x.box.atoms[3]! }))
+  }
+  it('11-26 항목 3: 부모·형제·깊은 하위 패치의 지연선이 서로 다른 이름 · 진짜 Pd에서 혼선 없음 · 지연·되먹임 각자 그대로', () => {
+    const { text, report } = convert('delay-scopes')
+    const pr = scopes(text)
+    expect(pr.map((p) => p.id).sort()).toEqual(['u0', 'u1', 'u2', 'u3'])
+    expect(new Set(pr.map((p) => p.name)).size).toBe(4)
+    expect(report.delay_lines.map((d: Any) => d.tapin).sort()).toEqual(['/obj-20/obj-8', '/obj-21/obj-8', '/obj-22/obj-1/obj-8', '/obj-8'])
+    const probes = pr.map((p) => ({ id: p.id, path: p.path }))
+    const run = (before: string) => runPatch(text, { seconds: 0.2, engine: 'native', sampleRate: SR, before, probes })
+    const solo = UNITS.map((u) => run(`__send ${u.imp} bang;`))
+    UNITS.forEach((u, k) => {
+      const r = solo[k]!
+      expect(r.log).not.toMatch(/multiply defined|error/)
+      for (let j = 0; j < UNITS.length; j++) if (j !== k) expect(Math.max(...r.probes[`u${j}`]!.map(Math.abs)), `u${k} 쳤는데 u${j}가 울림`).toBe(0)
+      const x = r.probes[`u${k}`]!, D = u.ms * SR / 1000, on: number[] = []
+      let from = 0
+      for (let m = 1; m <= 4; m++) { const i = firstAt(x, (v) => Math.abs(v) > 1e-4, from); on.push(i); expect(Math.abs(x[i + 10]! - u.g ** (m - 1)), `u${k} 메아리 ${m}`).toBeLessThan(1e-5); from = i + 200 }
+      on.slice(1).forEach((v, i) => expect(Math.abs(v - on[i]! - D), `u${k} 간격`).toBeLessThanOrEqual(1))
+    })
+    const all = run(UNITS.map((u) => `__send ${u.imp} bang;`).join(' '))
+    for (let k = 0; k < UNITS.length; k++) {
+      const a = all.probes[`u${k}`]!, b = solo[k]!.probes[`u${k}`]!
+      let d = 0; for (let n = 0; n < a.length; n++) d = Math.max(d, Math.abs(a[n]! - b[n]!))
+      expect(d, `u${k}: 함께 칠 때 ≠ 혼자 칠 때`).toBeLessThan(1e-6)
+    }
+    // 시험이 결함을 잡는지: 고치기 전 변환기(40dd10bb)는 같은 fixture에서 이름이 겹치고 진짜 Pd가 multiply defined를 말함
+    const PREV = join(tmp, 'prev'); execFileSync('mkdir', ['-p', PREV])
+    for (const f of ['maxpat2pd.py', 'objects.json']) writeFileSync(join(PREV, f), execFileSync('git', ['-C', ROOT, 'show', `40dd10bb:integrations/pd-port/${f}`]))
+    const prevOut = join(tmp, 'prev.pd'); execFileSync('python3', ['-I', join(PREV, 'maxpat2pd.py'), FIX('delay-scopes'), '-o', prevOut, '--force'], { stdio: 'pipe' })
+    const prev = readFileSync(prevOut, 'utf8')
+    expect(new Set(scopes(prev).map((p) => p.name)).size).toBeLessThan(4)
+    expect(runPatch(prev, { seconds: 0.05, engine: 'native', sampleRate: SR, before: '__send imp1 bang;' }).log).toMatch(/multiply defined/)
   })
 })
