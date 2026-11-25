@@ -18,7 +18,7 @@ export async function reachProblems(page: Page): Promise<string[]> {
     const root = document
     // REACH-RULE:BEGIN — 여기부터 REACH-RULE:END까지 글은 src/app/win-probe.ts와 e2e/reach.ts가 똑같아야 한다(win-probe.test.ts가 비교 — 한쪽만 고치면 실패)
     const out: string[] = []
-    const shown = (el: Element) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]') && !(el.closest('details:not([open])') && !el.matches('summary')) }
+    const shown = (el: Element) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]') && !(el.matches('summary') ? el.parentElement?.parentElement?.closest('details:not([open])') : el.closest('details:not([open])')) } // 접힌 칸 안의 안쪽 칸 제목(summary)도 숨은 것(자기 칸의 제목만 보임)
     const name = (el: Element) => `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
     // 누를 자리: 선(SVG 도형 — 구조 보기의 굽은 연결선)은 선 위의 실제 점(REACH-LINE-01 — 사각형 가운데는 선 위가 아님), 보통 조작은 사각형 안 격자.
     // REACH-RATIO-01(2026-11-22): 옛 규칙의 맹점 둘(R4_TALLY 7절) — ① 선은 9점 중 한 점만 닿아도 통과 ② 사각형은 가운데 한 점만 봄 →
