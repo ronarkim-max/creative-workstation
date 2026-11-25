@@ -354,7 +354,7 @@ void main(){
 
 /** 그림자 지도: 깊이만 */
 export const SHADOW_VS = `${HEAD}layout(location=0) in vec3 aPos; uniform mat4 uLVP, uModel; void main(){ gl_Position = uLVP * uModel * vec4(aPos, 1.0); }`
-export const SHADOW_FS = `${HEAD}out vec4 o; void main(){ o = vec4(1.0); }`
+/** 그림자 차례 조각 셰이더는 blend-rt-caustic.ts SHADOW_HASH_FS(RT-CAUSTIC-01 — 투과 통과율 해시 구멍) */
 
 /** 화면 한 장 삼각형 */
 export const QUAD_VS = `${HEAD}out vec2 vUv; void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`

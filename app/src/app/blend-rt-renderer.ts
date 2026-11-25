@@ -9,13 +9,14 @@ import { waterLightFlags } from './blend-rt-water.ts'
 import { LIGHT_STRIDE, MAT_VEC4, TIERS, packLayers, propsAt, activeLights, renderSize, applyTrack, isWater, materialFromMesh, nextTier, packLights, packMaterial, shadowCasters, lightFrame, SHADOW_MAX, type RtLight, type RtMaterial, type RtScene } from './blend-rt-scene.ts'
 import { mmul, minv, lightViewProj, lookContrast } from './blend-rt-math.ts'
 import { packRelief } from './blend-rt-relief.ts'
-import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_FS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
+import { COMPOSE_FS, DOWN_FS, FOG_FS, FXAA_FS, QUAD_VS, RT_FILM_FS, RT_OPAQUE_FS, RT_TRANS_FS, RT_VS, SHADOW_VS, UP_FS, withRtDefines } from './blend-rt-shaders.ts'
 import type { EvaluatedMesh } from '../loop/blend-sidecar.ts'
 import { vplBinder } from './blend-rt-bounce.ts'
 import { FINAL_FS, lutBinder } from './blend-rt-tone.ts'
 import { rtCuts, type RtOffKey } from './blend-rt-debug.ts'
 import { passTimer } from './blend-rt-timer.ts'
 import { capPcf, workOf, type RtWork } from './blend-rt-budget.ts'
+import { SHADOW_HASH_FS, shadowPass } from './blend-rt-caustic.ts'
 import { firstLine, healthWatch, pipeErr, SAFE_SHADOWS, type RtHealth } from './blend-rt-health.ts'
 export { rtPipelineError } from './blend-rt-health.ts'
 
@@ -61,7 +62,7 @@ export function createRtPipeline(g: WebGL2RenderingContext, opts: { safe?: boole
   type Prog = ReturnType<typeof compile>
   let P: Record<'opaque' | 'trans' | 'film' | 'shadow' | 'fog' | 'compose' | 'down' | 'up' | 'final' | 'fxaa', Prog>
   try {
-    P = { opaque: compile(RT_VS, RT_OPAQUE_FS), trans: compile(RT_VS, RT_TRANS_FS), film: compile(RT_VS, RT_FILM_FS), shadow: compile(SHADOW_VS, SHADOW_FS), fog: compile(QUAD_VS, FOG_FS), compose: compile(QUAD_VS, COMPOSE_FS),
+    P = { opaque: compile(RT_VS, RT_OPAQUE_FS), trans: compile(RT_VS, RT_TRANS_FS), film: compile(RT_VS, RT_FILM_FS), shadow: compile(SHADOW_VS, SHADOW_HASH_FS), fog: compile(QUAD_VS, FOG_FS), compose: compile(QUAD_VS, COMPOSE_FS),
       down: compile(QUAD_VS, DOWN_FS), up: compile(QUAD_VS, UP_FS), final: compile(QUAD_VS, FINAL_FS), fxaa: compile(QUAD_VS, FXAA_FS) }
   } catch (e) { console.warn(String(e)); pipeErr.last = g.isContextLost() ? 'GPU 문맥 잃음(셰이더 만드는 중)' : firstLine(e); return null }
   const empty = g.createVertexArray()!
@@ -194,10 +195,15 @@ export function createRtPipeline(g: WebGL2RenderingContext, opts: { safe?: boole
         // 투과 재질(물·결정)도 그림자를 드리움 — Cycles도 유리 BSDF는 그림자 광선을 막음(빛은 굴절 커스틱 길로만 — 실시간은 안 그림: 근사 표)
         // 단, 빛이 그 투과 물체 상자 안에 있으면(물속 PoolGlow · 결정 사이 CoreGlow) 그 물체의 투과 칸은 그림자에서 뺌 — 안에서 바닥·둔덕을 바로 비춤(RT4 '물 아래가 검음')
         const lp = lightFrame(l).pos, inside = (p: RtPart) => [0, 1, 2].every((k) => lp[k]! >= p.lo[k]! - 1e-3 && lp[k]! <= p.hi[k]! + 1e-3)
+        // RT-CAUSTIC-01: 커스틱 켠 장면은 투과 재질 칸이 통과율 τ만큼 해시 구멍(blend-rt-caustic) — 결정·유리 뒤 둔덕에 지나온 빛의 평균 에너지
+        const ca = !!scene.causticsRefractive, passOf = (p: RtPart, slot: number) => shadowPass(matOf(scene, p, slot).m, ca)
         for (const p of parts) { if (p.volumeOnly || matOf(scene, p, 0).m.volumeOnly) continue; g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(p)); g.bindVertexArray(p.vao)
-          if (!inside(p)) { g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0); continue }
-          // RT-Q2: 빼는 것은 **물**만(물속 빛) — 결정(유리)은 Cycles처럼 그림자 광선을 막음(결정 사이 CoreGlow가 둔덕을 따뜻한 얼룩으로 비추던 것 — 장 II)
-          for (const gr of p.groups) { const mm = matOf(scene, p, gr.slot).m; if (mm.transmission <= 0.5 || !isWater(mm)) g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4) } }
+          const isIn = inside(p)
+          if (!isIn && p.groups.every((gr) => passOf(p, gr.slot) <= 0)) { g.uniform1f(P.shadow.u('uPass'), 0); g.drawElements(g.TRIANGLES, p.count, g.UNSIGNED_INT, 0); continue }
+          // RT-Q2: 빛이 상자 안이면 **물**만 뺌(물속 빛) — 결정(유리)은 커스틱이 꺼져 있으면 Cycles처럼 그림자 광선을 막음(장 II CoreGlow)
+          for (const gr of p.groups) { const mm = matOf(scene, p, gr.slot).m; if (isIn && mm.transmission > 0.5 && isWater(mm)) continue
+            g.uniform1f(P.shadow.u('uPass'), passOf(p, gr.slot)); g.drawElements(g.TRIANGLES, gr.count, g.UNSIGNED_INT, gr.first * 4) } }
+        g.uniform1f(P.shadow.u('uPass'), 0)
         g.disable(g.POLYGON_OFFSET_FILL)
         shadowIx.set(l.name, i); shM.set(vp, i * 16); shP.set([1 / sm.t.w, 1, fit.r * 2 / sm.t.w * 1.5, 0], i * 4)
       })
@@ -261,7 +267,7 @@ export function createRtPipeline(g: WebGL2RenderingContext, opts: { safe?: boole
         const solids = trans.filter((x) => !isWater(x.mat.m))
         if (solids.length) {
           g.bindFramebuffer(g.FRAMEBUFFER, tg.backF); g.viewport(0, 0, w, h); g.clearDepth(0); g.clear(g.DEPTH_BUFFER_BIT); g.depthFunc(g.GREATER)
-          g.useProgram(P.shadow.p); g.uniformMatrix4fv(P.shadow.u('uLVP'), false, mmul(proj, view))
+          g.useProgram(P.shadow.p); g.uniform1f(P.shadow.u('uPass'), 0); g.uniformMatrix4fv(P.shadow.u('uLVP'), false, mmul(proj, view))
           for (const x of solids) { g.uniformMatrix4fv(P.shadow.u('uModel'), false, model(x.p)); g.bindVertexArray(x.p.vao); g.drawElements(g.TRIANGLES, x.count, g.UNSIGNED_INT, x.first * 4) }
           g.clearDepth(1); g.depthFunc(g.LEQUAL); g.bindFramebuffer(g.FRAMEBUFFER, tg.main); g.viewport(0, 0, w, h); g.useProgram(tp.p); passes++
         }

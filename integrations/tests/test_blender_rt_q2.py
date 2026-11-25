@@ -4,6 +4,7 @@
 - 바탕색 평균: 이어진 색(색 띠 × 곱하기 섞기)이 표본 평균으로 — 예전엔 곱하기(MULTIPLY)를 MIX로 계산해 벽 TW_CavernMat이 밝은 회색 0.71(Cycles 벽은 어두운 회갈색)
 - 분산 = 배율 / 아베 수(Blender 5 Principled 소켓 — 결정 1/18) · 균열 막 Thin Wall · 얇은 막 420 nm
 - 점마다 방출: 결정 방출(Age Glow 색 띠 ← tw_age 점 속성)이 점마다 = 색 띠(tw_age) × 세기 0.3(같은 점을 bpy로 직접 계산해 견줌) · 나이 0인 점은 청록, 0.85 넘으면 검정
+- RT-CAUSTIC-01 render_settings: Cycles 굴절·반사 커스틱 켬
 - 보기 설정(view_settings): AgX · Medium High Contrast · 노출 0.2 · 빛 광선 보임(PoolGlow 카메라에 안 보임)
 bpy가 없으면 건너뜀(통과 아님).
 """
@@ -27,7 +28,7 @@ import blender_rt as rt
 bpy.ops.wm.open_mainfile(filepath=sys.argv[-1], use_scripts=False)
 sc = bpy.context.scene
 sc.frame_set(1760)
-out = {'mats': {n: rt.material(bpy.data.materials[n]) for n in ('TW_CavernMat', 'TW_SaltCrustMat', 'TW_CrystalMat', 'TW_FractureMat')}, 'view': rt.view_settings(sc)}
+out = {'mats': {n: rt.material(bpy.data.materials[n]) for n in ('TW_CavernMat', 'TW_SaltCrustMat', 'TW_CrystalMat', 'TW_FractureMat')}, 'view': rt.view_settings(sc), 'render': rt.render_settings(sc)}
 out['mean'] = {n: rt._sampled_mean_colour(bpy.data.materials[n].node_tree.nodes['Rock Salt BSDF'].inputs['Base Color'], force=None) for n in ('TW_CavernMat', 'TW_SaltCrustMat')}
 dg = bpy.context.evaluated_depsgraph_get()
 out['lights'] = {o.name: rt.light(o, dg) for o in sc.objects if o.type == 'LIGHT'}
@@ -83,6 +84,10 @@ class RtQ2Data(unittest.TestCase):
         self.assertEqual(v['transform'], 'AgX'); self.assertIn('Medium High Contrast', v['look']); self.assertAlmostEqual(v['exposure'], 0.45, places=4)  # TIDE-SKILLS2-01 노출 0.2 → 0.45
         pg = self.d['lights']['PoolGlow']
         self.assertEqual(pg['visible']['camera'], False); self.assertEqual(pg['visible']['volume_scatter'], True)
+
+    def test_render_caustics(self):
+        # RT-CAUSTIC-01: 장면 Cycles 커스틱 켬을 읽음(실시간 투과 그림자가 따름)
+        self.assertEqual(self.d['render'], {'causticsRefractive': True, 'causticsReflective': True})
 
 
 if __name__ == '__main__':

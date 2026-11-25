@@ -1114,6 +1114,15 @@ def world(scene, dg):
     return out
 
 
+def render_settings(scene):
+    '''RT-CAUSTIC-01: 최종 렌더(Cycles) 설정 중 실시간이 따르는 것 — 굴절·반사 커스틱 켬. 읽기만. Cycles가 없으면 빈 칸.'''
+    try:
+        cy = scene.cycles
+        return {'causticsRefractive': bool(cy.caustics_refractive), 'causticsReflective': bool(cy.caustics_reflective)}
+    except Exception:
+        return {}
+
+
 def view_settings(scene, known_lut=None):
     '''RT-VIEW-01 계약 요청 ①(RT2 → RT1): 장면 색 관리 — 실시간 화면이 같은 노출·Look으로 톤을 맞춤(근사 AgX). 읽기만.'''
     vs = scene.view_settings
