@@ -54,7 +54,7 @@ export function meshEval(p: Project, nodeId: NodeId, portId: string, env: MeshEn
     }
     if (isBlendNode(n)) {
       const v = env.blendNow?.get(`${id}:${srcPort}`)
-      return typeof v === 'number' && Number.isFinite(v) ? { k: 'v', v, src: [] } : { k: 'missing', why: `내장 Blender ${srcPort.slice(2)} 값이 아직 안 옴` }
+      return typeof v === 'number' && Number.isFinite(v) ? { k: 'v', v, src: [`${id}:${srcPort}`] /* MESH-EMBED-01: 잰 값도 사건의 받기(다단 사건이 이어짐) — 키 = mesh.ts blendKey */ } : { k: 'missing', why: `내장 Blender ${srcPort.slice(2)} 값이 아직 안 옴` }
     }
     if (n.kind === 'delay') {
       if (n.delay?.unit !== 'control-ticks') return { k: 'missing', why: `지연 단위 ${n.delay?.unit ?? '없음'}는 그물에서 계산 못 함` }

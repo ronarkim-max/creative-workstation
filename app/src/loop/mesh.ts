@@ -20,7 +20,8 @@ import type { TdOp, TdStructure } from './td-structure.ts'
 import { exprNode } from './templates.ts'
 import { controlAt, traceControl, type LiveValues } from './control-graph.ts'
 import { maxRule } from './max-to-expr.ts'
-import { BLENDER_OUTSIDE_MISSING, externalBlender } from './external-blender.ts'
+import { externalBlender } from './external-blender.ts'
+import { EMBEDDED_BLENDER_MISSING, driveId, embeddedChoice, normalizedLaw, type EmbeddedChoice, type EmbeddedScene } from './mesh-embed.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { meshEval, type RawAt } from './mesh-eval.ts'
 
@@ -61,13 +62,15 @@ export function normalizedRead(n: GraphNode, raw: number): number {
  */
 export const APP_FED_TAG = 'app-fed'
 export interface MeshSend { nodeId: NodeId; binding: ExternalBinding; value: number; /** #119-C 이 값에 실제로 쓰인 받기(합류 우선순위면 고른 길만) */ from?: NodeId[] }
-export interface MeshPlan { sends: MeshSend[]; /** 보내기마다 쉰 이유(값 없음·게이트 닫힘·지연 채우는 중·계산 못 함) */ rests: Map<NodeId, { why: string; closed: boolean }>; gates: Map<NodeId, boolean> }
+/** MESH-EMBED-01: 그물이 앱 안 Blender 장면 노드의 노출 GN 입력 하나를 모는 값(실시간 값 — 작품 값·Undo 기록은 그대로) */
+export interface BlendDrive { nodeId: NodeId; port: string; value: number; from?: NodeId[] }
+export interface MeshPlan { sends: MeshSend[]; drives: BlendDrive[]; /** 보내기마다 쉰 이유(값 없음·게이트 닫힘·지연 채우는 중·계산 못 함) */ rests: Map<NodeId, { why: string; closed: boolean }>; gates: Map<NodeId, boolean> }
 export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): MeshSend[] {
   return meshPlan(p, (id, at) => (Math.abs(at - t) < 1e-9 ? raw.get(id) : undefined), t, appLive, blendNow).sends.map(({ from: _f, ...x }) => x)
 }
 /** #119-C: rawAt = 받기 값의 시각 기록(지연 노드가 앞의 값을 읽음 — mesh-eval ReadHistory) */
 export function meshPlan(p: Project, rawAt: RawAt, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): MeshPlan {
-  const c = p.composition, sends: MeshSend[] = [], rests: MeshPlan['rests'] = new Map(), gates = new Map<NodeId, boolean>()
+  const c = p.composition, sends: MeshSend[] = [], drives: BlendDrive[] = [], rests: MeshPlan['rests'] = new Map(), gates = new Map<NodeId, boolean>()
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]
     if (!isMeshWrite(n)) continue
@@ -85,7 +88,13 @@ export function meshPlan(p: Project, rawAt: RawAt, t: number, appLive?: { live: 
     if (r.k === 'v' && Number.isFinite(r.v)) sends.push({ nodeId: id, binding: n.external, value: r.v, from: r.src })
     else rests.set(id, { why: r.k === 'v' ? '값이 수가 아님' : r.why, closed: r.k === 'closed' })
   }
-  return { sends, rests, gates }
+  // MESH-EMBED-01: 앱 안 Blender 장면 노드의 노출 입력 중 그물(받기·잰 값)이 먹이는 것 — 같은 계산(meshEval)으로, 값이 없으면 쉼(지어내지 않음)
+  for (const d of meshDrivenPorts(p)) {
+    const r = meshEval(p, d.nodeId, d.port, { rawAt, now: t, normalize: normalizedRead, isRead: isMeshRead, blendNow, gates })
+    if (r.k === 'v' && Number.isFinite(r.v)) drives.push({ nodeId: d.nodeId, port: d.port, value: r.v, from: r.src })
+    else rests.set(driveId(d.nodeId, d.port), { why: r.k === 'v' ? '값이 수가 아님' : r.why, closed: r.k === 'closed' })
+  }
+  return { sends, drives, rests, gates }
 }
 
 /**
@@ -116,6 +125,28 @@ export function upstreamBlendMeasures(p: Project, id: NodeId): BlendFeed[] {
   walk(id)
   return out
 }
+/** 장면 노드의 한 입력 포트로 연결대로 닿는 그물 받기·잰 값(장면 노드·받기에서 멈춤) */
+export function upstreamOfPort(p: Project, nodeId: NodeId, port: string): { reads: NodeId[]; blends: BlendFeed[] } {
+  const c = p.composition, seen = new Set<NodeId>(), reads: NodeId[] = [], blends: BlendFeed[] = [], got = new Set<string>()
+  const visit = (s: NodeId, sp: string) => {
+    const sn = c.nodes[s]
+    if (isBlendNode(sn)) { if (isMeasurePortId(sp)) { const f = { nodeId: s, port: sp }, k = blendKey(f); if (!got.has(k)) { got.add(k); blends.push(f) } } return }
+    if (seen.has(s)) return; seen.add(s)
+    if (isMeshRead(sn)) { reads.push(s); return }
+    for (const eid of c.edgeOrder) { const e = c.edges[eid]!; if (e.target.nodeId === s) visit(e.source.nodeId, e.source.portId) }
+  }
+  for (const eid of c.edgeOrder) { const e = c.edges[eid]!; if (e.target.nodeId === nodeId && e.target.portId === port) visit(e.source.nodeId, e.source.portId) }
+  return { reads, blends }
+}
+/** MESH-EMBED-01: 그물이 모는 장면 입력(노출 입력 포트 중 위쪽에 그물 받기나 잰 값이 있는 것 — 앱 노드만 이어진 입력은 그물이 아님) */
+export function meshDrivenPorts(p: Project): { nodeId: NodeId; port: string; reads: NodeId[]; blends: BlendFeed[] }[] {
+  const c = p.composition, out: { nodeId: NodeId; port: string; reads: NodeId[]; blends: BlendFeed[] }[] = []
+  for (const id of c.nodeOrder) {
+    const n = c.nodes[id]; if (!isBlendNode(n)) continue
+    for (const x of n.blend.exposed) { const u = upstreamOfPort(p, id, x.param); if (u.reads.length || u.blends.length) out.push({ nodeId: id, port: x.param, ...u }) }
+  }
+  return out
+}
 /** 이 보내기의 위쪽에 내장 Blender 잰 값·그물 받기 말고 앱이 따라 계산할 수 없는 노드가 있으면 그 이유(없으면 null) — 그물이 0을 섞어 보내지 않게 */
 export function meshFeedGap(p: Project, id: NodeId): string | null {
   for (const [nid, why] of traceControl(p, id, 'in').unsupported) if (!isBlendNode(p.composition.nodes[nid])) return why
@@ -139,7 +170,7 @@ export function upstreamReads(p: Project, id: NodeId): NodeId[] {
     for (const eid of c.edgeOrder) {
       const e = c.edges[eid]!; if (e.target.nodeId !== node) continue
       const s = e.source.nodeId; if (seen.has(s)) continue; seen.add(s)
-      if (isMeshRead(c.nodes[s])) reads.push(s); else walk(s)
+      if (isMeshRead(c.nodes[s])) reads.push(s); else if (!isBlendNode(c.nodes[s])) walk(s) // MESH-EMBED-01: 장면 노드에서 멈춤(그 뒤는 Blender 평가 — 잰 값이 받기)
     }
   }
   walk(id)
@@ -149,11 +180,14 @@ export function upstreamReads(p: Project, id: NodeId): NodeId[] {
 /** 프로그램을 지나 닫히는 고리(보내기 X → 같은 프로그램 받기 → … → X): 구조 화면·판에 보여 줄 것 */
 export function meshLoops(p: Project): MeshProgram[][] {
   const c = p.composition, edgesP = new Map<MeshProgram, Set<MeshProgram>>()
+  const add = (from: MeshProgram, to: MeshProgram) => { if (!edgesP.has(from)) edgesP.set(from, new Set()); edgesP.get(from)!.add(to) }
   for (const id of c.nodeOrder) {
     const n = c.nodes[id]; if (!isMeshWrite(n)) continue
     const to = programOf(n.external)
-    for (const r of upstreamReads(p, id)) { const from = programOf(c.nodes[r]!.external!); if (!edgesP.has(from)) edgesP.set(from, new Set()); edgesP.get(from)!.add(to) }
+    for (const r of upstreamReads(p, id)) add(programOf(c.nodes[r]!.external!), to)
+    if (upstreamBlendMeasures(p, id).length) add('blender', to) // MESH-EMBED-01: 앱 안 Blender 잰 값 → 이 프로그램
   }
+  for (const d of meshDrivenPorts(p)) { for (const r of d.reads) add(programOf(c.nodes[r]!.external!), 'blender'); if (d.blends.length) add('blender', 'blender') }
   const loops: MeshProgram[][] = [], keyOf = (l: MeshProgram[]) => { const i = l.indexOf([...l].sort()[0]!); return [...l.slice(i), ...l.slice(0, i)].join('>') }, seen = new Set<string>()
   const dfs = (start: MeshProgram, at: MeshProgram, path: MeshProgram[]) => {
     for (const nx of edgesP.get(at) ?? []) {
@@ -166,13 +200,15 @@ export function meshLoops(p: Project): MeshProgram[][] {
 }
 
 // ---- 첫 그물(받은 실제 구조에서) ----
-export interface MeshInputs { td: TdStructure | null; blender: TdStructure | null; ableton: TdStructure | null; max: TdStructure | null }
+export interface MeshInputs { td: TdStructure | null; blender: TdStructure | null; ableton: TdStructure | null; max: TdStructure | null; /** MESH-EMBED-01: 작품에 든 앱 안 Blender 장면(있으면 Blender 몫은 이것 — 따로 설치한 Blender보다 먼저) */ embedded?: EmbeddedScene | null }
 type Pick = { b: ExternalBinding; label: string; lo: number; hi: number }
 export interface MeshChoice {
   reads: Partial<Record<MeshProgram, Pick>>
   writes: Partial<Record<MeshProgram, Pick>>
   /** 이번에 그물에 넣지 못한 프로그램과 이유 */
   missing: Partial<Record<MeshProgram, string>>
+  /** MESH-EMBED-01: Blender 몫을 앱 안 Blender 장면 노드로(이때 reads·writes.blender는 비어 있음) */
+  embedded?: EmbeddedChoice
 }
 const parOf = (o: TdOp | undefined, name: string) => o?.pars.find((p) => p.name === name)
 
@@ -205,11 +241,13 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
     writes.max = { b: { program: 'max', path: ruleIn.path, par: 'value', label: 'rule_in', expect: expectFrom(ruleIn, 'value') }, label: 'rule_in(규칙 자리 입력)', lo: 0, hi: 1 }
     reads.max = { b: { program: 'max', path: out.path, par: 'value', label: out.name, expect: expectFrom(out, 'value') }, label: `${out.path.split('/').pop()} · Max가 계산한 값${hz ? `(${hz.boxes.join(' → ')})` : ''}`, lo: 130.81, hi: 1046.5 }
   }
-  // Blender
+  // Blender — MESH-EMBED-01: 앱 안 Blender 장면이 있으면 그것(BLEND-ALL-01) · 없으면 따로 설치한 Blender 다리(켰을 때만 구조가 옴 — 대안으로 남김)
   const bl = i.blender?.ops ?? [], probe = bl.find((o) => o.name === 'CW_Probe' && o.family === 'OBJ'), rot = parOf(probe, 'rotation_euler_z')
-  if (!i.blender) missing.blender = externalBlender.get() ? 'Blender 구조를 아직 못 받았어요(Blender 켜기)' : BLENDER_OUTSIDE_MISSING
+  let embedded: EmbeddedChoice | undefined
+  if (i.embedded) { const r = embeddedChoice(i.embedded); if (r.choice) embedded = r.choice; if (r.why) missing.blender = r.why }
+  else if (!i.blender) missing.blender = externalBlender.get() ? 'Blender 구조를 아직 못 받았어요(Blender 켜기)' : EMBEDDED_BLENDER_MISSING
   else if (!probe || rot?.mode !== 'constant') missing.blender = 'Blender에 CW_Probe의 돌기(z) 값이 없어요'
-  else {
+  else if (!embedded) {
     writes.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z', expect: expectFrom(probe, 'rotation_euler_z') }, label: 'CW_Probe · 돌기 z', lo: 0, hi: Math.PI * 2 }
     reads.blender = { b: { program: 'blender', path: probe.path, par: 'rotation_euler_z', label: 'CW_Probe · 돌기 z', expect: expectFrom(probe, 'rotation_euler_z') }, label: 'CW_Probe · 실제 돌기 z', lo: 0, hi: Math.PI * 2 }
   }
@@ -230,7 +268,7 @@ export function meshChoice(i: MeshInputs, liveRange?: { lo: number; hi: number }
     else if (LIVE_WRITE_SAFE) missing.live = `${knob.label}만 있어요 — 받는 노브와 다른 보내는 노브가 필요해요(같은 노브에 넣으면 Live가 멈춤)`
     reads.live = { b: { program: 'ableton', path: knob.o.path, par: knob.name, label: knob.label, expect: expectFrom(knob.o, knob.name) }, label: knob.label, lo, hi }
   }
-  return { reads, writes, missing }
+  return { reads, writes, missing, ...(embedded ? { embedded } : {}) }
 }
 function chainFrom(ops: readonly TdOp[], o: TdOp, from: string): boolean {
   const by = new Map(ops.map((x) => [x.path, x])), seen = new Set<string>()
@@ -267,17 +305,27 @@ export function meshOps(p: Project, c: MeshChoice, stamp: string): { ops: Op[]; 
     if (r) ops.push({ type: 'node.add', args: { node: readNode(rid(k), r.b, r.label, r.lo, r.hi), position: { x: 40, y: 60 + col[k] * 170 } } })
     if (w) ops.push({ type: 'node.add', args: { node: writeNode(wid(k), w.b, w.label), position: { x: 760, y: 60 + col[k] * 170 } } })
   }
+  // MESH-EMBED-01: 앱 안 Blender 장면 노드(지금 작품의 것 그대로 — 같은 id·사본·편집 기록)를 같은 거래에 넣음(실행 취소 한 번이면 빠짐)
+  const emb = c.embedded, sceneId = emb?.scene.id
+  if (emb && !p.composition.nodes[emb.scene.id]) ops.push({ type: 'node.add', args: { node: structuredClone(emb.scene), position: { x: 1120, y: 60 + col.blender * 170 } } })
+  const hasRead = (k: MeshProgram) => !!c.reads[k] || (k === 'blender' && !!emb?.read)
+  const hasWrite = (k: MeshProgram) => !!c.writes[k] || (k === 'blender' && !!emb?.write)
   let e = 0
   for (const [from, to] of MESH_ORDER) {
-    if (!c.reads[from] || !c.writes[to]) continue
-    const w = c.writes[to]!, law = MESH_LAWS[`${from}>${to}`]!
+    if (!hasRead(from) || !hasWrite(to)) continue
+    const embIn = to === 'blender' && !c.writes.blender && emb?.write, embOut = from === 'blender' && !c.reads.blender && emb?.read
+    let law = MESH_LAWS[`${from}>${to}`]!
+    if (embOut) law = normalizedLaw(law, embOut.lo, embOut.hi) // 잰 값(원래 단위) → 0..1
     // 받는 쪽 단위로 펴기: lo + (hi - lo) * (법칙 결과 0..1) — 법칙은 0..1을 0..1로(위 MESH_LAWS는 이미 받는 쪽 범위로 쓴 것도 있어 그대로 둠)
-    const src = to === 'td' || to === 'blender' || to === 'max' ? law : `${w.lo} + ${w.hi - w.lo} * (${law})`
+    const w = c.writes[to]
+    const src = embIn ? `${embIn.lo} + ${embIn.hi - embIn.lo} * (x)` : to === 'td' || to === 'blender' || to === 'max' ? law : `${w!.lo} + ${w!.hi - w!.lo} * (${law})`
     const id = `node-mesh-law-${from}-${to}-${stamp}`, n = exprNode(id, src)
-    n.label = `${MESH_NAMES[from]} → ${MESH_NAMES[to]} 법칙`; n.tags = [MESH_TAG, 'law']
+    n.label = `${embOut ? '앱 안 Blender' : MESH_NAMES[from]} → ${embIn ? '앱 안 Blender' : MESH_NAMES[to]} 법칙`; n.tags = [MESH_TAG, 'law']
     ops.push({ type: 'node.add', args: { node: n, position: { x: 400, y: 40 + links.length * 130 } } })
-    ops.push({ type: 'edge.connect', args: { edge: { id: `edge-mesh-${stamp}-${++e}`, source: { nodeId: rid(from), portId: VALUE_PORT }, target: { nodeId: id, portId: 'in' } } } })
-    ops.push({ type: 'edge.connect', args: { edge: { id: `edge-mesh-${stamp}-${++e}`, source: { nodeId: id, portId: 'out' }, target: { nodeId: wid(to), portId: 'in' } } } })
+    const source = embOut ? { nodeId: sceneId!, portId: embOut.port } : { nodeId: rid(from), portId: VALUE_PORT }
+    const target = embIn ? { nodeId: sceneId!, portId: embIn.port } : { nodeId: wid(to), portId: 'in' }
+    ops.push({ type: 'edge.connect', args: { edge: { id: `edge-mesh-${stamp}-${++e}`, source, target: { nodeId: id, portId: 'in' } } } })
+    ops.push({ type: 'edge.connect', args: { edge: { id: `edge-mesh-${stamp}-${++e}`, source: { nodeId: id, portId: 'out' }, target } } })
     links.push([from, to])
   }
   void p

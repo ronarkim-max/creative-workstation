@@ -18,9 +18,11 @@
  * 모든 시각은 앱 단조 시계(ms) 하나 — 바깥 앱 시계를 빼지 않음(그래서 구간 등급은 '실측(앱 시계)'이고, 바깥 앱 안 구간은 나누지 못함).
  */
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
-import type { TdOp } from './td-structure.ts'
+import type { TdOp, TdStructure } from './td-structure.ts'
 import { EventLedger, spans, stats, type Evidence, type Mark, type Span, type Stats } from './latency-events.ts'
-import { MESH_NAMES, isMeshRead, isMeshWrite, programOf, upstreamReads, type MeshInputs, type MeshProgram } from './mesh.ts'
+import { MESH_NAMES, blendKey, isMeshRead, isMeshWrite, meshDrivenPorts, parseMeasurePort, programOf, upstreamBlendMeasures, upstreamReads, type BlendFeed, type MeshInputs, type MeshProgram } from './mesh.ts'
+import { driveId } from './mesh-embed.ts'
+import { isBlendNode } from '../model/blend.ts'
 const pn = (p: string) => (p in MESH_NAMES ? MESH_NAMES[p as MeshProgram] : p === 'pd' ? '앱 안 Pd' : p)
 
 export type HopVia = 'same-value' | 'structure' | 'unknown'
@@ -40,17 +42,32 @@ export function hopVia(w: ExternalBinding, r: ExternalBinding, s: MeshInputs): {
   if (pw !== pr) return null
   if (keyOf(w) === keyOf(r)) return { via: 'same-value', why: '보낸 그 값을 되읽음' }
   if (r.program === 'td' && r.path === '/cw/td') return { via: 'unknown', why: 'TD가 /cw/td로 보내는 값 — TD 안 계산 길은 구조에서 안 보임' }
-  const st = s[STRUCT[pw]]
+  const st = s[STRUCT[pw]] as TdStructure | null | undefined
   if (st && (w.path === r.path || below(st.ops, w.path, r.path))) return { via: 'structure', why: w.path === r.path ? `같은 ${pw === 'td' ? 'OP' : '자리'}(${r.path})` : `받은 구조에서 ${r.path}가 ${w.path} 아래` }
   return st ? null /* 받은 구조에서 아래가 아님 = 이 단계의 다음 입력이 아님 */ : { via: 'unknown', why: '구조를 아직 못 받음 — 이어지는지 모름' }
 }
 export function meshHops(p: Project, s: MeshInputs): Hop[] {
-  const c = p.composition, reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]))
-  return c.nodeOrder.filter((id) => isMeshWrite(c.nodes[id])).map((w) => {
+  const c = p.composition, reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id])), driven = meshDrivenPorts(p)
+  // MESH-EMBED-01: 앱 안 Blender 잰 값 받기(키 = blendKey) — 그물 어디선가 쓰이는 것만
+  const blendReads = new Map<string, BlendFeed>()
+  for (const id of c.nodeOrder) if (isMeshWrite(c.nodes[id])) for (const f of upstreamBlendMeasures(p, id)) blendReads.set(blendKey(f), f)
+  for (const d of driven) for (const f of d.blends) blendReads.set(blendKey(f), f)
+  const hops: Hop[] = c.nodeOrder.filter((id) => isMeshWrite(c.nodes[id])).map((w) => {
     const wb = c.nodes[w]!.external!
-    return { write: w, program: programOf(wb), feeds: upstreamReads(p, w),
+    return { write: w, program: programOf(wb), feeds: [...upstreamReads(p, w), ...upstreamBlendMeasures(p, w).map(blendKey)],
       reads: reads.flatMap((r) => { const v = hopVia(wb, c.nodes[r]!.external!, s); return v ? [{ read: r, ...v }] : [] }) }
   })
+  // 장면 입력 하나를 모는 단계: 다음 입력 = 같은 장면의 잰 값(사이드카가 그 입력을 넣고 평가한 값). 같은 물체면 구조(그 물체의 GN 수정자 입력 → 그 물체 평가 메시)
+  for (const d of driven) {
+    const n = c.nodes[d.nodeId], obj = isBlendNode(n) ? n.blend.exposed.find((x) => x.param === d.port)?.ref.object : undefined
+    hops.push({ write: driveId(d.nodeId, d.port), program: 'blender', feeds: [...d.reads, ...d.blends.map(blendKey)],
+      reads: [...blendReads.entries()].filter(([, f]) => f.nodeId === d.nodeId).map(([k, f]) => {
+        const m = parseMeasurePort(f.port)
+        return m && m.object === obj ? { read: k, via: 'structure' as const, why: `같은 물체(${obj})의 GN 입력 → 앱 안 Blender가 평가한 그 물체 ${m.measure}` }
+          : { read: k, via: 'unknown' as const, why: '같은 장면의 다른 물체 값 — 이 입력이 그 값을 바꾸는지는 장면 구조로 확인 안 함' }
+      }) })
+  }
+  return hops
 }
 
 export type StepState = 'scheduled' | 'sent' | 'applied' | 'seen' | 'not-seen' | 'superseded' | 'blocked'

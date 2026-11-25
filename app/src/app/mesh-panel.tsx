@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react'
-import { MESH_NAMES, isMeshRead, isMeshWrite, meshLoops, parseMeasurePort, programOf, upstreamBlendMeasures, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
+import { MESH_NAMES, isMeshRead, isMeshWrite, meshDrivenPorts, meshLoops, parseMeasurePort, programOf, upstreamBlendMeasures, upstreamReads, type MeshChoice, type MeshProgram } from '../loop/mesh.ts'
 import { keepMeshWrites, liveRefusalWords, meshLive, meshWrites, restoreMeshWrites } from './mesh-runner.ts'
 import type { Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { repickOps } from './mesh-resolve.ts'
 import { transaction } from './editing.ts'
 import { MeshChainSection } from './mesh-chain-panel.tsx'
+import { driveId } from '../loop/mesh-embed.ts'
+import { isBlendNode } from '../model/blend.ts'
 
 /** AUTOMATION-WRITE-01: 이 보내기(Live)를 다리가 거절한 이유(있으면) */
 function refusal(p: Project, id: string): string | undefined {
@@ -38,6 +40,12 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
   })
   // BLEND-MAX-01: 내장 Blender 잰 값 → 바깥 보내기(그물이 사이드카의 지금 값을 읽음)
   const blendRows = writes.flatMap((w) => upstreamBlendMeasures(project, w).map((f) => ({ key: `${f.nodeId}:${f.port}>${w}`, scene: f.nodeId, port: f.port, write: w, to: programOf(c.nodes[w]!.external!) })))
+  // MESH-EMBED-01: 바깥 받기·잰 값 → 앱 안 Blender 장면 입력(그물이 실시간 값으로 몲 — 작품 값은 그대로)
+  const driveRows = meshDrivenPorts(project).flatMap((d) => {
+    const n = c.nodes[d.nodeId], x = isBlendNode(n) ? n.blend.exposed.find((e) => e.param === d.port) : undefined, id = driveId(d.nodeId, d.port), into = x ? `${x.ref.object} · ${x.input}` : d.port
+    return [...d.reads.map((r) => ({ key: `${r}>${id}`, from: MESH_NAMES[programOf(c.nodes[r]!.external!)], what: c.nodes[r]!.label.replace(/^.*받기: /, ''), read: r as string | null, id, into, lk: programOf(c.nodes[r]!.external!) as string })),
+      ...d.blends.map((f) => ({ key: `${f.nodeId}:${f.port}>${id}`, from: '앱 안 Blender', what: f.port.slice(2), read: null, id, into, lk: 'blend' }))]
+  })
   const loops = meshLoops(project)
   const reads = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]))
   // I119-B: 미해결 잇기를 사람이 후보 하나로 바로 다시 고름 — 그 잇기만 다시 씀(실행 취소 한 칸). 앱이 고르지 않음.
@@ -60,6 +68,13 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
         <span>{c.nodes[r.scene]?.label ?? r.scene} · {m ? `${m.object} ${m.measure}` : r.port}(사이드카 평가 값) → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{STATUS[wl?.status ?? 'no-value']}</small>
           {wl?.status === 'no-value' && wl.why && <small className="mesh-refusal" data-testid="mesh-blend-wait" role="note">{wl.why}</small>}</span>
         <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
+    })}
+    {driveRows.map((r) => {
+      const rl = r.read ? meshLive.get(r.read) : undefined, dl = meshLive.get(r.id)
+      return <li key={r.key} data-link={`${r.lk}>blend`} data-testid="mesh-blend-drive-row"><b>{r.from} → 앱 안 Blender</b>
+        <span>{r.what} {r.read ? fmt(rl?.raw) : ''} → {r.into}(GN 입력 · 실시간 값) {fmt(dl?.sent)} <small className="muted">{STATUS[dl?.status ?? 'no-value']}</small>
+          {dl?.why && dl.status !== 'sent' && <small className="mesh-refusal" data-testid="mesh-blend-drive-wait" role="note">{dl.why}</small>}</span>
+        <button onClick={() => onOpen('blender')}>Blender 구조</button></li>
     })}</ul>
     <MeshChainSection project={project} store={store} />
     {rows.some((r) => r.from === 'live') && !rows.some((r) => r.to === 'live') && <p className="muted" data-testid="mesh-live-note">Ableton Live는 지금 받기만 해요 — Live 노브를 돌리면 그물이 움직여요. Live로 값을 거듭 보내면 Live가 멈춰서(실제 PC에서 세 번) 원인을 찾을 때까지 보내지 않아요.</p>}
