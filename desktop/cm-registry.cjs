@@ -99,13 +99,9 @@ function createRegistry({ builtin = BUILTIN } = {}) {
     if ((m = /^pd\.mcp\.(.+)$/.exec(id))) return familyCap(`pd_${m[1]}`);
     return null;
   }
-  const brief = (c) => ({ id: c.id, app: c.app, effect: c.effect, description: c.description });
   /** search(query, {app, effect, limit}) — 등록 ∩ 연결만, 짧은 설명만 */
-  function search(av, query = '', { app, effect, limit = 20, only } = {}) {
-    const q = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
-    return connected(av).filter((c) => (!app || c.app === app) && (!effect || c.effect === effect) && (!only || only.has(c.id))
-      && q.every((w) => `${c.id} ${c.description} ${c.tool}`.toLowerCase().includes(w))).slice(0, Math.max(1, Math.min(200, limit | 0 || 20))).map(brief);
-  }
+  /** CMO-3: 한/영·동의어·순위·빈 결과 관련 기능·허락 밖 대체(cm-context searchList) — 표면·범위 그대로(등록 ∩ 연결 ∩ only) */
+  const search = (av, query = '', opts = {}) => require('./cm-context.cjs').searchList(connected(av), query, opts);
   /** describe(ids) — 공개 칸(도구 이름·출처 포함, 비밀 없음) · 연결 안 된 것은 빠짐 */
   function describe(av, ids = [], only) {
     const now = new Map(connected(av).map((c) => [c.id, c]));
