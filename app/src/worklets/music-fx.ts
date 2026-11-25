@@ -15,24 +15,50 @@ export function musicFx(SR: number, DR: any) {
   /** 리버브 초기 반사 탭(초) */
   const REV_TAPS = [0.0043, 0.0215, 0.0225, 0.0268, 0.0270, 0.0298, 0.0458, 0.0485, 0.0572, 0.0587, 0.0595, 0.0612, 0.0707, 0.0708, 0.0726, 0.0741, 0.0753, 0.0797]
   const OUTS8 = new Float32Array(8)
+  /**
+   * 칸 안 직선 보간(P1-07 ZIP-01 — 지퍼 잡음): 들리는 값(eff)은 조절 격자(32프레임)마다·락 순간에만 바뀐다. 그대로 곱하면 값이 32프레임마다
+   * 계단으로 뛰어 1.5 kHz(48k) 계단 잡음이 남(LFO → VCA·믹스, 값 램프 중). 값이 바뀌면 **바뀐 프레임부터 그 격자 칸 끝까지 곧게** 이어
+   * 칸 끝 표본에서 정확히 새 값 → 그 뒤는 새 값 그대로(근사 없음). 값은 절대 프레임과 바뀐 순간만의 함수라 처리기 블록 크기와 무관(실시간 = WAV 비트 같음).
+   * 값이 안 바뀌면 곱해지는 수가 예전과 비트 같음(from = to). 대가: 조절이 최대 한 칸(32프레임 = 0.67 ms @48k) 늦게 다 닿음.
+   * z[4j..]: 시작값 · 목표 · 시작 프레임 · 길이(0 = 다 닿음). 결과는 RA[s][0..n−1](미리 만든 칸 — 블록 안 할당 없음).
+   */
+  const GRID = 32, RA = [new Float64Array(4096), new Float64Array(4096), new Float64Array(4096)]
+  const rampNew = () => new Float64Array(12).fill(NaN)
+  function ramp(z: Float64Array, j: number, v: number, f: number, n: number, s: number) {
+    const b = j * 4, out = RA[s]!
+    if (z[b + 1] !== v) {
+      if (z[b + 1] !== z[b + 1]) { z[b] = v; z[b + 1] = v; z[b + 2] = f; z[b + 3] = 0 } // 처음: 바로 그 값(새 모듈은 계단 없음 — 시작 상태가 두 길에서 같음)
+      else {
+        const len = z[b + 3]!, k = f - 1 - z[b + 2]!
+        z[b] = len > 0 && k < len ? z[b]! + (z[b + 1]! - z[b]!) * (k / len) : z[b + 1]! // 직전 표본(f − 1)에 들리던 값
+        z[b + 1] = v; z[b + 2] = f - 1; z[b + 3] = GRID - (((f % GRID) + GRID) % GRID) // 칸 끝 표본에서 k = 길이 → 정확히 새 값
+      }
+    }
+    const a = z[b]!, d = z[b + 1]! - a, f0 = z[b + 2]!, len = z[b + 3]!
+    for (let i = 0; i < n; i++) { const k = f + i - f0; out[i] = len > 0 && k < len ? a + d * (k / len) : v }
+    return out
+  }
   function fxState(type: string) {
-    if (type === 'filter') return { l1: 0, l2: 0, r1: 0, r2: 0 }
-    if (type === 'vca') return { g: 1 }
-    if (type === 'drive') return DR ? DR.make() : {}
-    if (type === 'delay') { const n = Math.ceil(SR * 2.1) + 4; return { bl: new Float32Array(n), br: new Float32Array(n), w: 0, cur: -1, prev: -1, x: 1, lpL: 0, lpR: 0 } }
+    if (type === 'filter') return { l1: 0, l2: 0, r1: 0, r2: 0, z: rampNew() }
+    if (type === 'vca') return { g: 1, z: rampNew() }
+    if (type === 'drive') { const s = DR ? DR.make() : {}; s.z = rampNew(); return s }
+    if (type === 'delay') { const n = Math.ceil(SR * 2.1) + 4; return { bl: new Float32Array(n), br: new Float32Array(n), w: 0, cur: -1, prev: -1, x: 1, lpL: 0, lpR: 0, z: rampNew() } }
     if (type === 'reverb') {
       const lens = [1031, 1327, 1523, 1733, 1951, 2179, 2393, 2617].map((x) => Math.round((x * SR) / 44100))
-      return { pre: new Float32Array(Math.ceil(SR * 0.21) + 2), pw: 0, lines: lens.map((n) => new Float32Array(n)), lens, idx: new Int32Array(8), lp: new Float64Array(8), er: new Float32Array(Math.ceil(SR * 0.09) + 2), ew: 0, gains: new Float64Array(8), tapOff: Int32Array.from(REV_TAPS, (t) => Math.round(t * SR)) }
+      return { z: rampNew(), pre: new Float32Array(Math.ceil(SR * 0.21) + 2), pw: 0, lines: lens.map((n) => new Float32Array(n)), lens, idx: new Int32Array(8), lp: new Float64Array(8), er: new Float32Array(Math.ceil(SR * 0.09) + 2), ew: 0, gains: new Float64Array(8), tapOff: Int32Array.from(REV_TAPS, (t) => Math.round(t * SR)) }
     }
     return {}
   }
   // oxlint-disable-next-line no-explicit-any
-  function renderFx(m: any, L: Float32Array, R: Float32Array, o: number, n: number, bpm: number) {
-    const st = m.st
+  /** f = L[o]의 절대 프레임(칸 안 직선 보간의 기준) */
+  function renderFx(m: any, L: Float32Array, R: Float32Array, o: number, n: number, bpm: number, f: number) {
+    const st = m.st, z = st.z
     if (m.type === 'filter') {
+      // TPT(ZDF) 상태 변수 필터 — 계수 g·k를 표본마다 바꿔도 안정(Zavalishin식 구조) → 칸 안에서 g·k를 곧게 이음
       const mode = Math.round(P(m, 'mode')), fc = clamp(P(m, 'cutoff'), 10, SR * 0.49), Q = P(m, 'q')
-      const g = Math.tan((Math.PI * fc) / SR), k = 1 / Q, a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
+      const G = ramp(z, 0, Math.tan((Math.PI * fc) / SR), f, n, 0), Kk = ramp(z, 1, 1 / Q, f, n, 1)
       for (let i = o; i < o + n; i++) {
+        const g = G[i - o]!, k = Kk[i - o]!, a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
         for (let c = 0; c < 2; c++) {
           const x = c ? R[i]! : L[i]!
           const s1 = c ? st.r1 : st.l1, s2 = c ? st.r2 : st.l2
@@ -44,27 +70,28 @@ export function musicFx(SR: number, DR: any) {
         }
       }
     } else if (m.type === 'vca') {
-      const lvl = P(m, 'level'), sl = P(m, 'slew'), c = sl > 0 ? 1 - Math.exp(-1 / (sl * SR)) : 1
-      for (let i = o; i < o + n; i++) { st.g += (lvl - st.g) * c; L[i] = L[i]! * st.g; R[i] = R[i]! * st.g }
+      const lv = ramp(z, 0, P(m, 'level'), f, n, 0), sl = P(m, 'slew'), c = sl > 0 ? 1 - Math.exp(-1 / (sl * SR)) : 1
+      for (let i = o; i < o + n; i++) { st.g += (lv[i - o]! - st.g) * c; L[i] = L[i]! * st.g; R[i] = R[i]! * st.g }
     } else if (m.type === 'drive') {
-      const pre = dbToLin(P(m, 'drive')), hard = P(m, 'mode') > 0.5, mix = P(m, 'mix'), out = dbToLin(P(m, 'out'))
+      const PRE = ramp(z, 0, dbToLin(P(m, 'drive')), f, n, 0), hard = P(m, 'mode') > 0.5, MIX = ramp(z, 1, P(m, 'mix'), f, n, 1), OUT = ramp(z, 2, dbToLin(P(m, 'out')), f, n, 2)
       const aa = P(m, 'aa') > 0.5, os = Math.round(P(m, 'os'))
       if (!DR || (!aa && os === 0)) {
-        // 예전 방식(ADAA 끔 · 1×) — 바뀌기 전 식 그대로(비트 같음)
+        // 예전 방식(ADAA 끔 · 1×) — 바뀌기 전 식 그대로(값이 그대로면 비트 같음)
         for (let i = o; i < o + n; i++) {
+          const pre = PRE[i - o]!, mix = MIX[i - o]!, out = OUT[i - o]!
           const l = L[i]! * pre, r = R[i]! * pre
           const yl = hard ? clamp(l, -1, 1) : Math.tanh(l), yr = hard ? clamp(r, -1, 1) : Math.tanh(r)
           L[i] = (L[i]! * (1 - mix) + yl * mix) * out; R[i] = (R[i]! * (1 - mix) + yr * mix) * out
         }
-      } else DR.process(st, L, R, o, n, pre, hard, mix, out, aa, os)
+      } else DR.processR(st, L, R, o, n, PRE, hard, MIX, OUT, aa, os)
     } else if (m.type === 'delay') {
       const secs = P(m, 'useMs') > 0.5 ? P(m, 'ms') / 1000 : (DIVS[Math.round(P(m, 'rate'))]! * 60) / bpm
       const want = clamp(Math.round(secs * SR), 1, st.bl.length - 2)
       if (st.cur < 0) { st.cur = want; st.prev = want; st.x = 1 }
       if (want !== st.cur && st.x >= 1) { st.prev = st.cur; st.cur = want; st.x = 0 } // 시간 바꿈: 50ms 크로스페이드
-      const fb = P(m, 'feedback'), mix = P(m, 'mix'), pp = P(m, 'pingpong') > 0.5, lc = 1 - Math.exp((-TAU * P(m, 'tone')) / SR), N = st.bl.length, xs = 1 / (0.05 * SR)
+      const FB = ramp(z, 0, P(m, 'feedback'), f, n, 0), MX = ramp(z, 1, P(m, 'mix'), f, n, 1), pp = P(m, 'pingpong') > 0.5, lc = 1 - Math.exp((-TAU * P(m, 'tone')) / SR), N = st.bl.length, xs = 1 / (0.05 * SR)
       for (let i = o; i < o + n; i++) {
-        const w = st.x, dl = st.bl[(st.w - st.cur + N) % N]! * w + st.bl[(st.w - st.prev + N) % N]! * (1 - w), dr = st.br[(st.w - st.cur + N) % N]! * w + st.br[(st.w - st.prev + N) % N]! * (1 - w)
+        const fb = FB[i - o]!, mix = MX[i - o]!, w = st.x, dl = st.bl[(st.w - st.cur + N) % N]! * w + st.bl[(st.w - st.prev + N) % N]! * (1 - w), dr = st.br[(st.w - st.cur + N) % N]! * w + st.br[(st.w - st.prev + N) % N]! * (1 - w)
         if (st.x < 1) st.x = Math.min(1, st.x + xs)
         st.lpL += (dl - st.lpL) * lc; st.lpR += (dr - st.lpR) * lc
         const inL = L[i]!, inR = R[i]!
@@ -74,7 +101,7 @@ export function musicFx(SR: number, DR: any) {
         L[i] = inL * (1 - mix) + dl * mix; R[i] = inR * (1 - mix) + dr * mix
       }
     } else if (m.type === 'reverb') {
-      const pd = Math.round(P(m, 'predelay') * SR), dec = P(m, 'decay'), damp = P(m, 'damping'), mix = P(m, 'mix'), PN = st.pre.length, EN = st.er.length
+      const pd = Math.round(P(m, 'predelay') * SR), dec = P(m, 'decay'), damp = P(m, 'damping'), MX = ramp(z, 0, P(m, 'mix'), f, n, 0), PN = st.pre.length, EN = st.er.length
       const gains = st.gains, taps = st.tapOff // 미리 만든 칸(그래프 때) — 감쇠 이득은 값이 바뀔 수 있어 블록마다 다시 셈
       for (let k = 0; k < 8; k++) gains[k] = Math.pow(10, (-3 * st.lens[k]) / (dec * SR))
       for (let i = o; i < o + n; i++) {
@@ -90,9 +117,15 @@ export function musicFx(SR: number, DR: any) {
         let wl = 0, wr = 0
         for (let k = 0; k < 8; k++) { const line = st.lines[k]; line[st.idx[k]] = outs[k]! - h + px * 0.35; st.idx[k] = (st.idx[k] + 1) % st.lens[k]; if (k & 1) wr += outs[k]!; else wl += outs[k]! }
         const wetL = el * 0.3 + wl * 0.5, wetR = er * 0.3 + wr * 0.5
+        const mix = MX[i - o]!
         L[i] = L[i]! * (1 - mix) + wetL * mix; R[i] = R[i]! * (1 - mix) + wetR * mix
       }
     }
   }
-  return { fxState, renderFx }
+  /** 마스터 뒤 부드러운 한계(0.8부터 1.0으로 접힘) — 넘친 샘플 수를 셈(music-dsp에서 옮김, 식 그대로) */
+  function lim(x: number, stats: { clipped: number }) { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
+  /** 한 극 5 ms(트랙 음량 gainCur와 같은 상수) — 충분히 가까우면 목표 그대로(값이 그대로면 곱하는 수가 예전과 비트 같음) */
+  const GC = 1 - Math.exp(-1 / (0.005 * SR))
+  function glide(c: number, t: number) { if (c === t) return t; const d = t - c; return Math.abs(d) < 1e-9 ? t : c + d * GC }
+  return { fxState, renderFx, ramp, lim, glide }
 }

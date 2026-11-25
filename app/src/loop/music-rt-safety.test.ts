@@ -72,7 +72,7 @@ function rackProcessBody(src: string): string | null {
 }
 
 // 오디오 스레드가 블록마다 지나는 소리 엔진 함수(메시지·보고 처리는 뺌)
-const DSP_HOT = ['process', 'modBlock', 'renderSpan', 'renderInst', 'renderFx', 'tailOnly', 'apply', 'noteOn', 'noteOff', 'applyLock', 'computeEff', 'chunk', 'smooth', 'snap', 'target', 'lim']
+const DSP_HOT = ['process', 'modBlock', 'renderSpan', 'renderInst', 'renderFx', 'tailOnly', 'apply', 'noteOn', 'noteOff', 'applyLock', 'computeEff', 'chunk', 'smooth', 'snap', 'target', 'lim', 'ramp', 'glide']
 const RACK_HOT = ['process', 'gather', 'fillBus', 'applyMaps', 'noteOn', 'noteOff']
 
 describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 없음', () => {
@@ -86,7 +86,7 @@ describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 �
     const bad: string[] = []
     const ms = masterDsp.toString(), dr = driveDsp.toString()
     for (const f of ['step', 'meter', 'interpMax', 'biq', 'process']) for (const v of violations(fnBody(ms, f))) bad.push(`master.${f} — ${v}`)
-    for (const f of ['process', 'up', 'down', 'shape', 'wet', 'dry']) for (const v of violations(fnBody(dr, f))) bad.push(`drive.${f} — ${v}`)
+    for (const f of ['process', 'processR', 'up', 'down', 'shape', 'wet', 'dry']) for (const v of violations(fnBody(dr, f))) bad.push(`drive.${f} — ${v}`)
     expect(bad).toEqual([])
   })
   it('랙 실행기(rack-dsp) 블록 경로', () => {

@@ -45,7 +45,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     if (type === 'follower') return { env: 0, val: 0 }
     return FX.fxState(type)
   }
-  const renderFx = (m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) => FX.renderFx(m, L, R, o, n, bpm)
+  const renderFx = (m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) => FX.renderFx(m, L, R, o, n, bpm, frame + o)
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
   type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
   const q: Ev[] = []
@@ -102,7 +102,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     voices: any[]; st: any; out: number; outPrev: number
   }
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
-  let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
+  let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, mC = NaN, rC = NaN, bpm = 120, seg = { tick: 0, frame: 0 }
   const TL = segTimeline(), syncT = (f: number) => { const x = TL.at(f); seg = x; bpm = x.bpm } // STIME-01 music-timing.ts
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
   let bufferGrows = 0
@@ -151,7 +151,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
       return tr
     })
-    ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master
+    ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; if (mC !== mC) { mC = master; rC = retLevel }
     for (const t of tracks) for (const m of t.mods) { smooth(m, 0); computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
     for (const m of ret) { smooth(m, 0); computeEff(m) }
     if (MS) MS.set(g.masterCfg ?? { clipOn: true, clipAt: 0.8, clipW: 0.2, limOn: false })
@@ -529,14 +529,14 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       else if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, sendL, sendR, c, k)
     }
     for (let i = c; i < end; i++) {
-      let l = (busL[i]! + (ret.length ? sendL[i]! * retLevel : 0)) * master, r = (busR[i]! + (ret.length ? sendR[i]! * retLevel : 0)) * master
+      mC = FX.glide(mC, master); rC = FX.glide(rC, retLevel) // ZIP-01: 마스터·리턴 값이 바뀌면 5 ms 한 극(트랙 음량과 같음)
+      let l = (busL[i]! + (ret.length ? sendL[i]! * rC : 0)) * mC, r = (busR[i]! + (ret.length ? sendR[i]! * rC : 0)) * mC
       if (!Number.isFinite(l)) l = 0; if (!Number.isFinite(r)) r = 0
       if (MS) { MS.step(l, r); outL[i] = MS.io.l; outR[i] = MS.io.r; continue }
       outL[i] = lim(l); outR[i] = lim(r)
     }
   }
-  /** 마스터 뒤 부드러운 한계(0.8부터 1.0으로 접힘) — 넘친 샘플 수를 셈. 샘플마다 클로저를 만들지 않게 밖에 둠 */
-  function lim(x: number) { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
+  const lim = (x: number) => FX.lim(x, stats) // 마스터 뒤 부드러운 한계 — music-fx
   function setSample(id: string, rate: number, ch: Float32Array[]) { const s = { rate, ch, len: ch[0]?.length ?? 0 }; samples.set(id, s); if (RK) for (const t of tracks) if (t.rack) RK.refreshSample(t.rack, id, s) }
   function dropSample(id: string) { samples.delete(id) }
   function report() {
