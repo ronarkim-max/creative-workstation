@@ -58,7 +58,8 @@
 | 네이티브 `pd-serve` | 1,295,440 B | 4,691,944 B | +3.4 MB(-O2, strip 안 함) |
 | 라이브러리 오브젝트(wasm) | — | cyclone 0.94 MB · ELSE 3.28 MB(링크 전, 링크 때 안 쓰는 함수는 빠짐) | |
 
-- 앱 묶음 상한: 저장소에 바이트 상한 시험은 없다(`tools/arch-budget.json`은 소스 파일 크기만, wasm 제외). 확인한 것: 시작 시간 — Node에서 `pdEngine` 새 인스턴스 + 569 setup ≈ 35 ms(이 VM).
+- 앱 묶음 상한: 저장소에 바이트 상한 시험은 없다(`tools/arch-budget.json`은 소스 파일 크기만, wasm 제외). 확인한 것: 엔진 새 인스턴스(`pdEngine` = wasm 인스턴스 + `pde_init`, 569 setup 포함) 5회 — 전 0.9~12.8 ms, 후 5.0~26.3 ms(이 VM, 잡음 큼).
+  앱은 Pd 트랙을 새로 지을 때 처리기 안에서 이것을 한 번 한다(`pd-kernel.ts`) — 블록 1.33 ms보다 긴 것은 전에도 같았고(수 ms) 몇 ms 더 늘었다. **위험으로 기록**: 트랙을 지을 때 한 번 놓침이 더 잦을 수 있음(실기 미확인). 줄이는 길: 모듈 인스턴스를 미리 데워 두기·setup을 필요한 라이브러리만(다음 계획 7).
 - 같은 C: 시험 13개의 측정값이 wasm과 네이티브에서 **같은 수**(`app/tools/pd-libs.test.ts`, `PD_LIBS_SERVE`로 네이티브도).
 
 ## 6. 확인(진짜 엔진)
@@ -99,6 +100,7 @@
 3. 메서드 꼴 불일치 기계 검사(class_addmethod 인자 꼴 ↔ 함수 원형을 소스로 대조) — wasm 멈춤 예방.
 4. GUI 물체를 앱 UI와 잇기(knob·keyboard 값 ↔ 앱 조작) — 새 기능이라 FIX-OR-FEATURE로 사용자에게 먼저 묻기.
 5. ffmpeg·opus·Link 물체 — 라이선스(ffmpeg LGPL/GPL)와 크기 때문에 지금은 뺌. 넣으려면 사용자 결정.
+7. 시작 비용 줄이기: 처리기 밖에서 인스턴스를 미리 만들어 넘기기, 또는 패치에 쓰인 라이브러리만 setup(지금은 둘 다 늘 setup).
 6. Windows: 같은 C를 MinGW/MSVC로 pd-serve 짓기(미확인) · 바깥 PC Pd에 cyclone·ELSE 설치는 사용자 승인 대상(그대로).
 
 짓기: `bash engine/puredata-lite/build.sh wasm` → `cp <OUT>/pd-lite.wasm app/src/worklets/pd/` · 네이티브 `OUT=/home/claude/pd-native-libs bash engine/puredata-lite/build-serve.sh`(공유 `/home/claude/pd-native`는 덮지 말 것) · 라이브러리 없이: `PD_LIBS=0`.
