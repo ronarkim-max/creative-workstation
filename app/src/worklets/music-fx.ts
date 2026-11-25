@@ -22,6 +22,11 @@ export function musicFx(SR: number, DR: any) {
    * 값이 안 바뀌면 곱해지는 수가 예전과 비트 같음(from = to). 대가: 조절이 최대 한 칸(32프레임 = 0.67 ms @48k) 늦게 다 닿음.
    * z[4j..]: 시작값 · 목표 · 시작 프레임 · 길이(0 = 다 닿음). 결과는 RA[s][0..n−1](미리 만든 칸 — 블록 안 할당 없음).
    */
+  /**
+   * DEN-01: JS는 CPU의 '아주 작은 수를 0으로'(FTZ/DAZ)를 못 켬 → 소리가 멎은 뒤 되먹임 상태가 비정규 수(float64 < 2.2e−308)에 영영 머물러
+   * 표본마다 느린 계산이 됨(잰 것: 필터 상태가 3e−323에서 멈추지 않음). 1e−30(−600 dB) 아래 상태는 0으로 — 들리는 소리는 그대로.
+   */
+  const DEN = 1e-30
   const GRID = 32, RA = [new Float64Array(4096), new Float64Array(4096), new Float64Array(4096)]
   const rampNew = () => new Float64Array(12).fill(NaN)
   function ramp(z: Float64Array, j: number, v: number, f: number, n: number, s: number) {
@@ -63,7 +68,8 @@ export function musicFx(SR: number, DR: any) {
           const x = c ? R[i]! : L[i]!
           const s1 = c ? st.r1 : st.l1, s2 = c ? st.r2 : st.l2
           const v3 = x - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3
-          const n1 = 2 * v1 - s1, n2 = 2 * v2 - s2
+          let n1 = 2 * v1 - s1, n2 = 2 * v2 - s2
+          if (n1 < DEN && n1 > -DEN) n1 = 0; if (n2 < DEN && n2 > -DEN) n2 = 0 // DEN-01: 꼬리가 아주 작은 수(denormal)에 머물지 않게
           if (c) { st.r1 = n1; st.r2 = n2 } else { st.l1 = n1; st.l2 = n2 }
           const y = mode === 0 ? v2 : mode === 1 ? x - k * v1 - v2 : v1
           if (c) R[i] = y; else L[i] = y
@@ -93,7 +99,7 @@ export function musicFx(SR: number, DR: any) {
       for (let i = o; i < o + n; i++) {
         const fb = FB[i - o]!, mix = MX[i - o]!, w = st.x, dl = st.bl[(st.w - st.cur + N) % N]! * w + st.bl[(st.w - st.prev + N) % N]! * (1 - w), dr = st.br[(st.w - st.cur + N) % N]! * w + st.br[(st.w - st.prev + N) % N]! * (1 - w)
         if (st.x < 1) st.x = Math.min(1, st.x + xs)
-        st.lpL += (dl - st.lpL) * lc; st.lpR += (dr - st.lpR) * lc
+        st.lpL += (dl - st.lpL) * lc; st.lpR += (dr - st.lpR) * lc; if (st.lpL < DEN && st.lpL > -DEN) st.lpL = 0; if (st.lpR < DEN && st.lpR > -DEN) st.lpR = 0
         const inL = L[i]!, inR = R[i]!
         if (pp) { st.bl[st.w] = (inL + inR) * 0.5 + st.lpR * fb; st.br[st.w] = st.lpL * fb }
         else { st.bl[st.w] = inL + st.lpL * fb; st.br[st.w] = inR + st.lpR * fb }
@@ -112,7 +118,7 @@ export function musicFx(SR: number, DR: any) {
         st.ew = (st.ew + 1) % EN
         let sum = 0
         const outs = OUTS8 // 8칸(미리 만든 칸 — 예전엔 블록 버퍼를 빌렸음, 같은 Float32 정밀도)
-        for (let k = 0; k < 8; k++) { const line = st.lines[k], y = line[st.idx[k]]!; st.lp[k] = y * (1 - damp) + st.lp[k] * damp; outs[k] = st.lp[k] * gains[k]; sum += outs[k]! }
+        for (let k = 0; k < 8; k++) { const line = st.lines[k], y = line[st.idx[k]]!; st.lp[k] = y * (1 - damp) + st.lp[k] * damp; if (st.lp[k] < DEN && st.lp[k] > -DEN) st.lp[k] = 0; outs[k] = st.lp[k] * gains[k]; sum += outs[k]! }
         const h = (2 / 8) * sum
         let wl = 0, wr = 0
         for (let k = 0; k < 8; k++) { const line = st.lines[k]; line[st.idx[k]] = outs[k]! - h + px * 0.35; st.idx[k] = (st.idx[k] + 1) % st.lens[k]; if (k & 1) wr += outs[k]!; else wl += outs[k]! }

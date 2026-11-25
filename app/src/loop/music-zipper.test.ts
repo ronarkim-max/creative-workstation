@@ -10,6 +10,7 @@ import { addTrack, insertModule, setModuleFields, setModuleParam } from '../mode
 import { emptyMusic, type MusicSection } from '../model/music.ts'
 import { engineGraph } from './music-graph.ts'
 import { musicDsp } from '../worklets/music-dsp.ts'
+import { musicFx } from '../worklets/music-fx.ts'
 
 const SR = 48000
 let n = 0
@@ -94,4 +95,32 @@ describe('ZIP-01 실시간 = WAV — 값이 움직이는 작품도 블록 크기
     const ss = [64, 128, 333, 20000].map((b) => hash(run(g1, 20000, {}, b)))
     expect(new Set(ss).size).toBe(1)
   })
+})
+
+describe('DEN-01 소리가 멎은 뒤 되먹임 상태가 아주 작은 수(denormal)에 머물지 않음', () => {
+  // 잰 값(충격 하나 → 120초 고요 · 마지막 10초 계산 시간, 이 컨테이너 · 참고만 — 단언 안 함): 필터 259.7 ms → 22.9 ms
+  // 고치기 전: 필터 상태 [3e−323, −1.2e−322]에서 영영 멈춤(비정규 4개) · 리버브 저역 상태 float32 비정규 5개
+  const FX = musicFx(SR, null)
+  const cases: [string, string[], number[]][] = [
+    ['filter', ['mode', 'cutoff', 'q'], [0, 1000, 0.7]],
+    ['reverb', ['predelay', 'decay', 'damping', 'mix'], [0.01, 2, 0.3, 1]],
+    ['delay', ['useMs', 'ms', 'rate', 'feedback', 'mix', 'pingpong', 'tone'], [1, 100, 0, 0.6, 1, 0, 8000]],
+  ]
+  for (const [type, names, eff] of cases) {
+    it(`${type}: 120초 뒤 상태에 비정규 수 0개 · 되먹임 저역 상태는 정확히 0`, () => {
+      const m = { type, names, eff, st: FX.fxState(type) }
+      const L = new Float32Array(32), R = new Float32Array(32)
+      for (let b = 0, f = 0; b < (SR * 120) / 32; b++, f += 32) { L.fill(0); R.fill(0); if (b === 0) { L[0] = 1; R[0] = 1 } FX.renderFx(m, L, R, 0, 32, 120, f) }
+      const st = m.st as Record<string, unknown>, all: number[] = []
+      for (const v of Object.values(st)) {
+        if (typeof v === 'number') all.push(v)
+        else if (ArrayBuffer.isView(v)) all.push(...Array.from(v as Float64Array))
+        else if (Array.isArray(v)) for (const a of v) if (ArrayBuffer.isView(a)) all.push(...Array.from(a as Float32Array))
+      }
+      expect(all.filter((x) => x !== 0 && Math.abs(x) < 1.1754944e-38).length).toBe(0)
+      if (type === 'filter') expect([st.l1, st.l2, st.r1, st.r2]).toEqual([0, 0, 0, 0])
+      if (type === 'delay') expect([st.lpL, st.lpR]).toEqual([0, 0])
+      if (type === 'reverb') expect(Array.from(st.lp as Float64Array).every((x) => x === 0)).toBe(true)
+    })
+  }
 })
