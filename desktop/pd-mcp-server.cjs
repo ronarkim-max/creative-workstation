@@ -77,16 +77,19 @@ function portMaxpat(maxpatText, o = {}) {
   if (!maxpatText.trim()) return { ok: false, why: 'maxpat 글이 비었음' };
   if (maxpatText.length > 4_000_000) return { ok: false, why: 'maxpat 글이 4 MB보다 큼' };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-port-')), src = path.join(dir, 'in.maxpat'), out = path.join(dir, 'out.pd'), rep = path.join(dir, 'rep.json'), ops = path.join(dir, 'ops.json');
-  const conv = process.env.CW_MAXPAT2PD ?? path.resolve(__dirname, '../integrations/pd-port/maxpat2pd.py');
+  // 개발 트리(desktop/ 옆) · 배포본(resources/app 위 resources/integrations — main.cjs와 같은 두 자리)
+  const conv = o.converter ?? process.env.CW_MAXPAT2PD ?? [path.join(__dirname, '..', 'integrations'), path.join(__dirname, '..', '..', 'integrations')].map((d) => path.join(d, 'pd-port', 'maxpat2pd.py')).find((f) => fs.existsSync(f)) ?? path.resolve(__dirname, '../integrations/pd-port/maxpat2pd.py');
+  const py = o.python ?? process.env.CW_PYTHON ?? 'python3';
   const extra = [...(o.order ? ['--order', o.order === 'none' ? 'none' : 'max'] : []), ...(o.libs ? ['--libs', String(o.libs).replace(/[^a-z,]/g, '')] : [])];
   try {
     fs.writeFileSync(src, maxpatText);
-    try { execFileSync('python3', ['-I', conv, src, '-o', out, '--report', rep, ...extra], { stdio: 'pipe', timeout: 60000 }); } catch (e) {
+    try { execFileSync(py, ['-I', conv, src, '-o', out, '--report', rep, ...extra], { stdio: 'pipe', timeout: 60000 }); } catch (e) {
       const j = fs.existsSync(rep) ? JSON.parse(fs.readFileSync(rep, 'utf8')) : null; return { ok: false, why: j?.error?.message ?? String(e.stderr ?? e.message).slice(0, 400), error: j?.error };
     }
-    execFileSync('python3', ['-I', conv, src, '-o', ops, '--ops', '--force', ...extra], { stdio: 'pipe', timeout: 60000 });
+    execFileSync(py, ['-I', conv, src, '-o', ops, '--ops', '--force', ...extra], { stdio: 'pipe', timeout: 60000 });
+    const fudi = o.fudi ? (execFileSync(py, ['-I', conv, src, '-o', ops + '.fudi', '--fudi', '--force', ...extra], { stdio: 'pipe', timeout: 60000 }), fs.readFileSync(ops + '.fudi', 'utf8')) : undefined;
     const report = JSON.parse(fs.readFileSync(rep, 'utf8'));
-    return { ok: true, pd: fs.readFileSync(out, 'utf8'), ops: JSON.parse(fs.readFileSync(ops, 'utf8')).ops, report, semantic: { overall: report.semantic.overall, overall_ko: report.semantic.overall_ko, count: report.semantic.count,
+    return { ok: true, pd: fs.readFileSync(out, 'utf8'), ...(fudi !== undefined ? { fudi } : {}), ops: JSON.parse(fs.readFileSync(ops, 'utf8')).ops, report, semantic: { overall: report.semantic.overall, overall_ko: report.semantic.overall_ko, count: report.semantic.count,
       notExact: report.semantic.items.filter((i) => i.level !== 'exact').slice(0, 60).map((i) => ({ at: i.at, aspect: i.aspect, max: i.max, pd: i.pd, level: i.level, why: String(i.why).slice(0, 240) })), note: report.semantic.note } };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

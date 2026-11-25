@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   cmAdopt: payload => ipcRenderer.invoke('cw:cm-adopt', payload),
   onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },
   pdAnswer: payload => ipcRenderer.invoke('cw:pd-answer', payload),
+  pdPortMaxpat: maxpat => ipcRenderer.invoke('cw:pd-port-maxpat', { maxpat }), // AIX-1: Max 패치 → Pd 글 + 의미 계약(앱에 넣지는 않음)
   onBlendState: callback => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('cw:blend-state', handler);
