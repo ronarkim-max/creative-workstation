@@ -55,7 +55,7 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
     env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '', CW_BLENDER_SIDECAR: N.wrapper as string } as Record<string, string> })
   const page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900) })
-  await app.evaluate(({ session }) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath((globalThis as unknown as { __ipSave: string }).__ipSave) }) })
+  await app.evaluate(({ session, dialog }) => { const at = () => (globalThis as unknown as { __ipSave: string }).__ipSave; session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(at()) }); dialog.showSaveDialog = (async () => ({ canceled: false, filePath: at() })) as unknown as typeof dialog.showSaveDialog }) // SAVE-WIN-01: 저장은 메인 저장 창으로
   return { app, page }
 }
 const stage = (page: Page) => page.locator('section.blend-stage')

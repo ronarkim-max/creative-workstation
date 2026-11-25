@@ -82,7 +82,7 @@ test('AI-BLEND-KEEP-01 진짜 종단: AI가 MCP로 지은 Blender 물체가 작�
 
   // 저장 → 작품 파일에는 떠 둔 사본 이름(앱 관리 폴더 기준)과 그 전 사본 · 경로 없음
   const saved = join(root, 'keep-work.json')
-  await app.evaluate(({ session }, p) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(p) }) }, saved)
+  await app.evaluate(({ session, dialog }, p) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(p) }); dialog.showSaveDialog = (async () => ({ canceled: false, filePath: p })) as unknown as typeof dialog.showSaveDialog }, saved) // SAVE-WIN-01
   await page.locator('button.save-button').click()
   await expect.poll(() => existsSync(saved), { timeout: 20_000 }).toBe(true)
   const text = readFileSync(saved, 'utf8'); expect(text).not.toContain(root)

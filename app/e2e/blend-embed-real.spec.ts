@@ -189,7 +189,7 @@ test('#112 진짜 종단: 시험 장면(가져오기 길) → 물체 클릭 → 
   // ── 8) 저장 → 앱을 끄고 다시 켜 열기 → 편집·잇기·결과가 돌아옴 · 원본 지문 같음
   const saved = join(root, 'gn-work.json')
   // 저장 창(운영체제)은 시험이 못 누름 — 사람이 그 창에서 고를 자리만 정해 줌(앱의 내려받기 처리는 그대로 돈 뒤 이 자리로 저장)
-  await app.evaluate(({ session }, p) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(p) }) }, saved)
+  await app.evaluate(({ session, dialog }, p) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(p) }); dialog.showSaveDialog = (async () => ({ canceled: false, filePath: p })) as unknown as typeof dialog.showSaveDialog }, saved) // SAVE-WIN-01
   await expect(gn.locator('header[role="status"]')).toHaveAttribute('data-blend-state', 'ready', { timeout: 30_000 }) // 멈춘 뒤 장면도 작품 값으로 돌아옴
   await expect.poll(() => area(page), { timeout: 30_000 }).toBeCloseTo(a1, 4)
   await page.locator('button.save-button').click() // 구조 보기(도구가 늘 보임)에서 저장

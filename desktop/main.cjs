@@ -119,6 +119,18 @@ function hardenSession(ses) {
       defaultPath: path.join(app.getPath('downloads'), name),
     });
   });
+  // SAVE-WIN-01: Windows에서 Chromium 내려받기가 파일을 남기지 않던 결함 → 화면은 바이트를 넘기고 메인이 저장 창으로 물은 뒤 쓴다(save-download.cjs)
+  saveDownloadImpl = require('./save-download.cjs').createSaveDownload({
+    companion, downloadsDir: () => app.getPath('downloads'),
+    ask: async (defaultPath) => { const r = await dialog.showSaveDialog(mainWindow, { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
+    write: (p, bytes) => fs.writeFileSync(p, bytes),
+    projectStart: () => { const s = mainWindow && projectSaves.get(mainWindow); if (s) s.count++; },
+    projectEnd: (ok) => {
+      const owner = mainWindow, s = owner && projectSaves.get(owner); if (!s) return;
+      s.count--; if (!ok) s.closeRequested = false;
+      if (!s.count && s.closeRequested && !owner.isDestroyed()) owner.close();
+    },
+  });
 }
 
 // Applies to every webContents, including any created unexpectedly.
@@ -156,6 +168,8 @@ for (const [channel, method] of [['cw:local-ai', 'askLocalAI'], ['cw:app-to-td',
 const flushStorage = () => { try { session.defaultSession.flushStorageData(); } catch { /* 이미 닫히는 중 */ } };
 const rendererCrash = require('./renderer-crash.cjs').createRendererCrash({ log: bootLog.phase, flush: flushStorage, ask: (o) => dialog.showMessageBox(mainWindow, o) });
 ipcMain.handle('cw:crash-note', (e) => { assertTrustedFrame(e); return rendererCrash.take(); });
+let saveDownloadImpl = null; // SAVE-WIN-01: hardenSession(기본 세션)이 만듦
+ipcMain.handle('cw:save-download', (e, a) => { assertTrustedFrame(e); return saveDownloadImpl ? saveDownloadImpl(a) : { ok: false, why: '저장 준비 전' }; });
 ipcMain.handle('cw:autosave-flush', (e) => { assertTrustedFrame(e); return rendererCrash.flushNow(); });
 require('./autosave-disk.cjs').wireApp(ipcMain, assertTrustedFrame, app); // 요청표 97
 // DEVICE-KIT-01: 화면 쪽 시험 판정을 실기기 시험 기록에 — CW_DEVICE_LOG가 없으면 안 쓰고 { logged: false }(화면은 시험 단추를 숨김)

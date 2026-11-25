@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   cmAdopt: payload => ipcRenderer.invoke('cw:cm-adopt', payload),
   onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },
   pdAnswer: payload => ipcRenderer.invoke('cw:pd-answer', payload),
+  saveDownload: (name, bytes) => ipcRenderer.invoke('cw:save-download', { name, bytes }), // SAVE-WIN-01: 화면 내려받기 → 메인이 저장 창으로 묻고 씀(경로는 사람이 고름)
   pdPortMaxpat: maxpat => ipcRenderer.invoke('cw:pd-port-maxpat', { maxpat }), // AIX-1: Max 패치 → Pd 글 + 의미 계약(앱에 넣지는 않음)
   onBlendState: callback => {
     const handler = (_event, state) => callback(state);

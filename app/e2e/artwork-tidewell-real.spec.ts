@@ -55,7 +55,7 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   const page = await app.firstWindow()
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900) })
   // 저장 창(운영체제)은 시험이 못 누름 — 사람이 고를 자리만 정함(앱의 내려받기 처리는 그대로)
-  await app.evaluate(({ session }) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath((globalThis as unknown as { __twSave: string }).__twSave) }) })
+  await app.evaluate(({ session, dialog }) => { const at = () => (globalThis as unknown as { __twSave: string }).__twSave; session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(at()) }); dialog.showSaveDialog = (async () => ({ canceled: false, filePath: at() })) as unknown as typeof dialog.showSaveDialog }) // SAVE-WIN-01
   return { app, page }
 }
 const stage = (page: Page) => page.locator('section.blend-stage')

@@ -81,6 +81,7 @@ export interface CreativeConnections {
   cmAdopt?(a: import('./cm-adopt.ts').CmAct): Promise<import('./cm-adopt.ts').CmActResult>
   onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
+  saveDownload?(name: string, bytes: Uint8Array): Promise<{ ok: boolean; path?: string; canceled?: boolean; saved?: string }> // SAVE-WIN-01
   /** AIX-1: Max 패치(.maxpat 글) → 앱 안 Pd FUDI 글 + 의미 계약(SEMPORT) — 앱에는 넣지 않음 */
   pdPortMaxpat?(maxpat: string): Promise<PdPortAnswer>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void

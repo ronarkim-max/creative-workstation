@@ -11,9 +11,12 @@ import { WorldTimelineHost } from './app/world-timeline.tsx' // WORLD-TIME-01: �
 import './app/soak-run.ts' // SOAK-01 장시간 구동 기록기(전역 __cwSoak · 데스크톱 CW_SOAK일 때만 스스로 시작 — 화면 없음)
 import './app/push-field-run.ts' // #118 CPU↔WebGPU 대조 입구(전역 __cwPushField — 화면 없음)
 import './app/theme.ts'
+import { installDesktopDownload } from './app/desktop-download.ts'
 import './app/theme-r5.css' // UX-R5-01: 맨 마지막(다른 모든 CSS 위)
 import './app/ux-r5.css'
 import './app/ux-r5b.css' // UX-R5-02 타일·작은 단추·⋯ 칸
+
+installDesktopDownload((window as { creativeConnections?: Parameters<typeof installDesktopDownload>[0] }).creativeConnections) // SAVE-WIN-01
 
 const rootElement = document.getElementById('root')
 if (!rootElement) {
