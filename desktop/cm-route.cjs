@@ -96,6 +96,8 @@ function recommendRoute(task = {}, ctx = null, opts = {}) {
     });
   };
 
+  // ⓪ 요청한 앱이 하나도 안 붙음 — 그 앱 길은 추천 안 함(사용할 수 없는 것 추천 0) · 연결 먼저
+  if (apps.length && !live.length && kind !== 'realtime' && !bool(t.realtime)) { why.push('필요한 앱이 이 부름에 안 붙어 있음 → 추천할 길 없음(연결을 먼저 · 다른 길은 막지 않음)'); return done('direct', undefined, { modelTurns: 1, toolCalls: 0, ipc: 0 }, 0, { blocked: true }); }
   // ① 실시간
   if (kind === 'realtime' || bool(t.realtime)) { why.push('실시간 DSP·프레임 단위 → 기존 엔진(AI worker는 실시간 callback 밖)'); alts.push({ route: 'code-mode', why: '엔진 밖 제어(파라미터 예약)만 — 샘플 계산은 엔진' }); return done('engine', undefined, cost.engine(), 0); }
   // ② 실험·후보 여럿
@@ -125,6 +127,7 @@ function recommendRoute(task = {}, ctx = null, opts = {}) {
     if (b && b.logic && t.inApp === true) { why.push(`조건 판단까지 ${app} 코드 하나 안에서 끝남(inApp) → 그 프로그램 코드 실행`); alts.push({ route: 'code-mode', why: '판단을 프로그램 밖에서 하려면' }); return done('app-code', b.logic === 'graph' ? b.codeTool : b.tool, cost['app-code'](), 0); }
     why.push(`실행 결과를 보고 다음을 정하는 절차 → Code Mode${b ? `(앱 안 일은 ${b.tool} 배치)` : ''}`);
     if (b && b.logic) alts.push({ route: 'app-code', why: `판단까지 ${app} 코드 하나에 들어가면 ${b.logic === 'graph' ? b.codeTool : b.tool} 한 번` });
+    else alts.push({ route: 'direct', why: '단계마다 직접 부르고 모델이 판단 — 왕복이 늘어남' });
     return done('code-mode', undefined, cost['code-mode'](3), 1);
   }
   // ⑤ 모름
@@ -202,8 +205,9 @@ function noteRunRoute(journal, runId, chosen = 'code-mode', outcome = {}) {
   const batchCalls = calls.filter((c) => BATCH.has(c.capability)).length;
   const apps = [...new Set(calls.map((c) => c.app).filter(Boolean))];
   // 이미 그 프로그램 배치 한 번으로 한 앱 일이면 그 일의 크기는 1(개수는 프로그램 안)
-  const n = apps.length === 1 && batchCalls && calls.filter((c) => c.effect !== 'read').length === batchCalls ? batchCalls : calls.length;
-  const d = chooseRoute({ calls, apps, bulk: n });
+  // 한 앱 일을 그 프로그램 배치로 했으면(쓰기가 모두 배치) = 한 프로그램 안에서 끝난 일(in-app-batch) — 맞는 길은 app-code(Code Mode 없이 그 도구 한 번)
+  const inApp = apps.length === 1 && batchCalls > 0 && calls.filter((c) => c.effect !== 'read').length === batchCalls;
+  const d = inApp ? chooseRoute({ kind: 'in-app-batch', apps, n: batchCalls, write: true }) : chooseRoute({ calls, apps, bulk: calls.length });
   const entry = noteRoute(journal, runId, d, { calls }, chosen);
   const rejectedRec = j.calls.filter((c) => c.status === 'rejected' && /capability-not-allowed|capability-unknown|route/.test(String(c.error && c.error.code))).length;
   const rec = K.routeRecord({ context: outcome.context || null, recommendation: d.recommendation, chosen, usedIds: [...new Set(calls.map((c) => c.capability))], unavailableRecommended: outcome.context ? rejectedRec : 0,
