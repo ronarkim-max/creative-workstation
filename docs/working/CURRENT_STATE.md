@@ -6,6 +6,12 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## AI-EXT-01 · SEMPORT-03·04 Pd MCP `pd_port_maxpat` + 이식 규칙 기억(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 3·4) — PC 미반영
+- `desktop/pd-mcp-server.cjs` 도구 `pd_port_maxpat`: Max 패치 글 → 의미 계약 미리 보기(Pd 글 포함) · apply = 거래 하나(사전 검사 — 못 옮긴 자리가 있으면 통째로 거절) · pd_undo · 쓴 규칙 기록(`rules` — 조건·반례·근거·판 다르면 다시 잴 것). 시험 `desktop/pd-port-mcp.test.cjs` 3(진짜 Pd — 넣은 뒤 사건 열 Max 차례 · tidewell 거절·캔버스 그대로 · 사람이 지연 31.7 → 10 고치면 메아리 간격 그대로 바뀜).
+- `objects.json` `port_rules` 8개(+스키마) · 보고 `semantic.rules` · 파이썬 시험이 코드↔기억 어긋남을 잡음.
+- 찾은 빈틈(고치지 않음 — 다음 후보): PD-OUT-01 잇기 'Pd → Blender 값'은 바깥 Blender 다리(`blenderSet`)로 감 → BLEND-ALL-01 뒤 기본 꺼짐이라 앱 안 Blender로는 안 감(그물은 MESH-EMBED-01로 앱 안 Blender 노출 입력까지 감 — Pd 받기를 원천으로 한 종단은 미확인).
+- 요청표 AIX-1(화면에 의미 계약 — FIX-OR-FEATURE) · AIX-2(PC Max 대조).
+
 ## AI-EXT-01 · SEMPORT-02 envelope·되먹임 지연·gate 원리 Max → Pd, 진짜 PCM 대조(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 2) — PC 미반영
 - 옛 변환기의 조용한 결함 4를 진짜 Pd로 찾고 고침: tap 짝 이름 겹침(multiply defined) · `delread4~ $0-dl 31.7` 지연 0 · `[pack 0. 30]` 인자 잃음 · 인자로 입출구 수 바뀌는 물체의 맞는 선 22개 버림. 새 규칙: tap 짝마다 `$0-tapN`·float 지연 `delread~` · line~ → vline~(구간 메시지 다시 씀) · gate 1 → spigot(입구 맞바꿈) · tanh~ → expr~.
 - 결과: tidewell FDN 못 옮김 = udpreceive 1(전 23) · 입력 넣으면 진짜 Pd 소리(옛: 무음). 시험 `app/tools/semport-dsp.test.ts` 6 + semport 7 · 파이썬 370(옛 결함을 적은 시험 2개 새 뜻으로) · convert-check(자리 62→38, 연결 20/20, 의도 2/2).
