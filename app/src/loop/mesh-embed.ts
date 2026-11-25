@@ -83,3 +83,18 @@ export function normalizedLaw(law: string, lo: number, hi: number): string {
   const span = hi - lo || 1, r = (v: number) => Math.round(v * 1e6) / 1e6
   return law.replace(/\bx\b/g, `((x - ${r(lo)}) / ${r(span)})`)
 }
+
+/**
+ * AIX-3(사용자 일괄 승인 11-25 21:02 → 권장안 ① 코드로): 한 노출 입력을 **음악 잇기**(blend.links inputs)와 **그래프 선**(그물·하나로 잇기 → 장면 노드 `gn:<물체>:<입력>`)이
+ * 함께 몰면 나중 값이 이긴다(MESH-EMBED 기록의 ASSUMPTION — 동작은 그대로). 잇기 판이 그 줄에 알리도록 겹친 입력을 돌려줌(`<물체>\u0000<입력>`).
+ */
+export function graphDrivenInputs(doc: Project, sceneId: NodeId): Set<string> {
+  const out = new Set<string>()
+  for (const id of doc.composition.edgeOrder) {
+    const e = doc.composition.edges[id]
+    if (!e || e.target.nodeId !== sceneId || !e.target.portId.startsWith('gn:')) continue
+    const [, object, ...rest] = e.target.portId.split(':')
+    if (object && rest.length) out.add(`${object}\u0000${rest.join(':')}`)
+  }
+  return out
+}

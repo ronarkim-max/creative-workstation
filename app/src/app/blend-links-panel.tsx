@@ -18,6 +18,7 @@ import { musicTransport } from './music-shared.ts'
 import { blendTab } from './blend-tab.ts'
 import { blendLinkRun, playMusicOf, usableLinks } from './blend-link-run.ts'
 import { blendSync } from './blend-client.ts'
+import { graphDrivenInputs } from '../loop/mesh-embed.ts'
 
 let putN = 0
 const fmt = (v: number | undefined) => (v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(3))
@@ -85,6 +86,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
   if (!id || !isBlendNode(node)) return null
   const scene = blendSync.live(id)?.scene // I119-B: 읽은 장면과 대조(미해결이면 그 줄이 쉬고 이유)
   const links = node.blend.links ?? { inputs: [], outputs: [] }, { idle } = usableLinks(node, music, scene)
+  const twice = graphDrivenInputs(project, id!) // AIX-3: 그래프 선도 모는 입력
   const put = (next: BlendLinkSpec, label: string) => { store.dispatch({ id: `blend-links-${++putN}`, label, origin: 'user', ops: [{ type: 'blend.links', args: { nodeId: id, links: next.inputs.length + next.outputs.length ? next : null } }] }) }
   const trackName = (tid: string) => (tid === 'ret' ? '리턴' : music.tracks.find((t) => t.id === tid)?.name ?? '(없는 트랙)')
   const modName = (tid: string, mid: string) => (tid === 'ret' ? music.ret.chain : music.tracks.find((t) => t.id === tid)?.chain)?.find((m) => m.id === mid)?.type ?? '(없는 모듈)'
@@ -152,6 +154,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
             }
             put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, '확률 연결의 네 박 반복 변경')
           }}>{l.source.gateLoop ? `반복 해제 (${l.source.gateLoop.map((v) => v ? '●' : '○').join(' ')})` : '박 규칙의 직전 네 박 패턴 반복'}</button>}
+        {twice.has(`${l.ref.object}\u0000${l.input}`) && <span role="note" data-blend-twice={l.id} title="그물·하나로 잇기(그래프 선)도 이 입력을 몰아요 — 두 값 중 나중에 온 것이 이겨요(동작은 그대로 · 한쪽을 지우거나 쉬게 하면 하나만 몰아요)">⚠ 그래프 선도 이 입력을 몰아요 — 나중 값이 이김</span>}
         <span role="status" aria-label={`${l.input} 지금 보낸 값`}>{idle[l.id] ? `쉼 · ${idle[l.id]}` : `지금 ${fmt(live ? view.inputs[l.id] : undefined)}`}</span>
         <button aria-label={`잇기 지우기: ${l.input}`} onClick={() => put({ ...links, inputs: links.inputs.filter((x) => x.id !== l.id) }, `잇기 지우기: ${l.input}`)}>지우기</button>
       </li>)}
