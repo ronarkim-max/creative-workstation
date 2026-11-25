@@ -450,6 +450,7 @@
     "node façade: 도구 네 개만 · 읽기 capability만(쓰기·코드 실행 도구는 목록에 없음) · search/describe",
     "node façade execute: 서버가 runId를 만들고 · 허락된 읽기만 부름 · 권한 밖(쓰기)·위조 handle·남의 handle 거절 · 큰 답은 handle로 나눠 읽음 · inspect는 이 세션 runId만",
     "node ai-mcp: CW_CODE_MODE 꺼짐이면 도구 목록에 cm_ 없음 · 켜면(hybrid-preview) cm_execute가 같은 call()로 앱 안 Blender 읽기 — 같은 기록·같은 상한",
+    "node façade 위 CM-01 broker 표면(createRun·call·search·describe·inspect·endRun — 가짜 broker): runId는 broker가 · 허락 밖 거절 · 끝나면 endRun",
     "node COMBINE-01 AI routes: numbered lists only, real paths come from our lists, invented/duplicate/empty ranges rejected",
     "node COMBINE-01 TD values: CHOP channel names in the structure (CHOP only), CWV1 values (<=8 numbers or null), watch request",
     "node COMBINE-01: a Blender picture is also handed to TD (CWB1, same width/height/RGBA) while on; off stops it",

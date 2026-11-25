@@ -48,7 +48,7 @@ test('깊은 재귀 → stack-limit', { skip }, async () => {
 test('거대 출력(200KB) → output-too-large · 로그 폭주는 8KB까지만', { skip }, async () => {
   const b = box();
   const r = await b.run({ runId: 'big', code: 'return "x".repeat(200000)' });
-  assert.equal(r.status, 'failed'); assert.equal(r.error.code, 'output-too-large');
+  assert.equal(r.status, 'failed'); assert.equal(r.error.code, 'output-too-big');
   const l = await b.run({ runId: 'logs', code: 'for (let i = 0; i < 5000; i++) console.log("y".repeat(100)); return 1' });
   assert.equal(l.status, 'ok'); assert.ok(l.logs.join('').length <= 8192 + 2000, String(l.logs.join('').length));
 });
@@ -193,9 +193,9 @@ test('façade execute: 서버가 runId를 만들고 · 허락된 읽기만 부�
   assert.match(v.runId, /^cm-[0-9a-f]{18}$/); assert.notEqual(v.runId, 'forged-by-ai');
   assert.deepEqual(v.value.scene, { name: 'Scene', objects: 3 });
   assert.ok(v.value.big.bytes > 4096 && v.value.big.first === 100 && v.value.big.total === v.value.big.bytes);
-  assert.match(v.value.denied, /not-allowed/); assert.match(v.value.forged, /bad-handle/);
+  assert.match(v.value.denied, /capability-not-allowed/); assert.match(v.value.forged, /bad-handle/);
   assert.deepEqual(seen.map((s) => s[0]), ['blender_get_scene_info', 'pd_read_canvas']); // 쓰기 도구는 호스트까지 오지도 않음
-  assert.equal(v.calls.find((c) => c.id === 'blender.execute_code').why, 'not-allowed');
+  assert.equal(v.calls.find((c) => c.id === 'blender.execute_code').why, 'capability-not-allowed');
   // 다른 실행이 앞 실행의 handle을 쓰면 거절
   const r2 = JSON.parse((await f.call('cm_execute', { code: `try { await artifacts.read(${JSON.stringify(v.value.big.id)}, {}); return 'read' } catch (e) { return String(e).slice(0, 30) }` })).text);
   assert.match(r2.value, /bad-handle/);
@@ -217,4 +217,24 @@ test('ai-mcp: CW_CODE_MODE 꺼짐이면 도구 목록에 cm_ 없음 · 켜면(hy
   assert.deepEqual(JSON.parse(r.text).value, ['Cube']);
   assert.deepEqual(run.calls.map((c) => [c.name, c.route, c.ok]), [['cm_execute', 'code-mode', true], ['blender_get_scene_info', 'direct', true]]);
   await p1.finish();
+});
+
+test('façade 위 CM-01 broker 표면(createRun·call·search·describe·inspect·endRun — 가짜 broker): runId는 broker가 · 허락 밖 거절 · 끝나면 endRun', { skip }, async () => {
+  const log = [];
+  const caps = [{ id: 'blender.scene.inspect', app: 'blender', effect: 'read', description: 'scene' }, { id: 'blender.code.execute', app: 'blender', effect: 'write-owned', description: 'write' }];
+  const broker = {
+    search: (q, o) => caps.filter((c) => !o.effect || c.effect === o.effect),
+    describe: (ids) => caps.filter((c) => ids.includes(c.id)),
+    createRun: async (req) => { log.push(['createRun', req.capabilities]); return { runId: 'run-broker-1', allowedCapabilities: req.capabilities.filter((id) => id !== 'blender.code.execute'), maxCalls: 120 }; },
+    call: async (runId, id, args) => { log.push(['call', runId, id]); return { status: 'ok', callId: `${runId}.1`, route: 'mcp', data: { objects: ['Cube'] }, text: '{"objects":["Cube"]}' }; },
+    inspect: (runId) => ({ run: { runId }, calls: log.filter((l) => l[0] === 'call').length }),
+    endRun: async (runId) => { log.push(['endRun', runId]); },
+  };
+  const f = createFacade({ sandbox: box(), broker });
+  const r = await f.call('cm_execute', { code: `const s = await tools.call('blender.scene.inspect', {}); let w; try { await tools.call('blender.code.execute', {}) } catch (e) { w = String(e).slice(0, 40) } return { s: s.data, w }` });
+  const v = JSON.parse(r.text);
+  assert.equal(v.runId, 'run-broker-1'); assert.deepEqual(v.value.s, { objects: ['Cube'] }); assert.match(v.value.w, /capability-not-allowed/);
+  assert.deepEqual(log.map((l) => l[0]), ['createRun', 'call', 'endRun']);
+  assert.deepEqual(log[0][1], ['blender.scene.inspect']); // 읽기만 요청
+  assert.equal(JSON.parse((await f.call('cm_inspect', { runId: 'run-broker-1' })).text).journal.calls, 1);
 });

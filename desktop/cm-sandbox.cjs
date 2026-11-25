@@ -107,7 +107,7 @@ function createSandbox({ handle = null, node = null, limits = {}, quickjs = find
         else if (m.t === 'rpc') { sliceAt = null; onRpc(m); }
         else if (m.t === 'done') {
           const value = typeof m.value === 'string' ? m.value : null;
-          if (m.ok && value !== null && Buffer.byteLength(value) > L.maxOutBytes) out = { status: 'failed', error: { code: 'output-too-large', detail: '호스트 재검사' } };
+          if (m.ok && value !== null && Buffer.byteLength(value) > L.maxOutBytes) out = { status: 'failed', error: { code: 'output-too-big', detail: '호스트 재검사' } };
           else if (m.ok) { let v; try { v = JSON.parse(value); out = { status: 'ok', value: v }; } catch { out = { status: 'failed', error: { code: 'protocol', detail: '값이 JSON이 아님' } }; } }
           else out = { status: 'failed', error: sanitizeErr(m.error) };
           out.stats = { cpuMs: Number(m.stats && m.stats.cpuMs) || 0, calls: Number(m.stats && m.stats.calls) || 0 };

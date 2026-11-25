@@ -24,20 +24,18 @@
 const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const { maxArgs, MAX_MCP_NOTE } = require('./mcp-ai-build.cjs');
+const { MAX_MCP_NOTE } = require('./mcp-ai-build.cjs');
 const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote } = require('./ai-apps.cjs');
-const { APP_TOOLS, callApp, appNote } = require('./ai-mcp-app.cjs');
+const { callApp, appNote } = require('./ai-mcp-app.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
-const READ_PREFIX = /^(get|list|read|describe|find|search|inspect)_/;
-const MAX_WRITE = new Set(['add_max_object', 'connect_max_objects', 'set_number', 'set_message_text', 'set_object_attribute', 'remove_max_object']);
-const MAX_CALLS = 120;
+const { toolList, checkCall, MAX_CALLS } = require('./cm-policy.cjs');
+const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
+const { createSandbox } = require('./cm-sandbox.cjs'); // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
-const { appPdTx, APP_TX_TOOLS, APP_TX_NAMES, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
+const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
-const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CODE-MODE-HYBRID-01 CM-02(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
-const { createSandbox } = require('./cm-sandbox.cjs');
 
 /**
  * @param {object} o
@@ -116,30 +114,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return out;
   }
 
-  function toolList(av) {
-    const tools = [];
-    if (av.blender?.ok) {
-      tools.push({ name: 'blender_get_scene_info', description: "Renat Table 앱 안 Blender(사용자가 연 3D 장면의 앱 관리 사본) 전체 정보", inputSchema: { type: 'object', properties: {} } });
-      tools.push({ name: 'blender_get_object_info', description: '앱 안 Blender 물체 하나의 자세한 정보', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } });
-      tools.push({ name: 'blender_execute_code', description: '앱 안 Blender에서 Python(bpy) 실행 — 장면을 짓고 고침. 쓸 수 있는 모듈: bpy·mathutils·bmesh·math·random. 파일·프로그램·추가 기능·설정은 막힘. 실행 전 장면이 남아 사람이 한 번에 되돌릴 수 있음. print()한 것이 답으로 옴', inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] } });
-    }
-    if (av.app?.ok) tools.push(...APP_TOOLS); // ai-mcp-app.cjs
-    if (av.max?.ok) for (const t of av.max.tools) {
-      if (!READ_PREFIX.test(t) && !MAX_WRITE.has(t) && t !== 'check_signal_safety') continue;
-      tools.push({ name: `max_${t}`, description: `Max(우리 패치 안) ${t}${t === 'add_max_object' ? ' — varname은 cwai_로 시작' : ''}${MAX_WRITE.has(t) && t !== 'add_max_object' ? ' — 이번에 AI가 더한 물체에만' : ''}`, inputSchema: av.max.schemas[t] || { type: 'object' } });
-    }
-    if (av.pd?.ok) {
-      tools.push({ name: 'pd_read_canvas', description: 'Renat Table 앱 안 Pure Data의 지금 캔버스(Pd가 정말로 가진 상자·연결·못 만든 상자)를 다시 읽음 — 번호는 Pd의 상자 번호', inputSchema: { type: 'object', properties: {} } });
-      tools.push(...APP_TX_TOOLS); // 두 길(설치한 MCP·직접) 모두 — 거래는 작품 글에 한 번에(실행 취소 한 칸)
-      for (const t of av.pd.tools) tools.push({ name: t, description: `앱 안 Pure Data ${t}${t === 'pd_create_object' ? ' — 앱 안 Pd(libpd wasm)에는 [netsend]·[netreceive]·[pd~]가 없음 · 소리는 [dac~]로' : ''}`, inputSchema: av.pd.schemas[t] || { type: 'object' } });
-    }
-    if (av.td?.ok) {
-      for (const t of av.td.tools) if (READ_PREFIX.test(t)) tools.push({ name: `td_${t}`, description: `TouchDesigner 읽기 ${t}`, inputSchema: av.td.schemas[t] || { type: 'object' } });
-      tools.push({ name: 'td_build', description: 'TouchDesigner /cw_ai 안에 연산자를 짓고 잇기(선언형). nodes:[{type:"noiseTOP", name:"n1", params:{period:2}}], connect:[{from:"n1", to:"out1", input:0}]. /cw_ai 밖은 못 건드림', inputSchema: { type: 'object', properties: { nodes: { type: 'array' }, connect: { type: 'array' } }, required: ['nodes'] } });
-    }
-    if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
-    return tools;
-  }
+  // toolList(av) = cm-policy.cjs(CM-01 — 등록 정책 ∩ 실제 연결, broker registry와 같은 함수)
 
   /** 한 부름 시작: 다리 서버 + MCP 설정 파일. 쓸 MCP가 없으면 { used: false, why } */
   async function prepare({ apps, withApp = true } = {}) {
@@ -147,6 +122,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     const tools = toolList(av);
+    if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
     const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
     current = run;
     // PK-18(짓는 도중 끊김): 앱 안 Blender 실행기가 이 부름 중에 멈추면(사람이 끔·죽음·시간 초과) 다시 켠 실행기는 작품의 사본을 다시 연다 —
@@ -221,16 +197,25 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
 
   /** 도구 하나 — 정책 검사 뒤 진짜 프로그램으로. 답: { text, isError } */
   async function call(run, av, name, args) {
-    if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
-    const rec = { at: now(), name, ok: false, target: '' };
+    if (codeMode && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
+      if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
+      const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode' };
+      run.calls.push(rec);
+      cmBox = cmBox || createSandbox({ node: node() });
+      run.cm = run.cm || createFacade({ sandbox: cmBox, capabilities: () => capsFrom(toolList(av)), callTool: (tool, a) => call(run, av, tool, a), project: () => ({ apps: Object.fromEntries(Object.entries(av).map(([k, v]) => [k, !!(v && v.ok)])) }), now });
+      const r = await run.cm.call(name, args);
+      rec.ok = !r.isError;
+      return { text: String(r.text).slice(0, 100000), isError: !!r.isError };
+    }
+    const pc = checkCall(name, args, { av, calls: run.calls.length, mineMax: new Set(run.writes.max.map((w) => w.varname)) }); // CM-01 공통 정책
+    if (pc.limit) return { isError: true, text: pc.detail };
+    const rec = { at: now(), name, ok: false, target: pc.target || '' };
     run.calls.push(rec);
     const done = (text, isError = false) => { rec.ok = !isError; return { text: String(text).slice(0, 100000), isError }; };
-    if (name.startsWith('blender_') && av.blender?.ok) {
-      const kind = { blender_get_scene_info: 'get_scene_info', blender_get_object_info: 'get_object_info', blender_execute_code: 'execute_code' }[name];
-      if (!kind) return done(`모르는 도구: ${name}`, true);
-      if (kind === 'get_object_info' && typeof args.name !== 'string') return done('name이 필요해요', true);
-      if (kind === 'execute_code' && typeof args.code !== 'string') return done('code가 필요해요', true);
-      rec.target = 'blender';
+    if (!pc.ok) return done(pc.detail, true);
+    args = pc.args;
+    if (pc.app === 'blender') {
+      const kind = pc.kind;
       if (av.blender.route === 'installed-mcp') {
         const tool = { get_scene_info: 'get_scene_info', get_object_info: 'get_object_info', execute_code: 'execute_blender_code' }[kind];
         const r = await hub({ server: 'blender', tool, args: kind === 'get_scene_info' ? {} : kind === 'get_object_info' ? { object_name: args.name } : { code: args.code }, timeout: 120 }, 140000).catch((e) => ({ ok: false, error: e.message }));
@@ -246,29 +231,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       if (kind === 'execute_code' && Number.isInteger(a.entry)) run.writes.blender.push({ entry: a.entry, at: rec.at, failed: true, t: now() });
       return a.status === 'success' ? done(JSON.stringify(a.result)) : done(a.message, true);
     }
-    if (codeMode && name.startsWith('cm_')) { // CM-02: worker 안 tools.call은 아래 같은 call()을 거침(같은 정책·같은 상한·같은 기록)
-      rec.target = 'code-mode'; rec.route = 'code-mode';
-      cmBox = cmBox || createSandbox({ node: node() });
-      run.cm = run.cm || createFacade({ sandbox: cmBox, capabilities: () => capsFrom(toolList(av)), callTool: (tool, a) => call(run, av, tool, a), project: () => ({ apps: Object.fromEntries(Object.entries(av).map(([k, v]) => [k, !!(v && v.ok)])) }), now });
-      const r = await run.cm.call(name, args);
-      return done(r.text, !!r.isError);
-    }
-    if (name.startsWith('app_') && av.app?.ok) { rec.target = 'app'; return callApp(name, args, work, run, rec, done); } // ai-mcp-app.cjs
-    if (name.startsWith('max_') && av.max?.ok) {
-      const tool = name.slice(4);
-      rec.target = 'max';
-      if (!av.max.tools.includes(tool)) return done(`Max MCP에 없는 도구: ${tool}`, true);
-      const mine = new Set(run.writes.max.map((w) => w.varname));
-      if (tool === 'add_max_object') {
-        if (typeof args.varname !== 'string' || !/^cwai_[A-Za-z0-9_]{1,40}$/.test(args.varname)) return done('varname은 cwai_로 시작해야 해요(이번에 AI가 더한 것만 되돌리려고)', true);
-        if (mine.has(args.varname)) return done('이미 더한 varname이에요', true);
-        if (Array.isArray(args.args) && typeof args.obj_type === 'string') args = { ...args, args: maxArgs(args.obj_type, args.args) };
-      } else if (tool === 'connect_max_objects') {
-        const ends = [args.src_varname, args.dst_varname, args.src, args.dst].filter((v) => typeof v === 'string');
-        if (!ends.some((v) => mine.has(v))) return done('잇기는 한쪽이라도 이번에 AI가 더한 물체여야 해요(사람이 만든 것끼리는 안 건드림)', true);
-      } else if (MAX_WRITE.has(tool)) {
-        if (!mine.has(args.varname)) return done(`${tool}은 이번에 AI가 더한 물체(cwai_)에만 해요`, true);
-      } else if (!READ_PREFIX.test(tool) && tool !== 'check_signal_safety') return done(`쓰기 도구는 허락된 것만: ${tool}`, true);
+    if (pc.app === 'app') return callApp(name, args, work, run, rec, done); // ai-mcp-app.cjs
+    if (pc.app === 'max') {
+      const tool = pc.tool;
       const r = await hub({ server: 'max', tool, args, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
       if (!r || !r.ok) return done((r && r.error) || 'Max 답 없음', true);
       const failed = !!r.isError || /"success":\s*false/.test(r.text || '');
@@ -276,10 +241,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       if (!failed && tool === 'remove_max_object') run.writes.max = run.writes.max.filter((w) => w.varname !== args.varname);
       return done(r.text, failed);
     }
-    if (name.startsWith('pd_') && av.pd?.ok) {
-      rec.target = 'pd';
+    if (pc.app === 'pd') {
       if (name === 'pd_read_canvas') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
-      if (APP_TX_NAMES.has(name)) { // PD-INTEG: 공통 조작 계층 거래 — 사전 검사·전후 비교·한 번에 넣기·넣은 뒤 소리 검사
+      if (pc.kind === 'tx') { // PD-INTEG: 공통 조작 계층 거래 — 사전 검사·전후 비교·한 번에 넣기·넣은 뒤 소리 검사
         const x = args && typeof args === 'object' ? args : {};
         const r = await appPdTx({ ask: pd.ask, inject: pd.bridge.inject, ...(name === 'pd_run_code' ? { code: x.code } : { ops: x.ops }), dryRun: !!x.dryRun, spec: x.spec, label: `Pd · AI 거래(${name === 'pd_run_code' ? '코드' : '연산'})` });
         rec.route = 'patch-control';
@@ -290,10 +254,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         if (r.verify) (run.pdVerify = run.pdVerify || []).push(verifyLine(r.verify));
         return done(JSON.stringify(r), !r.ok);
       }
-      if (!PD_TOOLS.has(name) || !av.pd.tools.includes(name)) return done(`허락되지 않은 Pd 도구: ${name}`, true);
-      const a0 = name === 'pd_init' ? {} : args; // project_dir(폴더 만들기)는 뺌
-      const a = a0 && typeof a0 === 'object' && Object.keys(a0).length === 1 && a0.params && typeof a0.params === 'object' ? a0.params : a0; // 설치한 MCP 모양({ params })으로 와도 같은 납작한 인자로
-      if (name.startsWith('pd_create_') && (Number(a.x) > 10000 || Number(a.y) > 10000)) return done('x·y는 0~10000', true);
+      const a = args; // pd_init의 project_dir 빼기 · { params } 풀기 · x·y 범위는 checkCall에서
       if (av.pd.route === 'installed-mcp') {
         const r = await hub({ server: 'pd', tool: name, args: pdMcpArgs(name, a), timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
         rec.route = 'installed-mcp';
@@ -319,8 +280,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       run.writes.pd.push({ tool: name, at: rec.at });
       return done(JSON.stringify({ ok: true, sent: f.fudi }));
     }
-    if (name.startsWith('td_') && av.td?.ok) {
-      rec.target = 'td';
+    if (pc.app === 'td') {
       if (name === 'td_build') {
         const b = tdBuildCode(args);
         if (b.error) return done(b.error, true);
@@ -329,8 +289,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         if (!r.isError) run.writes.td.push(...b.paths.map((p) => ({ path: p, at: rec.at })));
         return done(r.text, !!r.isError);
       }
-      const tool = name.slice(3);
-      if (!READ_PREFIX.test(tool) || !av.td.tools.includes(tool)) return done(`TD는 읽기 도구와 td_build만: ${tool}`, true);
+      const tool = pc.tool;
       const r = await hub({ server: 'td', tool, args, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
       return r && r.ok ? done(r.text, !!r.isError) : done((r && r.error) || 'TD 답 없음', true);
     }

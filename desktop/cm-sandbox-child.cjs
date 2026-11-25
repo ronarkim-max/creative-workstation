@@ -63,7 +63,7 @@ async function run({ code, limits, quickjs }) {
     const method = vm.getString(mH), params = vm.getString(pH);
     const d = vm.newPromise();
     if (++calls > L.maxCalls) { d.reject(vm.newString(`call-limit: ${L.maxCalls}`)); return d.handle; }
-    if (params.length > L.maxOutBytes) { d.reject(vm.newString('args-too-large')); return d.handle; }
+    if (params.length > L.maxOutBytes) { d.reject(vm.newString('args-too-big')); return d.handle; }
     let p; try { p = clean(params); } catch { d.reject(vm.newString('args-not-json')); return d.handle; }
     const id = nextId++;
     pending.set(id, d);
@@ -104,7 +104,7 @@ async function run({ code, limits, quickjs }) {
     const st = vm.getPromiseState(promise);
     if (st.type === 'fulfilled') {
       const s = vm.getString(st.value); st.value.dispose();
-      if (Buffer.byteLength(s) > L.maxOutBytes) return finish({ ok: false, error: { code: 'output-too-large', detail: `${Buffer.byteLength(s)} > ${L.maxOutBytes} bytes` } });
+      if (Buffer.byteLength(s) > L.maxOutBytes) return finish({ ok: false, error: { code: 'output-too-big', detail: `${Buffer.byteLength(s)} > ${L.maxOutBytes} bytes` } });
       return finish({ ok: true, value: s });
     }
     if (st.type === 'rejected') { const msg = errText(st.error); return finish({ ok: false, error: { code: classify(msg), detail: msg } }); }

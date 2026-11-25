@@ -10,6 +10,7 @@
  * ASSUMPTION CM02-REG: CM-01 registry(desktop/cm/ 계약)가 오기 전 임시 — 그 부름의 read 도구 목록에서 capability를 만든다(아래 capsFrom). 계약이 오면 바꿈.
  */
 const crypto = require('node:crypto');
+const C = require('./cm-contract.cjs'); // CM-01 계약(VERSION 1.0.0): CODES·validate·fromLegacy·capabilityErrors
 
 const INLINE_MAX = 4096;
 const FACADE_TOOLS = [
@@ -25,8 +26,8 @@ const READ = /^(blender_get_|pd_read_canvas$|pd_get_state$|td_(get|list|read|des
 function capsFrom(tools) {
   return tools.filter((t) => READ.test(t.name) && !NAMES.has(t.name)).map((t) => {
     const app = t.name.split('_')[0];
-    return { id: `${app}.${t.name.slice(app.length + 1)}`, version: '1', app, effect: 'read', routes: ['mcp'], tool: t.name, description: String(t.description || '').slice(0, 300), inputSchema: t.inputSchema || { type: 'object' }, limits: { timeoutMs: 120000, maxBytes: 1 << 19 } };
-  });
+    return { id: `${app}.${t.name.slice(app.length + 1)}`.toLowerCase(), version: '1.0.0', app, effect: 'read', routes: ['mcp'], ownership: 'read-only', rollback: 'none', thread: 'app-main', tool: t.name, provenance: 'builtin', description: String(t.description || '').slice(0, 300), inputSchema: t.inputSchema || { type: 'object' }, outputSchema: { type: ['object', 'array', 'string', 'number', 'boolean', 'null'] }, limits: { timeoutMs: 120000, maxBytes: 1 << 19 } };
+  }).filter((c) => !C.capabilityErrors(c).length); // 계약 모양에 안 맞으면 등록 안 함
 }
 
 /**
@@ -36,7 +37,8 @@ function capsFrom(tools) {
  * @param {(tool: string, args: object) => Promise<{text: string, isError?: boolean}>} o.callTool  기존 정책·기록을 거치는 도구 부름
  * @param {() => object} [o.project]  project.inspect 읽기 요약
  */
-function createFacade({ sandbox, capabilities, callTool, project = () => ({}), now = Date.now, maxRuns = 50 }) {
+function createFacade({ sandbox, capabilities, callTool, project = () => ({}), now = Date.now, maxRuns = 50, broker = null }) {
+  if (broker) return brokerFacade({ sandbox, broker, project, now, maxRuns });
   const runs = new Map(); // runId → 기록(이 façade가 만든 것만 — 위조 runId는 없음)
 
   function search(q = {}) {
@@ -59,30 +61,30 @@ function createFacade({ sandbox, capabilities, callTool, project = () => ({}), n
     runs.set(runId, rec);
     while (runs.size > maxRuns) runs.delete(runs.keys().next().value);
     const handle = async (method, p, ctx) => {
-      if (ctx.runId !== runId) throw Object.assign(new Error('다른 실행의 부름'), { code: 'cross-run' });
+      if (ctx.runId !== runId) throw Object.assign(new Error('다른 실행의 부름'), { code: C.CODES.RUN_UNKNOWN });
       if (method === 'capabilities.search') return search(p || {}).filter((c) => allowed.has(c.id));
       if (method === 'capabilities.describe') return describe(p && p.ids).filter((c) => !c.id || allowed.has(c.id) || c.error);
       if (method === 'project.inspect') return { runId, ...project(), capabilities: allowed.size };
       if (method === 'artifacts.read') {
         const a = rec.artifacts.get(String(p && p.handle));
-        if (!a) throw Object.assign(new Error('이 실행의 handle이 아니에요'), { code: 'bad-handle' });
+        if (!a) throw Object.assign(new Error('이 실행의 handle이 아니에요'), { code: 'bad-handle' }); // 위조·남의 run handle
         const off = Math.max(0, Number(p.range && p.range.offset) || 0), lim = Math.max(1, Math.min(32768, Number(p.range && p.range.limit) || 16384));
         return { handle: p.handle, offset: off, total: a.length, text: a.slice(off, off + lim) };
       }
       if (method === 'tools.call') {
         const id = String(p && p.id), cap = allowed.get(id);
         const callId = `${runId}.${rec.calls.length + 1}`;
-        if (!cap) { rec.calls.push({ callId, id, ok: false, why: 'not-allowed' }); throw Object.assign(new Error(`허락되지 않은 capability: ${id.slice(0, 80)}`), { code: 'not-allowed' }); }
+        if (!cap) { rec.calls.push({ callId, id, ok: false, why: C.CODES.CAP_NOT_ALLOWED }); throw Object.assign(new Error(`허락되지 않은 capability: ${id.slice(0, 80)}`), { code: C.CODES.CAP_NOT_ALLOWED }); }
         const args = p.args && typeof p.args === 'object' && !Array.isArray(p.args) ? p.args : {};
-        const r = await callTool(cap.tool, args);
-        const text = String((r && r.text) ?? '');
-        const c = { callId, id, ok: !(r && r.isError), bytes: text.length };
-        rec.calls.push(c);
-        let data = text; try { data = JSON.parse(text); } catch { /* 글 그대로 */ }
-        if (text.length <= INLINE_MAX) return { status: c.ok ? 'ok' : 'failed', callId, route: 'mcp', data };
+        const bad = C.validate(cap.inputSchema, args);
+        if (bad.length) { rec.calls.push({ callId, id, ok: false, why: C.CODES.SCHEMA }); return C.rejected(callId, 'mcp', C.CODES.SCHEMA, bad.slice(0, 5).join(' · ')); }
+        const res = C.fromLegacy(callId, 'mcp', await callTool(cap.tool, args)); // CallResult(계약) — 글은 text, JSON이면 data
+        const text = String(res.text ?? '');
+        rec.calls.push({ callId, id, ok: res.status === 'ok', bytes: text.length, digest: C.argDigest(args).sha256 });
+        if (text.length <= INLINE_MAX) { delete res.text; return res; }
         const h = `art-${runId.slice(3)}-${rec.artifacts.size + 1}`;
         rec.artifacts.set(h, text);
-        return { status: c.ok ? 'ok' : 'failed', callId, route: 'mcp', artifactId: h, bytes: text.length, preview: text.slice(0, 400) };
+        return { status: res.status, callId, route: 'mcp', artifactIds: [h], artifactId: h, bytes: text.length, preview: text.slice(0, 400), ...(res.error ? { error: { ...res.error, detail: res.error.detail.slice(0, 400) } } : {}) };
       }
       throw Object.assign(new Error('모르는 SDK'), { code: 'unknown-method' });
     };
@@ -94,7 +96,7 @@ function createFacade({ sandbox, capabilities, callTool, project = () => ({}), n
   function view(rec, withValue) { return { runId: rec.runId, status: rec.status, intent: rec.intent, ...(withValue ? { value: rec.result } : {}), error: rec.error, stats: rec.stats, calls: rec.calls, logs: rec.logs, artifacts: [...rec.artifacts.keys()] }; }
   function inspect({ runId } = {}) {
     const rec = runs.get(String(runId));
-    if (!rec) return { isError: true, text: '이 세션의 cm_execute가 만든 runId가 아니에요' };
+    if (!rec) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` };
     return { isError: false, text: JSON.stringify(view(rec, true)).slice(0, 100000) };
   }
   /** façade 도구 하나 — 답: { text, isError } */
@@ -108,6 +110,65 @@ function createFacade({ sandbox, capabilities, callTool, project = () => ({}), n
     return { isError: true, text: `모르는 façade 도구: ${name}` };
   }
   return { call, search, describe, execute, inspect, runs };
+}
+
+/**
+ * CM-01 broker가 오면(cm-broker.cjs — 표면: createRun·call·search·describe·inspect·endRun, 상태표 "CM-01 계약") 같은 façade를 broker 위에.
+ * runId·한도·허락 목록은 broker.createRun이 정함(worker·AI가 아님). 읽기만(effect 'read'). handle 보관은 여기(run 범위).
+ */
+function brokerFacade({ sandbox, broker, project, now, maxRuns }) {
+  const runs = new Map();
+  const readIds = () => broker.search('', { effect: 'read', limit: 500 }).map((c) => c.id);
+  const sdk = (rec) => async (method, p, ctx) => {
+    if (ctx.runId !== rec.runId) throw Object.assign(new Error('다른 실행의 부름'), { code: C.CODES.RUN_UNKNOWN });
+    if (method === 'capabilities.search') return broker.search(String((p && p.query) || ''), { app: p && p.app, effect: 'read', limit: Math.min(50, Number(p && p.limit) || 10) }).filter((c) => rec.allowed.has(c.id));
+    if (method === 'capabilities.describe') return broker.describe(Array.isArray(p && p.ids) ? p.ids.slice(0, 20) : []).filter((c) => rec.allowed.has(c.id));
+    if (method === 'project.inspect') return { runId: rec.runId, ...project(), capabilities: rec.allowed.size };
+    if (method === 'artifacts.read') {
+      const a = rec.artifacts.get(String(p && p.handle));
+      if (!a) throw Object.assign(new Error('이 실행의 handle이 아니에요'), { code: 'bad-handle' });
+      const off = Math.max(0, Number(p.range && p.range.offset) || 0), lim = Math.max(1, Math.min(32768, Number(p.range && p.range.limit) || 16384));
+      return { handle: p.handle, offset: off, total: a.length, text: a.slice(off, off + lim) };
+    }
+    if (method === 'tools.call') {
+      const id = String(p && p.id);
+      if (!rec.allowed.has(id)) throw Object.assign(new Error(`허락되지 않은 capability: ${id.slice(0, 80)}`), { code: C.CODES.CAP_NOT_ALLOWED });
+      const r = await broker.call(rec.runId, id, p.args && typeof p.args === 'object' && !Array.isArray(p.args) ? p.args : {});
+      const text = String(r.text ?? '');
+      if (text.length <= INLINE_MAX) { const { text: _t, ...rest } = r; return rest; }
+      const h = `art-${rec.runId.replace(/[^a-z0-9]/gi, '').slice(-12)}-${rec.artifacts.size + 1}`;
+      rec.artifacts.set(h, text);
+      const { text: _t, data: _d, ...rest } = r;
+      return { ...rest, artifactIds: [h], artifactId: h, bytes: text.length, preview: text.slice(0, 400) };
+    }
+    throw Object.assign(new Error('모르는 SDK'), { code: 'unknown-method' });
+  };
+  async function execute({ code, intent } = {}) {
+    if (typeof code !== 'string') return { isError: true, text: 'code(글)가 필요해요' };
+    const ids = readIds();
+    const ctx = await broker.createRun({ intent: String(intent || '').slice(0, 300), capabilities: ids }); // 서버가 runId·한도
+    if (!ctx || !ctx.runId) return { isError: true, text: JSON.stringify(ctx || { status: 'rejected' }) };
+    const rec = { runId: ctx.runId, allowed: new Set(ctx.allowedCapabilities || []), artifacts: new Map(), started: now() };
+    runs.set(rec.runId, rec); while (runs.size > maxRuns) runs.delete(runs.keys().next().value);
+    const r = await sandbox.run({ runId: rec.runId, code, handle: sdk(rec) });
+    try { await broker.endRun(rec.runId); } catch { /* 이미 끝남 */ }
+    rec.result = { runId: rec.runId, status: r.status, value: r.value ?? null, error: r.error || null, stats: r.stats || null, logs: r.logs || [], artifacts: [...rec.artifacts.keys()] };
+    return { isError: r.status !== 'ok', text: JSON.stringify(rec.result).slice(0, 100000) };
+  }
+  async function call(name, args) {
+    try {
+      if (name === 'cm_search') return { text: JSON.stringify(broker.search(String((args && args.query) || ''), { app: args && args.app, effect: 'read', limit: Math.min(50, Number(args && args.limit) || 10) })) };
+      if (name === 'cm_describe') return { text: JSON.stringify(broker.describe(Array.isArray(args && args.ids) ? args.ids : [])) };
+      if (name === 'cm_execute') return await execute(args);
+      if (name === 'cm_inspect') {
+        const rec = runs.get(String(args && args.runId));
+        if (!rec) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` };
+        return { text: JSON.stringify({ ...rec.result, journal: broker.inspect(rec.runId) }).slice(0, 100000) };
+      }
+    } catch (e) { return { isError: true, text: `${(e && e.code) || 'error'}: ${String((e && e.message) || e).slice(0, 300)}` }; }
+    return { isError: true, text: `모르는 façade 도구: ${name}` };
+  }
+  return { call, execute, runs };
 }
 
 /** Code Mode 켜짐(hybrid-preview) — 기본 꺼짐: 기존 경로 그대로(설계 11절 feature flag) */

@@ -17,12 +17,22 @@ const APP_TOOLS = Object.freeze([
 /** 지시문 한 줄(첫 짓기 · 앱 도구가 붙었을 때) */
 const appNote = () => '- Renat Table itself (the work in the app): app_recipe({name, law?, voice?, picture?}) puts a checked starter chain that already sounds and shows in ONE call — use it FIRST so a real result exists within seconds, with your own expressions for the request; then app_read_work and app_apply_steps({steps}) (same step language as the final JSON, a few steps per call) to reshape, add and connect so it becomes the piece the request asks for — the starter is only a starting point, change or replace it freely. A rejected call changes nothing and tells you why — fix and call again. Nodes you put in this way are already in the work: the final JSON then holds only what is left (it may have "steps": []), and its "intent" may name those nodes by their real ids. For rhythm, melody or song form over time use app_music({ops}) — tracks and clips on the endless arrangement (beats; 120 bpm → 1 bar = 2 s = the common pulse); app_read_work shows it under "sequencer".';
 
+/** 앱 안 작품 도구의 인자 검사(cm-policy.cjs checkCall과 callApp이 같이 부름 — CM-01) — 거절 글 또는 null */
+function appArgsProblem(name, args) {
+  if (name === 'app_read_work') return null;
+  if (name === 'app_recipe') return !args || !RECIPES.includes(args.name) ? `name: ${RECIPES.join(' | ')}` : null;
+  if (name === 'app_music') { const ops = args && Array.isArray(args.ops) ? args.ops : null; return !ops || !ops.length || ops.length > 64 ? 'ops: 1~64개 배열이 필요해요' : null; }
+  if (name !== 'app_apply_steps') return `모르는 도구: ${name}`;
+  const steps = args && Array.isArray(args.steps) ? args.steps : null;
+  return !steps || !steps.length || steps.length > 64 ? 'steps: 1~64개 배열이 필요해요' : null;
+}
+
 /** 도구 부름 — work: app-work-main.cjs의 { ask } · run.writes.app에 기록 */
 async function callApp(name, args, work, run, rec, done) {
   const fail = (e) => ({ ok: false, error: e.message });
+  const why = appArgsProblem(name, args); if (why) return done(why, true);
   if (name === 'app_read_work') { const r = await work.ask({ op: 'read' }).catch(fail); return r.ok ? done(r.text) : done(r.error, true); }
   if (name === 'app_recipe') {
-    if (!args || !RECIPES.includes(args.name)) return done(`name: ${RECIPES.join(' | ')}`, true);
     const params = {};
     for (const k of ['law', 'voice', 'picture']) if (typeof args[k] === 'string' && args[k].trim()) params[k] = args[k].slice(0, 2000);
     const r = await work.ask({ op: 'recipe', name: args.name, params }).catch(fail);
@@ -30,18 +40,15 @@ async function callApp(name, args, work, run, rec, done) {
     return r.ok ? done(r.text) : done(r.error, true);
   }
   if (name === 'app_music') {
-    const ops = args && Array.isArray(args.ops) ? args.ops : null;
-    if (!ops || !ops.length || ops.length > 64) return done('ops: 1~64개 배열이 필요해요', true);
+    const ops = args.ops;
     const r = await work.ask({ op: 'music', ops }).catch(fail);
     if (r.ok) run.writes.app.push({ at: rec.at, music: ops.length });
     return r.ok ? done(r.text) : done(r.error, true);
   }
-  if (name !== 'app_apply_steps') return done(`모르는 도구: ${name}`, true);
-  const steps = args && Array.isArray(args.steps) ? args.steps : null;
-  if (!steps || !steps.length || steps.length > 64) return done('steps: 1~64개 배열이 필요해요', true);
+  const steps = args.steps;
   const r = await work.ask({ op: 'apply', steps }).catch(fail);
   if (r.ok) run.writes.app.push({ at: rec.at, steps: steps.length });
   return r.ok ? done(r.text) : done(r.error, true);
 }
 
-module.exports = { APP_TOOLS, RECIPES, callApp, appNote };
+module.exports = { APP_TOOLS, RECIPES, callApp, appNote, appArgsProblem };
