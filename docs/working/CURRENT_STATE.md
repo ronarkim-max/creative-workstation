@@ -1,6 +1,11 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금(11-25 09:25) P48(4ee5be6) PC 설치 · 전체 검사 통과(단위 2969 · 데스크톱·파이썬 · e2e 전부) · 가이드 상태표 CORE_GUIDE_STATUS_20261125.md
+- PC 실측: 소리 시험 작품 재생 → Max 시험 패치가 월드 박 36개 받음(WORLD-UDP-01 실기기 확인) · 앱 출력 표시 'Max 63'.
+- 새로 찾은 결함: Max로 가는 핑 음이 너무 많이 감(몇 초에 수천 개 — 노트 켜짐만 가야 함). 원인 미조사.
+- Max 소리: 출력 장치 ASIO Focusrite로 바꿨으나 시험 패치 소리 크기 상자 0 — 들리는지 사용자 확인 필요.
+
 ## 지금(11-25 07:45) SOUND-TEST-01 · MAX-REOPEN-01 · WORLD-UDP-01 — 커밋 19604e8f(claude/ui-r5), PC 실행본 미반영(P47 그대로)
 - 사용자 11-24 07:19 "맥스 퓨어데이터 소리 나오게 … 간단한걸로 새로만들어 테스트용": 소리 시험 작품 integrations/artworks/sound-test(핑→Max · Pd 사인 · FM→결과 소리). 조수정 파일은 그대로.
 - 앱 안 Pd·앱 소리: VM 시험(실시간과 같은 엔진)에서 신호 있음 · PC에서 LUFS −17 표시(듣기는 사용자만).
