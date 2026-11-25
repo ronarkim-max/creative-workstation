@@ -4299,6 +4299,8 @@
     "node PD-EXT-GEN 진짜 Pd: cw_bitcrush~ 짓기 → 격리 pd-serve 로드 → &quot;4비트(값 ≤ 17개) · 8샘플마다 잡기&quot; 통과 · 틀린 쓰기(16비트 · 잡기 1 — 거의 그대로)는 실패",
     "node PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제한이 끊고 · 0 나누기 충돌·NaN도 격리 안에서만(이 프로세스는 그대로)",
     "node PD-EXT-GEN 승인 문: 검증 전 요청 거절 · AI 도구(pd_ext_approve)는 요청만 · ext-approve.cjs는 터미널 아니면 거절 · 사람 승인 뒤에만 쓰는 Pd(PD_EXT_USE)에 보임",
-    "node PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun"
+    "node PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun",
+    "node PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절",
+    "node PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`가 패치 폴더의 External을 로드해 1초를 WAV로 쓰고 · wavcheck가 의도(배음·양자화)를 판정(PC test-ext.ps1과 같은 패치·판정)"
   ]
 }

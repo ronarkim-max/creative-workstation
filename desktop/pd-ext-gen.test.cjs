@@ -116,3 +116,50 @@ test('PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는
     assert.equal(bad.isError, true);
   } finally { await srv.close(); }
 });
+
+// ---- Windows(PC) 길 — VM에서 할 수 있는 만큼(PC 실제 실행은 docs/working/PD_EXT_GEN_20261125.md 5절 순서로 PC에서) ----
+const W = require(path.join(EXT, 'ext-win.cjs'));
+const HAVE_WINCC = spawnSync('sh', ['-c', 'command -v clang && command -v lld-link && command -v llvm-dlltool']).status === 0;
+const VANILLA = '/home/claude/pd-native-ext/vanilla/pd';
+
+test('PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절', { skip: HAVE_WINCC ? false : 'clang·lld-link·llvm-dlltool 없음' }, () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-ext-win-')), inc = path.join(d, 'inc');
+  try {
+    // VM 전용 막대 헤더(MSVC 대상 · CRT 없음) — PC에서는 zig가 mingw 헤더를 가짐
+    fs.mkdirSync(inc); fs.copyFileSync(path.join(process.env.PD_SRC || '/home/claude/ext/pure-data_pure-data/src', 'm_pd.h'), path.join(inc, 'm_pd.h'));
+    fs.writeFileSync(path.join(inc, 'math.h'), 'float sinf(float); float cosf(float); float fabsf(float); float floorf(float); float powf(float, float); float tanhf(float); float sqrtf(float);\n');
+    fs.writeFileSync(path.join(inc, 'string.h'), 'typedef unsigned long long size_t; void *memset(void *, int, size_t); void *memcpy(void *, const void *, size_t); int system(const char *);\n');
+    fs.writeFileSync(path.join(inc, 'stdio.h'), 'typedef struct _iobuf FILE;\n'); fs.writeFileSync(path.join(inc, 'assert.h'), '#define assert(x) ((void)0)\n');
+    const run = (cmd, args) => { const r = spawnSync(cmd, args, { cwd: d, encoding: 'utf8' }); assert.equal(r.status, 0, `${cmd}: ${r.stderr}`); };
+    run(process.execPath, [path.join(EXT, 'ext-win.cjs'), 'def', 'pd.def']);
+    fs.writeFileSync(path.join(d, 'crt.def'), 'LIBRARY msvcrt.dll\r\nEXPORTS\r\nsinf\r\ncosf\r\nfabsf\r\nfloorf\r\npowf\r\ntanhf\r\nsqrtf\r\nmemset\r\nmemcpy\r\nsystem\r\n');
+    run('llvm-dlltool', ['-d', 'pd.def', '-l', 'pd.lib', '-m', 'i386:x86-64']); run('llvm-dlltool', ['-d', 'crt.def', '-l', 'crt.lib', '-m', 'i386:x86-64']);
+    fs.writeFileSync(path.join(d, 'f.c'), 'int _fltused = 0;\n'); run('clang', ['--target=x86_64-pc-windows-msvc', '-c', 'f.c', '-o', 'f.obj']);
+    const dll = (name, src) => { fs.writeFileSync(path.join(d, 'e.c'), src); run('clang', ['--target=x86_64-pc-windows-msvc', '-ffreestanding', '-O2', '-std=c99', '-Iinc', '-c', 'e.c', '-o', 'e.obj']);
+      run('lld-link', ['/dll', '/noentry', `/out:${name}.dll`, 'e.obj', 'f.obj', 'pd.lib', 'crt.lib']); return W.checkImports(path.join(d, `${name}.dll`), name); };
+    for (const ex of EXAMPLES) {
+      const r = dll(g.cSym(ex.spec.name), g.generate(ex.spec)); const r2 = W.checkImports(path.join(d, `${g.cSym(ex.spec.name)}.dll`), ex.spec.name);
+      assert.equal(r2.ok, true, JSON.stringify(r2)); assert.equal(r2.machine, 'x86_64'); assert.ok(r2.exports.includes(`${g.cSym(ex.spec.name)}_setup`));
+      assert.ok(r2.imports['pd.dll'].every((f) => W.PD_IMPORTS.includes(f) || W.PD_DATA.includes(f))); assert.ok(r2.imports['pd.dll'].includes('dsp_add')); void r;
+    }
+    const evil = dll('cw_evil5', '#include <string.h>\n__declspec(dllexport) void cw_evil5_setup(void) { system("calc"); }\n');
+    assert.equal(evil.ok, false); assert.ok(evil.bad.some((b) => /system/.test(b)));
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`가 패치 폴더의 External을 로드해 1초를 WAV로 쓰고 · wavcheck가 의도(배음·양자화)를 판정(PC test-ext.ps1과 같은 패치·판정)', { skip: NOENG || (fs.existsSync(VANILLA) ? false : `바닐라 pd 없음 — build-vanilla-pd.sh`) }, () => {
+  for (const ex of EXAMPLES) {
+    const b = g.build({ spec: ex.spec }, { dryRun: false }); assert.equal(b.ok, true);
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-ext-batch-'));
+    try {
+      fs.copyFileSync(path.join(b.dir, 'lib', `${ex.spec.name}.pd_linux`), path.join(d, `${ex.spec.name}.pd_linux`));
+      const args = /cw_\w+~ ([^;]*);/.exec(ex.test.patch)[1];
+      fs.writeFileSync(path.join(d, 'test.pd'), W.testPatch(ex.spec.name, args, 'out.wav'));
+      const pre = g.sandboxPrefix({ seconds: 20, cpu: 10, fsizeMB: 8 }).pre;
+      const r = spawnSync(pre[0], [...pre.slice(1), VANILLA, '-nogui', '-batch', '-noprefs', '-nosound', '-nomidi', '-open', 'test.pd'], { cwd: d, encoding: 'utf8', timeout: 30000 });
+      assert.equal(r.status, 0, r.stderr); assert.ok(fs.existsSync(path.join(d, 'out.wav')), r.stderr);
+      const v = W.wavCheck(path.join(d, 'out.wav'), ex.spec.name);
+      assert.equal(v.pass, true, JSON.stringify(v)); assert.equal(v.frames, 48000);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  }
+});
