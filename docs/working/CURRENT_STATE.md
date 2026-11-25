@@ -38,6 +38,17 @@
 - Philosophy fit: 실시간 화면이 장면 실제 설정(Cycles 커스틱 켬·재질 Transmission·IOR·Metallic·Alpha)을 따름 — 사람이 Blender에서 그 값을 바꾸면 실시간 그림자도 따름 · 줄인 것 없음 · 근사 몫은 숨기지 않음.
 - Implemented by Claude(서브 작업) · Verified with 위 시험 + rt-compare 수치(VM 소프트웨어 GL) · Remaining risks PC NVIDIA 화면 미확인 · Approval pending 없음 · 사용자 다음 행동: 없음(PC 실행본 때 장 II 결정 뒤 둔덕 밝기 확인).
 
+## ZIP-01 파라미터 스무딩 빠진 곳(지퍼 잡음) 고침(11-25 · `claude/core-music3` · 가이드 P1-07 'DSP 정확성·음질·실시간 안정성') — PC·귀 미확인
+- 찾은 곳(코드 읽기 + 측정): ① 체인 효과(필터·VCA·드라이브·딜레이·리버브)가 들리는 값(eff)을 **32프레임 격자마다 계단**으로 씀(조절 격자 MUSIC-PRO 4) — LFO → VCA·드라이브 믹스 같은 조절, 값 램프 중에 1.5 kHz 계단 잡음 ② **마스터·리턴 음량**은 그래프 교체 때 한 표본에 뜀(트랙 음량만 5 ms 한 극이 있었음).
+- 고침(코드로 · 새 화면·새 값 없음): `worklets/music-fx.ts` `ramp` — 값이 바뀌면 바뀐 프레임부터 그 격자 칸 끝까지 곧게, 칸 끝 표본에서 정확히 새 값(근사 없음) · 절대 프레임만의 함수라 블록 크기와 무관 · 값이 그대로면 곱하는 수가 예전과 비트 같음. 필터는 TPT(ZDF) SVF라 g·k를 표본마다 바꿔도 안정 → g·k를 곧게. 드라이브는 `drive-dsp.ts` `processR`(표본마다 pre·mix·out). 마스터·리턴은 `glide`(트랙 음량과 같은 5 ms). 파일 크기 상한 때문에 마스터 뒤 부드러운 한계 `lim`을 music-fx로 옮김(식 그대로).
+- 잰 값(같은 시험을 고치기 전 엔진 5dc0a378로 잼 · 48k): VCA level에 LFO 8 Hz — 2차 차분 최대 0.00507 → 0.000180(−29 dB) · 드라이브 mix 0→1 — 0.0221 → 0.000914(−28 dB) · 마스터 0 → −20 dB — 한 표본 뜀 0.120(사인 기울기의 27.7배) → 뜀 없음(0.94배).
+- 실시간 = WAV: 값이 움직이는 작품(LFO·마스터 바꿈)도 블록 64·128·333·한 번에 비트 같음(새 시험) · 기존 동일성·골든 해시·드라이브 앨리어싱·실시간 할당 감시(ramp·glide·processR 추가) 그대로 통과.
+- 시험: `src/loop/music-zipper.test.ts` 7(새 — ZIP 4 · DEN 3) · `music-rt-safety` 감시 목록 넓힘 · 음악 단위 24파일 250 · `tools/music-worklet.test.ts` 4 · tsc. 전체 `npm run check`는 안 돌림(지시).
+- 함께(DEN-01 · 보고서 '조사의 빈틈' denormal 대책): 소리가 멎은 뒤 필터 상태가 비정규 수(3e−323)에 **영영 머묾**을 잼(충격 → 120초 고요) → 필터·딜레이·리버브 되먹임 저역 상태를 1e−30(−600 dB) 아래면 0으로. 마지막 10초 필터 계산 259.7 → 22.9 ms(이 컨테이너, 참고) · 시험 3(비정규 0개 · 상태 정확히 0). 기존 골든 해시·동일성 그대로 통과.
+- 대가·한계(정직): 조절이 최대 한 칸(32프레임 = 0.67 ms) 늦게 다 닿음 · 악기(FM·샘플 등) 안의 값은 이번에 안 봄 · 딜레이 tone·리버브 decay/damping은 계단 그대로(느리게 바뀌는 값) · 귀로 확인 안 함(요청표 102).
+- 읽은 원문: AGENTS.md·CLAUDE.md · 부모 지시 전문 · 상태표 P1-07 절 · 조사 보고서 `음악 워크스테이션 품질 설계.md` 적용 계획 표 전부 · MUSIC_PRO_IMPLEMENTATION 남은 것 · music-dsp·music-fx·drive-dsp·master-dsp 전체.
+- Philosophy fit: 넓힘 — 사람이 값을 움직이고 LFO로 흔드는 표현이 계단 잡음 없이 들림(정밀 편집의 결과가 그대로 소리로). 줄인 것 없음(새 강제 없음 · 값 그대로면 소리 비트 같음).
+
 ## EXT-EDIT-IN-01 외부 프로그램에서 직접 고친 것 반영 — Blender 고친 파일 받아들이기 넓힘 · TD·Max 선 번호(11-25 · `claude/core-extedit` · 가이드 P0-01) — PC 미반영
 - 한 일(Blender): MOMENT-01의 상태 비교를 `app/src/loop/blend-edit-in.ts`로 옮겨 넓힘(blend-moment.ts는 다시 내보냄). 사이드카 `state`에 노드 자리·설정 전부(글+종류)·램프·곡선·값 노드 출력 · 재질 노드 트리 전부(`shaders`) · 모디파이어 평문 설정·렌더 켜기 · 부모 역행렬 · 앱이 더한 표 · 메시 점·면·UV 지문(기본 도형이면 `primitive`) · 키프레임(물체·GN 그룹·재질 트리) · 드라이버를 더함. 새 구조 편집 셋(`blender_struct_edit.py` — 되돌리기 짝 포함): `node-move` · `mod-set`(수정자 설정) · `fcurve-set`(키프레임 곡선 통째). `invert` partial(편집마다 따로 — 거절은 Blender가 말한 이유, 나머지는 앞 편집이 든 장면 기준으로 차례로). 앱 `adoptResolve`가 되돌리기를 사이드카에 물어 작품 명령 한 칸으로(받아들이기 칸 '순간'은 그대로 — 새 화면 없음).
 - 함께 고친 결함(코드로): 앱이 더한 셰이더 무늬 노드(Noise 등)를 빼기(=실행 취소)가 거절되던 것(안쪽 Texture Mapping 블록 — 새 노드와 같으면 받음) · 앱이 더한 기본 도형에 UV가 없던 것(Blender Add → Mesh와 점·면·UV가 같게 — 여섯 도형) · -0 든 되돌리기를 작품 형식이 거절하던 것.
