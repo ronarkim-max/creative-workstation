@@ -58,6 +58,9 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   onPdFudi: callback => { const handler = (_event, batch) => callback(batch); ipcRenderer.on('cw:pd-fudi', handler); return () => ipcRenderer.removeListener('cw:pd-fudi', handler); },
   onAppWorkAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:app-work-ask', handler); return () => ipcRenderer.removeListener('cw:app-work-ask', handler); },
   appWorkAnswer: answer => ipcRenderer.invoke('cw:app-work-answer', answer),
+  // CM-06: Code Mode 후보를 기존 AI 카드로 · 사람이 채택·부분 채택·되돌리기(cm-adopt-main.cjs)
+  onCmRun: callback => { const handler = (_event, x) => callback(x); ipcRenderer.on('cw:cm-run', handler); return () => ipcRenderer.removeListener('cw:cm-run', handler); },
+  cmAdopt: payload => ipcRenderer.invoke('cw:cm-adopt', payload),
   onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },
   pdAnswer: payload => ipcRenderer.invoke('cw:pd-answer', payload),
   onBlendState: callback => {

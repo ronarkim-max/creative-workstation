@@ -76,6 +76,9 @@ export interface CreativeConnections {
   /** LIVE-BUILD-01: AI의 MCP 도구(app_read_work·app_apply_steps)가 앱 안 작품에 묻는 것 — 화면이 같은 검사로 넣고 답함 */
   onAppWorkAsk?(callback: (q: { id: number; op: 'ready' | 'read' | 'apply' | 'recipe' | 'music'; steps?: unknown[]; ops?: unknown[]; name?: string; params?: { law?: string; voice?: string; picture?: string } }) => void): () => void
   appWorkAnswer?(answer: { id: number; ok: boolean; text?: string; error?: string }): Promise<{ status: 'ok' | 'ignored' }>
+  /** CM-06: Code Mode 후보(미리 보기·되돌림)를 기존 AI 카드로 · 사람의 채택·부분 채택·되돌리기(cm-adopt.ts) */
+  onCmRun?(callback: (x: import('./cm-adopt.ts').CmPush) => void): () => void
+  cmAdopt?(a: import('./cm-adopt.ts').CmAct): Promise<import('./cm-adopt.ts').CmActResult>
   onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void

@@ -16,14 +16,15 @@ const WRITE_TOOLS = [
 ];
 
 /** @param {{ sandbox: object, registry: object, journal: object, car?: object, app?: object, av: () => object, now?: () => number }} o */
-function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now }) {
-  const tx = createRunTx({ registry, journal, car, app, av, now });
+function createWriteFacade({ sandbox, registry, journal, car = null, app = null, av, now = Date.now, makeTx = null }) {
+  // CM-06: makeTx = run 상태 기계를 감싸 다른 앱(따로 도는 Pd 엔진 등)의 baseline·되돌리기를 더하는 곳(cm-create.cjs) — 없으면 예전 그대로
+  const tx = makeTx ? makeTx({ registry, journal, car, app, av, now }) : createRunTx({ registry, journal, car, app, av, now });
   const recs = new Map();
-  const sdk = (runId, allowed) => async (method, p, ctx) => {
+  const sdk = (runId, allowed, seed) => async (method, p, ctx) => {
     if (ctx.runId !== runId) throw Object.assign(new Error('다른 실행의 부름'), { code: C.CODES.RUN_UNKNOWN });
     if (method === 'capabilities.search') return tx.broker.search(String((p && p.query) || ''), { app: p && p.app, limit: Math.min(50, Number(p && p.limit) || 20), runId });
     if (method === 'capabilities.describe') return tx.broker.describe(Array.isArray(p && p.ids) ? p.ids.slice(0, 20) : [], { runId });
-    if (method === 'project.inspect') return { runId, state: (tx.state(runId) || {}).state, capabilities: allowed.size };
+    if (method === 'project.inspect') return { runId, seed, state: (tx.state(runId) || {}).state, capabilities: allowed.size }; // seed = 서버가 정한 이 run의 seed(CM-06 실험 — 프로그램이 읽어 변형에 씀)
     if (method === 'tools.call') {
       const id = String(p && p.id);
       const r = await tx.broker.call(runId, id, p.args && typeof p.args === 'object' && !Array.isArray(p.args) ? p.args : {});
@@ -31,20 +32,20 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
     }
     throw Object.assign(new Error('모르는 SDK'), { code: 'unknown-method' });
   };
-  async function execute({ code, intent, capabilities } = {}) {
+  async function execute({ code, intent, capabilities, apps, seed } = {}) {
     if (typeof code !== 'string') return { status: 'rejected', error: { code: C.CODES.SCHEMA, detail: 'code(글)가 필요해요' } };
-    const ctx = await tx.begin({ intent: String(intent || '').slice(0, 300), capabilities });
+    const ctx = await tx.begin({ intent: String(intent || '').slice(0, 300), capabilities, ...(Array.isArray(apps) ? { apps } : {}), ...(Number.isInteger(seed) ? { seed } : {}) });
     if (!ctx || !ctx.runId) return ctx;
-    const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId, new Set(ctx.allowedCapabilities)) });
+    const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId, new Set(ctx.allowedCapabilities), ctx.seed) });
     const f = await tx.finish(ctx.runId, w);
-    const out = { runId: ctx.runId, ...f, worker: { status: w.status, value: w.value ?? null, error: w.error || null, logs: (w.logs || []).slice(-20) } };
+    const out = { runId: ctx.runId, intent: String(intent || '').slice(0, 300), seed: ctx.seed, code, ...f, worker: { status: w.status, value: w.value ?? null, error: w.error || null, logs: (w.logs || []).slice(-20) } };
     recs.set(ctx.runId, out); while (recs.size > 50) recs.delete(recs.keys().next().value);
     return out;
   }
   const inspect = (runId) => (recs.has(runId) ? { ...recs.get(runId), tx: tx.state(runId), journal: tx.broker.inspect(runId) } : null);
   async function call(name, args = {}) {
     try {
-      if (name === 'cm_execute') { const r = await execute(args); return { isError: r.status === 'rejected' || r.state === 'blocked', text: JSON.stringify(r).slice(0, 100000) }; }
+      if (name === 'cm_execute') { const r = await execute(args); const { code: _c, ...rr } = r; return { isError: r.status === 'rejected' || r.state === 'blocked', text: JSON.stringify(rr).slice(0, 100000) }; }
       if (name === 'cm_rollback') { if (!recs.has(String(args.runId))) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; const r = await tx.rollback(String(args.runId), 'AI가 취소'); return { isError: r.status !== 'ok', text: JSON.stringify(r) }; }
       if (name === 'cm_inspect') { const r = inspect(String(args.runId)); return r ? { text: JSON.stringify(r).slice(0, 100000) } : { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; }
     } catch (e) { return { isError: true, text: `${(e && e.code) || 'error'}: ${String((e && e.message) || e).slice(0, 300)}` }; }
@@ -65,19 +66,44 @@ module.exports = { WRITE_TOOLS, createWriteFacade, codeModeWriteOn };
  * 채택(commit)은 사람만: ai-mcp가 돌려주는 codeModeWrite.commit(runId, {parts}) — 화면 승인 단추 연결은 다음 작업(CM-03 문서 5절).
  */
 function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now }) {
-  let f = null; let blenderOk = false;
-  const facade = () => (f = f || createWriteFacade({ sandbox: sandbox(), registry: registry(), journal: journal(), car, app: work ? { ask: work.ask } : null, av: () => ({ blender: { ok: blenderOk && !!car }, app: { ok: !!work } }), now }));
+  let f = null, cr = null; let blenderOk = false;
+  const cm = work && work.cm; // CM-06: 사람 채택 자리(cm-adopt-main.cjs — 기존 AI 카드로 미리 보기를 보내고 채택·되돌리기를 받음)
+  const facade = () => {
+    if (f) return f;
+    const j = journal(), reg = registry();
+    f = createWriteFacade({ sandbox: sandbox(), registry: reg, journal: j, car, app: work ? { ask: work.ask } : null, av: () => ({ blender: { ok: blenderOk && !!car }, app: { ok: !!work } }), now });
+    const { createCreative } = require('./cm-create.cjs');
+    cr = createCreative({ facade: f, journal: j, registry: f.tx.registry, now });
+    if (cm) cm.host({ commit: f.commit, rollback: f.rollback, view: (id) => cr.view(f.inspect(id)), reproduce: cr.reproduce, saveProcedure: cr.saveProcedure, registerProcedure: cr.registerProcedure });
+    return f;
+  };
+  const push = (x) => { try { if (cm && x) cm.notify(x); } catch { /* 화면 없음 — 후보는 host에 남음 */ } };
   return {
     on,
-    /** 그 부름의 도구 목록에 쓰기 façade(읽기 façade의 cm_execute를 쓰기 쪽으로 바꿈) */
+    /** 그 부름의 도구 목록에 쓰기 façade(읽기 façade의 cm_execute를 쓰기 쪽으로 바꿈) + CM-06 실험·절차 목록 */
     tools(tools, av) {
       if (!on) return tools;
       blenderOk = !!(av && av.blender && av.blender.ok);
       const inspect = { name: 'cm_inspect', description: 'Code Mode: status, journal and diff of a run started by cm_execute in this session.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } };
-      return [...tools.filter((t) => t.name !== 'cm_execute' && t.name !== 'cm_inspect'), ...WRITE_TOOLS, inspect];
+      const { CREATE_TOOLS } = require('./cm-create.cjs');
+      return [...tools.filter((t) => t.name !== 'cm_execute' && t.name !== 'cm_inspect'), ...WRITE_TOOLS, inspect, ...CREATE_TOOLS];
     },
-    handles: (name) => on && /^cm_(execute|rollback|inspect)$/.test(name),
-    call: (name, args) => facade().call(name, args),
+    /** CM-06: 창작 경로(첫 짓기·대화 수정·실험·구조 분석)에 Code Mode를 기본 후보로 — 켜졌을 때만 MCP 안내에 한 단락 */
+    note: (text, tools) => (on && Array.isArray(tools) && tools.some((t) => t.name === 'cm_execute') ? `${text}\n\n${require('./cm-create.cjs').CODE_MODE_NOTE}` : text),
+    handles: (name) => on && /^cm_(execute|rollback|inspect|explore|procedures)$/.test(name),
+    async call(name, args) {
+      const fa = facade();
+      if (name === 'cm_explore') {
+        const job = await cr.explore({ code: args.code, intent: args.intent, seeds: args.seeds });
+        push({ kind: 'job', job });
+        return { isError: job.status === 'rejected', text: JSON.stringify(job).slice(0, 100000) };
+      }
+      if (name === 'cm_procedures') return { text: JSON.stringify(cr.registered()).slice(0, 100000) };
+      const r = await fa.call(name, args);
+      if (name === 'cm_execute') { try { const id = JSON.parse(r.text).runId; if (id) push({ kind: 'run', run: cr.view(fa.inspect(id)) }); } catch { /* 답 글 그대로 */ } }
+      if (name === 'cm_rollback' && args && args.runId) push({ kind: 'run', run: cr.view(fa.inspect(String(args.runId))) });
+      return r;
+    },
     commit: (runId, opts) => facade().commit(runId, opts),
     rollback: (runId) => facade().rollback(runId),
   };

@@ -21,3 +21,9 @@
 .ai-build-card td, .ai-build-card th, .ai-build-card code, .ai-build-card pre { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
 .ai-build-mcp summary { cursor: pointer; }
 .ai-build-live { margin: 4px 0; padding-left: 18px; font-size: 12px; max-height: 9em; overflow: auto; overflow-wrap: anywhere; }
+/* CM-06: Code Mode 후보 — 같은 카드 꼴(AI 짓기 카드와 같이 뜨면 아래쪽으로 비켜 섬) */
+.ai-build-card.cm-adopt { top: auto; bottom: 16px; transform: translateX(-50%); max-height: 70vh; }
+.cm-adopt-run + .cm-adopt-run, .cm-adopt-job + .cm-adopt-run { border-top: 1px solid rgb(var(--ink-rgb) / .12); margin-top: 10px; padding-top: 10px; }
+.cm-parts { border: 0; padding: 0; margin: 6px 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.ai-build-intent tr[data-status="failed"] td:nth-child(2) { color: #ff8a80; }
+.ai-build-intent tr[data-status="validated"] td:nth-child(2) { color: #8be28b; }

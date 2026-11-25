@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { listenAppWork } from './ai-live-work.ts'
 import { setCmStore } from './cm-work.ts'
+import { CmAdoptCard } from './cm-adopt-card.tsx'
 import { createPortal } from 'react-dom'
 import type { DocumentStore } from '../model/history.ts'
 import { aiBuild, PHASE_TEXT } from './ai-build-progress.ts'
@@ -42,7 +43,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
   useEffect(() => listenAppWork(), []) // LIVE-BUILD-01: AI의 app_apply_steps가 이 작품에 바로 넣음(첫 짓기 중에만 답함)
   useEffect(() => { setCmStore(store); return () => setCmStore(null) }, [store]) // CM-03: Code Mode 쓰기 질문(cm-*)이 이 작품에 답함(데스크톱 플래그 꺼지면 묻지 않음)
   const revision = useSyncExternalStore(store.subscribe, () => store.getSnapshot().committedRevision, () => store.getSnapshot().committedRevision)
-  if (s.status === 'idle') return null
+  if (s.status === 'idle') return <CmAdoptCard /> // CM-06: Code Mode 후보도 같은 카드 꼴(새 패널 아님 · 후보가 없으면 안 그림)
   const card = <section className="ai-build-card" role="region" aria-label="AI 짓기" aria-live="polite">
     {s.status === 'running' && <>
       <h2><span className="ai-build-spin" aria-hidden="true" />{s.ai}가 작품을 짓고 있어요</h2>
@@ -79,5 +80,5 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
     </>}
   </section>
-  return createPortal(card, document.body)
+  return <>{createPortal(card, document.body)}<CmAdoptCard /></>
 }
