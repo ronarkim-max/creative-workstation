@@ -1,0 +1,484 @@
+{
+ "at": "2026-11-25T06:00:31.204Z",
+ "commit": "5bb0eed6",
+ "host": "VM Linux · node v22.23.4",
+ "engine": "pd-serve (Pd 0.56.5 f009fd8 + libpd ba0dc63) — 실행 중 엔진에서 RENDER",
+ "stdio": {
+  "tools": 34,
+  "getStateMs": {
+   "p50": 0.065,
+   "p95": 0.369,
+   "max": 1.052
+  },
+  "runCodeFmMs": 40.8,
+  "runCodeOk": true
+ },
+ "results": [
+  {
+   "task": "FM 신디",
+   "guide": "기본 FM 신디사이저",
+   "ok": true,
+   "toolCalls": 1,
+   "verifyCalls": 1,
+   "wallMs": 70,
+   "latencyMs": {
+    "mean": 40.299,
+    "max": 40.299
+   },
+   "respBytes": 251,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 55.245,
+   "pdServeRssKb": 4108,
+   "nodeRssKb": 83680,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "fm: 통과 — 측대역 fc±k·fm(k≤2) 모두 있음",
+     "healthy: 통과 — 정상(NaN·클리핑·DC·무음 없음)"
+    ],
+    "measured": [
+     {
+      "sidebandsDb": [
+       -3.963,
+       -4.172,
+       -15.816,
+       -15.784
+      ],
+      "betweenDb": -99.793
+     },
+     {
+      "rms": 0.141,
+      "peak": 0.2,
+      "dc": 0,
+      "clipped": 0,
+      "nan": 0
+     }
+    ]
+   },
+   "notes": []
+  },
+  {
+   "task": "폴리포닉(poly 4 + 하위 패치 목소리 4)",
+   "guide": "복잡한 폴리포닉 신디사이저",
+   "ok": true,
+   "toolCalls": 5,
+   "verifyCalls": 2,
+   "wallMs": 86,
+   "latencyMs": {
+    "mean": 10.828,
+    "max": 50.983
+   },
+   "respBytes": 1333,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 68.365,
+   "pdServeRssKb": 4080,
+   "nodeRssKb": 84492,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "chord": {
+     "pass": true,
+     "verdicts": [
+      "chord: 통과 — 음 262·330·392Hz 있음",
+      "healthy: 통과 — 정상(NaN·클리핑·DC·무음 없음)"
+     ],
+     "measured": [
+      {
+       "presentDb": [
+        0.348,
+        0.531,
+        0.278
+       ],
+       "absentDb": []
+      },
+      {
+       "rms": 0.144,
+       "peak": 0.354,
+       "dc": 0,
+       "clipped": 0,
+       "nan": 0
+      }
+     ]
+    },
+    "noteOff": {
+     "pass": true,
+     "verdicts": [
+      "chord: 통과 — 음 262·392Hz 있음, 330Hz 꺼짐"
+     ],
+     "measured": [
+      {
+       "presentDb": [
+        0.348,
+        0.278
+       ],
+       "absentDb": [
+        -87.038
+       ]
+      }
+     ]
+    }
+   },
+   "notes": [
+    "생성 연산 98개(목소리 하위 패치 4개 포함) = 도구 부름 1번"
+   ]
+  },
+  {
+   "task": "그래뉼러(낟알 20/s, 낟알마다 음높이 무작위)",
+   "guide": "Granular Synthesizer",
+   "ok": true,
+   "toolCalls": 1,
+   "verifyCalls": 1,
+   "wallMs": 71,
+   "latencyMs": {
+    "mean": 36.315,
+    "max": 36.315
+   },
+   "respBytes": 299,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 42.551,
+   "pdServeRssKb": 4600,
+   "nodeRssKb": 89996,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "density: 통과 — 초당 20낟알",
+     "domRange: 통과 — 주 성분 821.646Hz",
+     "healthy: 통과 — 정상(NaN·클리핑·DC·무음 없음)"
+    ],
+    "measured": [
+     {
+      "grainsPerSec": 20,
+      "onsets": 40
+     },
+     {
+      "dominantHz": 821.646
+     },
+     {
+      "rms": 0.217,
+      "peak": 0.5,
+      "dc": 0,
+      "clipped": 0,
+      "nan": 0
+     }
+    ]
+   },
+   "notes": []
+  },
+  {
+   "task": "피드백 지연 고리(100ms·이득 0.5)",
+   "guide": "피드백 기반 사운드 생성",
+   "ok": true,
+   "toolCalls": 2,
+   "verifyCalls": 1,
+   "wallMs": 69,
+   "latencyMs": {
+    "mean": 21.854,
+    "max": 42.865
+   },
+   "respBytes": 481,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 28.468,
+   "pdServeRssKb": 5176,
+   "nodeRssKb": 100364,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "decay: 통과 — 감쇠 T60 0.997s",
+     "healthy: 통과 — 정상(NaN·클리핑·DC·무음 없음)"
+    ],
+    "measured": [
+     {
+      "t60": 0.997,
+      "slopeDbPerSec": -60.206,
+      "peak": 0.3
+     },
+     {
+      "rms": 0.011,
+      "peak": 0.3,
+      "dc": 0,
+      "clipped": 0,
+      "nan": 0
+     }
+    ]
+   },
+   "notes": []
+  },
+  {
+   "task": "FFT 스펙트럼 처리(rfft~ 마스크 저역 2kHz, block~ 1024)",
+   "guide": "FFT 기반 Spectral Processing",
+   "ok": true,
+   "toolCalls": 4,
+   "verifyCalls": 1,
+   "wallMs": 94,
+   "latencyMs": {
+    "mean": 10.356,
+    "max": 37.814
+   },
+   "respBytes": 689,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 63.344,
+   "pdServeRssKb": 4908,
+   "nodeRssKb": 104736,
+   "errors": 1,
+   "recovered": 1,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "filter: 통과 — lowpass −3dB 1986.969Hz · 8배 지점 -67.443dB",
+     "finite: 통과 — 유한·소리 있음(피크 0.68, |x|≥1 0샘플 — 원본 Max 패치가 풀 스케일)"
+    ],
+    "measured": [
+     {
+      "cutoffHz": 1986.969,
+      "attenuationAt8xDb": -67.443,
+      "passbandDb": -0.891
+     },
+     {
+      "rms": 0.168,
+      "peak": 0.68,
+      "clipped": 0
+     }
+    ]
+   },
+   "notes": [
+    "1차 pd_run_code: ok=false — [\"op 22: 연결 noise~:0 → pd spec:0 신호 출구(~)를 제어 입구에 이을 수 없음\"] (사전 검사 결함: Pd가 inlet~의 class를 'inlet'으로 알려 바깥 [pd] 입구를 제어로 셈 — patch-control.cjs syncParent)",
+    "2차 pd_restore_patch(.pd 글) ok=true 상자 4 연결 3",
+    "창 없음·겹침 1(사각 블록) — 블록 경계 불연속은 남음(−3dB·8배 감쇠로만 판정)"
+   ]
+  },
+  {
+   "task": "대규모 1000상자·1000연결(신호 사슬)",
+   "guide": "다수의 객체와 연결",
+   "ok": true,
+   "toolCalls": 2,
+   "verifyCalls": 1,
+   "wallMs": 103,
+   "latencyMs": {
+    "mean": 42.352,
+    "max": 81.203
+   },
+   "respBytes": 2271,
+   "pdServeCpuMs": 20,
+   "nodeCpuMs": 73.21,
+   "pdServeRssKb": 5256,
+   "nodeRssKb": 114592,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "sine: 통과 — 440.039Hz 사인(배음 -145.214dB)",
+     "healthy: 통과 — 정상(NaN·클리핑·DC·무음 없음)"
+    ],
+    "measured": [
+     {
+      "dominantHz": 440.039,
+      "amp": 0.489,
+      "worstHarmDb": -145.214
+     },
+     {
+      "rms": 0.354,
+      "peak": 0.5,
+      "dc": 0,
+      "clipped": 0,
+      "nan": 0
+     }
+    ],
+    "renderMsPer1s": 7.459,
+    "realtimeFactor": 134.06
+   },
+   "notes": [
+    "엔진 다시 읽기: 상자 1000 · 연결 1000 · 거래 43ms"
+   ]
+  },
+  {
+   "task": "같은 짓기를 낱개 도구로(상자 200·연결 199)",
+   "guide": "대규모 — 낱개 부름 비교(공개 MCP 방식)",
+   "ok": true,
+   "toolCalls": 401,
+   "verifyCalls": 0,
+   "wallMs": 769,
+   "latencyMs": {
+    "mean": 1.909,
+    "max": 5.513
+   },
+   "respBytes": 80275,
+   "pdServeCpuMs": 300,
+   "nodeCpuMs": 462.663,
+   "pdServeRssKb": 3936,
+   "nodeRssKb": 124320,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": null,
+   "notes": [
+    "상자 200 · 연결 199"
+   ]
+  },
+  {
+   "task": "실시간 파라미터 수정(소리 나는 중 주파수·이득)",
+   "guide": "실시간 파라미터 수정",
+   "ok": true,
+   "toolCalls": 4,
+   "verifyCalls": 3,
+   "wallMs": 62,
+   "latencyMs": {
+    "mean": 11.578,
+    "max": 43.487
+   },
+   "respBytes": 1028,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 33.972,
+   "pdServeRssKb": 3952,
+   "nodeRssKb": 125600,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "before": {
+     "pass": true,
+     "verdicts": [
+      "sine: 통과 — 440.039Hz 사인(배음 -145.448dB)"
+     ],
+     "measured": [
+      {
+       "dominantHz": 440.039,
+       "amp": 0.244,
+       "worstHarmDb": -145.448
+      }
+     ]
+    },
+    "afterSet": {
+     "pass": true,
+     "verdicts": [
+      "sine: 통과 — 880.041Hz 사인(배음 -158.891dB)"
+     ],
+     "measured": [
+      {
+       "dominantHz": 880.041,
+       "amp": 0.228,
+       "worstHarmDb": -158.891
+      }
+     ]
+    },
+    "afterEdit": {
+     "pass": true,
+     "verdicts": [
+      "sine: 통과 — 880.041Hz 사인(배음 -158.892dB)",
+      "amp: 통과 — 피크 0.1"
+     ],
+     "measured": [
+      {
+       "dominantHz": 880.041,
+       "amp": 0.091,
+       "worstHarmDb": -158.892
+      },
+      {
+       "peak": 0.1,
+       "rms": 0.071
+      }
+     ]
+    },
+    "setValueMs": 0.31
+   },
+   "notes": [
+    "osc~는 고치지 않아 위상·연결 유지(제자리 글 고치기: *~만 다시 만듦)"
+   ]
+  },
+  {
+   "task": "오류 삽입 → 진단 → 복구",
+   "guide": "오류를 삽입한 패치의 진단 및 복구",
+   "ok": true,
+   "toolCalls": 11,
+   "verifyCalls": 2,
+   "wallMs": 22,
+   "latencyMs": {
+    "mean": 0.372,
+    "max": 2.449
+   },
+   "respBytes": 2439,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 23.585,
+   "pdServeRssKb": 4192,
+   "nodeRssKb": 125600,
+   "errors": 5,
+   "recovered": 5,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "chord: 통과 — 음 440·220Hz 있음",
+     "healthy: 통과 — 정상(NaN·클리핑·DC·무음 없음)"
+    ],
+    "measured": [
+     {
+      "presentDb": [
+       0.098,
+       0.061
+      ],
+      "absentDb": []
+     },
+     {
+      "rms": 0.25,
+      "peak": 0.5,
+      "dc": 0,
+      "clipped": 0,
+      "nan": 0
+     }
+    ]
+   },
+   "notes": [
+    "진단: {\"failed\":[\"oscc~ 440\"],\"lint\":[\"feedback-loop-no-delay@1\",\"no-output@\",\"failed-object@0\",\"engine-error@\"]}",
+    "복구 거래 ok=true · 복구 뒤 점검 0건",
+    "사전 검사 거절: [\"op 1: 연결 +~:0 → metro 100:0 신호 출구(~)를 제어 입구에 이을 수 없음\",\"op 2: Pd가 \\\"notanobject~\\\" 상자를 못 만듦(이름·인자 확인)\"] · 패치 바이트 그대로=true"
+   ]
+  },
+  {
+   "task": "Max 패치 변환(ref/b FM 비브라토 .maxpat → maxpat2pd --ops → pd_apply)",
+   "guide": "기존 Max 패치의 Pd 변환",
+   "ok": true,
+   "toolCalls": 3,
+   "verifyCalls": 2,
+   "wallMs": 183,
+   "latencyMs": {
+    "mean": 6.364,
+    "max": 16.648
+   },
+   "respBytes": 1916,
+   "pdServeCpuMs": 0,
+   "nodeCpuMs": 70.491,
+   "pdServeRssKb": 4492,
+   "nodeRssKb": 126880,
+   "errors": 0,
+   "recovered": 0,
+   "dsp": {
+    "pass": true,
+    "verdicts": [
+     "domRange: 통과 — 주 성분 347.6Hz",
+     "finite: 통과 — 유한·소리 있음(피크 1, |x|≥1 1샘플 — 원본 Max 패치가 풀 스케일)",
+     "band: 통과 — 330–550Hz 띠 에너지 몫 0.997"
+    ],
+    "measured": [
+     {
+      "dominantHz": 347.6
+     },
+     {
+      "rms": 0.707,
+      "peak": 1,
+      "clipped": 1
+     },
+     {
+      "share": 0.997
+     }
+    ]
+   },
+   "notes": [
+    "ref/b 연산 10개 한 거래 ok=true",
+    "tidewell_fdn 연산 → ok=false phase=check 오류 30건 예: [\"op 1: Pd가 \\\"max/udpreceive 7405\\\" 상자를 못 만듦(이름·인자 확인)\",\"op 24: Pd가 \\\"max/gate 1\\\" 상자를 못 만듦(이름·인자 확인)\"]"
+   ]
+  }
+ ]
+}

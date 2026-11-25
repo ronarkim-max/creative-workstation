@@ -108,6 +108,17 @@ registerCheck('density', (c, x) => {
   return { pass: ok, measured: { grainsPerSec: r3(rate), onsets: on.length }, reason: ok ? `초당 ${r3(rate)}낟알` : `초당 ${r3(rate)}낟알 ≠ ${want}` }
 })
 
+/** 이미 가진 신호(예: 실행 중 엔진에서 그린 것)에 검사기 적용 — sigs: 이름 → 신호(out0·out1·프로브 id) */
+export function judge(sigs: Record<string, Float32Array>, sr: number, checks: CheckSpec[]): { pass: boolean; verdicts: Verdict[] } {
+  const ctx: Ctx = { sr, sig(name = 'out0', skip = 0) { const s = sigs[name]; if (!s) throw new Error(`신호 '${name}' 없음`); return s.subarray(Math.round(skip * sr)) } }
+  const verdicts = checks.map((c): Verdict => {
+    const fn = registry.get(c.kind)
+    if (!fn) return { kind: c.kind, pass: false, measured: {}, reason: `모르는 검사 '${c.kind}'` }
+    try { return { kind: c.kind, ...fn(c, ctx) } } catch (e) { return { kind: c.kind, pass: false, measured: {}, reason: `검사 오류: ${(e as Error).message}` } }
+  })
+  return { pass: verdicts.every((v) => v.pass), verdicts }
+}
+
 /** 명세 실행: 진짜 엔진에서 그리고 검사기마다 판정 */
 export function verify(patch: string, spec: IntentSpec, engine: RunOptions['engine'] = 'wasm'): VerifyResult {
   const run = runPatch(patch, { seconds: spec.seconds, probes: spec.probes, before: spec.before, engine })
