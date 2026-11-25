@@ -18,3 +18,9 @@
 | 12 후속 계획 | 미착수 | |
 
 규칙: 코드·Mock 통과만으로 완료 아님(실제 Pd 엔진 실행 결과 필요). 기존 Max 연동 삭제 금지. 오디오 스레드에 AI·네트워크·파일 I/O 금지. PC 새 설치(Cyclone·ELSE 등)는 사용자 승인 후.
+
+
+## Windows 실기기(11-25 14:45, 사용자 PC Pure Data 0.57-0 `pd.com -nogui -batch`)
+- 시험 패치 `Documents\Creative-Workstation\pd-wintest\sine440.pd`(osc~ 440 → *~ 0.5 → writesf~ 1초, `; pd dsp 1`·`; pd quit`) → wav 192080바이트(48 kHz·float32·48000표본).
+- VM의 pd-dsptest 분석(analysis.ts)으로 잼: 주 성분 **440.04 Hz**, RMS **0.35355**(=0.5/√2), peak 0.5, DC −2e−8, 배음 −60 dB 아래 없음, 잘림 0 → **Windows 진짜 Pd에서 의도(440 Hz 사인) 확인**.
+- 처음 두 번 실패(기록): ① [t b b] 오른쪽이 writesf~에 bang → 'no method for bang' ② -batch에서 `pd dsp 1` 없이 → 헤더만(80바이트). 둘 다 시험 패치 결함(Pd 규칙: batch도 DSP를 켜야 함) — Skill에 넣을 지식.
