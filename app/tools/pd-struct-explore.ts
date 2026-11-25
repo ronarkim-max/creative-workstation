@@ -1,0 +1,105 @@
+/**
+ * SEMPORT-07(AI-EXT-01 · 지시 5절 "기존 MAP-Elites를 파라미터 변경에서 구조·연결·상태 규칙 탐색으로"): Pd 패치의 **생성 구조**를 바꾸는 탐색.
+ * - 보관소 규칙은 기존 `src/loop/map-elites.ts`의 것(qdSearch — 칸 = 두 성질 · 칸 대표 = 칸 가운데에 가까운 것 · **미학 점수 없음**). 새 엔진 아님.
+ * - 유전자 = 타입이 있는 그래프 바꾸기 목록(신호 선에 끼움): delayfb(이름 붙은 지연선 되먹임 — 상태) · lop(저역) · ring(링 변조 — 다른 발진기 연결) · clip(구동 + 자르기 — 비선형).
+ *   길이가 바뀜(0~4단). 파라미터는 단마다. 같은 보관소에 파라미터만 바꾸는 기준선(구조 고정)도 같은 함수로.
+ * - 평가 = 진짜 Pd(pd-serve) 오프라인 그리기. 성질 = 스펙트럼 무게중심(log2 Hz) × 시간 변화(20 ms RMS 포락의 변동 계수).
+ *   **무음도 깨짐이 아님**(의도적 무음을 실패로 세지 않음) — 깨짐 = NaN·Inf·엔진 오류 줄·못 만든 상자만.
+ * - 후보마다 Pd 글 + 바뀐 생성 원리 목록(사람이 고르고 Pd 칸에서 직접 고침). 오디오 스레드와 무관(오프라인 시험 도구).
+ */
+import { qdSearch, type QdResult, type Measured } from '../src/loop/map-elites.ts'
+import { spectralCentroid } from '../src/loop/ddsp.ts'
+import { runPatch } from './pd-dsptest/engine.ts'
+
+export type Stage =
+  | { kind: 'delayfb'; ms: number; gain: number }
+  | { kind: 'lop'; hz: number }
+  | { kind: 'ring'; hz: number }
+  | { kind: 'clip'; drive: number }
+export interface StructGenome { base: number; stages: Stage[] }
+export const KINDS: Stage['kind'][] = ['delayfb', 'lop', 'ring', 'clip']
+const lin = (r: () => number, a: number, b: number) => a + (b - a) * r()
+const logr = (r: () => number, a: number, b: number) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * r())
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4
+export function randomStage(r: () => number, kind = KINDS[Math.floor(r() * KINDS.length)]!): Stage {
+  switch (kind) {
+    case 'delayfb': return { kind, ms: r4(logr(r, 5, 400)), gain: r4(lin(r, 0, 0.95)) }
+    case 'lop': return { kind, hz: r4(logr(r, 80, 8000)) }
+    case 'ring': return { kind, hz: r4(logr(r, 0.5, 2000)) }
+    case 'clip': return { kind, drive: r4(logr(r, 1, 30)) }
+  }
+}
+function nudge(s: Stage, r: () => number): Stage {
+  const f = (v: number, a: number, b: number, log = true) => r4(Math.min(b, Math.max(a, log ? v * Math.exp((r() - 0.5) * 0.8) : v + (r() - 0.5) * 0.3 * (b - a))))
+  switch (s.kind) {
+    case 'delayfb': return { kind: s.kind, ms: f(s.ms, 5, 400), gain: f(s.gain, 0, 0.95, false) }
+    case 'lop': return { kind: s.kind, hz: f(s.hz, 80, 8000) }
+    case 'ring': return { kind: s.kind, hz: f(s.hz, 0.5, 2000) }
+    case 'clip': return { kind: s.kind, drive: f(s.drive, 1, 30) }
+  }
+}
+
+/** 유전자 → Pd 글(.pd) — 원천 [osc~ base] → 단들 → [*~ 0.3] → [dac~]. 이름 붙은 지연선은 단마다 다른 $0 이름(SEMPORT-02 규칙) */
+export function patchOf(g: StructGenome): string {
+  const L: string[] = ['#N canvas 0 50 900 700 12;'], C: string[] = []
+  let n = 0, y = 20
+  const obj = (t: string, x = 20) => { L.push(`#X obj ${x} ${y} ${t};`); y += 30; return n++ }
+  let cur = obj(`osc~ ${g.base}`)
+  g.stages.forEach((s, k) => {
+    if (s.kind === 'lop') { const o = obj(`lop~ ${s.hz}`); C.push(`${cur} 0 ${o} 0`); cur = o }
+    else if (s.kind === 'ring') { const m = obj('osc~ ' + s.hz, 200), o = obj('*~'); C.push(`${cur} 0 ${o} 0`, `${m} 0 ${o} 1`); cur = o }
+    else if (s.kind === 'clip') { const d = obj(`*~ ${s.drive}`), o = obj('clip~ -1 1'); C.push(`${cur} 0 ${d} 0`, `${d} 0 ${o} 0`); cur = o }
+    else { // 되먹임 지연: in → [+~] → [delwrite~ $0-fbK 1000] ; [delread~ $0-fbK ms] → [*~ gain] → [+~] 오른쪽 · 출력 = [+~]
+      const sum = obj('+~'), w = obj(`delwrite~ \\$0-fb${k} 1000`), rd = obj(`delread~ \\$0-fb${k} ${s.ms}`, 200), gn = obj(`*~ ${s.gain}`, 200)
+      C.push(`${cur} 0 ${sum} 0`, `${sum} 0 ${w} 0`, `${rd} 0 ${gn} 0`, `${gn} 0 ${sum} 1`); cur = sum
+    }
+  })
+  const out = obj('*~ 0.3'), dac = obj('dac~')
+  C.push(`${cur} 0 ${out} 0`, `${out} 0 ${dac} 0`, `${out} 0 ${dac} 1`)
+  return [...L, ...C.map((c) => `#X connect ${c};`)].join('\n') + '\n'
+}
+/** 바뀐 생성 원리(사람이 읽는 말) — 숫자 차이가 아니라 규칙 */
+export const principleOf = (g: StructGenome) => g.stages.length ? g.stages.map((s) => s.kind === 'delayfb' ? `되먹임 지연 ${s.ms} ms × ${s.gain}` : s.kind === 'lop' ? `저역 ${s.hz} Hz` : s.kind === 'ring' ? `링 변조 ${s.hz} Hz` : `구동 ×${s.drive} → 자르기`).join(' → ') : '원천만'
+export const ruleSet = (g: StructGenome) => [...new Set(g.stages.map((s) => s.kind))].sort().join('+') || '(없음)'
+
+export const SR = 16000, SECONDS = 1
+export const RANGES: [[number, number], [number, number]] = [[Math.log2(50), Math.log2(8000)], [0, 1.2]]
+/** 진짜 Pd에서 그려 두 성질. 무음 = 무게중심 바닥 칸·변동 0(깨짐 아님) */
+export function measureStruct(g: StructGenome): Measured & { rms?: number } {
+  let r
+  try { r = runPatch(patchOf(g), { seconds: SECONDS, engine: 'native', sampleRate: SR }) } catch (e) { return { ok: false, desc: [0, 0], why: `엔진: ${(e as Error).message.slice(0, 60)}` } }
+  if (/error|couldn't create/i.test(r.log)) return { ok: false, desc: [0, 0], why: '엔진 오류 줄' }
+  const x = r.out[0]!
+  for (let i = 0; i < x.length; i++) if (!Number.isFinite(x[i]!)) return { ok: false, desc: [0, 0], why: 'NaN/Inf' }
+  const win = Math.round(SR * 0.02), env: number[] = []
+  for (let i = 0; i + win <= x.length; i += win) { let s = 0; for (let j = i; j < i + win; j++) s += x[j]! * x[j]!; env.push(Math.sqrt(s / win)) }
+  const mean = env.reduce((a, b) => a + b, 0) / env.length, rms = mean
+  if (mean < 1e-6) return { ok: true, desc: [RANGES[0][0], 0], rms } // 무음 — 그대로 보관(깨짐 아님)
+  const sd = Math.sqrt(env.reduce((a, b) => a + (b - mean) ** 2, 0) / env.length)
+  const c = spectralCentroid(x.subarray(0, 8192), SR)
+  return { ok: true, desc: [Math.log2(Math.max(50, c)), sd / mean], rms }
+}
+
+export type Mode = 'param-only' | 'struct-random' | 'struct-map-elites'
+/** 파라미터만(구조 고정 = 저역 → 링 두 단) / 구조 무작위 / 구조 MAP-Elites — 같은 보관소 규칙·같은 예산 */
+export function explore(mode: Mode, o: { budget: number; seed: number; bins?: [number, number] }): QdResult<StructGenome> {
+  const fixed: Stage['kind'][] = ['lop', 'ring']
+  const random = (r: () => number): StructGenome => mode === 'param-only'
+    ? { base: r4(logr(r, 55, 440)), stages: fixed.map((k) => randomStage(r, k)) }
+    : { base: r4(logr(r, 55, 440)), stages: Array.from({ length: Math.floor(r() * 5) }, () => randomStage(r)) }
+  const mutate = (p: StructGenome, r: () => number, other: StructGenome): StructGenome => {
+    const st = p.stages.map((s) => ({ ...s }))
+    const u = r()
+    if (u < 0.2 && st.length < 4) st.splice(Math.floor(r() * (st.length + 1)), 0, randomStage(r)) // 단 더하기(연결 바꿈)
+    else if (u < 0.35 && st.length) st.splice(Math.floor(r() * st.length), 1) // 단 빼기
+    else if (u < 0.5 && st.length) { const i = Math.floor(r() * st.length); st[i] = randomStage(r) } // 단 종류 바꾸기
+    else if (u < 0.6 && other.stages.length) { const s = other.stages[Math.floor(r() * other.stages.length)]!; if (st.length < 4) st.push({ ...s }) } // 다른 엘리트의 규칙 가져오기(재조합)
+    else if (st.length) { const i = Math.floor(r() * st.length); st[i] = nudge(st[i]!, r) } // 파라미터
+    return { base: r() < 0.2 ? r4(Math.min(440, Math.max(55, p.base * Math.exp((r() - 0.5) * 0.6)))) : p.base, stages: st }
+  }
+  return qdSearch<StructGenome>({ ranges: RANGES, bins: o.bins ?? [6, 6], budget: o.budget, initial: Math.min(8, o.budget), seed: o.seed, random, mutate, evaluate: measureStruct, search: mode === 'struct-map-elites' ? 'map-elites' : 'random' })
+}
+export function summary(a: QdResult<StructGenome>) {
+  const el = a.cells.filter((c): c is NonNullable<typeof c> => !!c)
+  return { filled: a.filled, evaluations: a.evaluations, runnable: (a.evaluations - a.broken.count) / a.evaluations, broken: a.broken.reasons, distinctRules: new Set(el.map((e) => ruleSet(e.genome))).size, rules: [...new Set(el.map((e) => ruleSet(e.genome)))].sort() }
+}

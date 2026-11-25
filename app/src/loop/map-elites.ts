@@ -113,6 +113,34 @@ export function randomSearch(spec: MapElitesSpec): ArchiveResult {
   return a
 }
 
+// ------------------------------------------------------------------ SEMPORT-07: 같은 보관소 규칙의 일반판 — 유전자가 수 벡터가 아니어도(구조 바꾸기 목록 등)
+/** 칸 = 두 성질 · 칸 대표 = 칸 가운데에 가까운 것(미학 점수 없음 — 위 insert와 같은 규칙) · 못 쓴 것은 이유와 함께 셈 */
+export interface QdSpec<G> {
+  ranges: [[number, number], [number, number]]; bins: [number, number]; budget: number; initial: number; seed: number
+  random(rnd: () => number): G
+  /** 보관소의 엘리트 하나(또는 둘)에서 새 유전자 */
+  mutate(parent: G, rnd: () => number, other: G): G
+  evaluate(g: G): Measured
+  /** 'map-elites'(엘리트에서 변이) · 'random'(같은 예산 전부 무작위 — 기준선) */
+  search?: 'map-elites' | 'random'
+}
+export interface QdElite<G> { genome: G; desc: [number, number]; cell: number; at: number }
+export interface QdResult<G> { cells: (QdElite<G> | null)[]; bins: [number, number]; ranges: [[number, number], [number, number]]; evaluations: number; broken: { count: number; reasons: Record<string, number> }; filled: number; curve: number[] }
+export function qdSearch<G>(spec: QdSpec<G>): QdResult<G> {
+  const rnd = rng32(spec.seed), a: QdResult<G> = { cells: new Array(spec.bins[0] * spec.bins[1]).fill(null), bins: spec.bins, ranges: spec.ranges, evaluations: 0, broken: { count: 0, reasons: {} }, filled: 0, curve: [] }
+  for (let n = 0; n < spec.budget; n++) {
+    const elites = a.cells.filter((c): c is QdElite<G> => !!c)
+    const g = spec.search === 'random' || n < spec.initial || !elites.length ? spec.random(rnd) : spec.mutate(elites[Math.floor(rnd() * elites.length)]!.genome, rnd, elites[Math.floor(rnd() * elites.length)]!.genome)
+    const m = spec.evaluate(g); a.evaluations++
+    if (!m.ok) { a.broken.count++; const w = m.why ?? '알 수 없음'; a.broken.reasons[w] = (a.broken.reasons[w] ?? 0) + 1; a.curve.push(a.filled); continue }
+    const cell = cellOf(m.desc, a.ranges, a.bins), cur = a.cells[cell]
+    if (!cur) { a.cells[cell] = { genome: g, desc: m.desc, cell, at: a.evaluations }; a.filled++ }
+    else if (centerDist(m.desc, cell, a.ranges, a.bins) < centerDist(cur.desc, cell, a.ranges, a.bins)) a.cells[cell] = { genome: g, desc: m.desc, cell, at: a.evaluations }
+    a.curve.push(a.filled)
+  }
+  return a
+}
+
 // ------------------------------------------------------------------ 음악에 붙이기 — 유전자 = 트랙 체인 모듈 값(사람이 음악 편집에서 직접 고치는 바로 그 값)
 export interface MusicGene { trackId: string; moduleId: string; moduleType: string; paramId: string; def: ModuleParamDef }
 

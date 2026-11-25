@@ -1,0 +1,173 @@
+{
+ "rows": [
+  {
+   "seed": 1,
+   "mode": "param-only",
+   "filled": 10,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 1,
+   "rules": [
+    "lop+ring"
+   ]
+  },
+  {
+   "seed": 1,
+   "mode": "struct-random",
+   "filled": 11,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 7,
+   "rules": [
+    "(없음)",
+    "clip+delayfb+lop+ring",
+    "clip+lop+ring",
+    "delayfb",
+    "delayfb+lop",
+    "delayfb+ring",
+    "ring"
+   ]
+  },
+  {
+   "seed": 1,
+   "mode": "struct-map-elites",
+   "filled": 8,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 6,
+   "rules": [
+    "(없음)",
+    "clip",
+    "delayfb",
+    "delayfb+ring",
+    "lop+ring",
+    "ring"
+   ]
+  },
+  {
+   "seed": 2,
+   "mode": "param-only",
+   "filled": 10,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 1,
+   "rules": [
+    "lop+ring"
+   ]
+  },
+  {
+   "seed": 2,
+   "mode": "struct-random",
+   "filled": 13,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 10,
+   "rules": [
+    "(없음)",
+    "clip",
+    "clip+delayfb+lop+ring",
+    "clip+delayfb+ring",
+    "clip+lop+ring",
+    "clip+ring",
+    "delayfb",
+    "delayfb+lop",
+    "delayfb+lop+ring",
+    "ring"
+   ]
+  },
+  {
+   "seed": 2,
+   "mode": "struct-map-elites",
+   "filled": 8,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 8,
+   "rules": [
+    "(없음)",
+    "clip",
+    "clip+delayfb+lop+ring",
+    "clip+delayfb+ring",
+    "clip+lop",
+    "delayfb+lop+ring",
+    "lop",
+    "ring"
+   ]
+  },
+  {
+   "seed": 3,
+   "mode": "param-only",
+   "filled": 10,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 1,
+   "rules": [
+    "lop+ring"
+   ]
+  },
+  {
+   "seed": 3,
+   "mode": "struct-random",
+   "filled": 12,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 9,
+   "rules": [
+    "clip+delayfb",
+    "clip+delayfb+lop+ring",
+    "clip+delayfb+ring",
+    "clip+lop+ring",
+    "clip+ring",
+    "delayfb",
+    "delayfb+lop",
+    "delayfb+ring",
+    "lop+ring"
+   ]
+  },
+  {
+   "seed": 3,
+   "mode": "struct-map-elites",
+   "filled": 12,
+   "evaluations": 48,
+   "runnable": 1,
+   "broken": {},
+   "distinctRules": 7,
+   "rules": [
+    "clip+delayfb+ring",
+    "clip+lop+ring",
+    "clip+ring",
+    "delayfb",
+    "delayfb+lop",
+    "delayfb+lop+ring",
+    "lop+ring"
+   ]
+  }
+ ],
+ "table": [
+  {
+   "mode": "param-only",
+   "filled": 10,
+   "distinctRules": 1,
+   "runnable": 1
+  },
+  {
+   "mode": "struct-random",
+   "filled": 12,
+   "distinctRules": 8.666666666666666,
+   "runnable": 1
+  },
+  {
+   "mode": "struct-map-elites",
+   "filled": 9.333333333333334,
+   "distinctRules": 7,
+   "runnable": 1
+  }
+ ]
+}
