@@ -1,4 +1,4 @@
-# CM-07 A/B/C bench runner for the user's Windows PC (no repo needed). ASCII only (PowerShell 5.1 safe).
+﻿# CM-07 A/B/C bench runner for the user's Windows PC (no repo needed). ASCII only (PowerShell 5.1 safe).
 # Usage (in this folder):  powershell -NoProfile -ExecutionPolicy Bypass -File .\run-bench.ps1 [-Tasks B01,B02,B09] [-Arms A,B,C] [-Reps 1] [-Model opus] [-Effort medium] [-Cli claude|fake] [-Seed n] [-Blender <blender.exe>] [-PdServe <pd-serve.exe>] [-Plan]
 # Subscription only: ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN / CLAUDE_API_KEY are removed from this process before the CLI is called.
 param(
@@ -31,6 +31,7 @@ if ($PdServe) { $a += @('--pd-serve', $PdServe) }
 if ($Plan) { $a += '--plan' }
 "start $(Get-Date -Format o) node $nv args: $($a -join ' ')" | Out-File -Encoding utf8 $console
 Push-Location $here
+$ErrorActionPreference = 'Continue' # PS 5.1: Stop이면 node stderr 한 줄이 종료 오류가 되어 실행이 끊김(PC 11-25)
 try { & node @a 2>&1 | ForEach-Object { "$_" } | Out-File -Append -Encoding utf8 $console; $code = $LASTEXITCODE } finally { Pop-Location }
 "end $(Get-Date -Format o) exit $code" | Out-File -Append -Encoding utf8 $console
 exit $code
