@@ -68,6 +68,14 @@ for (const ex of EXAMPLES) {
   });
 }
 
+test('PD-EXT-GEN 진짜 Pd: 제어 External(수 하나 본문 · 출구 2 · 상태) — [r trig] 5.5 → cw_wrapscale 0.5 → sig~ = 0.75(2.75의 소수 부분)', { skip: NOENG }, () => {
+  const { WRAPSCALE, CONTROL_TEST } = require(path.join(EXT, 'examples.cjs'));
+  const b = g.build({ spec: WRAPSCALE }, { dryRun: false }); assert.equal(b.ok, true, JSON.stringify(b.errors)); assert.equal(b.warnings, 0);
+  const v = g.verify(b.name, b.hash, CONTROL_TEST);
+  assert.equal(v.pass, true, JSON.stringify(v)); assert.deepEqual([v.load.in, v.load.out, v.load.sigout], [2, 2, [0, 0]]);
+  assert.equal(v.verdicts[0].measured.dc, 0.75);
+});
+
 test('PD-EXT-GEN 진짜 Pd: 무한 반복은 격리 pd-serve의 CPU·시간 제한이 끊고 · 0 나누기 충돌·NaN도 격리 안에서만(이 프로세스는 그대로)', { skip: NOENG }, () => {
   const run = (spec, lim) => { const b = g.build({ spec }, { dryRun: false }); assert.equal(b.ok, true, JSON.stringify(b.errors)); return g.verify(b.name, b.hash, { patch: chain('osc~ 220', spec.name), spec: { seconds: 1, checks: [{ kind: 'healthy' }] } }, lim); };
   const t0 = Date.now(), spin = run(DANGER.infiniteLoop, { seconds: 6, cpu: 2 });

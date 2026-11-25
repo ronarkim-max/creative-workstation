@@ -31,6 +31,16 @@ const BITCRUSH = {
     'out0 = hold * 0.5f;',
   ].join('\n'),
 };
+/** 제어 External(수 하나 본문): 수 × scale 의 소수 부분 · 둘째 출구는 받은 횟수(상태) */
+const WRAPSCALE = {
+  name: 'cw_wrapscale', kind: 'control', outlets: 2,
+  description: '수 × scale 의 소수 부분(0..1) · 둘째 출구는 받은 횟수',
+  params: [{ name: 'scale', default: 1 }], state: [{ name: 'count', init: 0 }],
+  onFloat: 'count = count + 1.0f;\nOUT(1, count);\nOUT(0, WRAP01(f * scale));',
+};
+const CONTROL_TEST = { patch: 'obj 10 10 r trig;\nobj 10 40 cw_wrapscale 0.5;\nobj 10 70 sig~;\nobj 10 100 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 2 0 3 1;\n',
+  spec: { seconds: 0.5, before: '__send trig 5.5;', checks: [{ kind: 'healthy', maxDc: 1 }] } }; // 5.5 × 0.5 = 2.75 → 0.75
+
 const EXAMPLES = [
   { spec: WAVEFOLD, intent: '220Hz 사인을 접어 홀수 배음(3·5)이 생기고 짝수(2)는 없음',
     test: { patch: chain('osc~ 220', 'cw_wavefold~ 3 0.5'), spec: { seconds: 1, checks: [{ kind: 'harmonics', f0: 220, present: [3, 5], minDb: -30, absent: [2], maxDb: -40 }, { kind: 'healthy' }] } },
@@ -57,4 +67,4 @@ const DANGER = {
   nan: { ...WAVEFOLD, name: 'cw_nan~', perform: 'out0 = sqrtf(in0 - 2.0f);' },
 };
 
-module.exports = { EXAMPLES, DANGER, WAVEFOLD, BITCRUSH, chain };
+module.exports = { EXAMPLES, DANGER, WAVEFOLD, BITCRUSH, WRAPSCALE, CONTROL_TEST, chain };

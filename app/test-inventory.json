@@ -4302,6 +4302,7 @@
     "node PD-EXT-GEN MCP: 도구 4개 · 기존 도구 그대로 · pd_ext_search는 기존 객체(degrade~ → cyclone)를 먼저 보여 줌 · pd_ext_build는 기본 dryRun",
     "node PD-EXT-GEN Windows 길(VM 교차 짓기): 같은 생성 글이 x86_64 Windows DLL로 지어지고 · PE 가져오기 = 허용 Pd API(def→가져오기 lib) + 수학뿐 · setup 내보냄 · system을 가져오는 DLL은 거절",
     "node PD-EXT-GEN Windows 길 시험 패치: 진짜 Pd 0.56.5 `pd -nogui -batch`가 패치 폴더의 External을 로드해 1초를 WAV로 쓰고 · wavcheck가 의도(배음·양자화)를 판정(PC test-ext.ps1과 같은 패치·판정)",
-    "node PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음"
+    "node PD-EXT-GEN 앱 안 Pd(wasm) = 승인 후 엔진 재빌드: 승인 없으면 거절 · 승인된 External만 정적 링크(--wrap=libpd_init) · 가져오기 원래 그대로 · 앱 wasm 파일은 안 바뀜 · 새 wasm에서 의도 통과 + 네이티브 .so와 출력 비트 같음",
+    "node PD-EXT-GEN 진짜 Pd: 제어 External(수 하나 본문 · 출구 2 · 상태) — [r trig] 5.5 → cw_wrapscale 0.5 → sig~ = 0.75(2.75의 소수 부분)"
   ]
 }
