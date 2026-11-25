@@ -127,11 +127,12 @@ Max 쪽 이름 = ersatzben/maxmsp-mcp `server.py`의 `@mcp.tool` 함수(AST로 �
 ## 3. Pd에서 Max보다 더 할 수 있는 것(가이드 6절 연결 — 구현은 B·C)
 - **엔진을 다시 읽음**: 보낸 글이 아니라 Pd가 정말 가진 그래프(이미 `pde_graph`). 공개 Pd MCP 넷 다 못 함.
 - **부분 수정**: `glist_delete`·`text_setto`를 libpd 층에서 불러 상태를 지키는 지우기·인자 바꾸기(분류 5지만 우리 엔진이라 작은 C 몇 줄).
-- **미리보기 인스턴스**: libpd 다중 인스턴스(`libpd_new_instance` — 단 `PDINSTANCE`로 빌드해야 함, 지금 앱 빌드 여부는 B 확인)로 사본 캔버스에 먼저 지어 보고 적용 — 트랜잭션 사전 검사.
+- **미리보기 인스턴스**: libpd 다중 인스턴스(`libpd_new_instance` — 단 `PDINSTANCE`로 빌드해야 함. **지금 `engine/puredata-lite/build.sh`에는 `-DPDINSTANCE`가 없음** → 다시 빌드하거나 사본은 둘째 엔진(별도 native 프로세스/worklet)으로)로 사본 캔버스에 먼저 지어 보고 적용 — 트랜잭션 사전 검사.
 - **DSP 순서·고리**: 엔진의 `ugen` 정렬 결과를 직접(짐작 아님).
 - **가상 프로브**: 그래프 아무 출구에 `[snapshot~]`/`[env~]`/`[tabwrite~]`를 트랜잭션으로 붙였다 떼기 — 또는 C에서 신호 버퍼를 직접 복사(C 몫).
 
 ## 4. 하지 않는 것·한계(지금)
+- 앱 엔진은 32비트 float(`PD_FLOATSIZE` 지정 없음) — 정수는 2^24까지만 정확(Max 64비트 수와 다름, 긴 카운터 이식 시 주의).
 - 이 문서의 대응 방법은 **진짜 Pd 엔진에서 아직 하나도 시험하지 않음**(작업자 A 범위 밖 — B·C가 확인하면 "지금 Pd 쪽" 칸을 고친다).
 - PC 설치 Max MCP 정확한 커밋 미확인(위 0절).
 - chrisdonahue/pure-data-mcp는 라이선스가 없어 코드 재사용 안 함.
