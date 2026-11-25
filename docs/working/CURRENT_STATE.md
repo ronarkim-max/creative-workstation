@@ -17,6 +17,15 @@
 - ASSUMPTION(승인 전): 정리 배치 규칙(깊이 열 · 위아래 차례 유지) · 바깥 연산자 5000개 상한.
 - 읽은 원문: AGENTS.md·CLAUDE.md · PROJECT_VISION 전문 · OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 앞부분 · 가이드 09절 · 상태표 P1-09 · 코드 command-palette·one-graph-view/layout/interact·structure·world-lane-touch·music-host.
 
+## LAW-TRANSFER-01 원리(식 규칙)만 다른 매체 노드에 쓰기(11-25 · `claude/core-transplant` · 가이드 P1-06 '추출한 구조를 다른 작품에 이식 · 단순 복제에 그치지 않게') — PC 미반영
+- 빈틈: 조각 이식(PK-10 port-plan·compare)·도구(CW-605·PK-17)·원리 내보내기(PRINCIPLE-EXPORT-01 → Blender·Max)는 있었지만, 작품 안 식 노드의 **규칙 하나만** 골라 다른 매체(소리 → 그림·3D …)의 입력에 다시 쓰는 길이 없었음(통째 복제·노드 복제만).
+- 한 것(새 패널 없음 — Inspector 식 자리 안 접는 칸 "원리만 다른 매체에 쓰기"): `app/src/loop/law-transfer.ts` `lawTargets`(다른 매체 후보가 앞 · 이미 받는 곳·식의 입력 쪽(0-지연 고리)·바깥 쓰기 노드·단위 차원이 다른 곳은 빼고 이유) · `buildLawTransfer`(같은 식 글로 새 식 노드 ← 원래 식과 같은 원천 → 범위 바꾸기 식 노드(port-map MAP-02/TYPE-01 그대로 — 받는 쪽 선언 범위 > 지금 받는 값 관찰 > 없으면 정하지 않음) → 고른 입력 · 한 트랜잭션 · 원래 식·연결 그대로). 미리 보기 표 "원래와 다른 점"이 줄마다 **실제/재구성/추정**: 규칙 글·입력·매체·받는 값(앱 결과 바퀴로 잼)=실제 · 선형 범위 맞춤=재구성 · 근거 없어 정하지 않은 범위·처음부터 시작하는 시간 상태(prev·delay)=추정. 같은 입력에서 원래 식과 새 식의 출력 차(이번 시험 0)도 보임. UI `app/src/app/law-transfer-ui.tsx`, Inspector에 한 줄.
+- 시험: 단위 `law-transfer.test.ts` 7 · e2e `law-transfer.spec.ts` 1(진짜 Chromium — 고르기 → 표 등급 → 쓰기 → 구조에 새 노드 둘 → Ctrl+Z 한 번에 사라짐) · tsc -b 통과 · 스크린샷 확인. 전체 npm run check 안 돌림(지시).
+- 남은 것: 다른 **작품**(라이브러리)에 담아 옮기기는 아직 식 노드 하나 단위로는 없음(조각·도구 길로 가능) · 식 소리·식 그림·자유 코드(JS)의 규칙은 대상 아님(이유 표시) · 입력 x를 다른 원천으로 바꾸는 것은 구조에서 사람이 · 범위 맞춤은 선형만(곡선은 범위 바꾸기 노드 식을 직접 고침).
+- ASSUMPTION(승인 전): 새 식의 입력은 원래 식과 같은 원천(같은 신호가 두 매체를 같은 규칙으로) · 받는 쪽 범위는 같은 이름 매개변수 선언 범위가 먼저.
+- 읽은 원문: AGENTS.md·CLAUDE.md · 가이드 P1-06 절 · 상태표 P1-06 줄 · port-plan.ts·port-map.ts·port-compare.ts·principle-export.ts·bindings.ts·library-paste.ts 머리말.
+- Philosophy fit: 넓힘 — 결과가 아니라 실제 규칙(식 글)을 다른 매체로 옮겨 다시 씀(값 복사가 아님 · 범위는 대상의 말로) · 모든 줄에 근거 등급 · 새 노드는 보통 식 노드라 직접 고침 · 실행 취소 한 번 · 원본 그대로. 줄인 것 없음.
+
 ## EXT-EDIT-IN-01 외부 프로그램에서 직접 고친 것 반영 — Blender 고친 파일 받아들이기 넓힘 · TD·Max 선 번호(11-25 · `claude/core-extedit` · 가이드 P0-01) — PC 미반영
 - 한 일(Blender): MOMENT-01의 상태 비교를 `app/src/loop/blend-edit-in.ts`로 옮겨 넓힘(blend-moment.ts는 다시 내보냄). 사이드카 `state`에 노드 자리·설정 전부(글+종류)·램프·곡선·값 노드 출력 · 재질 노드 트리 전부(`shaders`) · 모디파이어 평문 설정·렌더 켜기 · 부모 역행렬 · 앱이 더한 표 · 메시 점·면·UV 지문(기본 도형이면 `primitive`) · 키프레임(물체·GN 그룹·재질 트리) · 드라이버를 더함. 새 구조 편집 셋(`blender_struct_edit.py` — 되돌리기 짝 포함): `node-move` · `mod-set`(수정자 설정) · `fcurve-set`(키프레임 곡선 통째). `invert` partial(편집마다 따로 — 거절은 Blender가 말한 이유, 나머지는 앞 편집이 든 장면 기준으로 차례로). 앱 `adoptResolve`가 되돌리기를 사이드카에 물어 작품 명령 한 칸으로(받아들이기 칸 '순간'은 그대로 — 새 화면 없음).
 - 함께 고친 결함(코드로): 앱이 더한 셰이더 무늬 노드(Noise 등)를 빼기(=실행 취소)가 거절되던 것(안쪽 Texture Mapping 블록 — 새 노드와 같으면 받음) · 앱이 더한 기본 도형에 UV가 없던 것(Blender Add → Mesh와 점·면·UV가 같게 — 여섯 도형) · -0 든 되돌리기를 작품 형식이 거절하던 것.

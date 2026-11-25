@@ -4189,6 +4189,14 @@
     "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 묶음 뒤의 작품 편집은 따로: 첫 Ctrl+Z = 그 편집만, 둘째 = 묶음 전체",
     "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 일부 실패(Max 거절) → 앞서 바꾼 TD까지 원래 값 · 작품은 넣지 않음 · 실행 취소 기록 없음",
     "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 그새 사람이 TD에서 바꿈 → Ctrl+Z가 TD는 덮지 않고 알림 · 나머지는 되돌림 · 다시 실행도 TD는 빼고",
-    "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 되돌리기 답이 없음 → 되돌렸다고 하지 않음(됐는지 모름) · 되돌릴 수 없는 것(once)은 되돌렸다고 말하지 않음"
+    "unit src/app/undo-group.test.ts › UNDO-GROUP-01 묶음 = 실행 취소 한 칸 되돌리기 답이 없음 → 되돌렸다고 하지 않음(됐는지 모름) · 되돌릴 수 없는 것(once)은 되돌렸다고 말하지 않음",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 후보: 다른 매체가 앞 · 이미 받는 곳·입력 쪽(고리)은 빼고 이유",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 식 노드가 아니면 이유와 함께 거절",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 규칙 글 그대로 · 같은 입력 · 범위는 받던 범위로(MAP-02 재구성) · 원래 작품 그대로 · 실행 취소 한 번",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 받던 값이 한 값뿐(이어진 곳 없음)이면 범위를 정하지 않고 추정으로 표시",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 시간 상태 식은 \"처음부터\"를 추정으로 밝힘",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 식의 입력 쪽에 쓰면 고리라 거절",
+    "e2e law-transfer.spec.ts › LAW-TRANSFER-01: 식의 규칙만 다른 매체(입자 Force)에 쓰고 · 다른 점을 근거와 함께 보이고 · 실행 취소 한 번",
+    "unit src/loop/law-transfer.test.ts › LAW-TRANSFER-01 원리만 다른 매체에 후보 객체를 그대로 넘겨도 연결에는 노드·포트만(화면이 고른 것 그대로)"
   ]
 }
