@@ -175,7 +175,11 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     const why = []; let routeName = null;
     for (const n of cap.routes) { const rt = routes[n]; const a = rt ? rt.available(cap, e) : '길이 없어요'; if (a === true) { routeName = n; break; } why.push(`${n}: ${a}`); }
     if (!routeName) return no(CODES.ROUTE, why.join(' · ') || '쓸 길이 없어요');
+    if (r.cancelled) return no(CODES.CANCELLED, `취소된 run이에요(${r.cancelled}) — 보내지 않음`); // lock·revision을 기다리는 사이 취소됨
     r.calls++;
+    let fin; const tail = new Promise((res1) => { fin = res1; }); r.inflight.add(tail); // CM-05: 이 부름 끝(답 기록·revision 갱신까지)을 settled()가 기다림
+    try { return await sendAndSettle(); } finally { r.inflight.delete(tail); fin(); maybeRelease(runId); }
+    async function sendAndSettle() {
     const callId = journal.call(runId, { ...base, version: cap.version, route: routeName, routeWhy: why.join(' · '), effect: cap.effect, app: cap.app, args: C.argDigest(args) });
     let res;
     // CM-05 시간 상한: 넘으면 모델에게는 unknown(쓰기)·failed(읽기)를 바로 주고, 진짜 답은 계속 기다려 journal에 late로(lock은 그때까지 잡음 — 늦게 끝난 쓰기 위에 남이 쓰지 않게)
@@ -188,10 +192,11 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     clearTimeout(timer);
     if (timedOut) {
       res = write ? { ...C.unknown(null, routeName, `${tmo}ms 넘음 — 됐는지 몰라요(자동 재시도 없음 · 다시 보내지 말고 읽어 보기)`), error: { code: CODES.TIMEOUT, detail: `${tmo}ms 넘음 — 됐는지 몰라요(자동 재시도 없음 · readback)`, retryable: false } } : C.failed(null, routeName, CODES.TIMEOUT, `${tmo}ms 넘음`, true);
-      real.then(async (late) => { // 늦게 온 진짜 답: 기록 · 쓰기였으면 지금 revision을 이 run 기준으로(lock을 잡은 채라 남의 것이 아님)
+      const tracked = real.then(async (late) => { // 늦게 온 진짜 답: 기록 · 쓰기였으면 지금 revision을 이 run 기준으로(lock을 잡은 채라 남의 것이 아님)
         journal.late(callId, late || {});
         if (write && revisionOf && late && (late.status === 'ok' || late.status === 'failed')) { const nr = await revOf(cap.app); if (nr) r.revs[cap.app] = nr; }
-      }).finally(() => { r.inflight.delete(real); maybeRelease(runId); });
+      }).catch(() => {}).finally(() => { r.inflight.delete(tracked); maybeRelease(runId); });
+      r.inflight.delete(real); r.inflight.add(tracked); // settled()는 늦은 답 기록까지 기다림
     } else { res = raced; r.inflight.delete(real); }
     res = { ...res, callId, route: routeName, ...(warnings ? { warnings } : {}) };
     const ob = bytesOf(res.data) + bytesOf(res.text ?? '');
@@ -204,6 +209,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     if (write && revisionOf && (res.status === 'ok' || res.status === 'failed')) { const nr = await revOf(cap.app); r.revs[cap.app] = nr ?? ''; r.revision = nr ?? ''; if (nr) res.revision = nr; } // 우리 쓰기(실패해도 장면이 바뀌었을 수 있음)로 바뀐 revision을 이 run의 기준으로 // 우리 쓰기로 바뀐 revision을 이 run의 기준으로
     journal.settle(callId, res);
     return res;
+    }
   }
 
   /** lock 놓기: 진행 중(시간 넘은 뒤 아직 안 끝난) 부름이 있으면 그것이 끝난 뒤에 */
