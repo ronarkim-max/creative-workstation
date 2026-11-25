@@ -67,3 +67,13 @@ test('@realtime Pd 트랙: 켜기 → 재생(Pd wasm 소리 · 적용 = 목표) 
   for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z')
   await expect(panel).toContainText('상자 13개')
 })
+
+test('PD-NOINST-01: 음원 없는 빈 트랙은 "소리가 나지 않아요" · Pure Data를 켜면 그 경고가 사라짐(Pd가 소리를 냄)', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '음악', exact: true }).click()
+  await page.getByLabel('새 트랙 종류').selectOption({ label: '빈 트랙' }); await page.getByRole('button', { name: '트랙 추가' }).click()
+  const warn = page.getByText('음원이 없어 소리가 나지 않아요')
+  await expect(warn).toBeVisible()
+  await page.getByRole('button', { name: '트랙 Pure Data' }).last().click()
+  await expect(warn).toHaveCount(0)
+})

@@ -182,8 +182,9 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     const out: string[] = []
     if (t.rack) { if (!t.rack.cables.some((c) => t.rack!.modules.find((m) => m.id === c.to.m)?.type === 'out')) out.push('랙의 트랙 출력에 케이블이 없어 소리가 나지 않아요'); return out }
     const inst = t.chain.find((m) => moduleDef(m.type)?.role === 'inst')
-    if (!inst) out.push('음원이 없어 소리가 나지 않아요')
-    else if (inst.bypass) out.push('음원이 바이패스되어 소리가 나지 않아요')
+    // PD-NOINST-01(PC 11-25): Pd 패치가 있는 트랙은 Pd가 소리를 냄(체인 음원 없어도) — '소리 안 남' 경고를 내지 않음
+    if (!inst && !t.pd?.patch) out.push('음원이 없어 소리가 나지 않아요')
+    else if (inst?.bypass) out.push('음원이 바이패스되어 소리가 나지 않아요')
     if (inst?.type === 'sampler') {
       const a = music.assets.find((x) => x.id === inst.sample)
       if (!a) out.push('샘플이 비었어요')

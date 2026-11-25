@@ -126,6 +126,15 @@ class Picture(unittest.TestCase):
         self.assertEqual({p['name']: p['mode'] for p in look['pars']}['period'], 'expression')
         self.assertNotIn('/cw_probe/speaker', self.snap, '그림에 이어지지 않은 것은 구조에 없다')
 
+    def test_snapshot_keeps_bridge_motion_spin_when_picture_is_rewired(self):
+        # MESH-TD-PROBE-01(PC 11-25): out_picture가 사람 망에 이어져도 그물(meshChoice)이 쓰는 motion·spin은 구조에 남는다
+        snap = self.g['_snapshot'](self.td.find('/cw_probe/speaker'))
+        paths = {o['path'] for o in snap['ops']}
+        self.assertIn('/cw_probe/motion', paths)
+        self.assertIn('/cw_probe/spin', paths)
+        motion = next(o for o in snap['ops'] if o['path'] == '/cw_probe/motion')
+        self.assertTrue(any(p['name'] in ('const0value', 'value0') for p in motion['pars']))
+
     def test_value_edit_with_expect(self):
         apply_set = self.g['_apply_set']
         look = '/cw_probe/look'

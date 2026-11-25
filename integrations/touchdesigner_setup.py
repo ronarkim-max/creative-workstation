@@ -1028,6 +1028,9 @@ def _par_value(par):
 
 def _snapshot(root):
     seen, ops, queue = set(), [], [root]
+    # MESH-TD-PROBE-01 (PC 2026-11-25): the bridge's own contract CHOPs (motion -> spin) go in even when
+    # out_picture is rewired to a person's own network (the walk below only follows the picture's inputs).
+    queue.extend(x for x in (op("motion"), op("spin")) if x is not None)
     while queue and len(ops) < 400:
         o = queue.pop(0)
         if o is None or o.path in seen or o.family not in _FAMILIES:
