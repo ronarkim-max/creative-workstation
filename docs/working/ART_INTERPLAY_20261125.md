@@ -44,10 +44,36 @@ PROGRAM-FIRST-01: 이 작품은 프로그램 기능을 확인하는 시험대다
 
 ## 4. 남은 것 · 막힌 것
 
-- PC에서 ③의 앱 쪽 값(Twist·면적)과 저장→다시 열기·실행 취소를 화면으로 확인하지 못함(접근성 트리로 GN 칸을 못 찾음) — VM 진짜 종단으로 대신함. P53 설치 뒤 다시.
+- ~~PC에서 ③의 앱 쪽 값과 저장→다시 열기·실행 취소~~ → 4b절 PC P54 최종(P55)에서 확인.
 - TD 화면 클릭이 FPS가 낮을 때 글쇠를 잃음 → 시험 도구 `/interplay/inbox`(파일 `ip_inbox.py`가 바뀌면 TD가 실행 · 작품 아님 · `/interplay`를 지우면 사라짐)로 PC 명령을 넘김. PC 시험 길이 필요하면 정식 기능으로 할지는 사용자 판단.
 - TD 그림 품질은 다듬지 않음(PROGRAM-FIRST-01).
 - /TDMCP/dialog glslCOMP가 프레임마다 34+12 ms(사용자 TD의 것 · 건드리지 않음) — TD FPS 31의 원인 후보.
+
+## 4b. PC P54 최종(11-26 · 진짜 PC 배포본 · 진짜 TD · 앱 안 Blender 사이드카 · 앱 안 Pd)
+
+P54(`d18ef3d9`, `/cw/td` 미해결 고침) 설치 확인(`logs/install-check.txt` Commit d18ef3d9) → 시험 중 **저장 결함**을 찾아 고침 → **P55(`0d0a35f8`) 설치**(install-check Commit 0d0a35f8) → 끝까지 다시 돎.
+시험 도구: PC `ipf/run4.cjs`(배포본을 `--inspect`+`--remote-debugging-port`로 켜 Playwright로 화면을 누르고 값을 읽음 · TD는 시험 도구 `/interplay/inbox`로 잠깐 멈춤·기록만) · `run5.cjs`(다시 열기만 — run4가 앱 끄기에서 시험 도구 결함(끊긴 연결을 기다림)으로 멈춰서 따로). 증거: `evidence/INTERPLAY-20261125/pc-p55/`.
+
+| 연결 | PC 결과 | 증거(pc-p55/) |
+|---|---|---|
+| ① 3D→소리(면적→Pd) | **PASS(PC)** | 재생 30초 190표본: 진짜 평가 면적 190값(1.98..19.04) → Pd cw_area 175값 · 맵 법칙 일치(pdMapOk) · 앱 안 Pd(wasm) · 놓침 0 (`run4-result.json` play) |
+| 노래→3D(시퀀서 맥박→Bloom) | **PASS(PC)** | Bloom 160값(0.12..0.73) · 박 0→47.9 |
+| ② 소리→TD | **PASS(PC)** | 앱이 Pd level 139값(0..0.914)을 TD로 보냄(td-par 'sent') · TD가 받은 level 63값(0..0.918, `td_log_024832.csv`) |
+| ③ TD 밝기→앱→Twist→면적 | **PASS(PC, 앱 쪽)** · TD가 계산한 진짜 밝기를 재생 중 앱이 177값(0..0.576) 받음 | 박 32 멈춤에서 TD 보내기를 잠깐 끄고 같은 OSC 모양 0.05/0.95/0.05 → 진짜 면적 3.488/19.86/3.488(`pc-p55-bright-hi` 그림은 PC `ipf/out-11251747`). P53은 여기서 '/cw/td 없음' 미해결로 멈췄음(P54 고침 확인) |
+| ④ 노래→TD(시퀀서 출력) | **PASS(PC)** · 음악 편집 화면 닫힌 채(editorOpen false) | 앱 시퀀서 출력 TD 113 보냄 · 오류 0 · TD 받은 pulse 55값(0..1) · note 5값 |
+| 시간 변화 | **PASS(PC)** | 타임라인 재생 박 0.1→47.9(30초) 동안 위 값들이 계속 바뀜 · `pc-p55-playing.png` |
+| 사람 고치기 | **PASS(PC)** | 재생 중 'Bloom 범위 끝' 0.95→0.2 → Bloom 최대 0.73→0.19 |
+| 실행 취소 | **PASS(PC)** | 취소 뒤 칸 값 0.95 · 고친 파일과 취소 뒤 파일 다름. (취소 뒤 파일 = 처음 작품 파일 바이트는 아님 — 가져온 .blend·TD 구조가 함께 적힘, VM 시험도 이 조건은 안 봄) |
+| 저장→앱 닫기→다시 열기 | **PASS(PC, 작품 내용)** | 다시 연 작품: 잇기 2 · 'Bloom 범위 끝' 0.2(고친 값 그대로). 저장 바이트는 `external.apps.td.structure`(앱이 다시 이어진 **살아 있는 TD 구조** 사진 · 시각)만 다름 — 작품 편집 내용 차이 없음(`run5-reopen-result.json`) |
+
+**이번에 고친 결함 — SAVE-WIN-01(코드로 · 사전 구두 승인, `0d0a35f8`):** PC 배포본에서 '저장'이 아무 파일도 남기지 않았다. 화면의 `<a download>` 내려받기가 Electron에서 "completed"(2008/2008 바이트)로 끝나는데 파일이 없음 — 시험이 정한 자리, **사람이 저장 창으로 고른 자리**(문서 폴더, agent-desktop으로 확인), 임시 폴더, will-download 처리기를 다 뗀 상태 모두. 같은 앱 메인 프로세스의 fs 쓰기는 됨(`save-win-diag.txt`). 원인(Chromium 내려받기 경로의 무엇이 파일을 지우는지)은 못 밝힘 · 바이러스 검사 기록·폴더 보호 꺼짐. 고침: 데스크톱에서는 화면이 내려받을 바이트를 IPC(`cw:save-download`)로 넘기고 메인이 **저장 창으로 물은 뒤** 씀(`desktop/save-download.cjs` — 파일 이름만·크기 상한·취소면 안 씀·WAV+events 짝 그대로·작품 저장 중 창 닫기 미룸) · 화면 쪽은 내려받기 클릭 한 곳(`app/src/app/desktop-download.ts` — 앱의 모든 `<a download>`가 이 길 · 배포본 CSP `connect-src 'none'` 때문에 Blob을 createObjectURL에서 기억). 시험: 단위 3 · node 4 · VM 진짜 종단 interplay·ai-blend-keep·blend-embed 통과(저장 창 대역) · PC P55에서 저장 파일 생김.
+
+남은 것(PC P54 최종):
+- 실행 취소 뒤 파일 = 처음 파일 바이트 조건은 PC·VM 모두 확인 안 함(위 이유) — 필요하면 비교 기준을 '작품 편집 내용'으로 정하는 시험을 더함.
+- ③ 재생 중 '진짜 TD 밝기 값 하나하나가 Twist로 들어갔는지'는 따로 떼어 재지 않음(Twist 보낸 값 기록이 그물 칸에 없음) — 멈춤 시험(같은 OSC 모양)과 재생 중 받은 값으로 대신.
+- 다른 내려받기(WAV·MIDI·SVG·기록 등)도 같은 길로 바뀜 — PC에서 저장 창으로 하나씩 눌러 보지는 않음(작품 저장만 PC 확인).
+- 소리는 귀로 듣지 않음.
+- tidewell 진짜 종단은 VM에서 시간 상한(왕복 6.6 s > 4 s · 14.6 s > 10 s)으로 실패 — 이 변경 전에도 같음(부하).
 
 ## 5. 쓴 스킬·도구
 

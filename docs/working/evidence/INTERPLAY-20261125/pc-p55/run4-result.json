@@ -1,0 +1,204 @@
+{
+ "stamp": "11251747",
+ "exe": "C:\\Users\\User\\AppData\\Local\\Programs\\Renat Table\\Renat Table.exe",
+ "buildInfo": "Commit: 0d0a35f8b8a11343ea08244997f0bdafe7527a3f | Built: 2026-11-25",
+ "blendSha": "52cc10a6f4fbd42448bd05a9eb1a9d4e7c67f7463d125d5574b587d20cab4a0c",
+ "workSha": "85495c3eb71fddeeedbb530ada822bc5205eb0e603baf84089702aa66fba0b21",
+ "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) creative-workstation-desktop/0.1.0 Chrome/156.0.8078.75 Electron/45.2.1 Safari/537.36",
+ "open": {
+  "links": 2,
+  "probe": {
+   "state": "off",
+   "missed": 0,
+   "reportMissed": -1,
+   "pdWasm": false,
+   "running": false,
+   "inputs": {},
+   "outputs": {},
+   "stats": {
+    "sent": 0,
+    "coalesced": 0,
+    "replies": 0,
+    "staleDropped": 0,
+    "lateTimedOut": 0,
+    "errors": 0,
+    "musicSent": 0,
+    "lastRttMs": null,
+    "lastAppliedSeq": -1
+   },
+   "beat": 0,
+   "seqOut": {
+    "running": false,
+    "sent": {},
+    "last": {},
+    "errors": 0,
+    "lateMaxMs": null,
+    "leadMs": {}
+   },
+   "pdLevel": {
+    "raw": null,
+    "sent": null,
+    "status": "no-value",
+    "why": ""
+   },
+   "tdLevel": {
+    "raw": null,
+    "sent": null,
+    "status": "no-value",
+    "why": "앱 안 Pd에서 받기: cw_out_level · 소리 크기 값이 안 옴"
+   },
+   "tdBright": {
+    "raw": 0.056861665,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   },
+   "musicEditorOpen": false,
+   "musicBtnPressed": "false",
+   "tdWrites": []
+  }
+ },
+ "tdBrightBeforePause": {
+  "raw": 0.056861665,
+  "sent": null,
+  "status": "reading",
+  "why": ""
+ },
+ "loop3": {
+  "lo": {
+   "bright": 0.05,
+   "area": 3.488,
+   "mesh": {
+    "raw": 0.05,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   }
+  },
+  "hi": {
+   "bright": 0.95,
+   "area": 19.86,
+   "mesh": {
+    "raw": 0.95,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   }
+  },
+  "lo2": {
+   "bright": 0.05,
+   "area": 3.488,
+   "mesh": {
+    "raw": 0.05,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   }
+  }
+ },
+ "musicClosed": {
+  "editorOpen": false,
+  "btnPressed": "false"
+ },
+ "play": {
+  "samples": 190,
+  "beatSpan": [
+   0.11606349206349206,
+   47.92210430839002
+  ],
+  "bloomDistinct": 160,
+  "bloomRange": [
+   0.12421754146184313,
+   0.7324599976041902
+  ],
+  "areaDistinct": 190,
+  "areaRange": [
+   1.984902,
+   19.039618
+  ],
+  "pdDistinct": 175,
+  "pdMapOk": true,
+  "levelDistinct": 139,
+  "levelRange": [
+   0,
+   0.913570881
+  ],
+  "tdLevelSentDistinct": 139,
+  "tdLevelStatus": {
+   "raw": null,
+   "sent": 0.850753,
+   "status": "sent",
+   "why": ""
+  },
+  "brightDistinct": 177,
+  "brightRange": [
+   0.000004864816,
+   0.57550204
+  ],
+  "twistDistinct": 0,
+  "twistRange": null,
+  "twistLawOk": true,
+  "seqOutView": {
+   "running": true,
+   "sent": {
+    "touchdesigner": 113
+   },
+   "last": {
+    "touchdesigner": "streamed-unconfirmed"
+   },
+   "errors": 0,
+   "lateMaxMs": null,
+   "leadMs": {
+    "touchdesigner": 0
+   }
+  },
+  "tdWrites": [
+   {
+    "value": 0.7326,
+    "status": "sent",
+    "program": "td-par"
+   },
+   {
+    "value": 0.864774,
+    "status": "sent",
+    "program": "td-par"
+   },
+   {
+    "value": 0.850753,
+    "status": "sent",
+    "program": "td-par"
+   }
+  ],
+  "missed": 0,
+  "reportMissed": 0,
+  "pdWasm": true,
+  "stats": {
+   "sent": 168,
+   "coalesced": 746,
+   "replies": 167,
+   "staleDropped": 0,
+   "lateTimedOut": 0,
+   "errors": 0,
+   "musicSent": 331,
+   "lastRttMs": 164.60000002384186,
+   "lastAppliedSeq": 167
+  },
+  "state": "playing",
+  "musicDuring": {
+   "editorOpen": false,
+   "btnPressed": "false"
+  }
+ },
+ "humanEdit": {
+  "before": "0.95",
+  "bloomMaxBefore": 0.7324599976041902,
+  "bloomMaxAfter": 0.1869631885154689,
+  "n": 45
+ },
+ "undo": {
+  "valueAfterUndo": "0.95",
+  "editedSha": "2ae14ac798c08df6067d43450f71128792b44e6c57585e5060a46c7607fcaed2",
+  "undoSha": "692bbad21df4e1f0f28f0e9782b624658ea348a1aed25c47def1e30a2edc4759",
+  "undoEqualsOriginalFile": false
+ }
+}

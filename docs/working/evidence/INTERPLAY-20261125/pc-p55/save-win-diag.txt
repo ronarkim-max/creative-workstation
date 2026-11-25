@@ -1,0 +1,6 @@
+rm 1
+blobRevoke false
+blobKeep false
+data false
+d4 [{"p":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf\\out-11251651\\d4-blobRevoke.json","st":"completed","got":2008,"total":2008,"exists":false},{"p":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf\\out-11251651\\d4-blobRevoke.json","later":false},{"p":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf\\out-11251651\\d4-blobKeep.json","st":"completed","got":2008,"total":2008,"exists":false},{"p":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf\\out-11251651\\d4-blobKeep.json","later":false},{"p":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf\\out-11251651\\d4-data.json","st":"completed","got":2008,"total":2008,"exists":false},{"p":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf\\out-11251651\\d4-data.json","later":false}]
+w {"exists":true,"dl":"C:\\Users\\User\\Downloads","ver":"45.2.1","cwd":"C:\\Users\\User\\Documents\\Creative-Workstation\\ipf","argv":["--inspect=9339","--remote-debugging-port=9333"]} true
