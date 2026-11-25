@@ -1,6 +1,10 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금 (11-25 12:35 · P50 f492b6b 설치됨 · CORE-GUIDE-R R3)
+- PC P50: 지연 재기 실측 — TD 왕복 p50 7.6/p95 10.3 ms, Max 1.3/2.9 ms(각 20/20). 병합: GRAPH-NAV-01·LAW-TRANSFER-01·MAX-ID(요청표 101)·PERF-GRAPH-01·RT-CAUSTIC-01·ZIP-01/DEN-01·TD-FROMAPP-01(옛 TD 다리 'app picture' 꺼짐 결함). 전체 check는 P50과 같은 커밋으로 돌리는 중(CHECK-BATCH-01).
+- 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
+
 ## USER_ACTION_QUEUE 101 Max 상자를 지워 차례 이름이 밀려도 같은 상자로(11-25 · `claude/core-maxid` · 사용자 "알아서해" → 길 ① 코드로) — PC 미반영
 - 문제: Max 다리는 이름 없는 상자를 패치 안 차례(`/max/o3`)로 부르고 저장 id(`p:max:<패치>#obj-N`)는 패치에 저장 안 된 바뀜이 없을 때만 준다 → 앞 상자를 지우면 뒤 경로가 당겨지고 id도 사라져, 경로+종류만으로 다른 상자(같은 flonum)를 '같음'으로 볼 수 있었음.
 - 고친 것: 경로 표기는 그대로. `carryMaxUids`(`app/src/loop/target-resolve.ts`) — 저장 안 된 스냅숏에서 바로 앞 스냅숏에 id가 있던 상자 중 종류·갈래·패치 자리(x·y)가 그대로이고 하나뿐인 것에 그 id를 이어 붙임(새 스냅숏에 파일 id가 있으면 다리 답이 정본 · 절반 미만이 맞으면 다른 패치로 보고 안 붙임 · 다리가 다시 붙으면 잊음 — `app/src/app/bridges.ts`). 그래서 기존 I119-B 길(resolveTarget 'moved' → 새 경로 · 지운 상자의 잇기는 미해결 · 다시 고르기)이 그대로 맞는 상자를 가리킴. 랜덤 구조의 Max 잇기도 expect(저장 id 포함)를 적음(`ext-random.ts`) · EXT-STATE 다시 열기 비교는 그 경로에 다른 저장 id가 있으면 id로 찾음(`ext-state.ts`). id가 없는 상자는 지금처럼 경로+종류.
