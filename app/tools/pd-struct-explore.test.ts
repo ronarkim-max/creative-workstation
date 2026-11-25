@@ -6,7 +6,7 @@ import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { PD_SERVE, runPatch } from './pd-dsptest/engine.ts'
-import { explore, extractPrinciple, interventions, measureStruct, patchOf, principleOf, ruleSet, summary, transplant, type Mode } from './pd-struct-explore.ts'
+import { explore, extractPrinciple, interventions, measureStruct, patchOf, principleOf, ruleSet, summary, transplant, type Mode, type StructGenome } from './pd-struct-explore.ts'
 
 describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-07 구조 탐색(진짜 Pd)', () => {
   it('무음은 깨짐이 아님 · 되먹임 지연 패치는 이름이 단마다 달라 열림', () => {
@@ -39,8 +39,8 @@ describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-07 구조 탐색(진짜 Pd)', ()
 describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-08 포착 → 격리 개입 → 원리 추출 → 재조합(진짜 Pd)', () => {
   it('링 변조가 만든 시간 변화: 개입 기록 · 재현 · 최소 단 · 다른 원천에서 따로 잼 · 원본 그대로', () => {
     // 포착: 사람이 고른 후보(구조 탐색에서 나온 꼴 — 링 변조 2 Hz가 진폭을 흔들고, 저역·자르기는 덧붙은 단)
-    const picked = { base: 110, stages: [{ kind: 'lop', hz: 3000 }, { kind: 'ring', hz: 2 }, { kind: 'clip', drive: 1.5 }] } as const
-    const g = structuredClone(picked) as Parameters<typeof interventions>[0], before = JSON.stringify(g)
+    const picked: StructGenome = { base: 110, stages: [{ kind: 'lop', hz: 3000 }, { kind: 'ring', hz: 2 }, { kind: 'clip', drive: 1.5 }] }
+    const g = structuredClone(picked), before = JSON.stringify(g)
     const r = interventions(g)
     console.log('[SEMPORT-08] 현상', r.base.desc, '재현', r.repro, JSON.stringify(r.effects))
     expect(r.repro).toBe(true)
