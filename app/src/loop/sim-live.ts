@@ -20,7 +20,7 @@ import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, stepPushCpu, type PushFieldSettings, type PushState } from './push-field.ts'
 import { isPushNode, pushNodeSettings } from './push-node.ts'
-import { reachSet } from '../model/graph-index.ts'
+import { edgesInto, reachSet } from '../model/graph-index.ts'
 
 /**
  * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
@@ -39,9 +39,9 @@ export function reachesResult(p: Project, id: NodeId): boolean {
 }
 /** PD-08 상태 관계 입력(domain 'state')에 이어진 곳: 그 노드의 그 포트로 들어오는 연결의 출발 노드(없으면 undefined) */
 export function stateSource(p: Project, nodeId: NodeId, portId: string): NodeId | undefined {
-  const { nodes, edges, edgeOrder } = p.composition
-  for (const eid of edgeOrder) { const e = edges[eid]; if (e && e.target.nodeId === nodeId && e.target.portId === portId && nodes[nodeId]?.ports.some((q) => q.id === portId && q.domain === 'state')) return e.source.nodeId }
-  return undefined
+  // PERF-WORKER-01: 들어오는 연결은 색인(얼린 구성 — 같은 순서·같은 첫 연결), 포트 종류 확인은 연결과 무관해 먼저
+  if (!p.composition.nodes[nodeId]?.ports.some((q) => q.id === portId && q.domain === 'state')) return undefined
+  return edgesInto(p.composition, nodeId, portId)[0]?.source.nodeId
 }
 /** PD-08 관계 잇기가 지금 실제로 한 일(결과 바퀴마다): 발진기 결합 그래프의 출처·평균 이웃 수·이웃 없는 발진기 수 · 입자 끌림의 출처 */
 export interface RelationNow { topologyFrom?: NodeId; meanDegree?: number; isolated?: number; steerFrom?: NodeId; strength?: number }

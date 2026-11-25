@@ -9,8 +9,9 @@
  *  - 값 바꾸기: Inspector의 Amount 값 칸에 쳐서 Enter 10번(한 번 평균)
  *  - 그동안 오디오 엔진 놓침·늦음·넘침(SOAK-01 기록기 __cwSoak — 월드 시계 재생 + 음악 재생)
  * 표는 'PERF-GRAPH-UI {...}' 한 줄. 판정은 VM 부하에 흔들리지 않게 넉넉한 상한만(측정값은 CURRENT_STATE PERF-GRAPH-01 표).
- * 크기: CW_PERF_SIZES(쉼표, 기본 200,1000). 측정 판 — CW_PERF_UI=1일 때만 돈다(전체 검사에 안 넣음): 11-25 기준 화면 쪽은 결과 계산(form3d·밀어내기 장·입자)이
- *   화면 줄에서 돌아 아직 상한을 못 넘김(CURRENT_STATE PERF-GRAPH-01 '남은 것'). 고친 뒤 검사에 넣는다.
+ * 크기: CW_PERF_SIZES(쉼표, 기본 200,1000). 측정 판 — CW_PERF_UI=1일 때만 돈다(전체 검사에 안 넣음). PERF-WORKER-01(11-25) 뒤: 200노드는 상한 근처(값 263~308 ms / 300),
+ *   1000노드는 끌기 612 ms·값 1054 ms로 상한(600) 밖 — 남은 몫은 결과 계산이 아니라 화면 그리기(React 1000노드·motion 배치 재기·원리 지도)라
+ *   시간이 안정되지 않아 아직 전체 검사에 안 넣음(CURRENT_STATE PERF-WORKER-01).
  */
 import { readFileSync } from 'node:fs'
 import { expect, test } from './fixtures.ts'
@@ -22,7 +23,8 @@ type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
 const SOUND = JSON.parse(readFileSync(new URL('../../integrations/artworks/sound-test/project/sound-test.cw.json', import.meta.url), 'utf8')) as Project
 const SIZES = (process.env.CW_PERF_SIZES ?? '200,1000').split(',').map(Number).filter((n) => n > 12)
 
-test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'], ...(process.env.CW_PW_CHROMIUM ? { executablePath: process.env.CW_PW_CHROMIUM } : {}) } })
+// PERF-WORKER-01: 재는 동안 Playwright 기록(trace — 손 조작마다 DOM 전체 사진)을 끔 — 1000노드에서 그 사진 찍기가 잰 시간의 큰 몫(앱이 아니라 기록기를 잼)
+test.use({ trace: 'off', launchOptions: { args: ['--autoplay-policy=no-user-gesture-required'], ...(process.env.CW_PW_CHROMIUM ? { executablePath: process.env.CW_PW_CHROMIUM } : {}) } })
 
 for (const n of process.env.CW_PERF_UI ? SIZES : []) {
   test(`@realtime PERF-GRAPH-01 노드 ${n}개 작품: 열기·구조 끌기·값 바꾸기 시간과 그동안 오디오 놓침`, async ({ page }) => {
@@ -62,13 +64,18 @@ for (const n of process.env.CW_PERF_UI ? SIZES : []) {
     const amount = page.getByRole('spinbutton', { name: 'Amount 값' }).first()
     await expect(amount).toBeVisible()
     a = await now(); w0 = Date.now()
-    for (let i = 1; i <= 10; i++) { await amount.fill(String(0.5 + i / 100)); await amount.press('Enter') }
+    // PERF-WORKER-01: 칸은 한 번만 찾음(전에는 칠 때마다 Playwright가 1000노드 화면의 접근성 이름을 다시 훑어 그 시간이 잰 값에 섞임 — 앱이 아니라 찾기를 잼)
+    const field = (await amount.elementHandle())!
+    for (let i = 1; i <= 10; i++) { await field.fill(String(0.5 + i / 100)); await field.press('Enter') }
     await expect(amount).toHaveValue('0.6')
     const paramMs = (Date.now() - w0) / 10, paramLongMs = await longSince(a)
 
     await page.waitForTimeout(1500)
+    // 재는 동안 음악이 계속 재생 중이었는가(기록기를 멈추면 기록기가 켠 재생도 멈춤 — 그래서 멈추기 전에 봄)
+    const stillPlaying = await page.evaluate(() => (globalThis as Any).__cwMusic.transport.state)
     const r = await page.evaluate(() => (globalThis as Any).__cwSoak.stop()) as Any
-    const row = { n, openMs, dragStepMs, dragLongMs: Math.round(dragLongMs), paramMs, paramLongMs: Math.round(paramLongMs), audio: r.audio, long: r.long, frames: r.frames }
+    const replay = await page.evaluate(() => { const x = (globalThis as Any).__cwReplay; return x ? { onWorker: x.usingWorker, ...x.counts } : null }) // PERF-WORKER-01 다시 돌려 보기가 어느 줄에서 돌았나
+    const row = { n, replay, openMs, dragStepMs, dragLongMs: Math.round(dragLongMs), paramMs, paramLongMs: Math.round(paramLongMs), audio: r.audio, long: r.long, frames: r.frames }
     console.log(`PERF-GRAPH-UI ${JSON.stringify(row)}`)
 
     // 넉넉한 상한(2코어 VM · 다른 검사와 같이): 측정이 실제로 돌았는가 + 멈춘 듯한 조작은 없는가
@@ -77,7 +84,7 @@ for (const n of process.env.CW_PERF_UI ? SIZES : []) {
     expect(dragStepMs).toBeLessThan(n >= 1000 ? 600 : 300)
     expect(paramMs).toBeLessThan(n >= 1000 ? 600 : 300)
     // 작품이 그대로: 끈 노드가 실제로 옮겨졌고, 값이 바뀜(기록이 닿음)
-    expect(await page.evaluate(() => (globalThis as Any).__cwMusic.transport.state)).toBe('playing')
+    expect(stillPlaying).toBe('playing')
     expect(errors).toEqual([])
   })
 }

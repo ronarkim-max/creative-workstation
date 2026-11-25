@@ -4,6 +4,7 @@
 ## 지금 (11-25 12:35 · P50 f492b6b 설치됨 · CORE-GUIDE-R R3)
 - PC P50: 지연 재기 실측 — TD 왕복 p50 7.6/p95 10.3 ms, Max 1.3/2.9 ms(각 20/20). 병합: GRAPH-NAV-01·LAW-TRANSFER-01·MAX-ID(요청표 101)·PERF-GRAPH-01·RT-CAUSTIC-01·ZIP-01/DEN-01·TD-FROMAPP-01(옛 TD 다리 'app picture' 꺼짐 결함). 전체 check는 P50과 같은 커밋으로 돌리는 중(CHECK-BATCH-01).
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
+- PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
 ## USER_ACTION_QUEUE 101 Max 상자를 지워 차례 이름이 밀려도 같은 상자로(11-25 · `claude/core-maxid` · 사용자 "알아서해" → 길 ① 코드로) — PC 미반영
 - 문제: Max 다리는 이름 없는 상자를 패치 안 차례(`/max/o3`)로 부르고 저장 id(`p:max:<패치>#obj-N`)는 패치에 저장 안 된 바뀜이 없을 때만 준다 → 앞 상자를 지우면 뒤 경로가 당겨지고 id도 사라져, 경로+종류만으로 다른 상자(같은 flonum)를 '같음'으로 볼 수 있었음.
@@ -63,6 +64,29 @@
 - ASSUMPTION(승인 전): 노드 자리 옮김도 받아들임(결과 영향 없음 — 장면 지문을 같게) · GN 노드의 연산·자료형·영역 밖 설정 바꿈은 거절(앱 편집에 없음) · 새 물체의 재질 칸은 거절 · `at`은 규칙과 다를 때만 보냄.
 - 읽은 원문: AGENTS.md·CLAUDE.md(PHILOSOPHY-OPS-01·READ-STAGE-01·FIX-OR-FEATURE-01·PROGRAM-FIRST-01) · 부모 지시 전문 · 가이드 P0-01 절 · 상태표 P0-01 줄 · 이 문서 MOMENT-01 절 · `blend-moment.ts`·`blender_struct_edit.py` 전체 · `blender_sidecar.py`(state·invert·edit·_describe) · `blend-moments-panel.tsx` · `evidence/MOMENT-20261118` README·measure.mjs·human_edit.py · `one-graph.ts` 머리·바깥 노드 · `td-structure.ts` 머리 · TD `_snapshot` · `cw_max_patch.js` snapshot · `validateTdStructure`. (PROJECT_VISION.md 등 철학 문서는 이 갈래에서 다시 읽지 않음.)
 - Philosophy fit: 넓힘 — 사람이 바깥 프로그램 창에서 한 구조 고침(노드·재질·수정자·물체·키프레임·TD/Max 선 번호)이 우리 작품 구조로 정확히 들어와(실행 취소 한 칸 · 원본 사본 그대로) 직접 편집 자유·매체 사이 왕복이 넓어짐. 줄인 것 없음 — 못 옮기는 것은 지어내지 않고 줄마다 이유(Blender가 거절하면 그 말).
+
+## PERF-WORKER-01 큰 작품 화면 끌기·값 입력 — 무거운 순수 계산을 다른 줄(Worker)로(11-25 · `claude/core-perfworker` · 요청표 103 사용자 '코드로 해결') — PC 미반영
+- **원인 다시 잼(진짜 Chromium 프로파일 · 배포 빌드 · 200·1000노드 'light' 작품)**: 끌기 한 걸음 1.8초의 대부분은 결과 화면 한 바퀴가 아니었음(가만히 둘 때 화면 줄은 거의 쉼 — 결과 한 바퀴는 200노드 얼린 문서 3.5 ms/1000노드 14.5 ms, node 실측). 작품이 바뀔 때마다(끌기 한 걸음·값 한 번) **Inspector '빼면 소리가'**(`replayedSoundEffect`)가 화면 줄에서 상태 노드를 처음부터 8.1초 × 60바퀴 × 두 번(≈970바퀴) 다시 돌린 것 + 그 안의 연결 훑기(`stateSource`·`fieldSource`가 바퀴·노드마다 연결 전체). 앞 기록의 '결과 계산(form3d·밀어내기·입자)이 화면 줄'은 이 다시 돌리기 안의 같은 함수들이었음.
+- **고친 것(코드로 · 겉모양·조작 그대로)**: ① 다시 돌리기를 Worker로(`app/src/app/replay-worker.ts` · 공통 `replay-offload-core.ts` · 화면 손잡이 `replay-offload.ts`): 같은 함수·같은 입력(구조화 복제 작품 → 얼려서 같은 색인 · 답은 숫자 둘) → **메인 답과 비트 일치**(단위 시험). 한 번에 하나만 보내고 도는 사이 들어온 요청은 가장 새 것만(끌기 20걸음 → 앞·끝만 계산, `__cwReplay.counts`). 답이 올 때까지 Inspector는 앞 답을 흐리게 + '바뀐 작품으로 다시 계산 중'(처음이면 '다시 돌려 보는 중…') — 낡은 답을 새 답처럼 보이지 않음. **정직한 대체**: Worker를 못 띄우거나 죽으면(또는 localStorage `cw.replayWorker`='0') 메인에서 전처럼 그 자리에서 ② `stateSource`·`fieldSource`를 얼린 구성 색인(`edgesInto` — 같은 첫 연결)으로 ③ 도구 칸의 원리 지도를 문서가 바뀔 때만 읽음(useMemo — 전에는 칸이 다시 그려질 때마다).
+- **소리 스레드(AudioWorklet)·결과 화면 한 바퀴(SimLive)는 건드리지 않음** — 결과 화면의 입자·3D 표면·밀어내기 장은 지금도 화면 줄(가벼운 작품에선 작음 · 고밀도 1000노드면 한 바퀴 ≈63 ms — 다음 후보, 아래 '남은 것').
+- **전후(e2e `CW_PERF_UI=1 perf-graph.spec.ts` · VM 2코어 · 다른 에이전트 부하 load 2~3.5 · ms)** — 재기 방법도 바로잡음: 재는 동안 Playwright 기록(trace: 조작마다 DOM 전체 사진 — 1000노드에서 잰 시간의 큰 몫)을 끄고, 값 칸은 한 번만 찾음(전에는 칠 때마다 1000노드 화면의 접근성 이름을 다시 훑음). 그래서 '전'과 '후'는 앱 고침 + 재기 바로잡음이 섞임 — 가운데 줄이 앱 고침만(재기는 전과 같음):
+
+| 노드 | 재기 | 열기 | 끌기 한 걸음 | 값 한 번 | 화면 p95 | 오디오 놓침·늦음·넘침 |
+|---|---|---|---|---|---|---|
+| 200 | 전(고치기 전 · 옛 재기) | 1601 | **1858** | 2567 | 1800 | 0·0·0 |
+| 200 | 앱 고침만(옛 재기) | 1931 | 283 | 1436 | 200 | 0·0·0 |
+| 200 | 후(바로잡은 재기 · 2회) | 636~715 | **158~165** | 263~308 | 117 | 0·0·0 / 1·0·0(부하 겹친 회) |
+| 1000 | 전(옛 재기) | — | 시간 초과(앞 기록) | — | — | — |
+| 1000 | 앱 고침만(옛 재기) | 5902 | 1106 | 2625 | 417 | 0·0·0 |
+| 1000 | 후(바로잡은 재기 · 2회) | 2389~3464 | **612~711** | 1054~1150 | 467~483 | 0·0·0 |
+
+- 판정: 200노드 끌기 1.8 s → 0.16 s(11배) · **1000노드 끌기 시간 초과 없음**(끝까지 돎) · 오디오 놓침 0(한 회 1 — 다른 단위 시험 177파일이 같이 돈 때, 혼자 다시 재면 0). 1000노드는 아직 상한(끌기·값 600 ms) 밖: 남은 몫은 결과 계산이 아니라 **화면 그리기**(프로파일 1000노드 13 s 창: React 다시 그리기 ≈4 s · motion 배치 재기(`measureDocumentScroll` — 요소마다 scrollTop 읽기) 0.6 s · 원리 지도 `splitProject` 0.3 s · 결과 한 바퀴 0.3 s · 나머지는 Playwright 찾기).
+- **perf-graph.spec를 전체 검사에 다시 넣을지**: 아직 안 넣음 — 200노드 값 입력이 상한 300 ms 근처(263~308)로 흔들리고 1000노드는 상한 밖. 넣으려면 화면 그리기 쪽(구조 화면 1000노드 다시 그리기·motion 배치 재기)을 줄여야 함 → FIX-OR-FEATURE-01로 물을 것(부모).
+- **남은 것**: ① 화면 그리기(React Flow 1000노드 · motion layout) ② 고밀도 결과 한 바퀴(1000노드 dense ≈63 ms — `form3d step`·`stepPushCpu`·`particles step`)를 Worker로: 상태가 화면의 고르기·누르기·그리기와 묶여 있어(입자·표면 배열을 화면이 바로 읽음) 한 프레임 늦은 거울 + 누름 충돌 처리 설계가 필요 — 이번엔 안 함 ③ 저장(serialize) 그대로.
+- 시험: 단위 `src/app/replay-offload.test.ts` 3(비트 일치 · 가장 새 요청만 · 스레드 없음/죽음 → 메인 같은 답) + `src/loop` 전체·inspector·skill-tools·principle-map-panel 177파일 1534 통과 · e2e(배포 빌드) artwork 12 · loop-quality · sim · push-field-stage/fallback/pick 31 통과(Q-23 '결과 계산이 느려요'는 단위 시험과 겹친 회에 1번 실패 → 혼자 다시 통과 — 부하) · `npx tsc -b` 통과 · arch 상한 안(App.tsx 안 건드림) · 전체 check는 지시대로 안 돌림.
+- ASSUMPTION REPLAY-STALE(Claude): 계산 중에는 앞 답을 흐리게 보임(빈칸보다 덜 깜빡임 — '다시 계산 중'이라고 적음). 숫자 의미는 그대로.
+- Philosophy fit: 넓힘 — 큰 작품(200~1000노드)을 끌고 고치는 직접 편집이 다시 손에 맞는 빠르기로(200노드 11배), 원인 비교(빼면 소리가)는 같은 계산 그대로 다른 줄에서. 줄인 것 없음(기능·편집·값 의미 그대로 · Worker 없으면 전과 같음).
+- 읽은 원문: AGENTS.md · CLAUDE.md · 부모 지시 · USER_ACTION_QUEUE 103줄 · 이 문서 PERF-GRAPH-01 절 전문 · `e2e/perf-graph.spec.ts` · `src/loop/perf-graph.test.ts` · `sim-live.ts`·`result-stage.tsx` 결과 바퀴 · `inspector.tsx` Cause.
 
 ## PERF-GRAPH-01 큰 작품(노드 200·500·1000) 불필요한 재계산 제거 + 측정 틀(11-25 · `claude/core-perfgraph` · 가이드 P0-04) — PC 미반영
 - **측정 틀**: `src/test/big-graph.ts`(노드 n개 · 여러 종류 · 실제 연결 · 모두 결과에 닿음) · 단위 `src/loop/perf-graph.test.ts`(값 바꾸기 한 번 · 끌기 한 걸음 · SimLive 한 바퀴 · validate · 저장 · 판정 · plan · controlAt, 중앙값 ms · 넉넉한 상한) · e2e `e2e/perf-graph.spec.ts`(진짜 Chromium: 열기·마우스 끌기·Inspector 값 · 그동안 오디오 놓침 — `CW_PERF_UI=1`일 때만, 아래 '남은 것').
