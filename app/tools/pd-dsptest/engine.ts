@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pdEngine } from '../../src/worklets/pd-kernel.ts'
-import { parsePatch, toFudi, withProbeTaps, type PdCanvas, type Probe } from './patch.ts'
+import { asciiPrep, parsePatch, toFudi, withProbeTaps, type PdCanvas, type Probe } from './patch.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 /** PD_DSPTEST_WASM: 다른 wasm(예 승인된 External을 넣어 다시 지은 pd-lite-ext.wasm — integrations/pd-port/ext-build/ext-wasm.cjs)으로 시험 */
@@ -41,7 +41,8 @@ export interface RunOptions { seconds: number; sampleRate?: number; probes?: Pro
 export interface NativeReport { engine: string; sr: number; block: number; nch: number; frames: number; chainSize: number; sortNs: number; renderNs: number; otherNs: number;
   rssKb: { start: number; afterPatch: number; afterRender: number }; timerOverheadNs: number; objects: { path: string; text: string; ns: number; calls: number }[]; dspOrder: string[]; log: string }
 export interface RunResult { engine: 'wasm' | 'native'; sampleRate: number; frames: number; out: Float32Array[]; probes: Record<string, Float32Array>; log: string;
-  graph?: { objects: { i: number; ok: number; text: string }[] }; native?: NativeReport; renders: number; ms: number; fudi: string }
+  graph?: { objects: { i: number; ok: number; text: string }[] }; native?: NativeReport; renders: number; ms: number; fudi: string
+  /** 엔진에 넣기 전 ASCII 밖 글자를 U+XXXX로 바꾼 주석(원본 글은 그대로) */ commentsEscaped: { path: string; from: string; to: string }[] }
 
 /** pd-serve 한 번 켜서 FUDI → INTROSPECT → QUIT (동기, 오프라인). 답 = 보고 JSON 한 줄 + float32 교차. */
 export function introspectServe(fudi: string, seconds: number, nch: number, sr = 48000): { raw: Float32Array; rep: NativeReport } {
@@ -70,7 +71,9 @@ export const nativeAvailable = () => !!legacyHost() || serveIntrospects()
 function drawWasm(fudi: string, frames: number, sr: number, block: number, before?: string) {
   const e = pdEngine(wasmModule(), sr)
   if (!e.ok) throw new Error('pd wasm init 실패')
-  e.fudi(fudi); if (before) e.fudi(before); e.fudi('__dsp 1;')
+  // fudi()가 −1이면(ASCII 밖 글자·너무 김) 패치가 하나도 안 지어진 것 — 조용한 무음 대신 오류(11-25 결함 4)
+  const feed = (t: string, what: string) => { if (e.fudi(t) < 0) throw new Error(`pd wasm이 받지 않음: ${what}(${e.error || 'fudi −1'}) — 글자 ${t.length}자, ASCII 밖 ${[...t].filter((c) => c.charCodeAt(0) > 0x7e).length}자`) }
+  feed(fudi, '패치 글'); if (before) feed(before, 'before 글'); feed('__dsp 1;', 'DSP 켜기')
   const L = new Float32Array(frames), R = new Float32Array(frames)
   for (let f = 0; f < frames; f += block) { const v = e.render(block); for (let i = 0; i < block; i++) { L[f + i] = v[i * 2]!; R[f + i] = v[i * 2 + 1]! } }
   return { L, R, log: e.log(), graph: e.graph() }
@@ -81,7 +84,12 @@ export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
   const t0 = performance.now()
   const sr = o.sampleRate ?? 48000, block = o.block ?? 64, engine = o.engine ?? 'wasm'
   const frames = Math.floor((o.seconds * sr) / block) * block
-  const tree = typeof patch === 'string' ? parsePatch(patch) : patch
+  const prep = asciiPrep(typeof patch === 'string' ? parsePatch(patch) : patch)
+  const tree = prep.tree // 주석의 ASCII 밖 글자는 U+XXXX로 바꾼 사본(두 엔진 같은 글 → 비트 같음)
+  if (engine === 'wasm' && prep.nonAsciiBoxes.length) {
+    const b = prep.nonAsciiBoxes.slice(0, 3).map((x) => `${x.path} ${x.head} "${x.text}"`).join(' · ')
+    throw new Error(`ASCII 밖 글자가 상자·메시지 글에 있음(앱 wasm Pd는 ASCII만 받음 — 뜻이 바뀌므로 바꾸지 않음): ${b}${prep.nonAsciiBoxes.length > 3 ? ` 외 ${prep.nonAsciiBoxes.length - 3}개` : ''}. ASCII 이름으로 바꾸거나 engine:'native'(pd-serve, UTF-8 받음)`)
+  }
   const probes = o.probes ?? []
   const baseFudi = toFudi(tree)
   if (engine === 'native') {
@@ -100,7 +108,7 @@ export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
     const n = rep.frames, ch = Array.from({ length: nch }, () => new Float32Array(n))
     for (let i = 0; i < n; i++) for (let c = 0; c < nch; c++) ch[c]![i] = raw[i * nch + c]!
     const pr: Record<string, Float32Array> = {}; probes.forEach((p, i) => { pr[p.id] = ch[2 + i]! })
-    return { engine, sampleRate: sr, frames: n, out: [ch[0]!, ch[1]!], probes: pr, log: rep.log, native: rep, renders: 1, ms: performance.now() - t0, fudi }
+    return { engine, sampleRate: sr, frames: n, out: [ch[0]!, ch[1]!], probes: pr, log: rep.log, native: rep, renders: 1, ms: performance.now() - t0, fudi, commentsEscaped: prep.commentsEscaped }
   }
   const main = drawWasm(baseFudi, frames, sr, block, o.before)
   const pr: Record<string, Float32Array> = {}; let renders = 1
@@ -111,5 +119,5 @@ export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
   }
   // oxlint-disable-next-line no-explicit-any
   let graph: any; try { graph = JSON.parse(main.graph) } catch { graph = undefined }
-  return { engine, sampleRate: sr, frames, out: [main.L, main.R], probes: pr, log: main.log, graph, renders, ms: performance.now() - t0, fudi: baseFudi }
+  return { engine, sampleRate: sr, frames, out: [main.L, main.R], probes: pr, log: main.log, graph, renders, ms: performance.now() - t0, fudi: baseFudi, commentsEscaped: prep.commentsEscaped }
 }

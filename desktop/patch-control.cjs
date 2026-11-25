@@ -181,12 +181,24 @@ async function preflight(adapter, ops, startModels) {
   return { errors, warnings, state: errors.length ? null : st, plan };
 }
 
-/** 하위 패치 안의 [inlet]·[inlet~]·[outlet]·[outlet~]가 바뀌면 바깥 [pd 이름] 상자의 입출구(x 순서 — Pd와 같음)를 다시 셈 */
+/**
+ * 하위 패치 안의 [inlet]·[inlet~]·[outlet]·[outlet~]가 바뀌면 바깥 [pd 이름] 상자의 입출구(x 순서 — Pd와 같음)를 다시 셈.
+ * 신호 여부는 이름이 아니라 엔진이 알려 준 class 정보로 정한다: Pd는 inlet~/outlet~의 class를 'inlet'/'outlet'으로 알려 주므로
+ * (11-25 결함 1) [inlet~]은 자기 첫 출구가 신호(sigout[0])인지, [outlet~]은 자기 첫 입구가 신호(sigin[0])인지로 본다.
+ * 엔진 정보가 없을 때(다른 어댑터)만 상자 글 첫 낱말 끝 '~'로 물러난다.
+ */
+function portIsSignal(o, side) {
+  const v = side === 'in' ? o.sigout?.[0] : o.sigin?.[0];
+  if (v === 0 || v === 1) return v;
+  const head = String(o.text || o.cls || '').trim().split(/\s+/)[0];
+  return head.endsWith('~') ? 1 : 0;
+}
 function syncParent(st, subName) {
   const sub = st.canvas(subName); if (!sub) return;
-  const ports = (a, b) => sub.model.objects.filter((o) => o.cls === a || o.cls === b).sort((p, q) => p.x - q.x).map((o) => (o.cls.endsWith('~') ? 1 : 0));
+  const isPort = (o, side) => { const c = side === 'in' ? ['inlet', 'inlet~'] : ['outlet', 'outlet~']; return c.includes(o.cls) || c.includes(String(o.text || '').trim().split(/\s+/)[0]); };
+  const ports = (side) => sub.model.objects.filter((o) => o.kind === 'obj' && isPort(o, side)).sort((p, q) => p.x - q.x).map((o) => portIsSignal(o, side));
   for (const cv of st.canvases.values()) for (const o of cv.model.objects) if (o.sub === subName) {
-    o.sigin = ports('inlet', 'inlet~'); o.in = o.sigin.length; o.sigout = ports('outlet', 'outlet~'); o.out = o.sigout.length;
+    o.sigin = ports('in'); o.in = o.sigin.length; o.sigout = ports('out'); o.out = o.sigout.length;
   }
 }
 

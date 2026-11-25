@@ -1,24 +1,24 @@
 {
- "at": "2026-11-25T06:02:56.415Z",
- "commit": "2a992d4a",
+ "at": "2026-11-25T06:23:44.828Z",
+ "commit": "a92625bf",
  "engine": "pd-serve(Pd 0.56.5 f009fd8) LOAD + dsptest wasm 2초",
  "summary": {
   "files": 18,
   "loaded": 17,
   "boxes": 396,
   "placeholders": 62,
-  "unexpectedFailed": 2,
+  "unexpectedFailed": 0,
   "connectionsKeptAll": 17,
-  "withLogErrors": 1,
+  "withLogErrors": 0,
   "intentPass": 2,
   "intentTried": 2,
-  "audible": 2,
+  "audible": 3,
   "nan": 0
  },
  "rows": [
   {
    "file": "app/e2e/assets/ref/a/patch.maxpat",
-   "convertMs": 41,
+   "convertMs": 106,
    "report": {
     "converted": 4,
     "unconverted": 0,
@@ -52,7 +52,7 @@
      "clipped": 2,
      "silent": false
     },
-    "ms": 29
+    "ms": 80
    },
    "lint": [],
    "intent": {
@@ -66,7 +66,7 @@
   },
   {
    "file": "app/e2e/assets/ref/b/patch.maxpat",
-   "convertMs": 47,
+   "convertMs": 163,
    "report": {
     "converted": 5,
     "unconverted": 0,
@@ -100,7 +100,7 @@
      "clipped": 1,
      "silent": false
     },
-    "ms": 11
+    "ms": 95
    },
    "lint": [],
    "intent": {
@@ -114,7 +114,7 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/A-irregular.maxpat",
-   "convertMs": 45,
+   "convertMs": 263,
    "report": {
     "converted": 37,
     "unconverted": 13,
@@ -135,31 +135,33 @@
    },
    "signal": {
     "out0": {
-     "rms": 0,
-     "peak": 0,
+     "rms": 0.2699,
+     "peak": 0.5007,
      "nan": 0,
      "clipped": 0,
-     "silent": true
+     "silent": false
     },
     "out1": {
-     "rms": 0,
-     "peak": 0,
+     "rms": 0.2699,
+     "peak": 0.5007,
      "nan": 0,
      "clipped": 0,
-     "silent": true
+     "silent": false
     },
-    "ms": 19
+    "ms": 52
    },
    "lint": [
-    "unconnected-signal-input@32",
-    "unconnected-signal-input@39",
-    "unconnected-signal-input@46",
-    "feedback-loop-no-delay@34"
+    "feedback-loop-no-delay@34",
+    "failed-object@2",
+    "failed-object@17",
+    "failed-object@32",
+    "failed-object@36",
+    "failed-object@37"
    ]
   },
   {
    "file": "app/src/loop/fixtures/maxpat/C-saved-before-edit.maxpat",
-   "convertMs": 50,
+   "convertMs": 172,
    "report": {
     "converted": 3,
     "unconverted": 0,
@@ -193,7 +195,7 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 5
+    "ms": 40
    },
    "lint": [
     "no-output@"
@@ -201,279 +203,20 @@
   },
   {
    "file": "app/src/loop/fixtures/maxpat/broken.maxpat",
-   "convert": "변환 실패: Traceback (most recent call last):\n  File \"/home/claude/wt/pd-verify/integrations/pd-port/maxpat2pd.py\", line 349, in <module>\n    main()\n    ~~~~^^\n  File \"/home/claude/wt/pd-verify/integrations/pd-p"
+   "convert": "변환 실패: maxpat2pd: bad-json: not valid JSON at line 4 column 76: Expecting ',' delimiter\n"
   },
   {
    "file": "app/src/loop/fixtures/maxpat/voice.maxpat",
-   "convertMs": 51,
+   "convertMs": 172,
    "report": {
     "converted": 5,
     "unconverted": 1,
     "droppedCords": 0,
-    "warnings": 8
+    "warnings": 6
    },
    "loadMs": 0,
    "engine": {
     "boxes": 6,
-    "failedPlaceholders": 1,
-    "failedOther": [
-     "inlet 1",
-     "outlet~ 1"
-    ],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [
-     "error: bad arguments for message 'inlet' to object 'objectmaker'",
-     "error: bad arguments for message 'outlet~' to object 'objectmaker'"
-    ],
-    "couldntCreate": 3,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 7
-   },
-   "lint": [
-    "unconnected-signal-input@5",
-    "no-output@"
-   ]
-  },
-  {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/coupled.maxpat",
-   "convertMs": 46,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
-    "failedPlaceholders": 1,
-    "failedOther": [],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [],
-    "couldntCreate": 1,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 6
-   },
-   "lint": [
-    "no-output@"
-   ]
-  },
-  {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/driven.maxpat",
-   "convertMs": 43,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
-    "failedPlaceholders": 1,
-    "failedOther": [],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [],
-    "couldntCreate": 1,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 11
-   },
-   "lint": [
-    "no-output@"
-   ]
-  },
-  {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/fall.maxpat",
-   "convertMs": 44,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
-    "failedPlaceholders": 1,
-    "failedOther": [],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [],
-    "couldntCreate": 1,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 5
-   },
-   "lint": [
-    "no-output@"
-   ]
-  },
-  {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/leaky.maxpat",
-   "convertMs": 44,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
-    "failedPlaceholders": 1,
-    "failedOther": [],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [],
-    "couldntCreate": 1,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 7
-   },
-   "lint": [
-    "no-output@"
-   ]
-  },
-  {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/pendulum.maxpat",
-   "convertMs": 45,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
-    "failedPlaceholders": 1,
-    "failedOther": [],
-    "connections": 4,
-    "fileConnections": 4,
-    "connectionsKept": true,
-    "logErrors": [],
-    "couldntCreate": 1,
-    "unexplainedCouldntCreate": 0
-   },
-   "signal": {
-    "out0": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "out1": {
-     "rms": 0,
-     "peak": 0,
-     "nan": 0,
-     "clipped": 0,
-     "silent": true
-    },
-    "ms": 5
-   },
-   "lint": [
-    "no-output@"
-   ]
-  },
-  {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/routed.maxpat",
-   "convertMs": 48,
-   "report": {
-    "converted": 4,
-    "unconverted": 1,
-    "droppedCords": 0,
-    "warnings": 5
-   },
-   "loadMs": 0,
-   "engine": {
-    "boxes": 5,
     "failedPlaceholders": 1,
     "failedOther": [],
     "connections": 4,
@@ -501,12 +244,14 @@
     "ms": 3
    },
    "lint": [
-    "no-output@"
+    "no-output@",
+    "failed-object@5",
+    "engine-error@ error: ... couldn't create"
    ]
   },
   {
-   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/spring.maxpat",
-   "convertMs": 49,
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/coupled.maxpat",
+   "convertMs": 152,
    "report": {
     "converted": 4,
     "unconverted": 1,
@@ -540,22 +285,288 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 21
+    "ms": 56
    },
    "lint": [
-    "no-output@"
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/driven.maxpat",
+   "convertMs": 150,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 3,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 14
+   },
+   "lint": [
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/fall.maxpat",
+   "convertMs": 173,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 3,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 36
+   },
+   "lint": [
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/leaky.maxpat",
+   "convertMs": 354,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 0,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 36
+   },
+   "lint": [
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/pendulum.maxpat",
+   "convertMs": 170,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 0,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 7
+   },
+   "lint": [
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/routed.maxpat",
+   "convertMs": 84,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 0,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 32
+   },
+   "lint": [
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
+   ]
+  },
+  {
+   "file": "docs/working/evidence/PHYS2MAX-20261118/maxpat/spring.maxpat",
+   "convertMs": 162,
+   "report": {
+    "converted": 4,
+    "unconverted": 1,
+    "droppedCords": 0,
+    "warnings": 5
+   },
+   "loadMs": 0,
+   "engine": {
+    "boxes": 5,
+    "failedPlaceholders": 1,
+    "failedOther": [],
+    "connections": 4,
+    "fileConnections": 4,
+    "connectionsKept": true,
+    "logErrors": [],
+    "couldntCreate": 1,
+    "unexplainedCouldntCreate": 0
+   },
+   "signal": {
+    "out0": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "out1": {
+     "rms": 0,
+     "peak": 0,
+     "nan": 0,
+     "clipped": 0,
+     "silent": true
+    },
+    "ms": 4
+   },
+   "lint": [
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
    ]
   },
   {
    "file": "integrations/artworks/sound-test/max/sound_test.maxpat",
-   "convertMs": 45,
+   "convertMs": 100,
    "report": {
     "converted": 25,
     "unconverted": 6,
     "droppedCords": 0,
     "warnings": 37
    },
-   "loadMs": 1,
+   "loadMs": 0,
    "engine": {
     "boxes": 31,
     "failedPlaceholders": 6,
@@ -582,13 +593,20 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 16
+    "ms": 39
    },
-   "lint": []
+   "lint": [
+    "failed-object@5",
+    "failed-object@14",
+    "failed-object@16",
+    "failed-object@22",
+    "failed-object@25",
+    "failed-object@31"
+   ]
   },
   {
    "file": "integrations/artworks/tidewell/max/tidewell_fdn.maxpat",
-   "convertMs": 57,
+   "convertMs": 195,
    "report": {
     "converted": 206,
     "unconverted": 23,
@@ -622,13 +640,20 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 8
+    "ms": 84
    },
-   "lint": []
+   "lint": [
+    "failed-object@1",
+    "failed-object@24",
+    "failed-object@39",
+    "failed-object@47",
+    "failed-object@58",
+    "failed-object@66"
+   ]
   },
   {
    "file": "integrations/creative_workstation.maxpat",
-   "convertMs": 45,
+   "convertMs": 179,
    "report": {
     "converted": 6,
     "unconverted": 1,
@@ -662,22 +687,24 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 9
+    "ms": 11
    },
    "lint": [
-    "no-output@"
+    "no-output@",
+    "failed-object@3",
+    "engine-error@ error: ... couldn't create"
    ]
   },
   {
    "file": "integrations/live-max/creative_workstation_bridge.maxpat",
-   "convertMs": 44,
+   "convertMs": 165,
    "report": {
     "converted": 9,
     "unconverted": 6,
     "droppedCords": 0,
     "warnings": 13
    },
-   "loadMs": 1,
+   "loadMs": 0,
    "engine": {
     "boxes": 15,
     "failedPlaceholders": 6,
@@ -704,13 +731,20 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 5
+    "ms": 51
    },
-   "lint": []
+   "lint": [
+    "failed-object@3",
+    "failed-object@4",
+    "failed-object@6",
+    "failed-object@7",
+    "failed-object@13",
+    "failed-object@16"
+   ]
   },
   {
    "file": "integrations/live-max/creative_workstation_max_mcp.maxpat",
-   "convertMs": 42,
+   "convertMs": 142,
    "report": {
     "converted": 6,
     "unconverted": 5,
@@ -744,10 +778,15 @@
      "clipped": 0,
      "silent": true
     },
-    "ms": 4
+    "ms": 21
    },
    "lint": [
-    "no-output@"
+    "no-output@",
+    "failed-object@3",
+    "failed-object@4",
+    "failed-object@8",
+    "failed-object@11",
+    "failed-object@12"
    ]
   }
  ]

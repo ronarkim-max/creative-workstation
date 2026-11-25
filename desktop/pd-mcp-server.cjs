@@ -11,6 +11,7 @@ const readline = require('node:readline');
 const { PdServe, pdAdapter, MAIN } = require('./patch-control-pd.cjs');
 const { runTx } = require('./patch-control.cjs');
 const { opsFromCodeIsolated } = require('./patch-control-code.cjs');
+const { renderCheck } = require('./pd-render-check.cjs');
 
 const S = (props, req = []) => ({ type: 'object', properties: props, required: req });
 const num = { type: 'integer' }, str = { type: 'string' }, strs = { type: 'array', items: { type: 'string' } };
@@ -54,6 +55,8 @@ const TOOLS = [
   ['pd_ext_build', 'External 짓기. spec{name(cw_…~),kind:signal|control,signalIn,signalOut,outlets,params[{name,default}],state[{name,init}],arrays[{name,size(2의 거듭제곱)}],perform(한 샘플 C 본문: in0… → out0…)|onFloat(수 하나 본문: f → OUT(k,v))} 또는 source(C 글 전체)+name. dryRun 기본 true(생성 글·정적 검사·계획만) — false면 격리 gcc(네트워크 없음·시간·CPU·메모리 제한) + 바깥 기호 허용 목록 검사', S({ spec: { type: 'object' }, source: str, name: str, dryRun: { type: 'boolean' } })],
   ['pd_ext_verify', '지은 External을 별도 격리 pd-serve(앱 프로세스 아님, 네트워크 없음, CPU·시간 제한)에서 로드 + 시험 패치(FUDI)를 그려 dsptest 검사(healthy 늘 + 의도 checks)', S({ name: str, hash: str, patch: str, spec: { type: 'object' } }, ['name', 'hash', 'patch', 'spec'])],
   ['pd_ext_approve', '승인 요청·상태만(AI는 승인 못 함). 검증 통과한 것에 사람이 할 명령(ext-approve.cjs, 터미널)을 돌려줌 · 승인됐으면 쓰는 법', S({ name: str, hash: str }, ['name', 'hash'])],
+  ['pd_render_check', '소리 판정 한 부름: 패치(없으면 지금 캔버스의 저장 글 사본 + 배열 값)를 진짜 Pd(pd-serve 새 프로세스, 없으면 앱 wasm)에서 seconds초 오프라인으로 그려 의도 명세로 판정 — 답은 판정·측정값·이유만(오디오 없음). 조작 중인 패치는 안 바뀜. spec = {checks:[{kind:sine|filter|fm|am|delay|decay|envelope|density|healthy|silent,…}], probes?, before?(시간 0 FUDI)} 또는 checks 배열. 신호 이름 out0·out1(dac~ 1·2)·프로브 id. 예 {"checks":[{"kind":"sine","hz":440},{"kind":"healthy"}]}',
+    S({ patch: str, seconds: { type: 'number' }, spec: { type: ['object', 'array'] }, probes: { type: 'array', items: { type: 'object' } }, engine: { type: 'string', enum: ['auto', 'native', 'wasm'] }, timeoutMs: num }, ['spec'])],
 ];
 
 /** External 생성기(저장소의 integrations/pd-port/ext-build — 포장본에는 없을 수 있음) */
@@ -128,6 +131,7 @@ function createServer(opts = {}) {
     pd_ext_build: async (a) => { const r = extGen().build(a.spec ? { spec: a.spec } : { source: a.source, name: a.name }, { dryRun: a.dryRun !== false }); if (r.source && r.source.length > 6000) r.source = `${r.source.slice(0, 6000)}\n/* …(잘림) */`; return r; },
     pd_ext_verify: async (a) => extGen().verify(String(a.name), String(a.hash), { patch: String(a.patch), spec: a.spec }),
     pd_ext_approve: async (a) => extGen().approvalStatus(String(a.name), String(a.hash)),
+    pd_render_check: (a) => renderCheck(pd, a, { MAIN, cli: opts.dsptestCli }),
   };
   async function callTool(name, args) {
     const h = handlers[name]; if (!h) return { isError: true, text: `모르는 도구 ${name}` };

@@ -111,11 +111,21 @@ def fill(o, args):
     return out, extra
 
 
+POLY_PORTS = {'in': 'inlet', 'in~': 'inlet~', 'out': 'outlet', 'out~': 'outlet~'}
+
+
+class ConvertError(Exception):
+    """깨진·모르는 꼴 .maxpat — 보고 JSON의 error로 나감(traceback 대신)."""
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code, self.message = code, message
+
+
 class Converter:
     def __init__(self, db, libs=('vanilla',), fudi=False):
         self.db, self.libs, self.fudi = db, set(libs), fudi
         self.report = {'evidence': 'RECONSTRUCTED (objects.json rules — not opened in a real Pd engine)', 'engine_checked': False,
-                       'libs': sorted(self.libs), 'converted': [], 'unconverted': [], 'dropped_cords': [], 'warnings': [], 'needs_declare': []}
+                       'libs': sorted(self.libs), 'converted': [], 'unconverted': [], 'dropped_cords': [], 'warnings': [], 'needs_declare': [], 'port_moves': []}
 
     def warn(self, where, msg):
         self.report['warnings'].append({'at': where, 'text': msg})
@@ -167,6 +177,12 @@ class Converter:
             sub = args[0] if args else 'sub'
             self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': f'pd {sub}', 'how': 'subpatch'})
             return ('sub', x, y, sub, None, b['patcher'])
+        if name in POLY_PORTS:
+            # Max poly~/abstraction [in N]·[out~ N]: N = 바깥 입출구 번호. Pd 0.56.5 inlet/outlet(~)은 번호 인자를 받지 않고
+            # (bad arguments) 순서를 x 위치로 정한다 → 글에서 번호를 버리고, patcher()가 번호 순서대로 x를 맞춘다(결함 2, 11-25).
+            pdname = POLY_PORTS[name]
+            self.report['converted'].append({'at': where, 'max': b.get('text', ''), 'pd': pdname, 'how': 'port (Max number → Pd x order)'})
+            return ('obj', x, y, pdname, None, None)
         o = self.db.get(name)
         if attrs:
             self.warn(where, f'{name}: Max attributes {" ".join(attrs)} dropped (Pd has no @attributes) — check alternative messages')
@@ -225,10 +241,13 @@ class Converter:
             if b.get('maxclass') in ('inlet', 'outlet'):
                 touch = [cls.get(l['destination'][0] if l['source'][0] == b['id'] else l['source'][0], '') for l in lines if b['id'] in (l['source'][0], l['destination'][0])]
                 b['_signal'] = any(t.endswith('~') for t in touch) if touch else None
+        xfix = self.port_x_order(boxes, path)
         out, notes, io = [], [], {}
         for b in boxes:
             r = self.convert_box(b, path, b['id'] in sig_right)
             kind, x, y, text = r[0], r[1], r[2], r[3]
+            if b['id'] in xfix:
+                x = xfix[b['id']]
             io[b['id']] = (None, None) if kind == 'sub' else (r[4], r[5])
             if kind == 'sub':
                 out.append(f'#N canvas 0 50 640 480 {text} 0;')
@@ -253,8 +272,60 @@ class Converter:
             out.append(f'text {x} {y} {esc(t)};' if self.fudi else f'#X text {x} {y} {esc(t)};')
         return out
 
+    def port_x_order(self, boxes, path):
+        """[in N]/[in~ N](그리고 out)의 Max 번호 순서 = Pd x 순서가 되게 x를 정함. 원래 x들을 번호 순서대로 다시 나눠 주고
+        (상자 자리 모음은 그대로), 같은 x는 1씩 띄움. 원래 x 순서가 이미 번호 순서면 아무것도 안 바꿈. 바꾼 것·번호 빠짐·겹침은 보고에."""
+        fix = {}
+        for side in ('in', 'out'):
+            ports = []
+            for b in boxes:
+                if b.get('maxclass') != 'newobj':
+                    continue
+                name, args, _ = split_text(dollar(b.get('text', '')))
+                if name not in (side, side + '~'):
+                    continue
+                where = f"{path}/{b.get('id')}"
+                try:
+                    num = int(float(args[0])) if args else None
+                except ValueError:
+                    num = None
+                if num is None:
+                    self.warn(where, f'{name}: no port number — ordered after numbered ports by x')
+                x = int(round((b.get('patching_rect') or [0, 0])[0]))
+                ports.append({'id': b['id'], 'name': name, 'num': num, 'x': x, 'at': where})
+            if not ports:
+                continue
+            want = sorted(ports, key=lambda p: (p['num'] is None, p['num'] if p['num'] is not None else 0, p['x']))
+            nums = [p['num'] for p in want if p['num'] is not None]
+            dup = sorted({n for n in nums if nums.count(n) > 1})
+            if dup:
+                self.warn(path or '/', f'{side} ports share Max numbers {dup} (Max: one outer port; Pd: separate ports in x order) — outer port count differs')
+            if nums and nums != list(range(1, len(nums) + 1)) and not dup:
+                self.warn(path or '/', f'{side} port numbers {nums} have gaps — Pd numbers them 1..{len(nums)} by x, so outer cords to a higher Max number land on a lower Pd port')
+            xs = sorted(p['x'] for p in ports)
+            for k in range(1, len(xs)):
+                if xs[k] <= xs[k - 1]:
+                    xs[k] = xs[k - 1] + 1
+            current = sorted(ports, key=lambda p: p['x'])
+            same_x = len({p['x'] for p in ports}) == len(ports)
+            if same_x and [p['id'] for p in current] == [p['id'] for p in want]:
+                continue
+            for p, nx in zip(want, xs):
+                if nx != p['x']:
+                    fix[p['id']] = nx
+                    self.report['port_moves'].append({'at': p['at'], 'max': f"{p['name']} {p['num']}", 'x_from': p['x'], 'x_to': nx})
+            self.warn(path or '/', f'{side} ports moved in x so Pd order = Max numbers (original x not kept: see port_moves)')
+        return fix
+
     def convert(self, maxpat):
-        body = self.patcher(maxpat['patcher'])
+        if not isinstance(maxpat, dict) or not isinstance(maxpat.get('patcher'), dict):
+            raise ConvertError('no-patcher', 'top level has no "patcher" object — not a .maxpat')
+        try:
+            body = self.patcher(maxpat['patcher'])
+        except ConvertError:
+            raise
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
+            raise ConvertError('bad-structure', f'unexpected .maxpat structure: {type(e).__name__}: {e}') from None
         if self.fudi:
             if self.report['needs_declare']:
                 self.warn('', 'needs libraries: ' + ' '.join(self.report['needs_declare']) + ' (not in the app-embedded Pd yet)')
@@ -328,8 +399,25 @@ def main(argv=None):
     conv = Converter(load_db(), libs=[s.strip() for s in a.libs.split(',') if s.strip()], fudi=a.fudi)
     if a.ops and a.fudi:
         sys.exit('--ops and --fudi are exclusive')
-    with open(src, encoding='utf-8') as f:
-        text = conv.convert(json.load(f))
+    try:
+        with open(src, encoding='utf-8') as f:
+            raw = f.read()
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError as e:
+            raise ConvertError('bad-json', f'not valid JSON at line {e.lineno} column {e.colno}: {e.msg}') from None
+        text = conv.convert(data)
+    except (ConvertError, OSError, UnicodeDecodeError) as e:
+        code = e.code if isinstance(e, ConvertError) else ('read-failed' if isinstance(e, OSError) else 'not-utf8')
+        msg = e.message if isinstance(e, ConvertError) else str(e)
+        err = {'ok': False, 'error': {'code': code, 'message': msg, 'file': os.path.basename(src)}, **conv.report}
+        rep = json.dumps(err, ensure_ascii=False, indent=1)
+        if a.report:
+            with open(a.report, 'w', encoding='utf-8') as f:
+                f.write(rep + '\n')
+        sys.stdout.write(rep + '\n')  # 변환 글 대신 오류 보고(아무 .pd도 쓰지 않음)
+        print(f'maxpat2pd: {code}: {msg}', file=sys.stderr)
+        sys.exit(2)
     if a.ops:
         text = json.dumps({'ops': pd_to_ops(text), 'report': 'see --report'}, ensure_ascii=False, indent=1) + '\n'
     if a.out:
@@ -337,7 +425,7 @@ def main(argv=None):
             f.write(text)
     else:
         sys.stdout.write(text)
-    rep = json.dumps(conv.report, ensure_ascii=False, indent=1)
+    rep = json.dumps({'ok': True, **conv.report}, ensure_ascii=False, indent=1)
     if a.report:
         with open(a.report, 'w', encoding='utf-8') as f:
             f.write(rep + '\n')

@@ -310,11 +310,13 @@ function verify(name, hash, test, { seconds = 20, cpu = 10 } = {}) {
     input: JSON.stringify({ patch: test.patch, spec, native: true }), encoding: 'utf8', cwd: path.join(REPO, 'app'), timeout: (seconds + 15) * 1000,
     env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'PD_DSPTEST_HOST')), PD_SERVE: sh, NODE_NO_WARNINGS: '1' } });
   let res = null; try { res = JSON.parse(r.stdout.trim().split('\n').pop()); } catch { /* 아래 */ }
-  const st = Number((/status: (\d+)/.exec(r.stderr ?? '') ?? [])[1]), sigName = (/signal: '(\w+)'/.exec(r.stderr ?? '') ?? [])[1];
+  let failText = r.stderr ?? ''
+  if (res && !Array.isArray(res.verdicts)) { failText += `\n${typeof res.error === 'string' ? res.error : JSON.stringify(res.error ?? '')}`; res = null } // PD-FIX-04: verify-stdin은 실패면 {pass:false,error}(판정 없음) — 끊김·실패 길로
+  const st = Number((/status: (\d+)/.exec(failText) ?? [])[1]), sigName = (/signal: '(\w+)'/.exec(failText) ?? [])[1];
   const why = { 124: '시간 제한', 137: '시간 제한(KILL)', 152: 'CPU 제한(SIGXCPU)', 136: '충돌(SIGFPE)', 139: '충돌(SIGSEGV)', 134: '충돌(SIGABRT)', 135: '충돌(SIGBUS)' }[st] ?? (sigName === 'SIGKILL' ? 'CPU·시간 제한(SIGKILL)' : sigName === 'SIGXCPU' ? 'CPU 제한(SIGXCPU)' : sigName ? `충돌(${sigName})` : null);
   const killed = why ? [why] : r.signal ? [r.signal] : null;
   const out = res ? { ok: true, pass: !!res.pass && res.run?.engine === 'native', engine: res.run?.engine, verdicts: res.verdicts.map((v) => ({ kind: v.kind, pass: v.pass, reason: v.reason, measured: v.measured })), log: (res.run?.log ?? '').slice(-1500) }
-    : { ok: false, pass: false, phase: 'run', errors: [killed ? `격리 pd-serve가 끊김(${killed[0]}) — 앱 프로세스는 영향 없음` : `실행 실패: ${(r.stderr || '').slice(-600)}`] };
+    : { ok: false, pass: false, phase: 'run', errors: [killed ? `격리 pd-serve가 끊김(${killed[0]}) — 앱 프로세스는 영향 없음` : `실행 실패: ${(failText || '').slice(-600)}`] };
   if (res && res.run?.engine !== 'native') { out.pass = false; out.errors = ['External을 받는 네이티브 엔진에서 돌지 않음']; }
   out.load = load.object; out.isolation = isolation; out.ms = Date.now() - t0;
   saveVerified(dir, out, test);

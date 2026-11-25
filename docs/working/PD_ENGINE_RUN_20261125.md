@@ -46,7 +46,7 @@ AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
 ## 3. 거래 (가이드 6C)
 
 `runTx(adapter, ops, {dryRun, check, faultAfter, verbose})`:
-1. **사전 검사**: 모양 → 상자마다 진짜 엔진 CANON(없는 이름 거절, 입출구 수·신호 여부, Pd가 바로잡은 글을 예상 글로) → 출구/입구 범위 · 신호→제어 · 이미 있는 연결 · 없는 연결 끊기 · 하위 패치 안 inlet/outlet이 바뀌면 바깥 `[pd]` 입출구를 x 순서로 다시 셈.
+1. **사전 검사**: 모양 → 상자마다 진짜 엔진 CANON(없는 이름 거절, 입출구 수·신호 여부, Pd가 바로잡은 글을 예상 글로) → 출구/입구 범위 · 신호→제어 · 이미 있는 연결 · 없는 연결 끊기 · 하위 패치 안 inlet/outlet이 바뀌면 바깥 `[pd]` 입출구를 x 순서로 다시 셈(신호 여부는 엔진 class 정보 — inlet~의 sigout[0]·outlet~의 sigin[0], 11-25 결함 1 고침).
 2. **미리 보기**: 예상 모델과 시작 모델의 diff(더함·지움·옮김·고침·연결 더함/끊음 수). `dryRun`이면 여기서 끝(엔진 안 바뀜).
 3. **적용**: FUDI 문장은 모아 한 번에, 지우기·옮기기 앞에서 비움.
 4. **전후 비교**: 적용 뒤 각 캔버스 GRAPH가 예상 모델과 같은지(kind·글·연결·ok). 다르면 실패.
@@ -56,7 +56,7 @@ AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
 
 ## 4. MCP·Code Mode (가이드 7절)
 
-- 서버: `node desktop/pd-mcp-server.cjs` (stdio JSON-RPC, 요청은 받은 순서대로). 도구 34개: jfboisvenue/앱 직접 길 이름 16개(`pd_create_object`… `{params:{…}}`도 받음) + jfboisvenue 기준점 4개(`pd_snapshot pd_restore pd_list_checkpoints pd_diff` — 그쪽은 git 폴더에 쓰지만 여기는 메모리) + `pd_get_graph pd_probe_object pd_delete_object pd_move_object pd_edit_object pd_apply pd_run_code pd_save_patch pd_restore_patch pd_undo pd_redo pd_read_array pd_set_value pd_log`.
+- 서버: `node desktop/pd-mcp-server.cjs` (stdio JSON-RPC, 요청은 받은 순서대로). 도구 35개: jfboisvenue/앱 직접 길 이름 16개(`pd_create_object`… `{params:{…}}`도 받음) + jfboisvenue 기준점 4개(`pd_snapshot pd_restore pd_list_checkpoints pd_diff` — 그쪽은 git 폴더에 쓰지만 여기는 메모리) + `pd_get_graph pd_probe_object pd_delete_object pd_move_object pd_edit_object pd_apply pd_run_code pd_save_patch pd_restore_patch pd_undo pd_redo pd_read_array pd_set_value pd_log pd_render_check`(11-25 — 패치·지금 캔버스 사본을 새 pd-serve/wasm에서 그려 dsptest 판정만, `desktop/pd-render-check.cjs`).
   호환 이름도 사전 검사를 거친다(다른 점 — 없는 상자는 엔진에 닿기 전에 거절).
 - 대량: `pd_apply {ops:[…]}` 또는 `pd_run_code {code}` — 상자 100 + 연결 100 = **도구 부름 1번**, 답 4KB 미만. Code Mode 스크립트는 `node --permission` 따로 프로세스(파일 쓰기·자식 프로세스 막힘, 128MB, 시간 넘으면 죽임) 안 vm에서 돌아 **연산 목록만** 낸다.
 - CLI(MCP 없이 같은 백엔드): `node desktop/pd-cli.cjs [--patch a.pd] [--dry] [--save] [--render 초] <ops.json|script.js|->` → 요약 JSON 한 줄(+ `--save`면 패치 글, `--render`면 RMS·Peak). 파일은 읽기만. jfboisvenue의 `pd_export_pd`(파일 쓰기)·presets·templates·py4pd는 아직 없음.

@@ -163,6 +163,45 @@ class Maxpat2Pd(unittest.TestCase):
             self.assertEqual(out.read_text(), 'keep')
         self.assertEqual(hashlib.sha256(FIX.read_bytes()).hexdigest(), before)
 
+    def test_poly_ports_drop_number_and_order_x_by_number(self):
+        # PD-FIX-02: Max [in N]/[out~ N] 번호 → Pd는 인자 없는 inlet/outlet~ + x 순서. 원래 x 순서가 번호와 다르면 x를 맞추고 보고.
+        p = patch([box(1, 'in 2', 200, 10), box(2, 'in~ 1', 10, 10), box(3, 'in 3', 100, 10), box(4, 'out~ 1', 10, 200), box(5, '*~', 10, 100)],
+                  [cord(2, 0, 5, 0), cord(5, 0, 4, 0)])
+        text, rep = run(p)
+        ls = lines_of(text)
+        self.assertEqual(ls[1:6], ['#X obj 100 10 inlet;', '#X obj 10 10 inlet~;', '#X obj 200 10 inlet;', '#X obj 10 200 outlet~;', '#X obj 10 100 *~;'])
+        self.assertEqual(sorted((m['max'], m['x_from'], m['x_to']) for m in rep['port_moves']), [('in 2', 200, 100), ('in 3', 100, 200)])
+        self.assertTrue(any('original x not kept' in w['text'] for w in rep['warnings']))
+        # 이미 번호 순서면 x 그대로, 옮김 없음
+        text2, rep2 = run(patch([box(1, 'in 1', 10, 10), box(2, 'in 2', 90, 10)], []))
+        self.assertEqual(lines_of(text2)[1:3], ['#X obj 10 10 inlet;', '#X obj 90 10 inlet;'])
+        self.assertEqual(rep2['port_moves'], [])
+        # 같은 x 두 개는 1 띄워 순서를 확정, 빠진 번호는 경고
+        text3, rep3 = run(patch([box(1, 'out 3', 50, 10), box(2, 'out 1', 50, 10)], []))
+        self.assertEqual(lines_of(text3)[1:3], ['#X obj 51 10 outlet;', '#X obj 50 10 outlet;'])
+        self.assertTrue(any('gaps' in w['text'] for w in rep3['warnings']))
+
+    def test_broken_maxpat_reports_json_error_not_traceback(self):
+        # PD-FIX-03: 깨진 .maxpat → 종료 코드 2 + 보고 JSON {ok:false, error{code,message}} (stdout·--report), .pd는 쓰지 않음
+        conv = ROOT / 'integrations' / 'pd-port' / 'maxpat2pd.py'
+        broken = ROOT / 'app' / 'src' / 'loop' / 'fixtures' / 'maxpat' / 'broken.maxpat'
+        with tempfile.TemporaryDirectory() as d:
+            out, rep = pathlib.Path(d) / 'b.pd', pathlib.Path(d) / 'b.json'
+            r = subprocess.run([sys.executable, '-I', str(conv), str(broken), '-o', str(out), '--report', str(rep)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2)
+            self.assertNotIn('Traceback', r.stderr)
+            self.assertFalse(out.exists())
+            j = json.loads(rep.read_text(encoding='utf-8'))
+            self.assertEqual((j['ok'], j['error']['code']), (False, 'bad-json'))
+            self.assertEqual(json.loads(r.stdout)['error']['code'], 'bad-json')
+            for body, code in (('[1, 2]', 'no-patcher'), ('{"patcher": {"boxes": [{"box": {"id": "a"}}], "lines": [{"patchline": {}}]}}', 'bad-structure')):
+                f = pathlib.Path(d) / 'x.maxpat'
+                f.write_text(body)
+                r = subprocess.run([sys.executable, '-I', str(conv), str(f)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertNotIn('Traceback', r.stderr)
+                self.assertEqual(json.loads(r.stdout)['error']['code'], code)
+
 
 if __name__ == '__main__':
     unittest.main()

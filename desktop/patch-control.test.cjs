@@ -117,6 +117,50 @@ test('PD-MCP-PORT-01 진짜 Pd: 중간 실패 → 되돌림 후 원래 패치와
   assert.deepEqual((await pd.array('tab1')).slice(0, 3), [0.5, 0.25, -1], '배열 값 — 되돌림 전 그대로(배열 상자는 지우지 않았음)');
 });
 
+test('PD-FIX-01 진짜 Pd: 거래 안에서 만든 [pd 이름]의 inlet~/outlet~은 신호 입출구(엔진 class 정보) — noise~ → [pd spec] → dac~ 한 거래로 받아들여지고 소리가 남', { skip: NOPD }, async () => {
+  await reset();
+  // 바깥 신호 → [pd spec]의 신호 입구. Pd는 inlet~의 class를 'inlet'으로 알려 줌(옛 판은 이름 끝 ~로 셈 → 제어로 보고 거절)
+  const r = await runTx(ad, [{ op: 'create', id: 'n', text: 'noise~', x: 10, y: 10 }, { op: 'create', id: 's', text: 'pd spec', x: 10, y: 60 },
+    { op: 'create', canvas: 's', id: 'ctl', text: 'inlet', x: 200, y: 10 }, { op: 'create', canvas: 's', id: 'i', text: 'inlet~', x: 10, y: 10 },
+    { op: 'create', canvas: 's', id: 'g', text: '*~ 0.5', x: 10, y: 50 }, { op: 'create', canvas: 's', id: 'o', text: 'outlet~', x: 10, y: 90 },
+    { op: 'connect', canvas: 's', from: 'i', to: 'g' }, { op: 'connect', canvas: 's', from: 'g', to: 'o' },
+    { op: 'create', id: 'd', text: 'dac~', x: 10, y: 110 }, { op: 'connect', from: 'n', to: 's' }, { op: 'connect', from: 's', to: 'd' }, { op: 'dsp', on: true }]);
+  assert.equal(r.ok, true, r.errors.join('\n'));
+  const g = await pd.graph(); const sp = g.objects.find((o) => o.text === 'pd spec');
+  assert.deepEqual([sp.sigin, sp.sigout], [[1, 0], [1]], '엔진도 x 순서 [inlet~(10), inlet(200)] = 신호·제어');
+  const { left } = await pd.render(4800); const rms = Math.sqrt(left.reduce((s, v) => s + v * v, 0) / left.length);
+  assert.ok(rms > 0.2 && rms < 0.4, `noise~ ×0.5 rms ${rms}`);
+  // 제어 입구(inlet, 두 번째)에 신호를 꽂는 것은 여전히 사전 거절
+  const bad = await runTx(ad, [{ op: 'create', id: 'n2', text: 'noise~' }, { op: 'connect', from: 'n2', to: 1, inlet: 1 }]);
+  assert.equal(bad.ok, false); assert.match(bad.errors.join(), /신호 출구/);
+});
+
+test('PD-FIX-02 진짜 Pd: 변환한 [in N]/[out~ N]이 Pd 0.56.5에서 만들어지고(bad arguments 없음) 바깥 입구 순서 = Max 번호', { skip: NOPD }, async () => {
+  const { execFileSync } = require('node:child_process'); const os = require('node:os'); const path = require('node:path');
+  const conv = path.join(__dirname, '..', 'integrations/pd-port/maxpat2pd.py');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pd-fix02-'));
+  try {
+    // ① 저장소 voice.maxpat(in 1 · out~ 1 · thispoly~ 자리)
+    const voice = execFileSync('python3', ['-I', conv, path.join(__dirname, '..', 'app/src/loop/fixtures/maxpat/voice.maxpat')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    await reset(); await pd.log();
+    await pd.load('pd-canvas', voice);
+    const g = await pd.graph();
+    assert.deepEqual(g.objects.filter((o) => !o.ok).map((o) => o.text), ['max/thispoly~'], '자리 상자 말고는 다 만들어짐');
+    assert.equal(/bad arguments/.test(await pd.log()), false);
+    // ② [p v] 안: in~ 1 이 x 200, in 2 가 x 10 → 변환 뒤 Pd [pd v]의 입구 0 = 신호(Max 1번), 입구 1 = 제어(Max 2번)
+    const b = (id, text, x, extra = {}) => ({ box: { id, maxclass: 'newobj', text, patching_rect: [x, 10, 60, 22], ...extra } });
+    const inner = { boxes: [b('i1', 'in~ 1', 200), b('i2', 'in 2', 10), b('m', '*~', 200, { patching_rect: [200, 60, 40, 22] }), b('o', 'out~ 1', 200, { patching_rect: [200, 120, 40, 22] })],
+      lines: [{ patchline: { source: ['i1', 0], destination: ['m', 0] } }, { patchline: { source: ['m', 0], destination: ['o', 0] } }] };
+    const mp = path.join(dir, 'p.maxpat');
+    fs.writeFileSync(mp, JSON.stringify({ patcher: { boxes: [{ box: { id: 'p', maxclass: 'newobj', text: 'p v', patching_rect: [10, 10, 40, 22], patcher: inner } }], lines: [] } }));
+    const text = execFileSync('python3', ['-I', conv, mp], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    await pd.load('pd-canvas', text);
+    const pv = (await pd.graph()).objects[0];
+    assert.deepEqual([pv.text, pv.sigin, pv.sigout], ['pd v', [1, 0], [1]]);
+    assert.ok((await pd.graph('pd-v')).objects.every((o) => o.ok), '하위 패치 안 상자 모두 만들어짐');
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});
+
 /** 사인 주파수(영점 교차) */
 const freq = (x, rate) => { let z = 0; for (let k = 1; k < x.length; k++) if (x[k - 1] < 0 && x[k] >= 0) z++; return (z * rate) / x.length; };
 
@@ -223,4 +267,39 @@ test('PD-INTEG INTROSPECT(한 바이너리): 조작 중인 pd-serve에서 실제
     assert.ok(Math.abs(Math.max(...after.left) - Math.max(...before.left)) < 1e-3);
     const g = await pd.graph(); assert.equal(g.objects.length, 4, '계측이 패치를 바꾸지 않음');
   } finally { await pd.close(); }
+});
+
+test('PD-RENDER-CHECK pd_render_check: 지금 캔버스 사본(배열 값 포함)을 진짜 엔진에서 그려 판정만 · 조작 중인 패치 그대로 · 틀린 의도는 실패 · 인자·시간 상한·ASCII 오류', { skip: NOPD }, async () => {
+  const os = require('node:os'); const path = require('node:path');
+  await reset();
+  const srv = createServer({ pd });
+  assert.ok(srv.tools.some((t) => t.name === 'pd_render_check'));
+  const j = async (name, a) => { const r = await srv.callTool(name, a); return { ...JSON.parse(r.text), isError: r.isError, bytes: r.text.length }; };
+  const built = await j('pd_apply', { ops: [{ op: 'create', id: 'o', text: 'osc~ 440' }, { op: 'create', id: 'g', text: '*~ 0.25' }, { op: 'create', id: 'd', text: 'dac~' },
+    { op: 'connect', from: 'o', to: 'g' }, { op: 'connect', from: 'g', to: 'd' }, { op: 'create', id: 'a', text: 'array define cw_a 4' }, { op: 'create', id: 's', text: 'sig~ 1' },
+    { op: 'create', id: 't', text: 'tabread~ cw_a' }, { op: 'connect', from: 's', to: 't' }, { op: 'connect', from: 't', to: 'd', inlet: 1 }] });
+  assert.equal(built.ok, true, JSON.stringify(built.errors));
+  await pd.fudi('__send cw_a 0 0 0.5 0 0;'); // 저장 글에 안 남는 배열 값 — 사본에 before로 넘어가야 out1 = 0.5
+  const before = await pd.save(); const arr = await pd.array('cw_a');
+  const ok = await j('pd_render_check', { seconds: 0.5, spec: { checks: [{ kind: 'sine', hz: 440 }, { kind: 'healthy', signal: 'out1', maxDc: 1 }] } });
+  assert.equal(ok.isError, false); assert.equal(ok.pass, true, JSON.stringify(ok.verdicts));
+  assert.match(ok.source, /지금 캔버스/); assert.match(ok.engine, /pd-serve|wasm/);
+  assert.ok(Math.abs(ok.verdicts[1].measured.rms - 0.5) < 1e-3, `배열 값이 사본에 들어감 rms ${ok.verdicts[1].measured.rms}`);
+  assert.ok(ok.bytes < 2000, `답은 요약만 ${ok.bytes}B`);
+  assert.equal(await pd.save(), before, '조작 중인 패치 그대로'); assert.deepEqual(await pd.array('cw_a'), arr);
+  const wrong = await j('pd_render_check', { seconds: 0.5, spec: [{ kind: 'sine', hz: 880 }] });
+  assert.equal(wrong.ok, true); assert.equal(wrong.pass, false); assert.deepEqual(wrong.failed, ['sine']); assert.match(wrong.verdicts[0].reason, /440/);
+  // 준 패치(.pd 글) + 프로브 · wasm 길
+  const given = await j('pd_render_check', { engine: 'wasm', seconds: 0.3, patch: '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 220;\n#X obj 10 40 *~ 0.1;\n#X obj 10 70 dac~;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n', probes: [{ id: 'osc', path: '0' }], spec: { checks: [{ kind: 'sine', hz: 220, signal: 'osc' }] } });
+  assert.equal(given.pass, true, JSON.stringify(given)); assert.match(given.engine, /wasm/);
+  // 오류: 인자 모양 · ASCII 밖 상자 글(wasm) · 시간 상한
+  assert.match((await j('pd_render_check', { spec: { checks: [] } })).error, /checks/);
+  assert.match((await j('pd_render_check', { seconds: 99, spec: [{ kind: 'healthy' }] })).error, /seconds/);
+  const na = await j('pd_render_check', { engine: 'wasm', patch: 'obj 10 10 s 소리;', spec: [{ kind: 'healthy' }] });
+  assert.equal(na.isError, true); assert.match(na.error, /ASCII 밖.*s 소리/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-')); const slow = path.join(dir, 'slow.cjs'); fs.writeFileSync(slow, 'setInterval(() => {}, 1000);');
+  const srv2 = createServer({ pd, dsptestCli: slow });
+  const t0 = Date.now(); const to = JSON.parse((await srv2.callTool('pd_render_check', { timeoutMs: 1000, spec: [{ kind: 'healthy' }] })).text);
+  assert.match(to.error, /시간 상한 1000ms/); assert.ok(Date.now() - t0 < 5000);
+  fs.rmSync(dir, { recursive: true });
 });

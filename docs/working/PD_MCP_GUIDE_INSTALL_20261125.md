@@ -5,7 +5,7 @@
 
 ## 1. 무엇이 있나(한 그림)
 ```
-AI(Claude Code·Codex) ─ MCP  desktop/pd-mcp-server.cjs (stdio, 도구 34)  ─┐
+AI(Claude Code·Codex) ─ MCP  desktop/pd-mcp-server.cjs (stdio, 도구 35)  ─┐
                      ─ CLI  desktop/pd-cli.cjs (연산 JSON·스크립트 한 줄)  ─┼─ runTx(desktop/patch-control.cjs: 사전 검사·미리 보기·적용·되돌림)
                      ─ API  require('desktop/pd-mcp-server.cjs').createServer ┘        └─ Pd 어댑터 → pd-serve(진짜 Pd 0.56.5, 앱과 같은 C)
 소리 판정: app/tools/pd-dsptest/cli.ts (verify·probe·inspect) — 같은 엔진 C(wasm 또는 pd-serve INTROSPECT)

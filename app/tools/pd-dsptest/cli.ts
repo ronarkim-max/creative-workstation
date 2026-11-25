@@ -23,9 +23,13 @@ if (cmd === 'verify') {
   const r = verify(readFileSync(args[0]!, 'utf8'), JSON.parse(readFileSync(args[1]!, 'utf8')), engine)
   console.log(JSON.stringify(r, null, 1)); process.exit(r.pass ? 0 : 1)
 } else if (cmd === 'verify-stdin') {
-  const q = JSON.parse(readFileSync(0, 'utf8')) as { patch: string; spec: Parameters<typeof verify>[1]; native?: boolean }
-  const r = verify(q.patch, q.spec, q.native && nativeAvailable() ? 'native' : engine)
-  console.log(JSON.stringify(r)); process.exit(r.pass ? 0 : 1)
+  // 엔진·패치 오류(ASCII 밖 상자 글·못 짓는 패치 등)는 스택 대신 판정 JSON {pass:false, error}로 — 종료 코드 2 (pd_render_check가 읽음)
+  let r: ReturnType<typeof verify> | { pass: false; error: string }
+  try {
+    const q = JSON.parse(readFileSync(0, 'utf8')) as { patch: string; spec: Parameters<typeof verify>[1]; native?: boolean }
+    r = verify(q.patch, q.spec, q.native && nativeAvailable() ? 'native' : engine)
+  } catch (e) { const x = e as Error & { status?: number | null; signal?: string | null }; r = { pass: false, error: `${x.message}${x.status != null ? ` status: ${x.status}` : ''}${x.signal ? ` signal: '${x.signal}'` : ''}` } } // 격리 엔진이 제한·충돌로 끊긴 까닭(종료 코드·신호)을 함께
+  console.log(JSON.stringify(r)); process.exit('error' in r ? 2 : r.pass ? 0 : 1)
 } else if (cmd === 'probe') {
   const patch = readFileSync(args[0]!, 'utf8'), probes = args.slice(2).map((p) => { const [path, o] = p.split(':'); return { id: p, path: path!, outlet: o ? +o : 0 } })
   const r = runPatch(patch, { seconds: +args[1]!, probes, engine })
