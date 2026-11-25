@@ -20,6 +20,9 @@ Ops (all reached only through blender_sidecar.py 'edit' / 'invert'; no code from
   obj-remove    {object}                                                  → inverse obj-add (same kind/name/transform)
   set-hidden    {object, viewport, render}                                → inverse set-hidden (previous)
   set-parent    {object, parent|null, parentInverse?, basis?}             → inverse set-parent (previous parent, matrix_parent_inverse, basis)
+  node-move     {ref, node, location[2]}                                  → inverse node-move (previous place) — EXT-EDIT-IN-01
+  mod-set       {object, modifier, props{name: value}}                    → inverse mod-set (the previous values of those props) — EXT-EDIT-IN-01
+  fcurve-set    {owner{object|group|material}, path, index, keys|null, extrap?} → inverse fcurve-set (the whole previous curve or null) — EXT-EDIT-IN-01
 
 Limits said plainly: zone nodes (simulation/repeat/for-each), group input/output and group nodes are not added or removed;
 modifiers whose pointer props point at data other than objects/textures/collections/node groups are not removed; objects not added
@@ -30,7 +33,7 @@ import math
 import bpy
 
 STRUCT_OPS = ('node-add', 'node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set', 'mod-add', 'mod-remove', 'mod-on', 'mod-move',
-              'set-material', 'obj-add', 'obj-remove', 'set-hidden', 'set-parent')
+              'set-material', 'obj-add', 'obj-remove', 'set-hidden', 'set-parent', 'mod-set', 'fcurve-set', 'node-move')
 NODE_PREFIXES = ('GeometryNode', 'FunctionNode', 'ShaderNodeMath', 'ShaderNodeVectorMath', 'ShaderNodeMapRange', 'ShaderNodeClamp',
                  'ShaderNodeValue', 'ShaderNodeCombineXYZ', 'ShaderNodeSeparateXYZ', 'ShaderNodeMix', 'ShaderNodeFloatCurve', 'NodeReroute')
 NODE_REFUSED = ('GeometryNodeGroup', 'GeometryNodeSimulationInput', 'GeometryNodeSimulationOutput', 'GeometryNodeRepeatInput',
@@ -56,6 +59,12 @@ MAX_RAMP = 32               # Blender's own limit (MAXCOLORBAND)
 CURVE_HANDLES = ('AUTO', 'AUTO_CLAMPED', 'VECTOR')
 MAX_CURVE = 64              # points per curve this edit accepts
 F32 = 1e-6                  # Blender keeps these as 32-bit floats: read-back within this counts as the same
+# EXT-EDIT-IN-01: keyframes as plain rows [frame, value, interpolation, easing, left handle type, right handle type, lx, ly, rx, ry]
+KEY_INTERP = ('CONSTANT', 'LINEAR', 'BEZIER', 'SINE', 'QUAD', 'CUBIC', 'QUART', 'QUINT', 'EXPO', 'CIRC', 'BACK', 'BOUNCE', 'ELASTIC')
+KEY_EASING = ('AUTO', 'EASE_IN', 'EASE_OUT', 'EASE_IN_OUT')
+KEY_HANDLES = ('FREE', 'ALIGNED', 'VECTOR', 'AUTO', 'AUTO_CLAMPED')
+KEY_EXTRAP = ('CONSTANT', 'LINEAR')
+MAX_KEYS = 4096
 
 
 class _Ctx:
@@ -271,18 +280,59 @@ def _tag(tree):
             m.update_tag()
 
 
-def _shader_exact(n):
-    '''Refuse (Fail) when a shader node holds state that plain values cannot put back: a pointer (image, object, inner tree, ramp, curves) or an array setting.'''
+def _plain_struct(v, depth=0):
+    '''EXT-EDIT-IN-01: a node's inner settings block (Texture Mapping / Color Mapping …) as plain values, to compare with a fresh node.'''
+    if depth > 3:
+        return None
+    if isinstance(v, bpy.types.ID):
+        return ('ID', v.name)
+    if isinstance(v, bpy.types.bpy_struct):
+        out = {}
+        for p in v.bl_rna.properties:
+            k = p.identifier
+            if k == 'rna_type':
+                continue
+            x = getattr(v, k, None)
+            if p.type == 'COLLECTION':
+                out[k] = [_plain_struct(i, depth + 1) for i in x]
+            else:
+                out[k] = _plain_struct(x, depth + 1)
+        return out
+    if isinstance(v, (bool, int, str)) or v is None:
+        return v
+    if isinstance(v, float):
+        return round(v, 6)
+    try:
+        return tuple(round(float(c), 6) for c in v)
+    except TypeError:
+        return str(v)
+
+
+def _shader_exact(n, tree=None):
+    '''Refuse (Fail) when a shader node holds state that plain values cannot put back: a pointer (image, object, inner tree, ramp, curves) or an array setting.
+    EXT-EDIT-IN-01: an inner settings block that is not data (a texture node's Texture Mapping / Color Mapping) is fine while it is exactly as a
+    fresh node of the same kind has it (node-add makes it that way again) — compared with a fresh node made and removed here.'''
     base = _base_props()
-    for p in n.bl_rna.properties:
-        if p.identifier in base or p.identifier == 'rna_type':
-            continue
-        if p.type == 'POINTER' and getattr(n, p.identifier, None) is not None:
-            _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
-        if p.type == 'COLLECTION' and len(getattr(n, p.identifier, []) or []):
-            _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
-        if p.type in ('INT', 'FLOAT', 'BOOLEAN') and getattr(p, 'array_length', 0) > 0 and not p.is_readonly:
-            _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+    fresh = None
+    try:
+        for p in n.bl_rna.properties:
+            if p.identifier in base or p.identifier == 'rna_type':
+                continue
+            if p.type == 'POINTER' and getattr(n, p.identifier, None) is not None:
+                v = getattr(n, p.identifier)
+                if tree is not None and not isinstance(v, bpy.types.ID) and not isinstance(v, (bpy.types.ColorRamp, bpy.types.CurveMapping)):
+                    if fresh is None:
+                        fresh = tree.nodes.new(n.bl_idname)
+                    if _plain_struct(v) == _plain_struct(getattr(fresh, p.identifier, None)):
+                        continue
+                _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+            if p.type == 'COLLECTION' and len(getattr(n, p.identifier, []) or []):
+                _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+            if p.type in ('INT', 'FLOAT', 'BOOLEAN') and getattr(p, 'array_length', 0) > 0 and not p.is_readonly:
+                _fail('unsupported', '이 노드는 값만으로 되살릴 수 없어 빼지 않음(%s.%s)' % (n.name, p.identifier))
+    finally:
+        if fresh is not None:
+            tree.nodes.remove(fresh)
 
 
 def _shader_settings(n):
@@ -335,7 +385,7 @@ def _node_links(tree, node):
 def _snapshot_node(tree, n):
     shader = is_shader(tree)
     if shader:
-        _shader_exact(n)
+        _shader_exact(n, tree)
     settings = _shader_settings(n) if shader else {p: str(getattr(n, p)) for p in NODE_PROPS if hasattr(n, p)}
     ins = []
     for i, s in enumerate(n.inputs):
@@ -437,21 +487,24 @@ def _set_mod_inputs(m, inputs):
 
 
 def _mesh_for(kind, name):
+    '''The built-in shapes, the same points, faces and UV map Blender's own Add → Mesh gives (EXT-EDIT-IN-01: a shape a person adds in a
+    Blender window is then recognised exactly, and an app-added shape takes textures the same way).'''
     import bmesh
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
+    bm.loops.layers.uv.new('UVMap')
     if kind == 'cube':
-        bmesh.ops.create_cube(bm, size=2.0)
+        bmesh.ops.create_cube(bm, size=2.0, calc_uvs=True)
     elif kind == 'uv-sphere':
-        bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1.0)
+        bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1.0, calc_uvs=True)
     elif kind == 'ico-sphere':
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0, calc_uvs=True)
     elif kind == 'plane':
-        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=1.0)
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=1.0, calc_uvs=True)
     elif kind == 'cylinder':
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=1.0, radius2=1.0, depth=2.0)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=1.0, radius2=1.0, depth=2.0, calc_uvs=True)
     elif kind == 'cone':
-        bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=1.0, radius2=0.0, depth=2.0)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=1.0, radius2=0.0, depth=2.0, calc_uvs=True)
     bm.to_mesh(me)
     bm.free()
     return me
@@ -472,13 +525,15 @@ def _basis(ob):
 
 def _check(e):
     op = e.get('op')
-    if op in ('node-add', 'node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set'):
+    if op in ('node-add', 'node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set', 'node-move'):
         if not isinstance(e.get('ref'), dict):
             _fail('bad-request', '%s: ref 없음' % op)
     if op == 'node-add' and not ((_addable(e.get('type')) or _addable(e.get('type'), _tree(e))) and _text(e.get('name'))):
         _fail('unsupported' if _text(e.get('type')) else 'bad-request', 'node-add: 더할 수 있는 노드 종류·이름(%s)' % e.get('type'))
     if op in ('node-remove', 'node-mute', 'node-setting', 'node-prop', 'ramp-set', 'curve-set') and not _text(e.get('node')):
         _fail('bad-request', '%s: node' % op)
+    if op == 'node-move' and not (_text(e.get('node')) and _vec(e.get('location'), 2)):
+        _fail('bad-request', 'node-move: node·location[2]')
     if op == 'node-mute' and not isinstance(e.get('mute'), bool):
         _fail('bad-request', 'node-mute: mute(참/거짓)')
     if op == 'node-setting' and not (_text(e.get('prop'), 64) and _text(e.get('value'), 64)):
@@ -507,6 +562,71 @@ def _check(e):
         _fail('bad-request', 'set-hidden: viewport·render(참/거짓)')
     if op == 'set-parent' and not ((e.get('parent') is None or _text(e.get('parent'))) and (e.get('parentInverse') is None or (isinstance(e['parentInverse'], list) and len(e['parentInverse']) == 16 and all(_num(x) for x in e['parentInverse'])))):
         _fail('bad-request', 'set-parent: parent(이름 또는 null)·parentInverse[16]')
+    if op == 'mod-set' and not (_text(e.get('object')) and _text(e.get('modifier')) and isinstance(e.get('props'), dict) and 1 <= len(e['props']) <= 64):
+        _fail('bad-request', 'mod-set: object·modifier·props{이름: 값}(1~64)')
+    if op == 'fcurve-set':
+        o = e.get('owner')
+        if not (isinstance(o, dict) and len(o) == 1 and next(iter(o)) in ('object', 'group', 'material') and _text(next(iter(o.values())))):
+            _fail('bad-request', 'fcurve-set: owner{object|group|material: 이름}')
+        if not (_text(e.get('path'), 256) and isinstance(e.get('index'), int) and not isinstance(e.get('index'), bool) and 0 <= e['index'] < 64):
+            _fail('bad-request', 'fcurve-set: path·index')
+        if e.get('extrap') is not None and e['extrap'] not in KEY_EXTRAP:
+            _fail('bad-request', 'fcurve-set: extrap(%s)' % '·'.join(KEY_EXTRAP))
+        k = e.get('keys')
+        if k is not None and not (isinstance(k, list) and 1 <= len(k) <= MAX_KEYS and all(_key_ok(x) for x in k) and _distinct([x[0] for x in k])):
+            _fail('bad-request', 'fcurve-set: keys[[프레임·값·보간·easing·왼손잡이·오른손잡이·lx·ly·rx·ry]](1~%d, 프레임 겹침 없음) 또는 null' % MAX_KEYS)
+
+
+def _key_ok(x):
+    return (isinstance(x, list) and len(x) == 10 and _num(x[0]) and _num(x[1]) and x[2] in KEY_INTERP and x[3] in KEY_EASING
+            and x[4] in KEY_HANDLES and x[5] in KEY_HANDLES and all(_num(v) for v in x[6:10]))
+
+
+def anim_id(owner):
+    '''EXT-EDIT-IN-01: the data block whose animation a keyframe row belongs to — an object, a node group, or a material's node tree.'''
+    (kind, name), = owner.items()
+    if kind == 'object':
+        return bpy.data.objects.get(name)
+    if kind == 'group':
+        return bpy.data.node_groups.get(name)
+    m = bpy.data.materials.get(name)
+    return m.node_tree if m is not None else None
+
+
+def fcurves_of(idb, create=False):
+    '''The F-curves of a data block's assigned action (slotted actions, Blender 4.4+ / 5) — [] when it has none. create=True makes the
+    animation data, action, slot and channel bag a keyframe insert in Blender would make (action named like Blender's own: <name>Action).'''
+    from bpy_extras import anim_utils
+    ad = getattr(idb, 'animation_data', None)
+    if ad is None:
+        if not create:
+            return None
+        ad = idb.animation_data_create()
+    if ad.action is None:
+        if not create:
+            return None
+        ad.action = bpy.data.actions.new('%sAction' % idb.name)
+    act = ad.action
+    if ad.action_slot is None:
+        if not create:
+            return None
+        ad.action_slot = act.slots.new(id_type=idb.id_type, name=idb.name)
+    bag = anim_utils.action_get_channelbag_for_slot(act, ad.action_slot)
+    if bag is None and create:
+        bag = anim_utils.action_ensure_channelbag_for_slot(act, ad.action_slot)
+    return bag.fcurves if bag is not None else None
+
+
+def read_keys(fc):
+    r = lambda v: round(float(v), 6) + 0.0  # noqa: E731
+    return [[r(k.co[0]), r(k.co[1]), str(k.interpolation), str(k.easing), str(k.handle_left_type), str(k.handle_right_type),
+             r(k.handle_left[0]), r(k.handle_left[1]), r(k.handle_right[0]), r(k.handle_right[1])] for k in fc.keyframe_points]
+
+
+def _find_fcurve(fcs, path, index):
+    if fcs is None:
+        return None
+    return next((f for f in fcs if f.data_path == path and f.array_index == index), None)
 
 
 def inverse(e):
@@ -649,6 +769,31 @@ def inverse(e):
                 q = q.parent
         return {'op': 'set-parent', 'object': ob.name, 'parent': ob.parent.name if ob.parent else None,
                 'parentInverse': _matrix16(ob.matrix_parent_inverse), 'basis': _basis(ob)}
+    if op == 'node-move':
+        n = _gnode(_tree(e), e['node'])
+        return {'op': 'node-move', 'ref': e['ref'], 'node': n.name, 'location': [round(float(n.location[0]), 3), round(float(n.location[1]), 3)]}
+    if op == 'mod-set':
+        m = _modifier(_obj(e['object']), e['modifier'])
+        cur = _simple_props(m)
+        bad = [k for k in e['props'] if k not in cur]
+        if bad:
+            _fail('unsupported', '이 수정자에서 바꿀 수 있는 속성이 아님: %s' % ', '.join(sorted(bad))[:200])
+        return {'op': 'mod-set', 'object': e['object'], 'modifier': m.name, 'props': {k: cur[k] for k in e['props']}}
+    if op == 'fcurve-set':
+        idb = anim_id(e['owner'])
+        if idb is None:
+            _fail('not-found', '키프레임 주인 없음: %s' % e['owner'])
+        try:
+            idb.path_resolve(e['path'])
+        except (ValueError, TypeError):
+            _fail('bad-request', '이 주인에게 없는 속성 경로: %s' % e['path'])
+        fc = _find_fcurve(fcurves_of(idb), e['path'], e['index'])
+        if fc is not None and len(fc.modifiers):
+            _fail('unsupported', '곡선 수정자(F-Curve Modifier)가 있는 곡선은 점만으로 되살릴 수 없음: %s[%d]' % (e['path'], e['index']))
+        back = {'op': 'fcurve-set', 'owner': e['owner'], 'path': e['path'], 'index': e['index'], 'keys': read_keys(fc) if fc is not None else None}
+        if fc is not None:
+            back['extrap'] = str(fc.extrapolation)
+        return back
     _fail('bad-request', '모르는 구조 편집: %s' % op)
 
 
@@ -675,6 +820,8 @@ def apply(e):
                 if k not in [p.identifier for p in _own_props(n, ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING'))]:
                     t.nodes.remove(n)
                     _fail('bad-request', '모르는 노드 설정: %s' % k)
+                _set_setting(n, k, v)
+            elif k in [p.identifier for p in _own_props(n, ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING'))]:  # EXT-EDIT-IN-01: every own setting, read back from a scene state
                 _set_setting(n, k, v)
             elif k in NODE_PROPS and hasattr(n, k):
                 setattr(n, k, v)
@@ -830,4 +977,42 @@ def apply(e):
         elif p is None:
             ob.matrix_world = world  # 부모를 떼면 보이는 자리 그대로
         return '%s parent=%s' % (ob.name, e['parent'])
+    if op == 'node-move':
+        n = _gnode(_tree(e), e['node'])
+        n.location = (float(e['location'][0]), float(e['location'][1]))
+        return '%s @ %s' % (n.name, e['location'])
+    if op == 'mod-set':
+        ob = _obj(e['object'])
+        m = _modifier(ob, e['modifier'])
+        prev = {k: v for k, v in _simple_props(m).items() if k in e['props']}
+        try:
+            _apply_props(m, e['props'])
+        except Exception:
+            _apply_props(m, prev)
+            raise
+        ob.update_tag()
+        return '%s.%s props %d' % (ob.name, m.name, len(e['props']))
+    if op == 'fcurve-set':
+        idb = anim_id(e['owner'])
+        fcs = fcurves_of(idb, create=e['keys'] is not None)
+        fc = _find_fcurve(fcs, e['path'], e['index'])
+        if e['keys'] is None:
+            if fc is not None:
+                fcs.remove(fc)
+            return 'keys- %s[%d]' % (e['path'], e['index'])
+        if fc is None:
+            fc = fcs.new(e['path'], index=e['index'])
+        while len(fc.keyframe_points):
+            fc.keyframe_points.remove(fc.keyframe_points[len(fc.keyframe_points) - 1], fast=True)
+        fc.keyframe_points.add(len(e['keys']))
+        for k, x in zip(fc.keyframe_points, sorted(e['keys'], key=lambda x: x[0])):
+            k.co = (float(x[0]), float(x[1]))
+            k.interpolation, k.easing = x[2], x[3]
+            k.handle_left_type, k.handle_right_type = x[4], x[5]
+            k.handle_left, k.handle_right = (float(x[6]), float(x[7])), (float(x[8]), float(x[9]))
+        if e.get('extrap'):
+            fc.extrapolation = e['extrap']
+        fc.update()
+        idb.update_tag()
+        return 'keys %s[%d] %d' % (e['path'], e['index'], len(e['keys']))
     _fail('bad-request', '모르는 구조 편집: %s' % op)

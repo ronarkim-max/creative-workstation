@@ -154,6 +154,42 @@ test('Max: 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
 });
 
+test('EXT-EDIT-IN-01 Max: 사람이 Max 창에서 상자를 더하고 선을 잇고(몇 번 출구 → 몇 번 입구) 끊은 것이 다음 구조에 그대로', async () => {
+  const structures = [];
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  const { list, patcher, self } = fakeMaxPatch();
+  const handlers = new Map(), jsObj = { patcher, box: self };
+  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { File: FakeFile });
+  loadNet(7424, jsObj, handlers);
+  try {
+    jsObj.start();
+    const s0 = await until('structure', () => structures.at(-1));
+    assert.ok(!s0.ops.some((o) => o.at), '선 k가 입구 k(출구 0)면 예전 모양 그대로');
+    const osc = list.find((o) => o.maxclass === 'cycle~'), freq = list.find((o) => o.varname === 'freq');
+    // 사람이 상자 [*~]를 더하고: cycle~ 출구 0 → 입구 1, 숫자 상자 → 입구 0 · [unpack] 출구 1 → cycle~ 입구 1
+    const mul = { maxclass: '*~', rect: [200, 300, 250, 322], varname: '', patchcords: { inputs: [{ srcobject: osc, srcoutlet: 0, dstinlet: 1 }, { srcobject: freq, srcoutlet: 0, dstinlet: 0 }], outputs: [] }, getboxattr: () => null, getattr: () => null };
+    const unpack = { maxclass: 'unpack', rect: [200, 200, 250, 222], varname: 'pair', patchcords: { inputs: [], outputs: [] }, getboxattr: () => null, getattr: () => null };
+    list.push(mul, unpack);
+    osc.patchcords.inputs.push({ srcobject: unpack, srcoutlet: 1, dstinlet: 1 });
+    const s1 = await until('box added', () => structures.find((x) => x.ops.some((o) => o.path === '/max/pair')));
+    const m = s1.ops.find((o) => o.type === 'box' && o.name.startsWith('*~')) ?? s1.ops.find((o) => o.name.startsWith('*~'));
+    assert.deepEqual(m.inputs, ['/max/freq', s1.ops.find((o) => o.name.startsWith('cycle~')).path]);
+    assert.ok(!m.at, '입구 0·1에 하나씩(출구 0)이면 at 없이도 정확');
+    const cy = s1.ops.find((o) => o.name.startsWith('cycle~'));
+    assert.deepEqual(cy.inputs, ['/max/freq', '/max/pair']);
+    assert.deepEqual(cy.at, [[0, 0], [1, 1]], 'unpack의 출구 1 → cycle~ 입구 1');
+    mul.patchcords.inputs = [{ srcobject: osc, srcoutlet: 0, dstinlet: 1 }]; // 사람이 숫자 → *~ 선을 끊음
+    const s2 = await until('cord removed', () => structures.find((x) => x.ops.find((o) => o.name.startsWith('*~'))?.inputs.length === 1));
+    const m2 = s2.ops.find((o) => o.name.startsWith('*~'));
+    assert.deepEqual(m2.at, [[0, 1]], '남은 선은 입구 1(앞으로 당겨지지 않음)');
+    // 데스크톱 검사: at은 선마다 [출구, 입구] 하나 — 수가 다르거나 이상한 수면 구조 전체를 거절(TD·Max 같은 검사)
+    const { validateTdStructure } = require('./connections-picture.cjs')
+    const one = (at) => ({ v: 1, root: '/max', ops: [{ path: '/max/a', name: 'a', type: 'box', family: 'BOX', x: 0, y: 0, inputs: ['/max/b'], refs: [], pars: [], at }, { path: '/max/b', name: 'b', type: 'box', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [] }] })
+    assert.deepEqual(validateTdStructure(one([[1, 2]])).ops[0].at, [[1, 2]])
+    for (const bad of [[], [[0, 1], [0, 2]], [[-1, 0]], [[0, 1.5]], [[0]], [[0, 5000]], 'x']) assert.throws(() => validateTdStructure(one(bad)), undefined, JSON.stringify(bad))
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
+});
+
 test('PD-08A S1 Live 클립 읽기: 노트(시작·길이·세기·확률)를 원래 값 그대로 · 원본은 안 바뀜 · 옛 API(get_notes)도 · 이상한 답은 거절', async () => {
   const states = [];
   await c.startAbleton((s) => states.push(s), () => {}, () => {});

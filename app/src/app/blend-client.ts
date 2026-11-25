@@ -2,12 +2,7 @@
  * BLEND-EMBED-01(#112) 앱 ↔ 내장 Blender 사이드카. 사용자 원문(2026-11-17 08:52): "사용자가 Blender를 따로 설치하거나 창을 열지 않아도
  * 우리 앱 안에서 3D 장면을 열고 편집 … 3D 계산이 늦어져도 오디오가 계속 도는지 확인".
  *
- * 다리 이름(데스크톱 갈래 A가 preload에서 여는 이름 — blend-bridge.ts의 BlendBridge가 형식 정본):
- *   blendStatus()               → { state: 'ready' | 'starting' | 'missing' | 'error', version?, why? }   (IPC cw:blend-status)
- *   blendImport()               → 사람이 고른 .blend를 앱 관리 폴더에 **사본**으로 · { status: 'ok', copy, source:{name,sha256}, blenderVersion } | { status: 'cancel' } | { status: 'error', why }   (cw:blend-import)
- *   blendRequest(req)           → SidecarRequest 하나 → SidecarReply(blend-sidecar.ts)   (cw:blend-request)
- *   blendAnalyze(bytes)         → #111 첨부 .blend를 따로 켠 분석용 실행기로 읽은 장면   (cw:blend-analyze)
- *   blendRenderImage(out)       → 렌더 결과 그림(data:image/png) — out은 사이드카가 답한 앱 관리 폴더 안 이름   (cw:blend-render-image)
+ * 다리 이름(blendStatus·blendImport·blendRequest·blendAnalyze·blendRenderImage)과 형식의 정본은 blend-bridge.ts의 BlendBridge(IPC cw:blend-*).
  * 화면 형식(connections.ts CreativeConnections)에 넣지 않는다 — blend-bridge.ts가 제 형식으로 부름(ipc-parity의 'elsewhere' 규칙: `\bname\?:`).
  *
  * 동기화 원칙: 작품 기록(model/blend.ts) = 진실. 사이드카는 사본 열기 + 기록 다시 적용으로 늘 맞춘다(syncPlan).
@@ -382,21 +377,25 @@ export const blendSync = {
    * 작품 기록 = 진실이라, 되돌리기는 작품 기록이 사이드카에 다 들어간 뒤의 장면에서 만들어야 맞다(도는 중이면 거절).
    */
   async invert(nodeId: NodeId, edit: StructEdit): Promise<{ ok: true; inverse: StructEdit } | { ok: false; why: string }> {
+    const r = await blendSync.invertEach(nodeId, [edit], false); if (!r.ok) return r
+    return r.inverses[0] ? { ok: true, inverse: r.inverses[0] } : { ok: false, why: r.errors[0] ?? '되돌리기 답이 아니에요' }
+  },
+  /** EXT-EDIT-IN-01: 여러 편집을 차례로 · partial = 편집마다 따로 답(거절된 것은 errors에 Blender의 이유, 나머지는 이어감) */
+  async invertEach(nodeId: NodeId, edits: StructEdit[], partial = true): Promise<{ ok: true; inverses: (StructEdit | null)[]; errors: (string | null)[] } | { ok: false; why: string }> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return { ok: false, why: '내장 Blender 장면이 없어요' }
-    // 작품 기록이 사이드카에 다 들어간 장면이어야 되돌리기가 맞다(보내는 중인 편집이 있으면 잠깐 기다림). 재생 잇기가 노출 입력을 움직이는 것은 상관없음 —
-    // 그 값은 작품 기록이 아니고, 수정자를 되살린 뒤에는 노출 입력을 다시 보낸다(round의 sentIface 비우기)
+    // 작품 기록이 사이드카에 다 들어간 장면이어야 되돌리기가 맞다(보내는 중이면 잠깐 기다림 · 재생 잇기의 노출 입력은 작품 기록이 아니라 상관없음)
     const settled = () => openOwner === nodeId && !!s.sentCopy && !!s.live.scene && !!s.want && syncPlan(s.sent, s.want.node.blend.edits).kind === 'none'
     for (let i = 0; i < 60 && !settled(); i++) await new Promise((r) => setTimeout(r, 50))
     if (!settled()) return { ok: false, why: '장면을 맞추는 중이에요 — 끝나면 다시 눌러요' }
     const epoch = restarts, copy = s.sentCopy, sent = s.sent
     const id = ++reqId, gen = s.gen()
     try {
-      const r = await b.blendRequest!({ type: 'invert', id, gen, edits: [edit] })
+      const r = await b.blendRequest!({ type: 'invert', id, gen, edits, ...(partial ? { partial } : {}) })
       if (nodes.get(nodeId) !== s || restarts !== epoch || copy !== s.sentCopy || openOwner !== nodeId || sent !== s.sent) return { ok: false, why: '그사이 장면이 바뀌었어요 — 다시 눌러요' }
       if (r.id !== id) return { ok: false, why: '다른 답이 왔어요' }
       if (!r.ok) return { ok: false, why: r.error }
-      if (r.type !== 'inverted' || r.inverses.length !== 1) return { ok: false, why: '되돌리기 답이 아니에요' }
-      return { ok: true, inverse: r.inverses[0]! }
+      if (r.type !== 'inverted' || r.inverses.length !== edits.length) return { ok: false, why: '되돌리기 답이 아니에요' }
+      return { ok: true, inverses: r.inverses, errors: r.errors ?? edits.map(() => null) }
     } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
   },
   /** 시험용 */
@@ -489,7 +488,7 @@ export async function invertOnOpened(gen: Gen, edits: StructEdit[]): Promise<{ o
   const r = await b.blendRequest({ type: 'invert', id: ++reqId, gen, edits })
   if (!r.ok) return { ok: false, why: r.error }
   if (r.type !== 'inverted' || r.inverses.length !== edits.length) return { ok: false, why: '되돌리기 답이 아니에요' }
-  return { ok: true, inverses: r.inverses }
+  return { ok: true, inverses: r.inverses as StructEdit[] }
 }
 
 /** 가져오기: 사람이 고른 .blend → 앱 관리 사본 → 사이드카로 읽기 → 작품에 '내장 Blender 장면' 노드 하나(한 번의 실행 취소) */

@@ -1026,6 +1026,20 @@ def _par_value(par):
         return v if math.isfinite(v) else str(v)
     return str(getattr(v, "path", v))[:256]
 
+def _input_slots(o):
+    """EXT-EDIT-IN-01: [(source op, its output connector, this op's input connector)] from the real connectors (None if TD gives none)."""
+    conns = getattr(o, "inputConnectors", None)
+    if not conns:
+        return None
+    out = []
+    for k, c in enumerate(list(conns)[:64]):
+        for x in list(getattr(c, "connections", None) or [])[:4]:
+            src = getattr(x, "owner", None)
+            if src is not None:
+                out.append((src, int(getattr(x, "index", 0) or 0), int(getattr(c, "index", k))))
+    return out
+
+
 def _snapshot(root):
     seen, ops, queue = set(), [], [root]
     # MESH-TD-PROBE-01 (PC 2026-11-25): the bridge's own contract CHOPs (motion -> spin) go in even when
@@ -1037,6 +1051,14 @@ def _snapshot(root):
             continue
         seen.add(o.path)
         inputs = [i for i in (getattr(o, "inputs", None) or []) if i is not None][:32]
+        # EXT-EDIT-IN-01: which connector each wire really goes into (a person may leave input 0 empty and wire input 1 —
+        # a plain list would shift it to 0). Only sent when it differs from "wire k into connector k" (older snapshots unchanged).
+        slots = _optional("input connectors", _input_slots, o)
+        at = None
+        if slots:
+            pairs = [(src, (out_i, in_i)) for src, out_i, in_i in slots[:32]]
+            if [p[1] for p in pairs] != [(0, k) for k in range(len(pairs))] or [p[0] for p in pairs] != inputs:
+                inputs, at = [p[0] for p in pairs], [list(p[1]) for p in pairs]
         refs, pars = [], []
         for par in o.pars():
             mode = _par_mode(par)
@@ -1062,6 +1084,8 @@ def _snapshot(root):
         entry = {"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
                  "x": float(o.nodeX), "y": float(o.nodeY),
                  "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars}
+        if at is not None:
+            entry["at"] = at
         uid = getattr(o, "id", None)
         if isinstance(uid, int) and not isinstance(uid, bool):
             entry["uid"] = _UID_SCOPE + str(uid)

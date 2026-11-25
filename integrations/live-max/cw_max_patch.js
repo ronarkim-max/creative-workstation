@@ -82,15 +82,25 @@ function snapshot() {
   var key = function (o) { return o.maxclass + '@' + String(o.rect); };
   for (var k = 0; k < list.length; k++) byKey[key(list[k].o)] = list[k].path;
   for (var k = 0; k < list.length && ops.length < 400; k++) {
-    var o = list[k].o, inputs = [], r = o.rect || [0, 0, 0, 0];
+    var o = list[k].o, inputs = [], at = [], plain = true, r = o.rect || [0, 0, 0, 0];
     try {
-      var cords = o.patchcords && o.patchcords.inputs ? o.patchcords.inputs : [];
-      for (var c = 0; c < cords.length && inputs.length < 32; c++) { var from = byKey[key(cords[c].srcobject)]; if (from && inputs.indexOf(from) < 0) inputs.push(from); }
+      // EXT-EDIT-IN-01: a cord = (from, its outlet, this box's inlet) — a person's cord into inlet 1 or from outlet 1 shows as that, and two
+      // cords from one box (into two inlets) both show. Sorted by inlet then outlet; 'at' is sent only when it is not "cord k into inlet k from outlet 0".
+      var cords = o.patchcords && o.patchcords.inputs ? o.patchcords.inputs : [], got = [];
+      for (var c = 0; c < cords.length && got.length < 32; c++) {
+        var from = byKey[key(cords[c].srcobject)], so = Math.max(0, Math.floor(Number(cords[c].srcoutlet) || 0)), di = Math.max(0, Math.floor(Number(cords[c].dstinlet) || 0));
+        if (!from) continue;
+        var dup = false; for (var d = 0; d < got.length; d++) if (got[d][0] === from && got[d][1] === so && got[d][2] === di) dup = true;
+        if (!dup) got.push([from, Math.min(so, 1023), Math.min(di, 1023)]);
+      }
+      got.sort(function (a, b) { return a[2] - b[2] || a[1] - b[1]; });
+      for (var c = 0; c < got.length; c++) { inputs.push(got[c][0]); at.push([got[c][1], got[c][2]]); if (got[c][1] !== 0 || got[c][2] !== c) plain = false; }
     } catch (e) {}
     var pars = [];
     if (UI[o.maxclass]) { var v = num(o.getvalueof()); if (v !== null) pars.push({ name: 'value', label: '값', value: v, mode: 'constant' }); }
     var text = textOf.call(this, o);
     var entry = { path: list[k].path, name: clean(text, o.maxclass), type: word(String(text).split(' ')[0], 'box'), family: 'BOX', x: (num(r[0]) || 0) * 3, y: -(num(r[1]) || 0) * 4, /* 앱 구조 화면의 노드는 패치 상자보다 크고 위가 +y(TD 방식) — 패치 모양 그대로 펼침 */ inputs: inputs, refs: [], pars: pars };
+    if (!plain) entry.at = at;
     var uid = savedId.call(this, o); if (uid) entry.uid = uid;
     ops.push(entry);
   }

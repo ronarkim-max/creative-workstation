@@ -522,12 +522,34 @@ class Sidecar:
         '''BLEND-ALL-01: the exact inverse of each structural edit, from the scene as it is now (nothing changes). The app records
         edit + inverse as one undo step before sending the edit — so undo / reopen replay stay exact.'''
         edits = req.get('edits')
-        if not isinstance(edits, list) or not edits or len(edits) > 16:
-            raise Fail('bad-request', 'edits(1~16) 없음')
+        partial = req.get('partial') is True
+        cap = 256 if partial else 16
+        if not isinstance(edits, list) or not edits or len(edits) > cap:
+            raise Fail('bad-request', 'edits(1~%d) 없음' % cap)
         out = []
         for e in edits:
             if not isinstance(e, dict) or e.get('op') not in se.STRUCT_OPS:
                 raise Fail('bad-request', '되돌리기를 물을 수 있는 것은 구조 편집뿐: %s' % (e.get('op') if isinstance(e, dict) else e))
+        if partial:
+            # EXT-EDIT-IN-01: 사람이 Blender에서 고친 것 받아들이기 — 편집마다 따로 답한다(되돌릴 수 없는 것은 그 이유, 나머지는 차례로 잠깐 적용해
+            # 다음 편집의 되돌리기를 만든다). 끝나면(실패해도) 거꾸로 되돌려 장면은 그대로 둔다. 하나가 거절돼도 나머지는 이어감.
+            done, errors = [], []
+            try:
+                for e in edits:
+                    try:
+                        inv = se.inverse(e)
+                        se.apply(e)
+                    except Fail as f:
+                        out.append(None)
+                        errors.append(str(f))
+                        continue
+                    done.append(inv)
+                    out.append(inv)
+                    errors.append(None)
+            finally:
+                for inv in reversed(done):
+                    se.apply(inv)
+            return {'type': 'inverted', 'inverses': out, 'errors': errors}
         if len(edits) == 1:
             return {'type': 'inverted', 'inverses': [se.inverse(edits[0])]}
         # AI-XBUILD-01: 여러 편집은 차례로 — 앞 편집이 들어간 장면에서 다음 되돌리기를 만든다(새 물체에 수정자 더하기 등).
@@ -1940,7 +1962,7 @@ def _cameras(scene):
 
 
 def _r(v):
-    return round(float(v), 6)
+    return round(float(v), 6) + 0.0  # + 0.0: no -0 (JSON keeps no sign of zero; the app refuses -0)
 
 
 def _plainval(v):
@@ -1960,13 +1982,22 @@ def _plainval(v):
 def _describe(scene):
     '''MOMENT-01: every editable thing a person can change in the scene, as plain data (sorted, rounded to 1e-6) — objects with transform,
     parent, visibility, materials and the modifier stack (GN modifier input values), and every node tree reached from a GN modifier
-    (nodes with mute, operation and input values — linked ones flagged; links; group interface). Not included (said so): animation curves,
-    drivers, shader node trees, mesh vertex data (the evaluated mesh hash covers the geometry result).'''
+    (nodes with mute, operation and input values — linked ones flagged; links; group interface).
+    EXT-EDIT-IN-01 (사용자 가이드 P0-01 "외부 프로그램에서 직접 수정한 내용의 반영"): also each node's place and every own setting (text),
+    colour ramp / curve points, a Value / RGB node's output value; each modifier's plain settings and render switch; each object's
+    parent-inverse matrix, the app's own "added" tag, a fingerprint of its mesh points (and which built-in shape it is, when it is exactly
+    one the app can add); every material's shader node tree; the keyframes of objects, GN groups and material trees; drivers (expression).
+    Not included (said so): mesh data itself (only its fingerprint), shape keys, F-curve modifiers' settings, world / render settings.'''
     objs, trees = [], {}
     for ob in sorted(scene.objects, key=lambda o: o.name):
         mods = []
         for m in ob.modifiers:
-            e = {'name': m.name, 'type': m.type, 'on': bool(m.show_viewport)}
+            e = {'name': m.name, 'type': m.type, 'on': bool(m.show_viewport), 'render': bool(m.show_render)}
+            try:
+                e['props'] = se._simple_props(m)
+            except Exception as err:  # noqa: BLE001 - a pointer we cannot name: say so instead of guessing
+                e['props'] = None
+                e['propsWhy'] = str(err)[:200]
             g = getattr(m, 'node_group', None) if m.type == 'NODES' else None
             if g is not None:
                 e['group'] = g.name
@@ -1980,42 +2011,127 @@ def _describe(scene):
                 for tn, t in _reachable(g).items():
                     trees.setdefault(tn, t)
             mods.append(e)
-        objs.append({'name': ob.name, 'type': ob.type, 'parent': ob.parent.name if ob.parent else None,
-                     'location': [_r(x) for x in ob.location], 'rotation': [_r(x) for x in ob.rotation_euler], 'scale': [_r(x) for x in ob.scale],
-                     'hidden': bool(ob.hide_viewport), 'hiddenRender': bool(ob.hide_render),
-                     'materials': [s.material.name if s.material else None for s in getattr(ob, 'material_slots', [])], 'modifiers': mods})
-    groups = []
-    for name in sorted(trees):
-        t = trees[name]
-        nodes = []
-        for n in sorted(t.nodes, key=lambda n: n.name):
-            ins = []
-            for i, s in enumerate(n.inputs):
-                if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
-                    continue
-                pv = _plainval(s.default_value)
-                if pv is not None:
-                    ins.append({'index': i, 'name': s.name, 'value': pv, 'linked': bool(getattr(s, 'is_linked', False))})
-            e = {'name': n.name, 'type': n.bl_idname, 'mute': bool(n.mute), 'inputs': ins}
-            for prop in ('operation', 'data_type', 'domain'):
-                if hasattr(n, prop):
-                    e[prop] = str(getattr(n, prop))
-            if getattr(n, 'node_tree', None) is not None:
-                e['group'] = n.node_tree.name
-            nodes.append(e)
-        links = sorted(({'from': {'node': l.from_node.name, 'socket': l.from_socket.name, 'dir': 'out', 'index': _index(l.from_node.outputs, l.from_socket)},
-                         'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)},
-                         'muted': bool(getattr(l, 'is_muted', False))} for l in t.links), key=lambda x: json.dumps(x, sort_keys=True))
-        iface = [{'name': it.name, 'dir': 'in' if it.in_out == 'INPUT' else 'out', 'type': str(getattr(it, 'socket_type', ''))}
-                 for it in t.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET']
-        groups.append({'name': name, 'nodes': nodes, 'links': links, 'interface': iface})
-    return {'frame': int(scene.frame_current), 'objects': objs, 'groups': groups,
-            'notIncluded': ['animation', 'drivers', 'shader-nodes', 'mesh-data']}
+        o = {'name': ob.name, 'type': ob.type, 'parent': ob.parent.name if ob.parent else None,
+             'location': [_r(x) for x in ob.location], 'rotation': [_r(x) for x in ob.rotation_euler], 'scale': [_r(x) for x in ob.scale],
+             'hidden': bool(ob.hide_viewport), 'hiddenRender': bool(ob.hide_render),
+             'materials': [s.material.name if s.material else None for s in getattr(ob, 'material_slots', [])], 'modifiers': mods,
+             'parentInverse': [_r(ob.matrix_parent_inverse[r][c]) for r in range(4) for c in range(4)]}
+        if ob.get(se.ADDED_TAG):
+            o['added'] = str(ob.get(se.ADDED_TAG))
+        if ob.type == 'MESH' and ob.data is not None:
+            o['mesh'] = _mesh_print(ob.data)
+            prim = _primitive_of(o['mesh'])
+            if prim:
+                o['primitive'] = prim
+            if getattr(ob.data, 'shape_keys', None) is not None:
+                o['shapeKeys'] = len(ob.data.shape_keys.key_blocks)
+        objs.append(o)
+    groups = [dict(_describe_tree(trees[name]), name=name) for name in sorted(trees)]
+    shaders = []
+    for mat in sorted(bpy.data.materials, key=lambda m: m.name):
+        if mat.node_tree is None:
+            shaders.append({'name': mat.name, 'material': mat.name, 'nodes': [], 'links': [], 'interface': [], 'noNodes': True})
+            continue
+        for tn, t in sorted(_reachable(mat.node_tree).items(), key=lambda x: (x[1] != mat.node_tree, x[0])):
+            shaders.append(dict(_describe_tree(t), name=mat.name if t == mat.node_tree else tn, material=mat.name))
+    anim, drivers = [], []
+    owners = [('object', ob.name, ob) for ob in sorted(scene.objects, key=lambda o: o.name)]
+    owners += [('group', name, trees[name]) for name in sorted(trees)]
+    owners += [('material', m.name, m.node_tree) for m in sorted(bpy.data.materials, key=lambda m: m.name) if m.node_tree is not None]
+    for kind, name, idb in owners:
+        try:
+            fcs = se.fcurves_of(idb)
+        except Exception:  # noqa: BLE001
+            fcs = None
+        for fc in sorted(fcs or [], key=lambda f: (f.data_path, f.array_index)):
+            row = {'owner': kind, 'name': name, 'path': fc.data_path, 'index': int(fc.array_index), 'keys': se.read_keys(fc), 'extrap': str(fc.extrapolation)}
+            if len(fc.modifiers):
+                row['modifiers'] = [str(x.type) for x in fc.modifiers]
+            anim.append(row)
+        ad = getattr(idb, 'animation_data', None)
+        for d in sorted(getattr(ad, 'drivers', None) or [], key=lambda f: (f.data_path, f.array_index)):
+            drivers.append({'owner': kind, 'name': name, 'path': d.data_path, 'index': int(d.array_index), 'type': str(d.driver.type),
+                            'expr': d.driver.expression[:300], 'vars': len(d.driver.variables)})
+    return {'frame': int(scene.frame_current), 'objects': objs, 'groups': groups, 'shaders': shaders, 'animation': anim, 'drivers': drivers,
+            'notIncluded': ['mesh-data', 'shape-keys', 'fcurve-modifier-settings', 'world', 'render-settings']}
+
+
+def _describe_tree(t):
+    nodes = []
+    shader = se.is_shader(t)
+    for n in sorted(t.nodes, key=lambda n: n.name):
+        ins = []
+        for i, s in enumerate(n.inputs):
+            if not hasattr(s, 'default_value') or str(getattr(s, 'type', '')) not in SOCKET_VALUE_TYPES:
+                continue
+            pv = _plainval(s.default_value)
+            if pv is not None:
+                ins.append({'index': i, 'name': s.name, 'value': pv, 'linked': bool(getattr(s, 'is_linked', False))})
+        e = {'name': n.name, 'type': n.bl_idname, 'mute': bool(n.mute), 'inputs': ins,
+             'location': [round(float(n.location[0]), 3), round(float(n.location[1]), 3)]}
+        for prop in ('operation', 'data_type', 'domain'):
+            if hasattr(n, prop):
+                e[prop] = str(getattr(n, prop))
+        if getattr(n, 'node_tree', None) is not None:
+            e['group'] = n.node_tree.name
+        sets = {}
+        for p in se._own_props(n, ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING')):
+            v = getattr(n, p.identifier)
+            sets[p.identifier] = repr(float(v)) if p.type == 'FLOAT' else str(v)
+        if sets:
+            e['settings'] = sets
+            e['settingKinds'] = {p.identifier: p.type for p in se._own_props(n, ('ENUM', 'BOOLEAN', 'INT', 'FLOAT', 'STRING'))}
+        ramp, curves = se.read_ramp(n), se.read_curves(n)
+        if ramp is not None:
+            e['ramp'] = {**ramp, 'points': [{'pos': _r(p['pos']), 'color': [_r(c) for c in p['color']]} for p in ramp['points']]}
+        if curves is not None:
+            e['curves'] = [[{'x': _r(p['x']), 'y': _r(p['y']), 'h': p['h']} for p in c] for c in curves['curves']]
+        if shader and len(n.inputs) == 0:
+            outs = [{'index': i, 'value': _plainval(sk.default_value)} for i, sk in enumerate(n.outputs)
+                    if hasattr(sk, 'default_value') and str(getattr(sk, 'type', '')) in SOCKET_VALUE_TYPES and _plainval(sk.default_value) is not None]
+            if outs:
+                e['outputs'] = outs
+        nodes.append(e)
+    links = sorted(({'from': {'node': l.from_node.name, 'socket': l.from_socket.name, 'dir': 'out', 'index': _index(l.from_node.outputs, l.from_socket)},
+                     'to': {'node': l.to_node.name, 'socket': l.to_socket.name, 'dir': 'in', 'index': _index(l.to_node.inputs, l.to_socket)},
+                     'muted': bool(getattr(l, 'is_muted', False))} for l in t.links), key=lambda x: json.dumps(x, sort_keys=True))
+    iface = [{'name': it.name, 'dir': 'in' if it.in_out == 'INPUT' else 'out', 'type': str(getattr(it, 'socket_type', ''))}
+             for it in t.interface.items_tree if getattr(it, 'item_type', '') == 'SOCKET']
+    return {'nodes': nodes, 'links': links, 'interface': iface}
+
+
+_PRIMS = {}
+
+
+def _mesh_print(me):
+    '''EXT-EDIT-IN-01: points (rounded 1e-5, in order) + faces of a mesh, as a fingerprint — catches a person's Edit Mode change
+    (which no edit here can carry over) and tells an exact built-in shape.'''
+    import hashlib
+    h = hashlib.sha1()
+    h.update(repr([round(c, 5) + 0.0 for v in me.vertices for c in v.co]).encode('ascii'))
+    h.update(repr([tuple(p.vertices) for p in me.polygons]).encode('ascii'))
+    for uv in me.uv_layers:  # UV 자료도 — 무늬가 같은 자리에 붙는지
+        h.update(uv.name.encode('utf-8'))
+        h.update(repr([round(c, 4) + 0.0 for d in uv.data for c in d.uv]).encode('ascii'))
+    return {'verts': len(me.vertices), 'faces': len(me.polygons), 'hash': h.hexdigest()}
+
+
+def _primitive_of(mp):
+    if not _PRIMS:
+        for kind in se.OBJ_KINDS:
+            if kind == 'empty':
+                continue
+            me = se._mesh_for(kind, '__cw_prim_probe')
+            _PRIMS[_mesh_print(me)['hash']] = kind
+            bpy.data.meshes.remove(me)
+    return _PRIMS.get(mp['hash'])
 
 
 def _state_hash(st):
     import hashlib
-    return hashlib.sha256(json.dumps(st, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
+    # 'added' is the app's own bookkeeping tag (which objects the app may remove again), not scene content
+    plain = dict(st, objects=[{k: v for k, v in o.items() if k != 'added'} for o in st['objects']])
+    return hashlib.sha256(json.dumps(plain, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
 def _hash_meshes(meshes):

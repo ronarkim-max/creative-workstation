@@ -214,6 +214,22 @@ function sceneProject(): Project {
   return p
 }
 
+describe('EXT-EDIT-IN-01 사람이 TD·Max에서 고친 선이 합친 구조에 그대로', () => {
+  it('빈 입구를 건넌 선(TD 단자 1) · Max 출구 1 → 입구 2 · 한 상자에서 두 입구로 — 포트 번호까지', () => {
+    const t: TdStructure = { v: 1, root: '/p/out', ops: [op({ path: '/p/noise', name: 'noise', family: 'TOP' }), op({ path: '/p/cross', name: 'cross', family: 'TOP', inputs: ['/p/noise'], at: [[0, 1]] }), op({ path: '/p/out', name: 'out', family: 'TOP', inputs: ['/p/cross'] })] }
+    const m: TdStructure = { v: 1, root: '/max', ops: [op({ path: '/max/pair', name: 'unpack', family: 'BOX' }), op({ path: '/max/mul', name: '*~', family: 'BOX', inputs: ['/max/pair', '/max/pair'], at: [[0, 0], [1, 2]] })] }
+    const g = buildOneGraph({ project: createSeedProject(), td: t, max: m })
+    const e = (id: string) => g.edges.find((x) => x.id === id)!
+    expect(e('td-wire:/p/cross:0').to.port).toBe('wire:1')
+    expect(g.nodes.find((n) => n.id === 'td:/p/cross')!.ports.filter((p) => p.dir === 'in').map((p) => p.id)).toEqual(['wire:0', 'wire:1'])
+    expect([e('max-wire:/max/mul:0').from.port, e('max-wire:/max/mul:0').to.port]).toEqual(['wire', 'wire:0'])
+    expect([e('max-wire:/max/mul:1').from.port, e('max-wire:/max/mul:1').to.port]).toEqual(['wire:out:1', 'wire:2'])
+    expect(g.nodes.find((n) => n.id === 'max:/max/pair')!.ports.filter((p) => p.dir === 'out').map((p) => p.id)).toEqual(['wire', 'wire:out:1'])
+    // at이 없으면 예전 그대로(k번째 선 = 입구 k)
+    expect(buildOneGraph({ project: createSeedProject(), td }).edges.find((x) => x.id === 'td-wire:/cw_probe/out_picture:0')!.to.port).toBe('wire:0')
+  })
+})
+
 describe('ONE-GRAPH-01 앱 안 Pd · 내장 Blender', () => {
   const input = (p: Project): OneGraphInput => ({ project: p, td, blendGroups: { 'node-blend-t': [{ ref, group }] }, tdBackNames: ['bright'] })
   it('짓기: Pd 상자·선 · TD 되돌림 → [r cw_td_bright](이름 · 편집 불가) · 내장 GN 노드·선 · 장면 렌더 → TD(바깥 Blender가 없을 때)', () => {

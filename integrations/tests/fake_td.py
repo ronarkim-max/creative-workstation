@@ -144,10 +144,16 @@ class Connector:
         if self.index < len(self.owner._in):
             self.owner._in[self.index] = None
 
+    @property
+    def connections(self):  # TD: 이 입력 단자에 이어진 출력 단자 목록(EXT-EDIT-IN-01 — 빈 단자가 사이에 있어도 몇 번 단자인지)
+        src = self.owner._in[self.index] if self.index < len(self.owner._in) else None
+        return [OutConnector(src)] if src is not None and src.alive else []
+
 
 class OutConnector:
     def __init__(self, owner):
         self.owner = owner
+        self.index = 0  # 가짜 OP는 출력 단자 하나
 
     def connect(self, target):
         # 진짜 TD(PC 11-22 확인): 출력 쪽에서 이으면 '다음 빈 입력'이 아니라 대상의 입력 0을 바꿔 끼운다(GLSL TOP 입력 1이 비어 컴파일 실패)
@@ -277,7 +283,9 @@ class Op:
         if self.family == 'COMP':
             return [Connector(self, i) for i in range(self._ios)]
         if self.OPType in ('compositeTOP', 'glslTOP'):  # 여러 입력 TOP: 이어진 것 + 빈 것 하나(GLSL TOP도 — 진짜 TD 11-22)
-            return [Connector(self, i) for i in range(len(self.inputs) + 1)]
+            return [Connector(self, i) for i in range(max(len(self._in), len(self.inputs)) + 1)]
+        if self.OPType in ('crossTOP', 'overTOP', 'displaceTOP', 'switchTOP', 'multiplyTOP', 'addTOP'):  # 입력 둘이 정해진 TOP(EXT-EDIT-IN-01): 0이 비고 1만 이어질 수 있음
+            return [Connector(self, i) for i in range(max(2, len(self._in)))]
         return [Connector(self, 0)]
 
     @property

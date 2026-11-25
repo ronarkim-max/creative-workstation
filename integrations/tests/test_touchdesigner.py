@@ -135,6 +135,28 @@ class Picture(unittest.TestCase):
         motion = next(o for o in snap['ops'] if o['path'] == '/cw_probe/motion')
         self.assertTrue(any(p['name'] in ('const0value', 'value0') for p in motion['pars']))
 
+    def test_person_wires_and_unwires_in_td_show_in_the_next_snapshot(self):
+        # EXT-EDIT-IN-01(가이드 P0-01): 사람이 TD 창에서 선을 잇고 끊은 것이 다음 구조 스냅숏에 그대로 — 새 OP · 몇 번 단자 · 끊긴 OP는 빠짐
+        snap = lambda: {o['path']: o for o in self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))['ops']}  # noqa: E731
+        probe, out = self.td.find('/cw_probe'), self.td.find('/cw_probe/out_picture')
+        before = out.inputs[0]
+        cross, extra = probe.create('crossTOP', 'person_cross'), probe.create('noiseTOP', 'person_noise')
+        cross.inputConnectors[1].connect(extra)  # 0은 비우고 1에만(정해진 두 입력 TOP)
+        out.inputConnectors[0].connect(cross)
+        s = snap()
+        self.assertIn('/cw_probe/person_cross', s)
+        self.assertIn('/cw_probe/person_noise', s)
+        self.assertEqual(s['/cw_probe/person_cross']['inputs'], ['/cw_probe/person_noise'])
+        self.assertEqual(s['/cw_probe/person_cross']['at'], [[0, 1]], '빈 단자 0을 건너 1번에 이어진 것')
+        self.assertNotIn('at', s['/cw_probe/out_picture'], '단자 k에 k번째 선이면 예전 모양 그대로')
+        cross.inputConnectors[0].connect(before)  # 0에도 이음
+        self.assertNotIn('at', snap()['/cw_probe/person_cross'])
+        self.assertEqual(snap()['/cw_probe/person_cross']['inputs'], [before.path, '/cw_probe/person_noise'])
+        cross.inputConnectors[1].disconnect()  # 끊음 → 그림에 안 이어진 OP는 구조에서 빠짐
+        s = snap()
+        self.assertNotIn('/cw_probe/person_noise', s)
+        self.assertEqual(s['/cw_probe/person_cross']['inputs'], [before.path])
+
     def test_value_edit_with_expect(self):
         apply_set = self.g['_apply_set']
         look = '/cw_probe/look'

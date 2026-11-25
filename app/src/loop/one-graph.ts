@@ -12,7 +12,7 @@ import type { GraphNode, PortDomain, Project } from '../model/types.ts'
 import { defaultPictures } from '../model/links.ts'
 import { fudiStatements, PD_LINK_MODULE, type PdGraph } from '../model/music-pd.ts'
 import { isBlendNode } from '../model/blend.ts'
-import type { TdOp, TdStructure } from './td-structure.ts'
+import { wireIn, wireOut, type TdOp, type TdStructure } from './td-structure.ts'
 import type { GnGroup, GnRef } from './blend-sidecar.ts'
 import { isMeshRead, isMeshWrite } from './mesh.ts'
 import { TD_BACK_PATH, pdTdNames, PD_PREFIX } from './td-back.ts'
@@ -81,12 +81,15 @@ const parentOf = (path: string) => { const i = path.lastIndexOf('/'); return i >
 const extOf = (src: 'td' | 'max' | 'blender' | 'live', i: OneGraphInput) => (src === 'live' ? i.live : i[src]) ?? null
 
 /** 바깥 연산자 하나 → 노드(선 포트 · CHOP 채널 · 값 포트) */
-function extNode(program: ExtProgram, o: TdOp): OneNode {
+function extNode(program: ExtProgram, o: TdOp, outs = 1): OneNode {
   const wireKind = FAMILY_KIND[o.family] ?? 'any', ports: OnePort[] = []
-  const ins = program === 'td' || program === 'max' ? Math.max(o.inputs.length, 1) : o.inputs.length
+  // EXT-EDIT-IN-01: 입구는 실제 번호까지(빈 입구 0을 건너 1에 이은 선 · Max 입구 2) — at이 없으면 예전처럼 선 수만큼
+  const top = o.inputs.reduce((m, _, k) => Math.max(m, wireIn(o, k) + 1), o.inputs.length)
+  const ins = program === 'td' || program === 'max' ? Math.max(top, 1) : top
   for (let i = 0; i < ins; i++) ports.push({ id: `wire:${i}`, name: `입력 ${i + 1}`, dir: 'in', kind: wireKind })
   if (o.refs.length) ports.push({ id: 'ref', name: '참조', dir: 'in', kind: 'any' })
   ports.push({ id: 'wire', name: '출력', dir: 'out', kind: wireKind })
+  for (let k = 1; k < outs; k++) ports.push({ id: `wire:out:${k}`, name: `출력 ${k + 1}`, dir: 'out', kind: wireKind })
   for (const c of o.chans ?? []) ports.push({ id: `chan:${c}`, name: c, dir: 'out', kind: 'value', readable: program === 'td' })
   for (const p of o.pars) {
     if (!numeric(p.value)) continue
@@ -143,9 +146,11 @@ export function buildOneGraph(input: OneGraphInput): OneGraph {
   for (const p of EXT_PROGRAMS) {
     const s = extOf(p, input)
     if (!s) { missing.push({ program: p, why: `${PROGRAM_NAME[p]} 구조를 아직 못 받았어요` }); continue }
-    for (const o of s.ops) add(extNode(p, o))
+    const outs = new Map<string, number>() // 원천마다 쓰인 출구 수(at)
+    for (const o of s.ops) o.inputs.forEach((src, k) => outs.set(src, Math.max(outs.get(src) ?? 1, wireOut(o, k) + 1)))
+    for (const o of s.ops) add(extNode(p, o, outs.get(o.path)))
     for (const o of s.ops) {
-      o.inputs.forEach((src, i) => { if (nodes.has(extId(p, src))) edge({ id: `${p}-wire:${o.path}:${i}`, from: { node: extId(p, src), port: 'wire' }, to: { node: extId(p, o.path), port: `wire:${i}` }, via: 'internal', editable: false, why: NO_WIRE_EDIT[p], kind: 'wire' }) })
+      o.inputs.forEach((src, i) => { const out = wireOut(o, i); if (nodes.has(extId(p, src))) edge({ id: `${p}-wire:${o.path}:${i}`, from: { node: extId(p, src), port: out ? `wire:out:${out}` : 'wire' }, to: { node: extId(p, o.path), port: `wire:${wireIn(o, i)}` }, via: 'internal', editable: false, why: NO_WIRE_EDIT[p], kind: 'wire' }) })
       for (const r of o.refs) if (nodes.has(extId(p, r)) && r !== o.path) edge({ id: `${p}-ref:${r}>${o.path}`, from: { node: extId(p, r), port: 'wire' }, to: { node: extId(p, o.path), port: 'ref' }, via: 'internal', editable: false, why: NO_WIRE_EDIT[p], kind: 'ref' })
     }
   }

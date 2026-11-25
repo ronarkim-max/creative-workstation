@@ -3,11 +3,12 @@
  *  ① 순간 잡기: 재생 중 지금 실제로 들어간 3D 입력·음악 연주 값·잰 3D 값·장면 상태 지문(사이드카가 Blender에서 직접 읽음)을 한 번에 → `blend.moments`(실행 취소 한 칸).
  *     "그 순간으로"는 그 값을 작품 값으로 굳힘(param.set + music.set, 실행 취소 한 칸) — 잇기 없이 다시 열어도 같은 장면·같은 소리에서 시작.
  *  ② Blender에서 고친 파일 받아들이기: 사람이 Blender 창에서 고쳐 저장한 .blend(절대 경로)를 읽기만 해서 지금 장면과 비교 →
- *     값·연결·물체 변환은 작품 명령(실행 취소 한 칸)으로, 못 옮기는 고침(노드·모디파이어 더하기 등)은 이유와 함께 보임. 그 파일은 고치지 않는다.
+ *     값·연결·물체 변환과 구조 고침(노드·모디파이어·재질 노드·물체·키프레임 — EXT-EDIT-IN-01, 되돌리기는 사이드카가 지금 장면에서)은 작품 명령(실행 취소 한 칸)으로,
+ *     못 옮기는 고침은 이유와 함께 보임(Blender가 거절한 것은 그 이유). 그 파일은 고치지 않는다.
  * ASSUMPTION(MOMENT-01): 칸 자리·낱말·경로를 글로 넣는 방식은 임시 — 사람 확인 전(요청표 62와 같은 성격).
  */
 import { useState } from 'react'
-import { adoptOps, changeTally, momentOps, momentRecord, stateDiff, type StateChange } from '../loop/blend-moment.ts'
+import { adoptResolve, changeTally, momentOps, momentRecord, stateDiff, type StateChange } from '../loop/blend-moment.ts'
 import { BLEND_LIMITS, MEASURE_LABEL, type BlendMomentRecord } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { MUSIC_PPQ } from '../model/music.ts'
@@ -22,6 +23,8 @@ const KIND: Record<string, string> = {
   'node-add': '노드 더하기', 'node-remove': '노드 빼기', 'node-mute': '노드 끄기', 'node-setting': '노드 설정', 'link-mute': '연결 끄기',
   'modifier-add': '모디파이어 더하기', 'modifier-remove': '모디파이어 빼기', 'modifier-order': '모디파이어 차례', 'modifier-toggle': '모디파이어 켜기·끄기', 'modifier-group': '모디파이어 그룹',
   'object-add': '물체 더하기', 'object-remove': '물체 빼기', parent: '부모', visibility: '숨김', material: '재질', 'group-add': '그룹 더하기', 'group-remove': '그룹 빼기', 'interface-shape': '그룹 입력 모양', frame: '프레임',
+  'node-prop': '노드 숫자 설정', 'node-ramp': '색 램프', 'node-curve': '곡선 점', 'node-move': '노드 자리', 'node-output': '값 노드 출력', 'modifier-prop': '모디파이어 설정',
+  'material-data': '재질 데이터', 'mesh-edit': '메시 점 고침', 'shape-keys': '모양 열쇠', animation: '키프레임', driver: '드라이버',
 }
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -91,12 +94,13 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
         <ul aria-label="Blender에서 고친 것" style={{ margin: '4px 0' }}>
           {found.map((c, i) => <li key={i} data-change={c.kind} data-adopt={c.adopt ? 'yes' : 'no'}>{KIND[c.kind] ?? c.kind} · {c.where}: {JSON.stringify(c.before)} → {JSON.stringify(c.after)}{c.why ? ` — 못 옮김: ${c.why}` : ''}</li>)}
         </ul>
-        <button disabled={!found.some((c) => c.adopt)} onClick={() => {
-          const { ops, left } = adoptOps(nodeId, found)
-          const r = store.dispatch({ id: `blend-adopt-${++n}`, label: 'Blender에서 고친 것 받아들이기', origin: 'user', ops })
-          const t = changeTally(found)
-          setMsg(`${r.ok ? `받아들임 ${ops.length}` : `받아들이지 못했어요(${r.error.message})`} · 못 옮김 ${left.length} (${Object.entries(t).map(([k, v]) => `${KIND[k] ?? k} ${v.adopted}/${v.total}`).join(', ')})`)
-          setFound(null)
+        <button disabled={!found.some((c) => c.adopt)} onClick={async () => {
+          const res = await adoptResolve(nodeId, found, (edits) => blendSync.invertEach(nodeId, edits))
+          if (!res.ok) { setMsg(`받아들이지 못했어요(${res.why})`); return }
+          const r = res.ops.length ? store.dispatch({ id: `blend-adopt-${++n}`, label: 'Blender에서 고친 것 받아들이기', origin: 'user', ops: res.ops }) : null
+          const t = changeTally(res.changes), left = res.changes.filter((c) => !c.adopt)
+          setMsg(`${!r ? '받아들인 것 없음' : r.ok ? `받아들임 ${res.ops.length}` : `받아들이지 못했어요(${r.error.message})`} · 못 옮김 ${left.length} (${Object.entries(t).map(([k, v]) => `${KIND[k] ?? k} ${v.adopted}/${v.total}`).join(', ')})`)
+          setFound(left.length ? left : null)
         }}>옮길 수 있는 것 받아들이기</button>
       </>}
     </details>

@@ -40,21 +40,22 @@ describe('stateDiff — Blender 쪽 고침을 종류별로', () => {
     expect(ch.find((c) => c.where.endsWith('Count'))!.adopt).toEqual({ edit: { op: 'set-interface', ref, input: 'Count', value: 5 }, inverse: { op: 'set-interface', ref, input: 'Count', value: 3 } })
     for (const c of ch) if (c.adopt && 'edit' in c.adopt) { expect(editProblem(c.adopt.edit)).toBeNull(); expect(inverseProblem(c.adopt.edit, c.adopt.inverse)).toBeNull() }
   })
-  it('구조 고침은 못 옮김으로 이유와 함께(조용히 버리지 않음)', () => {
+  it('구조 고침: 되살릴 수 있는 것은 구조 편집으로(EXT-EDIT-IN-01), 아닌 것은 이유와 함께(조용히 버리지 않음)', () => {
     const t = base()
-    t.objects[0]!.modifiers.push({ name: 'Subdiv', type: 'SUBSURF', on: true })
-    t.objects[0]!.materials = ['Bark']
+    t.objects[0]!.modifiers.push({ name: 'Subdiv', type: 'SUBSURF', on: true }) // 설정(props)을 못 읽은 옛 답 → 못 옮김
+    t.objects[0]!.materials = ['Bark'] // 지금 장면에 없는 재질 데이터 → 못 옮김
     t.objects[0]!.hidden = true
     t.groups[0]!.nodes[0]!.mute = true
     t.groups[0]!.nodes[0]!.operation = 'ADD'
-    t.groups[0]!.nodes.push({ name: 'Noise', type: 'ShaderNodeTexNoise', mute: false, inputs: [] })
+    t.groups[0]!.nodes.push({ name: 'Noise', type: 'ShaderNodeTexNoise', mute: false, inputs: [] }) // GN 트리에 셰이더 무늬 노드 → 못 옮김
     t.groups[0]!.links.push({ from: { node: 'Noise', socket: 'Fac', dir: 'out', index: 0 }, to: { node: 'Grid', socket: 'Size X', dir: 'in', index: 0 }, muted: false })
-    t.objects.push({ ...base().objects[0]!, name: 'Rock', modifiers: [] })
+    t.objects.push({ ...base().objects[0]!, name: 'Rock', modifiers: [] }) // 기본 도형이 아닌 메시 → 못 옮김
     t.frame = 40
     const ch = stateDiff(base(), t)
-    expect(ch.filter((c) => c.adopt)).toEqual([])
-    expect(new Set(ch.map((c) => c.kind))).toEqual(new Set(['modifier-add', 'material', 'visibility', 'node-mute', 'node-setting', 'node-add', 'link-add', 'object-add', 'frame']))
-    expect(ch.every((c) => typeof c.why === 'string' && c.why.length > 0)).toBe(true)
+    expect(new Set(ch.filter((c) => c.adopt).map((c) => c.kind))).toEqual(new Set(['visibility', 'node-mute', 'node-setting']))
+    expect(new Set(ch.filter((c) => !c.adopt).map((c) => c.kind))).toEqual(new Set(['modifier-add', 'material', 'node-add', 'link-add', 'object-add', 'frame']))
+    expect(ch.filter((c) => !c.adopt).every((c) => typeof c.why === 'string' && c.why.length > 0)).toBe(true)
+    expect(ch.filter((c) => c.adopt).every((c) => 'struct' in c.adopt!)).toBe(true)
   })
   it('지운 연결은 unlink(되돌리기 link), 차례는 빼기 → 더하기 → 값 → 변환', () => {
     const t = base(); t.groups[0]!.links = []; t.objects[0]!.scale = [2, 2, 2]; t.groups[0]!.nodes[1]!.inputs[0]!.value = 3

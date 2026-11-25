@@ -55,7 +55,7 @@ function validateTdStructure(input) {
   const root = path(input.root, 'root');
   const ops = list(input.ops, STRUCTURE_LIMITS.ops, 'ops').map((o, i) => {
     const opKeys = ['path', 'name', 'type', 'family', 'x', 'y', 'inputs', 'refs', 'pars'];
-    exactKeys(o, [...opKeys, ...(Object.hasOwn(o ?? {}, 'chans') ? ['chans'] : []), ...(Object.hasOwn(o ?? {}, 'uid') ? ['uid'] : [])], `op ${i}`);
+    exactKeys(o, [...opKeys, ...(Object.hasOwn(o ?? {}, 'chans') ? ['chans'] : []), ...(Object.hasOwn(o ?? {}, 'uid') ? ['uid'] : []), ...(Object.hasOwn(o ?? {}, 'at') ? ['at'] : [])], `op ${i}`);
     if (!TD_FAMILIES.has(o.family)) throw new TypeError(`op ${i} has an unknown family`);
     if (!isFiniteNumber(o.x) || !isFiniteNumber(o.y)) throw new TypeError(`op ${i} position must be finite`);
     return {
@@ -87,6 +87,13 @@ function validateTdStructure(input) {
         return out;
       }),
     };
+  });
+  // EXT-EDIT-IN-01: which output → input connector each wire uses ([out, in] per inputs entry · TD connectors · Max outlet/inlet)
+  input.ops.forEach((o, i) => {
+    if (!Object.hasOwn(o, 'at')) return;
+    const at = list(o.at, STRUCTURE_LIMITS.inputs, `op ${i} at`);
+    if (at.length !== ops[i].inputs.length || !at.every((q) => Array.isArray(q) && q.length === 2 && q.every((x) => Number.isInteger(x) && x >= 0 && x < 1024))) throw new TypeError(`op ${i} at must be one [out, in] pair of connector numbers per input`);
+    ops[i].at = at.map((q) => [q[0], q[1]]);
   });
   // COMBINE-01: CHOP channel names (optional, CHOP only, at most 32 names of 1-64 printable characters)
   input.ops.forEach((o, i) => {

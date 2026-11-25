@@ -141,12 +141,12 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     }
   }
   // MOMENT-01: 가짜 장면 상태(모양만 — 진짜는 integrations/tests/test_blender_state.py와 MOMENT-20261118/measure.mjs). path가 있으면 "사람이 Blender에서 고친" 판:
-  // Grid 크기 3 · Tree 위치 z 1 · 새 노드 Noise(못 옮김) — 연 장면은 그대로
+  // Grid 크기 3 · Tree 위치 z 1 · LeafGrow 끔(EXT-EDIT-IN-01 구조 고침 — 되돌리기는 invert partial) · 새 노드 Noise(못 옮김) — 연 장면은 그대로
   const stateOf = (x: typeof st) => ({ frame: 1, notIncluded: ['animation'],
     objects: [{ name: 'Camera', type: 'CAMERA', parent: null, location: [0, -6, 2], rotation: [0, 0, 0], scale: [1, 1, 1], hidden: false, hiddenRender: false, materials: [], modifiers: [] },
       { name: 'Tree', type: 'MESH', parent: null, location: [...x.loc], rotation: [0, 0, 0], scale: [1, 1, 1], hidden: false, hiddenRender: false, materials: [], modifiers: [{ name: 'GeometryNodes', type: 'NODES', on: true, group: 'Branch', inputs: { ...x.iface } }] }],
     groups: [{ name: 'Branch', interface: [{ name: 'Geometry', dir: 'in', type: 'NodeSocketGeometry' }, { name: 'Spread', dir: 'in', type: 'NodeSocketFloat' }, { name: 'Geometry', dir: 'out', type: 'NodeSocketGeometry' }],
-      nodes: x.nodes.map((n) => ({ name: n.name, type: n.type, mute: false, inputs: n.inputs.filter((q) => q.type !== 'GEOMETRY' && q.value !== undefined).map((q) => ({ index: q.index, name: q.name, value: q.value, linked: q.linked })) })),
+      nodes: x.nodes.map((n) => ({ name: n.name, type: n.type, mute: x.mute.includes(n.name), inputs: n.inputs.filter((q) => q.type !== 'GEOMETRY' && q.value !== undefined).map((q) => ({ index: q.index, name: q.name, value: q.value, linked: q.linked })) })),
       links: x.links.map((l) => ({ from: l.from, to: l.to, muted: false })) }] })
   const hash = (v: unknown) => { let h = 2166136261; for (const c of JSON.stringify(v)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0 } return h.toString(16).padStart(8, '0').repeat(8) }
   const log: unknown[] = []
@@ -211,7 +211,9 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
           { target: 'Key', path: 'energy', frames: [a, b], values: fr.map((f) => 10 * f) }]
         return { ...base, ok: true, type: 'tracks', fps: 24, tracks }
       }
-      if (req.type === 'invert') { const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
+      if (req.type === 'invert') {
+        if ((req as { partial?: boolean }).partial) { const rs = (req.edits ?? []).map((e) => inverseOf(e as Record<string, unknown>)); return { ...base, ok: true, type: 'inverted', inverses: rs.map((r) => (typeof r === 'string' ? null : r)), errors: rs.map((r) => (typeof r === 'string' ? r : null)) } } // EXT-EDIT-IN-01(모양만 — 차례 적용은 진짜 사이드카만)
+        const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
       if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)
         const e = (req as unknown as { engine?: string }).engine, engine = e === 'WORKBENCH' ? 'BLENDER_WORKBENCH' : e === 'EEVEE' ? 'BLENDER_EEVEE' : 'CYCLES'
         const q = req as unknown as { view?: unknown; studio?: boolean }
@@ -221,6 +223,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         const path = (req as unknown as { path?: string }).path
         if (!path) { const x = stateOf(st); return { ...base, ok: true, type: 'state', state: x, hash: hash(x) } }
         const e = structuredClone(st); e.nodes.find((n) => n.name === 'Grid')!.inputs[0]!.value = 3; e.loc = [0, 0, 1]
+        const muted = e.nodes.find((n) => n.type === 'ShaderNodeMath')?.name; if (muted && !e.mute.includes(muted)) e.mute.push(muted)
         e.nodes.push({ name: 'Noise', type: 'ShaderNodeTexNoise', label: '', location: [0, 0], inputs: [], outputs: [] })
         const x = stateOf(e); return { ...base, ok: true, type: 'state', state: x, hash: hash(x) }
       }

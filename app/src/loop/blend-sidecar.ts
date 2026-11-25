@@ -6,7 +6,7 @@
  * - 메시지는 JSON 한 줄씩(줄바꿈 구분) stdin/stdout 또는 127.0.0.1 TCP — 사이드카 갈래가 정하고 이 형식을 지킴.
  */
 
-import type { CurvePoint, RampState, StructEdit } from '../model/blend-struct.ts'
+import type { CurvePoint, KeyRow, RampState, StructEdit } from '../model/blend-struct.ts'
 import type { BakeReplyBody, BakeRequestBody, RtMeshFields, RtSceneFields, TracksReplyBody, TracksRequestBody } from './blend-rt.ts'
 export type * from './blend-rt.ts'
 
@@ -106,11 +106,19 @@ export type SidecarEdit =
  * 들어가지 않는 것은 notIncluded에 적혀 옴(애니메이션 곡선·드라이버·셰이더 노드·메시 정점 자료 — 메시 결과는 평가 해시가 덮음).
  */
 export type StateValue = number | boolean | number[]
-export interface StateModifier { name: string; type: string; on: boolean; group?: string; inputs?: Record<string, StateValue> }
-export interface StateObject { name: string; type: string; parent: string | null; location: number[]; rotation: number[]; scale: number[]; hidden: boolean; hiddenRender: boolean; materials: (string | null)[]; modifiers: StateModifier[] }
-export interface StateNode { name: string; type: string; mute: boolean; inputs: { index: number; name: string; value: StateValue; linked: boolean }[]; operation?: string; data_type?: string; domain?: string; group?: string }
-export interface StateGroup { name: string; nodes: StateNode[]; links: { from: GnSocketRef; to: GnSocketRef; muted: boolean }[]; interface: { name: string; dir: 'in' | 'out'; type: string }[] }
-export interface SceneState { frame: number; objects: StateObject[]; groups: StateGroup[]; notIncluded: string[] }
+export interface StateModifier { name: string; type: string; on: boolean; group?: string; inputs?: Record<string, StateValue>
+  /** EXT-EDIT-IN-01(더하기만): 렌더 켜기 · 평문 설정(사이드카 _simple_props — 읽지 못하면 null + 이유) */ render?: boolean; props?: Record<string, unknown> | null; propsWhy?: string }
+export interface StateObject { name: string; type: string; parent: string | null; location: number[]; rotation: number[]; scale: number[]; hidden: boolean; hiddenRender: boolean; materials: (string | null)[]; modifiers: StateModifier[]
+  /** EXT-EDIT-IN-01(더하기만): 부모 역행렬(16) · 앱이 더한 기본 도형 표 · 메시 점 지문 · 꼭 맞는 기본 도형 · 모양 열쇠 수 */
+  parentInverse?: number[]; added?: string; mesh?: { verts: number; faces: number; hash: string }; primitive?: string; shapeKeys?: number }
+export interface StateNode { name: string; type: string; mute: boolean; inputs: { index: number; name: string; value: StateValue; linked: boolean }[]; operation?: string; data_type?: string; domain?: string; group?: string
+  /** EXT-EDIT-IN-01(더하기만): 자리 · 그 노드의 설정 전부(글) · 설정 종류 · 색 램프 · 곡선 점 · 값/색 노드의 출력 값 */
+  location?: [number, number]; settings?: Record<string, string>; settingKinds?: Record<string, string>; ramp?: RampState; curves?: CurvePoint[][]; outputs?: { index: number; value: StateValue }[] }
+export interface StateGroup { name: string; nodes: StateNode[]; links: { from: GnSocketRef; to: GnSocketRef; muted: boolean }[]; interface: { name: string; dir: 'in' | 'out'; type: string }[]; /** EXT-EDIT-IN-01: 재질의 셰이더 트리면 그 재질 이름 */ material?: string; noNodes?: boolean }
+/** EXT-EDIT-IN-01: 키프레임 곡선 하나(주인 · 속성 경로 · 점 전부) · 드라이버 하나(식) */
+export interface StateCurve { owner: 'object' | 'group' | 'material'; name: string; path: string; index: number; keys: KeyRow[]; extrap: string; modifiers?: string[] }
+export interface StateDriver { owner: 'object' | 'group' | 'material'; name: string; path: string; index: number; type: string; expr: string; vars: number }
+export interface SceneState { frame: number; objects: StateObject[]; groups: StateGroup[]; notIncluded: string[]; /** EXT-EDIT-IN-01(더하기만) */ shaders?: StateGroup[]; animation?: StateCurve[]; drivers?: StateDriver[] }
 
 export type SidecarRequest =
   | { id: number; gen: Gen; type: 'open'; path: string /* 사본 경로 */ }
@@ -134,7 +142,7 @@ export type SidecarRequest =
   /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
   | { id: number; gen: Gen; type: 'state'; path?: string }
   /** BLEND-ALL-01: 구조 편집의 정확한 되돌리기를 지금 장면에서(장면은 안 바뀜) */
-  | { id: number; gen: Gen; type: 'invert'; edits: StructEdit[] }
+  | { id: number; gen: Gen; type: 'invert'; edits: StructEdit[]; /** EXT-EDIT-IN-01: 편집마다 따로 답(거절은 errors · 최대 256) */ partial?: true }
   /** WORLD-TIME-01: 월드 타임라인 → 장면 프레임(frame_start + 초 × fps) — 보는 자리(편집 아님) */
   | { id: number; gen: Gen; type: 'frame'; seconds: number }
 
@@ -153,7 +161,7 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: true; type: 'kept'; copy: string; sha256: string }
   | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean }
-  | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: StructEdit[] }
+  | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: (StructEdit | null)[]; /** partial일 때: 편집마다 거절 이유(null = 됨) */ errors?: (string | null)[] }
   | { id: number; gen: Gen; ok: true; type: 'framed'; frame: number; fps: number; start: number; end: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 

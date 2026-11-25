@@ -7,12 +7,17 @@
  */
 import { editTabs } from './edit-tabs.ts'
 export interface TdPar { name: string; label: string; value: string | number | boolean; mode: 'constant' | 'expression' | 'export' | 'bind'; expr?: string; /** TEAR-SEPARATE-01: 키프레임 곡선 표본 [프레임, 값][] — Blender 움직임 단계(ANIM)에만 */ keys?: [number, number][]; /** MAP-02: 그 프로그램이 선언한 조절 범위(있을 때만) */ range?: [number, number] }
-export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[]; /** I119-B: 그 프로그램의 안정 ID(보내는 다리만 — 없으면 이름·종류로만 확인) */ uid?: string }
+export interface TdOp { path: string; name: string; type: string; family: string; x: number; y: number; inputs: string[]; refs: string[]; pars: TdPar[]; /** CHOP 채널 이름(COMBINE-01, 있을 때만) */ chans?: string[]; /** I119-B: 그 프로그램의 안정 ID(보내는 다리만 — 없으면 이름·종류로만 확인) */ uid?: string
+  /** EXT-EDIT-IN-01: inputs마다 [그 원천의 출구 번호, 이 연산자의 입구 번호](TD 단자 · Max 출구/입구) — 없으면 k번째 선 = 입구 k · 출구 0 */ at?: [number, number][] }
 /** TD 스냅숏과 Blender 스냅숏이 같은 모양(Blender: family OBJ·MOD·COMP). */
 export interface TdStructure { v: 1; root: string; ops: TdOp[] }
 
 export interface TdGraphNode { id: string; op: TdOp; x: number; y: number; isRoot: boolean }
 export interface TdGraphEdge { id: string; source: string; target: string; kind: 'wire' | 'ref' }
+
+/** EXT-EDIT-IN-01: k번째 선이 들어가는 입구 · 나오는 출구(at이 없으면 k · 0) */
+export const wireIn = (o: Pick<TdOp, 'at'>, k: number) => o.at?.[k]?.[1] ?? k
+export const wireOut = (o: Pick<TdOp, 'at'>, k: number) => o.at?.[k]?.[0] ?? 0
 
 /** TD 좌표(y 위로 증가)를 화면 좌표로. 데이터는 왼쪽→오른쪽(입력→출력)으로 흐른다. */
 export function tdGraph(s: TdStructure, separateComps = false): { nodes: TdGraphNode[]; edges: TdGraphEdge[] } {
@@ -33,7 +38,7 @@ export function tdGraph(s: TdStructure, separateComps = false): { nodes: TdGraph
   const nodes = s.ops.map((op) => ({ id: op.path, op, x: op.x * 1.1, y: -op.y * 1.1 + (shift.get(parentOf(op.path)) ?? 0), isRoot: op.path === s.root }))
   const edges: TdGraphEdge[] = []
   for (const op of s.ops) {
-    op.inputs.forEach((src, i) => { if (known.has(src)) edges.push({ id: `w:${src}>${op.path}:${i}`, source: src, target: op.path, kind: 'wire' }) })
+    op.inputs.forEach((src, i) => { if (known.has(src)) edges.push({ id: `w:${src}>${op.path}:${wireIn(op, i)}${wireOut(op, i) ? `:o${wireOut(op, i)}` : ''}`, source: src, target: op.path, kind: 'wire' }) })
     for (const src of op.refs) if (known.has(src)) edges.push({ id: `r:${src}>${op.path}`, source: src, target: op.path, kind: 'ref' })
   }
   return { nodes, edges }
