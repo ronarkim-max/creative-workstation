@@ -159,3 +159,18 @@ describe('USER_ACTION_QUEUE 101 Max 상자를 지워 차례 이름(/max/oN)이 �
     expect(carryMaxUids({ ...saved, root: '/other' }, dirty)).toBe(dirty)
   })
 })
+
+describe('TD-BACK-01 받기(/cw/td)는 TD 연산자 경로가 아님 — 진짜 TD 구조를 받아도 미해결로 쉬지 않음(INTERPLAY PC P53 실측)', () => {
+  it('구조에 /cw/td가 없어도 같음 · 다시 고르기 후보 없음 · 그 밖의 TD 받기는 그대로 대조', async () => {
+    const { TD_BACK_PATH, tdBackBinding } = await import('./td-back.ts')
+    const { TD_BACK_PSEUDO } = await import('./target-resolve.ts')
+    expect(TD_BACK_PSEUDO).toBe(TD_BACK_PATH)
+    const real = S(op('/project1', 'container', 'COMP'), op('/interplay/from_app', 'constant', 'CHOP', [par('value0', 0)]), op('/cw_probe/out_picture', 'null', 'TOP'))
+    const b = tdBackBinding('brightness')
+    expect(resolveTarget(b, real)).toEqual({ state: 'same', path: '/cw/td' }) // 고치기 전: unresolved '/cw/td가 없어요'
+    expect(writePath(b, resolveTarget(b, real))).not.toHaveProperty('wait')
+    expect(repickCandidates(b, real)).toEqual([])
+    const ordinary: ExternalBinding = { program: 'td', path: '/interplay/gone', chan: 'chan1' }
+    expect(resolveTarget(ordinary, real).state).toBe('unresolved') // 진짜 연산자 받기는 여전히 대조
+  })
+})

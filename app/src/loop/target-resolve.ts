@@ -31,6 +31,8 @@ export type Resolution =
 export const uidScope = (uid: string): string => uid.startsWith('s:') ? uid.slice(0, uid.indexOf(':', 2) + 1 || uid.length) : 'file'
 const valueTypeOf = (v: unknown): TargetExpect['valueType'] | undefined => typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : undefined
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+/** loop/td-back.ts TD_BACK_PATH와 같은 값(시험이 같음을 확인) */
+export const TD_BACK_PSEUDO = '/cw/td'
 
 /** 잇기를 만들 때 구조에서 본 것을 적어 둠(그 프로그램이 준 것만 — 지어 넣지 않음) */
 export function expectFrom(op: TdOp, par?: string): TargetExpect {
@@ -41,6 +43,9 @@ export function expectFrom(op: TdOp, par?: string): TargetExpect {
 /** 그 구조에서 이 잇기가 가리키는 대상(TD 채널은 path·chan, 나머지는 path·par) */
 export function resolveTarget(b: ExternalBinding, s: TdStructure | null | undefined): Resolution {
   if (b.program === 'midi' || b.program === 'mic' || b.program === 'pd') return { state: 'same', path: b.path } // PD-OUT-01: 앱 안 Pd 원천은 작품 안(트랙·[s]) — mesh-runner가 pdSourceState로 대조
+  // TD-BACK-01: TD가 OSC /cw/td/<이름>으로 보내는 값의 받기 — '/cw/td'는 TD 연산자 경로가 아님(TD_BACK_PATH · 순환 가져오기를 피해 글자로).
+  // INTERPLAY PC P53 실측: 진짜 TD 구조를 받으면 '/cw/td가 없어요'로 미해결 → ③ TD 밝기 → Twist가 PC에서만 멈췄음(VM은 구조가 없어 'unchecked' → 옛 길로 돎).
+  if (b.program === 'td' && b.path === TD_BACK_PSEUDO) return { state: 'same', path: b.path }
   if (!s) return { state: 'unchecked', why: '그 프로그램의 구조를 아직 못 받았어요' }
   const x = b.expect, par = 'par' in b ? b.par : null
   const check = (o: TdOp): string | null => {
@@ -77,7 +82,7 @@ export function resolveTarget(b: ExternalBinding, s: TdStructure | null | undefi
  * 이름이 같은 것 · 원래 경로에 있는 것 먼저, 최대 limit개. 고르지 않는다 — 사람이 누른 것만 잇는다(repickBinding).
  */
 export function repickCandidates(b: ExternalBinding, s: TdStructure | null | undefined, limit = 8): string[] {
-  if (!s || b.program === 'midi' || b.program === 'mic' || b.program === 'pd') return []
+  if (!s || b.program === 'midi' || b.program === 'mic' || b.program === 'pd' || (b.program === 'td' && b.path === TD_BACK_PSEUDO)) return []
   const x = b.expect, par = 'par' in b ? b.par : null, want = nameOf(b.path)
   const fits = (o: TdOp) => (!x?.type || o.type === x.type) && (!x?.family || o.family === x.family)
     && (b.program === 'td' ? !!o.chans?.includes(b.chan) : !!par && o.pars.some((p) => p.name === par && (!x?.valueType || valueTypeOf(p.value) === x.valueType)))
