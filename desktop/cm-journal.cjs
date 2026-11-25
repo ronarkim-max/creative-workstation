@@ -16,7 +16,7 @@ function createJournal({ now = Date.now, maxRuns = 50, maxCallsPerRun = 2000 } =
 
   function begin(ctx, meta = {}) {
     if (runs.has(ctx.runId)) throw new Error(`이미 있는 runId: ${ctx.runId}`);
-    runs.set(ctx.runId, { ctx: { ...ctx }, meta: { ...meta }, state: 'running', started: now(), ended: null, calls: [], seq: 0 });
+    runs.set(ctx.runId, { ctx: { ...ctx }, meta: { ...meta }, state: 'running', started: now(), ended: null, calls: [], seq: 0, notes: [] });
     order.push(ctx.runId);
     while (order.length > maxRuns) { // 오래된 끝난 run부터 비움(달리는 run은 안 지움)
       const i = order.findIndex((id) => runs.get(id).state !== 'running');
@@ -42,17 +42,25 @@ function createJournal({ now = Date.now, maxRuns = 50, maxCallsPerRun = 2000 } =
   }
   /** 거절 한 줄(보내지 않은 call) — 보내기 전 줄과 같은 칸에 바로 끝난 꼴로 */
   function reject(runId, entry, res) { const id = call(runId, entry); if (id) settle(id, res); return id; }
+  /** CM-05: call이 아닌 기록(경로 선택·lock 기다림·늦게 온 답·reconcile) — 그 run 칸에만 */
+  function note(runId, entry = {}) { const r = runs.get(runId); if (!r) return false; if (r.notes.length < 200) r.notes.push({ at: now(), ...entry }); return true; }
+  /** CM-05: 시간 초과 뒤 늦게 온 진짜 답 — 그 줄에 late로(상태는 바꾸지 않음: 모델이 받은 것은 unknown) */
+  function late(callId, res = {}) {
+    const runId = typeof callId === 'string' ? callId.slice(0, callId.lastIndexOf('.')) : '';
+    const r = runs.get(runId); const c = r && r.calls.find((x) => x.callId === callId); if (!c) return false;
+    c.late = { status: res.status, at: now(), ...(res.error ? { error: { code: res.error.code, detail: String(res.error.detail).slice(0, 200) } } : {}) }; return true;
+  }
   function end(runId, state = 'ended') {
     const r = runs.get(runId); if (!r || r.state !== 'running') return false;
     r.state = state; r.ended = now(); lastEnded = runId; return true;
   }
-  const view = (r) => (r ? JSON.parse(JSON.stringify({ run: { ...r.ctx, state: r.state, started: r.started, ended: r.ended, intent: r.meta.intent ?? '' }, calls: r.calls })) : null);
+  const view = (r) => (r ? JSON.parse(JSON.stringify({ run: { ...r.ctx, state: r.state, started: r.started, ended: r.ended, intent: r.meta.intent ?? '' }, calls: r.calls, notes: r.notes })) : null);
   const get = (runId) => view(runs.get(runId));
   const list = () => order.map((id) => { const r = runs.get(id); return { runId: id, state: r.state, started: r.started, ended: r.ended, calls: r.calls.length }; });
   /** legacy last() — 마지막으로 끝난 run, 없으면 마지막으로 시작한 run */
   const last = () => view(runs.get(lastEnded) || runs.get(order[order.length - 1]));
   const state = (runId) => (runs.get(runId) ? runs.get(runId).state : null);
-  return { begin, call, settle, reject, end, get, list, last, state, orphans: () => ({ ...orphans }) };
+  return { begin, call, settle, reject, note, late, end, get, list, last, state, orphans: () => ({ ...orphans }) };
 }
 
 module.exports = { createJournal };

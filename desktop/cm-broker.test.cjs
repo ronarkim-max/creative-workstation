@@ -231,11 +231,18 @@ test('CM-01 결과 크기 한도: 쓰기가 됐으면 상태는 ok 그대로 · 
     const b1 = createBroker({ registry: s.registry, journal: s.journal, routes: { mcp: big }, session: s.ai.session });
     const r1 = await b1.createRun({});
     const out = await b1.call(r1.runId, 'blender.code.execute', { code: 'x' });
-    assert.equal(out.status, 'ok'); assert.equal(out.truncated.code, C.CODES.OUTPUT_TOO_BIG); assert.ok(out.text.length < r1.maxOutputBytes);
+    // CM-05: 자르던 자리 → run 범위 handle(원본 전체를 범위로 읽음) · 보관 한도를 넘으면 예전처럼 자르고 그렇다고 적음
+    assert.equal(out.status, 'ok'); assert.equal(out.text, undefined); assert.match(out.artifact.handle, /^art_[0-9a-f]{36}$/);
+    const part = b1.readArtifact(r1.runId, out.artifact.handle, { offset: 0, limit: 64 }); assert.equal(part.ok, true); assert.equal(part.total, JSON.stringify({ blob: 'x'.repeat(200000) }).length);
+    const { createArtifacts } = require('./cm-lock.cjs');
+    const b0 = createBroker({ registry: s.registry, journal: s.journal, routes: { mcp: big }, session: s.ai.session, artifacts: createArtifacts({ maxBytes: 1000 }) });
+    const r0 = await b0.createRun({});
+    const cut = await b0.call(r0.runId, 'blender.code.execute', { code: 'x' });
+    assert.equal(cut.status, 'ok'); assert.equal(cut.truncated.code, C.CODES.OUTPUT_TOO_BIG); assert.equal(cut.truncated.artifact, 'artifact-too-big'); assert.ok(cut.text.length < r0.maxOutputBytes);
     const b2 = createBroker({ registry: s.registry, journal: s.journal, routes: { mcp: boom }, session: s.ai.session });
     const r2 = await b2.createRun({});
     const u = await b2.call(r2.runId, 'blender.code.execute', { code: 'x' });
-    assert.equal(u.status, 'unknown'); assert.equal(n, 2, '자동 재시도 없음');
+    assert.equal(u.status, 'unknown'); assert.equal(n, 3, '자동 재시도 없음(big 둘 + boom 하나)');
     const rd = await b2.call(r2.runId, 'blender.scene.inspect', {});
     assert.equal(rd.status, 'failed'); assert.equal(rd.error.retryable, true, '읽기 예외는 다시 해도 됨');
   } finally { await s.done(); }
