@@ -1,0 +1,15 @@
+{
+  "_": "RUST-ON-01(사용자 11-26 06:4x '켜기 + 화면 확인'): 저장소에 넣은 Rust wasm 바이트의 출처. 바이트를 바꾸면 이 파일도 같이 바꾼다 — 시험 app/tools/rust-wasm-manifest.test.ts가 sha256·크기를 대조한다.",
+  "built": {
+    "where": "사용자 PC(Windows · i5-12400F) 2026-11-26 06:10~06:33",
+    "toolchain": "rustc/cargo 1.100.0 stable (x86_64-pc-windows-msvc 호스트) · 대상 wasm32-unknown-unknown",
+    "sourceCommit": "0d58abace489057732d52504679f7e919d877a27",
+    "sourceNote": "engine/rust-particles·engine/rust-push는 이 커밋 뒤 바뀌지 않음(git diff 0d58abac -- engine/ 비어 있음 · 11-26 확인)",
+    "evidence": "docs/working/evidence/PERF-20261125/pc-q1/wasm-sha256.txt"
+  },
+  "rebuild": "bash engine/rust-particles/build-wasm.sh && bash engine/rust-push/build-wasm.sh (rustup target add wasm32-unknown-unknown 필요) — 다시 지은 바이트가 다르면 차등(tools/perf/particles-diff.ts --wasm · push-diff.ts --wasm)을 다시 돌리고 이 파일을 고친다",
+  "files": {
+    "cw_particles.wasm": { "bytes": 12713, "sha256": "685dfe108357ac6ed3c545762cf54637d73208571b62c5243cfe714fc8b5849c", "crate": "engine/rust-particles", "abi": 1, "loadedBy": "app/src/loop/particles-rs.ts" },
+    "cw_push.wasm": { "bytes": 12862, "sha256": "d24ad14f651cc959679000d172e3c8bdade39aff0a2192eae728aa490b97fbbb", "crate": "engine/rust-push", "abi": 1, "loadedBy": "app/src/loop/push-rs.ts" }
+  }
+}

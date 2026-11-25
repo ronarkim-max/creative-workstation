@@ -21,15 +21,20 @@ const fake = (o: { abi?: number; initOk?: number; trap?: boolean } = {}): PushRs
   }
 }
 const same = (a: Float32Array, b: Float32Array) => a.length === b.length && new Uint32Array(a.buffer, a.byteOffset, a.length).every((v, i) => v === new Uint32Array(b.buffer, b.byteOffset, b.length)[i])
-afterEach(() => { PUSH_RS.on = false; setPushRsFactory(null); calls.length = 0 })
+afterEach(() => { PUSH_RS.on = true; setPushRsFactory(null); calls.length = 0 })
 
 describe('RUST-PUSH-01 스위치·잇기', () => {
-  it('기본은 JS 판(꺼짐) · 켜도 wasm 파일이 없으면 JS 판 + 이유', () => {
-    expect(PUSH_RS.on).toBe(false)
-    PUSH_RS.on = true
-    const st = pushRsStatus(); if (!st.available) expect(st.why).toMatch(/wasm/)
-    const a = initPushState(300, 2), b = initPushState(300, 2), c = pushConstants({ count: 300, seed: 2, cx: 0, cy: 0, cz: 0, radius: 0.5, strength: 3, damping: 1, bound: 1 }, 1 / 60)
-    expect(stepPushCpuSel(a, c)).toBe(stepPushCpu(b, c)); expect(same(a.pos, b.pos) && a.inside === b.inside && a.tick === b.tick).toBe(true)
+  it('RUST-ON-01 기본 켬 · 저장소의 진짜 wasm(cw_push.wasm)으로 돌고 JS 판과 비트 같음(pos·vel·inside·tick·돌린 수) · 끄면 JS 판', () => {
+    expect(PUSH_RS.on).toBe(true)
+    const st = pushRsStatus(); expect(st.available).toBe(true); expect(st.why).toBe('')
+    const s = { count: 0, seed: 0, cx: 0.1, cy: -0.2, cz: 0.05, radius: 0.55, strength: 5, damping: 1.4, bound: 1 }
+    for (const on of [true, false]) {
+      PUSH_RS.on = on
+      const a = initPushState(3000, 4), b = initPushState(3000, 4)
+      for (let i = 0; i < 90; i++) { const c = pushConstants({ ...s, cx: s.cx + Math.sin(i * 0.2) * 0.4 }, i % 11 === 5 ? 0 : 1 / 60), lim = i % 13 === 2 ? 2100.5 : 1e9; expect(stepPushCpuSel(a, c, lim)).toBe(stepPushCpu(b, c, lim)); expect(a.inside).toBe(b.inside); expect(a.tick).toBe(b.tick) }
+      expect(same(a.pos, b.pos) && same(a.vel, b.vel)).toBe(true)
+    }
+    expect(pushRsStatus().available).toBe(true); expect(pushRsStatus().fallbacks).toBe(0)
   })
   it('켜고 출구가 있으면 그 길로: 같은 pos·vel·inside·tick·돌린 수 · dt 0이면 돌지 않음(JS와 같음) · limit 넘김(올림·NaN = 0)', () => {
     setPushRsFactory(fake()); PUSH_RS.on = true
@@ -41,7 +46,7 @@ describe('RUST-PUSH-01 스위치·잇기', () => {
     expect(calls.find((x) => x[1] !== 2000)?.[1]).toBe(1501)
     const n = initPushState(10, 1); stepPushCpuSel(n, pushConstants(s, 1 / 60), NaN); expect(calls.at(-1)![1]).toBe(0)
   })
-  it('ABI 판 다름·init 거절 → JS 판 · 단계 실패 → 그 단계를 JS 판으로 다시(값 같음) + 스위치 끔 · 작업 칸보다 큰 상태 → JS 판', () => {
+  it('ABI 판 다름·init 거절 → JS 판 · 단계 실패 → 그 단계를 JS 판으로 다시(값 같음) + 그 뒤 JS(설정은 그대로 · 까닭이 보임) · 작업 칸보다 큰 상태 → JS 판', () => {
     const s = { count: 0, seed: 0, cx: 0, cy: 0, cz: 0, radius: 0.5, strength: 3, damping: 1, bound: 1 }, c = pushConstants(s, 1 / 60)
     for (const [o, re] of [[{ abi: 2 }, /ABI/], [{ initOk: 0 }, /init 거절/]] as const) {
       setPushRsFactory(fake(o)); PUSH_RS.on = true
@@ -51,7 +56,9 @@ describe('RUST-PUSH-01 스위치·잇기', () => {
     setPushRsFactory(fake({ trap: true })); PUSH_RS.on = true
     const a = initPushState(50, 1), b = initPushState(50, 1)
     expect(stepPushCpuSel(a, c)).toBe(stepPushCpu(b, c)); expect(same(a.pos, b.pos) && a.tick === b.tick).toBe(true)
-    expect(PUSH_RS.on).toBe(false); expect(pushRsStatus().why).toMatch(/단계 실패/)
+    expect(PUSH_RS.on).toBe(true); expect(pushRsStatus().available).toBe(false); expect(pushRsStatus().why).toMatch(/단계 실패 — 그 단계를 JS로 다시/); expect(pushRsStatus().fallbacks).toBe(1)
+    const a2 = initPushState(50, 1), b2 = initPushState(50, 1); calls.length = 0
+    expect(stepPushCpuSel(a2, c)).toBe(stepPushCpu(b2, c)); expect(same(a2.pos, b2.pos)).toBe(true); expect(calls.length).toBe(0) // 그 뒤 JS
     setPushRsFactory(fake()); PUSH_RS.on = true; calls.length = 0
     const big = initPushState(PUSH_RS_MAX + 1, 1); stepPushCpuSel(big, c); expect(calls.length).toBe(0)
   })

@@ -6,7 +6,7 @@
 import { replayedSoundEffect } from '../loop/sim-live.ts'
 import type { NodeId, Project } from '../model/types.ts'
 
-export interface ReplayRequest { seq: number; project: Project; nodeId: NodeId; voices: NodeId[] }
+export interface ReplayRequest { seq: number; project: Project; nodeId: NodeId; voices: NodeId[]; /** RUST-ON-01 화면의 Rust 계산 설정(스레드에 없는 localStorage 대신 — 없으면 스레드 기본) */ rust?: boolean }
 export type ReplayResult = ReturnType<typeof replayedSoundEffect>
 export interface ReplayReply { seq: number; ok: boolean; result?: ReplayResult; error?: string }
 
