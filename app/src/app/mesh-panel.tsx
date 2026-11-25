@@ -27,7 +27,7 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
   /** I119-B '바로 다시 고르기'(없으면 단추 없이 이유·후보만) */
   store?: DocumentStore
   missing: MeshChoice['missing']
-  onOpen: (p: MeshProgram | 'app') => void
+  onOpen: (p: Exclude<MeshProgram, 'pd'> | 'app') => void // PD-OUT-01: 앱 안 Pd는 받기만 — 보내는 쪽(r.to)이 될 일이 없음
   onRebuild: () => void
   onClose: () => void
 }) {
@@ -60,14 +60,14 @@ export function MeshPanel({ title = '네 프로그램 그물 · 서로 움직임
           {refusal(project, r.write) && <small className="mesh-refusal" data-testid="mesh-refusal" role="note">{liveRefusalWords(refusal(project, r.write)!)}</small>}
           {[rl, wl].map((x, i) => x?.status === 'unresolved' || x?.movedTo ? <small key={i} className="mesh-refusal" data-testid="mesh-unresolved" role="note">{x.status === 'unresolved' ? `미해결 — ${x.why}${x.candidates?.length ? ` · 후보: ${x.candidates.join(', ')}` : ''} · ${store && x.candidates?.length ? '바로 다시 고르거나 ' : ''}구조에서 잇기를 다시 고르세요(보내지 않음)` : `${x.why} → ${x.movedTo}`}
             {store && x.status === 'unresolved' && x.candidates?.map((path) => <button key={path} className="mesh-repick" data-testid="mesh-repick" title="이 대상으로 이 잇기만 다시 이어요(실행 취소 됨)" onClick={() => repick(i ? r.write : r.read, path)}>{path}(으)로 다시 잇기</button>)}</small> : null)}</span>
-        <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
+        <button onClick={() => onOpen(r.to === 'pd' ? 'app' : r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}
     {blendRows.map((r) => {
       const wl = meshLive.get(r.write), m = parseMeasurePort(r.port)
       return <li key={r.key} data-link={`blend>${r.to}`} data-testid="mesh-blend-row"><b>앱 안 Blender → {MESH_NAMES[r.to]}</b>
         <span>{c.nodes[r.scene]?.label ?? r.scene} · {m ? `${m.object} ${m.measure}` : r.port}(사이드카 평가 값) → {c.nodes[r.write]!.label.replace(/^.*보내기: /, '')} {fmt(wl?.sent)} <small className="muted">{STATUS[wl?.status ?? 'no-value']}</small>
           {wl?.status === 'no-value' && wl.why && <small className="mesh-refusal" data-testid="mesh-blend-wait" role="note">{wl.why}</small>}</span>
-        <button onClick={() => onOpen(r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
+        <button onClick={() => onOpen(r.to === 'pd' ? 'app' : r.to)}>{MESH_NAMES[r.to]} 구조</button></li>
     })}
     {driveRows.map((r) => {
       const rl = r.read ? meshLive.get(r.read) : undefined, dl = meshLive.get(r.id)

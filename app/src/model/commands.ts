@@ -630,7 +630,7 @@ function parseOp(raw: unknown, at: string): Op {
       if (!isRecord(route)) fail('invalid-op', `${at}.args.route must be an object`)
       const keys = ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on']
       if (Object.keys(route).some((k) => !keys.includes(k) && k !== 'curve' && k !== 'smooth' && k !== 'novelty' && k !== 'group') || keys.some((k) => !Object.hasOwn(route, k))) fail('invalid-op', `${at}.args.route has missing or unknown fields`)
-      if (!isRecord(route.from) || Object.keys(route.from).sort().join() !== 'chan,path' || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
+      if (!isRecord(route.from) || !['chan,path', 'chan,path,program'].includes(Object.keys(route.from).sort().join()) || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
       const problem = routeProblem(route)
       if (problem) fail('invalid-op', `${at}.args.route: ${problem}`)
       return { type: 'link.route.add', args: { route } }

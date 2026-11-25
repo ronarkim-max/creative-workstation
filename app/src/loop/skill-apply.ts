@@ -58,7 +58,7 @@ export function pinStatus(p: Project, s: Skill): PinStatus {
 // ------------------------------------------------------------------ 외부 프로그램
 export type Program = ExternalBinding['program']
 export type ExternalStatus = 'connected' | 'not-connected' | 'unknown'
-const PROGRAM_TEXT: Record<Program, string> = { td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크' }
+const PROGRAM_TEXT: Record<Program, string> = { td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크', pd: 'Pure Data(앱 안)' }
 /** 이 명령들이 필요로 하는 외부 프로그램(노드·잇기) · 쓰는 것인지 */
 export function externalNeeds(ops: readonly Op[]): { program: Program; why: string; writes: boolean }[] {
   const out: { program: Program; why: string; writes: boolean }[] = []
@@ -67,10 +67,11 @@ export function externalNeeds(ops: readonly Op[]): { program: Program; why: stri
     if (o.type === 'node.add') {
       const n: GraphNode = o.args.node
       const writes = !!n.effects?.includes('external-write')
-      if (n.external) add(n.external.program, `노드 ${n.label}`, writes)
+      if (n.external && n.external.program !== 'pd') add(n.external.program, `노드 ${n.label}`, writes) // PD-OUT-01: 앱 안 Pd는 바깥 프로그램이 아님
       if (n.kind === 'mapping') { add('td', `잇기 ${n.label}`, false); add('blender', `잇기 ${n.label}`, true) }
     }
-    if (o.type === 'link.route.add' || o.type === 'link.blenderToTd.set') { add('td', 'TD → Blender 잇기', false); add('blender', 'TD → Blender 잇기', true) }
+    if (o.type === 'link.route.add' && o.args.route.from.program === 'pd') add('blender', 'Pd → Blender 잇기', true)
+    else if (o.type === 'link.route.add' || o.type === 'link.blenderToTd.set') { add('td', 'TD → Blender 잇기', false); add('blender', 'TD → Blender 잇기', true) }
   }
   return out
 }

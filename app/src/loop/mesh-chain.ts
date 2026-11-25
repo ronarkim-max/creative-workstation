@@ -36,10 +36,10 @@ function below(ops: readonly TdOp[], from: string, to: string): boolean {
   while (q.length) { const at = by.get(q.shift()!); if (!at) continue; for (const x of [...at.inputs, ...at.refs]) { if (x === from) return true; if (!seen.has(x)) { seen.add(x); q.push(x) } } }
   return false
 }
-const STRUCT: Record<MeshProgram, keyof MeshInputs> = { td: 'td', max: 'max', blender: 'blender', live: 'ableton' }
+const STRUCT: Record<Exclude<MeshProgram, 'pd'>, keyof MeshInputs> = { td: 'td', max: 'max', blender: 'blender', live: 'ableton' } // PD-OUT-01: Pd는 쓰는 길이 없어 같은 프로그램 되읽기 단계가 없음
 export function hopVia(w: ExternalBinding, r: ExternalBinding, s: MeshInputs): { via: HopVia; why: string } | null {
   const pw = programOf(w), pr = programOf(r)
-  if (pw !== pr) return null
+  if (pw !== pr || pw === 'pd') return null
   if (keyOf(w) === keyOf(r)) return { via: 'same-value', why: '보낸 그 값을 되읽음' }
   if (r.program === 'td' && r.path === '/cw/td') return { via: 'unknown', why: 'TD가 /cw/td로 보내는 값 — TD 안 계산 길은 구조에서 안 보임' }
   const st = s[STRUCT[pw]] as TdStructure | null | undefined

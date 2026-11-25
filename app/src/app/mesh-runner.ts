@@ -22,6 +22,7 @@ import { measurePort } from '../model/blend.ts'
 import type { SimLive } from '../loop/sim-live.ts'
 import { ADAPTER_CAPS } from '../loop/adapter-caps.ts'
 import { meshTarget } from './mesh-resolve.ts'
+import { pdOut, pdSourceState, pdSourceWhy } from '../loop/pd-out.ts'
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
 import type { ExternalResult } from './connections.ts'
 import './connections.ts'
@@ -86,6 +87,7 @@ const publish = (next: Map<NodeId, MeshNow>) => { now = next; version++; subs.fo
 /** 받기 노드 하나의 지금 값(받은 그대로) — 없거나 오래되면 null */
 export function readRaw(b: ExternalBinding, t = Date.now()): number | null {
   if (b.program === 'td') { const v = tdChannelValues.get(`${b.path}\u0000${b.chan}`); return v && t - v.at < FRESH_MS ? v.value : null }
+  if (b.program === 'pd') return pdOut.get(b.path, b.chan)?.value ?? null // PD-OUT-01: 재생 중 처리기 보고의 마지막 값(멈추면 지워짐 — 지어내지 않음)
   if (b.program === 'ableton') { const v = liveInputs.rawOf(b.path, b.par); return v && v.value !== null && t - v.at < FRESH_MS ? v.value : null }
   if (b.program === 'max') {
     const s = structureStores.max.get()?.structure, bv = bridgeValues.get('max')
@@ -260,6 +262,9 @@ export function useMeshRunner(sim?: SimLive) {
         const n = doc.composition.nodes[id]
         if (!isMeshRead(n)) continue
         any = true
+        // PD-OUT-01: 앱 안 Pd 원천 — 트랙·[s cw_out_…]가 작품에 없으면 '원천 없음'(받지 않음)
+        const pst = n.external.program === 'pd' ? pdSourceState(doc, n.external.path, n.external.chan) : 'ok'
+        if (pst !== 'ok' && n.external.program === 'pd') { meshHistory.cut(id, tm); meshChain.observe(id, null, nowMs, n.label.replace(/^.*받기: /, '')); next.set(id, { raw: null, sent: null, status: 'unresolved', at: t, why: pdSourceWhy(pst, n.external.chan), candidates: [] }); continue }
         const tg = meshTarget(n.external) // I119-B: 같은 대상인가 — 아니면 그 값을 받지 않음(다른 물체의 값을 몰래 쓰지 않음)
         if (!tg.ok) { meshHistory.cut(id, tm); next.set(id, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'no-value' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
         const v = readRaw(tg.b, t)

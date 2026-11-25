@@ -4,7 +4,7 @@
  * 잇기 목록은 작품 안(Project.links.routes, 저장·실행 취소 대상). 여기는 순수 규칙(범위 바꾸기·지켜볼 채널).
  */
 import type { LinkRoute } from '../model/types.ts'
-import { applyCurve } from '../model/links.ts'
+import { applyCurve, pdTrackOfPath } from '../model/links.ts'
 export type Route = LinkRoute
 export const MAX_ROUTES = 8
 export const newRouteId = () => `route-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -18,11 +18,12 @@ export function mapValue(r: Pick<Route, 'inMin' | 'inMax' | 'outMin' | 'outMax' 
   return r.round ? Math.round(v) : v
 }
 
-/** 지켜볼 TD 채널 목록(켜진 잇기만, 같은 채널은 한 번만, 최대 8). */
+/** 지켜볼 TD 채널 목록(켜진 TD 원천 잇기만, 같은 채널은 한 번만, 최대 8). */
 export function watchList(routes: readonly Route[]): { path: string; chan: string }[] {
   const seen = new Set<string>(), out: { path: string; chan: string }[] = []
   for (const r of routes) {
     const k = `${r.from.path}\u0000${r.from.chan}`
+    if (r.from.program === 'pd') continue // PD-OUT-01: Pd 원천은 TD에 지켜보기를 청하지 않음
     if (!r.on || seen.has(k) || out.length >= 8) continue
     seen.add(k); out.push({ path: r.from.path, chan: r.from.chan })
   }
@@ -40,7 +41,9 @@ export function cleanRoutes(v: unknown): Route[] {
     const o = x as Record<string, unknown>, f = o.from as Record<string, unknown> | undefined, t = o.to as Record<string, unknown> | undefined
     if (!isText(o.id, 64) || !f || !t || !isPath(f.path) || !isText(f.chan, 64) || !isPath(t.path) || typeof t.par !== 'string' || !/^\w{1,64}$/.test(t.par) || !isText(t.label, 128)) continue
     if (![o.inMin, o.inMax, o.outMin, o.outMax].every(isNum) || o.inMin === o.inMax) continue
-    out.push({ id: o.id, from: { path: f.path, chan: f.chan }, to: { path: t.path, par: t.par, label: t.label }, inMin: o.inMin as number, inMax: o.inMax as number, outMin: o.outMin as number, outMax: o.outMax as number, round: o.round === true, on: o.on !== false })
+    // PD-OUT-01: from.program 없음 = TD(옛 작품) · 'pd' = 앱 안 Pd 트랙('/pd/<트랙 id>') [s cw_out_…] · 그 밖의 값은 버림
+    if (f.program !== undefined && (f.program !== 'pd' || !pdTrackOfPath(f.path) || !/^cw_out_[A-Za-z0-9_]{1,57}$/.test(f.chan))) continue
+    out.push({ id: o.id, from: { path: f.path, chan: f.chan, ...(f.program === 'pd' ? { program: 'pd' as const } : {}) }, to: { path: t.path, par: t.par, label: t.label }, inMin: o.inMin as number, inMax: o.inMax as number, outMin: o.outMin as number, outMax: o.outMax as number, round: o.round === true, on: o.on !== false })
   }
   return out
 }

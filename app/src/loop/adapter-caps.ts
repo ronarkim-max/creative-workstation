@@ -128,6 +128,8 @@ export const ADAPTER_CAPS: Record<BindingProgram, AdapterCap> = {
   // MIDI·마이크: 앱이 받기만(midi-input · mic-input). 쓰는 연결이 없다
   midi: { read: 'MIDI 노브(Web MIDI)', write: null, shape: () => 'MIDI 입력은 받기만 해요', inStructure: () => 'MIDI 입력은 받기만 해요' },
   mic: { read: '마이크에서 뽑은 숫자(세기·음높이)', write: null, shape: () => '마이크 입력은 받기만 해요', inStructure: () => '마이크 입력은 받기만 해요' },
+  // PD-OUT-01: 앱 안 Pd [s cw_out_…] 값 — 음악 처리기 보고(trackOut)로 받기만. Pd에 쓰는 길은 [r 이름](embedded-pd)이라 이 묶음으로는 안 씀
+  pd: { read: '앱 안 Pd 트랙의 [s cw_out_…] 값(음악 처리기 보고 trackOut — 재생 중)', write: null, shape: () => 'Pd [s cw_out_…] 값은 받기만 해요(Pd로 보내는 길은 [r 이름])', inStructure: () => 'Pd [s cw_out_…] 값은 받기만 해요' },
 }
 
 /** why: 쓸 수 없는 이유 — 또는 ok인데 basis 'shape'이면 구조로 확인 못 한 까닭 */

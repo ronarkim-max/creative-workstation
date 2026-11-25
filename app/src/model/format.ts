@@ -170,8 +170,8 @@ function checkNode(value: unknown, path: string): void {
   })
   if (node.external !== undefined) {
     const at = `${path}.external`, b = record(node.external, at)
-    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par', 'midi', 'mic'])
-    const e = b.program === 'td' ? fields(b, at, ['program', 'path', 'chan'], ['expect']) : fields(b, at, ['program', 'path', 'par', 'label'], ['expect'])
+    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par', 'midi', 'mic', 'pd'])
+    const e = b.program === 'td' || b.program === 'pd' ? fields(b, at, ['program', 'path', 'chan'], ['expect']) : fields(b, at, ['program', 'path', 'par', 'label'], ['expect'])
     for (const k of Object.keys(e)) if (k !== 'expect') text(e[k], `${at}.${k}`)
     if (e.expect !== undefined) { const x = fields(e.expect, `${at}.expect`, [], ['uid', 'type', 'family', 'valueType']); for (const k of Object.keys(x)) text(x[k], `${at}.expect.${k}`) } // I119-B
   }

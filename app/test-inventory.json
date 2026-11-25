@@ -4290,6 +4290,16 @@
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 상자 i·선 → 그 문장, 커서 → 상자·선(서로 되돌아옴)",
     "unit src/app/pd-select.test.ts › PD-INTEG Pd 구조 ↔ 패치 글 선택 맞춤 clear 뒤부터 다시 셈(Pd 만들기 차례와 같음)",
     "unit src/app/pd-bridge.test.ts › PD-LITE-01 화면 Pd 다리 PD-INTEG 거래 질문: patch = 지금 글 · probe = 글을 앱 안 Pd에 돌린 구조 · set = 한 번에(실행 취소 한 칸) · 그새 글이 바뀌면 안 덮음(CAS) · 나쁜 글 거절",
-    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번"
+    "e2e pd-integ.spec.ts › PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 Pd) → 구조 칸 · 선택 맞춤 · 실행 취소 한 번",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 잇기 원천 = Pd cleanRoutes: 옛(program 없음)은 TD 그대로 · Pd는 경로·이름 규칙 · 그 밖의 원천 종류는 버림",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 잇기 원천 = Pd 검사·저장·다시 열기: 그래프에 Pd 받기 노드 → 잇기 노드 → Blender 값 · linksOf가 program pd로 읽음 · TD 지켜보기에 안 들어감",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 잇기 원천 = Pd routeGraph: Pd와 TD의 같은 경로·이름은 다른 노드(섞이지 않음) · 범위 바꾸기는 같은 규칙",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 잇기 원천 = Pd 원천 상태: 있음 · [s]를 지움 → no-send · 트랙을 지움 → no-track",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 잇기 원천 = Pd 값 장부: 보고마다 받되 같은 값이면 알리지 않음 · 숫자·cw_out_만 · 멈추면 지움(관찰 범위는 남음)",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 하나로 보기 · 그물 [s cw_out_lfo] 상자에 \"값\" 자리 · Blender 값으로 이으면 Pd 잇기(실행 취소 한 칸) · 그 묶음 선이 상자에서 나옴",
+    "unit src/loop/pd-out.test.ts › PD-OUT-01 하나로 보기 · 그물 TD 값으로 이으면 그물(Pd 받기 → TD 보내기) · 받은 값이 범위대로 보내짐 · [s]를 지우면 원천 없음 자리",
+    "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut 1 Hz 사인을 512표본마다 잡은 값이 나옴 · −1..1 · 1초 동안 움직임 · 장부가 받아 범위 바꾸기",
+    "unit tools/pd-out.test.ts › PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut 실측 기록: [snapshot~] → [s cw_out_…] 바로 잇기는 값이 안 옴(사이에 [f]면 옴) — 바뀌면 이 시험이 알려 줌",
+    "e2e pd-out.spec.ts › @realtime PD-OUT-01: Pd [s cw_out_…] → trackOut → 기존 잇기로 Blender 값(범위 바꿈 · 같은 값 안 보냄) · [s] 지우면 원천 없음"
   ]
 }
