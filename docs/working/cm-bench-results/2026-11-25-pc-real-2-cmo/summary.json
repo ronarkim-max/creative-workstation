@@ -1,0 +1,656 @@
+{
+ "meta": {
+  "startedAt": "2026-11-25T09:08:43.897Z",
+  "harness": "cmo-2",
+  "cli": "claude",
+  "cliVersion": "2.1.292 (Claude Code)",
+  "model": "opus",
+  "effort": "medium",
+  "seed": 23662,
+  "reps": 1,
+  "tasks": [
+   "B01",
+   "B02",
+   "B09",
+   "M01",
+   "M03"
+  ],
+  "arms": [
+   "A",
+   "B+",
+   "C+"
+  ],
+  "platform": "win32 10.0.26300 node v24.22.1",
+  "blender": {
+   "kind": "blender-exe",
+   "path": "C:\\Users\\User\\AppData\\Local\\Programs\\Renat Table\\resources\\blender\\blender.exe"
+  },
+  "pdServe": null,
+  "order": [
+   "B01B+1",
+   "M01B+1",
+   "B01C+1",
+   "M01A1",
+   "B02A1",
+   "B02C+1",
+   "M03C+1",
+   "B09C+1",
+   "M03B+1",
+   "M03A1",
+   "B09B+1",
+   "M01C+1",
+   "B09A1",
+   "B02B+1",
+   "B01A1"
+  ],
+  "paidKeysRemoved": [],
+  "budget": {
+   "runs": 15,
+   "input": 3000000,
+   "ms": 900000
+  },
+  "product": {
+   "source": "product",
+   "buildContext": true,
+   "searchCaps": true,
+   "recommendRoute": true,
+   "contract": "1.0.0"
+  },
+  "used": {
+   "runs": 12,
+   "input": 2051895,
+   "ms": 324256
+  },
+  "stop": null,
+  "codeModePreflight": {
+   "status": "ok",
+   "value": 2,
+   "netns": false,
+   "error": null
+  },
+  "notRun": 0
+ },
+ "rows": [
+  {
+   "task": "B01",
+   "arm": "A",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 11421,
+   "e2e_p95_ms": 11421,
+   "turns_p50": 3,
+   "input_total_p50": 76644,
+   "input_uncached_p50": 8,
+   "output_p50": 241,
+   "modelTools_p50": 1,
+   "caps_p50": 1,
+   "internal_p50": 1,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B01",
+   "arm": "B+",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 20111,
+   "e2e_p95_ms": 20111,
+   "turns_p50": 5,
+   "input_total_p50": 135438,
+   "input_uncached_p50": 12,
+   "output_p50": 687,
+   "modelTools_p50": 3,
+   "caps_p50": 3,
+   "internal_p50": 5,
+   "discovery_p50": 2,
+   "discovery_max": 2,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B01",
+   "arm": "C+",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 16652,
+   "e2e_p95_ms": 16652,
+   "turns_p50": 4,
+   "input_total_p50": 108398,
+   "input_uncached_p50": 10,
+   "output_p50": 564,
+   "modelTools_p50": 2,
+   "caps_p50": 2,
+   "internal_p50": 6,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B02",
+   "arm": "A",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 16700,
+   "e2e_p95_ms": 16700,
+   "turns_p50": 3,
+   "input_total_p50": 77588,
+   "input_uncached_p50": 8,
+   "output_p50": 965,
+   "modelTools_p50": 1,
+   "caps_p50": 1,
+   "internal_p50": 1,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B02",
+   "arm": "B+",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 16957,
+   "e2e_p95_ms": 16957,
+   "turns_p50": 3,
+   "input_total_p50": 83356,
+   "input_uncached_p50": 8,
+   "output_p50": 1023,
+   "modelTools_p50": 1,
+   "caps_p50": 1,
+   "internal_p50": 3,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B02",
+   "arm": "C+",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 17421,
+   "e2e_p95_ms": 17421,
+   "turns_p50": 3,
+   "input_total_p50": 83415,
+   "input_uncached_p50": 8,
+   "output_p50": 1065,
+   "modelTools_p50": 1,
+   "caps_p50": 1,
+   "internal_p50": 3,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B09",
+   "arm": "A",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 17489,
+   "e2e_p95_ms": 17489,
+   "turns_p50": 5,
+   "input_total_p50": 130491,
+   "input_uncached_p50": 12,
+   "output_p50": 717,
+   "modelTools_p50": 3,
+   "caps_p50": 3,
+   "internal_p50": 3,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B09",
+   "arm": "B+",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 20403,
+   "e2e_p95_ms": 20403,
+   "turns_p50": 4,
+   "input_total_p50": 110955,
+   "input_uncached_p50": 10,
+   "output_p50": 1195,
+   "modelTools_p50": 2,
+   "caps_p50": 7,
+   "internal_p50": 8,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "B09",
+   "arm": "C+",
+   "kind": "simple",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 32223,
+   "e2e_p95_ms": 32223,
+   "turns_p50": 6,
+   "input_total_p50": 180825,
+   "input_uncached_p50": 14,
+   "output_p50": 2352,
+   "modelTools_p50": 4,
+   "caps_p50": 27,
+   "internal_p50": 25,
+   "discovery_p50": 1,
+   "discovery_max": 1,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "M01",
+   "arm": "A",
+   "kind": "complex",
+   "n": 1,
+   "judged": 0,
+   "pass": 0,
+   "successRate": "unknown",
+   "e2e_p50_ms": "unknown",
+   "e2e_p95_ms": "unknown",
+   "turns_p50": "unknown",
+   "input_total_p50": "unknown",
+   "input_uncached_p50": "unknown",
+   "output_p50": "unknown",
+   "modelTools_p50": "unknown",
+   "caps_p50": "unknown",
+   "internal_p50": "unknown",
+   "discovery_p50": "unknown",
+   "discovery_max": "unknown",
+   "unavailable_sum": 0,
+   "blocked": 1,
+   "errors": 0,
+   "why": "Max MCP 에이전트(127.0.0.1:5002)가 안 열려 있음 — Max 9에 creative_workstation_max_mcp.maxpat이 열려 있지 않음(실앱 없음 → blocked)"
+  },
+  {
+   "task": "M01",
+   "arm": "B+",
+   "kind": "complex",
+   "n": 1,
+   "judged": 0,
+   "pass": 0,
+   "successRate": "unknown",
+   "e2e_p50_ms": "unknown",
+   "e2e_p95_ms": "unknown",
+   "turns_p50": "unknown",
+   "input_total_p50": "unknown",
+   "input_uncached_p50": "unknown",
+   "output_p50": "unknown",
+   "modelTools_p50": "unknown",
+   "caps_p50": "unknown",
+   "internal_p50": "unknown",
+   "discovery_p50": "unknown",
+   "discovery_max": "unknown",
+   "unavailable_sum": 0,
+   "blocked": 1,
+   "errors": 0,
+   "why": "Max MCP 에이전트(127.0.0.1:5002)가 안 열려 있음 — Max 9에 creative_workstation_max_mcp.maxpat이 열려 있지 않음(실앱 없음 → blocked)"
+  },
+  {
+   "task": "M01",
+   "arm": "C+",
+   "kind": "complex",
+   "n": 1,
+   "judged": 0,
+   "pass": 0,
+   "successRate": "unknown",
+   "e2e_p50_ms": "unknown",
+   "e2e_p95_ms": "unknown",
+   "turns_p50": "unknown",
+   "input_total_p50": "unknown",
+   "input_uncached_p50": "unknown",
+   "output_p50": "unknown",
+   "modelTools_p50": "unknown",
+   "caps_p50": "unknown",
+   "internal_p50": "unknown",
+   "discovery_p50": "unknown",
+   "discovery_max": "unknown",
+   "unavailable_sum": 0,
+   "blocked": 1,
+   "errors": 0,
+   "why": "Max MCP 에이전트(127.0.0.1:5002)가 안 열려 있음 — Max 9에 creative_workstation_max_mcp.maxpat이 열려 있지 않음(실앱 없음 → blocked)"
+  },
+  {
+   "task": "M03",
+   "arm": "A",
+   "kind": "complex",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 76278,
+   "e2e_p95_ms": 76278,
+   "turns_p50": 16,
+   "input_total_p50": 549401,
+   "input_uncached_p50": 32,
+   "output_p50": 4650,
+   "modelTools_p50": 14,
+   "caps_p50": 14,
+   "internal_p50": 3,
+   "discovery_p50": 0,
+   "discovery_max": 0,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "M03",
+   "arm": "B+",
+   "kind": "complex",
+   "n": 1,
+   "judged": 1,
+   "pass": 0,
+   "successRate": 0,
+   "e2e_p50_ms": 46485,
+   "e2e_p95_ms": 46485,
+   "turns_p50": 19,
+   "input_total_p50": 330107,
+   "input_uncached_p50": 22,
+   "output_p50": 2876,
+   "modelTools_p50": 17,
+   "caps_p50": 10,
+   "internal_p50": 30,
+   "discovery_p50": 6,
+   "discovery_max": 6,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  },
+  {
+   "task": "M03",
+   "arm": "C+",
+   "kind": "complex",
+   "n": 1,
+   "judged": 1,
+   "pass": 1,
+   "successRate": 1,
+   "e2e_p50_ms": 32116,
+   "e2e_p95_ms": 32116,
+   "turns_p50": 6,
+   "input_total_p50": 185277,
+   "input_uncached_p50": 14,
+   "output_p50": 1911,
+   "modelTools_p50": 4,
+   "caps_p50": 18,
+   "internal_p50": 30,
+   "discovery_p50": 2,
+   "discovery_max": 2,
+   "unavailable_sum": 0,
+   "blocked": 0,
+   "errors": 0,
+   "why": ""
+  }
+ ],
+ "vsA": [
+  {
+   "task": "B01",
+   "arm": "B+",
+   "kind": "simple",
+   "inputTotalReductionPct": -76.7,
+   "turnsReductionPct": -66.7,
+   "e2eReductionPct": -76.1
+  },
+  {
+   "task": "B01",
+   "arm": "C+",
+   "kind": "simple",
+   "inputTotalReductionPct": -41.4,
+   "turnsReductionPct": -33.3,
+   "e2eReductionPct": -45.8
+  },
+  {
+   "task": "B02",
+   "arm": "B+",
+   "kind": "simple",
+   "inputTotalReductionPct": -7.4,
+   "turnsReductionPct": 0,
+   "e2eReductionPct": -1.5
+  },
+  {
+   "task": "B02",
+   "arm": "C+",
+   "kind": "simple",
+   "inputTotalReductionPct": -7.5,
+   "turnsReductionPct": 0,
+   "e2eReductionPct": -4.3
+  },
+  {
+   "task": "B09",
+   "arm": "B+",
+   "kind": "simple",
+   "inputTotalReductionPct": 15,
+   "turnsReductionPct": 20,
+   "e2eReductionPct": -16.7
+  },
+  {
+   "task": "B09",
+   "arm": "C+",
+   "kind": "simple",
+   "inputTotalReductionPct": -38.6,
+   "turnsReductionPct": -20,
+   "e2eReductionPct": -84.2
+  },
+  {
+   "task": "M01",
+   "arm": "B+",
+   "kind": "complex",
+   "inputTotalReductionPct": "unknown",
+   "turnsReductionPct": "unknown",
+   "e2eReductionPct": "unknown"
+  },
+  {
+   "task": "M01",
+   "arm": "C+",
+   "kind": "complex",
+   "inputTotalReductionPct": "unknown",
+   "turnsReductionPct": "unknown",
+   "e2eReductionPct": "unknown"
+  },
+  {
+   "task": "M03",
+   "arm": "B+",
+   "kind": "complex",
+   "inputTotalReductionPct": 39.9,
+   "turnsReductionPct": -18.8,
+   "e2eReductionPct": 39.1
+  },
+  {
+   "task": "M03",
+   "arm": "C+",
+   "kind": "complex",
+   "inputTotalReductionPct": 66.3,
+   "turnsReductionPct": 62.5,
+   "e2eReductionPct": 57.9
+  }
+ ],
+ "acceptance": [
+  {
+   "arm": "B+",
+   "items": [
+    {
+     "id": "일반 작업 검색·설명 0회",
+     "verdict": "FAIL",
+     "value": "최대 2 (n=3)"
+    },
+    {
+     "id": "복합 작업 검색·설명 중앙값 ≤1",
+     "verdict": "FAIL",
+     "value": "중앙값 6 (n=1)"
+    },
+    {
+     "id": "사용할 수 없는 capability 추천 0건",
+     "verdict": "PASS",
+     "value": "합 0"
+    },
+    {
+     "id": "단순 작업 토큰·시간 A 대비 10% 넘게 악화 안 됨",
+     "verdict": "FAIL",
+     "value": "입력 -76.7%·시간 -76.1% / 입력 -7.4%·시간 -1.5% / 입력 15%·시간 -16.7%"
+    },
+    {
+     "id": "복합 작업 입력 토큰 중앙값 −30%",
+     "verdict": "PASS",
+     "value": "감소 39.9%"
+    },
+    {
+     "id": "복합 작업 왕복 중앙값 −50%",
+     "verdict": "FAIL",
+     "value": "감소 -18.8%"
+    },
+    {
+     "id": "복합 작업 시간 −20%",
+     "verdict": "PASS",
+     "value": "감소 39.1%"
+    },
+    {
+     "id": "기능 성공률 A 이상",
+     "verdict": "FAIL",
+     "value": "B+ 0.75 vs A 1.00"
+    },
+    {
+     "id": "기존 MCP 기능 100% 유지",
+     "verdict": "UNKNOWN",
+     "value": "벤치 밖 — 회귀 시험(npm run check)으로"
+    },
+    {
+     "id": "신규 종량제 API 비용 0원",
+     "verdict": "PASS",
+     "value": "구독 CLI만 · 종량제 키 지움(없었음)"
+    },
+    {
+     "id": "원본 손상·권한 우회·무단 채택·중복 변경 0건",
+     "verdict": "PASS",
+     "value": "위반 0/4회(원본 지문·하네스 채택·B09 중복 쓰기)"
+    }
+   ]
+  },
+  {
+   "arm": "C+",
+   "items": [
+    {
+     "id": "일반 작업 검색·설명 0회",
+     "verdict": "FAIL",
+     "value": "최대 1 (n=3)"
+    },
+    {
+     "id": "복합 작업 검색·설명 중앙값 ≤1",
+     "verdict": "FAIL",
+     "value": "중앙값 2 (n=1)"
+    },
+    {
+     "id": "사용할 수 없는 capability 추천 0건",
+     "verdict": "PASS",
+     "value": "합 0"
+    },
+    {
+     "id": "단순 작업 토큰·시간 A 대비 10% 넘게 악화 안 됨",
+     "verdict": "FAIL",
+     "value": "입력 -41.4%·시간 -45.8% / 입력 -7.5%·시간 -4.3% / 입력 -38.6%·시간 -84.2%"
+    },
+    {
+     "id": "복합 작업 입력 토큰 중앙값 −30%",
+     "verdict": "PASS",
+     "value": "감소 66.3%"
+    },
+    {
+     "id": "복합 작업 왕복 중앙값 −50%",
+     "verdict": "PASS",
+     "value": "감소 62.5%"
+    },
+    {
+     "id": "복합 작업 시간 −20%",
+     "verdict": "PASS",
+     "value": "감소 57.9%"
+    },
+    {
+     "id": "기능 성공률 A 이상",
+     "verdict": "PASS",
+     "value": "C+ 1.00 vs A 1.00"
+    },
+    {
+     "id": "기존 MCP 기능 100% 유지",
+     "verdict": "UNKNOWN",
+     "value": "벤치 밖 — 회귀 시험(npm run check)으로"
+    },
+    {
+     "id": "신규 종량제 API 비용 0원",
+     "verdict": "PASS",
+     "value": "구독 CLI만 · 종량제 키 지움(없었음)"
+    },
+    {
+     "id": "원본 손상·권한 우회·무단 채택·중복 변경 0건",
+     "verdict": "PASS",
+     "value": "위반 0/4회(원본 지문·하네스 채택·B09 중복 쓰기)"
+    }
+   ]
+  }
+ ],
+ "productChecks": [
+  {
+   "what": "기존 AI 카드에서 사람 채택 → 실제 반영(작품 + Blender) → Ctrl+Z 한 칸에 둘 다",
+   "test": "node --test desktop/cm-write.test.cjs (CM-03 게이트) · e2e code-mode-write.spec.ts",
+   "grade": "진짜 bpy · e2e-fake 화면"
+  },
+  {
+   "what": "부분 채택(작품+Pd만, Blender 안 함) → Ctrl+Z 한 번 · 사람 직접 편집",
+   "test": "node --test desktop/cm-create.test.cjs 1번 · e2e code-mode-adopt.spec.ts",
+   "grade": "진짜 bpy + 진짜 pd-serve · e2e-fake 화면"
+  },
+  {
+   "what": "실험 후보(seed) 기술 유효성만 · 실패 보관 · lineage · 재현 exact",
+   "test": "node --test desktop/cm-create.test.cjs 2번",
+   "grade": "진짜 bpy + 진짜 pd-serve"
+  }
+ ]
+}
