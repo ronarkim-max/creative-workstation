@@ -13,6 +13,7 @@ import { MeshPanel, MeshRestoreNotice } from './mesh-panel.tsx'
 import { useMeshRunner } from './mesh-runner.ts'
 import { useTdBack } from './td-back-run.ts'
 import { meshChoice, meshOps, type MeshChoice } from '../loop/mesh.ts'
+import { meshInputsNow } from './mesh-start.ts'
 import { chooseFour, fourProgramOps, type FourChoice } from '../loop/four-program.ts'
 import { causeProbe } from './cause-probe.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -442,8 +443,8 @@ function WorkspaceApp() {
   // MESH-01(사용자 2026-11-08 16:36): 앱 입자 없이 네 프로그램끼리 서로 움직이는 그물 — 받은 실제 구조로, 한 거래(실행 취소 한 번)
   const [meshMissing, setMeshMissing] = useState<MeshChoice['missing'] | null>(null)
   const beginMesh = () => safety.guard('네 프로그램 그물로 시작', () => {
-    const b = window.creativeConnections, got = (k: 'td' | 'blender' | 'ableton' | 'max') => structureStores[k].get()?.structure ?? null
-    const first = meshChoice({ td: got('td'), blender: got('blender'), ableton: got('ableton'), max: got('max') })
+    const b = window.creativeConnections, doc = store.getSnapshot().document // MESH-EMBED-01: 앱 안 Blender 장면은 지금 작품에서
+    const first = meshChoice(meshInputsNow(doc))
     void (async () => {
       let range: { lo: number; hi: number } | undefined
       const knob = first.reads.live?.b
@@ -452,7 +453,7 @@ function WorkspaceApp() {
         const r = await b.abletonWatch({ targets: list, rev }).catch(() => null)
         const g = r?.ranges?.[0]; if (r?.status === 'applied' && g) range = { lo: g.lo ?? 0, hi: g.hi ?? 1 }
       }
-      const choice = meshChoice({ td: got('td'), blender: got('blender'), ableton: got('ableton'), max: got('max') }, range)
+      const choice = meshChoice(meshInputsNow(doc), range)
       const next = replaceWork(aiCanvasProject('네 프로그램 그물')); if (!next) return
       setCandidate(null); setStartOpen(false)
       const { ops, links } = meshOps(next.getCommittedState().document, choice, Date.now().toString(36))

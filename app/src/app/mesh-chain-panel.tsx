@@ -13,6 +13,9 @@ import { MERGE_POLICIES, insertBeforeOps, isGateNode, replaceNodeOps, setDelayOp
 import { beatsOf, hopsNow, meshChain, meshChainLive, withBeats } from './mesh-chain-run.ts'
 import { transaction } from './editing.ts'
 import { NumberField } from './number-field.tsx'
+import { parseBlendReadKey, parseDriveId } from '../loop/mesh-embed.ts'
+/** MESH-EMBED-01: 앱 안 Blender 장면 입력 몰기·잰 값 받기의 읽을 이름(작품 노드가 아니라서 노드 이름이 없음) */
+const embedLabel = (id: string): string | null => { const d = parseDriveId(id); if (d) return `앱 안 Blender ${d.port.replace(/^gn:/, '').replace(':', ' · ')}(GN 입력)`; const r = parseBlendReadKey(id); return r ? `앱 안 Blender ${r.port.slice(2).replace(':', ' ')}(평가 값)` : null }
 
 const STATE: Record<RowState, string> = { scheduled: '예약됨', sent: '보냄(적용 확인 없음)', applied: '적용 확인', seen: '다음 입력에서 관찰', 'not-seen': '못 봄', superseded: '덮임', blocked: '막힘', resting: '쉼', unreached: '도달 못 함', waiting: '앞 단계 기다림' }
 const EVID: Record<string, string> = { readback: '되읽기', observed: '관찰' }
@@ -48,11 +51,11 @@ export function MeshChainSection({ project, store }: { project: Project; store?:
       const policy = w?.ports.find((p) => p.id === 'in' && p.direction === 'in')?.combine
       const ctl = w ? upstreamControls(project, w.id) : []
       return <li key={r.hop.write} data-testid="chain-row" data-state={r.state} data-write={r.hop.write} data-program={r.hop.program}>
-        <b>{progName(r.hop.program)}</b> {w?.label.replace(/^.*보내기: /, '') ?? r.hop.write.replace(/^side:/, '')} · <span data-testid="chain-state">{STATE[r.state]}</span>
+        <b>{progName(r.hop.program)}</b> {w?.label.replace(/^.*보내기: /, '') ?? embedLabel(r.hop.write) ?? r.hop.write.replace(/^side:/, '')} · <span data-testid="chain-state">{STATE[r.state]}</span>
         {r.step && <> · {r.step.value.toFixed(3)}</>}
         {r.why && <small className="mesh-refusal" role="note"> {r.why}</small>}
         {r.step && <StepFacts s={r.step} />}
-        {r.hop.reads.length > 0 && <small className="muted"> · 다음 입력: {r.hop.reads.map((x) => `${c.nodes[x.read]?.label.replace(/^.*받기: /, '') ?? x.read}(${x.via === 'same-value' ? '같은 값' : x.via === 'structure' ? '구조 아래' : '이어짐 모름'})`).join(', ')}</small>}
+        {r.hop.reads.length > 0 && <small className="muted"> · 다음 입력: {r.hop.reads.map((x) => `${c.nodes[x.read]?.label.replace(/^.*받기: /, '') ?? embedLabel(x.read) ?? x.read}(${x.via === 'same-value' ? '같은 값' : x.via === 'structure' ? '구조 아래' : '이어짐 모름'})`).join(', ')}</small>}
         {(() => { const st = meshChain.hopStats(r.hop.write); return st.n ? <small className="muted" data-testid="chain-stats"> · 송신→관찰 p50 {st.p50!.toFixed(0)} ms · p95 {st.p95!.toFixed(0)} ms · 지터 {(st.jitter ?? 0).toFixed(0)} ms (n={st.n})</small> : null })()}
         {store && w && <span className="mesh-chain-edit">
           {ins > 1 && <label> 합치기 <select aria-label={`${w.label} 합치기`} value={policy ?? ''} onChange={(e) => run(setMergeOps(project, w.id, 'in', e.target.value as CombinePolicy), `합치기: ${e.target.value}`)}>
