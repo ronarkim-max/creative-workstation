@@ -256,14 +256,14 @@ test('CM-06 진짜 bpy + 진짜 Pd 엔진: 다매체 run → 카드 요약 → �
     const win = { isDestroyed: () => false, webContents: { send: (ch, x) => sent.push([ch, x]) } };
     const cm = setupCmAdopt({ ipcMain: { handle: (n, fn) => { handlers[n] = fn; } }, window: () => win, assertTrustedFrame: () => {} });
     const hook = aiMcpWriteHook({ on: true, car, work: { ask: app.ask, cm }, sandbox: () => sandbox });
-    const names = hook.tools([], { blender: { ok: true } }).map((x) => x.name);
+    const names = hook.tools([]).map((x) => x.name); // 연결 상태는 부름 ctx.av로(마지막 tools() 것 아님)
     assert.ok(!names.some((n) => /commit/.test(n)));
     assert.equal((await hook.call('cm_commit', { runId: 'x' }).catch(() => ({ isError: true }))).isError, true, 'AI가 commit을 불러도 없음');
     const r = await hook.call('cm_execute', { intent: '앱 길 시험', code: `
       const sun = await tools.call('blender.object.inspect', { name: 'Sun' });
       const s = await tools.call('app.graph.set_value', { node: 'node-sensor-noise', param: 'rate', value: Math.round(sun.data.location[2]) / 10 });
       const b = await tools.call('blender.object.set_transform', { object: 'Branches', channel: 'location', value: [0, 0, 1.5] });
-      return [s.status, b.status];` });
+      return [s.status, b.status];` }, { key: {}, av: { blender: { ok: true } } }); // CM-05: ai-mcp 부름 하나(key)의 façade — 채택은 host가 runId로 그 façade를 찾음
     const out = JSON.parse(r.text);
     assert.equal(out.state, 'preview', r.text.slice(0, 1500)); assert.equal(out.code, undefined, 'AI 답에 코드 되풀이 안 함');
     const pushed = sent.filter(([ch, x]) => ch === 'cw:cm-run' && x.kind === 'run').at(-1)[1];
@@ -278,5 +278,33 @@ test('CM-06 진짜 bpy + 진짜 Pd 엔진: 다매체 run → 카드 요약 → �
     assert.equal(rate(), before, 'Ctrl+Z 한 번');
     const sp = await handlers['cw:cm-adopt']({}, { action: 'procedure-save', runId: out.runId });
     assert.equal(sp.procedure.status, 'verified');
+  });
+  await t.test('7. CM-05+06 합침: Pd 엔진 run은 lock 먼저 → baseline · 미리 보기 동안 엔진 lock 유지(다른 run = locked) · 되돌린 뒤 놓음 · 바이트 같음', async () => {
+    const { createLocks } = require('./cm-lock.cjs');
+    const locks = createLocks();
+    const mk = () => createWriteFacade({ sandbox, registry: registryForPdEngine(), journal: createJournal(), car: null, app: null, av: () => ({}), locks, lockWaitMs: 300, makeTx: withPdEngine(srv) });
+    const A = mk(), B = mk();
+    const prog = "const w = await tools.call('pd.engine.apply', { ops: [{ op: 'create', text: 'osc~ 555', x: 10, y: 10 }] }); return w.status;";
+    const p0 = await pdText();
+    const ra = await A.execute({ code: prog, apps: ['pd'], capabilities: ['pd.engine.*'] });
+    assert.equal(ra.state, 'preview', JSON.stringify(ra).slice(0, 1500));
+    assert.equal(ra.worker.value, 'ok');
+    assert.ok(locks.held().some((h) => h.holder === ra.runId && /^pd:/.test(h.resource)), `미리 보기 동안 엔진 lock: ${JSON.stringify(locks.held())}`);
+    const rb = await B.execute({ code: prog, apps: ['pd'], capabilities: ['pd.engine.*'] });
+    assert.equal(rb.error && rb.error.code, 'locked', `다른 run은 섞이지 않고 거절: ${JSON.stringify(rb).slice(0, 600)}`);
+    assert.notEqual(await pdText(), p0, 'A 후보가 엔진에 있음');
+    const back = await A.rollback(ra.runId);
+    assert.equal(back.state, 'rolled-back', JSON.stringify(back).slice(0, 800));
+    assert.equal(await pdText(), p0, '되돌림 readback = 시작 바이트');
+    assert.equal(locks.held().length, 0, '되돌린 뒤 lock 놓음');
+    const rc = await B.execute({ code: prog, apps: ['pd'], capabilities: ['pd.engine.*'] });
+    assert.equal(rc.state, 'preview', '놓은 뒤 B가 이어 감');
+    const cc = await B.commit(rc.runId, { parts: ['pd'] }); // 화면 없음(app null) → 채택 거절 — 후보·lock 그대로(사람이 다시 고름)
+    assert.equal(cc.status, 'rejected', JSON.stringify(cc).slice(0, 800));
+    assert.notEqual(await pdText(), p0, '거절돼도 후보는 그대로');
+    assert.ok(locks.held().some((h) => h.holder === rc.runId), '거절 뒤에도 lock 유지');
+    const bb = await B.rollback(rc.runId);
+    assert.equal(bb.state, 'rolled-back'); assert.equal(await pdText(), p0, '버림 → 바이트 같음');
+    assert.equal(locks.held().length, 0, '버린 뒤 lock 놓음');
   });
 });

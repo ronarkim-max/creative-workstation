@@ -44,6 +44,11 @@ const CODES = Object.freeze({
   TOOL_ERROR: 'tool-error',            // 프로그램이 실패라고 답함
   EXCEPTION: 'exception',
   OUTPUT_TOO_BIG: 'output-too-big',
+  // CM-05(더하기만 — 1.0.0 모양 그대로)
+  LOCKED: 'locked',                    // 같은 앱·대상을 다른 실행이 쓰는 중 — 기다림 한도 넘음(섞지 않음)
+  TIMEOUT: 'timeout',                  // call 시간 넘음(쓰기면 status unknown — 다시 보내지 말고 readback)
+  CANCELLED: 'cancelled',              // run 취소 뒤
+  REVISION_UNKNOWN: 'revision-unknown', // 그 앱의 지금 상태를 읽을 수 없어 stale 검사를 못 함 — 막음(block 정책)
 });
 
 /**

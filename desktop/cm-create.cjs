@@ -55,31 +55,42 @@ function withPdEngine(server) {
       let state = null; try { state = JSON.parse(st.text); } catch { /* 글 그대로 아래 */ }
       return { before: sha(base.get(runId)), after: sha(now), changed: now !== base.get(runId), writes: writes.get(runId) || 0, state, text: now.slice(0, 4000) };
     }
+    // 되돌림 끝: Blender·Pd 둘 다 확인됐으면 lock을 놓고, 하나라도 모르면(blocked) 잡은 채(사람 확인 뒤 release — CM05-LOCK-HOLD)
+    const settle = (runId, r) => { const s = tx.state(runId); if (r.state !== 'blocked' && !(s && (s.lockKept || s.state === 'preview' || s.state === 'blocked'))) tx.broker.releaseLocks(runId); return r; };
     const blocked = (r, pd) => (pd && pd.status === 'unknown' ? { ...r, status: 'unknown', state: 'blocked', pd } : { ...r, pd });
     return {
       ...tx,
+      // CM-05 lock 먼저 → baseline: tx.begin(createRun lock:true)이 Pd 엔진 자원까지 잡은 뒤에 저장 글을 읽음(다른 run 쓰기와 섞인 기준을 잡지 않게)
       async begin(opts = {}) {
-        let b = null;
-        if (server && (opts.apps || []).includes('pd')) { try { b = await save(); } catch (e) { return C.rejected(null, 'native', C.CODES.ROUTE, `Pd 엔진 baseline을 못 잡아 시작하지 않았어요: ${e.message}`); } }
         const ctx = await tx.begin(opts);
-        if (ctx && ctx.runId && b !== null) { base.set(ctx.runId, b); writes.set(ctx.runId, 0); }
+        if (!ctx || !ctx.runId || !server || !(opts.apps || []).includes('pd')) return ctx;
+        let b;
+        try { b = await save(); } catch (e) { await tx.rollback(ctx.runId, 'Pd 엔진 baseline 실패'); return C.rejected(null, 'native', C.CODES.ROUTE, `Pd 엔진 baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
+        base.set(ctx.runId, b); writes.set(ctx.runId, 0);
         return ctx;
       },
+      // CM-05 lock 유지: Pd 엔진에 쓴 run은 미리 보기 동안(채택·되돌림까지) 엔진 lock을 잡음 — 되돌림(pd_undo)이 남의 쓰기를 지우지 않게
       async finish(runId, w) {
-        const r = await tx.finish(runId, w);
+        const keep = (writes.get(runId) || 0) > 0;
+        const r = await tx.finish(runId, w, { keepLocks: keep });
         if (r.state === 'preview') { const pd = await pdPreview(runId); if (pd) r.preview.pd = pd; return r; }
-        return blocked(r, await pdBack(runId));
+        return settle(runId, blocked(r, await pdBack(runId)));
       },
       async preview(runId) { const p = await tx.preview(runId); const pd = await pdPreview(runId); return pd && p && !p.status ? { ...p, pd } : p; },
-      async rollback(runId, reason) { const r = await tx.rollback(runId, reason); return blocked(r, await pdBack(runId)); },
+      async rollback(runId, reason) { const r = await tx.rollback(runId, reason, { keepLocks: true }); return settle(runId, blocked(r, await pdBack(runId))); },
       async commit(runId, opts = {}) {
         const parts = Array.isArray(opts.parts) ? opts.parts : ['blender', 'app', 'pd'];
         const wantPd = parts.includes('pd');
         let pd = null;
         if (!wantPd) { pd = await pdBack(runId); if (pd.status === 'unknown') return { status: 'unknown', state: 'blocked', pd }; }
-        const r = await tx.commit(runId, { ...opts, parts: parts.filter((p) => p !== 'pd') });
-        if (r.state !== 'committed') return blocked(r, wantPd ? await pdBack(runId) : pd);
+        const r = await tx.commit(runId, { ...opts, parts: parts.filter((p) => p !== 'pd'), keepLocks: true });
+        if (r.state !== 'committed') {
+          const s = tx.state(runId);
+          if (s && s.state === 'preview') return { ...r, ...(pd ? { pd } : {}) }; // 채택 거절(화면 없음 등)인데 후보는 그대로 — Pd도 lock도 그대로(사람이 다시 채택·버림)
+          return settle(runId, blocked(r, wantPd ? await pdBack(runId) : pd));
+        }
         if (wantPd && base.has(runId)) pd = { status: 'kept', detail: 'Pd 엔진에 남김 — 되돌리기는 엔진 실행 취소(pd_undo)이고 화면 Ctrl+Z 한 칸에는 안 들어가요(따로 도는 엔진)', after: (await pdPreview(runId) || {}).after };
+        tx.broker.releaseLocks(runId);
         return { ...r, ...(pd ? { pd } : {}) };
       },
       state(runId) { const s = tx.state(runId); return s && base.has(runId) ? { ...s, pd: { baseline: sha(base.get(runId)), writes: writes.get(runId) || 0 } } : s; },
@@ -125,10 +136,11 @@ function fingerprint(p) {
 }
 
 /**
- * @param {{ facade: ReturnType<import('./cm-write-facade.cjs').createWriteFacade>, journal: object, registry?: object, now?: () => number }} o
+ * @param {{ facade: ReturnType<import('./cm-write-facade.cjs').createWriteFacade>, journal: object, registry?: object, now?: () => number, procs?: Map<string, object> }} o
+ *   procs: 절차 후보·등록 자리(CM-05 부름별 façade가 여럿이어도 하나를 함께 — ai-mcp 고리가 줌 · 안 주면 이 창작 것)
  */
-function createCreative({ facade, journal, registry = null, now = Date.now }) {
-  const jobs = new Map(), procs = new Map();
+function createCreative({ facade, journal, registry = null, now = Date.now, procs = new Map() }) {
+  const jobs = new Map();
   const view = (out) => runView(out, journal);
 
   async function variant(job, seed, parents) {

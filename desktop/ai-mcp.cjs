@@ -33,6 +33,7 @@ const BLENDER_MCP_PORT = 9876;
 const { toolList, checkCall, MAX_CALLS, MAX_WRITE } = require('./cm-policy.cjs');
 const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
 const { createSandbox } = require('./cm-sandbox.cjs');
+const cmLock = require('./cm-lock.cjs'); // CM-05: 직접 길 쓰기도 Code Mode run과 같은 자원 lock(섞이지 않게)
 const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview + CW_CODE_MODE_WRITE=1) // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
@@ -47,9 +48,10 @@ const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
  * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string, woke?: boolean}>} [o.wake]  AUTO-OPEN-01: 안 붙은 TD·Max를 켜고 붙기를 기다림(app-autoopen.cjs)
  * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
-function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = codeModeOn(), codeModeWrite = process.env.CW_CODE_MODE_WRITE === '1' } = {}) {
+function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = codeModeOn(), codeModeWrite = process.env.CW_CODE_MODE_WRITE === '1', locks = cmLock.shared, lockWaitMs = 5000 } = {}) {
   let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
-  const cmw = aiMcpWriteHook({ on: codeMode && codeModeWrite, car, work, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now });
+  const cmw = aiMcpWriteHook({ on: codeMode && codeModeWrite, car, work, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
+  const live = new Map(); // CM-05: 지금 도는 부름(id → run) — 동시 부름(parts)이 서로의 세션을 보지 않게
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
   // PC-CARD-01(PC 11-22 09:55): 동시 짓기의 프로그램별 부름(withApp:false · 앱 하나)은 자기 칸에 — 예전엔 같은 last를 덮어 늦게 끝난 Pd 부름의 기록
   // ('Blender·TD·Max는 사람이 뺌 · app 한 프로그램만')이 카드에 나왔음. 화면이 보는 기록 = 본래 부름 + 그와 겹쳐 돈 프로그램별 부름(합침).
@@ -126,8 +128,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     let tools = toolList(av);
     if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
     tools = cmw.tools(tools, av); // CM-03(꺼져 있으면 그대로)
-    const run = { started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
-    current = run;
+    const run = { id: `sess_${crypto.randomBytes(8).toString('hex')}`, started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
+    current = run; live.set(run.id, run);
     // PK-18(짓는 도중 끊김): 앱 안 Blender 실행기가 이 부름 중에 멈추면(사람이 끔·죽음·시간 초과) 다시 켠 실행기는 작품의 사본을 다시 연다 —
     // 그 전에 MCP로 고친 것은 사라짐. 마지막으로 멈춘 때를 적어 두고 그보다 먼저 끝난 쓰기는 '지은 것'이 아니라 '사라진 것'으로 센다(finish).
     if (car && av.blender?.ok && typeof car.onStatus === 'function') run.offCar = car.onStatus((st) => { if (!run.done && st && (st.state === 'crashed' || st.state === 'failed')) run.blenderDown = { at: now(), why: String(st.detail || st.state).slice(0, 200) }; });
@@ -136,14 +138,14 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (!tools.length) {
       if (pd && !run.part) await pd.bridge.close();
       rec0.why = Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · ');
-      if (run.part) parts[run.part].ended = now();
+      if (run.part) parts[run.part].ended = now(); run.done = true; live.delete(run.id);
       return { used: false, why: rec0.why, finish: async () => rec0 };
     }
     const n = node();
     if (!n) {
       if (car && av.blender?.ok) await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null);
       if (pd && !run.part) await pd.bridge.close();
-      rec0.why = 'MCP 프록시를 돌릴 node가 없어요'; if (run.part) parts[run.part].ended = now();
+      rec0.why = 'MCP 프록시를 돌릴 node가 없어요'; if (run.part) parts[run.part].ended = now(); run.done = true; live.delete(run.id);
       return { used: false, why: rec0.why, finish: async () => rec0 };
     }
     const token = crypto.randomBytes(24).toString('hex');
@@ -155,7 +157,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     run.server = server; run.dir = dir;
     const names = tools.map((t) => `mcp__cw__${t.name}`);
     return {
-      used: true, config: cfg, allowed: names, tools: tools.map((t) => t.name),
+      used: true, session: run.id, config: cfg, allowed: names, tools: tools.map((t) => t.name), // CM-05: session = 이 부름 id
       note: cmw.note ? cmw.note(noteFor(av, apps), tools) : noteFor(av, apps), // CM-06: 켜졌을 때만 Code Mode 기본 후보 단락
       finish: () => finish(run),
     };
@@ -199,11 +201,11 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   }
 
   /** 도구 하나 — 정책 검사 뒤 진짜 프로그램으로. 답: { text, isError } */
-  async function call(run, av, name, args) {
+  async function call(run, av, name, args, opts = {}) {
     if (cmw.handles(name)) { // CM-03: 쓰기 façade(후보까지만 — 채택은 사람: codeModeWrite.commit)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
       const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode-write' }; run.calls.push(rec);
-      const r = await cmw.call(name, args); rec.ok = !r.isError; return { text: String(r.text).slice(0, 100000), isError: !!r.isError };
+      const r = await cmw.call(name, args, { key: run, av: run.servers }); rec.ok = !r.isError; return { text: String(r.text).slice(0, 100000), isError: !!r.isError }; // CM-05: 이 부름의 연결 상태로(다른 부름 것 아님)
     }
     if (codeMode && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
@@ -219,6 +221,16 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       rec.ok = !r.isError;
       return { text: String(r.text).slice(0, 100000), isError: !!r.isError };
     }
+    // CM-05: 직접 길 쓰기도 같은 자원 lock — Code Mode run(미리 보기 포함)이 잡고 있으면 기다리고, 넘으면 거절(섞지 않음). broker가 부른 것은 그 run(holder)로 재진입
+    const res0 = cmLock.resourceOfDirect(checkCall(name, args, { av, calls: 0, mineMax: new Set(run.writes.max.map((w) => w.varname)) }));
+    if (res0) {
+      const g = await locks.guard(res0, opts.holder || run.id, () => direct(run, av, name, args), { waitMs: lockWaitMs });
+      if (g.locked) { run.calls.push({ at: now(), name, ok: false, target: res0.split(':')[0], route: 'locked' }); return { isError: true, text: `${g.locked.code}: ${g.locked.detail}` }; }
+      return g.value;
+    }
+    return direct(run, av, name, args);
+  }
+  async function direct(run, av, name, args) {
     const pc = checkCall(name, args, { av, calls: run.calls.length, mineMax: new Set(run.writes.max.map((w) => w.varname)) }); // CM-01 공통 정책
     if (pc.limit) return { isError: true, text: pc.detail };
     const rec = { at: now(), name, ok: false, target: pc.target || '' };
@@ -319,7 +331,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
 
   async function finish(run) {
     if (run.done) return run.part ? parts[run.part].rec : last;
-    run.done = true;
+    run.done = true; live.delete(run.id);
     if (run.offCar) { const off = run.offCar; run.offCar = null; off(); } // 멈춤 듣기는 여기까지(PK-18 — 아래 log가 실행기를 다시 켜는 것은 멈춤이 아님)
     if (run.server) await new Promise((res) => run.server.close(() => res()));
     if (pd && run.servers.pd?.ok) await pd.bridge.close(); // 부름이 끝나면 3000을 닫음(SPEED-PAR-01: Pd를 쓴 부름만 — 동시에 도는 Pd 부름을 끊지 않게)
@@ -386,8 +398,14 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   /** PICK-APPS-01: 긴 부름 전 빠른 확인(고른 앱만 · 안 붙은 TD·Max는 그 앱만 깨움) */
   const check = (apps) => checkApps({ car, pd, ensure: hub ? ensure : null, wake }, apps);
   /** CM-01: Capability Broker가 붙는 지금 부름(끝났으면 null) — broker의 mcp route가 직접 길과 **같은 call**을 부름(같은 정책·호출 상한·기록·되돌리기) */
-  const session = (r = current) => (r && !r.done ? { av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a) => call(r, r.servers, n, a), done: () => r.done } : null);
-  return { prepare, check, undoLast, last: merged, session, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback }, _call: call, _servers: servers, _run: () => current };
+  // CM-05: session(id) = 그 부름 · session() = 지금 도는 부름이 **하나일 때만**(여럿이면 null — 마지막 준비 부름을 짐작해 남의 세션에 쓰지 않음)
+  const session = (r) => {
+    if (r === undefined) r = live.size === 1 ? [...live.values()][0] : null;
+    else if (typeof r === 'string') r = live.get(r) || null;
+    return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => call(r, r.servers, n, a, o), done: () => r.done } : null;
+  };
+  const sessions = () => [...live.values()].filter((r) => !r.done).map((r) => ({ id: r.id, part: r.part, started: r.started, apps: Object.keys(r.servers).filter((k) => r.servers[k] && r.servers[k].ok) }));
+  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel }, _call: call, _servers: servers, _run: () => current };
 }
 
 /** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */

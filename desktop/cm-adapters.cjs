@@ -59,14 +59,24 @@ function registerPdEngine(registry) {
  * 따로 도는 Pd 엔진용 broker 하나(기본 꺼짐 — 부르는 곳이 만들 때만). 직접 길과 같은 서버 객체를 씀.
  * @param {{server: ReturnType<import('./pd-mcp-server.cjs').createServer>, extra?: object}} o
  */
-function createPdEngineBroker({ server, registry = null, journal = null, now } = {}) {
+const engineIds = new WeakMap(); let engineSeq = 0;
+/** 엔진 하나 = 자원 하나('pd:engine:<id>') — 다른 pd-serve(독립 복제본)는 다른 자원이라 병렬 */
+const engineResource = (server) => { if (!engineIds.has(server)) engineIds.set(server, `e${++engineSeq}`); return `pd:engine:${engineIds.get(server)}`; };
+function createPdEngineBroker({ server, registry = null, journal = null, now, revision = false, locks, lockWaitMs, unknownRevision, callTimeoutMs } = {}) {
   const { createRegistry } = require('./cm-registry.cjs');
   const { createJournal } = require('./cm-journal.cjs');
   const { createBroker } = require('./cm-broker.cjs');
   const reg = registry || createRegistry({ builtin: [] });
   const bad = registerPdEngine(reg);
   if (bad.length) throw new Error(`pd.engine 등록 실패: ${bad.join(' / ')}`);
-  return createBroker({ registry: reg, journal: journal || createJournal(), routes: { native: pdEngineRoute({ server }) }, av: () => ({ pdEngine: pdEngineAv(server) }), ...(now ? { now } : {}) });
+  // CM-05: revision = 저장 글 지문(cm-reconcile pdEngineRevision) · lock 자원 = 이 엔진 하나. revision:false면 CM-04 그대로(검사 안 함)
+  const rev = revision ? require('./cm-reconcile.cjs').pdEngineRevision(server) : null;
+  const res = engineResource(server);
+  const opt = (k, v) => (v !== undefined ? { [k]: v } : {});
+  const b = createBroker({ registry: reg, journal: journal || createJournal(), routes: { native: pdEngineRoute({ server }) }, av: () => ({ pdEngine: pdEngineAv(server) }), ...(now ? { now } : {}),
+    ...(rev ? { revisionOf: async (a) => (a === 'pd' ? rev.revision() : a === '*' ? '' : null) } : {}),
+    resourceOf: (cap) => (cap.effect !== 'read' && cap.via === 'pdEngine' ? res : null), ...opt('locks', locks), ...opt('lockWaitMs', lockWaitMs), ...opt('unknownRevision', unknownRevision), ...opt('callTimeoutMs', callTimeoutMs) });
+  return Object.assign(b, { resource: res, compensate: rev ? { pd: rev.compensate } : {} });
 }
 
-module.exports = { PD_ENGINE_CAPS, pdEngineRoute, pdEngineAv, registerPdEngine, createPdEngineBroker };
+module.exports = { PD_ENGINE_CAPS, pdEngineRoute, pdEngineAv, registerPdEngine, createPdEngineBroker, engineResource };
