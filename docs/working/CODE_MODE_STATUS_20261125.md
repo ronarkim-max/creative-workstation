@@ -7,7 +7,7 @@
 | CM-00 인벤토리·기준선·위협 모델·ADR | **PARTIAL**(claude/cm-core) — 인벤토리·클라우드 기준선·위협 모델·ADR 후보·AC 끝. 빠진 것: 이 세션의 PC 실앱 기준선(TD/Max 왕복은 11-25 PC 기록 인용) · 모델 토큰/왕복 수(CM-07) · Electron 안 `--permission` 확인(PC) | [CODE_MODE_CM00_INVENTORY_20261125.md](CODE_MODE_CM00_INVENTORY_20261125.md) · 요청표 CM-T04(격리 프로세스 env·네트워크 — FIX-OR-FEATURE-01 질문) |
 | CM-01 broker·registry·결과·journal | **PASS(단위·가짜 허브 + 진짜 Pd 엔진 등급)** — 계약 고정(아래) · 직접 MCP 길 정책을 cm-policy로 뽑아 두 길이 같은 함수 · patch-control runTx·Code Mode를 native route로 감쌈. 실Claude CLI·실앱 경유 broker는 미검증(CM-02/03) | `node --test desktop/cm-broker.test.cjs` 8/8 · 회귀 `ai-mcp`·`patch-control`·`pd-app-tx`·`mcp-ai-build`·`mcp-hub`·`mcp-build-picture`·`app-work-main`·`package-files`·`ai-apps`·`connections` 96/96 · responsibility 6/6 · arch 위반 0 |
 | CM-02 worker+façade(읽기) | **PARTIAL**(claude/cm-worker) — 격리 worker(QuickJS-wasm + `node --permission` + Linux `unshare -rn`, 새 설치 없음)·façade 4도구(기본 꺼짐 `CW_CODE_MODE=hybrid-preview`, 진짜 CM-01 broker 위)·공격 시험 PASS · **실제 구독 CLI 호출 UNVERIFIED**(이 VM CLI 인증 실패 → 요청표 CM-T05) · Windows/Electron UNVERIFIED | [CODE_MODE_CM02_WORKER_20261125.md](CODE_MODE_CM02_WORKER_20261125.md) · `desktop/cm-sandbox*.cjs`·`cm-facade.cjs`·`cm-sandbox.test.cjs` |
-| CM-03 Blender+Renat write 수직 | 미착수 | |
+| CM-03 Blender+Renat write 수직 | **PARTIAL**(claude/cm-write) — 게이트 5개(실제 bpy·원본 보호·diff·후보 채택/Undo·실패 주입)는 **진짜 bpy 노드 통합 등급 PASS**: 측정 → 작품 값(후보) → Blender 값 → preview diff → 부분 채택 → runGrouped 한 칸 → Ctrl+Z 한 번에 둘 다 원래(지문 readback) · 원본 sha256 그대로 · 중간 실패/무한 루프/worker crash/응답 유실/권한 밖/stale(작품·Blender) 모두 rollback 확인 또는 BLOCKED. 빠진 것: **화면 승인 단추 미연결**(commit은 host 함수까지 — 그래서 플래그 꺼짐) · Blender 다시 실행 없음 · 실CLI·Windows·Electron UNVERIFIED | [CODE_MODE_CM03_20261125.md](CODE_MODE_CM03_20261125.md) · `node --test desktop/cm-write.test.cjs` 13/13 · e2e `code-mode-write.spec.ts` 1/1(e2e-fake) · 회귀 78/78 · vitest 44/44 |
 | CM-04 Pd/TD/Max 어댑터 | 미착수 | (참고: Pd 공통 계층 desktop/patch-control*.cjs·Code Mode patch-control-code.cjs 이미 있음 — 재사용) |
 | CM-05 router·lock·reconcile | 미착수 | |
 | CM-06 창작 경로 통합 | 미착수 | |
@@ -34,5 +34,5 @@ broker.inspect(runId);                         // → { run, calls[] } (journal)
 broker.endRun(runId);                          // 끝 → 그 뒤 call은 run-ended
 ```
 만들기(호스트 쪽 — worker는 안 함): `createBroker({ registry: createRegistry(), journal: createJournal(), routes: { mcp: mcpRoute(), native: patchControlRoute({ adapterFor }) }, session: aiMcp.session, revisionOf })` · `aiMcp.session()`(desktop/ai-mcp.cjs) = 지금 AI 부름(끝났으면 null) — broker의 mcp route가 직접 길과 같은 `call`을 부름.
-`revisionOf('*')` = run 시작 때 프로젝트 기준 · `revisionOf(app)` = 쓰기 전 그 앱(아직 공급자 없음 → 검사 꺼짐, CM-05). 결과가 maxOutputBytes를 넘으면 `status` 그대로 + `truncated`(큰 결과 handle은 CM-05).
+`revisionOf('*')` = run 시작 때 프로젝트 기준 · `revisionOf(app)` = 쓰기 전 그 앱 — **CM-03부터 앱마다 run 시작 때 baseline 고정**(Blender = 사이드카 장면 지문, app = 작품 revision · cm-run-tx.cjs가 공급) · capability `lower(args)`가 있으면 공통 정책은 낮춘 기존 도구 인자로 봄(계약 1.0.0 더하기만). 결과가 maxOutputBytes를 넘으면 `status` 그대로 + `truncated`(큰 결과 handle은 CM-05).
 규칙: runId·권한·한도는 worker가 못 정함 · 모든 write는 broker 경유 · 반환 글·도구 설명은 믿지 않는 데이터 · `unknown` 결과는 다시 보내지 말고 readback.
