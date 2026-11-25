@@ -1,0 +1,177 @@
+'use strict';
+/**
+ * CODE-MODE-HYBRID-01 CM-03 — Code Mode 쓰기 run의 상태 기계(설계 7절): Prepared → Running → Preview → Committed | RolledBack,
+ * 오류·취소·응답 유실 → Reconciling → RolledBack(복구 readback 확인) | Blocked(복구 불확실 — UNKNOWN을 정직하게).
+ *
+ *  begin()    run 시작 때 baseline 캡처: Blender = 사이드카 'mcp log'(장면 지문·마지막 기록 번호) + 장면 정보(diff 기준) · 앱 = 작품 revision.
+ *             그 뒤 broker.createRun(서버가 runId·한도). broker는 revisionOf로 앱마다 baseline을 고정 — 쓰기 전 지금과 다르면
+ *             STALE_REVISION으로 거절(사람이 그새 Blender나 작품을 고쳤으면 덮지 않음).
+ *  (worker)   tools.call → broker(같은 정책·journal '보냄' 먼저) → cm-write native route(Blender = 사이드카 실행 전 장면 사본 / 작품 = 후보만).
+ *  finish()   worker 결과가 ok가 아니면(throw·시간 초과·crash·한도) → rollback. ok면 preview(실제 diff: Blender readback 전/후 · 작품 후보 planFromAI).
+ *  commit()   부분 채택(parts) — 채택한 것만 화면에 보냄('cm-commit'): 화면이 작품 명령 한 칸 + Blender 걸음을 runGrouped 한 칸으로.
+ *             채택 안 한 Blender 쪽은 되돌림. 화면이 거절(stale 등)하면 Blender도 되돌리고 readback으로 확인.
+ *  rollback() run ID로: 사이드카 기록에서 baseline 뒤 첫 기록을 'mcp revert' → 다시 읽어 지문 = baseline이면 rolled-back, 아니면 blocked(UNKNOWN).
+ *             작품 후보는 문서 밖이라 버리면 끝(copy-only).
+ * 자동 재시도 없음 · 디스크에 안 씀(사이드카의 사본 journal은 기존 임시 폴더).
+ * ASSUMPTION CM03-SERIAL: 같은 사이드카를 다른 쓰기(직접 MCP 부름·다른 run)가 동시에 쓰지 않는다고 본다 — 앱별 lock은 CM-05.
+ *   (그 사이에 다른 기록이 끼면 지문이 달라져 stale/blocked로 멈춤 — 덮지는 않음)
+ */
+const { createBroker } = require('./cm-broker.cjs');
+const C = require('./cm-contract.cjs');
+const { withWrites, writeRoute, GEN, WRITE_CAPS } = require('./cm-write.cjs');
+const NARROW = new Set(WRITE_CAPS.map((c) => c.id));
+
+const STATES = Object.freeze(['running', 'preview', 'committed', 'rolled-back', 'blocked']);
+
+function sceneDiff(before, after) {
+  const by = (s) => new Map(((s && s.objects) || []).map((o) => [o.name, o]));
+  const a = by(before), b = by(after), out = [];
+  for (const [n, o] of b) {
+    const p = a.get(n);
+    if (!p) out.push({ object: n, change: 'added', type: o.type });
+    else if (JSON.stringify(p.location) !== JSON.stringify(o.location)) out.push({ object: n, change: 'location', before: p.location, after: o.location });
+  }
+  for (const n of a.keys()) if (!b.has(n)) out.push({ object: n, change: 'removed' });
+  return out;
+}
+
+/**
+ * @param {object} o
+ * @param {object} o.registry  cm-registry createRegistry()
+ * @param {object} o.journal   cm-journal createJournal()
+ * @param {{internal: (req: object) => Promise<object>}} [o.car]  사이드카 관리자(blender-sidecar.cjs createBlenderSidecar)
+ * @param {{ask: (q: object) => Promise<{ok: boolean, text?: string, error?: string}>}} [o.app]  화면 질문(cm- op)
+ * @param {() => object} [o.av]  연결 상태({ blender:{ok}, app:{ok} })
+ * @param {object} [o.routes]   더 붙일 route(mcp 등)
+ */
+function createRunTx({ registry, journal, car = null, app = null, av = () => ({}), routes = {}, session = () => null, now = Date.now } = {}) {
+  const txs = new Map();
+  const reg = withWrites(registry);
+  const log = async () => {
+    const r = await car.internal({ type: 'mcp', action: 'log', gen: GEN });
+    if (!r || !r.ok) throw new Error(`Blender 기록을 못 읽어요: ${(r && r.error) || '답 없음'}`);
+    return { hash: String(r.hash), lastEntry: (r.entries || []).reduce((m, e) => Math.max(m, e.id), 0), entries: r.entries || [] };
+  };
+  const sceneInfo = async () => {
+    const r = await car.internal({ type: 'mcp', action: 'command', command: { type: 'get_scene_info', params: {} }, gen: GEN });
+    return r && r.ok && r.answer && r.answer.status === 'success' ? r.answer.result : null;
+  };
+  const appRevision = async () => {
+    const r = await app.ask({ op: 'cm-revision' });
+    if (!r || !r.ok) throw new Error(`작품 revision을 못 읽어요: ${(r && r.error) || '답 없음'}`);
+    return String(JSON.parse(r.text).revision);
+  };
+  async function revisionOf(a) {
+    if (a === 'blender') return car ? `b:${(await log()).hash}` : '';
+    if (a === 'app') return app ? `a:${await appRevision()}` : '';
+    return app ? `a:${await appRevision()}` : ''; // '*' = 작품 기준
+  }
+  const broker = createBroker({ registry: reg, journal, routes: { ...routes, native: writeRoute({ car, app, txOf: (id) => txs.get(id) }) }, session, av, revisionOf, now });
+
+  async function begin({ intent = '', capabilities, apps = ['blender', 'app'], limits } = {}) {
+    const base = { blender: null, app: null };
+    const a = av();
+    try {
+      if (car && a.blender && a.blender.ok && apps.includes('blender')) { const l = await log(); base.blender = { ...l, scene: await sceneInfo() }; }
+      if (app && a.app && a.app.ok && apps.includes('app')) base.app = { revision: await appRevision() };
+    } catch (e) { return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
+    // 기본 허락 = 읽기 + CM-03 좁은 write만(raw bpy 실행 등 다른 쓰기는 이 run에 없음 — 새 위험 경로 금지)
+    const caps = Array.isArray(capabilities) ? capabilities : reg.connected(a).filter((c) => c.effect === 'read' || NARROW.has(c.id)).map((c) => c.id);
+    const ctx = await broker.createRun({ intent, apps, capabilities: caps, limits });
+    if (!ctx || !ctx.runId) return ctx;
+    txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], staged: [], preview: null, outcome: null, at: now() });
+    return ctx;
+  }
+
+  /** 이 run의 Blender 기록(baseline 뒤) — 우리 답이 사라졌어도(시간 초과) 사이드카 기록에서 찾음 */
+  async function runEntries(tx) {
+    if (!tx.baseline.blender) return { entries: [], hash: null };
+    const l = await log();
+    return { entries: l.entries.filter((e) => e.id > tx.baseline.blender.lastEntry), hash: l.hash };
+  }
+
+  async function rollbackBlender(tx) {
+    if (!tx.baseline.blender) return { status: 'none' };
+    let st;
+    try { st = await runEntries(tx); } catch (e) { return { status: 'unknown', detail: e.message }; }
+    if (st.hash === tx.baseline.blender.hash) return { status: 'rolled-back', detail: st.entries.length ? '장면이 이미 baseline과 같음' : 'Blender 쓰기 없음', readback: st.hash };
+    if (!st.entries.length) return { status: 'unknown', detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash };
+    const first = Math.min(...st.entries.map((e) => e.id));
+    const r = await car.internal({ type: 'mcp', action: 'revert', entry: first, gen: GEN }).catch((e) => ({ ok: false, error: e.message }));
+    let back = null; try { back = (await log()).hash; } catch { /* 아래에서 unknown */ }
+    if (back === tx.baseline.blender.hash) return { status: 'rolled-back', detail: `Blender: 기록 ${first}부터 되돌림(readback 지문 = baseline)`, readback: back };
+    return { status: 'unknown', detail: `Blender 되돌림을 확인 못 함(${r && r.ok ? '되돌렸지만 지문이 baseline과 다름' : (r && r.error) || '답 없음'})`, readback: back };
+  }
+
+  async function rollback(runId, reason = '취소') {
+    const tx = txs.get(runId);
+    if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
+    if (tx.state === 'committed' || tx.state === 'rolled-back') return { status: 'ok', state: tx.state, detail: `이미 ${tx.state}` };
+    broker.endRun(runId);
+    const b = await rollbackBlender(tx);
+    const dropped = tx.staged.length; tx.staged = [];
+    tx.state = b.status === 'unknown' ? 'blocked' : 'rolled-back';
+    tx.outcome = { reason: String(reason).slice(0, 300), blender: b, app: { status: 'rolled-back', detail: dropped ? `후보 ${dropped}단계 버림(작품은 그대로)` : '작품 후보 없음' } };
+    return { status: tx.state === 'blocked' ? 'unknown' : 'ok', state: tx.state, ...tx.outcome };
+  }
+
+  async function preview(runId) {
+    const tx = txs.get(runId);
+    if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
+    const out = { runId, blender: null, app: null };
+    if (tx.baseline.blender) {
+      const st = await runEntries(tx);
+      out.blender = { before: tx.baseline.blender.hash, after: st.hash, changed: st.hash !== tx.baseline.blender.hash, entries: st.entries.map((e) => e.id), diff: sceneDiff(tx.baseline.blender.scene, await sceneInfo()), writes: tx.blenderEntries.length };
+    }
+    if (tx.staged.length) {
+      const r = await app.ask({ op: 'cm-preview', steps: tx.staged });
+      out.app = { steps: tx.staged.slice(), ok: !!(r && r.ok), ...(r && r.ok ? { preview: JSON.parse(r.text) } : { error: (r && r.error) || '화면 답 없음' }) };
+    }
+    tx.preview = out; tx.state = 'preview';
+    return out;
+  }
+
+  /** worker 결과로 마무리: ok → preview · 그 밖(throw·시간·crash·한도·취소) → rollback */
+  async function finish(runId, worker) {
+    const tx = txs.get(runId);
+    if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
+    broker.endRun(runId);
+    if (!worker || worker.status !== 'ok') return { worker: worker && worker.status, ...(await rollback(runId, `worker ${worker && worker.status}: ${worker && worker.error && (worker.error.message || worker.error.code || worker.error)}`)) };
+    const calls = (journal.get(runId) || { calls: [] }).calls;
+    const bad = calls.find((c) => c.effect && c.effect !== 'read' && (c.status === 'unknown' || c.status === 'sent'));
+    if (bad) return { worker: 'ok', ...(await rollback(runId, `쓰기 ${bad.capability}의 결과를 몰라요(${bad.status})`)) };
+    return { worker: 'ok', status: 'ok', state: 'preview', preview: await preview(runId) };
+  }
+
+  /** 부분 채택: parts ⊆ ['blender','app'] — 채택 = 화면 실행 취소 한 칸(runGrouped) */
+  async function commit(runId, { parts = ['blender', 'app'], label } = {}) {
+    const tx = txs.get(runId);
+    if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '모르는 runId');
+    if (tx.state !== 'preview') return C.rejected(null, 'native', C.CODES.RUN_ENDED, `미리 보기 상태가 아니에요(${tx.state})`);
+    if (!app) return C.rejected(null, 'native', C.CODES.ROUTE, '화면이 없어 실행 취소 한 칸을 만들 수 없어요 — 채택하지 않음');
+    const wantB = parts.includes('blender'), wantA = parts.includes('app');
+    let blender = null, notes = [];
+    const st = tx.baseline.blender ? await runEntries(tx) : null;
+    if (st && st.hash !== tx.baseline.blender.hash) {
+      if (wantB) {
+        if (tx.preview && tx.preview.blender && tx.preview.blender.after !== st.hash) { const rb = await rollback(runId, 'Blender가 미리 보기 뒤에 바뀜'); return { ...rb, status: 'rejected', error: { code: C.CODES.STALE_REVISION, detail: 'Blender 장면이 미리 보기 뒤에 바뀌었어요 — 채택하지 않음' } }; }
+        blender = { entry: Math.min(...st.entries.map((e) => e.id)), before: tx.baseline.blender.hash, after: st.hash };
+      } else { const b = await rollbackBlender(tx); notes.push(`Blender 안 채택: ${b.detail}`); if (b.status === 'unknown') { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', blender: b }; } }
+    }
+    const steps = wantA ? tx.staged.slice() : [];
+    if (!wantA && tx.staged.length) notes.push(`작품 후보 ${tx.staged.length}단계 안 채택(버림)`);
+    if (!blender && !steps.length) { tx.state = 'committed'; tx.outcome = { empty: true, notes }; return { status: 'ok', state: 'committed', empty: true, notes }; }
+    const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), steps, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender });
+    if (!r || !r.ok) {
+      const rb = await rollback(runId, `화면이 채택을 거절: ${(r && r.error) || '답 없음'}`);
+      return { ...rb, status: rb.state === 'blocked' ? 'unknown' : 'rejected', error: { code: /stale/.test(String(r && r.error)) ? C.CODES.STALE_REVISION : C.CODES.TOOL_ERROR, detail: String((r && r.error) || '화면 답 없음').slice(0, 600) } };
+    }
+    tx.state = 'committed'; tx.outcome = { notes, screen: r.text };
+    return { status: 'ok', state: 'committed', text: r.text, notes };
+  }
+
+  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), blenderWrites: t.blenderEntries.length, preview: t.preview, outcome: t.outcome } : null; };
+  return { broker, registry: reg, begin, finish, preview, commit, rollback, state, STATES };
+}
+
+module.exports = { createRunTx, sceneDiff, STATES };

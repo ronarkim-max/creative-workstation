@@ -6,8 +6,8 @@
  * 화면은 계획과 같은 단계 말(add·connect·set·disconnect·code)을 같은 검사(planFromAI)로 보고, 통과한 한 번 = 실행 취소 한 칸으로 넣는다.
  * 화면이 지금 짓는 중이 아니면(첫 짓기·대화가 아닐 때) 'ready'에 아니라고 답해 도구가 붙지 않는다.
  */
-const OPS = new Set(['ready', 'read', 'apply', 'recipe', 'music']); // recipe = SPEED-SLIM-01 시작 조각 · music = ARRANGE-2 시퀀서 짓기(ai-mcp-app.cjs)
-const ASK_MS = Object.freeze({ ready: 5000, read: 15000, apply: 30000, recipe: 30000, music: 30000 });
+const OPS = new Set(['ready', 'read', 'apply', 'recipe', 'music', 'cm-revision', 'cm-read', 'cm-preview', 'cm-commit']); // cm-* = CM-03 Code Mode 쓰기(cm-run-tx.cjs ↔ 화면 cm-work.ts) // recipe = SPEED-SLIM-01 시작 조각 · music = ARRANGE-2 시퀀서 짓기(ai-mcp-app.cjs)
+const ASK_MS = Object.freeze({ ready: 5000, read: 15000, apply: 30000, recipe: 30000, music: 30000, 'cm-revision': 5000, 'cm-read': 15000, 'cm-preview': 15000, 'cm-commit': 60000 });
 
 function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-work-ask' }) {
   const send = (x) => { const w = window(); if (w && !w.isDestroyed()) { w.webContents.send(channel, x); return true; } return false; };
@@ -30,7 +30,8 @@ function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-w
     return new Promise((res, rej) => {
       const t = setTimeout(() => { waiting.delete(id); rej(new Error('화면이 작품 질문에 답하지 않았어요')); }, ASK_MS[q.op]);
       waiting.set(id, { res, t });
-      if (!send({ id, op: q.op, ...(q.op === 'apply' ? { steps: q.steps } : {}), ...(q.op === 'recipe' ? { name: q.name, params: q.params || {} } : {}), ...(q.op === 'music' ? { ops: q.ops } : {}) })) { clearTimeout(t); waiting.delete(id); rej(new Error('화면이 없어요')); }
+      const cm = q.op.startsWith('cm-') ? { ...(Array.isArray(q.steps) ? { steps: q.steps.slice(0, 64) } : {}), ...(typeof q.baseRevision === 'string' ? { baseRevision: q.baseRevision } : {}), ...(typeof q.label === 'string' ? { label: q.label.slice(0, 120) } : {}), ...(typeof q.runId === 'string' ? { runId: q.runId.slice(0, 80) } : {}), ...(q.blender && Number.isInteger(q.blender.entry) ? { blender: { entry: q.blender.entry, before: String(q.blender.before), after: String(q.blender.after) } } : {}) } : {};
+      if (!send({ id, op: q.op, ...cm, ...(q.op === 'apply' ? { steps: q.steps } : {}), ...(q.op === 'recipe' ? { name: q.name, params: q.params || {} } : {}), ...(q.op === 'music' ? { ops: q.ops } : {}) })) { clearTimeout(t); waiting.delete(id); rej(new Error('화면이 없어요')); }
     });
   }
   return { ask };

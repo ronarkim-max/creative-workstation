@@ -81,10 +81,12 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     const match = (id) => !pats || pats.some((p) => (p.endsWith('.*') ? id.startsWith(p.slice(0, -1)) : id === p));
     const allowedCapabilities = registry.connected(e.av).filter((c) => allowedApps.includes(c.app) && match(c.id)).map((c) => c.id);
     let revision = typeof baseRevision === 'string' ? baseRevision : '';
+    const revs = {}; // CM-03: 앱마다 run 시작 때의 revision(baseline) — 쓰기 전 그 앱 지금 revision과 맞대 봄
     if (revisionOf) {
       const cur = String(await revisionOf('*'));
       if (typeof baseRevision === 'string' && baseRevision !== cur) return C.rejected(null, 'mcp', CODES.STALE_REVISION, `baseRevision(${baseRevision})이 지금(${cur})과 달라요 — 다시 읽고 시작`);
       revision = cur;
+      for (const a of allowedApps) { try { revs[a] = String(await revisionOf(a)); } catch { revs[a] = ''; } }
     }
     const D = C.DEFAULT_RUN_LIMITS;
     const lim = (k) => (Number.isFinite(limits[k]) && limits[k] > 0 ? Math.min(limits[k], D[k]) : D[k]); // 낮추기만(모델이 올릴 수 없음)
@@ -94,7 +96,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
       deadlineMs: now() + lim('deadlineMs'), maxCalls: Math.max(0, Math.min(lim('maxCalls'), MAX_CALLS - sessCalls)), maxOutputBytes: lim('maxOutputBytes'),
       seed: Number.isInteger(seed) ? seed : random(4).readUInt32BE(0),
     });
-    runs.set(ctx.runId, { ctx, calls: 0, revision, allowedCaps: new Set(allowedCapabilities), maxArgBytes: lim('maxArgBytes'), ended: false });
+    runs.set(ctx.runId, { ctx, calls: 0, revision, revs, allowedCaps: new Set(allowedCapabilities), maxArgBytes: lim('maxArgBytes'), ended: false });
     journal.begin(ctx, { intent: String(intent).slice(0, 500), excludedApps: want.filter((a) => !okApps.includes(a)) });
     return ctx;
   }
@@ -118,12 +120,16 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     if (ab > r.maxArgBytes) return no(CODES.ARGS_TOO_BIG, `인자가 너무 커요(${ab} > ${r.maxArgBytes} 바이트)`);
     const se = C.validate(cap.inputSchema, args);
     if (se.length) return no(CODES.SCHEMA, se.slice(0, 8).join(' · '));
-    const pc = checkCall(cap.tool, args, { av: e.av, calls: e.session ? e.session.calls() : 0, mineMax: e.session ? e.session.mineMax() : new Set() });
+    // CM-03: 좁은 write capability는 형식 있는 인자를 기존 도구 인자로 낮춰(lower) **같은 공통 정책**에 보인다(cm-write.cjs)
+    let low = args;
+    if (typeof cap.lower === 'function') { try { low = cap.lower(args); } catch (x) { return no(CODES.SCHEMA, String((x && x.message) || x)); } }
+    const pc = checkCall(cap.tool, low, { av: e.av, calls: e.session ? e.session.calls() : 0, mineMax: e.session ? e.session.mineMax() : new Set() });
     if (!pc.ok) return no(pc.limit ? CODES.CALL_LIMIT : CODES.POLICY, pc.detail);
     const write = cap.effect !== 'read';
     if (write && revisionOf) {
       const cur = String(await revisionOf(cap.app));
-      if (r.revision && cur !== r.revision) return no(CODES.STALE_REVISION, `${cap.app}이(가) 이 run이 본 뒤에 바뀌었어요(${r.revision} → ${cur}) — 덮지 않음, 다시 읽고 시작`);
+      const seen = r.revs[cap.app] !== undefined ? r.revs[cap.app] : r.revision;
+      if (seen && cur !== seen) return no(CODES.STALE_REVISION, `${cap.app}이(가) 이 run이 본 뒤에 바뀌었어요(${seen} → ${cur}) — 덮지 않음, 다시 읽고 시작`);
     }
     // route 고르기(등록 순서 중 쓸 수 있는 첫 길)
     const why = []; let routeName = null;
@@ -133,7 +139,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     const callId = journal.call(runId, { ...base, version: cap.version, route: routeName, routeWhy: why.join(' · '), effect: cap.effect, app: cap.app, args: C.argDigest(args) });
     let res;
     try {
-      res = await routes[routeName].exec(cap, pc.args, { ...e, run: r.ctx });
+      res = await routes[routeName].exec(cap, cap.lower ? args : pc.args, { ...e, run: r.ctx, lowered: pc.args });
     } catch (x) {
       res = write ? C.unknown(null, routeName, `보낸 뒤 예외 — 됐는지 몰라요(다시 보내지 말고 읽어 보기): ${x && x.message}`) : C.failed(null, routeName, CODES.EXCEPTION, x && x.message, true);
     }
@@ -143,7 +149,7 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
       const keep = Math.max(0, r.ctx.maxOutputBytes - 256);
       res = { ...res, data: undefined, text: String(res.text ?? JSON.stringify(res.data)).slice(0, keep), truncated: { bytes: ob, limit: r.ctx.maxOutputBytes, code: CODES.OUTPUT_TOO_BIG } };
     }
-    if (write && res.status === 'ok' && revisionOf) { r.revision = String(await revisionOf(cap.app)); res.revision = r.revision; } // 우리 쓰기로 바뀐 revision을 이 run의 기준으로
+    if (write && revisionOf && (res.status === 'ok' || res.status === 'failed')) { const nr = String(await revisionOf(cap.app)); r.revs[cap.app] = nr; r.revision = nr; res.revision = nr; } // 우리 쓰기(실패해도 장면이 바뀌었을 수 있음)로 바뀐 revision을 이 run의 기준으로 // 우리 쓰기로 바뀐 revision을 이 run의 기준으로
     journal.settle(callId, res);
     return res;
   }

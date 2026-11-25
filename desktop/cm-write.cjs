@@ -1,0 +1,148 @@
+'use strict';
+/**
+ * CODE-MODE-HYBRID-01 CM-03 — 좁은 write capability(Blender + Renat 작품 그래프)와 그 route.
+ * 정본 설계: docs/working/CODE_MODE_HYBRID_ARCHITECTURE_20261125.md 5절(Blender·Renat) · 7절(상태·Undo) · 9절 CM-03.
+ *
+ * 새 위험 경로를 만들지 않는다:
+ *  - blender.object.set_transform: 형식 있는 인자(물체 이름·location|rotation_euler|scale·숫자 셋)를 **앱이 쓴 짧은 bpy 글**로 낮춰(lower)
+ *    기존 길 그대로 보낸다 = 공통 정책 checkCall('blender_execute_code') → 사이드카 'mcp command execute_code'(check_code·제한 builtins·
+ *    실행 전 장면 사본 journal·작업 줄 하나). AI가 쓴 bpy 글은 이 capability로 못 보낸다(이름은 JSON 글자로만 들어감).
+ *    rollback = snapshot(사이드카가 실행 전 장면을 떠 둠 → 'mcp revert <entry>').
+ *  - app.graph.add_node · set_value · connect: 같은 단계 말({add}·{set}·{connect})로 낮춰 공통 정책 checkCall('app_apply_steps')을 거친 뒤
+ *    작품에 **바로 넣지 않고** 이 run의 후보(staged)에만 둔다 — 화면이 같은 검사(planFromAI)로 미리 보기만 한다. 후보는 문서 밖이라
+ *    rollback = copy-only(버리면 끝). 채택(commit) 때 화면이 작품 명령 한 칸 + Blender 걸음을 실행 취소 한 칸(runGrouped)으로 묶는다.
+ *  - 읽기(blender.scene.inspect·object.inspect·app.graph.read)도 같은 사이드카 명령·같은 화면 질문.
+ * 등록: 기존 registry를 감싼다(withWrites) — cm-registry.cjs는 바꾸지 않음(CM-04 브랜치와 겹치지 않게). 연결 = 그 앱이 지금 붙음(av[app].ok).
+ * 디스크에 쓰지 않음(Blender 사본 journal은 사이드카의 기존 임시 폴더).
+ */
+const C = require('./cm-contract.cjs');
+
+const GEN = Object.freeze({ work: 'cm-write', seq: 0 });
+const NUM = { type: 'number', minimum: -1e6, maximum: 1e6 };
+const L = (timeoutMs, maxBytes = 140000) => ({ timeoutMs, maxBytes });
+const base = (o) => Object.freeze({ version: '1.0.0', outputSchema: { type: ['object', 'array', 'string', 'number', 'null'] }, thread: 'app-main', provenance: 'app:cm-03', ...o });
+
+const OBJ_NAME = /^[^\0\n\r]{1,63}$/; // Blender 이름 한도 63자 · 줄바꿈 없음 — 글자 그대로 JSON 글로만 들어감
+const CHANNELS = Object.freeze(['location', 'rotation_euler', 'scale']);
+/** blender.object.set_transform 인자 → 앱이 쓴 bpy 글(사이드카 check_code를 그대로 지남). 틀리면 throw */
+function blenderTransformCode(a) {
+  if (!a || typeof a.object !== 'string' || !OBJ_NAME.test(a.object) || a.object.startsWith('__')) throw new Error('object: 1~63자 물체 이름');
+  if (!CHANNELS.includes(a.channel)) throw new Error(`channel: ${CHANNELS.join('|')}`);
+  if (!Array.isArray(a.value) || a.value.length !== 3 || !a.value.every((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e6)) throw new Error('value: 유한한 숫자 셋');
+  const name = JSON.stringify(a.object); // JSON 글 = 올바른 Python 글(따옴표·역슬래시·\u 이스케이프)
+  return [
+    '_o = bpy.context.scene.objects.get(' + name + ')',
+    'if _o is None:',
+    '    raise KeyError(' + JSON.stringify(`물체가 없어요: ${a.object}`) + ')',
+    `_b = tuple(round(float(v), 6) for v in _o.${a.channel})`,
+    `_o.${a.channel} = (${a.value.map((v) => Number(v).toString()).join(', ')})`,
+    `print(repr({'object': _o.name, 'channel': '${a.channel}', 'before': _b, 'after': tuple(round(float(v), 6) for v in _o.${a.channel})}))`,
+  ].join('\n');
+}
+
+const STEP = {
+  'app.graph.add_node': (a) => ({ add: a.kind, as: a.as, ...(a.label ? { label: a.label } : {}) }),
+  'app.graph.set_value': (a) => ({ set: { node: a.node, param: a.param, value: a.value } }),
+  'app.graph.connect': (a) => ({ connect: { from: a.from, to: a.to } }),
+};
+
+/** CM-03 capability — lower(args) = 공통 정책(checkCall)이 보는 기존 도구 인자 */
+const WRITE_CAPS = Object.freeze([
+  base({ id: 'blender.object.set_transform', tool: 'blender_execute_code', app: 'blender', effect: 'write-owned', ownership: 'blender:own-scene-copy', rollback: 'snapshot', routes: ['native'], limits: L(140000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['object', 'channel', 'value'], properties: { object: { type: 'string', minLength: 1, maxLength: 63 }, channel: { type: 'string', enum: [...CHANNELS] }, value: { type: 'array', minItems: 3, maxItems: 3, items: NUM } } },
+    lower: (a) => ({ code: blenderTransformCode(a) }),
+    example: 'await tools.call("blender.object.set_transform", { object: "Cube", channel: "location", value: [0, 0, 1.5] })',
+    description: '앱 안 Blender(앱 관리 사본) 물체 하나의 location·rotation_euler·scale을 숫자 셋으로(앱이 쓴 bpy · 사이드카 코드 검사 · 실행 전 장면 사본 → 되돌리기 = snapshot)' }),
+  base({ id: 'app.graph.add_node', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['kind', 'as'], properties: { kind: { type: 'string', minLength: 1, maxLength: 64 }, as: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,32}$' }, label: { type: 'string', maxLength: 60 } } },
+    lower: (a) => ({ steps: [STEP['app.graph.add_node'](a)] }),
+    example: 'await tools.call("app.graph.add_node", { kind: "expr", as: "law" })  // 뒤 call에서 "$law"로',
+    description: 'Renat 작품 그래프에 노드 하나(후보 — 채택 전에는 작품 밖 · 같은 검사 planFromAI로 미리 보기)' }),
+  base({ id: 'app.graph.set_value', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['node', 'param', 'value'], properties: { node: { type: 'string', minLength: 1, maxLength: 120 }, param: { type: 'string', minLength: 1, maxLength: 64 }, value: NUM } },
+    lower: (a) => ({ steps: [STEP['app.graph.set_value'](a)] }),
+    example: 'await tools.call("app.graph.set_value", { node: "node-sensor-noise", param: "rate", value: 0.8 })',
+    description: 'Renat 작품 노드 값 하나(후보 — 채택하면 작품 명령 한 칸)' }),
+  base({ id: 'app.graph.connect', tool: 'app_apply_steps', app: 'app', effect: 'write-owned', ownership: 'app:work-candidate', rollback: 'copy-only', routes: ['native'], limits: L(30000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string', minLength: 3, maxLength: 160 }, to: { type: 'string', minLength: 3, maxLength: 160 } } },
+    lower: (a) => ({ steps: [STEP['app.graph.connect'](a)] }),
+    example: 'await tools.call("app.graph.connect", { from: "$law.out", to: "node-x.in" })',
+    description: 'Renat 작품 연결 하나("노드.포트" → "노드.포트", 후보)' }),
+  base({ id: 'app.graph.read', tool: 'app_read_work', app: 'app', effect: 'read', ownership: 'app:work', rollback: 'none', routes: ['native'], limits: L(15000, 150000),
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
+    description: 'Renat 작품 그래프(노드·포트·연결·값) 지금 그대로 + 이 run의 후보 단계' }),
+]);
+/** 읽기 BUILTIN도 이 run에서는 사이드카 길(native)로 — 세션(mcp)이 없을 때 */
+const NATIVE_TOO = new Set(['blender.scene.inspect', 'blender.object.inspect']);
+const SIDE_KIND = Object.freeze({ 'blender.scene.inspect': 'get_scene_info', 'blender.object.inspect': 'get_object_info', 'blender.object.set_transform': 'execute_code' });
+
+for (const c of WRITE_CAPS) { const e = C.capabilityErrors(c); if (e.length) throw new Error(`CM-03 ${c.id}: ${e.join(' · ')}`); }
+
+/**
+ * 기존 registry(cm-registry createRegistry)를 감싸 CM-03 capability를 더함 — 같은 표면(get·connected·search·describe).
+ * 연결: write cap은 그 앱이 지금 붙어 있을 때(av[app].ok)만.
+ */
+function withWrites(reg) {
+  const extra = new Map(WRITE_CAPS.map((c) => [c.id, c]));
+  const widen = (c) => (c && NATIVE_TOO.has(c.id) ? Object.freeze({ ...c, routes: [...new Set([...c.routes, 'native'])] }) : c);
+  const get = (id) => extra.get(id) || widen(reg.get(id));
+  const connected = (av = {}) => [...reg.connected(av).map(widen), ...WRITE_CAPS.filter((c) => av[c.app] && av[c.app].ok)];
+  const brief = (c) => ({ id: c.id, app: c.app, effect: c.effect, description: c.description });
+  function search(av, query = '', { app, effect, limit = 20, only } = {}) {
+    const q = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    return connected(av).filter((c) => (!app || c.app === app) && (!effect || c.effect === effect) && (!only || only.has(c.id))
+      && q.every((w) => `${c.id} ${c.description} ${c.tool}`.toLowerCase().includes(w))).slice(0, Math.max(1, Math.min(200, limit | 0 || 20))).map(brief);
+  }
+  function describe(av, ids = [], only) {
+    const now = new Map(connected(av).map((c) => [c.id, c]));
+    return (Array.isArray(ids) ? ids : [ids]).slice(0, 50).map((id) => now.get(id)).filter((c) => c && (!only || only.has(c.id)))
+      .map(({ lower: _l, ...c }) => ({ ...c, contractVersion: C.VERSION }));
+  }
+  return { ...reg, get, connected, search, describe, forTool: reg.forTool, register: reg.register, ids: () => [...reg.ids(), ...extra.keys()] };
+}
+
+/**
+ * native route(사이드카 + 화면 후보). tx = cm-run-tx의 run 상태 칸(blenderEntries·staged). 이 route는 기록만 하고 판정은 broker가 이미 끝냄.
+ * car = 사이드카 관리자({ internal }) · app = { ask(q) } (app-work-main의 ask와 같은 꼴, cm- 질문)
+ */
+function writeRoute({ car, app, txOf }) {
+  return {
+    available: (cap) => {
+      if (SIDE_KIND[cap.id]) return car ? true : '앱 안 Blender 관리자가 없어요';
+      if (cap.app === 'app' && STEP[cap.id] || cap.id === 'app.graph.read') return app ? true : '화면(작품)이 없어요';
+      return 'CM-03 길이 아닌 capability';
+    },
+    exec: async (cap, args, env) => {
+      const tx = txOf(env.run.runId);
+      if (!tx) return C.rejected(null, 'native', C.CODES.RUN_UNKNOWN, '이 run의 쓰기 기록이 없어요');
+      if (SIDE_KIND[cap.id]) {
+        const kind = SIDE_KIND[cap.id];
+        const params = kind === 'execute_code' ? { code: env.lowered.code } : kind === 'get_object_info' ? { name: args.name } : {};
+        const r = await car.internal({ type: 'mcp', action: 'command', command: { type: kind, params }, gen: GEN });
+        if (!r || !r.ok) {
+          if (kind === 'execute_code') return C.unknown(null, 'native', `사이드카 답 없음(됐는지 몰라요 — 되돌리기는 장면 다시 읽기로 확인): ${r && r.error}`);
+          return C.failed(null, 'native', C.CODES.TOOL_ERROR, (r && r.error) || '사이드카 답 없음', true);
+        }
+        const a = r.answer || {};
+        const entry = Number.isInteger(a.entry) ? a.entry : a.result && Number.isInteger(a.result.entry) ? a.result.entry : null;
+        if (kind === 'execute_code' && entry !== null) tx.blenderEntries.push({ entry, at: Date.now(), cap: cap.id, ok: a.status === 'success' });
+        if (a.status !== 'success') return C.failed(null, 'native', C.CODES.TOOL_ERROR, a.message || 'Blender가 거절', false, entry !== null ? { data: { entry } } : {});
+        return C.ok(null, 'native', kind === 'execute_code' ? { entry, changed: !!a.result.changed, printed: String(a.result.result || '').slice(0, 2000) } : a.result);
+      }
+      if (cap.id === 'app.graph.read') {
+        const r = await app.ask({ op: 'cm-read', steps: tx.staged.slice() });
+        if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, (r && r.error) || '화면 답 없음', true);
+        return C.ok(null, 'native', safeJson(r.text));
+      }
+      // 작품 후보: 같은 검사(화면 planFromAI)를 지금까지의 후보 + 이 단계로 미리 봄 — 통과해야 후보에 둠(작품은 그대로)
+      const step = STEP[cap.id](args);
+      const r = await app.ask({ op: 'cm-preview', steps: [...tx.staged, step] });
+      if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, `후보에 안 넣었어요(작품 그대로): ${(r && r.error) || '화면 답 없음'}`);
+      tx.staged.push(step);
+      return C.ok(null, 'native', { staged: tx.staged.length, preview: safeJson(r.text) });
+    },
+  };
+}
+const safeJson = (t) => { try { return JSON.parse(String(t)); } catch { return String(t ?? '').slice(0, 4000); } };
+
+module.exports = { WRITE_CAPS, CHANNELS, blenderTransformCode, withWrites, writeRoute, GEN };

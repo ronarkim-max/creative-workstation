@@ -20,11 +20,12 @@ import type { Transaction } from '../model/commands.ts'
 import type { Group, GroupStep, Ports, StepPort, StepState } from '../loop/external-group.ts'
 import { externalGroups, externalPort } from './external-group.ts'
 import { externalHistory, setGroupStepper } from './external-edits.ts'
+import { cmBlenderPort } from './cm-blender-port.ts'
 
 type Value = number | boolean
 type Source = 'td' | 'blender' | 'max' | 'ableton'
 const ENGINE = { td: 'td', blender: 'blender', max: 'max', ableton: 'live' } as const
-const APP: Record<string, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', internal: '작품', 'embedded-blender': '앱 안 Blender' }
+const APP: Record<string, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', internal: '작품', 'embedded-blender': '앱 안 Blender', 'cm-blender': '앱 안 Blender(Code Mode)' }
 const IN = 'in', OUT = 'out'
 
 export interface GroupedSet { source: Source; path: string; par: string; before: Value; after: Value; label: string }
@@ -38,6 +39,8 @@ export interface GroupedEdit {
   docEngine?: 'internal' | 'embedded-blender'
   /** 되돌릴 수 없는 것(이미 나간 소리 등) — 되돌렸다고 말하지 않음 */
   once?: string[]
+  /** CM-03: 값 바꾸기가 아닌 걸음(Code Mode Blender 사본 등 — 엔진 port가 따로) · 외부 값 뒤, 작품 칸 앞 */
+  extra?: GroupStep[]
 }
 export interface GroupedResult { ok: boolean; group: Group; text: string }
 
@@ -79,7 +82,7 @@ const outside: Ports = {
 const commands = new Map<string, Transaction>()
 export function groupPorts(store: DocumentStore | null): Ports {
   const doc = docEntryPort(() => store, commands)
-  return { ...outside, internal: doc, 'embedded-blender': doc }
+  return { ...outside, internal: doc, 'embedded-blender': doc, 'cm-blender': cmBlenderPort(() => bridge() as never) }
 }
 
 const appsOf = (g: Group) => [...new Set(g.steps.map((s) => APP[s.engine] ?? s.engine))]
@@ -99,6 +102,7 @@ const onceNote = (once?: string[]) => (once?.length ? ` · 되돌리지 않음(�
 export async function runGrouped(store: DocumentStore | null, e: GroupedEdit): Promise<GroupedResult> {
   const ports = groupPorts(store)
   const steps: GroupStep[] = e.sets.map((s, i) => ({ id: `s${i}`, engine: ENGINE[s.source], label: s.label, where: { path: s.path, par: s.par }, before: s.before, after: s.after }))
+  if (e.extra?.length) steps.push(...e.extra)
   if (e.doc) { commands.set(e.doc.id, e.doc); steps.push({ id: 'doc', engine: e.docEngine ?? 'internal', label: e.doc.label, where: { entry: e.doc.id }, before: OUT, after: IN }) }
   for (const s of e.sets) externalHistory.touch(s.source, Date.now())
   const g = await externalGroups.run(e.label, steps, ports)
@@ -106,7 +110,7 @@ export async function runGrouped(store: DocumentStore | null, e: GroupedEdit): P
   const apps = appsOf(g)
   if (g.phase === 'committed') {
     const docAt = e.doc && store ? store.getHistory().past.find((h) => h.transactionId === e.doc!.id)?.timestamp ?? 0 : 0
-    const source = e.sets[0]?.source ?? 'td'
+    const source = e.sets[0]?.source ?? (e.extra?.length ? 'blender' : 'td')
     // 작품 칸보다 나중 시각 → 실행 취소가 이 묶음을 먼저 고르고, 묶음이 작품 칸까지 함께 되돌린다
     externalHistory.record({ kind: 'group', group: g.id, steps: steps.length, apps, ...(e.once?.length ? { once: e.once } : {}), source, label: e.label, at: Math.max(Date.now(), docAt + 1) })
     return { ok: true, group: g, text: `${e.label} · ${steps.length}곳(${apps.join('·')}) 바뀜 — 앱마다 적용했다고 답했어요 · 실행 취소 한 번으로 모두 되돌려요${onceNote(e.once)}` }

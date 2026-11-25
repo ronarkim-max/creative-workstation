@@ -21,6 +21,7 @@ import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
 import { worldLoop } from '../model/world-loop.ts'
 import { applyMusicOps, describeMusic } from '../loop/ai-music-ops.ts'
 import { newMusicId } from './music-shared.ts'
+import { answerCm, isCmOp, type CmAsk } from './cm-work.ts'
 
 type Ok = Extract<PlanOutcome, { ok: true }>
 export type LiveOutcome = Ok & { live: true }
@@ -95,6 +96,10 @@ export function listenAppWork(): () => void {
   const c = typeof window !== 'undefined' ? window.creativeConnections : undefined
   if (!c?.onAppWorkAsk || !c.appWorkAnswer) return () => {}
   return c.onAppWorkAsk((q) => {
+    if (isCmOp(q.op)) { // CM-03: Code Mode 쓰기 질문(cm-work.ts — 첫 짓기와 따로)
+      void answerCm(q as unknown as CmAsk).catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) })).then((a) => c.appWorkAnswer!({ id: q.id, ...a })).catch(() => undefined)
+      return
+    }
     let a: { ok: boolean; text?: string; error?: string }
     try { a = answerWork(q) } catch (e) { a = { ok: false, error: e instanceof Error ? e.message : String(e) } }
     void c.appWorkAnswer!({ id: q.id, ...a }).catch(() => undefined)
