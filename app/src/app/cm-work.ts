@@ -18,7 +18,7 @@ let store: DocumentStore | null = null
 /** Code Mode가 쓸 작품(AI 부름을 시작한 쪽이 넣음 · null = 끔) */
 export function setCmStore(s: DocumentStore | null): void { store = s }
 
-export interface CmAsk { op: string; steps?: unknown[]; baseRevision?: string | null; label?: string; runId?: string; blender?: { entry: number; before: string; after: string } | null }
+export interface CmAsk { op: string; steps?: unknown[]; baseRevision?: string | null; label?: string; runId?: string; blender?: { entry: number; before: string; after: string; /** CMO-BTX: run 체크포인트(있으면 Ctrl+Z가 이것으로 run 시작 장면에) */ pin?: number } | null }
 type Answer = { ok: boolean; text?: string; error?: string }
 export const isCmOp = (op: unknown): boolean => typeof op === 'string' && op.startsWith('cm-')
 
@@ -56,7 +56,7 @@ export async function answerCm(q: CmAsk): Promise<Answer> {
       if (!o.ok) return { ok: false, error: `안 넣었어요(작품 그대로): ${fail(o)}` }
       doc = { ...structuredClone(o.proposal.transaction), label: `${label} · ${o.summary}`, origin: 'ai' as const }
     }
-    const extra: GroupStep[] = q.blender ? [{ id: 'cm-blender', engine: 'cm-blender', label: '앱 안 Blender(Code Mode)', where: { entry: q.blender.entry }, before: q.blender.before, after: q.blender.after }] : []
+    const extra: GroupStep[] = q.blender ? [{ id: 'cm-blender', engine: 'cm-blender', label: '앱 안 Blender(Code Mode)', where: { entry: q.blender.entry, ...(Number.isInteger(q.blender.pin) ? { pin: q.blender.pin } : {}) }, before: q.blender.before, after: q.blender.after }] : []
     if (!doc && !extra.length) return { ok: true, text: '채택할 것이 없어요' }
     const r = await runGrouped(store, { label, sets: [], extra, ...(doc ? { doc } : {}) })
     return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.text }

@@ -140,6 +140,8 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'mcp'; action: 'log' }
   /** CM-03: Code Mode run의 Blender 쓰기를 실행 전 장면으로(화면이 보낼 수 있는 revert — 실행 취소 한 칸의 Blender 걸음) */
   | { id: number; gen: Gen; type: 'mcp'; action: 'revert'; entry: number }
+  /** CMO-BTX: 채택한 Code Mode run을 run 시작 장면으로(체크포인트 pin — 화면은 채택한 것만, 관리자가 only_kept를 붙임) */
+  | { id: number; gen: Gen; type: 'mcp'; action: 'restore'; pin: number }
   | { id: number; gen: Gen; type: 'ping' }
   /** MOMENT-01: 장면 상태 전체(path 없음 = 지금 연 장면 · path = 사람이 Blender 창에서 고친 넘김 사본 등 — 읽기만, 연 장면은 그대로) */
   | { id: number; gen: Gen; type: 'state'; path?: string }
@@ -162,7 +164,7 @@ export type SidecarReply =
     timing?: { frameSet?: number; render?: number; restore?: number }; look?: { motionBlur: boolean; mbSteps: number; volumeSamples: number; volumeTile: string; volumeShadows: boolean; raytracing: boolean; shadowLights: number } }
   | { id: number; gen: Gen; ok: true; type: 'state'; state: SceneState; hash: string }
   | { id: number; gen: Gen; ok: true; type: 'kept'; copy: string; sha256: string }
-  | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean; /** CM-03 revert 답 */ reverted?: number; expected?: string }
+  | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean; /** CM-03 revert 답 */ reverted?: number; expected?: string; /** CMO-BTX restore 답 */ restored?: number; pins?: unknown[] }
   | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: (StructEdit | null)[]; /** partial일 때: 편집마다 거절 이유(null = 됨) */ errors?: (string | null)[] }
   | { id: number; gen: Gen; ok: true; type: 'framed'; frame: number; fps: number; start: number; end: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }

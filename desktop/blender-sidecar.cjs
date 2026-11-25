@@ -47,7 +47,8 @@ function fail(id, gen, code, error) { return { id, gen: gen ?? null, ok: false, 
 
 /** 화면이 보낸 요청을 검사해 고친 사본으로. 안 되면 { error } */
 /** AI-MCP-01: 화면이 보낼 수 있는 mcp 동작 · 앱 본체(internal)만 보낼 수 있는 것 */
-const MCP_SCREEN = Object.freeze(['status', 'log', 'revert']), MCP_INTERNAL = Object.freeze(['start', 'stop', 'command']);
+// CMO-BTX: 화면은 채택한 run 체크포인트만 되돌림(restore — only_kept를 관리자가 강제) · pin·keep·unpin(run 시작·채택·정리)은 앱 본체만
+const MCP_SCREEN = Object.freeze(['status', 'log', 'revert', 'restore']), MCP_INTERNAL = Object.freeze(['start', 'stop', 'command', 'pin', 'keep', 'unpin']);
 function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {}) {
   if (!req || typeof req !== 'object') return { error: '요청이 객체가 아님' };
   if (!TYPES.includes(req.type)) return { error: `모르는 요청: ${String(req.type)}` };
@@ -73,8 +74,10 @@ function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {
   if (req.type === 'bake' && !(typeof req.dir === 'string' && path.isAbsolute(req.dir) && !req.dir.includes('\0'))) return { error: 'bake: dir(절대 경로 — 앱 관리 폴더)' };
   if (req.type === 'state' && req.path !== undefined && !abs(req.path, '.blend')) return { error: 'state: path는 절대 경로 .blend(읽기만)' };
   if (req.type === 'mcp') {
-    if (!MCP_SCREEN.includes(req.action) && !MCP_INTERNAL.includes(req.action)) return { error: 'mcp: action은 status·log·revert(·앱 본체만 start·stop·command)' };
+    if (!MCP_SCREEN.includes(req.action) && !MCP_INTERNAL.includes(req.action)) return { error: 'mcp: action은 status·log·revert·restore(·앱 본체만 start·stop·command·pin·keep·unpin)' };
     if (MCP_INTERNAL.includes(req.action) && !internal) return { error: `mcp ${req.action}은 앱 본체만 해요(화면은 코드·포트를 보내지 못함)` };
+    if (['restore', 'keep', 'unpin'].includes(req.action) && !(Number.isInteger(req.pin) && req.pin > 0)) return { error: `mcp ${req.action}: pin(번호)이 필요해요` };
+    if (req.action === 'restore' && !internal) return { req: { ...JSON.parse(JSON.stringify(req)), only_kept: true } }; // 화면 = 채택한 run 되돌리기(Ctrl+Z)만
   }
   return { req: JSON.parse(JSON.stringify(req)) };
 }

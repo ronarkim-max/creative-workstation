@@ -1488,7 +1488,32 @@ class Sidecar:
         if action == 'status':
             return {'type': 'mcp', **(self.mcp_sock.status() if self.mcp_sock else {'listening': False}), 'entries': self.journal.public()}
         if action == 'log':
-            return {'type': 'mcp', 'entries': self.journal.public(), 'hash': self.journal.scene_hash(), 'dirty': self.mcp_dirty}
+            return {'type': 'mcp', 'entries': self.journal.public(), 'pins': self.journal.public_pins(), 'hash': self.journal.scene_hash(), 'dirty': self.mcp_dirty}
+        # CMO-BTX(사용자 11-25 18:18 결정 2): Code Mode run 하나 = 체크포인트 하나(blender_mcp_socket.py MAX_* 주석)
+        if action in ('pin', 'restore', 'keep', 'unpin'):
+            pid = req.get('pin')
+            if action != 'pin' and (not isinstance(pid, int) or isinstance(pid, bool)):
+                raise Fail('bad-request', 'pin(번호)이 필요해요')
+            if action == 'pin':
+                try:
+                    r = self.journal.pin(self.opened, req.get('label') or '')
+                except Exception as e:  # noqa: BLE001 - 디스크·한도: run을 시작하지 않게 이유를 돌려줌
+                    raise Fail('blender-error', '체크포인트를 못 만들어 run을 시작하지 않아요: %s' % e)
+                return {'type': 'mcp', **r}
+            if action == 'restore':
+                r = self.journal.restore(pid, self.opened, only_kept=req.get('only_kept') is True)
+                if r is None:
+                    raise Fail('not-found', '그 run 체크포인트가 없어요(이미 정리됐거나 오래돼 지워짐 — 실행기가 다시 켜졌을 수도): %s' % pid)
+                if r.get('error') == 'not-kept':
+                    raise Fail('bad-request', '채택한 run의 체크포인트만 화면에서 되돌려요: %s' % pid)
+                if r.get('error') == 'other-scene':
+                    raise Fail('stale', '다른 장면에서 만든 체크포인트예요 — 지금 장면에 덮지 않음: %s' % pid)
+                self.mcp_dirty = True  # 되돌린 장면도 작품 기록·떠 둔 사본과 다를 수 있음
+                return {'type': 'mcp', **r}
+            r = self.journal.keep_pin(pid) if action == 'keep' else self.journal.unpin(pid)
+            if r is None:
+                raise Fail('not-found', '그 run 체크포인트가 없어요: %s' % pid)
+            return {'type': 'mcp', **r}
         if action == 'revert':
             eid = req.get('entry')
             if not isinstance(eid, int) or isinstance(eid, bool):
@@ -1496,6 +1521,8 @@ class Sidecar:
             r = self.journal.revert(eid)
             if r is None:
                 raise Fail('not-found', '그 기록이 없어요(이미 되돌렸거나 오래돼 지워짐): %s' % eid)
+            if r.get('error') == 'covered':
+                raise Fail('bad-request', 'Code Mode run 안 기록이라 하나씩 못 되돌려요 — run 체크포인트(pin %s)로 통째로 되돌려요' % r.get('pin'))
             self.mcp_dirty = True  # 되돌린 장면도 작품 기록·떠 둔 사본과 다를 수 있음
             return {'type': 'mcp', **r}
         if action == 'command':  # the same commands the socket serves, straight from the host (the app's own MCP proxy, no port)
@@ -1503,7 +1530,7 @@ class Sidecar:
             if not isinstance(cmd, dict):
                 raise Fail('bad-request', 'command {type, params}가 필요해요')
             return {'type': 'mcp', 'answer': self._mcp_run(cmd)}
-        raise Fail('bad-request', 'mcp action은 start·stop·status·log·revert·command')
+        raise Fail('bad-request', 'mcp action은 start·stop·status·log·revert·command·pin·restore·keep·unpin')
 
     def mcp_from_socket(self, cmd):
         if self.opened is None:
@@ -1547,7 +1574,7 @@ class Sidecar:
                   'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'tracks': self.tracks, 'bake': self.bake, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log'))) and self.opened is None:
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log', 'pin', 'restore'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
             fr = req.get('frame') if kind == 'evaluate' else None
             if isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:

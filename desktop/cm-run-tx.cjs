@@ -12,6 +12,11 @@
  *             채택 안 한 Blender 쪽은 되돌림. 화면이 거절(stale 등)하면 Blender도 되돌리고 readback으로 확인.
  *  rollback() run ID로: 사이드카 기록에서 baseline 뒤 첫 기록을 'mcp revert' → 다시 읽어 지문 = baseline이면 rolled-back, 아니면 blocked(UNKNOWN).
  *             작품 후보는 문서 밖이라 버리면 끝(copy-only).
+ * CMO-BTX(사용자 11-25 18:18 결정 2 "코드로" — 32칸 한도 늘리기 금지): run 하나 = 사이드카 체크포인트(pin) 하나.
+ *   begin이 lock 다음 pin(run 시작 장면 사본 1개)을 뜸 — 못 뜨면 run을 시작하지 않음(복구를 보장 못 하면 시작 전 거절).
+ *   run 안 쓰기는 사본을 따로 뜨지 않고 기록만(내부 변경 32·33·100·수백 번이어도 pin 하나로 시작 상태에) · rollback = 'mcp restore <pin>' → readback 지문 = baseline.
+ *   commit = pin을 'keep'(사용자 Ctrl+Z 한 칸 = run 하나 — 내부 변경 횟수와 분리) · 끝난 pin은 unpin.
+ *   되돌리기 전 기록 사슬(전 기록의 after = 다음 기록의 before, 마지막 after = 지금)을 맞대 봄 — 기록 밖 변경(사람·앱의 다른 편집)이 끼었으면 덮지 않고 blocked.
  * 자동 재시도 없음 · 디스크에 안 씀(사이드카의 사본 journal은 기존 임시 폴더).
  * ASSUMPTION CM03-SERIAL: 같은 사이드카를 다른 쓰기(직접 MCP 부름·다른 run)가 동시에 쓰지 않는다고 본다 — 앱별 lock은 CM-05.
  *   (그 사이에 다른 기록이 끼면 지문이 달라져 stale/blocked로 멈춤 — 덮지는 않음)
@@ -50,8 +55,11 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
   const log = async () => {
     const r = await car.internal({ type: 'mcp', action: 'log', gen: GEN });
     if (!r || !r.ok) throw new Error(`Blender 기록을 못 읽어요: ${(r && r.error) || '답 없음'}`);
-    return { hash: String(r.hash), lastEntry: (r.entries || []).reduce((m, e) => Math.max(m, e.id), 0), entries: r.entries || [] };
+    return { hash: String(r.hash), lastEntry: (r.entries || []).reduce((m, e) => Math.max(m, e.id), 0), entries: r.entries || [], pins: r.pins || [] };
   };
+  const mcp = (action, extra = {}) => car.internal({ type: 'mcp', action, gen: GEN, ...extra }).catch((e) => ({ ok: false, error: e.message }));
+  /** 끝난 run의 체크포인트 정리(채택해 keep한 것은 그대로 — 사용자 Ctrl+Z용) */
+  const dropPin = async (tx) => { const b = tx.baseline.blender; if (b && b.pin && !b.pinKept && !b.pinDropped) { b.pinDropped = true; await mcp('unpin', { pin: b.pin }); } };
   const sceneInfo = async () => {
     const r = await car.internal({ type: 'mcp', action: 'command', command: { type: 'get_scene_info', params: {} }, gen: GEN });
     return r && r.ok && r.answer && r.answer.status === 'success' ? r.answer.result : null;
@@ -97,9 +105,15 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     }
     if (!ctx || !ctx.runId) return ctx;
     try {
-      if (car && a.blender && a.blender.ok && apps.includes('blender')) { const l = await log(); base.blender = { ...l, scene: await sceneInfo() }; }
+      if (car && a.blender && a.blender.ok && apps.includes('blender')) {
+        const l = await log();
+        const p = await mcp('pin', { label: String(intent || '').slice(0, 100) });
+        if (!p || !p.ok || !Number.isInteger(p.pin)) throw new Error(`run 체크포인트를 못 만들었어요 — 복구를 보장 못 해 시작하지 않음(${(p && p.error) || '답 없음'})`);
+        if (String(p.hash) !== l.hash) { await mcp('unpin', { pin: p.pin }); throw new Error('체크포인트를 뜨는 사이 Blender 장면이 바뀌었어요 — 다시 시작'); }
+        base.blender = { hash: l.hash, lastEntry: l.lastEntry, pin: p.pin, pinFrom: p.from, scene: await sceneInfo() };
+      }
       if (app && a.app && a.app.ok && apps.includes('app')) base.app = { revision: await appRevision() };
-    } catch (e) { broker.endRun(ctx.runId); return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
+    } catch (e) { if (base.blender && base.blender.pin) await mcp('unpin', { pin: base.blender.pin }); broker.endRun(ctx.runId); return C.rejected(null, 'native', C.CODES.ROUTE, `baseline을 못 잡아 시작하지 않았어요: ${e.message}`); }
     txs.set(ctx.runId, { runId: ctx.runId, state: 'running', baseline: base, blenderEntries: [], sentShas: new Set(), staged: [], preview: null, outcome: null, at: now() });
     return ctx;
   }
@@ -113,16 +127,28 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
     // 우리 첫 기록 뒤에 남의 기록(다른 쓰기)이 끼었으면 우리 첫 기록으로 되돌릴 때 그것까지 지워짐 → foreign으로 알림(덮지 않음)
     const first = mine.length ? Math.min(...mine.map((e) => e.id)) : null;
     const foreign = after.filter((e) => !tx.sentShas.has(e.code_sha) && first !== null && e.id > first);
-    return { entries: mine, foreign, others: after.length - mine.length, hash: l.hash };
+    // CMO-BTX: 기록 사슬 — baseline 지문에서 기록마다 before→after로 이어져 지금 지문에 닿아야 함. 끊기면 기록 밖 변경(사람·앱의 다른 편집·실행기 재시작)
+    let at = tx.baseline.blender.hash; const gaps = [];
+    for (const e of after.slice().sort((x, y) => x.id - y.id)) { if (e.before !== at) gaps.push(e.id); at = e.after; }
+    const outside = gaps.length > 0 || (after.length > 0 && at !== l.hash);
+    return { entries: mine, foreign, others: after.length - mine.length, hash: l.hash, outside, gaps, count: after.length, pinAlive: !tx.baseline.blender.pin || (l.pins || []).some((p) => p.id === tx.baseline.blender.pin) };
   }
 
   async function rollbackBlender(tx) {
     if (!tx.baseline.blender) return { status: 'none' };
     let st;
     try { st = await runEntries(tx); } catch (e) { return { status: 'unknown', detail: e.message }; }
-    if (st.hash === tx.baseline.blender.hash) return { status: 'rolled-back', detail: st.entries.length ? '장면이 이미 baseline과 같음' : 'Blender 쓰기 없음', readback: st.hash };
+    if (st.hash === tx.baseline.blender.hash && !st.outside) { await dropPin(tx); return { status: 'rolled-back', detail: st.entries.length ? '장면이 이미 baseline과 같음' : 'Blender 쓰기 없음', readback: st.hash }; }
     if (!st.entries.length) return { status: 'unknown', mine: 0, detail: '이 run의 Blender 기록이 없는데 장면이 baseline과 달라요(사람·다른 쓰기 또는 실행기 재시작) — 덮지 않음', readback: st.hash };
     if (st.foreign.length) return { status: 'unknown', detail: `이 run의 Blender 쓰기 뒤에 다른 쓰기 ${st.foreign.length}개가 끼었어요 — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
+    if (st.outside) return { status: 'unknown', detail: `이 run 사이에 기록 밖 Blender 변경이 있었어요(기록 ${st.gaps.join(',') || '끝'} 앞 — 사람·앱의 다른 편집) — 되돌리면 그것까지 지워져 덮지 않음(사람 확인)`, readback: st.hash };
+    if (tx.baseline.blender.pin) { // CMO-BTX: 체크포인트로 한 번에(내부 변경 수와 무관)
+      if (!st.pinAlive) return { status: 'unknown', detail: `run 체크포인트(pin ${tx.baseline.blender.pin})가 없어졌어요(실행기 재시작 등) — 되돌림 확인 못 함`, readback: st.hash };
+      const r = await mcp('restore', { pin: tx.baseline.blender.pin });
+      let back = null; try { back = (await log()).hash; } catch { /* 아래에서 unknown */ }
+      if (back === tx.baseline.blender.hash) { await dropPin(tx); return { status: 'rolled-back', detail: `Blender: run 체크포인트로 되돌림(이 run 쓰기 ${st.entries.length}번 · readback 지문 = baseline)`, readback: back, writes: st.entries.length }; }
+      return { status: 'unknown', detail: `Blender 되돌림을 확인 못 함(${r && r.ok ? '되돌렸지만 지문이 baseline과 다름' : (r && r.error) || '답 없음'})`, readback: back };
+    }
     const first = Math.min(...st.entries.map((e) => e.id));
     const r = await car.internal({ type: 'mcp', action: 'revert', entry: first, gen: GEN }).catch((e) => ({ ok: false, error: e.message }));
     let back = null; try { back = (await log()).hash; } catch { /* 아래에서 unknown */ }
@@ -190,24 +216,29 @@ function createRunTx({ registry, journal, car = null, app = null, av = () => ({}
       if (wantB) {
         if (!st.entries.length || st.foreign.length) { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', error: { code: C.CODES.STALE_REVISION, detail: 'Blender 장면에 이 run 것이 아닌 쓰기가 섞였어요 — 채택하지 않음(사람 확인)' } }; }
         if (tx.preview && tx.preview.blender && tx.preview.blender.after !== st.hash) { const rb = await rollback(runId, 'Blender가 미리 보기 뒤에 바뀜', { keepLocks }); return { ...rb, status: 'rejected', error: { code: C.CODES.STALE_REVISION, detail: 'Blender 장면이 미리 보기 뒤에 바뀌었어요 — 채택하지 않음' } }; }
-        blender = { entry: Math.min(...st.entries.map((e) => e.id)), before: tx.baseline.blender.hash, after: st.hash };
+        if (st.outside) { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', error: { code: C.CODES.STALE_REVISION, detail: '이 run 사이에 기록 밖 Blender 변경이 있었어요 — 채택하지 않음(사람 확인)' } }; }
+        blender = { entry: Math.min(...st.entries.map((e) => e.id)), before: tx.baseline.blender.hash, after: st.hash, ...(tx.baseline.blender.pin ? { pin: tx.baseline.blender.pin } : {}) };
       } else { const b = await rollbackBlender(tx); notes.push(`Blender 안 채택: ${b.detail}`); if (b.status === 'unknown') { tx.state = 'blocked'; return { status: 'unknown', state: 'blocked', blender: b }; } }
     }
     const steps = wantA ? tx.staged.slice() : [];
     if (!wantA && tx.staged.length) notes.push(`작품 후보 ${tx.staged.length}단계 안 채택(버림)`);
-    if (!blender && !steps.length) { tx.state = 'committed'; tx.outcome = { empty: true, notes }; rel(); return { status: 'ok', state: 'committed', empty: true, notes }; }
+    if (!blender && !steps.length) { await dropPin(tx); tx.state = 'committed'; tx.outcome = { empty: true, notes }; rel(); return { status: 'ok', state: 'committed', empty: true, notes }; }
     const r = await app.ask({ op: 'cm-commit', runId, label: String(label || `Code Mode run ${runId.slice(-6)}`).slice(0, 120), steps, baseRevision: tx.baseline.app ? tx.baseline.app.revision : null, blender });
     if (!r || !r.ok) {
       const rb = await rollback(runId, `화면이 채택을 거절: ${(r && r.error) || '답 없음'}`, { keepLocks });
       return { ...rb, status: rb.state === 'blocked' ? 'unknown' : 'rejected', error: { code: /stale/.test(String(r && r.error)) ? C.CODES.STALE_REVISION : C.CODES.TOOL_ERROR, detail: String((r && r.error) || '화면 답 없음').slice(0, 600) } };
     }
+    if (blender && blender.pin) { // CMO-BTX: 사용자 Ctrl+Z 한 칸이 쓸 체크포인트로 남김
+      const k = await mcp('keep', { pin: blender.pin });
+      if (k && k.ok) tx.baseline.blender.pinKept = true; else notes.push(`Blender 체크포인트를 남기지 못했어요(Ctrl+Z가 첫 기록 되돌리기로 감 — 32칸이 지났으면 거절됨): ${(k && k.error) || '답 없음'}`);
+    } else await dropPin(tx);
     tx.state = 'committed'; tx.outcome = { notes, screen: r.text }; rel();
     return { status: 'ok', state: 'committed', text: r.text, notes };
   }
 
   /** 사람이 blocked run을 확인한 뒤 lock을 놓음(자동으로는 안 놓음) */
   const release = (runId) => { const t = txs.get(runId); if (!t) return false; t.lockKept = false; return broker.releaseLocks(runId); };
-  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), blenderWrites: t.blenderEntries.length, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
+  const state = (runId) => { const t = txs.get(runId); return t ? { runId, state: t.state, baseline: { blender: t.baseline.blender && { hash: t.baseline.blender.hash, lastEntry: t.baseline.blender.lastEntry }, app: t.baseline.app }, staged: t.staged.slice(), blenderWrites: t.blenderEntries.length, pin: t.baseline.blender ? { id: t.baseline.blender.pin || null, kept: !!t.baseline.blender.pinKept, dropped: !!t.baseline.blender.pinDropped } : null, preview: t.preview, outcome: t.outcome, lockKept: !!t.lockKept } : null; };
   return { broker, registry: reg, begin, finish, preview, commit, rollback, release, state, STATES };
 }
 
