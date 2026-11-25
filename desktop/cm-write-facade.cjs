@@ -11,7 +11,7 @@ const C = require('./cm-contract.cjs');
 const { createRunTx } = require('./cm-run-tx.cjs');
 
 const WRITE_TOOLS = [
-  { name: 'cm_execute', description: 'Code Mode (write preview): run a short async JS program in an isolated sandbox. Inside: await tools.call(id, args) → {status, callId, data, error} for read AND narrow write capabilities (blender.object.set_transform, app.graph.add_node/set_value/connect — find them with capabilities.search). Writes become a CANDIDATE only: Blender writes go to the app-managed scene copy with a snapshot, Renat graph writes stay staged outside the work. The answer has runId, state (preview | rolled-back | blocked) and a real diff. A person adopts or discards the candidate; if your program throws or times out, everything is rolled back and checked by reading the scene again.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, intent: { type: 'string' } }, required: ['code'] } },
+  { name: 'cm_execute', description: 'Code Mode (write preview): run a short async JS program in an isolated sandbox. Inside: await tools.call(id, args) → {status, callId, data, error} for read AND narrow write capabilities (blender.object.set_transform, app.graph.add_node/set_value/connect — find them with capabilities.search). Loops over many objects belong INSIDE the program that does the work: one blender.batch.set_transform {items} or blender.batch.exec {code: bpy} call instead of many single calls (same checks, one snapshot, one undo step). A large result comes back as an artifact handle; pass it on as { $artifact: handle } instead of copying it. Writes become a CANDIDATE only: Blender writes go to the app-managed scene copy with a snapshot, Renat graph writes stay staged outside the work. The answer has runId, state (preview | rolled-back | blocked) and a real diff. A person adopts or discards the candidate; if your program throws or times out, everything is rolled back and checked by reading the scene again.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, intent: { type: 'string' } }, required: ['code'] } },
   { name: 'cm_rollback', description: 'Code Mode: discard the candidate of a run (Blender back to the snapshot, staged graph steps dropped) and report the readback.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } },
 ];
 
@@ -40,9 +40,11 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
     const ctx = await tx.begin({ intent: String(intent || '').slice(0, 300), capabilities, ...(Array.isArray(apps) ? { apps } : {}), ...(Number.isInteger(seed) ? { seed } : {}) });
     if (!ctx || !ctx.runId) return ctx;
     if (onStart) onStart(ctx.runId); // CM-05: 달리는 동안에도 취소할 수 있게(누가 이 run을 가졌는지)
+    const t0 = now();
     const w = await sandbox.run({ runId: ctx.runId, code, handle: sdk(ctx.runId, new Set(ctx.allowedCapabilities), ctx.seed) });
-    require('./cm-route.cjs').noteRunRoute(journal, ctx.runId, 'code-mode'); // CM-05: 고른 길·맞는 길·이유(journal)
     const f = await tx.finish(ctx.runId, w);
+    // CM-05 + CMO 4절: 고른 길·맞았던 길·이유 + 실제 결과(RouteRecord — 상태·시간·부름 수)를 journal에
+    require('./cm-route.cjs').noteRunRoute(journal, ctx.runId, 'code-mode', { status: f.state === 'preview' ? 'ok' : f.state === 'blocked' ? 'unknown' : f.status === 'rejected' ? 'rejected' : 'failed', ms: now() - t0 });
     const out = { runId: ctx.runId, intent: String(intent || '').slice(0, 300), seed: ctx.seed, code, ...f, worker: { status: w.status, value: w.value ?? null, error: w.error || null, logs: (w.logs || []).slice(-20) } };
     recs.set(ctx.runId, out); while (recs.size > 50) recs.delete(recs.keys().next().value);
     return out;

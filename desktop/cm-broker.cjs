@@ -141,6 +141,11 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     if (!registry.connected(e.av).some((c) => c.id === cap.id)) return no(CODES.CAP_UNKNOWN, `지금 연결되지 않은 capability: ${cap.id}`);
     if (!r.allowedCaps.has(cap.id)) return no(CODES.CAP_NOT_ALLOWED, `이 run에 허락되지 않은 capability: ${cap.id}`);
     if (!args || typeof args !== 'object' || Array.isArray(args)) return no(CODES.SCHEMA, '인자는 객체여야 해요');
+    // CODE-MODE-OPTIMIZATION-01 5절: 큰 중간 결과는 host에 둔 채 다음 부름 인자로(같은 run handle만) — worker·모델로 다시 옮기지 않음.
+    // 꼴: 인자 칸 값이 정확히 { $artifact: 'art_…', as?: 'json'|'text' } · 풀어 낸 뒤 아래 크기·schema·공통 정책을 그대로 지남(검사를 건너뛰지 않음)
+    const ra = resolveArtifactArgs(runId, args);
+    if (!ra.ok) return no(ra.code, ra.detail);
+    if (ra.used.length) { args = ra.args; journal.note(runId, { kind: 'artifact-arg', capability: base.capability, handles: ra.used }); }
     const ab = bytesOf(args);
     if (ab > r.maxArgBytes) return no(CODES.ARGS_TOO_BIG, `인자가 너무 커요(${ab} > ${r.maxArgBytes} 바이트)`);
     const se = C.validate(cap.inputSchema, args);
@@ -210,6 +215,20 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     journal.settle(callId, res);
     return res;
     }
+  }
+
+  function resolveArtifactArgs(runId, args) {
+    const out = {}, used = [];
+    for (const [k, v] of Object.entries(args)) {
+      const ref = v && typeof v === 'object' && !Array.isArray(v) && typeof v.$artifact === 'string' && Object.keys(v).every((x) => x === '$artifact' || x === 'as') ? v : null;
+      if (!ref) { out[k] = v; continue; }
+      let text = '', off = 0;
+      for (;;) { const a = artifacts.read(runId, ref.$artifact, { offset: off, limit: 1 << 16 }); if (!a.ok) return { ok: false, code: CODES.SCHEMA, detail: `${k}: ${a.detail}` }; text += a.text; off += a.text.length; if (a.done || !a.text.length) break; }
+      if (ref.as === 'text') out[k] = text;
+      else { try { out[k] = JSON.parse(text); } catch { return { ok: false, code: CODES.SCHEMA, detail: `${k}: handle 내용이 JSON이 아니에요(as:'text'로)` }; } }
+      used.push(ref.$artifact);
+    }
+    return { ok: true, args: out, used };
   }
 
   /** lock 놓기: 진행 중(시간 넘은 뒤 아직 안 끝난) 부름이 있으면 그것이 끝난 뒤에 */
