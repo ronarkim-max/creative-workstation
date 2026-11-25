@@ -1,6 +1,6 @@
 /**
- * 음악 소리 엔진(MUSIC-V1). **바깥을 가져오지 않는 함수 하나** — 실시간 처리기(cw-music, AudioWorklet)는 이 함수의 글(toString)을 그대로 싣고,
- * WAV 내보내기·시험(Node)은 이 함수를 그대로 부른다 → 듣는 소리와 내보내는 소리가 같은 코드.
+ * 음악 소리 엔진(MUSIC-V1). 실시간 처리기(cw-music, AudioWorklet)와 WAV 내보내기·시험(Node)이 이 함수를 그대로 부른다 → 듣는 소리와 내보내는 소리가 같은 코드.
+ * 박 원점·템포는 그 프레임에(music-timing.ts).
  *
  * 입력:
  *  - graph(g): 트랙·모듈·믹서(app/music-graph.ts가 작품에서 만든 숫자 표). 바꾸면 같은 트랙·같은 모듈 ID의 상태(보이스·지연선)는 이어 씀.
@@ -20,14 +20,14 @@
  */
 import { musicFx } from './music-fx.ts'
 import { rackExtras } from './rack-extras.ts'
+import { segTimeline } from './music-timing.ts'
 
 // oxlint-disable-next-line max-lines-per-function
 // oxlint-disable-next-line no-explicit-any
 export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: number) => any) | null, makeMaster?: ((sr: number) => any) | null, makeDrive?: () => any) {
   const RK = makeRack ? makeRack(sampleRate) : null
   const MS = makeMaster ? makeMaster(sampleRate) : null
-  // 드라이브 커널(ADAA·반대역 오버샘플링 — drive-dsp.ts의 driveDsp). 랙처럼 밖에서 넘겨받음(이 함수는 바깥을 가져오지 않음).
-  // 실시간(cw-music)·WAV(renderMusic) 두 길은 반드시 넘김(시험이 확인). 넘기지 않고 부르면(일부 단위 시험) 드라이브는 예전 식(ADAA 끔·1×)으로만 돎.
+  // 드라이브 커널(ADAA·반대역 오버샘플링 — drive-dsp.ts의 driveDsp). 랙처럼 밖에서 넘겨받음. 실시간·WAV 두 길은 반드시 넘김(시험이 확인) — 안 넘기면 예전 식(ADAA 끔·1×).
   const DR = makeDrive ? makeDrive() : null
   const SR = sampleRate, TAU = Math.PI * 2, PPQ = 3840
   /** 조절 신호(LFO·엔벨로프·S&H·팔로워)·믹서 덩어리 길이(프레임) — 절대 프레임 격자. 처리기 블록과 무관(MUSIC-PRO 1) */
@@ -103,6 +103,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   }
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
+  const TL = segTimeline(), syncT = (f: number) => { const x = TL.at(f); seg = x; bpm = x.bpm } // STIME-01 music-timing.ts
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
   let bufferGrows = 0
   /** 내부 블록 버퍼를 n 이상으로(커질 때만 새로 — 그 횟수를 셈). 처리기는 시작할 때 renderQuantumSize로 미리 부름 */
@@ -150,11 +151,11 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
       return tr
     })
-    ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; bpm = g.bpm
+    ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master
     for (const t of tracks) for (const m of t.mods) { smooth(m, 0); computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
     for (const m of ret) { smooth(m, 0); computeEff(m) }
     if (MS) MS.set(g.masterCfg ?? { clipOn: true, clipAt: 0.8, clipW: 0.2, limOn: false })
-    if (g.seg) seg = g.seg
+    TL.set({ ...(g.seg ?? seg), bpm: g.bpm }, frame); syncT(frame)
     // 지워진 트랙 슬롯을 가리키던 이벤트는 버림(트랙 ID → 새 슬롯)
     const slotOf = new Map<string, number>(tracks.map((t) => [t.id, t.slot]))
     const remap: number[] = (g.prevIds || []).map((id: string) => slotOf.get(id) ?? -1)
@@ -178,7 +179,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     q.length = w
   }
   function stop() {
-    q.length = 0
+    q.length = 0; TL.clear()
     for (const t of tracks) {
       for (const m of t.mods) {
         for (const v of m.voices) if (v.on) v.env.stage = 5
@@ -495,7 +496,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   /** gridStart: 이 덩어리가 격자 칸 처음(여기서만 조절 신호를 한 칸만큼 갱신) · gridEnd: 칸 끝(트랙 피크를 팔로워에 넘김) — 처리기 블록 경계로 칸이 쪼개져도 같은 계산 */
   function chunk(outL: Float32Array, outR: Float32Array, c: number, k: number, gridStart: boolean, gridEnd: boolean) {
     const end = c + k
-    if (gridStart) modBlock(frame + c, MOD_GRID)
+    syncT(frame + c); if (gridStart) modBlock(frame + c, MOD_GRID)
     let o = c, qh = 0
     while (o < end) {
       // 이 덩어리 안에서 다음 이벤트까지 그리기
@@ -503,7 +504,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       spanLeft = MOD_GRID - (((frame + o) % MOD_GRID) + MOD_GRID) % MOD_GRID // 락 램프가 이 프레임부터 칸 끝까지
       while (qh < q.length && q[qh]!.f < frame + o + 1) { const e = q[qh++]!; curFrame = frame + o; apply(e, e.f < frame) }
       if (qh < q.length) { const nf = q[qh]!.f - frame; if (nf < end) until = Math.max(o + 1, nf) }
-      renderSpan(o, until - o)
+      const nt = TL.next() - frame; if (nt > o && nt < until) until = nt
+      syncT(frame + o); renderSpan(o, until - o)
       o = until
     }
     // 꺼낸 이벤트를 한 번에 앞으로 당김(shift를 이벤트마다 하지 않음 — 배열 크기만 줄어듦, 새로 만들지 않음)

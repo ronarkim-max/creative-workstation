@@ -6,7 +6,7 @@
  *     앱 안 Blender: 장면 프레임 = 시작 프레임 + 초 × fps(사이드카 frame · 쉴 때만 · 약 8번/초) · TouchDesigner·Max: OSC /cw/world/seconds·beat·bpm·playing(약 20번/초)
  *     · Pure Data(앱 안): Pd 트랙마다 [r cw_time] [r cw_beat] [r cw_bpm] [r cw_play] — 소리 엔진의 재생기가 블록마다 보냄(이 실행기는 상태만 · ART-TIDEWELL-01).
  *     받았는지는 모름(UDP) — 상태에는 '보냄'과 '이어짐/안 이어짐'만 정직하게.
- * ASSUMPTION WORLD-RESULT-CLOCK: 결과 화면의 계산 시계(쉬지 않고 흐르는 초)는 그대로 둔다 — 월드 타임라인이 움직이는 것은 시퀀서·값 레인·다른 프로그램.
+ * STIME-01: 결과 화면의 계산 시계도 재생 중에는 월드 초를 따름(app/transport-follow.ts resultClockStep — 예전 ASSUMPTION WORLD-RESULT-CLOCK 끝) · 되풀이 구간은 하나(model/world-loop.ts) — 재생기가 샘플 단위로 넘김.
  */
 import type { DocumentStore } from '../model/history.ts'
 import { isBlendNode } from '../model/blend.ts'
@@ -18,6 +18,7 @@ import { blendLinkRun, playMusicOf } from './blend-link-run.ts'
 import { blendSync } from './blend-client.ts'
 import { arrangePos } from './arrange-view-state.ts'
 import { blendRt } from './blend-rt-run.ts'
+import { loopToBeats, worldLoop } from '../model/world-loop.ts'
 
 export const TICKS_PER_BEAT = 3840
 const PULSE_MS = 33, OSC_MS = 50, BLENDER_MS = 120
@@ -56,10 +57,10 @@ class WorldRun {
   attach(store: DocumentStore): () => void {
     this.unsubStore?.(); this.store = store
     this.lastOsc = 0; this.lastBlender = 0; this.lastSent = ''; this.lastBlenderSec = -1; this.blenderBusy = false // 새로 물릴 때마다 보냄 기록을 비움
-    const sync = () => { const p = this.doc(); if (!p) return; const tl = p.timeline; const ml = p.music?.loop
-      // ASSUMPTION WORLD-LOOP-ARR: 되풀이 구간은 작품의 timeline.loop가 먼저, 없으면 편곡의 music.loop(틱)를 그대로 보임 — 편곡 구간은 재생기가 샘플 단위로 넘김(playerLoops)
-      this.playerLoops = !tl?.loop && !!ml
-      worldClock.setTempo(tl?.tempo ?? [{ atBeat: 0, bpm: p.music?.bpm ?? p.timing?.bpm ?? 120 }], tl?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4, tl?.loop ?? (ml ? { startBeat: ml.from / TICKS_PER_BEAT, lengthBeats: (ml.to - ml.from) / TICKS_PER_BEAT } : null)) }
+    const sync = () => { const p = this.doc(); if (!p) return; const tl = p.timeline, loop = worldLoop(p)
+      // STIME-01: 되풀이 구간은 작품에 하나(model/world-loop.ts) — 재생기가 늘 샘플 단위로 넘김(타임라인 구간도 · 예전 WORLD-LOOP-GAP의 다시 켜기 없음)
+      this.playerLoops = !!loop
+      worldClock.setTempo(tl?.tempo ?? [{ atBeat: 0, bpm: p.music?.bpm ?? p.timing?.bpm ?? 120 }], tl?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4, loopToBeats(loop)) }
     this.unsubStore = store.subscribe(sync); sync()
     worldClock.setDriver({
       playing: () => musicTransport.state === 'playing' || musicTransport.state === 'starting',
@@ -95,10 +96,9 @@ class WorldRun {
 
   private frame() {
     worldClock.pulse()
-    let w = worldClock.get()
+    const w = worldClock.get()
     const now = Date.now()
-    // 반복 구간: 끝을 넘으면 처음으로(ASSUMPTION WORLD-LOOP-GAP: 재생기를 그 박부터 다시 켬 — 넘어가는 순간 아주 짧게 끊길 수 있음, 샘플 단위 이음매 아님)
-    if (w.playing && w.loop && !this.playerLoops && w.positionBeats >= w.loop.startBeat + w.loop.lengthBeats) { worldClock.seek(w.loop.startBeat); w = worldClock.get() }
+    // 반복 구간: 재생기가 샘플 단위로 넘김(STIME-01) — 여기서 다시 켜지 않음
     const key = `${w.playing ? 1 : 0}|${w.positionBeats.toFixed(4)}|${w.bpm}`
     const changed = key !== this.lastSent
     if (changed && now - this.lastOsc >= OSC_MS) { this.lastOsc = now; this.lastSent = key; this.sendOsc(w); this.pdRow() }

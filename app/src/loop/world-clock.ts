@@ -46,6 +46,8 @@ export function createWorldClock() {
   }
   return {
     get: (): WorldState => state,
+    /** 지금 운전대가 말하는 자리(알림 없이 · 화면 바퀴마다 읽어도 됨 — 결과 계산 시계가 씀, STIME-01) */
+    peek: () => read(),
     subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f) } },
     pulse,
     tempo: (): readonly TempoPoint[] => tempo,
