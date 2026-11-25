@@ -570,3 +570,10 @@
   - AIX-1: Pd 구조 칸 안 접는 줄 "Max 패치에서 옮기기" — 데스크톱 변환기(maxpat2pd 의미 규칙)가 FUDI 글 + 의미 계약(항목마다 의미 보존·조건부 동등·근사·미지원 + 이유)을 돌려줌 · 글 칸에만 넣고 사람이 '패치 고치기'(실행 취소 한 칸) · 변환기 Python = CW_PYTHON → 배포본 내장 Blender Python → (개발) python3. ASSUMPTION AIX1-PY: Windows 배포본은 resources/blender/<판>/python/bin/python.exe를 씀 — PC 확인 전.
   - AIX-3: 잇기 판의 음악 잇기 줄에 "⚠ 그래프 선도 이 입력을 몰아요 — 나중 값이 이김"(동작은 그대로).
   - AIX-4: 도구(Skill) 역할에 Pd 원천($pN — 트랙 + [send 이름]) · 쓸 때 사람이 고름(후보 = 그 이름이 있는 트랙) · 없으면 이유와 함께 거절 · 옛 도구 판 지문 그대로.
+- 2026-11-26 01:10 총괄 기록 — 남은 질문 거리(일괄 승인 범위 밖이거나 사용자 판단이 필요한 것):
+  1. **PC Rust 설치(Q-RUST-1)** — 일괄 승인 뒤에도 자동 안전 분류기가 PC 설치 지시를 막음(우회하지 않음). PC에서 wasm을 짓고 재려면 사용자가 직접 확인해 주거나 PC에서 rustup을 설치해야 함. 그 전까지 Rust 판은 스위치 기본 꺼짐(JS 판으로 돎).
+  2. Rust 스위치(PARTICLES_RS·PUSH_RS) 기본값 켜기 — PC wasm 측정 뒤.
+  3. 앱 안 Pd 쓰기·recipe·music을 Code Mode 후보로(새 후보 층 필요 — FIX-OR-FEATURE) · 직접 MCP AI 부름의 Blender 32칸(Code Mode처럼 체크포인트를 쓸지).
+  4. 3차 실모델: H 복합 과제에서 모델이 라우터 추천을 따르지 않음 — 추천을 강하게(도구 노출 줄이기) 할지는 '추천 ≠ 강제' 원칙과 부딪힘.
+  5. INTERPLAY 작품의 TD 시험 도구(명령 파일이 바뀌면 TD가 실행 — 작품 밖 시험용, /interplay와 함께 없어짐)를 정식 기능으로 둘지.
+  6. AIX-2 envelope 0 시점 1.7표본 차 — 의미 계약을 '조건부 동등'으로 기록할지(지금은 FAIL 그대로).
