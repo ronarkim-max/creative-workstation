@@ -20,7 +20,7 @@
 | LOAD | `캔버스\n저장 글` | 비우고 그 글로 다시 지음(되돌리기) |
 | DEL / MOVE | `캔버스 차례` / `캔버스 차례 x y` | 제자리 지우기(뒤 번호 당겨짐)·옮기기 |
 | PROBE | 상자 글 | 숨은 캔버스에 만들어 본 JSON(입출구·신호 여부·ok) 뒤 지움 |
-| CANON | `obj|msg|text|floatatom 글` | 그 꼴 하나를 만들어 본 JSON — Pd가 바로잡은 글(`440.0`→`440`, 빈칸 하나, `$1`→`\$1`) |
+| CANON | `obj·msg·text·floatatom` 중 하나 + 글 | 그 꼴 하나를 만들어 본 JSON — Pd가 바로잡은 글(`440.0`→`440`, 빈칸 하나, `$1`→`\$1`) |
 | RENDER | 프레임 수(64의 배수) | float32 스테레오 교차 바이트 |
 | FLOAT / LISTEN / TAKE | `이름 값` / `cw_out_이름` / — | [r]에 수 · [s cw_out_…] 받기 · 받은 값 |
 | ARRAY | 배열 이름 | 값들(빈칸 구분) |
@@ -50,7 +50,7 @@ AI ─ MCP(desktop/pd-mcp-server.cjs) ─┐
 4. **전후 비교**: 적용 뒤 각 캔버스 GRAPH가 예상 모델과 같은지(kind·글·연결·ok). 다르면 실패.
 5. **되돌림**: 적용 전 기준 = SAVE 글 + 배열 값(저장 글에 값이 안 남는 `[array define]`·`[table]`도) → LOAD + 값 다시 씀 → 다시 저장해 **바이트 비교**(`rollback.exact`).
 - 답은 요약만(`ok·phase·errors·diff 수·created·ms`) + `snapshot{before,after}` = 실행 취소 한 칸(MCP 서버 `pd_undo/pd_redo`가 씀).
-- 앱과 이을 자리(아직 안 이음): `snapshot.before/after`가 `loop/external-history.ts`의 외부 변경 한 칸·`app/external-tx.ts`의 거래 기록과 같은 역할. 앱 안 Pd 트랙(pd-bridge.ts — 패치 글이 작품에 있음)에는 FUDI만 되는 길(`pdAdapter(pd, {fudiOnly:true})` — 지우기는 구조에서 다시 짓기, 옮기기 없음)을 wasm `pde_fudi/pde_graph` 위에 붙이면 된다.
+- 앱과 이을 자리(아직 안 이음): `snapshot.before/after`가 `loop/external-history.ts`의 외부 변경 한 칸·`app/external-tx.ts`(PK-18 거래)와 같은 역할이고, 여러 프로그램 묶음은 `app/undo-group.ts` `runGrouped`(UNDO-GROUP-01)의 외부 걸음 하나로 넣으면 된다 — 되돌릴 때 CAS = "지금 저장 글이 after와 같을 때만 before로"(사람이 그새 Pd에서 고쳤으면 덮지 않음). `send`(이미 나간 메시지)는 그 엔진의 once(되돌리지 않음)로 적는다. App.tsx는 건드리지 않았다. 앱 안 Pd 트랙(pd-bridge.ts — 패치 글이 작품에 있음)에는 FUDI만 되는 길(`pdAdapter(pd, {fudiOnly:true})` — 지우기는 구조에서 다시 짓기, 옮기기 없음)을 wasm `pde_fudi/pde_graph` 위에 붙이면 된다.
 
 ## 4. MCP·Code Mode (가이드 7절)
 
