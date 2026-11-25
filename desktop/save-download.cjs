@@ -50,4 +50,19 @@ function createSaveDownload(io) {
   };
 }
 
-module.exports = { createSaveDownload, cleanName, MAX_BYTES };
+// main.cjs 연결(파일 크기 상한 때문에 여기로): 저장 창·쓰기·프로젝트 저장 중 창 닫기 미룸
+function wireMain({ companion, app, dialog, fs, win, saves }) {
+  return createSaveDownload({
+    companion, downloadsDir: () => app.getPath('downloads'),
+    ask: async (defaultPath) => { const r = await dialog.showSaveDialog(win(), { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
+    write: (p, bytes) => fs.writeFileSync(p, bytes),
+    projectStart: () => { const w = win(), s = w && saves.get(w); if (s) s.count++; },
+    projectEnd: (ok) => {
+      const owner = win(), s = owner && saves.get(owner); if (!s) return;
+      s.count--; if (!ok) s.closeRequested = false;
+      if (!s.count && s.closeRequested && !owner.isDestroyed()) owner.close();
+    },
+  });
+}
+
+module.exports = { createSaveDownload, wireMain, cleanName, MAX_BYTES };

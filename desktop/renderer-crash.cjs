@@ -53,4 +53,11 @@ function createRendererCrash({ now = Date.now, log = () => {}, flush = () => {},
   return { gone, watch, take, flushNow };
 }
 
-module.exports = { createRendererCrash };
+// main.cjs 연결(파일 크기 상한 때문에 여기로) — 채널 이름·신뢰 검사는 그대로
+function wireIpc(ipcMain, assertTrustedFrame, rc, saveImpl) {
+  ipcMain.handle('cw:crash-note', (e) => { assertTrustedFrame(e); return rc.take(); });
+  ipcMain.handle('cw:save-download', (e, a) => { assertTrustedFrame(e); const f = saveImpl(); return f ? f(a) : { ok: false, why: '저장 준비 전' }; });
+  ipcMain.handle('cw:autosave-flush', (e) => { assertTrustedFrame(e); return rc.flushNow(); });
+}
+
+module.exports = { createRendererCrash, wireIpc };

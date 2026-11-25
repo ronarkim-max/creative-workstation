@@ -92,11 +92,24 @@ test('화면이 자동 저장을 쓴 직후 바로 디스크로 내림(너무 �
   assert.deepEqual(bad.flushNow(), { flushed: false });
 });
 
+test('wireIpc: 세 채널 모두 먼저 신뢰 검사, 저장 준비 전이면 거절', async () => {
+  const { wireIpc } = require('./renderer-crash.cjs');
+  const h = {}, checked = [];
+  wireIpc({ handle: (c, f) => { h[c] = f; } }, (e) => checked.push(e), { take: () => 't', flushNow: () => 'f' }, () => null);
+  assert.deepEqual(Object.keys(h).sort(), ['cw:autosave-flush', 'cw:crash-note', 'cw:save-download']);
+  assert.equal(h['cw:crash-note']('a'), 't');
+  assert.equal(h['cw:autosave-flush']('b'), 'f');
+  assert.deepEqual(h['cw:save-download']('c', {}), { ok: false, why: '저장 준비 전' });
+  assert.deepEqual(checked, ['a', 'b', 'c']);
+});
+
 test('main.cjs가 창마다 지켜보고(INDEX를 다시 띄움) 두 채널을 믿는 화면에서만 받는다', () => {
   const src = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   assert.match(src, /rendererCrash\.watch\(win, \(\) => win\.loadFile\(INDEX\)/);
-  assert.match(src, /ipcMain\.handle\('cw:crash-note', \(e\) => \{ assertTrustedFrame\(e\); return rendererCrash\.take\(\); \}\)/);
-  assert.match(src, /ipcMain\.handle\('cw:autosave-flush', \(e\) => \{ assertTrustedFrame\(e\); return rendererCrash\.flushNow\(\); \}\)/);
+  assert.match(src, /require\('\.\/renderer-crash\.cjs'\)\.wireIpc\(ipcMain, assertTrustedFrame, rendererCrash,/);
+  const own = fs.readFileSync(path.join(__dirname, 'renderer-crash.cjs'), 'utf8');
+  assert.match(own, /ipcMain\.handle\('cw:crash-note', \(e\) => \{ assertTrustedFrame\(e\); return rc\.take\(\); \}\)/);
+  assert.match(own, /ipcMain\.handle\('cw:autosave-flush', \(e\) => \{ assertTrustedFrame\(e\); return rc\.flushNow\(\); \}\)/);
   assert.match(src, /setInterval\(flushStorage, 2000\)/, '2초마다 내리기는 그대로');
   assert.doesNotMatch(src, /on\('render-process-gone'/, '죽음 처리는 한 곳(renderer-crash.cjs)');
 });
