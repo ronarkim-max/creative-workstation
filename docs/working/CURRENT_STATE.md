@@ -6,12 +6,20 @@
 - 결정 필요(새로): PERF-GRAPH 남은 화면 느림(결과 계산이 화면 줄에서 돎 — worker로 옮기기: 코드로/기능으로? FIX-OR-FEATURE-01) → 요청표 103.
 - PERF-WORKER-01(`claude/core-perfworker`, 요청표 103 '코드로'): 200노드 끌기 1.8 s → 0.16 s · 1000노드 끌기 시간 초과 없음(0.6~0.7 s) · 오디오 놓침 0 — 무거웠던 것은 Inspector 다시 돌리기(Worker로 옮김). 남은 1000노드 느림은 화면 그리기(아래 절).
 
+## PD-SNAP-01 [snapshot~] → [s cw_out_…] 바로 잇기도 값이 옴(11-25 · `claude/pd-snap` · 사용자 FIX-OR-FEATURE-01 '코드로' 15:45) — PC 미반영
+- 원인(진짜 엔진에서 재현 · 계측): Pd 0.56 `[snapshot~]`은 다채널이라 bang에 `outlet_list`로 답함(`d_ctl.c` snapshot_tilde_bang — 수 하나도 원소 하나짜리 list). libpd 수신자(`x_libpdreceive.c`)는 list를 listhook으로만 넘기는데 `pd_engine.c`가 floathook만 걸어 값이 버려짐. [f]·[print]는 list를 수로 받아서 그 모양은 됐음. pd-serve(네이티브)도 같은 `pd_engine.o`라 같은 결함(실측) → 같이 고쳐짐.
+- 고친 것: `engine/puredata-lite/pd_engine.c`에 `pde_listhook`(원소 하나인 수 list → 기존 floathook과 같은 장부 · Pd `pd_defaultlist`와 같은 규칙) + `pde_init`에 `libpd_set_listhook` 한 줄. libpd·Pd 소스·build.sh 안 바꿈. 할당·잠금 없음(소리 스레드 그대로). `app/src/worklets/pd/pd-lite.wasm` 다시 지음(1,056,335 → 1,056,544바이트 · 짓기 재현 확인 — engine README).
+- 시험: `tools/pd-out.test.ts` 둘째 시험을 바르게 바꿈(바로 잇기 1초 동안 −1..1 · [f] 낀 모양과 같은 값 열 · `[list 7]`은 7 · 원소 둘 list는 안 받음 — 옛 wasm으로 돌리면 실패 확인) · Pd 단위·도구 16파일 106 · 시험용 pd-serve(`/tmp`, 공유 /home/claude/pd-native 안 덮음)로 pd-dsptest·engine 33 · desktop patch-control 15·pd-app-tx 4·pd-bridge 5·pd-ext-gen 13 · e2e pd-track 2·pd-out 1·pd-integ 1 · tsc -b · oxlint. 전체 `npm run check` 안 돌림(지시).
+- 남은 것: 여러 원소 list(다채널 `[snapshot~]`·`[pack]`)는 한 이름 한 값 장부라 여전히 받지 않음(한계 · 필요하면 FIX-OR-FEATURE-01) · 공유 /home/claude/pd-native/pd-serve는 아직 옛 것(합친 뒤 build-serve.sh로 다시 지어야 함).
+- Philosophy fit: 사람이 Pd에서 흔히 쓰는 모양([snapshot~] → [s])을 그대로 원천으로 씀 — 우회 상자를 강요하지 않음(직접 편집 자유) · Pd 자신의 규칙만 따르고 여러 값을 지어내지 않음 · 줄인 것 없음.
+- 읽은 원문: AGENTS.md·CLAUDE.md · 이 문서 PD-OUT-01 절 · tools/pd-out.test.ts · pd-kernel.ts · pd_engine.c·build.sh·build-serve.sh·pd_serve.c · libpd x_libpdreceive.c·z_libpd.h · Pd d_ctl.c snapshot~.
+
 ## PD-OUT-01 앱 안 Pd [s cw_out_…] 값 → Blender·TD·Max(11-25 · `claude/pd-out` · 사용자 FIX-OR-FEATURE-01 '코드로' 15:05) — PC 미반영
 - 한 것(새 화면·새 패널 없음 · App.tsx 안 건드림 · 소리 스레드 안 바꿈): 처리기 보고의 `trackOut`을 메인 스레드 장부 `loop/pd-out.ts`(`pdOut`)가 받음(재생이 멈추면 지움). 외부 값 묶음에 `program 'pd'`(경로 `/pd/<트랙 id>` · 이름 `cw_out_<이름>`), `LinkRoute.from.program?: 'pd'`(없으면 TD — 옛 작품 그대로 · cleanRoutes·routeProblem·명령 검사·validate·format 확장).
   - 잇기: Pd 구조 칸 안에 기존 잇기 고르기(`RoutePanel` — 원천만 Pd)를 그대로 보임 → [s cw_out_…] 고르기 → Blender 값 · 범위 바꾸기·곡선·부드럽게·묶기·같은 값 안 보냄·2초 다시 보내기 규칙 = TD 잇기와 같은 `drive`(route-runner). 원천(트랙·[s])이 없으면 '원천 없음 — …' · 보내지 않음.
   - 그물: '하나로' 보기에서 Pd [s cw_out_…] 상자에 '값' 자리 → TD 값·Max 상자·Live 값에 이으면 그물(받기 노드 `앱 안 Pd에서 받기` → 보내기) · Blender 값이면 잇기 · 우리 노드면 받기. MeshProgram에 'pd'(받기만 — 쓰는 길 없음 · Pd로는 기존 [r 이름]). 원천이 없으면 그물 받기는 '미해결' + 까닭, 하나로 보기에는 '원천 없음' 자리.
 - 시험: 단위 `src/loop/pd-out.test.ts` 7(cleanRoutes 옛/새 · 저장·다시 열기·검사 · 범위 바꾸기 · 원천 상태 · 같은 값 안 알림 · 하나로 보기 → 잇기/그물 · 실행 취소) · **진짜 Pd wasm** `tools/pd-out.test.ts` 2([osc~ 1] → [snapshot~] → [f] → [s cw_out_lfo]가 커널 outputs = trackOut에 −1..1로 움직임) · e2e `pd-out.spec.ts` 1(진짜 Chromium·진짜 Pd wasm 재생 → trackOut → Pd 칸 잇기 → 가짜 Blender에 0.25 → 0.5 · 같은 값 2.5초 안 보냄 · [s] 지우면 원천 없음 · 실행 취소) · 관련 단위 25파일 224 · tsc -b · arch 위반 0. 전체 `npm run check` 안 돌림(지시).
-- 찾은 것(정직): 앱 안 Pd에서 **[snapshot~]를 [s cw_out_…]에 바로 이으면 값이 trackOut에 안 옴**([print]에는 찍힘 · 사이에 [f]를 두면 옴) — 원인은 C 쪽(`engine/puredata-lite/pd_engine.c` floathook ↔ libpd) 미확인, 이번에 안 고침(소리 스레드·wasm 범위 밖). 시험이 지금 모습을 적어 둠 → FIX-OR-FEATURE-01로 물을 것.
+- 찾은 것(정직): 앱 안 Pd에서 **[snapshot~]를 [s cw_out_…]에 바로 이으면 값이 trackOut에 안 옴**([print]에는 찍힘 · 사이에 [f]를 두면 옴) → 사용자 '코드로'(11-25 15:45) → **PD-SNAP-01**(아래 절)로 고침.
 - 남은 것: TD 값·Max 상자로 가는 그물 길은 화면 e2e 없음(단위만) · 진짜 Blender·TD·Max(PC) 미확인 · 하나로 보기의 Pd 원천 고쳐 잇기(retarget)는 바깥 프로그램 값으로만 · 그물 받기 범위 기본 0..1(사람이 '이 값을 0으로·1으로' 고침).
 - ASSUMPTION PD-OUT-PATH(경로 `/pd/<트랙 id>`) · PD-OUT-STOP(재생이 멈추면 값 지움 — Pd는 값이 바뀔 때만 보내므로 재생 중에는 마지막 값이 지금 값).
 - Philosophy fit: 넓힘 — 앱 안 Pd가 실제로 계산한 값이 다른 세 프로그램을 움직이는 원천이 됨(매체 동등 · Pd도 시작점) · 새 시스템 없이 기존 잇기·그물·하나로 보기 재사용 · 잇기·받기 노드는 그대로 직접 고침 · 실행 취소 한 칸 · 원천이 없으면 지어내지 않음. 줄인 것 없음.
