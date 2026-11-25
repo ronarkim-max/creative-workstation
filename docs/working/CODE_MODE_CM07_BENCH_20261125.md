@@ -148,7 +148,7 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 |---|---|---|
 | **후보 생성 성능** | 이 하네스: 모든 arm을 시험 사본(장면 사본·새 Renat 시험 작품·빈 엔진)에서 돌리고 **후보 상태 readback**(장면·작품·run 후보 단계·실험 변형마다 되돌리기 직전 스냅숏·Max 읽기) | 채택 안 함 — `facade.commit`·`cm-commit`을 부르지 않음(불리면 `commits`로 세고 거절 — 수용 기준 "무단 채택 0") |
 | **제품 전체 검증** | 기존 시험: 사람 채택(기존 AI 카드)·실제 반영·부분 채택·Ctrl+Z 한 칸 | 안 함(표만) |
-제품 전체 검증 — 이번에 VM에서 다시 돌린 것: `node --test desktop/cm-write.test.cjs desktop/cm-create.test.cjs` **23/23 PASS**(진짜 bpy 5.3 + 진짜 pd-serve · 채택→반영→부분 채택→Ctrl+Z 한 번·실험 lineage·재현 exact). e2e `code-mode-write.spec.ts`·`code-mode-adopt.spec.ts`는 이번에 안 돌림(CM-03·CM-06 기록 그대로 — e2e-fake 화면 등급).
+제품 전체 검증 — 이번에 VM에서 다시 돌린 것: 합치기 전 `node --test desktop/cm-write.test.cjs desktop/cm-create.test.cjs` **23/23 PASS**(진짜 bpy 5.3 + 진짜 pd-serve · 채택→반영→부분 채택→Ctrl+Z 한 번·실험 lineage·재현 exact) · **ui-r5 합친 뒤** cm-write 13/13 · cm-create **9/10** — 실패 1 = `CM-06 사람 채택 자리(IPC): 신뢰 프레임만 …`(error 'untrusted' — cm-adopt-main IPC 신뢰 프레임 검사, ui-r5 쪽 코드·벤치 무관 · CODE_MODE_OPT_CONTEXT 문서의 shell.test cw:cm-adopt 실패와 같은 무리로 보임 — 부모 확인 거리). 채택·부분 채택·Ctrl+Z 하위 시험은 통과 · cm-context 14/14 · cm-opt-router 10/10. e2e `code-mode-write.spec.ts`·`code-mode-adopt.spec.ts`는 이번에 안 돌림(CM-03·CM-06 기록 그대로 — e2e-fake 화면 등급).
 
 ### 8. 과제·비교군
 | 과제 | 종류 | 하는 일 | 판정(readback) | 여기 |
@@ -184,7 +184,7 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 | 한도 글·예산 | 가짜 CLI가 한도 글을 내면 첫 회에서 끊고 나머지 not-run(≈2 s) · 입력 예산 1500에 가짜 usage 1000×2 → 셋째 회부터 not-run | 배선 |
 | 묶음 다시 만들기 | `node tools/cm-bench-bundle.cjs` → zip 3.4 MB · 312 파일(app/src 닫힘 117 + immer 더함) · ps1 둘 다 UTF-8 BOM · run-bench.ps1 node 앞 `$ErrorActionPreference='Continue'` 유지 · 따로 풀어 저장소 없이 가짜 판 B01·B09·M03 × A/B+/C+ 9회 = 1차와 같은 판정 | 배선(리눅스) · **Windows 미실행** |
 | `node --test desktop/cm-bench.test.cjs`(합친 뒤) | 4/4(stub 판 + 제품 Context 판 B01 B+/C+ — contextSource product·추천 0·근사 ≤1500·RouteRecord) | 단위 + 배선 |
-| 제품 채택 시험 `cm-write.test` + `cm-create.test` | 23/23 | 진짜 bpy·진짜 pd-serve |
+| 제품 채택 시험 `cm-write.test` + `cm-create.test` | 합치기 전 23/23 · 합친 뒤 22/23(IPC 신뢰 프레임 시험 1 실패 — 벤치 무관) | 진짜 bpy·진짜 pd-serve |
 
 ### 11. 다른 에이전트에게 요청(이 브랜치는 tools/cm-bench*·그 문서만 고침) — 합친 뒤 ①②는 대부분 처리됨, 남은 것만 아래 '남은 요청'
 - **context 에이전트(claude/cmo-context)**: ① 제품 `cm_execute` 설명(cm-write-facade.cjs WRITE_TOOLS)이 그 부름에서 못 쓰는 capability(`blender.object.set_transform` — MCP만 길, `app.graph.*` — 작품 없음)를 이름으로 권함 → Context 글로 바꾸거나 연결·길·허락에 맞춰 만들기. ② `buildContext`·`searchCaps`를 `desktop/cm-context.cjs`에(계약 그대로) — 벤치가 있으면 바로 씀.
@@ -210,4 +210,4 @@ Implemented by: Claude(claude/cm-bench) · Reviewed by: 없음(독립 검토 전
 - Windows에서 이 2차 하네스를 한 번도 안 돌림(Node TS 타입 지우기는 v22.18+ — PC는 v24) · 한도 글 정규식은 추정.
 - 표본 1회/칸 — 결론용 아님(9절 "추가 시험은 결과를 분석한 뒤").
 
-Implemented by: Claude(claude/cmo-bench) · Reviewed by: 없음(독립 검토 전) · Verified with: 10절 표(가짜 CLI 판 · stub H 판 · 한도/예산 판 · 묶음 단독 9회 · `node --test desktop/cm-bench.test.cjs` 4/4 · `cm-write`+`cm-create` 23/23) · 증거 등급: 배선(가짜 CLI)·진짜 bpy·진짜 앱 작품 저장소 — 실모델·Windows·실 Max/TD 없음 · Approval pending: 없음(새 설치·비용·권한 없음) · 다음: context·router 합친 뒤 묶음 → PC `-Cli fake`(Max 켜고) → 1차 실모델 15회(부모).
+Implemented by: Claude(claude/cmo-bench) · Reviewed by: 없음(독립 검토 전) · Verified with: 10절 표(가짜 CLI 판 · stub H 판 · 한도/예산 판 · 묶음 단독 9회 · `node --test desktop/cm-bench.test.cjs` 4/4 · `cm-write`+`cm-create` 합친 뒤 22/23) · 증거 등급: 배선(가짜 CLI)·진짜 bpy·진짜 앱 작품 저장소 — 실모델·Windows·실 Max/TD 없음 · Approval pending: 없음(새 설치·비용·권한 없음) · 다음: context·router 합친 뒤 묶음 → PC `-Cli fake`(Max 켜고) → 1차 실모델 15회(부모).
