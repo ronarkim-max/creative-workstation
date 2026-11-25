@@ -22,6 +22,7 @@ import { fieldSource, resultFormIds } from './form3d.ts'
 import { ORBIT_NODE, orbitOnResult } from './orbit.ts'
 import { liveFormIds, livePushIds, liveSimIds } from './sim-live.ts'
 import { PUSH_INPUTS, directResultPushIds } from './push-node.ts'
+import { withGraphScope } from '../model/graph-index.ts'
 
 export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'picture' | 'orbit' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
@@ -46,7 +47,9 @@ export interface Plan { nodes: PlanNode[]; edges: PlanEdge[] }
 export const BLENDER_PICTURE = 'blender:picture'
 export const TD_FROM_BLENDER = 'td:/cw_probe/from_blender'
 
-export function plan(project: Project): Plan {
+/** 작품은 읽기만 — 계산 동안 구성 색인·0-지연 판정을 한 번만(Q-PERF-1 withGraphScope) */
+export function plan(project: Project): Plan { return withGraphScope(() => planIn(project)) }
+function planIn(project: Project): Plan {
   const { nodes, edges, edgeOrder, nodeOrder } = project.composition
   const exec = new Map<string, { executors: Executor[]; why: string[] }>()
   const set = (id: string, executor: Executor, why: string, add = false) => {
@@ -59,7 +62,9 @@ export function plan(project: Project): Plan {
   for (const id of nodeOrder) if (nodes[id]?.kind === 'output') set(id, 'result', '결과(Result) 출력')
   // 실제 소리: 결과의 소리 입력에 바로 이어진 FM 노드(작품 순서, 최대 MAX_VOICES) — fmVoices와 같은 규칙
   const audioIn = (e: (typeof edges)[string]) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((p) => p.id === e.target.portId && p.domain === 'audio') }
-  const voiced = nodeOrder.filter((id) => isFmNode(nodes[id]) && edgeOrder.some((eid) => { const e = edges[eid]; return !!e && e.source.nodeId === id && audioIn(e) }))
+  // Q-PERF-2: 노드마다 연결 전체를 훑던 것(노드 × 연결)을 한 번 훑은 집합으로 — 같은 답(작품 순서 그대로 nodeOrder로 거름)
+  const toAudio = new Set<string>(); for (const eid of edgeOrder) { const e = edges[eid]; if (e && audioIn(e)) toAudio.add(e.source.nodeId) }
+  const voiced = nodeOrder.filter((id) => isFmNode(nodes[id]) && toAudio.has(id))
   const overVoice = new Set(voiced.slice(MAX_VOICES))
   voiced.slice(0, MAX_VOICES).forEach((id) => set(id, 'web-audio', '결과의 소리 입력에 이어짐 → 실제 소리(Web Audio)'))
   // 실제 소리의 조절(mod) 입력 위쪽: 연결대로 계산되는 것(control-graph.ts와 같은 규칙), 계산 못 하는 것은 이유

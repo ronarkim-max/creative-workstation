@@ -401,12 +401,27 @@ function unreachableInfo(composition: Composition): UnreachableInfo[] {
  * 노드를 끄는 한 걸음(node.move)은 구성을 그대로 두므로(배치만 바뀜) 거래·구조 화면·소리 계산이 매번 다시 판정하지 않는다.
  */
 const analyzed = new WeakMap<Composition, ExecutionAnalysis>()
+/**
+ * Q-PERF-3(11-25 '코드로'): 값만 바뀐 거래(param.set·끌기 등 — 연결·순서·노드마다 종류·포트·즉시 통과·지연 객체가 그대로)는 실행 분석이 같다.
+ * 분석이 읽는 것이 그것뿐이고(buildImmediateGraph·edgeReasons·unreachableInfo), 값은 구조 검사(validateStructure)로만 들어온다 → 구조 검사가 깨끗하면 앞 판의 답을 그대로.
+ * 얼린 구성끼리만(작품 기록이 만든 것 — 제자리에서 안 바뀜). 전: 1000노드 거래 한 번마다 실행 분석 전체(거래 시간의 약 33%).
+ */
+let lastAnalyzed: { c: Composition; r: ExecutionAnalysis } | null = null
+function sameExecStructure(a: Composition, b: Composition): boolean {
+  if (a.edges !== b.edges || a.edgeOrder !== b.edgeOrder || a.nodeOrder !== b.nodeOrder) return false
+  for (const id of b.nodeOrder) { const x = a.nodes[id], y = b.nodes[id]; if (x === y) continue; if (!x || !y || x.kind !== y.kind || x.ports !== y.ports || x.feedthrough !== y.feedthrough || x.delay !== y.delay) return false }
+  return Object.keys(a.nodes).length === Object.keys(b.nodes).length
+}
 export function analyzeExecution(composition: Composition): ExecutionAnalysis {
   const hit = analyzed.get(composition)
   if (hit) return hit
+  const frozen = isFrozenComposition(composition)
+  if (frozen && lastAnalyzed?.r.ok && sameExecStructure(lastAnalyzed.c, composition) && validateStructure(composition).length === 0) {
+    const r = lastAnalyzed.r; analyzed.set(composition, r); lastAnalyzed = { c: composition, r }; return r
+  }
   const r = analyzeFresh(composition)
-  if (!isFrozenComposition(composition)) return r
-  const f = freeze(r, true); analyzed.set(composition, f); return f
+  if (!frozen) return r
+  const f = freeze(r, true); analyzed.set(composition, f); lastAnalyzed = { c: composition, r: f }; return f
 }
 function analyzeFresh(composition: Composition): ExecutionAnalysis {
   const structureIssues = validateStructure(composition)

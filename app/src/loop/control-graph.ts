@@ -37,7 +37,7 @@ export const isStatefulExpr = (n: GraphNode | undefined): boolean => !!n?.code &
 /** 바깥에서 값을 읽는 입력 노드(effect 선언 external-read인 source). 이름 고정 아님. */
 export const isExternalInput = (n: GraphNode | undefined): boolean => !!n && n.kind === 'source' && !!n.effects?.includes('external-read')
 import { analyzeExecution } from '../model/execution.ts'
-import { edgesInto, isFrozenComposition } from '../model/graph-index.ts'
+import { edgesInto, isFrozenComposition, scopedMemo } from '../model/graph-index.ts'
 import { windAt, windShape, type WindShape } from './signal.ts'
 
 export const CONTROL_TICK_S = 1 / 30
@@ -101,12 +101,24 @@ export function zeroDelayCycleEdges(c: Composition): ReadonlySet<EdgeId> {
   const frozen = isFrozenComposition(c)
   // 같은 구조에 값만 다른 판(월드 타임라인 레인이 바퀴마다 만드는 판 — 연결·포트·즉시 통과·지연 객체가 같음)은 앞 판의 답을 그대로
   if (frozen && lastFrozen && sameStructure(lastFrozen.c, c)) { cycleCache.set(c, { sig: FROZEN, edges: lastFrozen.edges }); lastFrozen = { c, edges: lastFrozen.edges }; return lastFrozen.edges }
+  // Q-PERF-1: 얼지 않은 구성이라도 읽기 덩어리(withGraphScope — 결과 한 바퀴·plan) 안이면 서명·판정을 한 번만
+  if (!frozen) { const v = scopedMemo(c, 'zero-delay-cycle', () => computeCycleEdges(c, hit)); if (v) return v }
   const sig = frozen ? FROZEN : cycleSignature(c)
   if (hit && hit.sig === sig) return hit.edges
   const r = analyzeExecution(c)
   const edges = new Set(r.ok ? r.edges.filter((e) => e.reasons.includes('zero-delay-cycle')).map((e) => e.edgeId) : [])
   cycleCache.set(c, { sig, edges })
   if (frozen) lastFrozen = { c, edges }
+  return edges
+}
+
+/** 얼지 않은 구성의 판정(서명이 같으면 캐시) — 덩어리 안에서 한 번 */
+function computeCycleEdges(c: Composition, hit: { sig: string; edges: ReadonlySet<EdgeId> } | undefined): ReadonlySet<EdgeId> {
+  const sig = cycleSignature(c)
+  if (hit && hit.sig === sig) return hit.edges
+  const r = analyzeExecution(c)
+  const edges = new Set(r.ok ? r.edges.filter((e) => e.reasons.includes('zero-delay-cycle')).map((e) => e.edgeId) : [])
+  cycleCache.set(c, { sig, edges })
   return edges
 }
 

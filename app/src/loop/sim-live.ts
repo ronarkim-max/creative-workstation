@@ -21,7 +21,7 @@ import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, stepPushCpu, type PushFieldSettings, type PushState } from './push-field.ts'
 import { isPushNode, pushNodeSettings } from './push-node.ts'
-import { edgesInto, reachSet } from '../model/graph-index.ts'
+import { edgesInto, reachSet, withGraphScope } from '../model/graph-index.ts'
 
 /**
  * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
@@ -219,7 +219,9 @@ export class SimLive {
     for (const id of oscIds(p)) this.ensureOsc(id, oscSettings(p.composition.nodes[id]!))
     for (const id of livePushIds(p)) this.ensurePush(id, pushNodeSettings(p.composition.nodes[id]!, () => 0)) // 열쇠(count|seed)는 조절 입력과 무관
   }
-  step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
+  /** 결과 한 바퀴. 작품(p)은 읽기만 — 그래서 바퀴 동안 구성 색인·0-지연 판정을 한 번만 만든다(Q-PERF-1 withGraphScope, 얼지 않은 객체도) */
+  step(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> { return withGraphScope(() => this.lap(p, t, dt, off)) }
+  private lap(p: Project, t: number, dt: number, off?: ReadonlySet<NodeId>): Map<NodeId, number> {
     const live = new Map<NodeId, number>(), o = off && off.size ? off : undefined, rec = this.recorder
     rec?.begin(p, t, dt)
     // 상태 노드가 받은 조절 입력: 계산한 그 값을 그대로 기록(다시 계산하지 않음)

@@ -169,9 +169,17 @@ export function validateStructure(composition: Composition): ValidationIssue[] {
   if (isFrozenComposition(composition)) structureChecked.set(composition, issues.map((x) => ({ ...x })))
   return issues
 }
+/**
+ * Q-PERF-3(11-25 '코드로'): 얼린 구성에서 — 노드 검사는 노드 객체마다 한 번(작품 기록은 바뀐 노드만 새 객체) ·
+ * 연결 검사(끝점·중복·single 입력)는 연결 기록과 노드마다 포트 배열이 앞 판과 같은 객체면 앞 판의 결과 그대로. 내놓는 문제의 **순서·글은 전과 같다**(같은 순서로 이어 붙임).
+ * 전: 1000노드 거래 한 번마다 노드·연결 전부 다시(거래 시간의 약 45%).
+ */
+const nodeChecked = new WeakMap<Node, readonly ValidationIssue[]>()
+let lastEdgeCheck: { edges: Composition['edges']; ports: Map<string, Node['ports']>; issues: readonly ValidationIssue[] } | null = null
 function structureFresh(composition: Composition): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const { nodes, edges } = composition
+  const frozen = isFrozenComposition(composition)
 
   checkRecord('노드', 'duplicate-node-id', nodes, issues)
   checkRecord('엣지', 'duplicate-edge-id', edges, issues)
@@ -180,9 +188,28 @@ function structureFresh(composition: Composition): ValidationIssue[] {
 
   for (const key of Object.keys(nodes)) {
     const node = nodes[key]
-    if (node) checkNode(node, issues)
+    if (!node) continue
+    if (!frozen) { checkNode(node, issues); continue }
+    let mine = nodeChecked.get(node)
+    if (!mine) { const out: ValidationIssue[] = []; checkNode(node, out); nodeChecked.set(node, mine = out) }
+    for (const x of mine) issues.push({ ...x })
   }
 
+  if (frozen && lastEdgeCheck && lastEdgeCheck.edges === edges && samePorts(lastEdgeCheck.ports, nodes)) { for (const x of lastEdgeCheck.issues) issues.push({ ...x }); return issues }
+  const edgeIssues: ValidationIssue[] = []
+  edgeChecks(nodes, edges, edgeIssues)
+  if (frozen) lastEdgeCheck = { edges, ports: new Map(Object.keys(nodes).map((k) => [k, nodes[k]!.ports])), issues: edgeIssues.map((x) => ({ ...x })) }
+  issues.push(...edgeIssues)
+  return issues
+}
+/** 노드 목록(열쇠)과 노드마다 포트 배열이 같은 객체인가 */
+function samePorts(prev: Map<string, Node['ports']>, nodes: Composition['nodes']): boolean {
+  const keys = Object.keys(nodes)
+  if (keys.length !== prev.size) return false
+  for (const k of keys) { const n = nodes[k]; if (!n || prev.get(k) !== n.ports) return false }
+  return true
+}
+function edgeChecks(nodes: Composition['nodes'], edges: Composition['edges'], issues: ValidationIssue[]): void {
   const seenPairs = new Set<string>()
   const inputCount = new Map<string, number>()
   for (const key of Object.keys(edges)) {
@@ -207,8 +234,6 @@ function structureFresh(composition: Composition): ValidationIssue[] {
       issues.push({ code: 'single-input-occupied', message: `single 입력 ${slot}에 엣지 ${count}개 연결됨` })
     }
   }
-
-  return issues
 }
 
 function validateLayout(composition: Composition, layout: EditorLayout, issues: ValidationIssue[]): void {
