@@ -202,7 +202,11 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode' };
       run.calls.push(rec);
       cmBox = cmBox || createSandbox({ node: node() });
-      run.cm = run.cm || createFacade({ sandbox: cmBox, capabilities: () => capsFrom(toolList(av)), callTool: (tool, a) => call(run, av, tool, a), project: () => ({ apps: Object.fromEntries(Object.entries(av).map(([k, v]) => [k, !!(v && v.ok)])) }), now });
+      if (!run.cm) { // CM-01 broker(등록 ∩ 연결 · run 허락 · schema · 공통 정책 · journal)가 유일한 관문 — mcp route = 이 부름의 같은 call()
+        const { createBroker, mcpRoute } = require('./cm-broker.cjs');
+        const broker = createBroker({ registry: require('./cm-registry.cjs').createRegistry(), journal: require('./cm-journal.cjs').createJournal(), routes: { mcp: mcpRoute() }, session: () => session(run), now });
+        run.cm = createFacade({ sandbox: cmBox, broker, project: () => ({ apps: Object.fromEntries(Object.entries(av).map(([k, v]) => [k, !!(v && v.ok)])) }), now });
+      }
       const r = await run.cm.call(name, args);
       rec.ok = !r.isError;
       return { text: String(r.text).slice(0, 100000), isError: !!r.isError };
@@ -373,7 +377,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
 
   /** PICK-APPS-01: 긴 부름 전 빠른 확인(고른 앱만 · 안 붙은 TD·Max는 그 앱만 깨움) */
   const check = (apps) => checkApps({ car, pd, ensure: hub ? ensure : null, wake }, apps);
-  return { prepare, check, undoLast, last: merged, _call: call, _servers: servers, _run: () => current };
+  /** CM-01: Capability Broker가 붙는 지금 부름(끝났으면 null) — broker의 mcp route가 직접 길과 **같은 call**을 부름(같은 정책·호출 상한·기록·되돌리기) */
+  const session = (r = current) => (r && !r.done ? { av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a) => call(r, r.servers, n, a), done: () => r.done } : null);
+  return { prepare, check, undoLast, last: merged, session, _call: call, _servers: servers, _run: () => current };
 }
 
 /** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */

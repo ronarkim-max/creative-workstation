@@ -211,10 +211,14 @@ test('ai-mcp: CW_CODE_MODE 꺼짐이면 도구 목록에 cm_ 없음 · 켜면(hy
   const p1 = await on.prepare({ apps: ['blender'] });
   assert.ok(p1.tools.includes('cm_execute') && p1.allowed.includes('mcp__cw__cm_execute'));
   const run = on._run();
-  const r = await on._call(run, run.servers, 'cm_execute', { code: 'const s = await tools.call("blender.get_scene_info", {}); return s.data.objects.map((o) => o.name)' });
+  const r = await on._call(run, run.servers, 'cm_execute', { code: 'const s = await tools.call("blender.scene.inspect", {}); let w; try { await tools.call("blender.code.execute", { code: "import os" }) } catch (e) { w = String(e).slice(0, 40) } return { names: s.data.objects.map((o) => o.name), w, found: (await capabilities.search({ query: "blender" })).map((c) => c.id) }' });
   assert.equal(r.isError, false, r.text);
-  assert.deepEqual(JSON.parse(r.text).value, ['Cube']);
-  assert.deepEqual(run.calls.map((c) => [c.name, c.route, c.ok]), [['cm_execute', 'code-mode', true], ['blender_get_scene_info', 'direct', true]]);
+  const v = JSON.parse(r.text);
+  assert.match(v.runId, /^run_[0-9a-f]{24}$/); // 진짜 CM-01 broker가 만든 runId
+  assert.deepEqual(v.value.names, ['Cube']); assert.match(v.value.w, /capability-not-allowed/); // 쓰기 capability는 run 허락 목록에 없음
+  assert.ok(!v.value.found.includes('blender.code.execute') && v.value.found.includes('blender.scene.inspect'));
+  assert.equal(JSON.parse((await on._call(run, run.servers, 'cm_inspect', { runId: v.runId })).text).journal.calls.length >= 1, true);
+  assert.deepEqual(run.calls.map((c) => [c.name, c.route, c.ok]), [['cm_execute', 'code-mode', true], ['blender_get_scene_info', 'direct', true], ['cm_inspect', 'code-mode', true]]); // 쓰기는 call()까지 안 옴
   await p1.finish();
 });
 

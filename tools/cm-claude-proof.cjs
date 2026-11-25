@@ -2,7 +2,7 @@
 'use strict';
 /**
  * CODE-MODE-HYBRID-01 CM-02 증명: **사람의 구독 Claude Code CLI**(로그인된 `claude`)가 앱의 'cw' MCP 서버(진짜 프록시·진짜 다리)에서
- * cm_execute를 한 번 불러, 격리 worker 안 프로그램이 tools.call('blender.get_scene_info')로 (가짜) 앱 안 Blender를 읽는지 본다.
+ * cm_execute를 한 번 불러, 격리 worker 안 프로그램이 tools.call('blender.scene.inspect')로 (가짜) 앱 안 Blender를 읽는지 본다.
  * 앱 인자 그대로(--strict-mcp-config · --allowedTools = 이 부름의 도구만 · Bash/Write/Web 막음). 출력만 --output-format json(usage 보려고).
  * 등급: 실모델 · 실 MCP 프록시 · 가짜 Blender(실 bpy 아님). 종량제 API 키(ANTHROPIC_API_KEY 등)가 env에 있으면 멈춤 — 구독만.
  * 쓰는 법(저장소 맨 위에서): node tools/cm-claude-proof.cjs     · 한 번만 부름(자동 재시도 없음)
@@ -21,7 +21,7 @@ const car = { status: () => ({ kind: 'embedded', state: 'ready', opened: 'probe.
   const m = createAiMcp({ car, node: () => ({ command: process.execPath }), codeMode: true });
   const p = await m.prepare({ apps: ['blender'] });
   const args = claudeArgs(p).map((a) => (a === 'text' ? 'json' : a));
-  const prompt = 'Call the MCP tool mcp__cw__cm_execute exactly once. Its code argument must be: const s = await tools.call("blender.get_scene_info", {}); return s.data.objects.map((o) => o.name); Then reply with only the returned list.';
+  const prompt = 'Call the MCP tool mcp__cw__cm_execute exactly once. Its code argument must be: const s = await tools.call("blender.scene.inspect", {}); return s.data.objects.map((o) => o.name); Then reply with only the returned list.';
   const t0 = Date.now();
   // 비동기로(spawnSync면 이 프로세스의 MCP 다리가 멈춰 답을 못 함)
   const r = await new Promise((res) => {

@@ -5,13 +5,13 @@
 ## 1. 무엇이 새로 되나
 AI(구독 Claude CLI)가 MCP 도구 네 개(`cm_search`·`cm_describe`·`cm_execute`·`cm_inspect`)만 받고, `cm_execute`로 **짧은 async JS 프로그램 하나**를 보내 그 안에서 조건·반복·여러 읽기·데이터 가공을 한 번에 한다. 프로그램은 격리 worker 안에서만 돌고, 바깥과는 SDK 다섯 가지로만 닿는다:
 `capabilities.search(q)` · `capabilities.describe(ids)` · `tools.call(id, args)` → CallResult(계약) · `artifacts.read(handle, {offset, limit})` · `project.inspect()` (+ `console.log`, 8KiB까지).
-worker 안 `tools.call`은 **기존 `ai-mcp.cjs`의 `call()`을 그대로** 거친다 → 직접 MCP 길과 같은 정책(cm-policy `checkCall`)·같은 세션 상한(MAX_CALLS 120)·같은 기록. CM-02는 **읽기(effect `read`)만** 허락한다(쓰기는 CM-03).
+worker 안 `tools.call`은 **진짜 CM-01 broker**(`cm-broker.cjs` — 등록 ∩ 연결 · run 허락 목록 · schema · 공통 정책 `checkCall` · journal)를 지나 broker의 mcp route = **기존 `ai-mcp.cjs`의 `call()`** 로 간다 → 직접 MCP 길과 같은 정책·같은 세션 상한(MAX_CALLS 120)·같은 기록. runId(`run_…`)·한도·허락 목록은 `broker.createRun`이 만든다. CM-02는 **읽기(effect `read`)만** 허락한다(쓰기는 CM-03).
 
 | 파일 | 역할 |
 |---|---|
 | `desktop/cm-sandbox.cjs` | 호스트 쪽: 격리 프로세스 띄우기·한도·CPU 감시·벽시계·취소(SIGKILL)·동시 2/줄 8·줄 JSON 검사·SDK 이름 허락 목록 |
 | `desktop/cm-sandbox-child.cjs` | 안쪽: QuickJS(wasm) 엔진에 SDK만 넣고 실행 · 메모리/스택/CPU/반환 상한 · 위험 열쇠 버리는 JSON 해석 · 네트워크·파일 모듈 로드 막기 |
-| `desktop/cm-facade.cjs` | façade 도구 4개 · 서버가 runId·허락 목록을 만듦 · 큰 답은 run 범위 handle · runId별 기록 · CM-01 broker 표면(createRun·call·search·describe·inspect·endRun) 어댑터 |
+| `desktop/cm-facade.cjs` | façade 도구 4개 · broker 위(앱 경로): createRun(읽기 capability만 요청)→call→endRun · 큰 답(>4KiB)은 run 범위 handle · broker 없을 때(단위 시험)의 임시 등록(ASSUMPTION CM02-REG) |
 | `desktop/ai-mcp.cjs` | 플래그 켤 때만 façade 도구를 목록에 더하고 `cm_*`를 façade로(그 밖 경로 무변경) |
 | `tools/cm-claude-proof.cjs` | 사람 PC의 구독 CLI로 실제 증명(아래 5절) |
 | `desktop/cm-sandbox.test.cjs` | 공격·한도·façade·통합 시험 18개 |
@@ -60,13 +60,13 @@ CM-00 기준선(patch-control-code vm 격리 프로세스 p50 67ms)보다 시작
 | 12 | QuickJS 없음(포장본 등) | runtime-unavailable — 자유 코드 안 엶(설계 6절) | — |
 | 14 | 바깥 겹 탐침(같은 플래그) | 쓰기·다른 파일 읽기·spawn·Worker = ERR_ACCESS_DENIED · net/http/dns/fs 모듈 throw · env 0 · (Linux) 네트워크 ENETUNREACH | 파일 안 생김 |
 | 16 | 위조 runId(AI가 runId·한도 지정) · 권한 밖 capability(쓰기 `blender.execute_code`) · 위조 handle · 다른 run의 handle · 위조 inspect | 서버 runId로 덮음 · capability-not-allowed(호스트 도구까지 안 감) · bad-handle · run-unknown | 쓰기 도구 호출 0 |
-| 17 | ai-mcp 통합(플래그 꺼짐/켜짐) | 꺼지면 cm_ 없음 · 켜면 cm_execute → 같은 call() → blender_get_scene_info(direct) | 기록 두 줄(code-mode·direct) |
+| 17 | ai-mcp 통합(플래그 꺼짐/켜짐, **진짜 broker**) | 꺼지면 cm_ 없음 · 켜면 cm_execute → broker(`run_…`) → 같은 call() → blender_get_scene_info(direct) · 쓰기 `blender.code.execute`는 capability-not-allowed(검색에도 안 나옴) · cm_inspect에 journal | 기록: code-mode·direct·code-mode(쓰기 0) |
 | 18 | CM-01 broker 표면 위 façade(가짜 broker) | runId = broker · 허락 밖 거절 · createRun→call→endRun | — |
 등급: 진짜 격리 프로세스·진짜 stdio RPC·진짜 MCP 프록시(시험 17·증명 스크립트) / **가짜 Blender·가짜 broker**(실앱·실 broker 아님).
 
 ## 5. 실제 Claude 구독 CLI 호출 — **UNVERIFIED**
 - 이 클라우드 VM의 `claude` 2.1.332로 `tools/cm-claude-proof.cjs`를 두 번(첫 번째는 증명 스크립트의 spawnSync 교착 결함 — 고친 뒤 한 번) 돌렸으나 둘 다 **CLI 인증 실패**("Authentication error"), 도구 호출 0, usage 0 토큰(비용 0). 이 VM의 CLI는 사람 구독으로 로그인돼 있지 않다 → 실모델 증거 없음. 자동 재시도 안 함.
-- 같은 스크립트를 가짜 claude(진짜 프록시 프로세스·JSON-RPC)로 돌리면 PASS(cm_execute code-mode → blender_get_scene_info direct, 값 `["Cube","Light","Camera"]`) — **배선 증거일 뿐 실모델 아님**.
+- 같은 스크립트를 가짜 claude(진짜 프록시 프로세스·JSON-RPC)로 돌리면 PASS(cm_execute code-mode → blender_get_scene_info direct, 값 `["Cube","Light","Camera"]`, capability `blender.scene.inspect`) — **배선 증거일 뿐 실모델 아님**.
 - 사람 PC 절차: 요청표 CM-T05.
 
 ## 6. Philosophy fit
@@ -77,5 +77,5 @@ CM-00 기준선(patch-control-code vm 격리 프로세스 p50 67ms)보다 시작
 - **포장본에 QuickJS 파일이 없음**: 포장 스크립트는 `desktop/*.cjs`만 복사 → 포장본에서는 runtime-unavailable(안전하게 꺼짐). 세 패키지(~1.5MB, MIT)를 포장에 넣는 일은 CM-07(Windows 포장)에서.
 - Electron `ELECTRON_RUN_AS_NODE` + `--permission` 동작, 시스템 node가 20 이하일 때(`--permission` 이름 다름) — PC 미확인. 실패하면 worker-crashed로 정직하게 실패(자유 코드 안 돎).
 - CPU 한도는 "엔진 시간"이며 여러 RPC를 동시에 기다리는 동안 GC 폭주는 벽시계 15s로만 잡힘.
-- capability 목록은 임시(ASSUMPTION CM02-REG: 그 부름의 읽기 도구에서 만듦) — CM-01 `cm-registry`/`cm-broker`가 push되면 `createFacade({ broker })`로 바꿈(어댑터·시험 준비됨).
+- 앱 경로는 진짜 broker를 씀. broker 없는 `createFacade`(임시 등록 ASSUMPTION CM02-REG)는 단위 시험용으로만 남음. broker는 64KiB 넘는 답을 자르고(큰 결과 handle은 CM-05), façade는 4KiB~64KiB를 handle로 나눠 읽게 함 — 64KiB 넘는 원본은 아직 끝까지 못 읽음(CM-05).
 - `patch-control-code.cjs`(Pd `pd_run_code`)는 아직 옛 vm+--permission 격리(CM-00 T-04: env 상속·네트워크). 이 worker로 옮기는 것은 CM-T04 사용자 답(코드로/기능으로) 뒤 CM-04에서 — 지금 손대지 않음.
