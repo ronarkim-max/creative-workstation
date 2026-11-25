@@ -303,6 +303,9 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         if (el.dataset.form !== formText) el.dataset.form = formText
         const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')
         if (el.dataset.sim !== simText) el.dataset.sim = simText
+        // RUST-ON-01: 입자 시뮬레이션마다 지금 도는 판(rs = Rust wasm · js) — 설정 한 줄(⌘K '설정')을 바꾸면 다음 바퀴에 바뀜
+        const implText = simIds.map((id) => `${id}:${(simBook.entries.get(id)?.sim as { impl?: string } | undefined)?.impl ?? 'js'}`).join(',')
+        if (el.dataset.simImpl !== implText) el.dataset.simImpl = implText
         const { voices, over } = fmVoices(proj, clock.current, (id) => plugFactor(proj, id, clock.current), probeOff.size ? probeOff : undefined, liveVals)
         const ev = exprVoices(proj, clock.current, probeOff.size ? probeOff : undefined, liveVals)
         v?.update(voices, clock.current, ev.voices)

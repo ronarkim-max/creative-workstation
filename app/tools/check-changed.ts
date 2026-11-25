@@ -55,6 +55,12 @@ for (const f of changed) {
     if (f.startsWith('app/src/')) widen(e2eAll ? 'all' : 'core', `앱 소스 바뀜 → 화면 시험 ${e2eAll ? '전부' : '핵심 묶음(@core)'}: ${f}`)
     continue
   }
+  // RUST-ON-01: 저장소에 넣은 Rust wasm 바이트·출처 매니페스트 → 그 wasm을 싣는 시험 + 앱 화면 핵심 묶음(바이트가 바뀌면 결과 계산이 바뀜)
+  if (/^app\/src\/loop\/rust\/[^/]+\.(wasm|json)$/.test(f)) {
+    plan.unitFiles.push('tools/rust-wasm-manifest.test.ts', 'src/loop/particles-rs.test.ts', 'src/loop/push-rs.test.ts')
+    widen(e2eAll ? 'all' : 'core', `Rust wasm 바뀜 → 화면 시험 ${e2eAll ? '전부' : '핵심 묶음(@core)'}: ${f}`)
+    continue
+  }
   if (/^(desktop|integrations)\//.test(f)) { plan.desktop = true; continue }
   if (/^app\/public\//.test(f)) { widen('all', `public 바뀜 → 화면 시험 전부: ${f}`); continue }
   plan.full = true; plan.why.push(`분류 못 함 → 전체: ${f}`)

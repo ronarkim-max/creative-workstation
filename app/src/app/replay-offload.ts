@@ -5,6 +5,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import workerFile from './replay-worker.ts?worker&url'
 import { boxWorkerUrl } from './js-box.ts'
+import { rustEngine } from './rust-engine-setting.ts'
 import { ReplayOffload, type ReplayPort, type ReplayReply, type ReplayRequest, type ReplayState } from './replay-offload-core.ts'
 import type { NodeId, Project } from '../model/types.ts'
 
@@ -16,7 +17,7 @@ function workerPort(): ReplayPort | null {
     let reply: (r: ReplayReply) => void = () => {}, fail: (why: string) => void = () => {}
     w.onmessage = (e: MessageEvent<ReplayReply>) => reply(e.data)
     w.onerror = (e) => { e.preventDefault(); fail(e.message || '스레드 오류'); w.terminate() }
-    return { post: (m: ReplayRequest) => w.postMessage(m), onReply: (f) => { reply = f }, onFail: (f) => { fail = f } }
+    return { post: (m: ReplayRequest) => w.postMessage({ ...m, rust: rustEngine.get() }), onReply: (f) => { reply = f }, onFail: (f) => { fail = f } }
   } catch { return null }
 }
 let shared: ReplayOffload | null = null

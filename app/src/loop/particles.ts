@@ -11,7 +11,7 @@
  * 정직: CPU 계산 + Canvas 2D 그리기(GPU 아님). 결정적(같은 seed·같은 입력열이면 같은 상태). 그래프의 force 입력을 실제로 읽는다.
  */
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
-import { seededRandom } from './signal.ts'
+import { seededRandom, seededRandomAt } from './signal.ts'
 import { SIM_RELATION_PORTS } from '../model/relation-ports.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
@@ -58,13 +58,20 @@ const WRAP = Int32Array.from({ length: GRID + 6 }, (_, k) => (k - 3 + GRID * 4) 
 /** d − Math.round(d) — 위치가 [0,1]이라 d ∈ [−1,1]이면 비교 셋으로(값 같음), 밖이면 원래 식 */
 const wrapDelta = (d: number) => (d >= 0.5 ? (d <= 1 ? d - 1 : d - Math.round(d)) : d < -0.5 ? (d >= -1 ? d + 1 : d - Math.round(d)) : d)
 
+/** RUST-ON-01: 판을 옮길 때 넘기는 숨은 상태 */
+export interface ParticleHidden { drawn: number; ring: Float32Array[] }
+export interface ParticleResume extends ParticleHidden { x: ArrayLike<number>; y: ArrayLike<number>; a: ArrayLike<number>; t: number; lastSpeed: number }
+export const PARTICLE_MAX_LAG = MAX_LAG
+
 export class ParticleSim {
   readonly count: number
   readonly seed: number
   readonly x: Float32Array
   readonly y: Float32Array
   readonly a: Float32Array
-  private readonly rand: () => number
+  private rand: () => number
+  /** RUST-ON-01: 지금까지 뽑은 난수 수(생성 3n + 단계마다 n) — 판을 옮길 때 난수 위치를 잇는 데 */
+  private drawn: number
   /** 지금까지 지난 시뮬레이션 시간(초) */
   t = 0
   /** 마지막 단계의 입자 빠르기(화면 너비/초). 이 모형에선 모든 입자가 같다 */
@@ -72,7 +79,7 @@ export class ParticleSim {
 
   constructor(count: number, seed: number) {
     this.count = count; this.seed = seed
-    this.rand = seededRandom(seed * 7919 + 1)
+    this.rand = seededRandom(seed * 7919 + 1); this.drawn = 3 * count
     this.x = new Float32Array(count); this.y = new Float32Array(count); this.a = new Float32Array(count)
     for (let i = 0; i < count; i++) { this.x[i] = this.rand(); this.y[i] = this.rand(); this.a[i] = this.rand() * TAU }
     this.nx = new Float32Array(count); this.cs = new Float64Array(count); this.sn = new Float64Array(count)
@@ -101,6 +108,7 @@ export class ParticleSim {
     if (!(dt > 0) || !Number.isFinite(dt)) return
     const f = Number.isFinite(force) ? Math.max(0, Math.min(4, force)) : 0
     const n = this.count, { x, y, a, cs, sn, cellStart, cellFill, cellList, cellOf, nx } = this
+    this.drawn += n // 아래 입자마다 난수 하나
     // 칸 나누기(CSR) — 칸 안은 입자 번호 순(전의 buckets[c].push(i)와 같은 순서)
     cellFill.fill(0)
     for (let i = 0; i < n; i++) { const c = (Math.floor(x[i]! * GRID) % GRID) * GRID + (Math.floor(y[i]! * GRID) % GRID); cellOf[i] = c; cellFill[c]!++ }
@@ -143,6 +151,25 @@ export class ParticleSim {
       y[i] = (((y[i]! + Math.sin(a[i]!) * v * dt) % 1) + 1) % 1
     }
     this.t += dt
+  }
+
+  /**
+   * RUST-ON-01 숨은 상태(판을 옮길 때 — particles-rs.ts): 뽑은 난수 수 + lag 고리(앞 = 가장 오래된 것, 복사본).
+   * 보이는 상태(x·y·a·t·lastSpeed)와 이것을 합치면 다음 단계가 비트까지 같다.
+   */
+  hidden(): ParticleHidden {
+    const n = this.count, ring: Float32Array[] = []
+    for (let k = 0; k < this.ringLen; k++) { const s0 = ((this.ringStart + k) % (MAX_LAG + 1)) * n; ring.push(this.ring.slice(s0, s0 + n)) }
+    return { drawn: this.drawn, ring }
+  }
+  /** RUST-ON-01: 보이는 상태 + 숨은 상태에서 JS 판을 다시 만듦(값은 복사) — 다음 단계가 원래 시뮬레이션과 비트까지 같다 */
+  static resume(count: number, seed: number, s: ParticleResume): ParticleSim {
+    const sim = new ParticleSim(count, seed), n = count
+    if (s.x.length !== n || s.y.length !== n || s.a.length !== n || s.ring.length > MAX_LAG + 1 || s.ring.some((r) => r.length !== n)) throw new Error('이어받을 상태 크기가 다름')
+    sim.x.set(s.x); sim.y.set(s.y); sim.a.set(s.a); sim.t = s.t; sim.lastSpeed = s.lastSpeed
+    sim.rand = seededRandomAt(seed * 7919 + 1, s.drawn); sim.drawn = s.drawn
+    s.ring.forEach((r, k) => sim.ring.set(r, k * n)); sim.ringStart = 0; sim.ringLen = s.ring.length
+    return sim
   }
 
   /**
