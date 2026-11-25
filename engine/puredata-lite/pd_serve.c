@@ -4,7 +4,7 @@
  *   캔버스 저장 글(canvas "saveto" — Pd가 .pd 파일에 쓰는 바로 그 글) · 그 글로 되돌리기 · 제자리 지우기·옮기기 ·
  *   상자별 신호/제어 입출구 · 하위 패치 · 배열 값 읽기 · 상자 미리 만들어 보기(probe).
  * 요청: "<명령> <바이트 수>\n<본문>" · 답: "OK <바이트 수>\n<본문>" 또는 "ERR <바이트 수>\n<이유>".
- * 명령: FUDI · GRAPH · SAVE · LOAD · DEL · MOVE · RENDER · FLOAT · LISTEN · TAKE · LOG · ARRAY · PROBE · CANON · QUIT (아래 main).
+ * 명령: FUDI · GRAPH · SAVE · LOAD · DEL · MOVE · RENDER · INTROSPECT(계측: 실제 DSP 순서·객체별 CPU·다채널) · FLOAT · LISTEN · TAKE · LOG · ARRAY · PROBE · CANON · QUIT (아래 main).
  * 파일 I/O 없음(저장 글은 메모리 binbuf). 그리기(RENDER)와 조작은 한 스레드에서 차례로 — 조작이 그리기 도중에 끼어들지 않는다.
  * 쓰기: build-serve.sh → $OUT/pd-serve. Pd·libpd는 BSD-3(LICENSE.txt). */
 #include <stdio.h>
@@ -120,9 +120,123 @@ static int load(const char *name, const char *text, int len) {
   return 1;
 }
 
+/* ---- INTROSPECT: 계측(앞 dsptest_host.c를 옮김 — 한 바이너리) -------------------------------------------------
+ * (1) 실제 DSP 정렬 순서: 클래스 "dsp" 메서드(me_fun)를 트램펄린으로 바꿔 d_ugen.c가 mess1(obj,"dsp")로 부르는 순서를 기록.
+ * (2) 객체별 CPU: 링커 --wrap=dsp_add,dsp_addv로 객체마다 사슬에 넣는 perform 칸을 기록 → 정렬 뒤 그 칸만 시간 재는 트램펄린으로.
+ * 계측은 INTROSPECT 명령 안에서만 켜진다(instr_on). 끝나면 DSP를 다시 정렬해 트램펄린 없는 원래 사슬로 돌아간다.
+ * Pd 소스는 고치지 않는다. 오프라인 블록 처리(실시간 오디오 스레드 아님). */
+#include <time.h>
+#include <unistd.h>
+struct ugen_prefix { t_int *chain; int size; }; /* d_ugen.c struct _instanceugen 앞 두 칸(같은 판 f009fd8 고정) */
+#define UG ((struct ugen_prefix *)pd_this->pd_ugen)
+#define MAXOBJ 4096
+typedef struct { t_gobj *g; char path[64]; char text[160]; } objrec;
+static objrec objs[MAXOBJ]; static int nobj = 0, instr_on = 0;
+static int find_obj(void *p) { for (int i = 0; i < nobj; i++) if ((void *)objs[i].g == p) return i; return -1; }
+static void walk(t_canvas *gl, const char *prefix) {
+  int idx = 0;
+  for (t_gobj *y = gl->gl_list; y; y = y->g_next, idx++) {
+    if (nobj >= MAXOBJ) return;
+    objrec *r = &objs[nobj++]; r->g = y;
+    snprintf(r->path, sizeof r->path, "%s%s%d", prefix, *prefix ? "/" : "", idx);
+    t_object *ob = pd_checkobject(&y->g_pd); r->text[0] = 0;
+    if (ob && ob->te_binbuf) { char *b; int n; binbuf_gettext(ob->te_binbuf, &b, &n); snprintf(r->text, sizeof r->text, "%.*s", n, b); freebytes(b, n); }
+    if (pd_class(&y->g_pd) == canvas_class) { char p[64]; strcpy(p, r->path); walk((t_canvas *)y, p); }
+  }
+}
+#define MAXCLS 512
+static t_class *cls[MAXCLS]; static t_gotfn cls_orig[MAXCLS]; static int ncls = 0;
+static int order[MAXOBJ * 2]; static int norder = 0; static int cur_obj = -1;
+static void tramp_dsp(t_pd *x, t_signal **sp) {
+  t_class *c = *x; int k; for (k = 0; k < ncls; k++) if (cls[k] == c) break;
+  if (!instr_on) { if (k < ncls) ((void (*)(t_pd *, t_signal **))cls_orig[k])(x, sp); return; }
+  int o = find_obj(x), prev = cur_obj;
+  if (norder < MAXOBJ * 2) order[norder++] = o;
+  cur_obj = o;
+  if (k < ncls) ((void (*)(t_pd *, t_signal **))cls_orig[k])(x, sp);
+  cur_obj = prev;
+}
+static t_methodentry *mlist(t_class *c) {
+#ifdef PDINSTANCE
+  return c->c_methods[pd_this->pd_instanceno];
+#else
+  return c->c_methods;
+#endif
+}
+static void hook_class(t_class *c) {
+  for (int k = 0; k < ncls; k++) if (cls[k] == c) return;
+  if (ncls >= MAXCLS) return;
+  t_symbol *dsp = gensym("dsp"); t_methodentry *m = mlist(c);
+  for (int i = 0; i < c->c_nmethod; i++) if (m[i].me_name == dsp) { cls[ncls] = c; cls_orig[ncls] = m[i].me_fun; ncls++; m[i].me_fun = (t_gotfn)tramp_dsp; return; }
+}
+#define MAXSLOT 65536
+static int slot_at[MAXSLOT], slot_obj[MAXSLOT]; static int nslot = 0;
+void __real_dsp_add(t_perfroutine f, int n, ...);
+void __real_dsp_addv(t_perfroutine f, int n, t_int *vec);
+void __wrap_dsp_addv(t_perfroutine f, int n, t_int *vec) {
+  if (instr_on && nslot < MAXSLOT) { slot_at[nslot] = UG->size - 1 < 0 ? 0 : UG->size - 1; slot_obj[nslot] = cur_obj; nslot++; }
+  __real_dsp_addv(f, n, vec);
+}
+void __wrap_dsp_add(t_perfroutine f, int n, ...) {
+  t_int v[64]; va_list ap; va_start(ap, n); for (int i = 0; i < n && i < 64; i++) v[i] = va_arg(ap, t_int); va_end(ap);
+  __wrap_dsp_addv(f, n, v);
+}
+static int *slotmap = 0; static t_perfroutine *slotorig = 0; static int mapsize = 0;
+static double obj_ns[MAXOBJ]; static long obj_calls[MAXOBJ]; static double other_ns = 0;
+static inline double now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
+static t_int *tramp_perf(t_int *w) {
+  int s = (int)(w - UG->chain); int k = (s >= 0 && s < mapsize) ? slotmap[s] : -1;
+  if (k < 0) return w;
+  double t0 = now_ns(); t_int *nx = slotorig[s](w); double dt = now_ns() - t0;
+  int o = slot_obj[k]; if (o >= 0) { obj_ns[o] += dt; obj_calls[o]++; } else other_ns += dt;
+  return nx;
+}
+static void patch_chain(void) {
+  mapsize = UG->size; slotmap = malloc(sizeof(int) * mapsize); slotorig = malloc(sizeof(t_perfroutine) * mapsize);
+  for (int i = 0; i < mapsize; i++) slotmap[i] = -1;
+  for (int k = 0; k < nslot; k++) { int s = slot_at[k]; if (s < 0 || s >= mapsize) continue; slotmap[s] = k; slotorig[s] = (t_perfroutine)UG->chain[s]; UG->chain[s] = (t_int)tramp_perf; }
+}
+static long rss_kb(void) { long a = 0, r = 0; FILE *f = fopen("/proc/self/statm", "r"); if (f) { if (fscanf(f, "%ld %ld", &a, &r) != 2) r = 0; fclose(f); } return r * (sysconf(_SC_PAGESIZE) / 1024); }
+static double timer_overhead(void) { double t0 = now_ns(); volatile double z = 0; for (int i = 0; i < 20000; i++) { double a = now_ns(); z += now_ns() - a; } return (now_ns() - t0) / 20000.0; }
+static long rss_start = 0;
+static void set_dsp(int on) { t_atom a; SETFLOAT(&a, on); pd_typedmess(gensym("pd")->s_thing, gensym("dsp"), 1, &a); }
+/* INTROSPECT <초> [채널 수] — 지금 pd-canvas를 계측하며 그려 본다. 답: 보고 JSON 한 줄 + "\n" + float32 교차(채널 수) 바이트.
+ * 프로브는 부르는 쪽이 [dac~ 3 …] 탭을 붙여 둔다. 끝나면 계측을 끄고 채널 2·원래 DSP 상태로 돌아감. */
+static int introspect(const char *body, int rate) {
+  double secs = 0; int nch = 2; if (sscanf(body, "%lf %d", &secs, &nch) < 1 || secs < 0) return 0; if (nch < 2) nch = 2; if (nch > 64) nch = 64;
+  int prev = pd_getdspstate(), bs = libpd_blocksize();
+  long rss1 = rss_kb();
+  set_dsp(0);
+  nobj = 0; norder = 0; nslot = 0; other_ns = 0; cur_obj = -1; memset(obj_ns, 0, sizeof obj_ns); memset(obj_calls, 0, sizeof obj_calls);
+  walk(canvas_named("pd-canvas"), "");
+  hook_class(canvas_class); for (int i = 0; i < nobj; i++) hook_class(pd_class(&objs[i].g->g_pd));
+  libpd_init_audio(0, nch, rate);
+  instr_on = 1;
+  double ts0 = now_ns(); set_dsp(1); double sort_ns = now_ns() - ts0;
+  int chainsize = UG->size; patch_chain();
+  int frames = (int)(secs * rate) / bs * bs;
+  float *in = calloc(bs * 2, sizeof(float)); float *aud = malloc(sizeof(float) * (size_t)(frames > 0 ? frames : 1) * nch);
+  double tr0 = now_ns();
+  for (int k = 0; k < frames; k += bs) libpd_process_float(1, in, aud + (size_t)k * nch);
+  double render_ns = now_ns() - tr0;
+  long rss2 = rss_kb();
+  instr_on = 0; set_dsp(0); free(slotmap); free(slotorig); slotmap = 0; slotorig = 0; mapsize = 0;
+  libpd_init_audio(0, 2, rate); if (prev) set_dsp(1);
+  int ll = pde_takelog();
+  putf("{\"engine\":\"pd-serve-instrumented\",\"sr\":%d,\"block\":%d,\"nch\":%d,\"frames\":%d,\"chainSize\":%d,", rate, bs, nch, frames, chainsize);
+  putf("\"sortNs\":%.0f,\"renderNs\":%.0f,\"otherNs\":%.0f,\"rssKb\":{\"start\":%ld,\"afterPatch\":%ld,\"afterRender\":%ld},\"timerOverheadNs\":%.1f,", sort_ns, render_ns, other_ns, rss_start, rss1, rss2, timer_overhead());
+  puts_("\"objects\":["); for (int i = 0; i < nobj; i++) { putf("%s{\"path\":", i ? "," : ""); jstr(objs[i].path); puts_(",\"text\":"); jstr(objs[i].text); putf(",\"ns\":%.0f,\"calls\":%ld}", obj_ns[i], obj_calls[i]); } puts_("],");
+  puts_("\"dspOrder\":["); { int w = 0; for (int i = 0; i < norder; i++) if (order[i] >= 0) { if (w++) puts_(","); jstr(objs[order[i]].path); } } puts_("],");
+  puts_("\"log\":"); jstr(ll > 0 ? pde_replybuf() : ""); puts_("}\n");
+  put((char *)aud, sizeof(float) * (size_t)frames * nch);
+  free(in); free(aud);
+  return 1;
+}
+
 int main(int argc, char **argv) {
   char line[512];
   int rate = argc > 1 ? atoi(argv[1]) : 48000;
+  rss_start = rss_kb();
   if (!pde_init(rate)) { reply("ERR", "init", 4); return 1; }
   pde_takelog();
   /* PROBE용 숨은 하위 패치(맨 위 host 캔버스 안) */
@@ -151,6 +265,7 @@ int main(int argc, char **argv) {
       else if (cmd[0] == 'D') { int dsp = canvas_suspend_dsp(); glist_delete(gl, g); canvas_resume_dsp(dsp); }
       else { t_object *ob = pd_checkobject(&g->g_pd); if (!ob) ok = 0; else gobj_displace(g, gl, x - ob->te_xpix, yy - ob->te_ypix); }
     }
+    else if (!strcmp(cmd, "INTROSPECT")) ok = introspect(body, rate);
     else if (!strcmp(cmd, "RENDER")) {
       int frames = atoi(body), bs = libpd_blocksize(), max = pde_maxframes() / bs * bs, done = 0;
       if (frames <= 0 || frames % bs) ok = 0;

@@ -76,7 +76,7 @@ export interface CreativeConnections {
   /** LIVE-BUILD-01: AI의 MCP 도구(app_read_work·app_apply_steps)가 앱 안 작품에 묻는 것 — 화면이 같은 검사로 넣고 답함 */
   onAppWorkAsk?(callback: (q: { id: number; op: 'ready' | 'read' | 'apply' | 'recipe' | 'music'; steps?: unknown[]; ops?: unknown[]; name?: string; params?: { law?: string; voice?: string; picture?: string } }) => void): () => void
   appWorkAnswer?(answer: { id: number; ok: boolean; text?: string; error?: string }): Promise<{ status: 'ok' | 'ignored' }>
-  onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert'; mark?: number }) => void): () => void
+  onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
   /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
@@ -247,6 +247,8 @@ export interface ExternalResult { status: 'applied' | 'rejected' | 'unknown' | '
 /** AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해") — desktop/ai-mcp.cjs 기록 모양 */
 export interface AiMcpReport {
   status?: string
+  /** PD-INTEG: AI가 Pd 거래(pd_apply·pd_run_code)를 넣은 뒤 진짜 Pd 소리로 잰 의도·건강 검사 한 줄(최근 3) — desktop/pd-app-tx.cjs */
+  pdVerify?: string[]
   used: boolean
   why?: string
   at?: number

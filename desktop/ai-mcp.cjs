@@ -33,7 +33,8 @@ const BLENDER_MCP_PORT = 9876;
 const READ_PREFIX = /^(get|list|read|describe|find|search|inspect)_/;
 const MAX_WRITE = new Set(['add_max_object', 'connect_max_objects', 'set_number', 'set_message_text', 'set_object_attribute', 'remove_max_object']);
 const MAX_CALLS = 120;
-const { PD_TOOLS, pdMcpArgs, pdDirectFudi } = require('./ai-mcp-pd.cjs');
+const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
+const { appPdTx, APP_TX_TOOLS, APP_TX_NAMES, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
 
 /**
@@ -126,6 +127,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     }
     if (av.pd?.ok) {
       tools.push({ name: 'pd_read_canvas', description: 'Renat Table 앱 안 Pure Data의 지금 캔버스(Pd가 정말로 가진 상자·연결·못 만든 상자)를 다시 읽음 — 번호는 Pd의 상자 번호', inputSchema: { type: 'object', properties: {} } });
+      tools.push(...APP_TX_TOOLS); // 두 길(설치한 MCP·직접) 모두 — 거래는 작품 글에 한 번에(실행 취소 한 칸)
       for (const t of av.pd.tools) tools.push({ name: t, description: `앱 안 Pure Data ${t}${t === 'pd_create_object' ? ' — 앱 안 Pd(libpd wasm)에는 [netsend]·[netreceive]·[pd~]가 없음 · 소리는 [dac~]로' : ''}`, inputSchema: av.pd.schemas[t] || { type: 'object' } });
     }
     if (av.td?.ok) {
@@ -182,7 +184,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push(MAX_MCP_NOTE); // AI-MAX-LINK-01: 월드 시계 받기(mcp-ai-build.cjs)
-    if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values for other programs go out through [s cw_out_<name>]`);
+    if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values come in from Blender links as [r <name>] and from TouchDesigner as [r cw_td_<name>]; [s cw_out_<name>] is heard by the app but not yet forwarded to TD/Blender. Prefer pd_apply (many ops as ONE checked transaction — one undo step; dryRun to preview; spec to check the real sound, e.g. {checks:[{kind:"sine",hz:440}]}) or pd_run_code for big builds; read the verify result in its answer and fix if it failed`);
     // AUTO-OPEN-01(사용자 11-21 09:24 "명령하지 않아도 … 알아서 블렌더, 터치 디자이너, 맥스, 퓨어 데이터 등등을 알아서 사용해서"): 고르기는 Claude 몫 · 지금 못 쓰는 앱은 이유와 함께 정직하게
     const off = [['blender', 'Blender'], ['td', 'TouchDesigner'], ['max', 'Max'], ['pd', 'Pure Data']].filter(([k]) => av[k] && !av[k].ok && !av[k].off).map(([k, n]) => `${n} (${String(av[k].why || '').slice(0, 100)})`);
     if (picked) l.push(appsNote(picked)); else l.push('Choose the programs yourself from what the request needs — the person does not have to name them: 3D scenes/objects/geometry → Blender; realtime or generative visuals → TouchDesigner; sound, synthesis, patching → Max or Pure Data; use several together when the piece spans media.');
@@ -266,6 +268,17 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (name.startsWith('pd_') && av.pd?.ok) {
       rec.target = 'pd';
       if (name === 'pd_read_canvas') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
+      if (APP_TX_NAMES.has(name)) { // PD-INTEG: 공통 조작 계층 거래 — 사전 검사·전후 비교·한 번에 넣기·넣은 뒤 소리 검사
+        const x = args && typeof args === 'object' ? args : {};
+        const r = await appPdTx({ ask: pd.ask, inject: pd.bridge.inject, ...(name === 'pd_run_code' ? { code: x.code } : { ops: x.ops }), dryRun: !!x.dryRun, spec: x.spec, label: `Pd · AI 거래(${name === 'pd_run_code' ? '코드' : '연산'})` });
+        rec.route = 'patch-control';
+        if (r.committed) {
+          run.writes.pd.push({ tool: name, at: rec.at });
+          if (av.pd.route === 'installed-mcp' && hub) await hub({ server: 'pd', tool: 'pd_resync_index', args: pdMcpArgs('pd_resync_index', { next_index: r.objects }), timeout: 20 }, 30000).catch(() => null); // 설치한 MCP의 번호 세기를 거래 뒤 상자 수로
+        }
+        if (r.verify) (run.pdVerify = run.pdVerify || []).push(verifyLine(r.verify));
+        return done(JSON.stringify(r), !r.ok);
+      }
       if (!PD_TOOLS.has(name) || !av.pd.tools.includes(name)) return done(`허락되지 않은 Pd 도구: ${name}`, true);
       const a0 = name === 'pd_init' ? {} : args; // project_dir(폴더 만들기)는 뺌
       const a = a0 && typeof a0 === 'object' && Object.keys(a0).length === 1 && a0.params && typeof a0.params === 'object' ? a0.params : a0; // 설치한 MCP 모양({ params })으로 와도 같은 납작한 인자로
@@ -281,6 +294,15 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       if (name === 'pd_get_state' || name === 'pd_resync_index') { const g = await pd.ask({ op: 'graph' }).catch((e) => ({ ok: false, error: e.message })); return g && g.ok ? done(g.graph) : done((g && g.error) || 'Pd 답 없음', true); }
       const f = pdDirectFudi(name, a);
       if (f.error) return done(f.error, true);
+      const lops = pdLegacyOps(name, a);
+      if (lops) { // PD-INTEG: 같은 이름·인자 → 공통 조작 계층 거래 하나(사전 검사·전후 비교·한 번에 넣기 = 실행 취소 한 칸)
+        const r = await appPdTx({ ask: pd.ask, inject: pd.bridge.inject, ops: lops, verify: null, label: `Pd · AI · ${name}` });
+        if (r.phase !== 'read') { // 'read' = 화면이 거래 질문(patch)을 모름(옛 화면) → 아래 옛 길(문장 그대로)
+          rec.route = 'direct-tx';
+          if (r.committed) run.writes.pd.push({ tool: name, at: rec.at });
+          return r.ok ? done(JSON.stringify({ ok: true, sent: f.fudi, objects: r.objects, engine: r.engine })) : done(`Pd가 받지 않음(${r.phase}): ${(r.errors || []).join(' · ').slice(0, 400)}`, true);
+        }
+      }
       const n = pd.bridge.inject(f.fudi, 'ai-direct');
       if (!n) return done(`앱이 이 글을 받지 않았어요: ${pd.bridge.stats().lastReject}`, true);
       run.writes.pd.push({ tool: name, at: rec.at });
@@ -310,7 +332,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     // PK-18: writes.blender = 지금도 장면에 있는 쓰기(실행기가 마지막으로 멈춘 뒤에 끝난 것) · lost.blender = 그 전에 끝나 멈춤과 함께 사라진 것
     const down = run.blenderDown, lostB = down ? run.writes.blender.filter((w) => (w.t ?? w.at) <= down.at).length : 0;
     if (down && per.blender) per.blender = { ...per.blender, down: `짓는 도중 앱 안 Blender 실행기가 멈췄어요(${down.why}) — 다시 켠 실행기는 작품의 사본을 다시 열어요${lostB ? ` · 그 전에 MCP로 고친 ${lostB}번은 사라짐` : ''}` };
-    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), undone: false };
+    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), ...(run.pdVerify ? { pdVerify: run.pdVerify.slice(-3) } : {}), undone: false };
   }
 
   async function finish(run) {

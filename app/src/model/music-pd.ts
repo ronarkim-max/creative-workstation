@@ -52,7 +52,9 @@ export function pdProblems(c: unknown, at: string): string[] {
 }
 
 /** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */
-export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string }[]; connections: [number, number, number, number][] }
+export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string
+  /** PD-INTEG: 공통 조작 계층 GRAPH(pd-serve — desktop/patch-control-pd.cjs)가 더 주는 칸(앱 wasm pde_graph에는 없음 — 같은 꼴을 넓힘) */
+  cls?: string; sigin?: number[]; sigout?: number[]; sub?: string }[]; connections: [number, number, number, number][] }
 
 /**
  * 구조 → 같은 캔버스를 다시 짓는 FUDI 글(작품에 두는 '정본' 꼴 — MCP가 한 줄씩 보낸 글을 이걸로 바꿔 저장).

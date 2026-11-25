@@ -205,3 +205,22 @@ test('PD-MCP-PORT-01 진짜 Pd: 엔진이 바로잡는 글(440.0→440 · 빈칸
   assert.equal(await pd.text('LOAD', `pd-canvas\n${saved}`), ''); assert.equal(await pd.save(), saved, 'LOAD가 \\$1을 0으로 바꾸지 않음');
   assert.equal((await pd.log()).includes('argument number out of range'), false);
 });
+
+test('PD-INTEG INTROSPECT(한 바이너리): 조작 중인 pd-serve에서 실제 DSP 순서·객체별 CPU·프로브 채널 → 끝나면 원래 그리기 그대로', { skip: NOPD }, async () => {
+  const pd = new PdServe();
+  try {
+    const ad = pdAdapter(pd);
+    const r = await runTx(ad, [{ op: 'create', id: 'o', text: 'osc~ 440' }, { op: 'create', id: 'g', text: '*~ 0.25' }, { op: 'create', id: 'd', text: 'dac~' },
+      { op: 'create', id: 'p', text: 'dac~ 3' }, { op: 'connect', from: 'o', to: 'g' }, { op: 'connect', from: 'g', to: 'd' }, { op: 'connect', from: 'o', to: 'p' }, { op: 'dsp', on: true }]);
+    assert.equal(r.ok, true, JSON.stringify(r.errors));
+    const before = await pd.render(256);
+    const { report, channels } = await pd.introspect(0.1, 3);
+    assert.equal(report.engine, 'pd-serve-instrumented');
+    assert.deepEqual(report.dspOrder, ['0', '3', '1', '2'], 'Pd가 실제로 정한 순서(osc~ → dac~3 탭 → *~ → dac~)');
+    assert.equal(report.objects.length, 4); assert.ok(report.objects.every((o) => o.calls >= report.frames / 64 && o.calls % (report.frames / 64) === 0), '상자마다 블록마다(perform 칸 수만큼) 시간 잼');
+    assert.ok(Math.abs(Math.max(...channels[0]) - 0.25) < 1e-3 && Math.abs(Math.max(...channels[2]) - 1) < 1e-3, '3번 채널 = osc~ 탭');
+    const after = await pd.render(256); // 계측이 꺼지고 2채널·DSP 켜짐으로 돌아감
+    assert.ok(Math.abs(Math.max(...after.left) - Math.max(...before.left)) < 1e-3);
+    const g = await pd.graph(); assert.equal(g.objects.length, 4, '계측이 패치를 바꾸지 않음');
+  } finally { await pd.close(); }
+});

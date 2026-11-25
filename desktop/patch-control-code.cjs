@@ -47,7 +47,7 @@ function opsFromCode(code, ctx = {}) {
 function opsFromCodeIsolated(code, ctx = {}) {
   const { spawn } = require('node:child_process');
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--permission', `--allow-fs-read=${__filename}`, '--max-old-space-size=128', __filename, '--run'], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['--permission', `--allow-fs-read=${__filename}`, '--max-old-space-size=128', __filename, '--run'], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }); // 앱(Electron) 안에서 부르면 Electron이 Node로 돎
     let out = ''; let err = '';
     const kill = setTimeout(() => { child.kill('SIGKILL'); }, (ctx.timeoutMs ?? 2000) + 3000);
     child.stdout.on('data', (d) => { out += d; if (out.length > 64e6) child.kill('SIGKILL'); });

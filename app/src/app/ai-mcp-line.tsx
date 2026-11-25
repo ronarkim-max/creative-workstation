@@ -6,13 +6,14 @@ import { useEffect, useState } from 'react'
 import type { AiMcpReport } from './connections.ts'
 import { mcpLineText } from './ai-mcp-report.ts'
 import { aiApps } from './ai-apps.tsx'
+import { appNotice } from './app-notice.ts'
 
 /** onUndone: '바깥에 지은 것 되돌리기' 뒤 — 앱 안 Blender 장면이 MCP 전으로 돌아갔으면 그 장면을 작품에도(AI-BLEND-KEEP-01: 안 그러면 다시 열 때 떠 둔 사본의 AI 것이 돌아옴) */
 export function AIMcpLine({ when, onUndone }: { when: number; onUndone?: () => Promise<unknown> }) {
   const [r, setR] = useState<AiMcpReport | null>(null)
   useEffect(() => {
     let live = true
-    void window.creativeConnections?.aiMcpLast?.().then((x) => { if (live) setR(x) }).catch(() => undefined)
+    void window.creativeConnections?.aiMcpLast?.().then((x) => { if (!live) return; setR(x); if (x?.pdVerify?.length && x.pdVerify.at(-1)!.includes('실패')) appNotice(x.pdVerify.at(-1)!) }).catch(() => undefined) // PD-INTEG: Pd 소리 검사 실패는 알림으로도
     return () => { live = false }
   }, [when])
   const [maxNote, setMaxNote] = useState('')
