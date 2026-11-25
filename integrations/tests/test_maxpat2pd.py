@@ -119,6 +119,36 @@ class Maxpat2Pd(unittest.TestCase):
         self.assertNotIn('#X connect 0 1 1 0;', lines_of(text))
         self.assertIn('unsupported', [i['level'] for i in rep['semantic']['items'] if i['aspect'] == 'cord'])
 
+    def test_port_rules_recorded_with_same_level_conditions_and_existing_evidence(self):
+        # SEMPORT-04: 변환기가 쓰는 의미 규칙마다 objects.json port_rules에 기록(같은 등급·조건·반례·근거 시험 파일·다시 잴 때) — 코드와 기억이 어긋나면 실패
+        import json as _j
+        import os
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+        db = _j.load(open(os.path.join(root, 'integrations/pd-port/objects.json'), encoding='utf-8'))
+        known = {r['id']: r for r in db['port_rules']}
+        seen = {}
+        for f in ('event-order', 'envelope', 'feedback-delay'):
+            src = os.path.join(root, f'integrations/pd-port/fixtures/{f}.maxpat')
+            _, rep = run(_j.load(open(src, encoding='utf-8')))
+            for it in rep['semantic']['items']:
+                if it.get('rule'):
+                    seen.setdefault(it['rule'], set()).add(it['level'])
+            self.assertFalse([r for r in rep['semantic']['rules'] if 'missing' in r], f)
+        _, rep = run(patch([box(1, 'gate 1'), box(2, 'tapin~ 10'), box(3, 'tapout~ 1'), box(4, 'sig~ 1')], [cord(2, 0, 3, 0), cord(4, 0, 3, 0)]))
+        for it in rep['semantic']['items']:
+            if it.get('rule'):
+                seen.setdefault(it['rule'], set()).add(it['level'])
+        self.assertEqual(set(seen) - set(known), set())
+        for rid, lvls in seen.items():
+            if rid == 'rule:line~→vline~':
+                self.assertTrue(lvls <= {'conditional', 'approximate'})  # initial 인자·모르는 메시지면 근사로 내려감(규칙 기록의 조건에 적힘)
+            else:
+                self.assertEqual(lvls, {known[rid]['level']}, rid)
+        for r in db['port_rules']:
+            for t in r['evidence']['tests']:
+                self.assertTrue(os.path.exists(os.path.join(root, t)), f"{r['id']}: 근거 시험 {t} 없음")
+            self.assertTrue(r['conditions'] or r['level'] == 'exact', r['id'])
+
     def test_gate1_becomes_spigot_with_swapped_inlets(self):
         # SEMPORT-02: Max gate 1(왼쪽 = 열고 닫기, 오른쪽 = 값) → Pd spigot(왼쪽 = 값, 오른쪽 = 열고 닫기) — 선의 입구 번호를 맞바꿈
         text, rep = run(patch([box(1, 'r ctl'), box(2, 'r val'), box(3, 'gate 1'), box(4, 'print OUT'), box(5, 'gate 3')],

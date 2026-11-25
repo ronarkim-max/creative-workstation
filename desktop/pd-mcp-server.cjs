@@ -156,7 +156,11 @@ function createServer(opts = {}) {
     pd_port_maxpat: async (a) => {
       const r = portMaxpat(String(a.maxpat ?? ''), { order: a.order, libs: a.libs });
       if (!r.ok) return r;
-      const out = { ok: true, semantic: r.semantic, unconverted: r.report.unconverted.slice(0, 40), droppedCords: r.report.dropped_cords.slice(0, 40),
+      // SEMPORT-04: 쓴 규칙의 기록(조건·반례·근거) + 지금 엔진 판이 근거 판과 다르면 '다시 잴 것'
+      const engine = 'Pure Data 0.56.5';
+      const rules = (r.report.semantic.rules ?? []).map((x) => ({ id: x.id, level: x.level, conditions: x.conditions, counterexamples: x.counterexamples, evidence: x.evidence ? { tests: x.evidence.tests, checked_at: x.evidence.checked_at, grade: x.evidence.grade } : undefined,
+        revalidate: x.missing ? 'rule not recorded' : (x.evidence?.engine?.includes(engine) ? (x.revalidate_on ?? []) : [`engine differs: evidence ${x.evidence?.engine} vs now ${engine}`, ...(x.revalidate_on ?? [])]) }));
+      const out = { ok: true, semantic: r.semantic, rules, unconverted: r.report.unconverted.slice(0, 40), droppedCords: r.report.dropped_cords.slice(0, 40),
         eventOrder: r.report.event_order.slice(0, 40), pairedCords: (r.report.paired_cords ?? []).length, needsDeclare: r.report.needs_declare, warnings: r.report.warnings.length };
       if (!a.apply) return { ...out, applied: false, pd: r.pd.length <= 60000 ? r.pd : undefined, pdBytes: r.pd.length };
       const t = await tx(r.ops);

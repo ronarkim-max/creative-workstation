@@ -12,6 +12,7 @@
 | `maxpat2pd.py` | `.maxpat` → `.pd`/FUDI 변환기(작은 부분집합, DB 사용, 못 바꾸는 상자는 표시) | B·C(진짜 엔진에서 돌려 확인) |
 
 ## objects.json 읽는 법
+- `port_rules[]`(SEMPORT-04): 변환기가 쓰는 **이웃을 보는 이식 규칙**의 기억 — `id`(보고 `semantic.items[].rule`과 같음) · `level` · `rule` · `conditions`(성립 조건) · `counterexamples`(옛 규칙이 틀린 실례·측정) · `evidence{engine,tests,checked_at,grade}` · `revalidate_on`. 시험 `test_port_rules_recorded_with_same_level_conditions_and_existing_evidence`가 코드와 기억이 어긋나면(등급·없는 규칙·없는 근거 시험) 실패. MCP `pd_port_maxpat` 답의 `rules`가 이것을 싣고, 엔진 판이 근거 판과 다르면 `revalidate`에 적음.
 - `objects[]`: `id`(Max 이름) · `max{function,inlets[],outlets[],args[],messages[],attributes[],dsp}` · `pd{vanilla,text,cyclone,else,inlets,outlets}` · `match`(exact/near/partial/none) · `semantic_diff[]{text,basis}` · `alternative` · `examples[]{desc,max,pd_fudi,verified}` · `io_basis` · `sources[]` · `name_check{vanilla,cyclone,else}`.
 - `pd.text`: Pd 상자 글 틀. `{인자이름}`은 Max 인자(`max.args[].name`) 값으로 채운다. `$0-` 이름은 지역 이름(abstraction마다 다름).
 - `semantic_diff[].basis`: `source`(그 커밋 C 소스를 읽어 확인) · `doc`(공식 참고 문서·도움말) · `belief`(모형 지식 — **확인 전에는 믿지 말 것**).

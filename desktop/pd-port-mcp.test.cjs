@@ -25,6 +25,10 @@ test('pd_port_maxpat: 미리 보기 = 의미 계약 + Pd 글(캔버스 안 바�
   assert.equal(pre.semantic.overall, 'conditional');
   assert.ok(pre.semantic.notExact.every((i) => ['conditional', 'approximate', 'unsupported'].includes(i.level) && i.why));
   assert.equal(pre.eventOrder.filter((e) => e.action === 'trigger-inserted').length, 3);
+  // 쓴 규칙의 기억(objects.json port_rules): 조건·반례·근거 시험 · 엔진 판이 같으니 판 차이 경고 없음
+  const fan = pre.rules.find((x) => x.id === 'fan-out-order');
+  assert.ok(fan && fan.conditions.length && fan.counterexamples.length && fan.evidence.tests.includes('app/tools/semport.test.ts'));
+  assert.ok(!fan.revalidate.some((t) => /engine differs/.test(t)));
   assert.equal((await j('pd_get_state', {})).objects, 0);
   const put = await j('pd_port_maxpat', { maxpat: FIX('event-order'), apply: true });
   assert.equal(put.ok, true, JSON.stringify(put.tx?.errors)); assert.equal(put.applied, true);
@@ -42,6 +46,7 @@ test('pd_port_maxpat: 못 옮긴 상자가 있으면 넣기는 통째로 거절(
   assert.equal(pre.ok, true); assert.equal(pre.semantic.overall, 'unsupported');
   assert.deepEqual(pre.unconverted.map((x) => x.max), ['udpreceive 7405']);
   assert.ok(pre.pairedCords === 8);
+  assert.deepEqual(pre.rules.map((x) => x.id).sort(), ['fan-out-order', 'rule:gate 1→spigot', 'rule:line~-message', 'rule:line~→vline~', 'rule:tapin~→delwrite~', 'rule:tapout~(float)→delread~']);
   const put = await j('pd_port_maxpat', { maxpat: tw, apply: true });
   assert.equal(put.ok, false); assert.equal(put.applied, false); assert.match(put.why, /사전 검사/);
   assert.equal((await j('pd_get_state', {})).objects, 0);

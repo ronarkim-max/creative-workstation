@@ -43,7 +43,7 @@ TYPE_FIX = {'trigger', 't', 'pack', 'unpack'}
 def load_db(path=DB_PATH):
     with open(path, encoding='utf-8') as f:
         d = json.load(f)
-    by = {}
+    by = {'__port_rules__': d.get('port_rules', [])}  # SEMPORT-04: 이식 규칙 기록(조건·반례·근거·다시 잴 때) — 보고 semantic.rules로
     for o in d['objects']:
         by[o['id']] = o
         for a in o['max']['aliases']:
@@ -633,9 +633,9 @@ def semantic(rep, db):
                           'why': ('objects.json match=exact' if lv == 'exact' else 'objects.json match=near — holds under: ' + ' | '.join(diffs[:3])),
                           'basis': 'db:' + ','.join(sorted({d['basis'] for d in (o['semantic_diff'] if o else [])}) or ['none'])})
         elif how.startswith('rule:') and 'level' in c:
-            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': c['level'], 'why': c['why'], 'basis': c['basis']})
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': c['level'], 'why': c['why'], 'basis': c['basis'], 'rule': how})
         elif how == 'rule:line~-message':
-            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'exact', 'why': 'Max line~ segment list rewritten as chained vline~ segments (same targets and times)', 'basis': 'doc+run'})
+            items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'exact', 'why': 'Max line~ segment list rewritten as chained vline~ segments (same targets and times)', 'basis': 'doc+run', 'rule': how})
         elif how == 'cyclone':
             items.append({'at': at, 'aspect': 'object', 'max': c['max'], 'pd': c['pd'], 'level': 'conditional', 'why': 'cyclone is a Max-compatibility clone — not run against Max here', 'basis': 'doc'})
         elif how == 'else':
@@ -653,13 +653,16 @@ def semantic(rep, db):
         items.append({'at': d['at'], 'aspect': 'cord', 'level': 'unsupported', 'why': f"cord {d['cord']} dropped: {d['why']}", 'basis': 'rule'})
     for e in rep['event_order']:
         items.append({'at': e['at'], 'aspect': 'event-order', 'level': e['level'], 'why': e['why'], 'basis': 'doc',
-                      'max_order': e['max_order'], 'pd': e['action']})
+                      'max_order': e['max_order'], 'pd': e['action'], **({'rule': 'fan-out-order'} if e['action'] == 'trigger-inserted' else {})})
     if any(c['pd'].split(' ')[0].endswith('~') for c in rep['converted'] if c.get('pd')):
         items.append({'at': '/', 'aspect': 'time', 'level': 'conditional', 'basis': 'doc',
                       'why': 'sample rate and Max signal vector size are not stored in .maxpat — compare at the same rate; Pd block = 64 (block-quantized events like line~/sig~ land on 64-sample boundaries)'})
     worst = max((LEVELS.index(i['level']) for i in items), default=0)
     count = {lv: sum(1 for i in items if i['level'] == lv) for lv in LEVELS}
-    return {'overall': LEVELS[worst], 'overall_ko': LEVEL_KO[LEVELS[worst]], 'count': count, 'items': items,
+    known = {r['id']: r for r in (db.get('__port_rules__') or [])}
+    used = sorted({i['rule'] for i in items if i.get('rule')})
+    rules = [known.get(u, {'id': u, 'missing': 'rule used by the converter but not recorded in objects.json port_rules'}) for u in used]
+    return {'overall': LEVELS[worst], 'overall_ko': LEVEL_KO[LEVELS[worst]], 'count': count, 'items': items, 'rules': rules,
             'engine_checked': False, 'note': 'levels are claims from rules/docs; engine trace comparison is separate (app/tools/semport.test.ts)'}
 
 
