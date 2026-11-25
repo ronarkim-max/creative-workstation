@@ -19,7 +19,7 @@
 - 앱 안의 TypeScript `.maxpat` 해석기(`app/src/loop/maxpat-source.ts`)가 따로 있다 — 앱 화면에 넣을 때는 그 해석기 + 이 파일의 규칙을
   TS로 옮기는 것이 맞다(중복 해석기를 늘리지 않음). 이 파이썬 판은 B·C가 엔진 시험에 바로 쓰는 명령줄 도구.
 
-쓰기: python3 maxpat2pd.py 입력.maxpat [-o 출력.pd] [--report 보고.json] [--libs vanilla,cyclone,else] [--fudi] [--force]
+쓰기: python3 maxpat2pd.py 입력.maxpat [-o 출력.pd] [--report 보고.json] [--libs vanilla,cyclone,else] [--fudi | --ops] [--force]\n  --ops: 공통 조작 계층(B) 연산 JSON — 한 거래로 보냄.
 """
 import argparse
 import json
@@ -269,6 +269,46 @@ class Converter:
         return '\n'.join(head + body) + '\n'
 
 
+def pd_to_ops(text):
+    """변환한 .pd 글 → 공통 조작 계층 연산 목록(B의 desktop/patch-control.cjs 꼴, origin/claude/pd-engine 0dda1198 기준 — B가 바꾸면 따라 고침).
+    create {id, kind, text, x, y, canvas?} · connect {from, outlet, to, inlet}. id = 'c<캔버스 차례>_<상자 번호>'.
+    하위 패치: 부모의 create {text:'pd 이름'} 뒤에 안쪽 연산이 canvas=<그 id>로 온다(B: 이 거래에서 만든 [pd]의 id를 canvas로 씀).
+    한 거래(runTx 한 번)로 보내면 물체 100개+선 100개도 한 번 부름이다(가이드 7절)."""
+    stack, seq, top = [], [0], False
+    cur = {'ops': [], 'n': 0, 'cid': 0}
+    for ln in text.split('\n'):
+        if not ln or ln.startswith('#X declare'):
+            continue
+        if ln.startswith('#N canvas'):
+            if top:
+                stack.append(cur)
+                seq[0] += 1
+                cur = {'ops': [], 'n': 0, 'cid': seq[0]}
+            top = True
+            continue
+        body = ln[3:-1] if ln.startswith('#X ') else ln[:-1]
+        kind, _, rest = body.partition(' ')
+        if kind == 'restore':
+            x, y, txt = rest.split(' ', 2)
+            child, cur = cur, stack.pop()
+            bid = f"c{cur['cid']}_{cur['n']}"
+            cur['ops'].append({'op': 'create', 'id': bid, 'kind': 'obj', 'text': txt, 'x': int(x), 'y': int(y)})
+            for o in child['ops']:
+                if 'canvas' not in o:
+                    o['canvas'] = bid
+                cur['ops'].append(o)
+            cur['n'] += 1
+            continue
+        if kind == 'connect':
+            a, oi, b, ii = (int(v) for v in rest.split())
+            cur['ops'].append({'op': 'connect', 'from': f"c{cur['cid']}_{a}", 'outlet': oi, 'to': f"c{cur['cid']}_{b}", 'inlet': ii})
+            continue
+        x, y, txt = (rest.split(' ', 2) + [''])[:3]
+        cur['ops'].append({'op': 'create', 'id': f"c{cur['cid']}_{cur['n']}", 'kind': kind, 'text': txt, 'x': int(x), 'y': int(y)})
+        cur['n'] += 1
+    return cur['ops']
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Max .maxpat → Pure Data .pd (structure-preserving, honest report)')
     ap.add_argument('maxpat')
@@ -276,6 +316,7 @@ def main(argv=None):
     ap.add_argument('--report')
     ap.add_argument('--libs', default='vanilla')
     ap.add_argument('--fudi', action='store_true', help='dynamic-patching sentences (obj/msg/connect) for the app-embedded Pd canvas')
+    ap.add_argument('--ops', action='store_true', help='JSON op list for the common patch control layer (B: desktop/patch-control.cjs runTx)')
     ap.add_argument('--force', action='store_true')
     a = ap.parse_args(argv)
     src = os.path.abspath(a.maxpat)
@@ -285,8 +326,12 @@ def main(argv=None):
         if dst and os.path.exists(dst) and not a.force:
             sys.exit(f'{dst} exists (use --force)')
     conv = Converter(load_db(), libs=[s.strip() for s in a.libs.split(',') if s.strip()], fudi=a.fudi)
+    if a.ops and a.fudi:
+        sys.exit('--ops and --fudi are exclusive')
     with open(src, encoding='utf-8') as f:
         text = conv.convert(json.load(f))
+    if a.ops:
+        text = json.dumps({'ops': pd_to_ops(text), 'report': 'see --report'}, ensure_ascii=False, indent=1) + '\n'
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             f.write(text)

@@ -83,7 +83,7 @@ description: AI가 Renat Table 안팎의 Pure Data를 조작할 때(패치 짓�
 "객체가 생겼다"·"콘솔에 오류 없음"은 확인이 아니다.
 
 ## 8. 조작 인터페이스 (자리만 — B의 보고를 따름)
-공통 조작 계층(MCP·CLI/Code Mode·프로그램 API가 같은 뒷단을 씀)의 **도구 이름과 인자는 B(claude/pd-engine)가 정하는 중**이다. 정해지면 이 절에 넣는다: 읽기(구조·콘솔·물체 정보·DB 찾기) / 일괄 짓기(선언형 그래프 또는 FUDI 덩어리 → 엔진이 준 번호) / 부분 수정 / 트랜잭션(미리보기·적용·되돌리기) / 프로브·측정(C). 그때까지 앱 안 Pd는 지금 허락된 `pd_*` 도구(`desktop/ai-mcp-pd.cjs` PD_TOOLS)와 `pd_read_canvas`로만 조작한다.
+공통 조작 계층(MCP·CLI/Code Mode·프로그램 API가 같은 뒷단을 씀)의 **도구 이름과 인자는 B(claude/pd-engine)가 정하는 중**이다. 정해지면 이 절에 넣는다: 읽기(구조·콘솔·물체 정보·DB 찾기) / 일괄 짓기(선언형 그래프 또는 FUDI 덩어리 → 엔진이 준 번호) / 부분 수정 / 트랜잭션(미리보기·적용·되돌리기) / 프로브·측정(C). 참고(확정 아님, 11-25 B 가지 `origin/claude/pd-engine` 0dda1198): `desktop/patch-control.cjs`의 거래 `runTx(adapter, ops)` — 연산 `create {id?, kind:obj|msg|floatatom|text, text, x, y, canvas?}` · `delete {ref}` · `move` · `edit {ref, text}` · `connect`/`disconnect {from, outlet, to, inlet}` · `send {receiver, atoms}` · `dsp {on}`; ref는 숫자(거래 시작 때 번호) 또는 이 거래에서 만든 id. `maxpat2pd.py --ops`가 이 꼴을 낸다. 그때까지 앱 안 Pd는 지금 허락된 `pd_*` 도구(`desktop/ai-mcp-pd.cjs` PD_TOOLS)와 `pd_read_canvas`로만 조작한다.
 
 ## 9. 하지 말 것
 - 파일을 쓰는 도구(python 상자·체크포인트·프리셋 파일·내보내기)는 앱이 막는다 — 우회하지 않는다.

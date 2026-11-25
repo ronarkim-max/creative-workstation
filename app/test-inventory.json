@@ -3843,6 +3843,7 @@
     "python test_maxpat2pd.Maxpat2Pd.test_cords_beyond_known_pd_outlets_are_dropped_and_reported",
     "python test_maxpat2pd.Maxpat2Pd.test_libraries_only_when_allowed",
     "python test_maxpat2pd.Maxpat2Pd.test_locals_messages_and_dsp",
+    "python test_maxpat2pd.Maxpat2Pd.test_ops_for_common_patch_control_layer",
     "python test_maxpat2pd.Maxpat2Pd.test_real_fixture_and_original_protection",
     "python test_maxpat2pd.Maxpat2Pd.test_signal_into_right_inlet_drops_scalar_argument",
     "python test_maxpat2pd.Maxpat2Pd.test_sine_chain_converts_with_same_box_order",

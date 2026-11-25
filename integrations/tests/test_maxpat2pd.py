@@ -127,6 +127,26 @@ class Maxpat2Pd(unittest.TestCase):
         _, rep = run(p, fudi=True)
         self.assertIn('--fudi', rep['unconverted'][0]['why'])
 
+    def test_ops_for_common_patch_control_layer(self):
+        """B의 공통 조작 계층(runTx) 연산 꼴: create{id,kind,text,x,y,canvas?}·connect{from,outlet,to,inlet}. 하위 패치가 맨 앞이어도."""
+        sub = {'boxes': [box(10, None, cls='inlet'), box(11, '* 2'), box(12, None, cls='outlet')], 'lines': [cord(10, 0, 11, 0), cord(11, 0, 12, 0)]}
+        text, _ = run(patch([box(1, 'p double', patcher=sub), box(2, 'print')], [cord(1, 0, 2, 0)]))
+        ops = m2p.pd_to_ops(text)
+        self.assertEqual(ops[0], {'op': 'create', 'id': 'c0_0', 'kind': 'obj', 'text': 'pd double', 'x': 0, 'y': 0})
+        self.assertEqual([o['canvas'] for o in ops[1:6]], ['c0_0'] * 5)
+        self.assertEqual(ops[-1], {'op': 'connect', 'from': 'c0_0', 'outlet': 0, 'to': 'c0_1', 'inlet': 0})
+        ids = [o['id'] for o in ops if o['op'] == 'create']
+        self.assertEqual(len(ids), len(set(ids)))
+        for o in ops:
+            if o['op'] == 'create':
+                self.assertRegex(o['id'], r'^[A-Za-z_][A-Za-z0-9_.-]{0,63}$')
+                self.assertNotRegex(o['text'], r'(^|[^\\]);')
+            else:
+                self.assertIn(o['from'], ids)
+                self.assertIn(o['to'], ids)
+        full = m2p.pd_to_ops(run(json.loads(FIX.read_text(encoding='utf-8')))[0])
+        self.assertGreater(len(full), 90, '물체+선 90개 넘는 패치도 연산 목록 하나(한 거래 = 한 번 부름)')
+
     def test_real_fixture_and_original_protection(self):
         before = hashlib.sha256(FIX.read_bytes()).hexdigest()
         text, rep = run(json.loads(FIX.read_text(encoding='utf-8')))

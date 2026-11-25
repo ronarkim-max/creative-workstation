@@ -30,6 +30,7 @@
 python3 -I integrations/pd-port/maxpat2pd.py 패치.maxpat -o 패치.pd --report 보고.json [--libs vanilla,cyclone,else] [--fudi]
 ```
 - 상자 순서 = Max 상자 순서(번호가 같음). 못 옮긴 상자는 `max/<이름>`(Pd에서 점선 상자 — 선은 붙어 있음) + 보고 `unconverted[].why`.
+- `--ops`: 공통 조작 계층(B `desktop/patch-control.cjs`의 `runTx`) 연산 JSON `{ops:[create…, connect…]}` — 한 거래로 보냄. 11-25 B 가지 0dda1198의 `shapeErrors`로 세 fixture(99·68·13 연산) 모두 오류 0 확인(엔진 적용은 아직).
 - `--fudi`: 앱 안 Pd 캔버스에 바로 넣는 문장(`obj …;`·`connect …;`) — 하위 패치는 못 옮김으로 보고.
 - 보고의 `evidence`는 RECONSTRUCTED, `engine_checked`는 늘 false — 결과 `.pd`를 진짜 Pd에서 열고 소리를 재는 것은 B·C.
 - 설계 메모는 파일 맨 위 docstring.
