@@ -7,7 +7,7 @@
 - **오프라인 실행 틀**: 패치 글(앱 FUDI 꼴 또는 `.pd` 파일 꼴, 이름 있는 하위 패치 포함) + 초 → 진짜 Pd에서 블록(64) 처리 → 출력 채널 + 프로브 신호(Float32Array). 실시간 아님·결정적(같은 입력 → 같은 비트).
 - **가상 프로브**: 그래프의 임의 지점(`경로[:출구]`, 하위 패치 안은 `3/1`)에 보이지 않는 `[dac~ N]` 탭을 **패치 사본**에만 붙임(원본 글·상자 번호·연결 그대로 — 시험이 원본 글 동일·출력 비트 동일 확인).
 - **분석 라이브러리**(순수 함수): RMS·Peak·DC·크레스트·클리핑·NaN/Inf/denormal·무음 · Welch FFT 스펙트럼·주 성분(포물선 보간)·배음 · 창별 시간 변화 · 트랜지언트·낟알 세기 · 엔벨로프 어택/릴리스 · 감쇠(dB/s·T60) · 지연(교차 상관) · 주파수 응답 H=Sxy/Sxx·−3dB 지점.
-- **자동 DSP 검증(6D)**: 의도 명세 JSON → 진짜 엔진 실행 → 검사기마다 `{pass, measured, reason}`. 검사기 등록 구조(`registerCheck`). 지금 있는 것: `sine` `filter`(lowpass/highpass) `fm` `am`(AM/링) `delay` `decay`(피드백) `envelope` `density`(그래뉼러) `healthy` `silent`.
+- **자동 DSP 검증(6D)**: 의도 명세 JSON → 진짜 엔진 실행 → 검사기마다 `{pass, measured, reason}`. 검사기 등록 구조(`registerCheck`). 지금 있는 것: `sine` `filter`(lowpass/highpass) `fm` `am`(AM/링) `delay` `decay`(피드백) `envelope` `density`(그래뉼러) `healthy` `silent` + (PD-EXT-GEN) `harmonics`(f0 사인 → 있어야 할/없어야 할 배음) `quantized`(값 수 ≤ maxLevels · 평균 유지 ≥ minHold). 다른 wasm으로 시험: 환경 `PD_DSPTEST_WASM`(승인된 External을 넣은 pd-lite-ext.wasm).
 - **Introspection(6A) 중 실제로 되는 것**: DSP 실행 순서(**실제** = 계측 / **재구성** = 그래프), 객체별 출력 신호 측정(모든 신호 출구에 프로브), 연결 오류·비정상 감지(끊긴 신호 입력, 지연 없는 신호 고리, 못 만든 상자, 출력 없음, 엔진 로그 오류), 객체별 CPU·RSS(네이티브 계측).
 
 ## 어디에
