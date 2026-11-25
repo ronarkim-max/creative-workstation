@@ -86,6 +86,7 @@ class BlendLinkRun {
   private listeners = new Set<() => void>()
   private lastEmit = 0
   view: BlendLinkView = EMPTY
+  private seenEval = -1
   private quiet: Partial<BlendLinkView> = {}
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
@@ -160,6 +161,9 @@ class BlendLinkRun {
     link.feedMusic(base, musicTransport.heardTick())
     for (const [label, v] of seqOutRun.blenderValues()) link.feedValue(label, v) // SEQ-OUT-01: 시퀀서 출력(Blender) — 라벨 seq:<출력 ID>
     link.tick()
+    // SEMPORT-05: 다른 길이 몬 평가(그물 Pd → 장면 입력 등)의 실제 값도 나오는 잇기로 — 새 평가가 있을 때만
+    const lv = this.nodeId ? blendSync.live(this.nodeId) : null
+    if (lv && lv.evalSeq !== this.seenEval && (lv.state === 'ready' || lv.state === 'busy')) { this.seenEval = lv.evalSeq; if (this.links.outputs.length) link.feedEvaluated(lv.measures) }
     this.set({ stats: { ...link.stats }, estimatedErrorMs: link.estimatedErrorMs() }, false)
   }
 

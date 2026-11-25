@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { pdEngine, pdKernel } from '../src/worklets/pd-kernel.ts'
@@ -51,4 +53,18 @@ describe('PD-OUT-01 진짜 Pd [s cw_out_lfo] → trackOut', () => {
     expect(o.cw_out_one).toBe(7)
     expect(o.cw_out_two).toBeUndefined()
   })
+  it('SEMPORT-05 Max에서 옮긴 패치(world-lfo.maxpat → maxpat2pd --fudi): [send cw_out_spread]도 들림 · 월드 시계 [r cw_play]로 metro가 돌고 0.5±0.4 · 재생 전에는 값 없음', () => {
+    const { execFileSync } = require('node:child_process') as typeof import('node:child_process')
+    const patch = execFileSync('python3', ['-I', resolve('../integrations/pd-port/maxpat2pd.py'), resolve('../integrations/pd-port/fixtures/world-lfo.maxpat'), '--fudi'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+    expect(patch).toMatch(/send cw_out_spread;/)
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch }, null)
+    expect(k.status(p)).toBe('ok')
+    const L = new Float32Array(1024), R = new Float32Array(1024), seen: number[] = []
+    k.process(p, L, R, 0, 1024); expect(k.outputs(p)).toBeNull() // 시계가 안 돌면 metro도 안 돎(지어내지 않음)
+    for (let f = 0; f < 4 * SR; f += 1024) { k.message(p, { send: 'cw_play', v: 1 }); k.process(p, L, R, 0, 1024); const o = k.outputs(p); if (o && typeof o.cw_out_spread === 'number') seen.push(o.cw_out_spread) }
+    expect(seen.length).toBeGreaterThan(80) // 40 ms마다 → 4초에 ≈100
+    expect(Math.min(...seen)).toBeGreaterThan(0.1 - 1e-3); expect(Math.max(...seen)).toBeLessThan(0.9 + 1e-3)
+    expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.7) // 0.25 Hz 한 바퀴 = 4초
+  })
 })
+

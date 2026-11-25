@@ -57,6 +57,7 @@ const DESKTOP_WRITES: Record<string, string> = {
   'ai-mcp.cjs': 'AI 부름 하나의 MCP 설정 파일(운영체제 임시 폴더 cw-ai-mcp-*/mcp.json · 다리 포트·일회용 비밀 · 부름이 끝나면 지움 — AI-MCP-01)',
   'ai-models.cjs': 'AI 역할별 모델 고르기(앱 설정 userData/ai-models.json · 작품과 따로 · AI-MODELS-02)', 'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
   'device-log.cjs': '실기기 시험 기록(CW_DEVICE_LOG가 있을 때만 · 외부 앱 호출의 시간·성공·답 모양 — 글 내용·그림 픽셀은 안 남김 · DEVICE-KIT-01)', 'link-token.cjs': '연결 비밀 값(PORT-TOKEN)', 'live-soak.cjs': 'Live 장시간 시험 기록(시험용)', 'source-intake.cjs': '외부 파일 받아들인 기록',
+  'pd-mcp-server.cjs': 'pd_port_maxpat(SEMPORT-03): 받은 .maxpat 글을 OS 임시 폴더(mkdtemp)에 사본으로 써 변환기(파이썬, 따로 프로세스)에 넘기고 끝나면 그 폴더를 지움 — 작품·라이브러리·원본에는 안 씀',
   'soak-log.cjs': '장시간 구동 시험 기록(CW_SOAK가 있을 때만 · ~/Documents/Creative-Workstation/logs/soak-*.jsonl·.json 새 파일 — 수·시각만 · SOAK-01)',
   'main.cjs': '음악 WAV 내보내기의 이벤트 로그를 임시 폴더에서 사람이 고른 WAV 옆으로 옮김(같은 이름이 있으면 묻고, WAV를 취소하면 지움 — MUSIC-EXPORT-ONE-DIALOG)',
 }

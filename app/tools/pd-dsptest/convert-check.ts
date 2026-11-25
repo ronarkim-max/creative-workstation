@@ -48,6 +48,9 @@ async function main() {
     row.convertMs = Math.round(performance.now() - t0)
     const text = readFileSync(out, 'utf8'), report = JSON.parse(readFileSync(rep, 'utf8'))
     row.report = { converted: report.converted.length, unconverted: report.unconverted.length, droppedCords: report.dropped_cords.length, warnings: report.warnings.length }
+    // SEMPORT-01: 제어 갈래를 Max 차례 trigger로 펼친 수 · 그중 선 차례(= 옛 변환의 Pd 차례)와 달랐던 수 · 의미 계약 전체 등급
+    row.eventOrder = { fanOuts: report.event_order.length, triggers: report.event_order.filter((e: Any) => e.action === 'trigger-inserted').length, differedFromCordOrder: report.event_order.filter((e: Any) => !e.same_as_cords).length }
+    row.semantic = { overall: report.semantic.overall, count: report.semantic.count }
     const fileConn = (text.match(/^#X connect /gm) ?? []).length
     await pd.load('pd-canvas', empty); await pd.log()
     const t1 = performance.now()
@@ -60,7 +63,7 @@ async function main() {
       for (const b of g.objects) { if (b.kind === 'text' && b.ok !== 0) continue; boxes++; if (b.ok === 0) (/^max\//.test(b.text) ? failedPlace : failedOther).push(b.text); if (b.sub) await walk(b.sub) }
     }
     await walk('pd-canvas')
-    const log = (await pd.log()).split('\n').filter((l: string) => /error|couldn't|no such|bad arg|failed|no method/i.test(l))
+    const log = (await pd.log()).split('\n').filter((l: string) => /error|couldn't|no such|bad arg|failed|no method|multiply defined/i.test(l))
     row.engine = { boxes, failedPlaceholders: failedPlace.length, failedOther, connections: conns, fileConnections: fileConn, connectionsKept: conns === fileConn, logErrors: log.filter((l: string) => !/couldn't create/.test(l)).slice(0, 5), couldntCreate: log.filter((l: string) => /couldn't create/.test(l)).length }
     row.engine.unexplainedCouldntCreate = row.engine.couldntCreate - failedPlace.length - failedOther.length
     try {
@@ -75,7 +78,8 @@ async function main() {
   const ok = rows.filter((r) => r.engine)
   const summary = { files: rows.length, loaded: ok.length, boxes: ok.reduce((s, r) => s + r.engine.boxes, 0), placeholders: ok.reduce((s, r) => s + r.engine.failedPlaceholders, 0),
     unexpectedFailed: ok.reduce((s, r) => s + r.engine.failedOther.length, 0), connectionsKeptAll: ok.filter((r) => r.engine.connectionsKept).length, withLogErrors: ok.filter((r) => r.engine.logErrors.length).length, intentPass: ok.filter((r) => r.intent?.pass).length, intentTried: ok.filter((r) => r.intent).length,
-    audible: ok.filter((r) => typeof r.signal === 'object' && !(r.signal.out0.silent && r.signal.out1.silent)).length, nan: ok.filter((r) => typeof r.signal === 'object' && (r.signal.out0.nan || r.signal.out1.nan)).length }
+    audible: ok.filter((r) => typeof r.signal === 'object' && !(r.signal.out0.silent && r.signal.out1.silent)).length, nan: ok.filter((r) => typeof r.signal === 'object' && (r.signal.out0.nan || r.signal.out1.nan)).length,
+    triggers: rows.reduce((s, r) => s + (r.eventOrder?.triggers ?? 0), 0), orderFixed: rows.reduce((s, r) => s + (r.eventOrder?.differedFromCordOrder ?? 0), 0) }
   const res = { at: new Date().toISOString(), commit: execFileSync('git', ['-C', ROOT, 'rev-parse', '--short', 'HEAD']).toString().trim(), engine: 'pd-serve(Pd 0.56.5 f009fd8) LOAD + dsptest wasm 2초', summary, rows }
   if (write) writeFileSync(resolve(ROOT, 'integrations/pd-port/engine-check/convert-check.json'), JSON.stringify(res, null, 1) + '\n')
   console.log(JSON.stringify(res, null, 1))

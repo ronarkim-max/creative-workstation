@@ -12,6 +12,7 @@
 | `maxpat2pd.py` | `.maxpat` → `.pd`/FUDI 변환기(작은 부분집합, DB 사용, 못 바꾸는 상자는 표시) | B·C(진짜 엔진에서 돌려 확인) |
 
 ## objects.json 읽는 법
+- `port_rules[]`(SEMPORT-04): 변환기가 쓰는 **이웃을 보는 이식 규칙**의 기억 — `id`(보고 `semantic.items[].rule`과 같음) · `level` · `rule` · `conditions`(성립 조건) · `counterexamples`(옛 규칙이 틀린 실례·측정) · `evidence{engine,tests,checked_at,grade}` · `revalidate_on`. 시험 `test_port_rules_recorded_with_same_level_conditions_and_existing_evidence`가 코드와 기억이 어긋나면(등급·없는 규칙·없는 근거 시험) 실패. MCP `pd_port_maxpat` 답의 `rules`가 이것을 싣고, 엔진 판이 근거 판과 다르면 `revalidate`에 적음.
 - `objects[]`: `id`(Max 이름) · `max{function,inlets[],outlets[],args[],messages[],attributes[],dsp}` · `pd{vanilla,text,cyclone,else,inlets,outlets}` · `match`(exact/near/partial/none) · `semantic_diff[]{text,basis}` · `alternative` · `examples[]{desc,max,pd_fudi,verified}` · `io_basis` · `sources[]` · `name_check{vanilla,cyclone,else}`.
 - `pd.text`: Pd 상자 글 틀. `{인자이름}`은 Max 인자(`max.args[].name`) 값으로 채운다. `$0-` 이름은 지역 이름(abstraction마다 다름).
 - `semantic_diff[].basis`: `source`(그 커밋 C 소스를 읽어 확인) · `doc`(공식 참고 문서·도움말) · `belief`(모형 지식 — **확인 전에는 믿지 말 것**).
@@ -31,7 +32,7 @@
 ```
 python3 -I integrations/pd-port/maxpat2pd.py 패치.maxpat -o 패치.pd --report 보고.json [--libs vanilla,cyclone,else] [--fudi]
 ```
-- 상자 순서 = Max 상자 순서(번호가 같음). 못 옮긴 상자는 `max/<이름>`(Pd에서 점선 상자 — 선은 붙어 있음) + 보고 `unconverted[].why`.
+- 상자 순서 = Max 상자 순서(번호가 같음). **사건 순서(SEMPORT-01):** 제어 출구 갈래(2개 이상)는 Max 차례(받는 입구 자리 — 오른쪽→왼쪽, 같으면 아래→위)로 펼친 `[t a …]`를 모든 Max 상자 뒤에 넣음(번호는 Max 상자 다음) · `--order none` = 옛 동작(선 차례 — 비교 기준선). 보고 `event_order`·`semantic`(항목마다 exact/conditional/approximate/unsupported + 이유 + 근거, 전체 = 가장 약한 것). 진짜 엔진 대조: `app/tools/semport.test.ts`. 못 옮긴 상자는 `max/<이름>`(Pd에서 점선 상자 — 선은 붙어 있음) + 보고 `unconverted[].why`.
 - `--ops`: 공통 조작 계층(B `desktop/patch-control.cjs`의 `runTx`) 연산 JSON `{ops:[create…, connect…]}` — 한 거래로 보냄. 11-25 B 가지 0dda1198의 `shapeErrors`로 세 fixture(99·68·13 연산) 모두 오류 0 확인(엔진 적용은 아직).
 - `--fudi`: 앱 안 Pd 캔버스에 바로 넣는 문장(`obj …;`·`connect …;`) — 하위 패치는 못 옮김으로 보고.
 - 보고의 `evidence`는 RECONSTRUCTED, `engine_checked`는 늘 false — 결과 `.pd`를 진짜 Pd에서 열고 소리를 재는 것은 B·C.

@@ -40,9 +40,17 @@ description: AI가 Renat Table 안팎의 Pure Data를 조작할 때(패치 짓�
 
 ## 3. 실행 순서 (제어)
 - **출구는 오른쪽부터** 나간다. 한 출구에서 여러 곳으로 갈래가 나가면 **순서가 정해져 있지 않다** → 순서가 뜻을 가지면 `[t b f]`(trigger, 오른쪽부터)로 펼친다. `[doc]`
+  - **Max에서 옮길 때(SEMPORT-01):** Max는 같은 갈래를 **받는 입구의 자리**로 보낸다 — 오른쪽 → 왼쪽, 같은 x면 아래 → 위(선 모양이 아니라 입구 자리) `[doc Cycling '74 Max 8 Tutorial 5]`. Pd 0.56.5는 **선을 만든 차례**로 보낸다(`m_obj.c obj_connect`가 끝에 붙임) `[run 11-25 pd-serve: x 200·100·10 받는 곳, 선 차례 2·1·3 → B,A,C]`. 그래서 `.maxpat`의 선 배열 차례로 옮기면 **이름이 다 맞아도 차례가 틀린다**: 한 값을 `[+ ]` 오른쪽·왼쪽에 함께 보내는 흔한 모양이 Pd에서 왼쪽이 먼저 오면 옛 값으로 더함(1,2,3 → Max 2,4,6 / 선 차례 Pd 1,3,5) `[run app/tools/semport.test.ts]`. 변환기 `maxpat2pd.py`는 기본으로 제어 갈래를 Max 차례의 `[t a a …]`로 펼친다(신호 갈래는 그대로). 저장소 .maxpat 18개 중 갈래 8개를 펼쳤고 그중 7개는 선 차례와 Max 차례가 달랐다 `[run convert-check 11-25]`. 손으로 옮길 때도 같은 규칙 — Pd에서 갈래 차례에 기대지 말 것.
 - **왼쪽 입구만 뜨겁다**(출력을 일으킴), 나머지는 저장만. `[pack f f]`·`[+ ]`·`[f ]` 오른쪽을 먼저 채운다.
 - 메시지는 깊이 우선으로 끝까지 흐른 뒤 다음 DSP 블록. `[delay]`·`[metro]`·`[vline~]` 시간은 논리 시간(샘플 정확 계산, 출력은 블록 경계 — `vline~`만 블록 안에서 샘플 정확) `[doc]`.
 - trigger 문자: `b f s l a p`. Max의 `i`는 쓰지 말고 `f`(Pd 수는 모두 32비트 float — **정수는 16 777 216(2^24)까지만 정확**. 샘플 카운터·긴 시간 누적은 Max와 다르게 틀어진다) `[src 앱 빌드에 PD_FLOATSIZE 없음 = 32비트]`.
+
+### 3.1 Max에서 옮길 때 이웃과 함께 정해지는 것(SEMPORT-02, 11-25 `[run app/tools/semport-dsp.test.ts]`)
+- **tapin~/tapout~ → delwrite~/delread~:** Max는 **선**으로 짝, Pd는 **이름**으로 짝. 짝마다 다른 이름(`$0-tap<번호>`)을 줄 것 — 한 이름을 여러 delwrite~가 쓰면 Pd는 `warning: …: multiply defined`만 내고 겹쳐 씀 `[run]`. `delread4~`는 지연을 **신호 입구로만** 받는다(인자 ms를 버림 → 지연 0) `[run]` — 고정 지연은 `delread~ 이름 ms`. 되먹임 메아리(31.7 ms·이득 0.5)는 `delread~`로 간격 1521~1522표본(±1)·크기 0.5^(k−1) 오차 < 1e-5 `[run 48 kHz]`.
+- **line~ → vline~:** Max 한 목록 "1 2 0 405" = 두 구간. vline~는 "목표 시간 지연"이라 그대로 넣으면 첫 구간만 → `1 2, 0 405 2`(지연 = 앞 구간 시간 합)로 다시 쓸 것 `[run 오차 < 한 표본]`. Max 끝 bang 출구는 vline~에 없음(cyclone/line~에는 있음).
+- **gate 1 → spigot:** 입구가 거꾸로(Max 왼쪽 = 열기 · Pd 왼쪽 = 값) — 선을 맞바꿀 것 `[run 사건 열]`.
+- **인자로 입출구 수가 바뀌는 물체**(trigger·route·pack·unpack·select·expr): 기본 인자의 수로 선을 거르면 맞는 선을 버린다(옛 변환기가 tidewell에서 22개) `[run convert-check]`.
+- **sig~·delay 시험 함정:** 블록(64표본)보다 짧은 `[delay 1]`로 펄스를 만들면 다음 DSP 틱 전에 0으로 돌아가 펄스가 없다(Pd 스케줄러는 다음 블록 시작 전 시계를 먼저 돈다) `[run]`.
 
 ## 4. 신호 규칙 (`~`)
 - 블록 = 64샘플(기본). 서브패치 `[block~ N 겹침]`으로 바꾼다(FFT 크기 = 그 캔버스 블록). `[switch~]`는 그 캔버스 DSP를 켜고 끈다(목소리 아끼기).

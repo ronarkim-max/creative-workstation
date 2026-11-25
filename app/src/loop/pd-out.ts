@@ -17,7 +17,7 @@ export function pdSendNames(patch: string): string[] {
   const out: string[] = []
   for (const st of fudiStatements(patch)) {
     const w = st.split(/\s+/)
-    if (w[0] === 'obj' && w.length === 5 && w[3] === 's' && /^cw_out_[A-Za-z0-9_]+$/.test(w[4]!) && !out.includes(w[4]!)) out.push(w[4]!)
+    if (w[0] === 'obj' && w.length === 5 && (w[3] === 's' || w[3] === 'send') && /^cw_out_[A-Za-z0-9_]+$/.test(w[4]!) && !out.includes(w[4]!)) out.push(w[4]!)
   }
   return out
 }

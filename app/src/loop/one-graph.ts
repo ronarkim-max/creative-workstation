@@ -67,8 +67,8 @@ export const EXT_PORT = '@ext'
 export const NAME_PORT = '@name'
 /** PD-OUT-01: Pd [s cw_out_이름] 상자의 '값' 자리(Pd 선이 아니라 앱이 처리기 보고로 받는 값 — 그물 받기·Blender 잇기의 원천) */
 export const PD_SEND_PORT = '@send'
-/** [s cw_out_…]이면 그 이름(cw_out_ 포함 — 처리기가 듣는 모양과 같게 's'만) */
-export const pdSendName = (o: { head: string; text: string }) => { const m = o.head === 'obj' ? /^s\s+(cw_out_[A-Za-z0-9_]+)$/.exec(o.text) : null; return m ? m[1]! : null }
+/** [s cw_out_…]이면 그 이름(cw_out_ 포함 — 처리기가 듣는 모양과 같게 's'·'send' — 같은 Pd 물체) */
+export const pdSendName = (o: { head: string; text: string }) => { const m = o.head === 'obj' ? /^(?:s|send)\s+(cw_out_[A-Za-z0-9_]+)$/.exec(o.text) : null; return m ? m[1]! : null }
 /** 바깥 프로그램 구조 선을 앱에서 바꾸는 길이 없는 까닭(빈 곳 1~3 · 계약 문서) */
 export const NO_WIRE_EDIT: Record<ExtProgram, string> = {
   td: 'TouchDesigner 선·연산자는 앱에서 바꾸지 않아요(TD-WRITE·EXT-ADOPT-Q: 값만) — TD에서 직접 이으세요',

@@ -10,6 +10,31 @@
 - 설계: `RUST_INTEGRATION_ARCHITECTURE_20261125.md` — AudioWorklet 유지, JS 커널과 같은 모양의 Rust→wasm 커널(1순위 `cw_master`), 기본 'js'·실패 시 JS로 되돌림, 받아들임 기준 M1–M8. 도입: `RUST_ANYTHING_ADOPTION_20261125.md` — v4.1.0 VM 설치·MCP 21도구·master-dsp Rust 판 36/36 비트 같음(native)·bench 4.0배·gate 통과 · 스킬 `.claude/skills/rust-anything`+`.agents/skills/rust-anything`(MCP는 예시만).
 - BLOCKED: VM `rustup target add wasm32-unknown-unknown`(static.rust-lang.org 바깥 연결 거절) — 처리기용 wasm 시험은 허용 목록이 열리거나 PC에서.
 - 독립 검증(Agent F 일부, 설계 §7): rust-perf PERF-MAP-01 방향·순위 재현 · RUST-PART-01 native 비트 같음(새 seed 80/80 · 1ulp 변이를 잡음)·벤치 −42~68% 재현 — wasm 제품 길은 아무도 못 잼(BLOCKED).
+## AI-EXT-01 · SEMPORT-05~08 다른 매체 · Skill · 구조 탐색 · 개입 실험(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 5~8) — PC 미반영
+- 05 진짜 종단 e2e `app/e2e/semport-blend-real.spec.ts`(Electron 45.2.1 + bpy 5.3 + Pd wasm): Max에서 옮긴 Pd LFO → 하나로 → 앱 안 Blender Spread(29/29 Pd 값 그대로) → 잰 면적 17/17 = bpy 따로 잰 값 → Pd로 되돌아옴(5/5 곡선 위) → 사람이 Pd 글 고침 → Spread 0.45..0.55 → 실행 취소. 고침(코드로): `[send cw_out_…]` 인식(처리기·원천·하나로) · 3D → 음악/Pd 잇기가 다른 길이 몬 실제 평가 값도 받음(`BlendLink.feedEvaluated`). 요청표 AIX-3(한 입력을 두 길이 몲 — 경고 없음).
+- 06 잇기 절차 → 기존 Skill 초안·격리 시험·사람만 등록·다른 작품 다시 쓰기(`app/tools/semport-skill.test.ts`) · 한계: Pd 원천은 역할 아님 → AIX-4.
+- 07 `map-elites.ts` `qdSearch<G>`(같은 보관소 규칙) + `app/tools/pd-struct-explore.ts` 진짜 Pd 구조 탐색 — 48회×시드 3: 파라미터만 칸 10·규칙 1 / 구조 무작위 12·8.7 / 구조 ME 9.3·7.0(이 예산에서 ME 이득 없음 — 그대로 기록) · 무음은 깨짐 아님.
+- 08 개입(빼기·상수화)·최소 원리·재조합 — 근거 등급, `lop~` 계수 잘림(통과 상자)을 개입이 찾음, 새 원천 일반화 실패도 기록.
+- 설치(VM): 공식 Electron 45.2.1 linux-x64(SHA256 일치) `/home/claude/ext/electron/dist`.
+
+## AI-EXT-01 · SEMPORT-03·04 Pd MCP `pd_port_maxpat` + 이식 규칙 기억(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 3·4) — PC 미반영
+- `desktop/pd-mcp-server.cjs` 도구 `pd_port_maxpat`: Max 패치 글 → 의미 계약 미리 보기(Pd 글 포함) · apply = 거래 하나(사전 검사 — 못 옮긴 자리가 있으면 통째로 거절) · pd_undo · 쓴 규칙 기록(`rules` — 조건·반례·근거·판 다르면 다시 잴 것). 시험 `desktop/pd-port-mcp.test.cjs` 3(진짜 Pd — 넣은 뒤 사건 열 Max 차례 · tidewell 거절·캔버스 그대로 · 사람이 지연 31.7 → 10 고치면 메아리 간격 그대로 바뀜).
+- `objects.json` `port_rules` 8개(+스키마) · 보고 `semantic.rules` · 파이썬 시험이 코드↔기억 어긋남을 잡음.
+- 찾은 빈틈(고치지 않음 — 다음 후보): PD-OUT-01 잇기 'Pd → Blender 값'은 바깥 Blender 다리(`blenderSet`)로 감 → BLEND-ALL-01 뒤 기본 꺼짐이라 앱 안 Blender로는 안 감(그물은 MESH-EMBED-01로 앱 안 Blender 노출 입력까지 감 — Pd 받기를 원천으로 한 종단은 미확인).
+- 요청표 AIX-1(화면에 의미 계약 — FIX-OR-FEATURE) · AIX-2(PC Max 대조).
+
+## AI-EXT-01 · SEMPORT-02 envelope·되먹임 지연·gate 원리 Max → Pd, 진짜 PCM 대조(11-25 · `claude/ai-ext` · 기록 [AI_EXT_20261125.md](AI_EXT_20261125.md) 묶음 2) — PC 미반영
+- 옛 변환기의 조용한 결함 4를 진짜 Pd로 찾고 고침: tap 짝 이름 겹침(multiply defined) · `delread4~ $0-dl 31.7` 지연 0 · `[pack 0. 30]` 인자 잃음 · 인자로 입출구 수 바뀌는 물체의 맞는 선 22개 버림. 새 규칙: tap 짝마다 `$0-tapN`·float 지연 `delread~` · line~ → vline~(구간 메시지 다시 씀) · gate 1 → spigot(입구 맞바꿈) · tanh~ → expr~.
+- 결과: tidewell FDN 못 옮김 = udpreceive 1(전 23) · 입력 넣으면 진짜 Pd 소리(옛: 무음). 시험 `app/tools/semport-dsp.test.ts` 6 + semport 7 · 파이썬 370(옛 결함을 적은 시험 2개 새 뜻으로) · convert-check(자리 62→38, 연결 20/20, 의도 2/2).
+- 남은 것: Max 실행 대조·tidewell 레벨 대조(PC) · tapout~ 여러 탭·gate N>1.
+
+## AI-EXT-01 · SEMPORT-01 Max 사건 순서를 Pd에서 보존 + 의미 계약 분류(11-25 · `claude/ai-ext` · 사용자 11-25 21:01 지시 · 계획·AC: [AI_EXT_20261125.md](AI_EXT_20261125.md)) — PC 미반영
+- 찾은 것(진짜 Pd로 확인): Max는 한 출구 → 여러 입구를 받는 입구 자리 순(오른쪽→왼쪽, 아래→위 · Max 8 Tutorial 5), Pd 0.56.5는 선 만든 순 → 변환기가 `.maxpat` 선 차례로 쓰면 이름이 맞아도 차례가 틀림(`[+ ]` 두 입구 갈래: Max 2,4,6 / 옛 변환 Pd 1,3,5). 저장소 .maxpat 갈래 8개 중 7개가 실제로 달랐음.
+- 한 것: `maxpat2pd.py` 제어 갈래 → Max 차례 `[t a …]`(신호 갈래는 그대로 · `--order none` = 옛 동작) · 보고 `semantic`(항목마다 의미 보존/조건부 동등/근사/미지원 + 이유 + 근거, 전체 = 가장 약한 것) · fixture `integrations/pd-port/fixtures/event-order.maxpat` · 시험 `app/tools/semport.test.ts`(Max 규칙 신탁 + 진짜 Pd 사건 열 · 기준선이 틀림을 잡음 · 사람 편집 → 출력 바뀜 · 저장·다시 열기 · 원본 SHA) · `convert-check.ts`에 갈래·등급 열 · SKILL.md 규칙 `[run]`.
+- 시험: semport 6 · 파이썬 368(149 건너뜀) · convert-check 회귀 같음(18 열림·연결 18/18·의도 2/2) · tsc -b · oxlint · docs-rules·arch·responsibility. 전체 `npm run check` 안 돌림.
+- 남은 것: Max 실행 대조(PC — AI_EXT 문서 PC 확인 목록) · 입구 자리 어림 · loadbang 차례·하위 패치 입출구는 범위 밖.
+- Philosophy fit: 이식이 이름에서 원리(차례) 보존으로 · 결과는 사람이 고치는 보통 상자 · 항목마다 근거 등급 · 원본 그대로 · 줄인 것 없음.
+- 읽은 원문: 사용자 지시 첨부 전문 · 연구 보고서 전문(부록 A·B·C) · AGENTS.md·CLAUDE.md·PROJECT_VISION·CREATIVE_TECHNOLOGY_RESEARCH_PHILOSOPHY·OPEN_CREATIVE_SIMPLE_INTERACTION_PRINCIPLE 전문 · DECISIONS_CURRENT 1~264줄(11-22~11-09 절, AI-MCP-01·PD-LITE-01 원문 포함) · PD_MCP_PORT_STATUS 전문 · PD_MCP_RESULTS 8-B·11·12절 · pd-port README·maxpat2pd.py 전문 · SKILL.md 2~5절.
 
 ## PD-SNAP-01 [snapshot~] → [s cw_out_…] 바로 잇기도 값이 옴(11-25 · `claude/pd-snap` · 사용자 FIX-OR-FEATURE-01 '코드로' 15:45) — PC 미반영
 - 원인(진짜 엔진에서 재현 · 계측): Pd 0.56 `[snapshot~]`은 다채널이라 bang에 `outlet_list`로 답함(`d_ctl.c` snapshot_tilde_bang — 수 하나도 원소 하나짜리 list). libpd 수신자(`x_libpdreceive.c`)는 list를 listhook으로만 넘기는데 `pd_engine.c`가 floathook만 걸어 값이 버려짐. [f]·[print]는 list를 수로 받아서 그 모양은 됐음. pd-serve(네이티브)도 같은 `pd_engine.o`라 같은 결함(실측) → 같이 고쳐짐.
