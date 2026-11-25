@@ -20,12 +20,16 @@ import { Oscillators, isOscNode, oscIds, oscSettings } from './oscillators.ts'
 import { SurfaceForm, fieldSource, formKey, formSettings, resultFormIds, vertexRing, type FormSceneView, type FormSelection } from './form3d.ts'
 import { PUSH_CPU_MAX, initPushState, insideRatio, pushBackendLabel, pushConstants, pushKey, stepPushCpu, type PushFieldSettings, type PushState } from './push-field.ts'
 import { isPushNode, pushNodeSettings } from './push-node.ts'
+import { reachSet } from '../model/graph-index.ts'
 
 /**
  * PD-05: 결과까지 연결이 닿는 노드(아래쪽으로 따라가 결과 출력에 닿음). 그림으로 바로 이어지지 않아도 — 예: 뜯은 3D 표면 법칙을 소리 변조에만
  * 다시 이었을 때 — 그 상태 노드는 돌아야 한다(안 돌면 0을 내 거짓이 됨). 그리기는 여전히 결과 그림에 이어진 것만.
  */
 export function reachesResult(p: Project, id: NodeId): boolean {
+  // PERF-GRAPH-01: 얼린 구성이면 결과에서 거꾸로 한 번 훑은 집합(같은 답) — 결과 노드 자신만 아래 훑기로
+  const r = p.composition.nodes[id]?.kind === 'output' ? null : reachSet(p.composition)
+  if (r) return r.has(id)
   const { nodes, edges, edgeOrder } = p.composition, seen = new Set([id]), queue = [id]
   while (queue.length) {
     const cur = queue.shift()!

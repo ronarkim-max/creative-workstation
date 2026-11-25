@@ -1,4 +1,5 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
+import { isFrozenComposition } from './graph-index.ts'
 import { linksOf, linksProblems } from './links.ts'
 import { musicProblems } from './music.ts'
 
@@ -159,7 +160,16 @@ function checkNode(node: Node, issues: ValidationIssue[]): void {
  * 포트 도메인 불일치도 여기서 거부·변환하지 않는다(실행 분석기에서 다룸).
  * single 입력은 엣지 1개만, multi 입력은 구조상 여러 개 허용(합성 의미는 T03-2).
  */
+const structureChecked = new WeakMap<Composition, readonly ValidationIssue[]>()
 export function validateStructure(composition: Composition): ValidationIssue[] {
+  // PERF-GRAPH-01: 얼린 구성은 바뀔 수 없음 → 같은 객체면 같은 답(사본을 줌 — 부르는 쪽이 더해 써도 됨)
+  const hit = structureChecked.get(composition)
+  if (hit) return [...hit]
+  const issues = structureFresh(composition)
+  if (isFrozenComposition(composition)) structureChecked.set(composition, issues.map((x) => ({ ...x })))
+  return issues
+}
+function structureFresh(composition: Composition): ValidationIssue[] {
   const issues: ValidationIssue[] = []
   const { nodes, edges } = composition
 

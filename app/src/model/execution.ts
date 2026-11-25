@@ -19,6 +19,8 @@ import type {
 } from './types.ts'
 import { validateStructure, type ValidationIssue } from './validate.ts'
 import { unitRelation } from './units.ts'
+import { freeze } from 'immer'
+import { isFrozenComposition } from './graph-index.ts'
 
 /** 모든 판정 결과에 붙는 라벨: 실제 엔진 실행이 아니라 선언 기반 구조 판정임을 밝힌다. */
 export const EXECUTION_LABEL = '구조 판정'
@@ -394,7 +396,19 @@ function unreachableInfo(composition: Composition): UnreachableInfo[] {
  * 연결 엣지만 blocked. 노드 단위 SCC 전체를 막지 않는다(A→B→A + A→Delay→A에서 Delay 경로는 executable).
  * 무효한 Delay는 시간 경계가 되지 못하므로 즉시 의존을 보수적으로 유지하고, 그 노드에 닿은 엣지를 막는다.
  */
+/**
+ * PERF-GRAPH-01: 얼린 구성(작품 기록 — 바뀔 수 없음)이면 같은 객체에 같은 답을 기억해 돌려준다(답도 얼림 — 고쳐 쓰지 못하게).
+ * 노드를 끄는 한 걸음(node.move)은 구성을 그대로 두므로(배치만 바뀜) 거래·구조 화면·소리 계산이 매번 다시 판정하지 않는다.
+ */
+const analyzed = new WeakMap<Composition, ExecutionAnalysis>()
 export function analyzeExecution(composition: Composition): ExecutionAnalysis {
+  const hit = analyzed.get(composition)
+  if (hit) return hit
+  const r = analyzeFresh(composition)
+  if (!isFrozenComposition(composition)) return r
+  const f = freeze(r, true); analyzed.set(composition, f); return f
+}
+function analyzeFresh(composition: Composition): ExecutionAnalysis {
   const structureIssues = validateStructure(composition)
   if (structureIssues.length > 0) return { label: EXECUTION_LABEL, ok: false, structureIssues }
 

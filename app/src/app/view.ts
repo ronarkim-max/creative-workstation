@@ -1,5 +1,5 @@
 import type { EdgeId, NodeId, Project } from '../model/types.ts'
-import { plan } from '../loop/plan.ts'
+import { plan, type Plan } from '../loop/plan.ts'
 
 export { ORBIT_NODE, orbitOnResult, orbitSpeedAt, deriveOrbit, type OrbitResult } from '../loop/orbit.ts'
 
@@ -33,8 +33,10 @@ export function upstream(project: Project, nodeId: string): { nodeIds: string[];
  * (구조 화면에 "결과에 아직 반영 안 됨"으로 보인다). 계산은 UCR-DESIGN-01의 `plan`(GUI·CLI 공통) 하나.
  * MOCK-REMOVE-01: 전에는 'fixed'(고정 이름으로 읽음)도 있었다 — 이제 모두 연결대로('wired').
  */
-export function resultCoverage(project: Project): Map<NodeId, 'wired'> {
+export function resultCoverage(project: Project): Map<NodeId, 'wired'> { return coverageOf(plan(project)) }
+/** 이미 만든 실행 계획에서(구조 화면이 plan을 한 번만 돌리고 같이 씀 — PERF-GRAPH-01) */
+export function coverageOf(pl: Plan): Map<NodeId, 'wired'> {
   const out = new Map<NodeId, 'wired'>()
-  for (const n of plan(project).nodes) if (n.origin === 'graph' && n.executors.length > 0) out.set(n.id, 'wired')
+  for (const n of pl.nodes) if (n.origin === 'graph' && n.executors.length > 0) out.set(n.id, 'wired')
   return out
 }
