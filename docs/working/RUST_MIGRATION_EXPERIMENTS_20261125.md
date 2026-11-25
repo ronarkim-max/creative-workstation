@@ -44,7 +44,7 @@ PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·a
 | 고정 사례 차등(JS ↔ Rust 네이티브, a·x·y 바이트 전부 + t·lastSpeed) | 실측(네이티브) | CW-408 세 조건 + 넓은 설정 셋(n 2000 radius3·attract·lag4 / n 1000 speed 5·noise 1·attract −1·lag 8·force 4 / dt 0.25·speed 0) **6/6 비트 같음** |
 | 성질 기반(fast-check — 입자 수·seed(음수 포함)·단계·dt(1e-9 포함)·설정 전 범위·force 범위 밖(−2~10)) | 실측(네이티브) | 100(seed 42) + 60(seed 7) + 60(seed 9) + 300(seed 2026, ABI 층 고친 뒤) = **520/520 비트 같음**, 반례 없음 |
 | 긴 실행(누적 각이 커짐) | 실측(네이티브) | n 300 · 20,000단계 · noise 1(최대 |a| 385 rad) / n 200 · 10,000단계 · radius3·attract 0.5·lag 6(최대 655 rad) — **둘 다 비트 같음** |
-| JS 대조군(`particles-js-opt.ts` — Rust와 같은 구조의 JS)도 같은 시험 | 실측 | 같은 520사례 + 고정 6 **비트 같음**(구조 바꿈이 뜻을 바꾸지 않음) |
+| JS 대조군(그때 `particles-js-opt.ts` — Rust와 같은 구조의 JS, 지금은 제품 particles.ts에 들어감 → 11절)도 같은 시험 | 실측 | 같은 520사례 + 고정 6 **비트 같음**(구조 바꿈이 뜻을 바꾸지 않음) |
 | cargo test(`tests/fingerprint.rs`) | 실측(네이티브) | 6/6 — **Rust 판이 JS CW-408 고정 지문을 그대로 냄** · ABI 층(init 거절·포인터·접근)이 Sim과 같음 |
 | 잇는 곳(`src/loop/particles-rs.test.ts`) | unit + **가짜 wasm 출구**(진짜 Memory, 안은 JS 기준 판) | 5/5 — 기본 꺼짐 = 같은 생성자 · 보기·접근·기본값 넘기기 · 바깥 수정(entrain·x.set·t)이 다음 단계에 · SimLive 켜고 끈 정렬도 흐름 같음 · 물러나기(인스턴스 실패·ABI 판 다름·init 거절)·실패를 감추지 않음. **진짜 Rust wasm은 아님** — wasm 전용 줄(가져오기·할당기·패닉)은 **컴파일도 못 해 봄** |
 | 기존 시험 | unit | `check:changed` 단위 3,138 통과 · 1 실패 = `tools/notices.test.ts`(이 worktree의 node_modules 링크에서 `npm ls`가 ELSPROBLEMS — 이 변경을 빼도 같음, 환경 문제) · 화면 핵심 묶음 **@core 17/17 통과**(실제 빌드 · 2.7분) |
@@ -69,7 +69,7 @@ PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·a
 ### 8. 판단
 - 지금: **기존 JS 판 유지(기본)**. Rust 판은 스위치 뒤에만 있고 wasm이 없어 실제로는 꺼져 있는 것과 같다.
 - 네이티브 증거로는 뜻(비트)이 같고 빨라질 여지가 크다. 다만 그 이득이 wasm에서 남는지가 핵심이고 그것은 막혀 있다.
-- 같은 구조의 JS(대조군)만으로도 무거운 설정에서 23~29%가 나온다 — Rust가 막힌 동안 JS 쪽에서 얻을 수 있는 몫(제품 파일 particles.ts를 바꾸는 일이라 하지 않았음 — 질문 Q-RUST-2).
+- 같은 구조의 JS(대조군)만으로도 무거운 설정에서 23~29%가 나온다 → Q-RUST-2 '코드로'로 제품 JS에 넣음(11절).
 
 ### 9. Philosophy fit
 - 넓힌 것: 큰 입자 수·넓은 이웃(radius 3)·attract·lag를 실시간 예산 안에서 쓸 여지(창작 가능성 — 지금은 2000개 radius 3가 혼자 예산을 넘음).
@@ -81,6 +81,55 @@ PERF-MAP 본 실행: step 300 평균 0.157 ms · 2000 1.84 ms · 1000 radius3·a
 - 인스턴스마다 wasm 메모리(최소 64 KB) — 1000노드 dense 작품(입자 약 70개)이면 약 4.5 MB.
 - 바깥 코드가 x·y·a를 **새 배열로 바꿔 끼우는** 곳이 생기면(지금은 없음 — set·직접 쓰기만) 보기와 어긋난다 → `readonly` 형식이 막고 있음.
 
+### 11. Q-RUST-2 '코드로'(총괄 지시 11-25) — 같은 구조를 JS 판(particles.ts)에 먼저
+- 바꾼 것(`app/src/loop/particles.ts` `ParticleSim.step`만): 바퀴마다 새 배열 없음(칸 나누기 = 생성 때 잡은 CSR · next·cos·sin · lag 고리 9칸) · 칸 감기 표 · 감싼 거리 비교 셋. 더하는 순서·난수 순서·f32/f64 자리 그대로. 옛 단계는 `tools/perf/particles-js-old.ts`에 그대로 남겨 대조군으로(제품 아님).
+- 뜻 같음: CW-408 고정 지문 시험 통과(`perf-model.test.ts` — 지문 글 그대로) · `particles-diff.ts` 고정 6 + fast-check **300/300**(seed 1125) — **옛 JS = 새 JS = Rust** 비트 같음 · 긴 실행 2개(20,000·10,000단계, 최대 |a| 655 rad) 새 JS = Rust 비트 같음 · 단위(logic) 2,148 통과(1 실패 = notices.test, 위 환경 문제) · e2e **@core 17/17**(실제 빌드).
+- 벤치(번갈아, `evidence/PERF-20261125/particles-bench-qrust2.json` 5라운드 + 7라운드 한 번 더 — 라운드 중앙값, ms):
+
+| 설정 | 옛 JS | 새 JS(제품) | Rust 네이티브 | 새 JS −% | 
+|---|---|---|---|---|
+| n=300 기본 | 0.193 / 0.209 | 0.178 / 0.220 | 0.120 / 0.152 | +8.2 / −5.5 |
+| n=2000 기본 | 1.843 / 2.070 | 2.153 / 2.327 | 1.040 / 1.032 | **−16.8 / −12.4**(느려짐) |
+| n=1000 radius3·attract·lag4 | 5.357 / 5.623 | 3.500 / 5.114 | 1.936 / 2.395 | +34.7 / +9.1 |
+| n=2000 radius3·attract·lag4 | 18.43 / 25.29 | **12.75 / 17.36** | 7.44 / 7.86 | **+30.9 / +31.3** |
+(왼쪽/오른쪽 = 두 번의 벤치. −%의 + = 빨라짐)
+- 읽는 법: 무거운 설정(넓은 이웃·attract)에서 30% 안팎 줄어 2000·r3가 60fps 예산(16.7 ms) 근처로 내려옴. 기본 설정(radius 1)은 **이 벤치(단계마다 시계)로는 12~17% 느리게** 나왔으나, 같은 VM에서 300단계를 이어 재는 방식(`/tmp` 임시 비교, 6회 중앙값)에서는 옛 3.08 → 새 2.59 ms로 빨랐다 — 부하 흔들림 안의 차이로 보고 판정 보류. **기본 설정의 회귀 여부는 PC에서 다시 잼**(아래 PC 실행 4). 1 ms 단위라 바퀴 예산에 주는 영향은 작다.
+- 판단: 무거운 설정 이득이 크고 뜻이 같아 넣음(스위치 없음 — 같은 함수의 같은 값). 기본 설정이 PC에서도 느리면 그 부분만 옛 구조로 되돌릴지 다시 묻는다.
+
+### 12. PC 실행(Windows — VM에서 wasm 대상이 막혀 PC에서 할 일)
+VM에서 `rustup target add wasm32-unknown-unknown`이 막혀 있으므로(7절) 아래를 **사용자 PC(Windows, PowerShell)** 에서. Rust 설치가 없으면 1번은 새 설치라 사용자 승인 뒤.
+```powershell
+# 0) 브랜치 받기(작업 폴더는 사용자 저장소 사본 — main은 건드리지 않음)
+git fetch origin claude/rust-perf
+git worktree add ..\cw-rust-perf origin/claude/rust-perf
+cd ..\cw-rust-perf
+# 1) (없을 때만 — 설치 승인 필요) Rust: https://rustup.rs 의 rustup-init.exe, 또는
+winget install Rustlang.Rustup
+# 2) wasm 대상
+rustup target add wasm32-unknown-unknown
+# 3) Rust 시험(네이티브) + wasm 짓기
+cd engine\rust-particles
+cargo test --release                       # 6/6 바람 (CW-408 지문)
+cargo build --release                      # particles-cli.exe (차등·벤치용)
+cargo rustc --release --lib --target wasm32-unknown-unknown --crate-type cdylib
+New-Item -ItemType Directory -Force ..\..\app\src\loop\rust | Out-Null
+Copy-Item target\wasm32-unknown-unknown\release\cw_particles.wasm ..\..\app\src\loop\rust\cw_particles.wasm
+cd ..\..\app
+npm ci
+# 4) 확인 — 순서대로, 결과 파일은 docs\working\evidence\PERF-20261125\ 에
+node tools/perf/particles-trig-diff.ts 2000000                                   # 네이티브 fdlibm = V8 (mismatches 0·0·0 바람)
+npx vitest run src/loop/particles-rs.test.ts src/loop/perf-model.test.ts          # 잇는 곳 5 + 지문
+node tools/perf/particles-diff.ts --runs 300 --seed 42                           # 네이티브 Rust = JS (옛·새)
+node tools/perf/particles-diff.ts --wasm --runs 300 --seed 42                    # ★ wasm Rust = JS — 처음 도는 길
+node --expose-gc tools/perf/particles-bench.ts --rounds 5 --out ..\docs\working\evidence\PERF-20261125\particles-bench-pc-native.json
+node --expose-gc tools/perf/particles-bench.ts --rounds 5 --wasm --out ..\docs\working\evidence\PERF-20261125\particles-bench-pc-wasm.json   # ★ 목표: Rust(wasm)가 새 JS보다 −30%
+npx vitest run -c tools/perf/vitest.perf.config.ts                               # 전체 지도 PC 판(.check\perf-map\*.json)
+```
+- 바라는 결과: `--wasm` 차등이 "고정 6/6 · 성질 300/300 비트 같음". 하나라도 다르면 스위치를 켜지 않고 그 반례(출력에 나옴)를 보낸다.
+- 그 뒤(별도 결정): wasm 바이트를 커밋할지, `PARTICLES_RS.on` 기본값을 바꿀지 — **사용자에게 묻는다**(지금은 기본 꺼짐). Electron 화면 안 확인(결과 바퀴에서 실제로 Rust 판이 도는지)은 스위치를 켜는 길(설정 칸)이 아직 없어 다음 일.
+- `bash engine/rust-particles/build-wasm.sh`(Git Bash)도 3번의 wasm 짓기·복사와 같은 일.
+
 ### 질문 거리
 - **Q-RUST-1** wasm 대상 내려받기 허용(`static.rust-lang.org`) 또는 사용자 PC에서 `rustup target add wasm32-unknown-unknown` 후 build-wasm.sh — 승인 대기.
-- **Q-RUST-2** Rust가 막힌 동안 JS 판(particles.ts)에 같은 구조 바꿈(미리 잡은 칸·감기 표·비교 셋 — 비트 같음 확인됨, 무거운 설정 −23~29%)을 넣을지(코드로).
+- **Q-RUST-2** → 총괄 답 '코드로' — 11절에서 함.
+- **Q-RUST-3** 기본 설정(radius 1)에서 새 JS가 느려졌는지 — PC 벤치로 확인 뒤, 느리면 그 경우만 옛 구조로(코드로) 할지.

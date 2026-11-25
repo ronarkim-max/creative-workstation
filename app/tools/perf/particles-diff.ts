@@ -2,19 +2,20 @@
  * RUST-PART-01 ② 차등 시험(differential) + 성질 기반(fast-check) — JS ParticleSim(뜻의 기준) ↔ Rust 판(engine/rust-particles, 네이티브 + fdlibm 삼각).
  *   (먼저) cd engine/rust-particles && cargo build --release
  *   cd app && node tools/perf/particles-diff.ts [--runs 300] [--seed 42] [--wasm]
- * (같이) tools/perf/particles-js-opt.ts 대조군(같은 구조의 JS)도 같은 비트인지.
+ * (같이) tools/perf/particles-js-old.ts(Q-RUST-2 전 JS 판)도 같은 비트인지 — 옛 JS = 새 JS = Rust.
  * 보는 것: 같은 (입자 수·seed·단계 수·dt·설정·바람)에서 a·x·y(f32) 바이트 전부 + t·lastSpeed(f64)가 **비트까지** 같은가.
  * 고정 사례(perf-model.test의 CW-408 지문과 같은 조건) + 무작위 사례(경계 포함: n=10·2000, lag 0~8, radius 1~3, attract −1~1, 큰 noise, 큰 dt, 바람 0~4 밖 값).
  * 제품 wasm 판은 삼각함수를 JS Math에서 가져오므로, 여기서 같으면 남는 차이는 "wasm 실행기 자체"뿐(f64 산술은 IEEE라 같음 — 확인은 wasm 빌드 뒤 BLOCKED).
  */
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import fc from 'fast-check'
 import { ParticleSim } from '../../src/loop/particles.ts'
-import { ParticleSimJsOpt } from './particles-js-opt.ts'
+import { ParticleSimJsOld } from './particles-js-old.ts'
 import { readFileSync, existsSync } from 'node:fs'
 import { ParticleSimRs } from '../../src/loop/particles-rs.ts'
 
-const CLI = new URL('../../../engine/rust-particles/target/release/particles-cli', import.meta.url).pathname
+const CLI = fileURLToPath(new URL(`../../../engine/rust-particles/target/release/particles-cli${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url)) // Windows(PC 실행)도
 const arg = (k: string, d: number) => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : d }
 interface Case { n: number; seed: number; steps: number; dt: number; speed: number; coupling: number; noise: number; attract: number; lag: number; radius: number; force: number | 'cycle17' }
 
@@ -26,7 +27,7 @@ function js(c: Case, Sim: typeof ParticleSim = ParticleSim): Buffer {
 }
 // --wasm: Rust 판을 네이티브 CLI 대신 **wasm**(app/src/loop/rust/cw_particles.wasm, build-wasm.sh)으로 — 제품과 같은 잇는 곳(ParticleSimRs) 그대로.
 // 2026-11-25: wasm을 못 지어(BLOCKED) 이 길은 **아직 한 번도 돌지 않았다**.
-const WASM = process.argv.includes('--wasm') ? new URL('../../src/loop/rust/cw_particles.wasm', import.meta.url).pathname : null
+const WASM = process.argv.includes('--wasm') ? fileURLToPath(new URL('../../src/loop/rust/cw_particles.wasm', import.meta.url)) : null
 if (WASM && !existsSync(WASM)) { console.error(`wasm 파일 없음: ${WASM} — engine/rust-particles/build-wasm.sh 먼저`); process.exit(2) }
 const WA = (globalThis as unknown as { WebAssembly: { Module: new (b: Uint8Array) => object; Instance: new (m: object, i: object) => { exports: unknown } } }).WebAssembly
 const wasmMod = WASM ? new WA.Module(readFileSync(WASM)) : null
@@ -58,8 +59,8 @@ const richer: Case[] = [
 let ok = 0, bad = 0
 const t0 = performance.now()
 for (const c of [...fixed, ...richer]) {
-  const ref = js(c), dr = firstDiff(ref, rs(c), c.n), dj = firstDiff(ref, js(c, ParticleSimJsOpt), c.n)
-  if (dr || dj) { bad++; console.log('다름', JSON.stringify(c), dr ? `Rust: ${dr}` : '', dj ? `JS대조군: ${dj}` : '') } else ok++
+  const ref = js(c), dr = firstDiff(ref, rs(c), c.n), dj = firstDiff(ref, js(c, ParticleSimJsOld), c.n)
+  if (dr || dj) { bad++; console.log('다름', JSON.stringify(c), dr ? `Rust: ${dr}` : '', dj ? `JS옛판: ${dj}` : '') } else ok++
 }
 console.log(`고정 사례 ${ok}/${ok + bad} 비트 같음`)
 
@@ -75,7 +76,7 @@ const caseArb = fc.record({
   force: fc.oneof(fc.constant('cycle17' as const), fc.double({ min: -2, max: 10, noNaN: true })),
 })
 const runs = arg('--runs', 300)
-const res = fc.check(fc.property(caseArb, (c) => { const ref = js(c); return firstDiff(ref, rs(c), c.n) === '' && firstDiff(ref, js(c, ParticleSimJsOpt), c.n) === '' }), { numRuns: runs, seed: arg('--seed', 42) })
+const res = fc.check(fc.property(caseArb, (c) => { const ref = js(c); return firstDiff(ref, rs(c), c.n) === '' && firstDiff(ref, js(c, ParticleSimJsOld), c.n) === '' }), { numRuns: runs, seed: arg('--seed', 42) })
 console.log(res.failed ? `성질 기반 실패: 반례 ${JSON.stringify(res.counterexample)} (${res.numShrinks}번 줄임)` : `성질 기반 ${res.numRuns}/${runs} 사례 비트 같음`)
 console.log(`걸린 시간 ${Math.round(performance.now() - t0) / 1000}s`)
 process.exit(bad || res.failed ? 1 : 0)

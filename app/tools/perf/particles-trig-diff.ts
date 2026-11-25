@@ -4,8 +4,9 @@
  * wasm 판은 JS Math를 가져와 부르므로 이 비교와 무관하게 같다 — 이 시험은 "네이티브 판이 V8과 같은가"(네이티브 차등 시험을 믿을 수 있나)를 본다.
  */
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 const N = Number(process.argv[2] ?? 2_000_000)
-const CLI = new URL('../../../engine/rust-particles/target/release/particles-cli', import.meta.url).pathname
+const CLI = fileURLToPath(new URL(`../../../engine/rust-particles/target/release/particles-cli${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url)) // Windows(PC 실행)도
 let s = 0x9e3779b9 >>> 0; const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 const inp = new Float64Array(N * 2)
 for (let i = 0; i < N; i++) {
