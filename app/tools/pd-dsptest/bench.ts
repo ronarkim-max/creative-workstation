@@ -169,11 +169,11 @@ async function main() {
   for (const task of TASKS) {
     const srv = createServer(), pid = srv.pd.child.pid as number
     await srv.callTool('pd_init', {})
-    let calls = 0, verify = 0, bytes = 0; const lat: number[] = []
+    let calls = 0, verify = 0, bytes = 0, rMs = 0, rSec = 0; const lat: number[] = []
     const ctx: Ctx = {
       srv,
       async call(name, args = {}) { calls++; const t0 = performance.now(); const r = await srv.callTool(name, args); lat.push(performance.now() - t0); bytes += r.text.length; try { return JSON.parse(r.text) } catch { return { ok: false, text: r.text } } },
-      async render(sec) { const { left, right } = await srv.pd.render(Math.round((sec * SR) / 64) * 64); return { out0: left, out1: right } },
+      async render(sec) { const t0 = performance.now(); const { left, right } = await srv.pd.render(Math.round((sec * SR) / 64) * 64); rMs += performance.now() - t0; rSec += sec; return { out0: left, out1: right } },
       check: (sigs, checks) => { const v = judge(sigs, SR, checks); return { pass: v.pass, verdicts: v.verdicts.map((d) => `${d.kind}: ${d.pass ? '통과' : '실패'} — ${d.reason}`), measured: v.verdicts.map((d) => d.measured) } },
       verifyCalls: () => { verify++ },
     }
@@ -183,7 +183,7 @@ async function main() {
     const wall = performance.now() - t0, cpu = procStat(pid) - cpu0, nc = process.cpuUsage(ncpu0), rss = procRss(pid)
     lat.sort((a, b) => a - b)
     results.push({ task: task.name, guide: task.guide, ok: res.ok, toolCalls: calls, verifyCalls: verify, wallMs: Math.round(wall), latencyMs: lat.length ? { mean: r3(lat.reduce((s, x) => s + x, 0) / lat.length), max: r3(lat[lat.length - 1]!) } : null,
-      respBytes: bytes, pdServeCpuMs: r3(cpu), nodeCpuMs: r3((nc.user + nc.system) / 1000), pdServeRssKb: rss, nodeRssKb: Math.round(process.memoryUsage().rss / 1024), errors: res.errors ?? 0, recovered: res.recovered ?? 0, dsp: res.dsp ?? null, notes: res.notes ?? [] })
+      respBytes: bytes, renderMsPerAudioSec: rSec ? r3(rMs / rSec) : null, pdServeCpuMs: r3(cpu), nodeCpuMs: r3((nc.user + nc.system) / 1000), pdServeRssKb: rss, nodeRssKb: Math.round(process.memoryUsage().rss / 1024), errors: res.errors ?? 0, recovered: res.recovered ?? 0, dsp: res.dsp ?? null, notes: res.notes ?? [] })
     await srv.close()
     console.error(`${res.ok ? 'PASS' : 'FAIL'} ${task.name} — 부름 ${calls}+${verify} · ${Math.round(wall)}ms`)
   }

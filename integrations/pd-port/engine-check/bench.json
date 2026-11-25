@@ -1,16 +1,16 @@
 {
- "at": "2026-11-25T06:00:31.204Z",
- "commit": "5bb0eed6",
+ "at": "2026-11-25T06:00:42.646Z",
+ "commit": "5e2caea8",
  "host": "VM Linux · node v22.23.4",
  "engine": "pd-serve (Pd 0.56.5 f009fd8 + libpd ba0dc63) — 실행 중 엔진에서 RENDER",
  "stdio": {
   "tools": 34,
   "getStateMs": {
-   "p50": 0.065,
-   "p95": 0.369,
-   "max": 1.052
+   "p50": 0.09,
+   "p95": 0.967,
+   "max": 2.589
   },
-  "runCodeFmMs": 40.8,
+  "runCodeFmMs": 57.818,
   "runCodeOk": true
  },
  "results": [
@@ -20,16 +20,17 @@
    "ok": true,
    "toolCalls": 1,
    "verifyCalls": 1,
-   "wallMs": 70,
+   "wallMs": 95,
    "latencyMs": {
-    "mean": 40.299,
-    "max": 40.299
+    "mean": 46.876,
+    "max": 46.876
    },
    "respBytes": 251,
+   "renderMsPerAudioSec": 5.539,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 55.245,
-   "pdServeRssKb": 4108,
-   "nodeRssKb": 83680,
+   "nodeCpuMs": 58.333,
+   "pdServeRssKb": 4168,
+   "nodeRssKb": 84944,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -65,16 +66,17 @@
    "ok": true,
    "toolCalls": 5,
    "verifyCalls": 2,
-   "wallMs": 86,
+   "wallMs": 94,
    "latencyMs": {
-    "mean": 10.828,
-    "max": 50.983
+    "mean": 10.458,
+    "max": 46.21
    },
    "respBytes": 1333,
+   "renderMsPerAudioSec": 6.302,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 68.365,
-   "pdServeRssKb": 4080,
-   "nodeRssKb": 84492,
+   "nodeCpuMs": 50.624,
+   "pdServeRssKb": 4112,
+   "nodeRssKb": 85664,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -130,16 +132,17 @@
    "ok": true,
    "toolCalls": 1,
    "verifyCalls": 1,
-   "wallMs": 71,
+   "wallMs": 79,
    "latencyMs": {
-    "mean": 36.315,
-    "max": 36.315
+    "mean": 43.363,
+    "max": 43.363
    },
    "respBytes": 299,
+   "renderMsPerAudioSec": 3.47,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 42.551,
-   "pdServeRssKb": 4600,
-   "nodeRssKb": 89996,
+   "nodeCpuMs": 34.773,
+   "pdServeRssKb": 4448,
+   "nodeRssKb": 91168,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -174,16 +177,17 @@
    "ok": true,
    "toolCalls": 2,
    "verifyCalls": 1,
-   "wallMs": 69,
+   "wallMs": 57,
    "latencyMs": {
-    "mean": 21.854,
-    "max": 42.865
+    "mean": 18.16,
+    "max": 35.886
    },
    "respBytes": 481,
+   "renderMsPerAudioSec": 4.127,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 28.468,
-   "pdServeRssKb": 5176,
-   "nodeRssKb": 100364,
+   "nodeCpuMs": 22.715,
+   "pdServeRssKb": 5060,
+   "nodeRssKb": 102048,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -215,16 +219,17 @@
    "ok": true,
    "toolCalls": 4,
    "verifyCalls": 1,
-   "wallMs": 94,
+   "wallMs": 98,
    "latencyMs": {
-    "mean": 10.356,
-    "max": 37.814
+    "mean": 9.671,
+    "max": 36.058
    },
    "respBytes": 689,
+   "renderMsPerAudioSec": 4.604,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 63.344,
-   "pdServeRssKb": 4908,
-   "nodeRssKb": 104736,
+   "nodeCpuMs": 66.404,
+   "pdServeRssKb": 4956,
+   "nodeRssKb": 106144,
    "errors": 1,
    "recovered": 1,
    "dsp": {
@@ -258,16 +263,17 @@
    "ok": true,
    "toolCalls": 2,
    "verifyCalls": 1,
-   "wallMs": 103,
+   "wallMs": 163,
    "latencyMs": {
-    "mean": 42.352,
-    "max": 81.203
+    "mean": 70.233,
+    "max": 135.671
    },
    "respBytes": 2271,
-   "pdServeCpuMs": 20,
-   "nodeCpuMs": 73.21,
-   "pdServeRssKb": 5256,
-   "nodeRssKb": 114592,
+   "renderMsPerAudioSec": 8.287,
+   "pdServeCpuMs": 30,
+   "nodeCpuMs": 87.076,
+   "pdServeRssKb": 5188,
+   "nodeRssKb": 115232,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -290,11 +296,11 @@
       "nan": 0
      }
     ],
-    "renderMsPer1s": 7.459,
-    "realtimeFactor": 134.06
+    "renderMsPer1s": 8.302,
+    "realtimeFactor": 120.457
    },
    "notes": [
-    "엔진 다시 읽기: 상자 1000 · 연결 1000 · 거래 43ms"
+    "엔진 다시 읽기: 상자 1000 · 연결 1000 · 거래 84ms"
    ]
   },
   {
@@ -303,16 +309,17 @@
    "ok": true,
    "toolCalls": 401,
    "verifyCalls": 0,
-   "wallMs": 769,
+   "wallMs": 648,
    "latencyMs": {
-    "mean": 1.909,
-    "max": 5.513
+    "mean": 1.607,
+    "max": 15.388
    },
-   "respBytes": 80275,
-   "pdServeCpuMs": 300,
-   "nodeCpuMs": 462.663,
-   "pdServeRssKb": 3936,
-   "nodeRssKb": 124320,
+   "respBytes": 80276,
+   "renderMsPerAudioSec": null,
+   "pdServeCpuMs": 260,
+   "nodeCpuMs": 380.814,
+   "pdServeRssKb": 3900,
+   "nodeRssKb": 124064,
    "errors": 0,
    "recovered": 0,
    "dsp": null,
@@ -326,16 +333,17 @@
    "ok": true,
    "toolCalls": 4,
    "verifyCalls": 3,
-   "wallMs": 62,
+   "wallMs": 73,
    "latencyMs": {
-    "mean": 11.578,
-    "max": 43.487
+    "mean": 11.754,
+    "max": 44.201
    },
    "respBytes": 1028,
+   "renderMsPerAudioSec": 1.915,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 33.972,
-   "pdServeRssKb": 3952,
-   "nodeRssKb": 125600,
+   "nodeCpuMs": 30.139,
+   "pdServeRssKb": 3924,
+   "nodeRssKb": 125344,
    "errors": 0,
    "recovered": 0,
    "dsp": {
@@ -383,7 +391,7 @@
       }
      ]
     },
-    "setValueMs": 0.31
+    "setValueMs": 0.437
    },
    "notes": [
     "osc~는 고치지 않아 위상·연결 유지(제자리 글 고치기: *~만 다시 만듦)"
@@ -397,13 +405,14 @@
    "verifyCalls": 2,
    "wallMs": 22,
    "latencyMs": {
-    "mean": 0.372,
-    "max": 2.449
+    "mean": 0.33,
+    "max": 1.32
    },
    "respBytes": 2439,
+   "renderMsPerAudioSec": 2.721,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 23.585,
-   "pdServeRssKb": 4192,
+   "nodeCpuMs": 20.611,
+   "pdServeRssKb": 4080,
    "nodeRssKb": 125600,
    "errors": 5,
    "recovered": 5,
@@ -442,16 +451,17 @@
    "ok": true,
    "toolCalls": 3,
    "verifyCalls": 2,
-   "wallMs": 183,
+   "wallMs": 185,
    "latencyMs": {
-    "mean": 6.364,
-    "max": 16.648
+    "mean": 7.08,
+    "max": 17.585
    },
    "respBytes": 1916,
+   "renderMsPerAudioSec": 3.481,
    "pdServeCpuMs": 0,
-   "nodeCpuMs": 70.491,
-   "pdServeRssKb": 4492,
-   "nodeRssKb": 126880,
+   "nodeCpuMs": 73.919,
+   "pdServeRssKb": 4568,
+   "nodeRssKb": 126752,
    "errors": 0,
    "recovered": 0,
    "dsp": {
