@@ -8,6 +8,7 @@
 | `objects.schema.json` | 위 DB의 JSON Schema(2020-12) | 시험 `integrations/tests/test_pd_port_objects.py` |
 | `skill/SKILL.md` | Pd용 AI 조작 Skill 초안 | AI(Claude Code·Codex) |
 | `check_names.py` | 소스 트리를 새로 받았을 때 `name_check` 다시 재기(`--write`) — 이름만 | 관리 |
+| `LIBS.md` · `lib_engine_check.py` | 앱 안 Pd에 함께 지은 cyclone·ELSE(무엇·라이선스·크기·빠진 것) · objects.json 칸을 엔진에서 만들어 `pd.lib_engine`에 적기 | 모두 |
 | `maxpat2pd.py` | `.maxpat` → `.pd`/FUDI 변환기(작은 부분집합, DB 사용, 못 바꾸는 상자는 표시) | B·C(진짜 엔진에서 돌려 확인) |
 
 ## objects.json 읽는 법
@@ -22,7 +23,7 @@
 - `engine-check/`: 엔진 확인 결과(DB·변환기 `convert-check.json`·9절 과제 `bench.json`). `wintest/`: PC 진짜 Pd 시험 패치와 ps1.
 
 ## 주의
-- cyclone·ELSE 칸은 **앱 안 Pd(wasm)에 아직 없다**(동적 로딩 없음 — 함께 빌드해야 함, 사용자 승인 대상). 바깥 PC Pd에 설치하는 것도 사용자 승인 대상.
+- cyclone·ELSE: **앱 안 Pd(wasm)·pd-serve에 함께 지었다**(PD-LIBS-01, 사용자 11-25 14:55 결정) — cyclone 219·ELSE 350 클래스, 뺀 것(GPL·GUI·외부 라이브러리)과 라이선스·크기는 [LIBS.md](LIBS.md). 칸마다 엔진 PROBE 결과 = `pd.lib_engine`(`lib_engine_check.py`). ELSE abstraction(.pd)은 아직 없음. 바깥 PC Pd에 설치하는 것은 여전히 사용자 승인 대상.
 - cyclone 물체 중 vanilla와 이름이 같은 것(`line~`·`clip~`·`snapshot~` 등)은 반드시 `cyclone/` 접두로 쓴다(이 DB는 늘 접두를 씀).
 - ELSE는 물체마다 라이선스가 다르다(`pd-else/LICENSE/`).
 

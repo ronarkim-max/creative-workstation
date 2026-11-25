@@ -92,7 +92,24 @@
       "type": "signal",
       "role": "cosine"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: cycle~ 440 → 440.04Hz(16384점 FFT 칸) · 봉우리 1.0 (app/tools/pd-libs.test.ts)"
+     },
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -201,7 +218,11 @@
       "type": "signal",
       "role": "ramp"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -285,7 +306,25 @@
     "cyclone": null,
     "else": "else/bl.saw~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -379,7 +418,26 @@
     "cyclone": null,
     "else": "else/bl.square~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 4,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -463,7 +521,38 @@
     "cyclone": "cyclone/triangle~",
     "else": "else/bl.tri~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -540,7 +629,23 @@
       "type": "signal",
       "role": "noise"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -607,7 +712,35 @@
     "cyclone": "cyclone/pink~",
     "else": "else/pink~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -682,7 +815,36 @@
     "cyclone": "cyclone/rand~",
     "else": "else/lfnoise~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -768,7 +930,11 @@
       "type": "signal",
       "role": "constant"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -856,7 +1022,41 @@
     "cyclone": "cyclone/train~",
     "else": "else/pulse~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 2,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 4,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -952,7 +1152,11 @@
       "type": "signal",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -1047,7 +1251,11 @@
       "type": "signal",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -1142,7 +1350,11 @@
       "type": "signal",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -1237,7 +1449,11 @@
       "type": "signal",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -1348,7 +1564,25 @@
       "type": "signal",
       "role": "clipped"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -1415,7 +1649,36 @@
     "cyclone": "cyclone/tanh~",
     "else": "else/drive~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -1492,7 +1755,11 @@
       "type": "signal",
       "role": "abs"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -1562,7 +1829,11 @@
       "type": "signal",
       "role": "sqrt"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -1640,6 +1911,7 @@
     "text": "pow~ {exponent}",
     "cyclone": "cyclone/pow~",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -1656,6 +1928,27 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -1730,7 +2023,11 @@
       "type": "signal",
       "role": "Hz"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -1805,7 +2102,11 @@
       "type": "signal",
       "role": "midi"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -1869,6 +2170,7 @@
     "text": "dbtorms~",
     "cyclone": "cyclone/dbtoa~",
     "else": "else/db2lin~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -1881,6 +2183,38 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -1945,6 +2279,7 @@
     "text": "rmstodb~",
     "cyclone": "cyclone/atodb~",
     "else": "else/lin2db~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -1957,6 +2292,38 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -2068,7 +2435,42 @@
     "cyclone": "cyclone/scale~",
     "else": "else/rescale~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 6,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -2175,7 +2577,25 @@
       "type": "signal",
       "role": "ramp"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       1,
+       0
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: \"0\" 다음 \"1 100\" → 50ms 0.5000 · 150ms 1 (app/tools/pd-libs.test.ts)"
+     },
+     "else": null
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -2281,7 +2701,41 @@
     "cyclone": "cyclone/curve~",
     "else": "else/envgen~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 2,
+      "sigin": [
+       1,
+       0,
+       0
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 2,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -2396,7 +2850,30 @@
     "cyclone": null,
     "else": "else/adsr~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 7,
+      "out": 2,
+      "sigin": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -2486,7 +2963,38 @@
     "cyclone": "cyclone/rampsmooth~",
     "else": "else/glide~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       0,
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -2570,7 +3078,38 @@
     "cyclone": "cyclone/slide~",
     "else": "else/slew~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       0,
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -2650,6 +3189,7 @@
     "text": "vcf~ {q}",
     "cyclone": "cyclone/lores~",
     "else": "else/lowpass~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -2674,6 +3214,42 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: lowpass~ 1000(잡음) → −3dB 996Hz (app/tools/pd-libs.test.ts)"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -2771,6 +3347,7 @@
     "text": "bp~ {center} {q}",
     "cyclone": "cyclone/reson~",
     "else": "else/resonant~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -2791,6 +3368,43 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 4,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -2892,7 +3506,45 @@
     "cyclone": "cyclone/svf~",
     "else": "else/svfilter~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 4,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 4,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -3013,7 +3665,23 @@
       "type": "signal",
       "role": "filtered"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -3115,7 +3783,32 @@
       "type": "signal",
       "role": "filtered"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -3201,7 +3894,25 @@
     "cyclone": null,
     "else": "else/crossover~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -3307,7 +4018,41 @@
     "cyclone": "cyclone/comb~",
     "else": "else/comb.filt~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 5,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -3397,7 +4142,40 @@
     "cyclone": "cyclone/allpass~",
     "else": "else/allpass.filt~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 4,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -3473,7 +4251,23 @@
       "role": "input"
      }
     ],
-    "outlets": []
+    "outlets": [],
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -3563,7 +4357,23 @@
       "type": "signal",
       "role": "tap"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -3652,7 +4462,37 @@
     "cyclone": "cyclone/delay~",
     "else": "else/ffdelay~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -3762,7 +4602,32 @@
       "type": "list",
       "role": "(array define has an outlet for pointer)"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -3861,6 +4726,7 @@
     "text": "tabread4~ $0-buf",
     "cyclone": "cyclone/play~",
     "else": "else/tabplayer~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -3877,6 +4743,40 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -3972,7 +4872,24 @@
     "cyclone": null,
     "else": "else/tabplayer~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -4054,6 +4971,7 @@
     "text": "tabwrite~ $0-buf",
     "cyclone": "cyclone/record~",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -4061,6 +4979,28 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -4144,6 +5084,7 @@
     "text": "tabread $0-buf",
     "cyclone": "cyclone/peek~",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -4156,6 +5097,28 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -4232,7 +5195,23 @@
     "cyclone": "cyclone/poke~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 0,
+      "sigin": [
+       1,
+       1,
+       0
+      ],
+      "sigout": [],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -4307,6 +5286,7 @@
     "text": "tabread~ $0-buf",
     "cyclone": "cyclone/index~",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -4319,6 +5299,27 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -4396,7 +5397,25 @@
     "cyclone": "cyclone/wave~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -4477,6 +5496,7 @@
     "text": "readsf~ {channels}",
     "cyclone": null,
     "else": "else/play.file~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -4493,6 +5513,22 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "partial",
    "semantic_diff": [
@@ -4577,6 +5613,7 @@
     "text": "writesf~ {channels}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -4584,6 +5621,14 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -4675,7 +5720,24 @@
       "type": "float",
       "role": "value"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -4755,7 +5817,36 @@
     "cyclone": "cyclone/peakamp~",
     "else": "else/peak~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -4833,7 +5924,35 @@
     "cyclone": "cyclone/average~",
     "else": "else/rms~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -4895,6 +6014,7 @@
     "text": "vu",
     "cyclone": null,
     "else": "else/meter~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -4915,6 +6035,22 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "partial",
    "semantic_diff": [
@@ -4984,6 +6120,7 @@
     "text": "threshold~ 0.5 0 0.5 0",
     "cyclone": "cyclone/edge~",
     "else": "else/trig2bang~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -5004,6 +6141,35 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -5089,7 +6255,25 @@
     "cyclone": "cyclone/thresh~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -5162,6 +6346,7 @@
     "text": "samphold~",
     "cyclone": "cyclone/sah~",
     "else": "else/sh~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -5178,6 +6363,40 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -5244,7 +6463,36 @@
     "cyclone": "cyclone/change~",
     "else": "else/changed~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -5309,6 +6557,7 @@
     "text": "rzero~ 1",
     "cyclone": "cyclone/delta~",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -5325,6 +6574,26 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -5404,7 +6673,24 @@
     "cyclone": "cyclone/zerox~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -5492,6 +6778,7 @@
     "text": "rfft~",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -5508,6 +6795,14 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "partial",
    "semantic_diff": [
@@ -5594,6 +6889,7 @@
     "text": "rifft~",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -5610,6 +6906,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "partial",
    "semantic_diff": [
@@ -5691,7 +6995,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -5756,7 +7064,25 @@
     "cyclone": "cyclone/cartopol~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -5824,7 +7150,25 @@
     "cyclone": "cyclone/poltocar~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1,
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -5892,6 +7236,7 @@
     "text": "fexpr~ {expression}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -5904,6 +7249,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "none",
    "semantic_diff": [
@@ -5998,7 +7351,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -6091,7 +7448,11 @@
       "type": "signal",
       "role": "ch2"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -6171,7 +7532,11 @@
       "role": "right"
      }
     ],
-    "outlets": []
+    "outlets": [],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -6240,6 +7605,7 @@
     "text": "dac~",
     "cyclone": null,
     "else": "else/out~",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -6251,6 +7617,22 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -6308,6 +7690,7 @@
     "text": "send~ $0-{name}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "signal/float",
@@ -6315,6 +7698,14 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -6389,6 +7780,7 @@
     "text": "receive~ $0-{name}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -6401,6 +7793,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6480,7 +7880,37 @@
     "cyclone": "cyclone/selector~",
     "else": "else/xselect~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: selector~ 2 2 → 둘째 입력 700Hz (app/tools/pd-libs.test.ts)"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -6565,7 +7995,37 @@
     "cyclone": "cyclone/gate~",
     "else": "else/xgate~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6653,7 +8113,36 @@
     "cyclone": "cyclone/matrix~",
     "else": "else/mtx~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6736,7 +8225,24 @@
     "cyclone": "cyclone/count~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       0
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6820,7 +8326,25 @@
     "cyclone": "cyclone/degrade~",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       1,
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6893,7 +8417,37 @@
     "cyclone": "cyclone/overdrive~",
     "else": "else/drive~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       1,
+       1
+      ],
+      "sigout": [
+       1
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -6966,7 +8520,19 @@
     "cyclone": null,
     "else": "else/numbox~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -7026,7 +8592,27 @@
     "cyclone": "cyclone/scope~",
     "else": "else/scope~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -7084,7 +8670,19 @@
     "cyclone": null,
     "else": "else/spectrograph~",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -7171,7 +8769,27 @@
       "type": "bang",
       "role": "tick"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 4,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -7269,7 +8887,11 @@
       "type": "bang",
       "role": "out"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -7352,6 +8974,7 @@
     "text": "pipe {delay}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -7368,6 +8991,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -7488,7 +9119,38 @@
     "cyclone": "cyclone/counter",
     "else": "else/count",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 5,
+      "out": 4,
+      "sigin": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: counter 0 10: bang 3번 → 2 (app/tools/pd-libs.test.ts)"
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -7572,6 +9234,7 @@
     "text": "random {range}",
     "cyclone": null,
     "else": "else/rand.i",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -7588,6 +9251,28 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -7680,7 +9365,33 @@
     "cyclone": "cyclone/drunk",
     "else": "else/drunkard",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -7760,7 +9471,39 @@
     "cyclone": "cyclone/urn",
     "else": "else/rand.u",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -7839,6 +9582,7 @@
     "text": "select {values}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -7859,6 +9603,14 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -7938,6 +9690,7 @@
     "text": "route {selectors}",
     "cyclone": null,
     "else": "else/route2",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -7958,6 +9711,27 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -8048,7 +9822,24 @@
     "cyclone": "cyclone/gate",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -8136,7 +9927,25 @@
     "cyclone": "cyclone/switch",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -8209,6 +10018,7 @@
     "text": "trigger {types}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8225,6 +10035,14 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -8306,6 +10124,7 @@
     "text": "pack {types}",
     "cyclone": null,
     "else": "else/pack2",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8322,6 +10141,27 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -8396,7 +10236,37 @@
     "cyclone": "cyclone/pak",
     "else": "else/pack2",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -8463,6 +10333,7 @@
     "text": "unpack {types}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8479,6 +10350,14 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -8564,6 +10443,7 @@
     "text": "list {split|append|...}",
     "cyclone": "cyclone/zl",
     "else": "else/list.seq",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8580,6 +10460,36 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: zl len: 1 2 3 4 → 4 · zl.rev 1 2 3 → 첫 값 3 (app/tools/pd-libs.test.ts)"
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -8675,6 +10585,7 @@
     "text": "text define $0-{name}",
     "cyclone": "cyclone/coll",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8691,6 +10602,29 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 4,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: 파일 없이 store 7 0.25 → 7 → 0.25 (app/tools/pd-libs.test.ts)"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "partial",
    "semantic_diff": [
@@ -8774,6 +10708,7 @@
     "text": "tabread $0-{name}",
     "cyclone": "cyclone/table",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8786,6 +10721,27 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -8881,6 +10837,7 @@
     "text": "line 0 {grain}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -8901,6 +10858,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -9007,7 +10972,42 @@
     "cyclone": "cyclone/scale",
     "else": "else/rescale",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 6,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py · 측정: scale 0 127 0 1: 63.5 → 0.5 (app/tools/pd-libs.test.ts)"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -9075,6 +11075,7 @@
     "text": "mtof",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9087,6 +11088,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -9147,6 +11156,7 @@
     "text": "ftom",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9159,6 +11169,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -9252,6 +11270,7 @@
     "text": "makenote {velocity} {duration}",
     "cyclone": null,
     "else": "else/makenote2",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9276,6 +11295,22 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -9350,6 +11385,7 @@
     "text": "notein",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [],
     "outlets": [
      {
@@ -9365,6 +11401,14 @@
       "role": "출구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -9439,6 +11483,7 @@
     "text": "noteout",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9454,6 +11499,14 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -9536,6 +11589,7 @@
     "text": "ctlin",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [],
     "outlets": [
      {
@@ -9551,6 +11605,14 @@
       "role": "출구 2 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -9621,6 +11683,7 @@
     "text": "list prepend {message}",
     "cyclone": "cyclone/prepend",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9637,6 +11700,26 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -9710,6 +11793,7 @@
     "text": "list append {message}",
     "cyclone": "cyclone/append",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9726,6 +11810,26 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -9799,6 +11903,7 @@
     "text": "makefilename {format}",
     "cyclone": "cyclone/sprintf",
     "else": "else/format",
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9811,6 +11916,38 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "partial",
    "semantic_diff": [
@@ -9891,7 +12028,24 @@
     "cyclone": "cyclone/speedlim",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -9967,6 +12121,7 @@
     "text": "change",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -9979,6 +12134,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -10054,6 +12217,7 @@
     "text": "timer",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10070,6 +12234,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -10142,7 +12314,24 @@
     "cyclone": "cyclone/togedge",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -10229,6 +12418,7 @@
     "text": "moses {threshold}",
     "cyclone": "cyclone/split",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10249,6 +12439,29 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 2,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -10335,6 +12548,7 @@
     "text": "clip {min} {max}",
     "cyclone": "cyclone/clip",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10355,6 +12569,28 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -10433,6 +12669,7 @@
     "text": "int {initial}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10449,6 +12686,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -10530,6 +12775,7 @@
     "text": "float {initial}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10546,6 +12792,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -10615,6 +12869,7 @@
     "text": "value {name}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10627,6 +12882,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -10699,6 +12962,7 @@
     "text": "value $0-{name}",
     "cyclone": "cyclone/pv",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10711,6 +12975,26 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -10781,6 +13065,7 @@
     "text": "send {name}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -10788,6 +13073,14 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -10864,6 +13157,7 @@
     "text": "receive {name}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [],
     "outlets": [
      {
@@ -10871,6 +13165,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -10936,6 +13238,7 @@
     "text": "loadbang",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [],
     "outlets": [
      {
@@ -10943,6 +13246,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11016,7 +13327,35 @@
     "cyclone": "cyclone/loadmess",
     "else": "else/loadbanger",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -11085,6 +13424,7 @@
     "text": "print {prefix}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11092,6 +13432,14 @@
      }
     ],
     "outlets": []
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -11158,6 +13506,7 @@
     "text": "bng",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11170,6 +13519,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [
@@ -11238,6 +13595,7 @@
     "text": "tgl",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11250,6 +13608,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11322,6 +13688,7 @@
     "text": "floatatom 5 0 0 0 - - - 0",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11334,6 +13701,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11404,6 +13779,7 @@
     "text": "floatatom 5 0 0 0 - - - 0",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11416,6 +13792,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -11479,6 +13863,7 @@
     "text": "hsl",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11491,6 +13876,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11558,7 +13951,19 @@
     "cyclone": null,
     "else": "else/knob",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -11619,6 +14024,7 @@
     "text": "msg",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11631,6 +14037,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11703,6 +14117,7 @@
     "text": "expr {expression}",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11715,6 +14130,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11786,6 +14209,7 @@
     "text": "expr if($f1>0, 1, 0)",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -11798,6 +14222,14 @@
       "role": "출구 0 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "near",
    "semantic_diff": [
@@ -11888,7 +14320,39 @@
     "cyclone": "cyclone/uzi",
     "else": "else/loop",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 3,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -11958,7 +14422,31 @@
     "cyclone": "cyclone/iter",
     "else": "else/iterate",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -12043,7 +14531,25 @@
     "cyclone": "cyclone/onebang",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12114,7 +14620,24 @@
     "cyclone": "cyclone/funnel",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 1,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12182,6 +14705,7 @@
     "text": "route 0 1 2",
     "cyclone": "cyclone/spray",
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -12206,6 +14730,27 @@
       "role": "출구 3 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12277,7 +14822,25 @@
     "cyclone": "cyclone/buddy",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 2,
+      "out": 2,
+      "sigin": [
+       0,
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12356,7 +14919,25 @@
     "cyclone": "cyclone/accum",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 3,
+      "out": 1,
+      "sigin": [
+       0,
+       0,
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12424,7 +15005,23 @@
     "cyclone": "cyclone/past",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 1,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12493,7 +15090,24 @@
     "cyclone": "cyclone/prob",
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": {
+      "created": true,
+      "in_app_build": true,
+      "in": 1,
+      "out": 2,
+      "sigin": [
+       0
+      ],
+      "sigout": [
+       0,
+       0
+      ],
+      "verified_by": "pd-serve PROBE(cyclone 397dc79 · ELSE d55f1ae 함께 지음, 앱 wasm과 같은 C) · 저장소 75b9455e · integrations/pd-port/lib_engine_check.py"
+     },
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [],
@@ -12560,7 +15174,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -12632,7 +15250,19 @@
     "cyclone": null,
     "else": "else/presets",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -12721,6 +15351,7 @@
     "text": "text define",
     "cyclone": null,
     "else": null,
+<<<<<<< HEAD
     "inlets": [
      {
       "type": "any",
@@ -12737,6 +15368,14 @@
       "role": "출구 1 (엔진으로 잰 수·신호 여부 — 역할 글은 미기입)"
      }
     ]
+=======
+    "inlets": null,
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
+>>>>>>> origin/claude/pd-libs
    },
    "match": "none",
    "semantic_diff": [
@@ -12801,7 +15440,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -12864,7 +15507,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "partial",
    "semantic_diff": [
@@ -12950,7 +15597,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -13045,7 +15696,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -13140,7 +15795,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -13235,7 +15894,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -13330,7 +15993,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -13429,7 +16096,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -13524,7 +16195,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -13619,7 +16294,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -13714,7 +16393,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -13809,7 +16492,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -13904,7 +16591,11 @@
       "type": "float",
       "role": "result"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "exact",
    "semantic_diff": [
@@ -13974,7 +16665,11 @@
       "type": "any",
       "role": "message"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -14044,7 +16739,11 @@
       "role": "voice output"
      }
     ],
-    "outlets": []
+    "outlets": [],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -14123,7 +16822,11 @@
       "type": "any",
       "role": "바깥 [pd] 입구로 온 메시지를 내보냄(fwd, Pd 0.54+ 도움말 [doc]) — 수는 엔진으로 잼"
      }
-    ]
+    ],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -14193,7 +16896,11 @@
       "role": "message"
      }
     ],
-    "outlets": []
+    "outlets": [],
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "near",
    "semantic_diff": [
@@ -14261,7 +16968,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -14325,7 +17036,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -14384,7 +17099,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -14448,7 +17167,19 @@
     "cyclone": null,
     "else": "else/presets",
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": {
+      "created": false,
+      "in_app_build": false,
+      "in": 0,
+      "out": 0,
+      "sigin": [],
+      "sigout": [],
+      "verified_by": null
+     }
+    }
    },
    "match": "none",
    "semantic_diff": [
@@ -14510,7 +17241,11 @@
     "cyclone": null,
     "else": null,
     "inlets": null,
-    "outlets": null
+    "outlets": null,
+    "lib_engine": {
+     "cyclone": null,
+     "else": null
+    }
    },
    "match": "none",
    "semantic_diff": [
