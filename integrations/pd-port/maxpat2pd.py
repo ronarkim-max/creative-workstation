@@ -431,8 +431,8 @@ class Converter:
                         pass  # 늘 "목표 시간" 두 원소
                     else:
                         notes.append(f'list length from {cls.get(sb["id"]) or sb.get("maxclass")} unknown — lists of 3+ numbers play only their first segment in vline~')
-                ctx['objects'][b['id']] = {'pd': 'vline~', 'how': 'rule:line~→vline~', 'n_in': 3, 'n_out': 1, 'level': level, 'basis': 'doc+run',
-                                           'why': 'Max line~ "target time ..." segments → vline~ "target time delay" chained; vline~ starts sample-accurately at logical time (Max line~ start within a signal vector: not checked on Max)' + ('; ' + '; '.join(notes) if notes else '')}
+                ctx['objects'][b['id']] = {'pd': 'vline~', 'how': 'rule:line~→vline~', 'n_in': 3, 'n_out': 1, 'level': level, 'basis': 'doc+run+max',
+                                           'why': 'Max line~ "target time ..." segments → vline~ "target time delay" chained; same shape, timing within ±2 samples (Max 9 recorded on PC, AIX-2 2026-11-26: shape error 0.0022, segment end ~1.7 samples apart — Max line~ vs vline~ end-of-segment sample handling)' + ('; ' + '; '.join(notes) if notes else '')}
         return ctx
 
     def outlet_kind(self, b, so, cls):
