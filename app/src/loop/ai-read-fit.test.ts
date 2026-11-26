@@ -1,0 +1,48 @@
+/** FX-03 readWorkText — 어떤 크기에서도 온전한 JSON · 뺀 것을 말함 · 범위 읽기. 등급: unit(순수 함수). */
+import { describe, expect, it } from 'vitest'
+import { readRange, readWorkText } from './ai-read-fit.ts'
+
+const node = (i: number, code = 'x'.repeat(900)) => ({ id: `n${i}`, label: `노드 ${i}`, kind: i === 0 ? 'output' : 'expr', ports: [{ id: 'out' }], code })
+const chain = (n: number) => ({ nodes: Array.from({ length: n }, (_, i) => node(i)), edges: Array.from({ length: n - 1 }, (_, i) => ({ id: `e${i}`, from: `n${i + 1}.out`, to: `n${i}.in` })), kinds: [] })
+const seq = (tracks: number, clips: number) => ({ bpm: 120, tracks: Array.from({ length: tracks }, (_, t) => ({ id: `t${t}`, name: `트랙${t}`, clips: Array.from({ length: clips }, (_, c) => ({ id: `c${t}-${c}`, start: c * 4, length: 4, end: c * 4 + 4, content: 'x...'.repeat(16) })) })) })
+
+describe('FX-03 readWorkText', () => {
+  it('작으면 전부 그대로(표시 없음)', () => {
+    const j = JSON.parse(readWorkText(chain(3), null, { revision: '7' }))
+    expect(j.nodes).toHaveLength(3); expect(j.omitted).toBeUndefined(); expect(j.partial).toBeUndefined(); expect(j.revision).toBe('7')
+  })
+  it('그래프가 크면: 결과 둘레 전문 + 나머지 목록 + note · 상한 안', () => {
+    const t = readWorkText(chain(400), null, {}, {}, 60_000)
+    expect(t.length).toBeLessThanOrEqual(60_000)
+    const j = JSON.parse(t)
+    expect(j.nodes[0].id).toBe('n0'); expect(j.nodes.length + j.omitted.nodes).toBe(400)
+    expect(j.partial.note).toMatch(/그래프 일부/)
+  })
+  it('시퀀서가 크면 트랙 요약(클립 수·처음/끝) · focus에 트랙 id → 그 트랙만 전부', () => {
+    const big = seq(6, 400)
+    const j = JSON.parse(readWorkText(chain(3), big, {}, {}, 150_000))
+    expect(j.sequencer.omitted.clips).toBe(6 * 400)
+    expect(j.sequencer.tracks[0].clips).toMatchObject({ count: 400, first: { id: 'c0-0' }, last: { id: 'c0-399' } })
+    expect(j.nodes).toHaveLength(3) // 그래프는 그대로(작음)
+    const k = JSON.parse(readWorkText(chain(3), big, {}, { focus: ['t2'] }, 150_000))
+    expect(k.sequencer.tracks[2].clips).toHaveLength(400)
+    expect(k.sequencer.tracks[1].clips.count).toBe(400)
+  })
+  it('둘레로도 못 실으면 작은 온전한 JSON(종류별 개수 · 지어내지 말라는 note) · keep 칸은 남음', () => {
+    const g = chain(50); g.nodes[0] = node(0, 'y'.repeat(5000)) // 결과 노드 하나도 상한보다 큼
+    const t = readWorkText(g, null, { revision: '3' }, {}, 3_000)
+    expect(t.length).toBeLessThanOrEqual(3_000)
+    const j = JSON.parse(t)
+    expect(j.nodes).toEqual([]); expect(j.omitted.byKind).toEqual({ output: 1, expr: 49 }); expect(j.partial.note).toMatch(/지어내지/); expect(j.revision).toBe('3')
+  })
+  it('범위 읽기 hops: n5 둘레 1단계 = n4·n5·n6 전문', () => {
+    const j = JSON.parse(readWorkText(chain(20), null, {}, { focus: ['n5'], hops: 1 }))
+    expect(j.nodes.map((x: { id: string }) => x.id).sort()).toEqual(['n4', 'n5', 'n6'])
+    expect(j.omitted.note).toMatch(/범위 읽기/)
+  })
+  it('readRange: 모양이 틀린 입력은 버림 · hops 0..6', () => {
+    expect(readRange({ focus: ['a', 3, ''], hops: 9 })).toEqual({ focus: ['a'], hops: 6 })
+    expect(readRange({ hops: -1 })).toEqual({})
+    expect(readRange(null)).toEqual({})
+  })
+})

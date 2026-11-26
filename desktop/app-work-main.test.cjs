@@ -79,3 +79,22 @@ test('SPEED-SLIM-01 app_recipe: 이름만 화면에 묻고(같은 검사·실행
   assert.equal(bad.isError, true); assert.equal(asked.filter((q) => q.op === 'recipe').length, 1);
   assert.equal(run.writes.app.length, 1); assert.equal(run.writes.app[0].recipe, 'swarm-voice');
 });
+
+test('FX-03 범위 읽기: app_read_work focus·hops가 화면 질문까지 감(read·cm-read) · 틀린 모양은 화면에 묻지 않고 거절', async () => {
+  const { link, sent } = rig((q) => ({ ok: true, text: JSON.stringify({ focus: q.focus ?? null, hops: q.hops ?? null }) }));
+  assert.deepEqual(JSON.parse((await link.ask({ op: 'read', focus: ['node-a', 3], hops: 2 })).text), { focus: ['node-a'], hops: 2 });
+  assert.deepEqual(JSON.parse((await link.ask({ op: 'cm-read', steps: [], focus: ['t1'], hops: 9 })).text), { focus: ['t1'], hops: null });
+  assert.equal(sent.length, 2);
+  const asked = [];
+  const work = { ask: async (q) => { asked.push(q); return q.op === 'ready' ? { ok: true, text: '짓는 중' } : { ok: true, text: '{}' }; } };
+  const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
+  const av = await m._servers();
+  const run = { started: Date.now(), servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
+  assert.equal((await m._call(run, av, 'app_read_work', { focus: ['node-x'], hops: 1 })).isError, false);
+  assert.deepEqual(asked.filter((q) => q.op === 'read').at(-1), { op: 'read', focus: ['node-x'], hops: 1 });
+  assert.equal((await m._call(run, av, 'app_read_work', { focus: 'node-x' })).isError, true);
+  assert.equal((await m._call(run, av, 'app_read_work', { hops: 7 })).isError, true);
+  assert.equal(asked.filter((q) => q.op === 'read').length, 1);
+  const tool = require('./ai-mcp-app.cjs').APP_TOOLS.find((t) => t.name === 'app_read_work');
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ['focus', 'hops']); assert.match(tool.description, /partial/);
+});

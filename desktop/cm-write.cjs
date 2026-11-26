@@ -129,8 +129,8 @@ const WRITE_CAPS = Object.freeze([
     example: 'await tools.call("app.work.apply", { steps: [{ add: "expr", as: "law", code: "0.5 + 0.5 * sin(t)" }, { connect: { from: "$law.out", to: "node-x.in" } }] })',
     description: 'Renat 작품에 단계 묶음({add}·{set}·{connect} — 직접 app_apply_steps와 같은 말)을 후보로(채택 전에는 작품 밖 · 같은 검사 planFromAI로 미리 보기 · 채택 = 작품 명령 한 칸)' }),
   base({ id: 'app.graph.read', tool: 'app_read_work', app: 'app', effect: 'read', ownership: 'app:work', rollback: 'none', routes: ['native'], limits: L(15000, 150000),
-    inputSchema: { type: 'object', additionalProperties: false, properties: {} },
-    description: 'Renat 작품 그래프(노드·포트·연결·값)·시퀀서 지금 그대로 + 이 run의 후보 단계' }),
+    inputSchema: require('./ai-mcp-app.cjs').READ_SCHEMA,
+    description: 'Renat 작품 그래프(노드·포트·연결·값)·시퀀서 지금 그대로 + 이 run의 후보 단계 — 크면 온전한 JSON에 partial·omitted(뺀 것은 지어내지 않음) · focus(노드·트랙 id)+hops(0..6) = 그 둘레 전문' }),
   // CMO-CAND: 시작 조각·시퀀서·앱 안 Pd 쓰기도 후보로(같은 도구·같은 공통 정책 · 채택 = 작품 명령 한 칸) — cm-candidates.cjs
   ...CAND.CAND_CAPS,
 ]);
@@ -213,7 +213,7 @@ function writeRoute({ car, app, pd = null, txOf, pdTx = null, pdVerify }) {
         return C.ok(null, 'native', { stagedMusic: tx.music.length, preview: safeJson(r.text) });
       }
       if (cap.id === 'app.graph.read') {
-        const r = await app.ask({ op: 'cm-read', ...stagedFor(tx)({ steps: tx.staged.slice() }) });
+        const r = await app.ask({ op: 'cm-read', ...stagedFor(tx)({ steps: tx.staged.slice() }), ...require('./ai-mcp-app.cjs').readArgs(args) });
         if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, (r && r.error) || '화면 답 없음', true);
         return C.ok(null, 'native', safeJson(r.text));
       }
