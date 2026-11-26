@@ -101,14 +101,14 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   const shotKey = `${hash}|${matKey}|${viewKey(orbitView)}`
   const [renderFailed, setRenderFailed] = useState<string | null>(null) // FX-13: 그 장면 지문에서 그림을 못 받음(이유 글)
   const take = (kind: ShotKind, size: { width: number; height: number }) => {
-    const at = shotKey, v = orbitView
+    const at = shotKey, v = orbitView, g = tdLink.gen // Codex 2차 P2: 실패는 요청을 시작한 연결 세대로 적음(그사이 다시 연결되면 새 세대에서 다시 시도)
     setRendering(kind); setRenderFailed(null)
     const opt = kind === 'final' ? { engine: 'CYCLES' as const, samples: 128 } : kind === 'material' ? { engine: 'EEVEE' as const, samples: 32, keep: false, studio: true } : { engine: 'WORKBENCH' as const, samples: 8, keep: false }
     void blendSync.render(nodeId, size.width, size.height, { ...opt, fit, view: { matrix: cameraWorld(v), fov: FOV, ...clipRange(v, fit?.r ?? 0) } }).then(async (r) => {
       // 큰 그림은 화면에 넣기 전에 풀어 둠(그림을 바꾸는 순간 화면 스레드가 멈추지 않게 — 음악 화면이 같이 돌 때)
       if (r && typeof Image !== 'undefined') { const im = new Image(); im.src = r.url; try { await im.decode() } catch { /* 못 풀면 그냥 넣음 */ } }
       setRendering(null)
-      if (!r) { setRenderFailed(`${at}|${tdLink.gen}`); return }
+      if (!r) { setRenderFailed(`${at}|${g}`); return }
       if (kind !== 'final' || r.gpu) gpu.current = r.gpu ?? gpu.current
       setShot({ url: r.url, ms: r.ms, hash: at, kind, width: size.width, height: size.height, gpu: r.gpu, engine: r.engine, view: r.view, fallback: r.fallback, studio: !!r.studio }); setShowMesh(false)
     })
