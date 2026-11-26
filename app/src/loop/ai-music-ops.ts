@@ -21,7 +21,7 @@
  *        — ART-TIDEWELL-01: 사람 편집기(스텝 칸)에는 있던 확률·미세 타이밍·세기·게이트를 AI 편곡 말에도(전에는 켬/강세·음정만 낼 수 있었음)
  * notes: [{ at, dur, pitch, vel? }] — at·dur는 클립 시작부터의 박. content = 내용 한 바퀴의 박(없으면 클립 길이).
  */
-import { MUSIC_MAX_STEPS, MUSIC_PPQ, TRACK_DIVS, TICKS_PER_BAR, emptyMusic, newStep, type ArrClip, type ArrSteps, type MusicSection, type MusicTrack, type Step, type TrackDiv } from '../model/music.ts'
+import { MUSIC_MAX_STEPS, MUSIC_PPQ, TRACK_DIVS, ticksPerBar, emptyMusic, newStep, type ArrClip, type ArrSteps, type MusicSection, type MusicTrack, type Step, type TrackDiv } from '../model/music.ts'
 import { addTrack, TRACK_PRESETS, type TrackPreset } from '../model/music-edit.ts'
 import { ARR_MAX_TICK, ARR_MIN_LEN, addClip, arrangementEnd, barBeat, clipEnd, moveClip, moveClipToTrack, removeClip, resizeClip, setLoopRegion } from '../model/music-arrange.ts'
 import { duplicateClips, moveClipsAcross, renameClip } from '../model/music-arrange3.ts'
@@ -162,13 +162,14 @@ export function applyMusicOps(now: MusicSection | undefined, ops: readonly unkno
 }
 
 /** app_read_work에 붙는 시퀀서 요약(Claude가 진짜 id·지금 편곡을 읽게) — 박 단위 */
-export function describeMusic(m: MusicSection | undefined) {
+export function describeMusic(m: MusicSection | undefined, beatsPerBar = 4) {
   if (!m) return null
+  const TPB = ticksPerBar(beatsPerBar) // FX-10: 작품 박자(부르는 쪽이 musicBeatsPerBar(작품)를 주면 그 마디 — 안 주면 예전 4/4)
   const b = (t: number) => Math.round((t / MUSIC_PPQ) * 1000) / 1000
   const end = arrangementEnd(m)
   return {
-    bpm: m.bpm, beatsPerBar: 4, barSeconds: Math.round((240 / m.bpm) * 1000) / 1000,
-    end: end === null ? null : b(end), endBars: end === null ? null : Math.ceil(end / TICKS_PER_BAR),
+    bpm: m.bpm, beatsPerBar: TPB / MUSIC_PPQ, barSeconds: Math.round(((60 * TPB) / MUSIC_PPQ / m.bpm) * 1000) / 1000,
+    end: end === null ? null : b(end), endBars: end === null ? null : Math.ceil(end / TPB),
     loop: m.loop ? { from: b(m.loop.from), to: b(m.loop.to) } : null,
     tracks: m.tracks.map((t) => ({
       id: t.id, name: t.name, sound: t.pd ? 'pd' : t.cardinal ? 'cardinal' : t.rack ? 'rack' : t.chain.map((x) => x.type).join('>') || 'none',

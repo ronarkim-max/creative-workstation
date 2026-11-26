@@ -302,10 +302,12 @@ export function pruneAssets(music: MusicSection): MusicSection {
   return assets.length === music.assets.length ? music : { ...music, assets }
 }
 /** 샘플 자산 더하기(파일) */
-export function addFileAsset(music: MusicSection, file: { name: string; bytes: number; sha256: string }, newId: NewId): { music: MusicSection; assetId: string } {
+export function addFileAsset(music: MusicSection, file: { name: string; bytes: number; sha256: string; path?: string; seconds?: number }, newId: NewId): { music: MusicSection; assetId: string } {
   const have = music.assets.find((a) => a.kind === 'file' && a.file?.sha256 === file.sha256)
   if (have) return { music, assetId: have.id }
-  const a: MusicAsset = { id: newId('a'), name: file.name.slice(0, 200), kind: 'file', file: { name: file.name.slice(0, 260), bytes: file.bytes, sha256: file.sha256 } }
+  // FX-05: 원래 경로·길이는 있을 때만(브라우저는 경로를 모름)
+  const extra = { ...(file.path && file.path.length <= 4096 ? { path: file.path } : {}), ...(file.seconds !== undefined && file.seconds >= 0 && file.seconds <= 86400 ? { seconds: Math.round(file.seconds * 1000) / 1000 } : {}) }
+  const a: MusicAsset = { id: newId('a'), name: file.name.slice(0, 200), kind: 'file', file: { name: file.name.slice(0, 260), bytes: file.bytes, sha256: file.sha256, ...extra } }
   return { music: { ...music, assets: [...music.assets, a] }, assetId: a.id }
 }
 export function takeBuiltin(music: MusicSection, name: BuiltinSample, newId: NewId): { music: MusicSection; assetId: string } { const [m, id] = ensureBuiltin(music, name, newId); return { music: m, assetId: id } }

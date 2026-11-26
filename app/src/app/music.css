@@ -132,3 +132,8 @@
 .pd-pick { background: none; border: 1px solid transparent; border-radius: 4px; padding: 0 3px; color: inherit; font: inherit; cursor: pointer; }
 .pd-pick:hover { border-color: currentColor; }
 .pd-pick[aria-pressed='true'] { background: rgba(120, 170, 255, 0.28); border-color: rgba(120, 170, 255, 0.9); }
+/* FX-06 내보내기 진행(음악 막대) */
+.music-export-busy { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--fg-muted, #9aa); }
+.music-export-busy progress { width: 72px; height: 6px; }
+/* FX-12 녹음 중(음악 막대) */
+.music-rec-on { color: #e5484d; font-size: 11px; }

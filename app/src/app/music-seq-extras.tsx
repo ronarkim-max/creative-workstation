@@ -4,7 +4,7 @@
  * 출력: 트랙의 Note·Gate·Pitch·Vel 또는 레인 값을 Blender(앱 안)·TouchDesigner·Max·Pd로. 주소 /cw/seq/<name>(Blender = 3D 잇기에서 'Seq out · <name>' 고르기).
  */
 import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
-import { TICKS_PER_BAR, type MusicSection, type MusicTrack } from '../model/music.ts'
+import { ticksPerBar, type MusicSection, type MusicTrack } from '../model/music.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { OUT_APPS, laneValueAt, outAddress, type CvLane, type LaneCurve, type OutApp, type OutWhat } from '../model/music-seqtypes.ts'
 import { addLane, addOut, removeLane, removeLanePoint, removeOut, setLanePoint, setLaneSpan, updateLane, updateOut } from '../model/music-edit-seq.ts'
@@ -23,6 +23,7 @@ function paramsOf(t: MusicTrack) {
 }
 
 function LaneRow({ api, track: t, lane: l }: { api: MusicApi; track: MusicTrack; lane: CvLane }) {
+  const TICKS_PER_BAR = ticksPerBar(api.beatsPerBar) // FX-10: 레인 마디 = 작품 박자
   const ref = useRef<HTMLDivElement>(null)
   const [curve, setCurve] = useState<LaneCurve>('linear')
   const [dragTick, setDragTick] = useState<number | null>(null)
@@ -97,7 +98,7 @@ export function SeqExtras({ api, focusTrack }: { api: MusicApi; focusTrack: stri
           <span>{t?.name ?? '?'} · {WHATS.find((w) => w[0] === o.what)?.[1]}{o.what === 'lane' ? ` (${t?.lanes?.find((l) => l.id === o.lane)?.name ?? '?'})` : ''} → <b>{APP_LABEL[o.app]}</b> <code>{o.app === 'blender' ? `Seq out · ${o.name}` : outAddress(o)}</code></span>
           {o.what !== 'note' && <><label>Min <input type="number" aria-label={`${o.name} Min`} value={o.min} step="any" onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) api.apply((m) => updateOut(m, o.id, { min: v }), `Out min · ${o.name}`) }} /></label>
             <label>Max <input type="number" aria-label={`${o.name} Max`} value={o.max} step="any" onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) api.apply((m) => updateOut(m, o.id, { max: v }), `Out max · ${o.name}`) }} /></label></>}
-          {o.app === 'pd' && <span className="out-status" title={view.last.pd ?? ''}>{view.last.pd ? view.last.pd.slice(0, 40) : 'Pd: 결합 대기'}</span>}
+          {o.app === 'pd' && <span className="out-status" title={view.last.pd ?? ''}>{view.last.pd ? view.last.pd.slice(0, 40) : `앱 안 Pd [r cw_seq_${o.name}]`}</span>}
           {o.app === 'blender' && <span className="out-status">3D 잇기에서 고르기</span>}
           <button aria-label={`${o.name} 출력 삭제`} onClick={() => api.apply((m) => removeOut(m, o.id), `Out delete · ${o.name}`)}>×</button>
         </div>

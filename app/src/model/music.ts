@@ -117,16 +117,20 @@ export interface ArrLoop { from: number; to: number }
 export interface MusicAsset {
   id: string
   name: string
-  /** builtin = 앱이 만든 생성음(파일 없음, 이름으로 다시 만듦) · file = 사람이 가져온 WAV(작품에는 이름·크기·지문만, 소리 자체는 이 앱 세션 보관) */
+  /**
+   * builtin = 앱이 만든 생성음(파일 없음, 이름으로 다시 만듦) · file = 사람이 가져온 WAV.
+   * FX-05(사용자 11-26 "앱 관리 사본"): 소리 자체는 작품 파일에 넣지 않고 앱 데이터의 지문 이름 사본(데스크톱 userData/samples/<sha256>.wav · 브라우저는 그 브라우저 저장소)에 둔다.
+   * 작품에는 이름·크기·지문 + path(가져올 때의 원래 경로 — 데스크톱만, 사본이 없을 때 지문을 맞춰 보고 다시 들임) · seconds(길이). 둘 다 없는 옛 작품도 그대로 열림.
+   */
   kind: 'builtin' | 'file'
   builtin?: string
-  file?: { name: string; bytes: number; sha256: string }
+  file?: { name: string; bytes: number; sha256: string; path?: string; seconds?: number }
 }
 export interface MusicSection {
   v: 1
   bpm: number
   seed: number
-  /** 루프·내보내기 길이(마디, 4/4) */
+  /** 루프·내보내기 길이(마디 — FX-10: 작품 박자의 마디. 박자가 없으면 4/4) */
   bars: number
   tracks: MusicTrack[]
   /** 공유 센드 리턴(딜레이·리버브 등 fx 모듈 체인) */
@@ -155,6 +159,8 @@ export function masterSettings(m: MusicMaster): { clipOn: boolean; clipAt: numbe
 }
 
 export const TICKS_PER_BAR = MUSIC_PPQ * 4
+/** FX-10: 작품 박자(마디당 박 1..32 — 월드 타임라인 beatsPerBar)의 한 마디 틱. 엔진 틱은 그대로(1박 = MUSIC_PPQ) — 마디 번호·마디 수만 이것을 따름. 박자를 모르면 4/4 */
+export const ticksPerBar = (beatsPerBar = 4): number => MUSIC_PPQ * Math.max(1, Math.min(32, Math.round(Number.isFinite(beatsPerBar) ? beatsPerBar : 4)))
 export const ACCENT_ADD = 24
 
 export function emptyMusic(seed = 1): MusicSection {
@@ -218,7 +224,15 @@ export function musicProblems(value: unknown): string[] {
     unknownKeys(a, KEYS.asset, at, out); claim(a.id, at); if (isId(a.id)) assetIds.add(a.id)
     if (typeof a.name !== 'string' || a.name.length > 200) out.push(`${at}.name: 글자 200자까지`)
     if (a.kind === 'builtin') { if (typeof a.builtin !== 'string' || a.builtin.length > 40) out.push(`${at}.builtin: 생성음 이름`) }
-    else if (a.kind === 'file') { const f = a.file; if (!isRec(f) || typeof f.name !== 'string' || f.name.length > 260 || !isInt(f.bytes) || typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256)) out.push(`${at}.file: 이름·바이트·sha256`) }
+    else if (a.kind === 'file') {
+      const f = a.file
+      if (!isRec(f) || typeof f.name !== 'string' || f.name.length > 260 || !isInt(f.bytes) || typeof f.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(f.sha256)) out.push(`${at}.file: 이름·바이트·sha256`)
+      else {
+        unknownKeys(f, ['name', 'bytes', 'sha256', 'path', 'seconds'], `${at}.file`, out)
+        if (f.path !== undefined && (typeof f.path !== 'string' || f.path.length > 4096)) out.push(`${at}.file.path: 글자 4096자까지`)
+        if (f.seconds !== undefined && !between(f.seconds, 0, 86400)) out.push(`${at}.file.seconds: 0..86400`)
+      }
+    }
     else out.push(`${at}.kind: builtin | file`)
   })
   const tracks = Array.isArray(value.tracks) ? value.tracks : (out.push('music.tracks: 목록이 아님'), [])

@@ -2,10 +2,11 @@
 import type { ArrLoop, MusicSection } from '../model/music.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { MusicTransport, sessionSamples } from './music-transport.ts'
+import { exportMusic } from './music-export.ts'
 
 export const musicTransport = new MusicTransport()
 // 시험·검증 손잡이(읽기 위주): 실제 적용 기록·보낸 계획·같은 엔진으로 그리기
-;(globalThis as unknown as { __cwMusic?: unknown }).__cwMusic = { transport: musicTransport, render: renderMusic, sessionSamples }
+;(globalThis as unknown as { __cwMusic?: unknown }).__cwMusic = { transport: musicTransport, render: renderMusic, sessionSamples, exportMusic /* FX-06 시험: 일꾼 스레드 결과 = render 결과 */ }
 
 export { newMusicId } from './music-id.ts'
 
@@ -17,4 +18,6 @@ export interface MusicApi {
   busy: boolean
   /** STIME-01: 작품의 되풀이 구간 하나(model/world-loop.ts — 타임라인과 같은 것)와 그것을 고치는 길(없으면 music.loop만 — 시험·옛 부르는 쪽) */
   loop?: { now: ArrLoop | null; set: (l: ArrLoop | null, label: string) => boolean }
+  /** FX-10: 작품 박자(마디당 박 — 월드 타임라인과 같은 것). 없으면 4/4 */
+  beatsPerBar?: number
 }

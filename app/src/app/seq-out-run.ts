@@ -1,6 +1,6 @@
 /**
  * 시퀀서 출력 실행기(SEQ-OUT-01): 음악이 재생 중이고 켜진 출력이 있으면 짧은 간격으로 SeqOutPlayer를 돌려 메시지를 앱별로 보낸다.
- * TD·Max → 데스크톱 streamSeq(OSC) · Pd → 붙일 자리(registerSeqAdapter('pd', …) — PD-01이 붙임) · Blender → 앱 안 Blender 잇기가 값을 끌어감(blenderSeqValue).
+ * TD·Max → 데스크톱 streamSeq(OSC) · Pd → 앱 안 Pd 트랙의 [r cw_seq_<이름>](FX-11 — seq-out-pd.ts, 기존 Pd 다리) · Blender → 앱 안 Blender 잇기가 값을 끌어감(blenderSeqValue).
  * 위치는 '지금 들리는 틱'(heardTick) — 바깥 앱 움직임이 귀에 들리는 음과 맞게. 받았는지는 모름(UDP) — 화면에 '정확도 모름'.
  * LAT-COMP-01: 앱마다 따로 계산기(SeqOutPlayer)를 돌려, 그 앱의 보정 값(lat-comp-run — 끔·잰 값·직접 ms)만큼 **미리**(음수면 늦게) 읽어 보냄.
  *  보정이 꺼져 있으면 예전과 같음(들리는 틱 그대로).
@@ -11,6 +11,7 @@ import { SeqOutPlayer, type SeqMsg } from '../loop/seq-out.ts'
 import { musicTransport } from './music-shared.ts'
 import { latCompRun } from './lat-comp-run.ts'
 import { leadTicks } from '../loop/lat-comp.ts'
+import { pdSeqAdapter } from './seq-out-pd.ts'
 
 export type SeqAdapter = (msgs: SeqMsg[]) => Promise<{ status: string; note?: string }>
 export interface SeqOutView { running: boolean; sent: Partial<Record<OutApp, number>>; last: Partial<Record<OutApp, string>>; errors: number
@@ -105,7 +106,7 @@ class SeqOutRun {
     const bl = msgs.filter((m) => m.app === 'blender').length
     if (bl) sent.blender = (sent.blender ?? 0) + bl
     for (const [app, list] of by) {
-      const f = adapters.get(app) ?? (app === 'blender' ? null : bridgeAdapter(app))
+      const f = adapters.get(app) ?? (app === 'blender' ? null : app === 'pd' ? pdSeqAdapter : bridgeAdapter(app))
       if (!f) continue
       f(list).then((r) => { const s = { ...this.view.sent }; if (r.status === 'streamed-unconfirmed' || r.status === 'ok') s[app] = (s[app] ?? 0) + list.length; this.set({ sent: s, last: { ...this.view.last, [app]: r.note ?? r.status } }) },
         (e) => this.set({ errors: this.view.errors + 1, last: { ...this.view.last, [app]: e instanceof Error ? e.message : String(e) } }))

@@ -86,6 +86,9 @@ export function beatGrid(timing: Timing, when: 'beat' | 'bar', now: number, temp
   return { every: when === 'bar' ? beat * bpb : beat, offset: beatToSeconds(tempo, seg.atBeat) + ((anchorBeat - seg.atBeat) * 60) / bpm }
 }
 
+/** FX-10: 음악이 따를 작품 박자(마디당 박) — 시간축 → timing → 4(예전 4/4) */
+export function musicBeatsPerBar(p: Pick<Project, 'timeline' | 'timing'>): number { return p.timeline?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4 }
+
 /** 지금 작품에서 시간축 새로 만들기(템포·마디당 박은 timing → music → 120/4 순) */
 export function defaultTimeline(p: Project): CompTimeline {
   const bpm = p.timing?.bpm ?? p.music?.bpm ?? 120

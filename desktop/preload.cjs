@@ -145,6 +145,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   crashNote: () => ipcRenderer.invoke('cw:crash-note'), // CRASH-REC-01: 방금 화면이 죽어 다시 띄운 것인지(한 번)
   flushAutosave: () => ipcRenderer.invoke('cw:autosave-flush'), // CRASH-REC-01: 자동 저장을 디스크로 바로
   autosaveDisk: a => ipcRenderer.invoke('cw:autosave-disk', a), // AUTOSAVE-DISK-01: 자동 저장·직전 작업을 앱 데이터 폴더 파일로도 {action:'write'|'read', slot}
+  // FX-05: 샘플 앱 관리 사본 {action:'keep', sha256, bytes} + 고른 File(원래 경로는 여기서만 읽음 — 화면은 경로를 지어내지 못함) · {action:'load', sha256, path(작품에 적힌 원래 경로)}
+  sample: (a, file) => ipcRenderer.invoke('cw:sample', a && a.action === 'keep' ? { action: 'keep', sha256: a.sha256, bytes: a.bytes, path: (() => { try { return file ? webUtils.getPathForFile(file) : '' } catch { return '' } })() } : a),
   winKitBulk: json => ipcRenderer.invoke('cw:win-kit-bulk', json), // WIN-KIT-01 · CW-204(시험 기록 + 시험 라이브러리 폴더일 때만 — 아니면 { status: 'off' })
   onTdStructure: callback => {
     const handler = (_event, structure) => callback(structure);

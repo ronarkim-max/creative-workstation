@@ -14,11 +14,11 @@ import type { MusicSection } from '../model/music.ts'
 import { samplesFor } from '../loop/music-graph.ts'
 import { frameToTick } from '../loop/music-plan.ts'
 import type { SentEvent } from '../loop/music-player.ts'
-import type { Pcm } from '../loop/music-samples.ts'
 import { budget, musicLatencyParts, type ClockMap, type LatencyBudget } from '../loop/latency.ts'
 import { MAX_VOLUME } from './audio-engine.ts'
 import { workletUrl } from '../worklets/url.ts'
 import { pdOut } from '../loop/pd-out.ts'
+import { restoreSamples, sessionSamples } from './music-sample-store.ts'
 
 /** 재생 시작을 지금보다 이만큼 뒤로(장치 출력 지연 안에서 첫 음이 잘리지 않게). 계획 자체는 처리기가 함 */
 export const START_LEAD_S = 0.08
@@ -35,8 +35,8 @@ export interface MusicReport { frame: number; missed: number; late: number; over
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
-/** 세션 보관함: 가져온 WAV(sha256 → PCM). 작품 파일에는 이름·크기·지문만 */
-export const sessionSamples = new Map<string, Pcm>()
+// 세션 보관함(sha256 → PCM)·앱 관리 사본 다시 연결은 music-sample-store.ts(FX-05) — 예전 이름 그대로 여기서도 엶
+export { sessionSamples } from './music-sample-store.ts'
 
 type Sent = Omit<SentEvent, 'id'> & { epoch: number }
 
@@ -126,6 +126,7 @@ export class MusicTransport {
     if (epoch !== this.epoch) return
     // PLAY-START-01: 구간은 지금 재생(run)의 것만 — 처리기가 새 play를 읽기 전에 보낸 보고·구간(지난 재생의 시작 박 + 그동안 흐른 시간)이 늦게 와도 재생 자리를 덮지 않음
     if (d.kind === 'seg') { if (d.run !== this.run) return; this.setSeg(d.seg as { tick: number; frame: number }, typeof d.bpm === 'number' ? d.bpm : null); this.emit(); return }
+    if (d.kind === 'rec' || d.kind === 'rec-end') { this.recListener?.(d); return } // FX-12 들은 그대로 녹음(music-record.ts)
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
@@ -156,6 +157,10 @@ export class MusicTransport {
   /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
   pdSend(track: string, name: string, v: number) { if (Number.isFinite(v)) this.post({ kind: 'pd-send', track, name, v }) }
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
+  /** FX-12: 처리기 마스터 출력 녹음 — 조각을 받는 쪽(하나) · 녹음 메시지 보내기 · 지금 녹음할 수 있나(처리기가 있음) */
+  recListener: ((d: Record<string, unknown>) => void) | null = null
+  recPost(msg: Record<string, unknown>, transfer: Transferable[] = []) { this.post(msg, transfer) }
+  get recordable(): boolean { return !!this.node && this.state === 'playing' }
   private post(msg: Record<string, unknown>, transfer: Transferable[] = []) { this.node?.port.postMessage({ ...msg, epoch: this.epoch }, transfer) }
   private nowFrame(): number { return this.ctx ? Math.round(this.ctx.currentTime * this.ctx.sampleRate) : 0 }
   /** 지금 재생기가 아는 작품 음악(시험·화면 읽기) */
@@ -212,6 +217,8 @@ export class MusicTransport {
       this.post({ kind: 'sample', id, rate: p.rate, ch: p.ch.map((c) => c.slice()) })
       this.sampleBytes += p.ch.reduce((b, c) => b + c.byteLength, 0)
     }
+    // FX-05: 빠진 파일 샘플은 앱 관리 사본(없으면 원래 경로)에서 다시 연결해 보고, 들어오면 같은 작품을 다시 보냄(음악 편집을 안 열고 재생해도)
+    if (missing.length) void restoreSamples(music).then((r) => { if (r.restored.length && this.music === music && this.node) this.sendSamples(music) })
     return missing
   }
   async play(music: MusicSection, fromTick = 0): Promise<void> {
