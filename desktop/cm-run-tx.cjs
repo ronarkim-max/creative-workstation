@@ -28,6 +28,8 @@ const { tdBuildCode } = require('./ai-mcp-td.cjs');
 const BC = require('./blender-checkpoint.cjs'); // CMO-BTX 체크포인트 공통(직접 MCP AI 부름과 함께 씀)
 const NARROW = new Set([...WRITE_CAPS.map((c) => c.id), ...DEFAULT_EXTRA]); // CMO-CAPS: 기본 허락 = 읽기 + 이것(사용자 11-25 18:18 결정 1·3)
 
+/** 사용자 결정 11-26 14:4x "모르면 쓰지 않음": TD·Max 구조 지문을 못 읽으면 그 쓰기를 거절(읽기·되돌리기·사람 정리 길은 그대로) — FX-04 */
+const EXT_BLOCK = new Set(['td', 'max']);
 const STATES = Object.freeze(['running', 'preview', 'committed', 'rolled-back', 'blocked']);
 
 function sceneDiff(before, after) {
@@ -99,7 +101,7 @@ function createRunTx({ registry, journal, car = null, app = null, pd = null, av 
     if (tx0 && cap.id === 'max.object.remove' && r && r.status === 'ok') tx0.ext.max = tx0.ext.max.filter((v) => v !== args.varname); // 이 run이 더하고 스스로 지움
     return r;
   } } : rt);
-  const broker = createBroker({ registry: reg, journal, routes: { ...routes, ...(routes.mcp ? { mcp: trackMcp(routes.mcp) } : {}), native }, session, av, revisionOf, now, ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
+  const broker = createBroker({ registry: reg, journal, routes: { ...routes, ...(routes.mcp ? { mcp: trackMcp(routes.mcp) } : {}), native }, session, av, revisionOf, now, unknownRevision: (a) => (EXT_BLOCK.has(a) ? 'block' : 'warn'), revisionWhy: (a) => (ext && ext.revision && typeof ext.revision.why === 'function' ? ext.revision.why(a) : null), ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
 
   async function begin({ intent = '', capabilities, apps: apps0, limits, seed } = {}) {
     const base = { blender: null, app: null };

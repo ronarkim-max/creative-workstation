@@ -113,6 +113,14 @@ def op(p): return root
   assert.match(out, /"why": "partial read: pars/, '왜 모르는지 적음');
   const g = execFileSync('python3', ['-I', '-c', `${prelude}\n${R.TD_FP_CODE}\nprint(sorted(k for k in globals() if not k.startswith('__') and k not in ('json','sys','M','P','O','S','noise','dat','lvl','kids','proj','sysop','root','op')))`, JSON.stringify(base)], { encoding: 'utf8' });
   assert.match(g.trim().split('\n').at(-1), /^\[\]$/, '실행 전역에 남기는 이름 없음(h·n·why·walk·hashlib 안 흘림)');
+  // 검토 2차 ⑤: 필수 칸(COMP children · inputs · family · OPType)이 없으면 기본값으로 지문을 내지 않고 모름
+  assert.equal(runP("del root.children"), null, '루트 children 없음 → 모름(빈 프로젝트 지문 아님)');
+  assert.equal(runP("del dat.family"), null, 'family 없음 → 모름(DAT 글이 지문에서 빠지지 않게)');
+  assert.equal(runP("del lvl.inputs"), null, 'inputs 없음 → 모름');
+  assert.equal(runP("del noise.OPType"), null, 'OPType 없음 → 모름');
+  // 검토 2차 ⑥: 사용자 전역 이름(같은 이름 포함)을 덮거나 지우지 않음
+  const keep = execFileSync('python3', ['-I', '-c', `${prelude}\n_cw_fp = '사용자 값'\nh = 7\nwalk = 'mine'\nbefore = dict((k, v) for k, v in globals().items() if not k.startswith('__'))\n${R.TD_FP_CODE}\nafter = dict((k, v) for k, v in globals().items() if not k.startswith('__') and k != 'before')\nprint(json.dumps({'same': before == after, 'v': _cw_fp}, ensure_ascii=False))`, JSON.stringify(base)], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(keep.trim().split('\n').at(-1)), { same: true, v: '사용자 값' });
 });
 
 test('제품 길: 사람이 Max에서 직접 고친 뒤 → Code Mode 다음 쓰기 = stale 거절(보내지 않음) · 자리만 옮긴 것은 안 부딪힘', async (t) => {
@@ -150,11 +158,20 @@ test('제품 길: 사람이 TD에서 직접 고친 뒤 → Code Mode 다음 td �
   assert.ok(w.counts.tdFp >= 2);
 });
 
-test('TD 지문을 못 읽으면(허브 읽기 실패) 예전처럼 "모름" 경고로 보냄 — 지어낸 지문 없음', async (t) => {
+test('사용자 결정 11-26 14:4x "모르면 쓰지 않음": TD 지문을 못 읽으면 그 TD 쓰기는 거절(이유 보임 · TD에 안 감) · 읽기·Max 쓰기·사람 정리 길은 그대로', async (t) => {
   const w = world();
   const orig = w.hub;
-  w.hub = async (b) => (b.server === 'td' && b.tool === 'execute_code' && b.args.code === R.TD_FP_CODE ? { ok: true, isError: true, text: 'Traceback: no' } : orig(b));
+  w.hub = async (b) => (b.server === 'td' && b.tool === 'execute_code' && b.args.code === R.TD_FP_CODE ? { ok: true, text: '{"cw_fp": null, "ops": 3, "why": "partial read: pars at /project1/x (RuntimeError)"}' } : orig(b));
   const exec = await rig(t, w);
-  const r = await exec(`const a = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] }); return [a.status, (a.warnings || []).join('|')];`);
-  assert.equal(r.worker.value[0], 'ok', JSON.stringify(r).slice(0, 1200)); assert.match(r.worker.value[1], /revision-unknown/);
+  const builds = w.counts.build;
+  const r = await exec(`const a = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] });
+    const s = await tools.call('max.signal.check', {});
+    const m = await tools.call('max.object.add', { varname: 'cwai_ok', obj_type: 'cycle~', position: [0, 0] });
+    return [a.status, a.error && a.error.code, a.error && a.error.detail, s.status, m.status];`);
+  const v = r.worker && r.worker.value;
+  assert.ok(v, JSON.stringify(r).slice(0, 1200));
+  assert.equal(v[0], 'rejected'); assert.equal(v[1], 'revision-unknown');
+  assert.match(v[2], /쓰지 않음/); assert.match(v[2], /partial read: pars/, '왜 못 읽었는지 보임');
+  assert.equal(w.counts.build, builds, 'TD에 안 감');
+  assert.equal(v[3], 'ok', '읽기는 그대로'); assert.equal(v[4], 'ok', 'Max는 지문을 읽으니 그대로 씀');
 });
