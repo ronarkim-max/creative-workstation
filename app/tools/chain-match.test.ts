@@ -2,7 +2,7 @@
  * FX-15 3차 — i119-chain 시험의 장부 고르기 규칙(e2e/chain-match.ts). 2차 규칙(Codex FAIL)이 틀리게 받던 경우를 재현하고 새 규칙이 거르는지.
  */
 import { describe, expect, it } from 'vitest'
-import { boundTo, directNext, overwrittenBy, type Delivery, type Ev } from '../e2e/chain-match.ts'
+import { boundTo, continuedAfterBlocked, directNext, overwrittenBy, type Delivery, type Ev, type Read } from '../e2e/chain-match.ts'
 
 const reply = (m: number) => (m * 0.37) % 1
 const st = (key: string, program: string, value: number, sentAt: number, extra: Partial<Ev['steps'][number]> = {}) => ({ key, program, state: 'seen', value, sentAt, ...extra })
@@ -19,22 +19,26 @@ describe('i119-chain 장부 고르기', () => {
     expect(boundTo(evs2, 'max', 0.61, { t0, keys: ['e1>max#0'] })).toBeNull()
     expect(boundTo(evs2, 'max', 0.61, { t0, keys: [] })).toEqual({ ev: evs2[0], i: 0 })
   })
-  it('(b) 다시 보냄은 그 값을 읽은 바퀴 전에 가짜 TD 답이 덮었을 때만 — 2차(at + 25 ≥ t5 − 30)는 1초 뒤 무관한 호출도 받았다', () => {
+  it('(b) 다시 보냄은 앱이 실제로 읽은 값이 그 값이 아니고 그 값이 보낸 뒤 들어온 가짜 TD 답일 때만 — 2차(at + 25 ≥ t5 − 30)는 1초 뒤 무관한 호출도 받았다', () => {
     const t5 = 5000
     const ds: Delivery[] = [{ src: 'test', value: 0.71, at: t5 + 1 }, { src: 'td', value: reply(0.4), at: t5 + 1001, call: { value: 0.4, at: t5 + 976 } }]
-    const ticks = [t5 + 60, t5 + 160]
     const old2 = ds.some((d) => d.src === 'td' && d.call!.at + 25 >= t5 - 30)
     expect(old2).toBe(true) // 재현: 2차 규칙은 1초 뒤 호출로 다시 보냄을 허락(첫 유실을 가림)
-    expect(overwrittenBy(ds, ticks, 0.71, t5, reply)).toBeNull()
-    // 진짜 덮음: 보낸 뒤 · 그 값을 읽은 첫 바퀴(t5+60) 전에 답이 옴
+    expect(overwrittenBy(ds, [{ at: t5 + 60, value: 0.71 }], 0.71, t5, reply)).toBeNull() // 앱이 0.71을 읽었음 — 덮이지 않음(다시 보낼 까닭 없음)
+    expect(overwrittenBy(ds, [{ at: t5 + 60, value: 0.5 }], 0.71, t5, reply)).toBeNull() // 다른 값을 읽었지만 그 값이 보낸 뒤 온 답이 아님
+    // 진짜 덮음: 보낸 뒤 · 읽기 전에 답이 왔고 앱이 읽은 값이 그 답
     const ds2: Delivery[] = [{ src: 'test', value: 0.71, at: t5 + 1 }, { src: 'td', value: reply(0.4), at: t5 + 30, call: { value: 0.4, at: t5 + 5 } }]
-    expect(overwrittenBy(ds2, ticks, 0.71, t5, reply)).toEqual({ by: ds2[1], readAt: t5 + 60 })
+    const r2: Read[] = [{ at: t5 - 40, value: 0.33 }, { at: t5 + 60, value: reply(0.4) }]
+    expect(overwrittenBy(ds2, r2, 0.71, t5, reply)).toEqual({ by: ds2[1], readAt: t5 + 60 })
     // 답 값이 그 호출로 낼 값이 아니면 그 호출의 답이 아님
-    expect(overwrittenBy([ds2[0]!, { ...ds2[1]!, value: 0.123 }], ticks, 0.71, t5, reply)).toBeNull()
-    // 보내기 전에 온 답 · 읽은 바퀴 뒤에 온 답은 덮음이 아님
-    expect(overwrittenBy([ds2[0]!, { ...ds2[1]!, at: t5 }], ticks, 0.71, t5, reply)).toBeNull()
-    expect(overwrittenBy([ds2[0]!, { ...ds2[1]!, at: t5 + 61 }], ticks, 0.71, t5, reply)).toBeNull()
-    expect(overwrittenBy(ds2, [], 0.71, t5, reply)).toBeNull() // 아직 읽은 바퀴 없음
+    expect(overwrittenBy([ds2[0]!, { ...ds2[1]!, value: 0.123 }], [{ at: t5 + 60, value: 0.123 }], 0.71, t5, reply)).toBeNull()
+    // 보내기 전에 온 답 · 읽은 뒤에 온 답은 덮음이 아님
+    expect(overwrittenBy([ds2[0]!, { ...ds2[1]!, at: t5 }], r2, 0.71, t5, reply)).toBeNull()
+    expect(overwrittenBy([ds2[0]!, { ...ds2[1]!, at: t5 + 61 }], r2, 0.71, t5, reply)).toBeNull()
+    expect(overwrittenBy(ds2, [], 0.71, t5, reply)).toBeNull() // 아직 읽지 않음
+    // Codex 3차: test 0.71 → TD 0.2 → TD 0.71(원래 값이 다시) → 읽음 0.71 = 덮임 아님
+    const back: Delivery[] = [ds2[0]!, { src: 'td', value: reply(0.4), at: t5 + 20, call: { value: 0.4, at: t5 } }, { src: 'td', value: 0.71, at: t5 + 40, call: { value: 0.71 / 0.37, at: t5 + 15 } }]
+    expect(overwrittenBy(back, [{ at: t5 + 60, value: 0.71 }], 0.71, t5, reply)).toBeNull()
   })
   it('(c) 직접 결과 = 그 단계의 관찰을 원인으로 보낸 단계(같은 사건 뒤쪽 아무 blender:seen이 아님)', () => {
     const ev: Ev = { id: 'e9', steps: [
@@ -43,6 +47,21 @@ describe('i119-chain 장부 고르기', () => {
       st('c', 'blender', 0.3, 200, { appMs: 20 }), // 원인 180 = 0.71 단계 관찰
     ] }
     expect(directNext(ev, 0)?.key).toBe('c')
-    expect(directNext({ id: 'x', steps: [st('a', 'max', 0.71, 100, { state: 'blocked' }), ev.steps[1]!] }, 0)).toBeNull() // 관찰 안 됨 → 결과 없음
+    expect(directNext({ id: 'x', steps: [st('a', 'max', 0.71, 100, { state: 'blocked' }), ev.steps[1]!] }, 0)).toBeNull() // 관찰 안 됨 → '직접 결과'는 없음(그래서 막힘 판정에는 쓰지 않음 — 아래)
+  })
+  it('(d) 막힌 단계 뒤로 이어짐 — 관찰 여부와 따로: 막힌 뒤 원인 시각의 단계 가운데 다른 단계 관찰로 설명 안 되는 것(Codex 3차: directNext는 막힌 단계에서 늘 null이라 자동 통과)', () => {
+    const blocked = st('m', 'max', 0.47, 100, { state: 'blocked' })
+    // 재현: 막힌 Max 뒤에 (제품 결함으로) Blender가 보내짐 — directNext는 null, 새 판정은 잡음
+    const bad: Ev = { id: 'e', steps: [blocked, st('b', 'blender', 0.2, 230, { state: 'sent', appMs: 100 })] }
+    expect(directNext(bad, 0)).toBeNull()
+    expect(continuedAfterBlocked(bad, 0, ['blender']).map((x) => x.key)).toEqual(['b'])
+    // 막힌 단계가 관찰까지 됐으면(있을 수 없는 일) 그것도 이어짐
+    expect(continuedAfterBlocked({ id: 'e', steps: [{ ...blocked, seenAt: 150 }] }, 0, ['blender']).map((x) => x.key)).toEqual(['m'])
+    // 막히기 전 원인(앞 관찰)의 Blender · 다른 Max 단계 관찰로 설명되는 Blender(가는 중이던 앞 사건)는 이어짐이 아님
+    const ok: Ev = { id: 'e', steps: [st('m0', 'max', 0.3, 50, { seenAt: 160 }), blocked, st('b0', 'blender', 0.1, 90, { appMs: 20 }), st('b1', 'blender', 0.2, 200, { appMs: 40 })] }
+    expect(continuedAfterBlocked(ok, 1, ['blender'])).toEqual([])
+    // 원인 시각이 없는(appMs 없음) 막힌 뒤 Blender 단계도 이어짐으로 봄(설명 못 함)
+    expect(continuedAfterBlocked({ id: 'e', steps: [blocked, st('b', 'blender', 0.2, 230)] }, 0, ['blender']).map((x) => x.key)).toEqual(['b'])
+
   })
 })
