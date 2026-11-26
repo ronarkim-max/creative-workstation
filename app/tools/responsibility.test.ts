@@ -21,7 +21,7 @@ const STORAGE: Record<string, string> = {
   'cw.autosave.versions.v1': '작품 데이터 — 복구(버전)', 'cw.autosave.previous.versions.v1': '작품 데이터 — 복구(버전 한 칸 전)',
   'cw.library.v1': '작품 데이터 — 라이브러리(파일 저장소가 없을 때)', 'cw.library.v1.unreadable': '작품 데이터 — 읽지 못한 라이브러리 보관(지우지 않음)',
   'cw.externalTx.v1': '작품 데이터 — 외부 프로그램 쓰기 거래 기록(되돌리기)',
-  'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.ai-apps': '설정 — AI가 쓸 바깥 프로그램 고르기(이 창 동안 sessionStorage · PICK-APPS-01)', 'cw.testScenes.v1': '설정 — 시험 전용 입구(EXTERNAL-BASE-01: 화면 시험 고정틀만 켬, 앱에 켜는 길 없음)', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.externalBlender.v1': '설정 — 따로 설치한 Blender 다리 쓰기(기본 꺼짐 · BLEND-ALL-01 사용자 11-18 22:07)', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)', 'cw.latComp.v1': '설정 — 앱별 지연 보정(LAT-COMP-01 · 이 컴퓨터의 지연 · 기본 끔 · 작품 파일 아님)',
+  'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.rustEngine.v1': '설정 — Rust 계산(입자·밀어내기 wasm) 켬/끔(RUST-ON-01 · 이 컴퓨터만 · 작품 파일 아님 · 기본 켬)', 'cw.ai-apps': '설정 — AI가 쓸 바깥 프로그램 고르기(이 창 동안 sessionStorage · PICK-APPS-01)', 'cw.testScenes.v1': '설정 — 시험 전용 입구(EXTERNAL-BASE-01: 화면 시험 고정틀만 켬, 앱에 켜는 길 없음)', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.externalBlender.v1': '설정 — 따로 설치한 Blender 다리 쓰기(기본 꺼짐 · BLEND-ALL-01 사용자 11-18 22:07)', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)', 'cw.latComp.v1': '설정 — 앱별 지연 보정(LAT-COMP-01 · 이 컴퓨터의 지연 · 기본 끔 · 작품 파일 아님)',
   'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호', 'cw.theme.v1': '보기 선호(UX-R5-01 밝은·어두운 판)',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
   'cw.replayWorker': '실행 선택(PERF-WORKER-01 — 0이면 다시 돌리기를 메인에서)', 'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
@@ -38,7 +38,7 @@ const EXECUTORS: Record<string, string> = {
 const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리']
 /** 결과 계산 한 바퀴 = SimLive 하나(책임 지도 "결과 계산 한 바퀴"). 그것을 새로 만드는 곳 = 같은 엔진을 다른 목적으로 돌리는 곳 */
 const SIMLIVE_USERS: Record<string, string> = {
-  'app/App.tsx': '화면의 결과 바퀴', 'app/result-stage.tsx': '버전 나란히 화면의 결과 바퀴', 'app/render-wav.ts': '소리 내보내기(WAV)',
+  'app/App.tsx': '화면의 결과 바퀴', 'app/rust-engine-setting.ts': 'RUST-ON-01 화면 확인 손잡이 __cwRust.compare — 예제 작품을 Rust 켬·끔으로 같은 엔진에서 돌려 비교(결과 계산 새 엔진 아님)', 'app/result-stage.tsx': '버전 나란히 화면의 결과 바퀴', 'app/render-wav.ts': '소리 내보내기(WAV)',
   'loop/trajectory.ts': '기록으로 다시 돌리기(재현 검사·자유 코드 다시 계산)', 'loop/adopt-compare.ts': '버전 비교·부분 채택 재기', 'loop/port-run.ts': '이식 미리 돌리기',
   'loop/ai-observe.ts': 'AI·사람 변경 관찰', 'loop/live-clip.ts': 'Live 클립 만들기', 'loop/sim-live.ts': '원인 실험(빼 보고 다시 돌리기)',
 }
