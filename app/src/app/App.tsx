@@ -116,8 +116,8 @@ import { VersionTree } from './version-tree.tsx'
 import { useGroupRecovery } from './group-recover.ts'
 import { WorkTimeline } from './work-timeline.tsx'
 import { useProjectSafety } from './recovery-ui.tsx'
-import { PREVIOUS_VERSIONS_KEY, VERSIONS_KEY, readVersions, writeVersions } from './recovery.ts'
-import { fromSaved, keptVersions, toSaved } from './version-save.ts'
+import { restoreVersions, useVersionAutosave } from './version-autosave.ts'
+import { fromSaved } from './version-save.ts'
 import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
 import { ContextMenu } from './context-menu.tsx'
@@ -505,26 +505,11 @@ function WorkspaceApp() {
   const safety = useProjectSafety(original, (p) => { replaceWork(p) }, save, (doc, from) => {
     setStartOpen(false) // real-app 2026-11-07: 이어서 하기를 눌러도 "무엇으로 시작할까요?" 카드가 남아 그림 고르기 단추를 가렸다
     // 같은 작품에서 갈라진 버전(실험 갈래)도 되살린다(버전 안의 실행 취소 기록은 없음)
-    let s: Storage | null = null; try { s = window.localStorage } catch { /* 저장소 막힘 */ }
-    if (!s) return
-    const r = readVersions(s, doc.id, from === 'recovery' ? VERSIONS_KEY : PREVIOUS_VERSIONS_KEY)
+    void restoreVersions(doc.id, from).then(r => { // FX-02: 이 컴퓨터 저장소·디스크 중 더 새 기록
     if (r.versions.length) { const vs = r.versions.map(fromSaved), last = vs[vs.length - 1]!; setVersions(vs); setVersionId(last.id); setExperiment(last.experiment) } // 원래 작품을 보는 채로, 버전 막대·나무에서 고를 수 있게
-    if (r.versions.length || r.dropped) notify(`버전 ${r.versions.length}개도 되살렸어요${r.dropped ? ` · 읽지 못한 버전 ${r.dropped}개는 뺐어요` : ''} (버전 안의 실행 취소 기록은 없어요)`)
+    if (r.versions.length || r.dropped) notify(`버전 ${r.versions.length}개도 되살렸어요${r.dropped ? ` · 읽지 못한 버전 ${r.dropped}개는 뺐어요` : ''} (버전 안의 실행 취소 기록은 없어요)`) })
   })
-  // Q-03 확장: 버전도 이 컴퓨터에 자동 저장(복구 질문에 답하기 전에는 남은 기록을 덮지 않음)
-  useEffect(() => {
-    if (safety.recoveryPending) return
-    let timer = 0
-    const write = () => { window.clearTimeout(timer); timer = window.setTimeout(() => {
-      let s: Storage | null = null; try { s = window.localStorage } catch { /* 저장소 막힘 */ }
-      if (!s) return
-      const w = writeVersions(s, original.getSnapshot().document.id, keptVersions(versions).map(toSaved), Date.now()) // KEEP-STARRED-01: 후보는 별표 한 것만
-      if (w) setError(w)
-    }, 800) }
-    write()
-    const offs = versions.map(v => v.experiment.store.subscribe(write))
-    return () => { window.clearTimeout(timer); offs.forEach(off => off()) }
-  }, [versions, original, safety.recoveryPending])
+  useVersionAutosave(versions, original, safety.recoveryPending, setError) // Q-03 확장 · FX-02: 2초 상한 + 디스크
   // ASSUMPTION: 브라우저 내려받기는 실제로 디스크에 썼는지 알려 주지 않는다 → 내려받기를 시작하면 "저장함"으로 본다(원래 작품일 때만)
   const saveFile = () => { if (save() && store === original) safety.markSaved() }
   // 새로 라이브러리에 들어온 잡은 것은 지금 보던 버전에서 잡힌 것(처음 열 때 이미 있던 것은 모름)
