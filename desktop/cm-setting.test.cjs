@@ -66,3 +66,50 @@ test('켜면 같은 데스크톱(이미 만든 createAiMcp)의 다음 부름이 
   assert.equal((await ai._call(run2, run2.servers, 'cm_execute', { code: 'return 1' })).isError, true, '끈 뒤에는 cm_ 부름도 거절');
   await p2.finish();
 });
+
+test('검토 CM-08③: 모드는 부름 시작 때 고정 — 도는 중 끄면 그 부름은 그대로(cm_rollback·cm_inspect로 후보 정리 가능) · 다음 부름부터 꺼짐 · 사람 정리 길(codeModeWrite.rollback)은 늘', async () => {
+  const i = ipc();
+  const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) });
+  await i.set({ on: true });
+  const p1 = await ai.prepare({ apps: ['max'] });
+  const run = ai._run();
+  const mk = async (v) => JSON.parse((await ai._call(run, run.servers, 'cm_execute', { code: `const a = await tools.call('max.object.add', { varname: '${v}', obj_type: 'cycle~', position: [0, 0] }); return a.status;` })).text);
+  const r = await mk('cwai_f1');
+  assert.equal(r.state, 'preview', JSON.stringify(r).slice(0, 800));
+  await i.set({ on: false }); // 도는 중 끔
+  const ins = await ai._call(run, run.servers, 'cm_inspect', { runId: r.runId });
+  assert.equal(ins.isError, false, ins.text);
+  const rb = await ai._call(run, run.servers, 'cm_rollback', { runId: r.runId });
+  assert.equal(rb.isError, false, `같은 부름의 후보 정리는 그대로: ${rb.text}`);
+  const r2 = await mk('cwai_f2');
+  assert.equal(r2.state, 'preview', '같은 부름은 시작 때 모드 그대로(쓰기 후보)');
+  await p1.finish();
+  const p2 = await ai.prepare({ apps: ['max'] });
+  assert.ok(!p2.tools.some((t) => t.startsWith('cm_')), '다음 부름부터 꺼짐');
+  const h = await ai.codeModeWrite.rollback(r2.runId); // 사람 길: 앞 부름의 후보도 정리됨
+  assert.notEqual(h && h.status, 'rejected', JSON.stringify(h));
+  await p2.finish();
+});
+
+test('검토 CM-08③ 반대: 환경변수 읽기 모드로 시작한 부름은 도는 중 설정을 켜도 쓰기 고리로 안 감(도구 목록·설명과 권한이 같음)', async () => {
+  process.env.CW_CODE_MODE = 'hybrid-preview';
+  const i = ipc();
+  const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) });
+  const p = await ai.prepare({ apps: ['max'] });
+  try {
+    assert.ok(p.tools.includes('cm_execute') && !p.tools.includes('cm_rollback'), p.tools.join(','));
+    await i.set({ on: true });
+    const run = ai._run();
+    await ai._call(run, run.servers, 'cm_execute', { code: 'return 1' });
+    assert.ok(!run.calls.some((c) => c.route === 'code-mode-write'), JSON.stringify(run.calls.map((c) => [c.name, c.route])));
+    assert.equal((await ai._call(run, run.servers, 'cm_rollback', { runId: 'run_x' })).isError, true);
+  } finally { await p.finish(); }
+});
+
+test('검토 ⑤: 믿을 수 없는 쪽(창 밖 프레임)이 보낸 설정은 거절 · 상태 그대로', async () => {
+  const h = {};
+  S.setupCodeModeSetting({ ipcMain: { handle: (ch, fn) => { h[ch] = fn; } }, assertTrustedFrame: (ev) => { if (!ev || ev.trusted !== true) throw new Error('untrusted frame'); } });
+  assert.throws(() => h['cw:code-mode-set']({ trusted: false }, { on: true }), /untrusted/);
+  assert.equal(S.state.on, false);
+  assert.deepEqual(h['cw:code-mode-set']({ trusted: true }, { on: true }).effective, { hybrid: true, write: true });
+});
