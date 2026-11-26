@@ -52,6 +52,23 @@ static void pde_listhook(const char *recv, int argc, t_atom *argv) {
   if (argc == 1 && argv[0].a_type == A_FLOAT) pde_floathook(recv, argv[0].a_w.w_float);
 }
 
+/* FX-08(W1 11-26, 샘플 정확 음 시작): 다음 블록 안 offset 표본 뒤 Pd 논리 시간에 [r 이름]으로 수/목록을 보낸다.
+   Pd 자신의 시계(clock_delay — 단위 = 표본)로 잡으므로 [del]·[metro]가 낸 메시지와 똑같다: [vline~]은 그 표본에서 시작하고
+   [sig~]·[line~]은 Pd 규칙대로 그 블록 단위(진짜 Pd와 같음). 시계 칸은 pde_init에서 미리 만들어 둠(소리 스레드에서 할당 없음).
+   같은 시각 메시지는 보낸 차례대로(clock_set이 같은 시각 뒤에 끼움 — m_sched.c). 칸이 모두 차면 바로 보냄(블록 처음 — 돌려줌 2). */
+#define PDE_ATN 256
+#define PDE_ATARGS 8
+typedef struct { t_clock *clk; t_symbol *to; int n; int busy; t_atom av[PDE_ATARGS]; } pde_at_t;
+static pde_at_t pde_atq[PDE_ATN];
+static float pde_args[PDE_ATARGS];
+static void pde_at_send(t_symbol *s, int n, t_atom *av) {
+  t_pd *to = s->s_thing;
+  if (!to) return;
+  if (n == 1) pd_float(to, atom_getfloat(av)); /* libpd_float과 같은 뜻 — [r 이름]이 수 하나를 받음(단음 계약 그대로) */
+  else pd_list(to, &s_list, n, av);
+}
+static void pde_at_tick(pde_at_t *e) { e->busy = 0; pde_at_send(e->to, e->n, e->av); }
+
 /* 패치 글을 맨 위 캔버스로 연다(파일 없이 — binbuf_evalfile과 같은 뜻). 처리기 안에는 파일이 없다. */
 static t_canvas *pde_open_text(const char *text, int len, const char *name) {
   t_binbuf *b = binbuf_new();
@@ -99,6 +116,7 @@ int pde_init(int rate) {
   libpd_init_audio(0, 2, pde_rate);
   pde_host = pde_open_text(PDE_HOST, (int)strlen(PDE_HOST), "host.pd");
   if (!pde_host || !gensym("pd-canvas")->s_thing) return 0;
+  { int i; for (i = 0; i < PDE_ATN; i++) { pde_atq[i].clk = clock_new(&pde_atq[i], (t_method)pde_at_tick); clock_setunit(pde_atq[i].clk, 1, 1); pde_atq[i].busy = 0; } }
   pde_ready = 1;
   return 1;
 }
@@ -159,6 +177,21 @@ int pde_float(int len, float x) {
   if (len <= 0 || len >= (int)sizeof(name)) return 0;
   memcpy(name, pde_buf, len); name[len] = 0;
   return libpd_float(name, x) == 0;
+}
+/* FX-08: 이름 = pde_buf 앞 len바이트, 값 n개 = pde_argbuf(). frames 표본 뒤(0 이하면 바로). 돌려줌: 1 예약/보냄 · 2 칸이 차서 바로 · 0 받는 곳 없음·잘못 */
+float *pde_argbuf(void) { return pde_args; }
+int pde_at(int len, int n, float frames) {
+  char name[128]; int i; t_atom av[PDE_ATARGS]; t_symbol *s;
+  if (!pde_ready || len <= 0 || len >= (int)sizeof(name) || n < 1 || n > PDE_ATARGS) return 0;
+  memcpy(name, pde_buf, len); name[len] = 0; s = gensym(name);
+  if (!s->s_thing) return 0;
+  for (i = 0; i < n; i++) SETFLOAT(&av[i], pde_args[i]);
+  if (!(frames > 0)) { pde_at_send(s, n, av); return 1; }
+  for (i = 0; i < PDE_ATN; i++) if (!pde_atq[i].busy) break;
+  if (i == PDE_ATN) { pde_at_send(s, n, av); return 2; }
+  pde_atq[i].busy = 1; pde_atq[i].to = s; pde_atq[i].n = n; memcpy(pde_atq[i].av, av, sizeof(t_atom) * n);
+  clock_delay(pde_atq[i].clk, frames);
+  return 1;
 }
 /* [s cw_out_…] 받기 시작(이름은 pde_buf) */
 int pde_listen(int len) {
