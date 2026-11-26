@@ -366,14 +366,13 @@ test('GIZMO-COMMIT-01 바쁜 화면(CPU 8배 느림)에서 G Z 이동하고 바�
   await page.mouse.click(cx, cy); await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
   const h0 = await hash(page)
   // 바른 값: 천천히(이동이 다 그려진 뒤) 같은 자리로 → 화면 글의 z → Esc(안 보냄)
-  await vp.focus(); await page.mouse.move(cx, cy)
-  await page.keyboard.press('g'); await expect(vp).toHaveAttribute('data-blend-transform', /^G · /)
-  await page.keyboard.press('z'); await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · /)
-  await moveAndSeen(page, cx, cy - 140, { steps: 6 })
-  const text = await settledAttr(vp, 'data-blend-transform', /^G Z · /)
+  // (FX-15 3차 병합: 그 자리 값은 input-sync valueAt — 같은 시작 자리에서 G Z를 열고 그 자리로 이동 하나만 → 바뀐 값 → Esc)
+  await vp.focus()
+  const TR = 'data-blend-transform'
+  const beginG = async () => { await page.keyboard.press('g'); await expect(vp).toHaveAttribute(TR, /^G · /); await page.keyboard.press('z'); await expect(vp).toHaveAttribute(TR, /^G Z · /) }
+  const text = await valueAt(page, vp, TR, { x: cx, y: cy }, beginG, cx, cy - 140, async () => { await page.keyboard.press('Escape'); await expect(vp).toHaveAttribute(TR, '') })
   const want = Number(/^G Z · [-\d.]+, [-\d.]+, ([-\d.]+)/.exec(text)![1])
   expect(want).toBeGreaterThan(0.1)
-  await page.keyboard.press('Escape'); await expect(vp).toHaveAttribute('data-blend-transform', '')
   expect(await edits(page)).toHaveLength(0)
   // 바쁘게: CPU 8배 느림 · 같은 시작 자리에서 G Z → 같은 끝 자리로 여러 걸음 → 기다리지 않고 Enter
   await page.mouse.move(cx, cy); await moveAndSeen(page, cx, cy)
