@@ -615,3 +615,5 @@
 - 2026-11-26 19:4x 사용자 답(총괄 전달 · W1-flaky 보고의 제품 쪽 질문 거리 둘):
   1. 3D G/R/S 확정이 바쁠 때 한 걸음 전 값으로 됨 = **"코드로 (권장)"** → GIZMO-COMMIT-01로 고침(확정은 마지막 이동 입력값 — [final/GIZMO_COMMIT_01.md](final/GIZMO_COMMIT_01.md)).
   2. 그물 사건 줄이 첫 단계·마지막 사건만 보임 = **"새 기능으로 (권장)"** → 사용자가 GPT와 상의. 그 전에는 만들지 않음(재현·원인·제약 [final/MESH_CHAIN_ROWS_FEATURE_MEMO.md](final/MESH_CHAIN_ROWS_FEATURE_MEMO.md) · USER_ACTION_QUEUE FC-7).
+
+- 2026-11-26 20:3x 개발 도구: graphify(graphifyy 0.9.120, Apache-2.0)를 클라우드 VM에만 설치. 사용자 답 "코드만 설치·사용 (권장)" — 코드 AST 그래프만(LLM·토큰 0), 문서 제외, CLAUDE.md·설정 hook 미설치. 제품에 들어가지 않음.
