@@ -164,4 +164,67 @@ describe('FX-02 version-autosave', () => {
     act(() => { vi.advanceTimersByTime(200) }) // 2.0초
     expect(amountOf(localStorage.getItem(VERSIONS_KEY))).toBe(0.61)
   })
+
+  // ---- Codex 2차 검토(11-26) ----
+  const work = (id: string) => createDocumentStore({ ...createSeedProject(), id: id as never })
+  const slowDisk = () => { const reads: ((x: unknown) => void)[] = []; setBridge({ autosaveDisk: (a: { action: string }) => (a.action === 'read' ? new Promise((r) => { reads.push(r) }) : Promise.resolve({ status: 'written', file: 'x' })) }); return reads }
+
+  it('2-P1a 옛 작품(A)의 복원 읽기가 늦게(또는 영영) 오는 동안에도 지금 작품(B)은 2초 안에 자동 저장', () => {
+    slowDisk()
+    const A = work('wA'), B = work('wB'), vb = mkVersion()
+    const view = render(<Probe versions={[]} original={A} paused={false} warn={() => undefined} />)
+    void restoreVersionsInto('wA', 'recovery', () => undefined) // 답이 안 옴
+    view.rerender(<Probe versions={[vb]} original={B} paused={false} warn={() => undefined} />)
+    localStorage.removeItem(VERSIONS_KEY)
+    set(vb, 0.73)
+    act(() => { vi.advanceTimersByTime(2000) })
+    const rec = JSON.parse(localStorage.getItem(VERSIONS_KEY) ?? 'null') as { workId: string } | null
+    expect(rec?.workId).toBe('wB'); expect(amountOf(localStorage.getItem(VERSIONS_KEY))).toBe(0.73)
+  })
+
+  it('2-P1b A→B→A: 새 복원 없이 A로 돌아와도 처음 A 복원의 늦은 답은 버림', async () => {
+    const reads = slowDisk()
+    const A = work('wA'), B = work('wB'), applied: number[] = []
+    const view = render(<Probe versions={[]} original={A} paused={false} warn={() => undefined} />)
+    const p = restoreVersionsInto('wA', 'recovery', (r) => applied.push(r.versions.length))
+    view.rerender(<Probe versions={[]} original={B} paused={false} warn={() => undefined} />)
+    view.rerender(<Probe versions={[]} original={work('wA')} paused={false} warn={() => undefined} />) // 다시 A(새로 연 것)
+    await act(async () => { reads[0]!({ status: 'none', broken: 0 }); await p })
+    expect(applied).toEqual([])
+  })
+
+  it('2-P1c 복원으로 그 작품을 여는 정상 길(복원 시작 → 그 작품으로 바뀜 → 답)은 그대로 넣음', async () => {
+    const reads = slowDisk()
+    const v = mkVersion(), applied: number[] = []
+    localStorage.setItem(VERSIONS_KEY, versionsText('wR', [toSaved(v)], 100))
+    const view = render(<Probe versions={[]} original={work('wStart')} paused={false} warn={() => undefined} />)
+    const p = restoreVersionsInto('wR', 'recovery', (r) => applied.push(r.versions.length)) // App: replace 직후 부름(아직 옛 작품으로 그려짐)
+    view.rerender(<Probe versions={[]} original={work('wR')} paused={false} warn={() => undefined} />)
+    await act(async () => { reads[0]!({ status: 'none', broken: 0 }); await p })
+    expect(applied).toEqual([1])
+  })
+
+  it('2-P2 훅이 여럿: 하나를 내려도 다른 훅의 "바꾸기 직전 지금 버전 먼저 쓰기"는 남음', () => {
+    const v1 = mkVersion(), v2 = mkVersion()
+    const a = render(<Probe versions={[v1]} original={work('w1')} paused={false} warn={() => undefined} />)
+    render(<Probe versions={[v2]} original={work('w2')} paused={false} warn={() => undefined} />)
+    act(() => { vi.advanceTimersByTime(900) })
+    a.unmount()
+    set(v2, 0.29); act(() => { vi.advanceTimersByTime(100) })
+    keepPreviousVersionsAll()
+    expect(amountOf(localStorage.getItem(PREVIOUS_VERSIONS_KEY))).toBe(0.29)
+  })
+
+  it('2-P2 디스크가 답을 영영 안 주면: 복원은 시간 제한 뒤 이 컴퓨터 저장소 것으로 · 쓰기는 시간 제한 뒤 알림', async () => {
+    setBridge({ autosaveDisk: () => new Promise(() => undefined) })
+    const v = mkVersion(), applied: number[] = [], warn = vi.fn()
+    localStorage.setItem(VERSIONS_KEY, versionsText('wT', [toSaved(v)], 100))
+    render(<Probe versions={[]} original={work('wT')} paused={false} warn={warn} />)
+    const p = restoreVersionsInto('wT', 'recovery', (r) => applied.push(r.versions.length))
+    await act(async () => { vi.advanceTimersByTime(5000); await p })
+    expect(applied).toEqual([1])
+    act(() => { vi.advanceTimersByTime(900) }) // 자동 저장 한 번(디스크 쓰기는 답이 없음)
+    await act(async () => { vi.advanceTimersByTime(15000); for (let i = 0; i < 5; i++) await Promise.resolve() })
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/버전 자동 저장 파일을 쓰지 못했어요\(답 없음/))
+  })
 })
