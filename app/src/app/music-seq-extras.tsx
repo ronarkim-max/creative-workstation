@@ -4,7 +4,7 @@
  * 출력: 트랙의 Note·Gate·Pitch·Vel 또는 레인 값을 Blender(앱 안)·TouchDesigner·Max·Pd로. 주소 /cw/seq/<name>(Blender = 3D 잇기에서 'Seq out · <name>' 고르기).
  */
 import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
-import { TICKS_PER_BAR, type MusicSection, type MusicTrack } from '../model/music.ts'
+import { ticksPerBar, type MusicSection, type MusicTrack } from '../model/music.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { OUT_APPS, laneValueAt, outAddress, type CvLane, type LaneCurve, type OutApp, type OutWhat } from '../model/music-seqtypes.ts'
 import { addLane, addOut, removeLane, removeLanePoint, removeOut, setLanePoint, setLaneSpan, updateLane, updateOut } from '../model/music-edit-seq.ts'
@@ -23,6 +23,7 @@ function paramsOf(t: MusicTrack) {
 }
 
 function LaneRow({ api, track: t, lane: l }: { api: MusicApi; track: MusicTrack; lane: CvLane }) {
+  const TICKS_PER_BAR = ticksPerBar(api.beatsPerBar) // FX-10: 레인 마디 = 작품 박자
   const ref = useRef<HTMLDivElement>(null)
   const [curve, setCurve] = useState<LaneCurve>('linear')
   const [dragTick, setDragTick] = useState<number | null>(null)

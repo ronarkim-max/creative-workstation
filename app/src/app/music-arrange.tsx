@@ -9,7 +9,7 @@
  * 모든 편집은 한 번의 실행 취소 한 칸(api.apply). 재생 위치 선은 다시 그리지 않고 스타일만(소리는 오디오 시계).
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { MUSIC_PPQ, TICKS_PER_BAR, type ArrClip, type ArrLoop, type MusicTrack } from '../model/music.ts'
+import { MUSIC_PPQ, ticksPerBar, type ArrClip, type ArrLoop, type MusicTrack } from '../model/music.ts'
 import { ARR_MIN_LEN, addClip, arrangementEnd, barBeat, clipEnd, duplicateClip, moveClip, moveClipToTrackReport, moveClips, removeClip, removeClips, resizeClip, setClipLoop, setLoopRegion, splitClip, startArrange, stopArrange, trimClipLeft, unlinkClip } from '../model/music-arrange.ts'
 import { CLIP_NAME_MAX, clampShift, duplicateClips, moveClipsAcross, renameClip } from '../model/music-arrange3.ts'
 import { SNAPS, arrangeScroll, arrangeView, selectedClips, snapTicks, snapTo, type SnapId } from './arrange-view-state.ts'
@@ -21,6 +21,7 @@ type Drag = { kind: 'move' | 'resize' | 'trim' | 'dup'; track: string; clip: str
 
 export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: number) => void }) {
   const { music, apply } = api
+  const bpb = api.beatsPerBar ?? 4, TICKS_PER_BAR = ticksPerBar(bpb) // FX-10: 마디 = 작품 박자(월드 타임라인과 같은 번호)
   // STIME-01: 되풀이 구간은 작품에 하나(타임라인과 같은 것 — model/world-loop.ts)
   const loopNow = api.loop ? api.loop.now : music.loop ?? null
   const setLoop = (l: ArrLoop | null, label: string) => (api.loop ? api.loop.set(l, label) : apply((m) => setLoopRegion(m, l), label))
@@ -70,18 +71,18 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
     return () => cancelAnimationFrame(raf)
   }, [])
 
-  const g = snapTicks(view.snap)
+  const g = snapTicks(view.snap, bpb)
   const act = {
     remove: (t: MusicTrack, c: ArrClip) => { if (apply((m) => removeClip(m, t.id, c.id, newMusicId), `클립 지우기 · ${t.name}`)) arrangeView.select(null) },
     dup: (t: MusicTrack, c: ArrClip, at?: number) => { let id = ''; if (apply((m) => { const r = duplicateClip(m, t.id, c.id, newMusicId, at); id = r.clipId; return r.music }, `클립 복제 · ${t.name}`)) arrangeView.select({ track: t.id, clip: id }) },
-    split: (t: MusicTrack, c: ArrClip) => { const at = snapTo(view.pos, view.snap); if (at <= c.start || at >= clipEnd(c)) { api.notify('재생 위치가 이 클립 안에 있어야 잘라요 — 눈금자를 눌러 위치를 옮기세요'); return } apply((m) => splitClip(m, t.id, c.id, at, newMusicId).music, `클립 자르기 · ${t.name} ${barBeat(at)}`) },
+    split: (t: MusicTrack, c: ArrClip) => { const at = snapTo(view.pos, view.snap, bpb); if (at <= c.start || at >= clipEnd(c)) { api.notify('재생 위치가 이 클립 안에 있어야 잘라요 — 눈금자를 눌러 위치를 옮기세요'); return } apply((m) => splitClip(m, t.id, c.id, at, newMusicId).music, `클립 자르기 · ${t.name} ${barBeat(at, bpb)}`) },
     loop: (t: MusicTrack, c: ArrClip) => apply((m) => setClipLoop(m, t.id, c.id, !c.loop, newMusicId), `클립 되풀이 ${c.loop ? '끔' : '켬'} · ${t.name}`),
-    move: (t: MusicTrack, c: ArrClip, start: number) => { if (start !== c.start) apply((m) => moveClip(m, t.id, c.id, start, newMusicId), `클립 옮기기 · ${t.name} → ${barBeat(start)}`) },
+    move: (t: MusicTrack, c: ArrClip, start: number) => { if (start !== c.start) apply((m) => moveClip(m, t.id, c.id, start, newMusicId), `클립 옮기기 · ${t.name} → ${barBeat(start, bpb)}`) },
     resize: (t: MusicTrack, c: ArrClip, length: number) => { if (length !== c.length) apply((m) => resizeClip(m, t.id, c.id, length, newMusicId), `클립 길이 · ${t.name}`) },
-    trim: (t: MusicTrack, c: ArrClip, start: number) => { if (start !== c.start) apply((m) => trimClipLeft(m, t.id, c.id, start, newMusicId), `클립 앞 자르기 · ${t.name} → ${barBeat(start)}`) },
+    trim: (t: MusicTrack, c: ArrClip, start: number) => { if (start !== c.start) apply((m) => trimClipLeft(m, t.id, c.id, start, newMusicId), `클립 앞 자르기 · ${t.name} → ${barBeat(start, bpb)}`) },
     toTrack: (t: MusicTrack, c: ArrClip, to: MusicTrack, start: number) => {
       let note = ''
-      if (apply((m) => { const r = moveClipToTrackReport(m, t.id, c.id, to.id, start, newMusicId); note = [r.locksDropped ? `락 ${r.locksDropped}개는 뺐어요(그 트랙의 모듈 값이라)` : '', r.startedArrange ? `${to.name}의 편곡을 시작했어요` : ''].filter(Boolean).join(' · '); return r.music }, `클립 옮기기 · ${t.name} → ${to.name} ${barBeat(start)}`)) { arrangeView.select({ track: to.id, clip: c.id }); if (note) api.notify(note); requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(c.id)}"]`)?.focus()) } // 줄이 바뀌면 단추가 새로 생김 — 초점을 따라 옮김(다음 글쇠가 이 클립에)
+      if (apply((m) => { const r = moveClipToTrackReport(m, t.id, c.id, to.id, start, newMusicId); note = [r.locksDropped ? `락 ${r.locksDropped}개는 뺐어요(그 트랙의 모듈 값이라)` : '', r.startedArrange ? `${to.name}의 편곡을 시작했어요` : ''].filter(Boolean).join(' · '); return r.music }, `클립 옮기기 · ${t.name} → ${to.name} ${barBeat(start, bpb)}`)) { arrangeView.select({ track: to.id, clip: c.id }); if (note) api.notify(note); requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(c.id)}"]`)?.focus()) } // 줄이 바뀌면 단추가 새로 생김 — 초점을 따라 옮김(다음 글쇠가 이 클립에)
     },
     moveMany: (delta: number, shift = 0) => {
       const list = selectedClips(view)
@@ -104,7 +105,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   }
   const begin = (t: MusicTrack, length?: number) => { let id = ''; if (apply((m) => { const n = startArrange(m, t.id, length ?? Math.max(end ?? 0, 4 * TICKS_PER_BAR), newMusicId); id = n.tracks.find((x) => x.id === t.id)!.arr![0]!.id; return n }, `편곡 시작 · ${t.name}`)) arrangeView.select({ track: t.id, clip: id }) }
 
-  const newAt = (t: MusicTrack, at: number) => { let id = ''; if (apply((m) => { const r = addClip(m, t.id, at, Math.max(TICKS_PER_BAR, g), newMusicId); id = r.clipId; return r.music }, `새 클립 · ${t.name} ${barBeat(at)}`)) arrangeView.select({ track: t.id, clip: id }) }
+  const newAt = (t: MusicTrack, at: number) => { let id = ''; if (apply((m) => { const r = addClip(m, t.id, at, Math.max(TICKS_PER_BAR, g), newMusicId); id = r.clipId; return r.music }, `새 클립 · ${t.name} ${barBeat(at, bpb)}`)) arrangeView.select({ track: t.id, clip: id }) }
   const onClipDown = (e: ReactPointerEvent<HTMLElement>, t: MusicTrack, c: ArrClip) => {
     if (api.busy || e.button !== 0) return
     e.stopPropagation()
@@ -125,16 +126,16 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   const rowShift = (d: Extract<Drag, { clip: string }>): number => { const i = music.tracks.findIndex((x) => x.id === d.track), j = music.tracks.findIndex((x) => x.id === d.over); return i < 0 || j < 0 ? 0 : clampShift(music, selectedClips(view), j - i) }
   const preview = (d: Extract<Drag, { clip: string }>): { start: number; length: number } => {
     const dt = d.dx / ppt
-    if (d.kind === 'resize') return { start: d.start, length: Math.max(Math.max(ARR_MIN_LEN, Math.min(g, d.length)), snapTo(d.start + d.length + dt, view.snap) - d.start) }
-    if (d.kind === 'trim') { const end = d.start + d.length, st = Math.min(snapTo(d.start + dt, view.snap), end - Math.max(ARR_MIN_LEN, Math.min(g, d.length))); return { start: Math.max(0, st), length: end - Math.max(0, st) } }
-    return { start: snapTo(d.start + dt, view.snap), length: d.length }
+    if (d.kind === 'resize') return { start: d.start, length: Math.max(Math.max(ARR_MIN_LEN, Math.min(g, d.length)), snapTo(d.start + d.length + dt, view.snap, bpb) - d.start) }
+    if (d.kind === 'trim') { const end = d.start + d.length, st = Math.min(snapTo(d.start + dt, view.snap, bpb), end - Math.max(ARR_MIN_LEN, Math.min(g, d.length))); return { start: Math.max(0, st), length: end - Math.max(0, st) } }
+    return { start: snapTo(d.start + dt, view.snap, bpb), length: d.length }
   }
   const onUp = () => {
     const d = drag; setDrag(null)
     if (!d) return
     if (d.kind === 'loop') {
-      const a = snapTo(tickAtX(Math.min(d.x0, d.x1)), view.snap), b = snapTo(tickAtX(Math.max(d.x0, d.x1)), view.snap)
-      if (b - a >= ARR_MIN_LEN) setLoop({ from: a, to: b }, `되풀이 구간 ${barBeat(a)} – ${barBeat(b)}`)
+      const a = snapTo(tickAtX(Math.min(d.x0, d.x1)), view.snap, bpb), b = snapTo(tickAtX(Math.max(d.x0, d.x1)), view.snap, bpb)
+      if (b - a >= ARR_MIN_LEN) setLoop({ from: a, to: b }, `되풀이 구간 ${barBeat(a, bpb)} – ${barBeat(b, bpb)}`)
       return
     }
     if (Math.abs(d.dx) < 3 && d.over === d.track) return
@@ -150,7 +151,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
   const onRulerDown = (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0) return
     if (e.shiftKey) { setDrag({ kind: 'loop', x0: e.clientX, x1: e.clientX }); e.currentTarget.setPointerCapture?.(e.pointerId); return }
-    const t = snapTo(tickAtX(e.clientX), view.snap); arrangeView.setPos(t); onSeek(t)
+    const t = snapTo(tickAtX(e.clientX), view.snap, bpb); arrangeView.setPos(t); onSeek(t)
   }
   const onLaneDouble = (e: React.MouseEvent, t: MusicTrack) => {
     if (api.busy) return
@@ -178,23 +179,23 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
     else if (e.key === 'Escape') { done(); arrangeView.select(null) }
   }
   const refocus = (id: string) => requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-arr-clip="${CSS.escape(id)}"]`)?.focus())
-  const loopDrag = drag?.kind === 'loop' ? { a: snapTo(tickAtX(Math.min(drag.x0, drag.x1)), view.snap), b: snapTo(tickAtX(Math.max(drag.x0, drag.x1)), view.snap) } : null
+  const loopDrag = drag?.kind === 'loop' ? { a: snapTo(tickAtX(Math.min(drag.x0, drag.x1)), view.snap, bpb), b: snapTo(tickAtX(Math.max(drag.x0, drag.x1)), view.snap, bpb) } : null
   const loop = loopDrag ? { from: loopDrag.a, to: loopDrag.b } : loopNow
 
   return <section className="arr" aria-label="편곡" data-open={view.open || undefined} data-end-tick={end ?? ''} data-bars={bars} data-bar-px={barPx}>
     <div className="arr-bar" role="toolbar" aria-label="편곡 도구">
       <button className="arr-fold" aria-expanded={view.open} onClick={() => arrangeView.setOpen(!view.open)} title="편곡 보기 접기/펴기">편곡</button>
-      <span className="arr-pos" aria-label="재생 위치" title="재생을 시작할 위치(마디.박) — 눈금자를 눌러 옮김">{barBeat(view.pos)}</span>
-      <span className="arr-len" title="편곡의 끝 = 마지막 클립의 끝(길이 제한 없음)">{end === null ? '끝없이 되풀이(편곡 전)' : `끝 ${barBeat(end)} · ${Math.ceil(end / TICKS_PER_BAR)}마디`}</span>
+      <span className="arr-pos" aria-label="재생 위치" title="재생을 시작할 위치(마디.박) — 눈금자를 눌러 옮김">{barBeat(view.pos, bpb)}</span>
+      <span className="arr-len" title="편곡의 끝 = 마지막 클립의 끝(길이 제한 없음)">{end === null ? '끝없이 되풀이(편곡 전)' : `끝 ${barBeat(end, bpb)} · ${Math.ceil(end / TICKS_PER_BAR)}마디`}</span>
       <label>맞춤 <select aria-label="맞춤 격자" value={view.snap} onChange={(e) => arrangeView.setSnap(e.target.value as SnapId)}>{SNAPS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
       <button aria-label="편곡 축소" title="축소" onClick={() => arrangeView.zoom(view.pxPerBeat / 1.5)}>−</button>
       <button aria-label="편곡 확대" title="확대" onClick={() => arrangeView.zoom(view.pxPerBeat * 1.5)}>+</button>
       <button aria-label="새 클립" title="재생 위치에 새 클립(고른 클립의 트랙 · 없으면 첫 트랙) — 줄의 빈 곳을 두 번 눌러도 돼요" disabled={!music.tracks.length}
-        onClick={() => { const t = selTrack ?? music.tracks[0]; if (!t) return; if (t.arr === undefined) { begin(t); return } newAt(t, snapTo(view.pos, view.snap)) }}>+ 클립</button>
+        onClick={() => { const t = selTrack ?? music.tracks[0]; if (!t) return; if (t.arr === undefined) { begin(t); return } newAt(t, snapTo(view.pos, view.snap, bpb)) }}>+ 클립</button>
       <button aria-pressed={!!loopNow} aria-label="되풀이 구간" title="되풀이 구간 켬/끔 — 눈금자를 Shift+끌어 구간을 정함(없으면 고른 클립, 그것도 없으면 재생 위치부터 4마디)"
         onClick={() => setLoop(loopNow ? null : selClip ? { from: selClip.start, to: clipEnd(selClip) } : { from: view.pos, to: view.pos + 4 * TICKS_PER_BAR }, loopNow ? '되풀이 구간 끔' : '되풀이 구간 켬')}>⟲ 구간</button>
       {selTrack && selClip && <span className="arr-clip-tools" role="group" aria-label="고른 클립">
-        <b>{selTrack.name} · {barBeat(selClip.start)}–{barBeat(clipEnd(selClip))}{view.multi.length ? ` 외 ${view.multi.length}개` : ''}</b>
+        <b>{selTrack.name} · {barBeat(selClip.start, bpb)}–{barBeat(clipEnd(selClip), bpb)}{view.multi.length ? ` 외 ${view.multi.length}개` : ''}</b>
         <button onClick={() => (view.multi.length ? act.dupMany() : act.dup(selTrack, selClip))} title="복제(Ctrl+D) — 바로 뒤에(여러 개면 묶음 뒤에 전부)">복제</button>
         {!view.multi.length && <button onClick={() => setRenaming(selClip.id)} title="이름 바꾸기(F2 · 두 번 누르기)">이름</button>}
         <button onClick={() => act.split(selTrack, selClip)} title="재생 위치에서 자르기(Ctrl+E)">자르기</button>
@@ -206,7 +207,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
     {view.open && <div className="arr-scroll" ref={scroller} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)} onScroll={(e) => arrangeScroll.set(e.currentTarget.scrollLeft, scroller)}
       onWheel={(e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); arrangeView.zoom(view.pxPerBeat * (e.deltaY < 0 ? 1.2 : 1 / 1.2)) } }}>
       <div className="arr-canvas" style={{ width: HEAD_W + widthTicks * ppt }}>
-        <div className="arr-ruler" role="slider" aria-label="시간 눈금자" aria-valuemin={0} aria-valuenow={Math.round(view.pos / MUSIC_PPQ)} aria-valuetext={barBeat(view.pos)} tabIndex={0} onPointerDown={onRulerDown}
+        <div className="arr-ruler" role="slider" aria-label="시간 눈금자" aria-valuemin={0} aria-valuenow={Math.round(view.pos / MUSIC_PPQ)} aria-valuetext={barBeat(view.pos, bpb)} tabIndex={0} onPointerDown={onRulerDown}
           onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const t = Math.max(0, view.pos + (e.key === 'ArrowRight' ? 1 : -1) * Math.max(g, 960)); arrangeView.setPos(t); onSeek(t) } else if (e.key === 'Home') { e.preventDefault(); arrangeView.setPos(0); onSeek(0) } }}
           title="누르기 = 재생 위치 · Shift+끌기 = 되풀이 구간">
           <span className="arr-ruler-pad" style={{ width: HEAD_W }} />
@@ -229,7 +230,7 @@ export function ArrangeView({ api, onSeek }: { api: MusicApi; onSeek: (tick: num
                 const away = inGroup ? rowShift(lead!) !== 0 : !!d && (d.kind === 'move') && d.over !== t.id
                 const p = d && d.kind !== 'dup' ? preview(d) : { start: Math.max(0, c.start + group), length: c.length }
                 return <button key={c.id} className="arr-clip" data-arr-clip={c.id} data-own={own || undefined} data-loop={c.loop || undefined} data-also={also || undefined} data-away={away || undefined} aria-pressed={picked || also}
-                  aria-label={`${t.name} 클립 ${barBeat(c.start)}–${barBeat(clipEnd(c))}${own ? '' : ' · 연결'}${c.loop ? '' : ' · 한 번'}`}
+                  aria-label={`${t.name} 클립 ${barBeat(c.start, bpb)}–${barBeat(clipEnd(c), bpb)}${own ? '' : ' · 연결'}${c.loop ? '' : ' · 한 번'}`}
                   style={{ left: p.start * ppt, width: Math.max(4, p.length * ppt - 1) }}
                   onPointerDown={(e) => onClipDown(e, t, c)} onKeyDown={(e) => onClipKey(e, t, c)} onDoubleClick={(e) => { e.stopPropagation(); if (api.busy) return; setRenaming(c.id); document.querySelector(`.music-grid [data-track="${CSS.escape(t.id)}"]`)?.scrollIntoView?.({ block: 'nearest' }) }}>
                   <span className="arr-clip-name">{c.name ?? (own ? (c.midi ? 'MIDI' : '스텝') : '연결')}{c.loop ? '' : ' →|'}</span>

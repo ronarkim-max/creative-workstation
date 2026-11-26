@@ -100,3 +100,10 @@
 - 다시 열면 자동(`app/music-sample-store.ts` restoreSamples — 음악 편집이 열릴 때와 재생이 빠진 샘플을 볼 때): ① 사본(지문 다시 확인) → ② 사본이 없으면 원래 경로에서 지문이 같을 때만 다시 들임(사본도 다시 만듦, 알림) → ③ 원본이 바뀌었거나 둘 다 없으면 **바꿔 연결하지 않고** 지금 경고 그대로 + 까닭("샘플 파일 없음: … (원래 자리의 파일이 바뀌었어요…) — 체인에서 다시 연결"). 깨진 사본은 지우지 않고 `.broken`으로 옆에.
 - 시험: 단위 `src/loop/music-sample-asset.test.ts` 3 · 데스크톱 `desktop/sample-store.test.cjs` 5(진짜 파일 — 원본 바이트·mtime 그대로, 한글 이름) · 브라우저 e2e `music-sample.spec.ts` 3(사본에서 저절로 · 사본 없음 → 경고 → 다시 연결) · **진짜 Electron** `e2e/music-sample-real.spec.ts`(preload webUtils 경로·file://·배포 CSP: 사본 → 껐다 켜 저절로 → 사본 지움 → 원래 경로에서 → 원본 바뀜 → 정직한 경고).
 - 남은 것(PC): Windows 경로(드라이브 글자·한글 폴더)·실제 열기 창. 한글 이름 경로는 Playwright(Electron)의 setInputFiles가 change를 일으키지 않아 진짜 Electron 시험에서는 영문 이름(앱 문제인지 PC에서 확인 필요).
+
+### 9.2 FX-10 작품 박자(4/4 밖)를 마디 번호·내보내기 마디 수가 따름(D-C6 · C-05)
+- 재현(고치기 전 실패): `src/loop/music-meter.test.ts` — 3/4에서 3박째(틱 11520) 편곡 `barBeat` = '1.4'(월드 타임라인 `barBeatText` = '2.1').
+- 원인: 편곡·내보내기·눈금이 `TICKS_PER_BAR = 4박` 고정. 월드 타임라인은 `beatsPerBar 1..32`.
+- 고침: `ticksPerBar(beatsPerBar)`(model/music.ts) · 작품 박자 `musicBeatsPerBar(작품)` = 시간축 → timing → 4(model/timeline.ts). 엔진 틱(1박 = 3840)은 그대로 — 마디만 작품 박자: 편곡 마디.박·눈금자·'마디' 맞춤 · 스텝 그리드 마디 눈금 · 피아노롤 위치·클립 마디 · CV 레인 마디 · WAV 시작 마디·Bars 길이·편곡 끝 올림·알림(`(3박 마디)`) · AI 읽기 요약 `describeMusic(m, 박)`(부르는 쪽 `ai-live-work.ts`·`cm-work.ts`는 다른 갈래 파일이라 아직 4를 줌 — 넘길 일). 박자를 모르는 옛 작품·4/4는 전과 같음.
+- 시험: 단위 `music-meter.test.ts` 5 · e2e `e2e/music-meter.spec.ts`(3/4 작품: 13번째 1/16 칸이 마디 2 · 눈금자 두 칸 = '3.1'(6박) · WAV 2마디 = 3.00초) · 4/4 그대로 `music-arrange.spec.ts` 4 · `seq-types.spec.ts` 3(CV 레인 출력 시험 한 개는 부하 때 흔들림 — 아래 보고).
+- 남은 것: SMF 쓰기의 박자 메타(C-02/C-05 — 내보내기 SMF는 여전히 4/4 표기) · 템포 램프(C-06) · 박자 바뀜(시간축에 박자 하나뿐).

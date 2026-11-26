@@ -6,7 +6,7 @@
  * 시간 축: 스텝 격자와 같은 비율(16분 = 34px) — 다른 트랙과 같은 시각이 같은 가로 위치.
  */
 import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { MUSIC_PPQ, TICKS_PER_BAR, type MusicTrack } from '../model/music.ts'
+import { MUSIC_PPQ, ticksPerBar, type MusicTrack } from '../model/music.ts'
 import type { ClipNote, SeqKind } from '../model/music-seqtypes.ts'
 import { addNotes, duplicateNotes, editNotes, putClip, quantizeClip, removeNotes, setClipLength, setSeqKind } from '../model/music-edit-seq.ts'
 import { readMidi, writeMidi } from '../loop/midi-file.ts'
@@ -18,7 +18,7 @@ const ROW_PX = 12
 const GRIDS: [string, number][] = [['1/4', 3840], ['1/8', 1920], ['1/16', 960], ['1/32', 480], ['1/16t', 640], ['Off', 1]]
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const pitchName = (p: number): string => `${NAMES[p % 12]}${Math.floor(p / 12) - 1}`
-const pos = (tick: number): string => { const bar = Math.floor(tick / TICKS_PER_BAR) + 1, beat = Math.floor((tick % TICKS_PER_BAR) / MUSIC_PPQ) + 1, sub = Math.floor((tick % MUSIC_PPQ) / 960) + 1; return `${bar}.${beat}.${sub}` }
+const pos = (tick: number, TICKS_PER_BAR: number): string => { const bar = Math.floor(tick / TICKS_PER_BAR) + 1, beat = Math.floor((tick % TICKS_PER_BAR) / MUSIC_PPQ) + 1, sub = Math.floor((tick % MUSIC_PPQ) / 960) + 1; return `${bar}.${beat}.${sub}` }
 
 /** 트랙 머리에 넣는 종류 고르기 */
 export function SeqKindPick({ api, track: t }: { api: MusicApi; track: MusicTrack }) {
@@ -32,6 +32,7 @@ export function SeqKindPick({ api, track: t }: { api: MusicApi; track: MusicTrac
 type Drag = { kind: 'draw'; tick: number; pitch: number; end: number } | { kind: 'move' | 'size'; ids: string[]; x0: number; y0: number; dTick: number; dPitch: number }
 
 export function ClipRow({ api, track: t, head }: { api: MusicApi; track: MusicTrack; head: ReactNode }) {
+  const TICKS_PER_BAR = ticksPerBar(api.beatsPerBar) // FX-10: 마디 = 작품 박자
   const clip = t.clip
   const [sel, setSel] = useState<string[]>([])
   const [grid, setGrid] = useState(960)
@@ -143,7 +144,7 @@ export function ClipRow({ api, track: t, head }: { api: MusicApi; track: MusicTr
           onPointerDown={onGridDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}>
           {shown.map((n) => n.pitch >= lo && n.pitch <= hi && (
             <button key={n.id} className="clip-note" data-note={n.id} data-sel={sel.includes(n.id) || undefined} aria-pressed={sel.includes(n.id)}
-              aria-label={`${pitchName(n.pitch)} · ${pos(n.tick)} · ${n.dur} ticks · vel ${n.vel}`}
+              aria-label={`${pitchName(n.pitch)} · ${pos(n.tick, TICKS_PER_BAR)} · ${n.dur} ticks · vel ${n.vel}`}
               style={{ left: n.tick * PX_PER_TICK, top: (hi - n.pitch) * ROW_PX, width: Math.max(4, n.dur * PX_PER_TICK), height: ROW_PX - 1, opacity: 0.45 + 0.55 * (n.vel / 127) }}
               onPointerDown={(e) => onNoteDown(e, n)} />
           ))}

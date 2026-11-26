@@ -130,7 +130,7 @@ export interface MusicSection {
   v: 1
   bpm: number
   seed: number
-  /** 루프·내보내기 길이(마디, 4/4) */
+  /** 루프·내보내기 길이(마디 — FX-10: 작품 박자의 마디. 박자가 없으면 4/4) */
   bars: number
   tracks: MusicTrack[]
   /** 공유 센드 리턴(딜레이·리버브 등 fx 모듈 체인) */
@@ -159,6 +159,8 @@ export function masterSettings(m: MusicMaster): { clipOn: boolean; clipAt: numbe
 }
 
 export const TICKS_PER_BAR = MUSIC_PPQ * 4
+/** FX-10: 작품 박자(마디당 박 1..32 — 월드 타임라인 beatsPerBar)의 한 마디 틱. 엔진 틱은 그대로(1박 = MUSIC_PPQ) — 마디 번호·마디 수만 이것을 따름. 박자를 모르면 4/4 */
+export const ticksPerBar = (beatsPerBar = 4): number => MUSIC_PPQ * Math.max(1, Math.min(32, Math.round(Number.isFinite(beatsPerBar) ? beatsPerBar : 4)))
 export const ACCENT_ADD = 24
 
 export function emptyMusic(seed = 1): MusicSection {

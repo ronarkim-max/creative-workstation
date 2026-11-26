@@ -32,8 +32,9 @@ export const arrangeView = {
 }
 /** 재생을 시작할 위치(틱) — 월드 타임라인·편곡 눈금자가 같이 씀 */
 export const arrangePos = { get: () => state.pos, set: arrangeView.setPos, subscribe: arrangeView.subscribe }
-export const snapTicks = (id: SnapId): number => SNAPS.find((s) => s.id === id)!.ticks
-export const snapTo = (tick: number, id: SnapId): number => { const g = snapTicks(id); return Math.max(0, Math.round(tick / g) * g) }
+/** FX-10: '마디' 맞춤은 작품 박자의 마디(beatsPerBar · 안 주면 4/4) */
+export const snapTicks = (id: SnapId, beatsPerBar = 4): number => (id === 'bar' ? beatsPerBar * 3840 : SNAPS.find((s) => s.id === id)!.ticks)
+export const snapTo = (tick: number, id: SnapId, beatsPerBar = 4): number => { const g = snapTicks(id, beatsPerBar); return Math.max(0, Math.round(tick / g) * g) }
 /** 고른 클립 모두(주 + 같이 고른 것) */
 export const selectedClips = (v: ArrangeView): ClipLens[] => [...(v.sel ? [v.sel] : []), ...v.multi]
 /**

@@ -13,14 +13,14 @@ import { aiCollabBus } from './ai-collab-bus.ts'
 import { musicStepsContext } from '../loop/ai-collab.ts'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { DocumentStore } from '../model/history.ts'
-import { TRACK_DIVS, TICKS_PER_BAR, type ArrLoop, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
+import { TRACK_DIVS, ticksPerBar, type ArrLoop, type MusicSection, type MusicTrack, type StepState, type TrackDiv } from '../model/music.ts'
 import {
   TRACK_PRESETS, addTrack, clearSteps, copyAttrs, cycleAccent, duplicateTrack, invertSteps, moveTrack, paintSteps, pasteAttrs, removeTrack, rotateSteps,
   setDiv, setLength, toggleStep, updateTrack, type StepAttr, type StepClip, type TrackPreset,
 } from '../model/music-edit.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/music-examples.ts'
-import { musicOrEmpty } from '../model/timeline.ts'
+import { musicBeatsPerBar, musicOrEmpty } from '../model/timeline.ts'
 import { playMusicOf } from '../loop/play-music.ts'
 import { worldLoop, worldLoopOps } from '../model/world-loop.ts'
 import { renderMusic } from '../loop/music-render.ts'
@@ -67,7 +67,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const [preset, setPreset] = useState<TrackPreset>('kick')
   const [more, setMore] = useState(false) // UX-R5-02 ⋯ 칸
   const [example, setExample] = useState<MusicExampleId>('basic')
-  const fromBar = Math.floor(arr.pos / TICKS_PER_BAR) + 1, setFromBar = (v: number) => arrangeView.setPos((v - 1) * TICKS_PER_BAR) // 재생·내보내기 시작 마디 = 편곡의 재생 위치(보기 상태 — 작품에 저장 안 함)
+  const bpb = musicBeatsPerBar(snap.document), TPB = ticksPerBar(bpb) // FX-10: 마디 번호·마디 수는 작품 박자(월드 타임라인과 같은 마디)
+  const fromBar = Math.floor(arr.pos / TPB) + 1, setFromBar = (v: number) => arrangeView.setPos((v - 1) * TPB) // 재생·내보내기 시작 마디 = 편곡의 재생 위치(보기 상태 — 작품에 저장 안 함)
   const [wavFormat, setWavFormat] = useState(WAV_FORMATS[0]!.id) // WAV 내보내기 형식(내보내기 설정 — 작품에 저장 안 함)
   const [clip, setClip] = useState<StepClip | null>(null)
   const [rackOf, setRackOf] = useState<string | null>(null) // 랙을 연 트랙(보기 상태)
@@ -85,14 +86,14 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     if (!r.ok) { notify(r.error.message); return false }
     return true
   }
-  const api: MusicApi = { music, apply, notify, busy }
+  const api: MusicApi = { music, apply, notify, busy, beatsPerBar: bpb }
   // STIME-01: 되풀이 구간은 작품에 하나 — 편곡이 타임라인 구간도 보이고 고침(model/world-loop.ts · 한 거래 = 실행 취소 한 칸)
   const setWorldLoop = (l: ArrLoop | null, label: string): boolean => {
     if (store.getSnapshot().gesture) return false
     const ops = worldLoopOps(store.getSnapshot().document, l, 'music'); if (!ops.length) return true
     const r = store.dispatch(transaction(ops, label)); if (!r.ok) notify(r.error.message); return r.ok
   }
-  const arrApi: MusicApi = { music: raw, apply: (f, label) => apply(f, label, true), notify, busy, loop: { now: worldLoop(snap.document), set: setWorldLoop } } // 편곡(클립 놓기)은 진짜 음악을 바로
+  const arrApi: MusicApi = { music: raw, apply: (f, label) => apply(f, label, true), notify, busy, loop: { now: worldLoop(snap.document), set: setWorldLoop }, beatsPerBar: bpb } // 편곡(클립 놓기)은 진짜 음악을 바로
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
   useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
@@ -174,15 +175,15 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     if (playMusic.tracks.some((t) => t.cardinal)) await loadCardinal() // CARDINAL-WASM-01: 카디널 트랙은 같은 wasm으로 그림
     if (playMusic.tracks.some((t) => t.pd)) await loadPd() // PD-LITE-01: Pd 트랙도 같은 wasm으로 그림
     // ARRANGE-01: 편곡한 작품은 시작 마디부터 편곡 끝(마디로 올림)까지 통째로 · 되풀이 구간은 따르지 않음(곧게 그림). 편곡 전 작품은 지금처럼 Bars 마디
-    const endTick = arrangementEnd(raw), fromTick = (fromBar - 1) * TICKS_PER_BAR
-    const range = endTick !== null && endTick > fromTick ? { from: fromTick, to: Math.ceil(endTick / TICKS_PER_BAR) * TICKS_PER_BAR } : null
-    const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, ...(range ? { range } : { fromBar: fromBar - 1 }) })
+    const endTick = arrangementEnd(raw), fromTick = (fromBar - 1) * TPB
+    const range = endTick !== null && endTick > fromTick ? { from: fromTick, to: Math.ceil(endTick / TPB) * TPB } : null
+    const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, ticksPerBar: TPB, ...(range ? { range } : { fromBar: fromBar - 1 }) })
     const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
     const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
     download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
     download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, wav: { ...fmt.format, seed: fmt.format.dither ? (fmt.format.seed ?? WAV_DITHER_SEED) : undefined }, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
     const lu = measureLoudness([r.L, r.R], r.sampleRate)
-    notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${range ? (range.to - range.from) / TICKS_PER_BAR : music.bars}마디${range ? '(편곡 끝까지)' : ''} ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+    notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${range ? (range.to - range.from) / TPB : music.bars}마디${bpb !== 4 ? `(${bpb}박 마디)` : ''}${range ? '(편곡 끝까지)' : ''} ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
   }
   const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), arrangeView.get().pos); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
@@ -204,7 +205,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   }
 
   const lensTrack = lens ? raw.tracks.find((t) => t.id === lens.track) : undefined, lensC = lensTrack?.arr?.find((c) => c.id === lens!.clip)
-  const lensInfo = lensTrack && lensC && (lensC.steps || lensC.midi) ? { name: lensTrack.name, span: `${barBeat(lensC.start)}–${barBeat(lensC.start + lensC.length)}` } : null
+  const lensInfo = lensTrack && lensC && (lensC.steps || lensC.midi) ? { name: lensTrack.name, span: `${barBeat(lensC.start, bpb)}–${barBeat(lensC.start + lensC.length, bpb)}` } : null
   const selTrack = sel ? music.tracks.find((t) => t.id === sel.track) ?? null : null
   // AI-COLLAB-01: 고른 스텝이 Ctrl+I의 대상(지금 초점)
   useEffect(() => { aiCollabBus.setFocus('music-steps', sel ? (doc) => musicStepsContext(doc, sel.track, sel.idx) : null) }, [sel])
@@ -292,7 +293,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
               {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
             </div>
             if (t.seq === 'clip' && t.clip) return <ClipRow key={t.id} api={api} track={t} head={head} />
-            return <SeqRow key={t.id} track={t} index={ti} selIdx={sel?.track === t.id ? sel.idx : null} chainHere={chainTrack?.id === t.id} head={head}
+            return <SeqRow key={t.id} track={t} beatsPerBar={bpb} index={ti} selIdx={sel?.track === t.id ? sel.idx : null} chainHere={chainTrack?.id === t.id} head={head}
               focusable={(i) => (sel?.track === t.id && sel.idx.includes(i)) || (!sel && i === 0 && ti === 0)}
               onDown={(e, i) => onCellDown(e, t, i)} onEnter={(i) => onCellEnter(t, i)} onKey={(e, i) => onCellKey(e, t, i)} />
           })}

@@ -1,7 +1,7 @@
 /**
  * 음악 WAV 내보내기(MUSIC-V1): 실시간과 **같은 재생기(MusicPlayer — 블록마다 스스로 계획)·같은 엔진 함수**로 그린다(오디오 장치 없음 — 계산만).
  * MUSIC-PRO 3: 예전에는 범위 전체를 한 번에 계획해 넣었다 — 이제 실시간 처리기와 같은 길(같은 계획 창·같은 넣는 순서)이라 둘의 차이가 구조로 생기지 않는다.
- * 길이 = 시작점부터 bars 마디(4/4) + 꼬리(tail초, 기본 0 — 루프 길이 그대로라 이어 붙이면 이어짐. 꼬리를 주면 딜레이·리버브·릴리즈가 그 안에서 끝남).
+ * 길이 = 시작점부터 bars 마디(FX-10: ticksPerBar = 작품 박자의 마디 · 없으면 4/4) + 꼬리(tail초, 기본 0 — 루프 길이 그대로라 이어 붙이면 이어짐. 꼬리를 주면 딜레이·리버브·릴리즈가 그 안에서 끝남).
  * 돌려주는 것: 스테레오 PCM, 계획 이벤트(틱·프레임), 엔진이 실제 적용한 음 켜기(id·목표·실제 프레임), 통계(놓침·넘침·한계). 바깥 Fill 입력은 fillCycles로만(지어내지 않음).
  */
 import { TICKS_PER_BAR } from '../model/music.ts'
@@ -30,6 +30,8 @@ export interface MusicRenderOptions {
   /** 가져온 파일 샘플(sha256 → PCM) */
   files?: (sha256: string) => Pcm | null
   block?: number
+  /** FX-10: 한 마디 틱(작품 박자 — ticksPerBar(beatsPerBar)). bars·fromBar를 이것으로 셈. 없으면 4/4 */
+  ticksPerBar?: number
   /** ARRANGE-01: 그릴 범위(틱). 주면 bars·fromBar 대신 이 범위 */
   range?: { from: number; to: number }
   /**
@@ -57,7 +59,8 @@ function ensureCardinal() {
 export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender {
   ensureCardinal()
   const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
-  const startTick = o.range ? Math.max(0, Math.round(o.range.from)) : Math.max(0, Math.round(o.fromBar ?? 0)) * TICKS_PER_BAR, endTick = o.range ? Math.max(startTick + 1, Math.round(o.range.to)) : startTick + bars * TICKS_PER_BAR, seg = { tick: startTick, frame: 0 }
+  const tpb = o.ticksPerBar && o.ticksPerBar > 0 ? o.ticksPerBar : TICKS_PER_BAR
+  const startTick = o.range ? Math.max(0, Math.round(o.range.from)) : Math.max(0, Math.round(o.fromBar ?? 0)) * tpb, endTick = o.range ? Math.max(startTick + 1, Math.round(o.range.to)) : startTick + bars * tpb, seg = { tick: startTick, frame: 0 }
   const frames = framesBetween(music, startTick, endTick, sr) + Math.round((o.tail ?? 0) * sr) // 템포 지도가 있으면 구간마다(CW-302 S2)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const sent: SentEvent[] = []

@@ -8,7 +8,7 @@
  * 시간: 사분음표 3,840틱(MUSIC_PPQ) — 세계 시간(월드 타임라인)의 위치와 같은 수(박 × 3840).
  * 순수 데이터 + 검사 + 편집 함수(새 값을 돌려줌 — 한 번의 music.set = 실행 취소 한 칸).
  */
-import { DIV_TICKS, TICKS_PER_BAR, newStep, type ArrClip, type ArrLoop, type ArrSteps, type MusicSection, type MusicTrack } from './music.ts'
+import { DIV_TICKS, ticksPerBar, newStep, type ArrClip, type ArrLoop, type ArrSteps, type MusicSection, type MusicTrack } from './music.ts'
 import { ARR_MIN_LEN } from './music-arr-check.ts'
 import { CLIP_MAX_LEN, CLIP_MIN_LEN, type MidiClip } from './music-seqtypes.ts'
 export { ARR_MAX_CLIPS, ARR_MIN_LEN, ARR_MAX_TICK } from './music-arr-check.ts'
@@ -248,4 +248,5 @@ export function lensOut(edited: MusicSection, raw: MusicSection, lens: ClipLens 
 }
 
 /** 마디:박 글(1부터) — 4/4 */
-export function barBeat(tick: number): string { const bar = Math.floor(tick / TICKS_PER_BAR), beat = Math.floor((tick - bar * TICKS_PER_BAR) / 3840); return `${bar + 1}.${beat + 1}` }
+/** 마디.박(1부터). FX-10: beatsPerBar = 작품 박자(월드 타임라인과 같은 번호 — barBeatText) · 안 주면 4/4 */
+export function barBeat(tick: number, beatsPerBar = 4): string { const tpb = ticksPerBar(beatsPerBar), bar = Math.floor(tick / tpb), beat = Math.floor((tick - bar * tpb) / 3840); return `${bar + 1}.${beat + 1}` }
