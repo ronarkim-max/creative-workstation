@@ -3,6 +3,7 @@
 > - 작업 중: 고친 곳 관련 시험만(`npm run check:changed` · 관련 단위·e2e·Python 직접).
 > - **전체 `npm run check`는 PC 실행본을 만들기 전·하루 끝(인계 전)에 한 번.** 실패하면 **그 시험만** 다시(단독·같은 부하) — 처음부터 전체를 다시 돌리지 않음. 시험 기준·단언은 그대로.
 > - main 병합 전 전체 검사는 그대로 필수.
+> - **FX-14(W1 11-26):** 하루 끝에는 `npm run check` 다음 **`npm run check:real`**(진짜 종단 묶음 — §19) · 한 번에 `npm run check:day`. 진짜 Electron·bpy가 없는 기계면 '건너뜀'이 아니라 **'안 돌림'**(종료 2 · 이유를 적음)으로 보고한다.
 
 
 2026-11-05 검사 최적화(사용자 지시: 검증 범위·품질 기준은 그대로, 속도·유지보수 개선). 이 문서가 검사·기록 방법의 단일 원본이다.
@@ -254,4 +255,24 @@ GitHub Actions 무료 몫($12)을 다 써서 `check` 워크플로가 하던 검�
 - `App.tsx`의 나머지(시작 흐름 · 버전·상태 바꾸기 · 그림 고르기): 같은 방식으로 한 덩어리씩. 그림 고르기 쪽은 R0-PICK-TRACE가 지금 고치는 곳이라 건드리지 않음.
 - 한 줄이 200자를 넘는 줄이 src에 1,853개(바이트의 15%, 가장 긴 줄 1,614자): 줄 단위로 합치는 git에서 작업자끼리 부딪히기 쉽고 고칠 때 한 줄 전체를 다시 써야 함. 한꺼번에 줄바꿈하면 열린 브랜치 전부와 부딪히므로 하지 않음 — 통합 시점에 한 번 하는 것을 권함(결정 필요).
 - 화면 시험 약 15분(168개, 1 worker): 고르기 없이 조각으로 나눠 동시에(§7 "더 나은 다른 길")는 코어가 더 있는 기계에서 다시 재 볼 것.
+
+## 19. 진짜 종단 묶음을 하루 끝 검사에 · 흔들리던 시험 여섯(FX-14·FX-15 · W1 2026-11-26)
+- **언제 돌리나(FX-14):** 하루 끝(CHECK-BATCH-01)·PC 실행본 전 — `npm run check`가 통과한 뒤 `cd app && CW_ELECTRON_LINUX_DIR=<electron 리눅스 판 폴더> CW_BLENDER_SIDECAR=<bpy python> npm run check:real`(또는 둘을 이은 `npm run check:day`). VM 기본값: `/home/claude/ext/electron/dist` · `/home/claude/bpyenv/bin/python`. 묶음 16파일 전체(`playwright.blend-real.config.ts` — 시험 이름·목록의 단일 원본) · 1 worker.
+- **'안 돌림'을 '건너뜀'과 구별:** 환경변수·실행 파일·화면(DISPLAY 또는 xvfb-run) 중 하나라도 없으면 `tools/check-real.ts`가 시험을 하나도 띄우지 않고 무엇이 없는지 적은 뒤 **종료 2**(통과 0 · 실패 1과 다름). 시험이 스스로 skip한 것도 통과로 세지 않는다(ok=false).
+- **기록:** `.check/passed.json`의 `real` = `{ran, ok, tree(그때 내용), passed, failed, skipped, failedTests, at}` · 안 돌렸으면 `{ran:false, why}`. `npm run check:passed`가 전체 통과와 함께 이 줄도 보여 주고 지금 내용에서 돈 것인지 말한다. `node tools/check-real.ts -- <이름>`으로 일부만 돌리면 `subset`이 남아 '묶음 전체 통과'로 읽히지 않는다. `passed.ts --mark`는 `real`을 지우지 않는다.
+- 묶음 안 `blend-to-td-real`·`blend-mat-real`은 11-26 현재 실패 중(FX-13·14 — 시각 갈래가 고침). check:real은 그 실패를 그대로 보고한다(빼지 않음).
+- **FX-15 흔들림 — 원인과 고친 것(판정·문턱 그대로, 기다림·동기화만):**
+
+| 시험 | 재현(고치기 전) | 원인 | 고친 것 | 고친 뒤 |
+|---|---|---|---|---|
+| e2e `blend-view3d` VIEW3D-01 큰 화면 | 실패값 0.193667(< 0.2)이 **4걸음 중 3걸음째 자리에서 Enter한 값과 정확히 같음**(그 자리에서 직접 확정해 확인) | Chromium은 마우스 이동을 프레임에 맞춰 보내고 글쇠는 바로 보냄 + React가 이동 상태를 나중에 그림 → 바쁘면 Enter가 마지막 이동보다 먼저 | `e2e/input-sync.ts` `moveAndSeen`(pointermove가 문서에 닿을 때까지) · `settledAttr`(변환 글이 멈출 때까지) · R·Z 글쇠마다 화면 상태 확인 | 부하 15~22·CPU 8배 느림에서 16/16 |
+| e2e `causal-recorded` | 부하 12~14에서 3/3 시간 초과(30 s) | 시험 몸의 일(작품 1 결과 3초 ≈190바퀴 → 뜯기 → Node 개입 실험)이 기본 30 s보다 큼 — 혼자 47 s | `test.setTimeout(150_000)` | 부하 16에서 3/3 |
+| 단위 `perf-model` | 부하 16~18에서 5 s 시간 초과(28 s·8 s) | 정해진 바퀴 수를 다 도는 측정 시험에 vitest 기본 5 s | 시험마다 120 s 명시 | 부하 12~13에서 3/3. 부하 18(바쁜 고리 6개)에선 **판정 p95 < 8 ms 자체가 실패**(p95 9~14 ms) — 판정은 그대로 둠 |
+| 데스크톱 `cm-route` CM-05 a~d | c가 부하 12~18에서 1/4 실패 | `sleep(30ms)`로 A가 먼저 lock을 잡기를 기대 — 바쁘면 A 시작이 30 ms를 넘김 · d는 부름 시각 겹침 | `orderRace`: A가 lock을 잡은 뒤 B 시작 · A의 엔진 쓰기는 B가 자원을 청할 때까지(d는 C가 다른 엔진에 쓸 때까지) 멈춤 — 사건 순서 | 부하 18~19에서 6/6 · d를 같은 엔진으로 바꾼 돌연변이는 '순서 문' 한도로 실패(병렬 아님을 잡음) |
+| e2e `i119-chain` | CPU 3배 느림에서 3/5(④ max blocked · ① seen) | 300 ms 고정 대기 · '우선순위' 고리가 돌아 새 사건이 쉬지 않고 생기는데 줄은 **마지막 사건**을 보여 seen/blocked 순간을 건너뜀(관찰자로 실측: 장부엔 blender:seen, 줄엔 waiting/applied만) | 첫 값은 Max로 보낸 것 확인 · ①⑤ 관찰·④ 막힘은 사건 장부에서(그 상태 단계 수 증가) · 줄 화면 판정(쉼·이유·출처·구간·blocked)은 그대로 | CPU 3배 느림 6/6 · 보통 2/2 |
+| e2e `sched-worklet` B | 부하 17에서 1/3(240 s 시간 초과 — '예약 취소' 단추가 사라짐) | 예약 알림을 읽고 누르기까지 1.2 s 여유가 부하에서 모자람(마디가 먼저 와 적용) | 시험 작품 템포 60→30 BPM(마디 8 s · 여유 3 s) · 단추 없으면 5 s에 이유와 실패 · 한도 420 s(부하에서 한 번 2.8~4.0분) | 부하 17~18에서 4/4 |
+
+- **재현 손잡이:** `CW_PW_CPU_THROTTLE=N`(e2e/fixtures.ts — 화면 쪽 CPU N배 느림, Chromium CDP) · 바쁜 고리 `node -e "while(…){}"` 여러 개. 평소 검사에서는 안 켬.
+- **제품 쪽으로 보이는 것(고치지 않음 · 보고만):** ① 3D 화면 G/R/S 확정(Enter)이 마지막으로 **그려진** `modal.now`를 씀(`blend-viewport.tsx` key → `confirm(modal)`) — 화면 줄이 바쁠 때 움직이고 바로 Enter하면 마지막 한 걸음 전 값으로 확정될 수 있음(왼쪽 누름 확정은 그 누름 자리를 씀). ② 그물 사건 줄은 고리가 도는 동안 '마지막 사건'(아직 가는 중)만 보여 바쁜 기계에선 관찰·막힘을 사람이 못 볼 수 있음. 둘 다 FIX-OR-FEATURE-01로 물을 거리.
+- **E-D7:** `tools/registry-tally.test.ts` ④ — STATUS_REGISTRY R4 절의 가장 새 날짜가 `R4_*_YYYYMMDD.md` 가운데 가장 새 파일 날짜보다 앞서면 실패. 11-26 현재 **실패(11-14 < 11-22)** = 진짜 낡음 — 등록부 R4 절 갱신은 FX-20(총괄 문서 정리) 몫.
 

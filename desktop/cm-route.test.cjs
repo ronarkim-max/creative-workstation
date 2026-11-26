@@ -26,6 +26,7 @@ const C = require('./cm-contract.cjs');
 const NOPD = fs.existsSync(DEFAULT_BIN) ? false : `pd-serve 없음(${DEFAULT_BIN})`;
 const NOQJS = findQuickJs() ? false : 'QuickJS 파일 없음';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { orderRace } = require('./test-order-race.cjs'); // FX-15: 경쟁 시험을 시간이 아닌 사건 순서로
 const save = async (srv) => JSON.parse((await srv.callTool('pd_save_patch', {})).text).text;
 const objLines = (t) => t.split('\n').filter((l) => l.startsWith('#X obj ')).map((l) => l.replace(/^#X obj \d+ \d+ /, '').replace(/;$/, ''));
 
@@ -169,6 +170,7 @@ test('CM-05 ai-mcp 세션 분리: 동시 부름(본래 + 프로그램별 part) �
 });
 
 // ───────── 5~10. 진짜 Pd 엔진 ─────────
+
 const prog = (text, n, extra = '') => `
   const out = [];
   for (let i = 0; i < ${n}; i++) {
@@ -192,7 +194,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
 
     await t.test('a. lock 먼저: B는 A가 끝날 때까지 기다린 뒤 시작 · 상자 순서 = A 20개 다음 B 20개', async () => {
       const before = objLines(await save(srv)).length;
-      const [a, b] = await Promise.all([rA.run({ code: prog('phasor~', 20), apps: ['pd'] }), sleep(30).then(() => rB.run({ code: prog('osc~', 20), apps: ['pd'] }))]);
+      const o = orderRace(locks, srv);
+      const [a, b] = await Promise.all([rA.run({ code: prog('phasor~', 20), apps: ['pd'] }), o.aHeld.then(() => rB.run({ code: prog('osc~', 20), apps: ['pd'] }))]).finally(o.restore);
       assert.equal(a.state, 'done', JSON.stringify(a).slice(0, 300)); assert.equal(b.state, 'done', JSON.stringify(b).slice(0, 300));
       assert.ok(a.worker.value.every((s) => s === 'ok') && b.worker.value.every((s) => s === 'ok'));
       const rn = bA.inspect(a.runId).notes.find((n) => n.kind === 'route');
@@ -213,7 +216,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const bShort = createPdEngineBroker({ server: srv, revision: true, locks, lockWaitMs: 150 });
       const rS = createRunner({ broker: bShort, sandbox: sb });
       const before = objLines(await save(srv)).length;
-      const [a, b] = await Promise.all([rA.run({ code: prog('noise~', 60), apps: ['pd'] }), sleep(30).then(() => rS.run({ code: prog('osc~', 5), apps: ['pd'] }))]);
+      const o = orderRace(locks, srv);
+      const [a, b] = await Promise.all([rA.run({ code: prog('noise~', 60), apps: ['pd'] }), o.aHeld.then(() => rS.run({ code: prog('osc~', 5), apps: ['pd'] }))]).finally(o.restore);
       assert.equal(a.state, 'done'); assert.equal(b.state, 'rejected'); assert.equal(b.error.code, 'locked', JSON.stringify(b));
       const objs = objLines(await save(srv)).slice(before);
       assert.equal(objs.length, 60); assert.ok(objs.every((o) => o.startsWith('noise~')));
@@ -221,7 +225,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
 
     await t.test('c. lock 없이 시작한 B: 첫 쓰기에서 A를 기다린 뒤 → A가 바꾼 엔진 = stale → 거절(덮지 않음)', async () => {
       const before = objLines(await save(srv)).length;
-      const [a, b] = await Promise.all([rA.run({ code: prog('saw~', 10), apps: ['pd'] }), sleep(30).then(() => rB.run({ code: prog('osc~', 3), apps: ['pd'], lock: false }))]);
+      const o = orderRace(locks, srv);
+      const [a, b] = await Promise.all([rA.run({ code: prog('saw~', 10), apps: ['pd'] }), o.aHeld.then(() => rB.run({ code: prog('osc~', 3), apps: ['pd'], lock: false }))]).finally(o.restore);
       assert.equal(a.state, 'done');
       assert.deepEqual(b.worker.value, ['rejected:stale-revision'], JSON.stringify(b).slice(0, 400));
       assert.equal(b.state, 'done', '거절만 있고 B 쓰기 없음 → 되돌릴 것 없음');
@@ -234,7 +239,11 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const bC = createPdEngineBroker({ server: srv2, revision: true, locks });
       assert.notEqual(bC.resource, bA.resource);
       const rC = createRunner({ broker: bC, sandbox: sb });
-      const [a, c] = await Promise.all([rA.run({ code: prog('osc~', 15), apps: ['pd'] }), rC.run({ code: prog('osc~', 15), apps: ['pd'] })]);
+      // 사건 순서: A는 lock을 잡고 첫 쓰기 앞에서 멈춤 → C가 다른 엔진(srv2)에 첫 쓰기를 해야 A가 풀림. C가 A의 lock을 기다린다면(병렬 아님) 둘 다 멈춰 순서 문 한도로 실패.
+      let cWrote; const cFirst = new Promise((r) => { cWrote = r; }), o2 = srv2.callTool;
+      srv2.callTool = async (tool, args) => { const v = await o2.call(srv2, tool, args); if (tool === 'pd_apply') cWrote(); return v; };
+      const o = orderRace(locks, srv, { releaseOn: cFirst });
+      const [a, c] = await Promise.all([rA.run({ code: prog('osc~', 15), apps: ['pd'] }), rC.run({ code: prog('osc~', 15), apps: ['pd'] })]).finally(() => { o.restore(); srv2.callTool = o2; });
       assert.equal(a.state, 'done'); assert.equal(c.state, 'done');
       const ja = bA.inspect(a.runId).calls, jc = bC.inspect(c.runId).calls;
       const span = (j) => [Math.min(...j.map((x) => x.at)), Math.max(...j.map((x) => x.at + (x.ms || 0)))];

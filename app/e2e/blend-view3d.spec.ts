@@ -7,6 +7,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
+import { moveAndSeen, settledAttr } from './input-sync.ts'
 
 const stage = (page: Page) => page.locator('section.blend-stage')
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
@@ -58,8 +59,9 @@ test('VIEW3D-01 큰 화면: 실시간 WebGL → 끌어서 돌기·밀기·휠 �
   await page.keyboard.press('g')
   await expect(vp).toHaveAttribute('data-blend-transform', /^G · /)
   await page.keyboard.press('z')
-  await page.mouse.move(cx, cy - 120, { steps: 5 })
+  await moveAndSeen(page, cx, cy - 120, { steps: 5 })
   await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · 0\.000, 0\.000, \d/)
+  await settledAttr(vp, 'data-blend-transform', /^G Z · /) // FX-15: 마지막 마우스 자리가 그려진 뒤 Enter(바쁠 때 앞 걸음 자리로 확정되던 흔들림)
   await expect(page.getByTestId('blend-note')).toContainText('G Z') // 띠에 숫자
   await expect(stage(page)).toHaveAttribute('data-blend-picture', 'mesh') // 고치는 동안은 실시간 화면(큰 그림이 덮지 않음)
   await page.screenshot({ path: 'test-results/view3d-move.png' })
@@ -81,8 +83,13 @@ test('VIEW3D-01 큰 화면: 실시간 WebGL → 끌어서 돌기·밀기·휠 �
   await page.keyboard.press('Escape')
   await expect(vp).toHaveAttribute('data-blend-transform', '')
   expect(await edits(page)).toHaveLength(2)
-  await page.mouse.move(cx + 150, cy, { steps: 2 }) // Esc 뒤에도 마우스가 올라와 있으면 글쇠를 다시 받음
-  await page.keyboard.press('r'); await page.keyboard.press('z'); await page.mouse.move(cx, cy + 80, { steps: 4 }); await page.keyboard.press('Enter')
+  await moveAndSeen(page, cx + 150, cy, { steps: 2 }) // Esc 뒤에도 마우스가 올라와 있으면 글쇠를 다시 받음 · R의 시작점(이 이동이 앱에 닿은 뒤 글쇠)
+  // FX-15(SURVEY_D_H H-D4): 부하 때 0.193667로 실패 = 4걸음 중 3걸음째 자리(cx+37.5, cy+60)에서 Enter가 처리된 값과 정확히 같음(직접 그 자리에서 확정해 확인).
+  // 판정(> 0.2)은 그대로 — 글쇠마다 앱이 그 상태를 그린 것을 본 뒤 다음 입력.
+  await page.keyboard.press('r'); await expect(vp).toHaveAttribute('data-blend-transform', /^R · /)
+  await page.keyboard.press('z'); await expect(vp).toHaveAttribute('data-blend-transform', /^R Z · /)
+  await moveAndSeen(page, cx, cy + 80, { steps: 4 }); await settledAttr(vp, 'data-blend-transform', /^R Z · /)
+  await page.keyboard.press('Enter')
   await expect.poll(async () => (await edits(page)).at(-1)).toMatchObject({ what: 'rotation' })
   expect(Math.abs((await edits(page)).at(-1)!.value![2]!)).toBeGreaterThan(0.2)
   await page.keyboard.press('Control+z')

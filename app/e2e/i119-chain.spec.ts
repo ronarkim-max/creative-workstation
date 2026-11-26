@@ -52,6 +52,14 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   test.setTimeout(150_000)
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
   await boot(page)
+  // 사건 장부(__cwChain): id는 늘어나는 36진 번호(e1 … e9, ea …) · 최근 200개만 남으므로 길이가 아닌 번호로 '보낸 뒤 생긴 사건'을 고른다
+  type Ev = { id: string; steps: { program: string; state: string }[] }
+  const evs = () => page.evaluate(() => (globalThis as unknown as { __cwChain: { chain: { events(): Ev[] } } }).__cwChain.chain.events().map((e) => ({ id: e.id, steps: e.steps.map((x) => ({ program: x.program, state: x.state })) })))
+  const no = (id: string) => parseInt(id.slice(1), 36)
+  const lastEv = async () => Math.max(0, ...(await evs()).map((e) => no(e.id)))
+  const newEvWith = async (after: number, want: string[]) => (await evs()).some((e) => no(e.id) > after && want.every((w) => e.steps.some((x) => `${x.program}:${x.state}` === w)))
+  // 고리가 도는 중에는 들어온 값이 이미 도는 사건에 단계로 붙기도 함(새 사건이 아님) → 그 상태의 단계 수가 늘었는지로
+  const stepCount = async (want: string) => (await evs()).reduce((n, e) => n + e.steps.filter((x) => `${x.program}:${x.state}` === want).length, 0)
   await page.goto('/')
   const par = (name: string, label: string, value: number) => ({ name, label, value, mode: 'constant' })
   const op = (path: string, name: string, family: string, extra: Record<string, unknown> = {}) => ({ path, name, type: 'x', family, x: 0, y: 0, inputs: [], refs: [], pars: [], ...extra })
@@ -64,12 +72,15 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   const panel = page.getByRole('complementary', { name: '네 프로그램 그물' })
   const chain = panel.getByTestId('mesh-chain')
   const row = (prog: string) => chain.locator(`[data-testid="chain-row"][data-program="${prog}"]`)
-  await send(page, 'tv', [0.25]); await page.waitForTimeout(300)
+  await send(page, 'tv', [0.25]) // 첫 값(바뀐 때를 못 봄) — 앱이 이 값을 받아 Max로 보낸 것까지 기다림(FX-15: 300 ms 고정 대신)
+  await expect.poll(async () => (await calls(page)).some(([k, x]) => k === 'max' && x.path === '/max/rule_in' && Math.abs(x.value - 0.25) < 1e-9), { timeout: 10_000 }).toBe(true)
 
   // ① TD에서 값이 바뀜(입력) → Max 계산 → Blender 되읽기: 같은 사건 · 단계마다 증거와 ms · TD 보내기는 합류(더하기)에서 Live 값이 없어 쉼(이유)
+  // FX-15: 줄은 '마지막 사건'을 보여 주고, 바쁜 기계에서는 관찰(seen)→다음 사건(freq 되읽기)이 한 번에 그려져 줄이 seen을 한 번도 안 보일 수 있음(관찰자로 실측).
+  // 그래서 '같은 사건이 Max → Blender로 관찰됨'은 사건 장부에서 기다리고(아래 ev1 판정과 같은 뜻), 줄 화면은 그 뒤의 판정(쉼·이유·출처·구간)으로 본다.
+  const n1 = await lastEv()
   await send(page, 'tv', [0.61])
-  await expect(row('max')).toHaveAttribute('data-state', 'seen', { timeout: 10_000 })
-  await expect(row('blender')).toHaveAttribute('data-state', 'seen', { timeout: 10_000 })
+  await expect.poll(() => newEvWith(n1, ['max:seen', 'blender:seen']), { timeout: 10_000, message: '0.61 뒤 사건이 Max → Blender로 관찰됨(seen)' }).toBe(true)
   await expect(row('td')).toHaveAttribute('data-state', 'resting')
   await expect(row('td')).toContainText('값이 안 옴')
   await expect(chain.getByTestId('chain-origin')).toContainText('spin')
@@ -102,7 +113,10 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
 
   // ④ Max가 끊김 → Max 단계 막힘 · 그 뒤 Blender 단계 '도달 못 함'(조용히 넘기지 않음)
   await page.evaluate(() => { (globalThis as unknown as { __max: { down: boolean } }).__max.down = true })
+  const n4 = await stepCount('max:blocked')
   await send(page, 'tv', [0.47])
+  // FX-15: 고리가 도는 중이라 줄(마지막 사건)은 끊기기 전에 떠난 값의 늦은 되읽기로 잠깐 'seen'일 수 있음 → 막힘은 사건 장부에서(보낸 뒤 막힌 단계가 늘었나), 줄은 그 사건이 마지막이 된 뒤
+  await expect.poll(() => stepCount('max:blocked'), { timeout: 10_000, message: '0.47 뒤 Max 단계가 막힘(blocked)' }).toBeGreaterThan(n4)
   await expect(row('max')).toHaveAttribute('data-state', 'blocked', { timeout: 10_000 })
   await expect(row('blender')).toHaveAttribute('data-state', 'unreached')
   await expect(row('blender')).toContainText('막힘')
@@ -110,8 +124,11 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   await page.evaluate(() => { (globalThis as unknown as { __max: { down: boolean } }).__max.down = false })
 
   // ⑤ Blender 보내기 앞에 지연 끼우기(기본 500 ms) → 앞 단계 관찰 → Blender 송신까지 500 ms 넘게
+  // FX-15: ②부터 '우선순위' 고리가 돌아 새 사건이 쉬지 않고 생김 → 줄은 '마지막 사건'(아직 가는 중)을 보여, 바쁜 기계에선 0.71 사건의 Blender가 관찰된 순간을
+  // 줄이 한 번도 안 보일 수 있음(실측: 장부엔 blender:seen, 줄은 waiting/applied만). 여기서 볼 것은 '앞 단계 관찰' → 사건 장부에서 보낸 뒤 Blender 관찰 단계가 늘었는지(판정 그대로).
+  const n5 = await stepCount('blender:seen')
   await send(page, 'tv', [0.71])
-  await expect(row('blender')).toHaveAttribute('data-state', 'seen', { timeout: 10_000 })
+  await expect.poll(() => stepCount('blender:seen'), { timeout: 10_000, message: '0.71 뒤 Blender 단계가 관찰됨(seen)' }).toBeGreaterThan(n5)
   await row('blender').getByRole('button', { name: '지연 끼우기' }).click()
   await expect(row('blender').getByTestId('chain-delay')).toBeVisible()
   await page.waitForTimeout(1500)
