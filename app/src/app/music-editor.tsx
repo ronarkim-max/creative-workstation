@@ -229,7 +229,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         </div>
         <MoreMenu label="음악 더 보기" open={more} setOpen={setMore}>
           <div className="more-row" role="group" aria-label="길이 묶음">
-        <label title="루프·내보내기 길이(마디)">Bars <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} /></label>
+        <label title="내보내기 길이 · 새 MIDI 클립·CV 레인 길이(마디 — 작품 박자). 재생 되풀이는 되풀이 구간(⟲)·각 패턴 길이를 따름">Bars <input type="number" aria-label="마디 수" min={1} max={64} value={music.bars} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 64) apply((m) => ({ ...m, bars: v }), `마디 ${v}`) }} /></label>
         <label title="재생·내보내기를 시작할 마디(그 앞에서 시작해 이어지는 음·락은 이 위치에서 다시 — 딜레이·리버브 꼬리는 없음)">From <input type="number" aria-label="시작 마디" min={1} max={999} value={fromBar} onChange={(e) => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v <= 999) setFromBar(v) }} /></label>
         <label title="조건이 Fill인 스텝을 켬(연주 상태 — 작품에 저장 안 됨). 다음 회차부터 적용"><input type="checkbox" aria-label="Fill" checked={musicTransport.fill} onChange={(e) => musicTransport.setFill(e.target.checked)} />Fill</label>
           </div>
