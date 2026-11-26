@@ -20,7 +20,7 @@ function fakeTdBridge(o: { status?: string } = {}) {
   const heard = new Set<(s: string) => void>()
   const got: { on: boolean; width?: number; height?: number }[] = []
   g.__td = { got, state: (s: string) => { for (const f of heard) f(s) }, status: o.status ?? 'sent' }
-  const png = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 40; const x = c.getContext('2d')!; x.fillStyle = '#3070c0'; x.fillRect(0, 0, 64, 40); return c.toDataURL('image/png') }
+  const png = () => { const c = (g.document as { createElement(t: string): Any }).createElement('canvas'); c.width = 64; c.height = 40; const x = c.getContext('2d')!; x.fillStyle = '#3070c0'; x.fillRect(0, 0, 64, 40); return c.toDataURL('image/png') }
   g.creativeConnections = {
     ...(g.creativeConnections ?? {}),
     streamMotion: async () => ({ ok: true }), streamSignals: async () => ({ ok: true }), // 데스크톱처럼 'TD 보내기' 판이 뜸
