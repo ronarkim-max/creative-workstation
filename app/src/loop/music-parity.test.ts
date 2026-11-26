@@ -146,8 +146,14 @@ const RAW = {
 /**
  * 허용 목록(이유 필수): 소리를 만들지 않고 계산 시간만 재는 곳. 출력 PCM에 닿지 않음.
  * - worklets/cw-expr-voice.ts: 식 음성 처리기의 CPU 부하 측정(performance.now/Date.now) — 결과는 보고에만, 소리 계산에는 안 쓰임.
+ * - worklets/pd-kernel.ts: 시계 정의 한 줄(`const clock`)만. 쓰는 곳은 아래 시험이 넷으로 묶음 — DSP 다시 짜기 ms(보고·화면에만)와
+ *   그래프 바꿔 끼울 때 한 블록에 지울 상자 수(W1-pd 2차 — 소리 스레드가 블록 시간을 넘지 않게). 지우기는 소리를 0으로 줄인 뒤라
+ *   출력 PCM 값에는 안 닿고, 새 그래프가 몇 블록 뒤에 소리를 내는지만 기계 빠르기에 따름(살아 있는 편집에서만 — 오프라인 렌더는 패치가 바뀌지 않아 지우기가 없음).
  */
-const ALLOW: Record<string, RegExp> = { '../worklets/cw-expr-voice.ts': /^(\/\/.*|const CLOCK = .*|const NOW = .*)$/ }
+const ALLOW: Record<string, RegExp> = {
+  '../worklets/cw-expr-voice.ts': /^(\/\/.*|const CLOCK = .*|const NOW = .*)$/,
+  '../worklets/pd-kernel.ts': /^const clock: \(\) => number = HIRES \? \(\) => \(globalThis as any\)\.performance\.now\(\) : \(\) => Date\.now\(\) \/\/ .*$/,
+}
 describe('MUSIC-PRO 1 소스 감시: 시드 없는 난수·벽시계 금지', () => {
   it('worklets/**·loop/music-*.ts에 Math.random·Date.now·performance.now 없음(허용 목록은 시간 측정 줄만)', () => {
     const list = Object.keys(RAW).filter((k) => !/\.test\.ts$/.test(k))
@@ -169,5 +175,22 @@ describe('MUSIC-PRO 1 소스 감시: 시드 없는 난수·벽시계 금지', ()
     const uses = s.split('\n').filter((l) => /\bNOW\(\)/.test(l))
     expect(uses.length).toBeGreaterThan(0)
     for (const l of uses) expect(l, l).toMatch(/(t0|t1|start|took|dt|ms|cpu|load|busy|spent|elapsed)/i)
+  })
+  it('pd-kernel의 clock()은 DSP 다시 짜기 ms 보고와 지우기 조각 크기에만(PCM 계산·음 시각에는 안 쓰임)', () => {
+    const s = RAW['../worklets/pd-kernel.ts']!
+    const lines = s.split('\n'), uses = lines.map((l, i) => [l, i] as const).filter(([l]) => /\bclock\(\)/.test(l))
+    // 지금 쓰는 곳 넷(처음 켬 · 작은 이어 짓기 · 지우기 조각 · 다 지은 뒤 DSP 켬) — 새로 쓰면 여기서 이유를 적게 실패
+    expect(uses.length).toBe(4)
+    for (const [l, i] of uses) {
+      const calls = l.match(/[^;,(]*\bclock\(\)[^;,]*/g) ?? []
+      for (const c of calls) expect(c.trim(), `${i + 1}: ${l.trim()}`).toMatch(/^(const t0 = clock\(\)|(\w+\.)?dspMs = clock\(\) - t0|d = clock\(\) - t0)$/)
+      if (/\bd = clock\(\)/.test(l)) { // 잰 d는 바로 다음 줄의 조각 크기(cslice)만 바꾼다
+        expect(l).toMatch(/e\.clearSome\(p\.cslice\)/)
+        expect(lines[i + 1]!.trim()).toMatch(/^if \(d > [\d.]+ && p\.cslice > 1\) p\.cslice >>= 1; else if \(d < [\d.]+ && p\.cslice < PD_CLEAR_SLICE\) p\.cslice <<= 1$/)
+        // d는 이 블록 안 const — 블록 끝(다음 줄의 '}')까지 조각 크기 말고는 안 읽힘
+        expect(lines[i + 2]!.replace(/\/\/.*$/, ''), 'd를 조각 크기 말고 쓰지 않음').not.toMatch(/(^|[^\w.'])d([^\w']|$)/)
+        expect(lines[i + 3]!.trim()).toMatch(/^}/)
+      }
+    }
   })
 })
