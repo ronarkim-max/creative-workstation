@@ -247,3 +247,18 @@ describe('보기 전환 멈춤 3단계(11-26 프로파일: gpuLayer의 canvas.wi
     expect(r.resizes, '그림판 다시 잡기').toBeLessThanOrEqual(3)
   })
 })
+
+describe('Codex 5차 — 64 단위로 올린 뒤에도 그림판 넓이 상한', () => {
+  it('아주 납작한 칸(높이 1 · 폭 큼)과 넓은 칸이 번갈아 와도: 그림판 넓이 ≤ 상한 두 배 · 그린 칸은 그 크기 그대로', () => {
+    const f = fakeGl()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : null)) as never)
+    const ctx = { save() {}, restore() {}, drawImage() {}, imageSmoothingEnabled: true } as unknown as CanvasRenderingContext2D
+    const r = new ExprPictureRenderer(), cv = () => (r as unknown as { canvas: HTMLCanvasElement }).canvas
+    const MAX2 = 480 * 270 * 2
+    for (const [w, h] of [[100000, 1], [480, 270], [1, 100000], [60000, 2], [300, 200], [129000, 1]] as const) {
+      r.draw(ctx, [layer('u')], 0, 0.016, w, h, 1)
+      expect(cv().width * cv().height, `${w}×${h}`).toBeLessThanOrEqual(MAX2)
+      expect(cv().width).toBeGreaterThanOrEqual((r as unknown as { area: { w: number } }).area.w); expect(cv().height).toBeGreaterThanOrEqual((r as unknown as { area: { h: number } }).area.h)
+    }
+  })
+})

@@ -15,6 +15,7 @@ import { MOD_KINDS, OBJ_KIND_LABEL, nodeAddable, type CurvePoint, type ObjKind, 
 import { ColorField, NumberField, OUT_VALUE_NODES } from './blend-mat-fields.tsx'
 import { CurveField, PropFields, RampField } from './blend-mat-curves.tsx'
 import { MEASURE_LABEL } from '../model/blend.ts'
+import { measuredFor, recordMeasured, type MeasuredMap } from './gn-measured.ts'
 import './blend-node-graph.css'
 
 const shortType = (t: string) => t.replace(/^(GeometryNode|ShaderNode|FunctionNode|Node)/, '')
@@ -95,19 +96,19 @@ export function GnGraph({ group, ro, busy, act, known, mat = false }: { group: G
   const lay = useMemo(() => gnLayout(group), [group])
   // 이 화면에서만 옮긴 자리(Blender 파일의 자리는 그대로) — 그룹이 바뀌면 처음부터
   const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({})
+  const [dims, setDims] = useState<MeasuredMap>({}) // 같은 id·같은 모양일 때만 넘김 · 지운 노드는 버림(gn-measured.ts)
   const seen = useRef(group.name)
-  if (seen.current !== group.name) { seen.current = group.name; setMoved({}) }
+  if (seen.current !== group.name) { seen.current = group.name; setMoved({}); setDims({}) } // 다른 그래프 = 옛 크기 기억도 비움(Codex 5차)
   // 7단계 조사(11-26): React Flow가 잰 노드 크기를 id마다 기억해 다시 만든 노드에 넘김 — 안 넘기면 다시 읽을 때마다(busy·lay가 바뀜) 모든 노드가
   // '아직 안 잼'이 되어 visibility:hidden으로 그려지고, 다시 재는 알림이 겹치면 숨은 채 남을 수 있었음(blend-mat-real 7단계 · e2e blend-mat-graph '숨지 않음')
-  const [dims, setDims] = useState<Record<string, { width: number; height: number }>>({})
   const nodes: GnFlowNode[] = useMemo(() => [
     ...lay.frames.map((f): GnFlowNode => ({ id: f.id, type: 'gnframe', position: { x: f.x, y: f.y }, data: { label: f.label, w: f.w, h: f.h }, draggable: false, selectable: false, zIndex: -1 })),
-    ...lay.boxes.map((b): GnFlowNode => ({ id: b.id, type: 'gn', position: moved[b.id] ?? { x: b.x, y: b.y }, ...(dims[b.id] ? { measured: dims[b.id] } : {}), data: { n: b.node, ro, busy, act, canOpen: !!b.node.group && known.includes(b.node.group), mat } })),
+    ...lay.boxes.map((b): GnFlowNode => ({ id: b.id, type: 'gn', position: moved[b.id] ?? { x: b.x, y: b.y }, ...((m) => (m ? { measured: m } : {}))(measuredFor(dims, b.id, b.node)), data: { n: b.node, ro, busy, act, canOpen: !!b.node.group && known.includes(b.node.group), mat } })),
   ], [lay, moved, ro, busy, act, known, mat, dims])
   const edges: Edge<WireData, 'gnwire'>[] = useMemo(() => lay.wires.map((w) => ({ id: w.id, type: 'gnwire' as const, source: w.source, target: w.target, sourceHandle: w.sourceHandle, targetHandle: w.targetHandle, data: { label: w.label, ro, busy, cut: () => act.unlink(w.link) } })), [lay, ro, busy, act])
   const onNodesChange = (ch: NodeChange<GnFlowNode>[]) => {
     const dm = ch.flatMap((c) => (c.type === 'dimensions' && c.dimensions ? [{ id: c.id, d: c.dimensions }] : []))
-    if (dm.length) setDims((o) => (dm.every(({ id, d }) => o[id]?.width === d.width && o[id]?.height === d.height) ? o : { ...o, ...Object.fromEntries(dm.map(({ id, d }) => [id, { width: d.width, height: d.height }])) }))
+    if (dm.length) setDims((o) => recordMeasured(o, lay.boxes, dm.map(({ id, d }) => ({ id, width: d.width, height: d.height }))))
     const pos = ch.filter((c) => c.type === 'position' && c.position)
     if (!pos.length) return
     const next = applyNodeChanges(pos, nodes)
