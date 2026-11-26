@@ -1,0 +1,150 @@
+'use strict';
+// FX-04(SURVEY_B_G D4 · CM-05 남은 것): TD·Max 구조 지문 → Code Mode 쓰기 전 revision 검사. 사람이 TD/Max에서 직접 고친 뒤 run 쓰기 = stale 거절(덮지 않음).
+// 등급: 제품 길(createAiMcp → 쓰기 고리 → 진짜 broker·QuickJS worker → mcp 길) + **상태 있는 가짜 허브**(진짜 TD·Max 아님) ·
+//       TD 지문 파이썬은 진짜 python3로 **가짜 td 객체** 위에서 돌림(TD API 자체는 PC 확인 목록).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { createAiMcp } = require('./ai-mcp.cjs');
+const R = require('./cm-ext-revision.cjs');
+
+function world() {
+  const max = new Map([['human_dial', 'dial']]), td = new Set(['/project1/human']);
+  const pending = []; // '시간이 지남'(max.signal.check 부름) 때 사람이 하는 편집
+  const counts = { maxRead: 0, tdFp: 0, add: 0, build: 0 };
+  const car = { status: () => ({ kind: 'embedded', state: 'ready' }), internal: async (r) => (r.action === 'log' ? { ok: true, entries: [], pins: [], hash: 'h0' } : r.action === 'pin' ? { ok: true, pin: 1, from: 1, hash: 'h0' } : r.action === 'command' ? { ok: true, answer: { status: 'success', result: { name: 'Scene', objects: [] } } } : { ok: true }) };
+  const hub = async (b) => {
+    if (b.list) {
+      if (b.server === 'max') return { ok: true, tools: ['get_objects_in_patch', 'add_max_object', 'connect_max_objects', 'set_number', 'set_message_text', 'set_object_attribute', 'remove_max_object', 'check_signal_safety'], schemas: {} };
+      if (b.server === 'td') return { ok: true, tools: ['get_td_info', 'execute_code'], schemas: {} };
+      return { ok: false, error: 'no' };
+    }
+    if (b.server === 'max' && b.remove) { for (const v of b.remove) max.delete(v); return { ok: true, text: 'removed' }; }
+    if (b.server === 'max') {
+      if (b.tool === 'check_signal_safety') { while (pending.length) pending.shift()(); return { ok: true, text: '{"safe": true}' }; }
+      if (b.tool === 'get_objects_in_patch') { counts.maxRead++; return { ok: true, text: JSON.stringify({ boxes: [...max].map(([v, text]) => ({ box: { varname: v, text, patching_rect: [Math.random() * 100, 0, 40, 20] } })), lines: [] }) }; }
+      if (b.tool === 'add_max_object') { counts.add++; max.set(b.args.varname, `${b.args.obj_type}`); return { ok: true, text: '{"success": true}' }; }
+      if (b.tool === 'set_number') return { ok: true, text: '{"success": true}' };
+      if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
+      return { ok: true, text: '{"success": true}' };
+    }
+    if (b.server === 'td' && b.tool === 'execute_code') {
+      const code = b.args.code;
+      if (code === R.TD_FP_CODE) { counts.tdFp++; return { ok: true, text: `textport noise\n${JSON.stringify({ cw_fp: crypto.createHash('sha256').update([...td].sort().join('|')).digest('hex').slice(0, 24), ops: td.size })}` }; }
+      const lits = (() => { const m = /json\.loads\(("(?:[^"\\]|\\.)*")\)/.exec(code); return m ? JSON.parse(JSON.parse(m[1])) : null; })();
+      if (code.includes("'left'")) return { ok: true, text: JSON.stringify({ left: lits.filter((p) => td.has(p)) }) };
+      if (code.includes("'removed'")) { let n = 0; for (const p of lits) if (td.delete(p)) n++; return { ok: true, text: JSON.stringify({ removed: n }) }; }
+      if (code.includes('spec = json.loads')) { counts.build++; for (const n of lits.nodes) td.add(`/cw_ai/${n.name}`); return { ok: true, text: JSON.stringify({ made: lits.nodes.map((n) => `/cw_ai/${n.name}`) }) }; }
+      return { ok: true, text: '{}' };
+    }
+    return { ok: false, error: 'x' };
+  };
+  return { max, td, pending, counts, car, hub };
+}
+
+async function rig(t, w) {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: () => null, length: 0 };
+  globalThis.window = globalThis;
+  const { createDocumentStore } = await import('../app/src/model/history.ts');
+  const { createSeedProject } = await import('../app/src/model/seed.ts');
+  const cmw = await import('../app/src/app/cm-work.ts');
+  cmw.setCmStore(createDocumentStore(createSeedProject()));
+  const ai = createAiMcp({ hub: w.hub, ensure: async () => ({ ok: true }), car: w.car, work: { ask: (q) => cmw.answerCm(q) }, node: () => ({ command: process.execPath }), codeMode: true, codeModeWrite: true });
+  const p = await ai.prepare({ apps: ['max', 'td'] });
+  const runs = [];
+  t.after(async () => { for (const id of runs) await ai.codeModeWrite.rollback(id).catch(() => null); await p.finish(); }); // 미리 보기 run은 lock을 쥠(CM05-LOCK-HOLD) — 다음 시험을 위해 버림
+  const run = ai._run();
+  return async (code) => { const r = JSON.parse((await ai._call(run, run.servers, 'cm_execute', { code })).text); if (r.runId) runs.push(r.runId); return r; };
+}
+
+test('Max 구조 지문: 같은 구조 = 같은 지문(자리·순서 무시) · 물체·글·연결이 바뀌면 다름 · JSON 아님 = 답 글 지문', () => {
+  const a = JSON.stringify({ boxes: [{ box: { varname: 'x', text: 'cycle~ 220', numinlets: 2, numoutlets: 1, patching_rect: [1, 2, 3, 4] } }, { box: { id: 'obj-2', maxclass: 'dial' } }], lines: [{ patchline: { source: ['obj-2', 0], destination: ['x', 0] } }] });
+  const b = JSON.stringify({ boxes: [{ box: { id: 'obj-2', maxclass: 'dial' } }, { box: { varname: 'x', text: 'cycle~ 220', numinlets: 2, numoutlets: 1, patching_rect: [90, 9, 3, 4] } }], lines: [{ patchline: { source: ['obj-2', 0], destination: ['x', 0] } }] });
+  assert.equal(R.maxFingerprint(a), R.maxFingerprint(b)); assert.match(R.maxFingerprint(a), /^m:/);
+  assert.notEqual(R.maxFingerprint(a), R.maxFingerprint(a.replace('cycle~ 220', 'cycle~ 330')));
+  assert.notEqual(R.maxFingerprint(a), R.maxFingerprint(a.replace(/"lines":\[.*\]/, '"lines":[]')));
+  assert.match(R.maxFingerprint('not json'), /^mr:/); assert.equal(R.maxFingerprint(''), null);
+  assert.equal(R.tdFingerprintFrom('x\n{"cw_fp": "abcdef012345", "ops": 3}'), 't:abcdef012345');
+  assert.equal(R.tdFingerprintFrom('{"cw_fp": null, "ops": 20001, "why": "too many"}'), null);
+  assert.equal(R.tdFingerprintFrom('에러'), null);
+});
+
+test('TD 지문 파이썬(진짜 python3 · 가짜 td 객체): 읽기만 · 같은 상태 = 같은 지문 · 프레임 값(내보내기 모드)은 무시 · 구조·상수·식·DAT 글·연결이 바뀌면 다름 · /sys 밖 · 상한 넘으면 null', () => {
+  const prelude = `
+import json, sys
+class M:
+    def __init__(s, n): s.n = n
+    def __str__(s): return 'ParMode.' + s.n
+class P:
+    def __init__(s, name, mode='CONSTANT', val=0, expr='', default=False): s.name, s.mode, s.val, s.expr, s.isDefault = name, M(mode), val, expr, default
+class O:
+    def __init__(s, path, t, fam, pars=(), kids=(), inputs=(), text=None):
+        s.path, s.OPType, s.family, s._p, s.children, s.inputs = path, t, fam, list(pars), list(kids), list(inputs)
+        if text is not None: s.text = text
+    def pars(s): return s._p
+S = json.loads(sys.argv[1])
+noise = O('/project1/noise1', 'noiseTOP', 'TOP', [P('period', val=S['period']), P('seed', default=True), P('tx', 'EXPRESSION', expr=S['expr']), P('ty', 'EXPORT', val=S['frame'])])
+dat = O('/project1/text1', 'textDAT', 'DAT', text=S['text'])
+lvl = O('/project1/level1', 'levelTOP', 'TOP', inputs=[noise] if S['wire'] else [])
+kids = [noise, dat, lvl] + ([O('/project1/extra', 'nullTOP', 'TOP')] if S['extra'] else [])
+proj = O('/project1', 'containerCOMP', 'COMP', kids=kids)
+sysop = O('/sys', 'containerCOMP', 'COMP', kids=[O('/sys/x', 'nullCHOP', 'CHOP', [P('v', val=S['frame'])])])
+root = O('/', 'containerCOMP', 'COMP', kids=[proj, sysop])
+def op(p): return root
+`;
+  const run = (s, code = R.TD_FP_CODE) => R.tdFingerprintFrom(execFileSync('python3', ['-I', '-c', prelude + code, JSON.stringify(s)], { encoding: 'utf8' }));
+  const base = { period: 1, expr: 'absTime.seconds', frame: 1, text: 'hi', wire: true, extra: false };
+  const f0 = run(base);
+  assert.match(f0, /^t:[0-9a-f]{24}$/);
+  assert.equal(run(base), f0, '같은 상태 = 같은 지문');
+  assert.equal(run({ ...base, frame: 999 }), f0, '내보내기 모드 값·/sys 안은 지문에 없음(매 프레임 바뀌는 것)');
+  for (const [k, v] of [['period', 2], ['expr', 'absTime.frame'], ['text', 'bye'], ['wire', false], ['extra', true]]) assert.notEqual(run({ ...base, [k]: v }), f0, `${k}가 바뀌면 다름`);
+  assert.equal(run(base, R.TD_FP_CODE.replace(`LIMIT = ${R.TD_LIMIT}`, 'LIMIT = 2')), null, '상한을 넘으면 지문 없음(모름)');
+  assert.ok(!/\.(destroy|create|copy|save)\(|\.val\s*=|\.expr\s*=|\.text\s*=/.test(R.TD_FP_CODE), '읽기 전용(바꾸는 부름 없음)');
+});
+
+test('제품 길: 사람이 Max에서 직접 고친 뒤 → Code Mode 다음 쓰기 = stale 거절(보내지 않음) · 자리만 옮긴 것은 안 부딪힘', async (t) => {
+  const w = world();
+  const exec = await rig(t, w);
+  // 한 run: 자리만 바뀜(가짜 허브는 읽을 때마다 patching_rect가 바뀜) = 구조가 아니라 쓰기 통과 → 사람이 Max에 물체 하나 더함 → 다음 쓰기 거절 · 보내지 않음
+  w.pending.push(() => w.max.set('human_new', 'gain~'));
+  const st = await exec(`const a = await tools.call('max.object.add', { varname: 'cwai_a', obj_type: 'cycle~', args: [220], position: [10, 10] });
+    const b = await tools.call('max.object.set_number', { varname: 'cwai_a', value: 3 });
+    await tools.call('max.signal.check', {});
+    const c = await tools.call('max.object.add', { varname: 'cwai_c', obj_type: 'cycle~', position: [10, 90] });
+    return [a.status, b.status, [...(a.warnings || []), ...(b.warnings || [])].join('|'), c.status, c.error && c.error.code, c.error && c.error.detail];`);
+  const v = st.worker && st.worker.value;
+  assert.ok(v, JSON.stringify(st).slice(0, 1500));
+  assert.deepEqual(v.slice(0, 2), ['ok', 'ok']);
+  assert.doesNotMatch(v[2], /revision-unknown/, '지문이 있으니 "모름" 경고 없음');
+  assert.equal(v[4], 'stale-revision', JSON.stringify(v)); assert.match(v[5], /덮지 않음/);
+  assert.equal(w.counts.add, 1, 'stale 쓰기는 Max에 안 감');
+  assert.ok(w.counts.maxRead >= 3, '쓰기 앞뒤로 허브 읽기 지문');
+  assert.ok(!w.max.has('cwai_c') && w.max.has('human_new'), '사람 것 그대로');
+});
+
+test('제품 길: 사람이 TD에서 직접 고친 뒤 → Code Mode 다음 td 쓰기 = stale 거절', async (t) => {
+  const w = world();
+  const exec = await rig(t, w);
+  w.pending.push(() => w.td.add('/project1/human_noise'));
+  const builds = w.counts.build;
+  const st = await exec(`const a = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] });
+    await tools.call('max.signal.check', {});
+    const b = await tools.call('td.network.build', { nodes: [{ type: 'levelTOP', name: 'n2' }] });
+    return [a.status, b.status, b.error && b.error.code];`);
+  assert.ok(st.worker, JSON.stringify(st).slice(0, 1500));
+  assert.deepEqual(st.worker.value, ['ok', 'rejected', 'stale-revision'], JSON.stringify(st).slice(0, 1500));
+  assert.equal(w.counts.build, builds + 1); assert.ok(!w.td.has('/cw_ai/n2') && w.td.has('/project1/human_noise'));
+  assert.ok(w.counts.tdFp >= 2);
+});
+
+test('TD 지문을 못 읽으면(허브 읽기 실패) 예전처럼 "모름" 경고로 보냄 — 지어낸 지문 없음', async (t) => {
+  const w = world();
+  const orig = w.hub;
+  w.hub = async (b) => (b.server === 'td' && b.tool === 'execute_code' && b.args.code === R.TD_FP_CODE ? { ok: true, isError: true, text: 'Traceback: no' } : orig(b));
+  const exec = await rig(t, w);
+  const r = await exec(`const a = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] }); return [a.status, (a.warnings || []).join('|')];`);
+  assert.equal(r.worker.value[0], 'ok', JSON.stringify(r).slice(0, 1200)); assert.match(r.worker.value[1], /revision-unknown/);
+});

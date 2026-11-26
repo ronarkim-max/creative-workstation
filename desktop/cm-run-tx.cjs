@@ -74,6 +74,7 @@ function createRunTx({ registry, journal, car = null, app = null, pd = null, av 
   async function revisionOf(a) {
     if (a === 'blender') return car ? `b:${(await log()).hash}` : '';
     if (a === 'app') return app ? `a:${await appRevision()}` : '';
+    if ((a === 'td' || a === 'max') && ext && typeof ext.revision === 'function') return (await ext.revision(a)) ?? ''; // FX-04: 허브 읽기 구조 지문(cm-ext-revision.cjs) — 못 읽으면 ''(모름 → warn)
     if (a !== '*') return ''; // 그 밖의 앱(예: 따로 도는 Pd 엔진) — revision 공급자 없음(CM-04 그대로 · stale 검사 꺼짐을 정직하게)
     return app ? `a:${await appRevision()}` : ''; // '*' = 작품 기준
   }

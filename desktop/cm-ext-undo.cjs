@@ -7,11 +7,14 @@
  */
 const { tdExistsCode } = require('./ai-mcp-td.cjs');
 const { pdResyncIndex } = require('./ai-mcp-pd.cjs');
+const { extRevision } = require('./cm-ext-revision.cjs');
 
 const hasVar = (text, v) => new RegExp(`["']varname["']\\s*:\\s*["']${String(v).replace(/[^\w]/g, '')}["']`).test(String(text || ''));
 
 function makeExtUndo({ hub, undoOne, run }) {
   return {
+    /** FX-04: TD·Max 구조 지문(cm-ext-revision.cjs — 같은 허브 읽기 · 못 읽으면 null=모름) → cm-run-tx revisionOf */
+    revision: extRevision(hub),
     async undo(u) { const out = await undoOne({ td: u.td || [], max: u.max || [], pd: null, blender: null }); return { ok: true, text: out.join(' · ') }; },
     async check(u) {
       const left = { max: [], td: [] };
