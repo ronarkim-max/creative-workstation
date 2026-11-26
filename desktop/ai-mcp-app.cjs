@@ -11,7 +11,10 @@ const RECIPES = Object.freeze(['form-breath', 'swarm-voice', 'picture-voice', 'f
 const READ_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, properties: { focus: { type: 'array', maxItems: 64, items: { type: 'string', minLength: 1, maxLength: 160 } }, hops: { type: 'integer', minimum: 0, maximum: 6 } } });
 /** 검토 ④: 범위 읽기 인자 검사 — 틀린 모양은 고치지 않고 거절(빈 범위로 바뀌면 AI가 다른 것을 읽음) · 거절 글 또는 null */
 function readProblem(a) {
-  if (!a || typeof a !== 'object') return null;
+  if (a === undefined || a === null) return null; // 인자 없음 = 기본 읽기
+  if (typeof a !== 'object' || Array.isArray(a)) return '인자는 {focus?, hops?} 객체';
+  const extra = Object.keys(a).filter((k) => k !== 'focus' && k !== 'hops');
+  if (extra.length) return `모르는 칸: ${extra.slice(0, 4).join(', ')} (focus·hops만)`;
   if (a.focus !== undefined && !(Array.isArray(a.focus) && a.focus.length <= 64 && a.focus.every((x) => typeof x === 'string' && x.length >= 1 && x.length <= 160))) return 'focus: 노드·트랙 id 글자(1~160자) 배열, 64개까지';
   if (a.hops !== undefined && !(Number.isInteger(a.hops) && a.hops >= 0 && a.hops <= 6)) return 'hops: 0~6 정수';
   return null;
