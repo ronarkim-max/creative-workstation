@@ -21,7 +21,7 @@ const readDisk = (slot: Slot): Promise<{ rec: AutosaveRead; broken: number }> =>
  * PROJECT-RECOVERY-01 (Q-03): 원래 작품의 저장 안 된 변경 추적 · 자동 저장 · 바꾸기 전 확인 · 다시 켰을 때 복구.
  * replace = 다른 작품으로 바꾸는 앱의 길(지금 작업은 이 안에서 "직전 작업"으로 따로 남김).
  */
-export function useProjectSafety(original: DocumentStore, replace: (p: Project) => void, save: () => boolean, onRestored?: (doc: Project, from: 'recovery' | 'previous') => void) {
+export function useProjectSafety(original: DocumentStore, replace: (p: Project) => DocumentStore | null | void, save: () => boolean, onRestored?: (doc: Project, from: 'recovery' | 'previous', store: DocumentStore | null) => void) {
   const committed = useSyncExternalStore(original.subscribe, original.getCommittedState)
   // 파일로 저장했거나 새로 시작/열었을 때의 판(이 판과 다르면 저장 안 된 변경). rev -1 = 복구한 작업(아직 파일 아님).
   // doc: 그 판의 작품(참조). 실행 취소로 그 작품에 정확히 돌아오면(판 번호는 늘어도) 바뀐 것이 없음 — 11-19 PC: 첫 짓기 카드의 '실행 취소(빈 작품으로)' 뒤
@@ -124,8 +124,11 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   /** 파일로 저장했을 때 */
   const markSaved = () => { setClean({ store: original, rev: committed.revision, doc: committed.document }); setWarning(persist('autosave', committed.document, false, now()) ?? '') }
   const restore = (r: AutosaveRead & { ok: true }, from: 'recovery' | 'previous') => {
-    replace(r.document)
-    restoredRef.current?.(r.document, from) // 버전(실험 갈래)도 같은 작품이면 되살림
+    const got = replace(r.document)
+    // FX-02 6차: 작품을 바꾸지 못했으면(null — 예: 조절 중) 복구를 끝난 것으로 치지 않음(안내·남은 기록 그대로 · 다시 누를 수 있음)
+    if (got === null) { setWarning('작품을 바꾸지 못해 복구하지 않았어요 — 조절을 끝낸 뒤 다시 눌러 주세요(남은 기록은 그대로)'); return }
+    const next = got ?? null
+    restoredRef.current?.(r.document, from, next) // 버전(실험 갈래)도 같은 작품이면 되살림 · next = 바꿔 넣은 store(FX-02 5차: 그 store를 그리는 훅만 복원)
     // 복구한 작업은 아직 파일이 아님 → 저장 안 된 상태로 둔다(다음 렌더에서 새 작품이 깨끗한 출발이 되므로 표시만 남김)
     setPendingDirty(true)
     if (from === 'recovery') { answered.current = true; setRecovery(null); setCrash(null) }
