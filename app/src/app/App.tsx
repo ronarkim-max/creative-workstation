@@ -117,7 +117,7 @@ import { VersionTree } from './version-tree.tsx'
 import { useGroupRecovery } from './group-recover.ts'
 import { WorkTimeline } from './work-timeline.tsx'
 import { useProjectSafety } from './recovery-ui.tsx'
-import { restoreVersions, useVersionAutosave } from './version-autosave.ts'
+import { restoreVersionsInto, useVersionAutosave } from './version-autosave.ts'
 import { fromSaved } from './version-save.ts'
 import { MergePanel } from './merge-ui.tsx'
 import { readCaptureLength, useLibrary, writeCaptureLength } from './library-hooks.ts'
@@ -507,7 +507,7 @@ function WorkspaceApp() {
   const safety = useProjectSafety(original, (p) => { replaceWork(p) }, save, (doc, from) => {
     setStartOpen(false) // real-app 2026-11-07: 이어서 하기를 눌러도 "무엇으로 시작할까요?" 카드가 남아 그림 고르기 단추를 가렸다
     // 같은 작품에서 갈라진 버전(실험 갈래)도 되살린다(버전 안의 실행 취소 기록은 없음)
-    void restoreVersions(doc.id, from).then(r => { // FX-02: 이 컴퓨터 저장소·디스크 중 더 새 기록
+    void restoreVersionsInto(doc.id, from, r => { // FX-02: 더 새 기록 · 늦은 답은 버림
     if (r.versions.length) { const vs = r.versions.map(fromSaved), last = vs[vs.length - 1]!; setVersions(vs); setVersionId(last.id); setExperiment(last.experiment) } // 원래 작품을 보는 채로, 버전 막대·나무에서 고를 수 있게
     if (r.versions.length || r.dropped) notify(`버전 ${r.versions.length}개도 되살렸어요${r.dropped ? ` · 읽지 못한 버전 ${r.dropped}개는 뺐어요` : ''} (버전 안의 실행 취소 기록은 없어요)`) })
   })
