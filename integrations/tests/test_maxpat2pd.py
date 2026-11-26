@@ -408,5 +408,70 @@ class FudiReportIsItsOwn(unittest.TestCase):
         self.assertIn('물결 — 메모', run(patch([box(2, '물결 — 메모', cls='comment')], []))[0])
 
 
+class SubpatchSignalPorts(unittest.TestCase):
+    """11-26 남은 것 ②(사용자 '코드로'): inlet/outlet의 신호 여부를 이웃 상자 이름 끝 `~`로만 정해, [p …] 하위 패치에서 신호를 받는
+    바깥 outlet이 제어 outlet이 됐다(Pd: audio signal outlet connected to nonsignal inlet). 하위 패치 안을 보고(다단 포함) 정해야 함."""
+    def ports(self, text):
+        return {k: [t for t in v if t in ('inlet', 'inlet~', 'outlet', 'outlet~')] for k, v in canvases(text).items()}
+
+    def sig_leaf(self, outlettype=True):
+        kw = {'outlettype': ['signal']} if outlettype else {}
+        return {'boxes': [box(1, 'sig~ 1', **kw), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+
+    def test_outlet_fed_by_nested_subpatch_is_signal(self):
+        # 3단: [p a] > [p b] > [p c](sig~ → outlet). a·b 안 outlet의 이웃은 [p …]뿐 — 이름에 ~ 없음. 저장된 outlettype이 없어도 안을 보고 정함
+        for ot in (True, False):
+            c = {'boxes': [box(1, 'p c', patcher=self.sig_leaf(ot)), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+            b = {'boxes': [box(1, 'p b', patcher=c), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+            text, rep = run(patch([box(1, 'p a', patcher=b), box(2, 'dac~')], [cord(1, 0, 2, 0)]))
+            with self.subTest(outlettype=ot):
+                p = self.ports(text)
+                self.assertEqual(p['/a'], ['outlet~'])
+                self.assertEqual(p['/a/b'], ['outlet~'])
+                self.assertEqual(p['/a/b/c'], ['outlet~'])
+                self.assertFalse([w for w in rep['warnings'] if 'could not tell' in w['text']])
+                ent = [e for e in rep['ports'] if e['at'] == '/obj-1/obj-2']
+                self.assertEqual((ent[0]['pd'], ent[0]['signal']), ('outlet~', True))
+                self.assertIn('subpatch', ent[0]['basis'])
+
+    def test_inlet_feeding_nested_subpatch_gets_signal_from_outside(self):
+        # osc~ → [p x] 입구 → (안) inlet → [p y] → (안) inlet → *~ → outlet. x 안 inlet의 이웃은 [p y]뿐 → 옛 규칙은 제어 inlet
+        y = {'boxes': [box(1, None, cls='inlet'), box(2, '*~ 0.5'), box(3, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0), cord(2, 0, 3, 0)]}
+        x = {'boxes': [box(1, None, cls='inlet'), box(2, 'p y', patcher=y), box(3, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0), cord(2, 0, 3, 0)]}
+        text, _ = run(patch([box(1, 'osc~ 220'), box(2, 'p x', patcher=x), box(3, 'dac~')], [cord(1, 0, 2, 0), cord(2, 0, 3, 0)]))
+        p = self.ports(text)
+        self.assertEqual(p['/x'], ['inlet~', 'outlet~'])
+        self.assertEqual(p['/x/y'], ['inlet~', 'outlet~'])
+
+    def test_passthrough_and_control_stay_honest(self):
+        # 신호가 inlet → outlet으로 바로 지나가는 하위 패치 · 제어만 오는 하위 패치 · objects.json이 제어라고 하는 ~ 물체(snapshot~ = float)
+        thru = {'boxes': [box(1, None, cls='inlet'), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+        ctl = {'boxes': [box(1, 'r a'), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+        snap = {'boxes': [box(1, 'snapshot~'), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+        text, rep = run(patch([box(1, 'noise~'), box(2, 'p thru', patcher=thru), box(3, 'dac~'),
+                               box(4, 'p ctl', patcher=ctl), box(5, 'print C'), box(6, 'p snap', patcher=snap), box(7, 'print S')],
+                              [cord(1, 0, 2, 0), cord(2, 0, 3, 0), cord(4, 0, 5, 0), cord(6, 0, 7, 0)]))
+        p = self.ports(text)
+        self.assertEqual(p['/thru'], ['inlet~', 'outlet~'])
+        self.assertEqual(p['/ctl'], ['outlet'])
+        self.assertEqual(p['/snap'], ['outlet'])
+
+    def test_unknown_source_is_reported_not_guessed(self):
+        # 출처가 objects.json에도 없고 outlettype도 없고 이름에 ~도 없으면: 추측하지 않음 — 제어 outlet + 경고 + ports에 signal None
+        k = {'boxes': [box(1, 'mystery.thing'), box(2, None, cls='outlet')], 'lines': [cord(1, 0, 2, 0)]}
+        text, rep = run(patch([box(1, 'p k', patcher=k), box(2, 'print K')], [cord(1, 0, 2, 0)]))
+        self.assertEqual(self.ports(text)['/k'], ['outlet'])
+        ent = [e for e in rep['ports'] if e['at'] == '/obj-1/obj-2'][0]
+        self.assertIsNone(ent['signal'])
+        self.assertTrue(any('could not tell' in w['text'] and w['at'] == '/obj-1/obj-2' for w in rep['warnings']))
+
+    def test_signal_fan_out_from_subpatch_gets_no_trigger(self):
+        # outlettype 없는 [p] 신호 출구가 두 곳으로 갈 때 — 제어로 보고 [t a a]를 끼우면 Pd에서 신호선이 끊김
+        text, rep = run(patch([box(1, 'p s', patcher=self.sig_leaf(False)), box(2, 'dac~', x=0), box(3, '*~ 0.5', x=100)],
+                              [cord(1, 0, 2, 0), cord(1, 0, 3, 0)]))
+        self.assertNotIn('t a a', canvases(text)[''])
+        self.assertFalse([e for e in rep['event_order'] if e.get('action') == 'trigger-inserted'])
+
+
 if __name__ == '__main__':
     unittest.main()

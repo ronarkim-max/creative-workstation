@@ -159,4 +159,28 @@ describe.skipIf(!existsSync(PD_SERVE))('SEMPORT-02 시간·상태 원리 Max →
     expect(new Set(scopes(prev).map((p) => p.name)).size).toBeLessThan(4)
     expect(runPatch(prev, { seconds: 0.05, engine: 'native', sampleRate: SR, before: '__send imp1 bang;' }).log).toMatch(/multiply defined/)
   })
+
+  // 11-26 남은 것 ②(사용자 '코드로'): delay-scopes에서 빼 두었던 선을 되살린 fixture — [p c] 안 outlet의 이웃은 [p deep]뿐(이름에 ~ 없음, [p c] outlettype 비움).
+  // 기대(고치기 전에 적음): 진짜 Pd 로그에 연결 오류 없음 · imp3만 치면 c/deep 메아리(7.5 ms · 0.6)가 dac~ 오른쪽(out1)으로 나옴(±1표본 · ±1e-5) · 왼쪽(out0)은 0
+  // · imp0만 치면 반대. 고치기 전 판(f6aae683)은 "signal outlet connect … nonsignal inlet"으로 선이 안 생기고 out1이 늘 0이어야 함.
+  it('11-26 남은 것 ②: 다단 하위 패치의 신호 outlet이 outlet~로 — 진짜 Pd에서 선이 생기고 신호가 바깥까지 흐름', () => {
+    const { text, report } = convert('delay-scopes-sig')
+    expect(report.ports.find((p: Any) => p.at === '/obj-22/obj-12')).toMatchObject({ pd: 'outlet~', signal: true })
+    const r3 = render(text, 0.1, '__send imp3 bang;')
+    expect(r3.log).not.toMatch(/signal outlet|nonsignal|error/)
+    expect(Math.max(...r3.out[0]!.map(Math.abs))).toBe(0)
+    const x = r3.out[1]!, D = 7.5 * SR / 1000, on: number[] = []
+    let from = 0
+    for (let m = 1; m <= 4; m++) { const i = firstAt(x, (v) => Math.abs(v) > 1e-4, from); on.push(i); expect(Math.abs(x[i + 10]! - 0.6 ** (m - 1)), `메아리 ${m}`).toBeLessThan(1e-5); from = i + 200 }
+    on.slice(1).forEach((v, i) => expect(Math.abs(v - on[i]! - D), '간격').toBeLessThanOrEqual(1))
+    const r0 = render(text, 0.1, '__send imp0 bang;')
+    expect(Math.max(...r0.out[0]!.map(Math.abs))).toBeGreaterThan(0.9); expect(Math.max(...r0.out[1]!.map(Math.abs))).toBe(0)
+    // 시험이 결함을 잡는지: 고치기 전 변환기(f6aae683)는 같은 fixture에서 제어 outlet → 진짜 Pd가 연결을 거절 · 바깥은 무음
+    const PREV = join(tmp, 'prev-sig'); execFileSync('mkdir', ['-p', PREV])
+    for (const f of ['maxpat2pd.py', 'objects.json']) writeFileSync(join(PREV, f), execFileSync('git', ['-C', ROOT, 'show', `f6aae683:integrations/pd-port/${f}`]))
+    const prevOut = join(tmp, 'prev-sig.pd'); execFileSync('python3', ['-I', join(PREV, 'maxpat2pd.py'), FIX('delay-scopes-sig'), '-o', prevOut, '--force'], { stdio: 'pipe' })
+    const prev = render(readFileSync(prevOut, 'utf8'), 0.1, '__send imp3 bang;')
+    expect(prev.log).toMatch(/signal outlet connect.*nonsignal inlet/)
+    expect(Math.max(...prev.out[1]!.map(Math.abs))).toBe(0)
+  })
 })
