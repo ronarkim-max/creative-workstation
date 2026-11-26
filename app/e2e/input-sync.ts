@@ -32,3 +32,4 @@ export async function settledAttr(loc: Locator, name: string, pattern?: RegExp):
   }, { message: `${name} 값이 멈춤${pattern ? ` (${pattern})` : ''}`, intervals: [50, 100, 100, 200] }).toBe(true)
   return value
 }
+
