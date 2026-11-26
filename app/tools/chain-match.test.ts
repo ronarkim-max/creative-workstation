@@ -2,7 +2,7 @@
  * FX-15 3차 — i119-chain 시험의 장부 고르기 규칙(e2e/chain-match.ts). 2차 규칙(Codex FAIL)이 틀리게 받던 경우를 재현하고 새 규칙이 거르는지.
  */
 import { describe, expect, it } from 'vitest'
-import { boundTo, continuedAfterBlocked, directNext, overwrittenBy, type Delivery, type Ev, type Read } from '../e2e/chain-match.ts'
+import { boundTo, continuedAfterBlocked, directNext, overwrittenBy, readsOf, type Delivery, type Ev, type Read, type ReadRec } from '../e2e/chain-match.ts'
 
 const reply = (m: number) => (m * 0.37) % 1
 const st = (key: string, program: string, value: number, sentAt: number, extra: Partial<Ev['steps'][number]> = {}) => ({ key, program, state: 'seen', value, sentAt, ...extra })
@@ -63,5 +63,21 @@ describe('i119-chain 장부 고르기', () => {
     // 원인 시각이 없는(appMs 없음) 막힌 뒤 Blender 단계도 이어짐으로 봄(설명 못 함)
     expect(continuedAfterBlocked({ id: 'e', steps: [blocked, st('b', 'blender', 0.2, 230)] }, 0, ['blender']).map((x) => x.key)).toEqual(['b'])
 
+  })
+  it('(e) 덮임 판정의 읽기는 받기 이름으로 고른 그 받기 하나만 — 다른 받기가 같은 값을 읽어도 섞지 않음(Codex 4차: 4차 판은 시험 값과 같은 값을 한 번이라도 읽은 받기를 모두 섞었음)', () => {
+    const t5 = 5000
+    const ds: Delivery[] = [{ src: 'test', value: 0.33, at: 1000 }, { src: 'test', value: 0.71, at: t5 + 1 }, { src: 'td', value: reply(0.4), at: t5 + 20, call: { value: 0.4, at: t5 } }]
+    const recs: ReadRec[] = [
+      { read: 'B', label: 'freq', value: 0.33, at: 1100 }, // 다른 받기가 우연히 과거 시험 값과 같은 값
+      { read: 'B', label: 'freq', value: reply(0.4), at: t5 + 30 }, // B가 먼저 TD 답과 같은 값을 읽음
+      { read: 'A', label: 'spin', value: 0.71, at: t5 + 40 }, // 진짜 TD 받기 A는 0.71을 읽음 → 덮이지 않음
+    ]
+    // 재현: 4차 판 고르기(시험 값과 같은 값을 읽은 받기 전부 → 섞음)
+    const sent = ds.filter((d) => d.src === 'test').map((d) => d.value), ids = new Set(recs.filter((r) => sent.some((v) => Math.abs(v - r.value) < 1e-9)).map((r) => r.read))
+    const old4: Read[] = recs.filter((r) => ids.has(r.read)).map((r) => ({ at: r.at, value: r.value }))
+    expect(overwrittenBy(ds, old4, 0.71, t5, reply)).not.toBeNull() // 잘못 덮임으로 봄(처리 유실을 다시 보내기로 가릴 수 있었음)
+    expect(overwrittenBy(ds, readsOf(recs, /(^|\W)spin(\W|$)/), 0.71, t5, reply)).toBeNull()
+    expect(() => readsOf(recs, /nothing/)).toThrow(/0개/)
+    expect(() => readsOf([...recs, { read: 'C', label: 'spin', value: 0, at: 0 }], /(^|\W)spin(\W|$)/)).toThrow(/2개/) // 이름이 겹치면 고르지 않음
   })
 })

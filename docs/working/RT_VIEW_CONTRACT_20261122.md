@@ -427,3 +427,8 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - [P2] GnGraph의 잰 크기 기억: 지운 노드·바뀐 그래프의 것이 남고, 같은 id의 다른 노드에도 옛 크기를 넘겼음 → 새 파일 `gn-measured.ts`(순수). 상자 모양 열쇠(종류·이름표·안 그룹·꺼짐·보이는 소켓과 이어짐·설정·숫자 설정·램프 점 수·곡선 점 수 — 값은 뺌)가 같을 때만 넘김 · 적을 때 지금 그래프에 없는 id와 모양이 바뀐 것을 버림 · 그래프 이름이 바뀌면 통째로 비움. 시험 `gn-measured.test.ts` 4(같은 모양 · 다른 모양 셋 · 지운 노드 100개 → 1 · 바뀐 것 없으면 같은 물체).
 - 작은 것: `canOffscreen` — 재다가 예외가 나면 기억하지 않고 다음에 다시 잼(안 됨이 분명할 때만 '안 됨' 기억) · probe 시험이 beforeEach/afterEach로 prototype을 원래대로(단언이 실패해도) · e2e 제목을 'MutationObserver가 본 style 변화 기준'으로 실제 검사 범위에 맞춤.
 - 시험: 단위 37(arch·responsibility 포함) · `tsc -b` · e2e blend-mat-graph·blend-gn-graph·expr-picture.
+
+### Codex 6차 고침(11-27 · REVIEW_CODEX_W1_VISUAL_6.md — 남은 것 하나)
+- [P2] 측정 알림 없이 노드만 지우면 기억한 크기가 남았음(정리가 `dimensions` 알림 때만 돌았음) → `GnGraph`가 **노드 목록(lay)이 바뀔 때마다** 정리(`recordMeasured(dims, lay.boxes, [])` — 바뀐 것이 없으면 같은 물체라 다시 그리지 않음). 시험은 컴포넌트 길: e2e `blend-gn-graph` 'Codex 6차' — 노드를 더해 6개를 다 잰 뒤 ResizeObserver를 멈춰(측정 알림이 앱에 안 닿게) 그 노드를 빼면 기억 수(`data-gn-measured`)가 5. 고치기 전 6으로 실패.
+- 그래프 전환: 기억을 통째로 비우는 것은 **그래프 이름이 바뀔 때만**이다. 이름이 같은 다른 그래프는 구별하지 않는다. 다만 위 정리와 '같은 id·같은 모양'일 때만 넘기는 규칙이 그 경우에도 옛 크기를 걸러낸다(모양까지 같으면 넘김).
+- `boxShape` 한계: 소켓의 `editable`(값 칸이 그려지나)은 이번에 넣음(시험 더함). 설정·숫자 설정은 **열쇠만** 보고 값·고를 수 있는 목록·범위는 보지 않는다(그 값이 상자 크기를 바꾸지 않는다고 보는 ASSUMPTION) — '모든 모양 바뀜을 잡는다'고 하지 않는다. 크기가 실제로 바뀌면 React Flow가 다시 재어 알린다.
