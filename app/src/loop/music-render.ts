@@ -56,7 +56,22 @@ function ensureCardinal() {
   if (cardinalModule()) return
   try { const bin = atob(wasmB64), b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); setCardinalModule(new (globalThis as unknown as { WebAssembly: { Module: new (b: Uint8Array) => object } }).WebAssembly.Module(b)) } catch { /* 못 하면 랙 트랙은 조용(상태 waiting-wasm) */ }
 }
-export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender {
+/**
+ * FX-06: 조금씩 그리기 — 같은 계산을 블록 묶음으로 끊어(step) 일꾼 스레드가 진행을 알리고 취소할 수 있게. renderMusic은 이것을 한 번에 끝까지 돌린 것이라
+ * 두 길의 결과는 비트까지 같다(같은 순서의 같은 연산 — 끊는 자리만 다름).
+ */
+export interface MusicRenderJob {
+  /** 그릴 전체 프레임(리미터 지연 보정 포함) */
+  readonly total: number
+  /** 지금까지 그린 프레임 */
+  readonly done: number
+  /** 블록 단위로 최대 maxFrames만큼 더 그림. 끝났으면 true */
+  step(maxFrames: number): boolean
+  /** 다 그린 뒤 결과(끝나기 전에 부르면 끝까지 그림) */
+  finish(): MusicRender
+}
+export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): MusicRender { return startMusicRender(music, o).finish() }
+export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): MusicRenderJob {
   ensureCardinal()
   const sr = o.sampleRate ?? 48000, bars = o.bars ?? music.bars, block = o.block ?? 128
   const tpb = o.ticksPerBar && o.ticksPerBar > 0 ? o.ticksPerBar : TICKS_PER_BAR
@@ -76,7 +91,10 @@ export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): Music
   const applied: MusicRender['applied'] = []
   let missed = 0, late = 0, overflow = 0, clipped = 0, nApplied = 0
   const bl = new Float32Array(block), br = new Float32Array(block)
-  for (let f = 0; f < total; f += block) {
+  let f = 0
+  const step = (maxFrames: number): boolean => {
+  const stop = Math.min(total, f + Math.max(block, maxFrames))
+  for (; f < stop; f += block) {
     const n = Math.min(block, total - f)
     const sl = n === block ? bl : bl.subarray(0, n), sr2 = n === block ? br : br.subarray(0, n)
     if (o.pdSends) { const v = o.pdSends(Math.max(0, frameToTick(f, player.bpm, sr, player.seg))); for (const t of music.tracks) if (t.pd) for (const [k, x] of Object.entries(v)) dsp.rackMessage(t.id, { send: k, v: x }) }
@@ -88,13 +106,22 @@ export function renderMusic(music: PlayMusic, o: MusicRenderOptions = {}): Music
       ;({ missed, late, overflow, clipped } = r); nApplied = r.applied.length ? nApplied + r.applied.length / 3 : nApplied
     }
   }
+  return f >= total
+  }
+  let result: MusicRender | null = null
+  const finish = (): MusicRender => {
+  if (result) return result
+  while (!step(Infinity)) { /* 끝까지 */ }
   const L = lat ? FL.slice(lat) : FL, R = lat ? FR.slice(lat) : FR
   let peak = 0, sum = 0
   for (let i = 0; i < frames; i++) { const a = Math.max(Math.abs(L[i]!), Math.abs(R[i]!)); if (a > peak) peak = a; sum += (L[i]! * L[i]! + R[i]! * R[i]!) / 2 }
-  return {
+  result = {
     L, R, sampleRate: sr, frames,
     plan: sortEvents(sent.map(({ n: _n, id: _id, frame: _f, ...e }) => e as PlanEvent)).map((e) => ({ ...e, frame: framesBetween(music, seg.tick, e.tick, sr) + seg.frame })),
     applied, stats: { missed, late, overflow, clipped, applied: nApplied, voicesLeft: dsp.activeVoices() },
     missingSamples: missing, peak, rms: Math.sqrt(sum / Math.max(1, frames)), latency: lat,
   }
+  return result
+  }
+  return { total, get done() { return Math.min(f, total) }, step, finish }
 }

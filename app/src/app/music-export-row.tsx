@@ -1,0 +1,97 @@
+/**
+ * FX-06 음악 내보내기 줄(음악 편집 ⋯ 칸 안 — 새 패널 없음): WAV(섞은 것 + 이벤트 로그) · 스템(들리는 트랙마다 WAV — ZIP 하나로 내려받기 한 번) · 형식 · 진행·취소.
+ * 계산은 일꾼 스레드(music-export.ts — 같은 renderMusic, 결과 비트 같음). 예전 exportWav(music-editor.tsx)의 파일 이름·이벤트 로그·알림 글은 그대로.
+ */
+import { useRef, useState, useSyncExternalStore } from 'react'
+import { Circle, Download, Square, X } from 'lucide-react'
+import { WAV_FORMATS } from '../loop/music-wav.ts'
+import { fmtDb } from '../loop/loudness.ts'
+import type { MusicRenderOptions } from '../loop/music-render.ts'
+import type { PlayMusic } from '../loop/music-player.ts'
+import { audibleTracks } from '../loop/music-stem.ts'
+import { ExportCancelled, encodeRecorded, exportMusic, type ExportProgress, type ExportRun } from './music-export.ts'
+import { musicRecorder, type Recording } from './music-record.ts'
+
+export interface ExportSpec { music: PlayMusic; opts: Omit<MusicRenderOptions, 'files' | 'pdSends'>; what: string; name: string
+  /** FX-12: 실시간에만 소리를 바꾸는 연결(loop/music-live-inputs.ts) — 오프라인 내보내기에는 빠짐을 알림 */
+  live?: string[] }
+export interface MusicExportState { busy: { kind: 'wav' | 'stems'; p: ExportProgress | null } | null; start: (kind: 'wav' | 'stems', spec: ExportSpec) => void; cancel: () => void }
+
+export function download(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
+/** 파일 이름에 못 쓰는 글자(Windows·Chrome — 예: 예제 이름의 ':')는 '_'로 — 그대로 두면 브라우저가 이름을 버리고 'download'로 받음 */
+export const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 120) || '음악'
+/** FX-12: 오프라인 내보내기는 같은 작품을 다시 계산 — 실시간 연결 값은 안 들어감(정직하게) */
+const liveNote = (spec: ExportSpec) => (spec.live?.length ? ` · ⚠ 실시간 연결 값(${spec.live.join(' · ')})은 빠진 소리예요 — 들은 그대로는 ● 녹음` : '')
+const pct = (p: ExportProgress | null) => (p && p.total ? Math.floor(((p.job + p.done / p.total) / p.jobs) * 100) : 0)
+
+export function useMusicExport(notify: (s: string) => void, wavFormat: string): MusicExportState {
+  const [busy, setBusy] = useState<MusicExportState['busy']>(null)
+  const run = useRef<ExportRun | null>(null)
+  const start = (kind: 'wav' | 'stems', spec: ExportSpec) => {
+    if (run.current) return
+    const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
+    const stems = kind === 'stems' ? audibleTracks(spec.music) : []
+    if (kind === 'stems' && !stems.length) { notify('들리는 트랙이 없어요(뮤트·솔로를 확인하세요)'); return }
+    setBusy({ kind, p: null })
+    spec = { ...spec, name: fileSafe(spec.name) }
+    const stemNames = Object.fromEntries(spec.music.tracks.map((t) => [t.id, t.name]))
+    const r = exportMusic(spec.music, spec.opts, { mix: kind === 'wav', stems, encode: { format: fmt.format, name: spec.name, stemNames }, onProgress: (p) => setBusy({ kind, p }) })
+    run.current = r
+    r.promise.then(({ out }) => {
+      if (!out) throw new Error('파일을 못 만들었어요')
+      for (const f of out.files) download(new Blob([f.bytes as unknown as BlobPart], { type: f.name.endsWith('.wav') ? 'audio/wav' : f.name.endsWith('.zip') ? 'application/zip' : 'application/json' }), f.name)
+      const x = out.summary
+      if (kind === 'wav') notify(`WAV 내보냄 · ${fmt.label} · ${spec.what} ${x.seconds.toFixed(2)}초 · 음 ${x.notes}개 · 통합 ${fmtDb(x.lufs)} LUFS · 트루피크 ${fmtDb(x.truePeakDb)} dBTP(근사)${x.clipped ? ` · 클립 ${x.clipped}` : ''}${x.wavClipped ? ` · 넘친 샘플 ${x.wavClipped}` : ''}${x.missing ? ` · 없는 샘플 ${x.missing}개(소리 없음)` : ''}${r.where === 'main' ? ' · 화면 줄에서 그림(스레드 없음)' : ''}${liveNote(spec)}`)
+      else notify(`스템 ${x.count}개 내보냄(ZIP 하나) · ${fmt.label} · ${spec.what} — 트랙마다 그 트랙만 솔로(센드 리턴·마스터 포함 · 리미터가 따로 걸려 스템의 합은 섞은 것과 조금 다를 수 있음)${liveNote(spec)}`)
+    }, (e: unknown) => notify(e instanceof ExportCancelled ? '내보내기를 취소했어요 — 파일을 만들지 않았어요' : `내보내기 실패: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => { run.current = null; setBusy(null) })
+  }
+  return { busy, start, cancel: () => run.current?.cancel() }
+}
+
+/** 진행 표시 + 취소(⋯ 칸이 닫혀도 보이게 음악 막대에) */
+export function ExportBusy({ x }: { x: MusicExportState }) {
+  if (!x.busy) return null
+  const n = pct(x.busy.p)
+  return <span className="music-export-busy" role="status" aria-label="내보내기 진행">{x.busy.kind === 'stems' ? '스템' : 'WAV'} 내보내는 중 {n}%{x.busy.p && x.busy.p.jobs > 1 ? ` (${x.busy.p.job + 1}/${x.busy.p.jobs})` : ''}
+    <progress max={100} value={n} aria-label="내보내기 진행률" /><button className="music-mini" aria-label="내보내기 취소" title="내보내기 취소" onClick={x.cancel}><X aria-hidden="true" size={12} /></button></span>
+}
+
+export function ExportButtons({ x, spec, disabled }: { x: MusicExportState; spec: () => ExportSpec; disabled: boolean }) {
+  return <>
+    <button onClick={() => x.start('wav', spec())} disabled={disabled || !!x.busy} aria-label="WAV 내보내기"><Download aria-hidden="true" size={13} strokeWidth={1.7} /> WAV</button>
+    <button onClick={() => x.start('stems', spec())} disabled={disabled || !!x.busy} aria-label="스템 내보내기" title="들리는 트랙마다 WAV 하나를 ZIP 하나로(그 트랙만 솔로 — 같은 엔진·같은 마스터)">Stems</button>
+  </>
+}
+
+/**
+ * FX-12 들은 그대로 녹음(내보내기 줄의 한 단추 — 새 패널 없음): 재생 중 누르면 처리기 마스터 출력을 녹음, 다시 누르거나 재생을 멈추면 WAV로.
+ */
+export function useMusicRecord(notify: (s: string) => void, wavFormat: string, name: () => string) {
+  const view = useSyncExternalStore(musicRecorder.subscribe, musicRecorder.getView)
+  const save = (p: Promise<Recording>) => {
+    const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
+    void p.then(async (r) => {
+      if (!r.L.length) { notify('녹음한 소리가 없어요'); return }
+      const secs = r.L.length / r.sampleRate, dropped = r.dropped
+      const out = await encodeRecorded(r.L, r.R, r.sampleRate, { format: fmt.format, name: fileSafe(name()), stemNames: {} })
+      for (const f of out.files) download(new Blob([f.bytes as unknown as BlobPart], { type: 'audio/wav' }), f.name)
+      notify(`녹음 WAV 내보냄(들은 그대로 — 처리기 마스터 출력, 실시간 연결 값 포함 · 듣기 볼륨 앞) · ${fmt.label} · ${secs.toFixed(2)}초 · 통합 ${fmtDb(out.summary.lufs)} LUFS · 트루피크 ${fmtDb(out.summary.truePeakDb)} dBTP(근사)${dropped > 0 ? ` · ⚠ 화면이 늦어 ${dropped}프레임을 못 받았어요(그 자리는 빠짐)` : dropped < 0 ? ' · ⚠ 처리기 끝 알림이 없어 받은 데까지' : ''}${out.summary.wavClipped ? ` · 넘친 샘플 ${out.summary.wavClipped}` : ''}`)
+    }, (e: unknown) => notify(`녹음을 못 남겼어요: ${e instanceof Error ? e.message : String(e)}`))
+  }
+  return {
+    on: view.on, seconds: view.seconds,
+    toggle: () => {
+      if (view.on) { save(musicRecorder.stop()); return }
+      const r = musicRecorder.start(save)
+      if (r === 'not-playing') notify('재생 중에 녹음해요 — 먼저 재생을 누르세요(녹음은 이 작품이 내는 소리 그대로)')
+    },
+  }
+}
+export function RecordButton({ rec }: { rec: ReturnType<typeof useMusicRecord> }) {
+  return <button onClick={rec.toggle} aria-pressed={rec.on} aria-label={rec.on ? '녹음 멈추고 저장' : '들은 그대로 녹음'} title="재생 중 이 작품이 실제로 낸 소리(실시간 연결 값 포함)를 그대로 WAV로 — WAV 단추는 같은 작품을 다시 계산(연결 값 없음)">{rec.on ? <><Square aria-hidden="true" size={11} fill="currentColor" /> 녹음 {rec.seconds.toFixed(1)}초</> : <><Circle aria-hidden="true" size={11} fill="currentColor" /> 녹음</>}</button>
+}

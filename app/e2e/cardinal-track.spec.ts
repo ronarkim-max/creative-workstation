@@ -48,7 +48,7 @@ test('@realtime 카디널 엔진 트랙: 켜기 → 재생(wasm 소리 · 적용
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this) } })()`)
   await openMore(page)
   await page.getByRole('button', { name: 'WAV 내보내기' }).click()
-  await page.waitForFunction('globalThis.__cwBlobs.length >= 2')
+  await expect.poll(() => page.evaluate('globalThis.__cwBlobs.length'), { timeout: 30_000 }).toBeGreaterThanOrEqual(2) // FX-06: 내보내기가 일꾼 스레드라 바로 안 옴 — 배포본 CSP(unsafe-eval 없음)에서 문자열 waitForFunction 대신
   const out = await page.evaluate(`(async () => { const [w, j] = globalThis.__cwBlobs; return { wav: Array.from(new Uint8Array(await w.arrayBuffer())), json: await j.text() } })()`) as { wav: number[]; json: string }
   const b = Buffer.from(out.wav)
   expect(b.toString('ascii', 0, 4)).toBe('RIFF')

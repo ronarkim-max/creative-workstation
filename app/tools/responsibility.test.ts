@@ -74,7 +74,7 @@ describe('CW-006 책임 지도 ↔ 코드', () => {
   })
   it('따로 도는 실행기(Worker·AudioWorklet)는 이 목록뿐 — 기능마다 새 엔진을 만들지 않음', () => {
     const workers = all.filter(({ s }) => /new Worker\(/.test(s)).map(({ p }) => p)
-    expect(workers, 'Worker를 만드는 파일').toEqual(['app/blend-gl-remote.ts', 'app/js-box.ts', 'app/replay-offload.ts' /* PERF-WORKER-01: 같은 순수 계산(replayedSoundEffect)을 화면 밖 줄에서 — 새 엔진 아님 */])
+    expect(workers, 'Worker를 만드는 파일').toEqual(['app/blend-gl-remote.ts', 'app/js-box.ts', 'app/music-export.ts' /* FX-06: 같은 음악 WAV 계산(renderMusic — 비트 같음)을 화면 밖 줄에서 · 진행·취소 — 새 엔진 아님 */, 'app/replay-offload.ts' /* PERF-WORKER-01: 같은 순수 계산(replayedSoundEffect)을 화면 밖 줄에서 — 새 엔진 아님 */])
     const worklets = found(/addModule\(workletUrl\(['"]([\w-]+)['"]\)\)/g).map((w) => `AudioWorklet:${w}`)
     expect(['Worker:js-box', 'Worker:blend-gl', ...worklets].sort()).toEqual(Object.keys(EXECUTORS).sort())
     expect(all.some(({ s }) => /new SharedWorker\(|navigator\.serviceWorker\.register/.test(s))).toBe(false)

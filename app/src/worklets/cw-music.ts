@@ -2,7 +2,8 @@
  * 음악 처리기(AudioWorklet 'cw-music', MUSIC-V1 · MUSIC-PRO 3). **이 파일이 처리기 묶음의 입구**다 — tools/music-worklet-bundle.ts가 rolldown으로
  * 이 파일과 가져오는 것(재생기·계획기·엔진·랙)을 IIFE 글 하나로 묶어 assets/cw-music-worklet.js로 내보낸다(vite.config cwWorklets · 개발 서버도 같은 글).
  * 시퀀서 시계는 여기 있다: MusicPlayer(loop/music-player.ts)가 소리 스레드 안에서 스스로 계획한다 — 메인 스레드(화면)가 멈춰도 놓치지 않음.
- * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01).
+ * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01)
+ *  · rec-start · rec-buf · rec-stop(FX-12 들은 그대로 녹음: 이 처리기가 내는 마스터 출력을 조각으로 메인에 — 조각 버퍼는 메시지 처리에서만 만들고(소리 그리기 중 할당 없음) 메인이 돌려줌, 모자라면 버린 프레임을 셈).
  * 보고(report)는 약 4096프레임마다 한 번: 적용·놓침·넘침·보이스·미터 + 새로 계획한 이벤트·편집 기록·구간. play·편집 직후에는 구간(seg)을 바로 알림.
  * 구간·보고에는 재생 번호(run — play 메시지가 줌)가 실림: 멈춘 동안의 보고에도 지난 재생의 구간이 남아 있기 때문(PLAY-START-01).
  * WAV 내보내기(loop/music-render.ts)도 같은 MusicPlayer를 같은 순서로 부른다.
@@ -36,6 +37,8 @@ class CwMusic extends AudioWorkletProcessor {
   cardinalNote = ''
   pdNote = ''
   last: number
+  /** FX-12 녹음: 켬 · 번호 · 조각 길이 · 빈 조각 · 채우는 조각 · 그 안 자리 · 버린 프레임 · 녹음한 프레임 */
+  rec: { id: number; size: number; pool: [Float32Array, Float32Array][]; cur: [Float32Array, Float32Array] | null; pos: number; dropped: number; frames: number; start: number } | null = null
   constructor(options?: { processorOptions?: { epoch?: number; renderQuantumSize?: number } }) {
     super()
     const o = (options && options.processorOptions) || {}
@@ -78,13 +81,33 @@ class CwMusic extends AudioWorkletProcessor {
         setPdModule(m); this.p.refreshGraph(); break
       }
       case 'pd-send': if (typeof d.track === 'string') this.e.rackMessage(d.track, { send: d.name, v: d.v }); break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd)
+      case 'rec-start': { // 조각 버퍼를 여기서(메시지 처리) 미리 만듦 — 그리기 중 할당 없음
+        const size = Math.max(1024, Math.min(1 << 18, (d.size | 0) || 16384)), n = Math.max(2, Math.min(64, (d.pool | 0) || 16))
+        this.rec = { id: d.id | 0, size, pool: Array.from({ length: n }, () => [new Float32Array(size), new Float32Array(size)] as [Float32Array, Float32Array]), cur: null, pos: 0, dropped: 0, frames: 0, start: currentFrame }
+        break
+      }
+      case 'rec-buf': if (this.rec && d.L instanceof Float32Array && d.R instanceof Float32Array && d.L.length === this.rec.size) this.rec.pool.push([d.L, d.R]); break
+      case 'rec-stop': { const r = this.rec; if (!r) break; this.rec = null; if (r.cur && r.pos) this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.pos, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); this.port.postMessage({ kind: 'rec-end', epoch: this.epoch, id: r.id, frames: r.frames, dropped: r.dropped, start: r.start, sampleRate }); break }
       case 'ping': this.port.postMessage({ kind: 'pong', epoch: this.epoch, frame: currentFrame, token: d.token }); break
+    }
+  }
+  /** FX-12: 이 블록의 마스터 출력(작품이 낸 소리 그대로 — 듣기 볼륨·듣기 보호 리미터 앞)을 조각에 이어 씀. 조각이 차면 메인에 넘김(버퍼째) */
+  record(L: Float32Array, R: Float32Array) {
+    const r = this.rec!
+    let i = 0
+    while (i < L.length) {
+      if (!r.cur) { const b = r.pool.pop(); if (!b) { r.dropped += L.length - i; return } r.cur = b; r.pos = 0 }
+      const k = Math.min(L.length - i, r.size - r.pos)
+      r.cur[0].set(L.subarray(i, i + k), r.pos); r.cur[1].set(R.subarray(i, i + k), r.pos)
+      r.pos += k; i += k; r.frames += k
+      if (r.pos === r.size) { this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.size, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); r.cur = null }
     }
   }
   process(_inputs: unknown, outputs: Float32Array[][]) {
     const o = outputs[0]; if (!o || !o[0]) return true
     const L = o[0], R = o[1] || o[0]
     this.p.process(L, R, L.length, currentFrame)
+    if (this.rec) this.record(L, R)
     if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; r.run = this.run; (r as Msg).cardinalWasm = !!cardinalModule(); (r as Msg).pdWasm = !!pdModule(); if (this.pdNote) (r as Msg).pdNote = this.pdNote; if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r); this.last = currentFrame }
     return true
   }

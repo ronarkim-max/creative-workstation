@@ -4,9 +4,7 @@
  * 입력 칸에 포커스가 있으면 전역 단축키가 가로채지 않는다(입력이 먼저). Ctrl+Z는 앱의 실행 취소(같은 저장소)로 간다.
  */
 import { CARDINAL_DEFAULT_PATCH } from '../model/music-cardinal.ts'
-import { loadCardinal } from './cardinal-wasm-load.ts'
 import { PD_DEFAULT_PATCH } from '../model/music-pd.ts'
-import { loadPd } from './pd-wasm-load.ts'
 import { PdPanel } from './pd-panel.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { aiCollabBus } from './ai-collab-bus.ts'
@@ -23,11 +21,10 @@ import { MUSIC_EXAMPLES, musicExample, type MusicExampleId } from '../model/musi
 import { musicBeatsPerBar, musicOrEmpty } from '../model/timeline.ts'
 import { playMusicOf } from '../loop/play-music.ts'
 import { worldLoop, worldLoopOps } from '../model/world-loop.ts'
-import { renderMusic } from '../loop/music-render.ts'
-import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
+import { WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
 import { sampleWhy, sessionSamples, useSampleRestore } from './music-sample-store.ts'
-import { fmtDb, measureLoudness } from '../loop/loudness.ts'
+import { fmtDb } from '../loop/loudness.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import { blendLinkRun } from './blend-link-run.ts' // #112: 3D 계산 값이 움직이는 연주 값(작품은 그대로)을 엔진에 보낼 사본에 입힘
 import { StepDetail } from './music-detail.tsx'
@@ -44,9 +41,11 @@ import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
 import './music.css'
 import './ui-v3.css'
-import { ArrowDown, ArrowUp, Copy, Download, FlipHorizontal2, Play, Plus, Redo2, Square, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, FlipHorizontal2, Play, Plus, Redo2, Square, Trash2, Undo2, X } from 'lucide-react'
 import { MoreMenu } from './more-menu.tsx'
 import { MasterGraph, TrackMeter } from './rack-graphs.tsx'
+import { ExportBusy, ExportButtons, RecordButton, useMusicExport, useMusicRecord, type ExportSpec } from './music-export-row.tsx'
+import { liveMusicInputs } from '../loop/music-live-inputs.ts'
 
 export interface Sel { track: string; idx: number[]; anchor: number }
 
@@ -171,19 +170,15 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     if (ok) notify(`붙여넣음 ${info.applied}칸${info.dropped ? ` · 길이 밖 ${info.dropped}칸 버림` : ''}${info.locksDropped ? ` · 같은 모듈이 없어 락 ${info.locksDropped}개 빠짐` : ''}`)
   }
 
-  const exportWav = async () => {
-    if (playMusic.tracks.some((t) => t.cardinal)) await loadCardinal() // CARDINAL-WASM-01: 카디널 트랙은 같은 wasm으로 그림
-    if (playMusic.tracks.some((t) => t.pd)) await loadPd() // PD-LITE-01: Pd 트랙도 같은 wasm으로 그림
+  // FX-06: 내보내기는 일꾼 스레드에서(같은 renderMusic — 진행·취소·스템, music-export-row.tsx)
+  const exporter = useMusicExport(notify, wavFormat)
+  const rec = useMusicRecord(notify, wavFormat, () => snap.document.name || '음악') // FX-12: 들은 그대로 녹음
+  const exportSpec = (): ExportSpec => {
     // ARRANGE-01: 편곡한 작품은 시작 마디부터 편곡 끝(마디로 올림)까지 통째로 · 되풀이 구간은 따르지 않음(곧게 그림). 편곡 전 작품은 지금처럼 Bars 마디
     const endTick = arrangementEnd(raw), fromTick = (fromBar - 1) * TPB
     const range = endTick !== null && endTick > fromTick ? { from: fromTick, to: Math.ceil(endTick / TPB) * TPB } : null
-    const r = renderMusic(playMusic, { sampleRate: 48000, tail: 0, ticksPerBar: TPB, ...(range ? { range } : { fromBar: fromBar - 1 }) })
-    const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
-    const w = stereoWav(r.L, r.R, r.sampleRate, fmt.format)
-    download(new Blob([w.bytes as unknown as BlobPart], { type: 'audio/wav' }), `${snap.document.name || '음악'}.wav`)
-    download(new Blob([JSON.stringify({ bpm: music.bpm, sampleRate: r.sampleRate, frames: r.frames, wav: { ...fmt.format, seed: fmt.format.dither ? (fmt.format.seed ?? WAV_DITHER_SEED) : undefined }, plan: r.plan, applied: r.applied, stats: r.stats }, null, 1)], { type: 'application/json' }), `${snap.document.name || '음악'}.events.json`)
-    const lu = measureLoudness([r.L, r.R], r.sampleRate)
-    notify(`WAV 내보냄 · ${fmt.label} · ${fromBar}마디부터 ${range ? (range.to - range.from) / TPB : music.bars}마디${bpb !== 4 ? `(${bpb}박 마디)` : ''}${range ? '(편곡 끝까지)' : ''} ${(r.frames / r.sampleRate).toFixed(2)}초 · 음 ${r.applied.length}개 · 통합 ${fmtDb(lu.integrated)} LUFS · 트루피크 ${fmtDb(lu.truePeakDb)} dBTP(근사)${r.stats.clipped ? ` · 클립 ${r.stats.clipped}` : ''}${w.clipped ? ` · 넘친 샘플 ${w.clipped}` : ''}${r.missingSamples.length ? ` · 없는 샘플 ${r.missingSamples.length}개(소리 없음)` : ''}`)
+    return { live: liveMusicInputs(snap.document), music: playMusic, opts: { sampleRate: 48000, tail: 0, ticksPerBar: TPB, ...(range ? { range } : { fromBar: fromBar - 1 }) }, name: snap.document.name || '음악',
+      what: `${fromBar}마디부터 ${range ? (range.to - range.from) / TPB : music.bars}마디${bpb !== 4 ? `(${bpb}박 마디)` : ''}${range ? '(편곡 끝까지)' : ''}` }
   }
   const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), arrangeView.get().pos); if (musicTransport.state === 'failed') notify(musicTransport.error) }
 
@@ -229,6 +224,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         </div>
         <div className="mb-group mb-monitor" role="group" aria-label="모니터 묶음">
         <span className="music-status" aria-live="polite">{transport === 'playing' ? '재생 중' : transport === 'failed' ? '소리를 못 켬' : '멈춤'}{report ? ` · 보이스 ${report.voices} · 놓침 ${report.missed}${report.clipped ? ` · 클립 ${report.clipped}` : ''}` : ''}</span>
+        <ExportBusy x={exporter} />{rec.on && <button className="music-rec-on" role="status" aria-label="녹음 중" title="녹음 멈추고 저장" onClick={rec.toggle}>● 녹음 {rec.seconds.toFixed(1)}초</button>}
         <MasterGraph />{report?.master && <span className="music-meter" aria-label="마스터 계량" title="단기 LUFS(3초) · 최근 트루피크(4배 보간) · 리미터 이득 — BS.1770 원문 대조 전 근사">LUFS {fmtDb(report.master.lufsS)} · TP {fmtDb(report.master.tpDb)}{report.master.grDb < -0.05 ? ` · GR ${fmtDb(report.master.grDb)}` : ''}</span>}
         </div>
         <MoreMenu label="음악 더 보기" open={more} setOpen={setMore}>
@@ -242,7 +238,8 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
         <button onClick={() => apply(() => musicExample(example, newMusicId), `예시 ${music.tracks.length ? '로 바꾸기' : '넣기'} · ${MUSIC_EXAMPLES.find((x) => x.id === example)!.label}`)} title="지금 음악을 이 예시로 바꿈(실행 취소로 되돌림)">{music.tracks.length ? '예시로 바꾸기' : '예시 넣기'}</button>
           </div>
           <div className="more-row" role="group" aria-label="내보내기 묶음">
-        <button onClick={exportWav} disabled={!music.tracks.length} aria-label="WAV 내보내기"><Download aria-hidden="true" size={13} strokeWidth={1.7} /> WAV</button>
+        <ExportButtons x={exporter} spec={exportSpec} disabled={!music.tracks.length} />
+        <RecordButton rec={rec} />
         <select aria-label="WAV 형식" title="내보내기 형식(작품에 저장 안 됨). 정수로 줄일 때만 마지막에 한 번 TPDF 디더(시드 고정 — 같은 작품은 같은 파일)" value={wavFormat} onChange={(e) => setWavFormat(e.target.value)}>{WAV_FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
           </div>
           <div className="more-row" role="group" aria-label="듣기 묶음">
@@ -312,8 +309,3 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
 }
 
 const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i)
-function download(blob: Blob, name: string) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-}
