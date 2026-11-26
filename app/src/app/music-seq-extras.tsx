@@ -98,7 +98,7 @@ export function SeqExtras({ api, focusTrack }: { api: MusicApi; focusTrack: stri
           <span>{t?.name ?? '?'} · {WHATS.find((w) => w[0] === o.what)?.[1]}{o.what === 'lane' ? ` (${t?.lanes?.find((l) => l.id === o.lane)?.name ?? '?'})` : ''} → <b>{APP_LABEL[o.app]}</b> <code>{o.app === 'blender' ? `Seq out · ${o.name}` : outAddress(o)}</code></span>
           {o.what !== 'note' && <><label>Min <input type="number" aria-label={`${o.name} Min`} value={o.min} step="any" onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) api.apply((m) => updateOut(m, o.id, { min: v }), `Out min · ${o.name}`) }} /></label>
             <label>Max <input type="number" aria-label={`${o.name} Max`} value={o.max} step="any" onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) api.apply((m) => updateOut(m, o.id, { max: v }), `Out max · ${o.name}`) }} /></label></>}
-          {o.app === 'pd' && <span className="out-status" title={view.last.pd ?? ''}>{view.last.pd ? view.last.pd.slice(0, 40) : 'Pd: 결합 대기'}</span>}
+          {o.app === 'pd' && <span className="out-status" title={view.last.pd ?? ''}>{view.last.pd ? view.last.pd.slice(0, 40) : `앱 안 Pd [r cw_seq_${o.name}]`}</span>}
           {o.app === 'blender' && <span className="out-status">3D 잇기에서 고르기</span>}
           <button aria-label={`${o.name} 출력 삭제`} onClick={() => api.apply((m) => removeOut(m, o.id), `Out delete · ${o.name}`)}>×</button>
         </div>
