@@ -141,7 +141,8 @@ class Converter:
         self.db, self.libs, self.fudi, self.order = db, set(libs), fudi, order
         self.report = {'evidence': 'RECONSTRUCTED (objects.json rules — not opened in a real Pd engine)', 'engine_checked': False,
                        'libs': sorted(self.libs), 'converted': [], 'unconverted': [], 'dropped_cords': [], 'warnings': [], 'needs_declare': [], 'port_moves': [],
-                       'event_order': [], 'order_mode': order, 'output': 'fudi' if fudi else 'pd', 'delay_lines': []}
+                       'event_order': [], 'order_mode': order, 'output': 'fudi' if fudi else 'pd', 'delay_lines': [], 'ports': []}
+        self._port_memo, self._port_busy = {}, set()  # 하위 패치 입출구 신호 판정(11-26 남은 것 ②)
         self._tap_seq, self._taken = 0, set()  # 지연선 이름: 변환 전체에서 하나씩 발급(11-26 항목 3) · 패치에 이미 쓰인 낱말은 피함
 
     def warn(self, where, msg):
@@ -189,10 +190,12 @@ class Converter:
                 return ('floatatom', x, y, '5 0 0 0 - - - 0', 1, 1)
             return ('obj', x, y, pd + (' 1 2' if pd == 'dac~' else ''), None, None)
         if mc in ('inlet', 'outlet'):
-            name = mc + ('~' if b.get('_signal') else '')
-            if b.get('_signal') is None:
-                self.warn(where, f'{mc}: could not tell signal or control — used control {mc}')
-            self.report['converted'].append({'at': where, 'max': mc, 'pd': name, 'how': 'port (signal guessed from cords)'})
+            sig, basis, srcs = b.get('_signal', (None, 'no cords', []))
+            name = mc + ('~' if sig else '')
+            if sig is None:
+                self.warn(where, f'{mc}: could not tell signal or control ({basis}) — used control {mc}; check by hand')
+            self.report['ports'].append({'at': where, 'max': mc, 'pd': name, 'signal': sig, 'basis': basis, 'sources': srcs})
+            self.report['converted'].append({'at': where, 'max': mc, 'pd': name, 'how': f'port (signal from cords: {basis})'})
             return ('obj', x, y, name, None, None)
         if mc != 'newobj':
             return self.unconverted(where, x, y, mc, [], f'Max UI/box class "{mc}" has no converter rule')
@@ -265,18 +268,112 @@ class Converter:
         self.report['unconverted'].append({'at': where, 'max': ' '.join([name] + args), 'why': why})
         return ('obj', x, y, ' '.join(['max/' + (name or 'box')] + args), None, None, 'unconverted')
 
-    def patcher(self, p, path='', depth=0):
-        if depth > 16:
-            raise ValueError('subpatch depth > 16')
+    # ── 하위 패치 입출구의 신호 여부(11-26 남은 것 ② · 사용자 '코드로') ──
+    # 옛 규칙: inlet/outlet 상자가 닿은 이웃 이름 끝이 `~`면 신호. [p …]·[patcher …] 이웃은 이름에 ~가 없어, 하위 패치에서 신호를 받는 outlet이
+    # 제어 outlet이 됐다(진짜 Pd: "signal outlet connect to nonsignal inlet" — 선이 안 생기고 무음). 이제 선의 **출처 출구**의 종류를 본다:
+    # [p] 출구 = 안쪽 outlet(x 차례 — Max·Pd 모두 입출구 차례는 x)의 판정(다단 재귀) · 하위 패치 inlet = 바깥에서 그 입구로 오는 선의 출처 ·
+    # 그 밖은 저장된 outlettype → objects.json max.outlets 종류 → 이름 끝 ~(옛 규칙, 추정) 차례. 끝내 모르면 추측하지 않고 None(보고 ports·경고).
+    SIGNAL_TYPES = ('signal', 'multichannelsignal', 'signal?')
+
+    @staticmethod
+    def _canvas(p):
         boxes = [w['box'] for w in p.get('boxes', [])]
         lines = [w['patchline'] for w in p.get('lines', [])]
+        def xorder(mc):
+            ps = [(i, b) for i, b in enumerate(boxes) if b.get('maxclass') == mc]
+            ps.sort(key=lambda t: ((t[1].get('patching_rect') or [0])[0], t[0]))
+            return [b['id'] for _, b in ps]
+        return {'boxes': boxes, 'lines': lines, 'byid': {b['id']: b for b in boxes}, 'ins': xorder('inlet'), 'outs': xorder('outlet')}
+
+    def _src_kind(self, cv, inlet_sig, sid, so, depth):
+        """출처 상자 sid의 출구 so → ('signal'|'control'|None, 근거)."""
+        b = cv['byid'].get(sid)
+        if not b:
+            return None, 'source box not found'
+        mc = b.get('maxclass', '')
+        if mc == 'inlet':
+            return self._port_sig(cv, inlet_sig, sid, depth)
+        name = self.box_class(b)
+        if mc == 'newobj' and name in ('p', 'patcher') and isinstance(b.get('patcher'), dict) and depth < 16:
+            key = id(b)
+            if key not in self._port_busy:  # 하위 패치를 거쳐 되돌아오는 고리 → 이 길로는 모름
+                self._port_busy.add(key)
+                try:
+                    child = self._canvas(b['patcher'])
+                    isig = tuple(self._into(cv, inlet_sig, sid, k, depth)[0] for k in range(len(child['ins'])))
+                    outs = self._sub_outs(b['patcher'], child, isig, depth + 1)
+                finally:
+                    self._port_busy.discard(key)
+                if so < len(outs) and outs[so][0] is not None:
+                    return ('signal' if outs[so][0] else 'control'), f'subpatch [{b.get("text", "")}] outlet {so}: {outs[so][1]}'
+        ot = b.get('outlettype') or []
+        if so < len(ot) and ot[so]:
+            return ('signal' if ot[so] in self.SIGNAL_TYPES else 'control'), f'saved outlettype {ot[so]} of [{b.get("text", mc)}]'
+        o = self.db.get(name)
+        if o and isinstance(o['max'].get('outlets'), list) and o['max']['outlets']:
+            ts = [str(t.get('type') or '') for t in o['max']['outlets']]
+            ks = {('signal' in t) for t in ts if t}
+            if len(ks) == 1 and all(ts):
+                return ('signal' if ks.pop() else 'control'), f'objects.json {name} outlets'
+            if so < len(ts) and ts[so]:
+                return ('signal' if 'signal' in ts[so] else 'control'), f'objects.json {name} outlet {so}'
+        if name.endswith('~'):
+            return 'signal', f'[{name}] name ends with ~ (guess, not in objects.json)'
+        if mc not in ('newobj', 'inlet', 'outlet'):
+            return 'control', f'Max {mc} box (control)'
+        return None, f'[{b.get("text", name)}] outlet {so}: no outlettype, not in objects.json, no ~'
+
+    def _into(self, cv, inlet_sig, did, di, depth):
+        """상자 did의 입구 di로 들어오는 선들 → (True|False|None, 근거, 출처 목록)."""
+        ks = [(l['source'], self._src_kind(cv, inlet_sig, l['source'][0], l['source'][1], depth)) for l in cv['lines']
+              if l['destination'][0] == did and l['destination'][1] == di]
+        srcs = [{'from': f'{s[0]}:{s[1]}', 'kind': k[0], 'basis': k[1]} for s, k in ks]
+        if any(k[0] == 'signal' for _, k in ks):
+            return True, next(k[1] for _, k in ks if k[0] == 'signal'), srcs
+        if ks and all(k[0] == 'control' for _, k in ks):
+            return False, 'all sources control', srcs
+        if not ks:
+            return None, 'no cords', srcs
+        return None, '; '.join(k[1] for _, k in ks if k[0] is None), srcs
+
+    def _port_sig(self, cv, inlet_sig, bid, depth):
+        """이 캔버스의 inlet 상자(Pd inlet~ 여부) → ('signal'|'control'|None, 근거). 바깥에서 신호가 오면 신호 · 아니면 옛 규칙(안쪽 이웃 이름 ~)."""
+        sig, basis, _ = self._inlet_decision(cv, inlet_sig, bid, depth)
+        return (None if sig is None else ('signal' if sig else 'control')), basis
+
+    def _inlet_decision(self, cv, inlet_sig, bid, depth):
+        k = cv['ins'].index(bid) if bid in cv['ins'] else -1
+        outer = inlet_sig[k] if inlet_sig is not None and 0 <= k < len(inlet_sig) else None
+        if outer:
+            return True, 'parent cord into this inlet is signal', []
+        touch = [self.box_class(cv['byid'][l['destination'][0]]) for l in cv['lines'] if l['source'][0] == bid and l['destination'][0] in cv['byid']]
+        if any(t.endswith('~') for t in touch):
+            return True, 'feeds a ~ object inside', []
+        if outer is False:
+            return False, 'parent cords into this inlet are control', []
+        if touch:
+            return False, 'feeds only control objects inside' + (' (no parent cord)' if inlet_sig is not None else ''), []
+        return None, 'no cords', []
+
+    def _sub_outs(self, p, child, isig, depth):
+        key = (id(p), isig)
+        if key not in self._port_memo:
+            self._port_memo[key] = [self._into(child, isig, oid, 0, depth) for oid in child['outs']]
+        return self._port_memo[key]
+
+    def patcher(self, p, path='', depth=0, inlet_sig=None):
+        if depth > 16:
+            raise ValueError('subpatch depth > 16')
+        cv = self._canvas(p)
+        boxes, lines = cv['boxes'], cv['lines']
         index = {b['id']: i for i, b in enumerate(boxes)}
         cls = {b['id']: self.box_class(b) for b in boxes}
         sig_right = {l['destination'][0] for l in lines if l['destination'][1] == 1 and cls.get(l['source'][0], '').endswith('~')}
-        for b in boxes:  # inlet/outlet: signal if it touches a ~ object
-            if b.get('maxclass') in ('inlet', 'outlet'):
-                touch = [cls.get(l['destination'][0] if l['source'][0] == b['id'] else l['source'][0], '') for l in lines if b['id'] in (l['source'][0], l['destination'][0])]
-                b['_signal'] = any(t.endswith('~') for t in touch) if touch else None
+        for b in boxes:  # inlet/outlet: 선의 출처 종류로(하위 패치 안까지) — 위 주석
+            if b.get('maxclass') == 'outlet':
+                b['_signal'] = self._into(cv, inlet_sig, b['id'], 0, depth)
+            elif b.get('maxclass') == 'inlet':
+                b['_signal'] = self._inlet_decision(cv, inlet_sig, b['id'], depth)
         xfix = self.port_x_order(boxes, path)
         ctx = self.semantic_rules(boxes, lines, cls, path)  # 이 캔버스 것 — 자식 재귀가 덮지 못하게 지역 변수
         out, notes, io = [], [], {}
@@ -288,7 +385,9 @@ class Converter:
             io[b['id']] = (None, None) if kind == 'sub' else (r[4], r[5])
             if kind == 'sub':
                 out.append(f'#N canvas 0 50 640 480 {text} 0;')
-                out.extend(self.patcher(r[5], f"{path}/{b['id']}", depth + 1))
+                n_ins = len(self._canvas(r[5])['ins'])
+                isig = tuple(self._into(cv, inlet_sig, b['id'], k, depth)[0] for k in range(n_ins))
+                out.extend(self.patcher(r[5], f"{path}/{b['id']}", depth + 1, isig))
                 out.append(f'#X restore {x} {y} pd {text};')
                 continue
             out.append(f'{kind} {x} {y} {text};' if self.fudi else f'#X {kind} {x} {y} {text};')
@@ -323,7 +422,7 @@ class Converter:
             if key in done_groups:
                 continue
             done_groups.add(key)
-            rows = self.fan_out(path, byid, cls, key, grp)
+            rows = self.fan_out(path, byid, cls, key, grp, lambda sid, so: self._src_kind(cv, inlet_sig, sid, so, depth))
             if rows is None:  # 신호·모름·--order none → 선 차례 그대로
                 conns.extend((index[g[0]], g[1], index[g[2]], g[3]) for g in grp)
                 continue
@@ -469,7 +568,7 @@ class Converter:
         n = int(b.get('numinlets') or 1)
         return (x + (inlet * (w - 7) / (n - 1) if n > 1 else 0), y)
 
-    def fan_out(self, path, byid, cls, key, grp):
+    def fan_out(self, path, byid, cls, key, grp, src_kind=None):
         """한 출구 → 여러 입구. Max 차례(오른쪽 → 왼쪽, 같으면 아래 → 위)로 줄 세운 연결들 또는 None(그대로 두기)."""
         s, so = key
         src = byid[s]
@@ -478,6 +577,10 @@ class Converter:
         kind = ot[so] if so < len(ot) else None
         if kind is None and src.get('maxclass') == 'newobj':
             kind = 'signal?' if cls.get(s, '').endswith('~') else None
+        if src_kind and (src.get('maxclass') == 'inlet' or (cls.get(s) in ('p', 'patcher') and 'patcher' in src)):
+            k, _ = src_kind(s, so)  # 하위 패치 출구·하위 패치 inlet: 이름에 ~가 없어도 안/바깥이 신호면 신호 갈래([t a …]를 끼우면 Pd 신호선이 끊김)
+            if k == 'signal':
+                kind = 'signal'
         if kind in ('signal', 'multichannelsignal'):
             return None  # 신호 갈래: 더하기·DSP 정렬이라 차례가 뜻이 없음
         pd_order = [f"{g[2]}:{g[3]}" for g in grp]
