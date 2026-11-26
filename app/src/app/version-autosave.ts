@@ -95,7 +95,13 @@ interface Life {
   /** 이 수명의 effect가 정리될 때 아직 못 넣은 요청 — 같은 수명(같은 마운트·같은 store)의 effect 재설치(StrictMode)에서만 이어 감. 진짜 내림·store 교체면 수명째 버려짐(5차 ①) */ resume: Req | null
 }
 /** 디스크 버전 기록 글이 다른 작품의 정상 기록인가(깨진 글과 구분 — 5차 P2) */
-const otherWork = (text: string, workId: string) => { try { const j = JSON.parse(text) as { v?: unknown; workId?: unknown; versions?: unknown }; return j?.v === 1 && Array.isArray(j.versions) && j.workId !== workId } catch { return false } }
+const otherWork = (text: string, workId: string) => {
+  try {
+    const j = JSON.parse(text) as { v?: unknown; workId?: unknown; versions?: unknown; at?: unknown } | null
+    // 6차 P2: 형식이 다 맞아야 '다른 작품의 정상 기록'(workId 글자 · at 유한 수 · versions 배열) — 중간 형태는 깨진 글
+    return !!j && j.v === 1 && Array.isArray(j.versions) && typeof j.workId === 'string' && j.workId.length > 0 && j.workId !== workId && typeof j.at === 'number' && Number.isFinite(j.at)
+  } catch { return false }
+}
 
 /**
  * 버전이 바뀌면 자동 저장. 계속 바뀌어도 2초 안에 한 번(CRASH-REC-01과 같은 상한). paused = 복구 물음에 답하기 전(남은 기록을 덮지 않음).
@@ -127,14 +133,15 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
       if (life.run) life.run.alive = false
       const run = { id: req.id, alive: true }; life.run = run
       const startGen = life.gen // 5차 ②: 첫 결과를 넣기 전 사람 편집도 지킴
-      let appliedAt: number | null = null, answered = false, retry = 0
+      /** appliedAt = 복원 사본을 실제로 넣은 때의 편집 세대 · rejected = 사람 편집 때문에 넣기를 거절함(이 요청은 끝 — 뒤 답도 넣지 않음, 6차 P1) */
+      let appliedAt: number | null = null, rejected = false, answered = false, retry = 0
       const s = local()
       const mine: VersionsRead = s ? readVersions(s, workId, req.from === 'recovery' ? VERSIONS_KEY : PREVIOUS_VERSIONS_KEY) : { versions: [], dropped: 0 }
       const put = (r: VersionsRead) => { appliedAt = life.gen; life.local = false; life.applied = listShape(r.versions); req.apply(r) }
       /** 첫 결과 넣기: 시작한 뒤 사람 편집이 있었으면 넣지 않음(편집 먼저) → false */
       const first = (r: VersionsRead) => {
         if (life.gen === startGen) { put(r); return true }
-        appliedAt = life.gen; life.local = false
+        rejected = true; life.local = false
         say('버전 기록을 되살리기 전에 편집이 있어 넣지 않았어요 · 지금 편집을 그대로 두고 자동 저장해요(디스크의 버전 기록은 확인 전에는 덮지 않아요)')
         return false
       }
@@ -143,30 +150,34 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
       life.local = true; hold(true)
       const slot: AutosaveSlot = req.from === 'recovery' ? 'versions' : 'previous-versions'
       const t = window.setTimeout(() => {
-        if (!run.alive || appliedAt !== null) return
+        if (!run.alive || appliedAt !== null || rejected) return
         if (first(mine)) say(`디스크 버전 기록 읽기 답이 늦어요(${DISK_READ_MS / 1000}초) — 이 컴퓨터 저장소의 기록으로 먼저 열었어요 · 답이 올 때까지 디스크 파일은 덮지 않아요`)
-        retry = window.setTimeout(read, DISK_RETRY_MS)
       }, DISK_READ_MS)
       const failed = () => { // 4차 ④: 읽기 실패 ≠ 디스크 기록 없음 → 디스크 칸 계속 덮지 않음 · 5차 P2: 나중에 다시 읽음
-        if (appliedAt === null && !first(mine)) { retry = window.setTimeout(read, DISK_RETRY_MS); return }
+        if (appliedAt === null && !rejected && !first(mine)) return
         say('디스크의 버전 기록을 읽지 못해 이 컴퓨터 저장소의 기록으로 열었어요 · 디스크 파일은 덮지 않아요(다시 읽을 때까지 버전은 이 컴퓨터 저장소에만 자동 저장)')
-        retry = window.setTimeout(read, DISK_RETRY_MS)
       }
       const settle = () => { answered = true; window.clearTimeout(t); window.clearTimeout(retry) }
       function read(): void {
         if (!run.alive || answered) return
+        window.clearTimeout(retry); retry = window.setTimeout(read, DISK_RETRY_MS) // 6차 P2: 시도마다 다음 읽기를 예약(답이 계속 없어도 · 실패해도 15초마다)
         let reading: Promise<unknown>
         try { reading = Promise.resolve(d!({ action: 'read', slot })) } catch (e) { reading = Promise.reject(e) }
         void reading.then((r) => {
           if (!run.alive || answered) return
           const a = r as { status?: string; text?: string } | undefined
-          if (a?.status === 'none') { settle(); if (appliedAt === null) first(mine); hold(false); return } // 디스크에 기록 없음 → 덮을 것 없음
+          if (a?.status === 'none') { settle(); if (appliedAt === null && !rejected) first(mine); hold(false); return } // 디스크에 기록 없음 → 덮을 것 없음
           if (a?.status !== 'ok' || typeof a.text !== 'string') { window.clearTimeout(t); failed(); return }
           const theirs = parseVersions(a.text, workId)
           if (theirs.at === undefined && !otherWork(a.text, workId)) { window.clearTimeout(t); failed(); return } // 5차 P2: 깨진 글 = 읽기 실패(보호 유지)
           settle()
           // 2차 ②: 목록 길이가 아니라 쓴 시각으로(더 새 빈 목록 = 사람이 지운 것)
           const newer = theirs.at !== undefined && (mine.at === undefined || theirs.at > mine.at)
+          if (rejected) { // 6차 P1: 거절한 요청 — 넣지 않고 알리기만 · 더 새 디스크 기록이면 덮지 않고 둠
+            if (newer) say('디스크에 더 새 버전 기록이 늦게 왔지만 되살리기 전에 한 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
+            else hold(false)
+            return
+          }
           if (appliedAt === null) { if (first(newer ? theirs : mine) || !newer) hold(false); return }
           if (!newer) { hold(false); return } // 늦은 답이 더 새지 않음 → 넣은 것 그대로 · 디스크 쓰기 재개
           if (life.gen === appliedAt) { put(theirs); hold(false); say('디스크의 더 새 버전 기록이 늦게 와서 그것으로 바꿨어요(그사이 편집 없음)'); return }

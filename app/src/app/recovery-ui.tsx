@@ -124,7 +124,10 @@ export function useProjectSafety(original: DocumentStore, replace: (p: Project) 
   /** 파일로 저장했을 때 */
   const markSaved = () => { setClean({ store: original, rev: committed.revision, doc: committed.document }); setWarning(persist('autosave', committed.document, false, now()) ?? '') }
   const restore = (r: AutosaveRead & { ok: true }, from: 'recovery' | 'previous') => {
-    const next = replace(r.document) ?? null
+    const got = replace(r.document)
+    // FX-02 6차: 작품을 바꾸지 못했으면(null — 예: 조절 중) 복구를 끝난 것으로 치지 않음(안내·남은 기록 그대로 · 다시 누를 수 있음)
+    if (got === null) { setWarning('작품을 바꾸지 못해 복구하지 않았어요 — 조절을 끝낸 뒤 다시 눌러 주세요(남은 기록은 그대로)'); return }
+    const next = got ?? null
     restoredRef.current?.(r.document, from, next) // 버전(실험 갈래)도 같은 작품이면 되살림 · next = 바꿔 넣은 store(FX-02 5차: 그 store를 그리는 훅만 복원)
     // 복구한 작업은 아직 파일이 아님 → 저장 안 된 상태로 둔다(다음 렌더에서 새 작품이 깨끗한 출발이 되므로 표시만 남김)
     setPendingDirty(true)

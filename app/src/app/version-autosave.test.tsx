@@ -11,7 +11,7 @@ import { createDocumentStore, type DocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { transaction } from './editing.ts'
 import { PREVIOUS_VERSIONS_KEY, VERSIONS_KEY, parseVersions, versionsText, type VersionsRead } from './recovery.ts'
-import { DISK_RETRY_MS, keepPreviousVersionsAll, requestVersionRestore, restoreVersions, useVersionAutosave, type Warn } from './version-autosave.ts'
+import { DISK_READ_MS, DISK_RETRY_MS, keepPreviousVersionsAll, requestVersionRestore, restoreVersions, useVersionAutosave, type Warn } from './version-autosave.ts'
 import { fromSaved, restoredState, toSaved } from './version-save.ts'
 
 type W = { slot: string; at: number; text: string }
@@ -499,5 +499,51 @@ describe('FX-02 version-autosave', () => {
     await act(async () => { reads.at(-1)!({ status: 'none' }); await flushP() })
     act(() => { setVsRef.current((l) => [...l, mkVersion()]) }); act(() => { vi.advanceTimersByTime(2100) })
     expect(writes.filter((w) => w.slot === 'versions').length).toBeGreaterThan(0)
+  })
+
+  // ---- Codex 6차 검토(11-26) ----
+  for (const how of ['3초 시간 초과', '읽기 실패'] as const) {
+    it(`6-P1 첫 복원을 거절(${how})한 뒤 편집 없이 늦게 온 더 새 디스크 답도 넣지 않음 — 사람 편집 유지 · 디스크 덮지 않음`, async () => {
+      localStorage.setItem(VERSIONS_KEY, rec1('wJ', 100, 0.2))
+      const { reads, writes } = reader(), warn = vi.fn()
+      const v = render(<Holder3 original={work('wJ')} warn={warn} />)
+      act(() => { setVsRef.current(() => [mkVersion()]) })
+      const got = askFor('wJ')
+      set(holderVersions.current[0]!, 0.55) // 답을 기다리는 동안 사람 편집
+      if (how === '3초 시간 초과') act(() => { vi.advanceTimersByTime(3100) })
+      else { await act(async () => { reads[0]!({ status: 'error', detail: 'EIO' }); await flushP() }); act(() => { vi.advanceTimersByTime(DISK_RETRY_MS + 100) }) }
+      expect(got).toEqual([]) // 거절
+      // 그 뒤 편집 없음 → 늦게 더 새 답
+      await act(async () => { reads.at(-1)!({ status: 'ok', text: rec1('wJ', 200, 0.9), file: 'x', broken: 0 }); await flushP() })
+      expect(got).toEqual([])
+      expect(amountOf(JSON.stringify({ versions: [{ current: JSON.stringify(holderVersions.current[0]!.experiment.store.getSnapshot().document) }] }))).toBe(0.55)
+      expect(warn).toHaveBeenLastCalledWith(expect.stringMatching(/넣지 않았어요/))
+      act(() => { vi.advanceTimersByTime(2100) })
+      expect(amountOf(localStorage.getItem(VERSIONS_KEY))).toBe(0.55)
+      expect(writes.filter((w) => w.slot === 'versions')).toHaveLength(0) // 더 새 디스크 기록은 덮지 않음
+      v.unmount()
+    })
+  }
+
+  it('6-P2 다시 읽기도 답이 계속 없으면 15초마다 또 읽음', () => {
+    const { reads } = reader()
+    askFor('wY')
+    render(<Holder3 original={work('wY')} />)
+    act(() => { vi.advanceTimersByTime(DISK_READ_MS + 100) })
+    for (let i = 0; i < 4; i++) act(() => { vi.advanceTimersByTime(DISK_RETRY_MS) })
+    expect(reads.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('6-P2 다른 작품 기록처럼 보이는 중간 형태(workId·at·versions 형식 틀림)는 읽기 실패 — 디스크 칸 보호 유지', async () => {
+    for (const text of ['{"v":1,"versions":[]}', '{"v":1,"versions":[],"workId":"wOther"}', '{"v":1,"versions":[],"workId":5,"at":1}', '{"v":1,"versions":[],"workId":"","at":1}', '{"v":1,"versions":"x","workId":"wOther","at":1}', '{"v":1,"versions":[],"workId":"wOther","at":"1"}', 'null']) {
+      localStorage.setItem(VERSIONS_KEY, rec1('wN', 100, 0.2))
+      const { reads, writes } = reader()
+      askFor('wN')
+      const v = render(<Holder3 original={work('wN')} />)
+      await act(async () => { reads[0]!({ status: 'ok', text, file: 'x', broken: 0 }); await flushP() })
+      set(holderVersions.current[0]!, 0.33); act(() => { vi.advanceTimersByTime(2100) })
+      expect(writes.filter((w) => w.slot === 'versions'), text).toHaveLength(0)
+      v.unmount()
+    }
   })
 })
