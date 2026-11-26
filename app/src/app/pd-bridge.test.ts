@@ -27,10 +27,11 @@ describe('PD-LITE-01 화면 Pd 다리', () => {
     store.undo() // connect 한 칸
     expect(tracks(store).find((x) => x.pd)!.pd!.patch).toBe('obj 10 10 osc~ 440;\nobj 10 40 dac~;\n')
   })
-  it('clear가 오면 앱 안 Pd에 돌려 본 구조로 정본 글을 다시 씀 · 수가 아닌 __send는 버리고 셈 · 큰 글도 정리', async () => {
-    const r = await nextPatch('obj 1 1 osc~ 3;\n', ['clear', 'obj 5 5 noise~', '__send freq 220', '__send x hello'])
+  it('clear가 오면 앱 안 Pd에 돌려 본 구조로 정본 글을 다시 씀 · __send는 수 하나 = 예전 길, 그 밖 = 원자(RUE P1-msg — PD-SEND-NUM 풂) · 못 받는 것만 버리고 셈 · 큰 글도 정리', async () => {
+    const r = await nextPatch('obj 1 1 osc~ 3;\n', ['clear', 'obj 5 5 noise~', '__send freq 220', '__send x hello', '__send x', '__send x symbol a\\,b', '__send x 1 two .5', '__send x $1', '__send x 한'])
     expect(r.patch).toBe('obj 5 5 noise~;')
-    expect(r.sends).toEqual([{ name: 'freq', v: 220 }]); expect(r.dropped).toBe(1)
+    expect(r.sends).toEqual([{ name: 'freq', v: 220 }, { name: 'x', atoms: ['hello'] }, { name: 'x', atoms: [] }, { name: 'x', atoms: ['symbol', 'a,b'] }, { name: 'x', atoms: [1, 'two', 0.5] }])
+    expect(r.dropped).toBe(2)
     // 붙였다 뗐다 2000번 → 글은 PD_PATCH_COMPACT를 넘고, 정리하면 실제 남은 구조(상자 둘·연결 없음)만
     const churn = ['obj 10 10 osc~ 440', 'obj 10 40 dac~', ...Array.from({ length: 2000 }, () => ['connect 0 0 1 0', 'disconnect 0 0 1 0']).flat()]
     expect(churn.join(';\n').length).toBeGreaterThan(PD_PATCH_COMPACT)

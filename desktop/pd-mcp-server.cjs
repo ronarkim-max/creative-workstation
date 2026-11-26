@@ -28,7 +28,7 @@ const TOOLS = [
   ['pd_connect', '연결(입출구 범위·신호→제어 금지 검사)', S({ source_id: num, source_outlet: num, target_id: num, target_inlet: num, canvas: str }, ['source_id', 'target_id'])],
   ['pd_disconnect', '연결 끊기', S({ source_id: num, source_outlet: num, target_id: num, target_inlet: num, canvas: str }, ['source_id', 'target_id'])],
   ['pd_set_dsp', 'DSP 켬/끔', S({ on: { type: 'boolean' } }, ['on'])],
-  ['pd_send_message', '[r 이름]에 메시지(실행 중 값 바꾸기)', S({ receiver: str, atoms: strs }, ['receiver'])],
+  ['pd_send_message', '[r 이름]에 메시지(실행 중 값 바꾸기 — 수·글·섞인 목록. 원자 없음 = bang, 첫 원자가 글이면 선택자: ["symbol","x"]·["set","3"]. 앱 안 Pd 트랙에도 같은 뜻 — RUE P1-msg)', S({ receiver: str, atoms: strs }, ['receiver'])],
   ['pd_clear_canvas', '주 캔버스 비우기(실행 취소 됨)', S({})],
   ['pd_resync_index', '구조 다시 읽기(요약)', S({})],
   ['pd_get_state', '구조 요약(상자 수·연결 수·못 만든 상자)', S({ canvas: str })],

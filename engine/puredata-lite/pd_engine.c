@@ -39,17 +39,47 @@ static void pde_print(const char *s) {
   if (pde_loglen + n >= (int)sizeof(pde_log) - 1) { pde_loglen = 0; } /* 넘치면 처음부터(오래된 인쇄 버림) */
   memcpy(pde_log + pde_loglen, s, n); pde_loglen += n; pde_log[pde_loglen] = 0;
 }
+/* RUE-13 P1-msg(Pd 통합 엔진 계획 §10) Pd → 앱 사건 큐: 듣는 [s cw_out_…]에 온 메시지 하나하나(bang·float·symbol·list·anything)를
+   Pd 논리 시각(엔진 프레임)·순번과 함께 잃지 않고 쌓는다(연속 값 pde_q — 이름별 마지막 수 — 는 예전 그대로 따로).
+   칸은 미리 잡아 둠(할당 없음). 넘치면 앞 것을 지키고 새 것을 버리며 버린 수를 셈 · 원자가 PDE_EVARGS보다 많으면 앞 것만 담고 원래 길이(more).
+   시각 = 이 그리기의 첫 프레임(pde_frame으로 앱이 줌 — 없으면 Pd 표본 수) + 그리기 시작부터 지난 Pd 논리 시간(표본). */
+#define PDE_EVN 1024
+#define PDE_EVARGS 32
+typedef struct { t_symbol *name; t_symbol *sel; double frame; int seq; int n; int more; t_atom av[PDE_EVARGS]; } pde_ev_t;
+static pde_ev_t pde_ev[PDE_EVN];
+static int pde_evn = 0, pde_evdrop = 0, pde_evseq = 0;
+static double pde_fbase = 0, pde_fnext = 0, pde_rstart = 0;
+static void pde_event(const char *recv, t_symbol *sel, int argc, t_atom *argv) {
+  pde_ev_t *e; int n;
+  pde_evseq++;
+  if (pde_evn >= PDE_EVN) { pde_evdrop++; return; }
+  e = &pde_ev[pde_evn++];
+  e->name = gensym(recv); /* 듣는 이름 = 이미 있는 기호(찾기만 — 할당 없음) */
+  e->sel = sel; e->seq = pde_evseq; e->more = argc;
+  { /* Pd 논리 시간은 블록마다 (64/표본율)×TIMEUNITPERSECOND를 더해 가서(이진수로 딱 떨어지지 않음 — m_sched.c SYSTIMEPERTICK) 블록 경계가 정수 표본에서
+       1e-6쯤 어긋난다 → 정수 표본에 아주 가까우면 정수로(시계가 낸 분수 표본 시각 — clock_delay 2.5 등 — 은 그대로) */
+    double d = clock_gettimesincewithunits(pde_rstart, 1, 1), r = (double)(long long)(d + (d < 0 ? -0.5 : 0.5));
+    if (d - r < 1e-4 && r - d < 1e-4) d = r;
+    e->frame = pde_fbase + d; }
+  n = argc < PDE_EVARGS ? argc : PDE_EVARGS; e->n = n;
+  if (n > 0) memcpy(e->av, argv, sizeof(t_atom) * n);
+}
 static void pde_floathook(const char *recv, float x) {
   int i;
+  { t_atom a; SETFLOAT(&a, x); pde_event(recv, &s_float, 1, &a); }
   for (i = 0; i < pde_qn; i++) if (!strcmp(pde_q[i].name, recv)) { pde_q[i].v = x; return; } /* 같은 이름은 마지막 값 */
   if (pde_qn < PDE_OUTQ) { strncpy(pde_q[pde_qn].name, recv, 63); pde_q[pde_qn].name[63] = 0; pde_q[pde_qn].v = x; pde_qn++; }
 }
+static void pde_banghook(const char *recv) { pde_event(recv, &s_bang, 0, 0); }
+static void pde_symbolhook(const char *recv, const char *sym) { t_atom a; SETSYMBOL(&a, gensym(sym)); pde_event(recv, &s_symbol, 1, &a); }
+static void pde_messagehook(const char *recv, const char *msg, int argc, t_atom *argv) { pde_event(recv, gensym(msg), argc, argv); }
 /* PD-SNAP-01: 이 판 Pd(0.56)의 [snapshot~](다채널)은 bang에 outlet_list로 답한다(d_ctl.c snapshot_tilde_bang) — 수 하나도 원소 하나짜리 list.
    libpd 수신자는 list를 listhook으로만 넘기므로 floathook만 있으면 [snapshot~] → [s cw_out_…] 값이 버려졌다([f]·[print]는 list를 수로 받음).
    Pd 자신의 규칙(pd_defaultlist: 원소 하나인 수 list = 그 수)과 같게, 수 하나짜리 list만 수로 받는다. 원소가 여럿인 list(다채널 [snapshot~] 등)는
    지금처럼 받지 않음 — 한 이름에 한 값인 장부 모양을 바꾸지 않음(한계로 기록). 할당·잠금 없음(소리 스레드 안전 그대로). */
 static void pde_listhook(const char *recv, int argc, t_atom *argv) {
   if (argc == 1 && argv[0].a_type == A_FLOAT) pde_floathook(recv, argv[0].a_w.w_float);
+  else pde_event(recv, &s_list, argc, argv); /* P1-msg: 여럿·글 섞인 list는 사건 큐로(연속 값 장부 모양은 그대로) */
 }
 
 /* FX-08(W1 11-26, 샘플 정확 음 시작): 다음 블록 안 offset 표본 뒤 Pd 논리 시간에 [r 이름]으로 수/목록을 보낸다.
@@ -70,6 +100,29 @@ static void pde_at_send(t_symbol *s, int n, t_atom *av) {
   else pd_list(to, &s_list, n, av);
 }
 static void pde_at_tick(pde_at_t *e) { e->busy = 0; pde_atbusy--; pde_at_send(e->to, e->n, e->av); }
+
+/* RUE-13 P1-msg 앱 → Pd: symbol·list(수와 글 섞임)·bang·anything을 표본 시각과 함께. pde_at(수만)은 손대지 않고 옆에 둔다(기존 길 비트 같음).
+   뜻은 FUDI `; 이름 원자…`(pde_fudi __send)와 같다: 원자 0개 = bang · 첫 원자가 글이면 그 글이 선택자(symbol x · set 3 · foo …) ·
+   수 하나 = pd_float(pde_at과 같음) · 그 밖 = list. 칸(시계·원자)은 pde_init에서 미리 — 소리 스레드에서 할당 없음.
+   처음 보는 글은 gensym이 Pd 기호표에 한 번 넣는다(같은 글을 다시 보내면 찾기만). 상한: 원자 PDE_MSGARGS · 글 PDE_SYMMAX-1바이트 · 예약 PDE_MSGN */
+#define PDE_MSGN 256
+#define PDE_MSGARGS 32
+#define PDE_SYMMAX 128
+typedef struct { t_clock *clk; t_symbol *to; t_symbol *sel; int n; int busy; t_atom av[PDE_MSGARGS]; } pde_msg_t;
+static pde_msg_t pde_msgq[PDE_MSGN];
+static int pde_msgbusy = 0;
+/* 앱이 쓰는 칸: 원자마다 [종류(0 수 · 1 글), 글 시작(pde_buf 안), 글 길이] · 수 */
+static int pde_mmeta[PDE_MSGARGS * 3];
+static float pde_mnum[PDE_MSGARGS];
+static void pde_msg_send(t_symbol *s, t_symbol *sel, int n, t_atom *av) {
+  t_pd *to = s->s_thing;
+  if (!to) return;
+  if (sel) pd_typedmess(to, sel, n, av);
+  else if (n == 0) pd_bang(to);
+  else if (n == 1 && av[0].a_type == A_FLOAT) pd_float(to, av[0].a_w.w_float);
+  else pd_list(to, &s_list, n, av);
+}
+static void pde_msg_tick(pde_msg_t *e) { e->busy = 0; pde_msgbusy--; pde_msg_send(e->to, e->sel, e->n, e->av); }
 
 /* 패치 글을 맨 위 캔버스로 연다(파일 없이 — binbuf_evalfile과 같은 뜻). 처리기 안에는 파일이 없다. */
 static t_canvas *pde_open_text(const char *text, int len, const char *name) {
@@ -107,6 +160,7 @@ int pde_init(int rate) {
   libpd_set_printhook(pde_print);
   libpd_set_floathook(pde_floathook);
   libpd_set_listhook(pde_listhook);
+  libpd_set_banghook(pde_banghook); libpd_set_symbolhook(pde_symbolhook); libpd_set_messagehook(pde_messagehook); /* P1-msg: 사건 큐 */
   libpd_init();
   { /* PD-LIBS-01: 함께 지은 cyclone·ELSE(libs/pd_libs.c) — 초기화 때 한 번, 오디오 블록과 무관.
        cyclone setup은 올릴 때 안내를 pd_error로 찍는다("[cyclone/clip~] is deprecated …" 30여 줄). 바깥 Pd는 그 물체를 처음 쓸 때 한 번 보이지만
@@ -119,6 +173,8 @@ int pde_init(int rate) {
   pde_host = pde_open_text(PDE_HOST, (int)strlen(PDE_HOST), "host.pd");
   if (!pde_host || !gensym("pd-canvas")->s_thing) return 0;
   { int i; for (i = 0; i < PDE_ATN; i++) { pde_atq[i].clk = clock_new(&pde_atq[i], (t_method)pde_at_tick); clock_setunit(pde_atq[i].clk, 1, 1); pde_atq[i].busy = 0; } }
+  { int i; for (i = 0; i < PDE_MSGN; i++) { pde_msgq[i].clk = clock_new(&pde_msgq[i], (t_method)pde_msg_tick); clock_setunit(pde_msgq[i].clk, 1, 1); pde_msgq[i].busy = 0; } }
+  pde_rstart = clock_getlogicaltime();
   pde_ready = 1;
   return 1;
 }
@@ -195,6 +251,59 @@ int pde_at(int len, int n, float frames) {
   return 1;
 }
 int pde_at_free(void) { return PDE_ATN - pde_atbusy; }
+
+/* P1-msg 앱 → Pd 내보내는 함수. 이름 = pde_buf 앞 len바이트, 원자 n개 = pde_msgmeta()·pde_msgnum()(글은 pde_buf 안 [시작, 길이]).
+   frames 표본 뒤 Pd 논리 시간(0 이하 = 바로). 돌려줌: 1 예약/보냄 · 2 칸이 차서 바로 · 0 받는 곳 없음·잘못(원자 수·글 범위·길이) */
+int *pde_msgmeta(void) { return pde_mmeta; }
+float *pde_msgnum(void) { return pde_mnum; }
+int pde_msg_max(void) { return PDE_MSGARGS; }
+int pde_msg_free(void) { return PDE_MSGN - pde_msgbusy; }
+int pde_msg(int len, int n, float frames) {
+  char name[PDE_SYMMAX], one[PDE_SYMMAX]; t_atom av[PDE_MSGARGS]; t_symbol *s, *sel = 0; int i, k = 0;
+  if (!pde_ready || len <= 0 || len >= PDE_SYMMAX || n < 0 || n > PDE_MSGARGS) return 0;
+  memcpy(name, pde_buf, len); name[len] = 0; s = gensym(name);
+  if (!s->s_thing) return 0;
+  for (i = 0; i < n; i++) {
+    int kind = pde_mmeta[i * 3], off = pde_mmeta[i * 3 + 1], ln = pde_mmeta[i * 3 + 2];
+    if (kind == 0) { SETFLOAT(&av[k], pde_mnum[i]); k++; continue; }
+    if (kind != 1 || ln <= 0 || ln >= PDE_SYMMAX || off < 0 || off > PDE_BUF - ln) return 0;
+    memcpy(one, pde_buf + off, ln); one[ln] = 0;
+    if (i == 0) sel = gensym(one); else { SETSYMBOL(&av[k], gensym(one)); k++; }
+  }
+  if (!(frames > 0)) { pde_msg_send(s, sel, k, av); return 1; }
+  { static int hint = 0; int j; for (j = 0; j < PDE_MSGN; j++) { i = (hint + j) % PDE_MSGN; if (!pde_msgq[i].busy) break; } if (j == PDE_MSGN) { pde_msg_send(s, sel, k, av); return 2; } hint = (i + 1) % PDE_MSGN; }
+  pde_msgq[i].busy = 1; pde_msgbusy++; pde_msgq[i].to = s; pde_msgq[i].sel = sel; pde_msgq[i].n = k; if (k) memcpy(pde_msgq[i].av, av, sizeof(t_atom) * k);
+  clock_delay(pde_msgq[i].clk, frames);
+  return 1;
+}
+
+/* P1-msg Pd → 앱 사건 읽기(앱이 보고 때 — 소리 블록 밖 일 아님, 할당 없음). 다 읽으면 pde_ev_clear. 원자 종류 0 수 · 1 글 · 2 그 밖(포인터 등 — 0으로 읽음) */
+int pde_ev_count(void) { return pde_evn; }
+int pde_ev_cap(void) { return PDE_EVN; }
+int pde_ev_seq(int i) { return i >= 0 && i < pde_evn ? pde_ev[i].seq : 0; }
+double pde_ev_frame(int i) { return i >= 0 && i < pde_evn ? pde_ev[i].frame : 0; }
+char *pde_ev_name(int i) { return i >= 0 && i < pde_evn ? pde_ev[i].name->s_name : (char *)""; }
+char *pde_ev_sel(int i) { return i >= 0 && i < pde_evn ? pde_ev[i].sel->s_name : (char *)""; }
+int pde_ev_n(int i) { return i >= 0 && i < pde_evn ? pde_ev[i].n : 0; }
+int pde_ev_more(int i) { return i >= 0 && i < pde_evn ? pde_ev[i].more : 0; }
+int pde_ev_atype(int i, int k) { if (i < 0 || i >= pde_evn || k < 0 || k >= pde_ev[i].n) return -1; return pde_ev[i].av[k].a_type == A_FLOAT ? 0 : pde_ev[i].av[k].a_type == A_SYMBOL ? 1 : 2; }
+float pde_ev_float(int i, int k) { return pde_ev_atype(i, k) == 0 ? pde_ev[i].av[k].a_w.w_float : 0; }
+char *pde_ev_sym(int i, int k) { return pde_ev_atype(i, k) == 1 ? pde_ev[i].av[k].a_w.w_symbol->s_name : (char *)""; }
+/* 비움 → 그 사이 넘쳐 버린 수(돌려준 뒤 0) */
+int pde_ev_clear(void) { int d = pde_evdrop; pde_evn = 0; pde_evdrop = 0; return d; }
+/* 다음 pde_render 첫 프레임(엔진 프레임 — 처리기 currentFrame 꼴). 부르지 않으면 앞 그리기에 이어 셈 */
+int pde_frame(double f) { pde_fnext = f; return 1; }
+
+/* 할당 계수(시험용 관측): wasm 링크가 Pd의 getbytes·resizebytes를 이 감싸기로 돌림(build.sh --wrap, PDE_COUNT_ALLOC). 없는 판은 -1 */
+static int pde_nalloc = 0;
+#ifdef PDE_COUNT_ALLOC
+void *__real_getbytes(size_t n); void *__real_resizebytes(void *o, size_t a, size_t b);
+void *__wrap_getbytes(size_t n) { pde_nalloc++; return __real_getbytes(n); }
+void *__wrap_resizebytes(void *o, size_t a, size_t b) { pde_nalloc++; return __real_resizebytes(o, a, b); }
+int pde_allocs(void) { return pde_nalloc; }
+#else
+int pde_allocs(void) { (void)pde_nalloc; return -1; }
+#endif
 /* (검토 ⑩) pd-canvas 상자를 앞에서부터 n개까지 지움 → 1 더 있음 · 0 다 지움 · -1 캔버스 없음. 큰 패치 'clear'(VM 상자 800개 12~37 ms)를 블록마다 조금씩 나누려고.
    glist_clear와 같은 glist_delete(연결·[r] 묶음 풀기 포함) — 앱은 DSP를 끈 뒤 부른다(상자마다 DSP 다시 짜지 않게). */
 int pde_clear_some(int n) {
@@ -224,6 +333,8 @@ int pde_render(int n) {
   int bs = libpd_blocksize(), ticks;
   if (!pde_ready || n <= 0 || n > PDE_MAXFRAMES || n % bs) return 0;
   ticks = n / bs;
+  pde_fbase = pde_fnext; pde_rstart = clock_getlogicaltime(); /* P1-msg 사건 시각의 기준(이 그리기 첫 프레임) */
+  pde_fnext = pde_fbase + n;
   if (libpd_process_float(ticks, pde_in, pde_out)) return 0;
   return n;
 }

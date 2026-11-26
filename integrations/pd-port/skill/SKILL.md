@@ -19,7 +19,7 @@ description: AI가 Renat Table 안팎의 Pure Data를 조작할 때(패치 짓�
 - **지우면 뒤 번호가 하나씩 당겨진다**. 그래서 지운 뒤에는 반드시 구조를 다시 읽고 번호를 새로 받는다(내가 계산해서 맞추지 않는다).
 - **캔버스 이름**: 파일로 연 패치 `foo.pd` → 수신자 `pd-foo.pd` · 서브패치 `[pd bar]` → `pd-bar`(같은 이름 서브패치가 둘이면 둘 다 받음 — 이름을 겹치지 않게). 앱 안 Pd의 트랙 캔버스는 `pd-canvas`(engine/puredata-lite `pde_fudi`가 보냄). `[src pd_engine.c]`
 - **지역 이름 `$0`**: abstraction 인스턴스마다 다른 수. `[s $0-x]`·`[r $0-x]`·`[array define $0-buf]`·`[delwrite~ $0-dl]`처럼 **상자 안**에서 쓴다. **메시지 상자 안 `$0`은 0**이다 → `[; $0-x 1(`은 전역 `0-x`로 간다. `[f $0]` → `[; $1-x 1(`로 넘긴다. `[src m_binbuf.c, pure-data 스킬이 확인]`
-- 바깥에서 이름 없는 상자에 값을 넣으려면 그 상자 앞에 `[r cw_<무엇>]`을 함께 지어 두고 `;cw_<무엇> 값`으로 보낸다(앱 PD-SEND-NUM: 실시간 값은 수만). IEM GUI(`bng tgl nbx hsl vsl hradio vradio`)는 만들 때 send/receive 이름을 인자로 받는다.
+- 바깥에서 이름 없는 상자에 값을 넣으려면 그 상자 앞에 `[r cw_<무엇>]`을 함께 지어 두고 `;cw_<무엇> 값`으로 보낸다(11-26 RUE P1-msg: 실시간 값은 수·글·섞인 목록·bang 모두 — 예전 PD-SEND-NUM(수만)은 풀림. `[s cw_out_…]`도 bang·symbol·list가 시각 붙은 사건으로 앱에 옴). IEM GUI(`bng tgl nbx hsl vsl hradio vradio`)는 만들 때 send/receive 이름을 인자로 받는다.
 
 ## 2. 동적 패칭 문장 (FUDI — 한 문장은 `;`로 끝남)
 | 하고 싶은 것 | 문장(대상 캔버스에 보냄) | 주의 |

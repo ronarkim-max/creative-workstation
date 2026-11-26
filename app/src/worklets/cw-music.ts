@@ -80,7 +80,7 @@ class CwMusic extends AudioWorkletProcessor {
         this.pdNote = m ? 'ok' : this.pdNote || 'no bytes'
         setPdModule(m); this.p.refreshGraph(); break
       }
-      case 'pd-send': if (typeof d.track === 'string') this.e.rackMessage(d.track, { send: d.name, v: d.v }); break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd)
+      case 'pd-send': if (typeof d.track === 'string') this.e.rackMessage(d.track, Array.isArray(d.atoms) ? { send: d.name, atoms: d.atoms, at: d.at } : { send: d.name, v: d.v }); break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd) · RUE P1-msg: atoms(symbol·list·bang·anything)·at(엔진 프레임)
       case 'rec-start': { // 조각 버퍼를 여기서(메시지 처리) 미리 만듦 — 그리기 중 할당 없음
         const size = Math.max(1024, Math.min(1 << 18, (d.size | 0) || 16384)), n = Math.max(2, Math.min(64, (d.pool | 0) || 16))
         this.rec = { id: d.id | 0, size, pool: Array.from({ length: n }, () => [new Float32Array(size), new Float32Array(size)] as [Float32Array, Float32Array]), cur: null, pos: 0, dropped: 0, frames: 0, start: currentFrame }

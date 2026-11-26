@@ -6,7 +6,9 @@
  * 문장 처리:
  *  - obj·msg·floatatom·…·connect·disconnect·clear → 패치 글에 그대로 이어 붙임(같은 글을 다시 돌리면 같은 캔버스 — Pd 만들기는 결정적).
  *    clear가 오거나 글이 PD_PATCH_COMPACT자를 넘으면 앱 안 Pd에 실제로 돌려 본 구조(pde_graph)로 정본 글을 다시 씀(graphToFudi).
- *  - __send <이름> <수> → 소리 처리기의 그 트랙 Pd [r 이름]에 바로(작품 글에는 안 남김 — 실시간 값). 수가 아닌 메시지는 버림(ASSUMPTION PD-SEND-NUM).
+ *  - __send <이름> <원자…> → 소리 처리기의 그 트랙 Pd [r 이름]에 바로(작품 글에는 안 남김 — 실시간 값). 수 하나는 예전 길(pdSend),
+ *    그 밖 — 원자 없음 = bang · symbol·list(수와 글 섞임)·anything — 은 RUE P1-msg 길(pdSendAtoms, 뜻은 Pd `; 이름 원자…`와 같음).
+ *    예전 PD-SEND-NUM(수만)을 풂(11-26 RUE-13). 버리는 것: `$`로 시작하는 낱말(펼칠 인자 없음)·원자 32개 넘음·ASCII 밖.
  *  - __dsp → 앱 안 Pd 트랙은 늘 DSP가 켜져 있어 버림(트랙 끔은 음소거로).
  * 어느 트랙: AI 부름 시작(mark) 때 정한 트랙, 아니면 Pd가 있는 첫 트랙, 없으면 첫 문장이 올 때 새 'Pd · AI' 트랙을 만든다(실행 취소 한 칸).
  * 표시(mark)만으로는 작품을 바꾸지 않는다(11-19 PC: 빈 트랙이 남던 것).
@@ -20,9 +22,13 @@ import { pdEngine } from '../worklets/pd-kernel.ts'
 import { loadPd } from './pd-wasm-load.ts'
 import { musicTransport } from './music-shared.ts'
 import { musicStoreNow } from './music-store.ts'
+import { pdSendAtoms } from './pd-msg-send.ts'
+import { PD_MSG_ARGS, okWord, type PdAtom } from '../worklets/pd-msg.ts'
 
 export const PD_PATCH_COMPACT = 48000
 const NUM = /^-?\d+(\.\d+)?(e-?\d+)?$/
+/** Pd가 수로 읽는 꼴(binbuf_text: +1 · .5 · 1e+3 — 그 밖은 글) */
+const PD_NUM = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
 
 /** 패치 글을 앱 안 Pd(메인 스레드의 새 인스턴스)에 돌려 구조를 읽음 — 소리 처리기와 같은 wasm */
 export async function probeGraph(patch: string): Promise<PdGraph | null> {
@@ -35,12 +41,31 @@ export async function probeGraph(patch: string): Promise<PdGraph | null> {
   return g ? (JSON.parse(g) as PdGraph) : null
 }
 
+export type PdLiveSend = { name: string; v: number } | { name: string; atoms: PdAtom[] }
+/** `__send` 뒤 낱말 → 원자(수 · 글 — FUDI 탈출 `\,` `\;` `\$` 는 그 글자로). 못 받으면 null */
+function liveAtoms(w: string[]): PdAtom[] | null {
+  if (w.length > PD_MSG_ARGS) return null
+  const out: PdAtom[] = []
+  for (const x of w) {
+    if (PD_NUM.test(x)) { out.push(Number(x)); continue }
+    if (x.startsWith('$')) return null // [r]에 보내는 메시지에는 펼칠 인자가 없음(Pd도 0 또는 오류)
+    const s = x.replace(/\\(.)/g, '$1')
+    if (!okWord(s)) return null
+    out.push(s)
+  }
+  return out
+}
 /** 받은 문장들 → 새 패치 글(+ 실시간으로 보낼 값). 정본 다시 쓰기가 필요하면 probe로. */
-export async function nextPatch(patch: string, statements: string[]): Promise<{ patch: string; sends: { name: string; v: number }[]; dropped: number }> {
-  const sends: { name: string; v: number }[] = []; let dropped = 0; const keep: string[] = []
+export async function nextPatch(patch: string, statements: string[]): Promise<{ patch: string; sends: PdLiveSend[]; dropped: number }> {
+  const sends: PdLiveSend[] = []; let dropped = 0; const keep: string[] = []
   for (const s of statements) {
     const w = s.split(/\s+/)
-    if (w[0] === '__send') { if (w.length === 3 && NUM.test(w[2]!)) sends.push({ name: w[1]!, v: Number(w[2]) }); else dropped++; continue }
+    if (w[0] === '__send') {
+      if (w.length === 3 && NUM.test(w[2]!)) { sends.push({ name: w[1]!, v: Number(w[2]) }); continue } // 예전 수 길 그대로
+      const a = w.length >= 2 && okWord(w[1]) ? liveAtoms(w.slice(2).filter((x) => x !== '')) : null
+      if (a) sends.push({ name: w[1]!, atoms: a }); else dropped++
+      continue
+    }
     if (w[0] === '__dsp') continue
     keep.push(`${s};`)
   }
@@ -87,8 +112,8 @@ export async function applyFudi(statements: string[], source: string): Promise<s
   const got = ensureTrack()
   if ('error' in got) return got.error
   const { patch, sends, dropped } = await nextPatch(got.track.pd?.patch ?? '', statements)
-  for (const s of sends) musicTransport.pdSend(got.track.id, s.name, s.v, 'hand')
-  if (patch === (got.track.pd?.patch ?? '')) return dropped ? `수가 아닌 __send ${dropped}개는 버렸어요` : null
+  for (const s of sends) if ('v' in s) musicTransport.pdSend(got.track.id, s.name, s.v, 'hand'); else pdSendAtoms(got.track.id, s.name, s.atoms, { from: 'hand' })
+  if (patch === (got.track.pd?.patch ?? '')) return dropped ? `받을 수 없는 __send ${dropped}개는 버렸어요($ 인자 · 원자 ${PD_MSG_ARGS}개 넘음 · ASCII 밖)` : null
   if (patch.length > PD_PATCH_MAX) return `Pd 패치가 ${PD_PATCH_MAX}자를 넘어요`
   const probs = pdProblems({ patch }, 'pd')
   if (probs.length) return probs.join(' · ')
