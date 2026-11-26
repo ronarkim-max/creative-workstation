@@ -82,7 +82,7 @@ export function useMusicRecord(notify: (s: string) => void, wavFormat: string, n
       const secs = r.L.length / r.sampleRate, dropped = r.dropped
       const out = await encodeRecorded(r.L, r.R, r.sampleRate, { format: fmt.format, name: fileSafe(name()), stemNames: {} })
       for (const f of out.files) download(new Blob([f.bytes as unknown as BlobPart], { type: 'audio/wav' }), f.name)
-      notify(`녹음 WAV 내보냄(들은 그대로 — 처리기 마스터 출력, 실시간 연결 값 포함 · 듣기 볼륨 앞) · ${fmt.label} · ${secs.toFixed(2)}초 · 통합 ${fmtDb(out.summary.lufs)} LUFS · 트루피크 ${fmtDb(out.summary.truePeakDb)} dBTP(근사)${dropped > 0 ? ` · ⚠ 화면이 늦어 ${dropped}프레임을 못 받았어요(그 자리는 빠짐)` : dropped < 0 ? ' · ⚠ 처리기 끝 알림이 없어 받은 데까지' : ''}${out.summary.wavClipped ? ` · 넘친 샘플 ${out.summary.wavClipped}` : ''}`)
+      notify(`녹음 WAV 내보냄(들은 그대로 — 처리기 마스터 출력, 실시간 연결 값 포함 · 듣기 볼륨 앞) · ${fmt.label} · ${secs.toFixed(2)}초 · 통합 ${fmtDb(out.summary.lufs)} LUFS · 트루피크 ${fmtDb(out.summary.truePeakDb)} dBTP(근사)${dropped > 0 ? ` · ⚠ 화면이 늦어 ${dropped}프레임을 못 받았어요(그 자리는 빠짐)` : ''}${r.ended === 'timeout' ? ' · ⚠ 처리기 끝 알림이 없어 받은 데까지(못 받은 프레임 수는 모름)' : ''}${out.summary.wavClipped ? ` · 넘친 샘플 ${out.summary.wavClipped}` : ''}`)
     }).catch((e: unknown) => notify(`녹음을 못 남겼어요(인코딩 실패): ${e instanceof Error ? e.message : String(e)}`))
   }
   return {

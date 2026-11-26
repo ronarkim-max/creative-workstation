@@ -177,7 +177,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     // ARRANGE-01: 편곡한 작품은 시작 마디부터 편곡 끝(마디로 올림)까지 통째로 · 되풀이 구간은 따르지 않음(곧게 그림). 편곡 전 작품은 지금처럼 Bars 마디
     const endTick = arrangementEnd(raw), fromTick = (fromBar - 1) * TPB
     const range = endTick !== null && endTick > fromTick ? { from: fromTick, to: Math.ceil(endTick / TPB) * TPB } : null
-    return { live: liveMusicInputs(snap.document), music: playMusic, opts: { sampleRate: 48000, tail: 0, ticksPerBar: TPB, ...(range ? { range } : { fromBar: fromBar - 1 }) }, name: snap.document.name || '음악',
+    return { live: liveMusicInputs(snap.document, { handPd: musicTransport.handPdSent }), music: playMusic, opts: { sampleRate: 48000, tail: 0, ticksPerBar: TPB, ...(range ? { range } : { fromBar: fromBar - 1 }) }, name: snap.document.name || '음악',
       what: `${fromBar}마디부터 ${range ? (range.to - range.from) / TPB : music.bars}마디${bpb !== 4 ? `(${bpb}박 마디)` : ''}${range ? '(편곡 끝까지)' : ''}` }
   }
   const play = async () => { if (!music.tracks.length) { notify('트랙을 먼저 더하세요'); return } await musicTransport.play(blendLinkRun.perform(playMusic), arrangeView.get().pos); if (musicTransport.state === 'failed') notify(musicTransport.error) }

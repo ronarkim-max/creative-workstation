@@ -103,7 +103,7 @@ describe('WORLD-TIME-01 월드 시계 실행기', () => {
     const a = addTrack(undefined, 'bass', (p) => `${p}-${++n}`)
     const music = { ...a.music, tracks: a.music.tracks.map((t) => ({ ...t, pd: { patch: 'obj 10 10 osc~ 220;\n' } })) }
     const r = store.dispatch(tx([{ type: 'music.set', args: { music } }])); expect(r.ok).toBe(true)
-    const pd = vi.spyOn(musicTransport, 'pdSend').mockImplementation(() => undefined)
+    const pd = vi.spyOn(musicTransport, 'pdSend').mockImplementation(() => true)
     worldClock.seek(2); vi.advanceTimersByTime(120)
     expect(pd).not.toHaveBeenCalled(); expect(worldRun.getView().pd.why).toContain('재생 중에만')
     vi.spyOn(musicTransport, 'play').mockImplementation(async () => { musicTransport.state = 'playing' })
