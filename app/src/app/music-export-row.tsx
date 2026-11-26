@@ -38,12 +38,14 @@ export function useMusicExport(notify: (s: string) => void, wavFormat: string): 
     const stems = kind === 'stems' ? audibleTracks(spec.music) : []
     if (kind === 'stems' && !stems.length) { notify('들리는 트랙이 없어요(뮤트·솔로를 확인하세요)'); return }
     setBusy({ kind, p: null })
-    if (spec.live?.length) notify(`⚠ 실시간 연결 값(${spec.live.join(' · ')})이 없는 소리로 그려요(같은 작품을 다시 계산) — 들은 그대로 남기려면 재생 중 ● 녹음`) // 내려받기 전에 알림
     spec = { ...spec, name: fileSafe(spec.name) }
     const stemNames = Object.fromEntries(spec.music.tracks.map((t) => [t.id, t.name]))
-    const r = exportMusic(spec.music, spec.opts, { mix: kind === 'wav', stems, encode: { format: fmt.format, name: spec.name, stemNames }, onProgress: (p) => setBusy({ kind, p }) })
+    const r = exportMusic(spec.music, spec.opts, { mix: kind === 'wav', stems, encode: { format: fmt.format, name: spec.name, stemNames }, onProgress: (p) => { if (live.current) setBusy({ kind, p }) } })
     run.current = r
+    // 내려받기 전에 알림: 실시간 연결 값이 빠짐 · 스레드가 없으면 마지막 파일 쓰기 동안 취소·진행이 멈춤(검토 2차)
+    { const pre = [...(spec.live?.length ? [`⚠ 실시간 연결 값(${spec.live.join(' · ')})이 없는 소리로 그려요(같은 작품을 다시 계산) — 들은 그대로 남기려면 재생 중 ● 녹음`] : []), ...(r.where === 'main' ? ['스레드 없이 화면 줄에서 그려요 — 마지막 파일 쓰기 동안은 취소·진행이 멈춰요'] : [])]; if (pre.length) notify(pre.join(' · ')) }
     r.promise.then(({ out }) => {
+      if (!live.current) return // 화면을 닫은 뒤 늦게 끝난 결과는 내려받지 않음(닫을 때 취소함)
       if (!out) throw new Error('파일을 못 만들었어요')
       for (const f of out.files) download(new Blob([f.bytes as unknown as BlobPart], { type: f.name.endsWith('.wav') ? 'audio/wav' : f.name.endsWith('.zip') ? 'application/zip' : 'application/json' }), f.name)
       const x = out.summary
@@ -59,7 +61,7 @@ export function useMusicExport(notify: (s: string) => void, wavFormat: string): 
 export function ExportBusy({ x }: { x: MusicExportState }) {
   if (!x.busy) return null
   const n = pct(x.busy.p)
-  return <span className="music-export-busy" role="status" aria-label="내보내기 진행">{x.busy.kind === 'stems' ? '스템' : 'WAV'} 내보내는 중 {n}%{x.busy.p && x.busy.p.jobs > 1 ? ` (${x.busy.p.job + 1}/${x.busy.p.jobs})` : ''}
+  return <span className="music-export-busy" role="status" aria-label="내보내기 진행">{x.busy.kind === 'stems' ? '스템' : 'WAV'} {x.busy.p?.phase === 'write' ? `파일 쓰는 중${x.busy.p.where === 'main' ? '(화면 줄 — 끝날 때까지 취소 안 됨)' : ''}` : `내보내는 중 ${n}%`}{x.busy.p && x.busy.p.jobs > 1 ? ` (${x.busy.p.job + 1}/${x.busy.p.jobs})` : ''}
     <progress max={100} value={n} aria-label="내보내기 진행률" /><button className="music-mini" aria-label="내보내기 취소" title="내보내기 취소" onClick={x.cancel}><X aria-hidden="true" size={12} /></button></span>
 }
 
