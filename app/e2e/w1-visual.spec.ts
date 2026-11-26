@@ -86,8 +86,33 @@ test('FX-13 TD 쪽이 못 받으면(앞 장 받는 중) 이유 글 · 연결이 
   await page.evaluate(() => (globalThis as Any).__td.state('connected'))
   await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'busy', { timeout: 20_000 })
   await expect(page.getByTestId('blend-td-note')).toContainText('버림')
+  // Codex FAIL A: 끊기면 이유 글이 사라지면 안 됨 — 끊김 이유가 남음 · 끊긴 동안은 그리지 않음
   await page.evaluate(() => (globalThis as Any).__td.state('waiting'))
-  await expect(page.getByTestId('blend-td-note')).toHaveCount(0)
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'not-connected')
+  await expect(page.getByTestId('blend-td-note')).toContainText('끊겨')
+  const n = (await renders(page)).length; await page.waitForTimeout(2000); expect(await renders(page)).toHaveLength(n)
+})
+
+test('FX-13 Codex FAIL B·D: 같은 장면 그대로 다시 연결 → 새 TD에 지금 그림을 다시 보냄(새로 그리지 않음 · 보냄은 새 연결 것) · 그리기가 한 번 실패해도 다시 연결·편집 때 다시 시도', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page)
+  await page.evaluate(() => (globalThis as Any).__td.state('connected'))
+  await expect.poll(() => page.evaluate(() => (globalThis as Any).__td.got.length), { timeout: 20_000 }).toBe(1)
+  await page.evaluate(() => { const g = globalThis as Any; g.__td.state('waiting'); g.__td.state('connected') })
+  await expect.poll(() => page.evaluate(() => (globalThis as Any).__td.got.length), { timeout: 20_000 }).toBe(2)
+  expect(await renders(page)).toHaveLength(1) // 같은 장면 — 있는 그림을 다시 보냄(한 장)
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'sent')
+  // D: 사이드카 그림이 한 번 실패 → 이유 글 · 같은 연결·같은 장면에선 다시 묻지 않음(끝없는 반복 막음) → 다시 연결되면 다시 시도
+  await page.evaluate(() => { const g = globalThis as Any; g.__failRender = 1; const cc = g.creativeConnections, inner = cc.blendRequest
+    cc.blendRequest = async (r: { type: string; id: number; gen: unknown }) => (r.type === 'render' && g.__failRender-- > 0 ? { id: r.id, gen: r.gen, ok: false, error: 'render failed (시험)', code: 'failed' } : inner(r)) })
+  await stage(page).getByRole('button', { name: 'Tree' }).click() // 고르기만(장면 지문 그대로)
+  const vp = page.getByTestId('blend-viewport'), box = (await vp.boundingBox())!
+  await page.mouse.move(box.x + 300, box.y + 200); await page.mouse.down(); await page.mouse.move(box.x + 360, box.y + 220, { steps: 4 }); await page.mouse.up() // 시점을 바꿈 → 새 지문 → 그림 요청(실패)
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'failed-render', { timeout: 20_000 })
+  const n = (await renders(page)).length; await page.waitForTimeout(2500); expect(await renders(page)).toHaveLength(n)
+  await page.evaluate(() => { const g = globalThis as Any; g.__td.state('waiting'); g.__td.state('connected') })
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'sent', { timeout: 20_000 })
+  expect((await renders(page)).length).toBe(n + 1)
 })
 
 test('FX-13 장면 빛이 없는 장면은 예전 그대로(멈추면 결과 화면에 진짜 그림)', async ({ page }) => {

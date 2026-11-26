@@ -108,7 +108,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
       // 큰 그림은 화면에 넣기 전에 풀어 둠(그림을 바꾸는 순간 화면 스레드가 멈추지 않게 — 음악 화면이 같이 돌 때)
       if (r && typeof Image !== 'undefined') { const im = new Image(); im.src = r.url; try { await im.decode() } catch { /* 못 풀면 그냥 넣음 */ } }
       setRendering(null)
-      if (!r) { setRenderFailed(at); return }
+      if (!r) { setRenderFailed(`${at}|${tdLink.gen}`); return }
       if (kind !== 'final' || r.gpu) gpu.current = r.gpu ?? gpu.current
       setShot({ url: r.url, ms: r.ms, hash: at, kind, width: size.width, height: size.height, gpu: r.gpu, engine: r.engine, view: r.view, fallback: r.fallback, studio: !!r.studio }); setShowMesh(false)
     })
@@ -123,24 +123,26 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   const rtOn = rtText !== null || !!rt
   // FX-13(사용자 11-26 "코드로"): RT 켬 장면이라도 TD로 보내는 연결(스위치 + TD 붙음 + 데스크톱 다리)이 있으면 멈출 때 TD용 진짜 그림 한 장(blend-to-td.ts rtTdStill) — 화면은 RT 그대로
   const tdLinked = useSyncExternalStore(tdLink.subscribe, tdLink.get, () => false)
+  const tdGen = useSyncExternalStore(tdLink.subscribe, tdLink.getGen, tdLink.getGen) // 연결 세대(새 TD → 지금 그림 다시 · '보냄'은 그 세대 것)
+  const failKey = `${shotKey}|${tdGen}` // 그림 실패는 이 장면·이 연결 세대에서만 다시 안 물음(편집·재연결 = 다시 시도)
   const tdStatus = useSyncExternalStore(embeddedToTd.subscribe, embeddedToTd.get, embeddedToTd.get)
   const rtTd = rtOn && toTd && tdLinked && embeddedToTd.canSend
   const anim = useBlendAnim({ nodeId, project: () => store?.getSnapshot().document ?? null, W, H, gpu: gpu.current, big, hidden: moving || showMesh, ready: live.state === 'ready' && live.meshes.length > 0 })
   useEffect(() => {
-    if ((!big && !rtTd) || rendering || moving || renderFailed === shotKey) return
+    if ((!big && !rtTd) || rendering || moving || renderFailed === failKey) return
     const o = { hash: shotKey, shot, gpu: gpu.current, ready: live.state === 'ready' && live.meshes.length > 0, busy: playing || blendAnim.isRunning(), building, cameraView: !!cam }
     const size = rtOn ? tdStillSize(W, H) : auto
     const want = rtOn ? rtTdStill({ ...o, want: rtTd, gpu: hasGpu(gpu.current) }) : nextAuto({ ...o, ...auto })
     if (!want || (shot?.kind === 'final' && shot.hash === shotKey)) return
     const t = setTimeout(() => { if (blendSync.busy(nodeId)) setTick((n) => n + 1); else take(want, size) }, 700)
     return () => clearTimeout(t)
-  }, [big, rendering, moving, shotKey, auto.width, auto.height, W, H, shot, building, cam, live.state, live.meshes.length, tick, playing, anim.running, rtOn, rtTd, renderFailed]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [big, rendering, moving, shotKey, auto.width, auto.height, W, H, shot, building, cam, live.state, live.meshes.length, tick, playing, anim.running, rtOn, rtTd, renderFailed, failKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // EMBED-TO-TD-01: 카드가 받은 실제 사이드카 렌더(저절로 보기 · 최종 렌더 · 구조 보기의 최종 렌더) 중 가장 새것 → TD from_blender(blend-to-td.ts)
   const newest = useRef<string | null>(null)
   useEffect(() => { if (shot?.url) newest.current = shot.url }, [shot?.url])
   useEffect(() => { if (live.render?.url) newest.current = live.render.url }, [live.render?.url])
-  useEffect(() => { void embeddedToTd.offer(newest.current, toTd) }, [shot?.url, live.render?.url, toTd])
-  const tdNote = rtTdNote({ rtOn, toTd, linked: tdLinked && embeddedToTd.canSend, status: tdStatus, playing: playing || anim.running, cameraView: !!cam, drawing: !!rendering && rendering !== 'final', renderFailed: renderFailed === shotKey, fresh: !!shot && shot.hash === shotKey && (tdStatus !== 'sent' || embeddedToTd.sentUrl === shot.url), last: embeddedToTd.last })
+  useEffect(() => { void embeddedToTd.offer(newest.current, toTd, tdGen) }, [shot?.url, live.render?.url, toTd, tdGen])
+  const tdNote = rtTdNote({ rtOn, toTd, linked: tdLinked && embeddedToTd.canSend, ever: tdLink.ever, status: tdStatus, playing: playing || anim.running, cameraView: !!cam, drawing: !!rendering && rendering !== 'final', renderFailed: renderFailed === failKey, fresh: !!shot && shot.hash === shotKey && embeddedToTd.statusFor(shot.url, tdGen), last: embeddedToTd.last })
   const finalNow = () => { if (!rendering && live.state === 'ready' && live.meshes.length) take('final', renderSize(W, H, dpr, FINAL_LONG)) }
   // 그림은 지금 자유 시점에서 찍은 것만 덮음(사이드카가 view: 'free'라고 답한 것 — 다른 시점의 그림을 이 시점 위에 얹지 않음). 고르기·끌기는 그림 아래 실시간 화면이 받음(같은 시점)
   const renderShown = big && !showMesh && !moving && !!shot && shot.hash === shotKey && shot.view === 'free' && !cam && (!rtOn || shot.kind === 'final')

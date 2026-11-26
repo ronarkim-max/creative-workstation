@@ -365,3 +365,12 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 남은 것(정직): PC 진짜 TD에서 from_blender 그림 확인 · Workbench 그림은 바탕이 투명(알파 0)이라 TD에서 검게 보일 수 있음(예전과 같음) · VM에서 RT 장면이 켜진 채 보기를 바꾸면 결과 칸 식 그림의 WebGL `loseContext`가 12~27 s 화면 스레드를 막음(고치기 전 코드도 16.6 s — SwiftShader GPU 프로세스가 RT 그리기로 밀려 있음으로 추정 · PC 미확인) → `blend-mat-real`이 이 때문에 시간 초과 — 새 질문 거리.
 - 읽은 원문: W1_COMMON · SURVEY_D_H 전문 · FINAL_COMPLETION_MASTER_PLAN · DECISION_REQUESTS 11-26 13:3x · CURRENT_STATE EMBED-TO-TD-01·RT3(RT-NO-AUTO-STILL) 절 · AGENTS.md·CLAUDE.md.
 - Philosophy fit: 매체 사이 실제 그림 흐름(Blender → TD)이 조용히 끊기지 않고, 못 가면 이유를 말함(정직) · RT 화면·직접 편집·실행 취소 그대로 · 안내 글이 실제 조작과 맞음 · 줄인 것 없음.
+
+### Codex 독립 검토 FAIL 고침(11-26 15시 · REVIEW_CODEX_W1_VISUAL.md) + 보기 전환 멈춤(사용자 14:4x "코드로")
+- A 끊김 이유: `TdLink.ever` — 한 번 붙었다 끊기면(waiting) 직전 상태가 보냄·버림이어도 'TD 연결이 끊겨 못 보냄 · 다시 붙으면 지금 그림을 보냄'(그 동작을 굳혔던 e2e를 바로잡음).
+- B 다시 연결: `TdLink.gen`(데스크톱 'connected'마다 +1) · `EmbeddedToTd.offer(url, on, gen)` — 같은 그림도 새 세대면 다시 보냄(새로 그리지 않음) · '보냄' 표시는 `statusFor(그림, 세대)`일 때만.
+- C 한 장: 같은 장면·시점 지문의 진짜 그림이 있으면 **종류가 달라도** 건너뜀(고른 이유: 첫 그림 전에 GPU를 묻는 요청을 더하면 실행기를 한 번 더 붙잡고 사이드카 계약이 늚 — 창의 첫 장면은 Solid 한 장일 수 있고 다음 장면부터 EEVEE · ASSUMPTION ①에 적음).
+- D 다시 시도: 그림 실패 억제 열쇠 = 장면 지문 + 연결 세대 → 같은 장면·같은 연결에선 다시 안 물음(끝없는 반복 막음) · 편집·시점·다시 연결 때 다시 시도.
+- E FX-14: `blend-mat-real`이 단계마다 숨은 img를 TD와 같은 방법으로 푼 바이트(sha) = **앞 단계 뒤에 새로 온 TD 장**을 찾아 그 장의 가운데 색을 잼(전체 장 수 단언 없앰).
+- 보기 전환 멈춤: 원인 프로파일(VM Electron SwiftShader) ① 결과 화면 식 그림 dispose의 `loseContext` 10.7 s ② 새 문맥의 셰이더 컴파일 `getShaderParameter` 2~13 s(이 Electron은 KHR_parallel_shader_compile 없음). 고침 `expr-picture-render.ts` `exprGlPool`: 치울 때 문맥과 그 문맥의 프로그램(그리개당 32 상한 그대로)을 최대 2개 묶음에 두고 다음 그리개가 이어받음 · 넘치거나 잃은 문맥만 그때 지우고 버림 · 확장이 있으면 컴파일을 기다리지 않음(그동안 CPU 길 — backend로 표시).
+- 시험: 단위 `expr-picture-render.test.ts` 100번 생성·치우기에 문맥 1·loseContext 0·셰이더 2 · 동시 4개 → 묶음 2·넘친 것 지움 · drain = 0 · 잃은 문맥 안 씀 · 병렬 컴파일 길 / e2e `expr-picture.spec.ts` 결과↔구조 20번(고치기 전 코드: 문맥 +40·컴파일 +80·loseContext +40 → 고친 뒤 +0·+0·+0, 그림 색 그대로) · `blend-to-td.test.ts` A·B·C 3(고치기 전 실패) · e2e `w1-visual` B·D 새 시험 + A 고친 시험(고치기 전 둘 실패) · 진짜 종단 `blend-mat-real` **통과**(2.4 min · 단계 장 0·1·2·12) · `blend-to-td-real` 통과.

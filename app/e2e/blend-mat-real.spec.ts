@@ -13,6 +13,7 @@
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,17 +45,27 @@ test.beforeAll(() => {
   out.wrapper = wrapper
 })
 
-/** 가짜 TD: 진짜 TD 스크립트처럼 비밀 값 인사(CWH1) 후 앱이 보내는 CWB1(Blender 그림 → from_blender) 장 수만 셈 */
-function fakeTd(token: string): Promise<{ sock: Socket; frames: () => number }> {
+/** 가짜 TD: 진짜 TD 스크립트처럼 비밀 값 인사(CWH1) 후 앱이 보내는 CWB1(Blender 그림 → from_blender) 장을 모두 모음(크기·RGBA·sha256) */
+type TdFrame = { width: number; height: number; rgba: Buffer; sha: string }
+function fakeTd(token: string): Promise<{ sock: Socket; frames: TdFrame[] }> {
   return new Promise((ok, fail) => {
-    let n = 0, buf = Buffer.alloc(0)
+    const frames: TdFrame[] = []; let buf = Buffer.alloc(0)
     const sock = connect(7421, '127.0.0.1', () => {
       const body = Buffer.from(JSON.stringify({ v: 1, token })), head = Buffer.alloc(8); Buffer.from('CWH1').copy(head); head.writeUInt32BE(body.length, 4)
-      sock.write(Buffer.concat([head, body])); ok({ sock, frames: () => n })
+      sock.write(Buffer.concat([head, body])); ok({ sock, frames })
     })
     sock.on('error', fail)
-    sock.on('data', (d) => { buf = Buffer.concat([buf, d]); while (buf.length >= 8) { const size = buf.readUInt32BE(4); if (buf.length < 8 + size) break; if (buf.toString('ascii', 0, 4) === 'CWB1') n++; buf = buf.subarray(8 + size) } })
+    sock.on('data', (d) => { buf = Buffer.concat([buf, d]); while (buf.length >= 8) { const size = buf.readUInt32BE(4); if (buf.length < 8 + size) break
+      const body = buf.subarray(8, 8 + size)
+      if (buf.toString('ascii', 0, 4) === 'CWB1') { const rgba = Buffer.from(body.subarray(4)); frames.push({ width: body.readUInt16BE(0), height: body.readUInt16BE(2), rgba, sha: createHash('sha256').update(rgba).digest('base64') }) }
+      buf = buf.subarray(8 + size) } })
   })
+}
+/** TD 장(아래 줄부터 RGBA) 가운데 6% 칸의 평균 색 */
+function frameCentre(f: TdFrame): [number, number, number] {
+  const w = Math.max(2, Math.floor(f.width * 0.06)), x0 = Math.floor(f.width / 2 - w / 2), y0 = Math.floor(f.height / 2 - w / 2), s = [0, 0, 0]
+  for (let y = y0; y < y0 + w; y++) for (let x = x0; x < x0 + w; x++) { const i = (y * f.width + x) * 4; s[0]! += f.rgba[i]!; s[1]! += f.rgba[i + 1]!; s[2]! += f.rgba[i + 2]! }
+  return s.map((v) => v / (w * w)) as [number, number, number]
 }
 
 async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
@@ -72,25 +83,34 @@ async function evalAfter(page: Page, seq: string) {
   return (await stage(page).getAttribute('data-blend-eval'))!
 }
 const center = async (page: Page, sel: string) => { const b = (await page.locator(sel).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }
-/** Blender가 그린 그림 가운데 칸의 평균 색 — 그림이 올 때까지 기다림. FX-14: RT 장면이라 그림은 결과 칸의 숨은 img(TD로 보낸 그 그림 · 화면은 RT) */
-async function renderColour(page: Page, notKey: string | null): Promise<{ key: string; engine: string; rgb: [number, number, number] }> {
+/**
+ * Blender가 그린 그림의 가운데 색 — FX-14(Codex 검토 E): 이 단계에서 **새로 받은 TD 장**을 기다려 그 장의 색을 잼.
+ * RT 장면이라 그림은 결과 칸의 숨은 img(화면은 RT) → 그 img를 TD와 같은 방법(긴 변 ≤ 1280 · 아래 줄부터)으로 푼 바이트 = 앞 단계 뒤에 온 TD 장(sha 같음)을 찾음.
+ */
+async function renderColour(page: Page, notKey: string | null, td: { frames: TdFrame[] }, after: number): Promise<{ key: string; engine: string; rgb: [number, number, number]; frame: number }> {
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const img = stage(page).locator('img.blend-stage-render')
   await expect(async () => {
     await expect(img).toHaveCount(1)
     expect(await stage(page).getAttribute('data-blend-material-key')).not.toBe(notKey)
-    expect(await page.getByTestId('blend-td-note').getAttribute('data-status'), '지금 장면의 진짜 그림이 TD로 감').toBe('sent')
+    expect(await page.getByTestId('blend-td-note').getAttribute('data-status'), '지금 장면의 진짜 그림이 지금 TD 연결로 감').toBe('sent')
   }).toPass({ timeout: 180_000 })
   expect(await stage(page).getAttribute('data-blend-picture'), 'RT 화면 그대로').toBe('mesh')
   const key = (await stage(page).getAttribute('data-blend-material-key'))!
   const engine = (await stage(page).getAttribute('data-blend-shot-engine'))!
-  // 이 시험 묶음은 DOM 형식 없이 컴파일됨 → 쓰는 것만 좁게 적음
-  type Ctx = { drawImage(i: unknown, x: number, y: number): void; getImageData(x: number, y: number, w: number, h: number): { data: ArrayLike<number> } }
-  type Im = { decode(): Promise<void>; naturalWidth: number; naturalHeight: number; ownerDocument: { createElement(t: string): { width: number; height: number; getContext(k: string): Ctx } } }
-  const rgb = await img.evaluate(async (el) => { const im = el as unknown as Im; await im.decode(); const c = im.ownerDocument.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0)
-    const w = Math.max(2, Math.floor(c.width * 0.06)), d = g.getImageData(Math.floor(c.width / 2 - w / 2), Math.floor(c.height / 2 - w / 2), w, w).data; const s = [0, 0, 0]
-    for (let i = 0; i < d.length; i += 4) { s[0]! += d[i]!; s[1]! += d[i + 1]!; s[2]! += d[i + 2]! } return s.map((v) => v / (d.length / 4)) as [number, number, number] })
-  return { key, engine, rgb }
+  // 화면 안에서 도는 글(이 시험 묶음의 형식 검사에는 DOM이 없어 글로 넘김) — blend-to-td-real과 같은 풀기
+  const want = await page.evaluate(`(async () => {
+    const img = document.querySelector('section.blend-stage img.blend-stage-render')
+    const im = new Image(); im.src = img.src; await im.decode()
+    const s = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s)
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.setTransform(1, 0, 0, -1, 0, h); ctx.drawImage(im, 0, 0, w, h)
+    const d = ctx.getImageData(0, 0, w, h).data
+    return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', d))))
+  })()`) as string
+  await expect.poll(() => td.frames.findIndex((f, i) => i > after && f.sha === want), { timeout: 30_000, message: '이 단계의 그림이 새 TD 장으로 옴' }).toBeGreaterThan(after)
+  const frame = td.frames.findIndex((f, i) => i > after && f.sha === want)
+  return { key, engine, rgb: frameCentre(td.frames[frame]!), frame }
 }
 
 test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 — 색 값 → Blender가 그린 그림의 색이 바뀜 · 잇기·끊기·출력 값·노드 더하기/빼기·설정 → 실행 취소로 처음', async () => {
@@ -118,7 +138,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
 
   // 0) 처음 그림: Blender가 그린 정육면체는 파랑(Base Color 0.1, 0.2, 0.8)
-  const p0 = await renderColour(page, null); numbers.before = p0
+  const p0 = await renderColour(page, null, td, -1); numbers.before = p0
   expect(p0.rgb[2], '처음 그림은 파랑이 가장 셈').toBeGreaterThan(p0.rgb[1] + 15)
   await page.screenshot({ path: test.info().outputPath('mat-0-result-blue.png') })
 
@@ -147,7 +167,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   await setNum('BSDF Base Color G', '0.9'); await setNum('BSDF Base Color B', '0.05')
   await expect(base).toHaveAttribute('data-gn-color', '0.1,0.9,0.05,1')
   await expect(me.getByRole('status', { name: '재질 고치기 결과' })).toContainText('실행 취소 한 번')
-  const p1 = await renderColour(page, p0.key); numbers.afterGreen = p1
+  const p1 = await renderColour(page, p0.key, td, p0.frame); numbers.afterGreen = p1
   expect(p1.rgb[1], '고친 뒤 그림은 초록이 가장 셈').toBeGreaterThan(p1.rgb[2] + 15); expect(p1.rgb[1]).toBeGreaterThan(p1.rgb[0] + 15)
   await page.screenshot({ path: test.info().outputPath('mat-2-result-green.png') })
   await page.getByRole('button', { name: '구조', exact: true }).click()
@@ -163,7 +183,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   // 4) RGB 노드의 값(출력에 든 색)을 노드 안에서 고침
   await setNum('Tint Color 값 R', '0.95'); await setNum('Tint Color 값 G', '0.02'); await setNum('Tint Color 값 B', '0.02')
   await expect(graph.locator('[data-gn-node="Tint"] [data-gn-color]')).toHaveAttribute('data-gn-color', '0.95,0.02,0.02,1')
-  const p2 = await renderColour(page, p1.key); numbers.afterLinkRed = p2
+  const p2 = await renderColour(page, p1.key, td, p1.frame); numbers.afterLinkRed = p2
   // 이어진 색: EEVEE·Cycles 그림이면 빨강이어야 함. Solid(GPU 없는 기계의 자동 그림)는 Blender의 Solid 보기처럼 재질의 기본 색만 보임 → 그 경우 그림 색은 단언하지 않고 적어 둠
   //   (이어진 색이 진짜 Blender 그림에 닿는지는 integrations/tests/test_blender_mat_nodes.py test_linked_colour_reaches_blenders_own_render가 EEVEE로 확인)
   numbers.linkedPictureChecked = !p2.engine.includes('WORKBENCH')
@@ -203,11 +223,11 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   await expect(base).toHaveAttribute('data-gn-color', '0.1,0.2,0.8,1')
   await expect(graph.locator('[data-gn-node="Tint"] [data-gn-color]')).toHaveAttribute('data-gn-color', '0.9,0.1,0.1,1')
   await expect(graph.locator('[data-gn-node="Blend"]').getByRole('combobox', { name: 'Blend blend_type' })).toHaveValue('MIX')
-  const p3 = await renderColour(page, p2.key); numbers.afterUndo = p3
+  const p3 = await renderColour(page, p2.key, td, p2.frame); numbers.afterUndo = p3
   expect(p3.key, '재질 지문이 처음과 같음').toBe(p0.key)
   expect(p3.rgb[2]).toBeGreaterThan(p3.rgb[1] + 15)
   for (let k = 0; k < 3; k++) expect(Math.abs(p3.rgb[k]! - p0.rgb[k]!)).toBeLessThan(6)
-  numbers.tdFrames = td.frames(); expect(td.frames(), '재질을 고칠 때마다 새 진짜 그림이 TD로').toBeGreaterThanOrEqual(4)
+  numbers.tdFrames = td.frames.length; numbers.stepFrames = [p0.frame, p1.frame, p2.frame, p3.frame] // 단계마다 새 장(앞 단계 뒤에 온 장 · 색은 그 장에서)
   td.sock.destroy()
   expect(errors).toEqual([])
   mkdirSync(here('../.check'), { recursive: true }); writeFileSync(here('../.check/blend-mat-real-numbers.json'), JSON.stringify(numbers, null, 1))
