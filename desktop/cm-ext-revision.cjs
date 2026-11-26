@@ -17,7 +17,8 @@ const sha = (s) => crypto.createHash('sha256').update(String(s), 'utf8').digest(
 
 /**
  * Max get_objects_in_patch 답 글 → {fp, why}. 검토3 P1(사용자 결정 '모르면 쓰지 않음'): 구조를 실제로 읽은 답만 지문으로 —
- * JSON 객체 · error 칸 없음 · boxes 배열 · lines 배열 · 상자마다 box(또는 그 자체)가 객체이고 maxclass나 text가 글.
+ * JSON 객체 · error 칸 없음 · boxes 배열 · lines 배열 · 상자마다 box(또는 그 자체)가 객체이고 maxclass나 text가 글이며 varname·id 중 하나가 비지 않은 글 ·
+ * 연결마다 출발·도착 식별자(글)와 포트(0 이상 정수) — {patchline:{source:[id,n], destination:[id,n]}} 또는 {src, outlet, dst, inlet}. ASSUMPTION FX04-MAX-ID: 실 Max가 사람이 만든 상자에도 varname이나 id를 준다(PC 기록의 상자는 모두 varname) — 아니면 Max 쓰기가 늘 거절됨(PC 확인).
  * 실 Max 답 꼴(PC 벤치 기록 2026-11-25-pc-real-3 maxRaw): {boxes:[{box:{maxclass, varname, patching_rect}}], lines:[{patchline:{source:[id,n], destination:[id,n]}}]}.
  * 그 밖(오류 글·JSON 아님·칸 없음)은 fp null + why(답 글 전체 지문을 '안다'로 쓰지 않음).
  * 한계: 실 답에는 상자 글(인자)이 없어 'cycle~ 220 → 330' 같은 인자 바꿈은 지문에 안 잡힘(maxclass·varname·연결만) — PC 확인 목록.
@@ -30,10 +31,21 @@ function maxRead(text) {
   if (!Array.isArray(r.boxes) || !Array.isArray(r.lines)) return { fp: null, why: 'Max 답에 boxes·lines 목록이 없어요(구조를 못 읽음)' };
   const boxes = r.boxes.map((b) => (b && typeof b === 'object' && b.box && typeof b.box === 'object' ? b.box : b));
   if (boxes.some((b) => !b || typeof b !== 'object' || (typeof b.maxclass !== 'string' && typeof b.text !== 'string'))) return { fp: null, why: 'Max 답의 상자 모양이 달라요(maxclass·text 없음)' };
+  // 검토4 P1: 상자 식별자(varname 또는 id — 글, 비지 않음)와 연결 항목(출발·도착 식별자 글 + 포트 0 이상 정수)까지 — 하나라도 못 읽으면 모름
+  const ident = (v) => typeof v === 'string' && v.length > 0;
+  if (boxes.some((b) => !ident(b.varname) && !ident(b.id))) return { fp: null, why: 'Max 답에 식별자(varname·id) 없는 상자가 있어요(구조를 다 못 읽음)' };
+  const port = (n) => Number.isInteger(n) && n >= 0;
+  const lines = [];
+  for (const raw of r.lines) {
+    const l = raw && typeof raw === 'object' && raw.patchline && typeof raw.patchline === 'object' ? raw.patchline : raw;
+    let e = null;
+    if (l && typeof l === 'object' && Array.isArray(l.source) && Array.isArray(l.destination) && l.source.length === 2 && l.destination.length === 2) e = [l.source[0], l.source[1], l.destination[0], l.destination[1]];
+    else if (l && typeof l === 'object' && l.src !== undefined && l.dst !== undefined) e = [l.src, l.outlet, l.dst, l.inlet];
+    if (!e || !ident(e[0]) || !port(e[1]) || !ident(e[2]) || !port(e[3])) return { fp: null, why: `Max 답의 연결 항목을 못 읽었어요(${JSON.stringify(raw).slice(0, 80)}) — 연결 구조를 모름` };
+    lines.push(e);
+  }
   const objs = boxes.map((b) => [String(b.varname ?? ''), String(b.id ?? ''), String(b.text ?? b.maxclass), b.numinlets ?? null, b.numoutlets ?? null]);
   const key = (o) => o[0] || o[1];
-  const lines = r.lines.map((l) => (l && l.patchline) || l || {})
-    .map((l) => [String(l.src ?? (l.source && l.source[0]) ?? ''), l.outlet ?? (l.source && l.source[1]) ?? 0, String(l.dst ?? (l.destination && l.destination[0]) ?? ''), l.inlet ?? (l.destination && l.destination[1]) ?? 0]);
   const norm = { o: objs.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)), l: lines.map((x) => JSON.stringify(x)).sort() };
   return { fp: `m:${sha(JSON.stringify(norm))}`, why: null };
 }

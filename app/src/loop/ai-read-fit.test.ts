@@ -1,6 +1,6 @@
 /** FX-03 readWorkText — 어떤 크기에서도 온전한 JSON · 뺀 것을 말함 · 범위 읽기. 등급: unit(순수 함수). */
 import { describe, expect, it } from 'vitest'
-import { READ_MIN_CHARS, readRange, readWorkText } from './ai-read-fit.ts'
+import { READ_MIN_CHARS, minimalKeep, readRange, readWorkText } from './ai-read-fit.ts'
 
 const node = (i: number, code = 'x'.repeat(900)) => ({ id: `n${i}`, label: `노드 ${i}`, kind: i === 0 ? 'output' : 'expr', ports: [{ id: 'out' }], code })
 const chain = (n: number) => ({ nodes: Array.from({ length: n }, (_, i) => node(i)), edges: Array.from({ length: n - 1 }, (_, i) => ({ id: `e${i}`, from: `n${i + 1}.out`, to: `n${i}.in` })), kinds: [] })
@@ -106,6 +106,26 @@ describe('FX-03 readWorkText', () => {
     expect(j.revision).toBe('9')
     const shown = Object.keys(keep).filter((k) => k in j).length
     expect(j.keepOmitted.count).toBe(401 - shown); expect(j.keepOmitted.count).toBeGreaterThan(0)
+  })
+  it('검토4 P2: 못 실은 keep 칸 이름이 이스케이프로 늘어나도(따옴표·제어 문자) 마지막 반환이 상한 안', () => {
+    const keep: Record<string, unknown> = { revision: '9' }
+    for (let k = 0; k < 6; k++) { keep['"'.repeat(110) + k] = 'v'.repeat(190); keep['\u0001'.repeat(110) + k] = 'w'.repeat(190) }
+    for (let k = 0; k < 300; k++) keep[`f${k}`] = `v${k}`
+    for (const n of [3000, 400]) {
+      const t = readWorkText(chain(n), seq(3, 100), keep, {}, READ_MIN_CHARS)
+      expect(t.length).toBeLessThanOrEqual(READ_MIN_CHARS)
+      const j = JSON.parse(t); expect(j.revision).toBe('9'); expect(j.keepOmitted.count).toBeGreaterThan(0)
+    }
+  })
+  it('검토4 P2: minimalKeep은 직렬화 길이로 room을 지킴(이스케이프로 늘어나는 못 실은 칸 이름 포함)', () => {
+    const keep: Record<string, unknown> = { revision: '9' }
+    for (let k = 0; k < 5; k++) keep['\u0001'.repeat(110) + k] = 1 // 못 실은 칸 맨 앞 = 이스케이프로 6배 늘어나는 이름
+    for (let k = 0; k < 40; k++) keep[`f${k}`] = 'x'.repeat(30)
+    for (const room of [300, 600, 1200]) {
+      const m = minimalKeep(keep, room)
+      expect(JSON.stringify(m).length).toBeLessThanOrEqual(room); expect(m.revision).toBe('9')
+      expect((m.keepOmitted as { count: number }).count).toBeGreaterThan(0)
+    }
   })
 })
 
