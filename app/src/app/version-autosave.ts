@@ -92,8 +92,10 @@ interface Life {
   /** 복원이 넣은 목록의 모양(id·이름·별표 — 그 모양으로 바뀐 것은 사람 편집이 아님) */ applied: string | null
   /** 지금 도는 복원(요청 id · 살아 있음) */ run: { id: number; alive: boolean } | null
   /** 마지막으로 꺼낸 요청 id(같은 요청을 두 번 시작하지 않음) */ taken: number
-  /** 이 수명의 effect가 정리될 때 아직 못 넣은 요청 — 같은 수명(같은 마운트·같은 store)의 effect 재설치(StrictMode)에서만 이어 감. 진짜 내림·store 교체면 수명째 버려짐(5차 ①) */ resume: Req | null
+  /** 이 수명의 effect가 정리될 때 아직 끝나지 않은 복원 — 같은 수명(같은 마운트·같은 store)의 effect 재설치(StrictMode·Activity)에서만 이어 감. 진짜 내림·store 교체면 수명째 버려짐(5차 ①) */ resume: Resume | null
 }
+/** 이어 갈 복원의 상태(거절·넣음·처음 세대·본 가장 새 시각 그대로 — 7차) */
+interface Resume { req: Req; startGen: number; appliedAt: number | null; rejected: boolean; seenAt: number | undefined }
 /** 디스크 버전 기록 글이 다른 작품의 정상 기록인가(깨진 글과 구분 — 5차 P2) */
 const otherWork = (text: string, workId: string) => {
   try {
@@ -127,16 +129,21 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
   // 복원(이 작품 수명 안). StrictMode로 effect가 다시 깔려도 같은 수명이면 못 넣은 요청을 이어 감(resume) — 진짜 내림·store 교체면 버림(5차 ①)
   useEffect(() => {
     const hold = (on: boolean) => { life.disk = on; if (on) heldLives.add(life); else heldLives.delete(life) }
-    const start = (req: Req) => {
+    const start = (req: Req, prev: Resume | null = null) => {
       if (pending === req) pending = null // 꺼냄(다른 수명이 다시 꺼내지 않음)
       life.taken = req.id
       if (life.run) life.run.alive = false
       const run = { id: req.id, alive: true }; life.run = run
-      const startGen = life.gen // 5차 ②: 첫 결과를 넣기 전 사람 편집도 지킴
+      /** 5차 ②: 첫 결과를 넣기 전 사람 편집도 지킴(이어 가면 처음 시작한 세대 그대로) */
+      const startGen = prev ? prev.startGen : life.gen
       /** appliedAt = 복원 사본을 실제로 넣은 때의 편집 세대 · rejected = 사람 편집 때문에 넣기를 거절함(이 요청은 끝 — 뒤 답도 넣지 않음, 6차 P1) */
-      let appliedAt: number | null = null, rejected = false, answered = false, retry = 0
+      let appliedAt: number | null = prev ? prev.appliedAt : null, rejected = prev ? prev.rejected : false, answered = false, retry = 0
+      /** 7차 P1: 읽기 시도 번호 — 최신 시도의 답만 끝냄(옛 시도의 답은 더 새 기록일 때만 반영 · 보호는 풀지 않음) */
+      let attempt = 0
       const s = local()
       const mine: VersionsRead = s ? readVersions(s, workId, req.from === 'recovery' ? VERSIONS_KEY : PREVIOUS_VERSIONS_KEY) : { versions: [], dropped: 0 }
+      /** 지금까지 본 가장 새 기록의 시각(옛 시도가 더 새 기록을 준 뒤 최신 시도가 비교할 바탕) */
+      let seenAt = prev ? prev.seenAt : mine.at
       const put = (r: VersionsRead) => { appliedAt = life.gen; life.local = false; life.applied = listShape(r.versions); req.apply(r) }
       /** 첫 결과 넣기: 시작한 뒤 사람 편집이 있었으면 넣지 않음(편집 먼저) → false */
       const first = (r: VersionsRead) => {
@@ -147,54 +154,62 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
       }
       const d = disk()
       if (!d) { first(mine); return () => { run.alive = false } }
-      life.local = true; hold(true)
+      if (appliedAt === null && !rejected) life.local = true
+      hold(true)
       const slot: AutosaveSlot = req.from === 'recovery' ? 'versions' : 'previous-versions'
       const t = window.setTimeout(() => {
         if (!run.alive || appliedAt !== null || rejected) return
         if (first(mine)) say(`디스크 버전 기록 읽기 답이 늦어요(${DISK_READ_MS / 1000}초) — 이 컴퓨터 저장소의 기록으로 먼저 열었어요 · 답이 올 때까지 디스크 파일은 덮지 않아요`)
       }, DISK_READ_MS)
-      const failed = () => { // 4차 ④: 읽기 실패 ≠ 디스크 기록 없음 → 디스크 칸 계속 덮지 않음 · 5차 P2: 나중에 다시 읽음
-        if (appliedAt === null && !rejected && !first(mine)) return
+      const failed = () => { // 4차 ④: 읽기 실패 ≠ 디스크 기록 없음 → 디스크 칸 계속 덮지 않음 · 다시 읽기는 read()가 예약
+        window.clearTimeout(t)
+        if (rejected) { say('디스크의 버전 기록을 다시 읽지 못했어요 · 지금 편집을 그대로 두고 이 컴퓨터 저장소에만 자동 저장해요(디스크 파일은 덮지 않아요)'); return } // 7차 P2: 넣은 것 없음 — '열었어요'라 하지 않음
+        if (appliedAt === null && !first(mine)) return
         say('디스크의 버전 기록을 읽지 못해 이 컴퓨터 저장소의 기록으로 열었어요 · 디스크 파일은 덮지 않아요(다시 읽을 때까지 버전은 이 컴퓨터 저장소에만 자동 저장)')
       }
       const settle = () => { answered = true; window.clearTimeout(t); window.clearTimeout(retry) }
+      /** 더 새 기록을 받았을 때(최신 시도든 옛 시도든): 넣을 수 있으면 넣음 · 아니면 알림. 보호를 푸는 것은 최신 시도의 답만 */
+      const takeNewer = (theirs: VersionsRead, latest: boolean) => {
+        seenAt = theirs.at
+        if (rejected) { say('디스크에 더 새 버전 기록이 늦게 왔지만 되살리기 전에 한 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)'); return }
+        if (appliedAt === null) { if (first(theirs) && latest) hold(false); return }
+        if (life.gen === appliedAt) { put(theirs); if (latest) hold(false); say('디스크의 더 새 버전 기록이 늦게 와서 그것으로 바꿨어요(그사이 편집 없음)'); return }
+        say('디스크에 더 새 버전 기록이 늦게 왔지만 그사이 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
+      }
       function read(): void {
         if (!run.alive || answered) return
+        const my = ++attempt
         window.clearTimeout(retry); retry = window.setTimeout(read, DISK_RETRY_MS) // 6차 P2: 시도마다 다음 읽기를 예약(답이 계속 없어도 · 실패해도 15초마다)
         let reading: Promise<unknown>
         try { reading = Promise.resolve(d!({ action: 'read', slot })) } catch (e) { reading = Promise.reject(e) }
         void reading.then((r) => {
           if (!run.alive || answered) return
+          const latest = my === attempt
           const a = r as { status?: string; text?: string } | undefined
+          const theirs = a?.status === 'ok' && typeof a.text === 'string' ? parseVersions(a.text, workId) : null
+          const valid = theirs !== null && (theirs.at !== undefined || otherWork(a!.text!, workId)) // 5·6차: 깨진 글 = 읽기 실패
+          const newer = !!theirs && theirs.at !== undefined && (seenAt === undefined || theirs.at > seenAt) // 2차 ②: 목록 길이가 아니라 쓴 시각으로
+          if (!latest) { if (valid && newer) takeNewer(theirs!, false); return } // 7차 P1: 옛 시도 — 더 새 기록만 반영 · 끝내지 않음
           if (a?.status === 'none') { settle(); if (appliedAt === null && !rejected) first(mine); hold(false); return } // 디스크에 기록 없음 → 덮을 것 없음
-          if (a?.status !== 'ok' || typeof a.text !== 'string') { window.clearTimeout(t); failed(); return }
-          const theirs = parseVersions(a.text, workId)
-          if (theirs.at === undefined && !otherWork(a.text, workId)) { window.clearTimeout(t); failed(); return } // 5차 P2: 깨진 글 = 읽기 실패(보호 유지)
+          if (!valid) { failed(); return }
           settle()
-          // 2차 ②: 목록 길이가 아니라 쓴 시각으로(더 새 빈 목록 = 사람이 지운 것)
-          const newer = theirs.at !== undefined && (mine.at === undefined || theirs.at > mine.at)
-          if (rejected) { // 6차 P1: 거절한 요청 — 넣지 않고 알리기만 · 더 새 디스크 기록이면 덮지 않고 둠
-            if (newer) say('디스크에 더 새 버전 기록이 늦게 왔지만 되살리기 전에 한 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
-            else hold(false)
-            return
-          }
-          if (appliedAt === null) { if (first(newer ? theirs : mine) || !newer) hold(false); return }
-          if (!newer) { hold(false); return } // 늦은 답이 더 새지 않음 → 넣은 것 그대로 · 디스크 쓰기 재개
-          if (life.gen === appliedAt) { put(theirs); hold(false); say('디스크의 더 새 버전 기록이 늦게 와서 그것으로 바꿨어요(그사이 편집 없음)'); return }
-          say('디스크에 더 새 버전 기록이 늦게 왔지만 그사이 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
-        }, () => { if (!run.alive || answered) return; window.clearTimeout(t); failed() })
+          if (newer) { takeNewer(theirs!, true); return }
+          if (appliedAt === null && !rejected) first(mine)
+          hold(false) // 더 새지 않음 → 넣은 것(또는 지금 편집) 그대로 · 디스크 쓰기 재개
+        }, () => { if (!run.alive || answered || my !== attempt) return; failed() })
       }
       read()
       return () => {
         run.alive = false; window.clearTimeout(t); window.clearTimeout(retry)
-        if (appliedAt === null) { life.resume = req; life.taken = 0; life.local = false } // 같은 수명에서 다시 깔리면 이어 감(StrictMode)
+        // 같은 수명에서 다시 깔리면(StrictMode·Activity) 이어 감 — 아직 답이 없을 때만 · 거절·넣음 상태도 그대로(7차: 거절한 요청을 처음부터 다시 시작하지 않음)
+        if (!answered) { life.resume = { req, startGen, appliedAt, rejected, seenAt }; life.taken = 0; life.local = false }
       }
     }
     let stop: () => void = () => undefined
     const mineReq = (req: Req) => req.workId === workId && (req.target === null || req.target === original)
     const check = (fresh: boolean) => {
       const resumed = life.resume; life.resume = null
-      if (resumed && fresh) { stop(); stop = start(resumed); return }
+      if (resumed && fresh) { stop(); stop = start(resumed.req, resumed); return }
       const req = pending
       if (!req) return
       if (!mineReq(req)) { if (fresh && req.target === null) pending = null; return } // 대상 없는 요청: 다른 작품을 새로 그리면 버림 · 대상 있는 요청은 그 store가 그려질 때까지 둠
