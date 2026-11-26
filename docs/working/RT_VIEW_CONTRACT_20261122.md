@@ -385,3 +385,4 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 시험: 단위 `expr-picture-render.test.ts` 새 2(서로 다른 식 100개 · 장부 이어받기 — 고치기 전 둘 실패) + 동시 그리개 시험을 캔버스마다 다른 fakeGl로(남의 문맥에 안 만듦·안 지움) · `blend-to-td.test.ts` 늦은 답 1 + 세대 1 고침(고치기 전 둘 실패) · e2e `w1-visual` B·D에 '그리는 중 다시 연결 + 옛 그리기 실패' 단계(고치기 전 코드에서 `failed-render`로 실패 확인).
 - 읽은 원문: W1_COMMON · fix/visual.md · REVIEW_CODEX_W1_VISUAL_2.md 전문 · 이 절 앞 기록.
 - Philosophy fit: 연결 상태를 정직하게(늦은 답이 거짓 붙음/끊김을 만들지 않음) · 식을 마음껏 고쳐도 자원이 쌓이지 않음(편집 자유를 막지 않음) · 줄인 것 없음.
+- 진짜 종단(Electron + 진짜 bpy + 가짜 TD · `unshare -rn`): `blend-to-td-real` 통과 · `blend-mat-real` **통과**(4.5 min · 단계 장 0·1·2·13 · 편집 경계 0·1·5 · 14장 · 엔진 모두 WORKBENCH → 이은 색 단언 건너뜀). 같은 코드로 앞서 세 번 실패: 부하 7~13(2 CPU, 다른 에이전트 e2e 동시)에서 '결과'/'구조' 단추 누름 30 s 시간 초과 둘, 잇기 단계 note가 'waiting'에 머문 것 하나(180 s) — 부하가 내려간 뒤 혼자 다시 돌려 통과. 'waiting' 하나는 원인을 확정하지 못함(남은 위험).
