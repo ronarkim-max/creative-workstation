@@ -16,6 +16,7 @@ import { addTrack, paintSteps } from '../src/model/music-edit.ts'
 import { emptyMusic, musicProblems, type MusicSection } from '../src/model/music.ts'
 import { PD_DEFAULT_PATCH, pdProblems } from '../src/model/music-pd.ts'
 import { renderMusic } from '../src/loop/music-render.ts'
+import { pdHealthText } from '../src/app/pd-health-text.ts'
 
 // oxlint-disable-next-line no-explicit-any
 const mod = new (globalThis as any).WebAssembly.Module(readFileSync(resolve('src/worklets/pd/pd-lite.wasm'))) as object
@@ -171,7 +172,7 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
   it('검토 ①② 한 블록에 음 100개: 모두 그 표본에(예전: 미리 보낸 칸 64 · 시계 256칸을 넘으면 블록 처음으로 먼저 감 → 순서·시각 깨짐)', () => {
     const { k, p, L, ev } = crowd(100)
     for (let s = 64; s < 128; s++) { const last = ev.filter((e) => e.f <= s).at(-1)!; expect(L[s], `표본 ${s}`).toBe(last.pitch) }
-    expect(k.health(p)).toEqual({ late: 0, overflow: 0, note: '' })
+    expect(k.health(p)).toMatchObject({ late: 0, overflow: 0, note: '' })
   })
   it('검토 ① 한 블록에 음 600개(시계 칸보다 많음): 넣을 수 있는 앞쪽은 그 표본에, 나머지는 순서를 지켜 다음 블록 처음으로(늦음으로 셈) — 먼저 가서 앞 음을 덮지 않음', () => {
     const { k, p, L, ev } = crowd(600)
@@ -247,6 +248,127 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     const off = Math.max(tone(win, hz(57), 48000), tone(win, hz(70), 48000)) // 세 음·옥타브 밖
     for (const p of [60, 64, 67]) { const w = tone(win, hz(p), 48000); expect(w, `음 ${p}`).toBeGreaterThan(0.005); expect(w).toBeGreaterThan(off * 5) }
     setPdModule(null)
+  })
+
+  // ---------------------------------------------------------------- Codex 2차 검토(REVIEW_CODEX_W1_PD_2) — 고치기 전 코드에서 실패하는 것부터
+  const run = (k: ReturnType<typeof pdKernel>, p: ReturnType<ReturnType<typeof pdKernel>['build']>, max = 400) => { const L = new Float32Array(64), R = new Float32Array(64); let g = 0; while ((p.building !== null || p.want !== null || p.clearing || p.gain < 1) && g++ < max) k.process(p, L, R, 0, 64); for (let i = 0; i < 3; i++) k.process(p, L, R, 0, 64); return L }
+  const long = (hz: number, n: number) => fudi([`obj 10 10 osc~ ${hz}`, 'obj 10 40 *~ 0.1', 'obj 10 70 dac~', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 1 0 2 1', ...Array.from({ length: n }, (_, i) => `obj ${i} 300 f ${i}`)])
+  const failOn = (eng: { fudiRange: (t: string, s: number, e: number) => number }, bad: (t: string, n: number) => boolean) => { const orig = eng.fudiRange, seen = new Map<string, number>(); eng.fudiRange = (t, s0, e0) => { const n = (seen.get(t) ?? 0) + 1; seen.set(t, n); return bad(t, n) ? -1 : orig(t, s0, e0) }; return () => { eng.fudiRange = orig } }
+  it('2차 P1 다시 짓기도 되돌리기도 실패하면 DSP를 켜지 않음(조용) · 이유가 반쯤 지은 그래프라고 정직하게 · 같은 글을 다시 넣으면 다시 지음', () => {
+    const k = pdKernel(48000, () => mod)
+    const A = long(220, 30), B = long(330, 30)
+    let p = k.build({ engine: 'pd', patch: A }, null); run(k, p)
+    p = k.build({ engine: 'pd', patch: B }, p)
+    const undo = failOn(p.eng!, (_t, n) => n === 2) // B의 둘째 조각 · A(되돌리기)의 둘째 조각 모두 거절
+    const L = run(k, p)
+    expect(Math.max(...Array.from(L, Math.abs))).toBe(0) // 첫 조각(osc~ → dac~)이 남아도 DSP 꺼짐
+    expect(k.health(p).note).toMatch(/조용/); expect(k.health(p).note).not.toMatch(/빈 그래프/); expect(k.health(p).stale).toBe(true)
+    undo()
+    p = k.build({ engine: 'pd', patch: B }, p) // 같은 글을 다시 넣음 → 다시 지음
+    const L2 = run(k, p)
+    expect(Math.max(...Array.from(L2, Math.abs))).toBeGreaterThan(0.05); expect(k.health(p).note).toBe(''); expect(k.health(p).stale).toBe(false)
+  })
+  it('2차 P1 짓다 실패했을 때 그 사이 들어온 최신 편집(C)이 있으면 C를 지음(앞 글 A로 덮지 않음) · 앞 글로 되돌린 경우는 저장 글과 다르다고 표시', () => {
+    const k = pdKernel(48000, () => mod)
+    const A = long(220, 30), B = long(330, 30), C = long(440, 3)
+    let p = k.build({ engine: 'pd', patch: A }, null); run(k, p)
+    p = k.build({ engine: 'pd', patch: B }, p)
+    failOn(p.eng!, (t, n) => t === B && n === 2)
+    const L0 = new Float32Array(64), R0 = new Float32Array(64)
+    while (p.building === null) k.process(p, L0, R0, 0, 64)
+    p = k.build({ engine: 'pd', patch: C }, p) // B를 짓는 중에 사람이 C를 넣음
+    run(k, p)
+    expect(p.patch).toBe(C)
+    expect(JSON.parse(p.eng!.graph()).objects[0].text).toBe('osc~ 440')
+    expect(k.health(p).stale).toBe(false)
+    // 최신 요청 없이 실패 → A로 되돌림 · 저장 글(B')과 도는 그래프(C)가 다름을 표시
+    const B2 = long(550, 30)
+    p = k.build({ engine: 'pd', patch: B2 }, p); failOn(p.eng!, (t, n) => t === B2 && n === 2); run(k, p)
+    expect(p.patch).toBe(C); expect(k.health(p).stale).toBe(true); expect(k.health(p).note).toMatch(/되돌림/)
+  })
+  it('2차 P1 DSP 다시 짜기 시간을 재어 건강에 · 짓는 중이면 building 표시', () => {
+    const k = pdKernel(48000, () => mod)
+    let p = k.build({ engine: 'pd', patch: long(220, 3) }, null); run(k, p)
+    p = k.build({ engine: 'pd', patch: long(330, 40) }, p)
+    const L = new Float32Array(64), R = new Float32Array(64)
+    while (p.building === null) k.process(p, L, R, 0, 64)
+    expect(k.health(p).building).toBe(true)
+    run(k, p)
+    const h = k.health(p); expect(h.building).toBe(false); expect(h.dspMs).toBeGreaterThanOrEqual(0); expect(h.dspN).toBe(1)
+    expect(pdHealthText(h, false)).toMatch(/DSP 다시 짜기 [\d.]+ ms/)
+    expect(pdHealthText({ ...h, building: true }, false)).toMatch(/다시 짓는 중/)
+    expect(pdHealthText({ ...h, maxVoice: 9 }, true)).toMatch(/보이스 8까지/)
+  })
+  it('2차 P2 지우기 실패(-1)는 끝난 것으로 치지 않음 — 조용 + 이유', () => {
+    const k = pdKernel(48000, () => mod)
+    let p = k.build({ engine: 'pd', patch: long(220, 3) }, null); run(k, p)
+    p = k.build({ engine: 'pd', patch: long(330, 3) }, p)
+    p.eng!.clearSome = () => -1
+    const L = run(k, p, 50)
+    expect(Math.max(...Array.from(L, Math.abs))).toBe(0); expect(k.health(p).note).toMatch(/지우기/)
+  })
+  it('2차 P2 바꿔 끼우기 전(소리 줄이는 중)에 앞 글로 돌아오면(Undo) 지우지 않고 취소 — 상자 상태 그대로', () => {
+    const k = pdKernel(48000, () => mod)
+    const A = fudi(['obj 10 10 r cw_x', 'obj 10 40 f', 'obj 10 70 s cw_out_f', 'connect 0 0 1 0', 'connect 1 0 2 0'])
+    let p = k.build({ engine: 'pd', patch: A }, null)
+    const L = new Float32Array(64), R = new Float32Array(64)
+    k.message(p, { send: 'cw_x', v: 7 }); k.process(p, L, R, 0, 64); k.outputs(p)
+    p = k.build({ engine: 'pd', patch: long(330, 3) }, p); k.process(p, L, R, 0, 32)
+    let cleared = 0; const cs = p.eng!.clearSome.bind(p.eng!); p.eng!.clearSome = (n: number) => { cleared++; return cs(n) }
+    p = k.build({ engine: 'pd', patch: A }, p) // Undo
+    run(k, p)
+    expect(cleared).toBe(0); expect(p.want).toBe(null)
+    k.message(p, { send: 'cw_x', v: Number.NaN }) // (NaN은 안 감)
+    p.eng!.fudi('__send cw_x;'); k.process(p, L, R, 0, 64) // bang → [f]가 기억한 7을 다시 냄 = 상자 상태가 남음
+    expect(k.outputs(p)).toEqual({ cw_out_f: 7 })
+  })
+  it('2차 P2 이어 붙이기 경계: 16문장까지만 바로, 17문장(끝에 빈칸 없음)은 나눠 짓기', () => {
+    const k = pdKernel(48000, () => mod)
+    const A = long(220, 0)
+    const add = (n: number) => Array.from({ length: n }, (_, i) => `obj ${i} 500 f ${i};`).join('\n')
+    let p = k.build({ engine: 'pd', patch: A }, null)
+    p = k.build({ engine: 'pd', patch: A + '\n' + add(16) }, p); expect(p.want).toBe(null)
+    p = k.build({ engine: 'pd', patch: A + '\n' + add(16) + '\n' + add(17) }, p); expect(p.want).not.toBe(null)
+  })
+  it('2차 P2 걸린 음 다시 시작(resend): 보이스 여럿 · 짓는 중 끈 음은 안 감 · 짓는 중 정지면 다시 안 감 · 바꾸기 전 정지는 앞 그래프 게이트를 끔', () => {
+    const k = pdKernel(48000, () => mod)
+    const SEEN = fudi(['obj 10 10 r cw_note', 'obj 10 40 unpack f f f', 'obj 10 70 pack f f', 'obj 10 100 expr $f1*1000+$f2', 'obj 10 130 s cw_out_v', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 1 2 2 1', 'connect 2 0 3 0', 'connect 3 0 4 0'].map((x) => x.replace('$', '\\$')))
+    // 보이스 번호 × 1000 + 세기(놓음 = 0) — 마지막 값만 보이므로 [s]는 한 블록에 한 번씩 읽음
+    const L = new Float32Array(64), R = new Float32Array(64)
+    let p = k.build({ engine: 'pd', patch: long(220, 3) }, null); run(k, p)
+    k.noteOn(p, 1, 60, 0.5); k.noteOn(p, 2, 64, 0.25); k.noteOn(p, 3, 67, 0.75)
+    p = k.build({ engine: 'pd', patch: SEEN + '\n' + Array.from({ length: 20 }, (_, i) => `obj ${i} 400 f;`).join('\n') }, p)
+    while (p.building === null) k.process(p, L, R, 0, 64)
+    k.noteOff(p, 2) // 짓는 중 끔
+    run(k, p)
+    const last = k.outputs(p)!.cw_out_v!
+    expect(last).toBe(3 * 1000 + 0.75) // 마지막으로 다시 간 것 = 보이스 3(보이스 2는 안 감)
+    expect(k.active(p)).toBe(2)
+    // 정지 중 짓기: 다 지은 뒤 다시 보내지 않음
+    p = k.build({ engine: 'pd', patch: SEEN }, p); while (p.building === null) k.process(p, L, R, 0, 64)
+    k.stop(p); k.outputs(p); run(k, p)
+    expect(k.outputs(p)).toBe(null); expect(k.active(p)).toBe(0)
+    // 바꾸기 전(줄이는 중) 정지: 앞 그래프 게이트를 끔
+    const G = fudi(['obj 10 10 r cw_gate', 'obj 10 40 sig~', 'obj 10 70 dac~', 'connect 0 0 1 0', 'connect 1 0 2 0'])
+    p = k.build({ engine: 'pd', patch: G }, p); run(k, p)
+    k.noteOn(p, 9, 60, 1); k.process(p, L, R, 0, 64); expect(L[63]).toBe(1)
+    p = k.build({ engine: 'pd', patch: long(330, 3) }, p); k.process(p, L, R, 0, 16)
+    k.stop(p); k.process(p, L, R, 0, 64)
+    expect(L[63]).toBe(0)
+  })
+  it('2차 보이스 훔치기: 33번째 음은 가장 오래된 보이스 1을 놓고(1 p 0) 그 자리에 켬 · 훔친 옛 음의 끔은 새 음을 끄지 않음 · 새 음의 끔이 보이스 1을 놓음', () => {
+    const k = pdKernel(48000, () => mod)
+    const SEEN = fudi(['obj 10 10 r cw_note', 'obj 10 40 unpack f f f', 'obj 10 70 pack f f', 'obj 10 100 expr $f1*1000+$f2', 'obj 10 130 s cw_out_v', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 1 2 2 1', 'connect 2 0 3 0', 'connect 3 0 4 0'].map((x) => x.replace('$', '\\$')))
+    const p = k.build({ engine: 'pd', patch: SEEN }, null)
+    const L = new Float32Array(64), R = new Float32Array(64)
+    const one = (f: () => void) => { f(); k.process(p, L, R, 0, 64); return k.outputs(p)?.cw_out_v }
+    for (let i = 1; i <= 32; i++) k.noteOn(p, i, 40 + i, 0.5)
+    k.process(p, L, R, 0, 64); k.outputs(p)
+    expect(one(() => k.noteOn(p, 33, 90, 0.25))).toBe(1000 + 0.25) // 마지막 = 보이스 1에 새 음(앞서 1 41 0으로 놓음)
+    expect(k.active(p)).toBe(32)
+    expect(one(() => k.noteOff(p, 1))).toBe(undefined) // 훔친 옛 음 끔 → 아무것도 안 감
+    expect(one(() => k.noteOff(p, 33))).toBe(1000) // 새 음 끔 → 1 90 0
+    expect(k.active(p)).toBe(31)
   })
 })
 
