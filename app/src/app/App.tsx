@@ -504,12 +504,12 @@ function WorkspaceApp() {
     return (p: Project, t: number) => previewProject(sceneActive ? sceneMorphFn(p, t) : p, preview)
   }, [sceneActive, sceneMorphFn, preview])
   // PROJECT-RECOVERY-01: 원래 작품 보호(자동 저장·바꾸기 전 확인·복구)
-  const safety = useProjectSafety(original, (p) => { replaceWork(p) }, save, (doc, from) => {
+  const safety = useProjectSafety(original, (p) => replaceWork(p), save, (doc, from, next) => {
     setStartOpen(false) // real-app 2026-11-07: 이어서 하기를 눌러도 "무엇으로 시작할까요?" 카드가 남아 그림 고르기 단추를 가렸다
     // 같은 작품에서 갈라진 버전(실험 갈래)도 되살린다(버전 안의 실행 취소 기록은 없음)
-    requestVersionRestore(doc.id, from, r => { // FX-02: 그 작품을 그리는 훅이 복원(늦은 답·다른 작품은 버림)
+    if (next) requestVersionRestore(doc.id, from, r => { // FX-02: 그 작품을 그리는 훅이 복원(늦은 답·다른 작품은 버림)
     const st = restoredState(r); setVersions(st.versions); setVersionId(st.versionId); setExperiment(st.experiment) // 원래 작품을 보는 채로 · 더 새 빈 목록이면 비움
-    if (r.versions.length || r.dropped) notify(`버전 ${r.versions.length}개도 되살렸어요${r.dropped ? ` · 읽지 못한 버전 ${r.dropped}개는 뺐어요` : ''} (버전 안의 실행 취소 기록은 없어요)`) })
+    if (r.versions.length || r.dropped) notify(`버전 ${r.versions.length}개도 되살렸어요${r.dropped ? ` · 읽지 못한 버전 ${r.dropped}개는 뺐어요` : ''} (버전 안의 실행 취소 기록은 없어요)`) }, next) // 5차: 바꿔 넣은 store만(바꾸지 못했으면 버전도 안 넣음)
   })
   useVersionAutosave(versions, original, safety.recoveryPending, setError) // Q-03 확장 · FX-02: 2초 상한 + 디스크
   // ASSUMPTION: 브라우저 내려받기는 실제로 디스크에 썼는지 알려 주지 않는다 → 내려받기를 시작하면 "저장함"으로 본다(원래 작품일 때만)

@@ -10,6 +10,7 @@
  *  - 장면 카메라 시점(cam)에서는 그 카메라로 그리기·고르기만(끌면 그 자리에서 자유 시점으로 나옴 — Blender처럼).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from './latest-state.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { NodeId } from '../model/types.ts'
 import type { BlendCamera, EvaluatedMesh } from '../loop/blend-sidecar.ts'
@@ -57,7 +58,8 @@ export function BlendViewport3D(p: ViewportProps) {
   const canvas = useRef<HTMLCanvasElement>(null), gl = useRef<GlRenderer | null>(null)
   const [glKind, setGlKind] = useState<'webgl2' | 'none' | ''>('')
   const [glThread, setGlThread] = useState<'main' | 'worker'>('main')
-  const [modal, setModal] = useState<Modal | null>(null)
+  // GIZMO-COMMIT-01: 처리기는 live.current(넣은 즉시의 값)를 읽음 — 바쁠 때 '이동 → 바로 Enter'가 마지막 **이동 입력값**으로 확정(그려진 값이 아님)
+  const [modal, live, setModal] = useLatest<Modal | null>(null)
   /** 확정한 뒤 새 평가가 올 때까지 미리보기 유지(제자리로 튀지 않게) */
   const [held, setHeld] = useState<{ ms: Map<string, Float32Array>; seq: number } | null>(null)
   const [tool, setTool] = useState<GizmoTool>('move')
@@ -167,7 +169,8 @@ export function BlendViewport3D(p: ViewportProps) {
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.currentTarget.focus({ preventScroll: true })
     const q = at(e); mouse.current = q
-    if (modal && !modal.gizmo) { e.preventDefault(); if (e.button === 0) confirm({ ...modal, now: q }); else { setModal(null); p.onStatus(null) } return }
+    const m0 = live.current
+    if (m0 && !m0.gizmo) { e.preventDefault(); if (e.button === 0) confirm({ ...m0, now: q }); else { setModal(null); p.onStatus(null) } return }
     drag.current = { ...q, button: e.button, shift: e.shiftKey, moved: false, id: e.pointerId }
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* 시험 환경 */ }
   }
@@ -177,7 +180,8 @@ export function BlendViewport3D(p: ViewportProps) {
     // (글 칸·고르기 칸·대화상자 안에 초점이 있으면 뺏지 않음 — 단추에 남은 초점은 가져옴: Esc 뒤 앱이 초점을 다른 단추로 옮겨도 R·S가 다시 먹게)
     const act = typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null
     if (act !== e.currentTarget && !(act && (/^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) || act.isContentEditable || act.closest('[role=dialog],[aria-modal=true]')))) e.currentTarget.focus({ preventScroll: true })
-    if (modal && !modal.gizmo) { setModal({ ...modal, now: q }); return }
+    const m0 = live.current
+    if (m0 && !m0.gizmo) { setModal({ ...m0, now: q }); return }
     const d = drag.current; if (!d) return
     const dx = q.x - d.x, dy = q.y - d.y
     if (!d.moved && Math.hypot(dx, dy) < 4) return
@@ -200,7 +204,7 @@ export function BlendViewport3D(p: ViewportProps) {
     c.addEventListener('wheel', wheel, { passive: false }); return () => c.removeEventListener('wheel', wheel)
   })
   const key = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
-    const k = e.key.toLowerCase(), used = () => { e.preventDefault(); e.stopPropagation() }
+    const modal = live.current, k = e.key.toLowerCase(), used = () => { e.preventDefault(); e.stopPropagation() }
     if (e.altKey && !e.ctrlKey && !e.metaKey && k === 'a' && !modal) { used(); p.onPick(null, null); p.onAlso?.([]); return }
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (modal) {
@@ -228,8 +232,8 @@ export function BlendViewport3D(p: ViewportProps) {
     const ring = via === 'ring' && a && shape && origin ? shape.rings.find((r) => r.a === a) : null
     startModal(kind, a, true, q, ring && a && origin ? ringVia(view, origin, a, ring, q, W, H) : via && via !== 'ring' ? via : null)
   }
-  const gizmoMove = (e: React.PointerEvent<SVGElement>) => { if (modal?.gizmo) setModal({ ...modal, now: at(e) }) }
-  const gizmoUp = (e: React.PointerEvent<SVGElement>) => { if (modal?.gizmo) confirm({ ...modal, now: at(e) }) }
+  const gizmoMove = (e: React.PointerEvent<SVGElement>) => { const m0 = live.current; if (m0?.gizmo) setModal({ ...m0, now: at(e) }) }
+  const gizmoUp = (e: React.PointerEvent<SVGElement>) => { const m0 = live.current; if (m0?.gizmo) confirm({ ...m0, now: at(e) }) }
   const frame = cam ? cameraFrameRect(cam, W, H) : null
   const ax = axes(view)
   return <>
