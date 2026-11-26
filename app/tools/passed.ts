@@ -26,7 +26,7 @@ export function contentTree(): string {
 }
 
 type Real = { ran: boolean; ok?: boolean; tree?: string; subset?: string[]; at: string; why?: string[]; passed?: number; failed?: number; flaky?: number; skipped?: number }
-export type Passed = { tree?: string; at?: string; head?: string; real?: Real }
+export type Passed = { tree?: string; at?: string; head?: string; real?: Real; realSubset?: Real; realNotRun?: Real }
 /** passed.json 읽기 — 없거나 깨졌으면 null(깨진 기록을 통과로 읽지 않음) */
 export function readPassed(f = file): Passed | null { if (!existsSync(f)) return null; try { return JSON.parse(readFileSync(f, 'utf8')) as Passed } catch { return null } }
 /**
@@ -38,6 +38,10 @@ export function verdict(last: Passed | null, tree: string, day: boolean): { code
   const realDone = !!real && real.ran && real.ok === true && !real.subset && real.tree === tree
   lines.push(!real ? '진짜 종단 묶음(check:real): 기록 없음' : !real.ran ? `진짜 종단 묶음(check:real): 안 돌림(${real.at}) — ${(real.why ?? []).join(' · ')}`
     : `진짜 종단 묶음(check:real${real.subset ? ` — 일부만: ${real.subset.join(' ')}` : ''}): ${real.ok ? '통과' : '실패'} — 통과 ${real.passed ?? 0} · 최종 실패 ${real.failed ?? 0} · 재시도 통과 ${real.flaky ?? 0} · 건너뜀 ${real.skipped ?? 0}(${real.at})${real.tree === tree ? ' — 지금 내용' : ' — 그 뒤 내용이 바뀜'}`)
+  // 7차: 일부만 돌린 것·안 돌린 것은 따로 보여 줌(하루 끝 판정에는 안 씀 — 전체 결과 real만)
+  const sub = last?.realSubset, nr = last?.realNotRun
+  if (sub) lines.push(`  일부만 돌린 마지막 실행: ${sub.ok ? '통과' : '실패'}(${(sub.subset ?? []).join(' ')} · ${sub.at}${sub.tree === tree ? ' · 지금 내용' : ''}) — 하루 끝 판정에는 안 셈`)
+  if (nr && (!real || nr.at > real.at)) lines.push(`  마지막 시도는 안 돌림(${nr.at}) — ${(nr.why ?? []).join(' · ')}`)
   if (last?.tree === tree) {
     if (realDone) { lines.push(`이 내용은 npm run check와 진짜 종단 묶음을 모두 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 다시 돌릴 필요 없음`); return { code: 0, lines } }
     lines.push(`이 내용은 npm run check를 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 하루 끝 검사는 아직: 진짜 종단 묶음이 이 내용에서 전체 통과하지 않음(npm run check:real)`)

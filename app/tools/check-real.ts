@@ -69,11 +69,12 @@ export function readReport(file: string, started: number): ReturnType<typeof out
   catch (e) { return none(`결과 파일(.check/e2e-blend-real.json)을 읽지 못함 — JSON 깨짐(${(e as Error).message})`) }
 }
 /** passed.json에 `real`을 적음. 그 파일이 깨졌으면 예전 내용 없이 real만(깨진 파일이 예전 성공으로 읽히지 않게 — 이유를 남김) */
-export function recordReal(passed: string, real: Record<string, unknown>, at = new Date().toISOString()) {
+/** key: 'real' = 묶음 전체로 돈 결과만(하루 끝 판정이 봄) · 'realSubset' = 일부만(-- 이름) · 'realNotRun' = 환경이 없어 안 돌림 — 7차: 일부·안 돌림이 전체 결과를 덮지 않게 */
+export function recordReal(passed: string, real: Record<string, unknown>, at = new Date().toISOString(), key: 'real' | 'realSubset' | 'realNotRun' = 'real') {
   mkdirSync(dirname(passed), { recursive: true })
   let cur: Record<string, unknown> = {}
   if (existsSync(passed)) { try { cur = JSON.parse(readFileSync(passed, 'utf8')) as Record<string, unknown> } catch { cur = { broken: `passed.json이 깨져 있어 예전 기록을 버림(${at})` } } }
-  writeFileSync(passed, JSON.stringify({ ...cur, real: { ...real, at } }, null, 1) + '\n')
+  writeFileSync(passed, JSON.stringify({ ...cur, [key]: { ...real, at } }, null, 1) + '\n')
 }
 /**
  * 한 번 돌리기(옛 보고서 지움 → 돌림 → 이번 보고서만 읽음 → 기록) — **잠금은 부르는 쪽**(main이 flock 안에서 부름: tools/real-lock.ts). spawn은 시험에서 바꿔 끼움. 돌려줌 = 0 통과 · 1 실패.
@@ -88,7 +89,7 @@ export function runReal(o: { check: string; cmd: string[]; only: string[]; tree:
     const status = o.spawn(o.cmd[0]!, [...o.cmd.slice(1), ...o.only])
     const out = readReport(file, started)
     const ok = realOk(status, out), only = o.only
-    recordReal(passed, { ran: true, ok, tree: o.tree, exit: status, ...(only.length ? { subset: only } : {}), passed: out.passed, failed: out.failed.length, flaky: out.flaky.length, skipped: out.skipped.length, failedTests: out.failed, flakyTests: out.flaky, skippedTests: out.skipped })
+    recordReal(passed, { ran: true, ok, tree: o.tree, exit: status, ...(only.length ? { subset: only } : {}), passed: out.passed, failed: out.failed.length, flaky: out.flaky.length, skipped: out.skipped.length, failedTests: out.failed, flakyTests: out.flaky, skippedTests: out.skipped }, undefined, only.length ? 'realSubset' : 'real')
     log(`진짜 종단 묶음${only.length ? `(일부: ${only.join(' ')})` : ''}: ${ok ? '통과' : '실패'} — 통과 ${out.passed} · 최종 실패 ${out.failed.length} · 재시도 통과 ${out.flaky.length}${out.flaky.length ? '(통과로 세지 않음)' : ''} · 스스로 건너뜀 ${out.skipped.length}${out.skipped.length ? '(통과로 세지 않음)' : ''} · 종료 ${status}`)
     for (const f of out.failed) log(`  ✘ ${f}`)
     for (const f of out.flaky) log(`  ~ ${f}(재시도 통과)`)
@@ -115,7 +116,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!plan.run) {
     console.log(`진짜 종단 묶음(playwright.blend-real.config.ts): 안 돌림 — ${plan.why.join(' · ')}`)
     console.log('  (건너뜀이 아님: 이 기계에서 진짜 Electron·bpy 시험은 한 개도 확인되지 않았어요)')
-    if (!process.argv.includes('--plan')) recordReal(passed, { ran: false, why: plan.why })
+    if (!process.argv.includes('--plan')) recordReal(passed, { ran: false, why: plan.why }, undefined, 'realNotRun')
     process.exit(2)
   }
   if (process.argv.includes('--plan')) { console.log(`진짜 종단 묶음: 돌림 — ${plan.cmd!.join(' ')}`); process.exit(0) }

@@ -82,6 +82,19 @@ describe('FX-15 check:real 실행 경로 — 옛 성공이 남지 않음', () =>
     expect(verdict(passedOf(d), 'T', false).code).toBe(0) // 기본(check만)의 답은 그대로
     expect(log.join('\n')).toMatch(/실패/)
   })
+  it('FX-15 7차: 일부만 돌린 것(-- 이름)·안 돌림은 묶음 전체 결과(real)를 덮지 않음 — 같은 내용의 전체 통과가 하루 끝 판정에 남음', () => {
+    const d = dir()
+    writeFileSync(join(d, 'passed.json'), JSON.stringify({ tree: 'T', at: 'x', head: 'h', real: { ran: true, ok: true, tree: 'T', at: 'full', passed: 17 } }))
+    expect(runReal({ check: d, cmd: ['x'], only: ['music-sample-real'], tree: 'T', log: () => undefined, spawn: () => { writeFileSync(join(d, 'e2e-blend-real.json'), okRep); return 0 } })).toBe(0)
+    const p = passedOf(d) as Passed & { realSubset?: { subset: string[]; ok: boolean } }
+    expect(p.real).toMatchObject({ at: 'full', passed: 17 }) // 전체 결과 그대로
+    expect(p.realSubset).toMatchObject({ ok: true, subset: ['music-sample-real'] })
+    expect(verdict(p, 'T', true).code).toBe(0)
+    // 일부 실행이 실패해도 전체 결과를 덮지 않음(일부 실패는 따로 보여 줌)
+    runReal({ check: d, cmd: ['x'], only: ['y'], tree: 'T', log: () => undefined, spawn: () => 1 })
+    expect(passedOf(d).real).toMatchObject({ at: 'full' })
+    expect(verdict(passedOf(d), 'T', true).lines.join('\n')).toMatch(/일부만 돌린 마지막 실행: 실패/)
+  })
   it('passed.json이 깨져 있어도 real을 실패/통과 그대로 적고 이유를 남김', () => {
     const d = dir()
     writeFileSync(join(d, 'passed.json'), '{ broken')
