@@ -64,3 +64,22 @@ describe('FX-10 검토 11-26', () => {
     expect(starts).toContain(0); expect(starts).toContain(wav); expect(starts).toContain(2 * wav)
   })
 })
+
+describe('FX-10 검토 2차: 루프·range 없는 옛 3/4 · bars=4 작품의 새 MIDI 클립·CV 레인·박 애니메이션 길이 = bars × 작품 박자', () => {
+  it('새 MIDI 클립 길이 = 4마디 × 3박(예전: 4/4로 16박 → 실시간 클립이 16박마다 되풀이, 내보내기는 12박)', async () => {
+    const { addTrack } = await import('../model/music-edit.ts')
+    const { setSeqKind, addLane } = await import('../model/music-edit-seq.ts')
+    let k = 0; const nid = (p: string) => `${p}${++k}`
+    const r = addTrack({ ...emptyMusic(), bars: 4 }, 'bass', nid)
+    expect(setSeqKind(r.music, r.trackId, 'clip', 3).tracks[0]!.clip!.length).toBe(12 * MUSIC_PPQ)
+    expect(setSeqKind(r.music, r.trackId, 'clip').tracks[0]!.clip!.length).toBe(16 * MUSIC_PPQ) // 박자를 안 주면 예전 4/4
+    expect(addLane(r.music, r.trackId, nid, 'CV', undefined, 3).music.tracks[0]!.lanes![0]!.length).toBe(12 * MUSIC_PPQ)
+  })
+  it('박 → SVG 애니메이션 한 번 = bars × 작품 박자', async () => {
+    const { beatAnimation } = await import('./beat-animation.ts')
+    const m = { ...emptyMusic(), bars: 4 }
+    const a = beatAnimation(m as never, 'l', { kind: 'step-envelope' } as never, 3)
+    expect(a.summary).toContain('작품의 12박')
+    expect(a.svg).toContain('dur="6s"') // 120 BPM · 12박
+  })
+})

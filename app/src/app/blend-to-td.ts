@@ -15,6 +15,7 @@
  *     TD는 마지막 렌더를 들고 있다 — 지금 그림이 옛것일 수 있음을 상태 글에 적는다.
  *  4. TD 쪽 한도(16..1280)에 맞춰 긴 변 1280까지 줄인다(비율 유지). 원본 그림·파일은 건드리지 않음(화면 안 사본만 줄임).
  */
+import { useSyncExternalStore } from 'react'
 
 /** TD from_blender가 받는 크기(긴 변 ≤ 1280, 두 변 ≥ 16, 비율 유지). 못 맞추면 null */
 export function tdPictureSize(w: number, h: number, max = 1280, min = 16): { width: number; height: number } | null {
@@ -73,7 +74,10 @@ export class EmbeddedToTd {
   get = () => this.status
   /** 데스크톱 다리가 있어 보낼 수 있나 */
   get canSend(): boolean { return !!this.send }
-  private set(s: EmbeddedToTdStatus) { this.status = s; this.subs.forEach((f) => f()) }
+  /** 바뀜 번호 — 상태 글이 같아도(sent → sent) 그 상태가 다른 그림·다른 세대의 것이 되면 오름(Codex 3차 조사: 화면이 '보냄'을 못 보고 'waiting'에 머물렀음) */
+  private revN = 0
+  getRev = () => this.revN
+  private set(s: EmbeddedToTdStatus) { this.status = s; this.revN++; this.subs.forEach((f) => f()) }
   /** 그 그림을 그 연결 세대에 보냈나 */
   sentFor(url: string | null | undefined, gen: number): boolean { return !!url && this.sentUrl === url && this.sentGen === gen }
   /** 지금 상태가 그 그림·그 연결 세대의 것인가 */
@@ -96,10 +100,11 @@ export class EmbeddedToTd {
         if (!pic) { this.statusUrl = url; this.statusGen = gen; this.set('failed'); continue }
         if (this.pending) continue // 그사이 더 새 그림이 옴 — 옛것은 보내지 않음
         try {
+          const ep = tdLink.epoch // 보낸 때의 연결 구간(붙음·끊김마다 바뀜)
           const r = await this.send!({ on, picture: pic })
           const s = (['sent', 'busy', 'not-connected', 'off', 'external'] as const).find((k) => k === r.status) ?? 'failed'
-          // Codex 2차 P2: 답이 오는 사이 연결이 바뀌었으면(세대가 다름) 이 답으로 지금 연결의 붙음/떨어짐을 바꾸지 않음 — 상태는 요청 때 세대 것으로만 적음
-          const same = gen === tdLink.gen
+          // Codex 2차 P2: 답이 오는 사이 연결이 붙거나 끊겼으면(epoch가 다름) 이 답으로 지금 연결의 붙음/떨어짐을 바꾸지 않음 — 상태는 요청 때 세대 것으로만 적음
+          const same = ep === tdLink.epoch
           if (s === 'sent') { this.last = { width: pic.width, height: pic.height, at: Date.now() }; this.sentUrl = url; this.sentGen = gen; if (same) tdLink.set(true) } else if (s === 'not-connected' && same) tdLink.set(false)
           // 'busy'·'not-connected'면 같은 그림을 다음 바꿈 때 다시 보낼 수 있게 기억하지 않음
           this.lastUrl = s === 'sent' || s === 'external' || s === 'off' ? url : null; this.lastGen = gen
@@ -142,8 +147,10 @@ export const TD_STILL_LONG = 1280
 /** TD 그림 연결이 지금 붙어 있나(데스크톱 알림 · 보낸 결과로 고침) */
 export class TdLink {
   private on = false
-  /** 연결 세대: 붙거나 끊길 때마다 하나씩(Codex FAIL B — 같은 장면이라도 새 TD에 지금 그림을 다시 보냄 · '보냄'은 그 세대 것 · 2차 P2 — 늦은 답이 다른 세대의 붙음/떨어짐을 바꾸지 않게) */
+  /** 연결 세대: **새로 붙을 때만** 하나씩(Codex FAIL B — 같은 장면이라도 새 TD에 지금 그림을 다시 보냄 · '보냄'은 그 세대 것). 끊김에는 안 바뀜(3차: 끊긴 동안 다시 보내지 않음) */
   gen = 0
+  /** 연결 구간: 붙거나 끊길 때마다 하나씩 — 늦게 온 보내기 답이 다른 구간의 붙음/떨어짐을 바꾸지 않게만 씀(2차 P2) */
+  epoch = 0
   /** 이 창에서 한 번이라도 붙었나(Codex FAIL A — 끊긴 뒤에도 끊김 이유를 보임) */
   ever = false
   private readonly subs = new Set<() => void>()
@@ -153,7 +160,7 @@ export class TdLink {
   /** 보낸 결과로 알게 된 붙음/떨어짐 — 세대는 그대로(그 그림을 받은 바로 그 연결이라 다시 보낼 까닭 없음) */
   set(v: boolean) { if (v === this.on) return; this.on = v; if (v) this.ever = true; this.subs.forEach((f) => f()) }
   /** 데스크톱 상태 글 → 붙음/떨어짐('refused:*'는 새 연결만 거절 — 지금 연결은 그대로). 'connected' = 새 연결 → 세대를 올림(이미 붙음이어도) */
-  state(s: string) { if (s === 'connected') { this.on = true; this.ever = true; this.gen++; this.subs.forEach((f) => f()) } else if (s === 'waiting' && this.on) { this.on = false; this.gen++; this.subs.forEach((f) => f()) } }
+  state(s: string) { if (s === 'connected') { this.on = true; this.ever = true; this.gen++; this.epoch++; this.subs.forEach((f) => f()) } else if (s === 'waiting' && this.on) { this.on = false; this.epoch++; this.subs.forEach((f) => f()) } }
 }
 export const tdLink = new TdLink()
 if (typeof window !== 'undefined') window.creativeConnections?.onTdPictureState?.((s) => tdLink.state(s))
@@ -185,6 +192,15 @@ export function rtTdNote(o: { rtOn: boolean; toTd: boolean; linked: boolean; /**
   if (o.fresh && o.status === 'sent') return { status: 'sent', text: `TD로: 지금 장면의 진짜 그림을 보냄${done}` }
   if (o.fresh && (o.status === 'busy' || o.status === 'failed' || o.status === 'external' || o.status === 'off')) return { status: o.status, text: `TD로: ${embeddedToTdText(o.status, o.last).replace(/^내장 장면 렌더(: | → TD )/, '')}` }
   return { status: 'waiting', text: 'TD로: 장면·시점이 멈추면 진짜 그림 한 장 · 그동안 TD는 마지막 그림' }
+}
+
+/**
+ * 화면용 구독: 상태 글 + 바뀜 번호(getRev). 상태 글만 구독하면 sent → sent(다른 그림·다른 세대의 'sent')에 화면이 다시 그려지지 않아
+ * 'fresh'(그 그림·그 세대의 상태인가)를 못 다시 셈 → 'waiting'에 머묾(Codex 3차 조사 · 4차 회귀 시험 blend-to-td-hook.test.tsx).
+ */
+export function useToTdStatus(t: EmbeddedToTd = embeddedToTd): EmbeddedToTdStatus {
+  useSyncExternalStore(t.subscribe, t.getRev, t.getRev)
+  return useSyncExternalStore(t.subscribe, t.get, t.get)
 }
 
 /** 앱에 하나(데스크톱 다리가 있을 때만 보냄) */

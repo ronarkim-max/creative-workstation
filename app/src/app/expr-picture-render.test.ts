@@ -176,3 +176,74 @@ describe('Codex 2차 P1 — 병렬 컴파일 길의 만드는 중에도 상한',
     expect(f.live.programs.size).toBe(0); expect(f.live.shaders.size).toBe(0)
   })
 })
+
+describe('Codex 3차 — 상한을 넘는 층 · 그릴 수 없는 식의 기억', () => {
+  const parallelGl = () => {
+    const f = fakeGl(); const done = new Set<object>(); let used = 0
+    const g = f.gl as unknown as Record<string, unknown>
+    g.getExtension = (n: string) => (n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 99 } : n === 'WEBGL_lose_context' ? { loseContext: () => { f.calls.lose++ } } : null)
+    g.getProgramParameter = (p: object, k: number) => (k === 99 ? done.has(p) : true)
+    const cp = f.gl.createProgram; g.createProgram = () => { const p = cp(); return p }
+    g.useProgram = () => { used++ }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : id === '2d' ? { putImageData() {} } : null)) as never)
+    vi.stubGlobal('ImageData', class { data: unknown; width: number; height: number; constructor(d: unknown, w: number, h: number) { this.data = d; this.width = w; this.height = h } })
+    return { f, finish: () => { for (const p of f.live.programs) done.add(p) }, used: () => used }
+  }
+  it('서로 다른 식 40층을 매 바퀴 같은 순서로(병렬 컴파일 길): 이번 바퀴에 쓰는 만드는 중은 안 지움 → 결국 상한(32) 층은 GPU로 그림 · 넘친 8층은 CPU로 그리고 그렇다고 알림 · 자원은 상한 안', () => {
+    const { f, finish, used } = parallelGl()
+    const r = new ExprPictureRenderer()
+    const many = Array.from({ length: 40 }, (_, k) => layer(`v * ${k + 1}.0`))
+    for (let round = 0; round < 4; round++) { r.draw(ctx2d, many, 0, 0.016, 320, 180, 1); finish(); expect(f.live.programs.size).toBeLessThanOrEqual(32) }
+    const before = used(); r.draw(ctx2d, many, 0, 0.016, 320, 180, 1)
+    expect(used() - before, '상한 안의 32층은 GPU로 그림(영영 만드는 중에 머물지 않음)').toBe(32)
+    expect(r.note).toContain('CPU')
+    expect(f.live.programs.size).toBe(32); expect(f.live.shaders.size).toBe(0)
+    r.dispose(); exprGlPool.drain(); expect(f.live.programs.size).toBe(0)
+  })
+  it('같은 바퀴 순서가 그대로여도 기다림 길(확장 없음)에서 40층 → 32층 GPU · 매 바퀴 다시 컴파일하지 않음', () => {
+    const f = fakeGl(); let used = 0
+    ;(f.gl as unknown as Record<string, unknown>).useProgram = () => { used++ }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : id === '2d' ? { putImageData() {} } : null)) as never)
+    vi.stubGlobal('ImageData', class { data: unknown; width: number; height: number; constructor(d: unknown, w: number, h: number) { this.data = d; this.width = w; this.height = h } })
+    const r = new ExprPictureRenderer(), many = Array.from({ length: 40 }, (_, k) => layer(`v * ${k + 1}.0`))
+    r.draw(ctx2d, many, 0, 0.016, 320, 180, 1); const made = r.counters.created
+    for (let i = 0; i < 3; i++) r.draw(ctx2d, many, 0, 0.016, 320, 180, 1)
+    expect(r.counters.created, '다시 컴파일 안 함').toBe(made); expect(used).toBe(32 * 4)
+    expect(f.live.programs.size).toBeLessThanOrEqual(32)
+  })
+  it('Codex 4차: 그릴 수 없는 식 하나 + 유효한 식 40개를 한 바퀴에 → 그 식의 이유와 \'N층은 CPU로\' 안내가 둘 다 보임', () => {
+    const { finish } = parallelGl()
+    const r = new ExprPictureRenderer()
+    const ls = [layer('prev(u) + 1.0'), ...Array.from({ length: 40 }, (_, k) => layer(`v * ${k + 1}.0`))]
+    for (let i = 0; i < 3; i++) { r.draw(ctx2d, ls, 0, 0.016, 320, 180, 1); finish() }
+    r.draw(ctx2d, ls, 0, 0.016, 320, 180, 1)
+    expect(r.note).toMatch(/9층은 CPU로/) // 32 = null 기억 1 + GPU 31 → 유효한 40 중 9층 CPU
+    expect(r.note).toMatch(/식을 읽을 수 없어요/) // 그 식의 이유도 그대로
+  })
+  it('그릴 수 없는 식(prev)을 서로 다르게 100개 → 기억(null)도 상한 안', () => {
+    const { f } = parallelGl()
+    const r = new ExprPictureRenderer()
+    for (let i = 0; i < 100; i++) r.draw(ctx2d, [layer(`prev(u) + ${i}.0`)], 0, 0.016, 320, 180, 1)
+    expect((r as unknown as { programs: Map<string, unknown> }).programs.size).toBeLessThanOrEqual(32)
+    expect(f.live.programs.size).toBe(0)
+  })
+})
+
+describe('보기 전환 멈춤 3단계(11-26 프로파일: gpuLayer의 canvas.width/height 다시 잡기 ≈ 9.5 s) — 크기가 바뀔 때마다 그림판을 다시 잡지 않음', () => {
+  it('결과 칸 크기가 한 픽셀씩 100번 바뀌어도 WebGL 그림판은 몇 번만 다시 잡음 · 그린 칸(뷰포트)과 옮겨 그리는 칸은 매번 그 크기 그대로(그림 같음)', () => {
+    const f = fakeGl(); const vps: number[][] = []
+    ;(f.gl as unknown as Record<string, unknown>).viewport = (...a: number[]) => { vps.push(a) }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : null)) as never)
+    const copies: number[][] = []
+    const ctx = { save() {}, restore() {}, drawImage(_s: unknown, ...a: number[]) { copies.push(a) }, imageSmoothingEnabled: true } as unknown as CanvasRenderingContext2D
+    const r = new ExprPictureRenderer()
+    for (let i = 0; i < 100; i++) {
+      const w = 300 + i, h = 200 + (i % 7)
+      r.draw(ctx, [layer('u')], 0, 0.016, w, h, 1)
+      expect(vps.at(-1)).toEqual([0, 0, w, h])
+      const c = copies.at(-1)!, H = (r as unknown as { canvas: HTMLCanvasElement }).canvas.height
+      expect(c).toEqual([0, H - h, w, h, 0, 0, w, h]) // 그림판 아래쪽 w×h(GL은 아래에서 위) → 칸 전체
+    }
+    expect(r.resizes, '그림판 다시 잡기').toBeLessThanOrEqual(3)
+  })
+})

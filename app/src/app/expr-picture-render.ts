@@ -66,19 +66,26 @@ export class ExprPictureRenderer {
   note = ''
   /** 식 글 → 이 앱이 만든 셰이더 프로그램(만들 수 없었으면 null — 이유는 note) */
   private programs = new Map<string, GpuProgram | null>() // 문맥을 다시 쓰면 그 문맥의 것을 넘겨받음(exprGlPool)
-  /** CW-309 자원 계수기: 만든·지운 셰이더 프로그램 수(식을 여러 번 고쳐도 GPU에 쌓이지 않는지 시험용) */
+  /** CW-309 자원 계수기 = **다 만든(연결까지 끝난) 프로그램의 장부**: 만든·지운 수(식을 여러 번 고쳐도 GPU에 쌓이지 않는지 시험용) — 만드는 중(pending)은 세지 않음(Codex 3차: 범위를 밝힘) */
   /**
    * released = GPU에 지우라고 실제로 보낸 것(호출이 예외 없이 끝남) · unconfirmed = 지웠는지 확인 못 한 것(문맥을 잃음·새 문맥으로 바뀜·지우기 예외) —
    * 독립 검토(Codex 11-14): 둘을 섞어 세지 않고, unconfirmed를 "사라짐"이라고 부르지 않음(문맥이 버려졌다는 증거는 없음).
    */
   counters: Counters = { created: 0, released: 0, unconfirmed: 0 } // 문맥을 이어받으면 그 문맥의 장부도 이어받음(exprGlPool)
   private dropPrograms(gl: WebGL2RenderingContext | null) {
-    for (const p of this.programs.values()) if (p) {
-      if (!gl || gl.isContextLost()) { this.counters.unconfirmed++; continue }
-      try { gl.deleteProgram(p.program); this.counters.released++ } catch { this.counters.unconfirmed++ }
-    }
-    this.programs.clear()
+    for (const k of [...this.programs.keys()]) this.dropOne(gl, k)
   }
+  /** 다 만든 것 하나를 GPU에서 지우고 기억에서 뺌(null = 그릴 수 없던 식의 기억 — GPU 물체 없음) */
+  private dropOne(gl: WebGL2RenderingContext | null, k: string) {
+    const p = this.programs.get(k)
+    if (p) {
+      if (!gl || gl.isContextLost()) this.counters.unconfirmed++
+      else { try { gl.deleteProgram(p.program); this.counters.released++ } catch { this.counters.unconfirmed++ } }
+    }
+    this.programs.delete(k); this.used.delete(k)
+  }
+  /** 식 글 → 마지막으로 쓴 draw 바퀴(이어받은 문맥의 것은 0 = 오래됨) */
+  private used = new Map<string, number>()
   private canvas: HTMLCanvasElement | null = null
   private gl: WebGL2RenderingContext | null = null
   private cpu: HTMLCanvasElement | null = null
@@ -88,7 +95,7 @@ export class ExprPictureRenderer {
     if (this.gl && !this.gl.isContextLost()) return this.gl
     if (this.glFailed && !this.gl) { this.note = 'WebGL2를 쓸 수 없어 CPU로 그렸어요(낮은 해상도)'; return null }
     const reuse = !this.canvas ? exprGlPool.take() : null
-    if (reuse) { this.canvas = reuse.canvas; this.gl = reuse.gl; this.programs = reuse.programs; this.counters = reuse.counters; this.pending.clear(); this.parallel = undefined; return reuse.gl } // 그 문맥에서 만든 프로그램도 그대로(다시 컴파일 안 함) // 치운 그리개의 문맥(프로그램은 그때 이미 지움)
+    if (reuse) { this.canvas = reuse.canvas; this.gl = reuse.gl; this.programs = reuse.programs; this.counters = reuse.counters; this.used.clear(); this.pending.clear(); this.parallel = undefined; return reuse.gl } // 치운 그리개의 문맥과 그 문맥에서 만든 프로그램·장부를 이어받음(다시 컴파일 안 함)
     if (!this.canvas) this.canvas = document.createElement('canvas')
     const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true })
     if (!gl) { this.glFailed = true; this.note = 'WebGL2를 쓸 수 없어 CPU로 그렸어요(낮은 해상도)'; return null }
@@ -114,21 +121,33 @@ export class ExprPictureRenderer {
       this.pending.delete(k)
     }
   }
-  /** 다 만든 것 + 만드는 중이 상한에 닿으면: 만드는 중 가장 오래된 것부터 회수, 그래도 넘으면 다 만든 것을 GPU에서 지움(CW-309 길) */
-  private makeRoom(gl: WebGL2RenderingContext) {
-    while (this.programs.size + this.pending.size >= PROGRAM_MAX && this.pending.size) { const [k, p] = this.pending.entries().next().value!; try { gl.deleteShader(p.vs); gl.deleteShader(p.fs); gl.deleteProgram(p.pr) } catch { /* 문맥을 잃음 */ } this.pending.delete(k) }
-    if (this.programs.size + this.pending.size >= PROGRAM_MAX) this.dropPrograms(gl)
+  /**
+   * 하나 더 넣을 자리 — 다 만든 것(그릴 수 없던 식의 null 기억 포함) + 만드는 중 < PROGRAM_MAX.
+   * **이번 바퀴에 쓴 것은 지우지 않는다**(Codex 3차: 층이 상한보다 많으면 앞 층이 뒤 층의 만드는 중을 지워 GPU 컴파일이 영영 안 끝났음):
+   * 이번 바퀴에 안 쓴 만드는 중 → 이번 바퀴에 안 쓴 다 만든 것(오래 안 쓴 것부터) 순으로 지움. 그래도 자리가 없으면 false(그 층은 CPU — 부른 쪽이 그렇다고 알림).
+   */
+  private makeRoom(gl: WebGL2RenderingContext): boolean {
+    const full = () => this.programs.size + this.pending.size >= PROGRAM_MAX
+    for (const [k, p] of this.pending) { if (!full()) break; if (p.seen === this.frame) continue; try { gl.deleteShader(p.vs); gl.deleteShader(p.fs); gl.deleteProgram(p.pr) } catch { /* 문맥을 잃음 */ } this.pending.delete(k) }
+    if (full()) {
+      const old = [...this.programs.keys()].filter((k) => (this.used.get(k) ?? 0) !== this.frame).sort((a, b) => (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0))
+      for (const k of old) { if (!full()) break; this.dropOne(gl, k) }
+    }
+    return !full()
   }
+  /** 이번 바퀴에 상한(PROGRAM_MAX)을 넘어 CPU로 그린 층 수(표시·시험용) */
+  overflow = 0
+  private noRoom(): null { this.overflow++; return null }
   private program(gl: WebGL2RenderingContext, source: string): GpuProgram | null {
-    if (this.programs.has(source)) return this.programs.get(source) ?? null
+    if (this.programs.has(source)) { this.used.set(source, this.frame); return this.programs.get(source) ?? null }
     if (this.parallel === undefined) this.parallel = (gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null) ?? null
     const ext = this.parallel
     if (ext) {
       const w = this.pending.get(source)
       if (!w) {
         const frag = pictureFragment(source)
-        if (!frag.ok) { this.note = frag.why; this.programs.set(source, null); return null }
-        this.makeRoom(gl)
+        if (!this.makeRoom(gl)) return this.noRoom()
+        if (!frag.ok) { this.note = frag.why; this.programs.set(source, null); this.used.set(source, this.frame); return null } // 그릴 수 없던 식의 기억도 상한 안(Codex 3차)
         const vs = gl.createShader(gl.VERTEX_SHADER)!, fs = gl.createShader(gl.FRAGMENT_SHADER)!
         gl.shaderSource(vs, VERTEX); gl.compileShader(vs); gl.shaderSource(fs, frag.fragment); gl.compileShader(fs)
         const pr = gl.createProgram()!; gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr)
@@ -136,8 +155,7 @@ export class ExprPictureRenderer {
       }
       w.seen = this.frame
       if (!gl.getProgramParameter(w.pr, ext.COMPLETION_STATUS_KHR)) { this.compiling++; return null } // 아직 — 막지 않고 다음 바퀴에
-      this.pending.delete(source)
-      if (this.programs.size + this.pending.size >= PROGRAM_MAX) this.dropPrograms(gl) // 다 만든 것도 상한 안(Codex 2차 P1)
+      this.pending.delete(source) // 만드는 중 → 다 만든 것(합친 수는 그대로라 상한 안 · Codex 2차 P1)
       const ok = !!gl.getProgramParameter(w.pr, gl.LINK_STATUS)
       let made: GpuProgram | null = null
       if (ok) { this.counters.created++; made = { program: w.pr, state: gl.getUniformLocation(w.pr, 'uState'), res: gl.getUniformLocation(w.pr, 'uRes') } }
@@ -147,10 +165,10 @@ export class ExprPictureRenderer {
         gl.deleteProgram(w.pr)
       }
       gl.deleteShader(w.vs); gl.deleteShader(w.fs)
-      this.programs.set(source, made)
+      this.programs.set(source, made); this.used.set(source, this.frame)
       return made
     }
-    if (this.programs.size >= PROGRAM_MAX) this.dropPrograms(gl) // 식을 계속 고치면 옛 프로그램이 쌓인다 → GPU에서 실제로 지움(CW-309)
+    if (!this.makeRoom(gl)) return this.noRoom() // 식을 계속 고치면 옛 프로그램이 쌓인다 → 오래 안 쓴 것을 GPU에서 실제로 지움(CW-309) · 이번 바퀴에 쓴 것은 남김
     const made = (() => {
       const frag = pictureFragment(source)
       if (!frag.ok) { this.note = frag.why; return null }
@@ -164,17 +182,30 @@ export class ExprPictureRenderer {
       this.counters.created++
       return { program: pr, state: gl.getUniformLocation(pr, 'uState'), res: gl.getUniformLocation(pr, 'uRes') }
     })()
-    this.programs.set(source, made)
+    this.programs.set(source, made); this.used.set(source, this.frame)
     return made
   }
 
+  /** WebGL 그림판을 다시 잡은 횟수(시험·진단 — 보기 전환 멈춤 3단계) */
+  resizes = 0
+  /** 마지막 GPU 층이 그린 칸(그림판 아래쪽 w×h) */
+  private area = { w: 0, h: 0 }
   /** GPU로 한 층을 그린 캔버스(못 그리면 null) */
   private gpuLayer(layer: PictureLayer, t: number, dt: number, width: number, height: number, dpr: number): HTMLCanvasElement | null {
     const gl = this.ensureGl(); if (!gl || !this.canvas) return null
     const pr = this.program(gl, layer.source); if (!pr) return null
     const k = Math.min(1, Math.sqrt(MAX_PIXELS / Math.max(1, width * dpr * height * dpr)))
     const w = Math.max(1, Math.round(width * dpr * k)), h = Math.max(1, Math.round(height * dpr * k))
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h }
+    // 보기 전환 멈춤 3단계(11-26 VM 프로파일: 이 두 줄이 ≈ 9.5 s — 그림판을 다시 잡으면 GPU 프로세스와 동기로 맞춤, 그 프로세스는 3D 실시간 일꾼과 같이 씀):
+    // 칸 크기가 바뀔 때마다 다시 잡지 않고 **늘기만**(64 칸 단위로 올림) · 그린 것은 아래쪽 w×h(뷰포트) → draw가 그 칸만 옮김. 넓이가 상한 두 배를 넘으면 그때만 딱 맞게 다시 잡음.
+    const cw = this.canvas.width, ch = this.canvas.height
+    if (w > cw || h > ch || cw * ch > MAX_PIXELS * 2) {
+      const up = (x: number) => Math.ceil(x / 64) * 64
+      let nw = Math.max(up(w), cw), nh = Math.max(up(h), ch)
+      if (nw * nh > MAX_PIXELS * 2) { nw = up(w); nh = up(h) }
+      this.canvas.width = nw; this.canvas.height = nh; this.resizes++
+    }
+    this.area = { w, h }
     gl.viewport(0, 0, w, h); gl.useProgram(pr.program)
     gl.uniform3f(pr.state, layer.x, t, dt); gl.uniform2f(pr.res, w, h)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -196,7 +227,7 @@ export class ExprPictureRenderer {
   draw(ctx: CanvasRenderingContext2D, layers: readonly PictureLayer[], t: number, dt: number, width: number, height: number, dpr: number, forceCpu = false): number {
     let drawn = 0
     this.note = ''
-    this.frame++
+    this.frame++; this.overflow = 0
     for (const layer of layers) {
       if (layer.problem) continue
       let src: HTMLCanvasElement | null = null, via: PictureBackend = 'gpu'
@@ -206,10 +237,13 @@ export class ExprPictureRenderer {
       ctx.save(); ctx.imageSmoothingEnabled = true
       const b = layer.blend ?? DEFAULT_LAYER
       ctx.globalCompositeOperation = drawn === 0 ? 'source-over' : BLEND_CANVAS_OP[b.mode]; ctx.globalAlpha = b.opacity
-      ctx.drawImage(src, 0, 0, width, height); ctx.restore()
+      if (via === 'gpu') ctx.drawImage(src, 0, src.height - this.area.h, this.area.w, this.area.h, 0, 0, width, height) // 그린 칸만(그림판은 늘기만 함)
+      else ctx.drawImage(src, 0, 0, width, height)
+      ctx.restore()
       this.backend = via; drawn++
     }
     if (this.pending.size) this.dropPending(this.gl, (w) => w.seen !== this.frame) // 이번 바퀴에 안 그린 식(고쳐서 버려진 식)의 만드는 중은 회수
+    if (this.overflow) { const o = `식 그림 층이 GPU 상한(${PROGRAM_MAX})보다 많아 ${this.overflow}층은 CPU로 그렸어요(낮은 해상도)`; this.note = this.note ? `${this.note} · ${o}` : o } // 다른 이유와 함께 보임(Codex 4차)
     return drawn
   }
 
@@ -217,6 +251,7 @@ export class ExprPictureRenderer {
     this.dropPending(this.gl)
     // 보기 전환 멈춤: 문맥·프로그램을 버리지 않고 다음 그리개가 다시 씀(위 exprGlPool) — 묶음이 못 받으면(가득·잃은 문맥) 예전처럼 지우고 버림
     const kept = !!this.gl && !!this.canvas && exprGlPool.give({ canvas: this.canvas, gl: this.gl, programs: this.programs, counters: this.counters })
+    this.used.clear() // 묶음으로 넘긴 것은 받는 쪽이 0(오래됨)부터 셈(Codex 4차)
     if (kept) { this.programs = new Map(); this.counters = { created: 0, released: 0, unconfirmed: 0 } } // 프로그램과 그 장부는 묶음(→ 다음 그리개)의 것
     else { this.dropPrograms(this.gl); if (this.gl && !this.gl.isContextLost()) this.gl.getExtension('WEBGL_lose_context')?.loseContext() }
     this.gl = null; this.canvas = null

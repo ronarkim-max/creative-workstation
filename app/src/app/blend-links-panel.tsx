@@ -9,6 +9,7 @@ import { BlendMomentsBox } from './blend-moments-panel.tsx'
  */
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { beatAnimation } from '../loop/beat-animation.ts'
+import { musicBeatsPerBar } from '../model/timeline.ts' // FX-10: 박 애니메이션 한 번 = 작품 박자의 마디
 import { moduleDef } from '../model/music-modules.ts'
 import { BEAT_MATERIALS, BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -32,9 +33,9 @@ function Range({ label, map, k1, k2, onSet }: { label: string; map: BlendRangeMa
 
 type BeatSource = Extract<BlendLinkSpec['inputs'][number]['source'], { kind: 'step-envelope' }>
 
-function BeatExport({ music, source, linkId, idle }: { music: ReturnType<typeof playMusicOf>; source: BeatSource; linkId: string; idle: boolean }) {
+function BeatExport({ music, source, linkId, idle, bpb }: { music: ReturnType<typeof playMusicOf>; source: BeatSource; linkId: string; idle: boolean; bpb: number }) {
   const [open, setOpen] = useState(false)
-  const animation = useMemo(() => open ? beatAnimation(music, linkId, source) : null, [open, music, linkId, source])
+  const animation = useMemo(() => open ? beatAnimation(music, linkId, source, bpb) : null, [open, music, linkId, source, bpb])
   return <details onToggle={(e) => setOpen(e.currentTarget.open)}><summary>박을 SVG 애니메이션으로 변환</summary>
     {animation && <>
       <p>{animation.summary}</p>
@@ -140,7 +141,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
           save={score => put({ ...links, inputs: links.inputs.map(x => x.id === l.id && x.source.kind === 'step-envelope' ? { ...x, source: { ...x.source, score } } : x) }, '연결 연주 기록 변경')} />}
         {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
           put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
-        {l.source.kind === 'step-envelope' && !l.source.score?.areaMix && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
+        {l.source.kind === 'step-envelope' && !l.source.score?.areaMix && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} bpb={musicBeatsPerBar(project)} />}
         {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)))}
           onClick={() => {
             const beat = Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)

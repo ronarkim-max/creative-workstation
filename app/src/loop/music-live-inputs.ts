@@ -6,7 +6,7 @@ import type { Project } from '../model/types.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { pdTdNames } from './td-back.ts'
 
-export function liveMusicInputs(p: Pick<Project, 'composition' | 'music'>, o: { handPd?: ReadonlySet<string> } = {}): string[] {
+export function liveMusicInputs(p: Pick<Project, 'composition' | 'music'>, o: { handPd?: { has(trackId: string): boolean } } = {}): string[] {
   const out: string[] = []
   const tracks = new Set((p.music?.tracks ?? []).map((t) => t.id))
   // 검토 11-26: Blender 출력이 이 작품의 음악 트랙을 겨눌 때만(다른 곳으로 가는 출력은 소리를 안 바꿈)

@@ -351,3 +351,55 @@ test('RT-Q4 시점 목록: 장면이 준비되면 바로 카메라 항목이 접
   await pick.selectOption('')
   await expect(stage(page)).toHaveAttribute('data-blend-view', 'free')
 })
+
+test('GIZMO-COMMIT-01 바쁜 화면(CPU 8배 느림)에서 G Z 이동하고 바로 Enter = 마지막 이동 자리 값으로 확정 · 사이드카에 그 값 · 실행 취소 한 칸', async ({ page }) => {
+  test.setTimeout(150_000)
+  await open(page)
+  const vp = page.getByTestId('blend-viewport')
+  const box = (await vp.boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2
+  await page.mouse.click(cx, cy); await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
+  const h0 = await hash(page)
+  // 바른 값: 천천히(이동이 다 그려진 뒤) 같은 자리로 → 화면 글의 z → Esc(안 보냄)
+  await vp.focus(); await page.mouse.move(cx, cy)
+  await page.keyboard.press('g'); await expect(vp).toHaveAttribute('data-blend-transform', /^G · /)
+  await page.keyboard.press('z'); await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · /)
+  await moveAndSeen(page, cx, cy - 140, { steps: 6 })
+  const text = await settledAttr(vp, 'data-blend-transform', /^G Z · /)
+  const want = Number(/^G Z · [-\d.]+, [-\d.]+, ([-\d.]+)/.exec(text)![1])
+  expect(want).toBeGreaterThan(0.1)
+  await page.keyboard.press('Escape'); await expect(vp).toHaveAttribute('data-blend-transform', '')
+  expect(await edits(page)).toHaveLength(0)
+  // 바쁘게: CPU 8배 느림 · 같은 시작 자리에서 G Z → 같은 끝 자리로 여러 걸음 → 기다리지 않고 Enter
+  await page.mouse.move(cx, cy); await moveAndSeen(page, cx, cy)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 8 })
+  try {
+    await page.keyboard.press('g'); await page.keyboard.press('z')
+    await page.mouse.move(cx, cy - 140, { steps: 6 })
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await edits(page)).length, { timeout: 30_000 }).toBe(1)
+  } finally { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }) }
+  const e = (await edits(page))[0]!
+  expect(e).toMatchObject({ op: 'set-transform', object: 'Tree', what: 'location' })
+  expect(e.value![0]).toBe(0); expect(e.value![1]).toBe(0)
+  expect(Math.abs(e.value![2]! - want), `확정 z ${e.value![2]} = 마지막 이동 자리 값 ${want}`).toBeLessThan(0.0015)
+  await expect(stage(page)).not.toHaveAttribute('data-blend-mesh-hash', h0)
+  // 실행 취소 한 칸 = 처음 메시 · 사이드카에 되돌리는 값(지금 값 = 0)
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  expect((await edits(page)).at(-1)).toMatchObject({ what: 'location', value: [0, 0, 0] })
+  // 가장 바쁜 경우: 이동 여러 번과 Enter가 **한 일감 안에서** 옴(그 사이 한 번도 못 그림 — 메인 스레드가 막혔다 풀릴 때 쌓인 입력) — 옛 코드는 여기서 시작 자리 값(안 보냄)으로 확정
+  await page.mouse.move(cx, cy); await moveAndSeen(page, cx, cy)
+  await page.keyboard.press('g'); await page.keyboard.press('z'); await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · /)
+  const n = (await edits(page)).length
+  await vp.evaluate((el, [x, y0, y1]) => {
+    const W = globalThis as unknown as { PointerEvent: new (t: string, o: object) => object; KeyboardEvent: new (t: string, o: object) => object }
+    const c = el as unknown as { dispatchEvent(e: object): void }
+    for (let k = 1; k <= 6; k++) c.dispatchEvent(new W.PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y0 + (y1! - y0!) * k / 6, pointerId: 1, isPrimary: true }))
+    c.dispatchEvent(new W.KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))
+  }, [cx, cy, cy - 140])
+  await expect.poll(async () => (await edits(page)).length, { timeout: 15_000, message: '한 일감 안 이동 + Enter도 확정을 보냄' }).toBe(n + 1)
+  expect(Math.abs((await edits(page)).at(-1)!.value![2]! - want), '한 일감 안에서도 마지막 이동 자리 값').toBeLessThan(0.0015)
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+})

@@ -17,7 +17,7 @@ import type { EncodeRequest, ExportReply, ExportRequest } from './music-export-w
 import { encodeExport, encodeRecording, type ExportEncode, type ExportFile, type ExportSummary } from '../loop/music-export-encode.ts'
 
 export type ExportRender = MusicRender & { track?: string }
-export interface ExportProgress { job: number; jobs: number; done: number; total: number; where: 'worker' | 'main' }
+export interface ExportProgress { job: number; jobs: number; done: number; total: number; where: 'worker' | 'main'; /** 그리기가 끝나고 WAV·ZIP 파일을 쓰는 중(화면 줄에서는 이 동안 취소·진행이 멈춤) */ phase?: 'write' }
 export interface ExportResult { renders: ExportRender[]; out?: { files: ExportFile[]; summary: ExportSummary } }
 export interface ExportRun { promise: Promise<ExportResult>; cancel: () => void; where: 'worker' | 'main' }
 export class ExportCancelled extends Error { constructor() { super('내보내기를 취소했어요') } }
@@ -38,33 +38,37 @@ export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'fi
   const w = makeWorker()
   if (w) {
     const id = ++seq
-    let cancelled = false
+    let cancelled = false, settled = false // 검토 2차: 끝(성공·오류·취소)이 나면 준비가 늦게 끝나도 이 스레드에 다시 보내지 않음
     const mods = Promise.all([music.tracks.some((t) => t.cardinal || t.rack) ? loadCardinal() : null, music.tracks.some((t) => t.pd) ? loadPd() : null]) // 화면이 이미 컴파일한 모듈을 넘김(스레드에서 다시 컴파일하면 몇 초)
     let reject: (e: Error) => void = () => {}
     const promise = new Promise<ExportResult>((resolve, rej) => {
       reject = rej
       w.onmessage = (e: MessageEvent<ExportReply>) => {
         const r = e.data; if (r.id !== id) return
-        if (r.kind === 'progress') o.onProgress?.({ job: r.job, jobs: r.jobs, done: r.done, total: r.total, where: 'worker' })
-        else if (r.kind === 'done') { w.terminate(); resolve({ renders: r.renders, ...(r.out ? { out: r.out } : {}) }) }
-        else { w.terminate(); rej(new Error(r.error)) }
+        if (settled) return
+        if (r.kind === 'progress') o.onProgress?.({ job: r.job, jobs: r.jobs, done: r.done, total: r.total, where: 'worker', ...(r.phase ? { phase: r.phase } : {}) })
+        else if (r.kind === 'done') { settled = true; w.terminate(); resolve({ renders: r.renders, ...(r.out ? { out: r.out } : {}) }) }
+        else { settled = true; w.terminate(); rej(new Error(r.error)) }
       }
-      w.onerror = (e) => { e.preventDefault(); w.terminate(); rej(new Error(e.message || '내보내기 스레드 오류')) }
+      w.onerror = (e) => { e.preventDefault(); if (settled) return; settled = true; w.terminate(); rej(new Error(e.message || '내보내기 스레드 오류')) }
     })
     void Promise.all([mods.catch(() => [null, null] as const), ready]).then(([[cardinal, pd]]) => {
-      if (cancelled) return // 취소(스레드 끝냄) 뒤에는 보내지 않음
+      if (cancelled || settled) return // 취소·오류(스레드 끝냄) 뒤에는 보내지 않음
       try { w.postMessage({ id, mods: { cardinal, pd }, music, opts, files: filesOf(music), stems, mix, ...(o.encode ? { encode: o.encode } : {}) } satisfies ExportRequest) }
-      catch (e) { w.terminate(); reject(e instanceof Error ? e : new Error(String(e))) }
+      catch (e) { settled = true; w.terminate(); reject(e instanceof Error ? e : new Error(String(e))) }
     })
-    return { promise, where: 'worker', cancel: () => { if (cancelled) return; cancelled = true; w.terminate(); reject(new ExportCancelled()) } }
+    return { promise, where: 'worker', cancel: () => { if (cancelled || settled) return; cancelled = settled = true; w.terminate(); reject(new ExportCancelled()) } }
   }
   // 스레드 없음: 화면 줄에서 끊어 그림(같은 계산)
-  let cancelled = false
+  let cancelled = false, onCancel: () => void = () => {}
+  const stopped = new Promise<never>((_, rej) => { onCancel = () => rej(new ExportCancelled()) }); stopped.catch(() => undefined)
+  /** 로딩(샘플 복원·엔진)은 취소가 오면 그 자리에서 끝냄(검토 2차) — 기다리던 일은 그대로 끝나지만 결과를 쓰지 않음 */
+  const orCancel = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, stopped])
   const promise = (async () => {
-    await ready
+    await orCancel(ready)
     const files = filesOf(music)
-    if (music.tracks.some((t) => t.cardinal || t.rack)) await loadCardinal()
-    if (music.tracks.some((t) => t.pd)) await loadPd()
+    if (music.tracks.some((t) => t.cardinal || t.rack)) await orCancel(loadCardinal())
+    if (music.tracks.some((t) => t.pd)) await orCancel(loadPd())
     const map = new Map(files), jobs: { music: PlayMusic; track?: string }[] = [...(mix ? [{ music }] : []), ...stems.map((t) => ({ music: stemMusic(music, t), track: t }))], out: ExportRender[] = []
     for (let j = 0; j < jobs.length; j++) {
       const job = startMusicRender(jobs[j]!.music, { ...opts, files: (h) => map.get(h) ?? null })
@@ -77,11 +81,12 @@ export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'fi
       }
       out.push({ ...job.finish(), ...(jobs[j]!.track ? { track: jobs[j]!.track } : {}) })
     }
+    // 화면 줄 길: WAV 글쓰기·ZIP 한 번은 끊지 못함 — 단계 신호 phase 'write'(화면이 '파일 쓰는 중'으로 보임)를 보내고, 한 번 양보해 그려지게·눌린 취소를 받음
+    if (o.encode) { o.onProgress?.({ job: jobs.length - 1, jobs: jobs.length, done: 1, total: 1, where: 'main', phase: 'write' }); await new Promise((r) => setTimeout(r, 0)) }
     if (cancelled) throw new ExportCancelled()
-    // 화면 줄 길: 마지막 WAV 글쓰기·ZIP은 끊지 못함(그동안 취소·진행이 멈춤 — 알림에 '화면 줄'이라고 적음)
     return { renders: out, ...(o.encode ? { out: encodeExport(music, out, o.encode, mix) } : {}) }
   })()
-  return { promise, where: 'main', cancel: () => { cancelled = true } }
+  return { promise, where: 'main', cancel: () => { cancelled = true; onCancel() } }
 }
 
 /** FX-12: 녹음한 소리를 WAV 파일로(일꾼 스레드 — 없으면 화면 줄에서) */

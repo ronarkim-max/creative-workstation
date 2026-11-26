@@ -137,4 +137,23 @@ describe('AUTOSAVE-DISK-01 자동 저장을 디스크 파일로도', () => {
     await settle()
     expect(screen.getByRole('status').textContent).toContain('4개가 깨져')
   })
+
+  it('FX-02 6차: 작품을 바꾸지 못하면(replace가 null — 조절 중) 복구를 끝난 것으로 치지 않음 · 안내를 닫지 않고 알림 · 다시 누를 수 있음', async () => {
+    fakeDisk({ autosave: [autosaveText(work('남은 작업', 0.66), true, Date.now() - 1000)] })
+    let ok = false
+    const replaced: Project[] = []
+    function P2({ store }: { store: DocumentStore }) {
+      const s = useProjectSafety(store, (p) => { if (!ok) return null; replaced.push(p); return createDocumentStore(p) }, () => true)
+      return <div>{s.prompt}{s.dialog}{s.warning && <p role="status">{s.warning}</p>}</div>
+    }
+    render(<P2 store={createDocumentStore(createSeedProject())} />)
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: '이어서 하기' }))
+    expect(screen.getByRole('alertdialog', { name: '저장하지 않은 작업 복구' })).toBeTruthy() // 안내 그대로
+    expect(screen.getByRole('status').textContent).toMatch(/바꾸지 못해 복구하지 않았어요/)
+    ok = true
+    fireEvent.click(screen.getByRole('button', { name: '이어서 하기' }))
+    expect(replaced).toHaveLength(1)
+    expect(screen.queryByRole('alertdialog', { name: '저장하지 않은 작업 복구' })).toBeNull()
+  })
 })
