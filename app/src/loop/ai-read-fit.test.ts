@@ -97,5 +97,15 @@ describe('FX-03 readWorkText', () => {
     const b = JSON.parse(readWorkText(chain(3), seq(6, 400), {}, {}))
     expect(b.sequencer.omitted.note).toMatch(/커서/)
   })
+  it('검토3 P2: 마지막 최소 반환에서 못 실은 keep 칸은 표시 없이 건너뛰지 않음(keepOmitted에 수·이름) · revision 먼저', () => {
+    const keep: Record<string, unknown> = { revision: '9' }
+    for (let k = 0; k < 400; k++) keep[`f${k}`] = `v${k}`
+    const t = readWorkText(chain(3000), seq(3, 100), keep, {}, READ_MIN_CHARS)
+    expect(t.length).toBeLessThanOrEqual(READ_MIN_CHARS)
+    const j = JSON.parse(t)
+    expect(j.revision).toBe('9')
+    const shown = Object.keys(keep).filter((k) => k in j).length
+    expect(j.keepOmitted.count).toBe(401 - shown); expect(j.keepOmitted.count).toBeGreaterThan(0)
+  })
 })
 

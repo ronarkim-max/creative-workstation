@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { clipText } = require('./cm-clip.cjs');
 test('clipText', () => {
-  assert.equal(clipText('짧은 글', 100), '짧은 글');
+  assert.equal(clipText('짧은 글', 1000), '짧은 글');
+  assert.throws(() => clipText('x'.repeat(100), 10), /CLIP_MIN/); // 검토3 P2: 아주 작은 상한은 거절
   const big = JSON.stringify({ a: 'é"\\\n'.repeat(50000) });
   for (const lim of [100000, 5000, 1000]) {
     const t = clipText(big, lim);
@@ -12,8 +13,11 @@ test('clipText', () => {
     const j = JSON.parse(t); assert.equal(j.truncated.chars, big.length); assert.match(j.truncated.note, /지어내지/);
   }
   const tx = clipText('x'.repeat(5000), 1000);
+  // 최상위 JSON 글·숫자도 JSON 분기 · extra는 맨 위에 따로
+  const sj = JSON.parse(clipText(JSON.stringify('q'.repeat(5000)), 1000, { runId: 'run_1', status: 'ok' })); assert.equal(sj.runId, 'run_1'); assert.equal(sj.status, 'ok'); assert.ok(sj.truncated);
+  const big2 = JSON.parse(clipText(big, 2000, { runId: 'r'.repeat(500), detail: { a: 'z'.repeat(3000) } })); assert.match(big2.runId, /…\(500자\)/); assert.ok(big2.detail.omitted);
   assert.ok(tx.length <= 1000); assert.match(tx, /\[잘림: /);
   const broken = '{"a": "' + 'y'.repeat(5000); // JSON 아님 → 글로
   assert.match(clipText(broken, 1000), /\[잘림: /);
-  assert.equal(clipText(undefined, 10), '');
+  assert.equal(clipText(undefined, 1000), '');
 });

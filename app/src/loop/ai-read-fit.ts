@@ -46,7 +46,7 @@ function shortSeq(seq: NonNullable<Seq>, keep: ReadonlySet<string>, why: 'range'
 }
 
 /**
- * 검토(Codex 11-26 FX-03①): keep(Code Mode revision·staged 등)은 **늘** 싣는다 — 글자·숫자 같은 단순 값은 그대로,
+ * 검토(Codex 11-26 FX-03①): keep(Code Mode revision·staged 등)은 **늘** 싣거나 줄였다고 표시한다(빼면 keepOmitted에 이름·수) — 글자·숫자 같은 단순 값은 그대로,
  * 배열·묶음이 budget을 넘으면 앞에서 들어가는 만큼 + omitted(전체 수·이유)로 정직하게 줄임(버리지 않음).
  */
 function fitKeep(keep: Record<string, unknown>, budget: number): { keep: Record<string, unknown>; cut: string[] } {
@@ -68,14 +68,20 @@ function fitKeep(keep: Record<string, unknown>, budget: number): { keep: Record<
 }
 /** 늘 그대로 싣는 짧은 값(revision 같은 것) — 긴 글은 묶음처럼 줄임(검토2 ①) */
 const small = (v: unknown) => v === null || typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 200)
-/** 마지막 최소 반환용: 짧은 값은 그대로(revision 먼저) · 나머지 칸은 '생략' 표시만 — room 안에 들어가는 만큼 */
+/** 마지막 최소 반환용: 짧은 값은 그대로(revision 먼저) · 큰 칸은 '생략' 표시 · 자리가 없어 못 실은 칸은 keepOmitted{count, keys}로 — room 안 */
 function minimalKeep(keep: Record<string, unknown>, room: number): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
+  const out: Record<string, unknown> = {}, skipped: string[] = []
   const keys = Object.keys(keep).sort((a, b) => (a === 'revision' ? -1 : b === 'revision' ? 1 : 0))
+  const inner = Math.max(0, room - 200) // 검토3 P2: 못 실은 칸 표시(keepOmitted) 자리
   for (const k of keys) {
     const v = keep[k], put = small(v) ? v : { omitted: { note: '생략(너무 큼)' } }
-    if (size({ ...out, [k]: put }) > room) continue
+    if (size({ ...out, [k]: put }) > inner) { skipped.push(k); continue }
     out[k] = put
+  }
+  if (skipped.length) {
+    const names: string[] = []
+    for (const k of skipped) { if (size(names) + k.length + 3 > 120) break; names.push(k) }
+    out.keepOmitted = { count: skipped.length, keys: names, note: '자리가 없어 못 실은 칸 — 지어내지 마세요' }
   }
   return out
 }
