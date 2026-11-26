@@ -1,0 +1,61 @@
+/**
+ * FX-12 검토 11-26 회귀: 녹음 세션이 서로 섞이지 않음(A 멈춤 직후·끝 알림 전 B 시작) · 끝 알림이 없을 때 이 세션만 받은 데까지 · 버린 수를 덮지 않음.
+ * 등급: unit(가짜 처리기 — 메시지 순서를 시험이 정함 · 진짜 MusicRecorder). 진짜 처리기·Web Audio는 e2e/music-record.spec.ts.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MusicRecorder, REC_END_WAIT_MS, type RecTransport } from './music-record.ts'
+
+function fakeTransport() {
+  const posted: Record<string, unknown>[] = []
+  const t: RecTransport & { posted: typeof posted; send: (d: Record<string, unknown>) => void } = {
+    posted, recListener: null, recordable: true, sampleRate: 48000, state: 'playing',
+    recPost: (m) => { posted.push(m) }, subscribe: () => () => {},
+    send: (d) => t.recListener?.(d),
+  }
+  return t
+}
+const chunk = (v: number, n: number, size = 4) => ({ kind: 'rec', n, L: new Float32Array(size).fill(v), R: new Float32Array(size).fill(-v) })
+afterEach(() => vi.useRealTimers())
+
+describe('FX-12 녹음 세션', () => {
+  it('A 멈춤 → (A 끝 알림 전) B 시작 → A·B 조각과 끝 알림이 각자에게', async () => {
+    vi.useFakeTimers()
+    const t = fakeTransport(), rec = new MusicRecorder(t)
+    let pa: Promise<import('./music-record.ts').Recording> | null = null
+    expect(rec.start(() => {})).toBe('started')
+    const a = t.posted.at(-1)!.id as number
+    t.send({ ...chunk(1, 4), id: a })
+    pa = rec.stop()
+    expect(rec.start(() => {})).toBe('started') // A가 아직 끝나지 않았어도 B 시작
+    const b = t.posted.at(-1)!.id as number
+    expect(b).not.toBe(a)
+    t.send({ ...chunk(1, 2), id: a }); t.send({ kind: 'rec-end', id: a, dropped: 3, sampleRate: 48000 }) // A의 남은 조각·끝 알림이 늦게 옴
+    t.send({ ...chunk(2, 4), id: b })
+    const ra = await pa
+    expect(Array.from(ra.L)).toEqual([1, 1, 1, 1, 1, 1]); expect(ra.dropped).toBe(3); expect(ra.ended).toBe('processor')
+    const pb = rec.stop()
+    vi.advanceTimersByTime(REC_END_WAIT_MS - 10) // A의 타이머가 B를 일찍 끝내지 않음
+    t.send({ ...chunk(2, 1), id: b }); t.send({ kind: 'rec-end', id: b, dropped: 0, sampleRate: 48000 })
+    const rb = await pb
+    expect(Array.from(rb.L)).toEqual([2, 2, 2, 2, 2]); expect(rb.ended).toBe('processor')
+    expect(t.recListener).toBeNull()
+  })
+  it('끝 알림이 없으면 그 세션만 받은 데까지 — ended: timeout · 버린 수 -1로 덮지 않음', async () => {
+    vi.useFakeTimers()
+    const t = fakeTransport(), rec = new MusicRecorder(t)
+    rec.start(() => {}); const a = t.posted.at(-1)!.id as number
+    t.send({ ...chunk(1, 4), id: a })
+    const p = rec.stop()
+    vi.advanceTimersByTime(REC_END_WAIT_MS + 1)
+    const r = await p
+    expect(r.L.length).toBe(4); expect(r.ended).toBe('timeout'); expect(r.dropped).toBe(0)
+    t.send({ kind: 'rec-end', id: a, dropped: 9 }) // 늦게 온 끝 알림은 무시
+  })
+  it('멈춤·돌려줌 메시지에 세션 id(처리기가 다른 세션 버퍼를 섞지 않게)', () => {
+    const t = fakeTransport(), rec = new MusicRecorder(t)
+    rec.start(() => {}); const a = t.posted.at(-1)!.id as number
+    t.send({ ...chunk(1, 4), id: a })
+    expect(t.posted.at(-1)).toMatchObject({ kind: 'rec-buf', id: a })
+    void rec.stop(); expect(t.posted.at(-1)).toMatchObject({ kind: 'rec-stop', id: a })
+  })
+})

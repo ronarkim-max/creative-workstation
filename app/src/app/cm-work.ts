@@ -15,6 +15,7 @@ import { executeTransaction, type Op } from '../model/commands.ts'
 import { describeGraph, planFromAI } from '../loop/ai-plan.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { describeMusic } from '../loop/ai-music-ops.ts'
+import { musicBeatsPerBar } from '../model/timeline.ts' // FX-10: AI 읽기 요약도 작품 박자
 import { readRange, readWorkText } from '../loop/ai-read-fit.ts'
 import { expandRecipes, musicTxOps, withPdCandidate, type CmPd } from './cm-candidates.ts'
 import type { GroupStep } from '../loop/external-group.ts'
@@ -82,7 +83,7 @@ export async function answerCm(q: CmAsk): Promise<Answer> {
   if (q.op === 'cm-revision') return { ok: true, text: JSON.stringify({ revision: String(now.revision) }) }
   const steps = Array.isArray(q.steps) ? q.steps.slice(0, 64) : []
   // FX-03: 큰 작품도 온전한 JSON(ai-read-fit — 첫 짓기 둘레 규칙) · revision·후보는 늘 실음 · focus·hops = 범위 읽기
-  if (q.op === 'cm-read') return { ok: true, text: readWorkText(describeGraph(now.document), describeMusic(now.document.music), { revision: String(now.revision), staged: steps, ...(Array.isArray(q.music) && q.music.length ? { stagedMusic: q.music.length } : {}), ...(q.pd ? { stagedPd: { chars: q.pd.patch.length } } : {}) }, readRange(q)) }
+  if (q.op === 'cm-read') return { ok: true, text: readWorkText(describeGraph(now.document), describeMusic(now.document.music, musicBeatsPerBar(now.document)), { revision: String(now.revision), staged: steps, ...(Array.isArray(q.music) && q.music.length ? { stagedMusic: q.music.length } : {}), ...(q.pd ? { stagedPd: { chars: q.pd.patch.length } } : {}) }, readRange(q)) }
   if (q.op === 'cm-preview') {
     const b = build(q)
     if (!b.ok) return { ok: false, error: b.error }

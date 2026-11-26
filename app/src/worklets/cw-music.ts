@@ -3,7 +3,7 @@
  * 이 파일과 가져오는 것(재생기·계획기·엔진·랙)을 IIFE 글 하나로 묶어 assets/cw-music-worklet.js로 내보낸다(vite.config cwWorklets · 개발 서버도 같은 글).
  * 시퀀서 시계는 여기 있다: MusicPlayer(loop/music-player.ts)가 소리 스레드 안에서 스스로 계획한다 — 메인 스레드(화면)가 멈춰도 놓치지 않음.
  * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01)
- *  · rec-start · rec-buf · rec-stop(FX-12 들은 그대로 녹음: 이 처리기가 내는 마스터 출력을 조각으로 메인에 — 조각 버퍼는 메시지 처리에서만 만들고(소리 그리기 중 할당 없음) 메인이 돌려줌, 모자라면 버린 프레임을 셈).
+ *  · rec-start · rec-buf · rec-stop(FX-12 들은 그대로 녹음: 이 처리기가 내는 마스터 출력을 조각으로 메인에 — 조각 버퍼는 메시지 처리에서만 만들고(블록마다 할당 없음 — 조각이 찰 때 메시지 하나만) 메인이 돌려줌, 모자라면 버린 프레임을 셈).
  * 보고(report)는 약 4096프레임마다 한 번: 적용·놓침·넘침·보이스·미터 + 새로 계획한 이벤트·편집 기록·구간. play·편집 직후에는 구간(seg)을 바로 알림.
  * 구간·보고에는 재생 번호(run — play 메시지가 줌)가 실림: 멈춘 동안의 보고에도 지난 재생의 구간이 남아 있기 때문(PLAY-START-01).
  * WAV 내보내기(loop/music-render.ts)도 같은 MusicPlayer를 같은 순서로 부른다.
@@ -86,8 +86,8 @@ class CwMusic extends AudioWorkletProcessor {
         this.rec = { id: d.id | 0, size, pool: Array.from({ length: n }, () => [new Float32Array(size), new Float32Array(size)] as [Float32Array, Float32Array]), cur: null, pos: 0, dropped: 0, frames: 0, start: currentFrame }
         break
       }
-      case 'rec-buf': if (this.rec && d.L instanceof Float32Array && d.R instanceof Float32Array && d.L.length === this.rec.size) this.rec.pool.push([d.L, d.R]); break
-      case 'rec-stop': { const r = this.rec; if (!r) break; this.rec = null; if (r.cur && r.pos) this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.pos, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); this.port.postMessage({ kind: 'rec-end', epoch: this.epoch, id: r.id, frames: r.frames, dropped: r.dropped, start: r.start, sampleRate }); break }
+      case 'rec-buf': if (this.rec && (d.id === undefined || d.id === this.rec.id) && d.L instanceof Float32Array && d.R instanceof Float32Array && d.L.length === this.rec.size) this.rec.pool.push([d.L, d.R]); break
+      case 'rec-stop': { const r = this.rec; if (!r || (d.id !== undefined && d.id !== r.id)) break; this.rec = null; if (r.cur && r.pos) this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.pos, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); this.port.postMessage({ kind: 'rec-end', epoch: this.epoch, id: r.id, frames: r.frames, dropped: r.dropped, start: r.start, sampleRate }); break }
       case 'ping': this.port.postMessage({ kind: 'pong', epoch: this.epoch, frame: currentFrame, token: d.token }); break
     }
   }
@@ -98,7 +98,8 @@ class CwMusic extends AudioWorkletProcessor {
     while (i < L.length) {
       if (!r.cur) { const b = r.pool.pop(); if (!b) { r.dropped += L.length - i; return } r.cur = b; r.pos = 0 }
       const k = Math.min(L.length - i, r.size - r.pos)
-      r.cur[0].set(L.subarray(i, i + k), r.pos); r.cur[1].set(R.subarray(i, i + k), r.pos)
+      const a = r.cur[0], b = r.cur[1], p = r.pos
+      for (let j = 0; j < k; j++) { a[p + j] = L[i + j]!; b[p + j] = R[i + j]! } // subarray 보기도 만들지 않음(블록마다 할당 없음)
       r.pos += k; i += k; r.frames += k
       if (r.pos === r.size) { this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.size, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); r.cur = null }
     }

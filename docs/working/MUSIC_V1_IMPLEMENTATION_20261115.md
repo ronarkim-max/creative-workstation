@@ -121,3 +121,13 @@
 - 오프라인 WAV·스템은 그대로 두고, 작품에 실시간에만 소리를 바꾸는 연결(3D 잰 값 → 소리 · TD → Pd · 시퀀서 → Pd — `loop/music-live-inputs.ts`)이 있으면 알림에 "⚠ 실시간 연결 값(…)은 빠진 소리예요 — 들은 그대로는 ● 녹음".
 - 시험: 단위 `music-live-inputs.test.ts` 2 · e2e `music-record.spec.ts`(진짜 Pd wasm: 녹음 WAV RMS > 0.05 · 오프라인 WAV는 그 1/20 아래 + ⚠ 알림 · 재생 전 녹음은 정직한 거절).
 - 남은 것: 녹음 중 화면이 오래 멈춰 조각을 돌려받지 못하면 그 프레임이 빠짐(셈·알림 — 16조각 ≈ 5.5초 여유) · 손으로 보낸 Pd 값(Pd 칸 '보낼 수')·MIDI CC는 알림 목록에 없음(녹음에는 들어감) · PC 실기기 확인 전.
+
+### 9.5 검토 11-26(Codex FAIL, docs/working/final/REVIEW_CODEX_W1_MUSIC.md) 뒤 고침 — FX-05·06·10·12
+고치기 전 회귀 시험을 옛 코드에 돌려 실패를 확인한 뒤 고침(옛 파일을 임시로 되돌려 실행).
+- **FX-05** 같은 지문 다시 연결: `addFileAsset`이 새로 안 원래 경로·길이를 채움(같은 작품 명령 — 실행 취소 한 칸, 이름은 그대로) · `writeCopy`가 있는 사본의 지문을 다시 보고 다르면 `.broken`으로 옆에 두고(못 옮기면 그 위에) 새로 쓴 뒤 다시 확인 — `kept`는 정상 사본이 확보됐을 때만 · 원래 경로 읽기는 **이 컴퓨터에서 사람이 그 지문으로 고른 적 있는 경로**(`userData/samples/picked.json`, 지문마다 8개)일 때만 — 아니면 'missing · 원래 경로 확인 안 함 — 다시 연결'(작품 파일에 적힌 경로로 파일 존재를 재 보는 창을 막음) · 심볼릭 링크(파일·위 폴더)는 따라가지 않음(링크로 고른 파일은 경로를 남기지 않고 바이트로 사본). main.cjs는 한 줄(`desktop/app-stores.cjs`가 자동 저장·샘플 IPC를 엶). 시험: `desktop/sample-store.test.cjs` 8(옛 코드에서 5 실패) · `music-sample-asset.test.ts` 5(Undo 포함).
+- **FX-06** 내보내기가 `restoreSamples`를 기다린 뒤 PCM을 모음 · 성공 처리 안에서 던진 것도 끝 `catch`로(녹음 인코딩 실패도 알림) · 취소 뒤 늦은 `postMessage` 안 함 · 화면을 닫으면 내보내기 스레드를 끝냄 · ZIP은 쓰기 전에 전체 크기·중앙 목록 오프셋·이름 길이를 잼(마지막 파일 뒤 4 GB). 시험: `src/app/music-export.test.ts` 2(화면 줄 길 · 옛 코드 2 실패) · `tools/zip-store.test.ts` +3(옛 코드는 CRC를 돌며 멈춤).
+- **FX-10** `snapTicks('bar')` = `ticksPerBar` 정규화(소수·0·NaN 박자) · AI 읽기(첫 짓기 `read`·Code Mode `cm-read`·`music` 답) 요약에 `musicBeatsPerBar(작품)` · 시험: 3/4 4마디 되풀이에서 실시간 재생기(MusicPlayer)의 되풀이 프레임 = WAV 프레임(288000) — 재생기는 `music.bars`를 쓰지 않고 `music.loop`(틱)만 따름을 확인. `music-meter.test.ts` +2 · `music-meter-read.test.ts` 2(옛 호출 2 실패).
+- **FX-12** 녹음 세션마다 id·조각·타이머·완료 약속이 따로(A 멈춤 직후 B 시작 — 옛 코드는 B 조각을 A 결과로 돌려줌, 재현 확인) · 끝 알림이 없으면 그 세션만 `ended: 'timeout'`(버린 수 -1로 덮지 않음 — 알림 '못 받은 프레임 수는 모름') · `rec`/`rec-end`는 세대(epoch)와 상관없이 세션 id로 · `rec-buf`·`rec-stop`에 세션 id(처리기가 다른 세션 것을 섞지 않음) · 처리기 `record`는 색인 복사(블록마다 할당 없음 — 조각이 찰 때·멈출 때 메시지 하나는 만든다고 주장을 고침) · 오프라인 경고: Blender 출력은 이 작품 음악 트랙을 겨눌 때만, **손(Pd 칸 보내기)·AI(__send)로 보낸 Pd 값**도(`musicTransport.handPdSent`), 내려받기 전에도 알림. 시험: `music-record.test.ts` 3 · `music-live-inputs.test.ts` 3.
+- 진짜 Electron(Linux) `music-sample-real`: 가져오기 → picked.json에 고른 경로 → 사본 지움 → 고른 적 있는 원래 경로에서 다시 들임 → 바뀐 원본은 경고 — 통과(사본 폴더 검사는 .wav만 보게 고침).
+- 진짜 Chromium e2e: `music-record`·`music-export`(3)·`seq-out-pd` 통과(seq-out-pd는 부하 load 14에서 한 번 시간 초과 → 혼자 다시 돌려 통과).
+- 남은 미검증: Windows 경로 대소문자·NTFS 링크(junction)는 PC에서 · 실제 오디오 끊김(녹음 중 xrun)은 PC에서 · 손으로 보낸 Pd 값 표시는 세션 안 누적(지운 트랙·재생 정지 뒤에도 남음 — 보수적으로 경고).

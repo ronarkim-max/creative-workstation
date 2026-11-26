@@ -87,7 +87,7 @@ export async function applyFudi(statements: string[], source: string): Promise<s
   const got = ensureTrack()
   if ('error' in got) return got.error
   const { patch, sends, dropped } = await nextPatch(got.track.pd?.patch ?? '', statements)
-  for (const s of sends) musicTransport.pdSend(got.track.id, s.name, s.v)
+  for (const s of sends) musicTransport.pdSend(got.track.id, s.name, s.v, 'hand')
   if (patch === (got.track.pd?.patch ?? '')) return dropped ? `수가 아닌 __send ${dropped}개는 버렸어요` : null
   if (patch.length > PD_PATCH_MAX) return `Pd 패치가 ${PD_PATCH_MAX}자를 넘어요`
   const probs = pdProblems({ patch }, 'pd')

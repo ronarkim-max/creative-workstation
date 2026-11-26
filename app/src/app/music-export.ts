@@ -12,7 +12,7 @@ import type { Pcm } from '../loop/music-samples.ts'
 import { stemMusic } from '../loop/music-stem.ts'
 import { loadCardinal } from './cardinal-wasm-load.ts'
 import { loadPd } from './pd-wasm-load.ts'
-import { sessionSamples } from './music-sample-store.ts'
+import { restoreSamples, sessionSamples } from './music-sample-store.ts'
 import type { EncodeRequest, ExportReply, ExportRequest } from './music-export-worker.ts'
 import { encodeExport, encodeRecording, type ExportEncode, type ExportFile, type ExportSummary } from '../loop/music-export-encode.ts'
 
@@ -32,10 +32,13 @@ function makeWorker(): Worker | null {
 
 /** 섞은 것(mix)과 스템(트랙 ID들)을 그림. onProgress는 일마다·약 1초 분량마다 */
 export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'files' | 'pdSends'>, o: { mix?: boolean; stems?: string[]; encode?: ExportEncode; onProgress?: (p: ExportProgress) => void } = {}): ExportRun {
-  const mix = o.mix ?? true, stems = o.stems ?? [], files = filesOf(music)
+  const mix = o.mix ?? true, stems = o.stems ?? []
+  // 검토 11-26: 다시 연 작품의 샘플을 앱 사본에서 다시 들이는 중이면 끝날 때까지 기다린 뒤 PCM을 모음(그 사이에 누르면 샘플 없는 WAV가 됐음)
+  const ready = restoreSamples(music).catch(() => null)
   const w = makeWorker()
   if (w) {
     const id = ++seq
+    let cancelled = false
     const mods = Promise.all([music.tracks.some((t) => t.cardinal || t.rack) ? loadCardinal() : null, music.tracks.some((t) => t.pd) ? loadPd() : null]) // 화면이 이미 컴파일한 모듈을 넘김(스레드에서 다시 컴파일하면 몇 초)
     let reject: (e: Error) => void = () => {}
     const promise = new Promise<ExportResult>((resolve, rej) => {
@@ -48,13 +51,19 @@ export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'fi
       }
       w.onerror = (e) => { e.preventDefault(); w.terminate(); rej(new Error(e.message || '내보내기 스레드 오류')) }
     })
-    void mods.then(([cardinal, pd]) => w.postMessage({ id, mods: { cardinal, pd }, music, opts, files, stems, mix, ...(o.encode ? { encode: o.encode } : {}) } satisfies ExportRequest), () => w.postMessage({ id, music, opts, files, stems, mix, ...(o.encode ? { encode: o.encode } : {}) } satisfies ExportRequest))
-    return { promise, where: 'worker', cancel: () => { w.terminate(); reject(new ExportCancelled()) } }
+    void Promise.all([mods.catch(() => [null, null] as const), ready]).then(([[cardinal, pd]]) => {
+      if (cancelled) return // 취소(스레드 끝냄) 뒤에는 보내지 않음
+      try { w.postMessage({ id, mods: { cardinal, pd }, music, opts, files: filesOf(music), stems, mix, ...(o.encode ? { encode: o.encode } : {}) } satisfies ExportRequest) }
+      catch (e) { w.terminate(); reject(e instanceof Error ? e : new Error(String(e))) }
+    })
+    return { promise, where: 'worker', cancel: () => { if (cancelled) return; cancelled = true; w.terminate(); reject(new ExportCancelled()) } }
   }
   // 스레드 없음: 화면 줄에서 끊어 그림(같은 계산)
   let cancelled = false
   const promise = (async () => {
-    if (music.tracks.some((t) => t.cardinal)) await loadCardinal()
+    await ready
+    const files = filesOf(music)
+    if (music.tracks.some((t) => t.cardinal || t.rack)) await loadCardinal()
     if (music.tracks.some((t) => t.pd)) await loadPd()
     const map = new Map(files), jobs: { music: PlayMusic; track?: string }[] = [...(mix ? [{ music }] : []), ...stems.map((t) => ({ music: stemMusic(music, t), track: t }))], out: ExportRender[] = []
     for (let j = 0; j < jobs.length; j++) {
@@ -68,6 +77,8 @@ export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'fi
       }
       out.push({ ...job.finish(), ...(jobs[j]!.track ? { track: jobs[j]!.track } : {}) })
     }
+    if (cancelled) throw new ExportCancelled()
+    // 화면 줄 길: 마지막 WAV 글쓰기·ZIP은 끊지 못함(그동안 취소·진행이 멈춤 — 알림에 '화면 줄'이라고 적음)
     return { renders: out, ...(o.encode ? { out: encodeExport(music, out, o.encode, mix) } : {}) }
   })()
   return { promise, where: 'main', cancel: () => { cancelled = true } }

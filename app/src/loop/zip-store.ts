@@ -7,10 +7,19 @@ export function crc32(b: Uint8Array): number { let c = 0xffffffff; for (let i = 
 
 export function zipStore(files: { name: string; bytes: Uint8Array }[]): Uint8Array {
   const enc = new TextEncoder(), parts: Uint8Array[] = [], central: Uint8Array[] = []
+  if (files.length > 0xffff) throw new RangeError('ZIP 파일이 너무 많아요')
+  const names = files.map((f) => enc.encode(f.name))
+  // 쓰기 전에 전체를 잰다(검토 11-26: 예전엔 파일마다 앞 오프셋만 봐서 마지막 파일 뒤 중앙 목록 오프셋·크기가 32비트를 넘어도 잘린 값을 적었음)
+  let localEnd = 0, cdLen = 0
+  for (let i = 0; i < files.length; i++) {
+    if (names[i]!.length > 0xffff) throw new RangeError('ZIP 안 파일 이름이 너무 길어요')
+    if (localEnd > 0xffffffff) throw new RangeError('ZIP이 4 GB를 넘어요')
+    localEnd += 30 + names[i]!.length + files[i]!.bytes.length; cdLen += 46 + names[i]!.length
+  }
+  if (files.some((f) => f.bytes.length > 0xfffffffe) || localEnd > 0xffffffff || cdLen > 0xffffffff || localEnd + cdLen + 22 > 0xffffffff) throw new RangeError('ZIP이 4 GB를 넘어요')
   let off = 0
-  for (const f of files) {
-    const name = enc.encode(f.name), crc = crc32(f.bytes), size = f.bytes.length
-    if (size >= 0xffffffff || off >= 0xffffffff) throw new RangeError('ZIP이 4 GB를 넘어요')
+  for (const [i, f] of files.entries()) {
+    const name = names[i]!, crc = crc32(f.bytes), size = f.bytes.length
     const h = new DataView(new ArrayBuffer(30))
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true)
     h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true); h.setUint16(26, name.length, true)
@@ -20,7 +29,6 @@ export function zipStore(files: { name: string; bytes: Uint8Array }[]): Uint8Arr
     parts.push(new Uint8Array(h.buffer), name, f.bytes); central.push(new Uint8Array(c.buffer), name)
     off += 30 + name.length + size
   }
-  if (files.length > 0xffff) throw new RangeError('ZIP 파일이 너무 많아요')
   const cdSize = central.reduce((s, x) => s + x.length, 0), e = new DataView(new ArrayBuffer(22))
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true)
   const all = [...parts, ...central, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((s, x) => s + x.length, 0))

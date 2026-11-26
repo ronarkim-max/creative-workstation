@@ -3,60 +3,83 @@
  * 실시간 연결 값(3D 면적 → 소리 · TD → Pd · 시퀀서 → Pd · 손으로 보낸 Pd 값 · 재생 중 고친 값)이 들어간 그대로 — 오프라인 WAV 내보내기(같은 작품을 다시 계산)는
  * 그 값이 없어 다른 소리가 될 수 있다(그쪽은 그대로 두고 정직하게 표시).
  * 녹음 = 작품 출력(마이크·바깥 소리 아님 — 원본 오디오 저장 금지 결정 R3-Q1과 무관). 듣기 볼륨·듣기 보호 리미터(장치 앞) 앞의 소리.
- * 처리기는 소리 그리기 중 할당하지 않음: 조각 버퍼(16384프레임 × 16)를 시작 메시지에서 만들고, 메인이 받은 조각을 돌려줌. 돌려받기 전에 다 쓰면 버린 프레임을 세어 알림.
+ * 처리기 쪽 할당: 조각 버퍼(16384프레임 × 16)는 시작 메시지에서 만들고 메인이 받은 조각을 돌려줌 — 블록마다는 할당 없음(복사도 색인 반복).
+ *   조각이 찰 때(48k에서 약 0.34초마다)와 멈출 때 메시지 하나(객체·전송 목록)는 만든다(검토 11-26: '할당 없음' 주장을 이만큼으로 고침).
+ *   돌려받기 전에 다 쓰면 버린 프레임을 세어 알림.
+ * 녹음 세션(검토 11-26): 세션마다 id·조각·타이머·완료 약속이 따로 — A를 멈춘 직후(끝 알림 전) B를 시작해도 A의 조각·끝 알림은 A로, B는 B로.
+ *   끝 알림이 1.5초 안에 안 오면(처리기가 사라짐) 받은 데까지 — 그때는 버린 수를 모름(ended: 'timeout', 숫자를 덮지 않음).
  */
 import { musicTransport } from './music-shared.ts'
 
-export interface Recording { L: Float32Array; R: Float32Array; sampleRate: number; dropped: number; startFrame: number }
+export interface Recording { L: Float32Array; R: Float32Array; sampleRate: number; dropped: number; startFrame: number; ended: 'processor' | 'timeout' }
+export interface RecTransport {
+  recListener: ((d: Record<string, unknown>) => void) | null
+  recPost(msg: Record<string, unknown>, transfer?: Transferable[]): void
+  readonly recordable: boolean
+  readonly sampleRate: number
+  readonly state: string
+  subscribe(f: () => void): () => void
+}
 const CHUNK = 16384, POOL = 16
+export const REC_END_WAIT_MS = 1500
 
-class MusicRecorder {
-  private id = 0
-  private chunks: [Float32Array, Float32Array][] = []
-  private frames = 0
-  private done: ((r: Recording) => void) | null = null
+interface Session { id: number; chunks: [Float32Array, Float32Array][]; frames: number; done: ((r: Recording) => void) | null; timer: ReturnType<typeof setTimeout> | null; finished: boolean }
+
+export class MusicRecorder {
+  private seq = 0
+  private sessions = new Map<number, Session>()
+  private active: Session | null = null
   private unsub: (() => void) | null = null
   private listeners = new Set<() => void>()
   private view = { on: false, seconds: 0 }
+  private t: RecTransport
+  constructor(t: RecTransport = musicTransport) { this.t = t }
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getView = () => this.view
   private set(v: Partial<typeof this.view>) { this.view = { ...this.view, ...v }; for (const f of this.listeners) f() }
   /** 녹음 시작(재생 중일 때만). 재생이 멈추면 저절로 멈추고 onStopped로 넘김 */
   start(onStopped: (r: Promise<Recording>) => void): 'started' | 'not-playing' | 'busy' {
     if (this.view.on) return 'busy'
-    if (!musicTransport.recordable) return 'not-playing'
-    const id = ++this.id
-    this.chunks = []; this.frames = 0
-    musicTransport.recListener = (d) => this.onMsg(id, d)
-    musicTransport.recPost({ kind: 'rec-start', id, size: CHUNK, pool: POOL })
+    if (!this.t.recordable) return 'not-playing'
+    const s: Session = { id: ++this.seq, chunks: [], frames: 0, done: null, timer: null, finished: false }
+    this.sessions.set(s.id, s); this.active = s
+    this.t.recListener = (d) => this.onMsg(d) // 하나의 받는 쪽이 id로 세션을 고름(끝나지 않은 앞 세션도 그대로 받음)
+    this.t.recPost({ kind: 'rec-start', id: s.id, size: CHUNK, pool: POOL })
     this.set({ on: true, seconds: 0 })
-    this.unsub = musicTransport.subscribe(() => { if (musicTransport.state !== 'playing' && this.view.on) onStopped(this.stop()) })
+    this.unsub = this.t.subscribe(() => { if (this.t.state !== 'playing' && this.view.on) onStopped(this.stop()) })
     return 'started'
   }
-  private onMsg(id: number, d: Record<string, unknown>) {
-    if (d.id !== id) return
+  private onMsg(d: Record<string, unknown>) {
+    const s = typeof d.id === 'number' ? this.sessions.get(d.id) : undefined
+    if (!s || s.finished) return
     if (d.kind === 'rec') {
       const L = d.L as Float32Array, R = d.R as Float32Array, n = d.n as number
-      this.chunks.push([L.slice(0, n), R.slice(0, n)]); this.frames += n
-      if (n === L.length) musicTransport.recPost({ kind: 'rec-buf', L, R }, [L.buffer, R.buffer]) // 다 쓴 조각은 돌려줌(처리기가 다시 씀)
-      const s = Math.floor((this.frames / musicTransport.sampleRate) * 10) / 10
-      if (s !== this.view.seconds) this.set({ seconds: s })
-    } else if (d.kind === 'rec-end') {
-      const L = new Float32Array(this.frames), R = new Float32Array(this.frames)
-      let o = 0; for (const [a, b] of this.chunks) { L.set(a, o); R.set(b, o); o += a.length }
-      this.chunks = []
-      const r: Recording = { L, R, sampleRate: (d.sampleRate as number) || musicTransport.sampleRate, dropped: (d.dropped as number) || 0, startFrame: (d.start as number) || 0 }
-      musicTransport.recListener = null
-      this.done?.(r); this.done = null
-    }
+      s.chunks.push([L.slice(0, n), R.slice(0, n)]); s.frames += n
+      if (n === L.length && this.active === s) this.t.recPost({ kind: 'rec-buf', id: s.id, L, R }, [L.buffer, R.buffer]) // 다 쓴 조각은 그 세션에 돌려줌(처리기가 다시 씀)
+      if (this.active === s) { const sec = Math.floor((s.frames / this.t.sampleRate) * 10) / 10; if (sec !== this.view.seconds) this.set({ seconds: sec }) }
+    } else if (d.kind === 'rec-end') this.finish(s, { sampleRate: (d.sampleRate as number) || this.t.sampleRate, dropped: (d.dropped as number) || 0, startFrame: (d.start as number) || 0, ended: 'processor' })
+  }
+  private finish(s: Session, o: Omit<Recording, 'L' | 'R'>) {
+    if (s.finished) return
+    s.finished = true
+    if (s.timer) clearTimeout(s.timer)
+    const L = new Float32Array(s.frames), R = new Float32Array(s.frames)
+    let k = 0; for (const [a, b] of s.chunks) { L.set(a, k); R.set(b, k); k += a.length }
+    s.chunks = []
+    this.sessions.delete(s.id)
+    if (!this.sessions.size && this.t.recListener) this.t.recListener = null
+    s.done?.({ L, R, ...o }); s.done = null
   }
   /** 멈추고 녹음한 것을 받음(처리기가 남은 조각과 끝 알림을 보낸 뒤) */
   stop(): Promise<Recording> {
     this.unsub?.(); this.unsub = null
-    const p = new Promise<Recording>((resolve) => { this.done = resolve })
-    if (this.view.on) { musicTransport.recPost({ kind: 'rec-stop' }); this.set({ on: false }) }
-    // 처리기가 사라졌으면(장치 닫힘) 끝 알림이 안 옴 — 받은 데까지
-    setTimeout(() => { if (this.done) this.onMsg(this.id, { kind: 'rec-end', id: this.id, dropped: -1, sampleRate: musicTransport.sampleRate }) }, 1500)
+    const s = this.active
+    if (!s) return Promise.resolve({ L: new Float32Array(0), R: new Float32Array(0), sampleRate: this.t.sampleRate, dropped: 0, startFrame: 0, ended: 'processor' })
+    this.active = null
+    const p = new Promise<Recording>((resolve) => { s.done = resolve })
+    this.t.recPost({ kind: 'rec-stop', id: s.id }); this.set({ on: false })
+    // 처리기가 사라졌으면(장치 닫힘) 끝 알림이 안 옴 — 이 세션만, 받은 데까지(버린 수는 모름)
+    s.timer = setTimeout(() => this.finish(s, { sampleRate: this.t.sampleRate, dropped: 0, startFrame: 0, ended: 'timeout' }), REC_END_WAIT_MS)
     return p
   }
 }

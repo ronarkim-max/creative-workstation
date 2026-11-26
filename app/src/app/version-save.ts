@@ -21,3 +21,9 @@ export function fromSaved(s: SavedVersion): Version {
   const experiment = Object.freeze({ base, store: createDocumentStore(structuredClone(s.current)) })
   return { id: s.id, name: s.name, experiment, startT: s.startT, sourceId: s.sourceId, parentId: s.parentId, createdAt: s.createdAt, ...(s.fidelity ? { fidelity: s.fidelity } : {}), ...(s.candidate ? { candidate: true } : {}), ...(s.starred ? { starred: true } : {}) }
 }
+
+/** 4차 ②: 되살린 버전 → 앱 상태. 더 새 빈 목록이면 비운다(옛 버전을 남기지 않음) */
+export function restoredState(r: { versions: readonly SavedVersion[]; dropped?: number; at?: number }): { versions: Version[]; versionId: string | null; experiment: Version['experiment'] | null } {
+  const versions = r.versions.map(fromSaved), last = versions.at(-1)
+  return { versions, versionId: last?.id ?? null, experiment: last?.experiment ?? null }
+}

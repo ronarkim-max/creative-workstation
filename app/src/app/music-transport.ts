@@ -8,6 +8,7 @@
  * - 장치: 우리 AudioContext 하나(앱 소리 켜기와 따로 — 음악만 울림). 세대(epoch) = 새 AudioContext마다 +1, 옛 세대 메시지는 처리기가 버림.
  *   듣기 보호는 앱 FM 소리와 같은 설정(볼륨 상한 MAX_VOLUME · 리미터 -12dB/12:1)을 지남. ASSUMPTION(Claude 2026-11-15): 앱 FM 소리 엔진과 섞지 않고 따로 둠 — 음악만 듣게.
  */
+import type { PdHealthReport } from './pd-health-text.ts'
 import { cardinalBytes, loadCardinal } from './cardinal-wasm-load.ts'
 import { loadPd, pdBytes } from './pd-wasm-load.ts'
 import type { MusicSection } from '../model/music.ts'
@@ -33,7 +34,7 @@ export interface MusicReport { frame: number; missed: number; late: number; over
   /** PD-LITE-01: 처리기가 Pd wasm을 받았나 · Pd 트랙의 [s cw_out_…] 값(트랙 id → 이름 → 값) */
   pdWasm?: boolean; trackOut?: Record<string, Record<string, number>>
   /** W1 검토 ①④: Pd 트랙 건강(트랙 id → 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 다시 짓기 거절/실패 이유) — 문제 있는 트랙만 */
-  pdHealth?: Record<string, { late: number; overflow: number; note: string }> }
+  pdHealth?: Record<string, PdHealthReport> }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
@@ -125,10 +126,10 @@ export class MusicTransport {
     if (was && music) await this.play(music, this.positionTick())
   }
   private onMessage(d: Record<string, unknown>, epoch: number) {
+    if (d.kind === 'rec' || d.kind === 'rec-end') { this.recListener?.(d); return } // FX-12 녹음은 세대와 상관없이 세션 id로(검토 11-26: 장치를 다시 켠 뒤 옛 세대의 끝 알림이 버려지던 것)
     if (epoch !== this.epoch) return
     // PLAY-START-01: 구간은 지금 재생(run)의 것만 — 처리기가 새 play를 읽기 전에 보낸 보고·구간(지난 재생의 시작 박 + 그동안 흐른 시간)이 늦게 와도 재생 자리를 덮지 않음
     if (d.kind === 'seg') { if (d.run !== this.run) return; this.setSeg(d.seg as { tick: number; frame: number }, typeof d.bpm === 'number' ? d.bpm : null); this.emit(); return }
-    if (d.kind === 'rec' || d.kind === 'rec-end') { this.recListener?.(d); return } // FX-12 들은 그대로 녹음(music-record.ts)
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
@@ -157,7 +158,10 @@ export class MusicTransport {
   /** 마지막으로 받은 스코프 표본(약 1024개, 오래된 것부터) */
   probeData: number[] = []
   /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
-  pdSend(track: string, name: string, v: number) { if (Number.isFinite(v)) this.post({ kind: 'pd-send', track, name, v }) }
+  /** 처리기(소리 스레드)에 실제로 보냈으면 true — 처리기가 없거나(재생 전·장치 닫힘) 수가 아니면 false(FX-11: 보낸 수를 부풀리지 않게) */
+  pdSend(track: string, name: string, v: number, from: 'link' | 'hand' = 'link'): boolean { if (!Number.isFinite(v) || !this.node) return false; this.post({ kind: 'pd-send', track, name, v }); if (from === 'hand') this.handPdSent.add(track); return true }
+  /** FX-12: 이 세션에 손(Pd 칸 보내기)·AI(__send)로 Pd에 보낸 트랙 — 작품에 남지 않는 실시간 값이라 오프라인 WAV에 없음(내보내기 경고) */
+  readonly handPdSent = new Set<string>()
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   /** FX-12: 처리기 마스터 출력 녹음 — 조각을 받는 쪽(하나) · 녹음 메시지 보내기 · 지금 녹음할 수 있나(처리기가 있음) */
   recListener: ((d: Record<string, unknown>) => void) | null = null

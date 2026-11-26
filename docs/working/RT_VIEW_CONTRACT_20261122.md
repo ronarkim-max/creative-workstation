@@ -374,3 +374,15 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - E FX-14: `blend-mat-real`이 단계마다 숨은 img를 TD와 같은 방법으로 푼 바이트(sha) = **앞 단계 뒤에 새로 온 TD 장**을 찾아 그 장의 가운데 색을 잼(전체 장 수 단언 없앰).
 - 보기 전환 멈춤: 원인 프로파일(VM Electron SwiftShader) ① 결과 화면 식 그림 dispose의 `loseContext` 10.7 s ② 새 문맥의 셰이더 컴파일 `getShaderParameter` 2~13 s(이 Electron은 KHR_parallel_shader_compile 없음). 고침 `expr-picture-render.ts` `exprGlPool`: 치울 때 문맥과 그 문맥의 프로그램(그리개당 32 상한 그대로)을 최대 2개 묶음에 두고 다음 그리개가 이어받음 · 넘치거나 잃은 문맥만 그때 지우고 버림 · 확장이 있으면 컴파일을 기다리지 않음(그동안 CPU 길 — backend로 표시).
 - 시험: 단위 `expr-picture-render.test.ts` 100번 생성·치우기에 문맥 1·loseContext 0·셰이더 2 · 동시 4개 → 묶음 2·넘친 것 지움 · drain = 0 · 잃은 문맥 안 씀 · 병렬 컴파일 길 / e2e `expr-picture.spec.ts` 결과↔구조 20번(고치기 전 코드: 문맥 +40·컴파일 +80·loseContext +40 → 고친 뒤 +0·+0·+0, 그림 색 그대로) · `blend-to-td.test.ts` A·B·C 3(고치기 전 실패) · e2e `w1-visual` B·D 새 시험 + A 고친 시험(고치기 전 둘 실패) · 진짜 종단 `blend-mat-real` **통과**(2.4 min · 단계 장 0·1·2·12) · `blend-to-td-real` 통과.
+
+### Codex 2차 FAIL 고침(11-26 16시 · REVIEW_CODEX_W1_VISUAL_2.md · 앞 에이전트 세션 끊김 → 이어받음)
+- [P1] 식 그림 병렬 컴파일 길: 만드는 중(pending)에 상한이 없고 고쳐서 버려진 식의 만드는 중이 쌓였음 → `expr-picture-render.ts` ① 다 만든 것 + 만드는 중 합쳐 `PROGRAM_MAX`(32) — 넘으면 만드는 중 가장 오래된 것부터 회수, 그래도 넘으면 다 만든 것을 GPU에서 지움(CW-309 길) ② 끝난 분기에도 상한 검사 ③ draw 바퀴 번호(`frame`) — 이번 바퀴에 안 그린 식의 만드는 중은 바퀴 끝에 회수.
+- [P2] 장부(counters) 소유권: 묶음(exprGlPool)이 문맥·프로그램과 **그 장부를 함께** 넘김(받은 그리개의 장부가 됨 · 넘긴 그리개는 0부터) → 문맥마다 '만든 수 − 지운 수 = 살아 있는 수'. 파일 머리말·시험 제목의 '프로그램은 그 자리에서 지움'을 실제(묶음이 들고 있다 이어받음 · 못 받을 때만 지움)와 맞게 고침.
+- [P2] 늦은 보내기 답: `TdLink.state('waiting')`도 세대를 올림(붙음·끊김 둘 다 새 세대) · `EmbeddedToTd.pump`는 답이 온 때 세대가 요청 때와 다르면 `tdLink.set`을 부르지 않음(늦은 not-connected가 살아 있는 새 연결을 끊김으로, 늦은 sent가 끊긴 연결을 붙음으로 바꾸지 않음) · 상태는 요청 때 세대 것으로만 적음.
+- [P2] 렌더 실패 세대: `blend-stage.tsx` `take`가 **요청 시작 때** 세대를 잡아 실패를 그 세대로 적음(그리는 중 다시 연결되면 새 세대에서 다시 그림).
+- FX-14 경계: `blend-mat-real`이 편집 **직전** 받은 장의 끝 번호(b1·b2·b3)를 적고 그 뒤에 온 같은 바이트 장만 '이번 편집 뒤 그림'으로 셈(같은 파랑으로 돌아오는 실행 취소도 옛 장과 구별) · numbers에 `editBoundaries`.
+- WORKBENCH(이 VM — GPU 없음 = Solid): 이은 색(Tint → Base Color)은 Solid가 재질 기본 색만 보여 **그림 색 단언을 건너뜀**(`linkedPictureChecked: false`로 적음) — 이 VM에서 '이은 재질의 최종 색'은 확인하지 않음(EEVEE 쪽은 `integrations/tests/test_blender_mat_nodes.py`).
+- 시험: 단위 `expr-picture-render.test.ts` 새 2(서로 다른 식 100개 · 장부 이어받기 — 고치기 전 둘 실패) + 동시 그리개 시험을 캔버스마다 다른 fakeGl로(남의 문맥에 안 만듦·안 지움) · `blend-to-td.test.ts` 늦은 답 1 + 세대 1 고침(고치기 전 둘 실패) · e2e `w1-visual` B·D에 '그리는 중 다시 연결 + 옛 그리기 실패' 단계(고치기 전 코드에서 `failed-render`로 실패 확인).
+- 읽은 원문: W1_COMMON · fix/visual.md · REVIEW_CODEX_W1_VISUAL_2.md 전문 · 이 절 앞 기록.
+- Philosophy fit: 연결 상태를 정직하게(늦은 답이 거짓 붙음/끊김을 만들지 않음) · 식을 마음껏 고쳐도 자원이 쌓이지 않음(편집 자유를 막지 않음) · 줄인 것 없음.
+- 진짜 종단(Electron + 진짜 bpy + 가짜 TD · `unshare -rn`): `blend-to-td-real` 통과 · `blend-mat-real` **통과**(4.5 min · 단계 장 0·1·2·13 · 편집 경계 0·1·5 · 14장 · 엔진 모두 WORKBENCH → 이은 색 단언 건너뜀). 같은 코드로 앞서 세 번 실패: 부하 7~13(2 CPU, 다른 에이전트 e2e 동시)에서 '결과'/'구조' 단추 누름 30 s 시간 초과 둘, 잇기 단계 note가 'waiting'에 머문 것 하나(180 s) — 부하가 내려간 뒤 혼자 다시 돌려 통과. 'waiting' 하나는 원인을 확정하지 못함(남은 위험).

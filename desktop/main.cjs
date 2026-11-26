@@ -159,7 +159,7 @@ const flushStorage = () => { try { session.defaultSession.flushStorageData(); } 
 const rendererCrash = require('./renderer-crash.cjs').createRendererCrash({ log: bootLog.phase, flush: flushStorage, ask: (o) => dialog.showMessageBox(mainWindow, o) });
 let saveDownloadImpl = null; // SAVE-WIN-01: hardenSession(기본 세션)이 만듦
 require('./renderer-crash.cjs').wireIpc(ipcMain, assertTrustedFrame, rendererCrash, () => saveDownloadImpl); // 세 채널
-for (const m of [require('./autosave-disk.cjs'), require('./sample-store.cjs')]) m.wireApp(ipcMain, assertTrustedFrame, app); // 97 · FX-05
+require('./app-stores.cjs').wireApp(ipcMain, assertTrustedFrame, app); // 97·FX-05
 // DEVICE-KIT-01: 화면 쪽 시험 판정을 실기기 시험 기록에 — CW_DEVICE_LOG가 없으면 안 쓰고 { logged: false }(화면은 시험 단추를 숨김)
 ipcMain.handle('cw:device-note', (event, payload) => {
   assertTrustedFrame(event);
