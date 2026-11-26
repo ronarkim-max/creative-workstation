@@ -97,6 +97,11 @@ test('FX-03 범위 읽기: app_read_work focus·hops가 화면 질문까지 감(
   const run = { started: Date.now(), servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
   assert.equal((await m._call(run, av, 'app_read_work', { focus: ['node-x'], hops: 1 })).isError, false);
   assert.deepEqual(asked.filter((q) => q.op === 'read').at(-1), { op: 'read', focus: ['node-x'], hops: 1 });
+  // 검토 2차 ⑦: 객체가 아님·모르는 칸도 직접 거절(READ_SCHEMA와 같은 뜻)
+  const { readProblem } = require('./ai-mcp-app.cjs');
+  for (const bad of [[], 'x', 3, { focus: ['a'], extra: 1 }, { hop: 1 }]) assert.ok(readProblem(bad), JSON.stringify(bad));
+  for (const good of [undefined, null, {}, { focus: ['a'] }, { hops: 0 }]) assert.equal(readProblem(good), null, JSON.stringify(good));
+  assert.equal((await m._call(run, av, 'app_read_work', { focus: ['node-x'], extra: true })).isError, true);
   for (const bad of [{ focus: 'node-x' }, { focus: [3] }, { focus: ['ok', 3] }, { focus: [''] }, { focus: Array.from({ length: 65 }, (_, i) => `n${i}`) }, { hops: 7 }, { hops: 1.5 }]) {
     const r = await m._call(run, av, 'app_read_work', bad);
     assert.equal(r.isError, true, JSON.stringify(bad).slice(0, 80)); assert.match(r.text, /focus|hops/);

@@ -69,12 +69,13 @@ function patchControlRoute({ adapterFor, runTx = require('./patch-control.cjs').
  * @param {ReturnType<typeof L.createLocks>} [o.locks]  쓰기 lock(같은 앱·대상 직렬화). 앱 본체는 L.shared를 줌(직접 길·다른 broker와 같은 자원) · 안 주면 이 broker 것
  * @param {(cap: object, env: object) => string|null} [o.resourceOf]  capability → 자원 이름(기본 L.resourceOf: '<app>:<via|cw>', 읽기·copy-only는 없음)
  * @param {number} [o.lockWaitMs]  자원을 기다리는 한도(넘으면 locked 거절)
- * @param {'warn'|'block'} [o.unknownRevision]  쓰기 전 그 앱 revision을 모를 때: warn = 보내되 답에 경고 · block = 거절(revision-unknown)
+ * @param {'warn'|'block'|((app: string, cap: object) => 'warn'|'block')} [o.unknownRevision]  쓰기 전 그 앱 revision을 모를 때: warn = 보내되 답에 경고 · block = 거절(revision-unknown) · 함수 = 앱마다
+ * @param {(app: string) => string|null} [o.revisionWhy]  모를 때 왜 모르는지(거절 글에)
  * @param {ReturnType<typeof L.createArtifacts>} [o.artifacts]  큰 결과 handle 보관(안 주면 이 broker 것)
  * @param {number} [o.callTimeoutMs]  call 하나의 시간 상한(capability limits.timeoutMs와 run 시한 중 작은 것과 함께)
  */
 function createBroker({ registry, journal, routes = {}, session = () => null, av = () => ({}), revisionOf = null, now = Date.now, random = crypto.randomBytes,
-  locks = L.createLocks(), resourceOf = L.resourceOf, lockWaitMs = 10000, unknownRevision = 'warn', artifacts = L.createArtifacts(), callTimeoutMs = 120000 } = {}) {
+  locks = L.createLocks(), resourceOf = L.resourceOf, lockWaitMs = 10000, unknownRevision = 'warn', revisionWhy = null, artifacts = L.createArtifacts(), callTimeoutMs = 120000 } = {}) {
   if (!registry || !journal) throw new Error('registry·journal이 필요해요');
   const runs = new Map(); // runId → { ctx, calls, revision, allowedCaps: Set, ended, held: Set, inflight: Set, base, cancelled }
   const unknownRev = (v) => v == null || v === '' || String(v).startsWith('?');
@@ -173,7 +174,8 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
       const cur = await revOf(revApp);
       const seen = r.revs[revApp] !== undefined ? r.revs[revApp] : r.revision;
       if (cur === null || !seen) { // CM-05: 지금 상태를 못 읽음 = stale 검사를 못 함 — 정직하게
-        if (unknownRevision === 'block') return no(CODES.REVISION_UNKNOWN, `${cap.app}의 지금 상태(revision)를 읽을 수 없어 사람이 그새 고쳤는지 확인 못 해요 — 쓰지 않음`);
+        // 사용자 결정 11-26 14:4x(TD·Max "모르면 쓰지 않음"): unknownRevision은 앱마다 정할 수 있음(함수) · 왜 못 읽었는지(revisionWhy)를 거절 글에
+        if ((typeof unknownRevision === 'function' ? unknownRevision(cap.app, cap) : unknownRevision) === 'block') { const w = typeof revisionWhy === 'function' ? revisionWhy(cap.app) : null; return no(CODES.REVISION_UNKNOWN, `${cap.app}의 지금 상태(revision)를 읽을 수 없어 사람이 그새 고쳤는지 확인 못 해요 — 쓰지 않음${w ? ` · 이유: ${String(w).slice(0, 200)}` : ''}`); }
         warnings = [`${CODES.REVISION_UNKNOWN}: ${cap.app}의 revision을 몰라 stale 검사를 못 했어요(lock으로 다른 실행과는 섞이지 않음 · 사람 직접 편집은 못 알아봄)`];
       } else if (cur !== seen) return no(CODES.STALE_REVISION, `${cap.app}이(가) 이 run이 본 뒤에 바뀌었어요(${seen} → ${cur}) — 덮지 않음, 다시 읽고 시작`);
     }

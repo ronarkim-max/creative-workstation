@@ -26,7 +26,8 @@ function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-w
     if (!q || !OPS.has(q.op)) return Promise.reject(new TypeError(`app-work op: ${q && q.op}`));
     if (q.op === 'apply' && (!Array.isArray(q.steps) || !q.steps.length || q.steps.length > 64)) return Promise.reject(new TypeError('steps: 1~64개 배열'));
     if (q.op === 'recipe' && typeof q.name !== 'string') return Promise.reject(new TypeError('recipe: name'));
-    if ((q.op === 'read' || q.op === 'cm-read') && readProblem(q)) return Promise.reject(new TypeError(readProblem(q))); // 검토 ④
+    const rq = q.op === 'read' || q.op === 'cm-read' ? readProblem({ ...(q.focus !== undefined ? { focus: q.focus } : {}), ...(q.hops !== undefined ? { hops: q.hops } : {}) }) : null; // 검토 ④ — 질문의 다른 칸(steps·runId…)은 범위 인자가 아님
+    if (rq) return Promise.reject(new TypeError(rq));
     if (q.op === 'music' && (!Array.isArray(q.ops) || !q.ops.length || q.ops.length > 64)) return Promise.reject(new TypeError('ops: 1~64개 배열'));
     const id = ++seq;
     return new Promise((res, rej) => {

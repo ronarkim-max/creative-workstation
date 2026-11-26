@@ -39,6 +39,8 @@ function world() {
     }
     if (b.server === 'td' && b.tool === 'execute_code') {
       const code = b.args.code;
+      // FX-04: TD 구조 지문 읽기(앱이 쓴 글 그대로) — 이 가짜 TD 상태의 지문(사용자 결정 11-26 14:4x: 못 읽으면 쓰지 않으므로 가짜도 답함)
+      if (code === require('./cm-ext-revision.cjs').TD_FP_CODE) return { ok: true, text: JSON.stringify({ cw_fp: require('node:crypto').createHash('sha256').update([...td].sort().join('|')).digest('hex').slice(0, 24), ops: td.size }) };
       const lits = (() => { const m = /json\.loads\(("(?:[^"\\]|\\.)*")\)/.exec(code); return m ? JSON.parse(JSON.parse(m[1])) : null; })();
       if (code.includes("'left'")) return { ok: true, text: JSON.stringify({ left: lits.filter((p) => td.has(p)) }) };
       if (code.includes("'removed'")) { let n = 0; for (const p of lits) if (td.delete(p)) n++; return { ok: true, text: JSON.stringify({ removed: n }) }; }

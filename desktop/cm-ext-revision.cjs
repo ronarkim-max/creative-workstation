@@ -8,7 +8,7 @@
  *         답이 JSON이 아니면 답 글 전체 지문(더 예민 — 덮지 않는 쪽).
  *  - td:  execute_code로 앱이 쓴 읽기 전용 파이썬(아래 TD_FP_CODE) → 프로젝트(/sys·/ui·/local·/perform 밖) 모든 연산자의 경로·종류·입력 연결·
  *         기본값이 아닌 파라미터(상수 = 값, 식 = 식 글, 그 밖 = 모드 이름만 — 매 프레임 바뀌는 값은 안 넣음)·DAT 글을 TD 안에서 sha256 → {"cw_fp": …}.
- *         연산자 LIMIT개를 넘거나 **어느 칸이든**(inputs·pars()·파라미터 하나·DAT 글) 읽다 오류가 나면 지문 없음(= 모름 → broker warn, 지어내지 않음 · why에 무엇을 못 읽었는지). 실행 전역에 아무것도 남기지 않음(함수 _cw_fp 안에서 돌고 지움).
+ *         연산자 LIMIT개를 넘거나 필수 칸(OPType·family·inputs · COMP children)이 없거나 어느 칸이든(pars()·파라미터 하나·DAT 글) 읽다 오류가 나면 지문 없음(= 모름 · why) → 사용자 결정 11-26 14:4x '모르면 쓰지 않음'(cm-run-tx가 td·max 쓰기를 거절). exec + 새 이름 공간이라 사용자 전역을 건드리지 않음.
  * 못 읽으면 null(모름). 지문 앞글자: 'm:'(max 구조) · 'mr:'(max 답 글 전체) · 't:'(td).
  * 등급 경계: 진짜 TD·Max가 이 VM에 없음 — 가짜 허브 + 이 함수 단위 시험. TD 파이썬 API(.children·.inputs·.pars()·isDefault·mode·expr·text)는
  *   td-python-api 스킬 규칙대로 모두 getattr/try로 감쌌고 PC에서 살아 있는 TD로 확인할 목록에 올림(CODE_MODE_CM05 문서 8절).
@@ -32,67 +32,86 @@ function maxFingerprint(text) {
 
 const TD_LIMIT = 20000;
 /** TD 안에서 도는 읽기 전용 지문 글(바꾸는 것 없음) — 마지막 줄에 {"cw_fp": "<hex>"|null, "ops": n, "why"?: …} */
-const TD_FP_CODE = `def _cw_fp():
-    import json, hashlib
-    SKIP = ('/sys', '/ui', '/local', '/perform')
-    LIMIT = ${TD_LIMIT}
-    st = {'h': hashlib.sha256(), 'n': 0, 'why': None}
-    def skip(p):
-        return any(p == s or p.startswith(s + '/') for s in SKIP)
-    def bad(what, c, e):
-        # 검토 FX-04②: 필요한 칸을 못 읽으면 지문 없음(모름) — 예외 이름을 해시에 넣으면 사람 편집 전후가 같은 지문이 될 수 있음
-        st['why'] = 'partial read: %s at %s (%s)' % (what, getattr(c, 'path', '?'), type(e).__name__)
-    def walk(o):
-        for c in sorted(getattr(o, 'children', []) or [], key=lambda x: x.path):
-            if st['why'] is not None:
-                return
-            if skip(c.path):
-                continue
-            st['n'] += 1
-            if st['n'] > LIMIT:
-                st['why'] = 'too many operators (> %d)' % LIMIT
-                return
-            row = [c.path, str(getattr(c, 'OPType', getattr(c, 'type', '')))]
-            try:
-                row.append([getattr(i, 'path', '') for i in (getattr(c, 'inputs', []) or [])])
-            except Exception as e:
-                return bad('inputs', c, e)
-            ps = []
-            try:
-                pars = list(c.pars())
-            except Exception as e:
-                return bad('pars', c, e)
-            for p in pars:
-                try:
-                    if p.isDefault:
-                        continue
-                    m = str(p.mode)
-                    if m.endswith('CONSTANT'):
-                        ps.append([p.name, 'c', str(p.val)])
-                    elif m.endswith('EXPRESSION'):
-                        ps.append([p.name, 'e', str(p.expr)])
-                    else:
-                        ps.append([p.name, m])
-                except Exception as e:
-                    return bad('par ' + str(getattr(p, 'name', '?')), c, e)
-            row.append(ps)
-            if str(getattr(c, 'family', '')) == 'DAT':
-                try:
-                    row.append(hashlib.sha256(str(c.text).encode('utf-8')).hexdigest())
-                except Exception as e:
-                    return bad('text', c, e)
-            st['h'].update(json.dumps(row, ensure_ascii=False).encode('utf-8'))
-            st['h'].update(b'\\n')
-            walk(c)
+/**
+ * 검토 2차 ⑤⑥: 지문 몸통(파이썬 글). 필수 칸(OPType·family·inputs · COMP의 children)은 **직접** 읽음 — 없거나 예외면 지문 없음(모름 · why).
+ * TD에 보내는 글(TD_FP_CODE)은 이 몸통을 **새 이름 공간**에서 exec — 사용자 전역(같은 이름 포함)을 만들지도 덮지도 지우지도 않음.
+ */
+const TD_FP_BODY = `import json, hashlib
+SKIP = ('/sys', '/ui', '/local', '/perform')
+LIMIT = ${TD_LIMIT}
+st = {'h': hashlib.sha256(), 'n': 0, 'why': None}
+def skip(p):
+    return any(p == s or p.startswith(s + '/') for s in SKIP)
+def bad(what, c, e):
+    st['why'] = 'partial read: %s at %s (%s)' % (what, getattr(c, 'path', '?'), type(e).__name__)
+def kids(o):
     try:
-        walk(op('/'))
+        if str(o.family) != 'COMP':
+            return []
+        return sorted(list(o.children), key=lambda x: x.path)
     except Exception as e:
-        st['why'] = 'read failed: ' + type(e).__name__ + ': ' + str(e)[:120]
-    w = st['why']
-    print(json.dumps({'cw_fp': None if w else st['h'].hexdigest()[:24], 'ops': st['n'], **({'why': w} if w else {})}))
-_cw_fp()
-del _cw_fp
+        bad('children', o, e)
+        return []
+def walk(o):
+    for c in kids(o):
+        if st['why'] is not None:
+            return
+        if skip(c.path):
+            continue
+        st['n'] += 1
+        if st['n'] > LIMIT:
+            st['why'] = 'too many operators (> %d)' % LIMIT
+            return
+        try:
+            fam = str(c.family)
+            row = [c.path, str(c.OPType)]
+        except Exception as e:
+            return bad('family/OPType', c, e)
+        try:
+            row.append([i.path for i in list(c.inputs)])
+        except Exception as e:
+            return bad('inputs', c, e)
+        ps = []
+        try:
+            pars = list(c.pars())
+        except Exception as e:
+            return bad('pars', c, e)
+        for p in pars:
+            try:
+                if p.isDefault:
+                    continue
+                m = str(p.mode)
+                if m.endswith('CONSTANT'):
+                    ps.append([p.name, 'c', str(p.val)])
+                elif m.endswith('EXPRESSION'):
+                    ps.append([p.name, 'e', str(p.expr)])
+                else:
+                    ps.append([p.name, m])
+            except Exception as e:
+                return bad('par ' + str(getattr(p, 'name', '?')), c, e)
+        row.append(ps)
+        if fam == 'DAT':
+            try:
+                row.append(hashlib.sha256(str(c.text).encode('utf-8')).hexdigest())
+            except Exception as e:
+                return bad('text', c, e)
+        st['h'].update(json.dumps(row, ensure_ascii=False).encode('utf-8'))
+        st['h'].update(b'\\n')
+        walk(c)
+try:
+    r = op('/')
+    if r is None:
+        raise LookupError('no root')
+    kids(r)
+    if st['why'] is None:
+        walk(r)
+except Exception as e:
+    st['why'] = 'read failed: ' + type(e).__name__ + ': ' + str(e)[:120]
+w = st['why']
+print(json.dumps({'cw_fp': None if w else st['h'].hexdigest()[:24], 'ops': st['n'], **({'why': w} if w else {})}))
 `;
+/** TD에 보내는 한 줄 — 이름을 하나도 묶지 않음(exec + 새 dict) */
+const TD_FP_CODE = `exec(${JSON.stringify(TD_FP_BODY)}, {'op': op, '__builtins__': __builtins__})\n`;
 
 /** TD execute_code 답 글 → 지문(못 하면 null) */
 function tdFingerprintFrom(text) {
@@ -103,20 +122,34 @@ function tdFingerprintFrom(text) {
 
 /** hub(cm-ext-undo와 같은 허브 함수) → 앱 하나의 지금 지문 · 못 읽으면 null */
 function extRevision(hub) {
-  return async (app) => {
-    if (typeof hub !== 'function') return null;
+  const why = {}; // 마지막으로 왜 못 읽었나(앱마다) — 거절 글에 보임(사용자 결정 11-26 14:4x)
+  const f = async (app) => {
+    if (typeof hub !== 'function') { why[app] = '허브 없음'; return null; }
+    delete why[app];
     try {
       if (app === 'max') {
         const r = await hub({ server: 'max', tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
-        return r && r.ok && !r.isError ? maxFingerprint(String(r.text || '')) : null;
+        const fp = r && r.ok && !r.isError ? maxFingerprint(String(r.text || '')) : null;
+        if (!fp) why.max = `Max 허브 읽기 실패(${String((r && (r.error || r.text)) || '답 없음').slice(0, 120)})`;
+        return fp;
       }
       if (app === 'td') {
         const r = await hub({ server: 'td', tool: 'execute_code', args: { code: TD_FP_CODE }, timeout: 30 }, 60000);
-        return r && r.ok && !r.isError ? tdFingerprintFrom(r.text) : null;
+        const fp = r && r.ok && !r.isError ? tdFingerprintFrom(r.text) : null;
+        if (!fp) why.td = r && r.ok && !r.isError ? (tdWhyFrom(r.text) || 'TD 답에 지문이 없음') : `TD 허브 읽기 실패(${String((r && (r.error || r.text)) || '답 없음').slice(0, 120)})`;
+        return fp;
       }
-    } catch { return null; }
+    } catch (e) { why[app] = `읽기 예외: ${String((e && e.message) || e).slice(0, 120)}`; return null; }
     return null;
   };
+  f.why = (app) => why[app] || null;
+  return f;
+}
+/** TD 답의 why(지문이 없을 때) */
+function tdWhyFrom(text) {
+  const all = [...String(text || '').matchAll(/\{"cw_fp":\s*null[^{}]*\}/g)];
+  if (!all.length) return null;
+  try { return JSON.parse(all[all.length - 1][0]).why || null; } catch { return null; }
 }
 
-module.exports = { maxFingerprint, tdFingerprintFrom, extRevision, TD_FP_CODE, TD_LIMIT };
+module.exports = { maxFingerprint, tdFingerprintFrom, tdWhyFrom, extRevision, TD_FP_CODE, TD_FP_BODY, TD_LIMIT };

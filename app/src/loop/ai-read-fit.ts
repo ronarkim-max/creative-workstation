@@ -14,6 +14,8 @@ export const READ_MAX_CHARS = 150_000
 /** 시퀀서가 이보다 크고 전체가 넘으면 트랙 요약으로 */
 const SEQ_SHARE = 40_000
 export const READ_HOPS_MAX = 6
+/** 검토2 ②: 이보다 작은 상한은 받지 않음(고정 안내 글·revision이 늘 들어갈 자리) */
+export const READ_MIN_CHARS = 2000
 
 export interface ReadRange { focus?: readonly string[]; hops?: number }
 const size = (x: unknown) => JSON.stringify(x).length
@@ -31,7 +33,7 @@ export function readRange(a: unknown): ReadRange {
   return { ...(focus.length ? { focus } : {}), ...(hops !== undefined ? { hops } : {}) }
 }
 
-function shortSeq(seq: NonNullable<Seq>, keep: ReadonlySet<string>) {
+function shortSeq(seq: NonNullable<Seq>, keep: ReadonlySet<string>, why: 'range' | 'size') {
   let cut = 0
   const tracks = seq.tracks.map((t) => {
     if (keep.has(t.id) || !Array.isArray(t.clips)) return t
@@ -39,7 +41,8 @@ function shortSeq(seq: NonNullable<Seq>, keep: ReadonlySet<string>) {
     cut += c.length
     return { ...t, clips: { count: c.length, ...(c.length ? { first: { id: c[0]!.id, start: c[0]!.start }, last: { id: c[c.length - 1]!.id, end: c[c.length - 1]!.end } } : {}) } }
   })
-  return { ...seq, tracks, omitted: { note: `시퀀서가 커서 트랙마다 클립 수·처음/끝만 실었어요(클립 ${cut}개 생략) — 클립 하나하나는 focus에 트랙 id를 넣어 다시 읽어 주세요. 생략한 클립의 내용은 지어내지 마세요`, clips: cut } }
+  const head = why === 'range' ? `범위 읽기라 고른 트랙(${keep.size}개)만 클립 전부, 나머지 트랙은 클립 수·처음/끝만 실었어요` : '시퀀서가 커서 트랙마다 클립 수·처음/끝만 실었어요'
+  return { ...seq, tracks, omitted: { note: `${head}(클립 ${cut}개 생략) — 클립 하나하나는 focus에 트랙 id를 넣어 다시 읽어 주세요. 생략한 클립의 내용은 지어내지 마세요`, clips: cut } }
 }
 
 /**
@@ -49,10 +52,10 @@ function shortSeq(seq: NonNullable<Seq>, keep: ReadonlySet<string>) {
 function fitKeep(keep: Record<string, unknown>, budget: number): { keep: Record<string, unknown>; cut: string[] } {
   if (size(keep) <= budget) return { keep, cut: [] }
   const out: Record<string, unknown> = {}, cut: string[] = []
-  const big = Object.entries(keep).filter(([, v]) => v !== null && typeof v === 'object')
+  const big = Object.entries(keep).filter(([, v]) => !small(v))
   const each = Math.max(64, Math.floor(budget / Math.max(1, big.length)) - 256)
   for (const [k, v] of Object.entries(keep)) {
-    if (v === null || typeof v !== 'object' || size(v) <= each) { out[k] = v; continue }
+    if (small(v) || size(v) <= each) { out[k] = v; continue }
     cut.push(k)
     const note = `${k === 'staged' ? '이 run의 후보 단계(staged)' : k}가 커서 일부만 실었어요 — 나머지 내용은 지어내지 마세요(Code Mode면 cm_inspect로 run 기록을 보세요)`
     if (Array.isArray(v)) {
@@ -63,11 +66,23 @@ function fitKeep(keep: Record<string, unknown>, budget: number): { keep: Record<
   }
   return { keep: out, cut }
 }
-/** keep에서 단순 값만(마지막 최소 반환용) */
-const scalars = (keep: Record<string, unknown>) => Object.fromEntries(Object.entries(keep).filter(([, v]) => v === null || typeof v !== 'object'))
+/** 늘 그대로 싣는 짧은 값(revision 같은 것) — 긴 글은 묶음처럼 줄임(검토2 ①) */
+const small = (v: unknown) => v === null || typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 200)
+/** 마지막 최소 반환용: 짧은 값은 그대로(revision 먼저) · 나머지 칸은 '생략' 표시만 — room 안에 들어가는 만큼 */
+function minimalKeep(keep: Record<string, unknown>, room: number): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const keys = Object.keys(keep).sort((a, b) => (a === 'revision' ? -1 : b === 'revision' ? 1 : 0))
+  for (const k of keys) {
+    const v = keep[k], put = small(v) ? v : { omitted: { note: '생략(너무 큼)' } }
+    if (size({ ...out, [k]: put }) > room) continue
+    out[k] = put
+  }
+  return out
+}
 
 /** 작품 읽기 글(늘 온전한 JSON · 상한 안 · keep은 늘 — 너무 크면 줄인 표시와 함께) */
 export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: Seq, keep0: Record<string, unknown> = {}, range: ReadRange = {}, max = READ_MAX_CHARS): string {
+  if (!(max >= READ_MIN_CHARS)) throw new RangeError(`읽기 상한 ${max}자는 READ_MIN_CHARS(${READ_MIN_CHARS}자)보다 작아요 — 받지 않음`)
   const focus = range.focus ?? []
   const nodeFocus = focus.filter((id) => graph.nodes.some((n) => n.id === id))
   const trackFocus = new Set(focus.filter((id) => !!sequencer?.tracks.some((t) => t.id === id)))
@@ -77,7 +92,7 @@ export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: 
   if (!ranged && size(whole) <= max) return JSON.stringify(whole)
   const { keep, cut: cutKeep } = fitKeep(keep0, Math.floor(max / 4))
   // 시퀀서: 범위 읽기면(작아도) 고른 트랙만 전부 · 아니면 클 때만 요약 — 검토 FX-03③
-  const seq: unknown = sequencer && (ranged || size(sequencer) > SEQ_SHARE) ? shortSeq(sequencer, trackFocus) : sequencer
+  const seq: unknown = sequencer && (ranged || size(sequencer) > SEQ_SHARE) ? shortSeq(sequencer, trackFocus, ranged ? 'range' : 'size') : sequencer
   const cutSeq = seq !== sequencer
   const how = 'app_read_work {"focus":["<node or track id>"],"hops":0..6} 로 고른 것 둘레를 전문으로 다시 읽을 수 있어요'
   const partial = (graphCut: boolean, extraNote = '') => ({ note: [graphCut ? '그래프 일부만(omitted 참고)' : '', cutSeq ? '시퀀서 일부만(sequencer.omitted 참고)' : '', ...cutKeep.map((k) => `${k} 일부만(${k}.omitted 참고)`), extraNote].filter(Boolean).join(' · '), how, ...(unknownFocus.length ? { unknownFocus } : {}) })
@@ -108,7 +123,9 @@ export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: 
   for (const o of [
     { partial: partial(true, note), ...base, omitted: { note: '노드 내용 없음 — 종류별 개수만', nodes: graph.nodes.length, edges: graph.edges.length, byKind }, sequencer: seqCount, ...keep },
     { partial: partial(true, note), ...base, omitted: { note: `노드 내용 없음 — 종류(${kinds}가지)가 많아 개수만`, nodes: graph.nodes.length, edges: graph.edges.length, kinds }, sequencer: seqCount, ...keep },
-    { partial: { note: `${note} · 후보·기록 같은 큰 칸도 뺐어요(단순 값만)`, how }, ...base, omitted: { nodes: graph.nodes.length, edges: graph.edges.length, kinds }, sequencer: seqCount, ...scalars(keep0) },
+    { partial: { note: `${note} · 후보·기록 같은 큰 칸도 뺐어요(짧은 값만)`, how }, ...base, omitted: { nodes: graph.nodes.length, edges: graph.edges.length, kinds }, sequencer: seqCount, ...minimalKeep(keep0, Math.floor(max / 2)) },
   ]) { const t = fits(o); if (t) return t }
-  return fits({ partial: { note: '작품이 너무 커서 아무것도 싣지 못했어요 — 지어내지 마세요' }, ...scalars(keep0) }) ?? '{"partial":{"note":"too large"}}'
+  // 맨 끝(READ_MIN_CHARS 안에 늘 들어감): 고정 안내 + 짧은 값(revision 먼저)
+  const last = { partial: { note: '작품이 너무 커서 내용을 싣지 못했어요 — 지어내지 마세요. focus·hops로 범위를 좁혀 다시 읽어 주세요' } }
+  return JSON.stringify({ ...last, ...minimalKeep(keep0, max - size(last) - 8) })
 }
