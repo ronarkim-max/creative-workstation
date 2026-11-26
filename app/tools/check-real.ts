@@ -11,7 +11,7 @@
  * 묶음 안 시험이 스스로 skip하거나 재시도로 통과하면 '통과'로 세지 않고 따로 적는다(ok=false). 돌리기 전에 옛 보고서를 지우고 새로 생겼는지 확인한다.
  * FX-15 3차: 보고서 JSON이 깨지면 그 이유를 최종 실패로 적는다(예전 성공이 남지 않게) · 같은 보고서 경로를 두 실행이 함께 쓰지 않게 잠금(종료 3).
  */
-import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
@@ -79,7 +79,8 @@ export function recordReal(passed: string, real: Record<string, unknown>, at = n
  * FX-15 4차(Codex 3차: 'wx'로 빈 파일을 만든 뒤 PID를 쓰는 사이에 남이 빈 파일을 죽은 잠금으로 보고 지울 수 있었음):
  *  - 잡기 = 패(`<pid>:<무작위>`)를 다 쓴 임시 파일을 만들고 `link`로 잠금 이름에 붙임 — 붙는 순간 내용이 다 있음(원자적) · 이미 있으면 EEXIST.
  *  - 남의 잠금: 패를 못 읽으면(빈 파일·쓰는 중 — 옛 판이나 바깥이 만든 것) 만든 지 STALE_MS 안이면 잡힌 것으로 봄 · 패의 프로세스가 살아 있으면 잡힌 것.
- *  - 죽은 잠금 걷기는 한 번에 하나만(`.reclaim`도 같은 link 잠금) — 걷는 쪽은 잠금이 아까 본 그 패 그대로인지 다시 보고 걷음(그 사이 남이 새로 잡은 것을 지우지 않게).
+ *  - 죽은 잠금 걷기는 한 번에 하나만(`.reclaim`도 같은 link 잠금) — 걷기(본 잠금·죽은 .reclaim 둘 다)는 removeIfStill: rename으로 옮긴 뒤 다시 확인하고 지움, 남의 새 것이면 제자리로(5차).
+ *  - 남은 틈: 돌려놓기(link)와 또 다른 실행의 잡기가 같은 순간이면 'lost' — 옮겨진 쪽은 held()로 알고 runReal은 기록하지 않음(종료 3).
  *  - 풀기는 잠금이 내 패일 때만.
  */
 export const STALE_MS = 10_000
@@ -89,8 +90,9 @@ function linkNew(target: string, token: string): boolean {
   writeFileSync(tmp, token)
   try { linkSync(tmp, target); return true } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false; throw e } finally { rmSync(tmp, { force: true }) }
 }
-const readOr = (f: string) => { try { return readFileSync(f, 'utf8') } catch { return null } }
-const ageOf = (f: string, now: number) => { try { return now - statSync(f).mtimeMs } catch { return null } }
+/** 읽기 — 없으면 null(그 밖의 읽기 오류는 던짐: 권한·입출력 오류를 '다른 실행이 잡음'으로 보이지 않게 — Codex 4차) */
+const readOr = (f: string) => { try { return readFileSync(f, 'utf8') } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e } }
+const ageOf = (f: string, now: number) => { try { return now - statSync(f).mtimeMs } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e } }
 /** 남의 잠금 f가 죽었나(패의 프로세스가 없음 · 패를 못 읽는데 오래됨). 돌려줌: 'held' | 'dead' | 'gone'(그새 없어짐) — 본 내용과 함께 */
 function judge(f: string, alive: (pid: number) => boolean, now: number): { v: 'held' | 'dead' | 'gone'; seen: string } {
   const seen = readOr(f); if (seen === null) return { v: 'gone', seen: '' }
@@ -98,19 +100,35 @@ function judge(f: string, alive: (pid: number) => boolean, now: number): { v: 'h
   if (pid === null) { const age = ageOf(f, now); return { v: age === null ? 'gone' : age < STALE_MS ? 'held' : 'dead', seen } }
   return { v: alive(pid) ? 'held' : 'dead', seen }
 }
-export function takeLock(lock: string, pid = process.pid, alive: (pid: number) => boolean = isAlive, now: () => number = Date.now): (() => void) | null {
+/**
+ * f가 아까 본 죽은 패(seen) 그대로일 때만 걷음(5차 — Codex 4차: 다시 읽기와 지우기 사이에 남이 새로 잡은 것을 지울 수 있었음):
+ * rename으로 내 이름(`.gone.<패>`)으로 옮김(원자적 — 옮긴 것은 이제 남이 못 건드림) → 옮긴 것을 다시 읽어 seen이면 지움 ·
+ * 아니면(그새 남이 걷고 새로 잡은 살아 있는 것) link로 제자리에 돌려놓음(그 이름이 비어 있을 때만 — 덮지 않음).
+ * 돌려놓기마저 못 하면(그 틈에 또 다른 실행이 그 이름을 잡음) 'lost' — 옮겨진 쪽은 held()로 잃은 것을 앎(runReal이 기록 전에 확인).
+ */
+function removeIfStill(f: string, seen: string, token: string, hook?: (f: string) => void): 'removed' | 'restored' | 'lost' | 'gone' {
+  const moved = `${f}.gone.${token.replace(/[^\w-]/g, '_')}`
+  hook?.(f)
+  try { renameSync(f, moved) } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'gone'; throw e }
+  const got = readOr(moved)
+  if (got === seen) { rmSync(moved, { force: true }); return 'removed' }
+  try { linkSync(moved, f); return 'restored' } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') return 'lost'; throw e } finally { rmSync(moved, { force: true }) }
+}
+export type Lock = (() => void) & { held: () => boolean }
+export function takeLock(lock: string, pid = process.pid, alive: (pid: number) => boolean = isAlive, now: () => number = Date.now, hooks: { beforeRemove?: (f: string) => void } = {}): Lock | null {
   mkdirSync(dirname(lock), { recursive: true })
   const token = `${pid}:${randomUUID()}`
-  const release = () => { if (readOr(lock) === token) rmSync(lock, { force: true }) }
+  const held = () => readOr(lock) === token
+  const release = Object.assign(() => { if (held()) rmSync(lock, { force: true }) }, { held })
   for (let i = 0; i < 3; i++) {
-    if (linkNew(lock, token)) return readOr(lock) === token ? release : null
+    if (linkNew(lock, token)) return held() ? release : null
     const j = judge(lock, alive, now())
     if (j.v === 'held') return null
     if (j.v === 'gone') continue
-    // 죽은 잠금 걷기 — 한 번에 하나만
+    // 죽은 잠금 걷기 — 걷는 이는 한 번에 하나(.reclaim도 link 잠금) · 걷기는 removeIfStill(옮기고 다시 확인)
     const rc = `${lock}.reclaim`
-    if (!linkNew(rc, token)) { const r = judge(rc, alive, now()); if (r.v === 'dead') { const again = readOr(rc); if (again === r.seen) rmSync(rc, { force: true }) } return null }
-    try { if (readOr(lock) === j.seen) rmSync(lock, { force: true }) } finally { if (readOr(rc) === token) rmSync(rc, { force: true }) }
+    if (!linkNew(rc, token)) { const r = judge(rc, alive, now()); if (r.v === 'dead') removeIfStill(rc, r.seen, token, hooks.beforeRemove); return null }
+    try { removeIfStill(lock, j.seen, token, hooks.beforeRemove) } finally { if (readOr(rc) === token) rmSync(rc, { force: true }) }
   }
   return null
 }
@@ -129,6 +147,7 @@ export function runReal(o: { check: string; cmd: string[]; only: string[]; tree:
     const started = now()
     rmSync(file, { force: true })
     const status = o.spawn(o.cmd[0]!, [...o.cmd.slice(1), ...o.only])
+    if (!release.held()) { log('check:real: 돌리는 동안 잠금을 잃음(다른 실행이 걷고 잡음) — 이번 결과는 기록하지 않음(같은 보고서를 함께 썼을 수 있음)'); return 3 }
     const out = readReport(file, started)
     const ok = realOk(status, out), only = o.only
     recordReal(passed, { ran: true, ok, tree: o.tree, exit: status, ...(only.length ? { subset: only } : {}), passed: out.passed, failed: out.failed.length, flaky: out.flaky.length, skipped: out.skipped.length, failedTests: out.failed, flakyTests: out.flaky, skippedTests: out.skipped })

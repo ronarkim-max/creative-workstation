@@ -48,7 +48,10 @@ export function continuedAfterBlocked(ev: Ev, i: number, downstream: readonly st
     if (!downstream.includes(x.program)) continue
     const cause = x.appMs !== undefined ? x.sentAt - x.appMs : x.sentAt
     if (cause < s.sentAt) continue
-    if (x.appMs !== undefined && seen.some((t) => Math.abs(t - cause) < 1e-6)) continue // 다른(가는 중이던) 단계의 관찰이 원인
+    // 다른(가는 중이던) 단계의 관찰이 원인. 한계(Codex 4차): 이것은 **시각 일치**로 원인을 짐작하는 것 — 장부는 원인 단계의 열쇠를 적지 않아 명시적 연결이 아님.
+    // 같은 사건의 다른 단계가 같은 바퀴(같은 nowMs)에 관찰되면 그 관찰이 진짜 원인이 아니어도 제외될 수 있음(그 관찰 단계가 이 단계보다 앞인지도 안 봄).
+    // 그래서 '항상 자동 통과'는 막지만 '모든 잘못된 후속 송신을 잡음'은 보장하지 않음 · 늦은 송신은 시험이 1.5초 더 본 범위까지만.
+    if (x.appMs !== undefined && seen.some((t) => Math.abs(t - cause) < 1e-6)) continue
     out.push(x)
   }
   return out
@@ -56,6 +59,16 @@ export function continuedAfterBlocked(ev: Ev, i: number, downstream: readonly st
 
 /** 앱이 그 받기에서 실제로 읽은 값(장부 observe(read, value, at) 그대로 — at = 그 그물 바퀴 시각 nowMs) */
 export type Read = { at: number; value: number }
+/** observe 기록 하나(받기 식별자 read · 사람 이름 label — mesh-runner가 받기 노드 이름에서 '…받기: ' 뒤를 넘김) */
+export type ReadRec = { read: string; label: string; value: number; at: number }
+/**
+ * 이름(label)이 name에 맞는 받기 **하나**의 읽기만 — 맞는 받기가 0개·2개 넘으면 던짐(값이 같다는 것으로 받기를 고르지 않음: Codex 4차).
+ */
+export function readsOf(recs: readonly ReadRec[], name: RegExp): Read[] {
+  const ids = [...new Set(recs.filter((r) => name.test(r.label)).map((r) => r.read))]
+  if (ids.length !== 1) throw new Error(`이름 ${name}에 맞는 받기가 ${ids.length}개(${ids.join(', ')}) — 하나여야 함`)
+  return recs.filter((r) => r.read === ids[0]).map((r) => ({ at: r.at, value: r.value }))
+}
 /**
  * 시험이 보낸 값(sentValue, 보낸 시각 ≥ t0)이 앱이 읽기 전에 가짜 TD 답으로 덮였나 — 덮은 답과 그 값을 읽은 때, 아니면 null.
  * reads = 그 TD 받기에서 앱이 읽은 값들(장부 observe를 감싸 적음). 보낸 뒤 **처음 읽은 값**이 보낸 값이면 덮이지 않음. 다른 값이면 그 값이

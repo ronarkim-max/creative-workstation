@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -143,7 +143,41 @@ describe('FX-15 4차 check:real 잠금 경쟁(프로세스 8개 · 잡으면 2�
     const d = mkdtempSync(join(tmpdir(), 'cw-race-')), lock = join(d, 'x.lock')
     writeFileSync(lock, '999999999:dead-run')
     const out = await race(lock, 8)
+    expect(out.every((x) => x === 'got' || x === 'no'), out.join(',')).toBe(true)
     expect(out.filter((x) => x === 'got').length, out.join(',')).toBeGreaterThanOrEqual(1)
     expect(overlapFree(readFileSync(lock + '.log', 'utf8'))).toBe(1)
   }, 30_000)
+  it('FX-15 5차: 죽은 .reclaim·죽은 잠금을 걷는 사이 남이 새로 잡아도 그 새 것을 지우지 않음(Codex 4차 — 4차 판은 다시 읽기와 지우기 사이 틈)', () => {
+    const d = mkdtempSync(join(tmpdir(), 'cw-reclaim-')), lock = join(d, 'x.lock'), rc = `${lock}.reclaim`
+    const alive = (p: number) => p === 7 // 7번 프로세스만 살아 있음
+    // ① 죽은 .reclaim: 걷는 사이(확인 뒤 · 지우기 전)에 다른 실행(7번)이 그것을 걷고 새 .reclaim을 잡음
+    writeFileSync(lock, '999999998:dead'); writeFileSync(rc, '999999999:dead-reclaim')
+    const r1 = takeLock(lock, 1, alive, Date.now, { beforeRemove: (f) => { if (f === rc) writeFileSync(rc, '7:live-reclaim') } })
+    expect(r1).toBeNull()
+    expect(readFileSync(rc, 'utf8'), '살아 있는 .reclaim이 그대로').toBe('7:live-reclaim')
+    // ② 죽은 본 잠금: 걷는 사이에 다른 실행(7번)이 그것을 걷고 새로 잡음
+    rmSync(rc)
+    writeFileSync(lock, '999999998:dead')
+    const r2 = takeLock(lock, 1, alive, Date.now, { beforeRemove: (f) => { if (f === lock) writeFileSync(lock, '7:live-owner') } })
+    expect(readFileSync(lock, 'utf8'), '살아 있는 본 잠금이 그대로').toBe('7:live-owner')
+    expect(r2).toBeNull()
+    expect(existsSync(rc)).toBe(false) // 걷기 잠금은 풀림
+  })
+})
+
+describe('FX-15 5차 check:real 죽은 .reclaim 경쟁(프로세스 8개)', () => {
+  it('죽은 본 잠금 + 죽은 .reclaim을 8개가 함께 걷음 → 한 순간에 하나만', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cw-race-')), lock = join(d, 'x.lock'), log = lock + '.log'
+    writeFileSync(lock, '999999998:dead-run'); writeFileSync(`${lock}.reclaim`, '999999999:dead-reclaim')
+    const at = Date.now() + 1500, mod = new URL('./check-real.ts', import.meta.url).pathname
+    // 한 번에 못 잡으면(걷기만 하고 null) 조금 뒤 다시 — 겹침은 기록(in/out)으로 셈
+    const code = `import { takeLock } from ${JSON.stringify(mod)}; import { appendFileSync } from 'node:fs';
+      const go = (k) => { const r = takeLock(${JSON.stringify(lock)}); if (r) { appendFileSync(${JSON.stringify(log)}, 'in\\n'); setTimeout(() => { appendFileSync(${JSON.stringify(log)}, 'out\\n'); r(); process.stdout.write('got') }, 1500) } else if (k < 3) setTimeout(() => go(k + 1), 30); else process.stdout.write('no') }
+      setTimeout(() => go(0), ${at} - Date.now())`
+    const out = await Promise.all(Array.from({ length: 8 }, () => new Promise<string>((ok) => { const c = spawn(process.execPath, ['--input-type=module', '-e', code]); let o = ''; c.stdout.on('data', (b) => (o += b)); c.stderr.on('data', (b) => (o += b)); c.on('close', () => ok(o.trim())) })))
+    expect(out.every((x) => x === 'got' || x === 'no'), out.join(',')).toBe(true)
+    expect(out.filter((x) => x === 'got').length, out.join(',')).toBeGreaterThanOrEqual(1)
+    let h = 0, mx = 0; for (const l of readFileSync(log, 'utf8').trim().split('\n')) { h += l === 'in' ? 1 : -1; mx = Math.max(mx, h) }
+    expect(mx).toBe(1)
+  }, 40_000)
 })

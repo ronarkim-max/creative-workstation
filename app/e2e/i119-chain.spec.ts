@@ -8,7 +8,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
-import { boundTo, continuedAfterBlocked, directNext, overwrittenBy, type Delivery, type Ev, type Mark, type Read } from './chain-match.ts'
+import { boundTo, continuedAfterBlocked, directNext, overwrittenBy, readsOf, type Delivery, type Ev, type Mark, type Read, type ReadRec } from './chain-match.ts'
 test.use({ outsideBlender: true })
 
 async function boot(page: Page) {
@@ -64,9 +64,9 @@ type PickSpec = { prog: string; v: number } | { sched: true }
 async function chainKit(page: Page) {
   await page.evaluate(() => {
     type O = (read: string, value: number | null, at: number, label?: string) => void
-    const w = globalThis as unknown as { __cwChain: { chain: { observe: O } }; __cwReads: { read: string; value: number; at: number }[] }
+    const w = globalThis as unknown as { __cwChain: { chain: { observe: O } }; __cwReads: { read: string; label: string; value: number; at: number }[] }
     const c = w.__cwChain.chain, orig = c.observe.bind(c); w.__cwReads = []
-    c.observe = (read, value, at, label) => { if (value !== null && Number.isFinite(value)) { w.__cwReads.push({ read, value, at }); if (w.__cwReads.length > 20000) w.__cwReads.shift() } orig(read, value, at, label) }
+    c.observe = (read, value, at, label) => { if (value !== null && Number.isFinite(value)) { w.__cwReads.push({ read, label: label ?? read, value, at }); if (w.__cwReads.length > 20000) w.__cwReads.shift() } orig(read, value, at, label) }
   })
   const evs = (): Promise<Ev[]> => page.evaluate(() => (globalThis as unknown as { __cwChain: { chain: { events(): { id: string; steps: { key: string; program: string; state: string; value: number; sentAt: number; appMs?: number; seenBy?: { at: number }; sched?: unknown }[] }[] } } }).__cwChain.chain.events()
     .map((e) => ({ id: e.id, steps: e.steps.map((x) => ({ key: x.key, program: x.program, state: x.state, value: x.value, sentAt: x.sentAt, ...(x.appMs !== undefined ? { appMs: x.appMs } : {}), ...(x.seenBy ? { seenAt: x.seenBy.at } : {}), ...(x.sched ? { sched: true } : {}) })) })))
@@ -76,19 +76,29 @@ async function chainKit(page: Page) {
    * 보내는 순간을 페이지 안에서 고름: busy = 장부에 가는 중 단계(보냄·적용 — 관찰 전)가 있음(겹침) · noTd = 가는 중인 **TD** 단계가 없음
    * (TD 받기의 변화는 기다리는 TD 단계에 짝지어져 도는 사건에 붙음 — 없으면 그 입력이 제 사건의 첫 단계가 되어 줄 화면이 그 단계를 보여 줌: mesh-chain observe)
    */
-  const sendMarked = (v: number, o: { pick?: PickSpec; busy?: boolean; noTd?: boolean; down?: boolean; kick?: number } = {}) => page.evaluate(([v, pick, busy, noTd, down, n, kick]) => new Promise<Mark & { n: number; busyKeys: string[] }>((res, rej) => {
-    type S = { key: string; program: string; state: string; value: number; sentAt: number; sched?: unknown }
+  const sendMarked = (v: number, o: { pick?: PickSpec; busy?: boolean; noTd?: boolean; tdPending?: boolean; down?: boolean; kick?: number } = {}) => page.evaluate(([v, pick, busy, noTd, tdPending, down, n, kick]) => new Promise<Mark & { n: number; busyKeys: string[]; kickEvent: string | null; kickBusy: string[] }>((res, rej) => {
+    type S = { key: string; event: string; program: string; state: string; value: number; sentAt: number; sched?: unknown }
     const w = globalThis as unknown as { __cwChain: { chain: { events(): { id: string; steps: S[] }[] } }; __cb: Record<string, (x: unknown) => void>; __tvLog: unknown[]; __max: { down: boolean }; __cwPick?: Record<number, Promise<string>>
       document: { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<{ textContent: string | null; click(): void }> } | null; body: unknown }; MutationObserver: new (f: () => void) => { observe(n: unknown, o: Record<string, boolean>): void; disconnect(): void } }
     const ch = w.__cwChain.chain
     const flyingS = () => ch.events().flatMap((e) => e.steps).filter((x) => x.state === 'sent' || x.state === 'applied' || x.state === 'scheduled')
     const flying = () => flyingS().map((x) => x.key)
     // kick: 고리가 한 값에 머물러(가짜 고리는 고정점으로 수렴할 수 있음) 가는 중 단계가 없을 수 있어, 먼저 다른 TD 값 하나를 넣고 **그 값으로 생긴** 가는 중 단계를 기다림
+    // 5차(Codex 4차): '그 kick으로 생긴' = kick 값으로 Max에 보낸 단계(보낸 뒤 생김 · kick 전에 없던 열쇠)가 든 **그 사건**의 단계 — 시각만 보지 않음
     let kickAt: number | null = null
+    const preKick = new Set(ch.events().flatMap((e) => e.steps.map((x) => x.key)))
     if (kick !== null) { kickAt = performance.now(); w.__tvLog.push({ src: 'test', value: kick, at: kickAt }); w.__cb.tv?.([kick]) }
-    const ready = () => { const f = flyingS(); return (!busy || f.some((x) => x.program !== 'td' && (kickAt === null || x.sentAt >= kickAt))) && (!noTd || !f.some((x) => x.program === 'td')) }
+    const kickEv = () => { if (kick === null) return null; const st = ch.events().flatMap((e) => e.steps).find((x) => x.program === 'max' && Math.abs(x.value - (kick as number)) < 1e-9 && x.sentAt >= kickAt! && !preKick.has(x.key)); return st ? st.event : null }
+    const fromKick = (f: S[]) => { const e = kickEv(); return e === null ? [] : f.filter((x) => x.event === e && x.sentAt >= kickAt!) }
+    const ready = () => {
+      const f = flyingS(), k = kick === null ? null : fromKick(f)
+      // busy: 가는 중 TD 밖 단계(kick이면 그 kick 사건의 것) · noTd: 가는 중 TD 단계 없음 · tdPending: 그 kick 사건의 TD 단계가 가는 중(새 입력이 그 사건에 붙음)
+      // tdPending은 더: 그 TD 단계에 가짜 TD 답이 이미 왔고 앱이 아직 안 읽은 틈(이때 보낸 값이 그 답을 덮어 다음 바퀴가 읽음 → 기다리던 TD 단계에 짝지어 그 사건에 붙음)
+      const answered = (x: S) => { const d = (w.__tvLog as { src: string; at: number }[]).filter((y) => y.src === 'td' && y.at > x.sentAt).at(-1); return !!d && !(w as unknown as { __cwReads: { label: string; at: number }[] }).__cwReads.some((r) => /(^|\W)spin(\W|$)/.test(r.label) && r.at > d.at) }
+      return (!busy || (k ?? f).some((x) => x.program !== 'td')) && (!noTd || !f.some((x) => x.program === 'td')) && (!tdPending || (k ?? []).some((x) => x.program === 'td' && answered(x)))
+    }
     const go = () => {
-      const keys = ch.events().flatMap((e) => e.steps.map((x) => x.key)), busyKeys = flying(), t0 = performance.now()
+      const keys = ch.events().flatMap((e) => e.steps.map((x) => x.key)), busyKeys = flying(), kickEvent = kickEv(), kickBusy = fromKick(flyingS()).map((x) => `${x.program}:${x.state}:${x.key}`), t0 = performance.now()
       if (down) w.__max.down = true
       ;(w.__tvLog).push({ src: 'test', value: v, at: performance.now() }); w.__cb.tv?.([v])
       if (pick) {
@@ -103,20 +113,16 @@ async function chainKit(page: Page) {
         })
         p.catch(() => undefined) // 기다리지 않은 지킴이(다시 보내기 전 것)가 페이지 오류로 새지 않게 — 기다리는 쪽(picked)은 거절을 그대로 받음
       }
-      res({ t0, keys, n: n as number, busyKeys })
+      res({ t0, keys, n: n as number, busyKeys, kickEvent, kickBusy })
     }
-    if (!busy && !noTd) return go()
+    if (!busy && !noTd && !tdPending) return go()
     const until = performance.now() + 10_000
-    const wait = () => (ready() ? go() : performance.now() > until ? rej(new Error(`10초 동안 보낼 순간이 없음(${busy ? '가는 중인 TD 밖 단계 있음' : ''}${noTd ? ' · 가는 중인 TD 단계 없음' : ''}) — 고리가 멈췄거나 쉬지 않음`)) : setTimeout(wait, 2)); wait()
-  }), [v, o.pick ?? null, !!o.busy, !!o.noTd, !!o.down, ++pickN, o.kick ?? null] as const)
+    const wait = () => (ready() ? go() : performance.now() > until ? rej(new Error(`10초 동안 보낼 순간이 없음(${busy ? '가는 중인 TD 밖 단계 있음' : ''}${noTd ? ' · 가는 중인 TD 단계 없음' : ''}${tdPending ? ' · kick 사건의 TD 단계가 가는 중' : ''}) — 고리가 멈췄거나 쉬지 않음`)) : setTimeout(wait, 2)); wait()
+  }), [v, o.pick ?? null, !!o.busy, !!o.noTd, !!o.tdPending, !!o.down, ++pickN, o.kick ?? null] as const)
   const picked = (n: number) => page.evaluate((n) => (globalThis as unknown as { __cwPick: Record<number, Promise<string>> }).__cwPick[n]!, n)
   const deliveries = () => page.evaluate(() => (globalThis as unknown as { __tvLog: Delivery[] }).__tvLog)
-  /** TD 받기(시험이 보낸 값을 한 번이라도 읽은 받기)에서 앱이 읽은 값 */
-  const tdReads = async (): Promise<Read[]> => {
-    const [rs, ds] = await Promise.all([page.evaluate(() => (globalThis as unknown as { __cwReads: { read: string; value: number; at: number }[] }).__cwReads), deliveries()])
-    const sent = ds.filter((d) => d.src === 'test').map((d) => d.value), td = new Set(rs.filter((r) => sent.some((v) => Math.abs(v - r.value) < 1e-9)).map((r) => r.read))
-    return rs.filter((r) => td.has(r.read)).map((r) => ({ at: r.at, value: r.value }))
-  }
+  /** TD spin 받기(이름으로 고른 그 받기 하나 — 5차: 값이 같다는 것으로 고르지 않음, Codex 4차)에서 앱이 읽은 값 */
+  const tdReads = async (): Promise<Read[]> => readsOf(await page.evaluate(() => (globalThis as unknown as { __cwReads: ReadRec[] }).__cwReads), /(^|\W)spin(\W|$)/)
   /** 그 입력의 단계 상태 · 같은 사건 안 다음 단계 · 직접 결과 · 그 사건의 첫 같은-프로그램 단계인가 */
   const chainOf = async (prog: string, v: number, m: Mark) => {
     const b = boundTo(await evs(), prog, v, m); if (!b) return null
@@ -302,6 +308,8 @@ test('#119-C ④ 겹침 — 고리가 도는 중 Max가 끊기고 새 입력: �
   // 보내는 순간 = 가는 중 단계(TD 밖 — Max·Blender)가 있고 가는 중 TD 단계는 없음 → 겹치지만 0.47은 제 사건의 첫 단계(줄 화면이 그 단계를 보여 줌 — 조건 없이 확인)
   const m = await sendUntilTaken('④ 겹침', 'max', 0.47, { busy: true, noTd: true, down: true, kick: 0.33, pick: { prog: 'max', v: 0.47 } }, again)
   expect(m.busyKeys.length, '보낸 순간 가는 중인 단계가 있었음(겹침)').toBeGreaterThan(0)
+  expect(m.kickEvent, 'kick 값(Max로 보낸 단계)이 든 사건이 있음').not.toBeNull()
+  expect(m.kickBusy.filter((x) => !x.startsWith('td:')).length, `가는 중 단계가 그 kick 사건의 것(${m.kickBusy.join(' ')})`).toBeGreaterThan(0)
   await expect.poll(async () => { const c = await chainOf('max', 0.47, m); return c ? `${c.at}${c.first ? '' : '(첫 Max 단계 아님)'} · 막힌 뒤 이어짐 ${c.cont}` : '0.47 단계 없음' }, { timeout: 10_000, message: '겹쳐 보낸 0.47의 Max 단계(그 사건의 첫 Max 단계)가 막히고 그 뒤로 이어진 단계가 없음' }).toBe('max:blocked · 막힌 뒤 이어짐 없음')
   const c = (await chainOf('max', 0.47, m))!
   expect(await viewPicked(m.n)).toBe(c.id)
@@ -314,5 +322,28 @@ test('#119-C ④ 겹침 — 고리가 도는 중 Max가 끊기고 새 입력: �
   expect((await chainOf('max', 0.47, m))!.cont, '막힌 뒤 1.5초 지나도 이어진 단계 없음').toBe('없음')
   test.info().annotations.push({ type: '④ 겹침', description: `보낸 순간 가는 중 단계 ${m.busyKeys.length}개(TD 밖) · 0.47은 사건 ${c.id}의 첫 Max 단계` })
   await page.screenshot({ path: 'test-results/i119-chain-overlap.png' })
+  expect(errors).toEqual([])
+})
+
+
+// FX-15 5차(Codex 4차: noTd 시험은 '새 입력이 도는 사건에 이어 붙는' 겹침을 뺌) — 그 경로를 따로. 줄 화면은 사건마다 첫 단계만 보여 줘(제품) 장부·바깥 호출로 판정:
+// kick 사건의 TD 단계가 가는 중이고 그 답이 막 와서 앱이 아직 안 읽은 틈에 Max를 끊고 0.47 → 0.47이 그 kick 사건에 붙음(첫 Max 단계 아님) · 그 Max 단계 막힘 ·
+// 가짜 Max가 0.47 호출을 받음(끊김 답) · 막힌 뒤 이어진 단계 없음(1.5초 더 봄).
+test('#119-C ④ 이어 붙는 겹침 — 도는 사건의 TD 단계에 새 입력이 붙는 순간 Max가 끊김: 그 Max 단계 막힘 · 뒤로 안 이어짐(장부·바깥 호출)', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
+  const { row, chainOf, sendUntilTaken } = await setup(page)
+  const tdBefore = (await calls(page)).filter(([k]) => k === 'td').length
+  await row('td').getByRole('combobox', { name: /합치기/ }).selectOption('control-priority')
+  await expect.poll(async () => (await calls(page)).filter(([k]) => k === 'td').length, { timeout: 10_000 }).toBeGreaterThan(tdBefore + 3)
+  const again = async () => { await page.evaluate(() => { (globalThis as unknown as { __max: { down: boolean } }).__max.down = false }) }
+  const m = await sendUntilTaken('④ 이어 붙음', 'max', 0.47, { tdPending: true, down: true, kick: 0.36 }, again)
+  expect(m.kickEvent, 'kick 값이 든 사건이 있음').not.toBeNull()
+  expect(m.kickBusy.some((x) => x.startsWith('td:')), `보낸 순간 그 kick 사건의 TD 단계가 가는 중(${m.kickBusy.join(' ')})`).toBe(true)
+  await expect.poll(async () => { const c = await chainOf('max', 0.47, m); return c ? `${c.at} · ${c.first ? '첫 Max 단계' : '이어 붙음'} · ${c.id === m.kickEvent ? 'kick 사건' : `다른 사건 ${c.id}`} · 막힌 뒤 이어짐 ${c.cont}` : '0.47 단계 없음' }, { timeout: 10_000, message: '0.47이 도는 kick 사건에 이어 붙고 그 Max 단계가 막히고 뒤로 안 이어짐' }).toBe('max:blocked · 이어 붙음 · kick 사건 · 막힌 뒤 이어짐 없음')
+  expect((await calls(page)).some(([k, x, at]) => k === 'max' && x.path === '/max/rule_in' && Math.abs(x.value - 0.47) < 1e-9 && at >= m.t0), '가짜 Max가 0.47 호출을 받음(끊겨 not-connected로 답)').toBe(true)
+  await page.waitForTimeout(1500)
+  expect((await chainOf('max', 0.47, m))!.cont, '막힌 뒤 1.5초 지나도 이어진 단계 없음').toBe('없음')
+  test.info().annotations.push({ type: '④ 이어 붙음', description: `0.47이 kick 사건 ${m.kickEvent}에 붙음 · 보낸 순간 그 사건의 가는 중 단계 ${m.kickBusy.join(' ')}` })
   expect(errors).toEqual([])
 })
