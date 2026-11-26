@@ -38,12 +38,14 @@ export function useMusicExport(notify: (s: string) => void, wavFormat: string): 
     const stems = kind === 'stems' ? audibleTracks(spec.music) : []
     if (kind === 'stems' && !stems.length) { notify('들리는 트랙이 없어요(뮤트·솔로를 확인하세요)'); return }
     setBusy({ kind, p: null })
-    if (spec.live?.length) notify(`⚠ 실시간 연결 값(${spec.live.join(' · ')})이 없는 소리로 그려요(같은 작품을 다시 계산) — 들은 그대로 남기려면 재생 중 ● 녹음`) // 내려받기 전에 알림
     spec = { ...spec, name: fileSafe(spec.name) }
     const stemNames = Object.fromEntries(spec.music.tracks.map((t) => [t.id, t.name]))
-    const r = exportMusic(spec.music, spec.opts, { mix: kind === 'wav', stems, encode: { format: fmt.format, name: spec.name, stemNames }, onProgress: (p) => setBusy({ kind, p }) })
+    const r = exportMusic(spec.music, spec.opts, { mix: kind === 'wav', stems, encode: { format: fmt.format, name: spec.name, stemNames }, onProgress: (p) => { if (live.current) setBusy({ kind, p }) } })
     run.current = r
+    // 내려받기 전에 알림: 실시간 연결 값이 빠짐 · 스레드가 없으면 마지막 파일 쓰기 동안 취소·진행이 멈춤(검토 2차)
+    { const pre = [...(spec.live?.length ? [`⚠ 실시간 연결 값(${spec.live.join(' · ')})이 없는 소리로 그려요(같은 작품을 다시 계산) — 들은 그대로 남기려면 재생 중 ● 녹음`] : []), ...(r.where === 'main' ? ['스레드 없이 화면 줄에서 그려요 — 마지막 파일 쓰기 동안은 취소·진행이 멈춰요'] : [])]; if (pre.length) notify(pre.join(' · ')) }
     r.promise.then(({ out }) => {
+      if (!live.current) return // 화면을 닫은 뒤 늦게 끝난 결과는 내려받지 않음(닫을 때 취소함)
       if (!out) throw new Error('파일을 못 만들었어요')
       for (const f of out.files) download(new Blob([f.bytes as unknown as BlobPart], { type: f.name.endsWith('.wav') ? 'audio/wav' : f.name.endsWith('.zip') ? 'application/zip' : 'application/json' }), f.name)
       const x = out.summary
