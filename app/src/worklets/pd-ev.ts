@@ -7,8 +7,9 @@
  *    이름 자리: 그 엔진에서 **처음 본 기호**만 [주소, 길이, 글자 코드…](글자를 수로 — 소리 스레드에서 글을 만들지 않음, 2차 1). 글은 메인이 만든다.
  *    처음 본 기호 표는 미리 만든 Int32Array(열린 주소 해시, 상한 PD_EV_SYMS). 상한을 넘거나 이번 칸 이름 자리가 모자라면 그 기호는 이름 없이 감 —
  *    메인은 그 사건을 버리지 않고 이름 '?'로 두고 셈(unnamed — 2차 3), 커널은 symOver를 셈(화면 줄).
- *  - 묶음(PdEvPack)·겉(wrap)은 엔진마다 한 번 만들어 고쳐 씀(보고마다 새 객체 없음).
- *  - boot = 처리기 시작 id(cw-music epoch — 처리기를 새로 띄울 때마다 메인이 +1) · gen = 그 처리기 안 엔진 세대(+1). 메인 세대 판정은 (boot, gen)이 바뀌면 +1(2차 2).
+ *  - 묶음(PdEvPack)은 엔진마다 한 번 만들어 고쳐 씀(보고마다 새 객체 없음). 보고에는 trackEv[트랙]으로(연속 값 trackOut과 따로 — rack-extras).
+ *  - boot = 처리기 시작 id(cw-music epoch → pdKernel 인자 — 커널(처리기)마다, 3차 7) · gen = 엔진 세대(+1). 메인 세대 판정은 (boot, gen)이 바뀌면 +1(2차 2).
+ *  - 1000자 넘는 기호: 앞 1000자 + 길이 칸을 음수로(잘림) — 받는 쪽 symCut·커널 health evSymCut(3차 3). 수 사건은 선택자 주소(fsel)로 가름(이름을 몰라도).
  */
 import { PD_EV_ARGS } from './pd-msg.ts'
 import type { EngineMsg, PdAtom } from './pd-msg.ts'
@@ -19,23 +20,21 @@ export const PD_EV_SYMS = 4096
 /** 칸 하나의 이름 자리(수 칸 수 — 글자 하나 = 칸 하나) */
 export const PD_EV_NAMES = 16384
 const NAME_MAX = 1000
-export interface PdEvPack { boot: number; gen: number; b: Float64Array | null; n: number; no: number; nn: number; drop: number; fdrop: number; symOver: number }
+export interface PdEvPack { boot: number; gen: number; b: Float64Array | null; n: number; no: number; nn: number; drop: number; fdrop: number; symOver: number
+  /** 수 사건 선택자(&s_float) 주소 — 이름을 몰라도 수 사건을 가름(3차 덧) · 이번 묶음에서 1000자 넘어 잘린 기호 수 */ fsel?: number; symCut?: number }
 export interface PdEvent { gen: number; seq: number; frame: number; name: string; sel: string; atoms: PdAtom[]; more?: number }
 
-let GEN = 0, BOOT = 0
-/** 처리기 시작 id(cw-music이 epoch로 한 번 정함) */
-export function setPdEvBoot(id: number) { BOOT = id }
+let GEN = 0
 
-/** 커널 트랙(엔진 하나)에 붙는 사건 보고 상태 — 엔진을 만들 때(메시지 처리 중) 한 번 만든다 */
-export function evState(e: EngineMsg) {
+/** 커널 트랙(엔진 하나)에 붙는 사건 보고 상태 — 엔진을 만들 때(메시지 처리 중) 한 번 만든다. boot = 그 커널(처리기)의 시작 id(3차 7 — 모듈 전역 아님) */
+export function evState(e: EngineMsg, boot: number) {
   const cap = e.evCap(), pool: Float64Array[] = []
   for (let i = 0; i < PD_EV_POOL && cap > 0; i++) pool.push(new Float64Array(cap + PD_EV_NAMES))
   const H = PD_EV_SYMS * 2, keys = new Int32Array(H) // 0 = 빔 · 기호 주소(wasm32 → int32에 맞음)
   let nKeys = 0
   const dropped = new Int32Array(2)
-  const pack: PdEvPack = { boot: BOOT, gen: ++GEN, b: null, n: 0, no: cap, nn: 0, drop: 0, fdrop: 0, symOver: 0 }
-  const wrap: Record<string, unknown> = { '@ev': pack }
-  let symOver = 0
+  const pack: PdEvPack = { boot, gen: ++GEN, b: null, n: 0, no: cap, nn: 0, drop: 0, fdrop: 0, symOver: 0, fsel: e.sfloat(), symCut: 0 }
+  let symOver = 0, symCut = 0
   /** p를 이 칸 이름 자리에 실을지: 처음 보면 싣고 표에 넣음 · 이미 봤으면 아무것도 · 상한·자리 없음이면 셈 */
   const see = (b: Float64Array, p: number) => {
     if (p <= 0) return
@@ -44,26 +43,29 @@ export function evState(e: EngineMsg) {
     if (nKeys >= PD_EV_SYMS) { symOver++; return }
     const at = cap + pack.nn, k = e.symBytes(p, b, at + 2, cap + PD_EV_NAMES - at - 2) // 글자 코드를 수로 b에 바로
     if (k < 0) { symOver++; return } // 이번 칸에 자리 없음 → 이름 없이(다음 보고에 다시 시도)
-    b[at] = p; b[at + 1] = k; pack.nn += k + 2
+    const cut = e.symCut() // 1000자 넘음: 앞 1000자 + 길이를 음수로 표시(받는 쪽이 셈 — 3차 3)
+    if (cut) { symCut++; pack.symCut!++ }
+    b[at] = p; b[at + 1] = cut ? -k : k; pack.nn += k + 2
     keys[h] = p | 0; nKeys++
   }
   return {
-    pack, wrap, cap,
+    pack, cap,
     get waiting() { return pool.length === 0 },
     get symOver() { return symOver },
+    get symCut() { return symCut },
     /** 보고 때: 쌓인 사건(또는 버린 수)이 있고 빈 칸이 있으면 옮겨 묶음을 돌려줌 · 아니면 null(사건은 C에서 기다림) */
     take(): PdEvPack | null {
       if (!cap || !e.evCount()) return null
       const b = pool.pop(); if (!b) return null
       const k = e.evTake(b, dropped)
-      pack.b = b; pack.n = k; pack.nn = 0; pack.drop = dropped[0]!; pack.fdrop = dropped[1]!
+      pack.b = b; pack.n = k; pack.nn = 0; pack.drop = dropped[0]!; pack.fdrop = dropped[1]!; pack.symCut = 0
       const s0 = symOver
       for (let i = 0; i < k;) { see(b, b[i + 2]!); see(b, b[i + 3]!); const n = b[i + 4]!; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
       pack.symOver = symOver - s0
       return pack
     },
     /** 메인이 돌려준 칸(길이가 맞을 때만 · 풀이 차 있으면 거절) */
-    back(b: unknown): boolean { if (!(b instanceof Float64Array) || b.length !== cap + PD_EV_NAMES || pool.length >= PD_EV_POOL) return false; pool.push(b); return true },
+    back(b: unknown): boolean { if (!(b instanceof Float64Array) || b.length !== cap + PD_EV_NAMES || pool.length >= PD_EV_POOL || pool.includes(b)) return false; pool.push(b); return true },
   }
 }
 
@@ -71,10 +73,10 @@ export function evState(e: EngineMsg) {
 export function decodePdEv(pk: PdEvPack, names: Map<number, string>, gen = pk.gen): PdEvent[] {
   const out: PdEvent[] = [], b = pk.b
   if (!b) return out
-  for (let i = pk.no, end = pk.no + pk.nn; i < end;) { const p = b[i]!, k = Math.min(b[i + 1]!, NAME_MAX); let s = ''; for (let j = 0; j < k; j++) s += String.fromCharCode(b[i + 2 + j]!); names.set(p, s); i += k + 2 }
+  for (let i = pk.no, end = pk.no + pk.nn; i < end;) { const p = b[i]!, k = Math.min(Math.abs(b[i + 1]!), NAME_MAX); let s = ''; for (let j = 0; j < k; j++) s += String.fromCharCode(b[i + 2 + j]!); names.set(p, s); i += k + 2 }
   const nm = (p: number) => names.get(p) ?? '?'
   for (let i = 0; i < pk.n;) {
-    const seq = b[i]!, frame = b[i + 1]!, name = nm(b[i + 2]!), sel = nm(b[i + 3]!), n = b[i + 4]!, more = b[i + 5]!
+    const seq = b[i]!, frame = b[i + 1]!, name = nm(b[i + 2]!), selP = b[i + 3]!, sel = pk.fsel !== undefined && selP === pk.fsel ? 'float' : nm(selP), n = b[i + 4]!, more = b[i + 5]!
     i += 6
     const atoms: PdAtom[] = []
     for (let a = 0; a < n; a++, i += 2) if (a < PD_EV_ARGS) atoms.push(b[i] === 0 ? b[i + 1]! : b[i] === 1 ? nm(b[i + 1]!) : 0)
@@ -87,7 +89,7 @@ export function decodePdEv(pk: PdEvPack, names: Map<number, string>, gen = pk.ge
 
 /** 메인 쪽 읽기 하나(트랙 하나): (boot, gen)이 바뀌면 메인 세대 +1 · 기호 표 새로 · 사건과 수를 따로 최근 keep개씩(2차 4) · 손실 셈 */
 export function pdEvReader(keep: number) {
-  const st = { gen: 0, boot: -1, raw: -1, names: new Map<number, string>(), ev: [] as PdEvent[], fl: [] as PdEvent[], drop: 0, fdrop: 0, evicted: 0, fevicted: 0, unnamed: 0, symOver: 0 }
+  const st = { gen: 0, boot: -1, raw: -1, names: new Map<number, string>(), ev: [] as PdEvent[], fl: [] as PdEvent[], drop: 0, fdrop: 0, evicted: 0, fevicted: 0, unnamed: 0, symOver: 0, symCut: 0 }
   return {
     st,
     /** 묶음 하나를 읽음 → 새 사건(차례대로). accept(e) = 장부에 둘지(이름이 '?'면 늘 둠 — 조용히 빠지지 않게) */
@@ -102,7 +104,7 @@ export function pdEvReader(keep: number) {
         if (e.sel === 'float') { st.fl.push(e); nf++ } else { st.ev.push(e); ne++ }
         got.push(e)
       }
-      st.drop += v.drop; st.fdrop += v.fdrop; st.symOver += v.symOver
+      st.drop += v.drop; st.fdrop += v.fdrop; st.symOver += v.symOver; st.symCut += v.symCut ?? 0
       // 상한은 **지난** 묶음에만: 방금 받은 묶음은 통째로 남겨 알림을 받은 소비자가 다 읽을 수 있게(2차 4)
       const ke = Math.max(keep, ne), kf = Math.max(keep, nf)
       if (st.ev.length > ke) { const k = st.ev.length - ke; st.ev.splice(0, k); st.evicted += k }

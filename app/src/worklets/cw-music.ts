@@ -17,7 +17,6 @@ import { cardinalKernel, withCardinal } from './cardinal-kernel.ts'
 import { cardinalModule, setCardinalModule } from './cardinal-module.ts'
 import { pdKernel, withPd } from './pd-kernel.ts'
 import { pdModule, setPdModule } from './pd-module.ts'
-import { setPdEvBoot } from './pd-ev.ts'
 
 // AudioWorkletGlobalScope(타입 라이브러리에 없음)
 declare const AudioWorkletProcessor: new () => { readonly port: MessagePort }
@@ -44,9 +43,8 @@ class CwMusic extends AudioWorkletProcessor {
     super()
     const o = (options && options.processorOptions) || {}
     this.epoch = (o.epoch ?? 0) | 0
-    setPdEvBoot(this.epoch) // RUE P1-msg: 이 처리기의 사건 세대 기준(다시 띄우면 메인이 epoch +1 — pd-ev.ts)
     const epoch = this.epoch
-    this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)) /* CARDINAL-RACK-01: 랙 트랙도 Rack 엔진 모듈(wasm) — 예전 JS 커널은 비교 시험에만 */, masterDsp, driveDsp))
+    this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule, epoch)) /* RUE P1-msg: 사건 세대 기준 = 이 처리기 epoch(처리기마다) · CARDINAL-RACK-01: 랙 트랙도 Rack 엔진 모듈(wasm) — 예전 JS 커널은 비교 시험에만 */, masterDsp, driveDsp))
     this.e = this.p.dsp
     this.e.frame = currentFrame; this.last = currentFrame
     // 블록 크기는 고정이라 가정하지 않음(MUSIC-PRO 2): 전역 renderQuantumSize → processorOptions → 없으면 Web Audio 기본 블록. 처음 한 번 버퍼를 맞춰 두고, process는 받은 출력 길이를 씀
@@ -110,12 +108,12 @@ class CwMusic extends AudioWorkletProcessor {
   /** RUE P1-msg: 받은 메시지를 커널에 전할 객체(한 벌 — 커널은 그 자리에서 칸에 옮겨 담음). 받은 메시지 자체(역직렬화)는 플랫폼 몫 */
   private evBack: { evBack: unknown } = { evBack: null }
   private pdMsg: { send: unknown; atoms: unknown; at: unknown } = { send: '', atoms: null, at: undefined }
-  /** RUE P1-msg: 보고의 Pd 사건 칸(trackOut[트랙]['@ev'].b — pd-ev.ts)을 옮김(복사하지 않음 · 메인이 'pd-ev-back'으로 돌려줌). 목록은 한 벌을 고쳐 씀 */
+  /** RUE P1-msg: 보고의 Pd 사건 칸(trackEv[트랙].b — pd-ev.ts)을 옮김(복사하지 않음 · 메인이 'pd-ev-back'으로 돌려줌). 목록은 한 벌을 고쳐 씀 */
   private moves: ArrayBuffer[] = []
   private evMoves(r: Msg): ArrayBuffer[] {
     this.moves.length = 0
-    const t = r.trackOut as Record<string, Record<string, { b?: Float64Array | null } | undefined>> | undefined
-    if (t) for (const id in t) { const b = t[id]!['@ev']?.b; if (b && b.buffer.byteLength) this.moves.push(b.buffer as ArrayBuffer) }
+    const t = r.trackEv as Record<string, { b?: Float64Array | null } | undefined> | undefined
+    if (t) for (const id in t) { const b = t[id]?.b; if (b && b.buffer.byteLength) this.moves.push(b.buffer as ArrayBuffer) }
     return this.moves
   }
   process(_inputs: unknown, outputs: Float32Array[][]) {

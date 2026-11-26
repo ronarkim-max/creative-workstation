@@ -32,12 +32,14 @@ parentPort!.on('message', async (m: { go?: boolean }) => {
     gc(); await tick()
     // 새 할당 = (끝 사용량 − 처음 사용량) + 그 사이 GC마다 (GC 전 − GC 뒤) — GC가 있어도 셈이 맞게(v8 GCProfiler)
     const prof = new GCProfiler(); prof.start()
-    const u0 = used(), m0 = got
+    const u0 = used(), m0 = got, f0 = clock.frame
     await run(blocks)
-    const u1 = used(), st = prof.stop()!
+    const u1 = used(), st = prof.stop()!, f1 = clock.frame
     let freed = 0; for (const g of st.statistics) freed += g.beforeGC.heapStatistics.usedHeapSize - g.afterGC.heapStatistics.usedHeapSize
-    parentPort!.postMessage({ result: `${ix}${ph}`, bytes: u1 - u0 + freed, gcs: st.statistics.length, msgs: got - m0, sink: !!sink })
+    await run(64); await tick(); await tick() // 이 구간 끝 무렵 보낸 메시지의 사건이 보고로 나가게(재지 않음)
+    parentPort!.postMessage({ result: `${ix}${ph}`, bytes: u1 - u0 + freed, gcs: st.statistics.length, msgs: got - m0, sink: !!sink, f0, f1 })
   }
+  await run(128) // 마지막 구간 메시지의 사건이 보고로 다 나가게
   parentPort!.postMessage({ done: true })
 })
 parentPort!.postMessage({ ready: true })

@@ -43,7 +43,8 @@ export interface MusicRenderOptions {
   pdSends?: (tick: number) => Record<string, number>
   /**
    * RUE P1-msg: 실시간 처리기의 'pd-send'(atoms·at — symbol·list·bang·anything)와 같은 형식 있는 시각 메시지. at = 이 렌더의 프레임(0 = 그리기 시작).
-   * 블록마다 그 블록 안 것을 커널 큐에 넣어 실시간과 같은 블록 오프셋으로 Pd 시계에(pd-msg.ts). track이 없으면 모든 Pd 트랙. 차례: at, 같은 at은 목록 차례
+   * 블록마다 그 블록 안 것을 **목록 차례대로** 커널 큐에 넣어(그 블록 직전에 처리기에 도착한 것과 같음) 실시간과 같은 블록 오프셋으로 Pd 시계에(pd-msg.ts —
+   * 큐가 시각 차례로 세움). track이 없으면 모든 Pd 트랙. 큐(256)가 차서 거절된 수·시각이 수가 아닌 메시지 수는 결과 pdMsgLoss에(3차 5)
    */
   pdMessages?: readonly { track?: string; send: string; atoms: PdAtom[]; at: number }[]
 }
@@ -58,7 +59,9 @@ export interface MusicRender {
   latency: number
   /** RUE P1-msg: Pd 트랙마다 [s cw_out_…] 사건(실시간 보고와 같은 꼴 · 프레임 = 이 렌더 프레임, 리미터 지연 보정 전) · 손실 셈 */
   pdEvents: Record<string, PdEvent[]>
-  pdEvLoss: Record<string, { drop: number; fdrop: number; evicted: number; fevicted: number; unnamed: number }>
+  pdEvLoss: Record<string, { drop: number; fdrop: number; evicted: number; fevicted: number; unnamed: number; symCut: number }>
+  /** RUE P1-msg: pdMessages 중 커널이 받지 않은 수(큐가 참·잘못된 꼴 — rejected) · 시각이 유한한 수가 아니라 넣지 않은 수(badTime) — Pd 트랙마다 */
+  pdMsgLoss: Record<string, { rejected: number; badTime: number }>
 }
 
 /** CARDINAL-RACK-01: WAV·시험은 처리기 메시지를 기다리지 않고 같은 wasm 바이트를 바로(동기) 컴파일 — 메인 스레드 동기 컴파일 한도(8MB) 안의 크기 */
@@ -103,13 +106,19 @@ export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): 
   const bl = new Float32Array(block), br = new Float32Array(block)
   let f = 0
   // RUE P1-msg: 형식 있는 시각 메시지(at 차례 — 같은 at은 목록 차례)와 사건 읽기(트랙마다 — 칸은 읽고 커널에 돌려줌)
-  const msgs = o.pdMessages ? [...o.pdMessages].map((m, i) => ({ m, i })).sort((a, b) => a.m.at - b.m.at || a.i - b.i).map((x) => x.m) : []
-  let mi = 0
+  // 블록 번호 → 그 블록의 메시지(목록 차례). 시각이 유한한 수가 아니면 넣지 않고 셈(뒤를 막지 않음)
+  const msgLoss = new Map<string, { rejected: number; badTime: number }>(), loss = (id: string) => { let l = msgLoss.get(id); if (!l) { l = { rejected: 0, badTime: 0 }; msgLoss.set(id, l) } return l }
+  const pdIds = music.tracks.filter((t) => t.pd).map((t) => t.id)
+  for (const id of pdIds) loss(id)
+  const byBlock = new Map<number, NonNullable<MusicRenderOptions['pdMessages']>[number][]>()
+  for (const m of o.pdMessages ?? []) {
+    if (!(typeof m.at === 'number' && Number.isFinite(m.at))) { for (const id of pdIds) if (!m.track || m.track === id) loss(id).badTime++; continue }
+    const k = Math.max(0, Math.floor(m.at / block)); let l = byBlock.get(k); if (!l) { l = []; byBlock.set(k, l) } l.push(m)
+  }
   const evRead = new Map<string, ReturnType<typeof pdEvReader>>()
-  const readEv = (trackOut: unknown) => {
-    if (!trackOut || typeof trackOut !== 'object') return
-    for (const [tid, v] of Object.entries(trackOut as Record<string, Record<string, unknown> | undefined>)) {
-      const pk = v?.['@ev'] as PdEvPack | undefined
+  const readEv = (trackEv: unknown) => {
+    if (!trackEv || typeof trackEv !== 'object') return
+    for (const [tid, pk] of Object.entries(trackEv as Record<string, PdEvPack | undefined>)) {
       if (!pk || !pk.b) continue
       let rd = evRead.get(tid); if (!rd) { rd = pdEvReader(Infinity); evRead.set(tid, rd) }
       rd.read(pk)
@@ -121,13 +130,13 @@ export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): 
   for (; f < stop; f += block) {
     const n = Math.min(block, total - f)
     const sl = n === block ? bl : bl.subarray(0, n), sr2 = n === block ? br : br.subarray(0, n)
-    for (; mi < msgs.length && msgs[mi]!.at < f + n; mi++) { const m = msgs[mi]!; for (const t of music.tracks) if (t.pd && (!m.track || m.track === t.id)) dsp.rackMessage(t.id, { send: m.send, atoms: m.atoms, at: m.at }) }
+    for (const m of byBlock.get(f / block) ?? []) for (const id of pdIds) if (!m.track || m.track === id) { if (!dsp.rackMessage(id, { send: m.send, atoms: m.atoms, at: m.at })) loss(id).rejected++ }
     if (o.pdSends) { const v = o.pdSends(Math.max(0, frameToTick(f, player.bpm, sr, player.seg))); for (const t of music.tracks) if (t.pd) for (const [k, x] of Object.entries(v)) dsp.rackMessage(t.id, { send: k, v: x }) }
     player.process(sl, sr2, n, f)
     FL.set(sl, f); FR.set(sr2, f)
-    if (((f / block) | 0) % 64 === 63 || f + n >= total) {
-      const r = dsp.report() as { missed: number; late: number; overflow: number; clipped: number; applied: number[]; trackOut?: unknown }
-      readEv(r.trackOut)
+    if (Math.floor((f + n) / 4096) > Math.floor(f / 4096) || f + n >= total) { // 실시간 처리기와 같은 4096프레임마다(사건 칸을 같은 주기로 읽음 — 3차 4)
+      const r = dsp.report() as { missed: number; late: number; overflow: number; clipped: number; applied: number[]; trackEv?: unknown }
+      readEv(r.trackEv)
       for (let i = 0; i < r.applied.length; i += 3) applied.push({ note: player.noteText(r.applied[i]!) ?? String(r.applied[i]), target: r.applied[i + 1]!, actual: r.applied[i + 2]! })
       ;({ missed, late, overflow, clipped } = r); nApplied = r.applied.length ? nApplied + r.applied.length / 3 : nApplied
     }
@@ -147,7 +156,8 @@ export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): 
     applied, stats: { missed, late, overflow, clipped, applied: nApplied, voicesLeft: dsp.activeVoices() },
     missingSamples: missing, peak, rms: Math.sqrt(sum / Math.max(1, frames)), latency: lat,
     pdEvents: Object.fromEntries([...evRead].map(([id, rd]) => [id, rd.since(null)])),
-    pdEvLoss: Object.fromEntries([...evRead].map(([id, rd]) => [id, { drop: rd.st.drop, fdrop: rd.st.fdrop, evicted: rd.st.evicted, fevicted: rd.st.fevicted, unnamed: rd.st.unnamed }])),
+    pdEvLoss: Object.fromEntries([...evRead].map(([id, rd]) => [id, { drop: rd.st.drop, fdrop: rd.st.fdrop, evicted: rd.st.evicted, fevicted: rd.st.fevicted, unnamed: rd.st.unnamed, symCut: rd.st.symCut }])),
+    pdMsgLoss: Object.fromEntries(msgLoss),
   }
   return result
   }

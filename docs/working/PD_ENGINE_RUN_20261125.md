@@ -222,3 +222,21 @@ ui-r5를 먼저 합치고, 시험을 먼저 썼다(`pd-msg.test.ts` '2차' 6개 
 - wasm 다시 지음: **2,431,972바이트 · sha256 `c08f4602a3212f14c3527268a39eaf2be8a3c995ea8cce058ca93b53a4ba1c7c`**.
 - 시험(VM, 부하 평균 5~9): 단위 pd 관련 19파일 148개 통과(pd-msg 23 · pd-msg-gc · pd-rt-wav · pd-bitsame 4 · pd-msg-send · pd-bridge · pd-voices · pd-engine · pd-out(tools·loop) · pd-libs · pd-latency · pd-dsptest-engine · artwork-tidewell(-project) · music-worklet · music-render · music-export) · `tsc -b` · desktop pd-bridge·pd-app-tx · **e2e pd-track·pd-integ·pd-out·seq-out-pd 5개 통과**.
 - 남은 것: 실제 PC(xrun·Chrome GC) · 메인 쪽 풀기 할당은 범위 밖 · 순번 int 넘침(약 2^31 사건) 미시험 · 1e-6보다 고운 분수 시각.
+
+### 8-3. Codex 3차 검토(FAIL, [REVIEW_CODEX_RUE_P1MSG_3](final/REVIEW_CODEX_RUE_P1MSG_3.md)) 뒤 고침 — 11-27
+ui-r5를 먼저 합치고 시험을 먼저 썼다(`pd-msg.test.ts` '3차' 6개 · `pd-rt-wav` 둘 더 — 고치기 전 코드에서 7개 실패 확인(이름 찾기 시험 하나는 성질 확인이라 전에도 통과)).
+
+| 지적 | 고침 |
+|---|---|
+| 1 GC 시험 | 진짜 사건 칸은 **어느 구간이든 늘 돌려줌**(대조 C도) · 보낸 메시지 수 = 받은 사건 수를 **전체로 정확히** 단언(일꾼이 사람 시간보다 빨리 돌아 늦게 닿은 메시지가 이웃 구간으로 밀려서 구간별로는 ±) · B 구간마다 사건 흐름·칸 돌려받음·끝 health 손실 0·기다림 아님 · 짝 셋 평균 **|B − C| < 0.8 MB/6000블록**(양쪽) · 감도 S − C > 2.5 MB. 잰 값(11-27): B − C = +0.37·+0.46·+0.22(평균 +0.35 MB ≈ 보고 187개당 약 1.9 KB) · S − C = +4.35 MB |
+| 2 새 기호 | §10 문구 그대로 풀이를 계획 문서 §10에 적음: **평상시 경로(이미 있는 기호 다시 쓰기) 할당 0 · 첫 등장 기호는 엔진당 상한 4096 · 최대 약 573 KB**. 첫 등장 등록을 **준비 단계로 분리**: 커널이 시각 메시지를 **받을 때**(처리기 메시지 처리 — 그리기 밖) `pde_presym`으로 미리 등록 → 그리기 안 보내기는 늘 있는 기호만 찾음. (패치 글의 기호는 Pd가 패치를 지을 때 이미 등록함.) 시험 따로: 받을 때 기호당 getbytes 2(둘이면 4 이하) · 그리기 안 0(다섯 번 되풀이). 기존 보고 길 예외: **커널 JS** — [snapshot~] 수 사건 묶음을 받고 돌려줘도 안 할 때와 차이 16 KB/60000블록(< 0.05 MB — `tools/pd-msg-alloc-cont.ts`, 따로 프로세스) |
+| 3 1000자 | 1000자를 넘는 기호는 앞 1000자 + 이름 자리 길이를 음수로(잘림) → 메인 `eventLoss().symCut` · 커널 `evSymCut` · 화면 줄. 시험: [list tosymbol]로 1500자 기호 → 1000자 + symCut 1 |
+| 4 WAV 보고 주기 | WAV도 실시간처럼 **4096프레임마다** 사건 칸을 읽음(전에는 64블록 = 8192). 시험: 4096마다 1024 안 · 8192 안 1800개 — 실시간·WAV 모두 잃지 않고 같은 사건·같은 PCM |
+| 5 WAV 큐 | 블록마다 그 블록 메시지를 **목록 차례대로**(그 블록 직전에 처리기에 닿은 것과 같음) 넣음 · 거절 수(`pdMsgLoss.rejected`)·시각이 수가 아닌 수(`badTime`)를 결과에 · NaN은 그 메시지만 빼고 뒤를 막지 않음. 실시간 커널도 시각이 있는데 수가 아니면 '바로'로 바꾸지 않고 거절(msgBad). 시험: 한 블록에 300개 → WAV 거절 44 · 실시간 msgDrop 44 · 사건 256 · PCM 같음 |
+| 6 pd-rt-wav | 양 채널 · 길이(WAV 96000 · 실시간 비교 길이) 단언 |
+| 7 BOOT | 처리기마다: `pdKernel(SR, getModule, boot)`(cw-music이 epoch를 줌) → 그 커널의 엔진 묶음은 그 boot. 시험: 처리기 둘을 만든 뒤 앞 처리기에서 새 엔진 → boot 그대로 |
+| (덧) | 사건 묶음을 연속 값(trackOut)에 섞지 않고 보고의 **trackEv**로 따로(연속 값 객체 꼴·할당 그대로 — 메인 '@ev' 지우기 없어짐) · 수 사건은 선택자 주소(fsel)로 가름(이름을 몰라도) · 같은 칸 두 번 돌려받기 거절 · 이름 찾기 시험(있는 이름 · 없는 이름은 만들지 않음 · djb2 같은 칸 두 이름) · 돌려받은 뒤 버린 수 두 번 안 셈 |
+
+- **남은 판단(총괄·사용자)**: 연속 값 길 전체(일꾼 + 실제 전송)로 옛 판(ui-r5) vs 새 판을 재면(lfo 패치 6000블록, 데운 뒤 두 번) 옛 57.29·57.21 MB · 새 57.84·57.53 MB → **보고당 약 2.3 KB 더 듦**. 커널 JS 몫은 위처럼 ~0이고, 나머지는 수 사건 묶음을 보고에 실어 **옮기는(직렬화·transfer) 몫과 돌려받는 메시지 역직렬화**(플랫폼 postMessage — 실험: 돌려받지 않고 복사로 보내면 +0.2 MB · 돌려받는 메시지만 따로 +0.15~0.3 MB). 수(float)도 사건으로 보내는 한(ASSUMPTION PD-OUT-EV) 보고마다 묶음이 오가므로 0으로 만들 수 없다 — 이것을 "기존 보고 길(postMessage) 예외" 안으로 볼지, 수 사건을 이름별로 골라 받게(새 기능) 할지는 결정 필요. 시험은 이 수치를 숨기지 않고 ①에 허용 차이로 둠.
+- wasm 다시 지음: **2,432,300바이트 · sha256 `debb80e2c5ac728b2780a521e5ff9f25f1c1ca8fdf1f256fd599690a159ef295`** (`pde_presym`·`pde_sfloat` 더함).
+- 시험(VM, 부하 평균 7~9): 단위 pd 관련 18파일 155개 + pd-msg-gc 2 통과 · `tsc -b` · desktop pd-bridge·pd-app-tx · **e2e pd-track·pd-integ·pd-out·seq-out-pd 5개 통과**.

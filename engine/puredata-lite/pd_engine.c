@@ -158,6 +158,16 @@ static t_symbol *pde_sym(const char *s) {
   pde_newsym++; return gensym(s);
 }
 int pde_newsym_count(void) { return pde_newsym; }
+/* (검토 3차 2) 준비 단계: pde_buf 앞 len바이트 글을 기호로 미리 등록(이미 있으면 찾기만). 커널이 메시지를 **받을 때**(처리기 메시지 처리 — 그리기 밖) 불러,
+   그리기(process) 안 pde_msg는 늘 있는 기호만 찾게 한다. 돌려줌: 1 있음/만듦 · 0 상한(PDE_NEWSYM_MAX) · −1 잘못 */
+int pde_presym(int len) {
+  char one[PDE_SYMMAX];
+  if (!pde_ready || len <= 0 || len >= PDE_SYMMAX) return -1;
+  memcpy(one, pde_buf, len); one[len] = 0;
+  return pde_sym(one) ? 1 : 0;
+}
+/* 수 사건의 선택자 기호 주소(&s_float) — 앱이 이름을 몰라도 수 사건을 가르게 */
+double pde_sfloat(void) { return (double)(size_t)&s_float; }
 int pde_newsym_max(void) { return PDE_NEWSYM_MAX; }
 
 /* 패치 글을 맨 위 캔버스로 연다(파일 없이 — binbuf_evalfile과 같은 뜻). 처리기 안에는 파일이 없다. */

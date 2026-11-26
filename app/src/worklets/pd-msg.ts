@@ -36,7 +36,7 @@ export function okAtoms(a: unknown): a is PdAtom[] {
 /** pdEngine에 붙는 메시지 손잡이(x = wasm exports · mem = 메모리 · inb = 입력 칸 보기(자라면 새로)).
  *  메모리 보기(원자 칸·사건 읽기 칸)는 엔진을 만들 때 한 번 만들고, wasm 메모리가 자랐을 때만 다시 만든다(그때 한 번 할당 — 검토 1차 5). */
 export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
-  let buf: unknown = null, meta: Int32Array | null = null, num: Float32Array | null = null, drain: Float64Array | null = null, m8: Uint8Array | null = null
+  let buf: unknown = null, meta: Int32Array | null = null, num: Float32Array | null = null, drain: Float64Array | null = null, m8: Uint8Array | null = null, cut = false
   const views = () => {
     const b = mem().buffer; if (b === buf) return
     buf = b
@@ -88,13 +88,26 @@ export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
     evCap: (): number => (x.pde_drain_cap ? (x.pde_drain_cap() as number) : 0),
     /** 기호 주소 p의 글자 코드를 dst[at..]에 수로 씀(글을 만들지 않음) → 글자 수 · room보다 길면 −1 · 기호 없음 0 */
     symBytes(p: number, dst: Float64Array, at: number, room: number): number {
+      cut = false
       if (!x.pde_symname) return 0
       views()
       const q = x.pde_symname(p) as number, m = m8!
       let k = 0
       while (k < 1000 && m[q + k] !== 0) { if (k >= room) return -1; dst[at + k] = m[q + k]!; k++ }
+      if (k === 1000 && m[q + k] !== 0) cut = true // 1000자를 넘음 — 잘렸다고 알림(3차 3, symCut)
       return k
     },
+    /** 바로 앞 symBytes가 1000자에서 잘랐나 */
+    symCut: (): boolean => cut,
+    /** 처음 보는 글을 기호표에 미리(메시지를 받을 때 — 그리기 밖, 3차 2) → 1 있음/만듦 · 0 상한 · −1 잘못 · 예전 wasm 1(그 판은 보낼 때 만듦) */
+    presym(w: string): number {
+      if (!x.pde_presym) return 1
+      if (!okWord(w)) return -1
+      const b = inb(); for (let i = 0; i < w.length; i++) b[i] = w.charCodeAt(i)
+      return x.pde_presym(w.length) as number
+    },
+    /** 수 사건 선택자 주소(예전 wasm: 모름) */
+    sfloat: (): number | undefined => (x.pde_sfloat ? (x.pde_sfloat() as number) : undefined),
     /** Pd getbytes·resizebytes 수(시험용 관측 — 세지 않는 판 −1) */
     allocs: (): number => (x.pde_allocs ? (x.pde_allocs() as number) : -1),
     /** 시험용: 맞추기 전 시각(0 사건 칸 · 1 수 칸, i번째) */

@@ -2,7 +2,7 @@ import type { PdGraph } from '../model/music-pd.ts'
 
 /** pd-kernel.ts PdHealth와 같은 꼴(처리기 보고 pdHealth → 메인 · 이 파일은 DOM 없는 시험에서도 읽힘) */
 export interface PdHealthReport { late: number; overflow: number; note: string; building: boolean; stale: boolean; dspMs: number; dspN: number; dspWhat: number; held: number
-  /** RUE P1-msg(예전 보고엔 없음) */ msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number; msgSymCap?: number; msgNoEngine?: number; evWait?: boolean; evSymOver?: number }
+  /** RUE P1-msg(예전 보고엔 없음) */ msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number; msgSymCap?: number; msgNoEngine?: number; evWait?: boolean; evSymOver?: number; evSymCut?: number }
 
 /**
  * 이 패치가 받는 보이스 번호(커널은 [r cw_note]에 "번호 음높이 세기"를 1..32로 보냄): [r cw_note]의 출구가 모두 수만 든 [route …]로 가고 그 [route]의 불일치(마지막) 출구가 아무 데도 안 이어지면 그 수들,
@@ -48,6 +48,7 @@ export function pdHealthText(h: PdHealthReport, voices: number[] | null) {
   if (h.msgNoEngine) out.push(`엔진이 준비 안 돼(또는 예전 판) 안 보낸 메시지 ${h.msgNoEngine}개`)
   if (h.evDrop) out.push(`Pd → 앱 사건 큐가 넘쳐 버린 사건 ${h.evDrop}개`)
   if (h.evWait) out.push('Pd → 앱 사건 칸이 화면에서 아직 안 돌아와 기다리는 중(넘치면 버린 수로 셈)')
+  if (h.evSymCut) out.push(`1000자를 넘어 앞 1000자만 보낸(잘린) 기호 ${h.evSymCut}개`)
   if (h.evSymOver) out.push(`이름표가 넘쳐 이름 없이 보낸 기호 ${h.evSymOver}번(받는 쪽은 '?'로 둠)`)
   if (voices && h.held) {
     const deaf: number[] = []

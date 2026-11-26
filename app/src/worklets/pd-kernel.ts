@@ -136,7 +136,7 @@ export interface PdHealth { late: number; overflow: number; note: string; buildi
   /** 지금 걸린 보이스(번호 i+1 = 비트 i) */ held: number
   /** RUE P1-msg: 시각 메시지를 늦게(지난 시각 → 블록 처음) · 앞당겨(예약 칸 모자람 → 시각 전 블록 처음) 보낸 수 · 받는 곳 없음 · 잘못 · 큐가 차서 버린 수 · Pd → 앱 사건 칸이 넘쳐 버린 수(누적) */
   msgLate: number; msgEarly: number; msgNoRecv: number; msgBad: number; msgDrop: number; evDrop: number
-  /** 새 기호 상한에 걸려 안 보낸 메시지 · 엔진 준비 안 됨·예전 wasm · 사건 칸이 안 돌아와 C에서 기다림 · 이름 없이 간 기호 수 */ msgSymCap: number; msgNoEngine: number; evWait: boolean; evSymOver: number }
+  /** 새 기호 상한에 걸려 안 보낸 메시지 · 엔진 준비 안 됨·예전 wasm · 사건 칸이 안 돌아와 C에서 기다림 · 이름 없이 간 기호 수 · 1000자 넘어 잘린 기호 수 */ msgSymCap: number; msgNoEngine: number; evWait: boolean; evSymOver: number; evSymCut: number }
 /** music-dsp가 주는 미리 보기: [from, to) 프레임 안 이 트랙의 음 켬(k 3)·끔(k 0)을 큐 차례대로. visit이 true면 미리 보냄(그 프레임에 다시 부르지 않음) */
 export type PdAhead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean) => void
 // 받지 못한 이유(고정 글 — 소리 스레드에서 글을 만들지 않음)
@@ -151,7 +151,8 @@ const clock: () => number = HIRES ? () => (globalThis as any).performance.now() 
 const ws = (c: number) => c !== c || c === 32 || c === 9 || c === 10 || c === 13 // NaN = 글 처음
 const word = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
 /** 카디널 커널과 같은 모양의 Pd 커널 */
-export function pdKernel(SR: number, getModule: () => WasmModule | null) {
+/** boot = 처리기 시작 id(cw-music epoch — 사건 묶음의 세대 기준, 처리기마다) */
+export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 0) {
   type P = { engine: 'pd'; patch: string; eng: PdEngine | null; noteId: number; noteP: number; noteV: number; waiting: boolean; buf: Float32Array; at: number; heard: Set<string>
     /** 보이스 i(번호 i+1)의 음 id(-1 빔)·음높이·세기·켠 차례 */ vId: Float64Array; vPitch: Float32Array; vVel: Float32Array; vAge: Float64Array; clock: number
     /** 통째 다시 짓기: 대기 글 · 지우는 중 · 짓는 중인 글과 보낸 자리 · 실패하면 되돌릴 글 */ want: string | null; clearing: boolean; building: string | null; bpos: number; back: string | null
@@ -183,7 +184,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
       want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, dspWhat: 0, cslice: PD_CLEAR_SLICE,
       mq: msgQueue(), msgC: new Float64Array(6), msgDrop: 0, ev: null, evDrop: 0, frames: 0 }
-    if (mod) { const eng = pdEngine(mod, SR); if (eng.ok) { p.ev = evState(eng.M); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } // 처음 켬도 잼(dspWhat 0)
+    if (mod) { const eng = pdEngine(mod, SR); if (eng.ok) { p.ev = evState(eng.M, boot); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } // 처음 켬도 잼(dspWhat 0)
     return p
   }
   /** from부터 남은 문장이 16개 이하인가(17번째 ';' 앞에서 끝나고 그 뒤는 빈칸뿐) */
@@ -309,7 +310,13 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     if (!okWord(m.send) || !okAtoms(m.atoms)) { p.msgC[3]!++; return false }
     if (!p.ev && !p.eng.M.evCap()) { p.msgC[5]!++; return false } // 예전 wasm: 새 메시지 길 없음
     const a = m.atoms as PdAtom[]
-    if (typeof m.at === 'number' && Number.isFinite(m.at)) { if (p.mq.push(m.send, a, m.at)) return true; p.msgDrop++; return false }
+    if (m.at !== undefined && !(typeof m.at === 'number' && Number.isFinite(m.at))) { p.msgC[3]!++; return false } // 시각이 있는데 수가 아님(NaN 등) — '바로'로 바꾸지 않고 거절(3차 5)
+    if (m.at !== undefined) {
+      // 준비 단계(3차 2): 처음 보는 글은 지금(메시지 받을 때 — 그리기 밖) 기호표에 → 그리기 안 보내기는 늘 있는 기호만
+      for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w === 'string' && p.eng.M.presym(w) === 0) { p.msgC[4]!++; return false } }
+      if (p.mq.push(m.send, a, m.at)) return true
+      p.msgDrop++; return false
+    }
     const r = p.eng.msg(m.send, a, 0)
     if (r === 0) p.msgC[2]!++; else if (r === -1) p.msgC[3]!++; else if (r === -4) p.msgC[4]!++; else if (r < 0) p.msgC[5]!++
     return r > 0
@@ -319,7 +326,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     if (!p.eng) return null
     const o = p.eng.take(); return Object.keys(o).length ? o : null
   }
-  /** RUE P1-msg Pd → 앱 사건 묶음(pd-ev.ts — 트랙마다 한 개를 고쳐 씀, 칸은 보고에 옮겨 보냄) · 없거나 칸이 안 돌아왔으면 null. 보고에서는 trackOut[트랙]['@ev'] */
+  /** RUE P1-msg Pd → 앱 사건 묶음(pd-ev.ts — 트랙마다 한 개를 고쳐 씀, 칸은 보고에 옮겨 보냄) · 없거나 칸이 안 돌아왔으면 null. 보고에서는 trackEv[트랙](rack-extras) */
   function events(p: P): PdEvPack | null {
     if (!p.ev) return null
     const k = p.ev.take(); if (k) p.evDrop += k.drop + k.fdrop
@@ -329,12 +336,11 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
   const held = (p: P) => { let c = 0; for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! >= 0) c++; return c }
   return {
     build, noteOn, noteOff, stop, process, message, outputs, events,
-    /** 사건만 있고 연속 값이 없을 때 보고에 쓰는 겉(엔진마다 한 번 만듦 — rack-extras) */ evWrap: (p: P) => (p.ev ? p.ev.wrap : null),
     refreshSample() {}, setProbe() {}, readProbe: () => [] as number[], active: held, paramOf: () => NaN,
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */
     health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: p.dspMs, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p), msgLate: p.msgC[0]!, msgEarly: p.msgC[1]!, msgNoRecv: p.msgC[2]!, msgBad: p.msgC[3]!, msgSymCap: p.msgC[4]!, msgNoEngine: p.msgC[5]!, msgDrop: p.msgDrop,
-      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evWait: !!p.ev && p.ev.waiting && !!p.eng && p.eng.M.evCount() > 0, evSymOver: p.ev ? p.ev.symOver : 0 }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
+      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evWait: !!p.ev && p.ev.waiting && !!p.eng && p.eng.M.evCount() > 0, evSymOver: p.ev ? p.ev.symOver : 0, evSymCut: p.ev ? p.ev.symCut : 0 }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
   }
 }
 
@@ -356,7 +362,6 @@ export function withPd(inner: any, pk: ReturnType<typeof pdKernel>) {
     message: (r: any, m: any) => (is(r) ? pk.message(r, m) : inner.message ? inner.message(r, m) : false),
     outputs: (r: any) => (is(r) ? pk.outputs(r) : inner.outputs ? inner.outputs(r) : null),
     events: (r: any) => (is(r) ? pk.events(r) : null),
-    evWrap: (r: any) => (is(r) ? pk.evWrap(r) : null),
     health: (r: any) => (is(r) ? pk.health(r) : null),
   }
 }

@@ -176,20 +176,21 @@ describe('RUE P1-msg 할당 · 실시간 = WAV', () => {
 })
 
 describe('RUE P1-msg 보고 → 메인 장부', () => {
-  it('처리기 보고(rackExtras.into)의 trackOut[트랙]["@ev"] → pdOut.events 차례 · 연속 값은 그대로 · 버린 수는 pdHealth와 화면 줄', () => {
+  it('처리기 보고(rackExtras.into)의 trackEv[트랙] → pdOut.events 차례 · 연속 값은 그대로 · 버린 수는 pdHealth와 화면 줄', () => {
     const pk = pdKernel(SR, () => mod as never), RK = withPd({ build: () => null }, pk)
     const tr = { id: 'trk-ev', rack: pk.build({ engine: 'pd', patch: fudi(['obj 10 10 r in', 'obj 10 40 s cw_out_e', 'connect 0 0 1 0', 'obj 10 70 r n', 'obj 10 100 until', 'obj 10 130 s cw_out_e', 'connect 2 0 3 0', 'connect 3 0 4 0']) }, null) }
     const X = rackExtras(() => [tr], RK as never)
     pk.message(tr.rack, { send: 'in', atoms: ['symbol', 'x'], at: 10 }); pk.message(tr.rack, { send: 'in', atoms: [3], at: 20 })
     play(pk, tr.rack, 0, 64)
     const r: Record<string, unknown> = {}; X.into(r)
-    for (const b of pdOut.receive(r.trackOut)) pk.message(tr.rack, { evBack: b.buf }) // 메인이 처리기에 돌려줌('pd-ev-back')
+    pdOut.receive(r.trackOut) // 연속 값(예전 길)
+    for (const b of pdOut.receiveEv(r.trackEv)) pk.message(tr.rack, { evBack: b.buf }) // 메인이 처리기에 돌려줌('pd-ev-back')
     const got = pdOut.events('/pd/trk-ev')
     expect(got.map((e) => [e.frame, e.sel, e.atoms])).toEqual([[10, 'symbol', ['x']], [20, 'float', [3]]])
     expect(pdOut.get('/pd/trk-ev', 'cw_out_e')?.value).toBe(3)
     expect(pdOut.events('/pd/trk-ev', got[0]!)).toEqual([got[1]])
     pk.message(tr.rack, { send: 'n', atoms: [PD_EV_CAP + 5] }); play(pk, tr.rack, 64, 64)
-    const r2: Record<string, unknown> = {}; X.into(r2); for (const b of pdOut.receive(r2.trackOut)) pk.message(tr.rack, { evBack: b.buf })
+    const r2: Record<string, unknown> = {}; X.into(r2); for (const b of pdOut.receiveEv(r2.trackEv)) pk.message(tr.rack, { evBack: b.buf })
     expect(pdOut.eventLoss('/pd/trk-ev').drop).toBe(5)
     const h = (r2.pdHealth as Record<string, Parameters<typeof pdHealthText>[0]>)['trk-ev']!
     expect(h.evDrop).toBe(5); expect(pdHealthText(h, null)).toMatch(/사건 5개/)
@@ -214,7 +215,7 @@ describe('RUE P1-msg Codex 1차 검토 고침', () => {
   })
   it('2 엔진 세대: 같은 트랙에 엔진을 새로 만들어도(seq가 1부터) 메인 커서 (gen, seq) 뒤의 새 사건이 숨지 않음', () => {
     const path = '/pd/trk-gen', send = (k: K, p: P, n: number, f0: number) => { for (let i = 0; i < n; i++) k.message(p, { send: 'in', atoms: [i], at: f0 + i }) }
-    const report = (k: K, p: P) => { const X = rackExtras(() => [{ id: 'trk-gen', rack: p }], withPd({ build: () => null }, k) as never), r: Record<string, unknown> = {}; X.into(r); for (const b of pdOut.receive(r.trackOut)) k.message(p, { evBack: b.buf }) }
+    const report = (k: K, p: P) => { const X = rackExtras(() => [{ id: 'trk-gen', rack: p }], withPd({ build: () => null }, k) as never), r: Record<string, unknown> = {}; X.into(r); for (const b of pdOut.receiveEv(r.trackEv)) k.message(p, { evBack: b.buf }) }
     const k1 = pdKernel(SR, () => mod as never), p1 = k1.build({ engine: 'pd', patch: ECHO }, null)
     send(k1, p1, 5, 0); play(k1, p1, 0, 64); report(k1, p1)
     const seen = pdOut.events(path), cur = seen.at(-1)!
@@ -297,7 +298,7 @@ describe('RUE P1-msg Codex 2차 검토 고침', () => {
       'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 3 0', 'connect 3 0 2 1', 'connect 2 0 4 0', 'connect 4 0 5 0', 'connect 6 0 7 0']) }, null)
     const X = rackExtras(() => [{ id: 'trk-sym', rack: p }], withPd({ build: () => null }, k) as never)
     let cur: PdEvent | null = null; const xs: PdEvent[] = []
-    const report = () => { const r: Record<string, unknown> = {}; X.into(r); for (const b of pdOut.receive(r.trackOut)) k.message(p, { evBack: b.buf }); const got = pdOut.events('/pd/trk-sym', cur, 'cw_out_x'); xs.push(...got); cur = got.at(-1) ?? cur } // 보고마다 커서로 읽는 소비자
+    const report = () => { const r: Record<string, unknown> = {}; X.into(r); for (const b of pdOut.receiveEv(r.trackEv)) k.message(p, { evBack: b.buf }); const got = pdOut.events('/pd/trk-sym', cur, 'cw_out_x'); xs.push(...got); cur = got.at(-1) ?? cur } // 보고마다 커서로 읽는 소비자
     for (let i = 0; i < 5; i++) { k.message(p, { send: 'go', atoms: [1000] }); report() } // 서로 다른 기호 5000개(s0…s4999)
     expect(xs.length).toBe(5000)
     expect(xs[0]!.atoms).toEqual(['s0']); expect(xs[100]!.atoms).toEqual(['s100'])
@@ -315,12 +316,12 @@ describe('RUE P1-msg Codex 2차 검토 고침', () => {
     const p = k.build({ engine: 'pd', patch: fudi(['obj 10 10 r go', 'obj 10 40 t f b', 'obj 120 70 s cw_out_b', 'obj 10 70 until', 'obj 10 100 f', 'obj 50 100 + 1', 'obj 10 130 s cw_out_f',
       'connect 0 0 1 0', 'connect 1 1 2 0', 'connect 1 0 3 0', 'connect 3 0 4 0', 'connect 4 0 5 0', 'connect 5 0 4 1', 'connect 4 0 6 0']) }, null)
     const X = rackExtras(() => [{ id: 'trk-split', rack: p }], withPd({ build: () => null }, k) as never), r: Record<string, unknown> = {}
-    k.message(p, { send: 'go', atoms: [1024] }); X.into(r); for (const b of pdOut.receive(r.trackOut)) k.message(p, { evBack: b.buf })
+    k.message(p, { send: 'go', atoms: [1024] }); X.into(r); for (const b of pdOut.receiveEv(r.trackEv)) k.message(p, { evBack: b.buf })
     const all = pdOut.events('/pd/trk-split')
     expect(all.filter((e) => e.name === 'cw_out_b').map((e) => e.sel)).toEqual(['bang'])
     expect(all.filter((e) => e.name === 'cw_out_f').length).toBe(1024) // 방금 받은 묶음은 통째로(알림 받은 소비자가 다 읽게)
     expect(all[0]!.name).toBe('cw_out_b') // (gen, seq) 차례로 합침
-    k.message(p, { send: 'go', atoms: [10] }); const r2: Record<string, unknown> = {}; X.into(r2); for (const b of pdOut.receive(r2.trackOut)) k.message(p, { evBack: b.buf })
+    k.message(p, { send: 'go', atoms: [10] }); const r2: Record<string, unknown> = {}; X.into(r2); for (const b of pdOut.receiveEv(r2.trackEv)) k.message(p, { evBack: b.buf })
     const all2 = pdOut.events('/pd/trk-split')
     expect(all2.filter((e) => e.name === 'cw_out_b').length).toBe(2) // 다음 묶음 뒤에도 bang 둘 다(수 폭주가 사건 목록을 밀지 않음)
     expect(all2.filter((e) => e.name === 'cw_out_f').length).toBe(512); expect(pdOut.eventLoss('/pd/trk-split').fevicted).toBe(1024 + 10 - 512)
@@ -353,5 +354,69 @@ describe('RUE P1-msg Codex 2차 검토 고침', () => {
     expect(k.message(p, { send: 'in', atoms: ['symbol', 'cw_out_echo'] })).toBe(true) // Pd가 이미 가진 기호
     expect(pdHealthText(k.health(p), null)).toMatch(/상한에 걸려/)
     evs(k, p)
+  })
+})
+
+describe('RUE P1-msg Codex 3차 검토 고침', () => {
+  const ECHO = fudi(['obj 10 10 r in', 'obj 10 40 s cw_out_echo', 'connect 0 0 1 0'])
+  it('2 평상시 0 · 첫 등장 상한 따로: 처음 보는 글은 메시지를 **받을 때** 기호표에 한 번(기호당 getbytes ≤ 2) · 그리기(process) 안 보내기는 0', () => {
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: ECHO }, null), eng = p.eng!
+    play(k, p, 0, 640); evs(k, p)
+    let f = 640
+    for (let r = 0; r < 5; r++) {
+      const a0 = eng.allocs()
+      k.message(p, { send: 'in', atoms: ['fresh_sel_' + r, 'fresh_arg_' + r], at: f + 10 }) // 처음 보는 기호 둘(받을 때 등록)
+      const a1 = eng.allocs()
+      expect(a1 - a0).toBeGreaterThanOrEqual(2); expect(a1 - a0).toBeLessThanOrEqual(4) // 첫 등장: 기호 둘 × getbytes 둘
+      play(k, p, f, 64); f += 64 // 그리기 안에서 예약 시계가 보냄 — 기호는 이미 있음
+      expect(eng.allocs()).toBe(a1) // 평상시(그리기) 0
+      expect(evs(k, p).ev.map((e) => e.sel)).toEqual(['fresh_sel_' + r])
+    }
+  })
+  it('3 1000자를 넘는 기호는 앞 1000자 + 잘렸다고 셈(조용히 자르지 않음 · 화면 줄)', () => {
+    const k = pdKernel(SR, () => mod as never)
+    const p = k.build({ engine: 'pd', patch: fudi(['obj 10 10 r in', 'obj 10 40 list tosymbol', 'obj 10 70 s cw_out_long', 'connect 0 0 1 0', 'connect 1 0 2 0']) }, null)
+    const X = rackExtras(() => [{ id: 'trk-long', rack: p }], withPd({ build: () => null }, k) as never), r: Record<string, unknown> = {}
+    p.eng!.fudi(`__send in ${Array.from({ length: 1500 }, (_, i) => 97 + (i % 26)).join(' ')};`)
+    X.into(r); for (const b of pdOut.receiveEv(r.trackEv)) k.message(p, { evBack: b.buf })
+    const e = pdOut.events('/pd/trk-long')
+    expect(e.length).toBe(1); expect(e[0]!.sel).toBe('symbol'); expect((e[0]!.atoms[0] as string).length).toBe(1000)
+    expect(pdOut.eventLoss('/pd/trk-long').symCut).toBe(1)
+    const h = k.health(p); expect(h.evSymCut).toBe(1); expect(pdHealthText(h, null)).toMatch(/잘린/)
+  })
+  it('4(검토 덧) 선택자 이름을 몰라도 수 사건은 수 목록으로(커널이 &s_float 주소를 묶음에 실음)', () => {
+    const rd = pdEvReader(512)
+    const ev = [1, 5, 7, 99, 1, 1, 0, 0.5, 2, 6, 7, 98, 0, 0] // 둘째: 선택자 98(bang — 이름 모름)
+    const nm = [7, 1, 120] // 이름 기호 7 = 'x'만(선택자 이름 없음)
+    rd.read({ boot: 1, gen: 1, b: new Float64Array([...ev, ...nm]), n: ev.length, no: ev.length, nn: nm.length, drop: 0, fdrop: 0, symOver: 0, fsel: 99 } as PdEvPack)
+    expect(rd.st.fl.map((e) => e.sel)).toEqual(['float']); expect(rd.st.ev.map((e) => e.sel)).toEqual(['?'])
+  })
+  it('7 처리기 시작 id(boot)는 커널(처리기)마다 — 다른 처리기를 만든 뒤 앞 처리기에서 새 엔진을 지어도 그 처리기 id 그대로', () => {
+    const k1 = pdKernel(SR, () => mod as never, 11), p1 = k1.build({ engine: 'pd', patch: ECHO }, null)
+    const k2 = pdKernel(SR, () => mod as never, 22), p2 = k2.build({ engine: 'pd', patch: ECHO }, null)
+    const p1b = k1.build({ engine: 'pd', patch: ECHO }, null) // 처리기 1의 새 엔진
+    for (const [k, p] of [[k1, p1], [k2, p2], [k1, p1b]] as const) k.message(p, { send: 'in', atoms: [] })
+    expect([k1.events(p1)!.boot, k2.events(p2)!.boot, k1.events(p1b)!.boot]).toEqual([11, 22, 11])
+  })
+  it('9(검토 덧) 이름 찾기(pde_symfind)가 Pd 표와 같음: 있는 이름 · 없는 이름(만들지 않음) · 같은 해시 칸에 든 두 이름', () => {
+    const djb2 = (s: string) => { let h = 5381; for (const c of s) h = (Math.imul(h, 33) + c.charCodeAt(0)) >>> 0; return h & 16383 }
+    const by = new Map<number, string>(); let a = '', b = ''
+    for (let i = 0; !a; i++) { const n = `rc${i}`, h = djb2(n); const o = by.get(h); if (o) { a = o; b = n } else by.set(h, n) }
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: fudi([`obj 10 10 r ${a}`, 'obj 10 40 s cw_out_a', `obj 100 10 r ${b}`, 'obj 100 40 s cw_out_b', 'connect 0 0 1 0', 'connect 2 0 3 0']) }, null)
+    expect(k.message(p, { send: a, atoms: ['symbol', 'x'] })).toBe(true); expect(k.message(p, { send: b, atoms: ['symbol', 'y'] })).toBe(true)
+    const n0 = p.eng!.M.newSyms()
+    expect(k.message(p, { send: 'no_such_receiver_zz', atoms: [] })).toBe(false); expect(p.eng!.M.newSyms()).toBe(n0)
+    expect(evs(k, p).ev.map((e) => [e.name, e.atoms[0]])).toEqual([['cw_out_a', 'x'], ['cw_out_b', 'y']])
+  })
+  it('6(검토 덧) 칸을 돌려받고 읽은 뒤에도 버린 수가 두 번 세지지 않음', () => {
+    const k = pdKernel(SR, () => mod as never)
+    const p = k.build({ engine: 'pd', patch: fudi(['obj 10 10 r go', 'obj 10 40 until', 'obj 10 70 s cw_out_b', 'connect 0 0 1 0', 'connect 1 0 2 0']) }, null)
+    k.message(p, { send: 'go', atoms: [5] }); const a = k.events(p)!.b; k.message(p, { send: 'go', atoms: [5] }); const b = k.events(p)!.b // 묶음 객체는 고쳐 씀 — 칸만 쥠
+    expect(a).not.toBe(b)
+    k.message(p, { send: 'go', atoms: [1100] }); expect(k.events(p)).toBe(null)
+    expect(k.health(p).evDrop).toBe(76)
+    expect(k.message(p, { evBack: a })).toBe(true); expect(k.message(p, { evBack: a })).toBe(false) // 같은 칸 두 번은 거절
+    expect(k.message(p, { evBack: b })).toBe(true); evs(k, p)
+    expect(k.health(p).evDrop).toBe(76); expect(k.health(p).evWait).toBe(false)
   })
 })
