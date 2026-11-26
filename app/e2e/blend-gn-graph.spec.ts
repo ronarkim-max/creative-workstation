@@ -88,3 +88,29 @@ test('GN-NODES-01 내장 Blender 구조가 노드 그래프: 노드 상자·소�
   await expect(graph).toHaveAttribute('data-gn-readonly', 'false')
   expect(errors).toEqual([])
 })
+
+test('Codex 6차: 노드를 더했다 빼면(측정 알림이 없어도) 기억한 노드 크기에서 그 노드가 빠짐 — 기억 수 = 지금 노드 수(컴포넌트 길)', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(installFakeBlend, {})
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const imp = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
+  if (!(await imp.isVisible())) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await imp.click()
+  await expect(page.getByText(/가져왔어요/)).toBeVisible()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
+  const gn = page.getByRole('region', { name: '내장 Blender Geometry Nodes 편집' }), graph = gn.getByTestId('gn-graph')
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
+  await expect(graph).toHaveAttribute('data-gn-nodes', '5'); await expect(graph).toHaveAttribute('data-gn-measured', '5') // 다섯 다 잼
+  let seq = (await stage(page).getAttribute('data-blend-eval'))!
+  await gn.getByRole('button', { name: '노드 더하기' }).click(); seq = await evalAfter(page, seq)
+  await expect(graph).toHaveAttribute('data-gn-nodes', '6'); await expect(graph).toHaveAttribute('data-gn-measured', '6')
+  const added = await graph.locator('.react-flow__node [data-gn-node]').evaluateAll((els) => els.map((e) => e.getAttribute('data-gn-node')))
+  const name = added.find((n) => n && !['Group Input', 'Group Output'].includes(n) && n.includes('.'))
+    ?? (await graph.locator('[data-gn-node]').last().getAttribute('data-gn-node'))!
+  // 남은 노드의 크기 알림을 막음(측정 알림 없는 지우기 길) — React Flow가 다시 재도 알림이 앱에 닿지 않게: ResizeObserver를 멈춤
+  await page.evaluate(() => { const g = globalThis as unknown as { ResizeObserver: unknown }; g.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
+  await graph.getByRole('button', { name: `노드 빼기 ${name}`, exact: true }).click(); seq = await evalAfter(page, seq)
+  await expect(graph).toHaveAttribute('data-gn-nodes', '5')
+  await expect(graph, '지운 노드의 기억은 빠짐').toHaveAttribute('data-gn-measured', '5')
+})

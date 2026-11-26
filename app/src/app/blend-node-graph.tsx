@@ -99,6 +99,9 @@ export function GnGraph({ group, ro, busy, act, known, mat = false }: { group: G
   const [dims, setDims] = useState<MeasuredMap>({}) // 같은 id·같은 모양일 때만 넘김 · 지운 노드는 버림(gn-measured.ts)
   const seen = useRef(group.name)
   if (seen.current !== group.name) { seen.current = group.name; setMoved({}); setDims({}) } // 다른 그래프 = 옛 크기 기억도 비움(Codex 5차)
+  // Codex 6차: 노드 목록이 바뀌면(지움 · 모양 바뀜) 측정 알림이 없어도 그때 정리 — 지금 그래프에 없는 id·모양이 바뀐 것을 버림(바뀐 것이 없으면 같은 물체라 다시 그리지 않음)
+  const seenLay = useRef(lay)
+  if (seenLay.current !== lay) { seenLay.current = lay; const kept = recordMeasured(dims, lay.boxes, []); if (kept !== dims) setDims(kept) }
   // 7단계 조사(11-26): React Flow가 잰 노드 크기를 id마다 기억해 다시 만든 노드에 넘김 — 안 넘기면 다시 읽을 때마다(busy·lay가 바뀜) 모든 노드가
   // '아직 안 잼'이 되어 visibility:hidden으로 그려지고, 다시 재는 알림이 겹치면 숨은 채 남을 수 있었음(blend-mat-real 7단계 · e2e blend-mat-graph '숨지 않음')
   const nodes: GnFlowNode[] = useMemo(() => [
@@ -119,7 +122,7 @@ export function GnGraph({ group, ro, busy, act, known, mat = false }: { group: G
     const s = (m[1] === 'out' ? n.outputs : n.inputs).find((q) => q.index === Number(m[2])); return s ? { node: n.name, socket: s.name, dir: s.dir, index: s.index } : null
   }
   const onConnect = (c: Connection) => { const a = sock(c.source, c.sourceHandle), b = sock(c.target, c.targetHandle); if (a && b) act.link(a, b) }
-  return <div className="structure-canvas gn-canvas" data-testid={mat ? 'mat-graph' : 'gn-graph'} data-gn-nodes={lay.boxes.length} data-gn-wires={lay.wires.length} data-gn-frames={lay.frames.length} data-gn-readonly={ro ? 'true' : 'false'}
+  return <div className="structure-canvas gn-canvas" data-testid={mat ? 'mat-graph' : 'gn-graph'} data-gn-nodes={lay.boxes.length} data-gn-wires={lay.wires.length} data-gn-frames={lay.frames.length} data-gn-measured={Object.keys(dims).length} data-gn-readonly={ro ? 'true' : 'false'}
     aria-label={`${group.name} 노드 그래프 — 출력 소켓(오른쪽)에서 입력 소켓(왼쪽)으로 끌어 잇기 · 선 위 ×로 끊기${ro ? ' · 읽기만' : ''}`}>
     {ready && <ReactFlow<GnFlowNode, Edge<WireData, 'gnwire'>> key={`${group.name}/${lay.boxes.length}`} nodes={nodes} edges={edges} nodeTypes={gnNodeTypes} edgeTypes={gnEdgeTypes} fitView fitViewOptions={{ padding: 0.12 }} minZoom={0.1} maxZoom={2.5} colorMode="dark"
       nodesDraggable nodesConnectable={!ro && !busy} deleteKeyCode={ro || busy ? null : ['Delete', 'Backspace']} onNodesChange={onNodesChange} onConnect={onConnect}
