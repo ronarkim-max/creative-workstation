@@ -216,7 +216,7 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const bShort = createPdEngineBroker({ server: srv, revision: true, locks, lockWaitMs: 150 });
       const rS = createRunner({ broker: bShort, sandbox: sb });
       const before = objLines(await save(srv)).length;
-      const o = orderRace(locks, srv);
+      const o = orderRace(locks, srv, { hold: 'answered' }); // A는 B의 기다림 한도(150ms)가 끝나 답을 받을 때까지 lock을 쥔 채 멈춤
       const [a, b] = await Promise.all([rA.run({ code: prog('noise~', 60), apps: ['pd'] }), o.aHeld.then(() => rS.run({ code: prog('osc~', 5), apps: ['pd'] }))]).finally(o.restore);
       assert.equal(a.state, 'done'); assert.equal(b.state, 'rejected'); assert.equal(b.error.code, 'locked', JSON.stringify(b));
       const objs = objLines(await save(srv)).slice(before);

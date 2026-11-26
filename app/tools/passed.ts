@@ -33,11 +33,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(file, JSON.stringify({ tree, at: new Date().toISOString(), head: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim(), ...(prev.real ? { real: prev.real } : {}) }, null, 1) + '\n')
     console.log(`전체 검사 통과 기록: 내용 ${tree.slice(0, 10)}`)
   } else {
-    const last = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { tree: string; at: string; head: string; real?: { ran: boolean; ok?: boolean; tree?: string; subset?: string[]; at: string; why?: string[]; passed?: number; failed?: number } }) : null
+    type Real = { ran: boolean; ok?: boolean; tree?: string; subset?: string[]; at: string; why?: string[]; passed?: number; failed?: number; flaky?: number; skipped?: number }
+    const last = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { tree?: string; at?: string; head?: string; real?: Real }) : null
     const real = last?.real
+    // 하루 끝 검사(check:day = check + check:real)가 이 내용에서 끝났나: 진짜 종단 묶음이 **이 내용에서 · 묶음 전체로 · 통과**해야만
+    const realDone = !!real && real.ran && real.ok === true && !real.subset && real.tree === tree
     console.log(!real ? '진짜 종단 묶음(check:real): 기록 없음' : !real.ran ? `진짜 종단 묶음(check:real): 안 돌림(${real.at}) — ${(real.why ?? []).join(' · ')}`
-      : `진짜 종단 묶음(check:real${real.subset ? ` — 일부만: ${real.subset.join(' ')}` : ''}): ${real.ok ? '통과' : '실패'} ${real.passed ?? 0}·실패 ${real.failed ?? 0}(${real.at})${real.tree === tree ? ' — 지금 내용' : ' — 그 뒤 내용이 바뀜'}`)
-    if (last?.tree === tree) { console.log(`이 내용은 이미 전체 검사를 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 다시 돌릴 필요 없음`); process.exit(0) }
+      : `진짜 종단 묶음(check:real${real.subset ? ` — 일부만: ${real.subset.join(' ')}` : ''}): ${real.ok ? '통과' : '실패'} — 통과 ${real.passed ?? 0} · 최종 실패 ${real.failed ?? 0} · 재시도 통과 ${real.flaky ?? 0} · 건너뜀 ${real.skipped ?? 0}(${real.at})${real.tree === tree ? ' — 지금 내용' : ' — 그 뒤 내용이 바뀜'}`)
+    const day = process.argv.includes('--day') // --day: 하루 끝 검사 전체를 물음(check + check:real)
+    if (last?.tree === tree) {
+      // 종료 코드(기본)는 `npm run check`(가짜 다리 묶음)만의 답 — check:changed가 이것으로 같은 검사를 두 번 안 돌림. '다시 돌릴 필요 없음'은 하루 끝 검사까지 끝났을 때만 말함.
+      if (realDone) { console.log(`이 내용은 npm run check와 진짜 종단 묶음을 모두 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 다시 돌릴 필요 없음`); process.exit(0) }
+      console.log(`이 내용은 npm run check를 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 하루 끝 검사는 아직: 진짜 종단 묶음이 이 내용에서 전체 통과하지 않음(npm run check:real)`)
+      process.exit(day ? 1 : 0)
+    }
     console.log(last?.tree ? `마지막 전체 통과(${last.at}) 뒤 내용이 바뀌었어요 — 전체 검사가 필요해요` : '전체 검사 통과 기록이 없어요')
     process.exit(1)
   }
