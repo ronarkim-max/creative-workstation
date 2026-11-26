@@ -162,6 +162,8 @@ export class MusicTransport {
   pdSend(track: string, name: string, v: number, from: 'link' | 'hand' = 'link'): boolean { if (!Number.isFinite(v) || !this.node) return false; this.post({ kind: 'pd-send', track, name, v }); if (from === 'hand') this.handPdSent.add(track); return true }
   /** FX-12: 이 세션에 손(Pd 칸 보내기)·AI(__send)로 Pd에 보낸 트랙 — 작품에 남지 않는 실시간 값이라 오프라인 WAV에 없음(내보내기 경고) */
   readonly handPdSent = new Set<string>()
+  /** 그 트랙이 없어졌거나 Pd가 아니면 지움(검토 2차 — 그 트랙의 Pd가 사라지면 보낸 값도 없음) */
+  private pruneHandPd(music: MusicSection) { if (!this.handPdSent.size) return; const pd = new Set(music.tracks.filter((t) => !!t.pd?.patch).map((t) => t.id)); for (const id of [...this.handPdSent]) if (!pd.has(id)) this.handPdSent.delete(id) }
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   /** FX-12: 처리기 마스터 출력 녹음 — 조각을 받는 쪽(하나) · 녹음 메시지 보내기 · 지금 녹음할 수 있나(처리기가 있음) */
   recListener: ((d: Record<string, unknown>) => void) | null = null
@@ -231,6 +233,7 @@ export class MusicTransport {
     this.state = 'starting'; this.emit()
     if (!(await this.ensure())) return
     this.music = music
+    this.pruneHandPd(music)
     const start = this.nowFrame() + Math.round(START_LEAD_S * this.sampleRate)
     this.run++
     this.prevSeg = null; this.segBpm = null; this.seg = { tick: fromTick, frame: start } // 처리기가 실제 구간을 곧 알려 줌(seg)
@@ -250,6 +253,7 @@ export class MusicTransport {
   update(music: MusicSection): string[] {
     const prev = this.music
     this.music = music
+    this.pruneHandPd(music)
     if (!this.node || !prev) return []
     const missing = this.sendSamples(music)
     this.post({ kind: 'music', music })

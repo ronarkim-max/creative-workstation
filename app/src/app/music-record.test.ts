@@ -58,4 +58,24 @@ describe('FX-12 녹음 세션', () => {
     expect(t.posted.at(-1)).toMatchObject({ kind: 'rec-buf', id: a })
     void rec.stop(); expect(t.posted.at(-1)).toMatchObject({ kind: 'rec-stop', id: a })
   })
+  it('검토 2차: 끝 알림 없이 끝나도 세션을 시작할 때의 샘플레이트(그사이 장치가 44.1k로 바뀌어도)', async () => {
+    vi.useFakeTimers()
+    const t = fakeTransport(), rec = new MusicRecorder(t)
+    rec.start(() => {}); const a = t.posted.at(-1)!.id as number
+    t.send({ ...chunk(1, 4), id: a })
+    ;(t as { sampleRate: number }).sampleRate = 44100 // 장치를 다시 켬
+    const p = rec.stop(); vi.advanceTimersByTime(REC_END_WAIT_MS + 1)
+    expect((await p).sampleRate).toBe(48000)
+  })
+})
+
+describe('검토 2차: 손·AI로 보낸 Pd 값 표시의 수명', () => {
+  it('그 트랙이 없어지거나 Pd가 아니게 되면 지움 · 남은 Pd 트랙은 그대로', async () => {
+    const { MusicTransport } = await import('./music-transport.ts')
+    const { emptyMusic } = await import('../model/music.ts')
+    const tr = new MusicTransport()
+    tr.handPdSent.add('p1'); tr.handPdSent.add('p2')
+    tr.update({ ...emptyMusic(), tracks: [{ id: 'p1', pd: { patch: 'x' } }, { id: 'p2' }] } as never)
+    expect([...tr.handPdSent]).toEqual(['p1'])
+  })
 })
