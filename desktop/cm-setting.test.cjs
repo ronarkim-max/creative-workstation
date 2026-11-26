@@ -13,7 +13,7 @@ function hub() {
   return async (b) => {
     if (b.list) return b.server === 'max' ? { ok: true, tools: ['get_objects_in_patch', 'add_max_object', 'remove_max_object', 'set_number', 'check_signal_safety'], schemas: {} } : { ok: false, error: 'no' };
     if (b.server === 'max' && b.remove) { for (const v of b.remove) max.delete(v); return { ok: true, text: 'removed' }; }
-    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })), ...(hub.big ? { pad: 'é"'.repeat(80000) } : {}) }) };
+    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })), lines: [], ...(hub.big ? { pad: 'é"'.repeat(80000) } : {}) }) };
     if (b.tool === 'add_max_object') { max.add(b.args.varname); return { ok: true, text: '{"success": true}' }; }
     if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
     return { ok: true, text: '{}' };

@@ -32,7 +32,7 @@ function world() {
     }
     if (b.server === 'max' && b.remove) { if (st.stuck) return { ok: true, text: 'removed 0' }; for (const v of b.remove) if (v.startsWith('cwai_')) max.delete(v); return { ok: true, text: `removed ${b.remove.length}` }; }
     if (b.server === 'max') {
-      if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ results: { boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })) } }) };
+      if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })), lines: [] }) }; // 실 Max 답 꼴(PC 벤치 maxRaw) — FX-04 지문이 구조로 읽음
       if (b.tool === 'add_max_object') { if (max.has(b.args.varname)) return { ok: true, text: '{"success": false}', isError: true }; max.add(b.args.varname); return { ok: true, text: '{"success": true}' }; }
       if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
       return { ok: true, text: '{"success": true}' };

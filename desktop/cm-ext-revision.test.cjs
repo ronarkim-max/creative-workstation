@@ -65,7 +65,13 @@ test('Max 구조 지문: 같은 구조 = 같은 지문(자리·순서 무시) ·
   assert.equal(R.maxFingerprint(a), R.maxFingerprint(b)); assert.match(R.maxFingerprint(a), /^m:/);
   assert.notEqual(R.maxFingerprint(a), R.maxFingerprint(a.replace('cycle~ 220', 'cycle~ 330')));
   assert.notEqual(R.maxFingerprint(a), R.maxFingerprint(a.replace(/"lines":\[.*\]/, '"lines":[]')));
-  assert.match(R.maxFingerprint('not json'), /^mr:/); assert.equal(R.maxFingerprint(''), null);
+  // 검토3 P1: 구조를 못 읽은 답(오류·JSON 아님·boxes/lines 없음·상자 모양 틀림)은 지문이 아니라 모름(사용자 결정: 그 Max 쓰기 거절)
+  for (const bad of ['not json', '', '{"error":"patch unavailable"}', '{"boxes":[]}', '{"lines":[]}', '{"boxes":[{"box":{}}],"lines":[]}', '{"boxes":"x","lines":[]}', '[1,2]', '{"boxes":[],"lines":[],"error":"x"}']) {
+    assert.equal(R.maxFingerprint(bad), null, bad); assert.ok(R.maxRead(bad).why, bad);
+  }
+  // 실 Max 답 꼴(PC 벤치 기록 cm-bench-results/2026-11-25-pc-real-3 maxRaw): boxes[{box:{maxclass,varname,patching_rect}}] · lines[{patchline:{source,destination}}]
+  const real = JSON.stringify({ boxes: [{ box: { maxclass: 'cycle~', varname: 'a', patching_rect: [1, 2, 3, 4] } }], lines: [{ patchline: { source: ['a', 0], destination: ['b', 0] } }] });
+  assert.match(R.maxFingerprint(real), /^m:/);
   assert.equal(R.tdFingerprintFrom('x\n{"cw_fp": "abcdef012345", "ops": 3}'), 't:abcdef012345');
   assert.equal(R.tdFingerprintFrom('{"cw_fp": null, "ops": 20001, "why": "too many"}'), null);
   assert.equal(R.tdFingerprintFrom('에러'), null);
@@ -175,3 +181,47 @@ test('사용자 결정 11-26 14:4x "모르면 쓰지 않음": TD 지문을 못 �
   assert.equal(w.counts.build, builds, 'TD에 안 감');
   assert.equal(v[3], 'ok', '읽기는 그대로'); assert.equal(v[4], 'ok', 'Max는 지문을 읽으니 그대로 씀');
 });
+
+test('사용자 결정 (c): 정상 지문으로 후보 생성 → 지문을 못 읽게 됨 → cm_rollback·사람 정리가 실제로 되고(물체 지워짐) lock이 풀림 · Max 모름 = Max 쓰기 거절 · 같은 Max 읽기는 됨', async (t) => {
+  const w = world();
+  const orig = w.hub; let broken = false;
+  w.hub = async (b) => (broken && b.server === 'max' && b.tool === 'get_objects_in_patch' ? { ok: true, text: '{"error":"patch unavailable"}' } : orig(b));
+  const { createAiMcp: mk } = require('./ai-mcp.cjs');
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: () => null, length: 0 };
+  const ai = mk({ hub: w.hub, ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }), codeMode: true, codeModeWrite: true });
+  const p = await ai.prepare({ apps: ['max'] });
+  t.after(() => p.finish());
+  const run = ai._run();
+  const ex = async (code) => JSON.parse((await ai._call(run, run.servers, 'cm_execute', { code })).text);
+  const a = await ex("const r = await tools.call('max.object.add', { varname: 'cwai_c1', obj_type: 'cycle~', position: [0, 0] }); return r.status;");
+  assert.equal(a.state, 'preview', JSON.stringify(a).slice(0, 800)); assert.ok(w.max.has('cwai_c1'));
+  broken = true; // 이제 Max 구조를 못 읽음
+  const rb = await ai._call(run, run.servers, 'cm_rollback', { runId: a.runId });
+  assert.equal(rb.isError, false, rb.text);
+  assert.ok(!w.max.has('cwai_c1'), 'AI 정리 길: 후보 물체가 실제로 지워짐');
+  // 다른 후보를 정상 지문으로 → 지문 실패 → 사람 정리 길
+  broken = false;
+  const b2 = await ex("const r = await tools.call('max.object.add', { varname: 'cwai_c2', obj_type: 'cycle~', position: [0, 0] }); return r.status;");
+  assert.equal(b2.state, 'preview', JSON.stringify(b2).slice(0, 800));
+  broken = true;
+  const h = await ai.codeModeWrite.rollback(b2.runId);
+  assert.notEqual(h && h.status, 'rejected', JSON.stringify(h)); assert.ok(!w.max.has('cwai_c2'), '사람 정리 길: 실제로 지워짐');
+  // lock이 풀렸는지: 새 run이 기다리지 않고 시작 · 지문 모름이라 Max 쓰기는 거절(이유) · 같은 Max 읽기는 됨
+  const t0 = Date.now();
+  const c = await ex("const r = await tools.call('max.object.add', { varname: 'cwai_c3', obj_type: 'cycle~', position: [0, 0] }); const s = await tools.call('max.signal.check', {}); return [r.status, r.error && r.error.code, r.error && r.error.detail, s.status];");
+  assert.ok(Date.now() - t0 < 5000, 'lock 기다림 없음(풀림)');
+  const v = c.worker && c.worker.value; assert.ok(v, JSON.stringify(c).slice(0, 800));
+  assert.deepEqual(v.slice(0, 2), ['rejected', 'revision-unknown']); assert.match(v[2], /쓰지 않음 · 이유: Max가 오류를 답함: patch unavailable/); assert.equal(v[3], 'ok');
+  assert.ok(!w.max.has('cwai_c3'));
+});
+
+test('why는 그 읽기 결과와 한 묶음(maxRead/tdRead — 동시 읽기끼리 섞이지 않음)', async () => {
+  let n = 0;
+  const hub = async (b) => { const k = ++n; await new Promise((r) => setTimeout(r, k === 1 ? 30 : 1)); return b.server === 'max' ? { ok: true, text: k === 1 ? '{"error":"A"}' : '{"error":"B"}' } : { ok: false }; };
+  const rev = R.extRevision(hub);
+  const [x, y] = await Promise.all([rev.detailed('max'), rev.detailed('max')]);
+  assert.equal(x.fp, null); assert.equal(y.fp, null);
+  assert.match(x.why, /A/); assert.match(y.why, /B/);
+});
+
