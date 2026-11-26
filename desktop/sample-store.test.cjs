@@ -184,3 +184,50 @@ test('관리 폴더가 링크: load가 그 폴더의 사본을 읽지 않고 · 
   const s = await viaLink.load({ sha256: h, path: src }); // picked.json에 있는 경로라도
   assert.notEqual(s.status, 'ok'); assert.match(s.why, /관리 폴더가 링크/); assert.equal(readSrc, 0, '원본을 열지 않음');
 });
+
+// ---- 검토 4차(11-26): 폴더 검사와 읽기 사이 관리 폴더 바꿔치기
+function swapSetup() {
+  const { src, root } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  const samples = path.join(root, 'samples'), aside = path.join(root, 'samples-real'), fake = path.join(root, 'fake');
+  const secret = path.join(root, 'secret.wav'); fs.writeFileSync(secret, b); // 지문은 같지만 사람이 고른 적 없는 파일
+  fs.mkdirSync(fake); fs.writeFileSync(path.join(fake, 'picked.json'), JSON.stringify({ [h]: [secret] })); fs.writeFileSync(path.join(fake, `${h}.wav`), b)
+  // 검사(lstat) 다음, 관리 파일을 열기 직전에 samples를 옆으로 옮기고 fake를 가리키는 링크로 바꿈
+  let armed = null, opened = [];
+  const swap = (p) => { if (!armed || path.basename(String(p)) !== armed) return; armed = null; fs.renameSync(samples, aside); fs.symlinkSync(fake, samples); };
+  const inside = (p) => String(p).startsWith(samples + path.sep);
+  const fsHook = { ...fsp, lstat: (p) => { if (inside(p)) swap(p); return fsp.lstat(p); }, open: (p, f) => { if (inside(p)) swap(p); opened.push(String(p)); return fsp.open(p, f); } }; // 폴더 검사(lstat(samples)) 다음 첫 관리 파일 손댐에서 바꿈
+  const store = createSampleStore({ dir: () => samples, fs: fsHook });
+  return { src, b, h, samples, fake, secret, store, arm: (name) => { armed = name; }, opened: () => opened };
+}
+
+test('사본을 지운 뒤 picked.json으로 넘어가는 길: 관리 폴더가 (이미) 링크면 그 목록을 믿지 않고 원본을 열지 않음', async () => {
+  const { src, root } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  const realDir = path.join(root, 'real-samples'), linkDir = path.join(root, 'samples-link');
+  await createSampleStore({ dir: () => realDir }).keep({ path: src, sha256: h, bytes: b });
+  fs.rmSync(path.join(realDir, `${h}.wav`)); // 사본 없음 → picked.json으로 넘어가는 길
+  fs.symlinkSync(realDir, linkDir);
+  let opened = 0; const viaLink = createSampleStore({ dir: () => linkDir, fs: { ...fsp, open: (p, f) => { opened++; return fsp.open(p, f); } } });
+  const r = await viaLink.load({ sha256: h, path: src });
+  assert.notEqual(r.status, 'ok'); assert.match(r.why, /관리 폴더가 링크/); assert.equal(opened, 0);
+});
+
+test('폴더 검사 직후 관리 폴더를 링크로 바꿔치기(사본 읽기): 바뀐 폴더의 사본을 쓰지 않음', async () => {
+  const s = swapSetup();
+  await s.store.keep({ sha256: s.h, bytes: s.b }); // 진짜 사본(경로 없이)
+  s.arm(`${s.h}.wav`);
+  const r = await s.store.load({ sha256: s.h });
+  assert.notEqual(r.status, 'ok', '링크 너머 폴더의 사본으로 성공하면 안 됨');
+  assert.match(r.why, /관리 폴더가 (바뀌었|링크)/);
+});
+
+test('폴더 검사 직후 관리 폴더를 링크로 바꿔치기(picked.json): 바뀐 폴더의 허용 목록을 믿지 않고 그 경로를 열지 않음', async () => {
+  const s = swapSetup();
+  fs.mkdirSync(s.samples, { recursive: true }); // 사본도 목록도 없는 진짜 폴더
+  fs.rmSync(path.join(s.fake, `${s.h}.wav`)); // 바뀐 폴더에도 사본 없음 → picked.json으로 넘어가는 길
+  s.arm('picked.json');
+  const r = await s.store.load({ sha256: s.h, path: s.secret });
+  assert.notEqual(r.status, 'ok');
+  assert.ok(!s.opened().includes(s.secret), '고른 적 없는 원본을 열지 않음');
+});

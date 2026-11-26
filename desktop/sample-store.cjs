@@ -55,14 +55,40 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
       return sha === null || hash(b) === sha ? { ok: true, bytes: b } : { ok: false, changed: true, why: '지문이 달라요(파일이 바뀜)' };
     } finally { await o.fh.close().catch(() => {}); }
   }
-  /** 관리 폴더 자체가 링크면 쓰지도 읽지도 않음 */
+  /**
+   * 관리 폴더 안 파일(사본·picked.json) 읽기 — 폴더를 고정해 봄(검토 4차): 읽기 전 폴더 lstat(링크 아님·폴더)의 dev·ino와 실제 경로를 적고 →
+   * 파일을 링크 안 따라 열고 → 연 뒤 폴더 lstat dev·ino·실제 경로가 그대로인지, 파일 경로의 lstat dev·ino = 연 핸들, 파일 실제 경로 = (그 폴더 실제 경로)/이름인지 다시 봄 → 어긋나면 읽은 것을 버림(dirChanged).
+   * 보장 범위(정직하게): 검사~확인 사이에 폴더를 한 번 바꿔치기하면 잡는다. 확인 전에 원래대로 되돌리는 **두 번 바꿔치기**(로컬에서 앱 데이터 폴더를 바꿀 수 있는 사람만 가능)는
+   * 원리상 막지 못한다(파일 핸들에서 부모 폴더를 알아낼 이식 가능한 길이 없음). 그 경우에도 원래 경로에서 들인 바이트는 지문이 맞아야만 쓰인다.
+   */
+  async function readManaged(file, sha) {
+    const d = dir();
+    let d0;
+    try { d0 = await fs.lstat(d); } catch (e) { return { ok: false, missing: true, why: String((e && e.code) || e) }; }
+    if (d0.isSymbolicLink() || !d0.isDirectory()) return { ok: false, dirLink: true, why: '관리 폴더가 링크예요(읽지 않음)' };
+    const rp0 = norm(await fs.realpath(d));
+    const o = await openPlain(file, false);
+    if (!o.fh) return { ok: false, ...o };
+    try {
+      const d1 = await fs.lstat(d).catch(() => null), rp1 = await fs.realpath(d).then(norm, () => null);
+      const f1 = await fs.lstat(file).catch(() => null), rf = await fs.realpath(file).then(norm, () => null);
+      const pinned = d1 && !d1.isSymbolicLink() && d1.dev === d0.dev && d1.ino === d0.ino && rp1 === rp0 && f1 && f1.dev === o.st.dev && f1.ino === o.st.ino && rf === norm(path.join(rp0, path.basename(file)));
+      if (!pinned) return { ok: false, dirChanged: true, why: '읽는 동안 관리 폴더가 바뀌었어요(읽은 것을 버림)' };
+      if (o.st.size > maxBytes) return { ok: false, why: '파일이 너무 커요(1GB 넘음)' };
+      const b = await o.fh.readFile();
+      return sha === null || hash(b) === sha ? { ok: true, bytes: b } : { ok: false, changed: true, why: '지문이 달라요(파일이 바뀜)' };
+    } finally { await o.fh.close().catch(() => {}); }
+  }
+  /** 관리 폴더 자체가 (지금) 링크면 쓰지도 읽지도 않음 — 빠른 앞 검사. 읽는 순간의 고정은 readManaged */
   async function dirPlain() { try { return !(await fs.lstat(dir())).isSymbolicLink(); } catch { return true; /* 아직 없음 — mkdir이 만듦 */ } }
   // 사람이 이 컴퓨터에서 고른 원본 경로(지문 → 경로들) — 작품 파일에 적힌 경로는 여기 있을 때만 읽는다(작품 파일이 아무 파일이나 재 보게 하지 않음)
-  async function readPicked() { try { if (!(await dirPlain())) return {}; const r = await readChecked(pickedFile(), null); if (!r.ok) return {}; const j = JSON.parse(r.bytes.toString('utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
+  /** 허용 목록. 관리 폴더가 링크이거나 읽는 동안 바뀌면 null(믿지 않음 — 부르는 쪽이 까닭을 알림) */
+  async function readPicked() { try { if (!(await dirPlain())) return null; const r = await readManaged(pickedFile(), null); if (r.dirLink || r.dirChanged) return null; if (!r.ok) return {}; const j = JSON.parse(r.bytes.toString('utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
   let pickChain = Promise.resolve();
   function remember(sha, p) {
     const run = pickChain.then(async () => {
-      const j = await readPicked(), list = Array.isArray(j[sha]) ? j[sha].filter((x) => typeof x === 'string') : [];
+      const j = await readPicked(); if (j === null) throw new Error('관리 폴더가 링크이거나 바뀌었어요');
+      const list = Array.isArray(j[sha]) ? j[sha].filter((x) => typeof x === 'string') : [];
       if (list.some((x) => norm(x) === norm(p))) return;
       j[sha] = [...list, p].slice(-8);
       await fs.mkdir(dir(), { recursive: true });
@@ -73,19 +99,20 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
     pickChain = run.catch(() => undefined);
     return run;
   }
-  async function wasPicked(sha, p) { const list = (await readPicked())[sha]; return Array.isArray(list) && list.some((x) => typeof x === 'string' && norm(x) === norm(p)); }
+  async function wasPicked(sha, p) { const j = await readPicked(); if (j === null) return null; const list = j[sha]; return Array.isArray(list) && list.some((x) => typeof x === 'string' && norm(x) === norm(p)); }
   /** 지문이 맞는 사본을 확보. 이미 있으면 지문을 다시 보고, 다르면 .broken으로 옆에 두고(못 옮기면 그 위에) 새로 씀. 쓴 뒤 다시 확인 */
   async function writeCopy(sha, bytes) {
     const d = dir(), dest = copyOf(sha);
     await fs.mkdir(d, { recursive: true });
     if (!(await dirPlain())) throw new Error('관리 폴더가 링크예요(쓰지 않음)');
-    const have = await readChecked(dest, sha).catch(() => null);
+    const have = await readManaged(dest, sha).catch(() => null);
+    if (have && (have.dirLink || have.dirChanged)) throw new Error(have.why);
     if (have && have.ok) return;
     if (have && !have.missing) { try { await fs.rename(dest, `${dest}.broken`); } catch { /* 못 옮기면 아래 이름 바꾸기가 덮음 */ } }
     const tmp = `${dest}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
     await fs.writeFile(tmp, bytes, { flag: 'wx' });
     await fs.rename(tmp, dest);
-    const check = await readChecked(dest, sha).catch((e) => ({ ok: false, why: String(e && e.code || e) }));
+    const check = await readManaged(dest, sha).catch((e) => ({ ok: false, why: String(e && e.code || e) }));
     if (!check.ok) throw new Error(`사본을 확보하지 못했어요: ${check.why}`);
   }
 
@@ -108,12 +135,17 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   async function load(a) {
     try {
       if (!a || typeof a !== 'object' || !SHA.test(a.sha256)) return { status: 'rejected', why: '지문이 sha256이 아니에요' };
-      // 검토 3차: 관리 폴더 자체가 링크면 그 안의 사본·picked.json을 믿지 않고 원본도 읽기 전에 멈춤(다른 곳을 가리키는 폴더로 허용 목록을 바꿔치기 못 하게)
+      // 검토 3·4차: 관리 폴더가 이미 링크면 원본을 읽기 전에 멈춤 · 사본·picked.json은 폴더를 고정해 읽고(readManaged) 그 사이 폴더가 바뀌면 버리고 멈춤.
+      //   보장 범위: 정적 링크와 한 번 바꿔치기. 확인 전에 되돌리는 두 번 바꿔치기는 막지 못함(readManaged 주석) — 그때도 원본 바이트는 지문이 맞아야만.
+      const DIR_WHY = '관리 폴더가 링크이거나 읽는 동안 바뀌었어요(읽지 않음 — 앱 데이터 samples 폴더를 확인하세요)';
       if (!(await dirPlain())) return { status: 'error', why: '관리 폴더가 링크예요(읽지 않음 — 앱 데이터 samples 폴더를 확인하세요)' };
-      const c = await readChecked(copyOf(a.sha256), a.sha256).catch(() => null);
+      const c = await readManaged(copyOf(a.sha256), a.sha256).catch(() => null);
       if (c && c.ok) return { status: 'ok', from: 'copy', bytes: new Uint8Array(c.bytes) };
+      if (c && (c.dirLink || c.dirChanged)) return { status: 'error', why: DIR_WHY };
       if (!wavPath(a.path)) return { status: 'missing', why: '앱 사본이 없고 원래 경로를 몰라요' };
-      if (!(await wasPicked(a.sha256, a.path))) return { status: 'missing', why: '원래 경로 확인 안 함(이 컴퓨터에서 고른 적 없는 경로) — 다시 연결' };
+      const picked = await wasPicked(a.sha256, a.path);
+      if (picked === null) return { status: 'error', why: DIR_WHY };
+      if (!picked) return { status: 'missing', why: '원래 경로 확인 안 함(이 컴퓨터에서 고른 적 없는 경로) — 다시 연결' };
       const s = await readChecked(a.path, a.sha256, true).catch((e) => ({ ok: false, why: String((e && e.code) || e) }));
       if (!s.ok) return { status: s.changed ? 'changed' : 'missing', why: s.missing ? '원래 자리에 파일이 없어요' : s.link ? `원래 자리가 ${s.why}` : s.why };
       await writeCopy(a.sha256, s.bytes);
