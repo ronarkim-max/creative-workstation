@@ -213,7 +213,7 @@ function writeRoute({ car, app, pd = null, txOf, pdTx = null, pdVerify }) {
         return C.ok(null, 'native', { stagedMusic: tx.music.length, preview: safeJson(r.text) });
       }
       if (cap.id === 'app.graph.read') {
-        const r = await app.ask({ op: 'cm-read', ...stagedFor(tx)({ steps: tx.staged.slice() }), ...require('./ai-mcp-app.cjs').readArgs(args) });
+        const r = await app.ask({ op: 'cm-read', ...stagedFor(tx)({ steps: tx.staged.slice() }), ...(args && args.focus !== undefined ? { focus: args.focus } : {}), ...(args && args.hops !== undefined ? { hops: args.hops } : {}) }); // 검토 ④: 고치지 않고 넘김 — 틀린 모양은 app-work-main이 거절
         if (!r || !r.ok) return C.failed(null, 'native', C.CODES.TOOL_ERROR, (r && r.error) || '화면 답 없음', true);
         return C.ok(null, 'native', safeJson(r.text));
       }

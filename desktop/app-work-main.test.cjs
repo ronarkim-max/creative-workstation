@@ -82,8 +82,13 @@ test('SPEED-SLIM-01 app_recipe: 이름만 화면에 묻고(같은 검사·실행
 
 test('FX-03 범위 읽기: app_read_work focus·hops가 화면 질문까지 감(read·cm-read) · 틀린 모양은 화면에 묻지 않고 거절', async () => {
   const { link, sent } = rig((q) => ({ ok: true, text: JSON.stringify({ focus: q.focus ?? null, hops: q.hops ?? null }) }));
-  assert.deepEqual(JSON.parse((await link.ask({ op: 'read', focus: ['node-a', 3], hops: 2 })).text), { focus: ['node-a'], hops: 2 });
-  assert.deepEqual(JSON.parse((await link.ask({ op: 'cm-read', steps: [], focus: ['t1'], hops: 9 })).text), { focus: ['t1'], hops: null });
+  assert.deepEqual(JSON.parse((await link.ask({ op: 'read', focus: ['node-a'], hops: 2 })).text), { focus: ['node-a'], hops: 2 });
+  assert.deepEqual(JSON.parse((await link.ask({ op: 'cm-read', steps: [], focus: ['t1'] })).text), { focus: ['t1'], hops: null });
+  // 검토 ④: 모양이 틀린 범위는 고쳐서 보내지 않고 거절(빈 범위 = 기본 읽기로 바뀌면 AI가 다른 것을 읽음)
+  for (const bad of [{ focus: ['node-a', 3] }, { focus: [3] }, { focus: [''] }, { focus: ['x'.repeat(161)] }, { focus: Array.from({ length: 65 }, (_, i) => `n${i}`) }, { focus: 'node-a' }, { hops: 9 }, { hops: -1 }, { hops: 1.5 }]) {
+    await assert.rejects(link.ask({ op: 'read', ...bad }), /focus|hops/, JSON.stringify(bad).slice(0, 80));
+    await assert.rejects(link.ask({ op: 'cm-read', steps: [], ...bad }), /focus|hops/);
+  }
   assert.equal(sent.length, 2);
   const asked = [];
   const work = { ask: async (q) => { asked.push(q); return q.op === 'ready' ? { ok: true, text: '짓는 중' } : { ok: true, text: '{}' }; } };
@@ -92,9 +97,15 @@ test('FX-03 범위 읽기: app_read_work focus·hops가 화면 질문까지 감(
   const run = { started: Date.now(), servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false };
   assert.equal((await m._call(run, av, 'app_read_work', { focus: ['node-x'], hops: 1 })).isError, false);
   assert.deepEqual(asked.filter((q) => q.op === 'read').at(-1), { op: 'read', focus: ['node-x'], hops: 1 });
-  assert.equal((await m._call(run, av, 'app_read_work', { focus: 'node-x' })).isError, true);
-  assert.equal((await m._call(run, av, 'app_read_work', { hops: 7 })).isError, true);
+  for (const bad of [{ focus: 'node-x' }, { focus: [3] }, { focus: ['ok', 3] }, { focus: [''] }, { focus: Array.from({ length: 65 }, (_, i) => `n${i}`) }, { hops: 7 }, { hops: 1.5 }]) {
+    const r = await m._call(run, av, 'app_read_work', bad);
+    assert.equal(r.isError, true, JSON.stringify(bad).slice(0, 80)); assert.match(r.text, /focus|hops/);
+  }
   assert.equal(asked.filter((q) => q.op === 'read').length, 1);
   const tool = require('./ai-mcp-app.cjs').APP_TOOLS.find((t) => t.name === 'app_read_work');
   assert.deepEqual(Object.keys(tool.inputSchema.properties), ['focus', 'hops']); assert.match(tool.description, /partial/);
+  // Code Mode 길(app.graph.read·app.work.read)은 broker가 같은 READ_SCHEMA로 먼저 거절(cm-contract validate — 고치지 않음)
+  const C = require('./cm-contract.cjs');
+  for (const bad of [{ focus: [3] }, { focus: ['ok', ''] }, { focus: Array.from({ length: 65 }, () => 'a') }, { hops: 7 }, { hops: 1.5 }]) assert.ok(C.validate(tool.inputSchema, bad).length > 0, JSON.stringify(bad).slice(0, 60));
+  assert.deepEqual(C.validate(tool.inputSchema, { focus: ['a'], hops: 2 }), []);
 });

@@ -103,6 +103,16 @@ def op(p): return root
   for (const [k, v] of [['period', 2], ['expr', 'absTime.frame'], ['text', 'bye'], ['wire', false], ['extra', true]]) assert.notEqual(run({ ...base, [k]: v }), f0, `${k}가 바뀌면 다름`);
   assert.equal(run(base, R.TD_FP_CODE.replace(`LIMIT = ${R.TD_LIMIT}`, 'LIMIT = 2')), null, '상한을 넘으면 지문 없음(모름)');
   assert.ok(!/\.(destroy|create|copy|save)\(|\.val\s*=|\.expr\s*=|\.text\s*=/.test(R.TD_FP_CODE), '읽기 전용(바꾸는 부름 없음)');
+  // 검토 FX-04②: 부분 읽기 예외(inputs·pars()·파라미터 하나·DAT text)면 지문을 내지 않음(모름) — 예외 이름을 해시에 넣어 '같은 지문'이 되면 사람 편집을 못 봄
+  const runP = (patch) => R.tdFingerprintFrom(execFileSync('python3', ['-I', '-c', `${prelude}\n${patch}\n${R.TD_FP_CODE}`, JSON.stringify(base)], { encoding: 'utf8' }));
+  assert.equal(runP("def _bad(s):\n    raise RuntimeError('cook')\nO.pars = _bad"), null, 'pars() 예외 → 모름');
+  assert.equal(runP("type(noise).inputs = property(lambda s: (_ for _ in ()).throw(RuntimeError('x')))"), null, 'inputs 예외 → 모름');
+  assert.equal(runP("P.isDefault = property(lambda s: (_ for _ in ()).throw(RuntimeError('x')))"), null, '파라미터 하나 예외 → 모름');
+  assert.equal(runP("type(dat).text = property(lambda s: (_ for _ in ()).throw(RuntimeError('x')))"), null, 'DAT text 예외 → 모름');
+  const out = execFileSync('python3', ['-I', '-c', `${prelude}\nO.pars = lambda s: (_ for _ in ()).throw(RuntimeError('cook'))\n${R.TD_FP_CODE}`, JSON.stringify(base)], { encoding: 'utf8' });
+  assert.match(out, /"why": "partial read: pars/, '왜 모르는지 적음');
+  const g = execFileSync('python3', ['-I', '-c', `${prelude}\n${R.TD_FP_CODE}\nprint(sorted(k for k in globals() if not k.startswith('__') and k not in ('json','sys','M','P','O','S','noise','dat','lvl','kids','proj','sysop','root','op')))`, JSON.stringify(base)], { encoding: 'utf8' });
+  assert.match(g.trim().split('\n').at(-1), /^\[\]$/, '실행 전역에 남기는 이름 없음(h·n·why·walk·hashlib 안 흘림)');
 });
 
 test('제품 길: 사람이 Max에서 직접 고친 뒤 → Code Mode 다음 쓰기 = stale 거절(보내지 않음) · 자리만 옮긴 것은 안 부딪힘', async (t) => {
