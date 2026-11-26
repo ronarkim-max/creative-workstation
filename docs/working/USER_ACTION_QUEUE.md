@@ -164,3 +164,23 @@
 - **UA-20261112-R3-1 ADR-02 결정(R3-Q2):** 권장안 ①(식을 닫힘 함수로 — 권한 변화 없음)을 시작해도 되는가. 보고: `pk-reports/ADR-02-comparison-R3.md`.
 - **UA-20261112-R3-2 마이크 실장치:** 실행본에서 구조 화면 → 조절 입력 우클릭 → "마이크 켜기" → 말하거나 소리 내 보기. 켜지는지 · 세기/음높이 숫자가 움직이는지 · 끄기가 되는지. (사용자 없이 마이크를 켜지 않았음.)
 - **UA-20261112-R3-3 GitHub 릴리즈:** `cw-verify-r0\Creative-Workstation-R3-5460a3a-Windows.zip`을 Releases에 올리기(이 세션은 권한 없음). 설명 글은 같은 폴더의 `RELEASE-NOTES-r3-5460a3a.md`.
+
+## 11-26 FINAL-COMPLETION 정리(총괄 · 전수조사 [FINAL_COMPLETION_MASTER_PLAN](FINAL_COMPLETION_MASTER_PLAN.md) 기준 — 위 표의 상태 칸을 아래로 고쳐 읽는다 · 옛 줄은 기록으로 남김)
+| 번호 | 고친 상태 | 근거 |
+|---|---|---|
+| 55 | **TD 몫 풀림**(PC에서 TD 다리가 붙음 · CW-BRIDGE-HOME 고정 자리) — 남은 것 없음 | CORE_GUIDE_STATUS 반복 기록 · ART_INTERPLAY 4b(PC P55 TD 실연결) |
+| 76 | **①~④ PC 확인됨**(TD·Max 수신 실사용 — CORE-GUIDE-R R1) · ⑤만 대기 | CORE_GUIDE_STATUS R1 |
+| 82 | TD 왕복 p50 7.6/p95 10.3 ms · Max 1.3/2.9 ms 실측(P50) — 내장 Blender·Pd·loopback 표만 대기 | CURRENT_STATE 11-25 12:35 |
+| 88 | Max 5002 실연결 6/6(11-25) — Node for Max 사라짐 원인(FX-19)은 조사 중, 다시 나면 그때 요청 | CODE_MODE_CM07 3차 |
+| AIX-2 | **①② 대조 끝**(event-order·feedback-delay 같음 · envelope 새 판정기로 재판정 통과) · 남은 것 = delay-scopes·delay-scopes-sig 재녹음(반복·48 kHz·벡터 크기 기록) | AI_EXT_AIX2_PC 정정 절 |
+| CM-T05 | PC 실모델 벤치 3판으로 실제 부름 확인됨 · 남은 것 = Windows 격리 확인만 | CODE_MODE_CM07_BENCH 3차 |
+
+새로 생긴 사용자 몫(FINAL-COMPLETION · 사람만 할 수 있는 것):
+| 번호 | 종류 | 내용 | 막는 것 |
+|---|---|---|---|
+| FC-1 | 사람 청취 | 음악·Pd·INTERPLAY 소리를 귀로(요청표 39·75·77·102와 같이) — 지금까지 귀 확인 0건 | C 영역 음질 판정 |
+| FC-2 | 사람 UAT | 실제로 한 작품을 만들며 조작 방식·철학 충돌 확인(Notion 17절) | H 영역 · 혁신 판정 |
+| FC-3 | 결정 | 메시 편집 모드(점·변·면)를 넣을지 — 새 기능(GPT 상의) | D-04 |
+| FC-4 | 결정 | 바깥 앱(TD·Max) 구조 편집(Max 선 잇기/끊기)·바깥 앱 자체 Undo 통합 — 새 기능 여부 | A-08·A-23 |
+| FC-5 | 결정 | Code Mode 기본값(CM-08) — 재벤치 n≥3 뒤 다시 물음(11-26 답) | B08 |
+| FC-6 | 실기기 | Ableton Live 실연결(사용자 "나중에") — 다시 물을 시점 | A·Notion 4앱 동시 |
