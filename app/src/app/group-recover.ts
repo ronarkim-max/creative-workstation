@@ -19,6 +19,8 @@ import type { Group, Ports, StepEngine } from '../loop/external-group.ts'
 import { structureStores, type StructureSource } from '../loop/td-structure.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { appNotice } from './app-notice.ts'
+import { appRunStore, type RunApp } from '../loop/app-run.ts'
+import { bridgeValues, type BridgeKey } from './bridges.ts'
 import { externalGroups, type GroupStore } from './external-group.ts'
 import { APP_NAME, appsOf, groupPorts, problems } from './undo-group.ts'
 
@@ -26,24 +28,40 @@ const SRC: Partial<Record<StepEngine, StructureSource>> = { td: 'td', blender: '
 type Bridge = { blendRequest?: unknown; cmAdopt?: unknown } | undefined
 const bridge = (): Bridge => (globalThis as unknown as { creativeConnections?: Bridge }).creativeConnections
 
+const RUN: Partial<Record<StructureSource, RunApp>> = { td: 'touchdesigner', blender: 'blender', max: 'max' }
+const BRIDGE: Partial<Record<StructureSource, BridgeKey>> = { max: 'max', ableton: 'ableton' }
+/**
+ * 그 앱이 **지금** 이어져 있나(Codex 검토: 구조를 한 번 받은 것만으로는 아님). 데스크톱 앱 실행기(appRunStore)가 그 앱을 보고 있으면 'connected'일 때만,
+ * Max·Live 다리 상태(bridgeValues)가 'waiting'(끊김)이면 아님. 둘 다 모르면(브라우저·가짜 다리) 구조를 받은 것으로.
+ */
+export function connectedNow(s: StructureSource): boolean {
+  const run = RUN[s] ? appRunStore.of(RUN[s]!) : undefined
+  if (run && run.state !== 'connected') return false
+  const br = BRIDGE[s] ? bridgeValues.get(BRIDGE[s]!) : undefined
+  return !(br && br.state === 'waiting')
+}
 /** 지금 말하는 엔진만 남긴 길(나머지는 엔진이 waiting으로 둠) */
 export function readyPorts(all: Ports, store: DocumentStore | null, has: (s: StructureSource) => boolean = (s) => structureStores[s].get() !== null, b: Bridge = bridge()): Ports {
   const out: Ports = {}
   for (const [k, port] of Object.entries(all) as [StepEngine, Ports[StepEngine]][]) {
     const src = SRC[k]
-    const ok = src ? has(src) : k === 'internal' || k === 'embedded-blender' ? !!store : k === 'cm-blender' ? !!b?.blendRequest : k === 'cm-ext' ? !!b?.cmAdopt : false
+    const ok = src ? has(src) && connectedNow(src) : k === 'internal' || k === 'embedded-blender' ? !!store : k === 'cm-blender' ? !!b?.blendRequest : k === 'cm-ext' ? !!b?.cmAdopt : false
     if (ok && port) out[k] = port
   }
   return out
 }
 
-/** 되돌린 묶음 하나의 알림 글 */
+/** 되돌린 묶음 하나의 알림 글. 되돌림(undone)과 '적용되지 않았던 것으로 확인'(not-applied)을 따로 센다(Codex 검토 ①) */
 export function recoveredText(g: Group): string {
   const n = g.steps.length, apps = appsOf(g).join('·')
-  const back = g.state.filter((s) => s === 'undone' || s === 'not-applied').length
+  const undone = g.state.filter((s) => s === 'undone').length, never = g.state.filter((s) => s === 'not-applied').length
   const head = `지난 실행에서 끝나지 않은 묶음 「${g.label}」(${apps})`
-  if (g.phase === 'rolled-back' || g.phase === 'undone') return `${head} — ${back ? `앞서 바뀐 ${back}곳을 원래 값으로 되돌렸어요(앱이 답함)` : '바뀐 곳이 없었어요'}${back < n ? ` · ${n - back}곳은 보내지 않았거나 그대로였어요` : ''} · 이 기록은 작품 파일이 아니라 이 컴퓨터의 작업 기록이에요`
-  return `${head} — ${back}/${n}곳만 원래 값 · ${problems(g)}`
+  const neverNote = never ? ` · ${never}곳은 적용되지 않았던 것으로 확인(보낼 것 없음)` : ''
+  if (g.phase === 'rolled-back' || g.phase === 'undone') {
+    const rest = n - undone - never
+    return `${head} — ${undone ? `앞서 바뀐 ${undone}곳을 원래 값으로 되돌렸어요(앱이 답함)` : '바뀐 곳이 없었어요'}${neverNote}${rest > 0 ? ` · ${rest}곳은 보내지 않았거나 그대로였어요` : ''} · 이 기록은 작품 파일이 아니라 이 컴퓨터의 작업 기록이에요`
+  }
+  return `${head} — ${undone + never}/${n}곳만 원래 값(되돌림 ${undone}${never ? ` · 적용 안 됐던 것 ${never}` : ''}) · ${problems(g)}`
 }
 const waitingText = (g: Group, missing: string[]) => `지난 실행에서 끝나지 않은 여러 앱 묶음 「${g.label}」 — ${missing.join('·')} 연결을 기다려요 · 붙으면 우리가 넣은 값 그대로인 곳만 원래 값으로 되돌려요(그새 사람이 바꾼 값은 덮지 않음)`
 
@@ -73,7 +91,8 @@ export function useGroupRecovery(store: DocumentStore | null): void {
       try { do { again = false; if (!externalGroups.all().some((g) => g.run !== externalGroups.runId && !['committed', 'rolled-back', 'needs-person', 'undone'].includes(g.phase))) break; await recoverOnce(externalGroups, readyPorts(groupPorts(ref.current), ref.current), told) } while (again && live) } catch { /* 다음 연결에서 다시 */ } finally { busy = false }
     }
     const t = setTimeout(() => { void go() }, 0)
-    const offs = (Object.keys(structureStores) as StructureSource[]).map((s) => structureStores[s].subscribe(() => { void go() }))
+    // 연결 사건: 바깥 앱 구조가 옴 · 앱 실행기 상태 · Max·Live 다리 상태(다시 이어짐)
+    const offs = [...(Object.keys(structureStores) as StructureSource[]).map((s) => structureStores[s].subscribe(() => { void go() })), appRunStore.subscribe(() => { void go() }), bridgeValues.subscribe(() => { void go() })]
     return () => { live = false; clearTimeout(t); offs.forEach((f) => f()) }
   }, [])
 }

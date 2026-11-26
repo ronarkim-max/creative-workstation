@@ -9,8 +9,8 @@ import type { Version } from '../loop/branch.ts'
 import { createDocumentStore, type DocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { transaction } from './editing.ts'
-import { VERSIONS_KEY, versionsText } from './recovery.ts'
-import { keepPreviousVersionsAll, restoreVersions, useVersionAutosave } from './version-autosave.ts'
+import { PREVIOUS_VERSIONS_KEY, VERSIONS_KEY, versionsText } from './recovery.ts'
+import { keepPreviousVersionsAll, restoreVersions, restoreVersionsInto, useVersionAutosave } from './version-autosave.ts'
 import { toSaved } from './version-save.ts'
 
 type W = { slot: string; at: number; text: string }
@@ -87,5 +87,81 @@ describe('FX-02 version-autosave', () => {
     expect((await restoreVersions(wid, 'recovery')).at).toBe(300)
     setBridge(undefined); localStorage.clear()
     expect((await restoreVersions(wid, 'recovery')).versions).toHaveLength(0)
+  })
+
+  // ---- Codex 검토(11-26) 보강 ----
+  it('② 더 새 기록이 빈 목록이어도 그것을 씀(사람이 지운 버전을 되살리지 않음) — 반대도', async () => {
+    const v = mkVersion(), wid = 'work-1'
+    localStorage.setItem(VERSIONS_KEY, versionsText(wid, [toSaved(v)], 100))
+    setBridge({ autosaveDisk: () => Promise.resolve({ status: 'ok', text: versionsText(wid, [], 200), file: 'x', broken: 0 }) })
+    let r = await restoreVersions(wid, 'recovery')
+    expect(r.at).toBe(200); expect(r.versions).toHaveLength(0)
+    localStorage.setItem(VERSIONS_KEY, versionsText(wid, [], 300))
+    setBridge({ autosaveDisk: () => Promise.resolve({ status: 'ok', text: versionsText(wid, [toSaved(v)], 100), file: 'x', broken: 0 }) })
+    r = await restoreVersions(wid, 'recovery')
+    expect(r.at).toBe(300); expect(r.versions).toHaveLength(0)
+  })
+
+  it('③ 늦게 온 복원 답: 그사이 다른 작품으로 바뀌었거나 새 복원이 시작됐으면 버림 · 복원을 기다리는 동안 자동 저장이 남은 기록을 덮지 않음', async () => {
+    const v = mkVersion(), A = createDocumentStore(createSeedProject()), wid = A.getSnapshot().document.id
+    localStorage.setItem(VERSIONS_KEY, versionsText(wid, [toSaved(v)], 100))
+    let answer: (x: unknown) => void = () => undefined
+    setBridge({ autosaveDisk: (a: { action: string }) => (a.action === 'read' ? new Promise((r) => { answer = r }) : Promise.resolve({ status: 'written', file: 'x' })) })
+    const applied: number[] = []
+    const view = render(<Probe versions={[]} original={A} paused={false} warn={() => undefined} />)
+    const p = restoreVersionsInto(wid, 'recovery', (r) => applied.push(r.versions.length))
+    act(() => { vi.advanceTimersByTime(1500) }) // 빈 목록 자동 저장이 돌 때
+    expect(JSON.parse(localStorage.getItem(VERSIONS_KEY)!).versions).toHaveLength(1) // 남은 기록 그대로
+    // 그사이 다른 작품(B)으로 바뀜
+    const B = createDocumentStore({ ...createSeedProject(), id: 'other-work' as never })
+    view.rerender(<Probe versions={[]} original={B} paused={false} warn={() => undefined} />)
+    await act(async () => { answer({ status: 'none', broken: 0 }); await p })
+    expect(applied).toEqual([]) // A의 버전을 B에 붙이지 않음
+    // 같은 작품에서 새 복원이 앞의 것을 대신하면 앞의 늦은 답은 버림
+    view.rerender(<Probe versions={[]} original={A} paused={false} warn={() => undefined} />)
+    const first = restoreVersionsInto(wid, 'recovery', (r) => applied.push(100 + r.versions.length))
+    const firstAnswer = answer
+    const second = restoreVersionsInto(wid, 'recovery', (r) => applied.push(200 + r.versions.length))
+    await act(async () => { answer({ status: 'none', broken: 0 }); firstAnswer({ status: 'none', broken: 0 }); await first; await second })
+    expect(applied).toEqual([201])
+  })
+
+  it('④ 다른 작품으로 바꾸기 직전: 아직 안 쓴 지금 버전 값을 먼저 쓰고 직전 작업 칸으로(저장소·디스크)', async () => {
+    const writes: W[] = []
+    setBridge({ autosaveDisk: (a: W & { action: string }) => { writes.push({ slot: a.slot, at: a.at, text: a.text }); return Promise.resolve({ status: 'written', file: 'x' }) } })
+    const v = mkVersion()
+    render(<Probe versions={[v]} original={createDocumentStore(createSeedProject())} paused={false} warn={() => undefined} />)
+    act(() => { vi.advanceTimersByTime(900) })
+    set(v, 0.55); act(() => { vi.advanceTimersByTime(100) }) // 자동 저장 기다림(0.8초) 전에
+    keepPreviousVersionsAll()
+    expect(amountOf(localStorage.getItem(PREVIOUS_VERSIONS_KEY))).toBe(0.55)
+    expect(writes.filter((w) => w.slot === 'previous-versions').map((w) => amountOf(w.text)).at(-1)).toBe(0.55)
+    const n = writes.length
+    act(() => { vi.advanceTimersByTime(3000) }) // 기다리던 타이머는 취소됨(같은 것을 또 쓰지 않음)
+    expect(writes.length).toBe(n)
+  })
+
+  it('⑤ 이 컴퓨터 저장소는 됐는데 디스크 쓰기만 실패(거절·예외)해도 알림', async () => {
+    for (const bad of [() => Promise.reject(new Error('ipc down')), () => { throw new Error('sync') }]) {
+      const warn = vi.fn(), v = mkVersion()
+      setBridge({ autosaveDisk: bad })
+      const view = render(<Probe versions={[v]} original={createDocumentStore(createSeedProject())} paused={false} warn={warn} />)
+      set(v, 0.42); act(() => { vi.advanceTimersByTime(900) })
+      await act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve() })
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/버전 자동 저장 파일을 쓰지 못했어요.*이 컴퓨터 저장소에는 남아 있어요/))
+      view.unmount()
+    }
+  })
+
+  it('⑥ 버전 목록이 계속 새로 바뀌어(effect 다시 돎) 0.3초마다 다시 걸어도 첫 바뀜부터 2초에는 씀', () => {
+    const v = mkVersion(), original = createDocumentStore(createSeedProject())
+    const view = render(<Probe versions={[v]} original={original} paused={false} warn={() => undefined} />)
+    act(() => { vi.advanceTimersByTime(900) })
+    localStorage.removeItem(VERSIONS_KEY)
+    set(v, 0.61)
+    for (let i = 0; i < 6; i++) { act(() => { vi.advanceTimersByTime(300) }); view.rerender(<Probe versions={[{ ...v }]} original={original} paused={false} warn={() => undefined} />) }
+    expect(localStorage.getItem(VERSIONS_KEY)).toBeNull() // 1.8초: 아직
+    act(() => { vi.advanceTimersByTime(200) }) // 2.0초
+    expect(amountOf(localStorage.getItem(VERSIONS_KEY))).toBe(0.61)
   })
 })

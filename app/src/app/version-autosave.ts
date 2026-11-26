@@ -19,6 +19,10 @@ const local = (): Storage | null => { try { return window.localStorage } catch {
 const disk = () => window.creativeConnections?.autosaveDisk
 /** 이번 실행에서 마지막으로 쓴 버전 기록 글(직전 작업으로 옮길 때 디스크에도 같은 글 — 이 컴퓨터 저장소에 못 썼어도) */
 let lastText: string | null = null
+/** 지금 열린 원래 작품 id(늦은 복원 답 거르기 — Codex 검토 ③) · 지금 버전을 바로 쓰는 길(바꾸기 직전 — ④) · 복원을 기다리는 수(그동안 자동 저장이 남은 기록을 덮지 않음 — ③) */
+let currentWork: string | null = null
+let flushNow: (() => void) | null = null
+let restoring = 0, restoreGen = 0
 
 /** 버전 기록 한 번 쓰기 = 이 컴퓨터 저장소 + (데스크톱) 디스크 칸 'versions'. warn = 사람에게 알릴 글(빈 글 = 문제없음) */
 export function persistVersions(workId: string, versions: readonly Version[], at: number, warn: (m: string) => void): void {
@@ -30,13 +34,16 @@ export function persistVersions(workId: string, versions: readonly Version[], at
   const d = disk()
   if (!d) { if (w) warn(w); return }
   let sent: ReturnType<typeof d>
-  try { sent = d({ action: 'write', slot: 'versions', at, text }) } catch { if (w) warn(w); return }
+  // Codex 검토 ⑤: 디스크 쓰기만 실패(예외·거절·답 없음)해도 알림
+  const diskFail = (why: string) => warn(w ? `${w} · 앱 데이터 폴더 파일에도 버전을 쓰지 못했어요(${why})` : `버전 자동 저장 파일을 쓰지 못했어요(${why}) · 이 컴퓨터 저장소에는 남아 있어요`)
+  const msg = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  try { sent = d({ action: 'write', slot: 'versions', at, text }) } catch (e) { diskFail(msg(e)); return }
   void Promise.resolve(sent).then((r) => {
-    if (!r) { if (w) warn(w); return }
+    if (!r) { diskFail('답 없음'); return }
     if (r.status === 'written') { if (w) warn(`${w} — 앱 데이터 폴더(autosave)의 파일에는 버전을 남겼어요`); return }
     const why = r.status === 'too-big' ? `버전 기록이 ${Math.round(r.bytes / 1048576)} MB로 파일 한도 ${Math.round(r.max / 1048576)} MB를 넘음` : 'detail' in r ? r.detail : r.status
-    warn(w ? `${w} · 앱 데이터 폴더 파일에도 버전을 쓰지 못했어요(${why})` : `버전 자동 저장 파일을 쓰지 못했어요(${why}) · 이 컴퓨터 저장소에는 남아 있어요`)
-  }, () => { if (w) warn(w) })
+    diskFail(why)
+  }, (e: unknown) => diskFail(msg(e)))
 }
 
 /**
@@ -47,9 +54,14 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
   const warnRef = useRef(warn)
   useEffect(() => { warnRef.current = warn })
   useEffect(() => {
+    currentWork = original.getSnapshot().document.id
     if (paused) return
     let timer = 0
-    const flush = () => { pendingSince.current = null; persistVersions(original.getSnapshot().document.id, versions, Date.now(), (m) => warnRef.current(m)) }
+    const flush = () => {
+      if (restoring > 0) { timer = window.setTimeout(flush, 200); return } // 복원 답을 기다리는 동안 빈 목록으로 덮지 않음(바뀜 시각은 그대로)
+      pendingSince.current = null; persistVersions(original.getSnapshot().document.id, versions, Date.now(), (m) => warnRef.current(m))
+    }
+    flushNow = () => { window.clearTimeout(timer); if (restoring === 0) flush() }
     const schedule = () => {
       const at = Date.now()
       if (pendingSince.current === null) pendingSince.current = at
@@ -59,7 +71,7 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
     schedule()
     const offs = versions.map((v) => v.experiment.store.subscribe(schedule))
     // 버전 목록이 바뀌어 다시 걸 때도 pendingSince는 남겨 둔다(목록이 계속 바뀌어도 2초 상한이 이어짐)
-    return () => { window.clearTimeout(timer); offs.forEach((off) => off()) }
+    return () => { window.clearTimeout(timer); offs.forEach((off) => off()); flushNow = null }
   }, [versions, original, paused])
 }
 
@@ -73,12 +85,28 @@ export async function restoreVersions(workId: string, from: 'recovery' | 'previo
   try { r = await d({ action: 'read', slot }) } catch { return mine }
   if (r?.status !== 'ok') return mine
   const theirs = parseVersions(r.text, workId)
-  if (!theirs.versions.length) return mine
-  return !mine.versions.length || (theirs.at ?? 0) > (mine.at ?? 0) ? theirs : mine
+  // Codex 검토 ②: 목록 길이가 아니라 쓴 시각으로(더 새 빈 목록 = 사람이 버전을 지운 것 — 되살리지 않음). at이 없으면 못 읽은 기록 · 다른 작품
+  if (theirs.at === undefined) return mine
+  return mine.at === undefined || theirs.at > mine.at ? theirs : mine
+}
+
+/**
+ * 복원해서 넣기(Codex 검토 ③): 답이 늦게 오는 동안 다른 작품으로 바뀌었거나 새 복원이 시작됐으면 그 답은 버린다.
+ * 기다리는 동안 버전 자동 저장은 쓰지 않는다(빈 목록이 남은 기록을 덮지 않게 — 끝나면 바뀜 시각부터 다시).
+ */
+export async function restoreVersionsInto(workId: string, from: 'recovery' | 'previous', apply: (r: VersionsRead) => void): Promise<void> {
+  const gen = ++restoreGen
+  restoring++
+  try {
+    const r = await restoreVersions(workId, from)
+    if (gen !== restoreGen || (currentWork !== null && currentWork !== workId)) return
+    apply(r)
+  } finally { restoring-- }
 }
 
 /** 다른 작품으로 바꾸기 직전: 버전 기록을 "직전 작업" 칸으로(이 컴퓨터 저장소 + 디스크) */
 export function keepPreviousVersionsAll(): void {
+  flushNow?.() // Codex 검토 ④: 아직 안 쓴 지금 버전을 먼저 쓴다(기다리던 타이머는 취소) — 복구를 정하기 전(paused)이면 길이 없어 남은 기록 그대로
   const s = local()
   if (s) keepPreviousVersions(s)
   const d = disk(); if (!d) return
