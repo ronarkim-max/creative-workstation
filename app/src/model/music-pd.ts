@@ -4,19 +4,30 @@
  * FUDI = Pd의 말(Pd MCP가 [netreceive]로 보내는 것과 같은 꼴): `obj x y 상자…;` `msg x y …;` `floatatom x y …;` `text x y …;` `connect a o b i;` `clear;`
  * 음: 시퀀서가 음마다 [r cw_pitch](MIDI) · [r cw_vel](0..1) · [r cw_gate](1/0)에 보낸다(단음 — 마지막 음). 기존 트랙 종류는 그대로(새 종류 하나 — ASSUMPTION PD-TRACK).
  * 보이스(W1 FX-07): 같은 음마다 [r cw_note]에 목록 `보이스 음높이 세기`(보이스 1..32 앱 배정 · 놓으면 세기 0) — [poly] 꼴이라 [route 1 2 …]·[unpack]·[clone -s 1 …]으로 받음.
- * 시각(W1 FX-08): 음 켬/끔은 블록 안 오프셋과 함께 Pd 시계로 감 — [vline~]은 표본 정확, [sig~]·[line~]은 Pd 규칙대로 블록 단위(pd-kernel.ts).
+ * 시각(W1 FX-08): 음 켬/끔은 블록 안 오프셋과 함께 Pd 시계로 감 — 표본 정확은 [vline~]처럼 Pd 논리 시간을 쓰는 패치만. [sig~]·[line~]은 Pd 규칙대로 블록 단위(pd-kernel.ts).
  */
 export interface MusicPd { patch: string }
 
 export const PD_PATCH_MAX = 64000
 
-/** 기본 패치: cw_pitch → mtof → osc~ 톱니 대신 사인 두 개(옥타브) → *~ ← 게이트 엔벨로프(vline~ — W1 FX-08: 음 시작이 표본 정확) → dac~ 좌우 */
-export const PD_DEFAULT_PATCH = [
-  'obj 20 20 r cw_pitch;', 'obj 20 50 mtof;', 'obj 20 80 osc~;', 'obj 120 80 *~ 0.5;', 'obj 120 50 * 2;', 'obj 200 80 osc~;',
-  'obj 20 130 +~;', 'obj 20 160 *~;', 'obj 220 20 r cw_gate;', 'obj 220 50 * 0.25;', 'msg 220 80 \\$1 15;', 'obj 220 110 vline~;', 'obj 20 200 dac~;',
-  'connect 0 0 1 0;', 'connect 1 0 2 0;', 'connect 1 0 4 0;', 'connect 4 0 5 0;', 'connect 5 0 3 0;', 'connect 2 0 6 0;', 'connect 3 0 6 1;', 'connect 6 0 7 0;',
-  'connect 8 0 9 0;', 'connect 9 0 10 0;', 'connect 10 0 11 0;', 'connect 11 0 7 1;', 'connect 7 0 12 0;', 'connect 7 0 12 1;',
-].join('\n')
+/**
+ * 기본 패치(W1 검토 ⑨ — 새 Pd 트랙부터 화음): [r cw_note] → [route 1 2 3 4] → 보이스마다 [unpack f f]
+ *   음높이 → mtof → osc~ + (×2 → osc~ × 0.5) → +~ → *~ ← 세기 × 0.2 → [\$1 15( → vline~(표본 정확 시작) · 넷을 dac~ 좌우에 더함.
+ * 보이스 5번부터는 [route]의 마지막 출구로 가서 소리 없음(넷까지 — 고치려면 route·보이스를 늘림). 단음 계약(cw_pitch·cw_vel·cw_gate)은 커널이 그대로 보낸다.
+ * 저장된 작품의 패치 글은 바꾸지 않는다(예전 기본 패치로 만든 트랙은 그 글 그대로 — 단음).
+ */
+export const PD_DEFAULT_PATCH = (() => {
+  const L = ['obj 20 20 r cw_note;', 'obj 20 50 route 1 2 3 4;', 'obj 20 400 dac~;'], C = ['connect 0 0 1 0;']
+  for (let v = 0; v < 4; v++) {
+    const x = 20 + v * 160, b = L.length // unpack mtof osc~ *2 osc~ *~0.5 +~ *~ *0.2 msg vline~
+    L.push(`obj ${x} 90 unpack f f;`, `obj ${x} 120 mtof;`, `obj ${x} 160 osc~;`, `obj ${x + 60} 140 * 2;`, `obj ${x + 60} 170 osc~;`, `obj ${x + 60} 200 *~ 0.5;`, `obj ${x} 240 +~;`, `obj ${x} 330 *~;`,
+      `obj ${x + 90} 120 * 0.2;`, `msg ${x + 90} 150 \\$1 15;`, `obj ${x + 90} 180 vline~;`)
+    C.push(`connect 1 ${v} ${b} 0;`, `connect ${b} 0 ${b + 1} 0;`, `connect ${b + 1} 0 ${b + 2} 0;`, `connect ${b + 1} 0 ${b + 3} 0;`, `connect ${b + 3} 0 ${b + 4} 0;`, `connect ${b + 4} 0 ${b + 5} 0;`,
+      `connect ${b + 2} 0 ${b + 6} 0;`, `connect ${b + 5} 0 ${b + 6} 1;`, `connect ${b + 6} 0 ${b + 7} 0;`, `connect ${b} 1 ${b + 8} 0;`, `connect ${b + 8} 0 ${b + 9} 0;`, `connect ${b + 9} 0 ${b + 10} 0;`,
+      `connect ${b + 10} 0 ${b + 7} 1;`, `connect ${b + 7} 0 2 0;`, `connect ${b + 7} 0 2 1;`)
+  }
+  return [...L, ...C].join('\n')
+})()
 
 /** FUDI 문장 하나의 앞 낱말로 허락하는 것(pd-canvas 하위 패치에 가는 메시지만 — __dsp·__send 같은 실시간 명령은 작품에 두지 않음) */
 const HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text', 'connect', 'disconnect', 'clear', 'coords', 'array'])

@@ -39,9 +39,9 @@ test('@realtime Pd 트랙: 켜기 → 재생(Pd wasm 소리 · 적용 = 목표) 
   expect(p.missed).toBe(0)
   await page.getByRole('button', { name: '정지' }).click()
 
-  // 구조 칸: 앱 안 Pd가 실제로 지은 기본 패치(상자 13개)
+  // 구조 칸: 앱 안 Pd가 실제로 지은 기본 패치(상자 47개 — 보이스 넷, W1 검토 ⑨)
   const panel = page.getByRole('region', { name: 'FM 베이스 Pd 구조' })
-  await expect(panel).toContainText('상자 13개')
+  await expect(panel).toContainText('상자 47개')
   // 사람이 패치 글을 직접 고침 → 한 칸
   const text = panel.getByLabel('FM 베이스 Pd 패치 글')
   await text.fill('obj 10 10 osc~ 220;\nobj 10 40 *~ 0.2;\nobj 10 70 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 2 1;\n')
@@ -65,7 +65,7 @@ test('@realtime Pd 트랙: 켜기 → 재생(Pd wasm 소리 · 적용 = 목표) 
   await expect(panel).toContainText('상자 3개 · 선 3개')
   // 실행 취소: 되돌림 → 문장 → 사람 고침 차례로 → 기본 패치
   for (let i = 0; i < 3; i++) await page.keyboard.press('Control+z')
-  await expect(panel).toContainText('상자 13개')
+  await expect(panel).toContainText('상자 47개')
 })
 
 test('PD-NOINST-01: 음원 없는 빈 트랙은 "소리가 나지 않아요" · Pure Data를 켜면 그 경고가 사라짐(Pd가 소리를 냄)', async ({ page }) => {
