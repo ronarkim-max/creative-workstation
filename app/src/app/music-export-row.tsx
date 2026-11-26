@@ -2,7 +2,7 @@
  * FX-06 음악 내보내기 줄(음악 편집 ⋯ 칸 안 — 새 패널 없음): WAV(섞은 것 + 이벤트 로그) · 스템(들리는 트랙마다 WAV — ZIP 하나로 내려받기 한 번) · 형식 · 진행·취소.
  * 계산은 일꾼 스레드(music-export.ts — 같은 renderMusic, 결과 비트 같음). 예전 exportWav(music-editor.tsx)의 파일 이름·이벤트 로그·알림 글은 그대로.
  */
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Circle, Download, Square, X } from 'lucide-react'
 import { WAV_FORMATS } from '../loop/music-wav.ts'
 import { fmtDb } from '../loop/loudness.ts'
@@ -30,13 +30,15 @@ const pct = (p: ExportProgress | null) => (p && p.total ? Math.floor(((p.job + p
 
 export function useMusicExport(notify: (s: string) => void, wavFormat: string): MusicExportState {
   const [busy, setBusy] = useState<MusicExportState['busy']>(null)
-  const run = useRef<ExportRun | null>(null)
+  const run = useRef<ExportRun | null>(null), live = useRef(true)
+  useEffect(() => { live.current = true; return () => { live.current = false; run.current?.cancel() } }, []) // 화면을 닫으면 내보내기도 멈춤(스레드 끝냄)
   const start = (kind: 'wav' | 'stems', spec: ExportSpec) => {
     if (run.current) return
     const fmt = WAV_FORMATS.find((f) => f.id === wavFormat) ?? WAV_FORMATS[0]!
     const stems = kind === 'stems' ? audibleTracks(spec.music) : []
     if (kind === 'stems' && !stems.length) { notify('들리는 트랙이 없어요(뮤트·솔로를 확인하세요)'); return }
     setBusy({ kind, p: null })
+    if (spec.live?.length) notify(`⚠ 실시간 연결 값(${spec.live.join(' · ')})이 없는 소리로 그려요(같은 작품을 다시 계산) — 들은 그대로 남기려면 재생 중 ● 녹음`) // 내려받기 전에 알림
     spec = { ...spec, name: fileSafe(spec.name) }
     const stemNames = Object.fromEntries(spec.music.tracks.map((t) => [t.id, t.name]))
     const r = exportMusic(spec.music, spec.opts, { mix: kind === 'wav', stems, encode: { format: fmt.format, name: spec.name, stemNames }, onProgress: (p) => setBusy({ kind, p }) })
@@ -47,8 +49,8 @@ export function useMusicExport(notify: (s: string) => void, wavFormat: string): 
       const x = out.summary
       if (kind === 'wav') notify(`WAV 내보냄 · ${fmt.label} · ${spec.what} ${x.seconds.toFixed(2)}초 · 음 ${x.notes}개 · 통합 ${fmtDb(x.lufs)} LUFS · 트루피크 ${fmtDb(x.truePeakDb)} dBTP(근사)${x.clipped ? ` · 클립 ${x.clipped}` : ''}${x.wavClipped ? ` · 넘친 샘플 ${x.wavClipped}` : ''}${x.missing ? ` · 없는 샘플 ${x.missing}개(소리 없음)` : ''}${r.where === 'main' ? ' · 화면 줄에서 그림(스레드 없음)' : ''}${liveNote(spec)}`)
       else notify(`스템 ${x.count}개 내보냄(ZIP 하나) · ${fmt.label} · ${spec.what} — 트랙마다 그 트랙만 솔로(센드 리턴·마스터 포함 · 리미터가 따로 걸려 스템의 합은 섞은 것과 조금 다를 수 있음)${liveNote(spec)}`)
-    }, (e: unknown) => notify(e instanceof ExportCancelled ? '내보내기를 취소했어요 — 파일을 만들지 않았어요' : `내보내기 실패: ${e instanceof Error ? e.message : String(e)}`))
-      .finally(() => { run.current = null; setBusy(null) })
+    }).catch((e: unknown) => { if (live.current) notify(e instanceof ExportCancelled ? '내보내기를 취소했어요 — 파일을 만들지 않았어요' : `내보내기 실패: ${e instanceof Error ? e.message : String(e)}`) }) // 성공 처리 안에서 던진 것도 여기로(검토 11-26)
+      .finally(() => { run.current = null; if (live.current) setBusy(null) })
   }
   return { busy, start, cancel: () => run.current?.cancel() }
 }
@@ -81,7 +83,7 @@ export function useMusicRecord(notify: (s: string) => void, wavFormat: string, n
       const out = await encodeRecorded(r.L, r.R, r.sampleRate, { format: fmt.format, name: fileSafe(name()), stemNames: {} })
       for (const f of out.files) download(new Blob([f.bytes as unknown as BlobPart], { type: 'audio/wav' }), f.name)
       notify(`녹음 WAV 내보냄(들은 그대로 — 처리기 마스터 출력, 실시간 연결 값 포함 · 듣기 볼륨 앞) · ${fmt.label} · ${secs.toFixed(2)}초 · 통합 ${fmtDb(out.summary.lufs)} LUFS · 트루피크 ${fmtDb(out.summary.truePeakDb)} dBTP(근사)${dropped > 0 ? ` · ⚠ 화면이 늦어 ${dropped}프레임을 못 받았어요(그 자리는 빠짐)` : dropped < 0 ? ' · ⚠ 처리기 끝 알림이 없어 받은 데까지' : ''}${out.summary.wavClipped ? ` · 넘친 샘플 ${out.summary.wavClipped}` : ''}`)
-    }, (e: unknown) => notify(`녹음을 못 남겼어요: ${e instanceof Error ? e.message : String(e)}`))
+    }).catch((e: unknown) => notify(`녹음을 못 남겼어요(인코딩 실패): ${e instanceof Error ? e.message : String(e)}`))
   }
   return {
     on: view.on, seconds: view.seconds,
