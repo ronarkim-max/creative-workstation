@@ -12,7 +12,7 @@ export async function moveAndSeen(page: Page, x: number, y: number, opts: { step
     const g = globalThis as unknown as { __cwSeenPointer?: { x: number; y: number } }
     if (g.__cwSeenPointer) return
     g.__cwSeenPointer = { x: NaN, y: NaN }
-    addEventListener('pointermove', (e) => { g.__cwSeenPointer = { x: e.clientX, y: e.clientY } }, { capture: true })
+    ;(globalThis as unknown as { addEventListener(t: string, f: (e: { clientX: number; clientY: number }) => void, o: { capture: boolean }): void }).addEventListener('pointermove', (e) => { g.__cwSeenPointer = { x: e.clientX, y: e.clientY } }, { capture: true })
   })
   await page.mouse.move(x, y, opts)
   await expect.poll(() => page.evaluate(([tx, ty]) => {

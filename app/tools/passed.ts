@@ -28,12 +28,17 @@ export function contentTree(): string {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const tree = contentTree()
   if (process.argv.includes('--mark')) {
-    writeFileSync(file, JSON.stringify({ tree, at: new Date().toISOString(), head: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim() }, null, 1) + '\n')
+    // FX-14: 진짜 종단 묶음 결과(`real`, tools/check-real.ts)는 따로 적히므로 지우지 않고 둔다(어느 내용에서 돌았는지는 real.tree)
+    const prev = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { real?: unknown }) : {}
+    writeFileSync(file, JSON.stringify({ tree, at: new Date().toISOString(), head: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim(), ...(prev.real ? { real: prev.real } : {}) }, null, 1) + '\n')
     console.log(`전체 검사 통과 기록: 내용 ${tree.slice(0, 10)}`)
   } else {
-    const last = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { tree: string; at: string; head: string }) : null
+    const last = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { tree: string; at: string; head: string; real?: { ran: boolean; ok?: boolean; tree?: string; subset?: string[]; at: string; why?: string[]; passed?: number; failed?: number } }) : null
+    const real = last?.real
+    console.log(!real ? '진짜 종단 묶음(check:real): 기록 없음' : !real.ran ? `진짜 종단 묶음(check:real): 안 돌림(${real.at}) — ${(real.why ?? []).join(' · ')}`
+      : `진짜 종단 묶음(check:real${real.subset ? ` — 일부만: ${real.subset.join(' ')}` : ''}): ${real.ok ? '통과' : '실패'} ${real.passed ?? 0}·실패 ${real.failed ?? 0}(${real.at})${real.tree === tree ? ' — 지금 내용' : ' — 그 뒤 내용이 바뀜'}`)
     if (last?.tree === tree) { console.log(`이 내용은 이미 전체 검사를 통과했어요(${last.at}, 그때 HEAD ${last.head}) — 다시 돌릴 필요 없음`); process.exit(0) }
-    console.log(last ? `마지막 전체 통과(${last.at}) 뒤 내용이 바뀌었어요 — 전체 검사가 필요해요` : '전체 검사 통과 기록이 없어요')
+    console.log(last?.tree ? `마지막 전체 통과(${last.at}) 뒤 내용이 바뀌었어요 — 전체 검사가 필요해요` : '전체 검사 통과 기록이 없어요')
     process.exit(1)
   }
 }

@@ -15,6 +15,8 @@
     "check": "npm run typecheck && npm run lint && node tools/inventory-early.ts e2e && vitest run --reporter=default --reporter=json --outputFile=.check/unit.json && node tools/inventory-early.ts unit && npm run check:outside && playwright test && node tools/test-inventory.ts && node tools/passed.ts --mark",
     "check:changed": "node tools/check-changed.ts",
     "check:packaged": "playwright test -c playwright.packaged.config.ts",
+    "check:real": "node tools/check-real.ts",
+    "check:day": "npm run check && npm run check:real",
     "check:outside": "node tools/run-outside.ts --test-concurrency=1 --test-timeout=30000 --test-reporter=dot --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=.check/outside-node.xml ../desktop/*.test.cjs && python3 ../integrations/tests/run.py .check/outside-python.json",
     "check:passed": "node tools/passed.ts",
     "check:inventory": "node tools/test-inventory.ts --names",

@@ -26,6 +26,7 @@ const C = require('./cm-contract.cjs');
 const NOPD = fs.existsSync(DEFAULT_BIN) ? false : `pd-serve 없음(${DEFAULT_BIN})`;
 const NOQJS = findQuickJs() ? false : 'QuickJS 파일 없음';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const { orderRace } = require('./test-order-race.cjs'); // FX-15: 경쟁 시험을 시간이 아닌 사건 순서로
 const save = async (srv) => JSON.parse((await srv.callTool('pd_save_patch', {})).text).text;
 const objLines = (t) => t.split('\n').filter((l) => l.startsWith('#X obj ')).map((l) => l.replace(/^#X obj \d+ \d+ /, '').replace(/;$/, ''));
 
@@ -170,21 +171,6 @@ test('CM-05 ai-mcp 세션 분리: 동시 부름(본래 + 프로그램별 part) �
 
 // ───────── 5~10. 진짜 Pd 엔진 ─────────
 
-// FX-15(W1 11-26): 경쟁 시험의 순서를 시간(sleep 30ms · 부름 시각 겹침)이 아니라 **사건 순서**로 잡는다 — 판정은 그대로.
-// 부하가 크면 A의 run 시작(격리 실행기 띄우기)이 30ms를 넘겨 B가 먼저 lock을 잡거나, A가 B보다 먼저 다 끝나 '기다림·stale'이 안 생겼다(c 1/4 실패 재현, 부하 12~18).
-// orderRace: A가 lock을 잡은 뒤에 B를 시작하고(bStart), A의 엔진 쓰기(pd_apply)는 B가 그 자원을 청할 때까지(또는 열쇠 `release`가 올 때까지) 멈춘다.
-function orderRace(locks, srvA, { releaseOn = null, gateMs = 30000 } = {}) {
-  let aHolder = null, aHeld, bAsked;
-  const held = new Promise((r) => { aHeld = r; }), asked = new Promise((r) => { bAsked = r; });
-  const oAll = locks.acquireAll, oOne = locks.acquire, oCall = srvA.callTool;
-  const see = (holder) => { if (aHolder && holder !== aHolder) bAsked(); };
-  locks.acquireAll = (list, holder, o) => { see(holder); const p = oAll.call(locks, list, holder, o); p.then((a) => { if (a.ok && !aHolder) { aHolder = holder; aHeld(); } }); return p; };
-  locks.acquire = (r, holder, o) => { see(holder); return oOne.call(locks, r, holder, o); };
-  const gate = releaseOn || asked;
-  const timeout = () => new Promise((_, no) => { const t = setTimeout(() => no(new Error(`순서 문: ${gateMs}ms 안에 상대 run이 오지 않음(기다림·병렬이 아님)`)), gateMs); t.unref?.(); });
-  srvA.callTool = async (tool, args) => { if (tool === 'pd_apply' && aHolder) await Promise.race([gate, timeout()]); return oCall.call(srvA, tool, args); };
-  return { aHeld: held, restore: () => { locks.acquireAll = oAll; locks.acquire = oOne; srvA.callTool = oCall; } };
-}
 const prog = (text, n, extra = '') => `
   const out = [];
   for (let i = 0; i < ${n}; i++) {
