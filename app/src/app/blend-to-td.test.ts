@@ -111,10 +111,10 @@ describe('FX-13 Codex 검토 FAIL 고침(A 끊김 이유 · B 다시 연결 · C
     expect(rtTdNote({ ...o, status: 'busy' })?.text).toContain('끊겨')
     expect(rtTdNote({ ...o, ever: false, status: 'idle' })).toBeNull() // 한 번도 안 붙음 = 보낼 곳 없음(조용)
   })
-  it('B: 연결 세대 — connected마다 세대가 늘고 · 같은 그림도 새 세대면 다시 보냄 · 보냄 표시는 그 세대 것', async () => {
+  it('B: 연결 세대 — 붙거나 끊길 때마다 세대가 늘고 · 같은 그림도 새 세대면 다시 보냄 · 보냄 표시는 그 세대 것', async () => {
     const l = new TdLink()
     l.state('connected'); const g1 = l.gen; l.state('waiting'); l.state('connected')
-    expect(l.gen).toBe(g1 + 1); expect(l.ever).toBe(true)
+    expect(l.gen).toBe(g1 + 2); expect(l.ever).toBe(true) // 끊김·붙음 둘 다 새 세대(2차 P2)
     const sent: number[] = []
     const t = new EmbeddedToTd(async () => { sent.push(1); return { status: 'sent' } }, async (u) => pic(u))
     await t.offer('data:same', true, 1); await t.offer('data:same', true, 1)
@@ -122,5 +122,25 @@ describe('FX-13 Codex 검토 FAIL 고침(A 끊김 이유 · B 다시 연결 · C
     await t.offer('data:same', true, 2)
     expect(sent).toHaveLength(2); expect(t.sentFor('data:same', 2)).toBe(true)
     expect(t.statusFor('data:same', 3)).toBe(false) // 새 세대는 아직 아무 상태 없음
+  })
+})
+
+describe('Codex 2차 P2 — 늦게 온 보내기 답이 새 연결 상태를 덮지 않음', () => {
+  it('세대 1에서 보낸 답이 끊김·새 연결 뒤에 오면: not-connected여도 지금 연결(세대 2)을 끊김으로 안 바꿈 · sent여도 끊긴 연결을 붙음으로 안 바꿈 · 그 상태는 옛 세대 것', async () => {
+    tdLink.state('connected'); const g1 = tdLink.gen
+    let answer!: (s: string) => void
+    const t = new EmbeddedToTd(() => new Promise((ok) => { answer = (status) => ok({ status }) }), async (u) => pic(u))
+    const p = t.offer('data:late', true, g1); await Promise.resolve(); await Promise.resolve()
+    tdLink.state('waiting'); tdLink.state('connected'); const g2 = tdLink.gen
+    expect(g2).not.toBe(g1); expect(tdLink.get()).toBe(true)
+    answer('not-connected'); await p
+    expect(tdLink.get(), '살아 있는 새 연결을 끊김으로 안 바꿈').toBe(true)
+    expect(t.statusFor('data:late', g2)).toBe(false); expect(t.statusFor('data:late', g1)).toBe(true)
+    // 반대: 보내는 사이 끊김 → 옛 'sent' 답이 와도 붙음으로 안 바꿈
+    const q = t.offer('data:late2', true, tdLink.gen); await Promise.resolve(); await Promise.resolve()
+    tdLink.state('waiting')
+    answer('sent'); await q
+    expect(tdLink.get(), '끊긴 연결을 다시 붙음으로 안 바꿈').toBe(false)
+    expect(t.sentFor('data:late2', tdLink.gen)).toBe(false)
   })
 })

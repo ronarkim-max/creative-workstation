@@ -74,7 +74,7 @@ describe('CW-309 식 그림 GPU 자원', () => {
 })
 
 describe('보기 전환 멈춤(사용자 11-26 14:4x "코드로") — 문맥을 버리지 않고 다시 씀', () => {
-  it('결과 화면이 100번 생겼다 치워져도(보기 전환): WebGL 문맥은 한 번만 만들고 loseContext(소프트웨어 GL에서 10 s 넘게 막던 것)는 부르지 않음 · 프로그램은 매번 실제로 지움 · 남는 문맥은 상한 안', () => {
+  it('결과 화면이 100번 생겼다 치워져도(보기 전환): WebGL 문맥은 한 번만 만들고 loseContext(소프트웨어 GL에서 10 s 넘게 막던 것)는 부르지 않음 · 프로그램은 다음 그리개가 이어받아 다시 컴파일 안 함 · 남는 문맥은 상한 안', () => {
     const f = fakeGl(); let made = 0
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? (made++, f.gl) : null)) as never)
     for (let i = 0; i < 100; i++) {
@@ -86,14 +86,36 @@ describe('보기 전환 멈춤(사용자 11-26 14:4x "코드로") — 문맥을 
     expect(made).toBe(1); expect(f.calls.lose).toBe(0)
     expect(f.calls.deleteShader).toBe(2) // 셰이더는 처음 한 번만 만듦(다시 컴파일 안 함 — getShaderParameter가 막던 것)
     expect(exprGlPool.size()).toBeLessThanOrEqual(exprGlPool.max)
-    // 동시에 여러 화면(나란히 비교 등) → 각자 문맥 · 모두 치우면 상한만큼만 남고 넘는 것은 그때 버림
+    exprGlPool.drain(); expect(f.live.programs.size).toBe(0)
+  })
+  it('동시 그리개(나란히 비교 등) — 캔버스마다 다른 문맥: 각자 자기 문맥에서만 만들고 지움 · 모두 치우면 묶음은 상한만큼 · 넘친 문맥은 그 문맥의 프로그램을 지우고 버림 · 장부가 문맥마다 맞음', () => {
+    const gls = new Map<object, ReturnType<typeof fakeGl>>()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: object, id: string) { if (id !== 'webgl2') return null; let g = gls.get(this); if (!g) { g = fakeGl(); gls.set(this, g) } return g.gl } as never)
     const many = Array.from({ length: 4 }, () => new ExprPictureRenderer())
-    for (const r of many) r.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1)
+    many.forEach((r, i) => { r.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1); r.draw(ctx2d, [layer(`v + ${i}`)], 0, 0.016, 320, 180, 1) })
+    const all = [...gls.values()]
+    expect(all).toHaveLength(4)
+    for (const g of all) expect(g.live.programs.size).toBe(2) // 남의 문맥에 만들지 않음
     for (const r of many) r.dispose()
     expect(exprGlPool.size()).toBe(exprGlPool.max)
-    expect(f.calls.lose).toBe(4 - exprGlPool.max)
-    expect(f.live.programs.size).toBe(exprGlPool.programs()) // 버린 문맥의 프로그램은 지움 · 남은 것 = 묶음이 든 것
-    exprGlPool.drain(); expect(f.live.programs.size).toBe(0)
+    const lost = all.filter((g) => g.calls.lose > 0), kept = all.filter((g) => g.calls.lose === 0)
+    expect(lost).toHaveLength(4 - exprGlPool.max); expect(kept).toHaveLength(exprGlPool.max)
+    for (const g of lost) { expect(g.live.programs.size).toBe(0); expect(g.calls.deleteProgram).toBe(2) } // 버린 문맥 = 그 문맥에서 지움
+    for (const g of kept) { expect(g.live.programs.size).toBe(2); expect(g.calls.deleteProgram).toBe(0) } // 묶음이 든 것
+    exprGlPool.drain()
+    for (const g of all) expect(g.live.programs.size).toBe(0)
+  })
+  it('장부 이어받기(Codex 2차): A가 만든 프로그램을 B가 이어받아 치우면(묶음 가득) B의 장부로 만든 수 = 지운 수', () => {
+    const f = fakeGl()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : null)) as never)
+    const a = new ExprPictureRenderer(); a.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1); a.draw(ctx2d, [layer('v')], 0, 0.016, 320, 180, 1); a.dispose()
+    expect(a.counters).toEqual({ created: 0, released: 0, unconfirmed: 0 }) // 장부는 묶음으로 넘어감
+    const b = new ExprPictureRenderer(); b.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1)
+    expect(b.counters.created).toBe(2) // A가 만든 두 개를 이어받음(다시 만들지 않음)
+    b.draw(ctx2d, [layer('u * v')], 0, 0.016, 320, 180, 1)
+    exprGlPool.max = 0
+    try { b.dispose() } finally { exprGlPool.max = 2 }
+    expect(b.counters).toMatchObject({ created: 3, released: 3 }); expect(f.live.programs.size).toBe(0)
   })
   it('잃은 문맥은 다시 쓰지 않음(버림) — 새로 만듦', () => {
     const f = fakeGl(); let made = 0
@@ -125,6 +147,31 @@ describe('보기 전환 멈춤 2단계 — 셰이더 만들기를 기다리며 �
     // 걸어 둔 채 치움 → 걸린 프로그램·셰이더도 지움
     done = false
     r.draw(ctx2d, [layer('u * 2.0')], 0, 0.016, 320, 180, 1)
+    r.dispose(); exprGlPool.drain()
+    expect(f.live.programs.size).toBe(0); expect(f.live.shaders.size).toBe(0)
+  })
+})
+
+describe('Codex 2차 P1 — 병렬 컴파일 길의 만드는 중에도 상한', () => {
+  it('서로 다른 식 100개를 한 번씩(고쳐 가며) 그려도: 다 만든 것 + 만드는 중 ≤ 32 · 이번 바퀴에 안 그린 만드는 중은 회수 · 끝나기 전·뒤 섞여도 상한 · 치우고 비우면 0', () => {
+    const f = fakeGl(); const done = new Set<object>()
+    const g = f.gl as unknown as Record<string, unknown>
+    g.getExtension = (n: string) => (n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 99 } : n === 'WEBGL_lose_context' ? { loseContext: () => { f.calls.lose++ } } : null)
+    g.getProgramParameter = (p: object, k: number) => (k === 99 ? done.has(p) : true)
+    const made: object[] = []; const cp = f.gl.createProgram; g.createProgram = () => { const p = cp(); made.push(p); return p }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : id === '2d' ? { putImageData() {} } : null)) as never)
+    vi.stubGlobal('ImageData', class { data: unknown; width: number; height: number; constructor(d: unknown, w: number, h: number) { this.data = d; this.width = w; this.height = h } })
+    const r = new ExprPictureRenderer()
+    for (let i = 0; i < 100; i++) {
+      r.draw(ctx2d, [layer(`u * ${i + 1}.0`)], 0, 0.016, 320, 180, 1)
+      if (i % 3 === 0) { for (const p of made) done.add(p); r.draw(ctx2d, [layer(`u * ${i + 1}.0`)], 0, 0.016, 320, 180, 1) } // 셋에 하나는 끝까지 만들어 씀
+      expect(f.live.programs.size).toBeLessThanOrEqual(32)
+      expect(f.live.shaders.size).toBeLessThanOrEqual(2) // 만드는 중은 그린 식 하나뿐(나머지는 회수)
+    }
+    // 여러 층(여러 식)을 한 바퀴에 — 만드는 중 여럿이 한꺼번에 끝나도 상한
+    const many = Array.from({ length: 40 }, (_, k) => layer(`v * ${k + 1}.0`))
+    r.draw(ctx2d, many, 0, 0.016, 320, 180, 1); for (const p of made) done.add(p); r.draw(ctx2d, many, 0, 0.016, 320, 180, 1)
+    expect(f.live.programs.size).toBeLessThanOrEqual(32)
     r.dispose(); exprGlPool.drain()
     expect(f.live.programs.size).toBe(0); expect(f.live.shaders.size).toBe(0)
   })

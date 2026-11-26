@@ -87,7 +87,7 @@ const center = async (page: Page, sel: string) => { const b = (await page.locato
  * Blender가 그린 그림의 가운데 색 — FX-14(Codex 검토 E): 이 단계에서 **새로 받은 TD 장**을 기다려 그 장의 색을 잼.
  * RT 장면이라 그림은 결과 칸의 숨은 img(화면은 RT) → 그 img를 TD와 같은 방법(긴 변 ≤ 1280 · 아래 줄부터)으로 푼 바이트 = 앞 단계 뒤에 온 TD 장(sha 같음)을 찾음.
  */
-async function renderColour(page: Page, notKey: string | null, td: { frames: TdFrame[] }, after: number): Promise<{ key: string; engine: string; rgb: [number, number, number]; frame: number }> {
+async function renderColour(page: Page, notKey: string | null, td: { frames: TdFrame[] }, after: number /* 이번 편집 직전까지 받은 장의 끝 번호 */): Promise<{ key: string; engine: string; rgb: [number, number, number]; frame: number }> {
   await page.getByRole('button', { name: '결과', exact: true }).click()
   const img = stage(page).locator('img.blend-stage-render')
   await expect(async () => {
@@ -164,10 +164,11 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
 
   // 2) 노드 안에서 색 값(숫자 칸) 고치기: 초록으로 → Blender에서 다시 읽은 값 · Blender가 그린 그림이 초록
   const setNum = async (name: string, v: string) => { const f = graph.getByRole('spinbutton', { name, exact: true }); await f.fill(v); await f.press('Enter'); seq = await evalAfter(page, seq) }
+  const b1 = td.frames.length - 1 // FX-14(Codex 2차): 이번 편집 직전까지 받은 장의 끝 — 그 뒤에 온 장만 '이번 편집 뒤 그림'
   await setNum('BSDF Base Color G', '0.9'); await setNum('BSDF Base Color B', '0.05')
   await expect(base).toHaveAttribute('data-gn-color', '0.1,0.9,0.05,1')
   await expect(me.getByRole('status', { name: '재질 고치기 결과' })).toContainText('실행 취소 한 번')
-  const p1 = await renderColour(page, p0.key, td, p0.frame); numbers.afterGreen = p1
+  const p1 = await renderColour(page, p0.key, td, b1); numbers.afterGreen = p1
   expect(p1.rgb[1], '고친 뒤 그림은 초록이 가장 셈').toBeGreaterThan(p1.rgb[2] + 15); expect(p1.rgb[1]).toBeGreaterThan(p1.rgb[0] + 15)
   await page.screenshot({ path: test.info().outputPath('mat-2-result-green.png') })
   await page.getByRole('button', { name: '구조', exact: true }).click()
@@ -175,6 +176,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
 
   // 3) 출력 소켓 → 입력 소켓 끌어 잇기(Tint → Base Color) → 선 2개 · 그 입력은 '이어짐' → 그림은 Tint의 빨강
   await graph.scrollIntoViewIfNeeded()
+  const b2 = td.frames.length - 1 // 잇기 직전 받은 장의 끝
   const a = await center(page, '[data-testid="mat-graph"] [data-gn-socket="Tint:out:0"]'), b = await center(page, '[data-testid="mat-graph"] [data-gn-socket="BSDF:in:0"]')
   await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 5 }); await page.mouse.move(b.x, b.y, { steps: 5 }); await page.mouse.up()
   seq = await evalAfter(page, seq)
@@ -183,7 +185,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   // 4) RGB 노드의 값(출력에 든 색)을 노드 안에서 고침
   await setNum('Tint Color 값 R', '0.95'); await setNum('Tint Color 값 G', '0.02'); await setNum('Tint Color 값 B', '0.02')
   await expect(graph.locator('[data-gn-node="Tint"] [data-gn-color]')).toHaveAttribute('data-gn-color', '0.95,0.02,0.02,1')
-  const p2 = await renderColour(page, p1.key, td, p1.frame); numbers.afterLinkRed = p2
+  const p2 = await renderColour(page, p1.key, td, b2); numbers.afterLinkRed = p2
   // 이어진 색: EEVEE·Cycles 그림이면 빨강이어야 함. Solid(GPU 없는 기계의 자동 그림)는 Blender의 Solid 보기처럼 재질의 기본 색만 보임 → 그 경우 그림 색은 단언하지 않고 적어 둠
   //   (이어진 색이 진짜 Blender 그림에 닿는지는 integrations/tests/test_blender_mat_nodes.py test_linked_colour_reaches_blenders_own_render가 EEVEE로 확인)
   numbers.linkedPictureChecked = !p2.engine.includes('WORKBENCH')
@@ -218,16 +220,17 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   await expect(graph).toBeVisible(); await expect(me.getByRole('navigation', { name: /지금 보는 곳/ })).toContainText('Cube')
 
   // 9) 실행 취소 ×10(색 G·B · 잇기 · Tint R·G·B · 끊기 · 더하기 · 빼기 · 설정) → 처음 그래프·처음 값 → 그림도 다시 파랑
+  const b3 = td.frames.length - 1 // 실행 취소 직전 받은 장의 끝(같은 파랑으로 돌아와도 옛 장과 구별)
   for (let i = 0; i < 10; i++) { await page.getByRole('button', { name: /^실행 취소/ }).first().click(); seq = await evalAfter(page, seq) }
   await expect(graph).toHaveAttribute('data-gn-nodes', '5'); await expect(graph).toHaveAttribute('data-gn-wires', '1')
   await expect(base).toHaveAttribute('data-gn-color', '0.1,0.2,0.8,1')
   await expect(graph.locator('[data-gn-node="Tint"] [data-gn-color]')).toHaveAttribute('data-gn-color', '0.9,0.1,0.1,1')
   await expect(graph.locator('[data-gn-node="Blend"]').getByRole('combobox', { name: 'Blend blend_type' })).toHaveValue('MIX')
-  const p3 = await renderColour(page, p2.key, td, p2.frame); numbers.afterUndo = p3
+  const p3 = await renderColour(page, p2.key, td, b3); numbers.afterUndo = p3
   expect(p3.key, '재질 지문이 처음과 같음').toBe(p0.key)
   expect(p3.rgb[2]).toBeGreaterThan(p3.rgb[1] + 15)
   for (let k = 0; k < 3; k++) expect(Math.abs(p3.rgb[k]! - p0.rgb[k]!)).toBeLessThan(6)
-  numbers.tdFrames = td.frames.length; numbers.stepFrames = [p0.frame, p1.frame, p2.frame, p3.frame] // 단계마다 새 장(앞 단계 뒤에 온 장 · 색은 그 장에서)
+  numbers.tdFrames = td.frames.length; numbers.stepFrames = [p0.frame, p1.frame, p2.frame, p3.frame]; numbers.editBoundaries = [b1, b2, b3] // 단계마다 새 장(앞 단계 뒤에 온 장 · 색은 그 장에서)
   td.sock.destroy()
   expect(errors).toEqual([])
   mkdirSync(here('../.check'), { recursive: true }); writeFileSync(here('../.check/blend-mat-real-numbers.json'), JSON.stringify(numbers, null, 1))

@@ -47,9 +47,9 @@ export interface PdEngine {
   send(name: string, v: number): boolean
   /** [r 이름]에 수 n개(1이면 수, 여럿이면 목록)를 frames 표본 뒤 Pd 논리 시간에(0 = 바로). 1 예약 · 2 칸이 차서 바로 · 0 받는 곳 없음 */
   at(name: string, n: number, a: number, b: number, c: number, frames: number): number
-  /** 예약 시계 남은 칸(예전 wasm은 Infinity) */
+  /** 예약 시계 남은 칸(예전 wasm은 0 — 미리 보내지 않음) */
   atFree(): number
-  /** pd-canvas 상자를 앞에서부터 n개 지움 → 남은 상자 수(예전 wasm: 'clear' 한 번 → 0) */
+  /** pd-canvas 상자를 앞에서부터 n개 지움 → 1 더 있음 · 0 다 지움 · −1 캔버스 없음(예전 wasm: 'clear' 한 번 → 0) */
   clearSome(n: number): number
   /** [s 이름]으로 나오는 수를 받기 시작 */
   listen(name: string): boolean
@@ -96,7 +96,7 @@ export function pdEngine(mod: WasmModule, sampleRate: number): PdEngine {
       args![0] = a; args![1] = b; args![2] = c
       return x.pde_at(k, n, frames) as number
     },
-    atFree: () => (x.pde_at_free ? (x.pde_at_free() as number) : Infinity),
+    atFree: () => (x.pde_at_free ? (x.pde_at_free() as number) : 0), // 예전 wasm(칸 수를 모름): 0 → 미리 보내지 않음(예전처럼 다음 블록 처음 · 늦음으로 셈) — 순서를 깨지 않는 쪽
     clearSome(n) { if (x.pde_clear_some) return x.pde_clear_some(n) as number; e.fudi('clear;'); return 0 },
     listen(name) { const n = put(name, 0, name.length); return n > 0 && x.pde_listen(n) === 1 },
     take() { const n = x.pde_take() as number, o: Record<string, number> = {}; if (n <= 0) return o; for (const l of cstr(memory, x.pde_replybuf(), n).split('\n')) { const i = l.lastIndexOf(' '); if (i > 0) o[l.slice(0, i)] = Number(l.slice(i + 1)) } return o },
@@ -123,13 +123,18 @@ function afterStatements(t: string, pos: number, n: number) {
   for (let i = pos; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 92) { i++; continue } if (c === 59 && --n === 0) return i + 1 }
   return t.length
 }
+/** Pd 트랙 건강(처리기 보고 pdHealth → Pd 구조 칸 상태 줄): 늦게 보낸 음 · 시계 넘침 · 이유 · 다시 짓는 중 · 저장 글 ≠ 도는 그래프 · 마지막 DSP 다시 짜기 ms·횟수 · 쓴 가장 큰 보이스 번호 */
+export interface PdHealth { late: number; overflow: number; note: string; building: boolean; stale: boolean; dspMs: number; dspN: number; maxVoice: number }
 /** music-dsp가 주는 미리 보기: [from, to) 프레임 안 이 트랙의 음 켬(k 3)·끔(k 0)을 큐 차례대로. visit이 true면 미리 보냄(그 프레임에 다시 부르지 않음) */
 export type PdAhead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean) => void
 // 받지 못한 이유(고정 글 — 소리 스레드에서 글을 만들지 않음)
 const NOTE_APPEND = '이어 짓기 거절(앞 그래프 그대로): ASCII 글만 · 256 KB까지'
 const NOTE_REFUSE = '다시 짓기 거절(앞 그래프 그대로): ASCII 글만 · 256 KB까지'
-const NOTE_FAIL = '다시 짓기 실패 → 앞 패치 글로 되돌림'
-const NOTE_FAIL2 = '다시 짓기 실패 · 앞 패치로 되돌리기도 실패(빈 그래프)'
+const NOTE_FAIL = '다시 짓기 실패 → 앞 패치 글로 되돌림(저장 글과 도는 그래프가 다름)'
+const NOTE_FAIL_NEXT = '다시 짓기 실패 → 그 사이 들어온 최신 글을 지음'
+const NOTE_FAIL2 = '다시 짓기·되돌리기 모두 실패 — 반쯤 지은 그래프라 조용히 멈춤(DSP 꺼짐) · 패치 글을 다시 넣으면 다시 지음'
+const NOTE_CLEAR = '앞 그래프 지우기 실패(앱 안 Pd 캔버스 없음) — 조용히 멈춤(DSP 꺼짐)'
+const clock: () => number = (globalThis as any).performance?.now ? () => (globalThis as any).performance.now() : () => Date.now() // 처리기 범위에 performance가 없으면 Date(ms 단위)
 const ws = (c: number) => c !== c || c === 32 || c === 9 || c === 10 || c === 13 // NaN = 글 처음
 const word = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
 /** 카디널 커널과 같은 모양의 Pd 커널 */
@@ -137,7 +142,9 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
   type P = { engine: 'pd'; patch: string; eng: PdEngine | null; noteId: number; noteP: number; noteV: number; waiting: boolean; buf: Float32Array; at: number; heard: Set<string>
     /** 보이스 i(번호 i+1)의 음 id(-1 빔)·음높이·세기·켠 차례 */ vId: Float64Array; vPitch: Float32Array; vVel: Float32Array; vAge: Float64Array; clock: number
     /** 통째 다시 짓기: 대기 글 · 지우는 중 · 짓는 중인 글과 보낸 자리 · 실패하면 되돌릴 글 */ want: string | null; clearing: boolean; building: string | null; bpos: number; back: string | null
-    /** 지금 이득(0..1) · 받지 못한 글의 이유 · 미리 못 보내고 그 프레임에 보낸 음 수(예약 칸 모자람) · 시계 넘침 수 */ gain: number; note: string; late: number; overflow: number }
+    /** 지금 이득(0..1) · 받지 못한 글의 이유 · 미리 못 보내고 그 프레임에 보낸 음 수(예약 칸 모자람) · 시계 넘침 수 */ gain: number; note: string; late: number; overflow: number
+    /** 마지막으로 받은 작품 글 · 앞 글로 되돌리는 중 · 실패로 멈춤(DSP 꺼짐) · 마지막 DSP 다시 짜기 ms와 횟수 · 쓴 가장 큰 보이스 번호 */ req: string; restoring: boolean; dead: boolean; dspMs: number; dspN: number; maxVoice: number
+    /** 지금 한 번에 지울 상자 수(잰 시간으로 맞춤) */ cslice: number }
   /** 패치에 있는 [s cw_out_…]·[send cw_out_…](같은 Pd 물체 — SEMPORT-05)를 모두 듣기(지은 뒤 — 정규식 없이 훑음 · 새 이름만 글이 생김) */
   function hear(p: P) {
     if (!p.eng) return
@@ -157,47 +164,67 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     const mod = getModule()
     const p: P = { engine: 'pd', patch: g.patch, eng: null, noteId: -1, noteP: 0, noteV: 0, waiting: !mod, buf: new Float32Array(BLOCK * 2), at: BLOCK, heard: new Set(),
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
-      want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0 }
+      want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, maxVoice: 0, cslice: PD_CLEAR_SLICE }
     if (mod) { const eng = pdEngine(mod, SR); if (eng.ok) { eng.fudi(g.patch); eng.fudi('__dsp 1;') } p.eng = eng; hear(p) }
     return p
   }
+  /** from부터 남은 문장이 16개 이하인가(17번째 ';' 앞에서 끝나고 그 뒤는 빈칸뿐) */
+  function smallAppend(t: string, from: number) {
+    const e = afterStatements(t, from, PD_BUILD_SLICE)
+    for (let i = e; i < t.length; i++) { const c = t.charCodeAt(i); if (c !== 32 && c !== 9 && c !== 10 && c !== 13) return false }
+    return true
+  }
   function build(g: any, prev: P | null): P {
     if (!prev || !prev.eng || !prev.eng.ok) return fresh(g)
+    prev.req = g.patch // 저장 글(도는 그래프와 다르면 health.stale)
+    if (prev.dead) { if (accept(g.patch)) { prev.want = g.patch; prev.dead = false } return prev } // 멈춘 뒤: 글을 다시 넣으면(같은 글이어도) 다시 지음
+    if (prev.want !== null && !prev.clearing && prev.building === null && g.patch === prev.patch) { prev.want = null; return prev } // 바꿔 끼우기 전 앞 글로 돌아옴(Undo): 지우지 않고 취소 — 상자 상태 그대로
     const live = prev.want ?? prev.building ?? prev.patch
     if (live === g.patch) return prev // 같은 패치: 상태 이어 씀(대기 중이면 그 대기 그대로)
     if (!accept(g.patch)) { prev.note = NOTE_REFUSE; return prev } // 실패하면 이전 그래프 유지
     if (!busy(prev) && g.patch.startsWith(prev.patch) && !/(^|\n)\s*clear\s*;/.test(g.patch.slice(prev.patch.length))) {
       const from = prev.patch.length
-      if (afterStatements(g.patch, from, PD_BUILD_SLICE + 1) >= g.patch.length) { // 작은 이어 붙이기(MCP가 한 줄씩): 바로 · 소리 끊김 없음
+      if (smallAppend(g.patch, from)) { // 작은 이어 붙이기(16문장까지 — MCP가 한 줄씩): 바로 · 소리 끊김 없음(DSP 켠 채 — 신호 상자마다 Pd가 사슬을 다시 짬)
         if (prev.eng.fudiRange(g.patch, from, g.patch.length) < 0) { prev.note = NOTE_APPEND; return prev }
         prev.patch = g.patch; prev.note = ''; hear(prev); return prev
       }
-      // 큰 이어 붙이기(검토 ⑦): 한 번에 다 보내면 DSP가 켜진 채 상자마다 다시 짜임 → 통째 다시 짓기와 같은 길(줄이고 · 나눠서)
+      // 큰 이어 붙이기(검토 ⑦): 통째 다시 짓기와 같은 길(줄이고 · 나눠서)
     }
-    if (!busy(prev) && prev.patch === g.patch) return prev
-    prev.want = g.patch; prev.note = ''; return prev // 소리를 줄인 뒤 process가 블록 경계에서 바꿔 끼움
+    prev.want = g.patch; return prev // 소리를 줄인 뒤 process가 블록 경계에서 바꿔 끼움
   }
-  /** 블록 경계 한 번(소리가 0일 때): 대기 → 지우기 시작 → 조각 지우기 → 조각 짓기 → 다 지으면 DSP 켜고 걸린 음 다시 보냄 */
+  /** 실패로 멈춤: DSP는 꺼진 채(반쯤 지은 그래프를 켜지 않음) · 이유 · 걸린 음 상태는 남겨 다음에 다 지으면 다시 보냄 */
+  function halt(p: P, note: string) { p.building = null; p.clearing = false; p.want = null; p.restoring = false; p.dead = true; p.note = note }
+  /** 블록 경계 한 번(소리가 0일 때): 대기 → 지우기 시작 → 조각 지우기 → 조각 짓기 → 다 지으면 DSP 켜고 걸린 음 다시 시작 */
   function step(p: P) {
     const e = p.eng!
     if (p.want !== null && !p.clearing && p.building === null) {
-      if (p.back === null) p.back = p.patch // 실패하면 되돌릴 글(되돌리는 중이 아니면 지금 그래프)
+      if (p.back === null && !p.dead) p.back = p.patch // 실패하면 되돌릴 글(마지막으로 다 지은 그래프)
       p.building = p.want; p.want = null; p.bpos = 0; p.clearing = true
       e.fudi('__dsp 0;') // DSP를 끈 채 지우고 지음 — 상자마다 DSP 사슬을 다시 짜지 않게
     }
-    if (p.clearing) { if (e.clearSome(PD_CLEAR_SLICE) > 0) return; p.clearing = false; return }
+    if (p.clearing) { // 한 번에 지울 상자 수를 잰 시간에 맞춤(상자마다 선 수가 달라 개수만으로는 시간이 안 정해짐 — 2차 검토): 0.5 ms 넘으면 반, 0.125 ms 밑이면 두 배(1..PD_CLEAR_SLICE)
+      const t0 = clock(), r = e.clearSome(p.cslice), d = clock() - t0
+      if (d > 0.5 && p.cslice > 1) p.cslice >>= 1; else if (d < 0.125 && p.cslice < PD_CLEAR_SLICE) p.cslice <<= 1
+      if (r < 0) { halt(p, NOTE_CLEAR); return } if (r > 0) return; p.clearing = false; return
+    }
     if (p.building === null) return
     const t = p.building, end = afterStatements(t, p.bpos, PD_BUILD_SLICE)
-    if (end > p.bpos && e.fudiRange(t, p.bpos, end) < 0) { // 엔진이 거절(검토 ④): 앞 패치 글로 다시 지음
-      if (p.back !== null && t !== p.back) { p.want = p.back; p.building = null; p.note = NOTE_FAIL; step(p); return }
-      p.building = null; p.note = NOTE_FAIL2; p.back = null; e.fudi('__dsp 1;'); return
+    if (end > p.bpos && e.fudiRange(t, p.bpos, end) < 0) { // 엔진이 거절(검토 ④)
+      p.building = null
+      if (p.want !== null) { p.note = NOTE_FAIL_NEXT; p.restoring = false; step(p); return } // 그 사이 들어온 최신 글이 이김(사람의 마지막 편집)
+      if (p.back !== null && t !== p.back) { p.want = p.back; p.restoring = true; p.note = NOTE_FAIL; step(p); return } // 마지막으로 다 지은 글로
+      halt(p, NOTE_FAIL2); return
     }
     p.bpos = end
     if (end < t.length) return
-    e.fudi('__dsp 1;'); p.patch = t; p.building = null; p.back = null; hear(p)
-    resend(p)
+    const t0 = clock(); e.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN++ // DSP 사슬 다시 짜기는 쪼갤 수 없음(Pd canvas_start_dsp) — 재어 보고·화면에
+    p.patch = t; p.building = null; p.back = null; p.dead = false
+    if (!p.restoring) p.note = ''
+    p.restoring = false
+    hear(p); resend(p)
   }
-  /** 새 그래프에 지금 걸려 있는 음을 다시(검토 ③⑤ — 짓는 동안 켠 음·그 전부터 걸린 음: 커널 상태와 그래프가 어긋나지 않게) */
+  /** 걸린 음 다시 시작(검토 ③⑤): 짓는 동안 켠 음·그 전부터 걸린 음을 새 그래프에 음 시작으로 다시 보냄 — 상자 상태를 잇는 것이 아니라
+   *  새 그래프에서 그 음들이 **다시 시작**한다(엔벨로프·메시지가 다시 돔). 짓는 동안 끈 음·정지한 음은 안 감 · 커널 상태 = 그래프 */
   function resend(p: P) {
     const e = p.eng!
     if (p.noteId >= 0) { e.at('cw_pitch', 1, p.noteP, 0, 0, 0); e.at('cw_vel', 1, p.noteV, 0, 0, 0); e.at('cw_gate', 1, 1, 0, 0, 0) }
@@ -208,7 +235,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     let v = -1
     for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! < 0) { v = i; break }
     if (v < 0) { let best = Infinity; for (let i = 0; i < PD_VOICES; i++) if (p.vAge[i]! < best) { best = p.vAge[i]!; v = i } at(p, 'cw_note', 3, v + 1, p.vPitch[v]!, 0, off) } // 다 참: 가장 오래된 것을 놓고 씀
-    p.vId[v] = id; p.vPitch[v] = pitch; p.vVel[v] = vel; p.vAge[v] = ++p.clock
+    p.vId[v] = id; p.vPitch[v] = pitch; p.vVel[v] = vel; p.vAge[v] = ++p.clock; if (v + 1 > p.maxVoice) p.maxVoice = v + 1
     at(p, 'cw_note', 3, v + 1, pitch, vel, off)
   }
   function deliverOn(p: P, id: number, pitch: number, vel: number, off: number) {
@@ -225,7 +252,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
   function noteOff(p: P, id: number) { if (p.eng) deliverOff(p, id, 0) }
   function stop(p: P) {
     if (!p.eng) return
-    if (!busy(p)) { p.eng.send('cw_gate', 0); for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! >= 0) p.eng.at('cw_note', 3, i + 1, p.vPitch[i]!, 0, 0) }
+    if (!p.clearing && p.building === null) { p.eng.send('cw_gate', 0); for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! >= 0) p.eng.at('cw_note', 3, i + 1, p.vPitch[i]!, 0, 0) } // 앞 그래프가 살아 있으면(줄이는 중 포함) 끔 · 지우는/짓는 중이면 상태만
     p.noteId = -1; p.vId.fill(-1)
   }
   // 미리 보기 방문(할당 없게 커널 하나에 한 벌). 미리 보낼 수 없으면 false → music-dsp가 그 프레임에 차례대로 부름(다음 블록 처음 — 늦음으로 셈)
@@ -268,7 +295,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     refreshSample() {}, setProbe() {}, readProbe: () => [] as number[], active: held, paramOf: () => NaN,
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */
-    health: (p: P) => ({ late: p.late, overflow: p.overflow, note: p.note }),
+    health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: Math.round(p.dspMs * 100) / 100, dspN: p.dspN, maxVoice: p.maxVoice }),
   }
 }
 

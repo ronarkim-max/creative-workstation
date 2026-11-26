@@ -113,6 +113,15 @@ test('FX-13 Codex FAIL B·D: 같은 장면 그대로 다시 연결 → 새 TD에
   await page.evaluate(() => { const g = globalThis as Any; g.__td.state('waiting'); g.__td.state('connected') })
   await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'sent', { timeout: 20_000 })
   expect((await renders(page)).length).toBe(n + 1)
+  // Codex 2차 P2: 그리는 중에 다시 연결되고 그 옛 그리기가 실패해도 → 실패는 옛 세대 것 → 새 연결에서 다시 그림
+  await page.evaluate(() => { const g = globalThis as Any; g.__failRender = 1; const cc = g.creativeConnections, inner = cc.blendRequest
+    cc.blendRequest = async (r: { type: string; id: number; gen: unknown }) => { if (r.type === 'render' && g.__failRender-- > 0) { await new Promise((ok) => setTimeout(ok, 1500)); return { id: r.id, gen: r.gen, ok: false, error: 'render failed (시험)', code: 'failed' } } return inner(r) } })
+  await page.mouse.move(box.x + 300, box.y + 200); await page.mouse.down(); await page.mouse.move(box.x + 250, box.y + 260, { steps: 4 }); await page.mouse.up()
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'drawing', { timeout: 20_000 })
+  const m = (await renders(page)).length
+  await page.evaluate(() => { const g = globalThis as Any; g.__td.state('waiting'); g.__td.state('connected') }) // 그리는 중에 다시 연결
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'sent', { timeout: 20_000 })
+  expect((await renders(page)).length, '옛 세대의 실패가 새 연결의 다시 그리기를 막지 않음').toBe(m + 1)
 })
 
 test('FX-13 장면 빛이 없는 장면은 예전 그대로(멈추면 결과 화면에 진짜 그림)', async ({ page }) => {
