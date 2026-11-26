@@ -61,7 +61,7 @@ export function useMusicExport(notify: (s: string) => void, wavFormat: string): 
 export function ExportBusy({ x }: { x: MusicExportState }) {
   if (!x.busy) return null
   const n = pct(x.busy.p)
-  return <span className="music-export-busy" role="status" aria-label="내보내기 진행">{x.busy.kind === 'stems' ? '스템' : 'WAV'} 내보내는 중 {n}%{x.busy.p && x.busy.p.jobs > 1 ? ` (${x.busy.p.job + 1}/${x.busy.p.jobs})` : ''}
+  return <span className="music-export-busy" role="status" aria-label="내보내기 진행">{x.busy.kind === 'stems' ? '스템' : 'WAV'} {x.busy.p?.phase === 'write' ? `파일 쓰는 중${x.busy.p.where === 'main' ? '(화면 줄 — 끝날 때까지 취소 안 됨)' : ''}` : `내보내는 중 ${n}%`}{x.busy.p && x.busy.p.jobs > 1 ? ` (${x.busy.p.job + 1}/${x.busy.p.jobs})` : ''}
     <progress max={100} value={n} aria-label="내보내기 진행률" /><button className="music-mini" aria-label="내보내기 취소" title="내보내기 취소" onClick={x.cancel}><X aria-hidden="true" size={12} /></button></span>
 }
 

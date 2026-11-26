@@ -74,8 +74,19 @@ describe('검토 2차: 손·AI로 보낸 Pd 값 표시의 수명', () => {
     const { MusicTransport } = await import('./music-transport.ts')
     const { emptyMusic } = await import('../model/music.ts')
     const tr = new MusicTransport()
-    tr.handPdSent.add('p1'); tr.handPdSent.add('p2')
+    tr.setWork('w1')
+    tr.handPdSent.set('p1', { patch: 'x', work: 'w1' }); tr.handPdSent.set('p2', { patch: 'y', work: 'w1' })
     tr.update({ ...emptyMusic(), tracks: [{ id: 'p1', pd: { patch: 'x' } }, { id: 'p2' }] } as never)
-    expect([...tr.handPdSent]).toEqual(['p1'])
+    expect([...tr.handPdSent.keys()]).toEqual(['p1'])
+  })
+  it('검토 3차: 같은 id의 Pd 트랙이 있어도 패치를 바꿔 끼우면 지움 · 앞 글에 이어 붙이면 그대로(이어 지음) · 다른 작품으로 바뀌면 모두 지움', async () => {
+    const { MusicTransport } = await import('./music-transport.ts')
+    const { emptyMusic } = await import('../model/music.ts')
+    const tr = new MusicTransport(), mus = (patch: string) => ({ ...emptyMusic(), tracks: [{ id: 'p1', pd: { patch } }] }) as never
+    tr.setWork('w1'); tr.handPdSent.set('p1', { patch: 'obj 0 0 r a;\n', work: 'w1' })
+    tr.update(mus('obj 0 0 r a;\nobj 0 0 osc~;\n')); expect(tr.handPdSent.has('p1')).toBe(true) // 이어 붙임
+    tr.update(mus('obj 0 0 r b;\n')); expect(tr.handPdSent.has('p1')).toBe(false) // 바꿔 끼움
+    tr.handPdSent.set('p1', { patch: 'obj 0 0 r b;\n', work: 'w1' })
+    tr.setWork('w2'); tr.update(mus('obj 0 0 r b;\n')); expect(tr.handPdSent.size).toBe(0) // 같은 id·같은 패치라도 다른 작품
   })
 })

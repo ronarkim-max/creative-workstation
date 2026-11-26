@@ -51,10 +51,12 @@ test('@realtime FX-10 3/4 · Bars 4 · 되풀이 구간 없음: 새 MIDI 클립�
   const t = (await cur())!.tracks.find((x) => x.name === 'FM 베이스')!
   expect(t.clip!.length).toBe(12 * 3840); expect(t.clip!.notes.map((n) => n.tick)).toEqual([0]); expect((await cur())!.loop ?? null).toBeNull()
   // 들리는 쪽(처리기 재생기가 보낸 계획): 그 음의 켬이 0 · 12박 · 24박 틱에 — 16박(61440)에는 없음
-  const ons = () => page.evaluate(() => (globalThis as unknown as { __cwMusic: { transport: { sent: { kind: string; tick: number; track: string }[] } } }).__cwMusic.transport.sent.filter((e) => e.kind === 'on').map((e) => e.tick))
-  await expect.poll(async () => (await ons()).some((x) => x >= 2 * 46080), { timeout: 40_000 }).toBe(true)
-  const got = [...new Set(await ons())].filter((x) => x <= 2 * 46080).sort((a, b) => a - b)
-  expect(got.filter((x) => x % 46080 === 0)).toEqual([0, 46080, 92160]); expect(got).not.toContain(61440)
+  // 검토 3차: 그 트랙의 켬만 · 같은 사건의 중복 보고는 하나로 · 0~24박 구간에서 정확히 세 개
+  const ons = (track: string) => page.evaluate((track) => (globalThis as unknown as { __cwMusic: { transport: { sent: { kind: string; tick: number; track: string }[] } } }).__cwMusic.transport.sent.filter((e) => e.kind === 'on' && e.track === track).map((e) => e.tick), track)
+  const tid = (await page.evaluate(() => (globalThis as unknown as { __cwMusic: { transport: { current: { tracks: { id: string; name: string }[] } } } }).__cwMusic.transport.current.tracks.find((x) => x.name === 'FM 베이스')!.id))
+  await expect.poll(async () => (await ons(tid)).some((x) => x >= 2 * 46080), { timeout: 40_000 }).toBe(true)
+  const got = [...new Set(await ons(tid))].filter((x) => x <= 2 * 46080).sort((a, b) => a - b)
+  expect(got).toEqual([0, 46080, 92160]) // 옛 코드: [0, 61440]
   await page.getByRole('button', { name: '정지' }).click()
   if (!(await page.getByRole('button', { name: 'WAV 내보내기' }).isVisible())) await page.getByRole('button', { name: '음악 더 보기' }).click()
   await page.getByRole('button', { name: 'WAV 내보내기' }).click()

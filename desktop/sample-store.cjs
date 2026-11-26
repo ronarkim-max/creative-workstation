@@ -58,7 +58,7 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   /** 관리 폴더 자체가 링크면 쓰지도 읽지도 않음 */
   async function dirPlain() { try { return !(await fs.lstat(dir())).isSymbolicLink(); } catch { return true; /* 아직 없음 — mkdir이 만듦 */ } }
   // 사람이 이 컴퓨터에서 고른 원본 경로(지문 → 경로들) — 작품 파일에 적힌 경로는 여기 있을 때만 읽는다(작품 파일이 아무 파일이나 재 보게 하지 않음)
-  async function readPicked() { try { const r = await readChecked(pickedFile(), null); if (!r.ok) return {}; const j = JSON.parse(r.bytes.toString('utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
+  async function readPicked() { try { if (!(await dirPlain())) return {}; const r = await readChecked(pickedFile(), null); if (!r.ok) return {}; const j = JSON.parse(r.bytes.toString('utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
   let pickChain = Promise.resolve();
   function remember(sha, p) {
     const run = pickChain.then(async () => {
@@ -108,6 +108,8 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   async function load(a) {
     try {
       if (!a || typeof a !== 'object' || !SHA.test(a.sha256)) return { status: 'rejected', why: '지문이 sha256이 아니에요' };
+      // 검토 3차: 관리 폴더 자체가 링크면 그 안의 사본·picked.json을 믿지 않고 원본도 읽기 전에 멈춤(다른 곳을 가리키는 폴더로 허용 목록을 바꿔치기 못 하게)
+      if (!(await dirPlain())) return { status: 'error', why: '관리 폴더가 링크예요(읽지 않음 — 앱 데이터 samples 폴더를 확인하세요)' };
       const c = await readChecked(copyOf(a.sha256), a.sha256).catch(() => null);
       if (c && c.ok) return { status: 'ok', from: 'copy', bytes: new Uint8Array(c.bytes) };
       if (!wavPath(a.path)) return { status: 'missing', why: '앱 사본이 없고 원래 경로를 몰라요' };

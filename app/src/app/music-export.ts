@@ -17,7 +17,7 @@ import type { EncodeRequest, ExportReply, ExportRequest } from './music-export-w
 import { encodeExport, encodeRecording, type ExportEncode, type ExportFile, type ExportSummary } from '../loop/music-export-encode.ts'
 
 export type ExportRender = MusicRender & { track?: string }
-export interface ExportProgress { job: number; jobs: number; done: number; total: number; where: 'worker' | 'main' }
+export interface ExportProgress { job: number; jobs: number; done: number; total: number; where: 'worker' | 'main'; /** 그리기가 끝나고 WAV·ZIP 파일을 쓰는 중(화면 줄에서는 이 동안 취소·진행이 멈춤) */ phase?: 'write' }
 export interface ExportResult { renders: ExportRender[]; out?: { files: ExportFile[]; summary: ExportSummary } }
 export interface ExportRun { promise: Promise<ExportResult>; cancel: () => void; where: 'worker' | 'main' }
 export class ExportCancelled extends Error { constructor() { super('내보내기를 취소했어요') } }
@@ -46,7 +46,7 @@ export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'fi
       w.onmessage = (e: MessageEvent<ExportReply>) => {
         const r = e.data; if (r.id !== id) return
         if (settled) return
-        if (r.kind === 'progress') o.onProgress?.({ job: r.job, jobs: r.jobs, done: r.done, total: r.total, where: 'worker' })
+        if (r.kind === 'progress') o.onProgress?.({ job: r.job, jobs: r.jobs, done: r.done, total: r.total, where: 'worker', ...(r.phase ? { phase: r.phase } : {}) })
         else if (r.kind === 'done') { settled = true; w.terminate(); resolve({ renders: r.renders, ...(r.out ? { out: r.out } : {}) }) }
         else { settled = true; w.terminate(); rej(new Error(r.error)) }
       }
@@ -81,8 +81,8 @@ export function exportMusic(music: PlayMusic, opts: Omit<MusicRenderOptions, 'fi
       }
       out.push({ ...job.finish(), ...(jobs[j]!.track ? { track: jobs[j]!.track } : {}) })
     }
-    // 화면 줄 길: WAV 글쓰기·ZIP 한 번은 끊지 못함 — 그 앞에서 한 번 양보해 눌린 취소를 받고, 진행을 '파일 쓰는 중'(done = total)으로 알림
-    if (o.encode) { o.onProgress?.({ job: jobs.length - 1, jobs: jobs.length, done: 1, total: 1, where: 'main' }); await new Promise((r) => setTimeout(r, 0)) }
+    // 화면 줄 길: WAV 글쓰기·ZIP 한 번은 끊지 못함 — 단계 신호 phase 'write'(화면이 '파일 쓰는 중'으로 보임)를 보내고, 한 번 양보해 그려지게·눌린 취소를 받음
+    if (o.encode) { o.onProgress?.({ job: jobs.length - 1, jobs: jobs.length, done: 1, total: 1, where: 'main', phase: 'write' }); await new Promise((r) => setTimeout(r, 0)) }
     if (cancelled) throw new ExportCancelled()
     return { renders: out, ...(o.encode ? { out: encodeExport(music, out, o.encode, mix) } : {}) }
   })()

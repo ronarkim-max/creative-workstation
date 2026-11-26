@@ -81,3 +81,15 @@ describe('FX-06 일꾼 스레드 수명(가짜 Worker)', () => {
     } finally { vi.unstubAllGlobals() }
   })
 })
+
+describe('FX-06 검토 3차: 단계 신호', () => {
+  it("화면 줄 길: 그리기가 끝나면 파일을 쓰기 전에 phase 'write'를 진행으로 보냄(화면이 '파일 쓰는 중'을 받음)", async () => {
+    store.sessionSamples.clear()
+    const prog: { phase?: string; done: number; total: number }[] = []
+    const run = exportMusic(sampled() as never, { sampleRate: 48000 }, { mix: true, encode: { format: { bits: 16, dither: true }, name: 'x', stemNames: {} }, onProgress: (p) => prog.push(p) })
+    store.sessionSamples.set(SHA, pcm); store.release!()
+    await run.promise
+    const w = prog.findIndex((p) => p.phase === 'write')
+    expect(w).toBeGreaterThan(0); expect(w).toBe(prog.length - 1) // 마지막 신호 = 파일 쓰기
+  })
+})

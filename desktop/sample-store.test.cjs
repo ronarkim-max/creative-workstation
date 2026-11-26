@@ -167,3 +167,20 @@ test('관리 사본이 링크면 읽지 않고(.broken으로 옆에) 새로 씀 
   const s2 = createSampleStore({ dir: () => linkDir });
   const k = await s2.keep({ sha256: h, bytes: b }); assert.equal(k.status, 'error'); assert.match(k.why, /관리 폴더가 링크/); assert.deepEqual(fs.readdirSync(realDir), []);
 });
+
+// ---- 검토 3차(11-26): 관리 폴더 자체가 링크면 읽기(사본·picked.json)도 하지 않음 — 원본을 읽기 전에 까닭
+test('관리 폴더가 링크: load가 그 폴더의 사본을 읽지 않고 · 그 폴더의 picked.json을 믿지 않고 · 원본도 읽기 전에 멈춤', async () => {
+  const { src, root } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  const realDir = path.join(root, 'real-samples'), linkDir = path.join(root, 'samples-link');
+  const real = createSampleStore({ dir: () => realDir });
+  assert.equal((await real.keep({ path: src, sha256: h, bytes: b })).status, 'kept'); // 진짜 폴더에 사본 + picked.json
+  fs.symlinkSync(realDir, linkDir);
+  let readSrc = 0;
+  const fsSpy = { ...fsp, open: (p, f) => { if (p === src) readSrc++; return fsp.open(p, f); } };
+  const viaLink = createSampleStore({ dir: () => linkDir, fs: fsSpy });
+  const c = await viaLink.load({ sha256: h });
+  assert.notEqual(c.status, 'ok'); assert.match(c.why, /관리 폴더가 링크/);
+  const s = await viaLink.load({ sha256: h, path: src }); // picked.json에 있는 경로라도
+  assert.notEqual(s.status, 'ok'); assert.match(s.why, /관리 폴더가 링크/); assert.equal(readSrc, 0, '원본을 열지 않음');
+});

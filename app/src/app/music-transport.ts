@@ -159,11 +159,14 @@ export class MusicTransport {
   probeData: number[] = []
   /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
   /** 처리기(소리 스레드)에 실제로 보냈으면 true — 처리기가 없거나(재생 전·장치 닫힘) 수가 아니면 false(FX-11: 보낸 수를 부풀리지 않게) */
-  pdSend(track: string, name: string, v: number, from: 'link' | 'hand' = 'link'): boolean { if (!Number.isFinite(v) || !this.node) return false; this.post({ kind: 'pd-send', track, name, v }); if (from === 'hand') this.handPdSent.add(track); return true }
+  pdSend(track: string, name: string, v: number, from: 'link' | 'hand' = 'link'): boolean { if (!Number.isFinite(v) || !this.node) return false; this.post({ kind: 'pd-send', track, name, v }); if (from === 'hand') this.handPdSent.set(track, { patch: this.music?.tracks.find((t) => t.id === track)?.pd?.patch ?? '', work: this.work }); return true }
   /** FX-12: 이 세션에 손(Pd 칸 보내기)·AI(__send)로 Pd에 보낸 트랙 — 작품에 남지 않는 실시간 값이라 오프라인 WAV에 없음(내보내기 경고) */
-  readonly handPdSent = new Set<string>()
-  /** 그 트랙이 없어졌거나 Pd가 아니면 지움(검토 2차 — 그 트랙의 Pd가 사라지면 보낸 값도 없음) */
-  private pruneHandPd(music: MusicSection) { if (!this.handPdSent.size) return; const pd = new Set(music.tracks.filter((t) => !!t.pd?.patch).map((t) => t.id)); for (const id of [...this.handPdSent]) if (!pd.has(id)) this.handPdSent.delete(id) }
+  readonly handPdSent = new Map<string, { patch: string; work: string }>()
+  /** 지금 작품 식별자(Project.id) — 다른 작품으로 바뀌면 손·AI Pd 값 표시를 모두 지움(검토 3차) */
+  private work = ''
+  setWork(id: string) { if (id === this.work) return; this.work = id; this.handPdSent.clear() }
+  /** 그 트랙이 없어졌거나 Pd가 아니거나 **패치를 바꿔 끼웠거나**(앞 글에 이어 붙인 것이 아니면 pd-kernel이 새로 지음 — 보낸 값 없어짐) 다른 작품이면 지움(검토 2·3차) */
+  private pruneHandPd(music: MusicSection) { if (!this.handPdSent.size) return; const pd = new Map(music.tracks.filter((t) => !!t.pd?.patch).map((t) => [t.id, t.pd!.patch])); for (const [id, v] of [...this.handPdSent]) { const now = pd.get(id); if (now === undefined || v.work !== this.work || !now.startsWith(v.patch)) this.handPdSent.delete(id); else if (now !== v.patch) v.patch = now /* 앞 패치에 이어 붙임 = 처리기가 이어 지음(값 그대로) */ } }
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   /** FX-12: 처리기 마스터 출력 녹음 — 조각을 받는 쪽(하나) · 녹음 메시지 보내기 · 지금 녹음할 수 있나(처리기가 있음) */
   recListener: ((d: Record<string, unknown>) => void) | null = null

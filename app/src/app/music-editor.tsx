@@ -95,7 +95,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const arrApi: MusicApi = { music: raw, apply: (f, label) => apply(f, label, true), notify, busy, loop: { now: worldLoop(snap.document), set: setWorldLoop }, beatsPerBar: bpb } // 편곡(클립 놓기)은 진짜 음악을 바로
 
   // 작품이 바뀌면(편집·실행 취소·파일 열기) 재생 계획을 경계 뒤에서 다시
-  useEffect(() => { musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
+  useEffect(() => { musicTransport.setWork(snap.document.id); musicTransport.update(blendLinkRun.perform(playMusic)); seqOutRun.setMusic(playMusic) }, [playMusic, snap.document.id]) // 없는 샘플은 트랙 머리에 표시(trackProblems)
 
   // 재생 위치 표시: 다시 그리지 않고 속성만(화면이 느려도 소리는 오디오 시계) — 트랙마다 들리는 스텝(music-seq.tsx)
   const gridRef = useRef<HTMLDivElement>(null)
