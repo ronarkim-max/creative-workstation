@@ -169,6 +169,22 @@ test('CM-05 ai-mcp 세션 분리: 동시 부름(본래 + 프로그램별 part) �
 });
 
 // ───────── 5~10. 진짜 Pd 엔진 ─────────
+
+// FX-15(W1 11-26): 경쟁 시험의 순서를 시간(sleep 30ms · 부름 시각 겹침)이 아니라 **사건 순서**로 잡는다 — 판정은 그대로.
+// 부하가 크면 A의 run 시작(격리 실행기 띄우기)이 30ms를 넘겨 B가 먼저 lock을 잡거나, A가 B보다 먼저 다 끝나 '기다림·stale'이 안 생겼다(c 1/4 실패 재현, 부하 12~18).
+// orderRace: A가 lock을 잡은 뒤에 B를 시작하고(bStart), A의 엔진 쓰기(pd_apply)는 B가 그 자원을 청할 때까지(또는 열쇠 `release`가 올 때까지) 멈춘다.
+function orderRace(locks, srvA, { releaseOn = null, gateMs = 30000 } = {}) {
+  let aHolder = null, aHeld, bAsked;
+  const held = new Promise((r) => { aHeld = r; }), asked = new Promise((r) => { bAsked = r; });
+  const oAll = locks.acquireAll, oOne = locks.acquire, oCall = srvA.callTool;
+  const see = (holder) => { if (aHolder && holder !== aHolder) bAsked(); };
+  locks.acquireAll = (list, holder, o) => { see(holder); const p = oAll.call(locks, list, holder, o); p.then((a) => { if (a.ok && !aHolder) { aHolder = holder; aHeld(); } }); return p; };
+  locks.acquire = (r, holder, o) => { see(holder); return oOne.call(locks, r, holder, o); };
+  const gate = releaseOn || asked;
+  const timeout = () => new Promise((_, no) => { const t = setTimeout(() => no(new Error(`순서 문: ${gateMs}ms 안에 상대 run이 오지 않음(기다림·병렬이 아님)`)), gateMs); t.unref?.(); });
+  srvA.callTool = async (tool, args) => { if (tool === 'pd_apply' && aHolder) await Promise.race([gate, timeout()]); return oCall.call(srvA, tool, args); };
+  return { aHeld: held, restore: () => { locks.acquireAll = oAll; locks.acquire = oOne; srvA.callTool = oCall; } };
+}
 const prog = (text, n, extra = '') => `
   const out = [];
   for (let i = 0; i < ${n}; i++) {
@@ -192,7 +208,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
 
     await t.test('a. lock 먼저: B는 A가 끝날 때까지 기다린 뒤 시작 · 상자 순서 = A 20개 다음 B 20개', async () => {
       const before = objLines(await save(srv)).length;
-      const [a, b] = await Promise.all([rA.run({ code: prog('phasor~', 20), apps: ['pd'] }), sleep(30).then(() => rB.run({ code: prog('osc~', 20), apps: ['pd'] }))]);
+      const o = orderRace(locks, srv);
+      const [a, b] = await Promise.all([rA.run({ code: prog('phasor~', 20), apps: ['pd'] }), o.aHeld.then(() => rB.run({ code: prog('osc~', 20), apps: ['pd'] }))]).finally(o.restore);
       assert.equal(a.state, 'done', JSON.stringify(a).slice(0, 300)); assert.equal(b.state, 'done', JSON.stringify(b).slice(0, 300));
       assert.ok(a.worker.value.every((s) => s === 'ok') && b.worker.value.every((s) => s === 'ok'));
       const rn = bA.inspect(a.runId).notes.find((n) => n.kind === 'route');
@@ -213,7 +230,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const bShort = createPdEngineBroker({ server: srv, revision: true, locks, lockWaitMs: 150 });
       const rS = createRunner({ broker: bShort, sandbox: sb });
       const before = objLines(await save(srv)).length;
-      const [a, b] = await Promise.all([rA.run({ code: prog('noise~', 60), apps: ['pd'] }), sleep(30).then(() => rS.run({ code: prog('osc~', 5), apps: ['pd'] }))]);
+      const o = orderRace(locks, srv);
+      const [a, b] = await Promise.all([rA.run({ code: prog('noise~', 60), apps: ['pd'] }), o.aHeld.then(() => rS.run({ code: prog('osc~', 5), apps: ['pd'] }))]).finally(o.restore);
       assert.equal(a.state, 'done'); assert.equal(b.state, 'rejected'); assert.equal(b.error.code, 'locked', JSON.stringify(b));
       const objs = objLines(await save(srv)).slice(before);
       assert.equal(objs.length, 60); assert.ok(objs.every((o) => o.startsWith('noise~')));
@@ -221,7 +239,8 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
 
     await t.test('c. lock 없이 시작한 B: 첫 쓰기에서 A를 기다린 뒤 → A가 바꾼 엔진 = stale → 거절(덮지 않음)', async () => {
       const before = objLines(await save(srv)).length;
-      const [a, b] = await Promise.all([rA.run({ code: prog('saw~', 10), apps: ['pd'] }), sleep(30).then(() => rB.run({ code: prog('osc~', 3), apps: ['pd'], lock: false }))]);
+      const o = orderRace(locks, srv);
+      const [a, b] = await Promise.all([rA.run({ code: prog('saw~', 10), apps: ['pd'] }), o.aHeld.then(() => rB.run({ code: prog('osc~', 3), apps: ['pd'], lock: false }))]).finally(o.restore);
       assert.equal(a.state, 'done');
       assert.deepEqual(b.worker.value, ['rejected:stale-revision'], JSON.stringify(b).slice(0, 400));
       assert.equal(b.state, 'done', '거절만 있고 B 쓰기 없음 → 되돌릴 것 없음');
@@ -234,7 +253,11 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const bC = createPdEngineBroker({ server: srv2, revision: true, locks });
       assert.notEqual(bC.resource, bA.resource);
       const rC = createRunner({ broker: bC, sandbox: sb });
-      const [a, c] = await Promise.all([rA.run({ code: prog('osc~', 15), apps: ['pd'] }), rC.run({ code: prog('osc~', 15), apps: ['pd'] })]);
+      // 사건 순서: A는 lock을 잡고 첫 쓰기 앞에서 멈춤 → C가 다른 엔진(srv2)에 첫 쓰기를 해야 A가 풀림. C가 A의 lock을 기다린다면(병렬 아님) 둘 다 멈춰 순서 문 한도로 실패.
+      let cWrote; const cFirst = new Promise((r) => { cWrote = r; }), o2 = srv2.callTool;
+      srv2.callTool = async (tool, args) => { const v = await o2.call(srv2, tool, args); if (tool === 'pd_apply') cWrote(); return v; };
+      const o = orderRace(locks, srv, { releaseOn: cFirst });
+      const [a, c] = await Promise.all([rA.run({ code: prog('osc~', 15), apps: ['pd'] }), rC.run({ code: prog('osc~', 15), apps: ['pd'] })]).finally(() => { o.restore(); srv2.callTool = o2; });
       assert.equal(a.state, 'done'); assert.equal(c.state, 'done');
       const ja = bA.inspect(a.runId).calls, jc = bC.inspect(c.runId).calls;
       const span = (j) => [Math.min(...j.map((x) => x.at)), Math.max(...j.map((x) => x.at + (x.ms || 0)))];
