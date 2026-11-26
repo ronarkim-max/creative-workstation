@@ -203,6 +203,7 @@ export class ExprPictureRenderer {
       const up = (x: number) => Math.ceil(x / 64) * 64
       let nw = Math.max(up(w), cw), nh = Math.max(up(h), ch)
       if (nw * nh > MAX_PIXELS * 2) { nw = up(w); nh = up(h) }
+      if (nw * nh > MAX_PIXELS * 2) { nw = w; nh = h } // 아주 납작한 칸: 올리면 넘침 → 딱 맞게(Codex 5차)
       this.canvas.width = nw; this.canvas.height = nh; this.resizes++
     }
     this.area = { w, h }
