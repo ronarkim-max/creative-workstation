@@ -2,6 +2,7 @@
  * FX-05 진짜 종단(데스크톱 길): 묶인 앱(Electron · preload webUtils 경로 · file:// · 배포 CSP)에서 WAV 가져오기 → 앱 관리 사본 userData/samples/<sha256>.wav ·
  * 작품에 원래 경로·길이 → 앱을 껐다 켜 작품 파일만 열면 ① 사본에서 저절로 다시 연결 ② 사본이 없으면 원래 경로에서 지문 확인 뒤 다시 들임(사본도 다시 생김)
  * ③ 사본도 없고 원본이 바뀌었으면 정직한 경고(그 트랙만 소리 없음). 원본 바이트는 늘 그대로.
+ * + FX-06: 같은 묶인 앱에서 WAV 내보내기가 일꾼 스레드로(화면 줄로 물러나지 않음).
  * 등급: e2e-real-electron(Linux). Windows 배포본·실제 열기 창은 PC 몫.
  */
 import { test, expect, _electron, type Page, type ElectronApplication } from '@playwright/test'
@@ -83,6 +84,12 @@ test('FX-05 진짜 종단: WAV 가져오기 → 앱 관리 사본 → 껐다 켜
       await expect.poll(() => (existsSync(managed) ? readdirSync(managed) : [])).toEqual([`${h}.wav`])
       expect(sha(readFileSync(join(managed, `${h}.wav`)))).toBe(h)
       const a = await music(page); expect(a.missing).toBe(0); expect(a.rms).toBeGreaterThan(0.005)
+      // FX-06도 같은 묶인 앱(file:// · 배포 CSP)에서: 내보내기 일꾼 스레드가 뜨고(화면 줄로 물러나지 않음) 가져온 샘플이 든 WAV를 만듦 — 저장 창은 건너뜀(e2e/save.ts와 같은 길)
+      await page.evaluate(`(() => { globalThis.__cwBlobs = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { globalThis.__cwBlobs.push(b); return make(b) }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this) } })()`)
+      await page.getByRole('button', { name: '음악 더 보기' }).click(); await page.getByRole('button', { name: 'WAV 내보내기' }).click()
+      await expect(page.locator('.music-note')).toContainText('WAV 내보냄', { timeout: 60_000 })
+      await expect(page.locator('.music-note')).not.toContainText('화면 줄에서 그림')
+      await expect(page.locator('.music-note')).not.toContainText('없는 샘플')
       await page.getByRole('button', { name: '음악 편집 닫기' }).click(); await page.getByRole('button', { name: '구조', exact: true }).click()
       const text = await saveBytes(page); writeFileSync(work, text)
       const asset = JSON.parse(text).music.assets.find((x: { kind: string }) => x.kind === 'file')
