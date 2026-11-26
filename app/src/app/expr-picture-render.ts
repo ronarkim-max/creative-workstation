@@ -24,26 +24,33 @@ void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.
  * 보기 전환 멈춤(사용자 2026-11-26 14:4x "코드로" · W1 FX-14에서 찾음): 결과 화면은 보기를 바꿀 때마다 이 그리개를 치우고(dispose) 새로 만든다.
  * 예전 dispose는 `WEBGL_lose_context.loseContext()`를 불렀는데, 이 호출은 GPU 프로세스와 동기로 맞춰서 GPU가 다른 그리기(장면 빛 실시간 화면 등)로 밀려 있으면
  * 화면 스레드를 오래 막았다(VM SwiftShader CPU 프로파일: loseContext 10.7 s · 새 getContext 1.2 s · 보기 전환 12~27 s).
- * 고침: 치울 때 프로그램은 그 자리에서 GPU에 실제로 지우고(CW-309 그대로), **문맥(캔버스+WebGL2)은 버리지 않고 이 묶음에 돌려놓아 다음 그리개가 다시 쓴다** —
- * 보기를 몇 번 바꿔도 문맥은 늘지 않음(새는 것 없음). 동시에 여러 그리개가 치워져 상한(max)을 넘는 것만 그때 버린다(loseContext — 드묾). 잃은 문맥은 다시 쓰지 않음.
+ * 고침: 치울 때 **문맥(캔버스+WebGL2)과 그 문맥에서 만든 프로그램·그 장부(counters)를 버리지 않고 이 묶음에 돌려놓아 다음 그리개가 이어받는다**(아래 2단계) —
+ * 보기를 몇 번 바꿔도 문맥·프로그램은 늘지 않음(새는 것 없음). 묶음이 못 받는 것(가득 — 동시에 여러 그리개가 치워짐 · 잃은 문맥)만 그때 프로그램을 GPU에서 지우고 문맥을 버린다(드묾).
+ * 프로그램 수 상한은 그리개(=문맥)마다 PROGRAM_MAX — 다 만든 것 + 만드는 중(병렬 컴파일)을 합쳐 셈.
  */
-type GlSlot = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; programs: Map<string, GpuProgram | null> }
+type Counters = { created: number; released: number; unconfirmed: number }
+type GlSlot = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; programs: Map<string, GpuProgram | null>; counters: Counters }
 const pool: GlSlot[] = []
 const freeSlot = (s: GlSlot) => {
-  if (!s.gl.isContextLost()) for (const p of s.programs.values()) if (p) { try { s.gl.deleteProgram(p.program) } catch { /* 문맥을 잃음 */ } }
-  s.programs.clear(); s.gl.getExtension('WEBGL_lose_context')?.loseContext()
+  for (const p of s.programs.values()) if (p) {
+    if (s.gl.isContextLost()) { s.counters.unconfirmed++; continue }
+    try { s.gl.deleteProgram(p.program); s.counters.released++ } catch { s.counters.unconfirmed++ }
+  }
+  s.programs.clear(); if (!s.gl.isContextLost()) s.gl.getExtension('WEBGL_lose_context')?.loseContext()
 }
+/** 문맥 하나가 들고 있는 프로그램(다 만든 것 + 만드는 중) 상한 */
+export const PROGRAM_MAX = 32
 /**
  * 2단계(같은 날 프로파일): 문맥만 다시 쓰면 새 그리개가 셰이더를 다시 만들며 `getShaderParameter`가 2~13 s 막았다(이 VM Electron은 KHR_parallel_shader_compile 없음)
  * → 묶음은 **문맥과 그 문맥에서 만든 프로그램(식 글 → 프로그램, 그리개 하나에 32개 상한 그대로)을 함께** 들고 있다가 다음 그리개에 넘긴다. 같은 식이면 다시 만들지 않음.
- * 묶음이 들고 있는 것 = 최대 max개 문맥 × 32 프로그램(늘지 않음). 넘치거나 잃은 문맥은 그때 프로그램을 GPU에서 지우고 버림.
+ * 묶음이 들고 있는 것 = 최대 max개 문맥 × PROGRAM_MAX 프로그램(늘지 않음). 장부(counters)도 같이 넘겨 '만든 수 − 지운 수 = 살아 있는 수'가 문맥 단위로 맞음.
  */
 export const exprGlPool = {
   max: 2,
   size: () => pool.length,
   /** 묶음이 들고 있는 프로그램 수(시험용 — 늘지 않는지) */
   programs: () => pool.reduce((n, s) => n + [...s.programs.values()].filter(Boolean).length, 0),
-  take(): GlSlot | null { while (pool.length) { const s = pool.pop()!; if (!s.gl.isContextLost()) return s; s.programs.clear() } return null },
+  take(): GlSlot | null { while (pool.length) { const s = pool.pop()!; if (!s.gl.isContextLost()) return s; freeSlot(s) } return null },
   /** 받으면 true(프로그램은 묶음이 들고 있음) · 못 받으면 false(부른 쪽이 지움) */
   give(s: GlSlot): boolean { if (s.gl.isContextLost() || pool.length >= exprGlPool.max) return false; pool.push(s); return true },
   /** 묶음 비우기 — 들고 있던 프로그램을 GPU에서 지우고 문맥을 버림(시험·정리용) */
@@ -64,7 +71,7 @@ export class ExprPictureRenderer {
    * released = GPU에 지우라고 실제로 보낸 것(호출이 예외 없이 끝남) · unconfirmed = 지웠는지 확인 못 한 것(문맥을 잃음·새 문맥으로 바뀜·지우기 예외) —
    * 독립 검토(Codex 11-14): 둘을 섞어 세지 않고, unconfirmed를 "사라짐"이라고 부르지 않음(문맥이 버려졌다는 증거는 없음).
    */
-  readonly counters = { created: 0, released: 0, unconfirmed: 0 }
+  counters: Counters = { created: 0, released: 0, unconfirmed: 0 } // 문맥을 이어받으면 그 문맥의 장부도 이어받음(exprGlPool)
   private dropPrograms(gl: WebGL2RenderingContext | null) {
     for (const p of this.programs.values()) if (p) {
       if (!gl || gl.isContextLost()) { this.counters.unconfirmed++; continue }
@@ -81,7 +88,7 @@ export class ExprPictureRenderer {
     if (this.gl && !this.gl.isContextLost()) return this.gl
     if (this.glFailed && !this.gl) { this.note = 'WebGL2를 쓸 수 없어 CPU로 그렸어요(낮은 해상도)'; return null }
     const reuse = !this.canvas ? exprGlPool.take() : null
-    if (reuse) { this.canvas = reuse.canvas; this.gl = reuse.gl; this.programs = reuse.programs; this.pending.clear(); this.parallel = undefined; return reuse.gl } // 그 문맥에서 만든 프로그램도 그대로(다시 컴파일 안 함) // 치운 그리개의 문맥(프로그램은 그때 이미 지움)
+    if (reuse) { this.canvas = reuse.canvas; this.gl = reuse.gl; this.programs = reuse.programs; this.counters = reuse.counters; this.pending.clear(); this.parallel = undefined; return reuse.gl } // 그 문맥에서 만든 프로그램도 그대로(다시 컴파일 안 함) // 치운 그리개의 문맥(프로그램은 그때 이미 지움)
     if (!this.canvas) this.canvas = document.createElement('canvas')
     const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true })
     if (!gl) { this.glFailed = true; this.note = 'WebGL2를 쓸 수 없어 CPU로 그렸어요(낮은 해상도)'; return null }
@@ -94,13 +101,23 @@ export class ExprPictureRenderer {
    * 12.8 s 막았다. `KHR_parallel_shader_compile`이 있으면 만들기만 걸어 두고 **끝났는지(COMPLETION_STATUS)만 묻고**, 끝난 뒤에 성공·실패를 읽는다.
    * 그동안 그 층은 CPU 길로 그린다(어느 길인지는 backend로 정직하게). 확장이 없으면 예전처럼 그 자리에서 기다림.
    */
-  private pending = new Map<string, { vs: WebGLShader; fs: WebGLShader; pr: WebGLProgram }>()
+  private pending = new Map<string, { vs: WebGLShader; fs: WebGLShader; pr: WebGLProgram; seen: number }>()
+  /** draw 바퀴 번호 — 이번 바퀴에 안 그린 식의 '만드는 중'은 바퀴 끝에 회수(Codex 2차 P1: 고친 식마다 만드는 중이 쌓였음) */
+  private frame = 0
   private parallel: { COMPLETION_STATUS_KHR: number } | null | undefined
   /** 셰이더를 만드는 중이라 GPU로 못 그린 바퀴가 있었나(시험·표시용) */
   compiling = 0
-  private dropPending(gl: WebGL2RenderingContext | null) {
-    if (gl && !gl.isContextLost()) for (const p of this.pending.values()) { try { gl.deleteShader(p.vs); gl.deleteShader(p.fs); gl.deleteProgram(p.pr) } catch { /* 문맥을 잃음 */ } }
-    this.pending.clear()
+  private dropPending(gl: WebGL2RenderingContext | null, only?: (w: { seen: number }) => boolean) {
+    for (const [k, p] of this.pending) {
+      if (only && !only(p)) continue
+      if (gl && !gl.isContextLost()) { try { gl.deleteShader(p.vs); gl.deleteShader(p.fs); gl.deleteProgram(p.pr) } catch { /* 문맥을 잃음 */ } }
+      this.pending.delete(k)
+    }
+  }
+  /** 다 만든 것 + 만드는 중이 상한에 닿으면: 만드는 중 가장 오래된 것부터 회수, 그래도 넘으면 다 만든 것을 GPU에서 지움(CW-309 길) */
+  private makeRoom(gl: WebGL2RenderingContext) {
+    while (this.programs.size + this.pending.size >= PROGRAM_MAX && this.pending.size) { const [k, p] = this.pending.entries().next().value!; try { gl.deleteShader(p.vs); gl.deleteShader(p.fs); gl.deleteProgram(p.pr) } catch { /* 문맥을 잃음 */ } this.pending.delete(k) }
+    if (this.programs.size + this.pending.size >= PROGRAM_MAX) this.dropPrograms(gl)
   }
   private program(gl: WebGL2RenderingContext, source: string): GpuProgram | null {
     if (this.programs.has(source)) return this.programs.get(source) ?? null
@@ -111,14 +128,16 @@ export class ExprPictureRenderer {
       if (!w) {
         const frag = pictureFragment(source)
         if (!frag.ok) { this.note = frag.why; this.programs.set(source, null); return null }
-        if (this.programs.size >= 32) this.dropPrograms(gl)
+        this.makeRoom(gl)
         const vs = gl.createShader(gl.VERTEX_SHADER)!, fs = gl.createShader(gl.FRAGMENT_SHADER)!
         gl.shaderSource(vs, VERTEX); gl.compileShader(vs); gl.shaderSource(fs, frag.fragment); gl.compileShader(fs)
         const pr = gl.createProgram()!; gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr)
-        this.pending.set(source, { vs, fs, pr }); this.compiling++; return null
+        this.pending.set(source, { vs, fs, pr, seen: this.frame }); this.compiling++; return null
       }
+      w.seen = this.frame
       if (!gl.getProgramParameter(w.pr, ext.COMPLETION_STATUS_KHR)) { this.compiling++; return null } // 아직 — 막지 않고 다음 바퀴에
       this.pending.delete(source)
+      if (this.programs.size + this.pending.size >= PROGRAM_MAX) this.dropPrograms(gl) // 다 만든 것도 상한 안(Codex 2차 P1)
       const ok = !!gl.getProgramParameter(w.pr, gl.LINK_STATUS)
       let made: GpuProgram | null = null
       if (ok) { this.counters.created++; made = { program: w.pr, state: gl.getUniformLocation(w.pr, 'uState'), res: gl.getUniformLocation(w.pr, 'uRes') } }
@@ -131,7 +150,7 @@ export class ExprPictureRenderer {
       this.programs.set(source, made)
       return made
     }
-    if (this.programs.size >= 32) this.dropPrograms(gl) // 식을 계속 고치면 옛 프로그램이 쌓인다 → GPU에서 실제로 지움(CW-309)
+    if (this.programs.size >= PROGRAM_MAX) this.dropPrograms(gl) // 식을 계속 고치면 옛 프로그램이 쌓인다 → GPU에서 실제로 지움(CW-309)
     const made = (() => {
       const frag = pictureFragment(source)
       if (!frag.ok) { this.note = frag.why; return null }
@@ -177,6 +196,7 @@ export class ExprPictureRenderer {
   draw(ctx: CanvasRenderingContext2D, layers: readonly PictureLayer[], t: number, dt: number, width: number, height: number, dpr: number, forceCpu = false): number {
     let drawn = 0
     this.note = ''
+    this.frame++
     for (const layer of layers) {
       if (layer.problem) continue
       let src: HTMLCanvasElement | null = null, via: PictureBackend = 'gpu'
@@ -189,14 +209,15 @@ export class ExprPictureRenderer {
       ctx.drawImage(src, 0, 0, width, height); ctx.restore()
       this.backend = via; drawn++
     }
+    if (this.pending.size) this.dropPending(this.gl, (w) => w.seen !== this.frame) // 이번 바퀴에 안 그린 식(고쳐서 버려진 식)의 만드는 중은 회수
     return drawn
   }
 
   dispose() {
     this.dropPending(this.gl)
     // 보기 전환 멈춤: 문맥·프로그램을 버리지 않고 다음 그리개가 다시 씀(위 exprGlPool) — 묶음이 못 받으면(가득·잃은 문맥) 예전처럼 지우고 버림
-    const kept = !!this.gl && !!this.canvas && exprGlPool.give({ canvas: this.canvas, gl: this.gl, programs: this.programs })
-    if (kept) this.programs = new Map()
+    const kept = !!this.gl && !!this.canvas && exprGlPool.give({ canvas: this.canvas, gl: this.gl, programs: this.programs, counters: this.counters })
+    if (kept) { this.programs = new Map(); this.counters = { created: 0, released: 0, unconfirmed: 0 } } // 프로그램과 그 장부는 묶음(→ 다음 그리개)의 것
     else { this.dropPrograms(this.gl); if (this.gl && !this.gl.isContextLost()) this.gl.getExtension('WEBGL_lose_context')?.loseContext() }
     this.gl = null; this.canvas = null
   }

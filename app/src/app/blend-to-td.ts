@@ -98,7 +98,9 @@ export class EmbeddedToTd {
         try {
           const r = await this.send!({ on, picture: pic })
           const s = (['sent', 'busy', 'not-connected', 'off', 'external'] as const).find((k) => k === r.status) ?? 'failed'
-          if (s === 'sent') { this.last = { width: pic.width, height: pic.height, at: Date.now() }; this.sentUrl = url; this.sentGen = gen; tdLink.set(true) } else if (s === 'not-connected') tdLink.set(false)
+          // Codex 2차 P2: 답이 오는 사이 연결이 바뀌었으면(세대가 다름) 이 답으로 지금 연결의 붙음/떨어짐을 바꾸지 않음 — 상태는 요청 때 세대 것으로만 적음
+          const same = gen === tdLink.gen
+          if (s === 'sent') { this.last = { width: pic.width, height: pic.height, at: Date.now() }; this.sentUrl = url; this.sentGen = gen; if (same) tdLink.set(true) } else if (s === 'not-connected' && same) tdLink.set(false)
           // 'busy'·'not-connected'면 같은 그림을 다음 바꿈 때 다시 보낼 수 있게 기억하지 않음
           this.lastUrl = s === 'sent' || s === 'external' || s === 'off' ? url : null; this.lastGen = gen
           this.statusUrl = url; this.statusGen = gen
@@ -140,7 +142,7 @@ export const TD_STILL_LONG = 1280
 /** TD 그림 연결이 지금 붙어 있나(데스크톱 알림 · 보낸 결과로 고침) */
 export class TdLink {
   private on = false
-  /** 연결 세대: 새로 붙을 때마다 하나씩(Codex FAIL B — 같은 장면이라도 새 TD에 지금 그림을 다시 보냄 · '보냄'은 그 세대 것) */
+  /** 연결 세대: 붙거나 끊길 때마다 하나씩(Codex FAIL B — 같은 장면이라도 새 TD에 지금 그림을 다시 보냄 · '보냄'은 그 세대 것 · 2차 P2 — 늦은 답이 다른 세대의 붙음/떨어짐을 바꾸지 않게) */
   gen = 0
   /** 이 창에서 한 번이라도 붙었나(Codex FAIL A — 끊긴 뒤에도 끊김 이유를 보임) */
   ever = false
@@ -151,7 +153,7 @@ export class TdLink {
   /** 보낸 결과로 알게 된 붙음/떨어짐 — 세대는 그대로(그 그림을 받은 바로 그 연결이라 다시 보낼 까닭 없음) */
   set(v: boolean) { if (v === this.on) return; this.on = v; if (v) this.ever = true; this.subs.forEach((f) => f()) }
   /** 데스크톱 상태 글 → 붙음/떨어짐('refused:*'는 새 연결만 거절 — 지금 연결은 그대로). 'connected' = 새 연결 → 세대를 올림(이미 붙음이어도) */
-  state(s: string) { if (s === 'connected') { this.on = true; this.ever = true; this.gen++; this.subs.forEach((f) => f()) } else if (s === 'waiting') this.set(false) }
+  state(s: string) { if (s === 'connected') { this.on = true; this.ever = true; this.gen++; this.subs.forEach((f) => f()) } else if (s === 'waiting' && this.on) { this.on = false; this.gen++; this.subs.forEach((f) => f()) } }
 }
 export const tdLink = new TdLink()
 if (typeof window !== 'undefined') window.creativeConnections?.onTdPictureState?.((s) => tdLink.state(s))
