@@ -55,6 +55,8 @@ export class EmbeddedToTd {
   status: EmbeddedToTdStatus = 'idle'
   /** 마지막으로 TD가 받은 그림(크기·언제) */
   last: { width: number; height: number; at: number } | null = null
+  /** FX-13: 마지막으로 TD가 받은 그림의 주소(상태 글이 지금 그림 것인지 가림) */
+  sentUrl: string | null = null
   private working = false
   private pending: { url: string; on: boolean } | null = null
   private lastUrl: string | null = null
@@ -64,6 +66,8 @@ export class EmbeddedToTd {
   constructor(send: Send | undefined, decode: Decode = decodeBottomUp) { this.send = send; this.decode = decode }
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
   get = () => this.status
+  /** 데스크톱 다리가 있어 보낼 수 있나 */
+  get canSend(): boolean { return !!this.send }
   private set(s: EmbeddedToTdStatus) { this.status = s; this.subs.forEach((f) => f()) }
   /** 새 렌더(또는 스위치가 바뀜) — 같은 그림을 같은 스위치로 다시 주면 아무것도 안 함 */
   offer(url: string | null, on: boolean): Promise<void> {
@@ -85,7 +89,7 @@ export class EmbeddedToTd {
         try {
           const r = await this.send!({ on, picture: pic })
           const s = (['sent', 'busy', 'not-connected', 'off', 'external'] as const).find((k) => k === r.status) ?? 'failed'
-          if (s === 'sent') this.last = { width: pic.width, height: pic.height, at: Date.now() }
+          if (s === 'sent') { this.last = { width: pic.width, height: pic.height, at: Date.now() }; this.sentUrl = url; tdLink.set(true) } else if (s === 'not-connected') tdLink.set(false)
           // 'busy'·'not-connected'면 같은 그림을 다음 바꿈 때 다시 보낼 수 있게 기억하지 않음
           this.lastUrl = s === 'sent' || s === 'external' || s === 'off' ? url : null
           this.set(s)
@@ -107,6 +111,59 @@ export function embeddedToTdText(s: EmbeddedToTdStatus, last: EmbeddedToTd['last
     case 'unavailable': return ''
     default: return '내장 장면 렌더: 아직 렌더 없음'
   }
+}
+
+/**
+ * FX-13(사용자 2026-11-26 13:3x "코드로" — SURVEY_D_H D-13/H-D1): 장면 빛 실시간(RT)이 켜진 장면은 멈춰도 저절로 그림을 그리지 않아(RT-NO-AUTO-STILL)
+ * 위 길로 보낼 진짜 그림이 없었다 → TD from_blender가 '최종 렌더'를 누르기 전엔 조용히 비어 있었음.
+ * 고침: **TD로 보내는 연결이 있을 때만**(스위치 켜짐 + TD 그림 연결이 붙음 + 데스크톱 다리) 장면·시점이 멈추면 사이드카가 진짜 그림 **한 장**을 그려 같은 길로 보낸다.
+ * RT 화면은 그대로(그 그림은 결과 화면을 덮지 않음 — 사람이 누른 '최종 렌더'만 덮는 규칙 그대로). 못 보내면 이유 글(rtTdNote).
+ * ASSUMPTION(FX-13): ① 그림 종류 = 그 기계의 저절로 그림 중 가장 좋은 것 하나(GPU면 EEVEE 재질 보기, 아니면 Solid) — Cycles는 사람이 누를 때만.
+ *  ② 크기 = 칸 비율 그대로 긴 변 1280(TD 상한 — 더 크게 그려도 줄여 보냄) · 창이 작아도 같음.
+ *  ③ 장면 카메라 시점에서는 그리지 않음(그림 요청은 자유 시점만 — 다른 시점 그림을 보내지 않게) · 이유 글로 알림.
+ *  ④ 'TD 붙음'은 데스크톱의 TD 그림 연결 알림(cw:td-picture-state)을 따름 — 앱이 다시 켜지기 전부터 붙어 있던 연결은 다음 알림·보낸 결과까지 모름.
+ */
+export const TD_STILL_LONG = 1280
+/** TD 그림 연결이 지금 붙어 있나(데스크톱 알림 · 보낸 결과로 고침) */
+export class TdLink {
+  private on = false
+  private readonly subs = new Set<() => void>()
+  subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
+  get = () => this.on
+  set(v: boolean) { if (v === this.on) return; this.on = v; this.subs.forEach((f) => f()) }
+  /** 데스크톱 상태 글 → 붙음/떨어짐('refused:*'는 새 연결만 거절 — 지금 연결은 그대로) */
+  state(s: string) { if (s === 'connected') this.set(true); else if (s === 'waiting') this.set(false) }
+}
+export const tdLink = new TdLink()
+if (typeof window !== 'undefined') window.creativeConnections?.onTdPictureState?.((s) => tdLink.state(s))
+
+/** TD용 그림 크기: 칸 비율 그대로 긴 변 1280(키우기도 함) */
+export function tdStillSize(w: number, h: number, long = TD_STILL_LONG): { width: number; height: number } {
+  const s = long / Math.max(1, w, h)
+  return { width: Math.max(16, Math.round(Math.max(1, w) * s)), height: Math.max(16, Math.round(Math.max(1, h) * s)) }
+}
+
+/** RT 켬 장면에서 TD용으로 지금 그릴 그림(순수) — 없으면 null. 같은 장면·시점에 이미 그린 것(또는 최종 렌더)이 있으면 더 그리지 않음(한 장) */
+export function rtTdStill(o: { want: boolean; hash: string; shot: { hash: string; kind: string } | null; gpu: boolean; ready: boolean; busy: boolean; building: boolean; cameraView: boolean }): 'solid' | 'material' | null {
+  if (!o.want || !o.ready || o.busy || o.building || o.cameraView) return null
+  const kind = o.gpu ? 'material' : 'solid'
+  if (o.shot && o.shot.hash === o.hash && (o.shot.kind === kind || o.shot.kind === 'final')) return null
+  return kind
+}
+
+export type RtTdNote = 'playing' | 'camera' | 'drawing' | 'failed-render' | 'waiting' | EmbeddedToTdStatus
+/** RT 켬 장면의 TD 보내기 상태 한 줄(연결이 있을 때만 — 없으면 null: 보낼 곳이 없으니 아무것도 안 함) */
+export function rtTdNote(o: { rtOn: boolean; toTd: boolean; linked: boolean; status: EmbeddedToTdStatus; playing: boolean; cameraView: boolean; drawing: boolean; renderFailed: boolean; fresh: boolean; last: EmbeddedToTd['last'] }): { status: RtTdNote; text: string } | null {
+  if (!o.rtOn || !o.toTd || !(o.linked || o.status === 'not-connected')) return null
+  const done = o.last ? ` (${o.last.width}×${o.last.height})` : ''
+  if (!o.linked) return { status: 'not-connected', text: 'TD로: TD가 끊겨 진짜 그림을 못 보냄' }
+  if (o.playing) return { status: 'playing', text: 'TD로: 재생·애니메이션이 멈추면 진짜 그림 한 장 · 그동안 TD는 마지막 그림' }
+  if (o.cameraView) return { status: 'camera', text: 'TD로: 장면 카메라 시점에서는 안 보냄 — 자유 시점에서 멈추면 진짜 그림 한 장' }
+  if (o.drawing) return { status: 'drawing', text: 'TD로: 진짜 그림 그리는 중…' }
+  if (o.renderFailed) return { status: 'failed-render', text: 'TD로: 내장 Blender가 그림을 못 그려 못 보냄' }
+  if (o.fresh && o.status === 'sent') return { status: 'sent', text: `TD로: 지금 장면의 진짜 그림을 보냄${done}` }
+  if (o.fresh && (o.status === 'busy' || o.status === 'failed' || o.status === 'external' || o.status === 'off')) return { status: o.status, text: `TD로: ${embeddedToTdText(o.status, o.last).replace(/^내장 장면 렌더(: | → TD )/, '')}` }
+  return { status: 'waiting', text: 'TD로: 장면·시점이 멈추면 진짜 그림 한 장 · 그동안 TD는 마지막 그림' }
 }
 
 /** 앱에 하나(데스크톱 다리가 있을 때만 보냄) */

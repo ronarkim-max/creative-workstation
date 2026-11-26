@@ -351,3 +351,17 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 | 칸 | 실시간 | 근사 |
 |---|---|---|
 | 사이드카 `render.causticsRefractive` | 켜면 투과 재질 칸이 그림자 지도에 해시 구멍(통과율 τ = (1 − α) + α·T·(1 − M)·(1 − F0)²·휘도(바탕색)) · 끄면 유리가 막음(Cycles) | 커스틱 무늬 없음(평균 에너지) · 색 하나(휘도) · 부피 흡수 뺌 · 반사 커스틱 안 씀 — 코드 `app/src/app/blend-rt-caustic.ts` |
+
+## FX-13 · FX-14 · FX-16 (11-26 W1 결함 물결 · `claude/w1-visual` · 사용자 13:3x "코드로")
+- **FX-13 RT 켬 장면의 진짜 그림 → TD:** 사용자 답 원문(DECISION_REQUESTS 11-26 13:3x 2): "TD로 보내는 연결이 있을 때만, 멈추면 진짜 그림 한 장을 만들어 보낸다. 못 보내면 이유를 보인다."
+  - 재현(고치기 전): 진짜 종단 `blend-to-td-real` — `data-blend-picture` 'mesh' 120 s · 가짜 TD 0장. 가짜 연결 e2e `w1-visual.spec.ts` FX-13 두 개 실패(그림 0장 · 이유 글 없음).
+  - 원인: `blend-stage.tsx` 저절로 그림 조건 `busy: … || rtOn`(RT-NO-AUTO-STILL) + EMBED-TO-TD-01 규칙 3(사이드카가 실제로 그린 그림만 보냄) → 빛 있는 장면은 '최종 렌더'를 누르기 전 보낼 그림이 없음.
+  - 고침: `blend-to-td.ts` `tdLink`(데스크톱 TD 그림 연결 알림 `onTdPictureState` + 보낸 결과) · `rtTdStill`(연결 있음 + 멈춤 + 자유 시점 + 같은 장면에 그린 것 없음 → GPU면 EEVEE · 아니면 Solid **한 장**) · `tdStillSize`(칸 비율 · 긴 변 1280) · `rtTdNote`(이유 글: 재생 중 · 카메라 시점 · 그리는 중 · 못 그림 · TD가 앞 장 받는 중 · 끊김 · 보냄 W×H). 화면은 RT 그대로(그 그림은 결과 화면을 덮지 않음 · '메시 보기' 단추도 RT에선 최종 렌더 때만). 연결이 없으면 예전처럼 아무것도 그리지 않음(실행기를 붙잡지 않음). 장면 빛 없는 장면은 예전 그대로.
+  - 이 문서의 RT-NO-AUTO-STILL 글은 '트랙을 받은 장면'이라 적혀 있었으나 코드는 **RT 켬 전부(트랙 또는 장면 빛 칸)** — 코드 쪽이 맞는 규칙으로 적음(FX-13은 그 위의 예외).
+  - ASSUMPTION(FX-13) ①~④: `blend-to-td.ts` 머리말(종류 · 크기 · 카메라 시점 안 보냄 · 앱을 다시 켜기 전부터 붙은 TD 연결은 다음 알림까지 모름). GPU 기계는 첫 멈춤에 Solid → EEVEE 두 장이 될 수 있음(GPU 종류를 첫 답에서 앎).
+- **FX-14 `blend-mat-real`:** 시험이 RT 기본 켬 전 계약('결과 화면에 저절로 그림')을 기다려 영영 실패 → 가짜 TD를 붙여 FX-13 길의 진짜 그림(결과 칸의 숨은 img = TD로 간 그 그림)의 색을 잼. 확인하는 뜻(재질 편집 → 진짜 Blender 그림 색 · 실행 취소로 처음)은 그대로 + 고칠 때마다 새 그림이 TD로(≥4장).
+- **FX-16:** ① 결과 안내 글 — 내장 Blender 장면이 큰 화면이면 그 화면의 실제 조작(끌기 = 둘러보기 · Shift+끌기 = 밀기 · 휠 · 누르기 = 고르기 · G·R·S) — `pick-hint.tsx`(App.tsx에서 옮김) ② 음악 보기가 열리면 위 막대의 옛 보기(나란히 등)는 안 눌림 — `music-store.ts` `musicView`(아래 보기 상태는 그대로 · 닫으면 돌아옴) ③ 'TD 보내기'·꽂기 판을 3D 도구 줄 아래로(`blend-stage.css` · 큰 장면일 때만).
+- 시험: 단위 `blend-to-td.test.ts` +4 · 가짜 연결 e2e `w1-visual.spec.ts` 4(고치기 전 3 실패 확인) · 진짜 종단(Electron + 진짜 bpy + 가짜 TD) `blend-to-td-real` 통과(1280×797 Solid · 바이트 같음 · 화면 RT 그대로).
+- 남은 것(정직): PC 진짜 TD에서 from_blender 그림 확인 · Workbench 그림은 바탕이 투명(알파 0)이라 TD에서 검게 보일 수 있음(예전과 같음) · VM에서 RT 장면이 켜진 채 보기를 바꾸면 결과 칸 식 그림의 WebGL `loseContext`가 12~27 s 화면 스레드를 막음(고치기 전 코드도 16.6 s — SwiftShader GPU 프로세스가 RT 그리기로 밀려 있음으로 추정 · PC 미확인) → `blend-mat-real`이 이 때문에 시간 초과 — 새 질문 거리.
+- 읽은 원문: W1_COMMON · SURVEY_D_H 전문 · FINAL_COMPLETION_MASTER_PLAN · DECISION_REQUESTS 11-26 13:3x · CURRENT_STATE EMBED-TO-TD-01·RT3(RT-NO-AUTO-STILL) 절 · AGENTS.md·CLAUDE.md.
+- Philosophy fit: 매체 사이 실제 그림 흐름(Blender → TD)이 조용히 끊기지 않고, 못 가면 이유를 말함(정직) · RT 화면·직접 편집·실행 취소 그대로 · 안내 글이 실제 조작과 맞음 · 줄인 것 없음.

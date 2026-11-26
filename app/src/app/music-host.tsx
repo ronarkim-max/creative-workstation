@@ -5,7 +5,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { MusicEditor } from './music-editor.tsx'
-import { musicStoreNow, subscribeMusicStore } from './music-store.ts'
+import { musicStoreNow, musicView, subscribeMusicStore } from './music-store.ts'
 import { attachPdBridge } from './pd-bridge.ts'
 
 
@@ -22,6 +22,7 @@ export function MusicHost() {
     window.addEventListener('keydown', k); document.addEventListener('click', c, true)
     return () => { window.removeEventListener('keydown', k); document.removeEventListener('click', c, true) }
   }, [])
+  useEffect(() => { musicView.set(open && !!store) }, [open, store]) // FX-16: 위 막대가 옛 보기를 안 눌림으로
   useEffect(() => attachPdBridge(), []) // PD-LITE-01: 설치한 Pd MCP·AI가 앱 안 Pd 트랙을 짓는 길(데스크톱에서만)
   const { slot, reserve } = useMusicSlot()
   if (!store) return null

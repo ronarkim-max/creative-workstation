@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EmbeddedToTd, embeddedToTdRule, embeddedToTdText, tdPictureSize } from './blend-to-td.ts'
+import { EmbeddedToTd, TdLink, embeddedToTdRule, embeddedToTdText, rtTdNote, rtTdStill, tdLink, tdPictureSize, tdStillSize } from './blend-to-td.ts'
 
 const pic = (url: string) => ({ width: 32, height: 18, rgba: new Uint8Array(32 * 18 * 4).fill(url.length) })
 
@@ -52,5 +52,51 @@ describe('EMBED-TO-TD-01 내장 Blender 장면 렌더 → TD from_blender', () =
     await t.offer('data:bad', true); expect(t.status).toBe('failed')
     const none = new EmbeddedToTd(undefined)
     await none.offer('data:x', true); expect(none.status).toBe('unavailable'); expect(embeddedToTdText(none.status, null)).toBe('')
+  })
+})
+
+describe('FX-13 RT 켬 장면 → TD용 진짜 그림 한 장(연결이 있을 때만)', () => {
+  const base = { want: true, hash: 'h1', shot: null, gpu: false, ready: true, busy: false, building: false, cameraView: false }
+  it('연결이 없거나 재생·짓기·카메라 시점·준비 전이면 안 그림 · 멈추면 GPU 없는 기계 = Solid, GPU = EEVEE 하나 · 같은 장면에 이미 그린 것(또는 최종)이 있으면 더 안 그림', () => {
+    expect(rtTdStill({ ...base, want: false })).toBeNull()
+    expect(rtTdStill({ ...base, busy: true })).toBeNull()
+    expect(rtTdStill({ ...base, building: true })).toBeNull()
+    expect(rtTdStill({ ...base, cameraView: true })).toBeNull()
+    expect(rtTdStill({ ...base, ready: false })).toBeNull()
+    expect(rtTdStill(base)).toBe('solid')
+    expect(rtTdStill({ ...base, gpu: true })).toBe('material')
+    expect(rtTdStill({ ...base, shot: { hash: 'h1', kind: 'solid' } })).toBeNull()
+    expect(rtTdStill({ ...base, shot: { hash: 'h1', kind: 'final' }, gpu: true })).toBeNull()
+    expect(rtTdStill({ ...base, shot: { hash: 'h0', kind: 'solid' } })).toBe('solid') // 장면·시점이 바뀜 → 새 한 장
+  })
+  it('TD용 크기: 칸 비율 그대로 긴 변 1280(작은 칸이면 키움)', () => {
+    expect(tdStillSize(1406, 876)).toEqual({ width: 1280, height: 797 })
+    expect(tdStillSize(344, 230)).toEqual({ width: 1280, height: 856 })
+    expect(tdStillSize(0, 0)).toEqual({ width: 1280, height: 1280 })
+  })
+  it('이유 글: RT 아님·스위치 꺼짐·연결 없음 → 없음 · 끊김·재생·카메라·그리는 중·못 그림·보냄·TD가 못 받음', () => {
+    const o = { rtOn: true, toTd: true, linked: true, status: 'idle' as const, playing: false, cameraView: false, drawing: false, renderFailed: false, fresh: false, last: null }
+    expect(rtTdNote({ ...o, rtOn: false })).toBeNull()
+    expect(rtTdNote({ ...o, toTd: false })).toBeNull()
+    expect(rtTdNote({ ...o, linked: false })).toBeNull()
+    expect(rtTdNote({ ...o, linked: false, status: 'not-connected' })?.status).toBe('not-connected')
+    expect(rtTdNote({ ...o, playing: true })?.text).toContain('멈추면')
+    expect(rtTdNote({ ...o, cameraView: true })?.status).toBe('camera')
+    expect(rtTdNote({ ...o, drawing: true })?.status).toBe('drawing')
+    expect(rtTdNote({ ...o, renderFailed: true })?.status).toBe('failed-render')
+    expect(rtTdNote({ ...o, fresh: true, status: 'sent', last: { width: 1280, height: 797, at: 0 } })?.text).toContain('1280×797')
+    expect(rtTdNote({ ...o, fresh: true, status: 'busy' })?.text).toBe('TD로: TD가 앞 장을 아직 받는 중이라 이번 장은 버림')
+    expect(rtTdNote({ ...o, fresh: true, status: 'external' })?.status).toBe('external')
+    expect(rtTdNote({ ...o, status: 'sent' })?.status).toBe('waiting') // 옛 장면의 '보냄'은 지금 장면 것이 아님
+  })
+  it('TD 연결 상태: connected → 붙음 · waiting → 떨어짐 · refused는 지금 연결 그대로 · 보낸 결과 not-connected → 떨어짐', async () => {
+    const l = new TdLink(); let n = 0; l.subscribe(() => n++)
+    l.state('connected'); expect(l.get()).toBe(true)
+    l.state('refused:bad-token'); expect(l.get()).toBe(true)
+    l.state('waiting'); expect(l.get()).toBe(false); expect(n).toBe(2)
+    tdLink.set(true)
+    const t = new EmbeddedToTd(async () => ({ status: 'not-connected' }), async () => pic('x'))
+    await t.offer('data:x', true)
+    expect(tdLink.get()).toBe(false)
   })
 })

@@ -4,6 +4,9 @@
  * 진짜 TD 스크립트처럼 비밀 값 인사(CWH1) 후 앱이 보내는 CWB1을 받아 적음).
  * 확인: 'Blender 화면을 TD 안으로'(기본 켜짐)일 때 TD from_blender로 가는 그림 = 내장 장면 카드가 받은 **실제 사이드카 렌더 그 그림**(바이트 같음),
  *       바깥 Blender 다리는 없음 · 스위치를 끄면 더 안 감.
+ * FX-13(사용자 11-26 "코드로"): 이 시험 장면은 실시간(RT) 화면이 켜지는 장면이라 결과 화면은 RT 그대로(진짜 그림이 덮지 않음 — RT-NO-AUTO-STILL) →
+ *       11-22 판은 '결과 화면에 그림이 덮이길' 기다려 RT 기본 켬 뒤 120 s 실패했음. 지금 계약: TD 연결이 붙어 있으면 멈출 때 진짜 그림 한 장을 그려 TD로 ·
+ *       화면은 RT 그대로 · 카드의 상태 글이 '보냄'. 확인하는 뜻(TD가 받은 바이트 = 사이드카가 실제로 그린 그 그림)은 그대로.
  * 등급: e2e-real-electron + real-blender(bpy) + fake-td(TCP). 진짜 TouchDesigner의 from_blender·/tidewell 화면은 PC 몫.
  * 쓰기: playwright.blend-real.config.ts 머리말.
  */
@@ -79,14 +82,19 @@ test('EMBED-TO-TD-01 진짜 종단: 내장 Blender 장면의 실제 렌더가 �
     await exampleBtn.click()
     const stage = page.locator('section.blend-stage')
     await expect(stage).toHaveAttribute('data-blend-state', 'ready', { timeout: 120_000 })
-    await expect(stage).toHaveAttribute('data-blend-picture', 'render', { timeout: 120_000 })
-    await expect.poll(() => td.frames.length, { timeout: 20_000 }).toBeGreaterThan(0)
+    await expect.poll(() => td.frames.length, { timeout: 120_000 }).toBeGreaterThan(0)
+    const note = page.getByTestId('blend-td-note')
+    await expect(note).toHaveAttribute('data-status', 'sent', { timeout: 20_000 })
+    await expect(stage, 'RT 화면 그대로(TD용 그림이 결과 화면을 덮지 않음)').toHaveAttribute('data-blend-picture', 'mesh')
+    console.log(`[FX-13] ${await note.textContent()} · 머리글 ${await page.getByTestId('blend-picture-kind').textContent()}`)
+    await page.screenshot({ path: test.info().outputPath('fx13-real.png') })
 
     // 받은 장 = 카드에 보이는 렌더 그림을 같은 방법(긴 변 ≤ 1280 · 아래 줄부터)으로 푼 바이트
     const got = td.frames.at(-1)!
+    writeFileSync(test.info().outputPath(`td-frame-${got.width}x${got.height}.rgba`), got.rgba) // 사람이 볼 수 있게(아래 줄부터 RGBA — 저장소 밖 test-results)
     // 화면 안에서 도는 글(이 시험 파일의 형식 검사에는 DOM이 없어 글로 넘김)
     const want = await page.evaluate(`(async () => {
-      const img = document.querySelector('[data-testid="blend-render"]')
+      const img = document.querySelector('section.blend-stage img.blend-stage-render') // FX-13: RT 켬 장면은 이 그림이 숨은 채(화면은 RT) — 그래도 사이드카가 실제로 그린 그 그림
       const im = new Image(); im.src = img.src; await im.decode()
       const s = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * s), h = Math.round(im.naturalHeight * s)
       const c = document.createElement('canvas'); c.width = w; c.height = h
