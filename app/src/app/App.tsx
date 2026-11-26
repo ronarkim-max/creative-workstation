@@ -113,6 +113,7 @@ import { MotionStreamControl } from './stream-ui.tsx'
 import { proposalFromPicks, versionFromCapture, type PickedItem, type Version } from '../loop/branch.ts'
 import type { BringResult } from './object-ui.tsx'
 import { VersionTree } from './version-tree.tsx'
+import { useGroupRecovery } from './group-recover.ts'
 import { WorkTimeline } from './work-timeline.tsx'
 import { useProjectSafety } from './recovery-ui.tsx'
 import { PREVIOUS_VERSIONS_KEY, VERSIONS_KEY, readVersions, writeVersions } from './recovery.ts'
@@ -355,6 +356,7 @@ function WorkspaceApp() {
     workspace.setSelection(mods.ctrl && next.selection.includes(id) ? [id, ...next.selection.filter((x) => x !== id)] : next.selection)
   }
   // 실행 취소/다시 실행: 작품 기록과 외부 프로그램 값 바꾸기(TD-WRITE)를 시간 순서로 함께
+  useGroupRecovery(store) // FX-01
   const [unified] = useState(() => makeUnifiedUndo((m) => setError(m), (m) => notify(m)))
   useSyncExternalStore(externalHistory.subscribe, externalHistory.getVersion)
   // EXT-UNDO-01: 외부 프로그램의 답을 기다리는 동안 실행 취소·다시 실행을 잠근다(앞지르지 않음)
