@@ -6,7 +6,7 @@
  * - 환경변수(CW_CODE_MODE·CW_CODE_MODE_WRITE)는 그대로: 그것으로 켜져 있으면 줄 글이 그렇다고 말함(설정으로 끌 수 없음 — 정직하게).
  * - 데스크톱이 없으면(브라우저) 그렇다고 말하고 기억만.
  */
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import type { PaletteCommand } from './command-palette.tsx'
 
 const KEY = 'cw.codeMode.v1'
@@ -42,11 +42,11 @@ export function codeModeText(): string {
   return `코드 모드(하이브리드) ${o ? '켜짐' : '꺼짐'} — 다음 AI 부름: ${now}${env} · 누르면 ${o ? '끄기' : '켜기'}`
 }
 
-let synced = false
+const synced = { done: false }
 /** 명령 검색 '설정' 묶음의 한 줄(App이 넣음) */
 export function useCodeModeCommand(icon: ReactNode): PaletteCommand {
   useSyncExternalStore(codeModeSetting.subscribe, codeModeSetting.version)
-  if (!synced) { synced = true; void codeModeSetting.sync() }
+  useEffect(() => { if (!synced.done) { synced.done = true; void codeModeSetting.sync() } }, [])
   return {
     id: 'code-mode', group: '설정', icon,
     label: codeModeText(),
