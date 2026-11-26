@@ -9,7 +9,14 @@ const RECIPES = Object.freeze(['form-breath', 'swarm-voice', 'picture-voice', 'f
 
 /** FX-03 범위 읽기 인자(앱 ai-read-fit.ts readRange와 같은 모양) */
 const READ_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, properties: { focus: { type: 'array', maxItems: 64, items: { type: 'string', minLength: 1, maxLength: 160 } }, hops: { type: 'integer', minimum: 0, maximum: 6 } } });
-/** 읽기 인자 → 화면 질문(모양이 맞는 것만) */
+/** 검토 ④: 범위 읽기 인자 검사 — 틀린 모양은 고치지 않고 거절(빈 범위로 바뀌면 AI가 다른 것을 읽음) · 거절 글 또는 null */
+function readProblem(a) {
+  if (!a || typeof a !== 'object') return null;
+  if (a.focus !== undefined && !(Array.isArray(a.focus) && a.focus.length <= 64 && a.focus.every((x) => typeof x === 'string' && x.length >= 1 && x.length <= 160))) return 'focus: 노드·트랙 id 글자(1~160자) 배열, 64개까지';
+  if (a.hops !== undefined && !(Number.isInteger(a.hops) && a.hops >= 0 && a.hops <= 6)) return 'hops: 0~6 정수';
+  return null;
+}
+/** 읽기 인자 → 화면 질문(readProblem을 통과한 것만 부름) */
 const readArgs = (a) => ({ ...(a && Array.isArray(a.focus) ? { focus: a.focus.filter((x) => typeof x === 'string' && x && x.length <= 160).slice(0, 64) } : {}), ...(a && Number.isInteger(a.hops) && a.hops >= 0 && a.hops <= 6 ? { hops: a.hops } : {}) });
 
 const APP_TOOLS = Object.freeze([
@@ -24,7 +31,7 @@ const appNote = () => '- Renat Table itself (the work in the app): app_recipe({n
 
 /** 앱 안 작품 도구의 인자 검사(cm-policy.cjs checkCall과 callApp이 같이 부름 — CM-01) — 거절 글 또는 null */
 function appArgsProblem(name, args) {
-  if (name === 'app_read_work') { if (args && args.focus !== undefined && !Array.isArray(args.focus)) return 'focus: 노드·트랙 id 배열'; if (args && args.hops !== undefined && !(Number.isInteger(args.hops) && args.hops >= 0 && args.hops <= 6)) return 'hops: 0~6 정수'; return null; }
+  if (name === 'app_read_work') return readProblem(args);
   if (name === 'app_recipe') return !args || !RECIPES.includes(args.name) ? `name: ${RECIPES.join(' | ')}` : null;
   if (name === 'app_music') { const ops = args && Array.isArray(args.ops) ? args.ops : null; return !ops || !ops.length || ops.length > 64 ? 'ops: 1~64개 배열이 필요해요' : null; }
   if (name !== 'app_apply_steps') return `모르는 도구: ${name}`;
@@ -56,4 +63,4 @@ async function callApp(name, args, work, run, rec, done) {
   return r.ok ? done(r.text) : done(r.error, true);
 }
 
-module.exports = { APP_TOOLS, RECIPES, callApp, appNote, appArgsProblem, READ_SCHEMA, readArgs };
+module.exports = { APP_TOOLS, RECIPES, callApp, appNote, appArgsProblem, READ_SCHEMA, readArgs, readProblem };

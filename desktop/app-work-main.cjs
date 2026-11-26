@@ -7,7 +7,7 @@
  * 화면이 지금 짓는 중이 아니면(첫 짓기·대화가 아닐 때) 'ready'에 아니라고 답해 도구가 붙지 않는다.
  */
 const OPS = new Set(['ready', 'read', 'apply', 'recipe', 'music', 'cm-revision', 'cm-read', 'cm-preview', 'cm-commit']); // cm-* = CM-03 Code Mode 쓰기(cm-run-tx.cjs ↔ 화면 cm-work.ts) // recipe = SPEED-SLIM-01 시작 조각 · music = ARRANGE-2 시퀀서 짓기(ai-mcp-app.cjs)
-const { readArgs } = require('./ai-mcp-app.cjs'); // FX-03 범위 읽기(focus·hops)
+const { readArgs, readProblem } = require('./ai-mcp-app.cjs'); // FX-03 범위 읽기(focus·hops)
 const ASK_MS = Object.freeze({ ready: 5000, read: 15000, apply: 30000, recipe: 30000, music: 30000, 'cm-revision': 5000, 'cm-read': 15000, 'cm-preview': 15000, 'cm-commit': 60000 });
 
 function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-work-ask' }) {
@@ -26,6 +26,7 @@ function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-w
     if (!q || !OPS.has(q.op)) return Promise.reject(new TypeError(`app-work op: ${q && q.op}`));
     if (q.op === 'apply' && (!Array.isArray(q.steps) || !q.steps.length || q.steps.length > 64)) return Promise.reject(new TypeError('steps: 1~64개 배열'));
     if (q.op === 'recipe' && typeof q.name !== 'string') return Promise.reject(new TypeError('recipe: name'));
+    if ((q.op === 'read' || q.op === 'cm-read') && readProblem(q)) return Promise.reject(new TypeError(readProblem(q))); // 검토 ④
     if (q.op === 'music' && (!Array.isArray(q.ops) || !q.ops.length || q.ops.length > 64)) return Promise.reject(new TypeError('ops: 1~64개 배열'));
     const id = ++seq;
     return new Promise((res, rej) => {
