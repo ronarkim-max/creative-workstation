@@ -5,6 +5,7 @@
  * 한계(Codex 6차): 설정(settings)·숫자 설정(props)은 **열쇠만** 보고 값·고를 수 있는 목록·범위는 안 봄(그 값은 고르기·숫자 칸 안의 글이라 상자 크기를 바꾸지 않는다고 봄 — ASSUMPTION).
  * 값(숫자·색)만 바뀌면 같은 모양으로 봄 — 크기가 실제로 바뀌면 React Flow가 다시 재어 알림(ResizeObserver).
  */
+import { useState } from 'react'
 import type { GnNode } from '../loop/blend-sidecar.ts'
 
 export interface Measured { shape: string; width: number; height: number }
@@ -28,4 +29,17 @@ export function recordMeasured(m: MeasuredMap, boxes: readonly { id: string; nod
   for (const g of got) { const n = byId.get(g.id); if (n) next[g.id] = { shape: boxShape(n), width: g.width, height: g.height } }
   const same = Object.keys(next).length === Object.keys(m).length && Object.entries(next).every(([id, x]) => m[id] && m[id]!.shape === x.shape && m[id]!.width === x.width && m[id]!.height === x.height)
   return same ? m : next
+}
+
+type Box = { id: string; node: GnNode }
+/**
+ * GnGraph의 잰 크기 기억(React 상태). Codex 7차: 예전엔 이름이 바뀌면 setDims({}) · 노드 목록이 바뀌면 setDims(kept)를 따로 불러,
+ * 둘이 같은 렌더에서 바뀌면 뒤의 것(옛 기억에서 정리한 것)이 비움을 덮었음 → **그래프 이름·노드 목록·기억을 한 상태로** 묶고 한 번에 고침:
+ * 이름이 다르면 빈 기억에서 시작 · 노드 목록이 바뀌면 그 목록으로 정리 · 잰 크기는 함수형 갱신으로(이름이 다른 옛 상태면 빈 기억에서).
+ */
+export function useMeasuredDims(graph: string, boxes: readonly Box[]): { dims: MeasuredMap; record(got: readonly { id: string; width: number; height: number }[]): void } {
+  const [st, setSt] = useState<{ graph: string; boxes: readonly Box[]; m: MeasuredMap }>(() => ({ graph, boxes, m: {} }))
+  let cur = st
+  if (st.graph !== graph || st.boxes !== boxes) { cur = { graph, boxes, m: recordMeasured(st.graph === graph ? st.m : {}, boxes, []) }; setSt(cur) }
+  return { dims: cur.m, record: (got) => setSt((o) => { const base = o.graph === graph ? o.m : {}; const m = recordMeasured(base, boxes, got); return m === o.m && o.graph === graph && o.boxes === boxes ? o : { graph, boxes, m } }) }
 }

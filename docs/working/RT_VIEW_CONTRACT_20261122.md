@@ -432,3 +432,9 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - [P2] 측정 알림 없이 노드만 지우면 기억한 크기가 남았음(정리가 `dimensions` 알림 때만 돌았음) → `GnGraph`가 **노드 목록(lay)이 바뀔 때마다** 정리(`recordMeasured(dims, lay.boxes, [])` — 바뀐 것이 없으면 같은 물체라 다시 그리지 않음). 시험은 컴포넌트 길: e2e `blend-gn-graph` 'Codex 6차' — 노드를 더해 6개를 다 잰 뒤 ResizeObserver를 멈춰(측정 알림이 앱에 안 닿게) 그 노드를 빼면 기억 수(`data-gn-measured`)가 5. 고치기 전 6으로 실패.
 - 그래프 전환: 기억을 통째로 비우는 것은 **그래프 이름이 바뀔 때만**이다. 이름이 같은 다른 그래프는 구별하지 않는다. 다만 위 정리와 '같은 id·같은 모양'일 때만 넘기는 규칙이 그 경우에도 옛 크기를 걸러낸다(모양까지 같으면 넘김).
 - `boxShape` 한계: 소켓의 `editable`(값 칸이 그려지나)은 이번에 넣음(시험 더함). 설정·숫자 설정은 **열쇠만** 보고 값·고를 수 있는 목록·범위는 보지 않는다(그 값이 상자 크기를 바꾸지 않는다고 보는 ASSUMPTION) — '모든 모양 바뀜을 잡는다'고 하지 않는다. 크기가 실제로 바뀌면 React Flow가 다시 재어 알린다.
+
+### Codex 7차 고침(11-27 · REVIEW_CODEX_W1_VISUAL_7.md — P2 하나)
+- [P2] 그래프 이름과 노드 목록이 같은 렌더에서 함께 바뀌면, 이름 쪽의 `setDims({})`를 노드 목록 정리의 `setDims(kept)`(옛 기억에서 정리)가 덮었음 → `useMeasuredDims`(gn-measured.ts): **그래프 이름·노드 목록·기억을 한 상태**로 묶고, 바뀌면 한 번에 고침(이름이 다르면 빈 기억에서 시작). 잰 크기 적기도 함수형 갱신 하나(옛 이름의 상태면 빈 기억에서). GnGraph는 이 훅만 씀.
+- 시험(React 렌더 길 — GnGraph가 쓰는 훅 그대로): `gn-measured-hook.test.tsx` — G1에서 두 노드를 잰 뒤 이름 G2와 노드 목록을 한 rerender에서 바꾸면 기억이 빔(옛 두 번 setState 길을 그대로 옮긴 판에서 'Group Input'이 남아 실패 확인) · 같은 이름에서 노드를 빼면 그 기억이 빠짐 · 바뀐 것 없으면 같은 물체.
+- e2e 주석·제목: ResizeObserver를 바꿔 막는 것은 **그 뒤 새로 만든 관찰자**의 알림뿐이라고 실제 범위대로 고침.
+- 시험: `tsc -b` · 단위 21(arch·responsibility 포함) · e2e blend-gn-graph·blend-mat-graph 6 · `check:changed` — 부하 11~12에서 남의 단위 시험(ai-loop-panel·pick-structure-trace, 이 가지가 안 건드림)이 5 s 시간 초과로 한 번씩 실패 → 혼자 다시 돌려 통과.
