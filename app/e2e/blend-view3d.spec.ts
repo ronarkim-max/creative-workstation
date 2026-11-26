@@ -7,7 +7,7 @@
 import { expect, type Page } from '@playwright/test'
 import { test } from './fixtures.ts'
 import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
-import { moveAndSeen, settledAttr } from './input-sync.ts'
+import { moveAndSeen, moveAndDrawn, valueAt } from './input-sync.ts'
 
 const stage = (page: Page) => page.locator('section.blend-stage')
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
@@ -55,13 +55,16 @@ test('VIEW3D-01 큰 화면: 실시간 WebGL → 끌어서 돌기·밀기·휠 �
   await expect(page.getByTestId('blend-gizmo-x')).toBeVisible(); await expect(page.getByTestId('blend-gizmo-z')).toBeVisible()
   // 3) G → Z(축 묶기) → 마우스를 위로 → Enter: 사이드카에 set-transform(위치 z만) · 평가 메시가 달라짐
   const h0 = await hash(page), seq0 = (await stage(page).getAttribute('data-blend-eval'))!
-  await vp.focus(); await page.mouse.move(cx, cy)
-  await page.keyboard.press('g')
-  await expect(vp).toHaveAttribute('data-blend-transform', /^G · /)
-  await page.keyboard.press('z')
-  await moveAndSeen(page, cx, cy - 120, { steps: 5 })
+  await vp.focus()
+  const TR = 'data-blend-transform'
+  const esc = async () => { await page.keyboard.press('Escape'); await expect(vp).toHaveAttribute(TR, '') } // 취소 = 아무것도 안 보냄
+  const beginG = async () => { await page.keyboard.press('g'); await expect(vp).toHaveAttribute(TR, /^G · /); await page.keyboard.press('z'); await expect(vp).toHaveAttribute(TR, /^G Z · /) }
+  // FX-15 3차: 마지막 자리(cx, cy−120)의 값을 먼저 이동 하나로 잼 → 진짜 조작(5걸음)에서 그 값이 그려진 뒤 Enter(바쁠 때 앞 걸음 자리로 확정되던 흔들림)
+  const wantG = await valueAt(page, vp, TR, { x: cx, y: cy }, beginG, cx, cy - 120, esc)
+  expect(wantG).toMatch(/^G Z · /)
+  await moveAndSeen(page, cx, cy); await beginG()
+  await moveAndDrawn(page, vp, TR, cx, cy - 120, wantG, { steps: 5 })
   await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · 0\.000, 0\.000, \d/)
-  await settledAttr(vp, 'data-blend-transform', /^G Z · /) // FX-15: 마지막 마우스 자리가 그려진 뒤 Enter(바쁠 때 앞 걸음 자리로 확정되던 흔들림)
   await expect(page.getByTestId('blend-note')).toContainText('G Z') // 띠에 숫자
   await expect(stage(page)).toHaveAttribute('data-blend-picture', 'mesh') // 고치는 동안은 실시간 화면(큰 그림이 덮지 않음)
   await page.screenshot({ path: 'test-results/view3d-move.png' })
@@ -86,9 +89,12 @@ test('VIEW3D-01 큰 화면: 실시간 WebGL → 끌어서 돌기·밀기·휠 �
   await moveAndSeen(page, cx + 150, cy, { steps: 2 }) // Esc 뒤에도 마우스가 올라와 있으면 글쇠를 다시 받음 · R의 시작점(이 이동이 앱에 닿은 뒤 글쇠)
   // FX-15(SURVEY_D_H H-D4): 부하 때 0.193667로 실패 = 4걸음 중 3걸음째 자리(cx+37.5, cy+60)에서 Enter가 처리된 값과 정확히 같음(직접 그 자리에서 확정해 확인).
   // 판정(> 0.2)은 그대로 — 글쇠마다 앱이 그 상태를 그린 것을 본 뒤 다음 입력.
-  await page.keyboard.press('r'); await expect(vp).toHaveAttribute('data-blend-transform', /^R · /)
-  await page.keyboard.press('z'); await expect(vp).toHaveAttribute('data-blend-transform', /^R Z · /)
-  await moveAndSeen(page, cx, cy + 80, { steps: 4 }); await settledAttr(vp, 'data-blend-transform', /^R Z · /)
+  const beginR = async () => { await page.keyboard.press('r'); await expect(vp).toHaveAttribute(TR, /^R · /); await page.keyboard.press('z'); await expect(vp).toHaveAttribute(TR, /^R Z · /) }
+  const wantR = await valueAt(page, vp, TR, { x: cx + 150, y: cy }, beginR, cx, cy + 80, esc) // 마지막 자리의 값(이동 하나) — 판정(> 0.2)은 그대로
+  expect(wantR).toMatch(/^R Z · /)
+  expect(await edits(page)).toHaveLength(2) // 잴 때의 취소는 아무것도 안 보냄
+  await moveAndSeen(page, cx + 150, cy, { steps: 2 }); await beginR()
+  await moveAndDrawn(page, vp, TR, cx, cy + 80, wantR, { steps: 4 })
   await page.keyboard.press('Enter')
   await expect.poll(async () => (await edits(page)).at(-1)).toMatchObject({ what: 'rotation' })
   expect(Math.abs((await edits(page)).at(-1)!.value![2]!)).toBeGreaterThan(0.2)
@@ -360,14 +366,13 @@ test('GIZMO-COMMIT-01 바쁜 화면(CPU 8배 느림)에서 G Z 이동하고 바�
   await page.mouse.click(cx, cy); await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
   const h0 = await hash(page)
   // 바른 값: 천천히(이동이 다 그려진 뒤) 같은 자리로 → 화면 글의 z → Esc(안 보냄)
-  await vp.focus(); await page.mouse.move(cx, cy)
-  await page.keyboard.press('g'); await expect(vp).toHaveAttribute('data-blend-transform', /^G · /)
-  await page.keyboard.press('z'); await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · /)
-  await moveAndSeen(page, cx, cy - 140, { steps: 6 })
-  const text = await settledAttr(vp, 'data-blend-transform', /^G Z · /)
+  // (FX-15 3차 병합: 그 자리 값은 input-sync valueAt — 같은 시작 자리에서 G Z를 열고 그 자리로 이동 하나만 → 바뀐 값 → Esc)
+  await vp.focus()
+  const TR = 'data-blend-transform'
+  const beginG = async () => { await page.keyboard.press('g'); await expect(vp).toHaveAttribute(TR, /^G · /); await page.keyboard.press('z'); await expect(vp).toHaveAttribute(TR, /^G Z · /) }
+  const text = await valueAt(page, vp, TR, { x: cx, y: cy }, beginG, cx, cy - 140, async () => { await page.keyboard.press('Escape'); await expect(vp).toHaveAttribute(TR, '') })
   const want = Number(/^G Z · [-\d.]+, [-\d.]+, ([-\d.]+)/.exec(text)![1])
   expect(want).toBeGreaterThan(0.1)
-  await page.keyboard.press('Escape'); await expect(vp).toHaveAttribute('data-blend-transform', '')
   expect(await edits(page)).toHaveLength(0)
   // 바쁘게: CPU 8배 느림 · 같은 시작 자리에서 G Z → 같은 끝 자리로 여러 걸음 → 기다리지 않고 Enter
   await page.mouse.move(cx, cy); await moveAndSeen(page, cx, cy)

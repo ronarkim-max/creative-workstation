@@ -145,3 +145,25 @@ test('MAT-NODES-02 노드 상자 안 색 램프(점 더하기·끌기·자리·�
   await expect(curve).toHaveAttribute('data-gn-curve', c0); await expect(graph.getByRole('checkbox', { name: 'Blend clamp_factor', exact: true })).toBeChecked()
   expect(errors).toEqual([])
 })
+
+test('MAT-NODES-01 · 7단계 조사(11-26): 값을 세 번 고쳐 Blender에서 다시 읽는 동안 노드 상자의 style이 visibility:hidden으로 바뀐 기록이 없음(MutationObserver가 본 style 변화 기준 — 그 사이 숨었다 바로 돌아온 것까지 다 잡는다는 뜻은 아님)', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page, { withMaterial: true })
+  await page.getByRole('tablist', { name: '내장 Blender 노드 그래프 종류' }).getByRole('tab', { name: '재질 노드 (1)' }).click()
+  const graph = page.getByRole('region', { name: '내장 Blender 재질 노드 편집' }).getByTestId('mat-graph')
+  await expect(graph.locator('.react-flow__node[data-id="BSDF"]')).toBeVisible()
+  // 처음 보인 뒤부터: 노드 상자가 숨겨지면(style visibility:hidden) 그 순간을 적음
+  await page.evaluate(`(() => {
+    globalThis.__hidden = []
+    const root = document.querySelector('[data-testid="mat-graph"]')
+    const look = (el) => { if (el instanceof HTMLElement && el.classList.contains('react-flow__node') && el.style.visibility === 'hidden') globalThis.__hidden.push(el.dataset.id || '?') }
+    new MutationObserver((ms) => { for (const m of ms) { look(m.target); m.addedNodes.forEach((n) => { if (n instanceof Element) { look(n); n.querySelectorAll('.react-flow__node').forEach(look) } }) } })
+      .observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] })
+  })()`) // 화면 안에서 도는 글(이 시험 묶음의 형식 검사에는 DOM이 없어 글로 넘김)
+  let seq = (await stage(page).getAttribute('data-blend-eval'))!
+  for (const [name, v] of [['BSDF Roughness', '0.25'], ['Tint Color 값 B', '0.7'], ['BSDF Roughness', '0.4']] as const) {
+    const f = graph.getByRole('spinbutton', { name, exact: true }); await f.fill(v); await f.press('Enter'); seq = await evalAfter(page, seq)
+    await expect(graph.getByRole('spinbutton', { name, exact: true })).toHaveValue(v)
+  }
+  expect(await page.evaluate(() => (globalThis as unknown as { __hidden: string[] }).__hidden), '다시 읽는 동안 숨은 노드').toEqual([])
+})

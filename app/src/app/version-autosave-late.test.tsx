@@ -182,4 +182,45 @@ describe('FX-02 version-autosave — 늦은·겹친 읽기', () => {
     await act(async () => { reads.at(-1)!({ status: 'ok', text: rec1('wH2', 200, 0.9), file: 'x', broken: 0 }); await flushP() })
     expect(got).toEqual([1]); expect(newerDoc()).toBe(0.9)
   })
+
+  // ---- Codex 9차 검토(11-26) — 훅이 상태기계를 우회하지 않음 ----
+  for (const late of [{ status: 'ok', text: '' }, { status: 'error', detail: 'EIO' }] as const) {
+    it(`9-P2 진짜 내린 작품(A)의 늦은 답(${late.status})이 보호 묶음에 다시 들어가 다른 작품(B)의 previous 칸 쓰기를 막지 않음`, async () => {
+      localStorage.setItem(VERSIONS_KEY, rec1('wA9', 100, 0.2))
+      const { reads, writes } = reader()
+      askFor('wA9')
+      const a = render(<Holder3 original={work('wA9')} />)
+      a.unmount()
+      render(<Holder3 original={work('wB9')} />)
+      await act(async () => { reads[0]!(late.status === 'ok' ? { status: 'ok', text: rec1('wA9', 200, 0.9), file: 'x', broken: 0 } : late); await flushP() })
+      keepPreviousVersionsAll()
+      expect(writes.filter((w) => w.slot === 'previous-versions').length).toBeGreaterThan(0)
+    })
+  }
+
+  it('9 숨긴 동안(Activity hidden) 온 답은 받지 않고, 다시 보이면 새로 읽어 그 답으로 넣음', async () => {
+    localStorage.setItem(VERSIONS_KEY, rec1('wHd', 100, 0.2))
+    const { reads } = reader()
+    const A = work('wHd'), el = (mode: 'visible' | 'hidden') => <Activity mode={mode}><Holder3 original={A} /></Activity>
+    const got = askFor('wHd'), v = render(el('visible'))
+    v.rerender(el('hidden'))
+    await act(async () => { reads[0]!({ status: 'ok', text: rec1('wHd', 200, 0.9), file: 'x', broken: 0 }); await flushP() })
+    expect(got).toEqual([])
+    v.rerender(el('visible'))
+    expect(reads.length).toBe(2)
+    await act(async () => { reads[1]!({ status: 'ok', text: rec1('wHd', 300, 0.7), file: 'x', broken: 0 }); await flushP() })
+    expect(got).toEqual([1]); expect(newerDoc()).toBe(0.7)
+  })
+
+  it('9 숨긴 동안 온 새 요청은 다시 보일 때 이어 가기보다 먼저 시작', async () => {
+    localStorage.setItem(VERSIONS_KEY, rec1('wHn', 100, 0.2))
+    const { reads } = reader()
+    const A = work('wHn'), el = (mode: 'visible' | 'hidden') => <Activity mode={mode}><Holder3 original={A} /></Activity>
+    const g1 = askFor('wHn'), v = render(el('visible'))
+    v.rerender(el('hidden'))
+    const g2 = askFor('wHn')
+    v.rerender(el('visible'))
+    await act(async () => { for (const r of reads) r({ status: 'ok', text: rec1('wHn', 200, 0.9), file: 'x', broken: 0 }); await flushP() })
+    expect(g1).toEqual([]); expect(g2).toEqual([1])
+  })
 })

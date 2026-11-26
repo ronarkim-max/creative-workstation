@@ -414,3 +414,16 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 제한(그대로): 이 VM은 GPU가 없어 그림 엔진이 WORKBENCH → 이은 재질 색 단언은 건너뜀(`linkedPictureChecked: false`) — 모든 재질 연결의 렌더 색을 확인했다고 하지 않음.
 - 하루 끝 편입: `app/package.json` `check:day` = `npm run check && npm run check:real`, `tools/check-real.ts`가 `playwright.blend-real.config.ts` 전체(blend-mat-real·blend-to-td-real 포함)를 돎 — 구성은 확인. 하루 끝 실제 실행 기록은 이 작업에서 보지 못함.
 - Philosophy fit: 식 그림이 화면 칸 크기에 맞춰 그대로 그려지면서 화면 멈춤 원인 하나를 없앰 · 넘친 층·못 그린 식의 이유를 함께 말함 · 줄인 것 없음.
+
+### 보기 전환 멈춤 4단계 · 7단계 원인 확정(11-26 21시 · `claude/w1-visual2` · '화면 멈춤 코드로' 승인 범위)
+- `canOffscreen`(blend-gl-remote.ts): 3D 화면을 만들 때마다 OffscreenCanvas WebGL2 문맥을 새로 만들어 됨을 봤음(버리지도 않음) → 창에서 한 번만 재고 기억. 시험 `blend-gl-remote-probe.test.ts`(10번 만들어도 1번 — 고치기 전 10).
+- **7단계 원인 확정**: `GnGraph`(재질·GN 그래프 공통, blend-node-graph.tsx)는 React Flow를 제어 방식으로 쓰는데, `onNodesChange`가 자리 바뀜만 받고 React Flow가 잰 크기(`dimensions`)는 버렸음. 다시 읽을 때마다(lay·busy가 바뀜) 모든 노드가 새 물체 = '아직 안 잼' → `visibility:hidden`으로 그려지고, 다시 재기 알림이 겹치면(@xyflow/react 12.12 `useNodeObserver`는 isInitialized가 false→false면 다시 관찰하지 않음) 숨은 채 남을 수 있었음. 재현: e2e `blend-mat-graph` '한순간도 숨지 않음' — 값 세 번 고침에 노드가 14번 숨음(고치기 전) → 0. 고침: 잰 크기를 id마다 기억해 다시 만든 노드에 `measured`로 넘김. 크기가 실제로 바뀌면 React Flow가 다시 재어 알림(ASSUMPTION: 손잡이 자리만 바뀌고 상자 크기는 그대로인 경우는 다시 재지 않을 수 있음 — 지금 노드 상자는 줄이 바뀌면 크기도 바뀜).
+- 진짜 종단 `blend-mat-real`(이 코드 · 프로파일 켬 · 부하 5~10): **통과**(3.2 min · 7단계 포함). 보기 전환 0.5~6.1 s.
+- 보기 전환이 아직 느린 것(해결 안 됨): 그 느린 전환 동안 화면 스레드 프로파일은 대부분 쉼(idle) — 화면 스레드가 막힌 것이 아님. 후보: 누름이 다음 그림(프레임)을 기다리는데, 그림을 만드는 GPU 프로세스(SwiftShader)가 3D 실시간 일꾼으로 차 있음(미확정 · PC 실기기에서는 다를 수 있음). 남은 화면 스레드 몫: probeOffscreen 한 번(≈ 0.4 s) · 식 그림 ensureGl의 getContext.
+- Philosophy fit: 편집할 때 그래프 노드가 사라지지 않음(직접 편집 화면이 그대로) · 줄인 것 없음.
+
+### Codex 5차 고침(11-26 · REVIEW_CODEX_W1_VISUAL_5.md — 4차 지적 모두 PASS · 새 P2 둘)
+- [P2] 그림판을 64 단위로 올린 뒤 넓이를 다시 재지 않았음(아주 납작한 칸: 높이 1 → 64) → 올려서 상한 두 배를 넘으면 딱 맞게(w×h ≤ 상한이라 늘 안에 듦). 시험: 100000×1 · 1×100000 · 60000×2 · 129000×1이 넓은 칸과 번갈아 와도 넓이 ≤ 상한 두 배 · 그린 칸 ⊂ 그림판(고치기 전 6 402 048 > 259 200로 실패).
+- [P2] GnGraph의 잰 크기 기억: 지운 노드·바뀐 그래프의 것이 남고, 같은 id의 다른 노드에도 옛 크기를 넘겼음 → 새 파일 `gn-measured.ts`(순수). 상자 모양 열쇠(종류·이름표·안 그룹·꺼짐·보이는 소켓과 이어짐·설정·숫자 설정·램프 점 수·곡선 점 수 — 값은 뺌)가 같을 때만 넘김 · 적을 때 지금 그래프에 없는 id와 모양이 바뀐 것을 버림 · 그래프 이름이 바뀌면 통째로 비움. 시험 `gn-measured.test.ts` 4(같은 모양 · 다른 모양 셋 · 지운 노드 100개 → 1 · 바뀐 것 없으면 같은 물체).
+- 작은 것: `canOffscreen` — 재다가 예외가 나면 기억하지 않고 다음에 다시 잼(안 됨이 분명할 때만 '안 됨' 기억) · probe 시험이 beforeEach/afterEach로 prototype을 원래대로(단언이 실패해도) · e2e 제목을 'MutationObserver가 본 style 변화 기준'으로 실제 검사 범위에 맞춤.
+- 시험: 단위 37(arch·responsibility 포함) · `tsc -b` · e2e blend-mat-graph·blend-gn-graph·expr-picture.
