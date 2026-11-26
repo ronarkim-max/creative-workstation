@@ -126,6 +126,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   const tdGen = useSyncExternalStore(tdLink.subscribe, tdLink.getGen, tdLink.getGen) // 연결 세대(새 TD → 지금 그림 다시 · '보냄'은 그 세대 것)
   const failKey = `${shotKey}|${tdGen}` // 그림 실패는 이 장면·이 연결 세대에서만 다시 안 물음(편집·재연결 = 다시 시도)
   const tdStatus = useSyncExternalStore(embeddedToTd.subscribe, embeddedToTd.get, embeddedToTd.get)
+  useSyncExternalStore(embeddedToTd.subscribe, embeddedToTd.getRev, embeddedToTd.getRev) // 같은 'sent'라도 다른 그림·세대 것이 되면 다시 그림(fresh 다시 셈)
   const rtTd = rtOn && toTd && tdLinked && embeddedToTd.canSend
   const anim = useBlendAnim({ nodeId, project: () => store?.getSnapshot().document ?? null, W, H, gpu: gpu.current, big, hidden: moving || showMesh, ready: live.state === 'ready' && live.meshes.length > 0 })
   useEffect(() => {
