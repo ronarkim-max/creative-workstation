@@ -32,22 +32,22 @@ export function okAtoms(a: unknown): a is PdAtom[] {
   for (let i = 0; i < a.length; i++) { const v = a[i]; if (typeof v === 'number') { if (!Number.isFinite(v)) return false } else if (!okWord(v)) return false }
   return true
 }
-const cz = (mem: any, p: number) => { const m = new Uint8Array(mem.buffer); let s = ''; for (let i = p; m[i] !== 0 && i < m.length; i++) s += String.fromCharCode(m[i]!); return s }
 
 /** pdEngine에 붙는 메시지 손잡이(x = wasm exports · mem = 메모리 · inb = 입력 칸 보기(자라면 새로)).
  *  메모리 보기(원자 칸·사건 읽기 칸)는 엔진을 만들 때 한 번 만들고, wasm 메모리가 자랐을 때만 다시 만든다(그때 한 번 할당 — 검토 1차 5). */
 export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
-  let buf: unknown = null, meta: Int32Array | null = null, num: Float32Array | null = null, drain: Float64Array | null = null
+  let buf: unknown = null, meta: Int32Array | null = null, num: Float32Array | null = null, drain: Float64Array | null = null, m8: Uint8Array | null = null
   const views = () => {
     const b = mem().buffer; if (b === buf) return
     buf = b
     if (x.pde_msgmeta) { meta = new Int32Array(b, x.pde_msgmeta(), PD_MSG_ARGS * 3); num = new Float32Array(b, x.pde_msgnum(), PD_MSG_ARGS) }
     if (x.pde_drainbuf) drain = new Float64Array(b, x.pde_drainbuf(), x.pde_drain_cap())
+    m8 = new Uint8Array(b as ArrayBuffer)
   }
   views()
   const has = !!x.pde_msg
   return {
-    /** [r name]에 atoms[from, from+n)을 frames 표본 뒤(0 = 바로). 1 보냄/예약 · 2 칸이 차서 바로 · 0 받는 곳 없음 · −1 잘못 · −2 엔진 준비 안 됨 · −3 예전 wasm(길 없음) */
+    /** [r name]에 atoms[from, from+n)을 frames 표본 뒤(0 = 바로). 1 보냄/예약 · 2 칸이 차서 바로 · 0 받는 곳 없음 · −1 잘못 · −2 엔진 준비 안 됨 · −3 예전 wasm(길 없음) · −4 새 기호 상한 */
     msg(name: string, atoms: ArrayLike<PdAtom>, frames: number, from = 0, n = atoms.length): number {
       if (!has) return -3
       if (!okWord(name) || n < 0 || n > PD_MSG_ARGS) return -1
@@ -68,6 +68,10 @@ export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
     msgFree: (): number => (x.pde_msg_free ? (x.pde_msg_free() as number) : 0),
     /** 지금 Pd 논리 시간 = 엔진 프레임 f(블록 처음 — 그리기·바로 보내기 전에) */
     frame(f: number) { if (x.pde_frame) x.pde_frame(f) },
+    /** 지금 C 칸에서 버린 수(사건 칸 + 수 칸, 아직 안 읽은 것 — 칸이 안 돌아와도 보이게) */
+    pendingDrop: (): number => (x.pde_ev_dropped ? ((x.pde_ev_dropped(0) as number) + (x.pde_ev_dropped(1) as number)) : 0),
+    /** C 새 기호 수(앱이 보낸 글로 만든 것) · 상한 */
+    newSyms: (): number => (x.pde_newsym_count ? (x.pde_newsym_count() as number) : 0),
     /** 쌓인 사건 수(두 칸 합 — 예전 wasm 0) */
     evCount: (): number => (x.pde_ev_count ? (x.pde_ev_count() as number) : 0),
     /** 쌓인 사건을 dst에 옮김(사건 꼴은 pd-ev.ts) → 쓴 칸 수 · 그 사이 버린 수(사건 칸·수 칸)는 dropped에. C를 비운다. dst가 모자라면 아무것도 안 하고 −1 */
@@ -82,8 +86,15 @@ export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
     },
     /** 사건 읽기 칸 크기(예전 wasm 0) */
     evCap: (): number => (x.pde_drain_cap ? (x.pde_drain_cap() as number) : 0),
-    /** 기호 주소 → 글(처음 본 기호만 부름 — 글 하나 할당) */
-    symName: (p: number): string => cz(mem(), x.pde_symname(p)),
+    /** 기호 주소 p의 글자 코드를 dst[at..]에 수로 씀(글을 만들지 않음) → 글자 수 · room보다 길면 −1 · 기호 없음 0 */
+    symBytes(p: number, dst: Float64Array, at: number, room: number): number {
+      if (!x.pde_symname) return 0
+      views()
+      const q = x.pde_symname(p) as number, m = m8!
+      let k = 0
+      while (k < 1000 && m[q + k] !== 0) { if (k >= room) return -1; dst[at + k] = m[q + k]!; k++ }
+      return k
+    },
     /** Pd getbytes·resizebytes 수(시험용 관측 — 세지 않는 판 −1) */
     allocs: (): number => (x.pde_allocs ? (x.pde_allocs() as number) : -1),
     /** 시험용: 맞추기 전 시각(0 사건 칸 · 1 수 칸, i번째) */
@@ -113,17 +124,18 @@ export function msgQueue() {
     },
     /** 블록 [b0, b0+64)을 그리기 전: 그 안(과 지난) 메시지를 차례대로 엔진에. 셈(c — 검토 1차 3): [0] 늦음(시각이 지나 블록 처음으로) ·
      *  [1] 앞당김(예약 칸이 모자라 시각 전에 블록 처음으로 — 그 블록 것을 모두 바로, 차례 지킴 · C가 칸이 차서 바로 보낸 것도) ·
-     *  [2] 받는 곳 없음(그 이름의 [r]가 없음 — 보낼 때 사라짐) · [3] 잘못·엔진 준비 안 됨 */
+     *  [2] 받는 곳 없음(그 이름의 [r]가 없음 — 보낼 때 사라짐) · [3] 잘못(꼴·길이) · [4] 새 기호 상한(C PDE_NEWSYM_MAX) · [5] 엔진 준비 안 됨·예전 wasm */
     deliver(e: EngineMsg, b0: number, block: number, c: Float64Array) {
       let k = 0; while (k < count && at[order[k]!]! < b0 + block) k++
       if (!k) return
       const room = e.msgFree() >= k
       for (let j = 0; j < k; j++) {
         const s = order[j]!
-        let off = at[s]! - b0
-        if (off < 0) { c[0]!++; off = 0 } else if (!room && off > 0) { c[1]!++; off = 0 }
+        let off = at[s]! - b0, late = false, early = false
+        if (off < 0) { late = true; off = 0 } else if (!room && off > 0) { early = true; off = 0 }
         const r = e.msg(name[s]!, atoms, off, s * PD_MSG_ARGS, n[s]!)
-        if (r === 2 && off > 0) c[1]!++; else if (r === 0) c[2]!++; else if (r < 0) c[3]!++
+        if (r > 0) { if (late) c[0]!++; else if (early || (r === 2 && off > 0)) c[1]!++ } // 늦음·앞당김은 **보낸 것만**(2차 6)
+        else if (r === 0) c[2]!++; else if (r === -1) c[3]!++; else if (r === -4) c[4]!++; else c[5]!++
         free[nfree++] = s
       }
       order.copyWithin(0, k, count); count -= k

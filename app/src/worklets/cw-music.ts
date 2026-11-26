@@ -17,6 +17,7 @@ import { cardinalKernel, withCardinal } from './cardinal-kernel.ts'
 import { cardinalModule, setCardinalModule } from './cardinal-module.ts'
 import { pdKernel, withPd } from './pd-kernel.ts'
 import { pdModule, setPdModule } from './pd-module.ts'
+import { setPdEvBoot } from './pd-ev.ts'
 
 // AudioWorkletGlobalScope(타입 라이브러리에 없음)
 declare const AudioWorkletProcessor: new () => { readonly port: MessagePort }
@@ -43,6 +44,7 @@ class CwMusic extends AudioWorkletProcessor {
     super()
     const o = (options && options.processorOptions) || {}
     this.epoch = (o.epoch ?? 0) | 0
+    setPdEvBoot(this.epoch) // RUE P1-msg: 이 처리기의 사건 세대 기준(다시 띄우면 메인이 epoch +1 — pd-ev.ts)
     const epoch = this.epoch
     this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdKernel(r, pdModule)) /* CARDINAL-RACK-01: 랙 트랙도 Rack 엔진 모듈(wasm) — 예전 JS 커널은 비교 시험에만 */, masterDsp, driveDsp))
     this.e = this.p.dsp
@@ -80,8 +82,8 @@ class CwMusic extends AudioWorkletProcessor {
         this.pdNote = m ? 'ok' : this.pdNote || 'no bytes'
         setPdModule(m); this.p.refreshGraph(); break
       }
-      case 'pd-ev-back': if (typeof d.track === 'string') this.e.rackMessage(d.track, { evBack: d.buf }); break // RUE P1-msg: 메인이 다 읽은 사건 칸을 돌려줌
-      case 'pd-send': if (typeof d.track === 'string') this.e.rackMessage(d.track, Array.isArray(d.atoms) ? { send: d.name, atoms: d.atoms, at: d.at } : { send: d.name, v: d.v }); break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd) · RUE P1-msg: atoms(symbol·list·bang·anything)·at(엔진 프레임)
+      case 'pd-ev-back': if (typeof d.track === 'string') { const m = this.evBack; m.evBack = d.buf; this.e.rackMessage(d.track, m); m.evBack = null } break // RUE P1-msg: 메인이 다 읽은 사건 칸을 돌려줌(전할 객체는 한 벌을 고쳐 씀)
+      case 'pd-send': if (typeof d.track === 'string') { if (Array.isArray(d.atoms)) { const m = this.pdMsg; m.send = d.name; m.atoms = d.atoms; m.at = d.at; this.e.rackMessage(d.track, m); m.atoms = null } else this.e.rackMessage(d.track, { send: d.name, v: d.v }) } break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd) · RUE P1-msg: atoms(symbol·list·bang·anything)·at(엔진 프레임)
       case 'rec-start': { // 조각 버퍼를 여기서(메시지 처리) 미리 만듦 — 그리기 중 할당 없음
         const size = Math.max(1024, Math.min(1 << 18, (d.size | 0) || 16384)), n = Math.max(2, Math.min(64, (d.pool | 0) || 16))
         this.rec = { id: d.id | 0, size, pool: Array.from({ length: n }, () => [new Float32Array(size), new Float32Array(size)] as [Float32Array, Float32Array]), cur: null, pos: 0, dropped: 0, frames: 0, start: currentFrame }
@@ -105,6 +107,9 @@ class CwMusic extends AudioWorkletProcessor {
       if (r.pos === r.size) { this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.size, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); r.cur = null }
     }
   }
+  /** RUE P1-msg: 받은 메시지를 커널에 전할 객체(한 벌 — 커널은 그 자리에서 칸에 옮겨 담음). 받은 메시지 자체(역직렬화)는 플랫폼 몫 */
+  private evBack: { evBack: unknown } = { evBack: null }
+  private pdMsg: { send: unknown; atoms: unknown; at: unknown } = { send: '', atoms: null, at: undefined }
   /** RUE P1-msg: 보고의 Pd 사건 칸(trackOut[트랙]['@ev'].b — pd-ev.ts)을 옮김(복사하지 않음 · 메인이 'pd-ev-back'으로 돌려줌). 목록은 한 벌을 고쳐 씀 */
   private moves: ArrayBuffer[] = []
   private evMoves(r: Msg): ArrayBuffer[] {

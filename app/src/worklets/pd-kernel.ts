@@ -135,7 +135,8 @@ export interface PdHealth { late: number; overflow: number; note: string; buildi
   /** 마지막 DSP 켜기 ms(잰 그대로 — 반올림하지 않음: 음수·아주 작은 값도 그대로 · 시계는 performance 또는 Date) · 잰 횟수 · 무엇을 잴 때(0 처음 켬 · 1 바꿔 끼움 · 2 이어 짓기: DSP 켠 채 문장 넣기 전체) */ dspMs: number; dspN: number; dspWhat: number
   /** 지금 걸린 보이스(번호 i+1 = 비트 i) */ held: number
   /** RUE P1-msg: 시각 메시지를 늦게(지난 시각 → 블록 처음) · 앞당겨(예약 칸 모자람 → 시각 전 블록 처음) 보낸 수 · 받는 곳 없음 · 잘못 · 큐가 차서 버린 수 · Pd → 앱 사건 칸이 넘쳐 버린 수(누적) */
-  msgLate: number; msgEarly: number; msgNoRecv: number; msgBad: number; msgDrop: number; evDrop: number }
+  msgLate: number; msgEarly: number; msgNoRecv: number; msgBad: number; msgDrop: number; evDrop: number
+  /** 새 기호 상한에 걸려 안 보낸 메시지 · 엔진 준비 안 됨·예전 wasm · 사건 칸이 안 돌아와 C에서 기다림 · 이름 없이 간 기호 수 */ msgSymCap: number; msgNoEngine: number; evWait: boolean; evSymOver: number }
 /** music-dsp가 주는 미리 보기: [from, to) 프레임 안 이 트랙의 음 켬(k 3)·끔(k 0)을 큐 차례대로. visit이 true면 미리 보냄(그 프레임에 다시 부르지 않음) */
 export type PdAhead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean) => void
 // 받지 못한 이유(고정 글 — 소리 스레드에서 글을 만들지 않음)
@@ -181,7 +182,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     const p: P = { engine: 'pd', patch: g.patch, eng: null, noteId: -1, noteP: 0, noteV: 0, waiting: !mod, buf: new Float32Array(BLOCK * 2), at: BLOCK, heard: new Set(),
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
       want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, dspWhat: 0, cslice: PD_CLEAR_SLICE,
-      mq: msgQueue(), msgC: new Float64Array(4), msgDrop: 0, ev: null, evDrop: 0, frames: 0 }
+      mq: msgQueue(), msgC: new Float64Array(6), msgDrop: 0, ev: null, evDrop: 0, frames: 0 }
     if (mod) { const eng = pdEngine(mod, SR); if (eng.ok) { p.ev = evState(eng.M); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } // 처음 켬도 잼(dspWhat 0)
     return p
   }
@@ -306,10 +307,11 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     if (m.evBack !== undefined) return !!p.ev && p.ev.back(m.evBack) // 메인이 다 읽고 돌려준 사건 칸(pd-ev.ts)
     if (typeof m.send === 'string' && typeof m.v === 'number' && Number.isFinite(m.v) && m.atoms === undefined) return p.eng.send(m.send, m.v)
     if (!okWord(m.send) || !okAtoms(m.atoms)) { p.msgC[3]!++; return false }
+    if (!p.ev && !p.eng.M.evCap()) { p.msgC[5]!++; return false } // 예전 wasm: 새 메시지 길 없음
     const a = m.atoms as PdAtom[]
     if (typeof m.at === 'number' && Number.isFinite(m.at)) { if (p.mq.push(m.send, a, m.at)) return true; p.msgDrop++; return false }
     const r = p.eng.msg(m.send, a, 0)
-    if (r === 0) p.msgC[2]!++; else if (r < 0) p.msgC[3]!++
+    if (r === 0) p.msgC[2]!++; else if (r === -1) p.msgC[3]!++; else if (r === -4) p.msgC[4]!++; else if (r < 0) p.msgC[5]!++
     return r > 0
   }
   /** Pd → 앱: 듣는 [s cw_out_…]에서 온 마지막 값들(연속 값 — 예전 그대로, 없으면 null) */
@@ -327,10 +329,12 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
   const held = (p: P) => { let c = 0; for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! >= 0) c++; return c }
   return {
     build, noteOn, noteOff, stop, process, message, outputs, events,
+    /** 사건만 있고 연속 값이 없을 때 보고에 쓰는 겉(엔진마다 한 번 만듦 — rack-extras) */ evWrap: (p: P) => (p.ev ? p.ev.wrap : null),
     refreshSample() {}, setProbe() {}, readProbe: () => [] as number[], active: held, paramOf: () => NaN,
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */
-    health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: p.dspMs, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p), msgLate: p.msgC[0]!, msgEarly: p.msgC[1]!, msgNoRecv: p.msgC[2]!, msgBad: p.msgC[3]!, msgDrop: p.msgDrop, evDrop: p.evDrop }),
+    health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: p.dspMs, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p), msgLate: p.msgC[0]!, msgEarly: p.msgC[1]!, msgNoRecv: p.msgC[2]!, msgBad: p.msgC[3]!, msgSymCap: p.msgC[4]!, msgNoEngine: p.msgC[5]!, msgDrop: p.msgDrop,
+      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evWait: !!p.ev && p.ev.waiting && !!p.eng && p.eng.M.evCount() > 0, evSymOver: p.ev ? p.ev.symOver : 0 }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
   }
 }
 
@@ -352,6 +356,7 @@ export function withPd(inner: any, pk: ReturnType<typeof pdKernel>) {
     message: (r: any, m: any) => (is(r) ? pk.message(r, m) : inner.message ? inner.message(r, m) : false),
     outputs: (r: any) => (is(r) ? pk.outputs(r) : inner.outputs ? inner.outputs(r) : null),
     events: (r: any) => (is(r) ? pk.events(r) : null),
+    evWrap: (r: any) => (is(r) ? pk.evWrap(r) : null),
     health: (r: any) => (is(r) ? pk.health(r) : null),
   }
 }

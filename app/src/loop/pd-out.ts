@@ -11,7 +11,7 @@ import type { Project } from '../model/types.ts'
 import { PD_OUT_PREFIX, pdSourcePath, pdTrackOfPath } from '../model/links.ts'
 import { ObservedRange } from './routes.ts'
 import { fudiStatements } from '../model/music-pd.ts'
-import { decodePdEv, type PdEvPack, type PdEvent } from '../worklets/pd-ev.ts'
+import { pdEvReader, type PdEvPack, type PdEvent } from '../worklets/pd-ev.ts'
 
 /** 패치 글의 [s cw_out_…] 이름(글 차례 · 같은 이름은 한 번). 처리기(pd-kernel hear)가 듣는 것과 같은 모양만 — [s 이름] 한 단어 */
 export function pdSendNames(patch: string): string[] {
@@ -39,15 +39,12 @@ export const pdSourceWhy = (s: PdSourceState, chan: string) => s === 'no-track' 
 export const pdLabel = (chan: string) => (chan.startsWith(PD_OUT_PREFIX) ? chan.slice(PD_OUT_PREFIX.length) : chan)
 
 /** RUE P1-msg: Pd → 앱 사건(처리기 보고 trackOut[트랙]['@ev'] = pd-ev.ts 묶음 — 칸은 다 읽고 처리기에 돌려줌). 연속 값(values)과 따로 쌓음.
- *  gen = 메인이 매기는 엔진 세대(트랙마다 1부터 오름): 처리기의 엔진 세대가 바뀌거나 순번이 앞으로 돌아가면(엔진 새로 만듦 · 처리기 다시 켬) +1 — 커서는 (gen, seq). */
+ *  읽기는 pd-ev.ts pdEvReader(트랙마다): gen = 메인이 매기는 세대(처리기 시작 id·엔진 세대가 바뀌면 +1 — 처리기를 다시 띄워도 놓치지 않음) · 커서 (gen, seq) ·
+ *  사건과 수를 따로 최근 PD_OUT_EV_KEEP개씩(수 폭주가 bang을 밀어내지 않게) · 이름을 모르는 사건도 '?'로 두고 셈. */
 export type PdOutEvent = PdEvent
-/** 트랙마다 메인이 쥐는 최근 사건 수(그보다 오래된 것은 밀려남 — evicted로 셈). 소리 스레드 쪽 손실(drop 사건 칸 · fdrop 수 칸)과 따로 셈 */
 export const PD_OUT_EV_KEEP = 512
-type EvLog = { list: PdOutEvent[]; drop: number; fdrop: number; evicted: number; symOver: number; gen: number; rawGen: number; lastSeq: number; names: Map<number, string> }
-const evLog = new Map<string, EvLog>()
-const isPack = (v: unknown): v is PdEvPack => !!v && typeof v === 'object' && typeof (v as PdEvPack).gen === 'number' && typeof (v as PdEvPack).n === 'number' && Array.isArray((v as PdEvPack).syms)
-/** (gen, seq) 커서보다 뒤인가 */
-export const pdEvAfter = (e: { gen: number; seq: number }, c?: { gen: number; seq: number } | null) => !c || e.gen > c.gen || (e.gen === c.gen && e.seq > c.seq)
+const evLog = new Map<string, ReturnType<typeof pdEvReader>>()
+const isPack = (v: unknown): v is PdEvPack => !!v && typeof v === 'object' && typeof (v as PdEvPack).gen === 'number' && typeof (v as PdEvPack).n === 'number' && typeof (v as PdEvPack).no === 'number'
 const key = (path: string, chan: string) => `${path}\u0000${chan}`
 const values = new Map<string, { value: number; at: number }>()
 const observed = new Map<string, ObservedRange>()
@@ -65,20 +62,14 @@ export const pdOut = {
     for (const [tid, names] of Object.entries(trackOut as Record<string, unknown>)) {
       if (!names || typeof names !== 'object') continue
       for (const [chan, v] of Object.entries(names as Record<string, unknown>)) {
-        if (chan === '@ev') { // RUE P1-msg 사건: 잃지 않고 차례대로(메인에서는 최근 PD_OUT_EV_KEEP개)
+        if (chan === '@ev') { // RUE P1-msg 사건: 잃지 않고 차례대로
           if (!isPack(v)) continue
           const path = pdSourcePath(tid)
-          let log = evLog.get(path)
-          if (!log) { log = { list: [], drop: 0, fdrop: 0, evicted: 0, symOver: 0, gen: 0, rawGen: -1, lastSeq: 0, names: new Map() }; evLog.set(path, log) }
-          const b = v.b, first = b && v.n > 0 ? b[0]! : Infinity
-          if (v.gen !== log.rawGen || first <= log.lastSeq) { log.gen++; log.rawGen = v.gen; log.names = new Map() } // 새 엔진(또는 처리기 다시 켬)
-          const evs = decodePdEv(v, log.names, log.gen)
-          for (const e of evs) { log.lastSeq = e.seq; if (e.name.startsWith(PD_OUT_PREFIX)) log.list.push(e) }
-          log.drop += v.drop; log.fdrop += v.fdrop; log.symOver += v.symOver
-          if (evs.length || v.drop || v.fdrop) changed = true
-          if (log.list.length > PD_OUT_EV_KEEP) { const k = log.list.length - PD_OUT_EV_KEEP; log.list.splice(0, k); log.evicted += k }
-          if (b) back.push({ track: tid, buf: b })
-          delete (names as Record<string, unknown>)['@ev'] // 보고의 trackOut은 예전 꼴(이름 → 수)로 남김 — 다른 읽는 곳·화면이 사건 묶음(돌려줘서 비어 있는 칸)을 보지 않게
+          let log = evLog.get(path); if (!log) { log = pdEvReader(PD_OUT_EV_KEEP); evLog.set(path, log) }
+          const got = log.read(v, (e) => e.name.startsWith(PD_OUT_PREFIX))
+          if (got.length || v.drop || v.fdrop || v.symOver) changed = true
+          if (v.b) back.push({ track: tid, buf: v.b })
+          delete (names as Record<string, unknown>)['@ev'] // 받은 보고 객체를 고침(소비): trackOut은 예전 꼴(이름 → 수)로 남김 — 다른 읽는 곳·화면이 돌려줘서 비어 있는 칸을 보지 않게
           continue
         }
         if (typeof v !== 'number' || !Number.isFinite(v) || !chan.startsWith(PD_OUT_PREFIX)) continue
@@ -92,10 +83,10 @@ export const pdOut = {
     return back
   },
   get(path: string, chan: string) { return values.get(key(path, chan)) ?? null },
-  /** RUE P1-msg: 그 트랙(경로)의 사건 중 커서 (gen, seq)보다 뒤인 것(차례대로) · chan을 주면 그 [s 이름]만 */
-  events(path: string, since?: { gen: number; seq: number } | null, chan?: string): PdOutEvent[] { return (evLog.get(path)?.list ?? []).filter((e) => pdEvAfter(e, since) && (!chan || e.name === chan)) },
-  /** 소리 스레드 사건 칸이 넘쳐 버린 수(drop 사건 · fdrop 수) · 메인이 오래돼 밀어낸 수(evicted) · 글 없이 온 기호 수(symOver) */
-  eventLoss(path: string) { const l = evLog.get(path); return { drop: l?.drop ?? 0, fdrop: l?.fdrop ?? 0, evicted: l?.evicted ?? 0, symOver: l?.symOver ?? 0 } },
+  /** RUE P1-msg: 그 트랙(경로)의 사건 중 커서 (gen, seq)보다 뒤인 것(사건·수를 차례대로 합침) · chan을 주면 그 [s 이름]만 */
+  events(path: string, since?: { gen: number; seq: number } | null, chan?: string): PdOutEvent[] { const l = evLog.get(path); return l ? l.since(since).filter((e) => !chan || e.name === chan) : [] },
+  /** 소리 스레드 칸이 넘쳐 버린 수(drop 사건 · fdrop 수) · 메인이 오래돼 밀어낸 수(evicted 사건 · fevicted 수) · 이름을 몰라 '?'로 둔 사건(unnamed) · 이름 없이 온 기호(symOver) */
+  eventLoss(path: string) { const l = evLog.get(path)?.st; return { drop: l?.drop ?? 0, fdrop: l?.fdrop ?? 0, evicted: l?.evicted ?? 0, fevicted: l?.fevicted ?? 0, unnamed: l?.unnamed ?? 0, symOver: l?.symOver ?? 0 } },
   observed(path: string, chan: string) { return observed.get(key(path, chan))?.get() ?? null },
   /** 재생이 멈춤: 값을 지움(관찰 범위는 남김 — 새 잇기의 기본 범위 · 사건 기록도 남김 — 이미 일어난 일) */
   clear() { if (values.size) { values.clear(); bump() } },

@@ -139,6 +139,26 @@ static void pde_msg_send(t_symbol *s, t_symbol *sel, int n, t_atom *av) {
   else pd_list(to, &s_list, n, av);
 }
 static void pde_msg_tick(pde_msg_t *e) { e->busy = 0; pde_msgbusy--; pde_msg_send(e->to, e->sel, e->n, e->av); }
+/* (검토 2차 1) 앱이 보낸 글로 Pd 기호표에 새 기호를 만드는 수의 상한: 엔진 하나에 PDE_NEWSYM_MAX개. 새 기호 하나 = getbytes 둘
+   (t_symbol 12바이트(wasm32) + 글 길이+1 ≤ 128) — 상한까지 많아야 약 4096 × 140 = 573 KB(할당기 머리 빼고). 넘으면 그 메시지를 거절(−4, 앱이 셈).
+   이미 있는 기호인지는 Pd gensym과 같은 표를 같은 djb2 해시로 찾기만(만들지 않음 — m_class.c dogensym을 따라 씀, Pd 판 f009fd8 고정). */
+#define PDE_NEWSYM_MAX 4096
+static int pde_newsym = 0;
+static t_symbol *pde_symfind(const char *s) {
+  unsigned int hash = 5381; const char *s2 = s; t_symbol *sym;
+  while (*s2) { hash = ((hash << 5) + hash) + *s2; s2++; }
+  for (sym = pd_this->pd_symhash[hash & (SYMTABHASHSIZE - 1)]; sym; sym = sym->s_next) if (!strcmp(sym->s_name, s)) return sym;
+  return 0;
+}
+/* 있으면 그것, 없으면 상한 안에서만 새로(못 만들면 0) */
+static t_symbol *pde_sym(const char *s) {
+  t_symbol *x = pde_symfind(s);
+  if (x) return x;
+  if (pde_newsym >= PDE_NEWSYM_MAX) return 0;
+  pde_newsym++; return gensym(s);
+}
+int pde_newsym_count(void) { return pde_newsym; }
+int pde_newsym_max(void) { return PDE_NEWSYM_MAX; }
 
 /* 패치 글을 맨 위 캔버스로 연다(파일 없이 — binbuf_evalfile과 같은 뜻). 처리기 안에는 파일이 없다. */
 static t_canvas *pde_open_text(const char *text, int len, const char *name) {
@@ -257,8 +277,8 @@ float *pde_argbuf(void) { return pde_args; }
 int pde_at(int len, int n, float frames) {
   char name[128]; int i; t_atom av[PDE_ATARGS]; t_symbol *s;
   if (!pde_ready || len <= 0 || len >= (int)sizeof(name) || n < 1 || n > PDE_ATARGS) return 0;
-  memcpy(name, pde_buf, len); name[len] = 0; s = gensym(name);
-  if (!s->s_thing) return 0;
+  memcpy(name, pde_buf, len); name[len] = 0; s = pde_symfind(name); /* 받는 이름: 없는 기호 = 받는 [r]도 없음(새로 만들지 않음) */
+  if (!s || !s->s_thing) return 0;
   for (i = 0; i < n; i++) SETFLOAT(&av[i], pde_args[i]);
   if (!(frames > 0)) { pde_at_send(s, n, av); return 1; }
   { static int hint = 0; int k; for (k = 0; k < PDE_ATN; k++) { i = (hint + k) % PDE_ATN; if (!pde_atq[i].busy) break; } if (k == PDE_ATN) { pde_at_send(s, n, av); return 2; } hint = (i + 1) % PDE_ATN; }
@@ -269,7 +289,7 @@ int pde_at(int len, int n, float frames) {
 int pde_at_free(void) { return PDE_ATN - pde_atbusy; }
 
 /* P1-msg 앱 → Pd 내보내는 함수. 이름 = pde_buf 앞 len바이트, 원자 n개 = pde_msgmeta()·pde_msgnum()(글은 pde_buf 안 [시작, 길이]).
-   frames 표본 뒤 Pd 논리 시간(0 이하 = 바로). 돌려줌: 1 예약/보냄 · 2 칸이 차서 바로 · 0 받는 곳 없음 · −1 잘못(원자 수·글 범위·길이) · −2 엔진 준비 안 됨 */
+   frames 표본 뒤 Pd 논리 시간(0 이하 = 바로). 돌려줌: 1 예약/보냄 · 2 칸이 차서 바로 · 0 받는 곳 없음 · −1 잘못(원자 수·글 범위·길이) · −2 엔진 준비 안 됨 · −4 새 기호 상한(PDE_NEWSYM_MAX) */
 int *pde_msgmeta(void) { return pde_mmeta; }
 float *pde_msgnum(void) { return pde_mnum; }
 int pde_msg_max(void) { return PDE_MSGARGS; }
@@ -278,14 +298,14 @@ int pde_msg(int len, int n, float frames) {
   char name[PDE_SYMMAX], one[PDE_SYMMAX]; t_atom av[PDE_MSGARGS]; t_symbol *s, *sel = 0; int i, k = 0;
   if (!pde_ready) return -2;
   if (len <= 0 || len >= PDE_SYMMAX || n < 0 || n > PDE_MSGARGS) return -1;
-  memcpy(name, pde_buf, len); name[len] = 0; s = gensym(name);
-  if (!s->s_thing) return 0;
+  memcpy(name, pde_buf, len); name[len] = 0; s = pde_symfind(name); /* 받는 이름: 없는 기호 = 받는 [r]도 없음(새로 만들지 않음) */
+  if (!s || !s->s_thing) return 0;
   for (i = 0; i < n; i++) {
     int kind = pde_mmeta[i * 3], off = pde_mmeta[i * 3 + 1], ln = pde_mmeta[i * 3 + 2];
     if (kind == 0) { SETFLOAT(&av[k], pde_mnum[i]); k++; continue; }
     if (kind != 1 || ln <= 0 || ln >= PDE_SYMMAX || off < 0 || off > PDE_BUF - ln) return -1;
     memcpy(one, pde_buf + off, ln); one[ln] = 0;
-    if (i == 0) sel = gensym(one); else { SETSYMBOL(&av[k], gensym(one)); k++; }
+    { t_symbol *y = pde_sym(one); if (!y) return -4; if (i == 0) sel = y; else { SETSYMBOL(&av[k], y); k++; } }
   }
   if (!(frames > 0)) { pde_msg_send(s, sel, k, av); return 1; }
   { static int hint = 0; int j; for (j = 0; j < PDE_MSGN; j++) { i = (hint + j) % PDE_MSGN; if (!pde_msgq[i].busy) break; } if (j == PDE_MSGN) { pde_msg_send(s, sel, k, av); return 2; } hint = (i + 1) % PDE_MSGN; }

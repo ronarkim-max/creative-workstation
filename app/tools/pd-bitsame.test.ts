@@ -39,7 +39,8 @@ function kernel(patch: string) {
   const kk = k as unknown as { events?: (p: unknown) => { n: number; b: Float64Array } | null; message: (p: unknown, m: unknown) => boolean }
   const drain = () => { const pk = kk.events?.(p); if (pk) { for (let i = 0; i < pk.n; i += 6 + 2 * pk.b[i + 4]!) events++; kk.message(p, { evBack: pk.b }) } }
   for (let f = 0; f < 48000; f += 1024) { if (f === 2048) k.noteOn(p, 1, 60, 0.8); if (f === 9216) k.noteOff(p, 1); k.process(p, L, R, 0, 1024, { frame0: f }); seen.push(JSON.stringify(k.outputs(p)), h(L), h(R)); drain() }
-  return { hash: createHash('sha256').update(seen.join('|')).digest('hex').slice(0, 16), events: kk.events ? events : -1 }
+  const can = !!kk.events && ((p as unknown as { eng?: { M?: { evCap(): number } } }).eng?.M?.evCap() ?? 0) > 0 // 사건 길이 있는 판(새 커널 + 새 wasm)만 사건 수를 봄(2차 1 — 옛 wasm은 PCM만)
+  return { hash: createHash('sha256').update(seen.join('|')).digest('hex').slice(0, 16), events: can ? events : -1 }
 }
 /** 커널 직접 · 미리 보낸 음(music-dsp가 하는 그대로 tr.ahead — 블록 안 오프셋으로 pde_at 예약): 화음 켬 2050·2050·2101, 끔 9300·9300·9301 — 128프레임 호출 */
 function ahead(patch: string) {
