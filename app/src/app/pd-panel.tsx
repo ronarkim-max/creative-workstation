@@ -6,7 +6,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { MusicTrack } from '../model/music.ts'
-import { pdProblems, type PdGraph } from '../model/music-pd.ts'
+import { PD_DEFAULT_PATCH, pdProblems, type PdGraph } from '../model/music-pd.ts'
+import { pdHealthText, type PdHealthReport } from './pd-health-text.ts'
 import { musicTransport, type MusicApi } from './music-shared.ts'
 import { probeGraph } from './pd-bridge.ts'
 import { pickAt, samePick, spanOfConnection, spanOfObject, type PdPick } from './pd-select.ts'
@@ -41,8 +42,8 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
     api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, pd: { patch: draft } } : x)) }), `Pd 패치 고침 · ${t.name}`)
     setEdit(null) // 넣은 뒤 고치던 글을 비움 — 안 그러면 실행 취소로 옛 패치가 돌아왔을 때 base가 같아 넣었던 글이 다시 보였음(AIX-1 e2e로 찾음)
   }
-  const [health, setHealth] = useState<{ late: number; overflow: number; note: string } | null>(null)
-  useEffect(() => musicTransport.subscribe(() => { const h = musicTransport.report?.pdHealth?.[t.id] ?? null; setHealth((o) => (o?.late === h?.late && o?.overflow === h?.overflow && o?.note === h?.note ? o : h)) }), [t.id])
+  const [health, setHealth] = useState<PdHealthReport | null>(null)
+  useEffect(() => musicTransport.subscribe(() => { const h = musicTransport.report?.pdHealth?.[t.id] ?? null; setHealth((o) => (JSON.stringify(o) === JSON.stringify(h) ? o : h)) }), [t.id])
   return <section className="music-chain" aria-label={`${t.name} Pd 구조`}>
     <h3>{t.name} · Pure Data(앱 안)</h3>
     {graph ? <>
@@ -61,7 +62,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
     <button disabled={draft === patch} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
     <PdPortBox onText={(fudi) => setEdit({ base: patch, text: fudi })} />
     {why && graph && <span className="music-warn" role="note">{why}</span>}
-    {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{health.note}{health.note && (health.late || health.overflow) ? ' · ' : ''}{health.late ? `미리 못 보내 블록 처음으로 늦게 보낸 음 ${health.late}개` : ''}{health.overflow ? ` · 시계 넘침 ${health.overflow}` : ''}</p>}
+    {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{pdHealthText(health, patch === PD_DEFAULT_PATCH)}</p>}
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>
       <select aria-label="받는 이름" value={send.name} onChange={(e) => setSend({ ...send, name: e.target.value })}><option value="">[r 이름]</option>{recv.map((n) => <option key={n} value={n}>{n}</option>)}</select>
       <input aria-label="보낼 수" type="number" value={send.v} onChange={(e) => setSend({ ...send, v: e.target.value })} />

@@ -11,17 +11,19 @@ export interface MusicPd { patch: string }
 export const PD_PATCH_MAX = 64000
 
 /**
- * 기본 패치(W1 검토 ⑨ — 새 Pd 트랙부터 화음): [r cw_note] → [route 1 2 3 4] → 보이스마다 [unpack f f]
- *   음높이 → mtof → osc~ + (×2 → osc~ × 0.5) → +~ → *~ ← 세기 × 0.2 → [\$1 15( → vline~(표본 정확 시작) · 넷을 dac~ 좌우에 더함.
- * 보이스 5번부터는 [route]의 마지막 출구로 가서 소리 없음(넷까지 — 고치려면 route·보이스를 늘림). 단음 계약(cw_pitch·cw_vel·cw_gate)은 커널이 그대로 보낸다.
+ * 기본 패치(W1 검토 ⑨ — 새 Pd 트랙부터 화음): [r cw_note] → [route 1 … PD_DEFAULT_VOICES] → 보이스마다 [unpack f f]
+ *   음높이 → mtof → osc~ + (×2 → osc~ × 0.5) → +~ → *~ ← 세기 × 0.12 → [\$1 15( → vline~(표본 정확 시작) · 모두 dac~ 좌우에 더함.
+ * 보이스 9번부터(커널은 32까지 배정)는 [route]의 마지막 출구로 가서 소리 없음 — Pd 구조 칸 상태 줄이 알림(고치려면 route·보이스를 늘림).
+ * 여덟로 고른 이유: 두 손 화음·패드 겹침이 대개 8음 안 · 상자 수(91)와 다시 짓기 시간을 키우지 않음. 단음 계약(cw_pitch·cw_vel·cw_gate)은 커널이 그대로 보낸다.
  * 저장된 작품의 패치 글은 바꾸지 않는다(예전 기본 패치로 만든 트랙은 그 글 그대로 — 단음).
  */
+export const PD_DEFAULT_VOICES = 8
 export const PD_DEFAULT_PATCH = (() => {
-  const L = ['obj 20 20 r cw_note;', 'obj 20 50 route 1 2 3 4;', 'obj 20 400 dac~;'], C = ['connect 0 0 1 0;']
-  for (let v = 0; v < 4; v++) {
+  const L = ['obj 20 20 r cw_note;', `obj 20 50 route ${Array.from({ length: PD_DEFAULT_VOICES }, (_, i) => i + 1).join(' ')};`, 'obj 20 400 dac~;'], C = ['connect 0 0 1 0;']
+  for (let v = 0; v < PD_DEFAULT_VOICES; v++) {
     const x = 20 + v * 160, b = L.length // unpack mtof osc~ *2 osc~ *~0.5 +~ *~ *0.2 msg vline~
     L.push(`obj ${x} 90 unpack f f;`, `obj ${x} 120 mtof;`, `obj ${x} 160 osc~;`, `obj ${x + 60} 140 * 2;`, `obj ${x + 60} 170 osc~;`, `obj ${x + 60} 200 *~ 0.5;`, `obj ${x} 240 +~;`, `obj ${x} 330 *~;`,
-      `obj ${x + 90} 120 * 0.2;`, `msg ${x + 90} 150 \\$1 15;`, `obj ${x + 90} 180 vline~;`)
+      `obj ${x + 90} 120 * 0.12;`, `msg ${x + 90} 150 \\$1 15;`, `obj ${x + 90} 180 vline~;`)
     C.push(`connect 1 ${v} ${b} 0;`, `connect ${b} 0 ${b + 1} 0;`, `connect ${b + 1} 0 ${b + 2} 0;`, `connect ${b + 1} 0 ${b + 3} 0;`, `connect ${b + 3} 0 ${b + 4} 0;`, `connect ${b + 4} 0 ${b + 5} 0;`,
       `connect ${b + 2} 0 ${b + 6} 0;`, `connect ${b + 5} 0 ${b + 6} 1;`, `connect ${b + 6} 0 ${b + 7} 0;`, `connect ${b} 1 ${b + 8} 0;`, `connect ${b + 8} 0 ${b + 9} 0;`, `connect ${b + 9} 0 ${b + 10} 0;`,
       `connect ${b + 10} 0 ${b + 7} 1;`, `connect ${b + 7} 0 2 0;`, `connect ${b + 7} 0 2 1;`)

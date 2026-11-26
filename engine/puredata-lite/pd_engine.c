@@ -195,15 +195,14 @@ int pde_at(int len, int n, float frames) {
   return 1;
 }
 int pde_at_free(void) { return PDE_ATN - pde_atbusy; }
-/* (검토 ⑩) pd-canvas 상자를 앞에서부터 n개까지 지움 → 남은 상자 수. 큰 패치 'clear'(VM 상자 800개 12~37 ms)를 블록마다 조금씩 나누려고.
+/* (검토 ⑩) pd-canvas 상자를 앞에서부터 n개까지 지움 → 1 더 있음 · 0 다 지움 · -1 캔버스 없음. 큰 패치 'clear'(VM 상자 800개 12~37 ms)를 블록마다 조금씩 나누려고.
    glist_clear와 같은 glist_delete(연결·[r] 묶음 풀기 포함) — 앱은 DSP를 끈 뒤 부른다(상자마다 DSP 다시 짜지 않게). */
 int pde_clear_some(int n) {
-  t_glist *gl; t_gobj *y; int left = 0;
+  t_glist *gl; t_gobj *y;
   if (!pde_ready || !gensym("pd-canvas")->s_thing) return -1;
   gl = (t_glist *)gensym("pd-canvas")->s_thing;
   while (n-- > 0 && (y = gl->gl_list)) glist_delete(gl, y);
-  for (y = gl->gl_list; y; y = y->g_next) left++;
-  return left;
+  return gl->gl_list ? 1 : 0; /* (2차 검토) 남은 목록을 다 세지 않음 — 1 = 더 있음 · 0 = 다 지움 */
 }
 /* [s cw_out_…] 받기 시작(이름은 pde_buf) */
 int pde_listen(int len) {
