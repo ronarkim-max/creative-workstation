@@ -157,7 +157,8 @@ export class MusicTransport {
   /** 마지막으로 받은 스코프 표본(약 1024개, 오래된 것부터) */
   probeData: number[] = []
   /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
-  pdSend(track: string, name: string, v: number) { if (Number.isFinite(v)) this.post({ kind: 'pd-send', track, name, v }) }
+  /** 처리기(소리 스레드)에 실제로 보냈으면 true — 처리기가 없거나(재생 전·장치 닫힘) 수가 아니면 false(FX-11: 보낸 수를 부풀리지 않게) */
+  pdSend(track: string, name: string, v: number): boolean { if (!Number.isFinite(v) || !this.node) return false; this.post({ kind: 'pd-send', track, name, v }); return true }
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   /** FX-12: 처리기 마스터 출력 녹음 — 조각을 받는 쪽(하나) · 녹음 메시지 보내기 · 지금 녹음할 수 있나(처리기가 있음) */
   recListener: ((d: Record<string, unknown>) => void) | null = null

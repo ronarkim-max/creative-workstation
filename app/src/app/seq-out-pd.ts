@@ -12,17 +12,21 @@ import { musicTransport } from './music-shared.ts'
 
 export const pdSeqReceive = (name: string): string => `cw_seq_${name}`
 
-export async function pdSeqAdapter(msgs: SeqMsg[]): Promise<{ status: string; note?: string }> {
+export async function pdSeqAdapter(msgs: SeqMsg[]): Promise<{ status: string; note?: string; sent?: number }> {
   const tracks = (musicTransport.current?.tracks ?? []).filter((t) => !!t.pd?.patch)
-  if (!tracks.length) return { status: 'no-pd-track', note: '앱 안 Pd 트랙이 없어요 — Pd 트랙의 [r cw_seq_이름]으로 보내요' }
+  if (!tracks.length) return { status: 'no-pd-track', note: '앱 안 Pd 트랙이 없어요 — Pd 트랙의 [r cw_seq_이름]으로 보내요', sent: 0 }
+  let sent = 0 // 검토 11-26: 처리기에 실제로 넘긴 메시지만 셈(트랙이 있어도 처리기가 없으면 0)
   for (const m of msgs) {
     const name = m.address.startsWith('/cw/seq/') ? m.address.slice('/cw/seq/'.length) : ''
     if (!name || !m.args.length) continue
     const r = pdSeqReceive(name)
+    let any = false
     for (const t of tracks) {
       if (m.args.length >= 2) musicTransport.pdSend(t.id, `${r}_vel`, m.args[1]!)
-      musicTransport.pdSend(t.id, r, m.args[0]!)
+      if (musicTransport.pdSend(t.id, r, m.args[0]!)) any = true
     }
+    if (any) sent++
   }
-  return { status: 'ok', note: `앱 안 Pd ${tracks.length}트랙 [r cw_seq_…]` }
+  if (!sent) return { status: 'no-processor', note: '앱 안 Pd 처리기가 아직 없어요(재생 중일 때 보내요) — 보낸 수 0', sent: 0 }
+  return { status: 'ok', note: `앱 안 Pd ${tracks.length}트랙 [r cw_seq_…]`, sent }
 }

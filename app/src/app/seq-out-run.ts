@@ -13,7 +13,7 @@ import { latCompRun } from './lat-comp-run.ts'
 import { leadTicks } from '../loop/lat-comp.ts'
 import { pdSeqAdapter } from './seq-out-pd.ts'
 
-export type SeqAdapter = (msgs: SeqMsg[]) => Promise<{ status: string; note?: string }>
+export type SeqAdapter = (msgs: SeqMsg[]) => Promise<{ status: string; note?: string; sent?: number }> // sent: 실제로 넘긴 수(없으면 받은 목록 전체)
 export interface SeqOutView { running: boolean; sent: Partial<Record<OutApp, number>>; last: Partial<Record<OutApp, string>>; errors: number
   /** 사건 틱 → 실제 보낸 순간의 늦음(ms, 화면 시계 기준 · 받는 앱 도착은 모름) — 최근 값들의 가장 큰 것 */
   lateMaxMs: number | null
@@ -108,7 +108,7 @@ class SeqOutRun {
     for (const [app, list] of by) {
       const f = adapters.get(app) ?? (app === 'blender' ? null : app === 'pd' ? pdSeqAdapter : bridgeAdapter(app))
       if (!f) continue
-      f(list).then((r) => { const s = { ...this.view.sent }; if (r.status === 'streamed-unconfirmed' || r.status === 'ok') s[app] = (s[app] ?? 0) + list.length; this.set({ sent: s, last: { ...this.view.last, [app]: r.note ?? r.status } }) },
+      f(list).then((r) => { const s = { ...this.view.sent }; if (r.status === 'streamed-unconfirmed' || r.status === 'ok') s[app] = (s[app] ?? 0) + (r.sent ?? list.length); this.set({ sent: s, last: { ...this.view.last, [app]: r.note ?? r.status } }) },
         (e) => this.set({ errors: this.view.errors + 1, last: { ...this.view.last, [app]: e instanceof Error ? e.message : String(e) } }))
     }
     if (bl) this.set({ sent })
