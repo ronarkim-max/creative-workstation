@@ -46,3 +46,8 @@
 .blend-stage-viewpick { overflow-y: auto; min-width: 14em; box-sizing: border-box; background: rgba(20, 22, 28, .9); color: inherit; border: 1px solid rgba(255, 255, 255, .14); border-radius: 4px; font-size: 12px; padding: 1px; }
 .blend-stage-viewpick option { padding: 0 6px; line-height: 18px; }
 .blend-stage-viewpick option:checked { background: rgba(110, 150, 255, .35); }
+/* FX-16(11-26 "코드로"): 큰 장면의 3D 도구(옮기기·돌리기·크기·모두 — 위 왼쪽)를 'TD 보내기'·꽂기 판이 덮었음 → 판을 도구 줄 아래로 */
+.workstation[data-view=result]:has(.blend-stage.big) .plug-panel { top: calc(var(--bar-h, 40px) + 84px); }
+/* FX-13: RT 켬 장면의 TD 보내기 상태·못 보낸 이유(연결이 있을 때만) */
+.blend-stage-td { opacity: .85; color: #9fd0ff; max-width: 34em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blend-stage.big .blend-stage-td { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: rgba(12, 14, 18, .72); border-radius: 6px; padding: 2px 8px; }
