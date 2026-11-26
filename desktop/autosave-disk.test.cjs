@@ -74,7 +74,11 @@ test('wireApp: 채널 cw:autosave-disk · 믿는 화면만 · 자리는 userData
   assert.ok(fs.readdirSync(path.join(d, 'autosave')).some((f) => f.startsWith('autosave-')));
   assert.equal((await handlers['cw:autosave-disk']({ ok: true }, { action: 'nope' })).status, 'rejected');
   const src = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
-  assert.match(src, /require\('\.\/autosave-disk\.cjs'\)\.wireApp\(ipcMain, assertTrustedFrame, app\)/);
+  // main.cjs 상한(STRUCT-WIRING-01): 앱 데이터 저장소 IPC는 app-stores.cjs 한 줄로 엶 → 거기서 이 파일의 wireApp을 부름
+  assert.match(src, /require\('\.\/app-stores\.cjs'\)\.wireApp\(ipcMain, assertTrustedFrame, app\)/);
+  const stores = fs.readFileSync(path.join(__dirname, 'app-stores.cjs'), 'utf8');
+  assert.match(stores, /require\('\.\/autosave-disk\.cjs'\)\.wireApp\(ipcMain, assertTrustedFrame, app\)/);
+  assert.match(stores, /require\('\.\/sample-store\.cjs'\)\.wireApp\(ipcMain, assertTrustedFrame, app\)/);
 });
 
 // FX-02(11-26): 버전(실험 갈래) 기록도 디스크 칸으로 — 'previous-' 칸이 'previous-versions-' 파일을 제 것으로 읽지 않음

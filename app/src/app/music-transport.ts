@@ -125,10 +125,10 @@ export class MusicTransport {
     if (was && music) await this.play(music, this.positionTick())
   }
   private onMessage(d: Record<string, unknown>, epoch: number) {
+    if (d.kind === 'rec' || d.kind === 'rec-end') { this.recListener?.(d); return } // FX-12 녹음은 세대와 상관없이 세션 id로(검토 11-26: 장치를 다시 켠 뒤 옛 세대의 끝 알림이 버려지던 것)
     if (epoch !== this.epoch) return
     // PLAY-START-01: 구간은 지금 재생(run)의 것만 — 처리기가 새 play를 읽기 전에 보낸 보고·구간(지난 재생의 시작 박 + 그동안 흐른 시간)이 늦게 와도 재생 자리를 덮지 않음
     if (d.kind === 'seg') { if (d.run !== this.run) return; this.setSeg(d.seg as { tick: number; frame: number }, typeof d.bpm === 'number' ? d.bpm : null); this.emit(); return }
-    if (d.kind === 'rec' || d.kind === 'rec-end') { this.recListener?.(d); return } // FX-12 들은 그대로 녹음(music-record.ts)
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
@@ -157,7 +157,10 @@ export class MusicTransport {
   /** 마지막으로 받은 스코프 표본(약 1024개, 오래된 것부터) */
   probeData: number[] = []
   /** PD-LITE-01: Pd 트랙의 [r 이름]에 수 하나(작품 연결 — 예 3D 면적 → Pd) */
-  pdSend(track: string, name: string, v: number) { if (Number.isFinite(v)) this.post({ kind: 'pd-send', track, name, v }) }
+  /** 처리기(소리 스레드)에 실제로 보냈으면 true — 처리기가 없거나(재생 전·장치 닫힘) 수가 아니면 false(FX-11: 보낸 수를 부풀리지 않게) */
+  pdSend(track: string, name: string, v: number, from: 'link' | 'hand' = 'link'): boolean { if (!Number.isFinite(v) || !this.node) return false; this.post({ kind: 'pd-send', track, name, v }); if (from === 'hand') this.handPdSent.add(track); return true }
+  /** FX-12: 이 세션에 손(Pd 칸 보내기)·AI(__send)로 Pd에 보낸 트랙 — 작품에 남지 않는 실시간 값이라 오프라인 WAV에 없음(내보내기 경고) */
+  readonly handPdSent = new Set<string>()
   setProbe(track: string, probe: { m: number; side: number; port: number } | null) { this.probe = { track, probe }; this.probeData = []; this.post({ kind: 'probe', track, probe }); this.emit() }
   /** FX-12: 처리기 마스터 출력 녹음 — 조각을 받는 쪽(하나) · 녹음 메시지 보내기 · 지금 녹음할 수 있나(처리기가 있음) */
   recListener: ((d: Record<string, unknown>) => void) | null = null

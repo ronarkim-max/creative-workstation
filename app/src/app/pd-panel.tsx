@@ -65,7 +65,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>
       <select aria-label="받는 이름" value={send.name} onChange={(e) => setSend({ ...send, name: e.target.value })}><option value="">[r 이름]</option>{recv.map((n) => <option key={n} value={n}>{n}</option>)}</select>
       <input aria-label="보낼 수" type="number" value={send.v} onChange={(e) => setSend({ ...send, v: e.target.value })} />
-      <button disabled={!send.name || send.v === '' || !Number.isFinite(Number(send.v))} onClick={() => musicTransport.pdSend(t.id, send.name, Number(send.v))}>보내기(연주 값)</button>
+      <button disabled={!send.name || send.v === '' || !Number.isFinite(Number(send.v))} onClick={() => musicTransport.pdSend(t.id, send.name, Number(send.v), 'hand')}>보내기(연주 값)</button>
     </div>}
     {/* PD-OUT-01: [s cw_out_이름] 값 → Blender(기존 잇기 고르기 그대로). TD 값·Max 상자로는 '하나로' 보기에서 그 [s] 상자의 '값'을 이어 그물로 */}
     {window.creativeConnections?.blenderSet && <RoutePanel key={t.id} op={{ path: pdSourcePath(t.id), name: t.name, chans: pdSendNames(patch) }} program="pd" />}

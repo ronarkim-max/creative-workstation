@@ -19,6 +19,7 @@ import { aiBuild } from './ai-build-progress.ts'
 import { blendSync } from './blend-client.ts'
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
 import { describeMusic } from '../loop/ai-music-ops.ts'
+import { musicBeatsPerBar } from '../model/timeline.ts' // FX-10: AI 읽기 요약도 작품 박자
 import { musicTxOps } from './cm-candidates.ts'
 import { answerCm, isCmOp, type CmAsk } from './cm-work.ts'
 import { readRange, readWorkText, type ReadRange } from '../loop/ai-read-fit.ts'
@@ -60,7 +61,7 @@ export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe' | 'mus
   if (q.op === 'ready') return { ok: true, text: '첫 짓기 중' }
   const now = s.store.getCommittedState()
   // FX-03: 큰 작품도 온전한 JSON(둘레 전문 + 나머지 요약 + omitted) · focus·hops = 범위 읽기 — 잘린 JSON을 주지 않음
-  if (q.op === 'read') return { ok: true, text: readWorkText(describeGraph(now.document), describeMusic(now.document.music), {}, readRange(q)) }
+  if (q.op === 'read') return { ok: true, text: readWorkText(describeGraph(now.document), describeMusic(now.document.music, musicBeatsPerBar(now.document)), {}, readRange(q)) }
   // ARRANGE-2: 시퀀서(편곡)를 바로 지음 — 사람의 편집과 같은 함수 · music.set 한 번 = 실행 취소 한 칸 · 틀리면 아무것도 안 바뀜
   if (q.op === 'music') {
     let made: ReturnType<typeof musicTxOps>
@@ -72,7 +73,7 @@ export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe' | 'mus
     if (!r.ok) return { ok: false, error: `안 넣었어요(시퀀서 그대로): ${r.error.message}` }
     s.ops.push(...ops); s.calls++
     aiBuild.addLive(`시퀀서: ${made.summary}`)
-    return { ok: true, text: `넣었어요(실행 취소 한 칸) · ${made.summary}${Object.keys(made.alias).length ? `\n새 id: ${JSON.stringify(made.alias)}` : ''}\n지금 시퀀서: ${JSON.stringify(describeMusic(made.music)).slice(0, 20000)}` }
+    return { ok: true, text: `넣었어요(실행 취소 한 칸) · ${made.summary}${Object.keys(made.alias).length ? `\n새 id: ${JSON.stringify(made.alias)}` : ''}\n지금 시퀀서: ${JSON.stringify(describeMusic(made.music, musicBeatsPerBar(now.document))).slice(0, 20000)}` }
   }
   // SPEED-SLIM-01: 시작 조각 = 이름 → 같은 단계 말(아래 apply와 같은 검사·실행 취소 한 칸)
   if (q.op === 'recipe') { const st = recipeSteps(q.name ?? '', q.params ?? {}); if (!st) return { ok: false, error: `모르는 시작 조각: ${q.name}` }; return answerWork({ op: 'apply', steps: st }) }

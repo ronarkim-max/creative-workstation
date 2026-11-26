@@ -37,3 +37,30 @@ describe('FX-10 AI 읽기 요약', () => {
     expect(describeMusic(m)).toMatchObject({ beatsPerBar: 4, barSeconds: 2 })
   })
 })
+
+describe('FX-10 검토 11-26', () => {
+  it('마디 맞춤 = ticksPerBar 정규화와 같음(소수·0·NaN·큰 수 박자도)', () => {
+    for (const b of [3, 4, 7, 3.4, 0, -2, Number.NaN, 99]) expect(snapTicks('bar', b), String(b)).toBe(ticksPerBar(b))
+  })
+  it('재생기 되풀이 길이 = 내보내기 길이(3/4 · 4마디 = 12박): 같은 구간을 실시간 재생기가 되풀이하는 프레임 = WAV 프레임 수', async () => {
+    const { addTrack, paintSteps } = await import('../model/music-edit.ts')
+    const { setLoopRegion } = await import('../model/music-arrange.ts')
+    const { MusicPlayer } = await import('./music-player.ts')
+    const { musicDsp } = await import('../worklets/music-dsp.ts')
+    let k = 0
+    let m = addTrack(emptyMusic(), 'kick', (p) => `${p}${++k}`).music
+    m = paintSteps(m, m.tracks[0]!.id, [0], 'on')
+    const TPB = ticksPerBar(3), loop = { from: 0, to: 4 * TPB }
+    m = setLoopRegion(m, loop)
+    const wav = renderMusic(m, { sampleRate: 48000, tail: 0, ticksPerBar: TPB, range: loop }).frames
+    expect(wav).toBe(12 * 24000) // 120 BPM · 12박 = 6초
+    const sent: number[] = []
+    const p = new MusicPlayer(48000, () => musicDsp(48000, 0), { onSent: (e) => { if (e.kind === 'on') sent.push(e.frame) } })
+    p.play(m, 0, 0)
+    const L = new Float32Array(128), R = new Float32Array(128)
+    for (let f = 0; f < wav * 2 + 48000; f += 128) p.process(L, R, 128, f)
+    const starts = [...new Set(sent)].sort((a, b) => a - b)
+    // 스텝 0의 음은 0, 한 바퀴(=wav 프레임) 뒤, 두 바퀴 뒤에 다시 남
+    expect(starts).toContain(0); expect(starts).toContain(wav); expect(starts).toContain(2 * wav)
+  })
+})

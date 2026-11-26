@@ -6,12 +6,15 @@ import type { Project } from '../model/types.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { pdTdNames } from './td-back.ts'
 
-export function liveMusicInputs(p: Pick<Project, 'composition' | 'music'>): string[] {
+export function liveMusicInputs(p: Pick<Project, 'composition' | 'music'>, o: { handPd?: ReadonlySet<string> } = {}): string[] {
   const out: string[] = []
-  const blendToMusic = p.composition.nodeOrder.some((id) => { const n = p.composition.nodes[id]; return isBlendNode(n) && (n.blend.links?.outputs.length ?? 0) > 0 })
+  const tracks = new Set((p.music?.tracks ?? []).map((t) => t.id))
+  // 검토 11-26: Blender 출력이 이 작품의 음악 트랙을 겨눌 때만(다른 곳으로 가는 출력은 소리를 안 바꿈)
+  const blendToMusic = p.composition.nodeOrder.some((id) => { const n = p.composition.nodes[id]; return isBlendNode(n) && (n.blend.links?.outputs ?? []).some((x) => !!x.target && tracks.has(x.target.trackId)) })
   if (blendToMusic) out.push('3D 잰 값 → 소리')
   const pd = (p.music?.tracks ?? []).filter((t) => !!t.pd?.patch)
   if (pd.some((t) => pdTdNames(t.pd!.patch).size > 0)) out.push('TD → Pd')
-  if (pd.length && (p.music?.outs ?? []).some((o) => o.on && o.app === 'pd')) out.push('시퀀서 → Pd')
+  if (pd.length && (p.music?.outs ?? []).some((x) => x.on && x.app === 'pd')) out.push('시퀀서 → Pd')
+  if (pd.some((t) => o.handPd?.has(t.id))) out.push('손·AI로 보낸 Pd 값')
   return out
 }

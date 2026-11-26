@@ -21,7 +21,7 @@ describe('TD-BACK-01 받은 값 나르기', () => {
   })
   it('Pd 트랙: 패치가 [r cw_td_<이름>]으로 듣는 이름만 그 트랙에 보냄', () => {
     const sent: unknown[] = []
-    vi.spyOn(musicTransport, 'pdSend').mockImplementation((t, n, v) => { sent.push([t, n, v]) })
+    vi.spyOn(musicTransport, 'pdSend').mockImplementation((t, n, v) => { sent.push([t, n, v]); return true })
     const doc = { composition: { nodes: {}, nodeOrder: [] }, music: { tracks: [
       { id: 'pd1', pd: { patch: 'obj 10 10 r cw_td_low;\nobj 10 40 r cw_td_chapter;' } }, { id: 'pd2', pd: { patch: 'obj 1 1 r cw_time;' } }, { id: 'drums' },
     ] } } as unknown as Project
