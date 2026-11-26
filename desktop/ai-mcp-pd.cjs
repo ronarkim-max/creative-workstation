@@ -60,4 +60,17 @@ function pdLegacyOps(tool, a) {
   }
 }
 
-module.exports = { PD_TOOLS, PD_ATOM, pdAtoms, pdXY, pdMcpArgs, pdDirectFudi, pdLegacyOps };
+/**
+ * 설치한 Pd MCP의 번호 세기를 지금 상자 수에 맞춤(pd_resync_index) — 그 서버는 Pd를 다시 읽지 않고 제가 만든 수만 셈.
+ * 부름 시작·직접 길 거래 뒤·Code Mode 채택 뒤가 모두 이 함수(사용자 11-26 09:2x 답 4 "코드로"). 실패도 이유와 함께 돌려줌(삼키지 않음).
+ * @returns {Promise<{ok: true, next: number} | {ok: false, why: string}>}
+ */
+async function pdResyncIndex(hub, next) {
+  if (!hub) return { ok: false, why: 'MCP 허브가 없어요' };
+  if (!Number.isInteger(next) || next < 0) return { ok: false, why: `상자 수를 몰라요(${next})` };
+  const r = await hub({ server: 'pd', tool: 'pd_resync_index', args: pdMcpArgs('pd_resync_index', { next_index: next }), timeout: 20 }, 30000).catch((e) => ({ ok: false, error: e.message }));
+  if (!r || !r.ok || r.isError) return { ok: false, why: String((r && (r.error || r.text)) || '답 없음').slice(0, 160) };
+  return { ok: true, next };
+}
+
+module.exports = { PD_TOOLS, PD_ATOM, pdAtoms, pdXY, pdMcpArgs, pdDirectFudi, pdLegacyOps, pdResyncIndex };

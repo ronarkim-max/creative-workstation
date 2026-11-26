@@ -6,6 +6,7 @@
  * 못 읽으면 null(→ run은 blocked — 되돌렸다고 말하지 않음).
  */
 const { tdExistsCode } = require('./ai-mcp-td.cjs');
+const { pdResyncIndex } = require('./ai-mcp-pd.cjs');
 
 const hasVar = (text, v) => new RegExp(`["']varname["']\\s*:\\s*["']${String(v).replace(/[^\w]/g, '')}["']`).test(String(text || ''));
 
@@ -27,6 +28,13 @@ function makeExtUndo({ hub, undoOne, run }) {
         try { left.td = JSON.parse(m[0]).left.filter((p) => u.td.includes(p)); } catch { return null; }
       }
       return left;
+    },
+    /** 사용자 11-26 09:2x 답 4: Code Mode 채택 뒤 설치한 Pd MCP 번호 맞추기 — 그 부름이 설치 MCP 길일 때만(앱 안 Pd만 쓰면 부를 것 없음) · 같은 함수 pdResyncIndex */
+    pdRoute: () => (run && run.servers && run.servers.pd && run.servers.pd.ok ? run.servers.pd.route || 'direct' : null),
+    async pdResync(next) {
+      const rs = await pdResyncIndex(hub, next);
+      if (run) run.pdResyncFail = rs.ok ? null : `번호 맞추기 실패 — ${rs.why}`; // 직접 길 AI 카드 줄과 같은 기록(그 부름의 마지막 상태)
+      return rs;
     },
     /** 지운 것은 그 부름 기록에서도 뺌(AI 카드 되돌리기가 없는 것을 또 지우지 않게 · cwai_ 이름을 다시 쓸 수 있게) */
     forget(u) {

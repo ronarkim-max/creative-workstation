@@ -22,7 +22,7 @@ export interface CmRunView {
 }
 export interface CmCandidate { id: string; parents: string[]; seed: number; baseRevision: string | null; planRef: string; branchRef: string | null; status: 'validated' | 'failed'; fidelity: string; reason: string | null; repro?: { codeSha: string; seed: number }; runId?: string; reproducedAs?: string }
 export interface CmJob { jobId: string; intent: string; planRef: string; seeds: number[]; note: string; candidates: CmCandidate[] }
-export type CmPush = { kind: 'run'; run: CmRunView | null; result?: { status?: string; state?: string; text?: string; error?: { detail?: string }; pd?: { detail?: string } }; candidate?: { id: string; parents: string[]; fidelity: string; status: string } } | { kind: 'job'; job: CmJob }
+export type CmPush = { kind: 'run'; run: CmRunView | null; result?: { status?: string; state?: string; text?: string; error?: { detail?: string }; pd?: { detail?: string }; pdResync?: { status?: string; detail?: string } }; candidate?: { id: string; parents: string[]; fidelity: string; status: string } } | { kind: 'job'; job: CmJob }
 export type CmAct =
   | { action: 'commit'; runId: string; parts?: ('blender' | 'app' | 'pd' | 'max' | 'td')[]; label?: string }
   /** CMO-CAPS: Ctrl+Z의 cm-ext 걸음(이 run이 채택한 Max·TD만 지움) */
@@ -47,7 +47,7 @@ export const cmAdopt = {
   push(x: CmPush): void {
     if (x.kind === 'job') { set({ job: x.job }); return }
     if (!x.run) return
-    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
+    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}${x.result.pdResync?.status === 'failed' && x.result.pdResync.detail ? ` · ${x.result.pdResync.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
     const prev = st.runs.find((e) => e.run.runId === x.run!.runId)
     const adopted = x.run.state === 'committed' ? pendingParts.get(x.run.runId) ?? prev?.adopted : prev?.adopted
     const e: CmEntry = { ...prev, run: x.run, note: note ?? prev?.note ?? null, adopted, ...(x.candidate ? { candidate: x.candidate } : {}) }

@@ -266,8 +266,11 @@ function createRunTx({ registry, journal, car = null, app = null, pd = null, av 
       if (k && k.ok) tx.baseline.blender.pinKept = true; else notes.push(`Blender 체크포인트를 남기지 못했어요(Ctrl+Z가 첫 기록 되돌리기로 감 — 32칸이 지났으면 거절됨): ${(k && k.error) || '답 없음'}`);
     } else await dropPin(tx);
     if (extStep) tx.extKept = true;
-    tx.state = 'committed'; tx.outcome = { notes, screen: r.text }; rel();
-    return { status: 'ok', state: 'committed', text: r.text, notes };
+    // 사용자 11-26 09:2x 답 4: 작품 Pd 트랙이 이 채택으로 바뀌었으면 설치한 Pd MCP 번호 맞추기 한 번(실패해도 채택 그대로 · 이유를 카드에)
+    const pdResync = cand.pd ? await require('./cm-candidates.cjs').pdResyncAfterAdopt({ ext, pd }) : null;
+    if (pdResync && pdResync.status === 'failed') notes.push(pdResync.detail);
+    tx.state = 'committed'; tx.outcome = { notes, screen: r.text, ...(pdResync ? { pdResync } : {}) }; rel();
+    return { status: 'ok', state: 'committed', text: r.text, notes, ...(pdResync ? { pdResync } : {}) };
   }
 
   /** CMO-CAPS: 채택한 run의 Max·TD를 되돌림(화면 Ctrl+Z의 cm-ext 걸음 — 화면은 runId만 보냄 · 이 run이 더한 것만) */

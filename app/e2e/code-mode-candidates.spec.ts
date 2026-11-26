@@ -11,7 +11,7 @@ import { installFakeBlend } from '../src/test/fake-blend-sidecar.ts'
 type A = { ok: boolean; text?: string; error?: string; [k: string]: unknown }
 type Act = { action: string; runId?: string; parts?: string[] }
 type Cand = { steps: unknown[]; music: unknown[]; pd: { patch: string; expect: string; track: string | null } | null }
-type W = { creativeConnections: Record<string, unknown>; __ask: (q: unknown) => Promise<A>; __pdAsk: (q: unknown) => Promise<A>; __push: (x: unknown) => void; __acts: Act[]; __runs: Record<string, { cand: Cand; base: string; view: Record<string, unknown> }> }
+type W = { creativeConnections: Record<string, unknown>; __ask: (q: unknown) => Promise<A>; __pdAsk: (q: unknown) => Promise<A>; __push: (x: unknown) => void; __acts: Act[]; __runs: Record<string, { cand: Cand; base: string; view: Record<string, unknown> }>; __pdResync?: { status: string; detail: string } }
 
 async function fake(page: Page) {
   await page.addInitScript(installFakeBlend, {}) // 데스크톱 연결 모양(다른 Code Mode e2e와 같은 바탕)
@@ -36,7 +36,7 @@ async function fake(page: Page) {
         const run = a.runId ? w.__runs[a.runId] : undefined
         if (a.action === 'commit' && run) {
           const r = await w.__ask({ op: 'cm-commit', runId: a.runId, ...run.cand, baseRevision: run.base, label: 'Code Mode e2e', blender: null })
-          const result = r.ok ? { status: 'ok', state: 'committed', text: r.text } : { status: 'rejected', error: { detail: r.error } }
+          const result = r.ok ? { status: 'ok', state: 'committed', text: r.text, ...(w.__pdResync ? { pdResync: w.__pdResync } : {}) } : { status: 'rejected', error: { detail: r.error } } // 채택 끝 번호 맞추기(cm-run-tx와 같은 모양 — 실패는 desktop/cm-pd-resync.test.cjs가 제품 길로)
           cmListener?.({ kind: 'run', run: { ...run.view, state: r.ok ? 'committed' : 'rolled-back' }, result })
           return result
         }
@@ -88,9 +88,12 @@ test('CMO-CAND 화면: AI 후보(시작 조각·시퀀서·앱 안 Pd) → 카�
   await expect(card.getByTestId('cm-wrote')).toContainText('pd.patch.apply(ok)')
   await page.screenshot({ path: test.info().outputPath('cmcand-card-preview.png') })
 
+  // 사용자 11-26 09:2x 답 4: 설치한 Pd MCP 번호 맞추기가 실패해도 채택은 그대로 · 카드에 이유(사람 조작 변화 없음 — 같은 '채택' 단추)
+  await page.evaluate(() => { (globalThis as unknown as W).__pdResync = { status: 'failed', detail: '번호 맞추기 실패 — Pd MCP 답 없음' } })
   await card.getByRole('button', { name: '채택', exact: true }).click()
   await expect(card.getByTestId('cm-run')).toHaveAttribute('data-state', 'committed')
   await expect(card.getByTestId('cm-note')).toContainText('작품에 넣었어요 — 실행 취소 한 칸')
+  await expect(card.getByTestId('cm-note')).toContainText('번호 맞추기 실패 — Pd MCP 답 없음')
   const g1 = await read(page)
   expect(g1.nodes.length).toBeGreaterThan(g0.nodes.length) // 시작 조각 노드
   expect(g1.sequencer!.tracks.length).toBe(tracks0 + (pd0.track ? 1 : 2)) // 킥 트랙(+ Pd 트랙이 없었으면 새 Pd 트랙)

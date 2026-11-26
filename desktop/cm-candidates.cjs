@@ -109,4 +109,34 @@ async function pdCandidate({ cap, lowered, tx, pd, app, pdTx, verify, stagedFor 
   return C.ok(null, 'native', { staged: true, committed: false, candidateChars: pending.length, ...view });
 }
 
-module.exports = { CAND_CAPS, IDS, PD_IDS, PD_LEGACY, MAX_MUSIC, candConnected, pdCandidate };
+/**
+ * 사용자 11-26 09:2x 답 4 "코드로": 채택 뒤 설치한 Pd MCP 번호 맞추기(pd_resync_index)를 run 채택에 — 사람 조작 변화 없음.
+ * 작품 Pd 트랙이 채택으로 바뀐 뒤 한 번: 화면에서 지금 트랙 글을 다시 읽고(readback) → 직접 길 거래와 같은 진짜 Pd(pd-serve, 없으면 화면 probe)로 상자 수를 셈 →
+ * ext.pdResync(수). 실패해도 채택은 그대로(되돌리지 않음 — 작품은 이미 맞게 바뀜) · 이유를 정직하게 돌려줌(카드 글).
+ * 앱 안 Pd만 쓰는 부름(route 'direct' — 설치한 Pd MCP 없음)은 그 서버 번호 세기가 없으니 부르지 않음('not-needed').
+ * @returns {Promise<{status: 'resynced', next: number, detail: string} | {status: 'not-needed', detail: string} | {status: 'failed', detail: string}>}
+ */
+async function pdResyncAfterAdopt({ ext, pd, count = countPd }) {
+  const route = ext && ext.pdRoute ? ext.pdRoute() : null;
+  if (route !== 'installed-mcp') return { status: 'not-needed', detail: '앱 안 Pd만 씀(설치한 Pd MCP 없음) — 번호 맞추기 필요 없음' };
+  const fail = (why) => ({ status: 'failed', detail: `번호 맞추기 실패 — ${String(why).slice(0, 200)}` });
+  let n;
+  try {
+    const cur = pd ? await pd.ask({ op: 'patch' }) : null;
+    if (!cur || !cur.ok) return fail(`채택 뒤 Pd 트랙 글을 못 읽음(${(cur && cur.error) || '화면 답 없음'})`);
+    n = await count(String(cur.patch || ''), pd);
+  } catch (e) { return fail(`채택 뒤 상자 수를 못 셈(${e.message})`); }
+  const rs = await ext.pdResync(n);
+  return rs.ok ? { status: 'resynced', next: n, detail: `설치한 Pd MCP 번호 맞춤(다음 상자 ${n})` } : fail(rs.why);
+}
+/** 상자 수 = 직접 길 거래(pd-app-tx)와 같은 진짜 Pd: pd-serve가 있으면 그것, 없으면 화면의 앱 안 Pd(probe) */
+async function countPd(patch, pd) {
+  const { serveEngine } = require('./pd-app-tx.cjs');
+  const e = serveEngine();
+  if (e) { try { return (await e.probe(patch)).objects.length; } finally { e.close(); } }
+  const g = await pd.ask({ op: 'probe', patch });
+  if (!g || !g.ok) throw new Error(String((g && g.error) || '앱 안 Pd를 못 켬'));
+  return JSON.parse(g.graph).objects.length;
+}
+
+module.exports = { CAND_CAPS, IDS, PD_IDS, PD_LEGACY, MAX_MUSIC, candConnected, pdCandidate, pdResyncAfterAdopt };

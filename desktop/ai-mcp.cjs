@@ -36,7 +36,7 @@ const { createSandbox } = require('./cm-sandbox.cjs');
 const cmLock = require('./cm-lock.cjs'); // CM-05: 직접 길 쓰기도 Code Mode run과 같은 자원 lock(섞이지 않게)
 const cmCtx = require('./cm-context.cjs'); // CMO-3 Adaptive Capability Context
 const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview + CW_CODE_MODE_WRITE=1) // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
-const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
+const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps, pdResyncIndex } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
 const { callCheckpoint } = require('./blender-checkpoint.cjs'); // 11-26 '코드로': 부름 하나 = Blender 체크포인트 하나
@@ -94,8 +94,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
           if (l && l.ok) {
             route = 'installed-mcp'; tools = l.tools.filter((t) => PD_TOOLS.has(t)); schemas = l.schemas || {};
             await hub({ server: 'pd', tool: 'pd_init', args: {}, timeout: 20 }, 30000).catch(() => null);
-            const rs = await hub({ server: 'pd', tool: 'pd_resync_index', args: pdMcpArgs('pd_resync_index', { next_index: m.objects }), timeout: 20 }, 30000).catch((e) => ({ ok: false, error: e.message }));
-            if (!rs || !rs.ok || rs.isError) { route = 'direct'; why = `설치한 Pd MCP의 번호를 못 맞췄어요(${String((rs && (rs.error || rs.text)) || '').slice(0, 120)}) — 같은 도구를 앱이 바로 보내요`; }
+            const rs = await pdResyncIndex(hub, m.objects);
+            if (!rs.ok) { route = 'direct'; why = `설치한 Pd MCP의 번호를 못 맞췄어요(${rs.why.slice(0, 120)}) — 같은 도구를 앱이 바로 보내요`; }
           } else why = `설치한 Pd MCP를 못 띄웠어요(${String((l && l.error) || '').slice(0, 160)}) — 같은 도구를 앱이 바로 보내요`;
         } else if (!b.ok) why = `${b.detail} — 같은 도구를 앱이 바로 보내요`;
         else why = 'MCP 허브가 없어요 — 같은 도구를 앱이 바로 보내요';
@@ -283,7 +283,8 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         rec.route = 'patch-control';
         if (r.committed) {
           run.writes.pd.push({ tool: name, at: rec.at });
-          if (av.pd.route === 'installed-mcp' && hub) await hub({ server: 'pd', tool: 'pd_resync_index', args: pdMcpArgs('pd_resync_index', { next_index: r.objects }), timeout: 20 }, 30000).catch(() => null); // 설치한 MCP의 번호 세기를 거래 뒤 상자 수로
+          const why = await resyncAfter(run, av, r.objects); // 설치한 MCP의 번호 세기를 거래 뒤 상자 수로 — 실패는 삼키지 않음(사용자 11-26 09:2x 답 4)
+          if (why) r.pdResync = why;
         }
         if (r.verify) (run.pdVerify = run.pdVerify || []).push(verifyLine(r.verify));
         return done(JSON.stringify(r), !r.ok);
@@ -305,8 +306,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         const r = await appPdTx({ ask: pd.ask, inject: pd.bridge.inject, ops: lops, verify: null, label: `Pd · AI · ${name}` });
         if (r.phase !== 'read') { // 'read' = 화면이 거래 질문(patch)을 모름(옛 화면) → 아래 옛 길(문장 그대로)
           rec.route = 'direct-tx';
-          if (r.committed) run.writes.pd.push({ tool: name, at: rec.at });
-          return r.ok ? done(JSON.stringify({ ok: true, sent: f.fudi, objects: r.objects, engine: r.engine })) : done(`Pd가 받지 않음(${r.phase}): ${(r.errors || []).join(' · ').slice(0, 400)}`, true);
+          let why = null;
+          if (r.committed) { run.writes.pd.push({ tool: name, at: rec.at }); why = await resyncAfter(run, av, r.objects); } // 설치 MCP가 이 부름만 실패해 앱이 바로 넣었어도 그 서버 번호는 어긋남
+          return r.ok ? done(JSON.stringify({ ok: true, sent: f.fudi, objects: r.objects, engine: r.engine, ...(why ? { pdResync: why } : {}) })) : done(`Pd가 받지 않음(${r.phase}): ${(r.errors || []).join(' · ').slice(0, 400)}`, true);
         }
       }
       const n = pd.bridge.inject(f.fudi, 'ai-direct');
@@ -330,13 +332,22 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return done(`쓸 수 없는 도구: ${name}`, true);
   }
 
+  /** 설치한 Pd MCP 길이면 거래 뒤 번호 맞추기(pdResyncIndex — 부름 시작·Code Mode 채택과 같은 함수). 실패면 이유 글(부름 기록·도구 답에) · 아니면 null */
+  async function resyncAfter(run, av, objects) {
+    if (!(av.pd && av.pd.route === 'installed-mcp' && hub)) return null;
+    const rs = await pdResyncIndex(hub, objects);
+    if (rs.ok) { run.pdResyncFail = null; return null; }
+    run.pdResyncFail = `번호 맞추기 실패 — ${rs.why}`;
+    return run.pdResyncFail;
+  }
+
   function summarize(run) {
     const per = {};
     for (const [k, v] of Object.entries(run.servers)) per[k] = { ok: v.ok, why: v.why || '', route: v.route || (v.ok ? 'installed-mcp' : ''), ...(v.off ? { off: true } : {}) }; // PC-CARD-01: off(이번 부름에서 뺀 것)를 화면까지
     // PK-18: writes.blender = 지금도 장면에 있는 쓰기(실행기가 마지막으로 멈춘 뒤에 끝난 것) · lost.blender = 그 전에 끝나 멈춤과 함께 사라진 것
     const down = run.blenderDown, lostB = down ? run.writes.blender.filter((w) => (w.t ?? w.at) <= down.at).length : 0;
     if (down && per.blender) per.blender = { ...per.blender, down: `짓는 도중 앱 안 Blender 실행기가 멈췄어요(${down.why}) — 다시 켠 실행기는 작품의 사본을 다시 열어요${lostB ? ` · 그 전에 MCP로 고친 ${lostB}번은 사라짐` : ''}` };
-    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), ...(run.pdVerify ? { pdVerify: run.pdVerify.slice(-3) } : {}), undone: false };
+    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), ...(run.pdVerify ? { pdVerify: run.pdVerify.slice(-3) } : {}), ...(run.pdResyncFail ? { pdResync: run.pdResyncFail } : {}), undone: false };
   }
 
   async function finish(run) {
@@ -418,7 +429,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => call(r, r.servers, n, a, o), done: () => r.done } : null;
   };
   const sessions = () => [...live.values()].filter((r) => !r.done).map((r) => ({ id: r.id, part: r.part, started: r.started, apps: Object.keys(r.servers).filter((k) => r.servers[k] && r.servers[k].ok) }));
-  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current, cmExt: (id) => require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run: (typeof id === 'string' ? live.get(id) : current) || null }) }; // CMO-CAPS: 같은 Max·TD 되돌리기(벤치 하네스·시험)
+  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current, _summary: summarize, cmExt: (id) => require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run: (typeof id === 'string' ? live.get(id) : current) || null }) }; // CMO-CAPS: 같은 Max·TD 되돌리기(벤치 하네스·시험)
 }
 
 /** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */

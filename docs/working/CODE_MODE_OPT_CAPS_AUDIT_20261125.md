@@ -73,5 +73,35 @@
 
 ### 7.3 Philosophy fit · Remaining risks · 질문 거리
 **Philosophy fit**: 넓힌 것 — Code Mode 프로그램 하나 안에서 그래프·시작 조각·시퀀서·앱 안 Pd를 같이 짓고(매체 동등 — 음악→영상 순서 강제 없음), 사람이 카드에서 한꺼번에 보고 채택·버림(Ctrl+Z 한 칸) · 채택 뒤 노드·식·트랙·Pd 상자는 사람이 그대로 직접 고침. 줄인 것: 없음 — 권한은 직접 길이 이미 준 도구만, 검사는 같은 함수, 새 패널·새 엔진 없음(OPEN-CREATIVE/SIMPLE-INTERACTION). 정직: 후보에서는 실시간 `__send`를 보내지 않는다고 답에 적음(채택 뒤에도 자동으로 안 보냄).
-**Remaining risks**: ① 미리 보기 노드 id(UUID)와 채택 때 id가 다름 — 같은 run 안 다음 부름은 `$별명`으로 불러야 함(app.work.apply와 같은 기존 경계 · 시퀀서도 같음) ② 설치한 Pd MCP 길(installed-mcp)에서 채택 뒤 그 서버의 상자 번호 세기(pd_resync_index)를 다시 맞추지 않음 — 직접 길은 거래마다 맞춤. 채택 뒤 같은 부름에서 설치 MCP 도구로 상자를 더 만들면 번호가 어긋날 수 있음(앱 Code Mode는 patch-control 길이라 영향 없음) ③ 부분 채택 단위가 '작품' 하나 — 그래프·시퀀서·Pd 글을 따로 고를 수 없음(셋 다 작품 문서 한 명령) · 'pd' 몫은 따로 도는 Pd 엔진(cm-create) 뜻 그대로 ④ Windows·Electron·실모델·화면 앱 안 Pd wasm probe 길(pd-serve 없는 배포본)은 미검증 — 배포본에 pd-serve가 없으면 사전 검사가 화면 probe로 가고 신호→제어 규칙은 못 봄(직접 길과 같은 경계).
+**Remaining risks**: ① 미리 보기 노드 id(UUID)와 채택 때 id가 다름 — 같은 run 안 다음 부름은 `$별명`으로 불러야 함(app.work.apply와 같은 기존 경계 · 시퀀서도 같음) ② (11-26 8절에서 고침) 설치한 Pd MCP 길(installed-mcp)에서 채택 뒤 그 서버의 상자 번호 세기(pd_resync_index)를 다시 맞추지 않음 — 직접 길은 거래마다 맞춤. 채택 뒤 같은 부름에서 설치 MCP 도구로 상자를 더 만들면 번호가 어긋날 수 있음(앱 Code Mode는 patch-control 길이라 영향 없음) ③ 부분 채택 단위가 '작품' 하나 — 그래프·시퀀서·Pd 글을 따로 고를 수 없음(셋 다 작품 문서 한 명령) · 'pd' 몫은 따로 도는 Pd 엔진(cm-create) 뜻 그대로 ④ Windows·Electron·실모델·화면 앱 안 Pd wasm probe 길(pd-serve 없는 배포본)은 미검증 — 배포본에 pd-serve가 없으면 사전 검사가 화면 probe로 가고 신호→제어 규칙은 못 봄(직접 길과 같은 경계).
 **질문 거리(FIX-OR-FEATURE-01 — 고치지 않고 기록)**: ③ 작품 후보 안에서 그래프·시퀀서·Pd 글을 따로 채택하게 할지(카드에 몫이 늘어남 — 조작 비용 vs 부분 채택 자유) · ② 채택 뒤 설치 Pd MCP 번호 맞추기를 run 채택에 넣을지(허브 연결이 run 상태 기계에 들어가야 함).
+
+## 8. 11-26 후속 — 채택 뒤 설치한 Pd MCP 번호 맞추기(사용자 11-26 09:2x 답 4 "코드로 (권장)")
+작성: 2026-11-26 KST · Claude(claude/pd-resync — origin/claude/ui-r5 f6aae683 위) · main 병합 없음.
+사용자 답 원문(DECISION_REQUESTS.md 11-26 09:2x · 09:15 목록 3번): "채택 뒤 Pd MCP 번호 맞추기 = '코드로 (권장)'" — 7.3 Remaining risks ②를 고침. 사람 조작 변화 없음(같은 '채택' 단추·같은 카드).
+읽은 원문(이 단계): DECISION_REQUESTS 끝(09:15 목록·09:2x 답) · 이 문서 7절 전체 · 코드: cm-candidates·cm-run-tx·cm-adopt-main·cm-write(writeRoute)·cm-write-facade(hook)·cm-ext-undo·cm-create(commit)·ai-mcp(servers·Pd 직접 길)·ai-mcp-pd·pd-mcp-server(pd_resync_index)·pd-app-tx(serveEngine)·화면 pd-bridge(answerAsk)·cm-adopt·ai-mcp-report · 스킬 pure-data(상자 번호 = 캔버스 안 만든 차례 — 진짜 Pd로 세어 확인).
+
+### 8.1 무엇이 문제였나
+설치한 Pd MCP(jfboisvenue/pd-mcp-server)는 Pd를 다시 읽지 않고 **제가 만든 상자 수만 세어** 다음 번호를 정함. 그래서 앱은 부름 시작·직접 길 거래 뒤에 `pd_resync_index(next_index = 지금 상자 수)`를 불러 맞춰 왔음. Code Mode 후보 채택(7절)은 작품 Pd 트랙 글을 한 번에 바꾸는데 그 뒤 번호를 안 맞춤 → 같은 부름에서 AI가 설치 MCP 도구로 상자를 더 만들거나 이으면 번호가 어긋남. 같은 문제(직접 길): 거래 뒤 번호 맞추기가 실패해도 `.catch(() => null)`로 삼켜 카드에 안 보였음.
+
+### 8.2 고친 것(새 권한·새 도구 이름·새 패널 없음)
+- 한 함수 `ai-mcp-pd.cjs pdResyncIndex(hub, n)` — 부름 시작·직접 길 거래 뒤·Code Mode 채택 뒤가 모두 이것(실패면 `{ok:false, why}` — 삼키지 않음).
+- **run 채택**(`cm-run-tx commit`): 화면이 채택(cm-commit)을 받아들였고 **작품 몫에 Pd 후보 글이 있었을 때만** → `cm-candidates pdResyncAfterAdopt`: 화면에서 지금 Pd 트랙 글을 다시 읽음(readback 'patch') → 직접 길 거래와 같은 진짜 Pd로 상자 수를 셈(pd-serve가 있으면 그것, 없으면 화면 앱 안 Pd probe) → `ext.pdResync(수)`(그 부름의 허브 — `cm-ext-undo makeExtUndo`, Max·TD 되돌리기와 같은 주입).
+  - 앱 안 Pd만 쓰는 부름(route `direct` — 설치한 Pd MCP 없음): 부르지 않음(`pdResync.status = 'not-needed'` · 카드 글 그대로).
+  - 실패: **채택은 그대로**(되돌리지 않음 — 작품은 이미 맞게 바뀜) · 답 `pdResync {status:'failed', detail:'번호 맞추기 실패 — 이유'}` + `notes` · 카드(cm-adopt.ts) 채택 글 뒤에 같은 글 · 그 부름 기록 `pdResync`에도(직접 길 카드 줄과 같은 칸).
+  - Pd 후보가 없거나 작품 몫을 안 채택(parts에 app 없음): 부르지 않음.
+- **직접 길**: 거래(pd_apply·pd_run_code) 뒤와, 설치 MCP 부름이 실패해 앱이 같은 도구를 바로 넣은 거래(direct-tx) 뒤에도 같은 함수 → 실패면 도구 답 `pdResync`(AI가 앎) + 부름 기록 → AI 카드 줄(ai-mcp-report)에 '번호 맞추기 실패 — 이유'. 다음 맞추기가 성공하면 기록에서 지움(지금 상태만).
+
+### 8.3 시험(증거 등급)
+| 시험 | 결과 | 등급 |
+|---|---|---|
+| `node --test desktop/cm-pd-resync.test.cjs` (새 · 먼저 실패 확인 — 구현 전 6개 중 5 실패, 남은 1·뒤에 더한 1은 '안 부름' 경계) | **7/7** — 설치 MCP 길: 후보 동안 번호 안 바꿈 → 채택 끝에 한 번 · `next_index` = 작품 Pd 트랙 글을 **진짜 pd-serve**로 따로 센 수(4 — osc~·*~·dac~·noise~) · 카드 글 덧붙임 없음 / 실패: 채택 그대로·Pd 트랙 바뀐 그대로·`번호 맞추기 실패 — …`가 답·notes·카드 글(화면 진짜 TS cm-adopt)에 / 앱 안 Pd만: 안 부름 / Pd 후보 없음·작품 몫 안 채택: 안 부름 / 직접 길: 번호 = 실제 상자 수 · 실패가 도구 답·부름 기록에 · 성공이면 아무 말 없음 | **제품 길 그대로**(createAiMcp → 쓰기 고리 → 진짜 broker·QuickJS worker → 후보 길 → 진짜 appPdTx·**진짜 pd-serve** · 화면 진짜 TS cm-work·cm-adopt) · 설치 Pd MCP 허브 = **번호 세기만 흉내 내는 가짜**(실 jfboisvenue 서버 아님) · 화면 Pd 질문 'patch'·'set' = 작품 문서 대역 |
+| vitest `ai-mcp-report.test.ts` | 6/6(새 1 — 실패면 줄에 이유·성공이면 없음) | 단위(화면 진짜 함수) |
+| e2e `code-mode-candidates.spec.ts` (CW_PW_CHROMIUM=/usr/bin/google-chrome) | **1/1** — 같은 '채택' 단추 → 카드에 '작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z) · 번호 맞추기 실패 — Pd MCP 답 없음' · 작품은 채택된 그대로(Ctrl+Z 한 번 그대로) · 스크린샷 직접 확인(cmcand-committed.png) | **e2e-fake** — 진짜 화면·카드 / 가짜 데스크톱이 cm-run-tx와 같은 모양 결과를 보냄 |
+| 회귀 `node --test desktop/*.test.cjs` | 533개 중 520 통과·**실패 0**·건너뜀 13(이 VM에 bpy 없음 등) | 진짜 pd-serve 포함 |
+| `cd app && npm run check:changed` | 통과(타입·관련 vitest·arch) | 단위·구조 |
+전체 `npm run check`는 돌리지 않음(CHECK-BATCH-01). Codex 독립 검증은 이 VM에 codex CLI가 없어 못 함.
+
+### 8.4 Philosophy fit · Remaining risks
+**Philosophy fit**: 넓힌 것 — Code Mode로 앱 안 Pd를 채택한 뒤에도 같은 부름에서 AI가 설치 Pd MCP 도구로 그 패치를 이어 고칠 수 있음(번호가 실제 패치와 맞음 · 매체 사이 이어 짓기 유지). 정직 — 번호 맞추기 실패를 삼키지 않고 카드·도구 답에 이유. 줄인 것: 없음 — 권한·도구·검사·채택 단위·Ctrl+Z 그대로, 사람 조작 변화 없음, 실패해도 사람 채택을 되돌리지 않음(사람 결정 보호).
+**Remaining risks**: ① 실 jfboisvenue 서버·PC(Windows·Electron)에서 채택 뒤 맞추기 미실측(가짜 허브) · ② 상자 수는 주 캔버스만 셈(그 서버 번호 세기도 주 캔버스 — 하위 패치는 앱 안 Pd 글로 못 지음, 09:15 목록 5번) · ③ 번호 맞추기가 실패하면 그 부름 안에서 다음 설치 MCP 쓰기 번호가 어긋날 수 있음 — 다음 부름 시작에 다시 맞춤(전부터) · 지금은 알림만(자동 재시도 없음 — 자동 재시도 금지 규칙).

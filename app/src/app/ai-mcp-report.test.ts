@@ -41,4 +41,8 @@ describe('AI-MCP-01 카드 줄', () => {
     expect(await undoMcpToo()).toBe('Pd: 부름 전 패치로')
     expect(mcpLineText({ used: true, calls: 2, writes: { blender: 0, max: 0, td: 0, pd: 2 } })).toContain('Pd 2번 고침')
   })
+  it('Pd 번호 맞추기(사용자 11-26 09:2x 답 4): 실패하면 줄에 이유 · 성공이면 아무 말 없음', () => {
+    expect(mcpLineText({ used: true, calls: 1, writes: { blender: 0, max: 0, td: 0, pd: 1 }, pdResync: '번호 맞추기 실패 — 허브 답 없음' })).toContain('Pd 1번 고침 · 번호 맞추기 실패 — 허브 답 없음')
+    expect(mcpLineText({ used: true, calls: 1, writes: { blender: 0, max: 0, td: 0, pd: 1 } })).not.toContain('번호 맞추기')
+  })
 })

@@ -255,6 +255,8 @@ export interface AiMcpReport {
   status?: string
   /** PD-INTEG: AI가 Pd 거래(pd_apply·pd_run_code)를 넣은 뒤 진짜 Pd 소리로 잰 의도·건강 검사 한 줄(최근 3) — desktop/pd-app-tx.cjs */
   pdVerify?: string[]
+  /** 설치한 Pd MCP 번호 맞추기 실패('번호 맞추기 실패 — 이유') — 성공이면 없음 */
+  pdResync?: string
   used: boolean
   why?: string
   at?: number
