@@ -11,7 +11,8 @@
  * 묶음 안 시험이 스스로 skip하거나 재시도로 통과하면 '통과'로 세지 않고 따로 적는다(ok=false). 돌리기 전에 옛 보고서를 지우고 새로 생겼는지 확인한다.
  * FX-15 3차: 보고서 JSON이 깨지면 그 이유를 최종 실패로 적는다(예전 성공이 남지 않게) · 같은 보고서 경로를 두 실행이 함께 쓰지 않게 잠금(종료 3).
  */
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 
@@ -74,19 +75,42 @@ export function recordReal(passed: string, real: Record<string, unknown>, at = n
   writeFileSync(passed, JSON.stringify({ ...cur, real: { ...real, at } }, null, 1) + '\n')
 }
 /**
- * 같은 보고서 경로를 두 check:real이 함께 쓰지 않게 잠금(`.check/e2e-blend-real.lock` — 만든 프로세스 번호). 이미 있고 그 프로세스가 살아 있으면 null(못 잡음).
- * 죽은 프로세스의 잠금(끊긴 실행)은 걷어 내고 잡는다. 돌려준 함수 = 풀기.
+ * 같은 보고서 경로를 두 check:real이 함께 쓰지 않게 잠금(`.check/e2e-blend-real.lock`). 돌려준 함수 = 풀기 · null = 못 잡음(다른 실행이 잡고 있음).
+ * FX-15 4차(Codex 3차: 'wx'로 빈 파일을 만든 뒤 PID를 쓰는 사이에 남이 빈 파일을 죽은 잠금으로 보고 지울 수 있었음):
+ *  - 잡기 = 패(`<pid>:<무작위>`)를 다 쓴 임시 파일을 만들고 `link`로 잠금 이름에 붙임 — 붙는 순간 내용이 다 있음(원자적) · 이미 있으면 EEXIST.
+ *  - 남의 잠금: 패를 못 읽으면(빈 파일·쓰는 중 — 옛 판이나 바깥이 만든 것) 만든 지 STALE_MS 안이면 잡힌 것으로 봄 · 패의 프로세스가 살아 있으면 잡힌 것.
+ *  - 죽은 잠금 걷기는 한 번에 하나만(`.reclaim`도 같은 link 잠금) — 걷는 쪽은 잠금이 아까 본 그 패 그대로인지 다시 보고 걷음(그 사이 남이 새로 잡은 것을 지우지 않게).
+ *  - 풀기는 잠금이 내 패일 때만.
  */
-export function takeLock(lock: string, pid = process.pid, alive: (pid: number) => boolean = isAlive): (() => void) | null {
+export const STALE_MS = 10_000
+const tokenPid = (t: string) => { const m = /^(\d+):[\w-]+$/.exec(t.trim()); return m ? Number(m[1]) : null }
+function linkNew(target: string, token: string): boolean {
+  const tmp = `${target}.${token.replace(/[^\w-]/g, '_')}.tmp`
+  writeFileSync(tmp, token)
+  try { linkSync(tmp, target); return true } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false; throw e } finally { rmSync(tmp, { force: true }) }
+}
+const readOr = (f: string) => { try { return readFileSync(f, 'utf8') } catch { return null } }
+const ageOf = (f: string, now: number) => { try { return now - statSync(f).mtimeMs } catch { return null } }
+/** 남의 잠금 f가 죽었나(패의 프로세스가 없음 · 패를 못 읽는데 오래됨). 돌려줌: 'held' | 'dead' | 'gone'(그새 없어짐) — 본 내용과 함께 */
+function judge(f: string, alive: (pid: number) => boolean, now: number): { v: 'held' | 'dead' | 'gone'; seen: string } {
+  const seen = readOr(f); if (seen === null) return { v: 'gone', seen: '' }
+  const pid = tokenPid(seen)
+  if (pid === null) { const age = ageOf(f, now); return { v: age === null ? 'gone' : age < STALE_MS ? 'held' : 'dead', seen } }
+  return { v: alive(pid) ? 'held' : 'dead', seen }
+}
+export function takeLock(lock: string, pid = process.pid, alive: (pid: number) => boolean = isAlive, now: () => number = Date.now): (() => void) | null {
   mkdirSync(dirname(lock), { recursive: true })
-  for (let i = 0; i < 2; i++) {
-    try { const fd = openSync(lock, 'wx'); writeFileSync(fd, `${pid}\n`); closeSync(fd); return () => { try { if (readFileSync(lock, 'utf8').trim() === String(pid)) rmSync(lock, { force: true }) } catch { /* 이미 없음 */ } } }
-    catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-      const owner = Number(readFileSync(lock, 'utf8').trim())
-      if (Number.isInteger(owner) && owner > 0 && alive(owner)) return null
-      rmSync(lock, { force: true }) // 끊긴 실행이 남긴 잠금
-    }
+  const token = `${pid}:${randomUUID()}`
+  const release = () => { if (readOr(lock) === token) rmSync(lock, { force: true }) }
+  for (let i = 0; i < 3; i++) {
+    if (linkNew(lock, token)) return readOr(lock) === token ? release : null
+    const j = judge(lock, alive, now())
+    if (j.v === 'held') return null
+    if (j.v === 'gone') continue
+    // 죽은 잠금 걷기 — 한 번에 하나만
+    const rc = `${lock}.reclaim`
+    if (!linkNew(rc, token)) { const r = judge(rc, alive, now()); if (r.v === 'dead') { const again = readOr(rc); if (again === r.seen) rmSync(rc, { force: true }) } return null }
+    try { if (readOr(lock) === j.seen) rmSync(lock, { force: true }) } finally { if (readOr(rc) === token) rmSync(rc, { force: true }) }
   }
   return null
 }

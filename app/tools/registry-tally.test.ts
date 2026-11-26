@@ -62,6 +62,9 @@ describe('CW-003 등록부 ↔ 집계', () => {
     expect(r4Updates(`# 등록부\n## 2026-11-12 R4-0 갱신 — 표\n### 2026-11-13 작은 머리(절 안)\n- **2026-11-20 갱신:** 같은 절\n`).last).toBe(20261120)
     expect(r4Updates(`# 등록부\n## 2027-02-02 R40 갱신 — 다른 이름\n- **2027-02-03 갱신:** …\n`).heads).toBe(0)
     expect(r4Updates(`# 등록부\n## 2027-02-02 PR4 갱신\n`).heads).toBe(0)
+    expect(r4Updates(`# 등록부\n## 2027-02-02 R4X 갱신\n`).heads).toBe(0) // 4차(Codex 3차): 뒤에 글자가 붙은 다른 이름
+    expect(r4Updates(`# 등록부\n## 2027-02-02 R4-0 갱신\n`).heads).toBe(1)
+    expect(r4Updates(`# 등록부\n## 2027-02-02 (R4) 갱신\n`).heads).toBe(1)
     expect(r4Updates(`# 2027-02-02 R4 갱신 — 큰 머리\n`)).toMatchObject({ heads: 1, last: 20270202 })
     expect(r4Updates(`## 2027-02-02 R4 갱신 예정\n- **2027-02-03 갱신:** …\n`)).toMatchObject({ heads: 0, last: 0 })
     expect(r4Updates(`## 2027-02-02x R4 갱신\n`).heads).toBe(0)
@@ -83,7 +86,7 @@ function r4Updates(text: string): { heads: number; last: number; bad: string[] }
   let heads = 0, inR4 = false
   const take = (y: string, m: string, d: string) => { const v = ymd(y, m, d); if (v === null) bad.push(`${y}-${m}-${d}`); else got.push(v) }
   const done = (s: string) => /갱신/.test(s) && !/예정/.test(s) // '갱신 예정'·'예정된 … 갱신'은 아직 안 한 계획 — 세지 않음
-  const r4 = (s: string) => /(?<![\p{L}\p{N}_])R4(?![\p{N}])/u.test(s) // R4 · R4-0 · R4_… — R40·PR4는 아님
+  const r4 = (s: string) => /(?<![\p{L}\p{N}_])R4(?![\p{L}\p{N}])/u.test(s) // R4 · R4-0 · R4_… — 앞뒤에 글자·숫자가 붙은 R40·R4X·PR4는 아님
   for (const l of lines) {
     if (/^#{1,2} /.test(l)) { // 절 경계 = `#`·`##` 머리 둘 다(`###` 이하는 절 안 작은 머리)
       const h = /^#{1,2} (\d{4})-(\d{2})-(\d{2})(?=\s)(.*)$/.exec(l) // 날짜 바로 뒤는 빈칸만(2027-01-02x는 날짜 아님)

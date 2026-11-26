@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { badArgs, outcomesOf, realOk, realPlan, runReal, takeLock } from './check-real.ts'
+import { spawn } from 'node:child_process'
+import { badArgs, outcomesOf, realOk, realPlan, runReal, STALE_MS, takeLock } from './check-real.ts'
 import { verdict, type Passed } from './passed.ts'
 
 describe('FX-14 check:real — 진짜 종단 묶음을 돌릴지', () => {
@@ -100,8 +101,49 @@ describe('FX-15 check:real 실행 경로 — 옛 성공이 남지 않음', () =>
     expect(spawned).toBe(false) // 돌리지도 · 기록하지도 않음
     expect(passedOf(d).real).toMatchObject({ at: 'old' })
     rel(); expect(existsSync(lock)).toBe(false)
-    writeFileSync(lock, '999999999\n') // 끊긴 실행이 남긴 잠금(그 프로세스 없음)
+    writeFileSync(lock, '999999999:dead-run') // 끊긴 실행이 남긴 잠금(그 프로세스 없음)
     expect(run(d, okRep)).toBe(0)
     expect(existsSync(lock)).toBe(false)
   })
+
+  it('FX-15 4차: 빈 잠금·쓰는 중 잠금은 죽은 잠금이 아님(Codex 3차 — 3차 판은 Number("")=0을 죽은 프로세스로 보고 지웠음) · 오래된 빈 잠금만 걷음', () => {
+    const d = dir(), lock = join(d, 'e2e-blend-real.lock'), dead = () => false
+    writeFileSync(lock, '') // 남이 막 만들고 아직 안 쓴 잠금
+    expect(takeLock(lock, 1, dead)).toBeNull()
+    expect(existsSync(lock)).toBe(true) // 지우지 않음
+    writeFileSync(lock, '12') // 쓰는 중(패가 덜 씀)
+    expect(takeLock(lock, 1, dead)).toBeNull()
+    const later = () => Date.now() + STALE_MS + 1000 // 오래됨 = 끊긴 실행
+    const rel = takeLock(lock, 1, dead, later)
+    expect(rel).not.toBeNull()
+    expect(readFileSync(lock, 'utf8')).toMatch(/^1:/) // 내 패가 다 쓰인 채로 붙음
+    rel!(); expect(existsSync(lock)).toBe(false)
+  })
+})
+
+// 경쟁: 프로세스 여럿이 같은 순간 잡기 — 한 번에 하나만(빈 잠금 · 끊긴 잠금 걷기 경쟁 포함)
+describe('FX-15 4차 check:real 잠금 경쟁(프로세스 8개 · 잡으면 2초 쥠 · 겹침을 기록으로 셈)', () => {
+  const race = (lock: string, n: number) => {
+    const at = Date.now() + 1500, mod = new URL('./check-real.ts', import.meta.url).pathname
+    const code = `import { takeLock } from ${JSON.stringify(mod)}; import { appendFileSync } from 'node:fs';
+      const go = () => { const r = takeLock(${JSON.stringify(lock)}); if (r) { appendFileSync(${JSON.stringify(lock + '.log')}, 'in ' + process.pid + ' ' + Date.now() + '\\n'); setTimeout(() => { appendFileSync(${JSON.stringify(lock + '.log')}, 'out ' + process.pid + ' ' + Date.now() + '\\n'); r(); process.stdout.write('got') }, 2000) } else process.stdout.write('no') }
+      setTimeout(go, ${at} - Date.now())`
+    return Promise.all(Array.from({ length: n }, () => new Promise<string>((ok) => { const c = spawn(process.execPath, ['--input-type=module', '-e', code]); let o = ''; c.stdout.on('data', (b) => (o += b)); c.stderr.on('data', (b) => (o += b)); c.on('close', () => ok(o.trim())) })))
+  }
+  const overlapFree = (log: string) => { let held = 0, max = 0; for (const l of log.trim().split('\n')) { held += l.startsWith('in ') ? 1 : -1; max = Math.max(max, held) } return max }
+  it('빈 자리에서 8개가 함께 잡음 → 한 순간에 하나만(겹침 0)', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cw-race-')), lock = join(d, 'x.lock')
+    const out = await race(lock, 8)
+    expect(out.filter((x) => x === 'got').length, out.join(',')).toBeGreaterThanOrEqual(1) // 늦게 뜬 프로세스는 푼 뒤 잡을 수 있음 — 판정은 겹침
+    expect(out.every((x) => x === 'got' || x === 'no'), out.join(',')).toBe(true)
+    expect(overlapFree(readFileSync(lock + '.log', 'utf8'))).toBe(1)
+    expect(existsSync(lock)).toBe(false) // 푼 뒤 남지 않음
+  }, 30_000)
+  it('끊긴 잠금(죽은 프로세스 패)을 8개가 함께 걷음 → 한 순간에 하나만(남이 새로 잡은 것을 지우지 않음 — 3차 판은 같은 경쟁에서 10판 중 6판 겹침)', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cw-race-')), lock = join(d, 'x.lock')
+    writeFileSync(lock, '999999999:dead-run')
+    const out = await race(lock, 8)
+    expect(out.filter((x) => x === 'got').length, out.join(',')).toBeGreaterThanOrEqual(1)
+    expect(overlapFree(readFileSync(lock + '.log', 'utf8'))).toBe(1)
+  }, 30_000)
 })
