@@ -120,7 +120,9 @@ test('검토3 P1·P2: 정말 큰 성공 결과(Blender 미리 보기 diff 2000�
   const work = { ask: async (q) => (q.op === 'cm-revision' ? { ok: true, text: '{"revision":"1"}' } : { ok: false, error: 'x' }), cm: { host: () => {}, notify: (x) => notes.push(x) } };
   // 가짜 Blender 사이드카: 쓰기 한 번 뒤 장면에 물체 2000개 → 미리 보기 diff가 커서 cm_execute 답이 10만 자를 넘음(worker 값은 64KiB 상한이라 큰 답은 미리 보기에서 생김)
   let entries = [], next = 1, grown = false;
+  const carCalls = [];
   const car = { status: () => ({ kind: 'embedded', state: 'ready', opened: 'scene.blend' }), internal: async (r) => {
+    carCalls.push(r.action);
     if (r.action === 'start' || r.action === 'stop') return { ok: true, listening: r.action === 'start' };
     if (r.action === 'log') return { ok: true, hash: `h${entries.length}`, entries, pins: [{ id: 1 }] };
     if (r.action === 'pin') return { ok: true, pin: 1, from: next, hash: `h${entries.length}` };
@@ -145,8 +147,15 @@ test('검토3 P1·P2: 정말 큰 성공 결과(Blender 미리 보기 diff 2000�
     assert.ok(notes.some((n) => n.kind === 'run' && n.run && n.run.runId === j.runId), `후보 알림: ${JSON.stringify(notes).slice(0, 300)}`);
     const ins = await ai._call(run, run.servers, 'cm_inspect', { runId: j.runId });
     assert.equal(ins.isError, false); assert.match(JSON.parse(ins.text).runId, /^run_/);
+    assert.ok(grown, '쓰기 뒤 장면이 바뀌어 있었음');
     const rb = await ai._call(run, run.servers, 'cm_rollback', { runId: j.runId });
     assert.equal(rb.isError, false, rb.text);
+    // 검토4: 되돌림이 장면을 실제로 되돌렸는지 — 체크포인트 restore를 불렀고 · 장면 정보가 시작(Cube 하나) · 기록 지문이 시작(h0)
+    assert.ok(carCalls.includes('restore'), carCalls.join(','));
+    const sc = await car.internal({ action: 'command', command: { type: 'get_scene_info', params: {} } });
+    assert.deepEqual(sc.answer.result.objects.map((o) => o.name), ['Cube']);
+    assert.equal((await car.internal({ action: 'log' })).hash, 'h0');
+    assert.equal(JSON.parse(rb.text).blender.status, 'rolled-back', rb.text);
   } finally { await p.finish(); }
 });
 

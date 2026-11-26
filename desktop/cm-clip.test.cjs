@@ -20,4 +20,11 @@ test('clipText', () => {
   const broken = '{"a": "' + 'y'.repeat(5000); // JSON 아님 → 글로
   assert.match(clipText(broken, 1000), /\[잘림: /);
   assert.equal(clipText(undefined, 1000), '');
+  // 검토4 P2: 긴 키(5000자)·이스케이프가 늘어나는 키가 있어도 결과 ≤ limit
+  for (const extra of [{ ['k'.repeat(5000)]: 1 }, { ['"'.repeat(400)]: 'v'.repeat(400), ['\u0001'.repeat(300)]: 2 }, Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`key_${i}`, 'x'.repeat(250)]))]) {
+    for (const lim of [1000, 1500, 5000]) {
+      const t = clipText(JSON.stringify({ a: 'é'.repeat(9000) }), lim, extra);
+      assert.ok(t.length <= lim, `${t.length} > ${lim}`); assert.ok(JSON.parse(t).truncated);
+    }
+  }
 });
