@@ -303,10 +303,14 @@ export function pruneAssets(music: MusicSection): MusicSection {
 }
 /** 샘플 자산 더하기(파일) */
 export function addFileAsset(music: MusicSection, file: { name: string; bytes: number; sha256: string; path?: string; seconds?: number }, newId: NewId): { music: MusicSection; assetId: string } {
-  const have = music.assets.find((a) => a.kind === 'file' && a.file?.sha256 === file.sha256)
-  if (have) return { music, assetId: have.id }
   // FX-05: 원래 경로·길이는 있을 때만(브라우저는 경로를 모름)
   const extra = { ...(file.path && file.path.length <= 4096 ? { path: file.path } : {}), ...(file.seconds !== undefined && file.seconds >= 0 && file.seconds <= 86400 ? { seconds: Math.round(file.seconds * 1000) / 1000 } : {}) }
+  const have = music.assets.find((a) => a.kind === 'file' && a.file?.sha256 === file.sha256)
+  if (have) { // 같은 지문 다시 연결: 새로 안 원래 경로·길이는 갱신(같은 편집 — 실행 취소 한 칸). 이름은 작품에 있던 것 그대로
+    const f = have.file!, next = { ...f, ...extra }
+    if ((next.path ?? null) === (f.path ?? null) && (next.seconds ?? null) === (f.seconds ?? null)) return { music, assetId: have.id }
+    return { music: { ...music, assets: music.assets.map((a) => (a === have ? { ...a, file: next } : a)) }, assetId: have.id }
+  }
   const a: MusicAsset = { id: newId('a'), name: file.name.slice(0, 200), kind: 'file', file: { name: file.name.slice(0, 260), bytes: file.bytes, sha256: file.sha256, ...extra } }
   return { music: { ...music, assets: [...music.assets, a] }, assetId: a.id }
 }
