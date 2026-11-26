@@ -17,3 +17,17 @@ describe('zipStore', () => {
     expect(out.trim().split('\n')).toEqual(['None', `곡 - 킥.wav 70000 ${sha(a)}`, `b.wav ${b.length} ${sha(b)}`])
   })
 })
+
+describe('zipStore 4 GB 경계(검토 11-26)', () => {
+  // 실제 4 GB를 만들 수 없어 길이만 큰 가짜(쓰기 전 검사가 CRC보다 먼저여야 통과 — 예전 코드는 CRC를 돌거나 잘린 오프셋을 적음)
+  const big = (n: number) => ({ length: n }) as unknown as Uint8Array
+  it('마지막 파일 뒤 중앙 목록 오프셋이 32비트를 넘으면 쓰기 전에 던짐', () => {
+    expect(() => zipStore([{ name: 'a.wav', bytes: big(0xfffffff0) }, { name: 'b.wav', bytes: big(0x100) }])).toThrow(/4 GB/)
+  })
+  it('파일 하나라도 끝 레코드까지 4 GB를 넘으면 던짐', () => {
+    expect(() => zipStore([{ name: 'a.wav', bytes: big(0xffffffe0) }])).toThrow(/4 GB/)
+  })
+  it('이름이 65535바이트를 넘으면 던짐', () => {
+    expect(() => zipStore([{ name: 'x'.repeat(70000), bytes: new Uint8Array(1) }])).toThrow(/이름/)
+  })
+})
