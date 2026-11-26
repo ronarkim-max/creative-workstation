@@ -85,9 +85,10 @@ async function chainKit(page: Page) {
     const flying = () => flyingS().map((x) => x.key)
     // kick: 고리가 한 값에 머물러(가짜 고리는 고정점으로 수렴할 수 있음) 가는 중 단계가 없을 수 있어, 먼저 다른 TD 값 하나를 넣고 **그 값으로 생긴** 가는 중 단계를 기다림
     // 5차(Codex 4차): '그 kick으로 생긴' = kick 값으로 Max에 보낸 단계(보낸 뒤 생김 · kick 전에 없던 열쇠)가 든 **그 사건**의 단계 — 시각만 보지 않음
-    let kickAt: number | null = null
-    const preKick = new Set(ch.events().flatMap((e) => e.steps.map((x) => x.key)))
-    if (kick !== null) { kickAt = performance.now(); w.__tvLog.push({ src: 'test', value: kick, at: kickAt }); w.__cb.tv?.([kick]) }
+    let kickAt: number | null = null, preKick = new Set<string>(), kicks = 0
+    // kick 하나가 준비 순간을 못 만들면(그 kick이 TD 답에 덮여 Max로 안 감 · 고리가 한 바퀴 돌고 수렴해 그 틈이 지나감) 1.5초마다 조금 다른 값으로 다시 넣음
+    const doKick = () => { if (kick === null) return; preKick = new Set(ch.events().flatMap((e) => e.steps.map((x) => x.key))); kick = (kick as number) + (kicks++ ? 0.007 : 0); kickAt = performance.now(); w.__tvLog.push({ src: 'test', value: kick, at: kickAt }); w.__cb.tv?.([kick]) }
+    doKick()
     const kickEv = () => { if (kick === null) return null; const st = ch.events().flatMap((e) => e.steps).find((x) => x.program === 'max' && Math.abs(x.value - (kick as number)) < 1e-9 && x.sentAt >= kickAt! && !preKick.has(x.key)); return st ? st.event : null }
     const fromKick = (f: S[]) => { const e = kickEv(); return e === null ? [] : f.filter((x) => x.event === e && x.sentAt >= kickAt!) }
     const ready = () => {
@@ -97,7 +98,7 @@ async function chainKit(page: Page) {
       const answered = (x: S) => { const d = (w.__tvLog as { src: string; at: number }[]).filter((y) => y.src === 'td' && y.at > x.sentAt).at(-1); return !!d && !(w as unknown as { __cwReads: { label: string; at: number }[] }).__cwReads.some((r) => /(^|\W)spin(\W|$)/.test(r.label) && r.at > d.at) }
       return (!busy || (k ?? f).some((x) => x.program !== 'td')) && (!noTd || !f.some((x) => x.program === 'td')) && (!tdPending || (k ?? []).some((x) => x.program === 'td' && answered(x)))
     }
-    const go = () => {
+    let go = () => {
       const keys = ch.events().flatMap((e) => e.steps.map((x) => x.key)), busyKeys = flying(), kickEvent = kickEv(), kickBusy = fromKick(flyingS()).map((x) => `${x.program}:${x.state}:${x.key}`), t0 = performance.now()
       if (down) w.__max.down = true
       ;(w.__tvLog).push({ src: 'test', value: v, at: performance.now() }); w.__cb.tv?.([v])
@@ -116,8 +117,10 @@ async function chainKit(page: Page) {
       res({ t0, keys, n: n as number, busyKeys, kickEvent, kickBusy })
     }
     if (!busy && !noTd && !tdPending) return go()
+    const rekick = setInterval(() => { if (kick !== null && performance.now() - kickAt! > 1500) doKick() }, 100)
+    const go0 = go; go = () => { clearInterval(rekick); go0() }
     const until = performance.now() + 10_000
-    const wait = () => (ready() ? go() : performance.now() > until ? rej(new Error(`10초 동안 보낼 순간이 없음(${busy ? '가는 중인 TD 밖 단계 있음' : ''}${noTd ? ' · 가는 중인 TD 단계 없음' : ''}${tdPending ? ' · kick 사건의 TD 단계가 가는 중' : ''}) — 고리가 멈췄거나 쉬지 않음`)) : setTimeout(wait, 2)); wait()
+    const wait = () => (ready() ? go() : performance.now() > until ? (clearInterval(rekick), rej(new Error(`10초 동안 보낼 순간이 없음(${busy ? '가는 중인 TD 밖 단계 있음' : ''}${noTd ? ' · 가는 중인 TD 단계 없음' : ''}${tdPending ? ' · kick 사건의 TD 단계가 가는 중' : ''}) — 고리가 멈췄거나 쉬지 않음`))) : setTimeout(wait, 2)); wait()
   }), [v, o.pick ?? null, !!o.busy, !!o.noTd, !!o.tdPending, !!o.down, ++pickN, o.kick ?? null] as const)
   const picked = (n: number) => page.evaluate((n) => (globalThis as unknown as { __cwPick: Record<number, Promise<string>> }).__cwPick[n]!, n)
   const deliveries = () => page.evaluate(() => (globalThis as unknown as { __tvLog: Delivery[] }).__tvLog)
@@ -272,7 +275,13 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   // 판정(2차와 같음 · 이 입력 뒤로 좁힘): 0.05를 보낸 뒤 생긴 Blender 단계 가운데 앱 안 시간(앞 관찰 → 보냄)이 450 ms 넘는 것이 있음.
   // (직접 결과로는 못 묶음: 지연 동안 고리가 freq를 다시 바꿔 늦게 보낸 Blender의 원인이 더 새 관찰이 됨 — 실측)
   const m05 = await sendUntilTaken('⑤ 지연', 'max', 0.05, { noTd: true })
-  await expect.poll(async () => Math.max(-1, ...(await evs()).flatMap((e) => e.steps).filter((x) => x.program === 'blender' && x.sentAt >= m05.t0).map((x) => x.appMs ?? 0)), { timeout: 10_000, message: '0.05를 보낸 뒤 Blender가 지연(500 ms) 뒤에 보내짐(앱 안 시간 > 450 ms)' }).toBeGreaterThan(450)
+  const lateBl = async () => Math.max(-1, ...(await evs()).flatMap((e) => e.steps).filter((x) => x.program === 'blender' && x.sentAt >= m05.t0).map((x) => x.appMs ?? 0))
+  const ok05 = await expect.poll(lateBl, { timeout: 10_000 }).toBeGreaterThan(450).then(() => true, () => false)
+  if (!ok05) { // 진단(판정은 그대로 실패): 0.05 사건의 단계와 그 뒤 Blender 호출
+    const c = await chainOf('max', 0.05, m05), ev = (await evs()).find((e) => e.id === c?.id)
+    const bl = (await calls(page)).filter(([k, , at]) => k === 'blender' && at >= m05.t0).map(([, x, at]) => `${x.value.toFixed(3)}@${(at - m05.t0).toFixed(0)}`)
+    expect(await lateBl(), `0.05를 보낸 뒤 Blender가 지연(500 ms) 뒤에 보내짐(앱 안 시간 > 450 ms) — 0.05 사건 ${c?.id}: ${ev?.steps.map((x) => `${x.program}:${x.state}:${x.value.toFixed(3)}@${(x.sentAt - m05.t0).toFixed(0)}${x.appMs !== undefined ? `+${x.appMs.toFixed(0)}` : ''}`).join(' ')} · 그 뒤 Blender 호출 ${bl.join(' ')}`).toBeGreaterThan(450)
+  }
 
   // ⑥ Max·Blender 보내기를 '1박마다'로 → 공통 시간표 예약: 같은 박에 걸린 둘은 같은 예약 id(같은 사건으로 적용) · 가짜 Max가 적용 확인 → 추정 ±ms · 허용 오차 판정
   await send(page, 'bps', 'connected'); await send(page, 'tps', 'connected')
