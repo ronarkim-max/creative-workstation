@@ -388,36 +388,49 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return { ...last, used, servers, calls, tools, writes, parts: ps.map(([k]) => k) };
   }
 
-  /** 마지막 짓기(본래 부름 + 겹쳐 돈 프로그램별 부름)가 바깥에 지은 것을 거꾸로(TD → Max → Pd → Blender) 되돌림 */
+  /** 마지막 짓기(본래 부름 + 겹쳐 돈 프로그램별 부름)가 바깥에 지은 것을 거꾸로(TD → Max → Pd → Blender) 되돌림
+   *  UNDO-WHY-01(사용자 11-26 09:2x "코드로"): 앱마다 결과(parts)를 돌려줌 · 하나라도 거절·실패면 ok 아님(partial = 일부는 됨) ·
+   *  기록에 undoResult로 남김(카드가 '되돌림'이라 쓰지 않게) · 한 번만 해 봄(강제 되돌리기·다시 덮어쓰기 없음) */
   async function undoLast() {
     const recs = [last, ...liveParts().map(([, p]) => p.rec)].filter((r) => r && r.undo && !r.undone);
-    if (!last || last.undone || !recs.length) return { ok: false, detail: '되돌릴 AI MCP 작업이 없어요' };
-    const out = [];
-    for (const r of recs) { out.push(...await undoOne(r.undo)); r.undone = true; }
-    last = { ...last, undone: true };
-    return { ok: true, detail: out.join(' · ') || '되돌릴 것이 없었어요' };
+    if (!last || last.undone || !recs.length) return { ok: false, partial: false, detail: '되돌릴 AI MCP 작업이 없어요', parts: [] };
+    const parts = [];
+    for (const r of recs) {
+      parts.push(...await undoParts(r.undo));
+      // 체크포인트를 끝에 남기지 못한 부름(실행기 재시작 등): Blender를 고쳤는데 되돌릴 것이 없음 — 되돌림으로 치지 않음
+      if (r.undo.blender == null && r.writes && r.writes.blender > 0) parts.push({ app: 'blender', ok: false, text: `못 되돌림(${r.blenderNote || '이 부름 Blender 쓰기의 되돌릴 기록이 없어요'})` });
+      r.undone = true;
+    }
+    const ok = parts.every((x) => x.ok), partial = !ok && parts.some((x) => x.ok);
+    const detail = parts.map((x) => `${LABEL[x.app]}: ${x.text}`).join(' · ') || '되돌릴 것이 없었어요';
+    last = { ...last, undone: true, undoResult: { ok, partial, text: detail } };
+    return { ok, partial, detail, parts };
   }
-  async function undoOne(u) {
+  const LABEL = { td: 'TD', max: 'Max', pd: 'Pd', blender: 'Blender' };
+  /** 기록 하나의 바깥 되돌리기 → [{ app, ok, text }] (cm-ext-undo는 아래 undoOne 글 목록을 씀) */
+  async function undoParts(u) {
     const out = [];
     if (u.td.length && hub) {
       const r = await hub({ server: 'td', tool: 'execute_code', args: { code: tdUndoCode(u.td) }, timeout: 60 }, 120000).catch((e) => ({ ok: false, error: e.message }));
-      out.push(`TD: ${r && r.ok && !r.isError ? '지움' : `못 지움(${(r && (r.error || r.text)) || ''})`.slice(0, 200)}`);
+      const ok = !!(r && r.ok && !r.isError);
+      out.push({ app: 'td', ok, text: ok ? '지움' : `못 지움(${(r && (r.error || r.text)) || ''})`.slice(0, 200) });
     }
     if (u.max.length && hub) {
       const r = await hub({ server: 'max', remove: u.max, timeout: 30 }, 120000).catch((e) => ({ ok: false, error: e.message }));
-      out.push(`Max: ${r && r.ok ? r.text : `못 지움(${(r && r.error) || ''})`.slice(0, 200)}`);
+      out.push({ app: 'max', ok: !!(r && r.ok), text: r && r.ok ? r.text : `못 지움(${(r && r.error) || ''})`.slice(0, 200) });
     }
     if (u.pd != null && pd) {
       const r = await pd.ask({ op: 'revert', mark: u.pd }).catch((e) => ({ ok: false, error: e.message }));
-      out.push(`Pd: ${r && r.ok ? '부름 전 패치로' : `못 되돌림(${(r && r.error) || ''})`.slice(0, 200)}`);
+      out.push({ app: 'pd', ok: !!(r && r.ok), text: r && r.ok ? '부름 전 패치로' : `못 되돌림(${(r && r.error) || ''})`.slice(0, 200) });
     }
-    if (u.blender != null && typeof u.blender === 'object' && bcp) out.push(`Blender: ${(await bcp.undo(u.blender, bcp.mineOf(bcalls, u.blender.run))).text}`); // 체크포인트(사슬·남의 쓰기 검사 → restore · readback)
+    if (u.blender != null && typeof u.blender === 'object' && bcp) { const b = await bcp.undo(u.blender, bcp.mineOf(bcalls, u.blender.run)); out.push({ app: 'blender', ok: !!b.ok, text: b.text }); } // 체크포인트(사슬·남의 쓰기 검사 → restore · readback)
     else if (u.blender != null && car) {
-      const r = await car.internal({ type: 'mcp', action: 'revert', entry: u.blender, gen: { work: 'ai-mcp', seq: 0 } });
-      out.push(`Blender: ${r.ok ? '실행 전 장면으로' : `못 되돌림(${r.error})`}`);
+      const r = await car.internal({ type: 'mcp', action: 'revert', entry: u.blender, gen: { work: 'ai-mcp', seq: 0 } }).catch((e) => ({ ok: false, error: e.message }));
+      out.push({ app: 'blender', ok: !!(r && r.ok), text: r && r.ok ? '실행 전 장면으로' : `못 되돌림(${(r && r.error) || '답 없음'})` });
     }
     return out;
   }
+  const undoOne = async (u) => (await undoParts(u)).map((x) => `${LABEL[x.app]}: ${x.text}`);
 
   /** PICK-APPS-01: 긴 부름 전 빠른 확인(고른 앱만 · 안 붙은 TD·Max는 그 앱만 깨움) */
   const check = (apps) => checkApps({ car, pd, ensure: hub ? ensure : null, wake }, apps);

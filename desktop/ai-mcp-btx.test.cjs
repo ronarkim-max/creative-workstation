@@ -114,6 +114,8 @@ test('직접 MCP AI 부름 진짜 bpy: 부름 하나 = 체크포인트 하나 �
     const mid = await sceneHash();
     const u = await m.undoLast();
     assert.match(u.detail, /Blender: 못 되돌림\(부름 뒤 기록 밖 Blender 변경/, u.detail);
+    assert.equal(u.ok, false, 'UNDO-WHY-01: 거절은 되돌림이 아님'); assert.equal(u.partial, false);
+    assert.deepEqual(m.last().undoResult, { ok: false, partial: false, text: u.detail }, 'UNDO-WHY-01: 카드가 읽는 기록에 거절 이유');
     assert.equal(await sceneHash(), mid, '덮지 않음 — 사람 편집·AI 쓰기 그대로');
     const cam = (await car.internal({ type: 'mcp', action: 'command', command: { type: 'get_object_info', params: { name: 'Camera' } }, gen: G })).answer.result;
     assert.equal(cam.visible, false, '사람 값 그대로');
@@ -131,6 +133,7 @@ test('직접 MCP AI 부름 진짜 bpy: 부름 하나 = 체크포인트 하나 �
     const mid = await sceneHash();
     const u = await m.undoLast();
     assert.equal((u.detail.match(/다른 AI 쓰기/g) || []).length, 2, u.detail);
+    assert.equal(u.ok, false, 'UNDO-WHY-01'); assert.equal(m.last().undoResult.ok, false);
     assert.equal(await sceneHash(), mid, '덮지 않음');
     const back = await car.internal({ type: 'mcp', action: 'restore', pin: recA.undo.blender.pin, gen: G }); // 사람이 확인한 뒤(시험 정리) — 먼저 시작한 부름의 체크포인트
     assert.equal(back.ok, true, back.error);

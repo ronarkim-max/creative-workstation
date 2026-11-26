@@ -372,3 +372,54 @@ test('PD-INTEG: Pd가 켜진 부름에 pd_apply·pd_run_code가 붙고, 거래 �
     assert.equal(last.undo.pd, 7, '부름 전체 되돌리기(mark)도 그대로');
   } finally { await cleanup(); await probePd.close(); }
 });
+
+// UNDO-WHY-01(사용자 11-26 09:2x 1번 "코드로 (권장)": 카드에 거절 이유를 정직하게 보인다 · 강제 되돌리기는 넣지 않음)
+test('UNDO-WHY-01: Blender 되돌리기가 거절되면 되돌림이 아님 — 앱마다 결과·이유 · TD는 지웠다고 · 두 번 부르지 않음', async () => {
+  car = fakeCar(); const inner = car.internal;
+  car.internal = async (r) => (r.action === 'revert' ? { ok: false, error: '다른 장면이 열려 있어요' } : inner(r));
+  const m = createAiMcp({ hub: fakeHub(), ensure: async () => ({ ok: true }), car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender', 'td'] }); const run = m._run();
+  await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy\nbpy.ops.mesh.primitive_cube_add()' });
+  await m._call(run, run.servers, 'td_build', { nodes: [{ type: 'noiseTOP', name: 'n1' }] });
+  await p.finish();
+  const u = await m.undoLast();
+  assert.equal(u.ok, false, '거절이 섞이면 ok 아님');
+  assert.equal(u.partial, true, 'TD는 지웠음 = 일부만');
+  assert.deepEqual(u.parts.map((x) => [x.app, x.ok]), [['td', true], ['blender', false]]);
+  assert.match(u.detail, /TD: 지움 · Blender: 못 되돌림\(다른 장면이 열려 있어요\)/);
+  const r = m.last();
+  assert.equal(r.undone, true, '한 번 해 봄(다시 눌러 덮어쓰기 없음)');
+  assert.deepEqual(r.undoResult, { ok: false, partial: true, text: u.detail });
+  assert.equal((await m.undoLast()).ok, false, '두 번 부르지 않음');
+});
+
+test('UNDO-WHY-01: 체크포인트가 사라져(실행기 재시작) Blender 쓰기를 되돌릴 수 없으면 그 이유를 되돌리기 결과로', async () => {
+  car = fakeCar(); const inner = car.internal; let pins = [];
+  car.internal = async (r) => {
+    if (r.action === 'pin') { pins = [{ id: 7 }]; return { ok: true, pin: 7, from: 1, hash: 'h' }; }
+    if (r.action === 'log') { const x = await inner(r); return { ...x, pins }; }
+    return inner(r);
+  };
+  const m = createAiMcp({ hub: fakeHub(), ensure: async () => ({ ok: true }), car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender'] }); const run = m._run();
+  await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy\nbpy.ops.mesh.primitive_cube_add()' });
+  pins = []; // 실행기가 다시 켜져 체크포인트(임시 폴더)가 사라짐
+  const rec = await p.finish();
+  assert.equal(rec.writes.blender, 1); assert.equal(rec.undo.blender, null);
+  const u = await m.undoLast();
+  assert.equal(u.ok, false); assert.equal(u.partial, false);
+  assert.match(u.detail, /Blender: 못 되돌림\(부름 체크포인트가 없어졌어요/);
+  assert.equal(m.last().undoResult.ok, false);
+});
+
+test('UNDO-WHY-01: 다 되돌리면 예전 그대로(ok · undoResult.ok)', async () => {
+  car = fakeCar();
+  const m = createAiMcp({ hub: fakeHub(), ensure: async () => ({ ok: true }), car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender'] }); const run = m._run();
+  await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy\nbpy.ops.mesh.primitive_cube_add()' });
+  await p.finish();
+  const u = await m.undoLast();
+  assert.equal(u.ok, true, u.detail); assert.equal(u.partial, false);
+  assert.match(u.detail, /Blender: 실행 전 장면으로/);
+  assert.deepEqual(m.last().undoResult, { ok: true, partial: false, text: u.detail });
+});
