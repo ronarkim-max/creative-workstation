@@ -3,6 +3,7 @@
  * 위치(arrangePos)는 세계 시간의 위치와 같은 수(틱 = 박 × 3840) — 월드 타임라인이 같은 저장소를 읽고 씀(/home/claude/audit/world-time-contract.md).
  */
 import type { ClipLens } from '../model/music-arrange.ts'
+import { ticksPerBar } from '../model/music.ts' // FX-10: 마디 = 같은 정규화(1..32 정수 박)
 
 export const SNAPS = [{ id: 'bar', label: '마디', ticks: 15360 }, { id: 'beat', label: '박', ticks: 3840 }, { id: '16', label: '1/16', ticks: 960 }, { id: 'off', label: '끔', ticks: 1 }] as const
 export type SnapId = (typeof SNAPS)[number]['id']
@@ -33,7 +34,7 @@ export const arrangeView = {
 /** 재생을 시작할 위치(틱) — 월드 타임라인·편곡 눈금자가 같이 씀 */
 export const arrangePos = { get: () => state.pos, set: arrangeView.setPos, subscribe: arrangeView.subscribe }
 /** FX-10: '마디' 맞춤은 작품 박자의 마디(beatsPerBar · 안 주면 4/4) */
-export const snapTicks = (id: SnapId, beatsPerBar = 4): number => (id === 'bar' ? beatsPerBar * 3840 : SNAPS.find((s) => s.id === id)!.ticks)
+export const snapTicks = (id: SnapId, beatsPerBar = 4): number => (id === 'bar' ? ticksPerBar(beatsPerBar) : SNAPS.find((s) => s.id === id)!.ticks)
 export const snapTo = (tick: number, id: SnapId, beatsPerBar = 4): number => { const g = snapTicks(id, beatsPerBar); return Math.max(0, Math.round(tick / g) * g) }
 /** 고른 클립 모두(주 + 같이 고른 것) */
 export const selectedClips = (v: ArrangeView): ClipLens[] => [...(v.sel ? [v.sel] : []), ...v.multi]
