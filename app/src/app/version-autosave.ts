@@ -29,26 +29,32 @@ const local = (): Storage | null => { try { return window.localStorage } catch {
 const disk = () => window.creativeConnections?.autosaveDisk
 /** 이번 실행에서 마지막으로 쓴 버전 기록 글(직전 작업으로 옮길 때 디스크에도 같은 글 — 이 컴퓨터 저장소에 못 썼어도) */
 let lastText: string | null = null
-/** '바꾸기 직전 지금 버전 먼저 쓰기'의 주인(훅 하나) — flush = 지금 버전 먼저 쓰기 · diskHeld = 그 작품의 디스크 칸 보호 중 */
-let owner: { flush: () => void; diskHeld: () => boolean } | null = null
-/** 맡겨 둔 복원(요청 id — 같은 작품에 다시 맡기면 새 id) · 듣는 훅(같은 작품·같은 store에서 다시 맡겨도 바로 시작) */
-type Req = { id: number; workId: string; from: 'recovery' | 'previous'; apply: (r: VersionsRead) => void }
+/** '바꾸기 직전 지금 버전 먼저 쓰기'의 주인들(그린 차례) — 맨 뒤가 주인 · 주인을 내리면 앞 훅이 다시 주인(5차 P2) */
+const owners: { flush: () => void }[] = []
+/** 디스크 칸을 보호 중인 작품 수명들(복구를 정하기 전·주인이 없어도 previous 칸을 앞지르지 않음 — 5차 P2) */
+const heldLives = new Set<Life>()
+/** 맡겨 둔 복원(요청 id — 같은 작품에 다시 맡기면 새 id) · target = 이 store를 그리는 훅만 꺼냄(App: 바꿔 넣은 새 store) · 듣는 훅(다시 그리지 않아도 바로 시작) */
+type Req = { id: number; workId: string; from: 'recovery' | 'previous'; apply: (r: VersionsRead) => void; target: DocumentStore | null }
 let pending: Req | null = null, reqSeq = 0
 const reqListeners = new Set<() => void>()
-/** 디스크 읽기를 이만큼 기다린 뒤 이 컴퓨터 저장소 것으로 먼저 · 디스크 쓰기 완료를 이만큼 기다린 뒤 '확인하지 못했어요' */
-export const DISK_READ_MS = 3000, DISK_WRITE_MS = 10000
-/** 이 파일이 마지막으로 낸 알림(늦은 성공이 제 알림일 때만 지움 — 4차 P2) */
-let lastWarn: string | null = null
+/** 디스크 읽기를 이만큼 기다린 뒤 이 컴퓨터 저장소 것으로 먼저 · 디스크 쓰기 완료를 이만큼 기다린 뒤 '확인하지 못했어요' · 읽기 답이 없거나 실패면 이만큼마다 다시 읽음 */
+export const DISK_READ_MS = 3000, DISK_WRITE_MS = 10000, DISK_RETRY_MS = 15000
+/** 아직 확인하지 못한 디스크 쓰기들(같은 문구의 미확인 경고를 다른 쓰기의 늦은 성공이 지우지 않게 — 5차 P2) */
+const unsureWrites = new Set<number>()
+let writeSeq = 0
+/** 사람에게 알릴 글 · 또는 지금 보이는 글을 받아 바꾸는 함수(App의 setError — 제 글일 때만 지울 때) */
+export type Warn = (m: string | ((current: string) => string)) => void
+/** 지금 보이는 글이 m이면 지움(바깥의 다른 알림은 그대로) */
+const clearIf = (warn: Warn, m: string) => warn((cur) => (cur === m ? '' : cur))
 
-/** App: 작품을 되살린 직후 그 작품의 버전도 되살려 달라고 맡긴다(실제 복원은 그 작품을 그리는 훅이 한다) */
-export function requestVersionRestore(workId: string, from: 'recovery' | 'previous', apply: (r: VersionsRead) => void): void {
-  pending = { id: ++reqSeq, workId, from, apply }
+/** App: 작품을 되살린 직후 그 작품의 버전도 되살려 달라고 맡긴다(실제 복원은 그 작품을 그리는 훅이 한다). target = 바꿔 넣은 store(그 store를 그리는 훅만 꺼냄 — 같은 id의 옛 store는 무시) */
+export function requestVersionRestore(workId: string, from: 'recovery' | 'previous', apply: (r: VersionsRead) => void, target: DocumentStore | null = null): void {
+  pending = { id: ++reqSeq, workId, from, apply, target }
   reqListeners.forEach((f) => f())
 }
 
 /** 버전 기록 한 번 쓰기 = 이 컴퓨터 저장소 + (데스크톱이고 toDisk면) 디스크 칸 'versions'. warn = 사람에게 알릴 글(빈 글 = 앞의 알림을 지움) */
-export function persistVersions(workId: string, versions: readonly Version[], at: number, warn0: (m: string) => void, toDisk = true): void {
-  const warn = (m: string) => { lastWarn = m; warn0(m) }
+export function persistVersions(workId: string, versions: readonly Version[], at: number, warn: Warn, toDisk = true): void {
   const saved = keptVersions(versions).map(toSaved) // KEEP-STARRED-01: 후보는 별표 한 것만
   const text = versionsText(workId, saved, at)
   lastText = text
@@ -61,15 +67,18 @@ export function persistVersions(workId: string, versions: readonly Version[], at
   const msg = (e: unknown) => (e instanceof Error ? e.message : String(e))
   let sent: ReturnType<typeof d>
   try { sent = d({ action: 'write', slot: 'versions', at, text }) } catch (e) { diskFail(msg(e)); return }
+  const id = ++writeSeq
   let unsure: string | null = null
-  const t = window.setTimeout(() => { unsure = `${w ? `${w} · ` : ''}버전 자동 저장 파일 쓰기를 ${DISK_WRITE_MS / 1000}초 동안 확인하지 못했어요(답 없음) · 이 컴퓨터 저장소${w ? '도 못 씀' : '에는 남아 있어요'}`; warn(unsure) }, DISK_WRITE_MS)
+  const t = window.setTimeout(() => { unsureWrites.add(id); unsure = `${w ? `${w} · ` : ''}버전 자동 저장 파일 쓰기를 ${DISK_WRITE_MS / 1000}초 동안 확인하지 못했어요(답 없음) · 이 컴퓨터 저장소${w ? '도 못 씀' : '에는 남아 있어요'}`; warn(unsure) }, DISK_WRITE_MS)
+  const settle = () => { window.clearTimeout(t); unsureWrites.delete(id) }
   void Promise.resolve(sent).then((r) => {
-    window.clearTimeout(t)
+    settle()
     if (!r) { diskFail('답 없음'); return }
-    if (r.status === 'written') { if (w) warn(`${w} — 앱 데이터 폴더(autosave)의 파일에는 버전을 남겼어요`); else if (unsure !== null && lastWarn === unsure) warn(''); return }
+    // 5차 P2: 늦은 성공은 지금 보이는 글이 이 미확인 글이고, 다른 미확인 쓰기가 없을 때만 지움
+    if (r.status === 'written') { if (w) warn(`${w} — 앱 데이터 폴더(autosave)의 파일에는 버전을 남겼어요`); else if (unsure !== null && unsureWrites.size === 0) clearIf(warn, unsure); return }
     const why = r.status === 'too-big' ? `버전 기록이 ${Math.round(r.bytes / 1048576)} MB로 파일 한도 ${Math.round(r.max / 1048576)} MB를 넘음` : 'detail' in r ? r.detail : r.status
     diskFail(why)
-  }, (e: unknown) => { window.clearTimeout(t); diskFail(msg(e)) })
+  }, (e: unknown) => { settle(); diskFail(msg(e)) })
 }
 
 /** 버전 목록 모양(사람이 바꾸는 것: 더함·지움·이름·별표·후보) */
@@ -83,21 +92,24 @@ interface Life {
   /** 복원이 넣은 목록의 모양(id·이름·별표 — 그 모양으로 바뀐 것은 사람 편집이 아님) */ applied: string | null
   /** 지금 도는 복원(요청 id · 살아 있음) */ run: { id: number; alive: boolean } | null
   /** 마지막으로 꺼낸 요청 id(같은 요청을 두 번 시작하지 않음) */ taken: number
+  /** 이 수명의 effect가 정리될 때 아직 못 넣은 요청 — 같은 수명(같은 마운트·같은 store)의 effect 재설치(StrictMode)에서만 이어 감. 진짜 내림·store 교체면 수명째 버려짐(5차 ①) */ resume: Req | null
 }
+/** 디스크 버전 기록 글이 다른 작품의 정상 기록인가(깨진 글과 구분 — 5차 P2) */
+const otherWork = (text: string, workId: string) => { try { const j = JSON.parse(text) as { v?: unknown; workId?: unknown; versions?: unknown }; return j?.v === 1 && Array.isArray(j.versions) && j.workId !== workId } catch { return false } }
 
 /**
  * 버전이 바뀌면 자동 저장. 계속 바뀌어도 2초 안에 한 번(CRASH-REC-01과 같은 상한). paused = 복구 물음에 답하기 전(남은 기록을 덮지 않음).
  * 맡겨 둔 복원이 이 작품 것이면 여기서 한다(위 머리말).
  */
-export function useVersionAutosave(versions: readonly Version[], original: DocumentStore, paused: boolean, warn: (m: string) => void): void {
+export function useVersionAutosave(versions: readonly Version[], original: DocumentStore, paused: boolean, warn: Warn): void {
   const pendingSince = useRef<number | null>(null)
   const warnRef = useRef(warn)
   useEffect(() => { warnRef.current = warn })
   const workId = original.getSnapshot().document.id
   const lifeRef = useRef<{ key: [DocumentStore, string]; life: Life } | null>(null)
-  if (!lifeRef.current || lifeRef.current.key[0] !== original || lifeRef.current.key[1] !== workId) lifeRef.current = { key: [original, workId], life: { local: false, disk: false, gen: 0, applied: null, run: null, taken: 0 } }
+  if (!lifeRef.current || lifeRef.current.key[0] !== original || lifeRef.current.key[1] !== workId) lifeRef.current = { key: [original, workId], life: { local: false, disk: false, gen: 0, applied: null, run: null, taken: 0, resume: null } }
   const life = lifeRef.current.life
-  const say = (m: string) => { lastWarn = m; warnRef.current(m) }
+  const say = (m: string) => { warnRef.current(m) }
   // 버전 목록 바뀜도 사람 편집(복원이 넣은 목록은 빼고)
   const lastList = useRef(versions)
   useEffect(() => {
@@ -106,60 +118,84 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
     if (life.applied !== null && life.applied === listShape(versions)) { life.applied = null; return }
     life.gen++
   }, [versions, life])
-  // 복원(이 작품 수명 안 · StrictMode로 두 번 돌아도: 정리 때 아직 못 넣은 요청은 되돌려 둠 — 4차 ③)
+  // 복원(이 작품 수명 안). StrictMode로 effect가 다시 깔려도 같은 수명이면 못 넣은 요청을 이어 감(resume) — 진짜 내림·store 교체면 버림(5차 ①)
   useEffect(() => {
+    const hold = (on: boolean) => { life.disk = on; if (on) heldLives.add(life); else heldLives.delete(life) }
     const start = (req: Req) => {
+      if (pending === req) pending = null // 꺼냄(다른 수명이 다시 꺼내지 않음)
       life.taken = req.id
       if (life.run) life.run.alive = false
       const run = { id: req.id, alive: true }; life.run = run
-      let appliedAt: number | null = null
+      const startGen = life.gen // 5차 ②: 첫 결과를 넣기 전 사람 편집도 지킴
+      let appliedAt: number | null = null, answered = false, retry = 0
       const s = local()
       const mine: VersionsRead = s ? readVersions(s, workId, req.from === 'recovery' ? VERSIONS_KEY : PREVIOUS_VERSIONS_KEY) : { versions: [], dropped: 0 }
-      const put = (r: VersionsRead) => { appliedAt = life.gen; life.local = false; life.applied = listShape(r.versions); if (pending === req) pending = null; req.apply(r) }
+      const put = (r: VersionsRead) => { appliedAt = life.gen; life.local = false; life.applied = listShape(r.versions); req.apply(r) }
+      /** 첫 결과 넣기: 시작한 뒤 사람 편집이 있었으면 넣지 않음(편집 먼저) → false */
+      const first = (r: VersionsRead) => {
+        if (life.gen === startGen) { put(r); return true }
+        appliedAt = life.gen; life.local = false
+        say('버전 기록을 되살리기 전에 편집이 있어 넣지 않았어요 · 지금 편집을 그대로 두고 자동 저장해요(디스크의 버전 기록은 확인 전에는 덮지 않아요)')
+        return false
+      }
       const d = disk()
-      if (!d) { put(mine); return () => undefined }
-      life.local = true; life.disk = true
+      if (!d) { first(mine); return () => { run.alive = false } }
+      life.local = true; hold(true)
       const slot: AutosaveSlot = req.from === 'recovery' ? 'versions' : 'previous-versions'
       const t = window.setTimeout(() => {
         if (!run.alive || appliedAt !== null) return
-        put(mine) // 늦으면 저장소 것 먼저 — 디스크 칸은 계속 덮지 않음
-        say(`디스크 버전 기록 읽기 답이 늦어요(${DISK_READ_MS / 1000}초) — 이 컴퓨터 저장소의 기록으로 먼저 열었어요 · 답이 올 때까지 디스크 파일은 덮지 않아요`)
+        if (first(mine)) say(`디스크 버전 기록 읽기 답이 늦어요(${DISK_READ_MS / 1000}초) — 이 컴퓨터 저장소의 기록으로 먼저 열었어요 · 답이 올 때까지 디스크 파일은 덮지 않아요`)
+        retry = window.setTimeout(read, DISK_RETRY_MS)
       }, DISK_READ_MS)
-      let reading: Promise<unknown>
-      try { reading = Promise.resolve(d({ action: 'read', slot })) } catch (e) { reading = Promise.reject(e) }
-      const failed = () => { // 4차 ④: 읽기 실패 ≠ 디스크 기록 없음 → 디스크 칸 계속 덮지 않음
-        if (appliedAt === null) put(mine)
-        say('디스크의 버전 기록을 읽지 못해 이 컴퓨터 저장소의 기록으로 열었어요 · 디스크 파일은 덮지 않아요(이 작품 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
+      const failed = () => { // 4차 ④: 읽기 실패 ≠ 디스크 기록 없음 → 디스크 칸 계속 덮지 않음 · 5차 P2: 나중에 다시 읽음
+        if (appliedAt === null && !first(mine)) { retry = window.setTimeout(read, DISK_RETRY_MS); return }
+        say('디스크의 버전 기록을 읽지 못해 이 컴퓨터 저장소의 기록으로 열었어요 · 디스크 파일은 덮지 않아요(다시 읽을 때까지 버전은 이 컴퓨터 저장소에만 자동 저장)')
+        retry = window.setTimeout(read, DISK_RETRY_MS)
       }
-      void reading.then((r) => {
-        if (!run.alive) return
-        window.clearTimeout(t)
-        const a = r as { status?: string; text?: string } | undefined
-        if (a?.status === 'none') { if (appliedAt === null) put(mine); life.disk = false; return } // 디스크에 기록 없음 → 덮을 것 없음
-        if (a?.status !== 'ok' || typeof a.text !== 'string') { failed(); return }
-        const theirs = parseVersions(a.text, workId)
-        // 2차 ②: 목록 길이가 아니라 쓴 시각으로(더 새 빈 목록 = 사람이 지운 것)
-        const newer = theirs.at !== undefined && (mine.at === undefined || theirs.at > mine.at)
-        if (appliedAt === null) { put(newer ? theirs : mine); life.disk = false; return }
-        if (!newer) { life.disk = false; return } // 늦은 답이 더 새지 않음 → 넣은 것 그대로 · 디스크 쓰기 재개
-        if (life.gen === appliedAt) { put(theirs); life.disk = false; say('디스크의 더 새 버전 기록이 늦게 와서 그것으로 바꿨어요(그사이 편집 없음)'); return }
-        say('디스크에 더 새 버전 기록이 늦게 왔지만 그사이 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
-      }, () => { if (!run.alive) return; window.clearTimeout(t); failed() })
-      return () => { run.alive = false; window.clearTimeout(t); if (appliedAt === null) { if (pending === null) pending = req; life.taken = 0; life.local = false } } // 아직 못 넣은 요청 → 다시 시작할 수 있게(StrictMode 재설치 · 4차 ③)
+      const settle = () => { answered = true; window.clearTimeout(t); window.clearTimeout(retry) }
+      function read(): void {
+        if (!run.alive || answered) return
+        let reading: Promise<unknown>
+        try { reading = Promise.resolve(d!({ action: 'read', slot })) } catch (e) { reading = Promise.reject(e) }
+        void reading.then((r) => {
+          if (!run.alive || answered) return
+          const a = r as { status?: string; text?: string } | undefined
+          if (a?.status === 'none') { settle(); if (appliedAt === null) first(mine); hold(false); return } // 디스크에 기록 없음 → 덮을 것 없음
+          if (a?.status !== 'ok' || typeof a.text !== 'string') { window.clearTimeout(t); failed(); return }
+          const theirs = parseVersions(a.text, workId)
+          if (theirs.at === undefined && !otherWork(a.text, workId)) { window.clearTimeout(t); failed(); return } // 5차 P2: 깨진 글 = 읽기 실패(보호 유지)
+          settle()
+          // 2차 ②: 목록 길이가 아니라 쓴 시각으로(더 새 빈 목록 = 사람이 지운 것)
+          const newer = theirs.at !== undefined && (mine.at === undefined || theirs.at > mine.at)
+          if (appliedAt === null) { if (first(newer ? theirs : mine) || !newer) hold(false); return }
+          if (!newer) { hold(false); return } // 늦은 답이 더 새지 않음 → 넣은 것 그대로 · 디스크 쓰기 재개
+          if (life.gen === appliedAt) { put(theirs); hold(false); say('디스크의 더 새 버전 기록이 늦게 와서 그것으로 바꿨어요(그사이 편집 없음)'); return }
+          say('디스크에 더 새 버전 기록이 늦게 왔지만 그사이 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)')
+        }, () => { if (!run.alive || answered) return; window.clearTimeout(t); failed() })
+      }
+      read()
+      return () => {
+        run.alive = false; window.clearTimeout(t); window.clearTimeout(retry)
+        if (appliedAt === null) { life.resume = req; life.taken = 0; life.local = false } // 같은 수명에서 다시 깔리면 이어 감(StrictMode)
+      }
     }
     let stop: () => void = () => undefined
+    const mineReq = (req: Req) => req.workId === workId && (req.target === null || req.target === original)
     const check = (fresh: boolean) => {
+      const resumed = life.resume; life.resume = null
+      if (resumed && fresh) { stop(); stop = start(resumed); return }
       const req = pending
       if (!req) return
-      if (req.workId !== workId) { if (fresh) pending = null; return } // 다른 작품을 새로 그림 → 맡겨 둔 것은 버림 · 같은 작품에서 들은 것이면 그대로 둠(대상 작품이 곧 그려짐)
+      if (!mineReq(req)) { if (fresh && req.target === null) pending = null; return } // 대상 없는 요청: 다른 작품을 새로 그리면 버림 · 대상 있는 요청은 그 store가 그려질 때까지 둠
       if (req.id === life.taken) return
       stop(); stop = start(req)
     }
     check(true)
     const onReq = () => check(false)
     reqListeners.add(onReq)
-    return () => { reqListeners.delete(onReq); stop() }
-  }, [life, workId])
+    if (life.disk) heldLives.add(life)
+    return () => { reqListeners.delete(onReq); stop(); heldLives.delete(life) }
+  }, [life, workId, original])
   // 자동 저장
   useEffect(() => {
     if (paused) return
@@ -168,8 +204,8 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
       if (life.local) { timer = window.setTimeout(flush, 200); return } // 복원 답을 기다리는 동안 빈 목록으로 덮지 않음(바뀜 시각은 그대로)
       pendingSince.current = null; persistVersions(workId, versions, Date.now(), (m) => warnRef.current(m), !life.disk)
     }
-    const me = { flush: () => { if (life.local) return; window.clearTimeout(timer); flush() }, diskHeld: () => life.disk }
-    owner = me
+    const me = { flush: () => { if (life.local) return; window.clearTimeout(timer); flush() } }
+    owners.push(me)
     const schedule = () => {
       const at = Date.now()
       if (pendingSince.current === null) pendingSince.current = at
@@ -179,7 +215,7 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
     schedule()
     const offs = versions.map((v) => v.experiment.store.subscribe(() => { life.gen++; schedule() }))
     // 버전 목록이 바뀌어 다시 걸 때도 pendingSince는 남겨 둔다(목록이 계속 바뀌어도 2초 상한이 이어짐)
-    return () => { window.clearTimeout(timer); offs.forEach((off) => off()); if (owner === me) owner = null }
+    return () => { window.clearTimeout(timer); offs.forEach((off) => off()); const i = owners.indexOf(me); if (i >= 0) owners.splice(i, 1) }
   }, [versions, life, workId, paused])
 }
 
@@ -200,11 +236,11 @@ export async function restoreVersions(workId: string, from: 'recovery' | 'previo
 
 /** 다른 작품으로 바꾸기 직전: 버전 기록을 "직전 작업" 칸으로(이 컴퓨터 저장소 + 디스크 — 그 작품의 디스크 칸 보호 중이면 디스크는 안 씀) */
 export function keepPreviousVersionsAll(): void {
-  owner?.flush() // 1차 ④: 아직 안 쓴 지금 버전을 먼저 쓴다(기다리던 타이머 취소) — 복구를 정하기 전(paused)·복원 답을 기다리는 중이면 쓰지 않음(남은 기록 그대로)
+  owners.at(-1)?.flush() // 1차 ④: 아직 안 쓴 지금 버전을 먼저 쓴다(기다리던 타이머 취소) — 복구를 정하기 전(paused)·복원 답을 기다리는 중이면 쓰지 않음(남은 기록 그대로)
   const s = local()
   if (s) keepPreviousVersions(s)
   const d = disk(); if (!d) return
-  if (owner?.diskHeld()) return // 4차 ⑤: 아직 확인 못 한 더 새 디스크 기록을 previous 칸으로도 앞지르지 않음
+  if (heldLives.size) return // 4차 ⑤ · 5차: 주인이 없거나 복구를 정하기 전이어도: 아직 확인 못 한 더 새 디스크 기록을 previous 칸으로도 앞지르지 않음
   let text = lastText
   if (text === null && s) { try { text = s.getItem(VERSIONS_KEY) } catch { text = null } }
   const put = (t: string) => { try { const at = Number((JSON.parse(t) as { at?: unknown }).at); if (Number.isFinite(at)) void Promise.resolve(d({ action: 'write', slot: 'previous-versions', at, text: t })).catch(() => undefined) } catch { /* 깨진 글·다리 오류는 옮기지 않음(작품 바꾸기를 막지 않음) */ } }
