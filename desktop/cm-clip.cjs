@@ -32,14 +32,22 @@ function clipText(x, limit = LIMIT, extra = null) {
   try { JSON.parse(text); json = true; } catch { json = false; }
   const note = `답이 커서(${text.length}자 > ${limit}자) 앞부분만 실었어요 — 뒤는 지어내지 말고 범위를 좁혀(artifact handle·focus·일부만) 다시 읽어 주세요`;
   if (json) {
-    let top = keepTop(extra);
-    if (JSON.stringify(top).length > limit / 2) top = { keepOmitted: { keys: Object.keys(top).slice(0, 20), note: '남길 칸이 커서 뺌' } };
+    // 검토4 P2: 남길 칸은 **직렬화 길이**로 limit/2 안에서만(긴 키·이스케이프 포함) — 못 넣은 칸은 수와(들어가는 만큼의) 이름으로 표시
+    const all = keepTop(extra), half = Math.floor(limit / 2);
+    let top = {};
+    const skipped = [];
+    for (const [k, v] of Object.entries(all)) { if (JSON.stringify({ ...top, [k]: v }).length + 120 > half) skipped.push(k); else top[k] = v; }
+    if (skipped.length) {
+      const keys = [];
+      for (const k of skipped) if (JSON.stringify({ ...top, keepOmitted: { count: skipped.length, keys: [...keys, k], note: '남길 칸이 커서 뺌' } }).length <= half) keys.push(k);
+      top = { ...top, keepOmitted: { count: skipped.length, keys, note: '남길 칸이 커서 뺌' } };
+    }
     const trunc = { chars: text.length, limit, note: `${note} · head는 원래 JSON 글의 앞부분(그 자체로는 JSON이 아님)` };
     let k = Math.max(0, limit - 600 - JSON.stringify(top).length);
     for (;;) {
       const out = JSON.stringify({ ...top, truncated: trunc, head: text.slice(0, k) });
       if (out.length <= limit) return out;
-      if (k <= 0) return JSON.stringify({ ...top, truncated: { chars: text.length, limit, note } });
+      if (k <= 0) { const o = JSON.stringify({ ...top, truncated: { chars: text.length, limit, note } }); return o.length <= limit ? o : JSON.stringify({ truncated: { chars: text.length, limit, note: '답이 커서 싣지 못했어요 — 지어내지 마세요' } }); }
       k = Math.floor(k * Math.min(0.98, limit / out.length));
     }
   }

@@ -69,19 +69,22 @@ function fitKeep(keep: Record<string, unknown>, budget: number): { keep: Record<
 /** 늘 그대로 싣는 짧은 값(revision 같은 것) — 긴 글은 묶음처럼 줄임(검토2 ①) */
 const small = (v: unknown) => v === null || typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && v.length <= 200)
 /** 마지막 최소 반환용: 짧은 값은 그대로(revision 먼저) · 큰 칸은 '생략' 표시 · 자리가 없어 못 실은 칸은 keepOmitted{count, keys}로 — room 안 */
-function minimalKeep(keep: Record<string, unknown>, room: number): Record<string, unknown> {
+export function minimalKeep(keep: Record<string, unknown>, room: number): Record<string, unknown> {
   const out: Record<string, unknown> = {}, skipped: string[] = []
   const keys = Object.keys(keep).sort((a, b) => (a === 'revision' ? -1 : b === 'revision' ? 1 : 0))
-  const inner = Math.max(0, room - 200) // 검토3 P2: 못 실은 칸 표시(keepOmitted) 자리
+  const omittedOf = (names: string[]) => ({ count: skipped.length, keys: names, note: '자리가 없어 못 실은 칸 — 지어내지 마세요' })
+  const RESERVE = size({ keepOmitted: { count: 999999, keys: [], note: '자리가 없어 못 실은 칸 — 지어내지 마세요' } }) + 1 // 검토4 P2: 표시 자리(이름 없이)
   for (const k of keys) {
     const v = keep[k], put = small(v) ? v : { omitted: { note: '생략(너무 큼)' } }
-    if (size({ ...out, [k]: put }) > inner) { skipped.push(k); continue }
+    if (size({ ...out, [k]: put }) + RESERVE > room) { skipped.push(k); continue }
     out[k] = put
   }
   if (skipped.length) {
+    // 이름은 **직렬화 길이**로 재며 room 안에서만(이스케이프로 늘어나는 이름 포함)
     const names: string[] = []
-    for (const k of skipped) { if (size(names) + k.length + 3 > 120) break; names.push(k) }
-    out.keepOmitted = { count: skipped.length, keys: names, note: '자리가 없어 못 실은 칸 — 지어내지 마세요' }
+    for (const k of skipped) { if (size({ ...out, keepOmitted: omittedOf([...names, k]) }) > room) continue; names.push(k) }
+    out.keepOmitted = omittedOf(names)
+    if (size(out) > room) { delete out.keepOmitted; for (const k of Object.keys(out)) if (k !== 'revision' && size(out) > room - RESERVE) delete out[k]; out.keepOmitted = omittedOf([]) }
   }
   return out
 }
@@ -133,5 +136,9 @@ export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: 
   ]) { const t = fits(o); if (t) return t }
   // 맨 끝(READ_MIN_CHARS 안에 늘 들어감): 고정 안내 + 짧은 값(revision 먼저)
   const last = { partial: { note: '작품이 너무 커서 내용을 싣지 못했어요 — 지어내지 마세요. focus·hops로 범위를 좁혀 다시 읽어 주세요' } }
-  return JSON.stringify({ ...last, ...minimalKeep(keep0, max - size(last) - 8) })
+  const t = JSON.stringify({ ...last, ...minimalKeep(keep0, max - size(last) - 8) })
+  // 검토4 P2: 마지막 반환도 길이를 다시 잼 — 넘으면 짧은 revision만(그래도 넘으면 안내만 · READ_MIN_CHARS 안에 늘 들어감)
+  if (t.length <= max) return t
+  const rv = typeof keep0.revision === 'string' && keep0.revision.length <= 200 ? { revision: keep0.revision } : {}
+  return fits({ ...last, ...rv, keepOmitted: { note: '자리가 없어 keep 칸을 싣지 못했어요' } }) ?? JSON.stringify(last)
 }

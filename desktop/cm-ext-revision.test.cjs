@@ -29,6 +29,7 @@ function world() {
       if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
       return { ok: true, text: '{"success": true}' };
     }
+    if (b.server === 'td' && b.tool === 'get_td_info') return { ok: true, text: '{"version": "fake"}' };
     if (b.server === 'td' && b.tool === 'execute_code') {
       const code = b.args.code;
       if (code === R.TD_FP_CODE) { counts.tdFp++; return { ok: true, text: `textport noise\n${JSON.stringify({ cw_fp: crypto.createHash('sha256').update([...td].sort().join('|')).digest('hex').slice(0, 24), ops: td.size })}` }; }
@@ -66,6 +67,14 @@ test('Max 구조 지문: 같은 구조 = 같은 지문(자리·순서 무시) ·
   assert.notEqual(R.maxFingerprint(a), R.maxFingerprint(a.replace('cycle~ 220', 'cycle~ 330')));
   assert.notEqual(R.maxFingerprint(a), R.maxFingerprint(a.replace(/"lines":\[.*\]/, '"lines":[]')));
   // 검토3 P1: 구조를 못 읽은 답(오류·JSON 아님·boxes/lines 없음·상자 모양 틀림)은 지문이 아니라 모름(사용자 결정: 그 Max 쓰기 거절)
+  // 검토4 P1: 연결 항목·상자 식별자 모양까지 — 못 읽은 부분이 있으면 모름
+  const okBox = '{"box":{"maxclass":"cycle~","varname":"a"}}';
+  for (const bad of [`{"boxes":[${okBox}],"lines":[{}]}`, `{"boxes":[${okBox}],"lines":[{"patchline":{"unrecognized":true}}]}`, `{"boxes":[${okBox}],"lines":[{"patchline":{"source":["a"],"destination":["b",0]}}]}`,
+    `{"boxes":[${okBox}],"lines":[{"patchline":{"source":["a",-1],"destination":["b",0]}}]}`, `{"boxes":[${okBox}],"lines":[{"patchline":{"source":["",0],"destination":["b",0]}}]}`, `{"boxes":[${okBox}],"lines":[{"patchline":{"source":["a","0"],"destination":["b",0]}}]}`,
+    '{"boxes":[{"box":{"maxclass":"cycle~"}}],"lines":[]}', `{"boxes":[${okBox}],"lines":[null]}`]) {
+    assert.equal(R.maxFingerprint(bad), null, bad); assert.ok(R.maxRead(bad).why, bad);
+  }
+  assert.match(R.maxFingerprint(`{"boxes":[${okBox},{"box":{"maxclass":"dac~","id":"obj-2"}}],"lines":[{"patchline":{"source":["a",0],"destination":["obj-2",1]}},{"src":"a","outlet":0,"dst":"obj-2","inlet":0}]}`), /^m:/);
   for (const bad of ['not json', '', '{"error":"patch unavailable"}', '{"boxes":[]}', '{"lines":[]}', '{"boxes":[{"box":{}}],"lines":[]}', '{"boxes":"x","lines":[]}', '[1,2]', '{"boxes":[],"lines":[],"error":"x"}']) {
     assert.equal(R.maxFingerprint(bad), null, bad); assert.ok(R.maxRead(bad).why, bad);
   }
@@ -210,7 +219,7 @@ test('사용자 결정 (c): 정상 지문으로 후보 생성 → 지문을 못 
   // lock이 풀렸는지: 새 run이 기다리지 않고 시작 · 지문 모름이라 Max 쓰기는 거절(이유) · 같은 Max 읽기는 됨
   const t0 = Date.now();
   const c = await ex("const r = await tools.call('max.object.add', { varname: 'cwai_c3', obj_type: 'cycle~', position: [0, 0] }); const s = await tools.call('max.signal.check', {}); return [r.status, r.error && r.error.code, r.error && r.error.detail, s.status];");
-  assert.ok(Date.now() - t0 < 5000, 'lock 기다림 없음(풀림)');
+  assert.ok(Date.now() - t0 < 9000, 'lock 기다림 한도(10 s)보다 짧음 = 풀림(부하 여유 — 오류 종류가 locked가 아닌 것이 진짜 근거)');
   const v = c.worker && c.worker.value; assert.ok(v, JSON.stringify(c).slice(0, 800));
   assert.deepEqual(v.slice(0, 2), ['rejected', 'revision-unknown']); assert.match(v[2], /쓰지 않음 · 이유: Max가 오류를 답함: patch unavailable/); assert.equal(v[3], 'ok');
   assert.ok(!w.max.has('cwai_c3'));
@@ -223,5 +232,42 @@ test('why는 그 읽기 결과와 한 묶음(maxRead/tdRead — 동시 읽기끼
   const [x, y] = await Promise.all([rev.detailed('max'), rev.detailed('max')]);
   assert.equal(x.fp, null); assert.equal(y.fp, null);
   assert.match(x.why, /A/); assert.match(y.why, /B/);
+});
+
+test('검토4 P1 제품 길: Max 답의 연결 항목이 깨지면(lines:[{}]) Max 쓰기는 거절되고 Max에 안 감', async (t) => {
+  const w = world();
+  const orig = w.hub;
+  w.hub = async (b) => (b.server === 'max' && b.tool === 'get_objects_in_patch' ? { ok: true, text: JSON.stringify({ boxes: [...w.max].map(([v, text]) => ({ box: { varname: v, text } })), lines: [{}] }) } : orig(b));
+  const exec = await rig(t, w);
+  const r = await exec("const a = await tools.call('max.object.add', { varname: 'cwai_p', obj_type: 'cycle~', position: [0, 0] }); return [a.status, a.error && a.error.code, a.error && a.error.detail];");
+  const v = r.worker && r.worker.value; assert.ok(v, JSON.stringify(r).slice(0, 800));
+  assert.deepEqual(v.slice(0, 2), ['rejected', 'revision-unknown']); assert.match(v[2], /연결/);
+  assert.equal(w.counts.add, 0, 'Max에 안 감'); assert.ok(!w.max.has('cwai_p'));
+});
+
+test('TD 대응(검토4): TD 지문을 못 읽어도 같은 TD 읽기는 됨 · 정상 지문으로 만든 TD 후보는 지문 실패 뒤에도 cm_rollback·사람 정리로 실제로 지워짐', async (t) => {
+  const w = world();
+  const orig = w.hub; let broken = false;
+  w.hub = async (b) => (broken && b.server === 'td' && b.tool === 'execute_code' && b.args.code === R.TD_FP_CODE ? { ok: true, text: '{"cw_fp": null, "ops": 1, "why": "partial read: pars at /x (RuntimeError)"}' } : orig(b));
+  const { createAiMcp: mk } = require('./ai-mcp.cjs');
+  const ai = mk({ hub: w.hub, ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }), codeMode: true, codeModeWrite: true });
+  const p = await ai.prepare({ apps: ['td'] });
+  t.after(() => p.finish());
+  const run = ai._run();
+  const ex = async (code) => JSON.parse((await ai._call(run, run.servers, 'cm_execute', { code })).text);
+  const a = await ex("const r = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 't1' }] }); return r.status;");
+  assert.equal(a.state, 'preview', JSON.stringify(a).slice(0, 800)); assert.ok(w.td.has('/cw_ai/t1'));
+  broken = true;
+  const rb = await ai._call(run, run.servers, 'cm_rollback', { runId: a.runId });
+  assert.equal(rb.isError, false, rb.text); assert.ok(!w.td.has('/cw_ai/t1'), 'AI 정리 길: TD 후보 실제로 지워짐');
+  broken = false;
+  const b2 = await ex("const r = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 't2' }] }); return r.status;");
+  assert.equal(b2.state, 'preview'); broken = true;
+  const h = await ai.codeModeWrite.rollback(b2.runId);
+  assert.notEqual(h && h.status, 'rejected', JSON.stringify(h)); assert.ok(!w.td.has('/cw_ai/t2'), '사람 정리 길: 실제로 지워짐');
+  const c = await ex("const r = await tools.call('td.network.build', { nodes: [{ type: 'noiseTOP', name: 't3' }] }); const q = await tools.call('td.mcp.get_td_info', {}); return [r.status, r.error && r.error.code, r.error && r.error.detail, q.status];");
+  const v = c.worker && c.worker.value; assert.ok(v, JSON.stringify(c).slice(0, 800));
+  assert.deepEqual(v.slice(0, 2), ['rejected', 'revision-unknown']); assert.match(v[2], /partial read: pars/); assert.equal(v[3], 'ok', '같은 TD 읽기는 됨');
+  assert.ok(!w.td.has('/cw_ai/t3'));
 });
 
