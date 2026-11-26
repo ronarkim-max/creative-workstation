@@ -135,3 +135,40 @@ test('EXPR-PICTURE-01: WebGL2를 쓸 수 없으면 CPU(낮은 해상도)로 같�
   const a = await sample(page, GRID)
   expect(near(a.colors, expected(LAW, a.w, a.h, GRID), 3), 'CPU 길의 색이 식과 달라요').toBe(true)
 })
+
+test('보기 전환 멈춤(사용자 11-26 14:4x "코드로"): 결과↔구조를 20번 바꿔도 식 그림의 WebGL 문맥·셰이더를 새로 만들지 않고(loseContext 0) · 그림은 그대로 식대로', async ({ page }) => {
+  test.setTimeout(180_000)
+  // 이 쪽에서 만든 webgl2 문맥·셰이더 컴파일·loseContext 횟수를 셈(쪽 안 원래 함수를 감쌈 — 동작은 그대로)
+  await page.addInitScript(() => {
+    const g = globalThis as unknown as { __gl: { ctx: number; compile: number; lose: number } }; g.__gl = { ctx: 0, compile: 0, lose: 0 }
+    const C = (globalThis as unknown as { HTMLCanvasElement: { prototype: { getContext(this: unknown, id: string, o?: unknown): unknown } } }).HTMLCanvasElement.prototype, orig = C.getContext
+    C.getContext = function (this: unknown, id: string, o?: unknown) {
+      const fresh = !(this as { __had?: boolean }).__had, ctx = orig.call(this, id, o) as Record<string, unknown> | null
+      if (id === 'webgl2' && ctx && fresh) { (this as { __had?: boolean }).__had = true; g.__gl.ctx++
+        const cs = ctx.compileShader as (s: unknown) => void; ctx.compileShader = (s: unknown) => { g.__gl.compile++; cs.call(ctx, s) }
+        const ge = ctx.getExtension as (n: string) => unknown
+        ctx.getExtension = (n: string) => { const e = ge.call(ctx, n) as { loseContext?: () => void } | null; if (n === 'WEBGL_lose_context' && e) { const l = e.loseContext!.bind(e); return { ...e, loseContext: () => { g.__gl.lose++; l() } } } return e } }
+      return ctx
+    }
+  })
+  await buildPicture(page)
+  await setLaw(page, LAW)
+  await showResult(page)
+  const canvas = page.getByTestId('clean-result-canvas')
+  await expect(canvas).toHaveAttribute('data-picture', /:(gpu|cpu):/, { timeout: 15_000 })
+  test.skip(!(await canvas.getAttribute('data-picture'))!.includes(':gpu:'), '이 기계는 식 그림을 CPU로 그림(WebGL2 없음)')
+  const gl0 = await page.evaluate(() => (globalThis as unknown as { __gl: Record<string, number> }).__gl)
+  for (let i = 0; i < 20; i++) {
+    await page.getByRole('button', { name: '구조', exact: true }).click()
+    await page.getByRole('button', { name: '결과', exact: true }).click()
+    await expect(canvas).toHaveAttribute('data-picture', /:gpu:/, { timeout: 15_000 })
+  }
+  const gl1 = await page.evaluate(() => (globalThis as unknown as { __gl: Record<string, number> }).__gl)
+  console.log(`[VIEW-SWITCH] 20번 전환: webgl2 문맥 +${gl1.ctx! - gl0.ctx!} · 셰이더 컴파일 +${gl1.compile! - gl0.compile!} · loseContext +${gl1.lose! - gl0.lose!}`)
+  expect(gl1.lose! - gl0.lose!, '보기를 바꿀 때 문맥을 버리지 않음(이 호출이 화면을 막았음)').toBe(0)
+  expect(gl1.ctx! - gl0.ctx!, '식 그림 문맥이 전환마다 늘지 않음(새는 것 없음)').toBeLessThanOrEqual(1)
+  // 묶음에 문맥이 둘일 때 앞 식(시험 앞부분)을 쓴 문맥을 받으면 지금 식을 한 번(셰이더 2개) 만들 수 있음 — 전환마다 늘지 않음이 뜻(예전 코드: 20번에 +80)
+  expect(gl1.compile! - gl0.compile!, '같은 식 셰이더를 전환마다 다시 컴파일하지 않음').toBeLessThanOrEqual(2)
+  const a = await sample(page, GRID)
+  expect(near(a.colors, expected(LAW, a.w, a.h, GRID), 3), '전환 뒤에도 식대로의 색').toBe(true)
+})

@@ -100,3 +100,27 @@ describe('FX-13 RT 켬 장면 → TD용 진짜 그림 한 장(연결이 있을 �
     expect(tdLink.get()).toBe(false)
   })
 })
+
+describe('FX-13 Codex 검토 FAIL 고침(A 끊김 이유 · B 다시 연결 · C 한 장 · D 다시 시도)', () => {
+  it('C: 같은 장면·시점에 그린 그림이 있으면 종류가 달라도(GPU를 늦게 알아 Solid뿐) 더 안 그림 — 한 장', () => {
+    expect(rtTdStill({ want: true, hash: 'h1', shot: { hash: 'h1', kind: 'solid' }, gpu: true, ready: true, busy: false, building: false, cameraView: false })).toBeNull()
+  })
+  it('A: 한 번 붙었다 끊기면(waiting) 직전 상태가 보냄·버림이어도 끊김 이유가 남음', () => {
+    const o = { rtOn: true, toTd: true, linked: false, ever: true, status: 'sent' as const, playing: false, cameraView: false, drawing: false, renderFailed: false, fresh: true, last: null }
+    expect(rtTdNote(o)).toMatchObject({ status: 'not-connected' })
+    expect(rtTdNote({ ...o, status: 'busy' })?.text).toContain('끊겨')
+    expect(rtTdNote({ ...o, ever: false, status: 'idle' })).toBeNull() // 한 번도 안 붙음 = 보낼 곳 없음(조용)
+  })
+  it('B: 연결 세대 — connected마다 세대가 늘고 · 같은 그림도 새 세대면 다시 보냄 · 보냄 표시는 그 세대 것', async () => {
+    const l = new TdLink()
+    l.state('connected'); const g1 = l.gen; l.state('waiting'); l.state('connected')
+    expect(l.gen).toBe(g1 + 1); expect(l.ever).toBe(true)
+    const sent: number[] = []
+    const t = new EmbeddedToTd(async () => { sent.push(1); return { status: 'sent' } }, async (u) => pic(u))
+    await t.offer('data:same', true, 1); await t.offer('data:same', true, 1)
+    expect(sent).toHaveLength(1); expect(t.sentFor('data:same', 1)).toBe(true)
+    await t.offer('data:same', true, 2)
+    expect(sent).toHaveLength(2); expect(t.sentFor('data:same', 2)).toBe(true)
+    expect(t.statusFor('data:same', 3)).toBe(false) // 새 세대는 아직 아무 상태 없음
+  })
+})

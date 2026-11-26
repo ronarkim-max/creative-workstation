@@ -3,11 +3,11 @@
  * 확인하는 뜻: 식을 50번 고쳐도 살아 있는 프로그램 수가 상한을 넘지 않고(옛 것은 GPU에서 **실제로 지우라고** 부름), 셰이더 물체는 연결 뒤 바로 지워지며, 치우면(dispose) 남는 것이 없다.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ExprPictureRenderer } from './expr-picture-render.ts'
+import { ExprPictureRenderer, exprGlPool } from './expr-picture-render.ts'
 import type { PictureLayer } from '../loop/expr-picture.ts'
 
 function fakeGl() {
-  const live = { programs: new Set<object>(), shaders: new Set<object>() }, calls = { deleteProgram: 0, deleteShader: 0, draw: 0 }
+  const live = { programs: new Set<object>(), shaders: new Set<object>() }, calls = { deleteProgram: 0, deleteShader: 0, draw: 0, lose: 0 }
   const gl = {
     VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, TRIANGLES: 5,
     isContextLost: () => false,
@@ -16,14 +16,14 @@ function fakeGl() {
     createProgram: () => { const p = {}; live.programs.add(p); return p }, attachShader: () => {}, linkProgram: () => {}, getProgramParameter: () => true, getProgramInfoLog: () => '',
     deleteProgram: (p: object) => { calls.deleteProgram++; live.programs.delete(p) },
     getUniformLocation: () => ({}), viewport: () => {}, useProgram: () => {}, uniform3f: () => {}, uniform2f: () => {}, drawArrays: () => { calls.draw++ },
-    getExtension: () => null,
+    getExtension: (n: string) => (n === 'WEBGL_lose_context' ? { loseContext: () => { calls.lose++ } } : null),
   }
   return { gl, live, calls }
 }
 const layer = (source: string): PictureLayer => ({ id: 'n', label: '식 그림', source, x: 0 } as PictureLayer)
 const ctx2d = { save() {}, restore() {}, drawImage() {}, imageSmoothingEnabled: true } as unknown as CanvasRenderingContext2D
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); exprGlPool.drain() })
 describe('CW-309 식 그림 GPU 자원', () => {
   it('식을 50번 고쳐 그려도: 살아 있는 프로그램 = 만든 수 − 지운 수 ≤ 상한 · 셰이더 물체는 남지 않음 · 같은 식은 다시 만들지 않음 · 치우면 0', () => {
     const f = fakeGl()
@@ -42,7 +42,16 @@ describe('CW-309 식 그림 GPU 자원', () => {
     expect(r.counters.created).toBe(before)
     expect(f.calls.deleteShader).toBe(2 * r.counters.created)
     r.dispose()
-    expect(f.live.programs.size).toBe(0); expect(r.counters.created).toBe(r.counters.released)
+    // 보기 전환 멈춤(11-26): 치우면 문맥과 프로그램(≤ 상한)은 다음 그리개가 다시 쓰게 묶음으로 — 묶음을 비우면 GPU에서 실제로 지워 0
+    expect(f.live.programs.size).toBe(exprGlPool.programs()); expect(exprGlPool.programs()).toBeLessThanOrEqual(33)
+    exprGlPool.drain()
+    expect(f.live.programs.size).toBe(0)
+    // 묶음이 못 받는 때(가득)는 예전처럼 그 자리에서 지움: 만든 수 = 지운 수
+    exprGlPool.max = 0
+    try {
+      const q = new ExprPictureRenderer(); for (let i = 0; i < 5; i++) q.draw(ctx2d, [layer(`v * ${i + 1}`)], 0, 0.016, 320, 180, 1)
+      q.dispose(); expect(f.live.programs.size).toBe(0); expect(q.counters.created).toBe(q.counters.released)
+    } finally { exprGlPool.max = 2 }
   })
   it('독립 검토(Codex 11-14): 문맥을 잃은 뒤 치우면 지웠다고 세지 않음(unconfirmed) · 지우기가 실패해도 unconfirmed — released는 GPU에 실제로 지우라고 보낸 것만', () => {
     const f = fakeGl()
@@ -58,7 +67,65 @@ describe('CW-309 식 그림 GPU 자원', () => {
     const q = new ExprPictureRenderer()
     q.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1)
     g.gl.deleteProgram = () => { throw new Error('gone') }
-    q.dispose()
+    exprGlPool.max = 0 // 묶음이 못 받아 그 자리에서 지우는 길
+    try { q.dispose() } finally { exprGlPool.max = 2 }
     expect(q.counters).toMatchObject({ created: 1, released: 0, unconfirmed: 1 })
+  })
+})
+
+describe('보기 전환 멈춤(사용자 11-26 14:4x "코드로") — 문맥을 버리지 않고 다시 씀', () => {
+  it('결과 화면이 100번 생겼다 치워져도(보기 전환): WebGL 문맥은 한 번만 만들고 loseContext(소프트웨어 GL에서 10 s 넘게 막던 것)는 부르지 않음 · 프로그램은 매번 실제로 지움 · 남는 문맥은 상한 안', () => {
+    const f = fakeGl(); let made = 0
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? (made++, f.gl) : null)) as never)
+    for (let i = 0; i < 100; i++) {
+      const r = new ExprPictureRenderer()
+      expect(r.draw(ctx2d, [layer('u + v')], 0, 0.016, 320, 180, 1)).toBe(1)
+      r.dispose()
+      expect(f.live.programs.size).toBe(1) // 같은 식 프로그램 하나를 넘겨 씀 — 늘지 않음
+    }
+    expect(made).toBe(1); expect(f.calls.lose).toBe(0)
+    expect(f.calls.deleteShader).toBe(2) // 셰이더는 처음 한 번만 만듦(다시 컴파일 안 함 — getShaderParameter가 막던 것)
+    expect(exprGlPool.size()).toBeLessThanOrEqual(exprGlPool.max)
+    // 동시에 여러 화면(나란히 비교 등) → 각자 문맥 · 모두 치우면 상한만큼만 남고 넘는 것은 그때 버림
+    const many = Array.from({ length: 4 }, () => new ExprPictureRenderer())
+    for (const r of many) r.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1)
+    for (const r of many) r.dispose()
+    expect(exprGlPool.size()).toBe(exprGlPool.max)
+    expect(f.calls.lose).toBe(4 - exprGlPool.max)
+    expect(f.live.programs.size).toBe(exprGlPool.programs()) // 버린 문맥의 프로그램은 지움 · 남은 것 = 묶음이 든 것
+    exprGlPool.drain(); expect(f.live.programs.size).toBe(0)
+  })
+  it('잃은 문맥은 다시 쓰지 않음(버림) — 새로 만듦', () => {
+    const f = fakeGl(); let made = 0
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? (made++, f.gl) : null)) as never)
+    const a = new ExprPictureRenderer(); a.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1); a.dispose()
+    f.gl.isContextLost = () => true
+    const g = fakeGl()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? (made++, g.gl) : null)) as never)
+    const b = new ExprPictureRenderer(); expect(b.draw(ctx2d, [layer('u')], 0, 0.016, 320, 180, 1)).toBe(1); b.dispose()
+    expect(made).toBe(2)
+  })
+})
+
+describe('보기 전환 멈춤 2단계 — 셰이더 만들기를 기다리며 막지 않음(KHR_parallel_shader_compile)', () => {
+  it('확장이 있으면: 만들기를 걸고 끝났는지만 묻다가(그동안 CPU 길) 끝나면 GPU · 그때까지 컴파일 결과(getShaderParameter)·연결 결과를 묻지 않음 · 치우면 걸린 것도 지움', () => {
+    const f = fakeGl(); let done = false, asked = 0, linkAsked = 0
+    const g = f.gl as unknown as Record<string, unknown>
+    g.getExtension = (n: string) => (n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 99 } : n === 'WEBGL_lose_context' ? { loseContext: () => { f.calls.lose++ } } : null)
+    g.getShaderParameter = () => { asked++; return true }
+    g.getProgramParameter = (_p: unknown, k: number) => (k === 99 ? done : (linkAsked++, true))
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) => (id === 'webgl2' ? f.gl : id === '2d' ? { putImageData() {} } : null)) as never)
+    vi.stubGlobal('ImageData', class { data: unknown; width: number; height: number; constructor(d: unknown, w: number, h: number) { this.data = d; this.width = w; this.height = h } })
+    const r = new ExprPictureRenderer()
+    for (let i = 0; i < 3; i++) { expect(r.draw(ctx2d, [layer('u + v')], 0, 0.016, 320, 180, 1)).toBe(1); expect(r.backend).toBe('cpu') }
+    expect(asked).toBe(0); expect(linkAsked).toBe(0); expect(r.counters.created).toBe(0); expect(r.compiling).toBe(3)
+    done = true
+    r.draw(ctx2d, [layer('u + v')], 0, 0.016, 320, 180, 1)
+    expect(r.backend).toBe('gpu'); expect(r.counters.created).toBe(1); expect(linkAsked).toBe(1); expect(f.live.shaders.size).toBe(0)
+    // 걸어 둔 채 치움 → 걸린 프로그램·셰이더도 지움
+    done = false
+    r.draw(ctx2d, [layer('u * 2.0')], 0, 0.016, 320, 180, 1)
+    r.dispose(); exprGlPool.drain()
+    expect(f.live.programs.size).toBe(0); expect(f.live.shaders.size).toBe(0)
   })
 })

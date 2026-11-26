@@ -55,10 +55,15 @@ export class EmbeddedToTd {
   status: EmbeddedToTdStatus = 'idle'
   /** 마지막으로 TD가 받은 그림(크기·언제) */
   last: { width: number; height: number; at: number } | null = null
-  /** FX-13: 마지막으로 TD가 받은 그림의 주소(상태 글이 지금 그림 것인지 가림) */
+  /** FX-13: 마지막으로 TD가 받은 그림의 주소·연결 세대(상태 글이 지금 그림·지금 연결 것인지 가림 — Codex FAIL B) */
   sentUrl: string | null = null
+  sentGen = -1
+  /** 지금 상태(status)가 어느 그림·어느 연결 세대의 것인가 */
+  private statusUrl: string | null = null
+  private statusGen = -1
+  private lastGen = -1
   private working = false
-  private pending: { url: string; on: boolean } | null = null
+  private pending: { url: string; on: boolean; gen: number } | null = null
   private lastUrl: string | null = null
   private readonly subs = new Set<() => void>()
   private readonly send: Send | undefined
@@ -69,31 +74,36 @@ export class EmbeddedToTd {
   /** 데스크톱 다리가 있어 보낼 수 있나 */
   get canSend(): boolean { return !!this.send }
   private set(s: EmbeddedToTdStatus) { this.status = s; this.subs.forEach((f) => f()) }
-  /** 새 렌더(또는 스위치가 바뀜) — 같은 그림을 같은 스위치로 다시 주면 아무것도 안 함 */
-  offer(url: string | null, on: boolean): Promise<void> {
+  /** 그 그림을 그 연결 세대에 보냈나 */
+  sentFor(url: string | null | undefined, gen: number): boolean { return !!url && this.sentUrl === url && this.sentGen === gen }
+  /** 지금 상태가 그 그림·그 연결 세대의 것인가 */
+  statusFor(url: string | null | undefined, gen: number): boolean { return !!url && this.statusUrl === url && this.statusGen === gen }
+  /** 새 렌더(또는 스위치·연결 세대가 바뀜) — 같은 그림을 같은 스위치·같은 연결 세대로 다시 주면 아무것도 안 함. 새 연결이면 같은 그림도 다시 보냄(Codex FAIL B) */
+  offer(url: string | null, on: boolean, gen = tdLink.gen): Promise<void> {
     const rule = embeddedToTdRule({ on, hasSender: !!this.send, url })
     if (rule === 'unavailable') { this.set('unavailable'); return Promise.resolve() }
     if (rule === 'off') { this.lastUrl = null; this.pending = null; this.set('off'); return Promise.resolve() }
-    if (rule === 'nothing' || !url || url === this.lastUrl) return Promise.resolve()
-    this.pending = { url, on }
+    if (rule === 'nothing' || !url || (url === this.lastUrl && gen === this.lastGen)) return Promise.resolve()
+    this.pending = { url, on, gen }
     return this.working ? Promise.resolve() : this.pump()
   }
   private async pump(): Promise<void> {
     this.working = true
     try {
       while (this.pending) {
-        const { url, on } = this.pending; this.pending = null
+        const { url, on, gen } = this.pending; this.pending = null
         const pic = await this.decode(url)
-        if (!pic) { this.set('failed'); continue }
+        if (!pic) { this.statusUrl = url; this.statusGen = gen; this.set('failed'); continue }
         if (this.pending) continue // 그사이 더 새 그림이 옴 — 옛것은 보내지 않음
         try {
           const r = await this.send!({ on, picture: pic })
           const s = (['sent', 'busy', 'not-connected', 'off', 'external'] as const).find((k) => k === r.status) ?? 'failed'
-          if (s === 'sent') { this.last = { width: pic.width, height: pic.height, at: Date.now() }; this.sentUrl = url; tdLink.set(true) } else if (s === 'not-connected') tdLink.set(false)
+          if (s === 'sent') { this.last = { width: pic.width, height: pic.height, at: Date.now() }; this.sentUrl = url; this.sentGen = gen; tdLink.set(true) } else if (s === 'not-connected') tdLink.set(false)
           // 'busy'·'not-connected'면 같은 그림을 다음 바꿈 때 다시 보낼 수 있게 기억하지 않음
-          this.lastUrl = s === 'sent' || s === 'external' || s === 'off' ? url : null
+          this.lastUrl = s === 'sent' || s === 'external' || s === 'off' ? url : null; this.lastGen = gen
+          this.statusUrl = url; this.statusGen = gen
           this.set(s)
-        } catch { this.lastUrl = null; this.set('failed') }
+        } catch { this.lastUrl = null; this.statusUrl = url; this.statusGen = gen; this.set('failed') }
       }
     } finally { this.working = false }
   }
@@ -119,6 +129,9 @@ export function embeddedToTdText(s: EmbeddedToTdStatus, last: EmbeddedToTd['last
  * 고침: **TD로 보내는 연결이 있을 때만**(스위치 켜짐 + TD 그림 연결이 붙음 + 데스크톱 다리) 장면·시점이 멈추면 사이드카가 진짜 그림 **한 장**을 그려 같은 길로 보낸다.
  * RT 화면은 그대로(그 그림은 결과 화면을 덮지 않음 — 사람이 누른 '최종 렌더'만 덮는 규칙 그대로). 못 보내면 이유 글(rtTdNote).
  * ASSUMPTION(FX-13): ① 그림 종류 = 그 기계의 저절로 그림 중 가장 좋은 것 하나(GPU면 EEVEE 재질 보기, 아니면 Solid) — Cycles는 사람이 누를 때만.
+ *     '한 장'(Codex 검토 C): GPU 종류는 첫 그림 답에서야 알므로, 창의 첫 장면은 Solid 한 장으로 끝날 수 있음(같은 지문 그림이 있으면 종류가 달라도 건너뜀 —
+ *     먼저 GPU를 묻는 요청을 더하면 실행기를 한 번 더 붙잡고 사이드카 계약이 늘어서). 다음 장면부터 EEVEE.
+ *  ⑤ 그림이 한 번 실패하면 같은 장면·같은 연결 세대에서는 다시 묻지 않음(끝없는 반복 막음) — 편집·시점이 바뀌거나 다시 연결되면 다시 시도(Codex 검토 D).
  *  ② 크기 = 칸 비율 그대로 긴 변 1280(TD 상한 — 더 크게 그려도 줄여 보냄) · 창이 작아도 같음.
  *  ③ 장면 카메라 시점에서는 그리지 않음(그림 요청은 자유 시점만 — 다른 시점 그림을 보내지 않게) · 이유 글로 알림.
  *  ④ 'TD 붙음'은 데스크톱의 TD 그림 연결 알림(cw:td-picture-state)을 따름 — 앱이 다시 켜지기 전부터 붙어 있던 연결은 다음 알림·보낸 결과까지 모름.
@@ -127,12 +140,18 @@ export const TD_STILL_LONG = 1280
 /** TD 그림 연결이 지금 붙어 있나(데스크톱 알림 · 보낸 결과로 고침) */
 export class TdLink {
   private on = false
+  /** 연결 세대: 새로 붙을 때마다 하나씩(Codex FAIL B — 같은 장면이라도 새 TD에 지금 그림을 다시 보냄 · '보냄'은 그 세대 것) */
+  gen = 0
+  /** 이 창에서 한 번이라도 붙었나(Codex FAIL A — 끊긴 뒤에도 끊김 이유를 보임) */
+  ever = false
   private readonly subs = new Set<() => void>()
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }
   get = () => this.on
-  set(v: boolean) { if (v === this.on) return; this.on = v; this.subs.forEach((f) => f()) }
-  /** 데스크톱 상태 글 → 붙음/떨어짐('refused:*'는 새 연결만 거절 — 지금 연결은 그대로) */
-  state(s: string) { if (s === 'connected') this.set(true); else if (s === 'waiting') this.set(false) }
+  getGen = () => this.gen
+  /** 보낸 결과로 알게 된 붙음/떨어짐 — 세대는 그대로(그 그림을 받은 바로 그 연결이라 다시 보낼 까닭 없음) */
+  set(v: boolean) { if (v === this.on) return; this.on = v; if (v) this.ever = true; this.subs.forEach((f) => f()) }
+  /** 데스크톱 상태 글 → 붙음/떨어짐('refused:*'는 새 연결만 거절 — 지금 연결은 그대로). 'connected' = 새 연결 → 세대를 올림(이미 붙음이어도) */
+  state(s: string) { if (s === 'connected') { this.on = true; this.ever = true; this.gen++; this.subs.forEach((f) => f()) } else if (s === 'waiting') this.set(false) }
 }
 export const tdLink = new TdLink()
 if (typeof window !== 'undefined') window.creativeConnections?.onTdPictureState?.((s) => tdLink.state(s))
@@ -146,17 +165,17 @@ export function tdStillSize(w: number, h: number, long = TD_STILL_LONG): { width
 /** RT 켬 장면에서 TD용으로 지금 그릴 그림(순수) — 없으면 null. 같은 장면·시점에 이미 그린 것(또는 최종 렌더)이 있으면 더 그리지 않음(한 장) */
 export function rtTdStill(o: { want: boolean; hash: string; shot: { hash: string; kind: string } | null; gpu: boolean; ready: boolean; busy: boolean; building: boolean; cameraView: boolean }): 'solid' | 'material' | null {
   if (!o.want || !o.ready || o.busy || o.building || o.cameraView) return null
-  const kind = o.gpu ? 'material' : 'solid'
-  if (o.shot && o.shot.hash === o.hash && (o.shot.kind === kind || o.shot.kind === 'final')) return null
-  return kind
+  // Codex FAIL C('한 장'): 같은 장면·시점의 진짜 그림이 이미 있으면 종류가 달라도 더 그리지 않음(GPU를 첫 그림 답에서야 알아 Solid만 있어도 그것을 보냄 — 다음 장면부터 EEVEE)
+  if (o.shot && o.shot.hash === o.hash) return null
+  return o.gpu ? 'material' : 'solid'
 }
 
 export type RtTdNote = 'playing' | 'camera' | 'drawing' | 'failed-render' | 'waiting' | EmbeddedToTdStatus
 /** RT 켬 장면의 TD 보내기 상태 한 줄(연결이 있을 때만 — 없으면 null: 보낼 곳이 없으니 아무것도 안 함) */
-export function rtTdNote(o: { rtOn: boolean; toTd: boolean; linked: boolean; status: EmbeddedToTdStatus; playing: boolean; cameraView: boolean; drawing: boolean; renderFailed: boolean; fresh: boolean; last: EmbeddedToTd['last'] }): { status: RtTdNote; text: string } | null {
-  if (!o.rtOn || !o.toTd || !(o.linked || o.status === 'not-connected')) return null
+export function rtTdNote(o: { rtOn: boolean; toTd: boolean; linked: boolean; /** 이 창에서 한 번이라도 붙었나 */ ever?: boolean; status: EmbeddedToTdStatus; playing: boolean; cameraView: boolean; drawing: boolean; renderFailed: boolean; fresh: boolean; last: EmbeddedToTd['last'] }): { status: RtTdNote; text: string } | null {
+  if (!o.rtOn || !o.toTd || !(o.linked || o.ever || o.status === 'not-connected')) return null
   const done = o.last ? ` (${o.last.width}×${o.last.height})` : ''
-  if (!o.linked) return { status: 'not-connected', text: 'TD로: TD가 끊겨 진짜 그림을 못 보냄' }
+  if (!o.linked) return { status: 'not-connected', text: 'TD로: TD 연결이 끊겨 진짜 그림을 못 보냄 · 다시 붙으면 지금 그림을 보냄' }
   if (o.playing) return { status: 'playing', text: 'TD로: 재생·애니메이션이 멈추면 진짜 그림 한 장 · 그동안 TD는 마지막 그림' }
   if (o.cameraView) return { status: 'camera', text: 'TD로: 장면 카메라 시점에서는 안 보냄 — 자유 시점에서 멈추면 진짜 그림 한 장' }
   if (o.drawing) return { status: 'drawing', text: 'TD로: 진짜 그림 그리는 중…' }
