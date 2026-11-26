@@ -9,10 +9,11 @@
  * 필요한 것: CW_ELECTRON_LINUX_DIR(공식 electron 리눅스 판을 푼 폴더 — 안에 `electron`) · CW_BLENDER_SIDECAR(bpy가 깔린 python) · 화면(DISPLAY 또는 xvfb-run).
  * 하나라도 없으면 **'건너뜀'이 아니라 '안 돌림'**으로 이유를 적고 끝낸다(종료 코드 2 — 통과(0)·실패(1)와 구별). 시험 하나하나를 skip으로 남기지 않는다.
  * 묶음 안 시험이 스스로 skip하거나 재시도로 통과하면 '통과'로 세지 않고 따로 적는다(ok=false). 돌리기 전에 옛 보고서를 지우고 새로 생겼는지 확인한다.
+ * FX-15 3차: 보고서 JSON이 깨지면 그 이유를 최종 실패로 적는다(예전 성공이 남지 않게) · 같은 보고서 경로를 두 실행이 함께 쓰지 않게 잠금(종료 3).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 export interface RealPlan { run: boolean; why: string[]; cmd?: string[] }
 
@@ -31,7 +32,6 @@ export function realPlan(env: Record<string, string | undefined>, has: (p: strin
   return { run: true, why: [], cmd: env.DISPLAY ? pw : [xvfb!, '-a', '-s', '-screen 0 1920x1200x24', ...pw] }
 }
 
-interface PwStats { expected: number; unexpected: number; skipped: number; flaky: number; duration: number }
 interface PwSpec { title: string; file: string; tests: { results: { status: string }[] }[] }
 interface PwSuite { specs?: PwSpec[]; suites?: PwSuite[] }
 /**
@@ -59,37 +59,75 @@ export const realOk = (status: number | null, o: ReturnType<typeof outcomesOf>) 
 /** `--` 뒤에 줄 수 있는 것: 시험 이름 거르개만('-'로 시작하는 playwright 선택지는 거절 — 보고서를 안 쓰는 --list 같은 것이 옛 결과를 새 것처럼 보이게 하지 않게) */
 export const badArgs = (only: string[]) => only.filter((a) => a.startsWith('-'))
 
+/** 보고서를 읽음 — 이번에 새로 생겼고 JSON이 온전할 때만. 아니면 그 이유를 최종 실패 한 줄로(예전 성공이 남지 않게 실패로 적힘) */
+export function readReport(file: string, started: number): ReturnType<typeof outcomesOf> {
+  const none = (why: string) => ({ failed: [why], flaky: [] as string[], skipped: [] as string[], passed: 0 })
+  if (!existsSync(file) || statSync(file).mtimeMs < started - 1000) return none('이번 실행의 결과 파일(.check/e2e-blend-real.json)이 생기지 않음')
+  try { return outcomesOf(JSON.parse(readFileSync(file, 'utf8')) as { suites?: PwSuite[] }) }
+  catch (e) { return none(`결과 파일(.check/e2e-blend-real.json)을 읽지 못함 — JSON 깨짐(${(e as Error).message})`) }
+}
+/** passed.json에 `real`을 적음. 그 파일이 깨졌으면 예전 내용 없이 real만(깨진 파일이 예전 성공으로 읽히지 않게 — 이유를 남김) */
+export function recordReal(passed: string, real: Record<string, unknown>, at = new Date().toISOString()) {
+  mkdirSync(dirname(passed), { recursive: true })
+  let cur: Record<string, unknown> = {}
+  if (existsSync(passed)) { try { cur = JSON.parse(readFileSync(passed, 'utf8')) as Record<string, unknown> } catch { cur = { broken: `passed.json이 깨져 있어 예전 기록을 버림(${at})` } } }
+  writeFileSync(passed, JSON.stringify({ ...cur, real: { ...real, at } }, null, 1) + '\n')
+}
+/**
+ * 같은 보고서 경로를 두 check:real이 함께 쓰지 않게 잠금(`.check/e2e-blend-real.lock` — 만든 프로세스 번호). 이미 있고 그 프로세스가 살아 있으면 null(못 잡음).
+ * 죽은 프로세스의 잠금(끊긴 실행)은 걷어 내고 잡는다. 돌려준 함수 = 풀기.
+ */
+export function takeLock(lock: string, pid = process.pid, alive: (pid: number) => boolean = isAlive): (() => void) | null {
+  mkdirSync(dirname(lock), { recursive: true })
+  for (let i = 0; i < 2; i++) {
+    try { const fd = openSync(lock, 'wx'); writeFileSync(fd, `${pid}\n`); closeSync(fd); return () => { try { if (readFileSync(lock, 'utf8').trim() === String(pid)) rmSync(lock, { force: true }) } catch { /* 이미 없음 */ } } }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      const owner = Number(readFileSync(lock, 'utf8').trim())
+      if (Number.isInteger(owner) && owner > 0 && alive(owner)) return null
+      rmSync(lock, { force: true }) // 끊긴 실행이 남긴 잠금
+    }
+  }
+  return null
+}
+function isAlive(pid: number) { try { process.kill(pid, 0); return true } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM' } }
+
+/**
+ * 한 번 돌리기(잠금 → 옛 보고서 지움 → 돌림 → 이번 보고서만 읽음 → 기록). spawn은 시험에서 바꿔 끼움. 돌려줌 = 종료 코드(0 통과 · 1 실패 · 3 다른 실행이 잠금).
+ */
+export function runReal(o: { check: string; cmd: string[]; only: string[]; tree: string; spawn: (cmd: string, args: string[]) => number | null; log?: (s: string) => void; now?: () => number }): number {
+  const log = o.log ?? console.log, now = o.now ?? Date.now
+  const file = join(o.check, 'e2e-blend-real.json'), passed = join(o.check, 'passed.json')
+  const release = takeLock(join(o.check, 'e2e-blend-real.lock'))
+  if (!release) { log('check:real: 다른 check:real이 같은 보고서(.check/e2e-blend-real.json)를 쓰는 중 — 끝난 뒤 다시(이번 실행은 기록하지 않음)'); return 3 }
+  try {
+    // 옛 보고서를 새 실행 결과로 읽지 않게: 돌리기 전에 지우고, 끝난 뒤 이번에 새로 생겼는지 확인
+    const started = now()
+    rmSync(file, { force: true })
+    const status = o.spawn(o.cmd[0]!, [...o.cmd.slice(1), ...o.only])
+    const out = readReport(file, started)
+    const ok = realOk(status, out), only = o.only
+    recordReal(passed, { ran: true, ok, tree: o.tree, exit: status, ...(only.length ? { subset: only } : {}), passed: out.passed, failed: out.failed.length, flaky: out.flaky.length, skipped: out.skipped.length, failedTests: out.failed, flakyTests: out.flaky, skippedTests: out.skipped })
+    log(`진짜 종단 묶음${only.length ? `(일부: ${only.join(' ')})` : ''}: ${ok ? '통과' : '실패'} — 통과 ${out.passed} · 최종 실패 ${out.failed.length} · 재시도 통과 ${out.flaky.length}${out.flaky.length ? '(통과로 세지 않음)' : ''} · 스스로 건너뜀 ${out.skipped.length}${out.skipped.length ? '(통과로 세지 않음)' : ''} · 종료 ${status}`)
+    for (const f of out.failed) log(`  ✘ ${f}`)
+    for (const f of out.flaky) log(`  ~ ${f}(재시도 통과)`)
+    for (const f of out.skipped) log(`  - ${f}(건너뜀)`)
+    return ok ? 0 : 1
+  } finally { release() }
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const app = resolve(new URL('..', import.meta.url).pathname), check = resolve(app, '.check'), passed = resolve(check, 'passed.json')
   const plan = realPlan(process.env, existsSync)
-  const record = (real: Record<string, unknown>) => {
-    mkdirSync(check, { recursive: true })
-    const cur = existsSync(passed) ? JSON.parse(readFileSync(passed, 'utf8')) as Record<string, unknown> : {}
-    writeFileSync(passed, JSON.stringify({ ...cur, real: { ...real, at: new Date().toISOString() } }, null, 1) + '\n')
-  }
   if (!plan.run) {
     console.log(`진짜 종단 묶음(playwright.blend-real.config.ts): 안 돌림 — ${plan.why.join(' · ')}`)
     console.log('  (건너뜀이 아님: 이 기계에서 진짜 Electron·bpy 시험은 한 개도 확인되지 않았어요)')
-    if (!process.argv.includes('--plan')) record({ ran: false, why: plan.why })
+    if (!process.argv.includes('--plan')) recordReal(passed, { ran: false, why: plan.why })
     process.exit(2)
   }
   if (process.argv.includes('--plan')) { console.log(`진짜 종단 묶음: 돌림 — ${plan.cmd!.join(' ')}`); process.exit(0) }
-  const { contentTree } = await import('./passed.ts')
-  const tree = contentTree()
   const dd = process.argv.indexOf('--'), only = dd >= 0 ? process.argv.slice(dd + 1) : []
   if (badArgs(only).length) { console.log(`check:real -- 뒤에는 시험 이름 거르개만: ${badArgs(only).join(' ')} 거절`); process.exit(2) }
-  // 옛 보고서를 새 실행 결과로 읽지 않게: 돌리기 전에 지우고, 끝난 뒤 이번에 새로 생겼는지 확인
-  const file = resolve(check, 'e2e-blend-real.json'), started = Date.now()
-  rmSync(file, { force: true })
-  const r = spawnSync(plan.cmd![0]!, [...plan.cmd!.slice(1), ...only], { cwd: app, stdio: 'inherit', env: process.env })
-  const fresh = existsSync(file) && statSync(file).mtimeMs >= started - 1000
-  const rep = fresh ? JSON.parse(readFileSync(file, 'utf8')) as { stats: PwStats; suites?: PwSuite[] } : null
-  const o = rep ? outcomesOf(rep) : { failed: ['이번 실행의 결과 파일(.check/e2e-blend-real.json)이 생기지 않음'], flaky: [], skipped: [], passed: 0 }
-  const ok = realOk(r.status, o)
-  record({ ran: true, ok, tree, exit: r.status, ...(only.length ? { subset: only } : {}), passed: o.passed, failed: o.failed.length, flaky: o.flaky.length, skipped: o.skipped.length, failedTests: o.failed, flakyTests: o.flaky, skippedTests: o.skipped })
-  console.log(`진짜 종단 묶음${only.length ? `(일부: ${only.join(' ')})` : ''}: ${ok ? '통과' : '실패'} — 통과 ${o.passed} · 최종 실패 ${o.failed.length} · 재시도 통과 ${o.flaky.length}${o.flaky.length ? '(통과로 세지 않음)' : ''} · 스스로 건너뜀 ${o.skipped.length}${o.skipped.length ? '(통과로 세지 않음)' : ''} · 종료 ${r.status}`)
-  for (const f of o.failed) console.log(`  ✘ ${f}`)
-  for (const f of o.flaky) console.log(`  ~ ${f}(재시도 통과)`)
-  for (const f of o.skipped) console.log(`  - ${f}(건너뜀)`)
-  process.exit(ok ? 0 : 1)
+  const { contentTree } = await import('./passed.ts')
+  process.exit(runReal({ check, cmd: plan.cmd!, only, tree: contentTree(), spawn: (c, a) => spawnSync(c, a, { cwd: app, stdio: 'inherit', env: process.env }).status }))
 }

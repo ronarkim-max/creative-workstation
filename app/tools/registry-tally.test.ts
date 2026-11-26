@@ -53,6 +53,18 @@ describe('CW-003 등록부 ↔ 집계', () => {
     expect(r4Updates(doc('- **2026-11-301 갱신:** 뒤 숫자')).last).toBe(20261112)
     expect(r4Updates(doc('- **2026-02-30 갱신:** 없는 날')).bad).toEqual(['2026-02-30'])
     expect(r4Updates('# 등록부\n## R4 표\n').heads).toBe(0) // 머리가 없으면 0(위 시험이 이유를 말함)
+    // FX-15 3차(Codex 2차): 날짜 뒤 글자 · '갱신 예정' · `#` 절 경계 · R40 같은 다른 이름
+    expect(r4Updates(doc('- **2027-01-02v 갱신:** 뒤 글자')).last).toBe(20261112)
+    expect(r4Updates(doc('- **2027-01-02 갱신 예정:** 아직 안 한 계획')).last).toBe(20261112)
+    expect(r4Updates(doc('- **2027-01-02 예정된 R4 재검토 갱신:** 계획')).last).toBe(20261112)
+    expect(r4Updates(doc('')).last).toBe(20261112)
+    expect(r4Updates(`# 등록부\n## 2026-11-12 R4-0 갱신 — 표\n# 다른 큰 절\n- **2027-03-03 R4 갱신:** 다른 절\n`).last).toBe(20261112)
+    expect(r4Updates(`# 등록부\n## 2026-11-12 R4-0 갱신 — 표\n### 2026-11-13 작은 머리(절 안)\n- **2026-11-20 갱신:** 같은 절\n`).last).toBe(20261120)
+    expect(r4Updates(`# 등록부\n## 2027-02-02 R40 갱신 — 다른 이름\n- **2027-02-03 갱신:** …\n`).heads).toBe(0)
+    expect(r4Updates(`# 등록부\n## 2027-02-02 PR4 갱신\n`).heads).toBe(0)
+    expect(r4Updates(`# 2027-02-02 R4 갱신 — 큰 머리\n`)).toMatchObject({ heads: 1, last: 20270202 })
+    expect(r4Updates(`## 2027-02-02 R4 갱신 예정\n- **2027-02-03 갱신:** …\n`)).toMatchObject({ heads: 0, last: 0 })
+    expect(r4Updates(`## 2027-02-02x R4 갱신\n`).heads).toBe(0)
     expect(r4Files(['R4_REMAINING_20261122.md', 'R4_PHASE2_20261126.md', 'R4_notes_20261127.md', 'R4_X_20261340.md', 'R4_20261122.md', 'XR4_A_20261122.md'])).toEqual([
       { f: 'R4_REMAINING_20261122.md', d: 20261122 }, { f: 'R4_PHASE2_20261126.md', d: 20261126 }, { f: 'R4_notes_20261127.md', d: 20261127 }, { f: 'R4_X_20261340.md', d: null }])
   })
@@ -64,21 +76,24 @@ function ymd(y: string, m: string, d: string) { const t = new Date(Date.UTC(+y, 
  * 등록부 R4 절의 갱신 날짜(FX-15 2차 — Codex: 절 안 모든 날짜의 최댓값은 '예정' 날짜로 가짜 통과):
  * 갱신 칸 = ① R4 절 머리 `## YYYY-MM-DD … R4 … 갱신` ② 그 절 안에서 줄 첫머리가 굵은 날짜인 갱신 줄 `- **YYYY-MM-DD … 갱신…**`. 그 밖의 본문 날짜는 보지 않음.
  * 날짜는 해까지(해 넘김 그대로) · 앞뒤에 글자·숫자가 붙으면 날짜가 아님 · 달력에 없는 날은 bad로.
+ * 3차(Codex 2차): 날짜 바로 뒤는 빈칸(머리)·빈칸/':'/'**'(갱신 줄)만 · 굵은 칸·머리에 '예정'이 있으면 세지 않음 · 절 경계는 `#`·`##` 머리 둘 다 · R4는 낱말로(R40·PR4 아님).
  */
 function r4Updates(text: string): { heads: number; last: number; bad: string[] } {
   const lines = text.split('\n'), bad: string[] = [], got: number[] = []
   let heads = 0, inR4 = false
   const take = (y: string, m: string, d: string) => { const v = ymd(y, m, d); if (v === null) bad.push(`${y}-${m}-${d}`); else got.push(v) }
+  const done = (s: string) => /갱신/.test(s) && !/예정/.test(s) // '갱신 예정'·'예정된 … 갱신'은 아직 안 한 계획 — 세지 않음
+  const r4 = (s: string) => /(?<![\p{L}\p{N}_])R4(?![\p{N}])/u.test(s) // R4 · R4-0 · R4_… — R40·PR4는 아님
   for (const l of lines) {
-    if (/^## /.test(l)) {
-      const h = /^## (\d{4})-(\d{2})-(\d{2})(?![\d-])\s.*$/.exec(l)
-      inR4 = !!h && /R4/.test(l) && /갱신/.test(l)
+    if (/^#{1,2} /.test(l)) { // 절 경계 = `#`·`##` 머리 둘 다(`###` 이하는 절 안 작은 머리)
+      const h = /^#{1,2} (\d{4})-(\d{2})-(\d{2})(?=\s)(.*)$/.exec(l) // 날짜 바로 뒤는 빈칸만(2027-01-02x는 날짜 아님)
+      inR4 = !!h && r4(h[4]!) && done(h[4]!)
       if (inR4) { heads++; take(h![1]!, h![2]!, h![3]!) }
       continue
     }
     if (!inR4) continue
-    const b = /^- \*\*(\d{4})-(\d{2})-(\d{2})(?![\d-])[^*]*갱신/.exec(l)
-    if (b) take(b[1]!, b[2]!, b[3]!)
+    const b = /^- \*\*(\d{4})-(\d{2})-(\d{2})(?=[\s*:])([^*]*)\*\*/.exec(l) // 굵은 칸 안: 날짜 바로 뒤는 빈칸·':'·'**'만(2027-01-02v는 아님)
+    if (b && done(b[4]!)) take(b[1]!, b[2]!, b[3]!)
   }
   return { heads, last: got.length ? Math.max(...got) : 0, bad }
 }
