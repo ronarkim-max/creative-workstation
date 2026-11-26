@@ -17,7 +17,7 @@ const wavs = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.wav'));
 test('keep: 원본은 읽기만 — 지문 이름 사본을 앱 데이터에 · 같은 지문은 다시 쓰지 않음 · 고른 경로를 기억', async () => {
   const { src, dir, store } = setup();
   const b = fs.readFileSync(src), h = sha(b), mtime = fs.statSync(src).mtimeMs;
-  assert.deepEqual(await store.keep({ path: src, sha256: h, bytes: b }), { status: 'kept', sha256: h, bytes: b.length, path: src });
+  assert.deepEqual(await store.keep({ path: src, sha256: h, bytes: b }), { status: 'kept', sha256: h, bytes: b.length, path: src, remembered: true });
   assert.deepEqual(fs.readFileSync(path.join(dir, `${h}.wav`)), b);
   assert.deepEqual(fs.readFileSync(src), b); assert.equal(fs.statSync(src).mtimeMs, mtime);
   const m1 = fs.statSync(path.join(dir, `${h}.wav`)).mtimeMs; await store.keep({ path: src, sha256: h });
@@ -104,4 +104,66 @@ test('wireApp: 채널 cw:sample 하나 · 믿는 화면만 · 모르는 일은 �
   assert.ok(fs.existsSync(path.join(root, 'samples', `${sha(b)}.wav`)));
   const h2 = {}; wireApp({ handle: (c, f) => { h2[c] = f; } }, () => { throw new Error('untrusted'); }, { getPath: () => root })
   assert.throws(() => h2['cw:sample']({}, { action: 'load', sha256: sha(b) }), /untrusted/) // 믿지 않는 화면은 일을 시작도 안 함
+});
+
+// ---- 검토 2차(11-26)
+test('경로 기억(picked.json 쓰기)이 실패하면 kept지만 remembered: false · 까닭 — 숨기지 않음', async () => {
+  const realRename = fsp.rename;
+  const fsFail = { ...fsp, rename: (a, b) => (String(b).endsWith('picked.json') ? Promise.reject(Object.assign(new Error('disk full'), { code: 'ENOSPC' })) : realRename(a, b)) };
+  const { src, store } = setup({ fs: fsFail });
+  const b = fs.readFileSync(src), h = sha(b);
+  const r = await store.keep({ path: src, sha256: h, bytes: b });
+  assert.equal(r.status, 'kept'); assert.equal(r.remembered, false); assert.match(r.why, /원래 경로를 기억하지 못했어요: disk full/);
+});
+
+test("진짜 '../' 글자 그대로의 경로: 고른 적 없는 곳은 읽지 않음 · 고른 파일을 가리키면 같은 파일로 봄", async () => {
+  const { src, root, store, dir } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  fs.writeFileSync(path.join(root, 'secret.wav'), b);
+  const dotted = `${root}/orig/../secret.wav`; // path.join 안 거침
+  assert.match((await store.load({ sha256: h, path: dotted })).why, /원래 경로 확인 안 함/);
+  await store.keep({ path: src, sha256: h, bytes: b }); fs.rmSync(path.join(dir, `${h}.wav`));
+  assert.equal((await store.load({ sha256: h, path: `${root}/orig/../orig/내 소리.wav` })).from, 'source');
+});
+
+test('위 폴더가 링크인 원래 경로는 따라가지 않음(고른 적이 있어도)', async () => {
+  const { src, root, store, dir } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  await store.keep({ path: src, sha256: h, bytes: b }); fs.rmSync(path.join(dir, `${h}.wav`));
+  fs.renameSync(path.join(root, 'orig'), path.join(root, 'real')); fs.symlinkSync(path.join(root, 'real'), path.join(root, 'orig'));
+  const r = await store.load({ sha256: h, path: src });
+  assert.equal(r.status, 'missing'); assert.match(r.why, /위 폴더가 링크/);
+});
+
+test('검사와 읽기 사이 바꿔치기: 연 핸들이 처음 본 파일이 아니면 읽지 않음', async () => {
+  const { src, root, dir } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  const other = path.join(root, 'other.wav'); fs.writeFileSync(other, b);
+  let swap = false;
+  const fsSwap = { ...fsp, open: async (p, f) => { if (swap && p === src) { swap = false; fs.renameSync(src, `${src}.old`); fs.copyFileSync(other, src); /* 옛 파일을 살려 둬 같은 inode가 다시 쓰이지 않게 */ } return fsp.open(p, f); } };
+  const store = createSampleStore({ dir: () => dir, fs: fsSwap });
+  await store.keep({ path: src, sha256: h, bytes: b }); fs.rmSync(path.join(dir, `${h}.wav`));
+  swap = true;
+  const r = await store.load({ sha256: h, path: src });
+  assert.equal(r.status, 'missing'); assert.match(r.why, /여는 동안 파일이 바뀌었어요/);
+});
+
+test('관리 사본이 링크면 읽지 않고(.broken으로 옆에) 새로 씀 · picked.json이 링크면 믿지 않음 · 관리 폴더가 링크면 쓰지 않음', async () => {
+  const { src, root, dir, store } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  fs.mkdirSync(dir, { recursive: true });
+  const elsewhere = path.join(root, 'elsewhere.wav'); fs.writeFileSync(elsewhere, b);
+  fs.symlinkSync(elsewhere, path.join(dir, `${h}.wav`));
+  assert.equal((await store.load({ sha256: h })).status, 'missing', '링크 사본은 사본으로 보지 않음');
+  assert.equal((await store.keep({ path: src, sha256: h, bytes: b })).status, 'kept');
+  assert.ok(!fs.lstatSync(path.join(dir, `${h}.wav`)).isSymbolicLink()); assert.ok(fs.lstatSync(path.join(dir, `${h}.wav.broken`)).isSymbolicLink());
+  assert.deepEqual(fs.readFileSync(elsewhere), b, '링크가 가리키던 파일은 그대로');
+  // picked.json을 링크로 바꿔치기 → 고른 목록으로 믿지 않음
+  const fake = path.join(root, 'fake.json'); fs.writeFileSync(fake, JSON.stringify({ [h]: [path.join(root, 'secret.wav')] })); fs.writeFileSync(path.join(root, 'secret.wav'), b);
+  fs.rmSync(path.join(dir, 'picked.json')); fs.symlinkSync(fake, path.join(dir, 'picked.json')); fs.rmSync(path.join(dir, `${h}.wav`));
+  assert.match((await store.load({ sha256: h, path: path.join(root, 'secret.wav') })).why, /원래 경로 확인 안 함/);
+  // 관리 폴더 자체가 링크
+  const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-ss-')); const realDir = path.join(r2, 'real'); fs.mkdirSync(realDir); const linkDir = path.join(r2, 'samples'); fs.symlinkSync(realDir, linkDir);
+  const s2 = createSampleStore({ dir: () => linkDir });
+  const k = await s2.keep({ sha256: h, bytes: b }); assert.equal(k.status, 'error'); assert.match(k.why, /관리 폴더가 링크/); assert.deepEqual(fs.readdirSync(realDir), []);
 });

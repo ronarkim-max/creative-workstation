@@ -13,6 +13,7 @@
 const path = require('node:path');
 const crypto = require('node:crypto');
 const fsp = require('node:fs/promises');
+const fsc = require('node:fs').constants;
 
 const SHA = /^[0-9a-f]{64}$/;
 const MAX_BYTES = 1024 * 1024 * 1024; // 1 GB — 앱 WAV 읽기 상한과 같은 자리(그 밖은 들이지 않음)
@@ -24,19 +25,40 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   const copyOf = (sha) => path.join(dir(), `${sha}.wav`);
   const pickedFile = () => path.join(dir(), 'picked.json');
   const norm = (p) => { const r = path.resolve(p); return platform === 'win32' ? r.toLowerCase() : r; };
-  async function readChecked(file, sha) {
-    const st = await fs.stat(file);
-    if (!st.isFile()) return { ok: false, why: '파일이 아니에요' };
-    if (st.size > maxBytes) return { ok: false, why: '파일이 너무 커요(1GB 넘음)' };
-    const b = await fs.readFile(file);
-    return hash(b) === sha ? { ok: true, bytes: b } : { ok: false, changed: true, why: '지문이 달라요(파일이 바뀜)' };
+  /**
+   * 링크를 따라가지 않고 연다(검토 2차: 검사와 읽기 사이 바꿔치기 — 연 뒤 핸들로 다시 봄).
+   * lstat(링크 아님·파일) → (strict: 실제 경로 = 적힌 경로 — 위 폴더 링크도 거절) → O_NOFOLLOW로 열기 → 열린 핸들의 dev·ino = 처음 lstat · (strict) 실제 경로 다시 같음.
+   * 남는 틈: 열기 직전에 바꿨다가 확인 전에 되돌리는 두 번 바꿔치기(로컬 파일을 바꿀 수 있는 사람만) — 열린 핸들의 파일만 읽으므로 그때도 읽는 것은 처음 lstat한 그 파일.
+   */
+  async function openPlain(p, strict) {
+    let l;
+    try { l = await fs.lstat(p); } catch (e) { return { why: e && e.code === 'ENOENT' ? '파일이 없어요' : String((e && e.code) || e), missing: true }; }
+    if (l.isSymbolicLink()) return { link: true, why: '링크예요(따라가지 않음)' };
+    if (!l.isFile()) return { why: '파일이 아니에요' };
+    if (strict && norm(await fs.realpath(p)) !== norm(p)) return { link: true, why: '위 폴더가 링크예요(따라가지 않음)' };
+    let fh;
+    try { fh = await fs.open(p, fsc.O_RDONLY | (fsc.O_NOFOLLOW || 0)); } catch (e) { return e && e.code === 'ELOOP' ? { link: true, why: '링크예요(따라가지 않음)' } : { why: String((e && e.code) || e) }; }
+    try {
+      const st = await fh.stat();
+      const same = st.isFile() && st.dev === l.dev && st.ino === l.ino && (!strict || norm(await fs.realpath(p)) === norm(p));
+      if (!same) { await fh.close(); return { link: true, why: '여는 동안 파일이 바뀌었어요(따라가지 않음)' }; }
+      return { fh, st };
+    } catch (e) { await fh.close().catch(() => {}); throw e; }
   }
-  /** 심볼릭 링크(파일 자체·위 폴더 어디든)는 따라가지 않음 — 실제 경로가 적힌 경로와 같을 때만 */
-  async function plainPath(p) {
-    try { const l = await fs.lstat(p); if (l.isSymbolicLink() || !l.isFile()) return false; return norm(await fs.realpath(p)) === norm(p); } catch { return false; }
+  /** 링크 아닌 파일을 열린 핸들로 읽고 지문 확인. strict = 원래 경로(위 폴더 링크도 거절) · 관리 사본·목록은 폴더 안 이름만 봄 */
+  async function readChecked(file, sha, strict = false) {
+    const o = await openPlain(file, strict);
+    if (!o.fh) return { ok: false, ...o };
+    try {
+      if (o.st.size > maxBytes) return { ok: false, why: '파일이 너무 커요(1GB 넘음)' };
+      const b = await o.fh.readFile();
+      return sha === null || hash(b) === sha ? { ok: true, bytes: b } : { ok: false, changed: true, why: '지문이 달라요(파일이 바뀜)' };
+    } finally { await o.fh.close().catch(() => {}); }
   }
+  /** 관리 폴더 자체가 링크면 쓰지도 읽지도 않음 */
+  async function dirPlain() { try { return !(await fs.lstat(dir())).isSymbolicLink(); } catch { return true; /* 아직 없음 — mkdir이 만듦 */ } }
   // 사람이 이 컴퓨터에서 고른 원본 경로(지문 → 경로들) — 작품 파일에 적힌 경로는 여기 있을 때만 읽는다(작품 파일이 아무 파일이나 재 보게 하지 않음)
-  async function readPicked() { try { const j = JSON.parse(await fs.readFile(pickedFile(), 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
+  async function readPicked() { try { const r = await readChecked(pickedFile(), null); if (!r.ok) return {}; const j = JSON.parse(r.bytes.toString('utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
   let pickChain = Promise.resolve();
   function remember(sha, p) {
     const run = pickChain.then(async () => {
@@ -44,8 +66,9 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
       if (list.some((x) => norm(x) === norm(p))) return;
       j[sha] = [...list, p].slice(-8);
       await fs.mkdir(dir(), { recursive: true });
+      if (!(await dirPlain())) throw new Error('관리 폴더가 링크예요');
       const tmp = `${pickedFile()}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify(j)); await fs.rename(tmp, pickedFile());
+      await fs.writeFile(tmp, JSON.stringify(j), { flag: 'wx' }); await fs.rename(tmp, pickedFile());
     });
     pickChain = run.catch(() => undefined);
     return run;
@@ -55,11 +78,12 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   async function writeCopy(sha, bytes) {
     const d = dir(), dest = copyOf(sha);
     await fs.mkdir(d, { recursive: true });
+    if (!(await dirPlain())) throw new Error('관리 폴더가 링크예요(쓰지 않음)');
     const have = await readChecked(dest, sha).catch(() => null);
     if (have && have.ok) return;
-    if (have) { try { await fs.rename(dest, `${dest}.broken`); } catch { /* 못 옮기면 아래 이름 바꾸기가 덮음 */ } }
+    if (have && !have.missing) { try { await fs.rename(dest, `${dest}.broken`); } catch { /* 못 옮기면 아래 이름 바꾸기가 덮음 */ } }
     const tmp = `${dest}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    await fs.writeFile(tmp, bytes);
+    await fs.writeFile(tmp, bytes, { flag: 'wx' });
     await fs.rename(tmp, dest);
     const check = await readChecked(dest, sha).catch((e) => ({ ok: false, why: String(e && e.code || e) }));
     if (!check.ok) throw new Error(`사본을 확보하지 못했어요: ${check.why}`);
@@ -69,13 +93,14 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   async function keep(a) {
     try {
       if (!a || typeof a !== 'object' || !SHA.test(a.sha256)) return { status: 'rejected', why: '지문이 sha256이 아니에요' };
-      const src = wavPath(a.path) && (await plainPath(a.path)) ? a.path : null; // 링크로 고른 파일은 경로를 남기지 않고 바이트로
+      const src = wavPath(a.path) ? a.path : null;
       let bytes = null, fromSrc = false;
-      if (src) { const r = await readChecked(src, a.sha256).catch((e) => ({ ok: false, why: String(e && e.code || e) })); if (r.ok) { bytes = r.bytes; fromSrc = true; } else if (r.changed) return { status: 'changed', why: r.why }; }
+      if (src) { const r = await readChecked(src, a.sha256, true).catch((e) => ({ ok: false, why: String(e && e.code || e) })); if (r.ok) { bytes = r.bytes; fromSrc = true; } else if (r.changed) return { status: 'changed', why: r.why }; } // 링크로 고른 파일은 경로를 남기지 않고 바이트로
       if (!bytes) { const b = toBuf(a.bytes); if (!b) return { status: 'rejected', why: '원본 경로도 바이트도 없어요' }; if (b.length > maxBytes) return { status: 'too-big', why: '파일이 너무 커요(1GB 넘음)' }; if (hash(b) !== a.sha256) return { status: 'changed', why: '바이트와 지문이 달라요' }; bytes = b; }
       await writeCopy(a.sha256, bytes);
-      if (fromSrc) await remember(a.sha256, src).catch(() => undefined);
-      return { status: 'kept', sha256: a.sha256, bytes: bytes.length, ...(fromSrc ? { path: src } : {}) };
+      // 검토 2차: 경로 기억을 못 하면 숨기지 않음 — 사본은 남았지만 다시 열 때 원래 경로에서 들이지 못함(remembered: false · 까닭)
+      const mem = fromSrc ? await remember(a.sha256, src).then(() => null, (e) => String((e && e.message) || e)) : null;
+      return { status: 'kept', sha256: a.sha256, bytes: bytes.length, ...(fromSrc ? { path: src, remembered: mem === null } : {}), ...(mem ? { why: `원래 경로를 기억하지 못했어요: ${mem}` } : {}) };
     } catch (e) { return { status: 'error', why: String((e && e.message) || e) }; }
   }
 
@@ -87,9 +112,8 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
       if (c && c.ok) return { status: 'ok', from: 'copy', bytes: new Uint8Array(c.bytes) };
       if (!wavPath(a.path)) return { status: 'missing', why: '앱 사본이 없고 원래 경로를 몰라요' };
       if (!(await wasPicked(a.sha256, a.path))) return { status: 'missing', why: '원래 경로 확인 안 함(이 컴퓨터에서 고른 적 없는 경로) — 다시 연결' };
-      if (!(await plainPath(a.path))) return { status: 'missing', why: '원래 자리에 파일이 없거나 링크예요(따라가지 않음)' };
-      const s = await readChecked(a.path, a.sha256).catch((e) => ({ ok: false, why: e && e.code === 'ENOENT' ? '원래 자리에 파일이 없어요' : String((e && e.code) || e) }));
-      if (!s.ok) return { status: s.changed ? 'changed' : 'missing', why: s.why };
+      const s = await readChecked(a.path, a.sha256, true).catch((e) => ({ ok: false, why: String((e && e.code) || e) }));
+      if (!s.ok) return { status: s.changed ? 'changed' : 'missing', why: s.missing ? '원래 자리에 파일이 없어요' : s.link ? `원래 자리가 ${s.why}` : s.why };
       await writeCopy(a.sha256, s.bytes);
       return { status: 'ok', from: 'source', bytes: new Uint8Array(s.bytes) };
     } catch (e) { return { status: 'error', why: String((e && e.message) || e) }; }
