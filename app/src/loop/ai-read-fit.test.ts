@@ -1,6 +1,6 @@
 /** FX-03 readWorkText — 어떤 크기에서도 온전한 JSON · 뺀 것을 말함 · 범위 읽기. 등급: unit(순수 함수). */
 import { describe, expect, it } from 'vitest'
-import { readRange, readWorkText } from './ai-read-fit.ts'
+import { READ_MIN_CHARS, readRange, readWorkText } from './ai-read-fit.ts'
 
 const node = (i: number, code = 'x'.repeat(900)) => ({ id: `n${i}`, label: `노드 ${i}`, kind: i === 0 ? 'output' : 'expr', ports: [{ id: 'out' }], code })
 const chain = (n: number) => ({ nodes: Array.from({ length: n }, (_, i) => node(i)), edges: Array.from({ length: n - 1 }, (_, i) => ({ id: `e${i}`, from: `n${i + 1}.out`, to: `n${i}.in` })), kinds: [] })
@@ -73,6 +73,29 @@ describe('FX-03 readWorkText', () => {
     const k = JSON.parse(readWorkText(chain(3), seq(2, 3), {}, { focus: ['n1'], hops: 0 }))
     expect(k.nodes.map((x: { id: string }) => x.id)).toEqual(['n1'])
     expect(k.sequencer.tracks[0].clips).toMatchObject({ count: 3 }) // 노드만 골랐으면 시퀀서도 범위 밖 = 요약
+  })
+  it('검토2 ①: keep에 아주 큰 글 값이 있어도 revision은 늘 남고, 큰 글은 omitted로 표시(빠지지 않음)', () => {
+    for (const g of [chain(3), chain(400)]) {
+      const t = readWorkText(g, null, { revision: '9', huge: 'x'.repeat(160_000), staged: [{ a: 1 }] }, {}, 150_000)
+      expect(t.length).toBeLessThanOrEqual(150_000)
+      const j = JSON.parse(t)
+      expect(j.revision).toBe('9'); expect(j.huge.omitted.chars).toBe(160_002); expect(j.staged).toEqual([{ a: 1 }])
+    }
+    const tiny = JSON.parse(readWorkText(chain(400), seq(4, 50), { revision: '9', huge: 'x'.repeat(160_000), staged: Array(200).fill({ k: 'v'.repeat(50) }) }, {}, 2_000))
+    expect(tiny.revision).toBe('9')
+  })
+  it('검토2 ②: 상한 최소값(READ_MIN_CHARS) 아래는 거절 · 최소값에서도 큰 작품이 상한 안 + revision', () => {
+    expect(() => readWorkText(chain(3), null, {}, {}, READ_MIN_CHARS - 1)).toThrow(/READ_MIN_CHARS|상한/)
+    for (const n of [3, 400, 3000]) {
+      const t = readWorkText(chain(n), seq(3, 100), { revision: 'r1', staged: Array(50).fill({ add: 'expr', code: 'q'.repeat(200) }) }, {}, READ_MIN_CHARS)
+      expect(t.length).toBeLessThanOrEqual(READ_MIN_CHARS); expect(JSON.parse(t).revision).toBe('r1')
+    }
+  })
+  it('검토2 ③: 범위 때문에 줄인 시퀀서는 "범위 읽기"라고, 커서 줄인 것은 "커서"라고 적음', () => {
+    const r = JSON.parse(readWorkText(chain(3), seq(2, 3), {}, { focus: ['n1'] }))
+    expect(r.sequencer.omitted.note).toMatch(/범위 읽기/); expect(r.sequencer.omitted.note).not.toMatch(/커서/)
+    const b = JSON.parse(readWorkText(chain(3), seq(6, 400), {}, {}))
+    expect(b.sequencer.omitted.note).toMatch(/커서/)
   })
 })
 
