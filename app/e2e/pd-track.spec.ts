@@ -47,6 +47,8 @@ test('@realtime Pd 트랙: 켜기 → 재생(Pd wasm 소리 · 적용 = 목표) 
   await text.fill('obj 10 10 osc~ 220;\nobj 10 40 *~ 0.2;\nobj 10 70 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 2 1;\n')
   await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()
   await expect(panel).toContainText('상자 3개 · 선 3개')
+  await expect(panel.getByRole('status', { name: 'Pd 처리기 상태' })).toContainText(/DSP 다시 짜기 (1 ms 미만|[\d.]+ ms)/) // 2차 검토: 다시 지은 뒤 DSP 다시 짜기 시간을 화면에
+  await panel.screenshot({ path: 'test-results/pd-health.png' })
   // 나쁜 글은 넣지 않음(작품 검사)
   await text.fill('obj 10 10 osc~;\nrm -rf;\n')
   await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()

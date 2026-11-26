@@ -143,7 +143,8 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     /** 보이스 i(번호 i+1)의 음 id(-1 빔)·음높이·세기·켠 차례 */ vId: Float64Array; vPitch: Float32Array; vVel: Float32Array; vAge: Float64Array; clock: number
     /** 통째 다시 짓기: 대기 글 · 지우는 중 · 짓는 중인 글과 보낸 자리 · 실패하면 되돌릴 글 */ want: string | null; clearing: boolean; building: string | null; bpos: number; back: string | null
     /** 지금 이득(0..1) · 받지 못한 글의 이유 · 미리 못 보내고 그 프레임에 보낸 음 수(예약 칸 모자람) · 시계 넘침 수 */ gain: number; note: string; late: number; overflow: number
-    /** 마지막으로 받은 작품 글 · 앞 글로 되돌리는 중 · 실패로 멈춤(DSP 꺼짐) · 마지막 DSP 다시 짜기 ms와 횟수 · 쓴 가장 큰 보이스 번호 */ req: string; restoring: boolean; dead: boolean; dspMs: number; dspN: number; maxVoice: number }
+    /** 마지막으로 받은 작품 글 · 앞 글로 되돌리는 중 · 실패로 멈춤(DSP 꺼짐) · 마지막 DSP 다시 짜기 ms와 횟수 · 쓴 가장 큰 보이스 번호 */ req: string; restoring: boolean; dead: boolean; dspMs: number; dspN: number; maxVoice: number
+    /** 지금 한 번에 지울 상자 수(잰 시간으로 맞춤) */ cslice: number }
   /** 패치에 있는 [s cw_out_…]·[send cw_out_…](같은 Pd 물체 — SEMPORT-05)를 모두 듣기(지은 뒤 — 정규식 없이 훑음 · 새 이름만 글이 생김) */
   function hear(p: P) {
     if (!p.eng) return
@@ -163,7 +164,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     const mod = getModule()
     const p: P = { engine: 'pd', patch: g.patch, eng: null, noteId: -1, noteP: 0, noteV: 0, waiting: !mod, buf: new Float32Array(BLOCK * 2), at: BLOCK, heard: new Set(),
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
-      want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, maxVoice: 0 }
+      want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, maxVoice: 0, cslice: PD_CLEAR_SLICE }
     if (mod) { const eng = pdEngine(mod, SR); if (eng.ok) { eng.fudi(g.patch); eng.fudi('__dsp 1;') } p.eng = eng; hear(p) }
     return p
   }
@@ -201,7 +202,11 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
       p.building = p.want; p.want = null; p.bpos = 0; p.clearing = true
       e.fudi('__dsp 0;') // DSP를 끈 채 지우고 지음 — 상자마다 DSP 사슬을 다시 짜지 않게
     }
-    if (p.clearing) { const r = e.clearSome(PD_CLEAR_SLICE); if (r < 0) { halt(p, NOTE_CLEAR); return } if (r > 0) return; p.clearing = false; return }
+    if (p.clearing) { // 한 번에 지울 상자 수를 잰 시간에 맞춤(상자마다 선 수가 달라 개수만으로는 시간이 안 정해짐 — 2차 검토): 0.5 ms 넘으면 반, 0.125 ms 밑이면 두 배(1..PD_CLEAR_SLICE)
+      const t0 = clock(), r = e.clearSome(p.cslice), d = clock() - t0
+      if (d > 0.5 && p.cslice > 1) p.cslice >>= 1; else if (d < 0.125 && p.cslice < PD_CLEAR_SLICE) p.cslice <<= 1
+      if (r < 0) { halt(p, NOTE_CLEAR); return } if (r > 0) return; p.clearing = false; return
+    }
     if (p.building === null) return
     const t = p.building, end = afterStatements(t, p.bpos, PD_BUILD_SLICE)
     if (end > p.bpos && e.fudiRange(t, p.bpos, end) < 0) { // 엔진이 거절(검토 ④)

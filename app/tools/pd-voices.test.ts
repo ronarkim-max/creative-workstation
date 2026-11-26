@@ -182,6 +182,17 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     for (let s = 64; s < 128; s++) { const last = ontime.filter((e) => e.f <= s).at(-1)!; expect(L[s], `표본 ${s}`).toBe(last.pitch) }
     expect(L[128]).toBe(600) // 늦은 것은 차례대로 다음 블록 처음 → 마지막 음
   })
+  it('2차 예전 wasm(pde_at_free·pde_clear_some 없음): 칸 수를 모르면 미리 보내지 않음 → 한 블록 100음이 먼저 가지 않고 차례대로 다음 블록 처음(늦음으로 셈) · 지우기는 clear 한 번', () => {
+    const W = (globalThis as any).WebAssembly, Orig = W.Instance
+    W.Instance = function (m: object, imp: object) { const i = new Orig(m, imp), ex: Record<string, unknown> = { ...i.exports }; delete ex.pde_at_free; delete ex.pde_clear_some; return { exports: ex } }
+    try {
+      const { k, p, L, ev } = crowd(100)
+      const first = ev.filter((e) => e.f === 64).at(-1)!.pitch // 블록 처음(64)에 든 음만 제때
+      for (let s = 64; s < 128; s++) expect(L[s], `표본 ${s}`).toBe(first) // 뒤 음이 먼저(블록 처음에) 가서 덮지 않음
+      expect(L[128]).toBe(100); expect(k.health(p).late).toBe(ev.filter((e) => e.f > 64).length); expect(k.health(p).overflow).toBe(0)
+      expect(p.eng!.atFree()).toBe(0); expect(p.eng!.clearSome(4)).toBe(0); expect(JSON.parse(p.eng!.graph()).objects.length).toBe(0)
+    } finally { W.Instance = Orig }
+  })
   it('검토 ③⑤ 다시 짓는 중에 켠 음·걸려 있던 음은 다 지은 뒤 새 그래프에 보냄(예전: 받을 곳 없는 때 보내고 끝 → 영영 안 감)', () => {
     const k = pdKernel(48000, () => mod)
     const pad = Array.from({ length: 40 }, (_, i) => `obj ${i} 300 f`) // 수신기를 뒤쪽 문장에(16문장씩 지으므로 몇 블록 뒤에 생김)
@@ -297,6 +308,7 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     const h = k.health(p); expect(h.building).toBe(false); expect(h.dspMs).toBeGreaterThanOrEqual(0); expect(h.dspN).toBe(1)
     expect(pdHealthText(h, false)).toMatch(/DSP 다시 짜기 [\d.]+ ms/)
     expect(pdHealthText({ ...h, building: true }, false)).toMatch(/다시 짓는 중/)
+    expect(pdHealthText({ ...h, dspMs: 0 }, false)).toMatch(/DSP 다시 짜기 1 ms 미만/)
     expect(pdHealthText({ ...h, maxVoice: 9 }, true)).toMatch(/보이스 8까지/)
   })
   it('2차 P2 지우기 실패(-1)는 끝난 것으로 치지 않음 — 조용 + 이유', () => {
@@ -306,6 +318,16 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     p.eng!.clearSome = () => -1
     const L = run(k, p, 50)
     expect(Math.max(...Array.from(L, Math.abs))).toBe(0); expect(k.health(p).note).toMatch(/지우기/)
+  })
+  it('2차 P1 지우기 한 번의 상자 수를 잰 시간에 맞춤(느리면 반으로 — 상자마다 선 수가 달라 개수만으로는 시간이 안 정해짐)', () => {
+    const k = pdKernel(48000, () => mod)
+    let p = k.build({ engine: 'pd', patch: long(220, 200) }, null); run(k, p)
+    p = k.build({ engine: 'pd', patch: long(330, 3) }, p)
+    const ns: number[] = [], cs = p.eng!.clearSome.bind(p.eng!)
+    p.eng!.clearSome = (n: number) => { ns.push(n); const t = performance.now(); while (performance.now() - t < 1); return cs(n) } // 부를 때마다 1 ms 넘게
+    run(k, p)
+    expect(ns.slice(0, 6)).toEqual([32, 16, 8, 4, 2, 1]); expect(Math.max(...ns.slice(5))).toBe(1)
+    expect(JSON.parse(p.eng!.graph()).objects[0].text).toBe('osc~ 330') // 다 지우고 새로 지음
   })
   it('2차 P2 바꿔 끼우기 전(소리 줄이는 중)에 앞 글로 돌아오면(Undo) 지우지 않고 취소 — 상자 상태 그대로', () => {
     const k = pdKernel(48000, () => mod)

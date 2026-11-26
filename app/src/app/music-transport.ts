@@ -8,6 +8,7 @@
  * - 장치: 우리 AudioContext 하나(앱 소리 켜기와 따로 — 음악만 울림). 세대(epoch) = 새 AudioContext마다 +1, 옛 세대 메시지는 처리기가 버림.
  *   듣기 보호는 앱 FM 소리와 같은 설정(볼륨 상한 MAX_VOLUME · 리미터 -12dB/12:1)을 지남. ASSUMPTION(Claude 2026-11-15): 앱 FM 소리 엔진과 섞지 않고 따로 둠 — 음악만 듣게.
  */
+import type { PdHealthReport } from './pd-health-text.ts'
 import { cardinalBytes, loadCardinal } from './cardinal-wasm-load.ts'
 import { loadPd, pdBytes } from './pd-wasm-load.ts'
 import type { MusicSection } from '../model/music.ts'
@@ -34,8 +35,6 @@ export interface MusicReport { frame: number; missed: number; late: number; over
   pdWasm?: boolean; trackOut?: Record<string, Record<string, number>>
   /** W1 검토 ①④: Pd 트랙 건강(트랙 id → 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 다시 짓기 거절/실패 이유) — 문제 있는 트랙만 */
   pdHealth?: Record<string, PdHealthReport> }
-/** pd-kernel.ts PdHealth와 같은 꼴(처리기 → 메인) */
-export interface PdHealthReport { late: number; overflow: number; note: string; building: boolean; stale: boolean; dspMs: number; dspN: number; maxVoice: number }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
