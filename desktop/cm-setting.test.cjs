@@ -13,7 +13,7 @@ function hub() {
   return async (b) => {
     if (b.list) return b.server === 'max' ? { ok: true, tools: ['get_objects_in_patch', 'add_max_object', 'remove_max_object', 'set_number', 'check_signal_safety'], schemas: {} } : { ok: false, error: 'no' };
     if (b.server === 'max' && b.remove) { for (const v of b.remove) max.delete(v); return { ok: true, text: 'removed' }; }
-    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })) }) };
+    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })), ...(hub.big ? { pad: 'é"'.repeat(80000) } : {}) }) };
     if (b.tool === 'add_max_object') { max.add(b.args.varname); return { ok: true, text: '{"success": true}' }; }
     if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
     return { ok: true, text: '{}' };
@@ -112,4 +112,24 @@ test('검토 ⑤: 믿을 수 없는 쪽(창 밖 프레임)이 보낸 설정은 �
   assert.throws(() => h['cw:code-mode-set']({ trusted: false }, { on: true }), /untrusted/);
   assert.equal(S.state.on, false);
   assert.deepEqual(h['cw:code-mode-set']({ trusted: true }, { on: true }).effective, { hybrid: true, write: true });
+});
+
+test('검토2 FX-03④: cm_execute 답이 100,000자를 넘어도 AI가 받는 글은 온전한 JSON(잘렸다는 표시와 함께) — slice로 깨지지 않음', async () => {
+  const i = ipc();
+  const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) });
+  await i.set({ on: true });
+  const p = await ai.prepare({ apps: ['max'] });
+  try {
+    const run = ai._run();
+    const r = await ai._call(run, run.servers, 'cm_execute', { code: "return Array.from({ length: 3000 }, (_, k) => ({ k, s: 'é\"'.repeat(30) }));" });
+    assert.ok(r.text.length <= 100000, String(r.text.length));
+    let j; assert.doesNotThrow(() => { j = JSON.parse(r.text); }, r.text.slice(-200));
+    if (r.text.length > 90000 || (j && j.truncated)) assert.match(JSON.stringify(j.truncated || {}), /지어내지/);
+    // 직접 도구 길(done)도 같은 정직한 줄임: 15만 자 Max 읽기 답 → 온전한 JSON + truncated 표시
+    hub.big = true;
+    const big = await ai._call(run, run.servers, 'max_get_objects_in_patch', {});
+    assert.ok(big.text.length <= 100000, String(big.text.length));
+    const b = JSON.parse(big.text);
+    assert.equal(b.truncated.chars > 100000, true); assert.match(b.truncated.note, /지어내지/); assert.equal(typeof b.head, 'string');
+  } finally { hub.big = false; await p.finish(); }
 });

@@ -1,4 +1,5 @@
 'use strict';
+const { clipText } = require('./cm-clip.cjs');
 /**
  * AI-MCP-01 — AI 부름은 항상 MCP로(사용자 2026-11-18 23:06 원문: "가능하면은 내가 항상 AI한테 요청을 할 때 항상 MCP를 사용하게 해. 항상 MCP를 사용하게 해.").
  * 23:05 원문: "블렌더 MCP로 내 앱 안에서 실행하고 있는 MCP를 조작하지 못한다고? 어차피 똑같은 블렌더인데? 똑같은 블렌더를 똑같은 클로드가 조작하는데 안 된다고?"
@@ -216,7 +217,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (cmw.handles(name, m)) { // CM-03: 쓰기 façade(후보까지만 — 채택은 사람: codeModeWrite.commit)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
       const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode-write' }; run.calls.push(rec);
-      const r = await cmw.call(name, args, { key: run, av: run.servers, session: () => session(run), ext: require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run }) }); rec.ok = !r.isError; return { text: String(r.text).slice(0, 100000), isError: !!r.isError }; // CM-05: 이 부름의 연결 상태로(다른 부름 것 아님) // CMO-CAPS: mcp 길 = 이 부름의 같은 call · Max·TD run 되돌리기
+      const r = await cmw.call(name, args, { key: run, av: run.servers, session: () => session(run), ext: require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run }) }); rec.ok = !r.isError; return { text: clipText(r.text), isError: !!r.isError }; // CM-05: 이 부름의 연결 상태로(다른 부름 것 아님) // CMO-CAPS: mcp 길 = 이 부름의 같은 call · Max·TD run 되돌리기
     }
     if (m.cm && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
@@ -230,7 +231,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       }
       const r = await run.cm.call(name, args);
       rec.ok = !r.isError;
-      return { text: String(r.text).slice(0, 100000), isError: !!r.isError };
+      return { text: clipText(r.text), isError: !!r.isError };
     }
     // CM-05: 직접 길 쓰기도 같은 자원 lock — Code Mode run(미리 보기 포함)이 잡고 있으면 기다리고, 넘으면 거절(섞지 않음). broker가 부른 것은 그 run(holder)로 재진입
     const res0 = cmLock.resourceOfDirect(checkCall(name, args, { av, calls: 0, mineMax: new Set(run.writes.max.map((w) => w.varname)) }));
@@ -246,7 +247,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     if (pc.limit) return { isError: true, text: pc.detail };
     const rec = { at: now(), name, ok: false, target: pc.target || '' };
     run.calls.push(rec);
-    const done = (text, isError = false) => { rec.ok = !isError; return { text: String(text).slice(0, 100000), isError }; };
+    const done = (text, isError = false) => { rec.ok = !isError; return { text: clipText(text), isError }; };
     if (!pc.ok) return done(pc.detail, true);
     args = pc.args;
     if (pc.app === 'blender') {

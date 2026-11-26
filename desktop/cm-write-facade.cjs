@@ -1,4 +1,5 @@
 'use strict';
+const { clipText } = require('./cm-clip.cjs'); // 검토2 FX-03④: 정직한 줄임(JSON 안 깨짐)
 /**
  * CODE-MODE-HYBRID-01 CM-03 — 쓰기 Code Mode façade(기본 꺼짐: CW_CODE_MODE=hybrid-preview **그리고** CW_CODE_MODE_WRITE=1).
  * AI가 보는 도구: cm_execute(code, intent) · cm_rollback(runId) · cm_inspect(runId) (+ 읽기 façade의 cm_search·cm_describe는 그대로).
@@ -54,9 +55,9 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
   const inspect = (runId) => (recs.has(runId) ? { ...recs.get(runId), tx: tx.state(runId), journal: tx.broker.inspect(runId) } : null);
   async function call(name, args = {}) {
     try {
-      if (name === 'cm_execute') { const r = await execute(args); const { code: _c, ...rr } = r; return { isError: r.status === 'rejected' || r.state === 'blocked', text: JSON.stringify(rr).slice(0, 100000) }; }
+      if (name === 'cm_execute') { const r = await execute(args); const { code: _c, ...rr } = r; return { isError: r.status === 'rejected' || r.state === 'blocked', text: clipText(JSON.stringify(rr)) }; }
       if (name === 'cm_rollback') { if (!recs.has(String(args.runId))) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; const r = await tx.rollback(String(args.runId), 'AI가 취소'); return { isError: r.status !== 'ok', text: JSON.stringify(r) }; }
-      if (name === 'cm_inspect') { const r = inspect(String(args.runId)); return r ? { text: JSON.stringify(r).slice(0, 100000) } : { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; }
+      if (name === 'cm_inspect') { const r = inspect(String(args.runId)); return r ? { text: clipText(JSON.stringify(r)) } : { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; }
     } catch (e) { return { isError: true, text: `${(e && e.code) || 'error'}: ${String((e && e.message) || e).slice(0, 300)}` }; }
     return { isError: true, text: `모르는 쓰기 façade 도구: ${name}` };
   }
@@ -142,9 +143,9 @@ function aiMcpWriteHook({ on: on0 = () => codeModeWriteOn(), mode = null, car, w
         const job = await cr.explore({ code: args.code, intent: args.intent, seeds: args.seeds });
         if (job.jobId) { jobOwner.set(job.jobId, cr); while (jobOwner.size > 50) jobOwner.delete(jobOwner.keys().next().value); }
         push({ kind: 'job', job });
-        return { isError: job.status === 'rejected', text: JSON.stringify(job).slice(0, 100000) };
+        return { isError: job.status === 'rejected', text: clipText(JSON.stringify(job)) };
       }
-      if (name === 'cm_procedures') return { text: JSON.stringify(cr.registered()).slice(0, 100000) };
+      if (name === 'cm_procedures') return { text: clipText(JSON.stringify(cr.registered())) };
       const r = await fa.call(name, args);
       if (name === 'cm_execute') { try { const id = JSON.parse(r.text).runId; if (id) push({ kind: 'run', run: cr.view(fa.inspect(id)) }); } catch { /* 답 글 그대로 */ } }
       if (name === 'cm_rollback' && args && args.runId && owner(String(args.runId)) === fa) push({ kind: 'run', run: cr.view(fa.inspect(String(args.runId))) });

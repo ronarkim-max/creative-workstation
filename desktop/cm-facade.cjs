@@ -1,4 +1,5 @@
 'use strict';
+const { clipText } = require('./cm-clip.cjs'); // 검토2 FX-03④: 정직한 줄임(JSON 안 깨짐)
 /**
  * CODE-MODE-HYBRID-01 CM-02 — MCP façade: Claude 구독 CLI의 'cw' MCP 서버에 **작은 도구 네 개**만 더한다(모든 외부 스키마를 한꺼번에 내보내지 않음).
  *   cm_search(query, app?, limit?) · cm_describe(ids) · cm_execute(code, intent?) · cm_inspect(runId)
@@ -91,13 +92,13 @@ function createFacade({ sandbox, capabilities, callTool, project = () => ({}), n
     const r = await sandbox.run({ runId, code, handle });
     rec.ended = now(); rec.status = r.status; rec.result = r.value ?? null; rec.error = r.error || null; rec.stats = r.stats || null; rec.logs = r.logs || [];
     rec.artifacts = new Map([...rec.artifacts].slice(-20)); // 끝난 실행: inspect용으로 조금만
-    return { isError: r.status !== 'ok', text: JSON.stringify(view(rec, true)).slice(0, 100000) };
+    return { isError: r.status !== 'ok', text: clipText(JSON.stringify(view(rec, true))) };
   }
   function view(rec, withValue) { return { runId: rec.runId, status: rec.status, intent: rec.intent, ...(withValue ? { value: rec.result } : {}), error: rec.error, stats: rec.stats, calls: rec.calls, logs: rec.logs, artifacts: [...rec.artifacts.keys()] }; }
   function inspect({ runId } = {}) {
     const rec = runs.get(String(runId));
     if (!rec) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` };
-    return { isError: false, text: JSON.stringify(view(rec, true)).slice(0, 100000) };
+    return { isError: false, text: clipText(JSON.stringify(view(rec, true))) };
   }
   /** façade 도구 하나 — 답: { text, isError } */
   async function call(name, args) {
@@ -153,7 +154,7 @@ function brokerFacade({ sandbox, broker, project, now, maxRuns }) {
     const r = await sandbox.run({ runId: rec.runId, code, handle: sdk(rec) });
     try { await broker.endRun(rec.runId); } catch { /* 이미 끝남 */ }
     rec.result = { runId: rec.runId, status: r.status, value: r.value ?? null, error: r.error || null, stats: r.stats || null, logs: r.logs || [], artifacts: [...rec.artifacts.keys()] };
-    return { isError: r.status !== 'ok', text: JSON.stringify(rec.result).slice(0, 100000) };
+    return { isError: r.status !== 'ok', text: clipText(JSON.stringify(rec.result)) };
   }
   async function call(name, args) {
     try {
@@ -163,7 +164,7 @@ function brokerFacade({ sandbox, broker, project, now, maxRuns }) {
       if (name === 'cm_inspect') {
         const rec = runs.get(String(args && args.runId));
         if (!rec) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` };
-        return { text: JSON.stringify({ ...rec.result, journal: broker.inspect(rec.runId) }).slice(0, 100000) };
+        return { text: clipText(JSON.stringify({ ...rec.result, journal: broker.inspect(rec.runId) })) };
       }
     } catch (e) { return { isError: true, text: `${(e && e.code) || 'error'}: ${String((e && e.message) || e).slice(0, 300)}` }; }
     return { isError: true, text: `모르는 façade 도구: ${name}` };
