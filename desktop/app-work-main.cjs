@@ -35,6 +35,7 @@ function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-w
       if (!send({ id, op: q.op, ...cm, ...(q.op === 'apply' ? { steps: q.steps } : {}), ...(q.op === 'recipe' ? { name: q.name, params: q.params || {} } : {}), ...(q.op === 'music' ? { ops: q.ops } : {}), ...(q.op === 'read' || q.op === 'cm-read' ? readArgs(q) : {}) })) { clearTimeout(t); waiting.delete(id); rej(new Error('화면이 없어요')); }
     });
   }
+  require('./cm-setting.cjs').setupCodeModeSetting({ ipcMain, assertTrustedFrame }); // CM-08 설정 한 줄(main.cjs 무변경)
   return { ask, cm: require('./cm-adopt-main.cjs').setupCmAdopt({ ipcMain, window, assertTrustedFrame }) }; // CM-06: 사람 채택 자리(기존 AI 카드) — main.cjs 무변경
 }
 

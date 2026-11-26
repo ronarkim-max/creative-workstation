@@ -72,7 +72,7 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
   return { call, execute, commit, cancel, rollback: (id) => tx.rollback(id, '사람이 버림'), undoExt: (id) => tx.undoExt(id), inspect, tx };
 }
 
-const codeModeWriteOn = (env = process.env) => env.CW_CODE_MODE === 'hybrid-preview' && env.CW_CODE_MODE_WRITE === '1';
+const codeModeWriteOn = (env = process.env) => require('./cm-setting.cjs').writeOn(env); // CM-08: 환경변수 둘 또는 화면 설정
 
 module.exports = { WRITE_TOOLS, createWriteFacade, codeModeWriteOn };
 
@@ -81,9 +81,10 @@ module.exports = { WRITE_TOOLS, createWriteFacade, codeModeWriteOn };
  * 앱 작품 연결(av.app)은 화면 질문(work.ask)이 있으면 켜짐 — 화면이 cm-work 작품을 안 넣었으면 begin이 baseline을 못 잡아 정직하게 거절.
  * 채택(commit)은 사람만: ai-mcp가 돌려주는 codeModeWrite.commit(runId, {parts}) — 화면 승인 단추 연결은 다음 작업(CM-03 문서 5절).
  */
-function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, pd = null, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now, locks = require('./cm-lock.cjs').shared }) {
+function aiMcpWriteHook({ on: on0 = () => codeModeWriteOn(), car, work, pd = null, sandbox, registry = () => require('./cm-registry.cjs').createRegistry(), journal = () => require('./cm-journal.cjs').createJournal(), now = Date.now, locks = require('./cm-lock.cjs').shared }) {
   // CM-05(세션 오염): ai-mcp 부름(key)마다 façade 하나(그 부름의 연결 상태 av로) · 채택·취소·카드는 runId → 그 façade(byRun). lock은 앱 본체 하나(shared)라 부름이 달라도 같은 Blender는 직렬.
   // CM-06: façade마다 창작(실험·재현·절차) 하나 — 절차 후보·등록은 모든 부름이 함께 봄(procs 하나) · 실험 job은 그 job을 만든 façade로(jobOwner)
+  const on = () => (typeof on0 === 'function' ? !!on0() : !!on0); // CM-08: 설정을 부름마다 읽음
   const byKey = new WeakMap(), byRun = new Map(), crOf = new WeakMap(), jobOwner = new Map(), procs = new Map();
   const cm = work && work.cm; // CM-06: 사람 채택 자리(cm-adopt-main.cjs — 기존 AI 카드로 미리 보기를 보내고 채택·되돌리기를 받음)
   let lastAv = {}; // ctx 없이 부른 곳(시험·직접 host)만 — ai-mcp 부름은 늘 ctx.av(그 부름 것)
@@ -120,18 +121,18 @@ function aiMcpWriteHook({ on = codeModeWriteOn(), car, work, pd = null, sandbox,
   };
   const push = (x) => { try { if (cm && x) cm.notify(x); } catch { /* 화면 없음 — 후보는 host에 남음 */ } };
   return {
-    on,
+    get on() { return on() },
     /** 그 부름의 도구 목록에 쓰기 façade(읽기 façade의 cm_execute를 쓰기 쪽으로 바꿈) + CM-06 실험·절차 목록 */
     tools(tools, av) {
-      if (!on) return tools;
+      if (!on()) return tools;
       if (av) lastAv = av;
       const inspect = { name: 'cm_inspect', description: 'Code Mode: status, journal and diff of a run started by cm_execute in this session.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } };
       const { CREATE_TOOLS } = require('./cm-create.cjs');
       return [...tools.filter((t) => t.name !== 'cm_execute' && t.name !== 'cm_inspect'), ...WRITE_TOOLS, inspect, ...CREATE_TOOLS];
     },
     /** CM-06: 창작 경로(첫 짓기·대화 수정·실험·구조 분석)에 Code Mode를 기본 후보로 — 켜졌을 때만 MCP 안내에 한 단락 */
-    note: (text, tools) => (on && Array.isArray(tools) && tools.some((t) => t.name === 'cm_execute') ? `${text}\n\n${require('./cm-create.cjs').CODE_MODE_NOTE}` : text),
-    handles: (name) => on && /^cm_(execute|rollback|inspect|explore|procedures)$/.test(name),
+    note: (text, tools) => (on() && Array.isArray(tools) && tools.some((t) => t.name === 'cm_execute') ? `${text}\n\n${require('./cm-create.cjs').CODE_MODE_NOTE}` : text),
+    handles: (name) => on() && /^cm_(execute|rollback|inspect|explore|procedures)$/.test(name),
     async call(name, args, ctx) {
       const fa = facadeFor(ctx), cr = crOf.get(fa);
       if (name === 'cm_explore') {
