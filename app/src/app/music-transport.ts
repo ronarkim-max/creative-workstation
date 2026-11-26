@@ -31,7 +31,9 @@ export interface MusicReport { frame: number; missed: number; late: number; over
   /** CARDINAL-WASM-01: 처리기가 카디널 엔진 wasm 모듈을 받았나 */
   cardinalWasm?: boolean
   /** PD-LITE-01: 처리기가 Pd wasm을 받았나 · Pd 트랙의 [s cw_out_…] 값(트랙 id → 이름 → 값) */
-  pdWasm?: boolean; trackOut?: Record<string, Record<string, number>> }
+  pdWasm?: boolean; trackOut?: Record<string, Record<string, number>>
+  /** W1 검토 ①④: Pd 트랙 건강(트랙 id → 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 다시 짓기 거절/실패 이유) — 문제 있는 트랙만 */
+  pdHealth?: Record<string, { late: number; overflow: number; note: string }> }
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 

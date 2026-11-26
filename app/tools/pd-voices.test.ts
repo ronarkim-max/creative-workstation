@@ -14,7 +14,7 @@ import { pdKernel } from '../src/worklets/pd-kernel.ts'
 import { setPdModule } from '../src/worklets/pd-module.ts'
 import { addTrack, paintSteps } from '../src/model/music-edit.ts'
 import { emptyMusic, musicProblems, type MusicSection } from '../src/model/music.ts'
-import { pdProblems } from '../src/model/music-pd.ts'
+import { PD_DEFAULT_PATCH, pdProblems } from '../src/model/music-pd.ts'
 import { renderMusic } from '../src/loop/music-render.ts'
 
 // oxlint-disable-next-line no-explicit-any
@@ -67,8 +67,10 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     // 단음 계약: [r cw_pitch] → sig~ 는 예전처럼 마지막 음(67)
     const mono = renderMusic(pdMusic(fudi(['obj 10 10 r cw_pitch', 'obj 10 40 sig~', 'obj 10 70 dac~', 'connect 0 0 1 0', 'connect 1 0 2 0']), [0], (x) => ({ ...x, tracks: x.tracks.map((t) => ({ ...t, steps: t.steps.map((s, i) => (i === 0 ? { ...s, pitches: [60, 64, 67] } : s)) })) })), { sampleRate: 48000 })
     expect(mono.L[1000]! / mono.L[5000]!).toBeCloseTo(1, 6)
-    const g = mono.L[1000]! / 67 // 트랙·마스터 이득
-    expect(mono.L[1000]! / g).toBeCloseTo(67, 3)
+    // 이득은 따로 잰 기준으로(같은 트랙에 [sig~ 1] — 상수 1이 나오는 패치): 출력 / 기준 = 67
+    const one = renderMusic(pdMusic(fudi(['obj 10 10 sig~ 1', 'obj 10 70 dac~', 'connect 0 0 1 0']), [0]), { sampleRate: 48000 })
+    expect(one.L[1000]!).toBeGreaterThan(0)
+    expect(mono.L[1000]! / one.L[1000]!).toBeCloseTo(67, 3)
     setPdModule(null)
   })
   it('FX-07 보이스 번호: 겹치는 음은 다른 보이스 · 놓은 보이스는 다시 씀 · 같은 보이스로 켬/끔이 짝(kernel 직접)', () => {
@@ -127,13 +129,13 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     let jump = 0; for (let i = 1; i < 24000; i++) jump = Math.max(jump, Math.abs(L[i]! - L[i - 1]!))
     expect(jump).toBeLessThan(0.01) // 사인 0.1 × 2π·330/48000 ≈ 0.0043 + 줄이기 기울기 — 위상이 튀면(예전) 0.1 가까이
     const zc = (x: Float32Array) => { let c = 0; for (let i = 1; i < x.length; i++) if (x[i - 1]! < 0 && x[i]! >= 0) c++; return c }
-    expect(zc(L.subarray(12000, 24000))).toBe(83) // 330 Hz × 0.25 s ≈ 82.5
+    expect([82, 83]).toContain(zc(L.subarray(12000, 24000))) // 330 Hz × 0.25 s = 82.5(위상에 따라 82·83)
     expect(Math.max(...Array.from(L.subarray(12000, 24000), Math.abs))).toBeCloseTo(0.1, 2)
     // 실패: ASCII 밖 글(엔진이 받지 못함) → 앞 그래프(330)가 계속 소리 냄 · 상태에 이유
     const c = k.build({ engine: 'pd', patch: sine(440) + '\ntext 1 1 가;' }, b)
     for (let o = 24000; o < 48000;) { const n = Math.min(128, 48000 - o); k.process(c, L, R, o, n); o += n }
-    expect(zc(L.subarray(36000, 48000))).toBe(83)
-    expect(k.status(c)).toBe('ok'); expect(k.note(c)).toMatch(/ASCII/)
+    expect([82, 83]).toContain(zc(L.subarray(36000, 48000)))
+    expect(k.status(c)).toBe('ok'); expect(k.health(c).note).toMatch(/ASCII/)
   })
   it('FX-09 큰 패치(상자 801·연결 800): 처리기 블록 하나에 문장 16개까지만 지음(DSP 끈 채) · 다 지은 구조 = 한 번에 지은 구조 · 그동안 조용 → 다시 키움', () => {
     const k = pdKernel(48000, () => mod)
@@ -142,8 +144,8 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     const L = new Float32Array(64), R = new Float32Array(64)
     k.process(a, L, R, 0, 64)
     const b = k.build({ engine: 'pd', patch: big }, a)
-    const eng = b.eng!, orig = eng.fudi.bind(eng); let most = 0, calls = 0
-    eng.fudi = (t: string) => { const n = (t.match(/;/g) ?? []).length; if (!/^__dsp|^clear/.test(t)) { most = Math.max(most, n); calls++ } return orig(t) }
+    const eng = b.eng!, orig = eng.fudiRange.bind(eng); let most = 0, calls = 0
+    eng.fudiRange = (t: string, s0: number, e0: number) => { const n = (t.slice(s0, e0).match(/;/g) ?? []).length; if (!/^__dsp|^clear/.test(t)) { most = Math.max(most, n); calls++ } return orig(t, s0, e0) }
     let blocks = 0; while (b.want !== null || b.building !== null) { k.process(b, L, R, 0, 64); blocks++; if (b.building !== null) expect(Math.max(...Array.from(L, Math.abs))).toBe(0) }
     expect(most).toBeLessThanOrEqual(16); expect(calls).toBe(Math.ceil(1601 / 16))
     const ref = k.build({ engine: 'pd', patch: big }, null)
@@ -152,4 +154,99 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     expect(Math.max(...Array.from(L, Math.abs))).toBeGreaterThan(0.01) // 다 짓고 키운 뒤 소리
     expect(blocks).toBeGreaterThan(100)
   })
+
+  // ---------------------------------------------------------------- Codex 검토(REVIEW_CODEX_W1_PD) 뒤 — 고치기 전 코드에서 실패하는 것부터
+  // 받는 곳 넷이 다 있어야 음마다 예약 칸 넷~다섯을 씀(검토 재현과 같은 꼴)
+  const PITCH_VL = fudi(['obj 10 10 r cw_pitch', 'msg 10 40 \\$1 0', 'obj 10 70 vline~', 'obj 10 100 dac~', 'obj 200 10 r cw_vel', 'obj 200 40 r cw_gate', 'obj 200 70 r cw_note', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 3 0'])
+  /** 한 블록(프레임 64..127)에 음 켬 n개를 미리 보기로 — 음 i: 오프셋 floor(i*64/n), 음높이 i+1. 커널 직접(가짜 큐) */
+  function crowd(n: number) {
+    const k = pdKernel(48000, () => mod)
+    const p = k.build({ engine: 'pd', patch: PITCH_VL }, null)
+    const ev = Array.from({ length: n }, (_, i) => ({ f: 64 + Math.floor((i * 64) / n), id: 100 + i, pitch: i + 1, done: false }))
+    const ahead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean | void) => { for (const e of ev) if (!e.done && e.f >= from && e.f < to && visit(3, e.f, e.id, e.pitch, 1)) e.done = true }
+    const L = new Float32Array(256), R = new Float32Array(256)
+    for (let f = 0; f < 256; f++) { for (const e of ev) if (e.f === f && !e.done) { k.noteOn(p, e.id, e.pitch, 1); e.done = true } k.process(p, L, R, f, 1, { frame0: f, ahead }) } // 한 프레임씩(큐 길과 같은 꼴)
+    return { k, p, L, ev }
+  }
+  it('검토 ①② 한 블록에 음 100개: 모두 그 표본에(예전: 미리 보낸 칸 64 · 시계 256칸을 넘으면 블록 처음으로 먼저 감 → 순서·시각 깨짐)', () => {
+    const { k, p, L, ev } = crowd(100)
+    for (let s = 64; s < 128; s++) { const last = ev.filter((e) => e.f <= s).at(-1)!; expect(L[s], `표본 ${s}`).toBe(last.pitch) }
+    expect(k.health(p)).toEqual({ late: 0, overflow: 0, note: '' })
+  })
+  it('검토 ① 한 블록에 음 600개(시계 칸보다 많음): 넣을 수 있는 앞쪽은 그 표본에, 나머지는 순서를 지켜 다음 블록 처음으로(늦음으로 셈) — 먼저 가서 앞 음을 덮지 않음', () => {
+    const { k, p, L, ev } = crowd(600)
+    const h = k.health(p)
+    expect(h.overflow).toBe(0); expect(h.late).toBeGreaterThan(0); expect(h.late).toBeLessThan(600)
+    const ontime = ev.slice(0, 600 - h.late)
+    for (let s = 64; s < 128; s++) { const last = ontime.filter((e) => e.f <= s).at(-1)!; expect(L[s], `표본 ${s}`).toBe(last.pitch) }
+    expect(L[128]).toBe(600) // 늦은 것은 차례대로 다음 블록 처음 → 마지막 음
+  })
+  it('검토 ③⑤ 다시 짓는 중에 켠 음·걸려 있던 음은 다 지은 뒤 새 그래프에 보냄(예전: 받을 곳 없는 때 보내고 끝 → 영영 안 감)', () => {
+    const k = pdKernel(48000, () => mod)
+    const pad = Array.from({ length: 40 }, (_, i) => `obj ${i} 300 f`) // 수신기를 뒤쪽 문장에(16문장씩 지으므로 몇 블록 뒤에 생김)
+    const next = fudi([...pad, 'obj 10 10 r cw_pitch', 'obj 10 40 sig~', 'obj 10 70 dac~', 'connect 40 0 41 0', 'connect 41 0 42 0'])
+    let p = k.build({ engine: 'pd', patch: PITCH_VL }, null)
+    const L = new Float32Array(64), R = new Float32Array(64)
+    k.process(p, L, R, 0, 64)
+    k.noteOn(p, 1, 30, 1) // 걸려 있는 음(앞 그래프)
+    p = k.build({ engine: 'pd', patch: next }, p)
+    while (p.building === null) k.process(p, L, R, 0, 64)
+    k.noteOn(p, 2, 50, 1) // 짓는 중
+    let guard = 0; while ((p.building !== null || p.want !== null || p.gain < 1) && guard++ < 100) k.process(p, L, R, 0, 64)
+    k.process(p, L, R, 0, 64)
+    expect(L[63]).toBe(50) // 다 지은 뒤 보냄
+    expect(k.active(p)).toBe(2)
+    k.noteOff(p, 2); k.process(p, L, R, 0, 64)
+    expect(k.active(p)).toBe(1) // 켬·끔 짝 그대로
+  })
+  it('검토 ④ 나눠 짓다 엔진이 거절하면 앞 패치 글로 다시 지어 앞 그래프를 지키고 실패를 표시', () => {
+    const k = pdKernel(48000, () => mod)
+    const a = fudi(['obj 10 10 osc~ 220', 'obj 10 40 *~ 0.1', 'obj 10 70 dac~', 'connect 0 0 1 0', 'connect 1 0 2 0'])
+    const big = Array.from({ length: 30 }, (_, i) => `obj ${i} 10 f ${i};`).join('\n')
+    let p = k.build({ engine: 'pd', patch: a }, null)
+    const before = JSON.parse(p.eng!.graph())
+    const L = new Float32Array(64), R = new Float32Array(64)
+    k.process(p, L, R, 0, 64)
+    p = k.build({ engine: 'pd', patch: big }, p)
+    const eng = p.eng!, orig = eng.fudiRange.bind(eng); let n = 0
+    eng.fudiRange = (t: string, s: number, e: number) => (t === big && ++n === 2 ? -1 : orig(t, s, e)) // 두 번째 조각을 엔진이 거절했다고 침
+    let guard = 0; while ((p.building !== null || p.want !== null || p.gain < 1) && guard++ < 200) k.process(p, L, R, 0, 64)
+    expect(JSON.parse(eng.graph())).toEqual(before)
+    expect(p.patch).toBe(a)
+    expect(k.health(p).note).toMatch(/되돌림/)
+    expect(k.status(p)).toMatch(/^ok/)
+  })
+  it('검토 ⑦⑩ 큰 이어 붙이기도 나눠 짓기(한 번에 16문장까지) · 지우기도 나눠서(clear 한 번에 몰지 않음)', () => {
+    const k = pdKernel(48000, () => mod)
+    const base = fudi(['obj 10 10 osc~ 220', 'obj 10 40 *~ 0.1', 'obj 10 70 dac~', 'connect 0 0 1 0', 'connect 1 0 2 0'])
+    const more = Array.from({ length: 200 }, (_, i) => `obj ${i} 100 osc~ ${300 + i};\nobj ${i} 130 *~ 0.001;\nconnect ${3 + 2 * i} 0 ${4 + 2 * i} 0;\nconnect ${4 + 2 * i} 0 2 0;`).join('\n')
+    let p = k.build({ engine: 'pd', patch: base }, null)
+    const eng = p.eng!, calls: string[] = []
+    const fr = eng.fudiRange.bind(eng), fu = eng.fudi.bind(eng), cs = eng.clearSome.bind(eng)
+    eng.fudi = (t: string) => { calls.push(t); return fu(t) }
+    eng.fudiRange = (t: string, s: number, e: number) => { calls.push(t.slice(s, e)); return fr(t, s, e) }
+    let cleared = 0; eng.clearSome = (m: number) => { expect(m).toBeLessThanOrEqual(64); const r = cs(m); cleared++; return r }
+    const L = new Float32Array(64), R = new Float32Array(64)
+    p = k.build({ engine: 'pd', patch: base + '\n' + more }, p)
+    let guard = 0; while ((p.building !== null || p.want !== null || p.gain < 1) && guard++ < 400) k.process(p, L, R, 0, 64)
+    const ref = k.build({ engine: 'pd', patch: base + '\n' + more }, null)
+    expect(JSON.parse(eng.graph())).toEqual(JSON.parse(ref.eng!.graph()))
+    for (const c of calls) expect((c.match(/;/g) ?? []).length, c.slice(0, 40)).toBeLessThanOrEqual(16)
+    expect(calls.some((c) => /^\s*clear\s*;/.test(c))).toBe(false)
+    expect(cleared).toBeGreaterThan(0) // 통째 다시 짓기가 되었고 지우기는 조각으로
+    // 작은 이어 붙이기(16문장 이하)는 예전처럼 바로 — 소리 줄이지 않음
+    const q = k.build({ engine: 'pd', patch: base + '\n' + more + '\nobj 900 10 f;' }, p)
+    expect(q.building).toBe(null); expect(q.want).toBe(null); expect(q.gain).toBe(1)
+  })
+  it('검토 ⑨ 새 Pd 트랙 기본 패치가 화음을 냄([r cw_note] 보이스 넷) · 단음 계약(cw_pitch 등)은 그대로 보냄', () => {
+    setPdModule(mod)
+    const m = pdMusic(PD_DEFAULT_PATCH, [0], (x) => ({ ...x, tracks: x.tracks.map((t) => ({ ...t, gate: 1, steps: t.steps.map((s, i) => (i === 0 ? { ...s, pitches: [60, 64, 67] } : s)) })) }))
+    const r = renderMusic(m, { sampleRate: 48000 })
+    const win = r.L.subarray(800, 5600) // 스텝 0 안(0..6000)
+    const hz = (p: number) => 440 * Math.pow(2, (p - 69) / 12)
+    const off = Math.max(tone(win, hz(57), 48000), tone(win, hz(70), 48000)) // 세 음·옥타브 밖
+    for (const p of [60, 64, 67]) { const w = tone(win, hz(p), 48000); expect(w, `음 ${p}`).toBeGreaterThan(0.005); expect(w).toBeGreaterThan(off * 5) }
+    setPdModule(null)
+  })
 })
+

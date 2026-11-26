@@ -48,7 +48,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   }
   const renderFx = (m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) => FX.renderFx(m, L, R, o, n, bpm, frame + o)
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
-  type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
+  type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number; d: number }
   const q: Ev[] = []
   let seq = 0, frame = 0
   const stats = { missed: 0, late: 0, overflow: 0, stale: 0, clipped: 0, applied: 0 }
@@ -167,7 +167,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function events(list: any[]) {
     for (const x of list) {
       if (q.length >= QCAP) { stats.overflow++; continue }
-      const e: Ev = { f: x.f, k: x.k, tr: x.tr, id: x.id ?? -1, g: x.g ?? -1, p: x.p ?? 60, v: x.v ?? 1, m: x.m ?? -1, pi: x.pi ?? -1, val: x.val ?? 0, own: x.own ?? -1, rnd: x.rnd ?? 0, seq: seq++ }
+      const e: Ev = { f: x.f, k: x.k, tr: x.tr, id: x.id ?? -1, g: x.g ?? -1, p: x.p ?? 60, v: x.v ?? 1, m: x.m ?? -1, pi: x.pi ?? -1, val: x.val ?? 0, own: x.own ?? -1, rnd: x.rnd ?? 0, seq: seq++, d: 0 }
       let lo = 0, hi = q.length
       while (lo < hi) { const mid = (lo + hi) >> 1; if (ord(q[mid]!, e) <= 0) lo = mid + 1; else hi = mid }
       q.splice(lo, 0, e)
@@ -202,7 +202,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       else if (m.type === 'lfo' && P(m, 'reset') > 0.5) m.st.ph = P(m, 'phase')
     }
     t.held++
-    if (t.rack) { if (t.audible) RK.noteOn(t.rack, e.id, e.p, e.v); return }
+    if (t.rack) { if (t.audible && !e.d) RK.noteOn(t.rack, e.id, e.p, e.v); return }
     const inst = t.inst
     if (!inst || !t.audible) return
     if (inst.type === 'sampler') {
@@ -239,10 +239,10 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     }
     void at
   }
-  function noteOff(t: Track, id: number) {
+  function noteOff(t: Track, id: number, d = 0) {
     t.held = Math.max(0, t.held - 1)
     for (const m of t.mods) if (m.type === 'env' && !m.bypass) { m.st.gates = Math.max(0, m.st.gates - 1); if (m.st.gates === 0 && P(m, 'mode') > 0.5) m.st.e.stage = 4 }
-    if (t.rack) { RK.noteOff(t.rack, id); return }
+    if (t.rack) { if (!d) RK.noteOff(t.rack, id); return }
     const inst = t.inst
     if (!inst) return
     for (const v of inst.voices) if (v.on && v.id === id && v.gate) {
@@ -299,7 +299,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       if (late) { stats.missed++; if (missedN < LOG_MAX) { missedBuf[missedN++] = e.id; missedBuf[missedN++] = e.f; missedBuf[missedN++] = frame } return }
       noteOn(t, e, frame)
       stats.applied++; if (appliedN < LOG_MAX * 3) { appliedBuf[appliedN++] = e.id; appliedBuf[appliedN++] = e.f; appliedBuf[appliedN++] = curFrame }
-    } else if (e.k === 0) noteOff(t, e.id)
+    } else if (e.k === 0) noteOff(t, e.id, e.d)
     else if (e.k === 2) applyLock(t, e, true)
     else if (e.k === 1) applyLock(t, e, false)
     if (late && e.k !== 3) stats.late++
@@ -549,7 +549,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     r.voices = voices
     if (probeT >= 0 && tracks[probeT] && tracks[probeT]!.rack) (r as any).probe = RK.readProbe(tracks[probeT]!.rack)
     if (MS) { const m = MS.read(); (r as any).clipped = m.clipped; (r as any).master = m }
-    const tOut = RX.out(); if (tOut) (r as any).trackOut = tOut
+    RX.into(r)
     appliedN = 0; missedN = 0
     return r
   }

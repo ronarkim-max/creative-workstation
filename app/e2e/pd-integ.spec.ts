@@ -37,30 +37,30 @@ test('PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 
   await page.getByLabel('새 트랙 종류').selectOption({ label: 'FM 베이스' }); await page.getByRole('button', { name: '트랙 추가' }).click()
   await page.getByRole('button', { name: 'FM 베이스 Pure Data' }).click()
   const panel = page.getByRole('region', { name: 'FM 베이스 Pd 구조' })
-  await expect(panel).toContainText('상자 13개 · 선 14개')
+  await expect(panel).toContainText('상자 47개 · 선 61개')
 
-  // AI의 답(가짜 — 정해 둔 연산): 끝단 [*~](7) → dac~(12) 사이에 [lop~ 1200] 끼우기 + 상자 옮기기 + 없는 상자는 없음
-  const ops = [{ op: 'create', id: 'lp', text: 'lop~ 1200', x: 120, y: 180 }, { op: 'disconnect', from: 7, to: 12 }, { op: 'disconnect', from: 7, to: 12, inlet: 1 },
-    { op: 'connect', from: 7, to: 'lp' }, { op: 'connect', from: 'lp', to: 12 }, { op: 'connect', from: 'lp', to: 12, inlet: 1 }, { op: 'move', ref: 12, x: 20, y: 240 }]
+  // AI의 답(가짜 — 정해 둔 연산): 보이스 1 끝단 [*~](10) → dac~(2) 사이에 [lop~ 1200] 끼우기 + 상자 옮기기 + 없는 상자는 없음(W1 검토 ⑨: 기본 패치 = 보이스 넷)
+  const ops = [{ op: 'create', id: 'lp', text: 'lop~ 1200', x: 120, y: 180 }, { op: 'disconnect', from: 10, to: 2 }, { op: 'disconnect', from: 10, to: 2, inlet: 1 },
+    { op: 'connect', from: 10, to: 'lp' }, { op: 'connect', from: 'lp', to: 2 }, { op: 'connect', from: 'lp', to: 2, inlet: 1 }, { op: 'move', ref: 2, x: 20, y: 440 }]
   const ask = askVia(page)
   // 먼저 잘못된 답(신호 → 제어 입구, 없는 상자): 작품에 아무것도 안 들어감
   const bad = await appPdTx({ ask, ops: [{ op: 'create', text: 'nosuch~' }, { op: 'connect', from: 2, to: 1 }], verify: null })
   expect(bad.ok).toBe(false); expect(bad.phase).toBe('check')
-  const r = await appPdTx({ ask, ops, engine: serveEngine(), spec: { seconds: 1, before: '__send cw_pitch 45;\n__send cw_gate 1;', checks: [{ kind: 'healthy' }] } })
+  const r = await appPdTx({ ask, ops, engine: serveEngine(), spec: { seconds: 1, before: '__send cw_note 1 45 1;', checks: [{ kind: 'healthy' }] } })
   expect(r.ok, JSON.stringify(r.errors)).toBe(true); expect(r.committed).toBe(true)
   expect(r.diff).toEqual({ added: 1, removed: 0, moved: 1, edited: 0, connAdded: 3, connRemoved: 2 })
   if (!r.verify.skipped) expect(r.verify.pass, JSON.stringify(r.verify)).toBe(true) // 진짜 소리: NaN·클리핑·DC·무음 없음(가짜 음 하나 뒤)
-  await expect(panel).toContainText('상자 14개 · 선 15개')
+  await expect(panel).toContainText('상자 48개 · 선 62개')
 
-  // 선택 맞춤: 구조에서 상자 13([lop~ 1200]) → 글에서 그 문장
-  await panel.getByRole('button', { name: 'Pd 상자 13 고르기' }).click()
-  await expect(panel.getByRole('status', { name: 'Pd 고른 것' })).toHaveText('고른 상자 13')
+  // 선택 맞춤: 구조에서 상자 47([lop~ 1200]) → 글에서 그 문장
+  await panel.getByRole('button', { name: 'Pd 상자 47 고르기' }).click()
+  await expect(panel.getByRole('status', { name: 'Pd 고른 것' })).toHaveText('고른 상자 47')
   const text = panel.getByLabel('FM 베이스 Pd 패치 글')
   expect(await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => el.value.slice(el.selectionStart, el.selectionEnd))).toMatch(/^obj 120 180 lop~ 1200;$/)
   // 선 → connect 문장
-  await panel.getByRole('button', { name: 'Pd 선 13 0 12 1 고르기' }).click()
-  expect(await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('connect 13 0 12 1;')
-  // 글 → 구조: 첫 문장(r cw_pitch)에 커서
+  await panel.getByRole('button', { name: 'Pd 선 47 0 2 1 고르기' }).click()
+  expect(await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('connect 47 0 2 1;')
+  // 글 → 구조: 첫 문장(r cw_note)에 커서
   await text.evaluate((el: { value: string; selectionStart: number; selectionEnd: number; focus(): void; setSelectionRange(a: number, b: number): void }) => { el.focus(); el.setSelectionRange(3, 3) }); await page.keyboard.press('ArrowRight') // 사람이 글에서 커서를 옮김
   await expect(panel.getByRole('button', { name: 'Pd 상자 0 고르기' })).toHaveAttribute('aria-pressed', 'true')
   await page.screenshot({ path: test.info().outputPath('pd-integ.png') })
@@ -68,5 +68,5 @@ test('PD-INTEG: AI 가짜 답 → Pd 거래 하나(진짜 거래 코드·진짜 
   // 실행 취소 한 번 = 거래 전체(글 칸 밖에서)
   await panel.getByRole('heading').click()
   await page.keyboard.press('Control+z')
-  await expect(panel).toContainText('상자 13개 · 선 14개')
+  await expect(panel).toContainText('상자 47개 · 선 61개')
 })
