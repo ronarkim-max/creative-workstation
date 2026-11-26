@@ -14,7 +14,10 @@ const dev = !!(import.meta as { env?: { DEV?: boolean } }).env?.DEV
 /** 일꾼 쪽 수(진단 — __cwGl.worker) */
 export const glWorkerStats: { setMs: number; setMaxMs: number; drawMs: number; uploads: number; uploadBytes: number; draws: number; /** RT-VIEW-01: 장면 빛 렌더 수(일꾼이 잰 것) */ rt: RtStats | null; /** RT-BLANK-01 */ rtIssue: string | null; rtMode: RtMode } = { setMs: 0, setMaxMs: 0, drawMs: 0, uploads: 0, uploadBytes: 0, draws: 0, rt: null, rtIssue: null, rtMode: 'full' }
 
-function canOffscreen(): boolean {
+/** 보기 전환 멈춤 4단계(11-26 프로파일): 됨/안 됨은 창에서 한 번만 잼 — 잴 때마다 OffscreenCanvas WebGL2 문맥을 새로 만들었음(GPU 프로세스와 동기 · 버리지도 않음) */
+let probed: boolean | undefined
+function canOffscreen(): boolean { return (probed ??= probeOffscreen()) }
+function probeOffscreen(): boolean {
   try {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof HTMLCanvasElement === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false
     return !!new OffscreenCanvas(1, 1).getContext('webgl2')
