@@ -17,7 +17,7 @@ export type AutosaveDiskResult = { status: 'written'; file: string } | { status:
 export type AutosaveSlot = 'autosave' | 'previous' | 'versions' | 'previous-versions'
 
 /** FX-05 샘플 사본 답(desktop/sample-store.cjs) */
-export type SampleStoreResult = { status: 'kept'; sha256: string; bytes: number; path?: string } | { status: 'ok'; from: 'copy' | 'source'; bytes: Uint8Array } | { status: 'changed' | 'missing' | 'rejected' | 'too-big' | 'error'; why: string }
+export type SampleStoreResult = { status: 'kept'; sha256: string; bytes: number; path?: string; remembered?: boolean; why?: string } | { status: 'ok'; from: 'copy' | 'source'; bytes: Uint8Array } | { status: 'changed' | 'missing' | 'rejected' | 'too-big' | 'error'; why: string }
 export interface CreativeConnections {
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */

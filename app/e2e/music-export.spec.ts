@@ -72,3 +72,25 @@ test('FX-06 일꾼 스레드 결과 = 화면 줄 renderMusic(비트 같음) · �
   const list = execFileSync('python3', ['-I', '-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print("\\n".join(i.filename for i in z.infolist()))', got[0]!.path], { encoding: 'utf8' }).trim().split('\n')
   expect(list).toHaveLength(n); expect(list.every((x) => / - .+\.wav$/.test(x))).toBe(true)
 })
+
+// 검토 2차(11-26): 가져온 샘플이 든 작품도 일꾼 스레드 결과 = 화면 줄 renderMusic(모든 표본 비트 같음 — 샘플 PCM이 스레드로 건너가는 길 포함)
+test('FX-06 샘플이 든 작품: 일꾼 스레드 PCM = 동기 renderMusic PCM(비트 같음)', async ({ page }) => {
+  test.setTimeout(120_000)
+  await longSong(page, 2)
+  const r = await page.evaluate(async () => {
+    const w = globalThis as unknown as { __cwMusic: { transport: { current: { assets: unknown[]; tracks: { chain: { type: string; sample?: string }[] }[] } | null }; sessionSamples: Map<string, unknown>; render: (m: unknown, o: unknown) => { L: Float32Array; R: Float32Array; missingSamples: string[] }; exportMusic: (m: unknown, o: unknown, x: unknown) => { where: string; promise: Promise<{ renders: { L: Float32Array; R: Float32Array; missingSamples: string[] }[] }> } } }
+    const cur = w.__cwMusic.transport.current; if (!cur) return 'no music'
+    const sha = 'c'.repeat(64), N = 12000
+    const pcm = { rate: 44100, ch: [Float32Array.from({ length: N }, (_, i) => Math.sin(i / 7) * 0.4 * (1 - i / N)), Float32Array.from({ length: N }, (_, i) => Math.cos(i / 11) * 0.3)] }
+    w.__cwMusic.sessionSamples.set(sha, pcm)
+    const m = structuredClone(cur), asset = { id: 'a_e2e', name: 's.wav', kind: 'file', file: { name: 's.wav', bytes: 1, sha256: sha } }
+    m.assets = [...m.assets, asset]
+    let n = 0; for (const t of m.tracks) for (const c of t.chain) if (c.type === 'sampler') { c.sample = 'a_e2e'; n++ }
+    if (!n) return 'no sampler'
+    const run = w.__cwMusic.exportMusic(m, { sampleRate: 48000 }, { mix: true }), [a] = (await run.promise).renders, b = w.__cwMusic.render(m, { sampleRate: 48000, files: (h: string) => (h === sha ? pcm : null) })
+    const same = (x: Float32Array, y: Float32Array) => x.length === y.length && x.every((v, i) => Object.is(v, y[i]))
+    let diffNonZero = 0; const c = w.__cwMusic.render(cur, { sampleRate: 48000 }); for (let i = 0; i < Math.min(c.L.length, a!.L.length); i++) if (c.L[i] !== a!.L[i]) diffNonZero++
+    return `${run.where}:${same(a!.L, b.L) && same(a!.R, b.R)}:${a!.missingSamples.length}:${diffNonZero > 0}`
+  })
+  expect(r).toBe('worker:true:0:true') // 스레드 · 비트 같음 · 빠진 샘플 0 · 샘플이 실제로 소리를 바꿈(샘플 없는 판과 다름)
+})

@@ -4,7 +4,7 @@
  *  out(): 트랙마다 커널이 내놓은 값(Pd [s cw_out_…]) · message(): 트랙 커널에 메시지(예 Pd [r 이름]에 수) — 받지 않으면 false
  */
 type T = { id: string; rack?: unknown }
-type K = { outputs?: (r: never) => unknown; health?: (r: never) => { late: number; overflow: number; note: string; building?: boolean; stale?: boolean; dspN?: number; maxVoice?: number } | null; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
+type K = { outputs?: (r: never) => unknown; health?: (r: never) => { late: number; overflow: number; note: string; building?: boolean; stale?: boolean; dspN?: number; held?: number } | null; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
 /* eslint-disable @typescript-eslint/no-explicit-any -- probeOf는 원래처럼 랙이 주는 모양 그대로 */
 export function rackExtras(tracks: () => readonly T[], RK: K) {
   return {
@@ -19,7 +19,7 @@ export function rackExtras(tracks: () => readonly T[], RK: K) {
       const o = this.out(); if (o) r.trackOut = o
       if (!RK?.health) return
       let h: Record<string, unknown> | null = null
-      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.maxVoice)) (h ??= {})[t.id] = v }
+      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held)) (h ??= {})[t.id] = v }
       if (h) r.pdHealth = h
     },
     probeOf(trackId: string): any { const t = tracks().find((x) => x.id === trackId); return t && t.rack ? RK!.readProbe(t.rack as never) : [] },

@@ -6,8 +6,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { MusicTrack } from '../model/music.ts'
-import { PD_DEFAULT_PATCH, pdProblems, type PdGraph } from '../model/music-pd.ts'
-import { pdHealthText, type PdHealthReport } from './pd-health-text.ts'
+import { pdProblems, type PdGraph } from '../model/music-pd.ts'
+import { pdHealthText, routedVoices, type PdHealthReport } from './pd-health-text.ts'
 import { musicTransport, type MusicApi } from './music-shared.ts'
 import { probeGraph } from './pd-bridge.ts'
 import { pickAt, samePick, spanOfConnection, spanOfObject, type PdPick } from './pd-select.ts'
@@ -62,7 +62,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
     <button disabled={draft === patch} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
     <PdPortBox onText={(fudi) => setEdit({ base: patch, text: fudi })} />
     {why && graph && <span className="music-warn" role="note">{why}</span>}
-    {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{pdHealthText(health, patch === PD_DEFAULT_PATCH)}</p>}
+    {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{pdHealthText(health, routedVoices(graph))}</p>}
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>
       <select aria-label="받는 이름" value={send.name} onChange={(e) => setSend({ ...send, name: e.target.value })}><option value="">[r 이름]</option>{recv.map((n) => <option key={n} value={n}>{n}</option>)}</select>
       <input aria-label="보낼 수" type="number" value={send.v} onChange={(e) => setSend({ ...send, v: e.target.value })} />

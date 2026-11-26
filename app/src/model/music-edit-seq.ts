@@ -2,7 +2,7 @@
  * 시퀀스 종류 편집(SEQ-TYPES-01 · SEQ-OUT-01). 모두 순수 함수: 음악 칸 → 새 음악 칸(화면이 api.apply로 한 칸 실행 취소로 넣음).
  * 범위 밖 값은 자르고, 없는 트랙·음은 RangeError(화면이 알림으로 보임).
  */
-import { TICKS_PER_BAR, type MusicSection, type MusicTrack } from './music.ts'
+import { ticksPerBar, type MusicSection, type MusicTrack } from './music.ts'
 import { CLIP_MAX_LEN, CLIP_MAX_NOTES, CLIP_MIN_LEN, LANE_ARR_MAX_LEN, LANE_MAX, LANE_MAX_POINTS, OUTS_MAX, quantizeNotes, type ClipNote, type CvLane, type LaneCurve, type LaneParam, type MidiClip, type SeqKind, type SeqOut } from './music-seqtypes.ts'
 
 type NewId = (p: string) => string
@@ -20,10 +20,11 @@ const fitNote = (n: ClipNote, len: number): ClipNote => {
 const sortNotes = (ns: ClipNote[]) => ns.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch || (a.id < b.id ? -1 : 1))
 
 /** 트랙의 시퀀스 종류 바꾸기. clip으로 처음 바꾸면 빈 클립(작품 길이 bars 마디). 스텝·클립은 서로 지우지 않음(되돌아가면 그대로) */
-export function setSeqKind(m: MusicSection, trackId: string, kind: SeqKind): MusicSection {
+/** beatsPerBar: 작품 박자(FX-10 — 새 클립 길이 = bars × 작품 마디 · 안 주면 예전 4/4) */
+export function setSeqKind(m: MusicSection, trackId: string, kind: SeqKind, beatsPerBar = 4): MusicSection {
   return mapTrack(m, trackId, (t) => {
     if (kind === 'step') { const { seq: _s, ...rest } = t; return rest }
-    return { ...t, seq: 'clip', clip: t.clip ?? { length: Math.min(CLIP_MAX_LEN, Math.max(CLIP_MIN_LEN, m.bars * TICKS_PER_BAR)), notes: [] } }
+    return { ...t, seq: 'clip', clip: t.clip ?? { length: Math.min(CLIP_MAX_LEN, Math.max(CLIP_MIN_LEN, m.bars * ticksPerBar(beatsPerBar))), notes: [] } }
   })
 }
 export function setClipLength(m: MusicSection, trackId: string, length: number): MusicSection {
@@ -75,11 +76,11 @@ export function putClip(m: MusicSection, trackId: string, clip: MidiClip): Music
 }
 
 // ---------------------------------------------------------------- 레인
-export function addLane(m: MusicSection, trackId: string, newId: NewId, name = 'CV', param?: LaneParam): { music: MusicSection; laneId: string } {
+export function addLane(m: MusicSection, trackId: string, newId: NewId, name = 'CV', param?: LaneParam, beatsPerBar = 4): { music: MusicSection; laneId: string } {
   const laneId = newId('lane')
   const music = mapTrack(m, trackId, (t) => {
     if ((t.lanes?.length ?? 0) >= LANE_MAX) throw new RangeError(`레인은 트랙마다 ${LANE_MAX}개까지`)
-    const lane: CvLane = { id: laneId, name, length: Math.max(CLIP_MIN_LEN, m.bars * TICKS_PER_BAR), points: [{ tick: 0, value: 0.5, curve: 'linear' }], ...(param ? { param } : {}) }
+    const lane: CvLane = { id: laneId, name, length: Math.max(CLIP_MIN_LEN, m.bars * ticksPerBar(beatsPerBar)), points: [{ tick: 0, value: 0.5, curve: 'linear' }], ...(param ? { param } : {}) }
     return { ...t, lanes: [...(t.lanes ?? []), lane] }
   })
   return { music, laneId }
