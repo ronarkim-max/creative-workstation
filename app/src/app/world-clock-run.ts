@@ -75,7 +75,7 @@ class WorldRun {
       play: async (from) => {
         const p = this.doc(); if (!p) return
         this.startBeat = from
-        await musicTransport.play(blendLinkRun.perform(playMusicOf(p)), Math.round(from * TICKS_PER_BEAT))
+        musicTransport.setWork(p.id); await musicTransport.play(blendLinkRun.perform(playMusicOf(p)), Math.round(from * TICKS_PER_BEAT))
       },
       stop: () => { this.worldStop = true; try { musicTransport.stop() } finally { this.worldStop = false } },
     })

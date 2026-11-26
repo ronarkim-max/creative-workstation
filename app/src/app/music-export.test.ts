@@ -12,6 +12,7 @@ vi.mock('./music-sample-store.ts', () => ({
 }))
 
 import { exportMusic, ExportCancelled } from './music-export.ts'
+import { renderMusic } from '../loop/music-render.ts'
 import { addFileAsset, addTrack, paintSteps, setModuleFields } from '../model/music-edit.ts'
 import { emptyMusic } from '../model/music.ts'
 
@@ -44,5 +45,51 @@ describe('FX-06 내보내기 ↔ 샘플 복원', () => {
     const run = exportMusic(sampled() as never, { sampleRate: 48000 }, { mix: true })
     run.cancel(); store.release!()
     await expect(run.promise).rejects.toBeInstanceOf(ExportCancelled)
+  })
+  it('화면 줄 길 결과 = 동기 renderMusic(PCM 비트 같음 · 샘플 포함) — peak가 아니라 모든 표본', async () => {
+    store.sessionSamples.clear()
+    const m = sampled()
+    const run = exportMusic(m as never, { sampleRate: 48000 }, { mix: true })
+    store.sessionSamples.set(SHA, pcm); store.release!()
+    const [a] = (await run.promise).renders, b = renderMusic(m as never, { sampleRate: 48000, files: () => pcm })
+    expect(a!.L.length).toBe(b.L.length); expect(a!.L.every((v, i) => Object.is(v, b.L[i]))).toBe(true); expect(a!.R.every((v, i) => Object.is(v, b.R[i]))).toBe(true)
+  })
+  it('화면 줄 길: 샘플 복원(로딩) 중 취소하면 그 자리에서 끝(렌더를 시작하지 않음 · 진행 알림 없음)', async () => {
+    store.sessionSamples.clear()
+    const prog: unknown[] = []
+    const run = exportMusic(sampled() as never, { sampleRate: 48000 }, { mix: true, onProgress: (p) => prog.push(p) })
+    run.cancel()
+    await expect(run.promise).rejects.toBeInstanceOf(ExportCancelled) // 복원이 끝나기 전에(release 없이) 끝남
+    expect(prog).toEqual([])
+  })
+})
+
+describe('FX-06 일꾼 스레드 수명(가짜 Worker)', () => {
+  it('스레드 오류로 끝난 뒤 준비가 끝나도 그 스레드에 다시 보내지 않음', async () => {
+    const made: { posted: unknown[]; terminated: number; onerror: ((e: unknown) => void) | null }[] = []
+    class FakeWorker { posted: unknown[] = []; terminated = 0; onerror: ((e: unknown) => void) | null = null; onmessage: unknown = null
+      constructor() { made.push(this) } postMessage(m: unknown) { if (this.terminated) throw new Error('종료한 스레드에 보냄'); this.posted.push(m) } terminate() { this.terminated++ } }
+    vi.stubGlobal('Worker', FakeWorker)
+    try {
+      store.sessionSamples.clear()
+      const run = exportMusic(sampled() as never, { sampleRate: 48000 }, { mix: true })
+      expect(run.where).toBe('worker')
+      made[0]!.onerror!({ preventDefault() {}, message: '스레드가 죽음' })
+      await expect(run.promise).rejects.toThrow('스레드가 죽음')
+      store.release!(); await new Promise((r) => setTimeout(r, 10))
+      expect(made[0]!.posted).toEqual([]); expect(made[0]!.terminated).toBe(1)
+    } finally { vi.unstubAllGlobals() }
+  })
+})
+
+describe('FX-06 검토 3차: 단계 신호', () => {
+  it("화면 줄 길: 그리기가 끝나면 파일을 쓰기 전에 phase 'write'를 진행으로 보냄(화면이 '파일 쓰는 중'을 받음)", async () => {
+    store.sessionSamples.clear()
+    const prog: { phase?: string; done: number; total: number }[] = []
+    const run = exportMusic(sampled() as never, { sampleRate: 48000 }, { mix: true, encode: { format: { bits: 16, dither: true }, name: 'x', stemNames: {} }, onProgress: (p) => prog.push(p) })
+    store.sessionSamples.set(SHA, pcm); store.release!()
+    await run.promise
+    const w = prog.findIndex((p) => p.phase === 'write')
+    expect(w).toBeGreaterThan(0); expect(w).toBe(prog.length - 1) // 마지막 신호 = 파일 쓰기
   })
 })

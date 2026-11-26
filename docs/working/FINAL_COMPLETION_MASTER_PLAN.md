@@ -123,5 +123,5 @@ PC orchestrator로 Codex(gpt-6-astra)를 쓸 수 있음을 확인했다(11-26). 
 - 지금 병렬 착수: PoC-0 측정(브랜치 `claude/rue-poc0`), P1 메시지 형식화(`claude/rue-p1-msg`).
 - 엔진 통합(P1-io·P1.5)·그래프 핵심 변경(P2·P3)은 W1 안정화 뒤에 한다. 이 계획은 위 FINAL 완성도 추정(35~45%)에 넣지 않았다.
 
-### 2026-11-26 — W1-state 병합
-- W1-state를 ui-r5에 병합함. 7차 고침은 Codex 미검토 — 합본 검토에서 확인(같은 기준의 자동 수정 3회 초과 · ORCA-AUTONOMY-01). 기록: `final/W1_STATE_20261126.md`.
+- 11-26 20:0x W1-music 병합(ui-r5 63927b2c — fast-forward), Codex 4차 P1 없음, FX-05 5차 고침(관리 폴더 고정 읽기 readManaged)은 Codex 미검토 — 다음 검토 묶음에서 확인.
+- 11-26 W1-state 병합(ui-r5에 fast-forward). 7차 고침(읽기 시도 번호 · 거절 뒤 문구 · 같은 수명 재설치)은 Codex 미검토 — 합본 검토에서 확인(같은 기준의 자동 수정 3회 초과 · ORCA-AUTONOMY-01). 기록: `final/W1_STATE_20261126.md`.

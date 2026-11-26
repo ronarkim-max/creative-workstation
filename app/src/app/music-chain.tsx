@@ -40,6 +40,7 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
       // FX-05: 원본은 읽기만 하고 앱 관리 사본(지문 이름)으로 — 다음에 열면 저절로 다시 연결. 사본을 못 만들어도 이 세션에서는 소리 남(까닭을 알림)
       const kept = await keepSample(file, bytes, sha, pcm)
       if (kept.where === 'none') api.notify(`샘플 사본을 못 만들었어요(이 세션에서만 소리 남 — 다시 열면 다시 연결해야 해요): ${kept.why ?? ''}`)
+      else if (kept.unremembered) api.notify(`샘플 사본은 남겼어요 — ${kept.unremembered}(사본이 없어지면 원래 자리에서 저절로 못 들여요, 다시 연결)`)
       const seconds = (pcm.ch[0]?.length ?? 0) / pcm.rate
       apply((mm) => { const r = addFileAsset(mm, { name: file.name, bytes: bytes.byteLength, sha256: sha, ...(kept.path ? { path: kept.path } : {}), seconds }, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, `샘플 가져오기 · ${file.name}`)
     } catch (e) { api.notify(`WAV를 못 읽었어요: ${e instanceof Error ? e.message : String(e)} — 작품은 그대로예요`) }
