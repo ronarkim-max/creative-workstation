@@ -15,6 +15,7 @@ import { executeTransaction, type Op } from '../model/commands.ts'
 import { describeGraph, planFromAI } from '../loop/ai-plan.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
 import { describeMusic } from '../loop/ai-music-ops.ts'
+import { readRange, readWorkText } from '../loop/ai-read-fit.ts'
 import { expandRecipes, musicTxOps, withPdCandidate, type CmPd } from './cm-candidates.ts'
 import type { GroupStep } from '../loop/external-group.ts'
 import { runGrouped } from './undo-group.ts'
@@ -23,7 +24,7 @@ let store: DocumentStore | null = null
 /** Code Mode가 쓸 작품(AI 부름을 시작한 쪽이 넣음 · null = 끔) */
 export function setCmStore(s: DocumentStore | null): void { store = s }
 
-export interface CmAsk { op: string; steps?: unknown[]; /** CMO-CAND: 시퀀서 연산(app_music 말) */ music?: unknown[]; /** CMO-CAND: 앱 안 Pd 트랙 후보 글(데스크톱 patch-control 거래가 만든 것) */ pd?: CmPd | null; baseRevision?: string | null; label?: string; runId?: string; blender?: { entry: number; before: string; after: string; /** CMO-BTX: run 체크포인트(있으면 Ctrl+Z가 이것으로 run 시작 장면에) */ pin?: number } | null; /** CMO-CAPS: 이 run이 Max·TD에 더한 것(채택하면 Ctrl+Z 한 칸 — 화면은 runId만 보냄) */ ext?: { runId: string; max: string[]; td: string[] } | null }
+export interface CmAsk { op: string; steps?: unknown[]; /** FX-03 범위 읽기(cm-read) */ focus?: unknown; hops?: unknown; /** CMO-CAND: 시퀀서 연산(app_music 말) */ music?: unknown[]; /** CMO-CAND: 앱 안 Pd 트랙 후보 글(데스크톱 patch-control 거래가 만든 것) */ pd?: CmPd | null; baseRevision?: string | null; label?: string; runId?: string; blender?: { entry: number; before: string; after: string; /** CMO-BTX: run 체크포인트(있으면 Ctrl+Z가 이것으로 run 시작 장면에) */ pin?: number } | null; /** CMO-CAPS: 이 run이 Max·TD에 더한 것(채택하면 Ctrl+Z 한 칸 — 화면은 runId만 보냄) */ ext?: { runId: string; max: string[]; td: string[] } | null }
 type Answer = { ok: boolean; text?: string; error?: string }
 export const isCmOp = (op: unknown): boolean => typeof op === 'string' && op.startsWith('cm-')
 
@@ -80,7 +81,8 @@ export async function answerCm(q: CmAsk): Promise<Answer> {
   const now = store.getCommittedState()
   if (q.op === 'cm-revision') return { ok: true, text: JSON.stringify({ revision: String(now.revision) }) }
   const steps = Array.isArray(q.steps) ? q.steps.slice(0, 64) : []
-  if (q.op === 'cm-read') return { ok: true, text: JSON.stringify({ ...describeGraph(now.document), sequencer: describeMusic(now.document.music), revision: String(now.revision), staged: steps, ...(Array.isArray(q.music) && q.music.length ? { stagedMusic: q.music.length } : {}), ...(q.pd ? { stagedPd: { chars: q.pd.patch.length } } : {}) }).slice(0, 150_000) }
+  // FX-03: 큰 작품도 온전한 JSON(ai-read-fit — 첫 짓기 둘레 규칙) · revision·후보는 늘 실음 · focus·hops = 범위 읽기
+  if (q.op === 'cm-read') return { ok: true, text: readWorkText(describeGraph(now.document), describeMusic(now.document.music), { revision: String(now.revision), staged: steps, ...(Array.isArray(q.music) && q.music.length ? { stagedMusic: q.music.length } : {}), ...(q.pd ? { stagedPd: { chars: q.pd.patch.length } } : {}) }, readRange(q)) }
   if (q.op === 'cm-preview') {
     const b = build(q)
     if (!b.ok) return { ok: false, error: b.error }

@@ -44,26 +44,33 @@ export function around(edges: readonly GEdge[], focus: readonly string[], hops: 
 }
 
 /** 그래프(작품 그래프 + 바깥 세계·증거 등 다른 칸 그대로)를 상한 안에 맞춘다. 다른 칸은 손대지 않음 */
-export function fitGraph<G extends { nodes: readonly GNode[]; edges: readonly GEdge[] }>(graph: G, focusIn: readonly string[], max = GRAPH_MAX_CHARS): { graph: G & { omitted?: Omitted }; fit: Fit } {
-  if (size(graph) <= max) return { graph, fit: { fit: 'whole' } }
+/**
+ * opts(FX-03 app_read_work 범위 읽기 — 같은 규칙 재사용): range = 작아도 고른 것 둘레만(사람·AI가 범위를 골랐을 때) · hops = 해 볼 단계(큰 것부터) ·
+ * extra = 줄일 수 없는 다른 칸(시퀀서 등)이 이미 차지한 글자 수(상한에서 뺌).
+ */
+export function fitGraph<G extends { nodes: readonly GNode[]; edges: readonly GEdge[] }>(graph: G, focusIn: readonly string[], max = GRAPH_MAX_CHARS, opts: { range?: boolean; hops?: readonly number[]; extra?: number } = {}): { graph: G & { omitted?: Omitted }; fit: Fit } {
+  const room = max - (opts.extra ?? 0)
+  if (!opts.range && size(graph) <= room) return { graph, fit: { fit: 'whole' } }
   const ids = new Set(graph.nodes.map((n) => n.id))
   let focus = focusIn.filter((id) => ids.has(id))
   if (!focus.length) focus = graph.nodes.filter((n) => n.kind === 'output').map((n) => n.id)
-  for (const hops of FIT_HOPS) {
+  const total = size(graph)
+  for (const hops of opts.hops ?? FIT_HOPS) {
     const keep = around(graph.edges, focus, hops)
     const full = graph.nodes.filter((n) => keep.has(n.id)), rest = graph.nodes.filter((n) => !keep.has(n.id))
     const edges = graph.edges.filter((e) => keep.has(nodeOf(e.from)) && keep.has(nodeOf(e.to)))
     const cutEdges = graph.edges.length - edges.length
-    const note = `작품이 커서(전체 ${graph.nodes.length}노드 · ${size(graph).toLocaleString('en')}자 > ${max.toLocaleString('en')}자) 고른 것 둘레 ${hops}단계(${full.length}노드)만 전문으로 실었어요. 나머지 ${rest.length}노드는 이름·종류만(포트·값·식 없음), 연결 ${cutEdges}개는 싣지 않았어요 — 요약 노드의 포트·값은 모르니 지어내지 말고, 필요하면 {"unable": …}로 말해 주세요`
+    const why = opts.range && total <= room ? `범위 읽기로(전체 ${graph.nodes.length}노드)` : `작품이 커서(전체 ${graph.nodes.length}노드 · ${total.toLocaleString('en')}자 > ${room.toLocaleString('en')}자)${opts.range ? ' 범위 읽기 안에서도' : ''}`
+    const note = `${why} 고른 것 둘레 ${hops}단계(${full.length}노드)만 전문으로 실었어요. 나머지 ${rest.length}노드는 이름·종류만(포트·값·식 없음), 연결 ${cutEdges}개는 싣지 않았어요 — 요약 노드의 포트·값은 모르니 지어내지 말고, 필요하면 {"unable": …}로 말해 주세요`
     const base = { ...graph, nodes: full, edges }
     const listed = { ...base, omitted: { note, nodes: rest.length, edges: cutEdges, list: rest.map((n) => ({ id: n.id, label: n.label, kind: n.kind })) } satisfies Omitted }
-    if (size(listed) <= max) return { graph: listed, fit: { fit: 'around', hops, focus, full: full.length, omitted: rest.length, listed: true } }
+    if (size(listed) <= room) return { graph: listed, fit: { fit: 'around', hops, focus, full: full.length, omitted: rest.length, listed: true } }
     const byKind: Record<string, number> = {}
     for (const n of rest) byKind[n.kind] = (byKind[n.kind] ?? 0) + 1
     const counted = { ...base, omitted: { note: `${note} (목록이 길어 종류별 개수만)`, nodes: rest.length, edges: cutEdges, byKind } satisfies Omitted }
-    if (size(counted) <= max) return { graph: counted, fit: { fit: 'around', hops, focus, full: full.length, omitted: rest.length, listed: false } }
+    if (size(counted) <= room) return { graph: counted, fit: { fit: 'around', hops, focus, full: full.length, omitted: rest.length, listed: false } }
   }
-  return { graph, fit: { fit: 'too-large', chars: size(graph) } }
+  return { graph, fit: { fit: 'too-large', chars: total } }
 }
 
 /** 사람에게 보일 한 줄(요청이 줄었으면) */

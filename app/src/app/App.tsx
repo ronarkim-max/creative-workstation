@@ -140,6 +140,7 @@ import { EXPR_COMPILED } from '../model/expr.ts'
 import { EXPR_WASM } from '../model/expr-wasm.ts'
 import { aiEvidence } from './ai-evidence.ts'
 import { useRustEngineCommand } from './rust-engine-setting.ts'
+import { useCodeModeCommand } from './code-mode-setting.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
@@ -674,6 +675,7 @@ function WorkspaceApp() {
   }
   const icon = (I: typeof Search) => <I size={15} strokeWidth={1.5} aria-hidden="true" />
   const rustCmd = useRustEngineCommand(icon(SlidersHorizontal)) // RUST-ON-01 설정 한 줄
+  const cmCmd = useCodeModeCommand(icon(SlidersHorizontal)) // CM-08
   const navCmds = useGraphNavCommands({ project: snapshot.document, store, selected, select, setView, notify, setError, icon: icon(Search), ...(notStarted ? { disabledWhy: notStarted } : {}) }) // GRAPH-NAV-01
   const commands: PaletteCommand[] = [
     ...([['result', '결과', 'Alt+1', Eye], ['structure', '구조', 'Alt+2', Network], ['split', '나란히', 'Alt+3', Columns2]] as const).map(([v, l, k, I]) => ({ id: `view-${v}`, group: '보기', label: `${l} 보기`, hint: k, icon: icon(I), keywords: ['보기', 'view'], disabledWhy: notStarted, run: () => setView(v) })),
@@ -697,7 +699,7 @@ function WorkspaceApp() {
     { id: 'keep-tools', group: '도구', label: keepChrome ? '결과 화면 도구 계속 보이기 끄기' : '결과 화면 도구 계속 보이기', icon: icon(Eye), run: () => setKeepChrome(!keepChrome) },
     { id: 'preview-3d', group: '설정', label: `3D ${preview.d3 === 'light' ? '원래 품질로 보기' : '가볍게 보기'}(결과 화면만 · 작품·내보내기는 원래)`, icon: icon(SlidersHorizontal), keywords: ['미리보기', '품질', 'preview', '가볍게', '3D'], run: () => previewQuality.set({ ...preview, d3: preview.d3 === 'light' ? 'full' : 'light' }) },
     { id: 'preview-particles', group: '설정', label: `입자 ${preview.particles === 'light' ? '원래 품질로 보기' : '가볍게 보기'}(결과 화면만 · 작품·내보내기는 원래)`, icon: icon(SlidersHorizontal), keywords: ['미리보기', '품질', 'preview', '가볍게', '입자'], run: () => previewQuality.set({ ...preview, particles: preview.particles === 'light' ? 'full' : 'light' }) },
-    rustCmd,
+    rustCmd, cmCmd,
     ...(['ring', 'bar'] as const).map((k) => ({ id: `knob-${k}`, group: '설정', label: `숫자 조절 모양 · ${KNOB_STYLE_LABEL[k]}${knobNow === k ? ' (지금)' : ''}`, icon: icon(SlidersHorizontal), keywords: ['노브', 'knob', '슬라이더', '막대'], run: () => knobStyle.set(k) })),
     ...navCmds,
   ]

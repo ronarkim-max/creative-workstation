@@ -21,6 +21,7 @@ import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
 import { describeMusic } from '../loop/ai-music-ops.ts'
 import { musicTxOps } from './cm-candidates.ts'
 import { answerCm, isCmOp, type CmAsk } from './cm-work.ts'
+import { readRange, readWorkText, type ReadRange } from '../loop/ai-read-fit.ts'
 
 type Ok = Extract<PlanOutcome, { ok: true }>
 export type LiveOutcome = Ok & { live: true }
@@ -49,17 +50,17 @@ export function beginLiveWork(store: DocumentStore, scene: NodeId | null, pollMs
 }
 export function endLiveWork(): void { if (session?.poll) clearInterval(session.poll); if (session) ended = { calls: session.calls, ops: session.ops }; session = null }
 
-const MAX_READ = 150_000
 const failureText = (o: Extract<PlanOutcome, { ok: false }>) => (o.failures ?? o.problems.map((text) => ({ text, fix: undefined as string | undefined })))
   .slice(0, 12).map((f) => `${f.text}${f.fix ? ` (고칠 길: ${f.fix})` : ''}`).join('\n')
 
 /** 데스크톱의 질문 하나에 답함(시험이 바로 부름) */
-export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe' | 'music'; steps?: unknown[]; ops?: unknown[]; name?: string; params?: RecipeParams }): { ok: boolean; text?: string; error?: string } {
+export function answerWork(q: { op: 'ready' | 'read' | 'apply' | 'recipe' | 'music'; steps?: unknown[]; ops?: unknown[]; name?: string; params?: RecipeParams } & ReadRange): { ok: boolean; text?: string; error?: string } {
   const s = session
   if (!s) return { ok: false, error: '앱이 지금 첫 짓기 중이 아니에요' }
   if (q.op === 'ready') return { ok: true, text: '첫 짓기 중' }
   const now = s.store.getCommittedState()
-  if (q.op === 'read') return { ok: true, text: JSON.stringify({ ...describeGraph(now.document), sequencer: describeMusic(now.document.music) }).slice(0, MAX_READ) }
+  // FX-03: 큰 작품도 온전한 JSON(둘레 전문 + 나머지 요약 + omitted) · focus·hops = 범위 읽기 — 잘린 JSON을 주지 않음
+  if (q.op === 'read') return { ok: true, text: readWorkText(describeGraph(now.document), describeMusic(now.document.music), {}, readRange(q)) }
   // ARRANGE-2: 시퀀서(편곡)를 바로 지음 — 사람의 편집과 같은 함수 · music.set 한 번 = 실행 취소 한 칸 · 틀리면 아무것도 안 바뀜
   if (q.op === 'music') {
     let made: ReturnType<typeof musicTxOps>

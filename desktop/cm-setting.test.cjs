@@ -1,0 +1,68 @@
+'use strict';
+// CM-08 사용자 답(11-26 13:3x "재벤치 뒤 결정" — 그동안 설정 칸에 켜기 한 줄, 기본 끔): 화면 설정 → IPC → cm-setting → 다음 AI 부름이 실제로 하이브리드로.
+// 등급: 진짜 createAiMcp·진짜 쓰기 고리·진짜 QuickJS worker · 가짜 ipcMain · 상태 있는 가짜 Max 허브(진짜 Max 아님).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const S = require('./cm-setting.cjs');
+const { createAiMcp } = require('./ai-mcp.cjs');
+
+function h0() { const h = {}; S.setupCodeModeSetting({ ipcMain: { handle: (ch, fn) => { h[ch] = fn; } }, assertTrustedFrame: () => {} }); return h; }
+function ipc() { const h = {}; S.setupCodeModeSetting({ ipcMain: { handle: (ch, fn) => { h[ch] = fn; } }, assertTrustedFrame: () => {} }); return { set: (a) => h['cw:code-mode-set']({}, a), get: () => S.view() }; }
+function hub() {
+  const max = new Set();
+  return async (b) => {
+    if (b.list) return b.server === 'max' ? { ok: true, tools: ['get_objects_in_patch', 'add_max_object', 'remove_max_object', 'set_number', 'check_signal_safety'], schemas: {} } : { ok: false, error: 'no' };
+    if (b.server === 'max' && b.remove) { for (const v of b.remove) max.delete(v); return { ok: true, text: 'removed' }; }
+    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })) }) };
+    if (b.tool === 'add_max_object') { max.add(b.args.varname); return { ok: true, text: '{"success": true}' }; }
+    if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
+    return { ok: true, text: '{}' };
+  };
+}
+const saved = { a: process.env.CW_CODE_MODE, b: process.env.CW_CODE_MODE_WRITE };
+test.beforeEach(() => { delete process.env.CW_CODE_MODE; delete process.env.CW_CODE_MODE_WRITE; S.state.on = false; });
+test.after(() => { if (saved.a !== undefined) process.env.CW_CODE_MODE = saved.a; if (saved.b !== undefined) process.env.CW_CODE_MODE_WRITE = saved.b; S.state.on = false; });
+
+test('기본 끔 · IPC 모양 검사 · 환경변수는 그대로(설정이 끄지 않음)', async () => {
+  const i = ipc();
+  assert.deepEqual(await i.get(), { on: false, env: 'off', effective: { hybrid: false, write: false } });
+  assert.equal(Object.keys(h0()).join(), 'cw:code-mode-set', '채널은 set 하나');
+  assert.throws(() => i.set({ on: 'yes' }), /on: boolean/); assert.throws(() => i.set(null), /on/);
+  assert.deepEqual((await i.set({ on: true })).effective, { hybrid: true, write: true });
+  await i.set({ on: false });
+  process.env.CW_CODE_MODE = 'hybrid-preview';
+  assert.deepEqual(await i.get(), { on: false, env: 'hybrid-read', effective: { hybrid: true, write: false } });
+  process.env.CW_CODE_MODE_WRITE = '1';
+  assert.equal((await i.get()).env, 'hybrid-write');
+  // 시험이 직접 준 참/거짓은 설정보다 먼저(예전 시험 그대로)
+  S.state.on = true; const f = S.flags(false, false); assert.equal(f.cm(), false); assert.equal(f.write(), false);
+});
+
+test('켜면 같은 데스크톱(이미 만든 createAiMcp)의 다음 부름이 하이브리드로 — 직접 도구 + cm_* · cm_execute 쓰기 = 후보(preview) · 끄면 예전 길', async () => {
+  const i = ipc();
+  const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) }); // 제품처럼 codeMode 인자 없이(main.cjs와 같음)
+  const p0 = await ai.prepare({ apps: ['max'] });
+  assert.ok(p0.tools.includes('max_add_max_object'), p0.tools.join(','));
+  assert.ok(!p0.tools.some((t) => t.startsWith('cm_')), `꺼짐: cm_ 없음 · ${p0.tools.join(',')}`);
+  await p0.finish();
+
+  await i.set({ on: true });
+  const p1 = await ai.prepare({ apps: ['max'] });
+  try {
+    for (const t of ['cm_search', 'cm_execute', 'cm_rollback', 'cm_inspect', 'max_add_max_object']) assert.ok(p1.tools.includes(t), `켜짐: ${t} · ${p1.tools.join(',')}`);
+    assert.match(p1.note, /Code Mode|cm_execute/);
+    const run = ai._run();
+    const r = JSON.parse((await ai._call(run, run.servers, 'cm_execute', { code: "const a = await tools.call('max.object.add', { varname: 'cwai_set', obj_type: 'cycle~', position: [0, 0] }); return a.status;" })).text);
+    assert.equal(r.worker && r.worker.value, 'ok', JSON.stringify(r).slice(0, 1200));
+    assert.equal(r.state, 'preview', '쓰기 후보 → 사람 채택 대기(하이브리드 쓰기)');
+    assert.ok(run.calls.some((c) => c.name === 'cm_execute' && c.route === 'code-mode-write'), JSON.stringify(run.calls.map((c) => [c.name, c.route])));
+    await ai.codeModeWrite.rollback(r.runId);
+  } finally { await p1.finish(); }
+
+  await i.set({ on: false });
+  const p2 = await ai.prepare({ apps: ['max'] });
+  assert.ok(!p2.tools.some((t) => t.startsWith('cm_')), p2.tools.join(','));
+  const run2 = ai._run();
+  assert.equal((await ai._call(run2, run2.servers, 'cm_execute', { code: 'return 1' })).isError, true, '끈 뒤에는 cm_ 부름도 거절');
+  await p2.finish();
+});

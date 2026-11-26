@@ -7,8 +7,13 @@
  */
 const RECIPES = Object.freeze(['form-breath', 'swarm-voice', 'picture-voice', 'fm-form']);
 
+/** FX-03 범위 읽기 인자(앱 ai-read-fit.ts readRange와 같은 모양) */
+const READ_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, properties: { focus: { type: 'array', maxItems: 64, items: { type: 'string', minLength: 1, maxLength: 160 } }, hops: { type: 'integer', minimum: 0, maximum: 6 } } });
+/** 읽기 인자 → 화면 질문(모양이 맞는 것만) */
+const readArgs = (a) => ({ ...(a && Array.isArray(a.focus) ? { focus: a.focus.filter((x) => typeof x === 'string' && x && x.length <= 160).slice(0, 64) } : {}), ...(a && Number.isInteger(a.hops) && a.hops >= 0 && a.hops <= 6 ? { hops: a.hops } : {}) });
+
 const APP_TOOLS = Object.freeze([
-  { name: 'app_read_work', description: 'Renat Table 앱 안 작품(노드·포트·연결·값)을 지금 그대로 읽음 — 앞서 app_apply_steps로 넣은 노드의 진짜 id도 여기서', inputSchema: { type: 'object', properties: {} } },
+  { name: 'app_read_work', description: 'Renat Table 앱 안 작품(노드·포트·연결·값·시퀀서)을 지금 그대로 읽음 — 앞서 app_apply_steps로 넣은 노드의 진짜 id도 여기서. 작품이 커서 다 못 실으면 온전한 JSON에 "partial"·"omitted"로 무엇을 뺐는지 적음(뺀 것은 지어내지 말 것) — focus(노드·트랙 id)+hops(0..6)로 그 둘레를 전문으로 다시 읽음', inputSchema: READ_SCHEMA },
   { name: 'app_apply_steps', description: 'Renat Table 앱 안 작품에 단계 몇 개를 **바로** 넣음(최종 JSON의 steps와 같은 말: add·connect·set·disconnect·code). 같은 검사를 거치고, 통과하면 실행 취소 한 칸으로 구조 화면·결과 화면에 바로 생김. 막히면 이유를 돌려줌(작품은 그대로). 새 노드의 "$별명"은 이 부름 안에서만 — 답에 진짜 id가 옴', inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object' } } }, required: ['steps'] } },
   { name: 'app_recipe', description: 'FASTEST START: put a checked starter chain that already reaches Result audio+image into the work in ONE call (then adapt it). form-breath = law→3D form pulse, particles→form field, voice; swarm-voice = particles picture + coherence-driven voice; picture-voice = per-pixel picture + voice from one law; fm-form = law pushes 3D form, form energy drives FM. Optional law/voice/picture = your own expressions (graph.exprLanguage) replacing the defaults. Answer gives the real node ids.', inputSchema: { type: 'object', properties: { name: { type: 'string', enum: [...RECIPES] }, law: { type: 'string', maxLength: 2000 }, voice: { type: 'string', maxLength: 2000 }, picture: { type: 'string', maxLength: 2000 } }, required: ['name'] } },
   { name: 'app_music', description: 'SEQUENCER (arrangement) of the work in Renat Table — build beats/melodies as clips on an endless timeline, in ONE call per group of ops (atomic, one undo step; a rejected call changes nothing and says why). Time unit = beats (quarter notes); 4 beats = 1 bar. At 120 bpm one bar = 2 seconds = the shared COMMON PULSE cycle. ops: {op:"bpm",bpm} · {op:"track",preset:"kick|hat|snare|bass|chord|perc|lead|slice|empty",name?,as?} · {op:"pattern",track,steps} (the track base pattern; a track without clips loops it forever) · {op:"clip",track,start,length,steps?|notes?,content?,loop?,name?,as?} · {op:"move",track,clip,start?,to?} · {op:"resize",track,clip,length} · {op:"remove",track,clip} · {op:"loop",from,to}|{op:"loop",off:true} · {op:"rename",track,clip,name} · {op:"shift",clips:[{track,clip}],by?,tracks?} (move several clips together by beats and/or track rows, keeping their spacing) · {op:"dup",clips:[{track,clip}]} (duplicate several clips right after the group). steps = "x...X...x...x..." (x on, X accent, 16ths) or {hits:[0,4],accents?,length?,div?,pitch?:{"0":36,"4":[60,64]},prob?:{"3":0.5},offset?:{"3":0.2},vel?:{"3":90},gate?:{"3":0.3}} (prob = chance 0..1, offset = micro-timing -0.49..0.49 of a step, vel 1..127, gate 0.01..1 per step index). notes = [{at,dur,pitch,vel?}] in beats from the clip start (content = beats of one content loop, default = clip length). track/clip = real ids (app_read_work → sequencer) or "$alias" made with as in the same call. The answer returns the new ids and the whole sequencer as it is now. It plays through the app music engine (same audio as WAV export) and follows the world timeline.', inputSchema: { type: 'object', properties: { ops: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object' } } }, required: ['ops'] } },
@@ -19,7 +24,7 @@ const appNote = () => '- Renat Table itself (the work in the app): app_recipe({n
 
 /** 앱 안 작품 도구의 인자 검사(cm-policy.cjs checkCall과 callApp이 같이 부름 — CM-01) — 거절 글 또는 null */
 function appArgsProblem(name, args) {
-  if (name === 'app_read_work') return null;
+  if (name === 'app_read_work') { if (args && args.focus !== undefined && !Array.isArray(args.focus)) return 'focus: 노드·트랙 id 배열'; if (args && args.hops !== undefined && !(Number.isInteger(args.hops) && args.hops >= 0 && args.hops <= 6)) return 'hops: 0~6 정수'; return null; }
   if (name === 'app_recipe') return !args || !RECIPES.includes(args.name) ? `name: ${RECIPES.join(' | ')}` : null;
   if (name === 'app_music') { const ops = args && Array.isArray(args.ops) ? args.ops : null; return !ops || !ops.length || ops.length > 64 ? 'ops: 1~64개 배열이 필요해요' : null; }
   if (name !== 'app_apply_steps') return `모르는 도구: ${name}`;
@@ -31,7 +36,7 @@ function appArgsProblem(name, args) {
 async function callApp(name, args, work, run, rec, done) {
   const fail = (e) => ({ ok: false, error: e.message });
   const why = appArgsProblem(name, args); if (why) return done(why, true);
-  if (name === 'app_read_work') { const r = await work.ask({ op: 'read' }).catch(fail); return r.ok ? done(r.text) : done(r.error, true); }
+  if (name === 'app_read_work') { const r = await work.ask({ op: 'read', ...readArgs(args) }).catch(fail); return r.ok ? done(r.text) : done(r.error, true); }
   if (name === 'app_recipe') {
     const params = {};
     for (const k of ['law', 'voice', 'picture']) if (typeof args[k] === 'string' && args[k].trim()) params[k] = args[k].slice(0, 2000);
@@ -51,4 +56,4 @@ async function callApp(name, args, work, run, rec, done) {
   return r.ok ? done(r.text) : done(r.error, true);
 }
 
-module.exports = { APP_TOOLS, RECIPES, callApp, appNote, appArgsProblem };
+module.exports = { APP_TOOLS, RECIPES, callApp, appNote, appArgsProblem, READ_SCHEMA, readArgs };

@@ -31,7 +31,7 @@ const { callApp, appNote } = require('./ai-mcp-app.cjs');
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
 const { toolList, checkCall, MAX_CALLS, MAX_WRITE } = require('./cm-policy.cjs');
-const { FACADE_TOOLS, capsFrom, createFacade, codeModeOn } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
+const { FACADE_TOOLS, capsFrom, createFacade } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
 const { createSandbox } = require('./cm-sandbox.cjs');
 const cmLock = require('./cm-lock.cjs'); // CM-05: 직접 길 쓰기도 Code Mode run과 같은 자원 lock(섞이지 않게)
 const cmCtx = require('./cm-context.cjs'); // CMO-3 Adaptive Capability Context
@@ -51,9 +51,10 @@ const { codeSha } = require('./cm-write.cjs');
  * @param {(target: 'td'|'max') => Promise<{ok: boolean, detail?: string, woke?: boolean}>} [o.wake]  AUTO-OPEN-01: 안 붙은 TD·Max를 켜고 붙기를 기다림(app-autoopen.cjs)
  * @param {{ bridge: ReturnType<typeof import('./pd-bridge.cjs').createPdBridge>, ask: (q: object) => Promise<any> }} [o.pd]  앱 안 Pd(FUDI 다리 + 화면에 묻기)
  */
-function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = codeModeOn(), codeModeWrite = process.env.CW_CODE_MODE_WRITE === '1', locks = cmLock.shared, lockWaitMs = 5000 } = {}) {
+function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = null, codeModeWrite = null, locks = cmLock.shared, lockWaitMs = 5000 } = {}) {
   let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
-  const cmw = aiMcpWriteHook({ on: codeMode && codeModeWrite, car, work, pd, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
+  const cmF = require('./cm-setting.cjs').flags(codeMode, codeModeWrite); // CM-08: 환경변수·화면 설정을 부름마다
+  const cmw = aiMcpWriteHook({ on: cmF.write, car, work, pd, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
   const live = new Map(); // CM-05: 지금 도는 부름(id → run) — 동시 부름(parts)이 서로의 세션을 보지 않게
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
   // PC-CARD-01(PC 11-22 09:55): 동시 짓기의 프로그램별 부름(withApp:false · 앱 하나)은 자기 칸에 — 예전엔 같은 last를 덮어 늦게 끝난 Pd 부름의 기록
@@ -130,9 +131,9 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     let tools = toolList(av);
-    if (codeMode && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
+    if (cmF.cm() && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 중심 façade(그 부름의 읽기 도구가 있을 때만)
     tools = cmw.tools(tools, av); // CM-03(꺼져 있으면 그대로)
-    const cctx = codeMode ? cmCtx.contextFor({ request, av, tools, write: cmw.on, car, work, apps }) : null; // CMO-3: 작업 적응형 capability 안내(로컬 · 모델 호출 0)
+    const cctx = cmF.cm() ? cmCtx.contextFor({ request, av, tools, write: cmw.on, car, work, apps }) : null; // CMO-3: 작업 적응형 capability 안내(로컬 · 모델 호출 0)
     if (cctx) tools = tools.map((t) => cmCtx.adaptExecuteTool(t, cctx, { append: false }));
     const run = { id: `sess_${crypto.randomBytes(8).toString('hex')}`, started, servers: av, calls: [], writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
     current = run; live.set(run.id, run);
@@ -215,7 +216,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode-write' }; run.calls.push(rec);
       const r = await cmw.call(name, args, { key: run, av: run.servers, session: () => session(run), ext: require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run }) }); rec.ok = !r.isError; return { text: String(r.text).slice(0, 100000), isError: !!r.isError }; // CM-05: 이 부름의 연결 상태로(다른 부름 것 아님) // CMO-CAPS: mcp 길 = 이 부름의 같은 call · Max·TD run 되돌리기
     }
-    if (codeMode && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
+    if (cmF.cm() && /^cm_(search|describe|execute|inspect)$/.test(name)) { // CM-02: worker 안 tools.call은 이 call()을 다시 거침(같은 정책·같은 상한·같은 기록)
       if (run.calls.length >= MAX_CALLS) return { isError: true, text: `이번 부름의 도구 호출 상한(${MAX_CALLS})을 넘었어요` };
       const rec = { at: now(), name, ok: false, target: 'code-mode', route: 'code-mode' };
       run.calls.push(rec);

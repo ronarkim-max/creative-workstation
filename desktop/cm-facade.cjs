@@ -172,6 +172,6 @@ function brokerFacade({ sandbox, broker, project, now, maxRuns }) {
 }
 
 /** Code Mode 켜짐(hybrid-preview) — 기본 꺼짐: 기존 경로 그대로(설계 11절 feature flag) */
-const codeModeOn = (env = process.env) => env.CW_CODE_MODE === 'hybrid-preview';
+const codeModeOn = (env = process.env) => require('./cm-setting.cjs').hybridOn(env); // CM-08: 환경변수 또는 화면 설정(cm-setting.cjs)
 
 module.exports = { FACADE_TOOLS, capsFrom, createFacade, codeModeOn };
