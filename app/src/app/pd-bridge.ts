@@ -47,7 +47,7 @@ function liveAtoms(w: string[]): PdAtom[] | null {
   if (w.length > PD_MSG_ARGS) return null
   const out: PdAtom[] = []
   for (const x of w) {
-    if (PD_NUM.test(x)) { out.push(Number(x)); continue }
+    if (PD_NUM.test(x)) { const v = Number(x); if (!Number.isFinite(v)) return null; out.push(v); continue } // +1e999 같은 무한은 버림(검토 1차 6)
     if (x.startsWith('$')) return null // [r]에 보내는 메시지에는 펼칠 인자가 없음(Pd도 0 또는 오류)
     const s = x.replace(/\\(.)/g, '$1')
     if (!okWord(s)) return null
@@ -61,7 +61,7 @@ export async function nextPatch(patch: string, statements: string[]): Promise<{ 
   for (const s of statements) {
     const w = s.split(/\s+/)
     if (w[0] === '__send') {
-      if (w.length === 3 && NUM.test(w[2]!)) { sends.push({ name: w[1]!, v: Number(w[2]) }); continue } // 예전 수 길 그대로
+      if (w.length === 3 && NUM.test(w[2]!) && okWord(w[1]) && Number.isFinite(Number(w[2]))) { sends.push({ name: w[1]!, v: Number(w[2]) }); continue } // 예전 수 길(이름 검사 · 유한 수 — 검토 1차 6)
       const a = w.length >= 2 && okWord(w[1]) ? liveAtoms(w.slice(2).filter((x) => x !== '')) : null
       if (a) sends.push({ name: w[1]!, atoms: a }); else dropped++
       continue
@@ -112,14 +112,16 @@ export async function applyFudi(statements: string[], source: string): Promise<s
   const got = ensureTrack()
   if ('error' in got) return got.error
   const { patch, sends, dropped } = await nextPatch(got.track.pd?.patch ?? '', statements)
-  for (const s of sends) if ('v' in s) musicTransport.pdSend(got.track.id, s.name, s.v, 'hand'); else pdSendAtoms(got.track.id, s.name, s.atoms, { from: 'hand' })
-  if (patch === (got.track.pd?.patch ?? '')) return dropped ? `받을 수 없는 __send ${dropped}개는 버렸어요($ 인자 · 원자 ${PD_MSG_ARGS}개 넘음 · ASCII 밖)` : null
+  let unsent = 0
+  for (const s of sends) if (!('v' in s ? musicTransport.pdSend(got.track.id, s.name, s.v, 'hand') : pdSendAtoms(got.track.id, s.name, s.atoms, { from: 'hand' }))) unsent++
+  const why = [dropped ? `받을 수 없는 __send ${dropped}개는 버렸어요(이름 · $ 인자 · 무한 수 · 원자 ${PD_MSG_ARGS}개 넘음 · ASCII 밖)` : '', unsent ? `__send ${unsent}개는 소리 처리기가 없어 못 보냈어요(재생·소리 켠 뒤 다시)` : ''].filter(Boolean).join(' · ')
+  if (patch === (got.track.pd?.patch ?? '')) return why || null
   if (patch.length > PD_PATCH_MAX) return `Pd 패치가 ${PD_PATCH_MAX}자를 넘어요`
   const probs = pdProblems({ patch }, 'pd')
   if (probs.length) return probs.join(' · ')
   const store = musicStoreNow()!
   const m = musicOrEmpty(store.getSnapshot().document)
-  return commit(setTrackPatch(m, got.track.id, patch), `Pd · ${source === 'pd-mcp' ? 'Pd MCP' : 'AI'} · ${statements.length}문장`)
+  return commit(setTrackPatch(m, got.track.id, patch), `Pd · ${source === 'pd-mcp' ? 'Pd MCP' : 'AI'} · ${statements.length}문장`) ?? (why || null) // 패치는 넣었어도 못 보낸 실시간 값은 알림
 }
 
 /** AI MCP의 질문에 답 */

@@ -4,16 +4,17 @@
  *  out(): 트랙마다 커널이 내놓은 값(Pd [s cw_out_…]) · message(): 트랙 커널에 메시지(예 Pd [r 이름]에 수) — 받지 않으면 false
  */
 type T = { id: string; rack?: unknown }
-type K = { outputs?: (r: never) => unknown; events?: (r: never) => unknown; health?: (r: never) => { late: number; overflow: number; note: string; building?: boolean; stale?: boolean; dspN?: number; held?: number; msgLate?: number; msgDrop?: number; evDrop?: number } | null; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
+type K = { outputs?: (r: never) => unknown; events?: (r: never) => unknown; health?: (r: never) => { late: number; overflow: number; note: string; building?: boolean; stale?: boolean; dspN?: number; held?: number; msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number } | null; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
 /* eslint-disable @typescript-eslint/no-explicit-any -- probeOf는 원래처럼 랙이 주는 모양 그대로 */
 export function rackExtras(tracks: () => readonly T[], RK: K) {
+  const wraps = new Map<string, Record<string, unknown>>() // 연속 값 없이 사건만 있는 트랙의 겉(트랙마다 한 번 만듦)
   return {
     out(): Record<string, unknown> | null {
       if (!RK?.outputs) return null
       let o: Record<string, unknown> | null = null
       for (const t of tracks()) if (t.rack) {
-        const v = RK.outputs(t.rack as never), e = RK.events ? RK.events(t.rack as never) : null // RUE P1-msg: 사건은 연속 값 옆 '@ev'(pd-out.ts가 가림 — 연속 값 꼴 그대로)
-        if (v || e) (o ??= {})[t.id] = e ? { ...(v as object | null), '@ev': e } : v
+        const v = RK.outputs(t.rack as never) as Record<string, unknown> | null, e = RK.events ? RK.events(t.rack as never) : null // RUE P1-msg: 사건 묶음은 연속 값 옆 '@ev'(pd-out.ts가 가림 — 연속 값 꼴 그대로)
+        if (e) { let w = v; if (!w) { w = wraps.get(t.id) ?? {}; wraps.set(t.id, w) } w['@ev'] = e; (o ??= {})[t.id] = w } else if (v) (o ??= {})[t.id] = v
       }
       return o
     },
@@ -22,7 +23,7 @@ export function rackExtras(tracks: () => readonly T[], RK: K) {
       const o = this.out(); if (o) r.trackOut = o
       if (!RK?.health) return
       let h: Record<string, unknown> | null = null
-      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held || v.msgLate || v.msgDrop || v.evDrop)) (h ??= {})[t.id] = v }
+      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held || v.msgLate || v.msgEarly || v.msgNoRecv || v.msgBad || v.msgDrop || v.evDrop)) (h ??= {})[t.id] = v }
       if (h) r.pdHealth = h
     },
     probeOf(trackId: string): any { const t = tracks().find((x) => x.id === trackId); return t && t.rack ? RK!.readProbe(t.rack as never) : [] },

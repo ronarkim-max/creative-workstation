@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { pdEngine, pdKernel } from '../src/worklets/pd-kernel.ts'
-import { PD_EV_CAP, PD_MSG_ARGS, PD_MSG_Q, type PdEvent } from '../src/worklets/pd-msg.ts'
+import { PD_EV_CAP, PD_FEV_CAP, PD_MSG_ARGS, PD_MSG_Q } from '../src/worklets/pd-msg.ts'
+import { decodePdEv, type PdEvent } from '../src/worklets/pd-ev.ts'
 import { rackExtras } from '../src/worklets/rack-extras.ts'
 import { withPd } from '../src/worklets/pd-kernel.ts'
 import { pdOut } from '../src/loop/pd-out.ts'
@@ -29,7 +30,15 @@ function play(k: K, p: P, frame0: number, frames: number, q = 64) {
   for (let o = 0; o < frames; o += q) k.process(p, L, R, o, Math.min(q, frames - o), { frame0: frame0 + o })
   return L
 }
-const evs = (k: K, p: P): { ev: PdEvent[]; drop: number } => k.events(p) ?? { ev: [], drop: 0 }
+const NAMES = new WeakMap<object, Map<number, string>>()
+/** 커널 사건 묶음을 풀고(메인과 같은 decodePdEv) 칸을 돌려줌(메인 'pd-ev-back'과 같은 길) — drop = 두 칸 합 · edrop 사건 칸 · fdrop 수 칸 */
+function evs(k: K, p: P): { ev: PdEvent[]; drop: number; edrop: number; fdrop: number } {
+  const pk = k.events(p); if (!pk) return { ev: [], drop: 0, edrop: 0, fdrop: 0 }
+  let nm = NAMES.get(p); if (!nm) { nm = new Map(); NAMES.set(p, nm) }
+  const ev = decodePdEv(pk, nm), r = { ev, drop: pk.drop + pk.fdrop, edrop: pk.drop, fdrop: pk.fdrop }
+  expect(k.message(p, { evBack: pk.b })).toBe(true)
+  return r
+}
 
 describe('RUE P1-msg 앱 → Pd: symbol·list·bang·anything (표본 시각)', () => {
   it('바로 보냄: [r in] → [print got] 기록이 차례대로 · 수 하나는 예전 send와 같은 뜻', () => {
@@ -108,18 +117,18 @@ describe('RUE P1-msg Pd → 앱: 사건 큐(시각·순번)와 연속 값', () =
   })
   it('같은 블록 사건 N개 순서 보존 · 넘치면 앞 것을 지키고 버린 수를 보고(사건 큐 · health)', () => {
     const k = pdKernel(SR, () => mod as never)
-    const N = PD_EV_CAP + 476
+    const N = PD_FEV_CAP + 476
     const p = k.build({ engine: 'pd', patch: fudi([`obj 10 10 r go`, `obj 10 40 until`, 'obj 10 70 f', 'obj 50 70 + 1', 'obj 10 100 s cw_out_n', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 3 0', 'connect 3 0 2 1', 'connect 2 0 4 0']) }, null)
     play(k, p, 0, 64); evs(k, p)
     k.message(p, { send: 'go', atoms: [N] })
     play(k, p, 64, 64)
     const { ev, drop } = evs(k, p)
-    expect(ev.length).toBe(PD_EV_CAP); expect(drop).toBe(N - PD_EV_CAP)
-    expect(ev.map((e) => e.atoms[0])).toEqual(Array.from({ length: PD_EV_CAP }, (_, i) => i))
+    expect(ev.length).toBe(PD_FEV_CAP); expect(drop).toBe(N - PD_FEV_CAP) // 수 사건은 수 칸(1024)
+    expect(ev.map((e) => e.atoms[0])).toEqual(Array.from({ length: PD_FEV_CAP }, (_, i) => i))
     for (let i = 1; i < ev.length; i++) expect(ev[i]!.seq).toBe(ev[i - 1]!.seq + 1)
-    expect(k.health(p).evDrop).toBe(N - PD_EV_CAP)
+    expect(k.health(p).evDrop).toBe(N - PD_FEV_CAP)
     play(k, p, 128, 64)
-    expect(evs(k, p)).toEqual({ ev: [], drop: 0 }) // 비운 뒤에는 새 것만
+    expect(evs(k, p)).toEqual({ ev: [], drop: 0, edrop: 0, fdrop: 0 }) // 비운 뒤에는 새 것만
   })
   it(`긴 목록은 사건에 앞 원자만 담고 원래 길이(more)를 남김`, () => {
     const k = pdKernel(SR, () => mod as never)
@@ -143,7 +152,7 @@ describe('RUE P1-msg 할당 · 실시간 = WAV', () => {
     for (let r = 0; r < 50; r++) round()
     expect(eng.allocs() - a0).toBe(0)
   })
-  it('처리기 128프레임과 WAV 4096프레임이 같은 PCM · 같은 사건([vline~]이 보낸 표본에서 시작)', () => {
+  it('커널 호출 크기 동등성: 처리기 128프레임과 4096프레임 호출이 같은 PCM · 같은 사건([vline~]이 보낸 표본에서 시작) — renderMusic WAV 경로 비교는 pd-bitsame', () => {
     const patch = fudi(['obj 10 10 r in', 'obj 10 40 route go', 'obj 10 70 vline~', 'obj 10 100 dac~', 'obj 120 70 s cw_out_g', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 3 0', 'connect 2 0 3 1', 'connect 1 0 4 0'])
     const runQ = (q: number) => {
       const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch }, null)
@@ -174,15 +183,95 @@ describe('RUE P1-msg 보고 → 메인 장부', () => {
     pk.message(tr.rack, { send: 'in', atoms: ['symbol', 'x'], at: 10 }); pk.message(tr.rack, { send: 'in', atoms: [3], at: 20 })
     play(pk, tr.rack, 0, 64)
     const r: Record<string, unknown> = {}; X.into(r)
-    pdOut.receive(r.trackOut)
+    for (const b of pdOut.receive(r.trackOut)) pk.message(tr.rack, { evBack: b.buf }) // 메인이 처리기에 돌려줌('pd-ev-back')
     const got = pdOut.events('/pd/trk-ev')
     expect(got.map((e) => [e.frame, e.sel, e.atoms])).toEqual([[10, 'symbol', ['x']], [20, 'float', [3]]])
     expect(pdOut.get('/pd/trk-ev', 'cw_out_e')?.value).toBe(3)
-    expect(pdOut.events('/pd/trk-ev', got[0]!.seq)).toEqual([got[1]])
+    expect(pdOut.events('/pd/trk-ev', got[0]!)).toEqual([got[1]])
     pk.message(tr.rack, { send: 'n', atoms: [PD_EV_CAP + 5] }); play(pk, tr.rack, 64, 64)
-    const r2: Record<string, unknown> = {}; X.into(r2); pdOut.receive(r2.trackOut)
+    const r2: Record<string, unknown> = {}; X.into(r2); for (const b of pdOut.receive(r2.trackOut)) pk.message(tr.rack, { evBack: b.buf })
     expect(pdOut.eventLoss('/pd/trk-ev').drop).toBe(5)
     const h = (r2.pdHealth as Record<string, Parameters<typeof pdHealthText>[0]>)['trk-ev']!
     expect(h.evDrop).toBe(5); expect(pdHealthText(h, null)).toMatch(/사건 5개/)
+  })
+})
+
+describe('RUE P1-msg Codex 1차 검토 고침', () => {
+  const ECHO = fudi(['obj 10 10 r in', 'obj 10 40 s cw_out_echo', 'connect 0 0 1 0'])
+  it('1 사건 시각 기준: 첫 process가 frame0=48000 · 프레임이 건너뜀 · 지난 시각·바로 보냄도 그 블록 프레임', () => {
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: ECHO }, null)
+    k.message(p, { send: 'in', atoms: [], at: 48000 }); k.message(p, { send: 'in', atoms: ['symbol', 'a'], at: 48000 + 17 })
+    play(k, p, 48000, 64)
+    expect(evs(k, p).ev.map((e) => [e.frame, e.sel])).toEqual([[48000, 'bang'], [48017, 'symbol']])
+    play(k, p, 48064, 640); evs(k, p)
+    k.message(p, { send: 'in', atoms: [1], at: 100 }) // 이미 지남
+    k.message(p, { send: 'in', atoms: [2], at: 200000 + 33 })
+    play(k, p, 200000, 64) // 프레임이 건너뜀(48704 → 200000)
+    expect(evs(k, p).ev.map((e) => [e.frame, e.atoms[0]])).toEqual([[200000, 1], [200033, 2]])
+    expect(k.health(p).msgLate).toBe(1)
+    k.message(p, { send: 'in', atoms: [3] }) // 블록 사이 바로: 지금 Pd 시간 = 그린 블록 끝
+    expect(evs(k, p).ev.map((e) => [e.frame, e.atoms[0]])).toEqual([[200064, 3]])
+  })
+  it('2 엔진 세대: 같은 트랙에 엔진을 새로 만들어도(seq가 1부터) 메인 커서 (gen, seq) 뒤의 새 사건이 숨지 않음', () => {
+    const path = '/pd/trk-gen', send = (k: K, p: P, n: number, f0: number) => { for (let i = 0; i < n; i++) k.message(p, { send: 'in', atoms: [i], at: f0 + i }) }
+    const report = (k: K, p: P) => { const X = rackExtras(() => [{ id: 'trk-gen', rack: p }], withPd({ build: () => null }, k) as never), r: Record<string, unknown> = {}; X.into(r); for (const b of pdOut.receive(r.trackOut)) k.message(p, { evBack: b.buf }) }
+    const k1 = pdKernel(SR, () => mod as never), p1 = k1.build({ engine: 'pd', patch: ECHO }, null)
+    send(k1, p1, 5, 0); play(k1, p1, 0, 64); report(k1, p1)
+    const seen = pdOut.events(path), cur = seen.at(-1)!
+    expect(seen.length).toBe(5)
+    const k2 = pdKernel(SR, () => mod as never), p2 = k2.build({ engine: 'pd', patch: ECHO }, null) // 새 엔진(처리기 다시 켬과 같음)
+    send(k2, p2, 3, 0); play(k2, p2, 0, 64); report(k2, p2)
+    const after = pdOut.events(path, cur)
+    expect(after.map((e) => e.atoms[0])).toEqual([0, 1, 2])
+    expect(after[0]!.gen).toBe(cur.gen + 1); expect(after[0]!.seq).toBeLessThanOrEqual(cur.seq)
+  })
+  it('3 전달 실패를 이유별로: 받는 곳 없음(msgNoRecv) · 잘못(msgBad) · 예약 칸이 모자라 앞당김(msgEarly — 늦음과 따로)', () => {
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: ECHO }, null)
+    k.message(p, { send: 'nobody', atoms: ['x'], at: 10 }) // 큐는 받음 · 보낼 때 받는 곳 없음
+    play(k, p, 0, 64)
+    expect(k.health(p).msgNoRecv).toBe(1)
+    expect(k.message(p, { send: 'in', atoms: [Number.POSITIVE_INFINITY] })).toBe(false); expect(k.health(p).msgBad).toBe(1)
+    for (let i = 0; i < PD_MSG_Q; i++) expect(p.eng!.msg('in', [], 1e6)).toBe(1) // C 예약 칸을 먼저 다 씀
+    expect(p.eng!.msgFree()).toBe(0)
+    k.message(p, { send: 'in', atoms: ['symbol', 'soon'], at: 64 + 20 })
+    play(k, p, 64, 64); evs(k, p)
+    expect(k.health(p).msgEarly).toBe(1); expect(k.health(p).msgLate).toBe(0)
+    expect(pdHealthText(k.health(p), null)).toMatch(/앞당겨.*1개/)
+  })
+  it('4 수 사건이 1024개를 넘어도 bang·symbol 사건은 남음(칸을 나눔) · 수는 수 칸에서 버린 수', () => {
+    const k = pdKernel(SR, () => mod as never)
+    const p = k.build({ engine: 'pd', patch: fudi(['obj 10 10 r n', 'obj 10 40 until', 'obj 10 70 f', 'obj 50 70 + 1', 'obj 10 100 s cw_out_f', 'obj 200 10 r b', 'obj 200 40 s cw_out_b',
+      'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 2 0 3 0', 'connect 3 0 2 1', 'connect 2 0 4 0', 'connect 5 0 6 0']) }, null)
+    k.message(p, { send: 'n', atoms: [PD_FEV_CAP + 6] }); k.message(p, { send: 'b', atoms: [] }); k.message(p, { send: 'b', atoms: ['symbol', 'z'] })
+    const E = evs(k, p)
+    expect(E.ev.filter((e) => e.name === 'cw_out_b').map((e) => e.sel)).toEqual(['bang', 'symbol'])
+    expect(E.ev.filter((e) => e.name === 'cw_out_f').length).toBe(PD_FEV_CAP)
+    expect(E.edrop).toBe(0); expect(E.fdrop).toBe(6)
+    expect(PD_EV_CAP).toBe(1024)
+  })
+  it('7 정수 시각 오차: 1분 동안 정수 표본 시각 사건의 맞추기 전 어긋남이 1e-7 미만(그래서 1e-6 맞춤) · 일부러 낸 분수 시각은 그대로', () => {
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: ECHO }, null)
+    const L = new Float32Array(64), R = new Float32Array(64)
+    let worst = 0
+    for (let f = 0; f < SR * 60; f += 64) {
+      const at = f + ((f / 64) * 7) % 64
+      k.message(p, { send: 'in', atoms: [], at }); k.process(p, L, R, 0, 64, { frame0: f })
+      const raw = p.eng!.M.raw(0, 0); worst = Math.max(worst, Math.abs(raw - Math.round(raw)))
+      const e = evs(k, p).ev; expect(e.length).toBe(1); if (e[0]!.frame !== at) throw new Error(`frame ${e[0]!.frame} != ${at}`)
+    }
+    console.log('PD_TIME_WORST', worst)
+    expect(worst).toBeLessThan(1e-7)
+    // 분수 시각: Pd 시계 자체 정밀도(1분 뒤 약 4e-7 표본 — 단위 294/표본 · double)만큼 어긋나지만 1e-6 맞춤에 걸리지 않음(그보다 고운 분수 시각은 Pd도 구분 못 함)
+    for (const frac of [0.25, 0.001, 1e-5]) { k.message(p, { send: 'in', atoms: [], at: SR * 60 + 10 + frac }); play(k, p, SR * 60, 64); const fr = evs(k, p).ev[0]!.frame; expect(Math.abs(fr - (SR * 60 + 10 + frac))).toBeLessThan(1e-6); expect(fr).not.toBe(SR * 60 + 10) }
+  })
+  it('5 처음 보는 글은 Pd 기호표에 한 번(상한 = 보낸 서로 다른 글 수) · 같은 글을 다시 보내면 0', () => {
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: ECHO }, null), eng = p.eng!
+    let f = 0
+    const round = (w: string) => { k.message(p, { send: 'in', atoms: ['symbol', w], at: f + 5 }); play(k, p, f, 64); f += 64; evs(k, p) }
+    for (let i = 0; i < 3; i++) round(`w${i}`)
+    const a0 = eng.allocs(); for (let i = 3; i < 13; i++) round(`w${i}`); const a1 = eng.allocs()
+    expect(a1 - a0).toBeGreaterThan(0); expect(a1 - a0).toBeLessThanOrEqual(10 * 2) // 새 기호 하나 = 기호 + 글(getbytes 둘)
+    for (let i = 3; i < 13; i++) round(`w${i}`)
+    expect(eng.allocs()).toBe(a1)
   })
 })
