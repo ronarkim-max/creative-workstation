@@ -2,6 +2,7 @@
  * 7단계 조사(11-26) · Codex 5차: GnGraph가 React Flow가 잰 노드 상자 크기를 기억해 다시 만든 노드에 넘기는 규칙(순수).
  * - 같은 id라도 **상자 모양이 다른 노드**(종류·이름표·보이는 소켓·이어짐·설정·램프·곡선·안 그룹)에는 옛 크기를 넘기지 않음 → React Flow가 새로 잼.
  * - 지금 그래프에 없는 id는 버림(지운 노드 · 다른 그래프로 바뀜 — 그래프가 바뀌면 부른 쪽이 통째로 비움).
+ * 한계(Codex 6차): 설정(settings)·숫자 설정(props)은 **열쇠만** 보고 값·고를 수 있는 목록·범위는 안 봄(그 값은 고르기·숫자 칸 안의 글이라 상자 크기를 바꾸지 않는다고 봄 — ASSUMPTION).
  * 값(숫자·색)만 바뀌면 같은 모양으로 봄 — 크기가 실제로 바뀌면 React Flow가 다시 재어 알림(ResizeObserver).
  */
 import type { GnNode } from '../loop/blend-sidecar.ts'
@@ -11,7 +12,7 @@ export type MeasuredMap = Readonly<Record<string, Measured>>
 
 /** 상자 모양 열쇠(값은 뺌) */
 export function boxShape(n: GnNode): string {
-  const sock = (s: GnNode['inputs'][number]) => `${s.name}:${s.type}:${s.off ? 'off' : ''}:${s.linked ? 'L' : ''}`
+  const sock = (s: GnNode['inputs'][number]) => `${s.name}:${s.type}:${s.off ? 'off' : ''}:${s.linked ? 'L' : ''}:${s.editable ? 'E' : ''}` // editable = 값 칸이 그려짐(Codex 6차)
   return JSON.stringify([n.type, n.label, n.group ?? '', n.mute ?? false, n.inputs.map(sock), n.outputs.map(sock), Object.keys(n.settings ?? {}), Object.keys(n.props ?? {}),
     n.ramp ? n.ramp.points.length : -1, n.curves ? n.curves.curves.map((c) => c.length) : -1])
 }

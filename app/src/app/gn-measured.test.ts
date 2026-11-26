@@ -19,6 +19,7 @@ describe('gn-measured', () => {
     expect(measuredFor(m, 'A', node('A', 'ShaderNodeRGB', { inputs: [{ ...a.inputs[0]!, linked: true }] }))).toBeUndefined()
     expect(measuredFor(m, 'A', node('A', 'ShaderNodeRGB', { inputs: [] }))).toBeUndefined()
     expect(boxShape(a)).not.toBe(boxShape(node('A', 'ShaderNodeRGB', { label: '다른 이름표' })))
+    expect(measuredFor(m, 'A', node('A', 'ShaderNodeRGB', { inputs: [{ ...a.inputs[0]!, editable: false }] })), '값 칸이 없어짐(editable)').toBeUndefined()
   })
   it('지운 노드는 버림 — 다른 id를 100번 더하고 지워도 기억은 지금 노드 수만큼', () => {
     let m = recordMeasured({}, [], [])
