@@ -297,10 +297,10 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     p = k.build({ engine: 'pd', patch: B2 }, p); failOn(p.eng!, (t, n) => t === B2 && n === 2); run(k, p)
     expect(p.patch).toBe(C); expect(k.health(p).stale).toBe(true); expect(k.health(p).note).toMatch(/되돌림/)
   })
-  it('2차·3차 DSP 켜기 시간: 처음 켬·바꿔 끼움·작은 이어 짓기 모두 잼 · 짓는 중이면 building · 0·음수·해상도 미만을 구분해 표시', () => {
+  it('2차·3차 DSP 켜기 시간: 처음 켬·바꿔 끼움·작은 이어 짓기 모두 잼 · 짓는 중이면 building · 0·음수·잰 값을 구분해 표시', () => {
     const k = pdKernel(48000, () => mod)
     let p = k.build({ engine: 'pd', patch: long(220, 3) }, null)
-    expect(k.health(p)).toMatchObject({ dspN: 1, dspWhat: 0 }); expect(k.health(p).dspRes).toBe(0.001) // 처음 켬(Node: performance)
+    expect(k.health(p)).toMatchObject({ dspN: 1, dspWhat: 0 }); // 처음 켬
     run(k, p)
     p = k.build({ engine: 'pd', patch: long(330, 40) }, p)
     const L = new Float32Array(64), R = new Float32Array(64)
@@ -308,24 +308,67 @@ describe('W1 Pd 보이스·샘플 정확·다시 짓기(FX-07·08·09)', () => {
     expect(k.health(p).building).toBe(true)
     run(k, p)
     const h = k.health(p); expect(h.building).toBe(false); expect(h.dspMs).toBeGreaterThanOrEqual(0); expect(h.dspN).toBe(2); expect(h.dspWhat).toBe(1)
-    expect(pdHealthText(h, null)).toMatch(/DSP 다시 짜기 ([\d.]+ ms|0\.001 ms 미만\(시계 해상도\)) · 바꿔 끼울 때/)
+    expect(pdHealthText(h, null)).toMatch(/DSP 다시 짜기 ([\d.e-]+ ms|측정값 0 — 시계 정밀도로 구분 안 됨) · 바꿔 끼울 때/)
     p = k.build({ engine: 'pd', patch: p.patch + 'obj 5 5 f;\n' }, p); expect(p.want).toBe(null)
     expect(k.health(p)).toMatchObject({ dspN: 3, dspWhat: 2 })
     expect(pdHealthText({ ...h, building: true }, null)).toMatch(/다시 짓는 중/)
-    expect(pdHealthText({ ...h, dspMs: 0, dspRes: 1 }, null)).toMatch(/DSP 다시 짜기 1 ms 미만\(시계 해상도\)/) // Date 시계로 0
-    expect(pdHealthText({ ...h, dspMs: 0, dspRes: 0.001 }, null)).toMatch(/0\.001 ms 미만/)
-    expect(pdHealthText({ ...h, dspMs: -1, dspRes: 1 }, null)).toMatch(/DSP 다시 짜기 측정 안 됨/)
-    expect(pdHealthText({ ...h, dspMs: 2.5, dspRes: 1 }, null)).toMatch(/DSP 다시 짜기 2\.5 ms/)
+    expect(pdHealthText({ ...h, dspMs: -1 }, null)).toMatch(/DSP 다시 짜기 측정 안 됨/)
+    expect(pdHealthText({ ...h, dspMs: 2.5 }, null)).toMatch(/DSP 다시 짜기 2\.5 ms/)
+  })
+  // 예전(W1 검토 전) 기본 패치 — 1e681b19^ app/src/model/music-pd.ts의 생성식 그대로(보이스 넷 · 저장된 작품에 남아 있을 수 있는 글)
+  const OLD4 = (() => {
+    const L = ['obj 20 20 r cw_note;', 'obj 20 50 route 1 2 3 4;', 'obj 20 400 dac~;'], C = ['connect 0 0 1 0;']
+    for (let v = 0; v < 4; v++) {
+      const x = 20 + v * 160, b = L.length
+      L.push(`obj ${x} 90 unpack f f;`, `obj ${x} 120 mtof;`, `obj ${x} 160 osc~;`, `obj ${x + 60} 140 * 2;`, `obj ${x + 60} 170 osc~;`, `obj ${x + 60} 200 *~ 0.5;`, `obj ${x} 240 +~;`, `obj ${x} 330 *~;`,
+        `obj ${x + 90} 120 * 0.2;`, `msg ${x + 90} 150 \\$1 15;`, `obj ${x + 90} 180 vline~;`)
+      C.push(`connect 1 ${v} ${b} 0;`, `connect ${b} 0 ${b + 1} 0;`, `connect ${b + 1} 0 ${b + 2} 0;`, `connect ${b + 1} 0 ${b + 3} 0;`, `connect ${b + 3} 0 ${b + 4} 0;`, `connect ${b + 4} 0 ${b + 5} 0;`,
+        `connect ${b + 2} 0 ${b + 6} 0;`, `connect ${b + 5} 0 ${b + 6} 1;`, `connect ${b + 6} 0 ${b + 7} 0;`, `connect ${b} 1 ${b + 8} 0;`, `connect ${b + 8} 0 ${b + 9} 0;`, `connect ${b + 9} 0 ${b + 10} 0;`,
+        `connect ${b + 10} 0 ${b + 7} 1;`, `connect ${b + 7} 0 2 0;`, `connect ${b + 7} 0 2 1;`)
+    }
+    return [...L, ...C].join('\n')
+  })()
+  it('4차 P2 [route]의 불일치(마지막) 출구가 쓰이면 받는 번호를 모름(null) → "안 들림"이라 단정하지 않음 · 진짜 예전 4보이스 패치에서 보이스 5는 알림', () => {
+    const k = pdKernel(48000, () => mod)
+    const g = (t: string) => JSON.parse(k.build({ engine: 'pd', patch: t }, null).eng!.graph()) as PdGraph
+    const other = fudi(['obj 0 0 r cw_note', 'obj 0 30 route 1', 'obj 0 60 print one', 'obj 80 60 print rest', 'connect 0 0 1 0', 'connect 1 0 2 0', 'connect 1 1 3 0'])
+    expect(routedVoices(g(other))).toBe(null) // 2 이상은 [print rest]가 받음
+    const base = { late: 0, overflow: 0, note: '', building: false, stale: false, dspMs: 0.2, dspN: 1, dspWhat: 0 }
+    expect(pdHealthText({ ...base, held: 0b10 }, routedVoices(g(other)))).not.toMatch(/안 들림/)
+    expect(pdHealthText({ ...base, held: 0b10000 }, routedVoices(g(OLD4)))).toMatch(/보이스 번호 1~4만 받음 — 지금 걸린 보이스 5번/)
+  })
+  it('4차 P2 DSP 시간: 0은 "측정값 0 — 시계 정밀도로 구분 안 됨"(해상도를 가정해 "미만"이라 하지 않음) · 아주 작은 음수도 반올림으로 0이 되지 않고 "측정 안 됨"', () => {
+    const base = { late: 0, overflow: 0, note: '', building: false, stale: false, dspMs: 0, dspN: 1, dspWhat: 1, held: 0 }
+    expect(pdHealthText(base, null)).toMatch(/DSP 다시 짜기 측정값 0 — 시계 정밀도로 구분 안 됨/)
+    expect(pdHealthText(base, null)).not.toMatch(/미만/)
+    expect(pdHealthText({ ...base, dspMs: -0.0001 }, null)).toMatch(/측정 안 됨/)
+    expect(pdHealthText({ ...base, dspMs: 0.0002 }, null)).toMatch(/DSP 다시 짜기 0\.0002 ms/)
+    const k = pdKernel(48000, () => mod)
+    const p = k.build({ engine: 'pd', patch: long(220, 3) }, null)
+    p.dspMs = -0.0001; expect(k.health(p).dspMs).toBeLessThan(0) // 보고에서 0으로 뭉개지지 않음
+  })
+  it('4차 P2 실패로 멈춘 뒤 다시 짓기를 요청한 직후(첫 process 전) 켬·끔도 반쯤 지은 그래프에 가지 않음 — 다 지은 뒤 걸린 음만', () => {
+    const k = pdKernel(48000, () => mod)
+    const A = PRINT + '\n' + Array.from({ length: 30 }, (_, i) => `obj ${i} 400 f;`).join('\n'), B = long(220, 30)
+    let p = k.build({ engine: 'pd', patch: A }, null); run(k, p)
+    p = k.build({ engine: 'pd', patch: B }, p)
+    const undo = failOn(p.eng!, (_t, n) => n === 2)
+    run(k, p); expect(k.health(p).note).toMatch(/조용/); undo()
+    p.eng!.log()
+    p = k.build({ engine: 'pd', patch: A }, p) // 다시 짓기 요청
+    k.noteOn(p, 7, 65, 0.5); k.noteOn(p, 8, 67, 0.5); k.noteOff(p, 7) // 요청과 첫 process 사이
+    expect(said(p)).toEqual([]) // 반쯤 지은 그래프([print] 있음)에 안 감
+    run(k, p)
+    expect(said(p)).toEqual(['G: 1', 'V: 2 67 0.5']) // 다 지은 뒤 걸린 음(8 — 보이스 2)만
   })
   it('3차 P2 받는 보이스: [r cw_note] → 수만 든 [route]의 번호(기본 8·예전 4·좌표만 고친 기본) · 지금 걸린 보이스 기준으로 알림(놓으면 사라짐)', () => {
     const k = pdKernel(48000, () => mod)
     const g = (t: string) => JSON.parse(k.build({ engine: 'pd', patch: t }, null).eng!.graph()) as PdGraph
     expect(routedVoices(g(PD_DEFAULT_PATCH))).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
     expect(routedVoices(g(PD_DEFAULT_PATCH.replace('obj 20 50 route', 'obj 33 77 route')))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]) // 좌표만 고침
-    const old4 = PD_DEFAULT_PATCH.replace(/route [\d ]+;/, 'route 1 2 3 4;')
-    expect(routedVoices(g(old4))).toEqual([1, 2, 3, 4]) // 예전 네 보이스 기본 패치 꼴
+    expect(routedVoices(g(OLD4))).toEqual([1, 2, 3, 4]) // 진짜 예전 네 보이스 기본 패치(1e681b19^ 생성식 그대로)
     expect(routedVoices(g(fudi(['obj 0 0 r cw_note', 'obj 0 30 unpack f f f', 'connect 0 0 1 0'])))).toBe(null) // 다 받음
-    const base = { late: 0, overflow: 0, note: '', building: false, stale: false, dspMs: 0.2, dspRes: 0.001, dspN: 1, dspWhat: 0 }
+    const base = { late: 0, overflow: 0, note: '', building: false, stale: false, dspMs: 0.2, dspN: 1, dspWhat: 0 }
     const v8 = [1, 2, 3, 4, 5, 6, 7, 8]
     expect(pdHealthText({ ...base, held: 1 << 8 }, v8)).toMatch(/이 패치는 보이스 번호 1~8만 받음 — 지금 걸린 보이스 9번은 안 들림/) // 1~8은 놓고 9만 남음
     expect(pdHealthText({ ...base, held: 0xff }, v8)).not.toMatch(/보이스 번호/)

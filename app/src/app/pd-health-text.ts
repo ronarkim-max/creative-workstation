@@ -1,10 +1,11 @@
 import type { PdGraph } from '../model/music-pd.ts'
 
 /** pd-kernel.ts PdHealth와 같은 꼴(처리기 보고 pdHealth → 메인 · 이 파일은 DOM 없는 시험에서도 읽힘) */
-export interface PdHealthReport { late: number; overflow: number; note: string; building: boolean; stale: boolean; dspMs: number; dspRes: number; dspN: number; dspWhat: number; held: number }
+export interface PdHealthReport { late: number; overflow: number; note: string; building: boolean; stale: boolean; dspMs: number; dspN: number; dspWhat: number; held: number }
 
 /**
- * 이 패치가 받는 보이스 번호(커널은 [r cw_note]에 "번호 음높이 세기"를 1..32로 보냄): [r cw_note]의 출구가 모두 수만 든 [route …]로 가면 그 수들, 아니면 null(다 받음 · 모름).
+ * 이 패치가 받는 보이스 번호(커널은 [r cw_note]에 "번호 음높이 세기"를 1..32로 보냄): [r cw_note]의 출구가 모두 수만 든 [route …]로 가고 그 [route]의 불일치(마지막) 출구가 아무 데도 안 이어지면 그 수들,
+ * 아니면 null(다 받음 · 모름 — 불일치 출구가 다른 보이스 길로 가면 다른 번호도 받을 수 있음, 4차 검토).
  * 기본 패치(지금 8 · 예전 4)·좌표만 고친 기본 패치·사람이 만든 같은 꼴 모두 같은 규칙(글이 기본 패치와 같은지로 가리지 않음 — 3차 검토).
  */
 export function routedVoices(g: PdGraph | null): number[] | null {
@@ -17,6 +18,7 @@ export function routedVoices(g: PdGraph | null): number[] | null {
   for (const o of to) {
     const w = o?.text.trim().split(/\s+/) ?? []
     if (!o || o.kind !== 'obj' || w[0] !== 'route' || w.length < 2 || !w.slice(1).every((x) => /^\d+$/.test(x))) return null
+    if (g.connections.some((c) => c[0] === o.i && c[1] === w.length - 1)) return null // 불일치 출구가 쓰임 → 모름
     for (const x of w.slice(1)) out.add(Number(x))
   }
   return [...out].sort((a, b) => a - b)
@@ -29,8 +31,8 @@ export function pdHealthText(h: PdHealthReport, voices: number[] | null) {
   const out: string[] = []
   if (h.building) out.push('다시 짓는 중(소리 줄임)')
   else if (h.dspN) {
-    // 음수 = 시계가 거꾸로(측정 안 됨) · 해상도 밑 = 그 해상도 미만(0을 '빠름'으로 단정하지 않음)
-    const v = h.dspMs < 0 ? '측정 안 됨' : h.dspMs < h.dspRes ? `${h.dspRes} ms 미만(시계 해상도)` : `${h.dspMs} ms`
+    // 음수 = 시계가 거꾸로(측정 안 됨) · 0 = 시계가 구분 못 함(해상도를 가정해 '미만'이라 하지 않음, 4차 검토) · 그 밖 = 잰 값(유효 숫자 셋)
+    const v = !(h.dspMs >= 0) ? '측정 안 됨' : h.dspMs === 0 ? '측정값 0 — 시계 정밀도로 구분 안 됨' : `${Number(h.dspMs.toPrecision(3))} ms`
     out.push(`DSP 다시 짜기 ${v} · ${WHAT[h.dspWhat] ?? ''} — 처리기 한 번에, 쪼갤 수 없음`)
   }
   if (h.stale) out.push('저장 글과 도는 그래프가 달라요')

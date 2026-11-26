@@ -125,7 +125,7 @@ function afterStatements(t: string, pos: number, n: number) {
 }
 /** Pd 트랙 건강(처리기 보고 pdHealth → Pd 구조 칸 상태 줄): 늦게 보낸 음 · 시계 넘침 · 이유 · 다시 짓는 중 · 저장 글 ≠ 도는 그래프 · 마지막 DSP 다시 짜기 ms·횟수 · 쓴 가장 큰 보이스 번호 */
 export interface PdHealth { late: number; overflow: number; note: string; building: boolean; stale: boolean
-  /** 마지막 DSP 켜기 ms(시계 해상도 dspRes ms — performance 0.001 · Date 1) · 잰 횟수 · 무엇을 잴 때(0 처음 켬 · 1 바꿔 끼움 · 2 이어 짓기: DSP 켠 채 문장 넣기 전체) */ dspMs: number; dspRes: number; dspN: number; dspWhat: number
+  /** 마지막 DSP 켜기 ms(잰 그대로 — 반올림하지 않음: 음수·아주 작은 값도 그대로 · 시계는 performance 또는 Date) · 잰 횟수 · 무엇을 잴 때(0 처음 켬 · 1 바꿔 끼움 · 2 이어 짓기: DSP 켠 채 문장 넣기 전체) */ dspMs: number; dspN: number; dspWhat: number
   /** 지금 걸린 보이스(번호 i+1 = 비트 i) */ held: number }
 /** music-dsp가 주는 미리 보기: [from, to) 프레임 안 이 트랙의 음 켬(k 3)·끔(k 0)을 큐 차례대로. visit이 true면 미리 보냄(그 프레임에 다시 부르지 않음) */
 export type PdAhead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean) => void
@@ -182,7 +182,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
   function build(g: any, prev: P | null): P {
     if (!prev || !prev.eng || !prev.eng.ok) return fresh(g)
     prev.req = g.patch // 저장 글(도는 그래프와 다르면 health.stale)
-    if (prev.dead) { if (accept(g.patch)) { prev.want = g.patch; prev.dead = false } return prev } // 멈춘 뒤: 글을 다시 넣으면(같은 글이어도) 다시 지음
+    if (prev.dead) { if (accept(g.patch)) prev.want = g.patch; return prev } // 멈춘 뒤: 글을 다시 넣으면(같은 글이어도) 다시 지음 · dead는 지우기를 시작할 때 풂(그 전 켬·끔이 반쯤 지은 그래프에 가지 않게 — 4차 검토)
     if (prev.want !== null && !prev.clearing && prev.building === null && g.patch === prev.patch) { prev.want = null; return prev } // 바꿔 끼우기 전 앞 글로 돌아옴(Undo): 지우지 않고 취소 — 상자 상태 그대로
     const live = prev.want ?? prev.building ?? prev.patch
     if (live === g.patch) return prev // 같은 패치: 상태 이어 씀(대기 중이면 그 대기 그대로)
@@ -205,7 +205,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     const e = p.eng!
     if (p.want !== null && !p.clearing && p.building === null) {
       if (p.back === null && !p.dead) p.back = p.patch // 실패하면 되돌릴 글(마지막으로 다 지은 그래프)
-      p.building = p.want; p.want = null; p.bpos = 0; p.clearing = true
+      p.building = p.want; p.want = null; p.bpos = 0; p.clearing = true; p.dead = false
       e.fudi('__dsp 0;') // DSP를 끈 채 지우고 지음 — 상자마다 DSP 사슬을 다시 짜지 않게
     }
     if (p.clearing) { // 한 번에 지울 상자 수를 잰 시간에 맞춤(상자마다 선 수가 달라 개수만으로는 시간이 안 정해짐 — 2차 검토): 0.5 ms 넘으면 반, 0.125 ms 밑이면 두 배(1..PD_CLEAR_SLICE)
@@ -302,7 +302,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null) {
     refreshSample() {}, setProbe() {}, readProbe: () => [] as number[], active: held, paramOf: () => NaN,
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */
-    health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: Math.round(p.dspMs * 1000) / 1000, dspRes: HIRES ? 0.001 : 1, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p) }),
+    health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: p.dspMs, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p) }),
   }
 }
 
