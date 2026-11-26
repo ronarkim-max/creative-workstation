@@ -124,3 +124,4 @@ PC orchestrator로 Codex(gpt-6-astra)를 쓸 수 있음을 확인했다(11-26). 
 - 엔진 통합(P1-io·P1.5)·그래프 핵심 변경(P2·P3)은 W1 안정화 뒤에 한다. 이 계획은 위 FINAL 완성도 추정(35~45%)에 넣지 않았다.
 
 - 11-26 20:0x W1-music 병합(ui-r5 63927b2c — fast-forward), Codex 4차 P1 없음, FX-05 5차 고침(관리 폴더 고정 읽기 readManaged)은 Codex 미검토 — 다음 검토 묶음에서 확인.
+- 11-26 20:1x GIZMO-COMMIT-01 병합(ui-r5 — 3D G/R/S 확정을 마지막 이동 입력값으로 · `latest-state.ts` useLatest · 단위 blend-viewport-commit 6 · e2e blend-view3d GIZMO-COMMIT-01), Codex 미검토 — 합본 검토에서 확인. 사건 줄 표시는 새 기능(USER_ACTION_QUEUE FC-7, GPT 상의 대기).
