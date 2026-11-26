@@ -124,3 +124,4 @@ PC orchestrator로 Codex(gpt-6-astra)를 쓸 수 있음을 확인했다(11-26). 
 - 엔진 통합(P1-io·P1.5)·그래프 핵심 변경(P2·P3)은 W1 안정화 뒤에 한다. 이 계획은 위 FINAL 완성도 추정(35~45%)에 넣지 않았다.
 
 - 11-26 20:0x W1-music 병합(ui-r5 63927b2c — fast-forward), Codex 4차 P1 없음, FX-05 5차 고침(관리 폴더 고정 읽기 readManaged)은 Codex 미검토 — 다음 검토 묶음에서 확인.
+- 11-26 20:3x W1-visual 병합(ui-r5 — fast-forward). Codex 4차 지적(overflow 안내·getRev 화면 회귀 시험)과 보기 전환 멈춤 3단계(식 그림 그림판 다시 잡기 — 프로파일로 확정)는 Codex 미검토 몫이라 합본 검토에서 확인. 남은 것: 보기 전환이 여전히 느림(부하 11~12에서 2~24 s), 7단계 React Flow 노드 사라짐은 원인 미확정. 둘 다 RT_VIEW_CONTRACT 'Codex 4차' 절에 적음.
