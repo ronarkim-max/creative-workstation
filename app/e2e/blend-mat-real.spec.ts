@@ -33,7 +33,7 @@ test.beforeAll(() => {
   for (const f of readdirSync(join(REPO, 'desktop'))) if ((f.endsWith('.cjs') && !f.includes('.test.')) || f === 'package.json') cpSync(join(REPO, 'desktop', f), join(appDir, f))
   cpSync(join(REPO, 'integrations'), join(root, 'integrations'), { recursive: true, filter: (s) => !s.includes('__pycache__') && !s.endsWith('/tests') })
   // UI: 지금 코드로 빌드(상대 경로) + 배포 스크립트와 같은 CSP(tools/package-windows.sh에서 그대로 읽음)
-  execFileSync('npx', ['vite', 'build', '--base', './', '--outDir', join(appDir, 'ui'), '--emptyOutDir'], { cwd: here('../'), stdio: 'pipe' })
+  execFileSync('npx', ['vite', 'build', '--base', './', '--outDir', join(appDir, 'ui'), '--emptyOutDir', ...(process.env.CW_PROFILE_DIR ? ['--minify', 'false'] : [])], { cwd: here('../'), stdio: 'pipe' }) // 프로파일 때는 줄 단위로 읽게 안 줄임
   const csp = /^csp = "(.+)"$/m.exec(readFileSync(join(REPO, 'tools', 'package-windows.sh'), 'utf8'))?.[1]
   if (!csp) throw new Error('배포 CSP를 못 읽음')
   const index = join(appDir, 'ui', 'index.html')
@@ -77,6 +77,32 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   return { app, page }
 }
 const stage = (page: Page) => page.locator('section.blend-stage')
+/**
+ * 보기 전환 누름(결과·구조). CW_PROFILE_DIR이 있으면 시험 내내 화면 스레드 CPU 프로파일(CDP Profiler, 1 ms)을 켜 두고 끝날 때(실패해도) 남김 —
+ * 보기 전환 멈춤 원인 찾기(사용자 11-26 14:4x "코드로"). 멈춘 화면 스레드는 Profiler.start에도 답하지 못하므로 누를 때가 아니라 처음부터 켬.
+ * 파일 = <실행 표시>.cpuprofile + <실행 표시>.switches.json(누름마다 시작·걸린 ms · 프로파일 시작 기준). 없으면 예전과 같은 그냥 누름.
+ */
+const PROFILE = process.env.CW_PROFILE_DIR, RUN = `${process.env.CW_PROFILE_TAG ?? 'run'}-${Date.now().toString(36)}`
+const switches: { view: string; at: number; ms: number; ok: boolean }[] = []
+let prof: { cdp: Awaited<ReturnType<ReturnType<Page['context']>['newCDPSession']>>; t0: number } | null = null
+async function startProfile(page: Page) {
+  if (!PROFILE) return
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); await cdp.send('Profiler.start')
+  prof = { cdp, t0: Date.now() }
+}
+async function stopProfile() {
+  if (!prof || !PROFILE) return
+  const p = prof; prof = null
+  mkdirSync(PROFILE, { recursive: true })
+  writeFileSync(join(PROFILE, `${RUN}.switches.json`), JSON.stringify(switches, null, 1))
+  try { const { profile } = await p.cdp.send('Profiler.stop') as { profile: unknown }; writeFileSync(join(PROFILE, `${RUN}.cpuprofile`), JSON.stringify(profile)) } catch (e) { writeFileSync(join(PROFILE, `${RUN}.error.txt`), String(e)) }
+}
+test.afterEach(stopProfile) // 실패해도 남김
+async function view(page: Page, name: '결과' | '구조') {
+  const t = Date.now(); let ok = false
+  try { await page.getByRole('button', { name, exact: true }).click(); ok = true } finally { switches.push({ view: name, at: prof ? t - prof.t0 : t, ms: Date.now() - t, ok }) }
+}
 async function evalAfter(page: Page, seq: string) {
   await expect(stage(page)).not.toHaveAttribute('data-blend-eval', seq, { timeout: 60_000 })
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 60_000 })
@@ -88,7 +114,7 @@ const center = async (page: Page, sel: string) => { const b = (await page.locato
  * RT 장면이라 그림은 결과 칸의 숨은 img(화면은 RT) → 그 img를 TD와 같은 방법(긴 변 ≤ 1280 · 아래 줄부터)으로 푼 바이트 = 앞 단계 뒤에 온 TD 장(sha 같음)을 찾음.
  */
 async function renderColour(page: Page, notKey: string | null, td: { frames: TdFrame[] }, after: number /* 이번 편집 직전까지 받은 장의 끝 번호 */): Promise<{ key: string; engine: string; rgb: [number, number, number]; frame: number }> {
-  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await view(page, '결과')
   const img = stage(page).locator('img.blend-stage-render')
   await expect(async () => {
     await expect(img).toHaveCount(1)
@@ -116,6 +142,7 @@ async function renderColour(page: Page, notKey: string | null, td: { frames: TdF
 test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 — 색 값 → Blender가 그린 그림의 색이 바뀜 · 잇기·끊기·출력 값·노드 더하기/빼기·설정 → 실행 취소로 처음', async () => {
   const numbers: Record<string, unknown> = {}
   const { app, page } = await launch()
+  await startProfile(page)
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
   // FX-14: TD 그림 연결(가짜 TD) — RT 장면에서 진짜 그림이 그려지는 조건
   expect((await page.evaluate(() => (globalThis as unknown as { creativeConnections: { startTdPicture(): Promise<{ port: number }> } }).creativeConnections.startTdPicture())).port).toBe(7421)
@@ -126,7 +153,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   // 시작 화면 → 작품 하나로 시작(무엇이든 — 여기에 사람 파일을 가져옴)
   await page.getByRole('button', { name: '구조부터 랜덤 생성' }).click(); await page.getByRole('button', { name: '이걸로 시작' }).click()
   const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
-  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await view(page, '구조')
   if (!(await row.isVisible().catch(() => false))) { // 좁은 화면이면 외부 연결 칸은 '나란히' 보기의 편집 도구 탭에 있음
     const sum = page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender')
     if (!(await sum.isVisible().catch(() => false))) { await page.getByRole('button', { name: '나란히', exact: true }).click(); await page.getByRole('navigation', { name: '편집 도구 선택' }).getByRole('button', { name: '외부 연결' }).click() }
@@ -134,7 +161,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   }
   await row.click()
   await expect(page.getByText(/가져왔어요/).first()).toBeVisible({ timeout: 90_000 })
-  await page.getByRole('button', { name: '결과', exact: true }).click()
+  await view(page, '결과')
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
 
   // 0) 처음 그림: Blender가 그린 정육면체는 파랑(Base Color 0.1, 0.2, 0.8)
@@ -143,7 +170,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   await page.screenshot({ path: test.info().outputPath('mat-0-result-blue.png') })
 
   // 1) 구조 → 내장 Blender 탭 → 재질 노드: 읽은 노드 5개가 상자 · 연결 1개가 선 · 쓰는 재질만(CW_Unused 없음)
-  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await view(page, '구조')
   await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
   const kinds = page.getByRole('tablist', { name: '내장 Blender 노드 그래프 종류' })
   await kinds.getByRole('tab', { name: '재질 노드 (1)' }).click()
@@ -171,7 +198,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   const p1 = await renderColour(page, p0.key, td, b1); numbers.afterGreen = p1
   expect(p1.rgb[1], '고친 뒤 그림은 초록이 가장 셈').toBeGreaterThan(p1.rgb[2] + 15); expect(p1.rgb[1]).toBeGreaterThan(p1.rgb[0] + 15)
   await page.screenshot({ path: test.info().outputPath('mat-2-result-green.png') })
-  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await view(page, '구조')
   await expect(graph).toBeVisible() // 재질 쪽이 그대로 열려 있음
 
   // 3) 출력 소켓 → 입력 소켓 끌어 잇기(Tint → Base Color) → 선 2개 · 그 입력은 '이어짐' → 그림은 Tint의 빨강
@@ -191,7 +218,7 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   numbers.linkedPictureChecked = !p2.engine.includes('WORKBENCH')
   if (!p2.engine.includes('WORKBENCH')) { expect(p2.rgb[0], '이은 뒤 그림은 빨강이 가장 셈').toBeGreaterThan(p2.rgb[1] + 15); expect(p2.rgb[0]).toBeGreaterThan(p2.rgb[2] + 15) }
   await page.screenshot({ path: test.info().outputPath('mat-3-result-red.png') })
-  await page.getByRole('button', { name: '구조', exact: true }).click()
+  await view(page, '구조')
   await graph.scrollIntoViewIfNeeded(); await page.screenshot({ path: test.info().outputPath('mat-3-graph-linked.png') })
 
   // 5) × 끊기 → 선 1개
@@ -230,9 +257,10 @@ test('MAT-NODES-01 진짜 종단: 재질의 실제 셰이더 노드 그래프 �
   expect(p3.key, '재질 지문이 처음과 같음').toBe(p0.key)
   expect(p3.rgb[2]).toBeGreaterThan(p3.rgb[1] + 15)
   for (let k = 0; k < 3; k++) expect(Math.abs(p3.rgb[k]! - p0.rgb[k]!)).toBeLessThan(6)
-  numbers.tdFrames = td.frames.length; numbers.stepFrames = [p0.frame, p1.frame, p2.frame, p3.frame]; numbers.editBoundaries = [b1, b2, b3] // 단계마다 새 장(앞 단계 뒤에 온 장 · 색은 그 장에서)
+  numbers.tdFrames = td.frames.length; numbers.stepFrames = [p0.frame, p1.frame, p2.frame, p3.frame]; numbers.editBoundaries = [b1, b2, b3]; numbers.viewSwitches = switches // 단계마다 새 장(앞 단계 뒤에 온 장 · 색은 그 장에서)
   td.sock.destroy()
   expect(errors).toEqual([])
   mkdirSync(here('../.check'), { recursive: true }); writeFileSync(here('../.check/blend-mat-real-numbers.json'), JSON.stringify(numbers, null, 1))
+  await stopProfile()
   await app.close()
 })

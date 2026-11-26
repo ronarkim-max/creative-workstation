@@ -186,13 +186,26 @@ export class ExprPictureRenderer {
     return made
   }
 
+  /** WebGL 그림판을 다시 잡은 횟수(시험·진단 — 보기 전환 멈춤 3단계) */
+  resizes = 0
+  /** 마지막 GPU 층이 그린 칸(그림판 아래쪽 w×h) */
+  private area = { w: 0, h: 0 }
   /** GPU로 한 층을 그린 캔버스(못 그리면 null) */
   private gpuLayer(layer: PictureLayer, t: number, dt: number, width: number, height: number, dpr: number): HTMLCanvasElement | null {
     const gl = this.ensureGl(); if (!gl || !this.canvas) return null
     const pr = this.program(gl, layer.source); if (!pr) return null
     const k = Math.min(1, Math.sqrt(MAX_PIXELS / Math.max(1, width * dpr * height * dpr)))
     const w = Math.max(1, Math.round(width * dpr * k)), h = Math.max(1, Math.round(height * dpr * k))
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h }
+    // 보기 전환 멈춤 3단계(11-26 VM 프로파일: 이 두 줄이 ≈ 9.5 s — 그림판을 다시 잡으면 GPU 프로세스와 동기로 맞춤, 그 프로세스는 3D 실시간 일꾼과 같이 씀):
+    // 칸 크기가 바뀔 때마다 다시 잡지 않고 **늘기만**(64 칸 단위로 올림) · 그린 것은 아래쪽 w×h(뷰포트) → draw가 그 칸만 옮김. 넓이가 상한 두 배를 넘으면 그때만 딱 맞게 다시 잡음.
+    const cw = this.canvas.width, ch = this.canvas.height
+    if (w > cw || h > ch || cw * ch > MAX_PIXELS * 2) {
+      const up = (x: number) => Math.ceil(x / 64) * 64
+      let nw = Math.max(up(w), cw), nh = Math.max(up(h), ch)
+      if (nw * nh > MAX_PIXELS * 2) { nw = up(w); nh = up(h) }
+      this.canvas.width = nw; this.canvas.height = nh; this.resizes++
+    }
+    this.area = { w, h }
     gl.viewport(0, 0, w, h); gl.useProgram(pr.program)
     gl.uniform3f(pr.state, layer.x, t, dt); gl.uniform2f(pr.res, w, h)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -224,11 +237,13 @@ export class ExprPictureRenderer {
       ctx.save(); ctx.imageSmoothingEnabled = true
       const b = layer.blend ?? DEFAULT_LAYER
       ctx.globalCompositeOperation = drawn === 0 ? 'source-over' : BLEND_CANVAS_OP[b.mode]; ctx.globalAlpha = b.opacity
-      ctx.drawImage(src, 0, 0, width, height); ctx.restore()
+      if (via === 'gpu') ctx.drawImage(src, 0, src.height - this.area.h, this.area.w, this.area.h, 0, 0, width, height) // 그린 칸만(그림판은 늘기만 함)
+      else ctx.drawImage(src, 0, 0, width, height)
+      ctx.restore()
       this.backend = via; drawn++
     }
     if (this.pending.size) this.dropPending(this.gl, (w) => w.seen !== this.frame) // 이번 바퀴에 안 그린 식(고쳐서 버려진 식)의 만드는 중은 회수
-    if (this.overflow && !this.note) this.note = `식 그림 층이 GPU 상한(${PROGRAM_MAX})보다 많아 ${this.overflow}층은 CPU로 그렸어요(낮은 해상도)`
+    if (this.overflow) { const o = `식 그림 층이 GPU 상한(${PROGRAM_MAX})보다 많아 ${this.overflow}층은 CPU로 그렸어요(낮은 해상도)`; this.note = this.note ? `${this.note} · ${o}` : o } // 다른 이유와 함께 보임(Codex 4차)
     return drawn
   }
 
@@ -236,6 +251,7 @@ export class ExprPictureRenderer {
     this.dropPending(this.gl)
     // 보기 전환 멈춤: 문맥·프로그램을 버리지 않고 다음 그리개가 다시 씀(위 exprGlPool) — 묶음이 못 받으면(가득·잃은 문맥) 예전처럼 지우고 버림
     const kept = !!this.gl && !!this.canvas && exprGlPool.give({ canvas: this.canvas, gl: this.gl, programs: this.programs, counters: this.counters })
+    this.used.clear() // 묶음으로 넘긴 것은 받는 쪽이 0(오래됨)부터 셈(Codex 4차)
     if (kept) { this.programs = new Map(); this.counters = { created: 0, released: 0, unconfirmed: 0 } } // 프로그램과 그 장부는 묶음(→ 다음 그리개)의 것
     else { this.dropPrograms(this.gl); if (this.gl && !this.gl.isContextLost()) this.gl.getExtension('WEBGL_lose_context')?.loseContext() }
     this.gl = null; this.canvas = null

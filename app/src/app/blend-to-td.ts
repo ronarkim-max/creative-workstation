@@ -15,6 +15,7 @@
  *     TD는 마지막 렌더를 들고 있다 — 지금 그림이 옛것일 수 있음을 상태 글에 적는다.
  *  4. TD 쪽 한도(16..1280)에 맞춰 긴 변 1280까지 줄인다(비율 유지). 원본 그림·파일은 건드리지 않음(화면 안 사본만 줄임).
  */
+import { useSyncExternalStore } from 'react'
 
 /** TD from_blender가 받는 크기(긴 변 ≤ 1280, 두 변 ≥ 16, 비율 유지). 못 맞추면 null */
 export function tdPictureSize(w: number, h: number, max = 1280, min = 16): { width: number; height: number } | null {
@@ -191,6 +192,15 @@ export function rtTdNote(o: { rtOn: boolean; toTd: boolean; linked: boolean; /**
   if (o.fresh && o.status === 'sent') return { status: 'sent', text: `TD로: 지금 장면의 진짜 그림을 보냄${done}` }
   if (o.fresh && (o.status === 'busy' || o.status === 'failed' || o.status === 'external' || o.status === 'off')) return { status: o.status, text: `TD로: ${embeddedToTdText(o.status, o.last).replace(/^내장 장면 렌더(: | → TD )/, '')}` }
   return { status: 'waiting', text: 'TD로: 장면·시점이 멈추면 진짜 그림 한 장 · 그동안 TD는 마지막 그림' }
+}
+
+/**
+ * 화면용 구독: 상태 글 + 바뀜 번호(getRev). 상태 글만 구독하면 sent → sent(다른 그림·다른 세대의 'sent')에 화면이 다시 그려지지 않아
+ * 'fresh'(그 그림·그 세대의 상태인가)를 못 다시 셈 → 'waiting'에 머묾(Codex 3차 조사 · 4차 회귀 시험 blend-to-td-hook.test.tsx).
+ */
+export function useToTdStatus(t: EmbeddedToTd = embeddedToTd): EmbeddedToTdStatus {
+  useSyncExternalStore(t.subscribe, t.getRev, t.getRev)
+  return useSyncExternalStore(t.subscribe, t.get, t.get)
 }
 
 /** 앱에 하나(데스크톱 다리가 있을 때만 보냄) */
