@@ -114,7 +114,7 @@ describe('FX-13 Codex 검토 FAIL 고침(A 끊김 이유 · B 다시 연결 · C
   it('B: 연결 세대 — 붙거나 끊길 때마다 세대가 늘고 · 같은 그림도 새 세대면 다시 보냄 · 보냄 표시는 그 세대 것', async () => {
     const l = new TdLink()
     l.state('connected'); const g1 = l.gen; l.state('waiting'); l.state('connected')
-    expect(l.gen).toBe(g1 + 2); expect(l.ever).toBe(true) // 끊김·붙음 둘 다 새 세대(2차 P2)
+    expect(l.gen).toBe(g1 + 1); expect(l.ever).toBe(true) // 다시 보냄 세대는 붙을 때만(3차) — 끊김은 옛 답만 무효로(epoch)
     const sent: number[] = []
     const t = new EmbeddedToTd(async () => { sent.push(1); return { status: 'sent' } }, async (u) => pic(u))
     await t.offer('data:same', true, 1); await t.offer('data:same', true, 1)
@@ -141,6 +141,25 @@ describe('Codex 2차 P2 — 늦게 온 보내기 답이 새 연결 상태를 덮
     tdLink.state('waiting')
     answer('sent'); await q
     expect(tdLink.get(), '끊긴 연결을 다시 붙음으로 안 바꿈').toBe(false)
-    expect(t.sentFor('data:late2', tdLink.gen)).toBe(false)
+    tdLink.state('connected')
+    expect(t.sentFor('data:late2', tdLink.gen), '다시 붙으면 새 세대 — 그 그림을 다시 보낼 대상').toBe(false)
+  })
+})
+
+describe('Codex 3차 P2 — 끊긴 동안은 다시 보내지 않음(다시 보냄은 붙을 때만)', () => {
+  it('보냄 → waiting만: 다시 보냄 세대(gen)는 그대로(구독자가 같은 그림을 다시 내밀지 않음) · 옛 답 무효용 epoch만 오름 → connected에서 한 번 다시 보냄', async () => {
+    const l = new TdLink(); l.state('connected'); const g = l.gen, e = l.epoch
+    l.state('waiting')
+    expect(l.gen, '끊김은 다시 보냄 세대를 안 바꿈').toBe(g); expect(l.epoch).toBe(e + 1); expect(l.get()).toBe(false)
+    l.state('connected'); expect(l.gen).toBe(g + 1); expect(l.epoch).toBe(e + 2)
+  })
+})
+
+describe('Codex 3차 조사 — 상태 글이 같아도 바뀜을 알림', () => {
+  it('sent → (새 세대로 다시 보냄) → sent: 상태 글은 같지만 getRev가 올라 화면이 fresh를 다시 셈', async () => {
+    const t = new EmbeddedToTd(async () => ({ status: 'sent' }), async (u) => pic(u))
+    await t.offer('data:r', true, 1); const r1 = t.getRev(), s1 = t.get()
+    await t.offer('data:r', true, 2)
+    expect(t.get()).toBe(s1); expect(t.getRev()).toBeGreaterThan(r1); expect(t.statusFor('data:r', 2)).toBe(true)
   })
 })

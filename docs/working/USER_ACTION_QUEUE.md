@@ -184,3 +184,4 @@
 | FC-4 | 결정 | 바깥 앱(TD·Max) 구조 편집(Max 선 잇기/끊기)·바깥 앱 자체 Undo 통합 — 새 기능 여부 | A-08·A-23 |
 | FC-5 | 결정 | Code Mode 기본값(CM-08) — 재벤치 n≥3 뒤 다시 물음(11-26 답) | B08 |
 | FC-6 | 실기기 | Ableton Live 실연결(사용자 "나중에") — 다시 물을 시점 | A·Notion 4앱 동시 |
+| FC-7 | 결정(GPT 상의 대기) | 그물 사건 줄이 사건마다 첫 단계·마지막 사건만 보여, 고리가 도는 동안 관찰·막힘을 사람이 놓침 — 사용자 11-26 "새 기능으로 (권장)" · 재현·원인·제약 [final/MESH_CHAIN_ROWS_FEATURE_MEMO.md](final/MESH_CHAIN_ROWS_FEATURE_MEMO.md) | #119-C 줄 화면 판정(시험은 장부+사건 고르기로 대신) |

@@ -386,3 +386,38 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 읽은 원문: W1_COMMON · fix/visual.md · REVIEW_CODEX_W1_VISUAL_2.md 전문 · 이 절 앞 기록.
 - Philosophy fit: 연결 상태를 정직하게(늦은 답이 거짓 붙음/끊김을 만들지 않음) · 식을 마음껏 고쳐도 자원이 쌓이지 않음(편집 자유를 막지 않음) · 줄인 것 없음.
 - 진짜 종단(Electron + 진짜 bpy + 가짜 TD · `unshare -rn`): `blend-to-td-real` 통과 · `blend-mat-real` **통과**(4.5 min · 단계 장 0·1·2·13 · 편집 경계 0·1·5 · 14장 · 엔진 모두 WORKBENCH → 이은 색 단언 건너뜀). 같은 코드로 앞서 세 번 실패: 부하 7~13(2 CPU, 다른 에이전트 e2e 동시)에서 '결과'/'구조' 단추 누름 30 s 시간 초과 둘, 잇기 단계 note가 'waiting'에 머문 것 하나(180 s) — 부하가 내려간 뒤 혼자 다시 돌려 통과. 'waiting' 하나는 원인을 확정하지 못함(남은 위험).
+
+### Codex 3차 FAIL 고침(11-26 17시 · REVIEW_CODEX_W1_VISUAL_3.md — 새 P1 없음 · 새 P2 셋)
+- [P2] 층이 상한보다 많으면 GPU 컴파일이 영영 안 끝남: `makeRoom`이 이번 바퀴에 쓸 만드는 중까지 지웠음 → **이번 바퀴에 쓴 것(만드는 중·다 만든 것)은 지우지 않음**. 지우는 차례 = 이번 바퀴에 안 쓴 만드는 중 → 이번 바퀴에 안 쓴 다 만든 것(오래 안 쓴 것부터, 식 글마다 마지막 바퀴 `used`). 그래도 자리가 없으면 그 층은 CPU로 그리고 안내 글 '식 그림 층이 GPU 상한(32)보다 많아 N층은 CPU로 그렸어요'(`overflow`). 기다림 길(확장 없음)도 같은 규칙 — 예전엔 40층이면 매 바퀴 32개를 통째로 지우고 다시 컴파일(바퀴마다 40번).
+- [P2] 그릴 수 없는 식의 null 기억이 상한을 우회 → null도 `makeRoom` 뒤에만 넣음(상한 안).
+- [P2] 끊긴 동안 한 번 다시 보냄: `TdLink.gen`(다시 보냄 세대)은 **붙을 때만** 오르고, 끊김·붙음 둘 다 오르는 `epoch`는 늦은 답 무효에만 씀(`pump`가 보낸 때 epoch와 비교).
+- 주석·범위: ensureGl 재사용 줄 주석('프로그램은 그때 이미 지움' → 이어받음) · `counters` = **다 만든 프로그램의 장부**(만드는 중은 세지 않음)로 범위를 밝힘. 묶음 max×32는 '보관된 다 만든 프로그램 수'에 대한 말(살아 있는 문맥 수·null 기억 수까지의 상한이 아님).
+- 조사 중 찾아 고친 것(정직 — 원인 확정 아님): `EmbeddedToTd.get()`은 상태 글만 돌려주어, 다시 보낸 결과가 같은 'sent'면 React가 다시 그리지 않음 → 'fresh'(그 그림·그 세대의 상태인가)를 다시 셀 계기가 다른 갱신(RT 화면 등)에 달려 있었음. `getRev`(바뀜 번호)를 더해 `blend-stage.tsx`가 구독. 이 수정 중 가짜 연결 e2e `w1-visual` B·D가 한 번 'waiting'으로 실패했다(blend-mat-real의 'note waiting'과 같은 증상). 다만 고치기 전 코드로 네 번(답을 800 ms 늦춘 두 번 포함) 다시 돌렸을 때 모두 통과해 **재현은 못 했다** → 원인 후보이고, 확정은 아님.
+- blend-mat-real 부하 실패 세 건(11-26 16시, 같은 코드):
+  - ① '결과' 누름 30 s 시간 초과(2단계 뒤) ② '구조' 누름 30 s 시간 초과(0단계 뒤): 둘 다 **보기 전환 누름**에서 화면 스레드가 입력을 받지 않음. 3D 화면은 일꾼(OffscreenCanvas)에서 그리므로 화면 스레드에서 GPU를 기다리는 길은 식 그림(`expr-picture-render`)의 GL 호출(컴파일·2D로 옮겨 그리기)과 새 문맥일 수 있음 — 추정. 그때 흔적(trace)은 다음 실행이 덮어 남지 않음. **해결 안 됨**(원인 미확정 · 부하 탓으로 단정하지 않음).
+  - ③ 잇기 단계 note 'waiting' 180 s: 위 getRev 후보와 같은 증상(그림은 받았는데 화면이 '보냄'을 못 셈). 남은 흔적(trace)에서는 숨은 img가 있고 재질 지문이 바뀐 상태로 180 s 내내 'waiting' — **원인 후보는 고쳤으나 확정 아님**.
+  - 인위 부하(바쁜 반복 2개) 아래 다시 한 번 돌린 결과: 아래 줄.
+- 하루 끝 검사 편입은 flaky 쪽 `check:real`이 맡음(총괄).
+- 시험: 단위 `expr-picture-render.test.ts` 새 3(40층 병렬 길 → 결국 32층 GPU · 기다림 길 40층 다시 컴파일 0 · prev 100개 null 기억 ≤ 32 — 셋 다 고치기 전 실패) · `blend-to-td.test.ts` 새 2(waiting만엔 gen 그대로 · 같은 sent라도 getRev 오름) + 2개 고침 · e2e `w1-visual` B·D에 끊긴 구간 따로(2 s 동안 다시 안 보냄 · 붙을 때 한 번 — 고치기 전 코드에서 실패 확인) · 늦은 답 800 ms.
+- Philosophy fit: 층을 몇 개 쌓아도 GPU로 그릴 수 있는 만큼은 GPU로, 넘친 것은 CPU로 그리고 그렇다고 말함(조용히 어긋나지 않음) · 끊긴 동안 거짓 보냄 없음 · 줄인 것 없음.
+- 인위 부하 결과(11-26 17시 · 바쁜 반복 2개 + 이 수정 코드): 0~6단계 통과. 보기 전환 누름 시간 초과 없음, 잇기 단계 'waiting'도 없었다(이은 색 단언은 WORKBENCH라 건너뜀). **7단계에서 새로 실패**: Blend 섞는 방식을 MULTIPLY로 바꾼 뒤 상태 글은 'MULTIPLY — 실행 취소 한 번'인데, 그 순간 `mat-graph`의 React Flow 노드가 접근성 트리에 하나도 없어 콤보 값 확인이 5 s 시간 초과. 머리글은 '노드 5 · 연결 1'이다. 재질 그래프 쪽(이 물결 범위 밖)이고 원인은 미확정 — 이 수정과는 무관해 보인다. 부하에서 반복 통과한다는 주장은 하지 않는다.
+
+### Codex 4차 고침 + 보기 전환 멈춤 3단계(11-26 19~20시 · REVIEW_CODEX_W1_VISUAL_4.md)
+- [P2] 'N층은 CPU로' 안내가 다른 이유에 가려짐 → 두 글을 ' · '로 함께(시험: 그릴 수 없는 식 1 + 유효 40 → 그 식의 이유 + '9층은 CPU로' 둘 다 · 고치기 전 실패). dispose 때 `used`도 비움.
+- getRev 회귀 시험(화면): `useToTdStatus`(blend-to-td.ts — 상태 글 + 바뀜 번호 구독, blend-stage.tsx가 씀) + `blend-to-td-hook.test.tsx` — 다른 갱신 없이 세대 1 sent → 세대 2 다시 보냄(답 붙잡음) = waiting → 같은 'sent'만 풀면 sent. **getRev 구독을 빼면 실패**(다시 그리기 3 → 3, 'waiting'에 머묾). 즉 '같은 sent에 화면이 안 바뀌는 결함'은 실제로 있었고 getRev가 고침. 다만 blend-mat-real 부하 실패의 'waiting'이 바로 이것이었는지는 그 실행을 다시 재현하지 못해 **확정 아님**.
+- 보기 전환 멈춤 3단계(원인 하나 확정): blend-mat-real에 `CW_PROFILE_DIR`(선택 · 시험 내내 화면 스레드 CDP CPU 프로파일 1 ms · 실패해도 afterEach가 남김 · 실행마다 `<태그>-<시각>` 이름 · 그때는 UI를 줄이지 않고 빌드) + 보기 전환마다 걸린 ms(`numbers.viewSwitches`).
+  - 프로파일(VM, 다른 에이전트 부하 7~12): 전환 9번 중 6번이 4.6~12.2 s. 줄 단위 집계 1위 = `gpuLayer`의 `this.canvas.width = w; this.canvas.height = h`(≈ 9.5 s / 74 k 샘플) — 식 그림 WebGL 그림판을 칸 크기가 바뀔 때마다 다시 잡으면 GPU 프로세스와 동기로 맞추고, 그 프로세스(SwiftShader)는 3D 실시간 일꾼과 같이 씀.
+  - 고침(`expr-picture-render.ts`): 그림판은 **늘기만**(64 단위로 올림 · 넓이가 상한 두 배를 넘을 때만 딱 맞게) · 그린 칸은 아래쪽 w×h(뷰포트 그대로) · draw는 그 칸만 옮김 → 픽셀 같음. 시험: 칸 크기가 100번 바뀌어도 다시 잡기 ≤ 3 · 뷰포트·옮기는 칸이 매번 정확(고치기 전 실패) · e2e expr-picture·image-layers·expr-loop·loop-capture 통과(방향·색 그대로).
+  - 고친 뒤 프로파일(noload3): 그 두 줄은 상위에서 사라짐. **그러나 전환 시간은 여전히 0.5~10.8 s**(최종 확인 실행 2.2~24 s · 부하 11~12). 남은 큰 몫은 샘플이 빈 구간(화면 스레드가 아예 돌지 않음 — 2 CPU에 부하 12라 프로세스가 CPU를 못 받은 것으로 추정) · `canOffscreen`(blend-gl-remote — 3D 화면을 만들 때마다 OffscreenCanvas WebGL2를 새로 만들어 되는지 봄, 350 샘플) · ensureGl의 getContext. **보기 전환이 느린 것은 해결 안 됨**(원인 하나만 고침). 다음 후보: `canOffscreen` 결과를 한 번만 재기.
+- 7단계(Blend 섞는 방식 MULTIPLY 뒤 React Flow 노드가 접근성 트리에 없음): 인위 부하 아래 한 번 + 부하 12(인위 부하 없음 · 프로파일 켬) 아래 한 번 재현. 그 실행의 마지막 8 s 프로파일은 대부분 쉼(idle) → **화면 스레드 굶음이 원인은 아님**. selectOption은 노드를 찾았으므로(그때는 보임) 설정 뒤 Blender에서 다시 읽은 그래프로 바뀔 때 노드가 사라짐. 후보: `GnGraph`의 nodes를 매번 새 물체로 만들어(useMemo(lay)) React Flow가 그 노드를 다시 재야(measured) 보이는데, 크기가 안 바뀌면 다시 재는 알림이 늦거나 오지 않음. Electron trace에는 DOM 스냅샷이 없어 확정하지 못함 — **해결 안 됨**(시험은 약하게 하지 않음).
+- 증거(이번 코드 cb625a57 · 인위 부하 없음 · 다른 에이전트 부하 11~12): `blend-mat-real` **통과**(5.8 min · 단계 장 0·1·2·6 · 편집 경계 0·1·4) · `blend-to-td-real` **통과**(48.8 s). 같은 코드의 프로파일 실행 하나는 7단계에서 실패(위). 인위 부하 아래 끝까지 통과한 증거는 없음.
+- 제한(그대로): 이 VM은 GPU가 없어 그림 엔진이 WORKBENCH → 이은 재질 색 단언은 건너뜀(`linkedPictureChecked: false`) — 모든 재질 연결의 렌더 색을 확인했다고 하지 않음.
+- 하루 끝 편입: `app/package.json` `check:day` = `npm run check && npm run check:real`, `tools/check-real.ts`가 `playwright.blend-real.config.ts` 전체(blend-mat-real·blend-to-td-real 포함)를 돎 — 구성은 확인. 하루 끝 실제 실행 기록은 이 작업에서 보지 못함.
+- Philosophy fit: 식 그림이 화면 칸 크기에 맞춰 그대로 그려지면서 화면 멈춤 원인 하나를 없앰 · 넘친 층·못 그린 식의 이유를 함께 말함 · 줄인 것 없음.
+
+### 보기 전환 멈춤 4단계 · 7단계 원인 확정(11-26 21시 · `claude/w1-visual2` · '화면 멈춤 코드로' 승인 범위)
+- `canOffscreen`(blend-gl-remote.ts): 3D 화면을 만들 때마다 OffscreenCanvas WebGL2 문맥을 새로 만들어 됨을 봤음(버리지도 않음) → 창에서 한 번만 재고 기억. 시험 `blend-gl-remote-probe.test.ts`(10번 만들어도 1번 — 고치기 전 10).
+- **7단계 원인 확정**: `GnGraph`(재질·GN 그래프 공통, blend-node-graph.tsx)는 React Flow를 제어 방식으로 쓰는데, `onNodesChange`가 자리 바뀜만 받고 React Flow가 잰 크기(`dimensions`)는 버렸음. 다시 읽을 때마다(lay·busy가 바뀜) 모든 노드가 새 물체 = '아직 안 잼' → `visibility:hidden`으로 그려지고, 다시 재기 알림이 겹치면(@xyflow/react 12.12 `useNodeObserver`는 isInitialized가 false→false면 다시 관찰하지 않음) 숨은 채 남을 수 있었음. 재현: e2e `blend-mat-graph` '한순간도 숨지 않음' — 값 세 번 고침에 노드가 14번 숨음(고치기 전) → 0. 고침: 잰 크기를 id마다 기억해 다시 만든 노드에 `measured`로 넘김. 크기가 실제로 바뀌면 React Flow가 다시 재어 알림(ASSUMPTION: 손잡이 자리만 바뀌고 상자 크기는 그대로인 경우는 다시 재지 않을 수 있음 — 지금 노드 상자는 줄이 바뀌면 크기도 바뀜).
+- 진짜 종단 `blend-mat-real`(이 코드 · 프로파일 켬 · 부하 5~10): **통과**(3.2 min · 7단계 포함). 보기 전환 0.5~6.1 s.
+- 보기 전환이 아직 느린 것(해결 안 됨): 그 느린 전환 동안 화면 스레드 프로파일은 대부분 쉼(idle) — 화면 스레드가 막힌 것이 아님. 후보: 누름이 다음 그림(프레임)을 기다리는데, 그림을 만드는 GPU 프로세스(SwiftShader)가 3D 실시간 일꾼으로 차 있음(미확정 · PC 실기기에서는 다를 수 있음). 남은 화면 스레드 몫: probeOffscreen 한 번(≈ 0.4 s) · 식 그림 ensureGl의 getContext.
+- Philosophy fit: 편집할 때 그래프 노드가 사라지지 않음(직접 편집 화면이 그대로) · 줄인 것 없음.

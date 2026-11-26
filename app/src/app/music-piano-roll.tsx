@@ -24,7 +24,7 @@ const pos = (tick: number, TICKS_PER_BAR: number): string => { const bar = Math.
 export function SeqKindPick({ api, track: t }: { api: MusicApi; track: MusicTrack }) {
   const kind: SeqKind = t.seq ?? 'step'
   return <select className="seq-kind" aria-label={`${t.name} Seq`} title="Seq type: Step / MIDI clip" value={kind}
-    onChange={(e) => api.apply((m) => setSeqKind(m, t.id, e.target.value as SeqKind), `${e.target.value === 'clip' ? 'MIDI clip' : 'Step'} · ${t.name}`)}>
+    onChange={(e) => api.apply((m) => setSeqKind(m, t.id, e.target.value as SeqKind, api.beatsPerBar), `${e.target.value === 'clip' ? 'MIDI clip' : 'Step'} · ${t.name}`)}>
     <option value="step">Step</option><option value="clip">MIDI</option>
   </select>
 }

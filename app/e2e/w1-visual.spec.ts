@@ -27,6 +27,7 @@ function fakeTdBridge(o: { status?: string } = {}) {
     blendRenderImage: async () => png(),
     onTdPictureState: (f: (s: string) => void) => { heard.add(f); return () => { heard.delete(f) } },
     blenderToTd: async (x: { on: boolean; picture?: { width: number; height: number } }) => {
+      if (x.picture && g.__td.delay) await new Promise((ok) => setTimeout(ok, g.__td.delay)) // 답을 늦춤(화면이 다시 그린 뒤에 답이 오게)
       if (x.picture) got.push({ on: x.on, width: x.picture.width, height: x.picture.height })
       return { on: x.on, sent: got.length, dropped: 0, ...(x.picture ? { status: g.__td.status } : {}) }
     },
@@ -98,8 +99,15 @@ test('FX-13 Codex FAIL B·D: 같은 장면 그대로 다시 연결 → 새 TD에
   await open(page)
   await page.evaluate(() => (globalThis as Any).__td.state('connected'))
   await expect.poll(() => page.evaluate(() => (globalThis as Any).__td.got.length), { timeout: 20_000 }).toBe(1)
-  await page.evaluate(() => { const g = globalThis as Any; g.__td.state('waiting'); g.__td.state('connected') })
+  // Codex 3차 P2: 끊긴 구간(waiting만)을 따로 — 끊긴 동안은 보내지 않음 · 다시 붙을 때 한 번
+  await page.evaluate(() => (globalThis as Any).__td.state('waiting'))
+  await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'not-connected')
+  await page.waitForTimeout(2000)
+  expect(await page.evaluate(() => (globalThis as Any).__td.got.length), '끊긴 동안 다시 보내지 않음').toBe(1)
+  await page.evaluate(() => { const g = globalThis as Any; g.__td.delay = 800; g.__td.state('connected') }) // 다시 보낸 답이 늦게 와도(상태 글은 그대로 'sent') 화면이 '보냄'을 봄(Codex 3차 조사)
   await expect.poll(() => page.evaluate(() => (globalThis as Any).__td.got.length), { timeout: 20_000 }).toBe(2)
+  await page.evaluate(() => { (globalThis as Any).__td.delay = 0 })
+  await page.waitForTimeout(1000); expect(await page.evaluate(() => (globalThis as Any).__td.got.length), '붙을 때 한 번만').toBe(2)
   expect(await renders(page)).toHaveLength(1) // 같은 장면 — 있는 그림을 다시 보냄(한 장)
   await expect(page.getByTestId('blend-td-note')).toHaveAttribute('data-status', 'sent')
   // D: 사이드카 그림이 한 번 실패 → 이유 글 · 같은 연결·같은 장면에선 다시 묻지 않음(끝없는 반복 막음) → 다시 연결되면 다시 시도

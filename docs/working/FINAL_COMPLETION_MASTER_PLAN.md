@@ -122,3 +122,9 @@ PC orchestrator로 Codex(gpt-6-astra)를 쓸 수 있음을 확인했다(11-26). 
 - 계획·결정·검증 기준: `PD_UNIFIED_ENGINE_PLAN_20261126.md`. 검토서: `PD_UNIFIED_ENGINE_REVIEW_CLAUDE_20261126.md`.
 - 지금 병렬 착수: PoC-0 측정(브랜치 `claude/rue-poc0`), P1 메시지 형식화(`claude/rue-p1-msg`).
 - 엔진 통합(P1-io·P1.5)·그래프 핵심 변경(P2·P3)은 W1 안정화 뒤에 한다. 이 계획은 위 FINAL 완성도 추정(35~45%)에 넣지 않았다.
+
+- 11-26 20:0x W1-music 병합(ui-r5 63927b2c — fast-forward), Codex 4차 P1 없음, FX-05 5차 고침(관리 폴더 고정 읽기 readManaged)은 Codex 미검토 — 다음 검토 묶음에서 확인.
+- 11-26 W1-state 병합(ui-r5에 fast-forward). 7차 고침(읽기 시도 번호 · 거절 뒤 문구 · 같은 수명 재설치)은 Codex 미검토 — 합본 검토에서 확인(같은 기준의 자동 수정 3회 초과 · ORCA-AUTONOMY-01). 기록: `final/W1_STATE_20261126.md`.
+- 11-26 20:1x GIZMO-COMMIT-01 병합(ui-r5 — 3D G/R/S 확정을 마지막 이동 입력값으로 · `latest-state.ts` useLatest · 단위 blend-viewport-commit 6 · e2e blend-view3d GIZMO-COMMIT-01), Codex 미검토 — 합본 검토에서 확인. 사건 줄 표시는 새 기능(USER_ACTION_QUEUE FC-7, GPT 상의 대기).
+- 11-26 20:3x W1-visual 병합(ui-r5 — fast-forward). Codex 4차 지적(overflow 안내·getRev 화면 회귀 시험)과 보기 전환 멈춤 3단계(식 그림 그림판 다시 잡기 — 프로파일로 확정)는 Codex 미검토 몫이라 합본 검토에서 확인. 남은 것: 보기 전환이 여전히 느림(부하 11~12에서 2~24 s), 7단계 React Flow 노드 사라짐은 원인 미확정. 둘 다 RT_VIEW_CONTRACT 'Codex 4차' 절에 적음.
+- 11-26 21:xx W1-visual2 병합(ui-r5 — fast-forward): canOffscreen 한 번만 재기 · 7단계 원인 확정(React Flow 노드가 크기를 잃어 숨음) 후 고침 · blend-mat-real 통과. 보기 전환이 아직 느린 것(0.5~6 s, 화면 스레드는 쉼)은 미해결. Codex 미검토 — 합본 검토에서 확인.

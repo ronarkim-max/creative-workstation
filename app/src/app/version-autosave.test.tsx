@@ -11,7 +11,7 @@ import { createDocumentStore, type DocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { transaction } from './editing.ts'
 import { PREVIOUS_VERSIONS_KEY, VERSIONS_KEY, parseVersions, versionsText, type VersionsRead } from './recovery.ts'
-import { keepPreviousVersionsAll, requestVersionRestore, restoreVersions, useVersionAutosave } from './version-autosave.ts'
+import { DISK_RETRY_MS, keepPreviousVersionsAll, requestVersionRestore, restoreVersions, useVersionAutosave, type Warn } from './version-autosave.ts'
 import { fromSaved, restoredState, toSaved } from './version-save.ts'
 
 type W = { slot: string; at: number; text: string }
@@ -28,7 +28,7 @@ const amountOf = (text: string | null): number | null => {
 }
 const set = (v: Version, base: number) => act(() => { v.experiment.store.dispatch(transaction([{ type: 'param.set', args: { nodeId: 'node-mapper', paramId: 'amount', base } }], 'a')) })
 
-function Probe({ versions, original, paused, warn }: { versions: Version[]; original: DocumentStore; paused: boolean; warn: (m: string) => void }) {
+function Probe({ versions, original, paused, warn }: { versions: Version[]; original: DocumentStore; paused: boolean; warn: Warn }) {
   useVersionAutosave(versions, original, paused, warn)
   return null
 }
@@ -158,7 +158,7 @@ describe('FX-02 version-autosave', () => {
 
   // ---- Codex 3차 검토(11-26) — 복원을 그 작품을 그리는 훅 안으로(설계 다시 짬) ----
   /** 진짜 App처럼: 복원 답을 버전 상태에 넣고 그 상태를 자동 저장 */
-  function Holder({ original, warn = () => undefined }: { original: DocumentStore; warn?: (m: string) => void }) {
+  function Holder({ original, warn = () => undefined }: { original: DocumentStore; warn?: Warn }) {
     const [vs, setVs] = useState<Version[]>([])
     applyRef.current = (r) => setVs(r.versions.map(fromSaved))
     holderVersions.current = vs
@@ -243,19 +243,19 @@ describe('FX-02 version-autosave', () => {
   it('3-P2 디스크 쓰기가 10초 안에 답이 없으면 "확인하지 못했어요"(실패라 하지 않음) · 늦게 되면 알림을 지움', async () => {
     let late: (x: unknown) => void = () => undefined
     setBridge({ autosaveDisk: () => new Promise((r) => { late = r }) })
-    const warn = vi.fn(), v = mkVersion()
+    const ui = uiWarn(), warn = ui.fn, v = mkVersion()
     render(<Probe versions={[v]} original={work('wW')} paused={false} warn={warn} />)
     set(v, 0.5); act(() => { vi.advanceTimersByTime(900) })
     act(() => { vi.advanceTimersByTime(10_000) })
     expect(warn).toHaveBeenLastCalledWith(expect.stringMatching(/10초 동안 확인하지 못했어요/))
     expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/쓰지 못했어요/))
     await act(async () => { late({ status: 'written', file: 'x' }); for (let i = 0; i < 5; i++) await Promise.resolve() })
-    expect(warn).toHaveBeenLastCalledWith('')
+    expect(ui.cur()).toBe('') // 제 미확인 글을 지움(App의 setError처럼 지금 글을 받아 바꿈)
   })
 
   // ---- Codex 4차 검토(11-26) ----
   const setVsRef: { current: (f: (v: Version[]) => Version[]) => void } = { current: () => undefined }
-  function Holder2({ original, warn = () => undefined }: { original: DocumentStore; warn?: (m: string) => void }) {
+  function Holder2({ original, warn = () => undefined }: { original: DocumentStore; warn?: Warn }) {
     const [vs, setVs] = useState<Version[]>([])
     applyRef.current = (r) => setVs(r.versions.map(fromSaved))
     setVsRef.current = setVs
@@ -352,15 +352,14 @@ describe('FX-02 version-autosave', () => {
   it('4-P2 늦은 성공은 제 알림만 지움(그 뒤 다른 알림이 있으면 그대로)', async () => {
     const lates: ((x: unknown) => void)[] = []
     setBridge({ autosaveDisk: () => new Promise((r) => { lates.push(r) }) })
-    const warn = vi.fn(), v = mkVersion()
+    const ui = uiWarn(), warn = ui.fn, v = mkVersion()
     render(<Probe versions={[v]} original={work('wL')} paused={false} warn={warn} />)
     set(v, 0.5); act(() => { vi.advanceTimersByTime(900) })
     act(() => { vi.advanceTimersByTime(10_000) }) // A 확인 못 함
     set(v, 0.6); act(() => { vi.advanceTimersByTime(900) })
     await act(async () => { lates[1]!({ status: 'error', detail: 'EIO' }); for (let i = 0; i < 5; i++) await Promise.resolve() }) // B 실패 알림
     await act(async () => { lates[0]!({ status: 'written', file: 'x' }); for (let i = 0; i < 5; i++) await Promise.resolve() }) // A 늦게 됨
-    expect(warn).not.toHaveBeenLastCalledWith('')
-    expect(warn).toHaveBeenLastCalledWith(expect.stringMatching(/EIO/))
+    expect(ui.cur()).toMatch(/EIO/)
   })
 
   it('4-P2 restoreVersions를 바로 불러도 디스크 답이 없으면 시간 제한 뒤 저장소 것', async () => {
@@ -369,5 +368,136 @@ describe('FX-02 version-autosave', () => {
     const p = restoreVersions('wD', 'recovery')
     await act(async () => { vi.advanceTimersByTime(3100) })
     expect((await p).versions).toHaveLength(1)
+  })
+
+  // ---- Codex 5차 검토(11-26) ----
+  /** App의 setError처럼: 글 또는 지금 글을 받아 바꾸는 함수 */
+  const uiWarn = () => { let cur = ''; const fn = vi.fn((m: string | ((c: string) => string)) => { cur = typeof m === 'function' ? m(cur) : m }); return { fn, cur: () => cur, set: (m: string) => { cur = m } } }
+  function Holder3({ original, warn = () => undefined, paused = false }: { original: DocumentStore; warn?: Warn; paused?: boolean }) {
+    const [vs, setVs] = useState<Version[]>([])
+    applyRef.current = (r) => setVs(r.versions.map(fromSaved))
+    setVsRef.current = setVs
+    holderVersions.current = vs
+    useVersionAutosave(vs, original, paused, warn)
+    return null
+  }
+  const askFor = (workId: string, target?: DocumentStore, got: number[] = []) => { requestVersionRestore(workId, 'recovery', (r) => { got.push(r.versions.length); applyRef.current(r) }, target); return got }
+  const flushP = async () => { for (let i = 0; i < 6; i++) await Promise.resolve() }
+
+  it('5-①a 진짜로 내린 뒤 같은 id로 다시 그려도 못 넣은 옛 요청은 되살아나지 않음', async () => {
+    const { reads } = reader()
+    const got = askFor('wU')
+    const v = render(<Holder3 original={work('wU')} />)
+    expect(reads).toHaveLength(1)
+    v.unmount()
+    render(<Holder3 original={work('wU')} />)
+    act(() => { vi.advanceTimersByTime(3100) })
+    expect(reads).toHaveLength(1); expect(got).toEqual([])
+  })
+
+  it('5-①b 같은 id의 다른 store로 바꾸면 옛 store에서 시작한 요청은 새 store에서 다시 시작하지 않음', async () => {
+    const { reads } = reader()
+    const A = work('wV'), v = render(<Holder3 original={A} />)
+    const got = askFor('wV') // 대상 없음 → 지금 그리는 A에서 시작
+    expect(reads).toHaveLength(1)
+    v.rerender(<Holder3 original={work('wV')} />)
+    act(() => { vi.advanceTimersByTime(3100) })
+    await act(async () => { reads[0]!({ status: 'ok', text: rec1('wV', 200), file: 'x', broken: 0 }); await flushP() })
+    expect(reads).toHaveLength(1); expect(got).toEqual([])
+  })
+
+  it('5-①c App 길: 같은 id 작품을 보는 중 새 store를 대상으로 맡기면 옛 store는 무시하고 새 store가 복원', async () => {
+    localStorage.setItem(VERSIONS_KEY, rec1('wT', 100))
+    const { reads } = reader()
+    const v = render(<Holder3 original={work('wT')} />)
+    const B = work('wT'), got = askFor('wT', B)
+    expect(reads).toHaveLength(0)
+    v.rerender(<Holder3 original={B} />)
+    expect(reads).toHaveLength(1)
+    await act(async () => { reads[0]!({ status: 'ok', text: rec1('wT', 200), file: 'x', broken: 0 }); await flushP() })
+    expect(got).toEqual([1])
+  })
+
+  for (const how of ['3초 시간 초과', '읽기 실패', '첫 정상 답'] as const) {
+    it(`5-② 첫 결과를 넣기 전(${how}) 사람이 버전을 고쳤으면 넣지 않고 알림 · 디스크는 덮지 않음`, async () => {
+      localStorage.setItem(VERSIONS_KEY, rec1('wG', 100, 0.2))
+      const { reads, writes } = reader(), warn = vi.fn()
+      const A = work('wG'), v = render(<Holder3 original={A} warn={warn} />)
+      act(() => { setVsRef.current(() => [mkVersion()]) }) // 이미 버전 하나
+      const got = askFor('wG')
+      set(holderVersions.current[0]!, 0.55) // 답을 기다리는 동안 사람 편집
+      if (how === '3초 시간 초과') act(() => { vi.advanceTimersByTime(3100) })
+      else await act(async () => { reads[0]!(how === '읽기 실패' ? { status: 'error', detail: 'EIO' } : { status: 'ok', text: rec1('wG', 200, 0.9), file: 'x', broken: 0 }); await flushP() })
+      expect(got).toEqual([])
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/되살리기 전에 편집이 있어 넣지 않았어요/))
+      act(() => { vi.advanceTimersByTime(2100) })
+      expect(amountOf(localStorage.getItem(VERSIONS_KEY))).toBe(0.55) // 편집은 저장소에
+      if (how !== '첫 정상 답') expect(writes.filter((w) => w.slot === 'versions')).toHaveLength(0)
+      v.unmount()
+    })
+  }
+
+  it('5-P2 같은 문구의 미확인 경고: 다른 쓰기가 아직 미확인이면 하나의 늦은 성공이 지우지 않음 · 바깥 오류도 지우지 않음', async () => {
+    const lates: ((x: unknown) => void)[] = []
+    setBridge({ autosaveDisk: () => new Promise((r) => { lates.push(r) }) })
+    const ui = uiWarn(), v = mkVersion()
+    render(<Probe versions={[v]} original={work('wL2')} paused={false} warn={ui.fn} />)
+    set(v, 0.5); act(() => { vi.advanceTimersByTime(900) })
+    set(v, 0.6); act(() => { vi.advanceTimersByTime(900) })
+    act(() => { vi.advanceTimersByTime(10_000) }) // A·B 둘 다 미확인(같은 문구)
+    expect(ui.cur()).toMatch(/확인하지 못했어요/)
+    await act(async () => { lates[1]!({ status: 'written', file: 'x' }); await flushP() })
+    expect(ui.cur()).toMatch(/확인하지 못했어요/) // A는 아직 미확인
+    ui.set('바깥 오류') // App 다른 길의 오류
+    await act(async () => { lates[0]!({ status: 'written', file: 'x' }); await flushP() })
+    expect(ui.cur()).toBe('바깥 오류')
+  })
+
+  it('5-P2 훅 둘: 마지막 주인(B)을 내리면 A가 다시 주인(바꾸기 직전 A의 지금 버전을 씀)', () => {
+    const v1 = mkVersion(), v2 = mkVersion()
+    render(<Probe versions={[v1]} original={work('w1')} paused={false} warn={() => undefined} />)
+    const b = render(<Probe versions={[v2]} original={work('w2')} paused={false} warn={() => undefined} />)
+    act(() => { vi.advanceTimersByTime(900) })
+    b.unmount()
+    set(v1, 0.27); act(() => { vi.advanceTimersByTime(100) })
+    keepPreviousVersionsAll()
+    expect(amountOf(localStorage.getItem(PREVIOUS_VERSIONS_KEY))).toBe(0.27)
+  })
+
+  it('5-P2 status ok인데 글이 깨졌으면(at 없음) 읽기 실패로 — 디스크 칸 보호 유지 · 다른 작품의 정상 기록이면 풂', async () => {
+    for (const [text, held] of [['{깨진', true], [rec1('wOther', 300), false]] as const) {
+      localStorage.setItem(VERSIONS_KEY, rec1('wK', 100, 0.2))
+      const { reads, writes } = reader(), warn = vi.fn()
+      const got = askFor('wK')
+      const v = render(<Holder3 original={work('wK')} warn={warn} />)
+      await act(async () => { reads[0]!({ status: 'ok', text, file: 'x', broken: 0 }); await flushP() })
+      expect(got).toEqual([1])
+      set(holderVersions.current[0]!, 0.33); act(() => { vi.advanceTimersByTime(2100) })
+      expect(writes.filter((w) => w.slot === 'versions').length > 0).toBe(!held)
+      if (held) expect(warn).toHaveBeenCalledWith(expect.stringMatching(/읽지 못해/))
+      v.unmount()
+    }
+  })
+
+  it('5-P2 복구를 정하기 전(paused · 주인 없음)에도 보호 중이면 디스크 previous 칸을 안 씀', () => {
+    const { writes } = reader()
+    askFor('wQ2')
+    render(<Holder3 original={work('wQ2')} paused />)
+    act(() => { vi.advanceTimersByTime(3100) })
+    keepPreviousVersionsAll()
+    expect(writes.filter((w) => w.slot === 'previous-versions')).toHaveLength(0)
+  })
+
+  it('5-P2 디스크 읽기 답이 영영 없으면 다시 읽어 보고, 답(기록 없음)이 오면 디스크 저장을 다시 시작', async () => {
+    const { reads, writes } = reader()
+    askFor('wZ')
+    render(<Holder3 original={work('wZ')} />)
+    act(() => { vi.advanceTimersByTime(3100) })
+    expect(reads).toHaveLength(1)
+    act(() => { vi.advanceTimersByTime(DISK_RETRY_MS) })
+    expect(reads.length).toBeGreaterThanOrEqual(2)
+    await act(async () => { reads.at(-1)!({ status: 'none' }); await flushP() })
+    act(() => { setVsRef.current((l) => [...l, mkVersion()]) }); act(() => { vi.advanceTimersByTime(2100) })
+    expect(writes.filter((w) => w.slot === 'versions').length).toBeGreaterThan(0)
   })
 })

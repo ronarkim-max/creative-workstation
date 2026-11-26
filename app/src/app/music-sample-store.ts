@@ -42,7 +42,7 @@ function idbRun<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReques
 }
 const hasIdb = () => { try { return typeof indexedDB !== 'undefined' && !!indexedDB } catch { return false } }
 
-export interface KeepResult { where: 'desktop' | 'browser' | 'none'; path?: string; why?: string }
+export interface KeepResult { where: 'desktop' | 'browser' | 'none'; path?: string; why?: string; /** 검토 2차: 사본은 남았지만 원래 경로를 앱이 기억하지 못함(사본이 없어지면 다시 연결) */ unremembered?: string }
 /**
  * 사람이 고른 WAV를 앱 관리 사본으로(바이트·지문은 화면이 이미 읽음). 실패해도 가져오기는 그대로(이 세션에서는 소리 남) — 까닭을 돌려 화면이 알림.
  */
@@ -52,7 +52,7 @@ export async function keepSample(file: File | null, bytes: Uint8Array, sha256: s
   if (b?.sample) {
     try {
       const r = await b.sample({ action: 'keep', sha256, bytes }, file ?? undefined)
-      if (r.status === 'kept') return { where: 'desktop', ...(r.path ? { path: r.path } : {}) }
+      if (r.status === 'kept') return { where: 'desktop', ...(r.path ? { path: r.path } : {}), ...(r.path && r.remembered === false ? { unremembered: r.why ?? '원래 경로를 기억하지 못했어요' } : {}) }
       return { where: 'none', why: 'why' in r ? r.why : r.status }
     } catch (e) { return { where: 'none', why: e instanceof Error ? e.message : String(e) } }
   }
@@ -67,7 +67,7 @@ async function loadOne(sha256: string, path: string | undefined): Promise<'copy'
   let bytes: Uint8Array | null = null, from: 'copy' | 'source' | 'browser' = 'browser'
   if (b?.sample) {
     const r = await b.sample({ action: 'load', sha256, ...(path ? { path } : {}) })
-    if (r.status !== 'ok') return { why: r.status === 'changed' ? `원래 자리의 파일이 바뀌었어요(지문이 다름)${path ? ` · ${path}` : ''}` : 'why' in r ? r.why : r.status }
+    if (r.status !== 'ok') return { why: r.status === 'changed' ? `원래 자리의 파일이 바뀌었어요(지문이 다름)${path ? ` · ${path}` : ''}` : ('why' in r && r.why) || r.status }
     bytes = r.bytes; from = r.from
   } else if (hasIdb()) {
     const v = await idbRun<unknown>('readonly', (s) => s.get(sha256)).catch(() => null)

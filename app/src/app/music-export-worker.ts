@@ -17,7 +17,7 @@ import { encodeExport, encodeRecording, type ExportEncode, type ExportFile, type
 export interface EncodeRequest { id: number; pcm: { L: Float32Array; R: Float32Array; sampleRate: number }; encode: ExportEncode }
 export interface ExportRequest { id: number; pcm?: undefined; /** 화면이 이미 컴파일한 엔진 wasm 모듈(스레드에 그대로 넘김 — 다시 컴파일하지 않음) */ mods?: { cardinal?: WebAssembly.Module | null; pd?: WebAssembly.Module | null }; music: PlayMusic; opts: Omit<MusicRenderOptions, 'files' | 'pdSends'>; files: [string, Pcm][]; stems: string[]; mix: boolean; encode?: ExportEncode }
 export type ExportReply =
-  | { id: number; kind: 'progress'; job: number; jobs: number; done: number; total: number }
+  | { id: number; kind: 'progress'; job: number; jobs: number; done: number; total: number; phase?: 'write' }
   | { id: number; kind: 'done'; renders: (MusicRender & { track?: string })[]; out?: { files: ExportFile[]; summary: ExportSummary } }
   | { id: number; kind: 'error'; error: string }
 
@@ -43,6 +43,7 @@ scope.onmessage = async (e) => {
       out.push({ ...job.finish(), ...(jobs[j]!.track ? { track: jobs[j]!.track } : {}) })
     }
     if (q.encode) { // 화면은 바이트만 받음(소리 배열은 보내지 않음)
+      scope.postMessage({ id: q.id, kind: 'progress', job: jobs.length - 1, jobs: jobs.length, done: 1, total: 1, phase: 'write' } satisfies ExportReply) // 단계 신호: 파일 쓰는 중(검토 3차)
       const enc = encodeExport(q.music, out, q.encode, q.mix), slim = out.map((r) => ({ ...r, L: new Float32Array(0), R: new Float32Array(0) }))
       scope.postMessage({ id: q.id, kind: 'done', renders: slim, out: enc } satisfies ExportReply, enc.files.map((f) => f.bytes.buffer as ArrayBuffer))
     } else scope.postMessage({ id: q.id, kind: 'done', renders: out } satisfies ExportReply, out.flatMap((r) => [r.L.buffer, r.R.buffer]))

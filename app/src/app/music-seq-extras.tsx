@@ -86,7 +86,7 @@ export function SeqExtras({ api, focusTrack }: { api: MusicApi; focusTrack: stri
   const range = (what: OutWhat): [number, number] => (what === 'pitch' ? [0, 127] : [0, 1])
   return <div className="seq-extras">
     <section className="seq-lanes" aria-label="CV lanes">
-      <h4>CV lanes <button aria-label={`${target.name} CV 레인 추가`} disabled={(target.lanes?.length ?? 0) >= 8} onClick={() => api.apply((m) => addLane(m, target.id, newMusicId, `CV ${(target.lanes?.length ?? 0) + 1}`).music, `+ CV lane · ${target.name}`)}>+ {target.name}</button></h4>
+      <h4>CV lanes <button aria-label={`${target.name} CV 레인 추가`} disabled={(target.lanes?.length ?? 0) >= 8} onClick={() => api.apply((m) => addLane(m, target.id, newMusicId, `CV ${(target.lanes?.length ?? 0) + 1}`, undefined, api.beatsPerBar).music, `+ CV lane · ${target.name}`)}>+ {target.name}</button></h4>
       {music.tracks.flatMap((t) => (t.lanes ?? []).map((l) => <LaneRow key={l.id} api={api} track={t} lane={l} />))}
     </section>
     <section className="seq-outs" aria-label="Seq outputs">
