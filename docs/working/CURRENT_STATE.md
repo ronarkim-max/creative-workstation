@@ -1,6 +1,9 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금(11-26 09:15) — [HANDOFF_20261126_0915.md](HANDOFF_20261126_0915.md)
+- 직접 MCP 32칸·CMO-CAND·AI 확장 검토 1~7·Rust wasm 기본 켬(PC P56 4adbb7a 화면 확인 PASS) · 전체 검사 통과(단위 3195 · e2e 412).
+
 ## 지금(11-26 07:4x) RUST-ON-01 Rust wasm 입자·밀어내기 기본 켬(`claude/rust-on` · 사용자 06:4x "켜기 + 화면 확인")
 - wasm 두 개 커밋(PC rustc 1.100 · 출처 `app/src/loop/rust/wasm-manifest.json`) · 기본 켬 · 실패·트랩이면 그 단계를 JS로 다시 하고 그 뒤 JS · 켜고 끄면 도는 입자가 같은 객체로 옮겨 감(비트 같음) · ⌘K '설정' 한 줄이 지금 판을 보여 줌(이 컴퓨터에 기억). push wasm 차등 300×2 비트 같음 → 같이 켬. 찾아 고침: worker 묶음 ?b64 플러그인. 시험: 단위·e2e·@core 17/17·진짜 Electron 1/1. 전체 검사·PC 화면 확인은 부모. 기록: [RUST_MIGRATION_EXPERIMENTS_20261125.md](RUST_MIGRATION_EXPERIMENTS_20261125.md) 14절.
 

@@ -224,3 +224,14 @@ npx vitest run -c tools/perf/vitest.perf.config.ts                              
 **Philosophy fit**: 넓힘 — 같은 기계에서 더 큰 입자 수·넓은 이웃을 예산 안에서(PC 실측 −28~47%). 지킴 — 결과 비트 같음(작품·되살리기·궤적·고른 입자 그대로) · 직접 편집(x·y·a 배열을 그대로 읽고 씀, 판을 바꿔도 같은 객체) · 원본·Undo(작품 문서 무관 — 설정은 작품 밖) · 정직(어느 판인지·되돌아간 까닭이 줄 글·data-sim-impl에 보임, 조용한 전환 없음). 줄인 것 없음. ASSUMPTION RUST-ON-SET: 설정 하나로 입자·밀어내기를 같이 켜고 끔(사용자가 "같은 설정 칸"이라 함 — 따로 고를 필요가 생기면 둘로).
 
 **남은 위험**: Windows 배포본 화면에서 실제로 Rust 판이 도는지·속도 체감은 PC 확인 전 · 상태 0인 난수 위치(확률 2^-32)는 JS→Rust로 못 옮김(JS 그대로 + 까닭) · 단계마다 3n+lag n 복사(측정 차 없음) · 다시 돌려 보기 스레드는 설정을 요청마다 받음(스레드 안 되돌아감 까닭은 화면 줄 글에 안 보임 — 결과는 같음).
+
+### 15. PC P56(4adbb7a) 화면 확인 — RUST-ON-01 (11-26 09:10 · 진짜 Windows 배포본)
+- 설치: Renat-Table-Update-P56.exe(sha256 f88e3114…) · install-check Commit 4adbb7a. 시험 도구: PC `ipf/rs1.cjs`(배포본을 `--inspect`·`--remote-debugging-port`로 켜 Playwright connectOverCDP로 누르고 읽음. 앱·작품은 고치지 않음). 증거: `evidence/PERF-20261125/rust-on/pc-p56/`.
+- PC 확인 목록 14절 결과:
+  1. 명령 검색 줄에 "Rust 계산 켜짐 — 입자: Rust wasm · 밀어내기(CPU 길): Rust wasm · 누르면 끄기(JS로)"가 보였다. 되돌아감(fallbacks)은 0. **PASS**
+  2. 입자 → 소리 예제의 결과 입자가 `node-particles-sim:rs`였다. **PASS**
+  3. `__cwRust.compare(120).same` = true(rs·bigImpl rs / js). describe = on·particlesRs·pushRs. **PASS**
+  4. 줄을 누르니 `:js`로 바뀌었고, 줄 글이 "꺼짐 — 입자: JS(꺼 둠) · 밀어내기(CPU 길): JS(꺼 둠)"이 됐다. 화면 오류 0. **PASS**
+  5. 앱을 껐다 켜도 꺼짐이 기억됐고, 다시 켜면 Rust wasm으로 돌았다. **PASS**
+  6. (선택) 체감 속도는 재지 못했다: 자동 창이 앞에 있지 않아 rAF 120프레임이 켬·끔 모두 4.1 s(약 29 fps — 창 가림 조절로 보임). 속도 판단 근거는 13절 PC 벤치.
+- 시험용 열쇠 `cw.testScenes.v1`는 원래대로(null) 되돌렸다. 시험 중 '입자 → 소리 예제로 시작'을 눌렀으므로, 그 앱의 '직전 작업' 자동 기록은 그 예제로 바뀌었을 수 있다(작품 파일은 건드리지 않음).
