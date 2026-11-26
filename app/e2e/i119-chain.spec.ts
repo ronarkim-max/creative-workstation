@@ -22,7 +22,9 @@ async function boot(page: Page) {
     const blS = (z: number) => ({ v: 1, root: '/CW_Probe', ops: [op('/CW_Probe', 'CW_Probe', 'OBJ', { pars: [par('rotation_euler_z', z)] })] })
     const later = (f: () => void) => setTimeout(f, 25)
     const tvLog: unknown[] = []; (w as unknown as { __tvLog: unknown[] }).__tvLog = tvLog
-    const logTv = (d: unknown) => { tvLog.push(d); if (tvLog.length > 5000) tvLog.shift() }
+    // 6차: 도착·읽기에 한 줄 번호(__cwSeq) — performance.now()는 같은 ms로 깎여 순서가 모호할 수 있음
+    const seqW = w as unknown as { __cwSeq: number }; seqW.__cwSeq = 0
+    const logTv = (d: Record<string, unknown>) => { tvLog.push({ ...d, seq: ++seqW.__cwSeq }); if (tvLog.length > 5000) tvLog.shift() }
     w.creativeConnections = Object.freeze({
       askLocalAI: no, sendOsc: no, blenderRequest: no,
       startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
@@ -48,6 +50,7 @@ async function boot(page: Page) {
   })
 }
 import { calls, chainKit, send } from './i119-chain-kit.ts'
+import { cutShort } from './chain-match.ts'
 
 async function setup(page: Page) {
   await boot(page)
@@ -80,7 +83,7 @@ async function setup(page: Page) {
 test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예약 — 가짜 반응 다리', async ({ page }) => {
   test.setTimeout(150_000)
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
-  const { chain, row, viewPicked, viewLatest, sendMarked, chainOf, evs, sendUntilTaken } = await setup(page)
+  const { chain, row, viewPicked, viewLatest, sendMarked, chainOf, evs, sendUntilTaken, deliveries, tdReads } = await setup(page)
 
   // ① TD에서 값이 바뀜(입력) → Max 계산 → Blender 되읽기: 같은 사건 · 단계마다 증거와 ms · TD 보내기는 합류(더하기)에서 Live 값이 없어 쉼(이유)
   // FX-15: 줄은 '마지막 사건'을 보여 주고, 바쁜 기계에서는 관찰(seen)→다음 사건이 한 번에 그려져 줄이 seen을 한 번도 안 보일 수 있음(관찰자로 실측)
@@ -156,16 +159,28 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   await row('blender').getByRole('button', { name: '지연 끼우기' }).click()
   await expect(row('blender').getByTestId('chain-delay')).toBeVisible()
   await page.waitForTimeout(1500)
-  // FX-15 4차: 0.05도 고리 속 가짜 TD 답에 덮일 수 있어(CPU 3배 느림에서 실측 — 장부에 지연 뒤 Blender 단계가 없었음) 덮임 기록일 때만 다시 보냄 ·
+  // FX-15 4차: 0.05도 고리 속 가짜 TD 답에 덮일 수 있어 덮임 기록일 때만 다시 보냄 ·
   // 판정(2차와 같음 · 이 입력 뒤로 좁힘): 0.05를 보낸 뒤 생긴 Blender 단계 가운데 앱 안 시간(앞 관찰 → 보냄)이 450 ms 넘는 것이 있음.
   // (직접 결과로는 못 묶음: 지연 동안 고리가 freq를 다시 바꿔 늦게 보낸 Blender의 원인이 더 새 관찰이 됨 — 실측)
-  const m05 = await sendUntilTaken('⑤ 지연', 'max', 0.05, { noTd: true })
-  const lateBl = async () => Math.max(-1, ...(await evs()).flatMap((e) => e.steps).filter((x) => x.program === 'blender' && x.sentAt >= m05.t0).map((x) => x.appMs ?? 0))
-  const ok05 = await expect.poll(lateBl, { timeout: 10_000 }).toBeGreaterThan(450).then(() => true, () => false)
-  if (!ok05) { // 진단(판정은 그대로 실패): 0.05 사건의 단계와 그 뒤 Blender 호출
+  // FX-15 6차(원인 확정 — 30번 되풀이 · CPU 3배 느림 15번 중 2번 실패의 진단): 0.05는 Max로 갔으나 **한 바퀴 만에** 가짜 TD의 1초 새로고침 답(고정점 0.095)이
+  // 그 입력을 덮어, freq(0.05)가 그물 기록에 한 표본만 남음 → 500 ms 뒤 지연된 표본이 바쁜 바퀴 간격(>100 ms)에 그 한 표본을 건너뜀 → Blender 값이 안 바뀌어 단계가 없음.
+  // 시험 쪽 원인(입력이 지연보다 짧게 살아 있었음) — 판정은 그대로:
+  //  ① 보내는 순간 = 가는 중 TD 단계 없음 + 가짜 TD 답이 막 옴(다음 1초 새로고침까지 여유) ② 그래도 600 ms 안에 가짜 TD 답으로 입력이 바뀌었으면(기록 cutShort) 그 사실을 남기고 다시 보냄
+  //  ③ 그 밖의 실패는 마지막으로 잰 값 그대로 던짐(진단 뒤 다시 재서 통과하지 않음 — Codex 5차)
+  const lateBl = async (t0: number) => Math.max(-1, ...(await evs()).flatMap((e) => e.steps).filter((x) => x.program === 'blender' && x.sentAt >= t0).map((x) => x.appMs ?? 0))
+  for (let k = 0; ; k++) {
+    const m05 = await sendUntilTaken('⑤ 지연', 'max', 0.05, { noTd: true, afterTdReply: true })
+    let last = -1
+    if (await expect.poll(async () => (last = await lateBl(m05.t0)), { timeout: 10_000 }).toBeGreaterThan(450).then(() => true, () => false)) break
+    const cut = cutShort(await deliveries(), await tdReads(), 0.05, m05.t0, 600, (c) => (c * 0.37) % 1)
+    if (cut?.by && k < 3) {
+      const why = `⑤ 지연: ${k + 1}번째 0.05가 ${(cut.readAt - m05.t0).toFixed(0)} ms에 가짜 TD 답 ${cut.value.toFixed(4)}(호출 motion ${cut.by.call!.value.toFixed(4)})로 바뀜 — 지연(500 ms)보다 짧게 살아 있어 다시 보냄`
+      test.info().annotations.push({ type: '다시 보냄(입력이 짧게 덮임)', description: why }); console.log(`[i119-chain] ${why}`)
+      continue
+    }
     const c = await chainOf('max', 0.05, m05), ev = (await evs()).find((e) => e.id === c?.id)
-    const bl = (await calls(page)).filter(([k, , at]) => k === 'blender' && at >= m05.t0).map(([, x, at]) => `${x.value.toFixed(3)}@${(at - m05.t0).toFixed(0)}`)
-    expect(await lateBl(), `0.05를 보낸 뒤 Blender가 지연(500 ms) 뒤에 보내짐(앱 안 시간 > 450 ms) — 0.05 사건 ${c?.id}: ${ev?.steps.map((x) => `${x.program}:${x.state}:${x.value.toFixed(3)}@${(x.sentAt - m05.t0).toFixed(0)}${x.appMs !== undefined ? `+${x.appMs.toFixed(0)}` : ''}`).join(' ')} · 그 뒤 Blender 호출 ${bl.join(' ')}`).toBeGreaterThan(450)
+    const bl = (await calls(page)).filter(([kk, , at]) => kk === 'blender' && at >= m05.t0).map(([, x, at]) => `${x.value.toFixed(3)}@${(at - m05.t0).toFixed(0)}`)
+    throw new Error(`0.05를 보낸 뒤 Blender가 지연(500 ms) 뒤에 보내지지 않음(앱 안 시간 > 450 ms 기대 · 마지막으로 잰 값 ${last}) — ${cut ? `입력이 ${(cut.readAt - m05.t0).toFixed(0)} ms에 ${cut.value.toFixed(4)}로 바뀜(${cut.by ? '가짜 TD 답 — 다시 보내기 3번 다 씀' : '가짜 TD 답 아님'})` : '입력은 600 ms 넘게 이어짐'} · 0.05 사건 ${c?.id}: ${ev?.steps.map((x) => `${x.program}:${x.state}:${x.value.toFixed(3)}@${(x.sentAt - m05.t0).toFixed(0)}${x.appMs !== undefined ? `+${x.appMs.toFixed(0)}` : ''}`).join(' ')} · 그 뒤 Blender 호출 ${bl.join(' ')}`)
   }
 
   // ⑥ Max·Blender 보내기를 '1박마다'로 → 공통 시간표 예약: 같은 박에 걸린 둘은 같은 예약 id(같은 사건으로 적용) · 가짜 Max가 적용 확인 → 추정 ±ms · 허용 오차 판정

@@ -21,9 +21,9 @@ type PickSpec = { prog: string; v: number } | { sched: true }
 export async function chainKit(page: Page) {
   await page.evaluate(() => {
     type O = (read: string, value: number | null, at: number, label?: string) => void
-    const w = globalThis as unknown as { __cwChain: { chain: { observe: O } }; __cwReads: { read: string; label: string; value: number; at: number }[] }
+    const w = globalThis as unknown as { __cwChain: { chain: { observe: O } }; __cwReads: { read: string; label: string; value: number; at: number; seq: number }[] }
     const c = w.__cwChain.chain, orig = c.observe.bind(c); w.__cwReads = []
-    c.observe = (read, value, at, label) => { if (value !== null && Number.isFinite(value)) { w.__cwReads.push({ read, label: label ?? read, value, at }); if (w.__cwReads.length > 20000) w.__cwReads.shift() } orig(read, value, at, label) }
+    c.observe = (read, value, at, label) => { if (value !== null && Number.isFinite(value)) { w.__cwReads.push({ read, label: label ?? read, value, at, seq: ++(w as unknown as { __cwSeq: number }).__cwSeq }); if (w.__cwReads.length > 20000) w.__cwReads.shift() } orig(read, value, at, label) }
   })
   const evs = (): Promise<Ev[]> => page.evaluate(() => (globalThis as unknown as { __cwChain: { chain: { events(): { id: string; steps: { key: string; program: string; state: string; value: number; sentAt: number; appMs?: number; seenBy?: { at: number }; sched?: unknown }[] }[] } } }).__cwChain.chain.events()
     .map((e) => ({ id: e.id, steps: e.steps.map((x) => ({ key: x.key, program: x.program, state: x.state, value: x.value, sentAt: x.sentAt, ...(x.appMs !== undefined ? { appMs: x.appMs } : {}), ...(x.seenBy ? { seenAt: x.seenBy.at } : {}), ...(x.sched ? { sched: true } : {}) })) })))
@@ -33,7 +33,7 @@ export async function chainKit(page: Page) {
    * 보내는 순간을 페이지 안에서 고름: busy = 장부에 가는 중 단계(보냄·적용 — 관찰 전)가 있음(겹침) · noTd = 가는 중인 **TD** 단계가 없음
    * (TD 받기의 변화는 기다리는 TD 단계에 짝지어져 도는 사건에 붙음 — 없으면 그 입력이 제 사건의 첫 단계가 되어 줄 화면이 그 단계를 보여 줌: mesh-chain observe)
    */
-  const sendMarked = (v: number, o: { pick?: PickSpec; busy?: boolean; noTd?: boolean; tdPending?: boolean; down?: boolean; kick?: number } = {}) => page.evaluate(([v, pick, busy, noTd, tdPending, down, n, kick]) => new Promise<Mark & { n: number; busyKeys: string[]; kickEvent: string | null; kickBusy: string[] }>((res, rej) => {
+  const sendMarked = (v: number, o: { pick?: PickSpec; busy?: boolean; noTd?: boolean; tdPending?: boolean; afterTdReply?: boolean; down?: boolean; kick?: number } = {}) => page.evaluate(([v, pick, busy, noTd, tdPending, down, n, kick, afterTdReply]) => new Promise<Mark & { n: number; busyKeys: string[]; kickEvent: string | null; kickBusy: string[] }>((res, rej) => {
     type S = { key: string; event: string; program: string; state: string; value: number; sentAt: number; sched?: unknown }
     const w = globalThis as unknown as { __cwChain: { chain: { events(): { id: string; steps: S[] }[] } }; __cb: Record<string, (x: unknown) => void>; __tvLog: unknown[]; __max: { down: boolean }; __cwPick?: Record<number, Promise<string>>
       document: { querySelector(s: string): { querySelectorAll(s: string): ArrayLike<{ textContent: string | null; click(): void }> } | null; body: unknown }; MutationObserver: new (f: () => void) => { observe(n: unknown, o: Record<string, boolean>): void; disconnect(): void } }
@@ -44,7 +44,7 @@ export async function chainKit(page: Page) {
     // 5차(Codex 4차): '그 kick으로 생긴' = kick 값으로 Max에 보낸 단계(보낸 뒤 생김 · kick 전에 없던 열쇠)가 든 **그 사건**의 단계 — 시각만 보지 않음
     let kickAt: number | null = null, preKick = new Set<string>(), kicks = 0
     // kick 하나가 준비 순간을 못 만들면(그 kick이 TD 답에 덮여 Max로 안 감 · 고리가 한 바퀴 돌고 수렴해 그 틈이 지나감) 1.5초마다 조금 다른 값으로 다시 넣음
-    const doKick = () => { if (kick === null) return; preKick = new Set(ch.events().flatMap((e) => e.steps.map((x) => x.key))); kick = (kick as number) + (kicks++ ? 0.007 : 0); kickAt = performance.now(); w.__tvLog.push({ src: 'test', value: kick, at: kickAt }); w.__cb.tv?.([kick]) }
+    const doKick = () => { if (kick === null) return; preKick = new Set(ch.events().flatMap((e) => e.steps.map((x) => x.key))); kick = (kick as number) + (kicks++ ? 0.007 : 0); kickAt = performance.now(); w.__tvLog.push({ src: 'test', value: kick, at: kickAt, seq: ++(w as unknown as { __cwSeq: number }).__cwSeq }); w.__cb.tv?.([kick]) }
     doKick()
     const kickEv = () => { if (kick === null) return null; const st = ch.events().flatMap((e) => e.steps).find((x) => x.program === 'max' && Math.abs(x.value - (kick as number)) < 1e-9 && x.sentAt >= kickAt! && !preKick.has(x.key)); return st ? st.event : null }
     const fromKick = (f: S[]) => { const e = kickEv(); return e === null ? [] : f.filter((x) => x.event === e && x.sentAt >= kickAt!) }
@@ -54,11 +54,12 @@ export async function chainKit(page: Page) {
       // tdPending은 더: 그 TD 단계에 가짜 TD 답이 이미 왔고 앱이 아직 안 읽은 틈(이때 보낸 값이 그 답을 덮어 다음 바퀴가 읽음 → 기다리던 TD 단계에 짝지어 그 사건에 붙음)
       const answered = (x: S) => { const d = (w.__tvLog as { src: string; at: number }[]).filter((y) => y.src === 'td' && y.at > x.sentAt).at(-1); return !!d && !(w as unknown as { __cwReads: { label: string; at: number }[] }).__cwReads.some((r) => /(^|\W)spin(\W|$)/.test(r.label) && r.at > d.at) }
       return (!busy || (k ?? f).some((x) => x.program !== 'td')) && (!noTd || !f.some((x) => x.program === 'td')) && (!tdPending || (k ?? []).some((x) => x.program === 'td' && answered(x)))
+        && (!afterTdReply || ((w.__tvLog as { src: string; at: number }[]).filter((y) => y.src === 'td').at(-1)?.at ?? -1e9) > performance.now() - 40) // 6차: 가짜 TD 답이 막 옴(다음 1초 새로고침 답까지 여유)
     }
     let go = () => {
       const keys = ch.events().flatMap((e) => e.steps.map((x) => x.key)), busyKeys = flying(), kickEvent = kickEv(), kickBusy = fromKick(flyingS()).map((x) => `${x.program}:${x.state}:${x.key}`), t0 = performance.now()
       if (down) w.__max.down = true
-      ;(w.__tvLog).push({ src: 'test', value: v, at: performance.now() }); w.__cb.tv?.([v])
+      ;(w.__tvLog).push({ src: 'test', value: v, at: performance.now(), seq: ++(w as unknown as { __cwSeq: number }).__cwSeq }); w.__cb.tv?.([v])
       if (pick) {
         const before = new Set(keys)
         const find = () => { for (const e of [...ch.events()].reverse()) { const hit = 'sched' in (pick as object) ? !!e.steps.find((x) => x.program === 'max')?.sched : e.steps.some((x) => x.program === (pick as { prog: string }).prog && Math.abs(x.value - (pick as { v: number }).v) < 1e-9 && x.sentAt >= t0 && !before.has(x.key)); if (hit) return e.id } return null }
@@ -73,12 +74,12 @@ export async function chainKit(page: Page) {
       }
       res({ t0, keys, n: n as number, busyKeys, kickEvent, kickBusy })
     }
-    if (!busy && !noTd && !tdPending) return go()
+    if (!busy && !noTd && !tdPending && !afterTdReply) return go()
     const rekick = setInterval(() => { if (kick !== null && performance.now() - kickAt! > 1500) doKick() }, 100)
     const go0 = go; go = () => { clearInterval(rekick); go0() }
     const until = performance.now() + 10_000
-    const wait = () => (ready() ? go() : performance.now() > until ? (clearInterval(rekick), rej(new Error(`10초 동안 보낼 순간이 없음(${busy ? '가는 중인 TD 밖 단계 있음' : ''}${noTd ? ' · 가는 중인 TD 단계 없음' : ''}${tdPending ? ' · kick 사건의 TD 단계가 가는 중' : ''}) — 고리가 멈췄거나 쉬지 않음`))) : setTimeout(wait, 2)); wait()
-  }), [v, o.pick ?? null, !!o.busy, !!o.noTd, !!o.tdPending, !!o.down, ++pickN, o.kick ?? null] as const)
+    const wait = () => (ready() ? go() : performance.now() > until ? (clearInterval(rekick), rej(new Error(`10초 동안 보낼 순간이 없음(${busy ? '가는 중인 TD 밖 단계 있음' : ''}${noTd ? ' · 가는 중인 TD 단계 없음' : ''}${tdPending ? ' · kick 사건의 TD 단계가 가는 중' : ''}${afterTdReply ? ' · 가짜 TD 답이 막 옴' : ''}) — 고리가 멈췄거나 쉬지 않음`))) : setTimeout(wait, 2)); wait()
+  }), [v, o.pick ?? null, !!o.busy, !!o.noTd, !!o.tdPending, !!o.down, ++pickN, o.kick ?? null, !!o.afterTdReply] as const)
   const picked = (n: number) => page.evaluate((n) => (globalThis as unknown as { __cwPick: Record<number, Promise<string>> }).__cwPick[n]!, n)
   const deliveries = () => page.evaluate(() => (globalThis as unknown as { __tvLog: Delivery[] }).__tvLog)
   /** TD spin 받기(이름으로 고른 그 받기 하나 — 5차: 값이 같다는 것으로 고르지 않음, Codex 4차)에서 앱이 읽은 값 */
