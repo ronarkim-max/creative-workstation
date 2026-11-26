@@ -65,6 +65,7 @@ async function openWork(page: Page, file: string) {
   await page.getByRole('button', { name: '음악', exact: true }).click()
 }
 
+const wavsIn = (d: string) => readdirSync(d).filter((f) => f.endsWith('.wav'))
 test('FX-05 진짜 종단: WAV 가져오기 → 앱 관리 사본 → 껐다 켜 열기(사본 · 원래 경로 · 둘 다 없음)', async () => {
   test.setTimeout(600_000)
   const srcDir = join(root, 'my-sounds'); mkdirSync(srcDir)
@@ -81,7 +82,8 @@ test('FX-05 진짜 종단: WAV 가져오기 → 앱 관리 사본 → 껐다 켜
       await page.getByRole('button', { name: /^킥 1번 스텝:/ }).click()
       await page.getByLabel('샘플러(원샷·슬라이스) WAV 가져오기').setInputFiles(src)
       await expect(page.getByLabel('샘플러(원샷·슬라이스) 샘플')).toHaveValue(/^a:/)
-      await expect.poll(() => (existsSync(managed) ? readdirSync(managed) : [])).toEqual([`${h}.wav`])
+      await expect.poll(() => (existsSync(managed) ? wavsIn(managed) : [])).toEqual([`${h}.wav`])
+      expect(JSON.parse(readFileSync(join(managed, 'picked.json'), 'utf8'))).toEqual({ [h]: [src] }) // 검토 11-26: 사람이 고른 원래 경로를 앱 데이터에 기억(작품 파일의 경로는 여기 있을 때만 읽음)
       expect(sha(readFileSync(join(managed, `${h}.wav`)))).toBe(h)
       const a = await music(page); expect(a.missing).toBe(0); expect(a.rms).toBeGreaterThan(0.005)
       // FX-06도 같은 묶인 앱(file:// · 배포 CSP)에서: 내보내기 일꾼 스레드가 뜨고(화면 줄로 물러나지 않음) 가져온 샘플이 든 WAV를 만듦 — 저장 창은 건너뜀(e2e/save.ts와 같은 길)
@@ -116,7 +118,7 @@ test('FX-05 진짜 종단: WAV 가져오기 → 앱 관리 사본 → 껐다 켜
       await openWork(page, work)
       await expect(page.getByText(/원래 자리에서 지문을 맞춰 보고 다시 들였어요: my-tone\.wav/).first()).toBeVisible({ timeout: 20_000 })
       expect((await music(page)).missing).toBe(0)
-      expect(readdirSync(managed)).toEqual([`${h}.wav`])
+      expect(wavsIn(managed)).toEqual([`${h}.wav`])
     } finally { await app.close().catch(() => {}) }
   }
   // 4) 사본도 없고 원본이 바뀜 → 바꿔 연결하지 않고 정직하게 경고(지금 문구 + 까닭)
@@ -127,7 +129,7 @@ test('FX-05 진짜 종단: WAV 가져오기 → 앱 관리 사본 → 껐다 켜
       await openWork(page, work)
       await expect(page.getByRole('note').filter({ hasText: /샘플 파일 없음: my-tone\.wav \(원래 자리의 파일이 바뀌었어요/ })).toBeVisible({ timeout: 20_000 })
       expect((await music(page)).missing).toBe(1)
-      expect(readdirSync(managed)).toEqual([])
+      expect(wavsIn(managed)).toEqual([])
       await page.screenshot({ path: test.info().outputPath('sample-changed.png') })
     } finally { await app.close().catch(() => {}) }
   }
