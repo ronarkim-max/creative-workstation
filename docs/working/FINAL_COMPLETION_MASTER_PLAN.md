@@ -122,3 +122,5 @@ PC orchestrator로 Codex(gpt-6-astra)를 쓸 수 있음을 확인했다(11-26). 
 - 계획·결정·검증 기준: `PD_UNIFIED_ENGINE_PLAN_20261126.md`. 검토서: `PD_UNIFIED_ENGINE_REVIEW_CLAUDE_20261126.md`.
 - 지금 병렬 착수: PoC-0 측정(브랜치 `claude/rue-poc0`), P1 메시지 형식화(`claude/rue-p1-msg`).
 - 엔진 통합(P1-io·P1.5)·그래프 핵심 변경(P2·P3)은 W1 안정화 뒤에 한다. 이 계획은 위 FINAL 완성도 추정(35~45%)에 넣지 않았다.
+
+- 11-26 20:0x W1-music 병합(ui-r5 63927b2c — fast-forward), Codex 4차 P1 없음, FX-05 5차 고침(관리 폴더 고정 읽기 readManaged)은 Codex 미검토 — 다음 검토 묶음에서 확인.
