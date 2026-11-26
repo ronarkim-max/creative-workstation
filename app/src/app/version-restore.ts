@@ -14,8 +14,9 @@
  * 풀리지 않은 충돌 = conflicted(m): seenAt이 넣은 것의 at보다 새거나, 넣은 것이 없으면 저장소 at과 같거나 새다(①은 이것으로만 판정).
  *
  * 불변식(글 = docs/working/final/W1_STATE_20261126.md 8차 절, 시험 = version-restore.test.ts):
- *  ① 넣지 않은 디스크 기록 중 지금 가진 것과 같거나 더 새 것이 있는 동안(conflictAt ≠ null) 디스크 보호를 풀지 않는다.
- *     '지금 가진 것' = 넣은 기록의 at(넣은 것이 없으면 이 컴퓨터 저장소 기록의 at — 같은 at도 충돌로 봄: 보수적).
+ *  ① conflicted(m)인 동안 디스크 보호를 풀지 않는다. 곧 이 요청이 본 디스크 기록 중 가장 새 것(seenAt)이
+ *     · 넣은 것이 있으면 그 at보다 새거나(같은 at은 넣은 것과 같은 기록으로 봄 — 시각만 비교하므로 같은 시각의 다른 내용은 가리지 못함)
+ *     · 넣은 것이 없으면 이 컴퓨터 저장소 기록의 at과 같거나 새면(같은 at도 충돌 — 보수적) 보호를 유지한다. conflictAt은 알림용이고 판정에 쓰지 않는다.
  *  ② 실제로 넣은 것이 없으면 "열었어요"를 띄우지 않는다. 넣었으면 무엇(출처)을 넣었는지 그대로 말한다.
  *  ③ 교체된 요청은 다시 살아나지 않는다(이어 가기에서도 지움 — RestoreLife.start).
  *  ④ 사람 편집이 늦은 자동 복원보다 먼저: 요청을 시작한 뒤(또는 마지막으로 넣은 뒤) 편집 세대가 바뀌었으면 넣지 않는다.
@@ -59,6 +60,7 @@ export const MSG = {
   failShown: (src: Source) => `디스크의 버전 기록을 다시 읽지 못했어요 · 지금 버전(${src === 'disk' ? '디스크에서 넣은 기록' : '이 컴퓨터 저장소의 기록'})을 그대로 둬요 · 디스크 파일은 덮지 않아요(다시 읽을 때까지 이 컴퓨터 저장소에만 자동 저장)`,
   failKept: '디스크의 버전 기록을 다시 읽지 못했어요 · 지금 편집을 그대로 두고 이 컴퓨터 저장소에만 자동 저장해요(디스크 파일은 덮지 않아요)',
   rejectFirst: '버전 기록을 되살리기 전에 편집이 있어 넣지 않았어요 · 지금 편집을 그대로 두고 자동 저장해요(디스크의 버전 기록은 확인 전에는 덮지 않아요)',
+  conflictKeptSame: '디스크에 이 컴퓨터 저장소와 같은 시각의 버전 기록이 있지만 되살리기 전에 한 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)',
   conflictKept: '디스크에 더 새 버전 기록이 늦게 왔지만 되살리기 전에 한 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)',
   conflictShown: '디스크에 더 새 버전 기록이 늦게 왔지만 그사이 편집이 있어 넣지 않았어요 · 그 디스크 기록은 덮지 않고 둬요(이 작품을 여는 동안 버전은 이 컴퓨터 저장소에만 자동 저장)',
   lateDisk: '디스크의 더 새 버전 기록이 늦게 와서 그것으로 바꿨어요(그사이 편집 없음)',
@@ -119,7 +121,7 @@ export function onAnswer(m: Machine, attempt: number, a: Answer, gen: number): E
       else if (latest) offer(m, m.mine, 'local', gen, out, false) // 디스크가 더 새지 않음 → 저장소 것(옛 시도면 최신 시도를 기다림)
     } else if (m.phase === 'shown' && lt(haveAt(m), at)) offer(m, a.read, 'disk', gen, out, true)
     if (m.phase === 'kept' && !lt(at, m.mine.at)) { // 넣은 것 없음 — 저장소 at과 같거나 더 새면 충돌(① 같은 at도 보수적으로)
-      if (wasKept && (m.conflictAt === null || lt(m.conflictAt, at))) out.push({ type: 'say', text: MSG.conflictKept })
+      if (wasKept && (m.conflictAt === null || lt(m.conflictAt, at))) out.push({ type: 'say', text: lt(m.mine.at, at) ? MSG.conflictKept : MSG.conflictKeptSame }) // 같은 at이면 '더 새'라 하지 않음(9차)
       m.conflictAt = Math.max(m.conflictAt ?? -Infinity, at)
     }
     if (latest) { m.settled = true; if (!conflicted(m) && m.phase !== 'waiting') m.phase = 'released' }

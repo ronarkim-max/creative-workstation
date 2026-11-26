@@ -91,6 +91,7 @@ interface Life {
   /** 복원이 넣은 목록의 모양(id·이름·별표 — 그 모양으로 바뀐 것은 사람 편집이 아님) */ applied: string | null
   /** 복원 상태기계(8차 — version-restore.ts) · 요청 id → 맡긴 요청 */ restore: RestoreLife; reqs: Map<number, Req>
   /** 마지막으로 꺼낸 요청 id(같은 요청을 두 번 시작하지 않음) */ taken: number
+  /** 복원 effect가 지금 깔려 있나(9차: 내렸거나 숨긴 수명의 늦은 답은 상태기계도 보호 묶음도 건드리지 않음 · 같은 수명에서 다시 깔리면 다시 참) */ active: boolean
 }
 /**
  * 버전이 바뀌면 자동 저장. 계속 바뀌어도 2초 안에 한 번(CRASH-REC-01과 같은 상한). paused = 복구 물음에 답하기 전(남은 기록을 덮지 않음).
@@ -102,7 +103,7 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
   useEffect(() => { warnRef.current = warn })
   const workId = original.getSnapshot().document.id
   const lifeRef = useRef<{ key: [DocumentStore, string]; life: Life } | null>(null)
-  if (!lifeRef.current || lifeRef.current.key[0] !== original || lifeRef.current.key[1] !== workId) lifeRef.current = { key: [original, workId], life: { gen: 0, applied: null, restore: new RestoreLife(), reqs: new Map(), taken: 0 } }
+  if (!lifeRef.current || lifeRef.current.key[0] !== original || lifeRef.current.key[1] !== workId) lifeRef.current = { key: [original, workId], life: { gen: 0, applied: null, restore: new RestoreLife(), reqs: new Map(), taken: 0, active: false } }
   const life = lifeRef.current.life
   const say = (m: string) => { warnRef.current(m) }
   // 버전 목록 바뀜도 사람 편집(복원이 넣은 목록은 빼고)
@@ -121,6 +122,7 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
     const slotOf = (id: number): AutosaveSlot => (life.reqs.get(id)?.from === 'previous' ? 'previous-versions' : 'versions')
     const cur = (id: number) => (R.cur && R.cur.id === id ? R.cur : null)
     const run = (effects: Effect[]) => {
+      if (!life.active) return // 9차: 깔려 있지 않은 수명(진짜 내림·숨김·store 교체)은 아무것도 안 함
       for (const e of effects) {
         if (e.type === 'apply') { const req = life.reqs.get(e.id); life.applied = listShape(e.read.versions); req?.apply(e.read) }
         else if (e.type === 'say') say(e.text)
@@ -132,7 +134,7 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
           later(() => { const mm = cur(e.id); if (mm && wantsRetry(mm) && mm.attempts === e.attempt) run([nextRead(mm)]) }, DISK_RETRY_MS)
           let reading: Promise<unknown>
           try { reading = Promise.resolve(d({ action: 'read', slot: slotOf(e.id) })) } catch (x) { reading = Promise.reject(x) }
-          const answer = (a: Answer) => { const mm = cur(e.id); if (mm) run(onAnswer(mm, e.attempt, a, life.gen)) }
+          const answer = (a: Answer) => { if (!life.active) return; const mm = cur(e.id); if (mm) run(onAnswer(mm, e.attempt, a, life.gen)) } // 숨긴 동안 온 답은 버림 · 다시 깔린 뒤 온 옛 시도의 답은 옛 시도로 받음
           void reading.then((r) => answer(classify(r, workId)), (x: unknown) => answer({ kind: 'fail', why: x instanceof Error ? x.message : String(x) }))
         }
       }
@@ -151,12 +153,13 @@ export function useVersionAutosave(versions: readonly Version[], original: Docum
       if (req && mineReq(req) && req.id !== life.taken) { start(req); return } // 새 요청이 이어 가기보다 먼저(③)
       if (req && !mineReq(req) && fresh && req.target === null) pending = null // 대상 없는 요청: 다른 작품을 새로 그리면 버림 · 대상 있는 요청은 그 store가 그려질 때까지 둠
     }
+    life.active = true
     const before = life.taken
     check(true) // 새 요청이 이어 가기보다 먼저(③)
     if (life.taken === before) run(R.wake()) // 같은 수명에서 다시 깔림(StrictMode·Activity): 끝나지 않은 요청만 이어 감
     const onReq = () => check(false)
     reqListeners.add(onReq)
-    return () => { reqListeners.delete(onReq); timers.forEach((t) => window.clearTimeout(t)); timers.clear(); R.suspend(); heldLives.delete(life) }
+    return () => { reqListeners.delete(onReq); timers.forEach((t) => window.clearTimeout(t)); timers.clear(); life.active = false; R.suspend(); heldLives.delete(life) }
   }, [life, workId, original])
   // 자동 저장
   useEffect(() => {
