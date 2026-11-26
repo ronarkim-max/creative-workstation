@@ -36,7 +36,7 @@ export interface CreativeConnections {
   /** AI-MCP-01: 마지막 AI 부름이 MCP로 한 일(쓸 수 있던 프로그램·이유·도구 호출·바깥에 쓴 것) */
   aiMcpLast?(): Promise<AiMcpReport>
   /** AI-MCP-01: 그 부름이 바깥(앱 안 Blender·TD·Max)에 지은 것을 되돌림 */
-  aiMcpUndo?(): Promise<{ status: string; ok: boolean; detail: string }>
+  aiMcpUndo?(): Promise<{ status: string; ok: boolean; detail: string; /** UNDO-WHY-01: 일부만 됨 */ partial?: boolean; /** UNDO-WHY-01: 앱마다 결과 */ parts?: { app: string; ok: boolean; text: string }[] }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
@@ -265,7 +265,10 @@ export interface AiMcpReport {
   writes?: { blender: number; max: number; td: number; pd?: number }
   /** PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기(writes에는 안 셈) */
   lost?: { blender?: number }
+  /** 되돌리기를 한 번 해 봄(다 됐는지는 undoResult) */
   undone?: boolean
+  /** UNDO-WHY-01: 되돌리기 결과 — ok = 다 됨 · partial = 일부만 · text = 앱마다 글(거절 이유 포함) */
+  undoResult?: { ok: boolean; partial: boolean; text: string }
 }
 
 /** AIX-1: 변환기 답(desktop/pd-main.cjs cw:pd-port-maxpat) */

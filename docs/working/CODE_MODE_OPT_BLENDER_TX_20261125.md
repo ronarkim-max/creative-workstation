@@ -78,3 +78,28 @@ ASSUMPTION AIMCP-INSTALLED-SHA: 설치한 Blender MCP는 code를 그대로 넘�
 
 **Philosophy fit**: 넓힌 것 — AI가 직접 MCP로 Blender를 수십~수백 번 고치는 부름도 시작 장면·되돌리기 한 번이 지켜짐(급진 실험의 되돌리기 자유) · 되돌릴 때 사람 편집·다른 AI 쓰기를 덮지 않음(예전엔 첫 기록으로 덮었음 — 원본·사람 작업 보호) · 못 하면 이유로 말함(정직). 줄인 것: 체크포인트를 못 뜨는 드문 경우 33번째 직접 쓰기를 막음(예전엔 쓰고 나서 되돌릴 수 없었음 — 사용자 결정 "복구 보장 못 하면 시작 전 제한 또는 안전 중단").
 **Remaining risks**: ① 되돌리기가 사람 편집 때문에 거절되면 카드에서 "그래도 되돌리기"는 없음(새 기능 거리 — FIX-OR-FEATURE-01로 물을 것) · 카드는 예전처럼 한 번 누르면 '되돌림'으로 표시됨(Blender 줄에 거절 이유). ② 지문(_describe) 밖 변경은 못 봄(4절 ③과 같음) — 애니메이션 물체가 있는 장면에서 프레임 이동이 지문을 바꾸면 기록 밖 변경으로 보여 거절될 수 있음(덮는 쪽이 아니라 거절 쪽). ③ 겹친 부름·같은 부름 안 Code Mode native 쓰기는 AIMCP-OWN 가정. ④ 사이드카 재시작이면 pin이 사라짐(거절 · 정직). ⑤ Windows·Electron·실모델·설치한 Blender MCP 실연결 미검증.
+
+## 6. 되돌리기 거절 이유를 카드에 정직하게(UNDO-WHY-01 · 2026-11-26 · 사용자 09:2x 1번 "코드로 (권장)": 카드에 거절 이유를 정직하게 보인다 · 강제 되돌리기는 넣지 않음)
+읽은 원문(이 단계): AGENTS.md·CLAUDE.md · PROJECT_VISION·OPEN_CREATIVE·CREATIVE_TECHNOLOGY·CONTINUOUS_CHARTER 전문 · Issue #40 1절 · DECISION_REQUESTS 11-26 09:15 목록·09:2x 답 · 이 문서 1~5절 · 코드: ai-mcp(undoLast·undoOne)·ai-mcp-cli·blender-checkpoint(undo)·cm-ext-undo·app ai-mcp-report·ai-mcp-line·ai-build-overlay·ai-blend-keep·app-notice.
+
+**문제(5절 Remaining risks ①, 예전부터)**: `undoLast`가 앱마다 결과를 보지 않고 늘 `ok: true`·`undone: true` → 카드 줄 끝이 ' · 되돌림'. Blender가 거절해도(사람 편집·다른 부름 섞임·실행기 재시작으로 체크포인트 사라짐·옛 첫 기록 revert 실패) 화면은 `undoMcpToo` 결과 글을 버렸고, 카드 '실행 취소(빈 작품으로)'는 앱 작품만 되돌린 채 카드를 닫음 · 줄의 '바깥에 지은 것 되돌리기'는 Blender가 거절돼도 '되돌린 3D 장면을 작품에 남김'(onUndone)을 함.
+
+**고친 것(새 패널·새 버튼·강제 되돌리기 없음 · 거절 판정 자체는 5절 그대로)**
+| 칸 | 무엇 | 어디 |
+|---|---|---|
+| 앱마다 결과 | `undoParts` → `[{app, ok, text}]`(TD·Max·Pd·Blender) · `undoOne`(cm-ext-undo가 씀)은 같은 글 목록 그대로 | ai-mcp |
+| 되돌릴 기록 없음 | Blender를 고쳤는데 `undo.blender`가 없음(체크포인트가 사라짐 등) → `Blender: 못 되돌림(<blenderNote>)` — 예전엔 조용히 빠져 '되돌림' | ai-mcp undoLast |
+| 결과 | `ok` = 다 됨 · `partial` = 일부만 · `parts` · 기록 `undoResult {ok, partial, text}` · 한 번만 해 봄(`undone: true` — 다시 눌러 덮는 길 없음) · 다리 status `applied`/`partial`/`rejected` | ai-mcp · ai-mcp-cli |
+| 카드 줄 | 다 됐을 때만 ' · 되돌림' · 아니면 ' · 일부만 되돌림 — …' / ' · 되돌리지 못함 — …'(앱마다 데스크톱 글 그대로 — 무엇이 섞였는지) · 옛 실행본 기록(undoResult 없음)은 예전 그대로 | ai-mcp-report `mcpLineText` |
+| 카드 '실행 취소' | 앱 작품을 되돌리고 카드를 닫은 뒤 바깥 결과가 거절·일부면 알림: "앱 작품은 빈 작품으로 되돌렸어요 · 바깥 앱은 일부만 되돌렸어요/되돌리지 못했어요 — <이유>"(앱 작품만 되돌았다고) | ai-build-overlay · `undoOutsideNotice` · app-notice |
+| 줄의 '바깥에 지은 것 되돌리기' | Blender 부분이 거절이면 onUndone(되돌린 장면을 작품에 남김)을 안 함 — 장면이 안 돌아갔으니 | ai-mcp-line `blenderBack` |
+
+**시험(처음에 예전 코드로 실패 확인 → 고친 뒤 통과)** 증거 등급: 데스크톱 = 진짜 ai-mcp 다리 + 가짜 관리자(거절·체크포인트 사라짐) / **진짜 bpy 5.3** 사이드카(사람 편집·겹친 부름 거절이 `ok:false`·`undoResult`) · 화면 단위 = vitest(진짜 TS 모듈) · e2e = 진짜 Chromium·진짜 카드·알림 길 + 가짜 데스크톱 다리(e2e-fake) · Electron·Windows·실모델 아님.
+- `desktop/ai-mcp.test.cjs` UNDO-WHY-01 3건(일부 거절 · 체크포인트 사라짐 · 다 됨) — 예전 코드 3/3 실패 → 18/18.
+- `CW_BPY_PYTHON=… desktop/ai-mcp-btx.test.cjs` 11/11(사람 동시 편집·겹친 부름에 `ok:false`·`undoResult` 단언 더함 — 예전 코드면 ok:true로 실패).
+- `app/src/app/ai-mcp-report.test.ts` 7/7(새 2 · 바뀐 2 — 예전 코드 4 실패).
+- `app/e2e/ai-mcp-undo-why.spec.ts` 2/2(카드 줄 "일부만 되돌림 — TD: 지움 · Blender: 못 되돌림(…)" · 다시 되돌리기 단추 없음 · '되돌린 장면 남김' 없음 / 실행 취소 뒤 알림) — 예전 화면 코드 2/2 실패(줄 끝 ' · 되돌림') · 스크린샷 직접 확인 · `ai-mcp-line`·`pc-card-mcp-line` 회귀 통과.
+- 회귀: `pd-bridge`·`local-models`·`cm-write`·`cm-blender-tx`(진짜 bpy) 통과.
+
+**Philosophy fit**: 넓힌 것 — 정직(앱 쪽 실행 취소와 Blender 쪽 거절이 어긋난 상태를 그대로 말함 · 무엇이 섞였는지 데스크톱 판정 글 그대로) · 사람 편집·다른 AI 쓰기 보호(덮지 않음은 그대로, 거짓 '되돌린 장면 남김'도 안 함). 줄인 것: 없음(새 패널·단추 없음 · 강제 되돌리기 없음 — 사용자 결정).
+**Remaining risks**: ① 한 번 해 본 뒤에는 실패한 부분(일시 오류 포함)을 같은 단추로 다시 해 볼 수 없음(예전과 같음 — 다시 해 보기는 '강제'로 보일 수 있어 넣지 않음). ② 실행 취소 알림은 몇 초 뒤 사라짐(카드 줄은 카드가 닫혀 안 보임) — 결과는 데스크톱 기록(aiMcpLast의 undoResult)에 남음 — 다음 부름 전까지. ③ Electron 화면·Windows PC 미확인(PC 확인 거리).

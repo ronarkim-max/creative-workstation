@@ -16,14 +16,30 @@ export function mcpLineText(r: AiMcpReport): string {
   // PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기는 '고침'에 넣지 않고 따로(성공으로 치지 않음)
   const lost = r.lost?.blender ? ` · Blender 실행기가 짓는 도중 멈춰 ${r.lost.blender}번 고친 것이 사라짐` : Object.values(r.servers ?? {}).some((v) => v.down) ? ' · 짓는 도중 Blender 실행기가 멈췄음' : ''
   const pdv = r.pdVerify?.length ? ` · ${r.pdVerify.at(-1)}` : '' // PD-INTEG: 넣은 뒤 진짜 Pd 소리 검사
-  return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${lost}${pdv}${r.undone ? ' · 되돌림' : ''}`
+  return `MCP: ${per.join(' · ')} · 도구 ${r.calls ?? 0}번${made ? ` · ${made}` : ''}${lost}${pdv}${undoneText(r)}`
 }
 
-/** 카드의 '실행 취소' — 작품과 함께, 이번 부름이 바깥(앱 안 Blender·TD·Max)에 지은 것도 거꾸로 */
-export async function undoMcpToo(): Promise<string | null> {
+/** UNDO-WHY-01(사용자 11-26 09:2x "코드로"): 되돌리기를 해 본 뒤의 줄 — 다 됐을 때만 '되돌림' · 거절·일부 실패면 그렇다고 + 앱마다 이유(데스크톱 글 그대로) */
+function undoneText(r: AiMcpReport): string {
+  if (!r.undone) return ''
+  const u = r.undoResult
+  if (!u || u.ok) return ' · 되돌림' // 옛 실행본 기록(undoResult 없음)은 예전 그대로
+  return ` · ${u.partial ? '일부만 되돌림' : '되돌리지 못함'} — ${u.text}`
+}
+
+export type OutsideUndo = { ok: boolean; partial: boolean; text: string }
+
+/** 카드의 '실행 취소' — 작품과 함께, 이번 부름이 바깥(앱 안 Blender·TD·Max·Pd)에 지은 것도 거꾸로. 돌려줌: 데스크톱 결과(바깥에 지은 것이 없으면 null) */
+export async function undoMcpToo(): Promise<OutsideUndo | null> {
   const r = await window.creativeConnections?.aiMcpLast?.().catch(() => null)
   const w = r?.writes
   if (!r?.used || r.undone || !w || !(w.blender || w.td || w.max || w.pd)) return null // PC-PART-01: Pd만 고친 부름도 되돌림(데스크톱 undoOne이 Pd를 앎)
-  const u = await window.creativeConnections?.aiMcpUndo?.().catch((e: unknown) => ({ status: 'rejected', ok: false, detail: String(e) }))
-  return u ? u.detail : null
+  const u = await window.creativeConnections?.aiMcpUndo?.().catch((e: unknown) => ({ status: 'rejected', ok: false, partial: false, detail: String(e) }))
+  return u ? { ok: !!u.ok, partial: !!u.partial, text: u.detail } : null
+}
+
+/** UNDO-WHY-01: 카드 '실행 취소'는 앱 작품을 먼저 되돌리고 카드를 닫음 — 바깥 앱 되돌리기가 거절·일부 실패면 알림 글(앱 작품만 되돌았다고 · 이유). 다 됐으면 null */
+export function undoOutsideNotice(u: OutsideUndo | null): string | null {
+  if (!u || u.ok) return null
+  return `앱 작품은 빈 작품으로 되돌렸어요 · 바깥 앱은 ${u.partial ? '일부만 되돌렸어요' : '되돌리지 못했어요'} — ${u.text}`
 }

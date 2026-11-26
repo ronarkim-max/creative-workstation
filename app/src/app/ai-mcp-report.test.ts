@@ -1,6 +1,6 @@
 // AI-MCP-01: 카드 한 줄은 데스크톱 기록을 그대로 — 못 쓴 프로그램은 이유와 함께, 바깥에 지은 것이 없으면 되돌리기를 부르지 않음
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mcpLineText, undoMcpToo } from './ai-mcp-report.ts'
+import { mcpLineText, undoMcpToo, undoOutsideNotice } from './ai-mcp-report.ts'
 import type { AiMcpReport } from './connections.ts'
 
 const used: AiMcpReport = { used: true, servers: { blender: { ok: true, why: '', route: 'installed-mcp' }, td: { ok: false, why: 'TouchDesigner가 앱에 이어져 있지 않아요', route: '' }, max: { ok: true, why: '', route: 'installed-mcp' } }, calls: 5, writes: { blender: 2, max: 1, td: 0 } }
@@ -30,7 +30,7 @@ describe('AI-MCP-01 카드 줄', () => {
   it('실행 취소: 바깥에 지은 것이 있을 때만 데스크톱 되돌리기', async () => {
     const undo = vi.fn(async () => ({ status: 'applied', ok: true, detail: 'TD: 지움' }))
     ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => used, aiMcpUndo: undo }
-    expect(await undoMcpToo()).toBe('TD: 지움')
+    expect(await undoMcpToo()).toEqual({ ok: true, partial: false, text: 'TD: 지움' })
     ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => ({ ...used, writes: { blender: 0, max: 0, td: 0 } }), aiMcpUndo: undo }
     expect(await undoMcpToo()).toBeNull()
     expect(undo).toHaveBeenCalledTimes(1)
@@ -38,7 +38,29 @@ describe('AI-MCP-01 카드 줄', () => {
   it('PC-PART-01: Pd만 고쳤어도 카드 실행 취소가 되돌림 · 줄에 Pd 고친 수', async () => {
     const undo = vi.fn(async () => ({ status: 'applied', ok: true, detail: 'Pd: 부름 전 패치로' }))
     ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => ({ used: true, calls: 2, writes: { blender: 0, max: 0, td: 0, pd: 2 } }), aiMcpUndo: undo }
-    expect(await undoMcpToo()).toBe('Pd: 부름 전 패치로')
+    expect(await undoMcpToo()).toEqual({ ok: true, partial: false, text: 'Pd: 부름 전 패치로' })
     expect(mcpLineText({ used: true, calls: 2, writes: { blender: 0, max: 0, td: 0, pd: 2 } })).toContain('Pd 2번 고침')
+  })
+  // UNDO-WHY-01(사용자 11-26 09:2x 1번 "코드로": 카드에 거절 이유를 정직하게 · 강제 되돌리기 없음)
+  it('UNDO-WHY-01: 되돌리기가 거절·일부 실패면 줄이 "되돌림"이 아니고 이유를 씀 · 성공은 그대로', () => {
+    const refused = mcpLineText({ ...used, undone: true, undoResult: { ok: false, partial: false, text: 'Blender: 못 되돌림(부름 뒤 기록 밖 Blender 변경 — 사람·앱의 편집을 덮지 않음)' } })
+    expect(refused).not.toMatch(/ · 되돌림$/)
+    expect(refused).toContain('되돌리지 못함 — Blender: 못 되돌림(부름 뒤 기록 밖 Blender 변경')
+    const part = mcpLineText({ ...used, undone: true, undoResult: { ok: false, partial: true, text: 'TD: 지움 · Blender: 못 되돌림(다른 AI 쓰기 2번)' } })
+    expect(part).toContain('일부만 되돌림 — TD: 지움 · Blender: 못 되돌림(다른 AI 쓰기 2번)')
+    expect(mcpLineText({ ...used, undone: true, undoResult: { ok: true, partial: false, text: 'Blender: 부름 전 장면으로' } })).toMatch(/ · 되돌림$/)
+    expect(mcpLineText({ ...used, undone: true })).toMatch(/ · 되돌림$/) // 옛 실행본 기록(undoResult 없음)
+  })
+  it('UNDO-WHY-01: 카드 실행 취소 — 데스크톱 결과를 그대로 돌려주고, 거절이면 "앱 작품만 되돌렸다"는 알림 글', async () => {
+    const undo = vi.fn(async () => ({ status: 'rejected', ok: false, partial: false, detail: 'Blender: 못 되돌림(다른 AI 쓰기 1번)' }))
+    ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => used, aiMcpUndo: undo }
+    const u = await undoMcpToo()
+    expect(u).toEqual({ ok: false, partial: false, text: 'Blender: 못 되돌림(다른 AI 쓰기 1번)' })
+    expect(undoOutsideNotice(u)).toBe('앱 작품은 빈 작품으로 되돌렸어요 · 바깥 앱은 되돌리지 못했어요 — Blender: 못 되돌림(다른 AI 쓰기 1번)')
+    expect(undoOutsideNotice({ ok: false, partial: true, text: 'TD: 지움 · Blender: 못 되돌림(x)' })).toBe('앱 작품은 빈 작품으로 되돌렸어요 · 바깥 앱은 일부만 되돌렸어요 — TD: 지움 · Blender: 못 되돌림(x)')
+    expect(undoOutsideNotice({ ok: true, partial: false, text: 'TD: 지움' })).toBeNull()
+    expect(undoOutsideNotice(null)).toBeNull()
+    ;(window as { creativeConnections?: unknown }).creativeConnections = { aiMcpLast: async () => used, aiMcpUndo: async () => { throw new Error('IPC 끊김') } }
+    expect(await undoMcpToo()).toEqual({ ok: false, partial: false, text: 'Error: IPC 끊김' })
   })
 })

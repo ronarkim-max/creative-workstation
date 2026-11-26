@@ -6,7 +6,7 @@ const CLI_MCP_TIMEOUT_MS = 600000;
 const noArgs = (name, a) => { if (a !== undefined) throw new TypeError(`${name}은 받는 값이 없어요`); };
 function setAiMcp(m) { aiMcp = m; }
 function aiMcpLast(a) { noArgs('aiMcpLast', a); const r = note ?? (aiMcp ? aiMcp.last() : null) ?? { used: false, why: 'AI를 아직 부르지 않았어요' }; return { status: r.used ? 'used' : 'off', ...r }; }
-async function aiMcpUndo(a) { noArgs('aiMcpUndo', a); const r = aiMcp ? await aiMcp.undoLast() : { ok: false, detail: 'MCP 다리가 없어요' }; return { status: r.ok ? 'applied' : 'rejected', ...r }; }
+async function aiMcpUndo(a) { noArgs('aiMcpUndo', a); const r = aiMcp ? await aiMcp.undoLast() : { ok: false, detail: 'MCP 다리가 없어요' }; return { status: r.ok ? 'applied' : r.partial ? 'partial' : 'rejected', ...r }; } // UNDO-WHY-01: 일부만 됨 = partial
 /** 부름 하나 준비: { used, config, allowed, note, finish } 또는 null(이유는 aiMcpLast에) */
 async function prepareFor(id, opts, body) {
   note = null;
