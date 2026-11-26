@@ -185,3 +185,4 @@
 | FC-5 | 결정 | Code Mode 기본값(CM-08) — 재벤치 n≥3 뒤 다시 물음(11-26 답) | B08 |
 | FC-6 | 실기기 | Ableton Live 실연결(사용자 "나중에") — 다시 물을 시점 | A·Notion 4앱 동시 |
 | FC-7 | 결정(GPT 상의 대기) | 그물 사건 줄이 사건마다 첫 단계·마지막 사건만 보여, 고리가 도는 동안 관찰·막힘을 사람이 놓침 — 사용자 11-26 "새 기능으로 (권장)" · 재현·원인·제약 [final/MESH_CHAIN_ROWS_FEATURE_MEMO.md](final/MESH_CHAIN_ROWS_FEATURE_MEMO.md) | #119-C 줄 화면 판정(시험은 장부+사건 고르기로 대신) |
+| FC-8 | 확인(총괄 판단 — 사용자 확인 후보) | RUE P1-msg: Pd 사건 묶음을 보고에 실어 옮기는 postMessage 비용(**보고 1회 약 85 ms당 약 2.3 KB 증가 · 커널 JS 몫 ≈ 0**)을 기존 보고 경로 예외(music-dsp.ts:16)와 같은 범주로 봄(총괄 11-27 (a)). 아니라면 수(float) 사건을 이름별로 골라 받는 새 기능이 필요 — [PD_ENGINE_RUN 8-3](PD_ENGINE_RUN_20261125.md) | 계획 §10 수용 기준 4의 해석 |

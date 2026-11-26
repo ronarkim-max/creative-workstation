@@ -28,7 +28,10 @@ it('① 실제 전송 길: 새 길(시각 메시지·사건 묶음 옮김·돌�
   expect(T.sent).toBeGreaterThan(5000); expect(T.events).toBe(T.sent) // 사건 전송량 정확히(하나라도 멈추거나 잃으면 실패)
   const pairs = [['3B', '4C'], ['5B', '6C'], ['7B', '8C']] as const, d = pairs.map(([b, c]) => R[b]!.bytes - R[c]!.bytes), mean = d.reduce((a, x) => a + x, 0) / d.length
   console.log('PD_ALLOC_BC', d.map((x) => +(x / 1e6).toFixed(3)), +(mean / 1e6).toFixed(3))
-  expect(Math.abs(mean)).toBeLessThan(0.8e6) // 양쪽 한계(3차 1): 보고 187개당 — 묶음 옮김(직렬화·transfer) 몫 포함, PD_ENGINE_RUN 8-3
+  // 허용 차이 근거(총괄 11-27 (a) — 사용자 확인 후보 USER_ACTION_QUEUE FC-8 · 계획 §10 수용 기준 4 풀이 · PD_ENGINE_RUN 8-3):
+  // 묶음을 보고에 실어 옮기는 postMessage 직렬화·transfer·돌려받기 = 기존 보고 경로 예외(music-dsp.ts:16)와 같은 범주.
+  // 잰 값 +0.35 MB/6000블록(보고 187개 ≈ 1.9 KB/보고, 실제 앱 연속 값 길은 약 2.3 KB/보고) · 커널 JS 몫 ≈ 0(②). 한계 0.8 MB ≈ 4.3 KB/보고 — 이보다 크면 다시 판단
+  expect(Math.abs(mean)).toBeLessThan(0.8e6) // 양쪽 한계(3차 1)
   expect(R['9S']!.bytes - R['8C']!.bytes).toBeGreaterThan(2.5e6)
 }, 600000)
 

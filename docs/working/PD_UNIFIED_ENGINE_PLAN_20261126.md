@@ -220,6 +220,7 @@ flowchart TD
      - **첫 등장 기호**: Pd 구조상 처음 보는 글은 Pd 기호표에 한 번 만들어야 한다(평상시가 아님). 엔진당 **상한 4096개 · 최대 약 573 KB**(기호 하나 = t_symbol 12 B + 글 ≤ 128 B, 할당기 머리 빼고). 메시지를 **받을 때**(그리기 밖) 미리 등록하고, 그리기 안 보내기는 늘 있는 기호만 찾는다. 상한을 넘으면 그 메시지를 거절하고 센다.
      - 시험은 '평상시 0'과 '첫 등장 상한'을 따로 본다(`app/tools/pd-msg.test.ts` 3차 2 · 2차 1).
      - 기존 보고 길(연속 값 trackOut 등 — `music-dsp.ts` 머리말 예외)은 이 변경으로 늘리지 않는다(`app/tools/pd-msg-gc.test.ts` ②). 보고를 postMessage로 보내는 플랫폼 몫(직렬화·transfer)은 따로 잰다(같은 시험 ①, 기록 `PD_ENGINE_RUN_20261125.md` 8-3).
+     - **총괄 판단(11-27, (a)) — 사용자 확인 후보(USER_ACTION_QUEUE FC-8)**: 사건 묶음을 보고에 실어 옮기는 postMessage 직렬화·transfer·돌려받기는 기존 보고 경로 예외(`music-dsp.ts:16`)와 같은 범주로 본다. 잰 값: **보고 1회(약 85 ms)당 약 2.3 KB 증가 · postMessage 플랫폼 비용 · 커널 JS 몫 ≈ 0**(16 KB/60000블록). 이 해석으로 기준을 더 넓히지 않는다 — 보고당 증가가 이보다 커지면 다시 판단한다.
   5. wasm 다시 짓고 sha 기록, 실시간 = WAV 시험.
   6. Codex 독립 검토 PASS.
 - 충돌 파일: `pd_engine.c`, `pd-kernel.ts`, `rack-extras.ts`, `cw-music.ts`(보고), `pd-mcp-server.cjs`/`ai-mcp-pd.cjs`. W1-pd는 병합됐다. w1-music·w1-state와는 겹치지 않는다 [확인 필요: 착수 때 diff로].
