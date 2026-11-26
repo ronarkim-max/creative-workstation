@@ -168,7 +168,7 @@ test('B 진짜 앱: 스위치 켜고 버벅여도 "다음 박에 변조 비"가 
       await propose(); await sched().getByLabel('적용 시점').selectOption('bar')
       const reg = await review().elementHandle(), btn = await sched().getByRole('button', { name: '박자에 맞춰 적용' }).elementHandle()
       const r = await page.evaluate(([reg, btn, act]) => new Promise<{ ms: number; text: string; acted: boolean } | null>((res) => {
-        const g = globalThis as unknown as { __schedMsgs: Record<string, unknown>[]; __ctxs: { close(): Promise<void> }[]; setTimeout: typeof setTimeout; MutationObserver: typeof MutationObserver }
+        const g = globalThis as unknown as { __schedMsgs: Record<string, unknown>[]; __ctxs: { close(): Promise<void> }[]; setTimeout: typeof setTimeout; MutationObserver: new (f: () => void) => { observe(n: unknown, o: { subtree: boolean; childList: boolean; characterData: boolean }): void; disconnect(): void } }
         const el = reg as unknown as { innerText: string; querySelectorAll(s: string): ArrayLike<{ textContent: string | null; click(): void }> }
         const results = () => g.__schedMsgs.filter((m) => m.status).length, before = results()
         let done = false
@@ -182,7 +182,7 @@ test('B 진짜 앱: 스위치 켜고 버벅여도 "다음 박에 변조 비"가 
           else void g.__ctxs.at(-1)!.close()
           finish({ ms, text, acted: true })
         }
-        const obs = new g.MutationObserver(look); obs.observe(reg as unknown as Node, { subtree: true, childList: true, characterData: true })
+        const obs = new g.MutationObserver(look); obs.observe(reg, { subtree: true, childList: true, characterData: true })
         g.setTimeout(() => finish(null), 10_000);
         (btn as unknown as { click(): void }).click()
       }), [reg, btn, act] as const)

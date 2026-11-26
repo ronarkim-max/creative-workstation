@@ -239,11 +239,15 @@ test('CM-05 같은 Pd 엔진 두 run 경쟁(진짜 pd-serve): lock 먼저 = 하�
       const bC = createPdEngineBroker({ server: srv2, revision: true, locks });
       assert.notEqual(bC.resource, bA.resource);
       const rC = createRunner({ broker: bC, sandbox: sb });
-      // 사건 순서: A는 lock을 잡고 첫 쓰기 앞에서 멈춤 → C가 다른 엔진(srv2)에 첫 쓰기를 해야 A가 풀림. C가 A의 lock을 기다린다면(병렬 아님) 둘 다 멈춰 순서 문 한도로 실패.
-      let cWrote; const cFirst = new Promise((r) => { cWrote = r; }), o2 = srv2.callTool;
-      srv2.callTool = async (tool, args) => { const v = await o2.call(srv2, tool, args); if (tool === 'pd_apply') cWrote(); return v; };
-      const o = orderRace(locks, srv, { releaseOn: cFirst });
-      const [a, c] = await Promise.all([rA.run({ code: prog('osc~', 15), apps: ['pd'] }), rC.run({ code: prog('osc~', 15), apps: ['pd'] })]).finally(() => { o.restore(); srv2.callTool = o2; });
+      // 사건 순서(양방향): A는 lock을 잡고 첫 쓰기 앞에서 멈춤 → C가 다른 엔진(srv2)에 첫 쓰기를 해야 A가 풀림 → C의 둘째 쓰기는 A의 첫 쓰기가 끝난 뒤.
+      // C가 A의 lock을 기다린다면(병렬 아님) 둘 다 멈춰 순서 문 한도로 실패. FX-15 2차: C가 빨라 A가 풀리기 전에 다 끝나 '겹침'이 안 생기던 것(부하 7에서 1/6)을 막음.
+      const gateMs = 30000, wait = (p, what) => Promise.race([p, new Promise((_, no) => { const t = setTimeout(() => no(new Error(`순서 문: ${gateMs}ms 안에 ${what}(병렬이 아님)`)), gateMs); t.unref?.(); })]);
+      let cWrote, aWrote, cN = 0; const cFirst = new Promise((r) => { cWrote = r; }), aFirst = new Promise((r) => { aWrote = r; }), o2 = srv2.callTool;
+      srv2.callTool = async (tool, args) => { if (tool === 'pd_apply' && cN++ === 1) await wait(aFirst, 'A의 첫 쓰기가 안 끝남'); const v = await o2.call(srv2, tool, args); if (tool === 'pd_apply') cWrote(); return v; };
+      const o = orderRace(locks, srv, { releaseOn: cFirst }), oA = srv.callTool;
+      srv.callTool = async (tool, args) => { const v = await oA.call(srv, tool, args); if (tool === 'pd_apply') aWrote(); return v; };
+      const [a, c] = await Promise.all([rA.run({ code: prog('osc~', 15), apps: ['pd'] }), rC.run({ code: prog('osc~', 15), apps: ['pd'] })]).finally(() => { srv.callTool = oA; o.restore(); srv2.callTool = o2; });
+      assert.ok(cN >= 2, `C의 쓰기 ${cN}번(둘 넘어야 순서 문이 뜻이 있음)`);
       assert.equal(a.state, 'done'); assert.equal(c.state, 'done');
       const ja = bA.inspect(a.runId).calls, jc = bC.inspect(c.runId).calls;
       const span = (j) => [Math.min(...j.map((x) => x.at)), Math.max(...j.map((x) => x.at + (x.ms || 0)))];
