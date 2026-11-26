@@ -91,7 +91,7 @@ export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: 
     const extra = size({ sequencer: seq, ...keep, partial: partial(true) }) + 64
     const hops = range.hops !== undefined ? Array.from({ length: range.hops + 1 }, (_, i) => range.hops! - i) : undefined
     const f = fitGraph(graph, nodeFocus, max, { range: ranged, extra, ...(hops ? { hops } : {}) })
-    if (f.fit !== 'too-large') g = f.graph
+    if (f.fit.fit !== 'too-large') g = f.graph
   }
   if (g) {
     const cut = !!g.omitted || cutSeq || cutKeep.length > 0 || unknownFocus.length > 0
