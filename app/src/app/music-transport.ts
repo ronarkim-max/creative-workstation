@@ -14,11 +14,11 @@ import type { MusicSection } from '../model/music.ts'
 import { samplesFor } from '../loop/music-graph.ts'
 import { frameToTick } from '../loop/music-plan.ts'
 import type { SentEvent } from '../loop/music-player.ts'
-import type { Pcm } from '../loop/music-samples.ts'
 import { budget, musicLatencyParts, type ClockMap, type LatencyBudget } from '../loop/latency.ts'
 import { MAX_VOLUME } from './audio-engine.ts'
 import { workletUrl } from '../worklets/url.ts'
 import { pdOut } from '../loop/pd-out.ts'
+import { restoreSamples, sessionSamples } from './music-sample-store.ts'
 
 /** 재생 시작을 지금보다 이만큼 뒤로(장치 출력 지연 안에서 첫 음이 잘리지 않게). 계획 자체는 처리기가 함 */
 export const START_LEAD_S = 0.08
@@ -35,8 +35,8 @@ export interface MusicReport { frame: number; missed: number; late: number; over
 export interface AppliedNote { note: string; target: number; actual: number; epoch: number }
 export type TransportState = 'off' | 'starting' | 'playing' | 'failed'
 
-/** 세션 보관함: 가져온 WAV(sha256 → PCM). 작품 파일에는 이름·크기·지문만 */
-export const sessionSamples = new Map<string, Pcm>()
+// 세션 보관함(sha256 → PCM)·앱 관리 사본 다시 연결은 music-sample-store.ts(FX-05) — 예전 이름 그대로 여기서도 엶
+export { sessionSamples } from './music-sample-store.ts'
 
 type Sent = Omit<SentEvent, 'id'> & { epoch: number }
 
@@ -212,6 +212,8 @@ export class MusicTransport {
       this.post({ kind: 'sample', id, rate: p.rate, ch: p.ch.map((c) => c.slice()) })
       this.sampleBytes += p.ch.reduce((b, c) => b + c.byteLength, 0)
     }
+    // FX-05: 빠진 파일 샘플은 앱 관리 사본(없으면 원래 경로)에서 다시 연결해 보고, 들어오면 같은 작품을 다시 보냄(음악 편집을 안 열고 재생해도)
+    if (missing.length) void restoreSamples(music).then((r) => { if (r.restored.length && this.music === music && this.node) this.sendSamples(music) })
     return missing
   }
   async play(music: MusicSection, fromTick = 0): Promise<void> {

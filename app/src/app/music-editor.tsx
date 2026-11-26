@@ -26,7 +26,7 @@ import { worldLoop, worldLoopOps } from '../model/world-loop.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { stereoWav, WAV_DITHER_SEED, WAV_FORMATS } from '../loop/music-wav.ts'
 import { transaction } from './editing.ts'
-import { sessionSamples } from './music-transport.ts'
+import { sampleWhy, sessionSamples, useSampleRestore } from './music-sample-store.ts'
 import { fmtDb, measureLoudness } from '../loop/loudness.ts'
 import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import { blendLinkRun } from './blend-link-run.ts' // #112: 3D 계산 값이 움직이는 연주 값(작품은 그대로)을 엔진에 보낼 사본에 입힘
@@ -75,6 +75,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   const transport = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.state)
   const report = useSyncExternalStore((f) => musicTransport.subscribe(f), () => musicTransport.report)
   const notify = (t: string) => setNote(t)
+  useSampleRestore(raw, notify) // FX-05: 가져온 WAV는 앱 관리 사본에서 저절로 다시 연결
 
   const apply = (f: (m: MusicSection) => MusicSection, label: string, whole = false): boolean => {
     if (store.getSnapshot().gesture) return false
@@ -195,7 +196,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
     if (inst?.type === 'sampler') {
       const a = music.assets.find((x) => x.id === inst.sample)
       if (!a) out.push('샘플이 비었어요')
-      else if (a.kind === 'file' && !sessionSamples.has(a.file!.sha256)) out.push(`샘플 파일 없음: ${a.file!.name} — 체인에서 다시 연결`)
+      else if (a.kind === 'file' && !sessionSamples.has(a.file!.sha256)) out.push(`샘플 파일 없음: ${a.file!.name}${sampleWhy.has(a.file!.sha256) ? ` (${sampleWhy.get(a.file!.sha256)})` : ''} — 체인에서 다시 연결`)
       if ((inst.params.end ?? 1) <= (inst.params.start ?? 0)) out.push('샘플 시작이 끝보다 뒤라 소리가 없어요')
     }
     for (const s of t.steps) for (const l of s.locks ?? []) if (!t.chain.some((m) => m.id === l.module)) { out.push('락의 대상 모듈이 없어요(지워짐) — 그 락은 쉬어요'); return out }

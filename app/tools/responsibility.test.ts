@@ -35,7 +35,7 @@ const EXECUTORS: Record<string, string> = {
   'AudioWorklet:cw-tap': '소리 듣기 탭(들린 소리 기록)', 'AudioWorklet:cw-expr-voice': '식 소리(WebAssembly) 한 목소리 처리기', 'AudioWorklet:cw-sched-fm': 'FM 소리 한 목소리 + 샘플 번호 예약(31번 사용자 결정 11-15 · 스위치 켤 때만 — 기존 FM 목소리를 대신하는 것이지 새 기능 엔진이 아님)',
   'AudioWorklet:cw-music': '작품 안 음악(MUSIC-V1 사용자 확정 11-15 · PR #103): 스텝 시퀀서 트랙들의 음원·효과·믹서를 목표 프레임에 — WAV 내보내기와 같은 엔진 함수(music-dsp.ts). 앱 FM 목소리와 섞지 않음',
 }
-const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리']
+const INDEXED_DB = ['라이브러리 파일 저장소(library-backend) — 라이브러리와 같은 내용의 저장 자리', 'FX-05 샘플 앱 관리 사본(music-sample-store — 데스크톱 다리가 없는 브라우저에서만 · 데스크톱 userData/samples와 같은 책임: 가져온 WAV 바이트를 지문 열쇠로, 사용자 11-26 "앱 관리 사본")']
 /** 결과 계산 한 바퀴 = SimLive 하나(책임 지도 "결과 계산 한 바퀴"). 그것을 새로 만드는 곳 = 같은 엔진을 다른 목적으로 돌리는 곳 */
 const SIMLIVE_USERS: Record<string, string> = {
   'app/App.tsx': '화면의 결과 바퀴', 'app/rust-engine-setting.ts': 'RUST-ON-01 화면 확인 손잡이 __cwRust.compare — 예제 작품을 Rust 켬·끔으로 같은 엔진에서 돌려 비교(결과 계산 새 엔진 아님)', 'app/result-stage.tsx': '버전 나란히 화면의 결과 바퀴', 'app/render-wav.ts': '소리 내보내기(WAV)',
@@ -53,6 +53,7 @@ const DESKTOP_WRITES: Record<string, string> = {
   'ai-last-log.cjs': 'AI 계획 부름 디버그 기록(~/Documents/Creative-Workstation/logs/ai-last.json · 최근 5번 · 비밀 가림 · 그래프 전문 없음 — AI-XBUILD-MUST-01)',
   'bridge-home.cjs': 'TD 다리 스크립트의 고정 사본(~/Documents/Creative-Workstation/bridge · 지금 판 파일을 지문 확인해 채움 · 사람이 고친 파일은 덮지 않고 .new — CW-BRIDGE-HOME · 다리 코드뿐)',
   'blend-near.cjs': 'OPEN-BLEND-NEAR-01: 작품 파일을 열 때 빠진 앱 관리 사본을 작품 파일 옆(같은 폴더·한 단계 아래) 지문이 같은 .blend에서 복사(userData/blend-scenes/<sha256>.blend — 원본은 읽기만)',
+  'sample-store.cjs': 'FX-05 가져온 WAV 샘플의 앱 관리 사본(userData/samples/<sha256>.wav — 사람이 고른 원본을 읽기만 해 복사(경로가 없으면 화면이 준 바이트를 지문 확인 뒤) · 다시 열 때 사본이 없으면 원래 경로에서 지문이 같을 때만 다시 들임 · 깨진 사본은 .broken으로 옆에 · 사용자 11-26 "앱 관리 사본")',
   'blend-store.cjs': '내장 Blender 장면의 앱 관리 사본(userData/blend-scenes/<sha256>.blend — 사람이 고른 원본을 읽기만 해 복사 · 편집은 작품 기록에 있고 사본에는 저장하지 않음 · BLEND-EMBED-01)',
   'ai-mcp.cjs': 'AI 부름 하나의 MCP 설정 파일(운영체제 임시 폴더 cw-ai-mcp-*/mcp.json · 다리 포트·일회용 비밀 · 부름이 끝나면 지움 — AI-MCP-01)',
   'ai-models.cjs': 'AI 역할별 모델 고르기(앱 설정 userData/ai-models.json · 작품과 따로 · AI-MODELS-02)', 'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
@@ -80,7 +81,7 @@ describe('CW-006 책임 지도 ↔ 코드', () => {
   })
   it('IndexedDB는 라이브러리 저장소 한 곳에서만 연다', () => {
     const opens = all.filter(({ s }) => /indexedDB\.open\(/.test(s)).map(({ p }) => p)
-    expect(opens).toEqual(['app/library-backend.ts']); expect(INDEXED_DB).toHaveLength(opens.length)
+    expect(opens).toEqual(['app/library-backend.ts', 'app/music-sample-store.ts']); expect(INDEXED_DB).toHaveLength(opens.length)
   })
   it('전역 패널(FreePanel)은 이 일곱 개뿐 — 새 기능은 기존 패널 안 자리로(새 전역 탭을 만들지 않음)', () => {
     expect(found(/FreePanel id="([\w-]+)"/g)).toEqual(Object.keys(PANELS).sort())
