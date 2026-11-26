@@ -79,7 +79,9 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
   if (!registry || !journal) throw new Error('registry·journal이 필요해요');
   const runs = new Map(); // runId → { ctx, calls, revision, allowedCaps: Set, ended, held: Set, inflight: Set, base, cancelled }
   const unknownRev = (v) => v == null || v === '' || String(v).startsWith('?');
-  const revOf = async (a) => { try { const v = await revisionOf(a); return unknownRev(v) ? null : String(v); } catch { return null; } };
+  const revOf = async (a) => (await revRaw(a)).v;
+  /** 검토3: 지금 revision과 (모를 때) 그 읽기의 이유를 한 묶음으로 — '?<이유>' 꼴이면 이유를 떼어 냄(공유 상태 없음) */
+  const revRaw = async (a) => { try { const v = await revisionOf(a); if (unknownRev(v)) return { v: null, why: typeof v === 'string' && v.startsWith('?') && v.length > 1 ? v.slice(1) : null }; return { v: String(v), why: null }; } catch (x) { return { v: null, why: `revision 읽기 예외: ${String((x && x.message) || x).slice(0, 120)}` }; } };
   let orphanSeq = 0;
   const env = () => { const s = session(); return { session: s, av: (s && s.av) || av() || {} }; };
 
@@ -171,11 +173,11 @@ function createBroker({ registry, journal, routes = {}, session = () => null, av
     }
     let warnings;
     if (write && revisionOf) {
-      const cur = await revOf(revApp);
+      const rr = await revRaw(revApp), cur = rr.v;
       const seen = r.revs[revApp] !== undefined ? r.revs[revApp] : r.revision;
       if (cur === null || !seen) { // CM-05: 지금 상태를 못 읽음 = stale 검사를 못 함 — 정직하게
         // 사용자 결정 11-26 14:4x(TD·Max "모르면 쓰지 않음"): unknownRevision은 앱마다 정할 수 있음(함수) · 왜 못 읽었는지(revisionWhy)를 거절 글에
-        if ((typeof unknownRevision === 'function' ? unknownRevision(cap.app, cap) : unknownRevision) === 'block') { const w = typeof revisionWhy === 'function' ? revisionWhy(cap.app) : null; return no(CODES.REVISION_UNKNOWN, `${cap.app}의 지금 상태(revision)를 읽을 수 없어 사람이 그새 고쳤는지 확인 못 해요 — 쓰지 않음${w ? ` · 이유: ${String(w).slice(0, 200)}` : ''}`); }
+        if ((typeof unknownRevision === 'function' ? unknownRevision(cap.app, cap) : unknownRevision) === 'block') { const w = rr.why || (typeof revisionWhy === 'function' ? revisionWhy(cap.app) : null); return no(CODES.REVISION_UNKNOWN, `${cap.app}의 지금 상태(revision)를 읽을 수 없어 사람이 그새 고쳤는지 확인 못 해요 — 쓰지 않음${w ? ` · 이유: ${String(w).slice(0, 200)}` : ''}`); }
         warnings = [`${CODES.REVISION_UNKNOWN}: ${cap.app}의 revision을 몰라 stale 검사를 못 했어요(lock으로 다른 실행과는 섞이지 않음 · 사람 직접 편집은 못 알아봄)`];
       } else if (cur !== seen) return no(CODES.STALE_REVISION, `${cap.app}이(가) 이 run이 본 뒤에 바뀌었어요(${seen} → ${cur}) — 덮지 않음, 다시 읽고 시작`);
     }

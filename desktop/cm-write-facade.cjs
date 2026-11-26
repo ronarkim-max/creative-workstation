@@ -53,11 +53,13 @@ function createWriteFacade({ sandbox, registry, journal, car = null, app = null,
     return out;
   }
   const inspect = (runId) => (recs.has(runId) ? { ...recs.get(runId), tx: tx.state(runId), journal: tx.broker.inspect(runId) } : null);
+  const top = (o) => ({ runId: o.runId, status: o.status, state: o.state, reason: o.reason, error: o.error, ...(o.worker ? { worker: { status: o.worker.status, error: o.worker.error } } : {}) });
   async function call(name, args = {}) {
     try {
-      if (name === 'cm_execute') { const r = await execute(args); const { code: _c, ...rr } = r; return { isError: r.status === 'rejected' || r.state === 'blocked', text: clipText(JSON.stringify(rr)) }; }
+      // 검토3 P1: 줄인 답에도 runId·status·state·reason·error를 맨 위에 따로 · runId는 글이 아니라 객체에서 넘김(후보 알림이 head 글에 기대지 않게)
+      if (name === 'cm_execute') { const r = await execute(args); const { code: _c, ...rr } = r; return { isError: r.status === 'rejected' || r.state === 'blocked', text: clipText(JSON.stringify(rr), undefined, top(rr)), ...(r.runId ? { runId: r.runId } : {}) }; }
       if (name === 'cm_rollback') { if (!recs.has(String(args.runId))) return { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; const r = await tx.rollback(String(args.runId), 'AI가 취소'); return { isError: r.status !== 'ok', text: JSON.stringify(r) }; }
-      if (name === 'cm_inspect') { const r = inspect(String(args.runId)); return r ? { text: clipText(JSON.stringify(r)) } : { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; }
+      if (name === 'cm_inspect') { const r = inspect(String(args.runId)); return r ? { text: clipText(JSON.stringify(r), undefined, top(r)) } : { isError: true, text: `${C.CODES.RUN_UNKNOWN}: 이 세션의 cm_execute가 만든 runId가 아니에요` }; }
     } catch (e) { return { isError: true, text: `${(e && e.code) || 'error'}: ${String((e && e.message) || e).slice(0, 300)}` }; }
     return { isError: true, text: `모르는 쓰기 façade 도구: ${name}` };
   }
@@ -143,11 +145,11 @@ function aiMcpWriteHook({ on: on0 = () => codeModeWriteOn(), mode = null, car, w
         const job = await cr.explore({ code: args.code, intent: args.intent, seeds: args.seeds });
         if (job.jobId) { jobOwner.set(job.jobId, cr); while (jobOwner.size > 50) jobOwner.delete(jobOwner.keys().next().value); }
         push({ kind: 'job', job });
-        return { isError: job.status === 'rejected', text: clipText(JSON.stringify(job)) };
+        return { isError: job.status === 'rejected', text: clipText(JSON.stringify(job), undefined, { jobId: job.jobId, status: job.status, error: job.error }) };
       }
       if (name === 'cm_procedures') return { text: clipText(JSON.stringify(cr.registered())) };
       const r = await fa.call(name, args);
-      if (name === 'cm_execute') { try { const id = JSON.parse(r.text).runId; if (id) push({ kind: 'run', run: cr.view(fa.inspect(id)) }); } catch { /* 답 글 그대로 */ } }
+      if (name === 'cm_execute') { let id = r.runId; if (!id) { try { id = JSON.parse(r.text).runId; } catch { /* 답 글 그대로 */ } } if (id) push({ kind: 'run', run: cr.view(fa.inspect(id)) }); } // 검토3 P1: runId는 객체에서
       if (name === 'cm_rollback' && args && args.runId && owner(String(args.runId)) === fa) push({ kind: 'run', run: cr.view(fa.inspect(String(args.runId))) });
       return r;
     },

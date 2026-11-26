@@ -13,7 +13,7 @@ function hub() {
   return async (b) => {
     if (b.list) return b.server === 'max' ? { ok: true, tools: ['get_objects_in_patch', 'add_max_object', 'remove_max_object', 'set_number', 'check_signal_safety'], schemas: {} } : { ok: false, error: 'no' };
     if (b.server === 'max' && b.remove) { for (const v of b.remove) max.delete(v); return { ok: true, text: 'removed' }; }
-    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })), ...(hub.big ? { pad: 'é"'.repeat(80000) } : {}) }) };
+    if (b.tool === 'get_objects_in_patch') return { ok: true, text: JSON.stringify({ boxes: [...max].map((v) => ({ box: { varname: v, maxclass: 'newobj' } })), lines: [], ...(hub.big ? { pad: 'é"'.repeat(80000) } : {}) }) };
     if (b.tool === 'add_max_object') { max.add(b.args.varname); return { ok: true, text: '{"success": true}' }; }
     if (b.tool === 'remove_max_object') { max.delete(b.args.varname); return { ok: true, text: '{"success": true}' }; }
     return { ok: true, text: '{}' };
@@ -112,6 +112,42 @@ test('검토 ⑤: 믿을 수 없는 쪽(창 밖 프레임)이 보낸 설정은 �
   assert.throws(() => h['cw:code-mode-set']({ trusted: false }, { on: true }), /untrusted/);
   assert.equal(S.state.on, false);
   assert.deepEqual(h['cw:code-mode-set']({ trusted: true }, { on: true }).effective, { hybrid: true, write: true });
+});
+
+test('검토3 P1·P2: 정말 큰 성공 결과(Blender 미리 보기 diff 2000개 — 답 10만 자 넘음)의 cm_execute 답도 온전한 JSON · runId·status·state가 맨 위에 남음 · 후보 알림이 감 · inspect·rollback 됨', async () => {
+  const i = ipc();
+  const notes = [];
+  const work = { ask: async (q) => (q.op === 'cm-revision' ? { ok: true, text: '{"revision":"1"}' } : { ok: false, error: 'x' }), cm: { host: () => {}, notify: (x) => notes.push(x) } };
+  // 가짜 Blender 사이드카: 쓰기 한 번 뒤 장면에 물체 2000개 → 미리 보기 diff가 커서 cm_execute 답이 10만 자를 넘음(worker 값은 64KiB 상한이라 큰 답은 미리 보기에서 생김)
+  let entries = [], next = 1, grown = false;
+  const car = { status: () => ({ kind: 'embedded', state: 'ready', opened: 'scene.blend' }), internal: async (r) => {
+    if (r.action === 'start' || r.action === 'stop') return { ok: true, listening: r.action === 'start' };
+    if (r.action === 'log') return { ok: true, hash: `h${entries.length}`, entries, pins: [{ id: 1 }] };
+    if (r.action === 'pin') return { ok: true, pin: 1, from: next, hash: `h${entries.length}` };
+    if (r.action === 'log') return { ok: true, hash: `h${entries.length}`, entries, pins: [{ id: 1 }] };
+    if (r.action === 'unpin' || r.action === 'keep' || r.action === 'restore') { if (r.action === 'restore') { entries = []; grown = false; } return { ok: true, hash: 'h0' }; }
+    if (r.action === 'command') {
+      if (r.command.type === 'execute_code') { const id = next++; entries.push({ id, at: Date.now() / 1000, before: `h${entries.length}`, after: `h${entries.length + 1}`, code_sha: require('./cm-write.cjs').codeSha(String(r.command.params && r.command.params.code)) }); grown = true; return { ok: true, answer: { status: 'success', result: { executed: true, entry: id } } }; }
+      return { ok: true, answer: { status: 'success', result: { name: 'Scene', objects: grown ? Array.from({ length: 2000 }, (_, k) => ({ name: `Obj_${k}_${'n'.repeat(20)}`, type: 'MESH', location: [k, 0, 0] })) : [{ name: 'Cube', type: 'MESH', location: [0, 0, 0] }] } } };
+    }
+    return { ok: false, error: 'x' };
+  } };
+  const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), car, work, node: () => ({ command: process.execPath }) });
+  await i.set({ on: true });
+  const p = await ai.prepare({ apps: ['blender'] });
+  try {
+    const run = ai._run();
+    const r = await ai._call(run, run.servers, 'cm_execute', { code: "const a = await tools.call('blender.object.set_transform', { object: 'Cube', channel: 'location', value: [0, 0, 1] }); return a.status;" });
+    assert.ok(r.text.length <= 100000, String(r.text.length));
+    const j = JSON.parse(r.text);
+    assert.ok(j.truncated && j.truncated.chars > 100000, `정말 컸어야 함: ${r.text.slice(0, 300)}`); // 큰 결과가 실제로 만들어졌다는 증거
+    assert.match(j.runId, /^run_/); assert.equal(j.state, 'preview'); assert.equal(j.status, 'ok');
+    assert.ok(notes.some((n) => n.kind === 'run' && n.run && n.run.runId === j.runId), `후보 알림: ${JSON.stringify(notes).slice(0, 300)}`);
+    const ins = await ai._call(run, run.servers, 'cm_inspect', { runId: j.runId });
+    assert.equal(ins.isError, false); assert.match(JSON.parse(ins.text).runId, /^run_/);
+    const rb = await ai._call(run, run.servers, 'cm_rollback', { runId: j.runId });
+    assert.equal(rb.isError, false, rb.text);
+  } finally { await p.finish(); }
 });
 
 test('검토2 FX-03④: cm_execute 답이 100,000자를 넘어도 AI가 받는 글은 온전한 JSON(잘렸다는 표시와 함께) — slice로 깨지지 않음', async () => {

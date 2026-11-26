@@ -76,7 +76,10 @@ function createRunTx({ registry, journal, car = null, app = null, pd = null, av 
   async function revisionOf(a) {
     if (a === 'blender') return car ? `b:${(await log()).hash}` : '';
     if (a === 'app') return app ? `a:${await appRevision()}` : '';
-    if ((a === 'td' || a === 'max') && ext && typeof ext.revision === 'function') return (await ext.revision(a)) ?? ''; // FX-04: 허브 읽기 구조 지문(cm-ext-revision.cjs) — 못 읽으면 ''(모름 → warn)
+    if ((a === 'td' || a === 'max') && ext && typeof ext.revision === 'function') { // FX-04: 허브 읽기 구조 지문(cm-ext-revision.cjs) · 모르면 '?<이유>'(broker = 모름 · 이유는 이 읽기의 것)
+      if (typeof ext.revision.detailed !== 'function') return (await ext.revision(a)) ?? '';
+      const d = await ext.revision.detailed(a); return d.fp || `?${d.why || '모름'}`;
+    }
     if (a !== '*') return ''; // 그 밖의 앱(예: 따로 도는 Pd 엔진) — revision 공급자 없음(CM-04 그대로 · stale 검사 꺼짐을 정직하게)
     return app ? `a:${await appRevision()}` : ''; // '*' = 작품 기준
   }
@@ -101,7 +104,7 @@ function createRunTx({ registry, journal, car = null, app = null, pd = null, av 
     if (tx0 && cap.id === 'max.object.remove' && r && r.status === 'ok') tx0.ext.max = tx0.ext.max.filter((v) => v !== args.varname); // 이 run이 더하고 스스로 지움
     return r;
   } } : rt);
-  const broker = createBroker({ registry: reg, journal, routes: { ...routes, ...(routes.mcp ? { mcp: trackMcp(routes.mcp) } : {}), native }, session, av, revisionOf, now, unknownRevision: (a) => (EXT_BLOCK.has(a) ? 'block' : 'warn'), revisionWhy: (a) => (ext && ext.revision && typeof ext.revision.why === 'function' ? ext.revision.why(a) : null), ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
+  const broker = createBroker({ registry: reg, journal, routes: { ...routes, ...(routes.mcp ? { mcp: trackMcp(routes.mcp) } : {}), native }, session, av, revisionOf, now, unknownRevision: (a) => (EXT_BLOCK.has(a) ? 'block' : 'warn'), ...(locks ? { locks } : {}), ...(lockWaitMs !== undefined ? { lockWaitMs } : {}) }); // CM-05: lock = 앱 본체 하나(shared)
 
   async function begin({ intent = '', capabilities, apps: apps0, limits, seed } = {}) {
     const base = { blender: null, app: null };

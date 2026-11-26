@@ -3,9 +3,8 @@
  * FX-04(SURVEY_B_G D4 · CM-05 남은 것 · 사용자 11-26 13:3x "모두 코드로"): TD·Max **구조 지문** — Code Mode 쓰기 전 "사람이 그새 TD/Max에서 직접 고쳤나"를 봄.
  * 예전: cm-run-tx revisionOf가 td·max에 ''(모름)을 줘서 broker가 경고(warn)만 하고 덮어 썼다(사람 편집 보호 구멍).
  * 지금: 허브 읽기(앱이 이미 쓰는 도구 그대로 — 새 권한 없음)로 지문을 만들어 broker의 같은 revision 검사(stale-revision 거절)에 넣는다.
- *  - max: get_objects_in_patch 답 → 물체(varname|id · 글|maxclass · 입출구 수) + 연결(보낸 물체·출구·받는 물체·입구)을 정렬해 sha256.
+ *  - max: get_objects_in_patch 답 → 물체(varname|id · 글|maxclass · 입출구 수) + 연결(보낸 물체·출구·받는 물체·입구)을 정렬해 sha256(구조를 못 읽은 답 = 모름 · maxRead).
  *         자리(patching_rect)·숫자 상자 값은 넣지 않음(구조 지문 — 옮기기·값 돌리기는 사람 편집이어도 쓰기와 안 부딪힘으로 봄 · ASSUMPTION FX04-MAX-SCOPE).
- *         답이 JSON이 아니면 답 글 전체 지문(더 예민 — 덮지 않는 쪽).
  *  - td:  execute_code로 앱이 쓴 읽기 전용 파이썬(아래 TD_FP_CODE) → 프로젝트(/sys·/ui·/local·/perform 밖) 모든 연산자의 경로·종류·입력 연결·
  *         기본값이 아닌 파라미터(상수 = 값, 식 = 식 글, 그 밖 = 모드 이름만 — 매 프레임 바뀌는 값은 안 넣음)·DAT 글을 TD 안에서 sha256 → {"cw_fp": …}.
  *         연산자 LIMIT개를 넘거나 필수 칸(OPType·family·inputs · COMP children)이 없거나 어느 칸이든(pars()·파라미터 하나·DAT 글) 읽다 오류가 나면 지문 없음(= 모름 · why) → 사용자 결정 11-26 14:4x '모르면 쓰지 않음'(cm-run-tx가 td·max 쓰기를 거절). exec + 새 이름 공간이라 사용자 전역을 건드리지 않음.
@@ -16,19 +15,30 @@
 const crypto = require('node:crypto');
 const sha = (s) => crypto.createHash('sha256').update(String(s), 'utf8').digest('hex').slice(0, 24);
 
-/** Max get_objects_in_patch 답 글 → 구조 지문(못 하면 null) */
-function maxFingerprint(text) {
-  if (typeof text !== 'string' || !text) return null;
-  let r; try { r = JSON.parse(text); } catch { return `mr:${sha(text)}`; }
-  const boxes = (r && (r.boxes || r.objects)) || null;
-  if (!Array.isArray(boxes)) return `mr:${sha(text)}`;
-  const objs = boxes.map((b) => (b && b.box) || b || {}).map((b) => [String(b.varname ?? ''), String(b.id ?? ''), String(b.text ?? b.maxclass ?? ''), b.numinlets ?? null, b.numoutlets ?? null]);
+/**
+ * Max get_objects_in_patch 답 글 → {fp, why}. 검토3 P1(사용자 결정 '모르면 쓰지 않음'): 구조를 실제로 읽은 답만 지문으로 —
+ * JSON 객체 · error 칸 없음 · boxes 배열 · lines 배열 · 상자마다 box(또는 그 자체)가 객체이고 maxclass나 text가 글.
+ * 실 Max 답 꼴(PC 벤치 기록 2026-11-25-pc-real-3 maxRaw): {boxes:[{box:{maxclass, varname, patching_rect}}], lines:[{patchline:{source:[id,n], destination:[id,n]}}]}.
+ * 그 밖(오류 글·JSON 아님·칸 없음)은 fp null + why(답 글 전체 지문을 '안다'로 쓰지 않음).
+ * 한계: 실 답에는 상자 글(인자)이 없어 'cycle~ 220 → 330' 같은 인자 바꿈은 지문에 안 잡힘(maxclass·varname·연결만) — PC 확인 목록.
+ */
+function maxRead(text) {
+  if (typeof text !== 'string' || !text) return { fp: null, why: 'Max 답이 비었어요' };
+  let r; try { r = JSON.parse(text); } catch { return { fp: null, why: `Max 답이 JSON이 아니에요(${text.slice(0, 80)})` }; }
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return { fp: null, why: 'Max 답이 객체가 아니에요' };
+  if (r.error !== undefined) return { fp: null, why: `Max가 오류를 답함: ${String(r.error).slice(0, 120)}` };
+  if (!Array.isArray(r.boxes) || !Array.isArray(r.lines)) return { fp: null, why: 'Max 답에 boxes·lines 목록이 없어요(구조를 못 읽음)' };
+  const boxes = r.boxes.map((b) => (b && typeof b === 'object' && b.box && typeof b.box === 'object' ? b.box : b));
+  if (boxes.some((b) => !b || typeof b !== 'object' || (typeof b.maxclass !== 'string' && typeof b.text !== 'string'))) return { fp: null, why: 'Max 답의 상자 모양이 달라요(maxclass·text 없음)' };
+  const objs = boxes.map((b) => [String(b.varname ?? ''), String(b.id ?? ''), String(b.text ?? b.maxclass), b.numinlets ?? null, b.numoutlets ?? null]);
   const key = (o) => o[0] || o[1];
-  const lines = (Array.isArray(r.lines) ? r.lines : []).map((l) => (l && l.patchline) || l || {})
+  const lines = r.lines.map((l) => (l && l.patchline) || l || {})
     .map((l) => [String(l.src ?? (l.source && l.source[0]) ?? ''), l.outlet ?? (l.source && l.source[1]) ?? 0, String(l.dst ?? (l.destination && l.destination[0]) ?? ''), l.inlet ?? (l.destination && l.destination[1]) ?? 0]);
   const norm = { o: objs.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)), l: lines.map((x) => JSON.stringify(x)).sort() };
-  return `m:${sha(JSON.stringify(norm))}`;
+  return { fp: `m:${sha(JSON.stringify(norm))}`, why: null };
 }
+/** 지문만(모르면 null) */
+const maxFingerprint = (text) => maxRead(text).fp;
 
 const TD_LIMIT = 20000;
 /** TD 안에서 도는 읽기 전용 지문 글(바꾸는 것 없음) — 마지막 줄에 {"cw_fp": "<hex>"|null, "ops": n, "why"?: …} */
@@ -120,29 +130,30 @@ function tdFingerprintFrom(text) {
   return m && m[1] ? `t:${m[1]}` : null;
 }
 
-/** hub(cm-ext-undo와 같은 허브 함수) → 앱 하나의 지금 지문 · 못 읽으면 null */
+/**
+ * hub(cm-ext-undo와 같은 허브 함수) → 앱 하나의 지금 지문. 검토3: 지문과 이유를 **한 결과**로(detailed) — 공유 상태 없음(동시 읽기끼리 섞이지 않음).
+ * revision(app) = 지문만(모르면 null) · detailed(app) = {fp, why}
+ */
 function extRevision(hub) {
-  const why = {}; // 마지막으로 왜 못 읽었나(앱마다) — 거절 글에 보임(사용자 결정 11-26 14:4x)
-  const f = async (app) => {
-    if (typeof hub !== 'function') { why[app] = '허브 없음'; return null; }
-    delete why[app];
+  async function detailed(app) {
+    if (typeof hub !== 'function') return { fp: null, why: '허브 없음' };
     try {
       if (app === 'max') {
         const r = await hub({ server: 'max', tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
-        const fp = r && r.ok && !r.isError ? maxFingerprint(String(r.text || '')) : null;
-        if (!fp) why.max = `Max 허브 읽기 실패(${String((r && (r.error || r.text)) || '답 없음').slice(0, 120)})`;
-        return fp;
+        if (!r || !r.ok || r.isError) return { fp: null, why: `Max 허브 읽기 실패(${String((r && (r.error || r.text)) || '답 없음').slice(0, 120)})` };
+        return maxRead(String(r.text || ''));
       }
       if (app === 'td') {
         const r = await hub({ server: 'td', tool: 'execute_code', args: { code: TD_FP_CODE }, timeout: 30 }, 60000);
-        const fp = r && r.ok && !r.isError ? tdFingerprintFrom(r.text) : null;
-        if (!fp) why.td = r && r.ok && !r.isError ? (tdWhyFrom(r.text) || 'TD 답에 지문이 없음') : `TD 허브 읽기 실패(${String((r && (r.error || r.text)) || '답 없음').slice(0, 120)})`;
-        return fp;
+        if (!r || !r.ok || r.isError) return { fp: null, why: `TD 허브 읽기 실패(${String((r && (r.error || r.text)) || '답 없음').slice(0, 120)})` };
+        const fp = tdFingerprintFrom(r.text);
+        return fp ? { fp, why: null } : { fp: null, why: tdWhyFrom(r.text) || 'TD 답에 지문이 없음' };
       }
-    } catch (e) { why[app] = `읽기 예외: ${String((e && e.message) || e).slice(0, 120)}`; return null; }
-    return null;
-  };
-  f.why = (app) => why[app] || null;
+    } catch (e) { return { fp: null, why: `읽기 예외: ${String((e && e.message) || e).slice(0, 120)}` }; }
+    return { fp: null, why: `지문을 만들지 않는 앱: ${app}` };
+  }
+  const f = async (app) => (await detailed(app)).fp;
+  f.detailed = detailed;
   return f;
 }
 /** TD 답의 why(지문이 없을 때) */
@@ -152,4 +163,4 @@ function tdWhyFrom(text) {
   try { return JSON.parse(all[all.length - 1][0]).why || null; } catch { return null; }
 }
 
-module.exports = { maxFingerprint, tdFingerprintFrom, tdWhyFrom, extRevision, TD_FP_CODE, TD_FP_BODY, TD_LIMIT };
+module.exports = { maxFingerprint, maxRead, tdFingerprintFrom, tdWhyFrom, extRevision, TD_FP_CODE, TD_FP_BODY, TD_LIMIT };
