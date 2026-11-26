@@ -26,7 +26,7 @@ import { cmExtPort } from './cm-ext-port.ts'
 type Value = number | boolean
 type Source = 'td' | 'blender' | 'max' | 'ableton'
 const ENGINE = { td: 'td', blender: 'blender', max: 'max', ableton: 'live' } as const
-const APP: Record<string, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', internal: '작품', 'embedded-blender': '앱 안 Blender', 'cm-blender': '앱 안 Blender(Code Mode)', 'cm-ext': 'Max·TD(Code Mode)' }
+export const APP_NAME: Record<string, string> = { td: 'TouchDesigner', blender: 'Blender', max: 'Max', live: 'Ableton Live', internal: '작품', 'embedded-blender': '앱 안 Blender', 'cm-blender': '앱 안 Blender(Code Mode)', 'cm-ext': 'Max·TD(Code Mode)' }
 const IN = 'in', OUT = 'out'
 
 export interface GroupedSet { source: Source; path: string; par: string; before: Value; after: Value; label: string }
@@ -86,7 +86,7 @@ export function groupPorts(store: DocumentStore | null): Ports {
   return { ...outside, internal: doc, 'embedded-blender': doc, 'cm-blender': cmBlenderPort(() => bridge() as never), 'cm-ext': cmExtPort(() => bridge() as never) }
 }
 
-const appsOf = (g: Group) => [...new Set(g.steps.map((s) => APP[s.engine] ?? s.engine))]
+export const appsOf = (g: Group) => [...new Set(g.steps.map((s) => APP_NAME[s.engine] ?? s.engine))]
 /** 그 걸음의 마지막 사정(엔진 log의 '<이름>: …' 줄) */
 const why = (g: Group, i: number) => { const p = `${g.steps[i]!.label}: `; return g.log.findLast((l) => l.text.startsWith(p))?.text.slice(p.length) ?? '' }
 const PERSON: Partial<Record<StepState, string>> = {
@@ -94,8 +94,8 @@ const PERSON: Partial<Record<StepState, string>> = {
   'undo-unknown': '되돌리기 답이 없어 됐는지 몰라요', unknown: '답이 없어 됐는지 몰라요', sending: '보내는 중에 멈춰 됐는지 몰라요', undoing: '되돌리는 중에 멈춰 됐는지 몰라요',
 }
 /** 사람이 볼 걸음들(이름 · 사정) */
-function problems(g: Group): string {
-  return g.state.map((s, i) => (PERSON[s] ? `${g.steps[i]!.label}(${APP[g.steps[i]!.engine]}): ${PERSON[s]}${why(g, i) ? ` — ${why(g, i).slice(0, 120)}` : ''}` : '')).filter(Boolean).join(' / ')
+export function problems(g: Group): string {
+  return g.state.map((s, i) => (PERSON[s] ? `${g.steps[i]!.label}(${APP_NAME[g.steps[i]!.engine]}): ${PERSON[s]}${why(g, i) ? ` — ${why(g, i).slice(0, 120)}` : ''}` : '')).filter(Boolean).join(' / ')
 }
 const onceNote = (once?: string[]) => (once?.length ? ` · 되돌리지 않음(되돌릴 수 없음): ${once.join(', ')}` : '')
 
@@ -116,7 +116,7 @@ export async function runGrouped(store: DocumentStore | null, e: GroupedEdit): P
     externalHistory.record({ kind: 'group', group: g.id, steps: steps.length, apps, ...(e.once?.length ? { once: e.once } : {}), source, label: e.label, at: Math.max(Date.now(), docAt + 1) })
     return { ok: true, group: g, text: `${e.label} · ${steps.length}곳(${apps.join('·')}) 바뀜 — 앱마다 적용했다고 답했어요 · 실행 취소 한 번으로 모두 되돌려요${onceNote(e.once)}` }
   }
-  const stop = g.stopAt !== undefined ? `${g.steps[g.stopAt]!.label}(${APP[g.steps[g.stopAt]!.engine]}): ${why(g, g.stopAt).slice(0, 160)}` : ''
+  const stop = g.stopAt !== undefined ? `${g.steps[g.stopAt]!.label}(${APP_NAME[g.steps[g.stopAt]!.engine]}): ${why(g, g.stopAt).slice(0, 160)}` : ''
   const done = g.state.filter((s) => s === 'undone').length
   if (g.phase === 'rolled-back') return { ok: false, group: g, text: `${e.label} 못 했어요 — ${stop} · 앞서 바꾼 ${done}곳은 원래 값으로 되돌렸어요(앱이 답함) · 실행 취소 기록에는 남기지 않았어요` }
   return { ok: false, group: g, text: `${e.label} 못 했어요 — ${stop} · 원래대로 되돌리지 못한 곳이 있어요: ${problems(g)}` }

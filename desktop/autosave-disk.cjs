@@ -9,19 +9,25 @@
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 
-const SLOTS = new Set(['autosave', 'previous']);
+// FX-02(11-26): 버전(실험 갈래) 기록도 같은 길로 — 칸 'versions'·'previous-versions'(기록 겉모양 {v:1, at, workId, versions:[…]})
+const SLOTS = new Set(['autosave', 'previous', 'versions', 'previous-versions']);
 const KEEP = 5;
 const MAX_BYTES = 64 * 1024 * 1024;
-const NAME = /^(autosave|previous)-(\d{15})-(\d{4})\.json$/;
+const NAME = /^(autosave|previous|versions|previous-versions)-(\d{15})-(\d{4})\.json$/;
+const VERSION_SLOTS = new Set(['versions', 'previous-versions']);
 
-function shapeOk(text) {
-  try { const r = JSON.parse(text); return !!r && r.v === 1 && Number.isFinite(r.at) && typeof r.dirty === 'boolean' && typeof r.project === 'string'; } catch { return false; }
+function shapeOk(text, slot = 'autosave') {
+  try {
+    const r = JSON.parse(text);
+    if (!r || r.v !== 1 || !Number.isFinite(r.at)) return false;
+    return VERSION_SLOTS.has(slot) ? typeof r.workId === 'string' && Array.isArray(r.versions) : typeof r.dirty === 'boolean' && typeof r.project === 'string';
+  } catch { return false; }
 }
 
 function createAutosaveDisk({ dir, fs = fsp, keep = KEEP, maxBytes = MAX_BYTES } = {}) {
   let seq = 0;
   const chains = new Map(); // 칸마다 쓰기를 한 줄로(겹쳐 쓰다 순서가 뒤집히지 않게)
-  const mine = async (slot) => { try { return (await fs.readdir(dir())).filter((f) => NAME.test(f) && f.startsWith(`${slot}-`)).sort(); } catch { return []; } };
+  const mine = async (slot) => { try { return (await fs.readdir(dir())).filter((f) => { const m = NAME.exec(f); return !!m && m[1] === slot; }).sort(); } catch { return []; } };
 
   async function writeNow(slot, at, text) {
     const d = dir();
@@ -42,7 +48,7 @@ function createAutosaveDisk({ dir, fs = fsp, keep = KEEP, maxBytes = MAX_BYTES }
     if (typeof text !== 'string' || !Number.isFinite(at)) return Promise.resolve({ status: 'rejected', detail: '기록 모양이 달라요' });
     const bytes = Buffer.byteLength(text, 'utf8');
     if (bytes > maxBytes) return Promise.resolve({ status: 'too-big', bytes, max: maxBytes });
-    if (!shapeOk(text)) return Promise.resolve({ status: 'rejected', detail: '기록 모양이 달라요' });
+    if (!shapeOk(text, slot)) return Promise.resolve({ status: 'rejected', detail: '기록 모양이 달라요' });
     const run = (chains.get(slot) || Promise.resolve()).then(() => writeNow(slot, at, text)).catch((e) => ({ status: 'error', detail: String((e && e.code) || (e && e.message) || e) }));
     chains.set(slot, run);
     return run;
@@ -57,7 +63,7 @@ function createAutosaveDisk({ dir, fs = fsp, keep = KEEP, maxBytes = MAX_BYTES }
     for (const f of (await mine(slot)).reverse()) {
       let text;
       try { text = await fs.readFile(path.join(d, f), 'utf8'); } catch { continue; }
-      if (shapeOk(text)) return { status: 'ok', text, file: f, broken };
+      if (shapeOk(text, slot)) return { status: 'ok', text, file: f, broken };
       broken++;
       try { await fs.rename(path.join(d, f), path.join(d, `${f}.broken`)); } catch { /* 옮기지 못하면 그대로 둠 */ }
     }

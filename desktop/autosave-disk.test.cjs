@@ -76,3 +76,21 @@ test('wireApp: 채널 cw:autosave-disk · 믿는 화면만 · 자리는 userData
   const src = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   assert.match(src, /require\('\.\/autosave-disk\.cjs'\)\.wireApp\(ipcMain, assertTrustedFrame, app\)/);
 });
+
+// FX-02(11-26): 버전(실험 갈래) 기록도 디스크 칸으로 — 'previous-' 칸이 'previous-versions-' 파일을 제 것으로 읽지 않음
+const vrec = (at, workId = 'w1') => JSON.stringify({ v: 1, at, workId, versions: [{ id: 'v1' }] });
+test('FX-02 칸 versions·previous-versions: 쓰고 읽기 · 겉모양 검사 · previous와 섞이지 않음 · 돌려 쓰기도 칸마다', async () => {
+  const d = tmp(), disk = createAutosaveDisk({ dir: () => d });
+  assert.equal((await disk.write({ slot: 'versions', at: 10, text: vrec(10) })).status, 'written');
+  assert.equal((await disk.write({ slot: 'previous-versions', at: 20, text: vrec(20) })).status, 'written');
+  assert.equal((await disk.write({ slot: 'previous', at: 5, text: rec(5) })).status, 'written');
+  assert.equal(JSON.parse((await disk.read({ slot: 'versions' })).text).at, 10);
+  assert.equal(JSON.parse((await disk.read({ slot: 'previous-versions' })).text).at, 20);
+  const p = await disk.read({ slot: 'previous' });
+  assert.equal(JSON.parse(p.text).at, 5); assert.equal(p.broken, 0); // previous-versions 파일을 깨진 previous로 보지 않음
+  assert.equal((await disk.write({ slot: 'versions', at: 30, text: rec(30) })).status, 'rejected'); // 작품 기록 꼴은 버전 칸에 안 받음
+  assert.equal((await disk.write({ slot: 'previous', at: 30, text: vrec(30) })).status, 'rejected');
+  for (let i = 1; i <= KEEP + 2; i++) await disk.write({ slot: 'previous-versions', at: 100 + i, text: vrec(100 + i) });
+  assert.equal(fs.readdirSync(d).filter((f) => f.startsWith('previous-versions-')).length, KEEP);
+  assert.equal(fs.readdirSync(d).filter((f) => /^previous-\d/.test(f)).length, 1); // previous 칸 파일은 그대로
+});

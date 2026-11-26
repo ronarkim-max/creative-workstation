@@ -6,7 +6,7 @@
  * - 복구: 다시 켰을 때 저장하지 않은 작업이 남아 있으면 이어서 할지 묻는다.
  * 읽을 때는 작품 파일 열기와 같은 엄격한 검사(parseProject)를 거친다. 깨진 기록은 지우지 않고 알린다.
  * 데스크톱은 같은 기록을 앱 데이터 폴더 파일로도 남긴다(AUTOSAVE-DISK-01 · desktop/autosave-disk.cjs) — 다시 켤 때 둘 중 더 새 것을 묻는다(recovery-ui).
- * ASSUMPTION: 한 컴퓨터·한 창 기준. 버전(이번 실행의 갈래)은 자동 저장에 넣지 않는다(기존 그대로 실행 동안만).
+ * ASSUMPTION: 한 컴퓨터·한 창 기준. 버전(실험 갈래)도 자동 저장한다(Q-03 확장 · FX-02: 같은 2초 상한 + 디스크 칸 'versions' — version-autosave.ts).
  */
 import { parseProject, serializeProject } from '../model/session.ts'
 import { serializeProject as serializePlain } from '../model/format.ts'
@@ -89,11 +89,14 @@ export interface SavedVersion {
   current: Project
 }
 
-/** workId = 이 버전들이 갈라져 나온 작품의 id(다른 작품에 잘못 붙지 않게) */
-export function writeVersions(storage: Storage, workId: string, versions: readonly SavedVersion[], at: number, key = VERSIONS_KEY): string | null {
+/** 버전 기록 한 줄(이 컴퓨터 저장소와 디스크 파일 칸 'versions'에 같은 글 — FX-02). workId = 이 버전들이 갈라져 나온 작품의 id(다른 작품에 잘못 붙지 않게) */
+export function versionsText(workId: string, versions: readonly SavedVersion[], at: number): string {
+  const list = versions.slice(-MAX_SAVED_VERSIONS).map((v) => ({ ...v, base: serializePlain(v.base), current: serializePlain(v.current) /* EXT-STATE-01: 버전에는 지금 바깥 앱 사본을 덧붙이지 않음 */ }))
+  return JSON.stringify({ v: 1, at, workId, versions: list })
+}
+export function writeVersions(storage: Storage, workId: string, versions: readonly SavedVersion[], at: number, key = VERSIONS_KEY, text?: string): string | null {
   try {
-    const list = versions.slice(-MAX_SAVED_VERSIONS).map((v) => ({ ...v, base: serializePlain(v.base), current: serializePlain(v.current) /* EXT-STATE-01: 버전에는 지금 바깥 앱 사본을 덧붙이지 않음 */ }))
-    storage.setItem(key, JSON.stringify({ v: 1, at, workId, versions: list }))
+    storage.setItem(key, text ?? versionsText(workId, versions, at))
     return versions.length > MAX_SAVED_VERSIONS ? `버전이 많아 최근 ${MAX_SAVED_VERSIONS}개만 이 컴퓨터에 자동 저장했어요` : null
   } catch (e) {
     return `버전을 자동 저장하지 못했어요(${e instanceof Error ? e.name : '알 수 없음'})`
@@ -101,11 +104,17 @@ export function writeVersions(storage: Storage, workId: string, versions: readon
 }
 
 /** 남아 있는 버전들. 읽을 수 없는 버전은 버리고 그 수를 센다(기록 자체는 지우지 않음). */
-export function readVersions(storage: Storage, workId: string, key = VERSIONS_KEY): { versions: SavedVersion[]; dropped: number } {
+export function readVersions(storage: Storage, workId: string, key = VERSIONS_KEY): VersionsRead {
   let text: string | null
   try { text = storage.getItem(key) } catch { return { versions: [], dropped: 0 } }
   if (text === null) return { versions: [], dropped: 0 }
-  let rec: { v?: unknown; workId?: unknown; versions?: unknown }
+  return parseVersions(text, workId)
+}
+/** at = 기록을 쓴 시각(디스크 기록과 어느 것이 새로운지 — FX-02) · 없으면 읽지 못함 */
+export type VersionsRead = { versions: SavedVersion[]; dropped: number; at?: number }
+/** 기록 글 → 버전들(디스크 파일에서 읽은 글도 같은 길로) */
+export function parseVersions(text: string, workId: string): VersionsRead {
+  let rec: { v?: unknown; at?: unknown; workId?: unknown; versions?: unknown }
   try { rec = JSON.parse(text) as typeof rec } catch { return { versions: [], dropped: 1 } }
   if (rec?.v !== 1 || !Array.isArray(rec.versions)) return { versions: [], dropped: 1 }
   if (rec.workId !== workId) return { versions: [], dropped: 0 } // 다른 작품의 버전
@@ -122,7 +131,7 @@ export function readVersions(storage: Storage, workId: string, key = VERSIONS_KE
     const fidelity = f && (f.level === 'deterministic-mock' || f.level === 'approximate') && typeof f.short === 'string' && Array.isArray(f.lines) && f.lines.every((l) => typeof l === 'string') ? { level: f.level, short: f.short, lines: [...f.lines] } : undefined
     out.push({ id: raw.id as string, name: raw.name as string, startT: raw.startT as number, sourceId: raw.sourceId as string | null, parentId: parent as SavedVersion['parentId'], createdAt: raw.createdAt as number, baseRevision: raw.baseRevision as number, base: base.document, current: current.document, ...(fidelity ? { fidelity } : {}), ...(raw.candidate === true ? { candidate: true } : {}), ...(raw.starred === true ? { starred: true } : {}) })
   }
-  return { versions: out, dropped }
+  return { versions: out, dropped, ...(typeof rec.at === 'number' && Number.isFinite(rec.at) ? { at: rec.at } : {}) }
 }
 
 /** 자동 저장된 버전을 "직전 작업" 쪽으로 옮긴다(다른 작품으로 바꾸기 직전). */
