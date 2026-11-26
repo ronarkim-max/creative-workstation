@@ -18,6 +18,7 @@
  *  설정은 graph(g).masterCfg. 주지 않으면(옛 호출) 예전처럼 늘 부드러운 한계(0.8부터 1.0으로 접힘 — 리미터가 아니라 클리퍼). 넘친 샘플 수를 보고.
  *  앱 듣기 보호(볼륨 상한·리미터)는 실시간 길에서 따로 지난다.
  */
+import { musicAhead } from './music-ahead.ts'
 import { musicFx } from './music-fx.ts'
 import { rackExtras } from './rack-extras.ts'
 import { segTimeline } from './music-timing.ts'
@@ -463,11 +464,11 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     renderFx(m, L, R, o, n)
     for (let i = o; i < o + n; i++) { L[i] = L[i]! + bypL[i]!; R[i] = R[i]! + bypR[i]! }
   }
-  const rackTr = { beat0: 0, dBeat: 0, bpm: 120, frame0: 0 }
+  const AH = musicAhead(q, () => tracks), rackTr = { beat0: 0, dBeat: 0, bpm: 120, frame0: 0, ahead: AH.ahead }
   function renderSpan(o: number, n: number) {
     for (const t of tracks) {
       const L = t.L, R = t.R
-      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; RK.process(t.rack, L, R, o, n, rackTr); continue }
+      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; AH.st.slot = t.slot; RK.process(t.rack, L, R, o, n, rackTr); continue }
       for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 }
       if (t.inst) renderInst(t.inst, L, R, o, n)
       for (const m of t.mods) {
@@ -503,6 +504,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       let until = end
       spanLeft = MOD_GRID - (((frame + o) % MOD_GRID) + MOD_GRID) % MOD_GRID // 락 램프가 이 프레임부터 칸 끝까지
       while (qh < q.length && q[qh]!.f < frame + o + 1) { const e = q[qh++]!; curFrame = frame + o; apply(e, e.f < frame) }
+      AH.st.next = qh
       if (qh < q.length) { const nf = q[qh]!.f - frame; if (nf < end) until = Math.max(o + 1, nf) }
       const nt = TL.next() - frame; if (nt > o && nt < until) until = nt
       syncT(frame + o); renderSpan(o, until - o)
@@ -510,6 +512,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     }
     // 꺼낸 이벤트를 한 번에 앞으로 당김(shift를 이벤트마다 하지 않음 — 배열 크기만 줄어듦, 새로 만들지 않음)
     if (qh > 0) { q.copyWithin(0, qh); q.length -= qh; qh = 0 }
+    AH.st.next = 0
     // 믹서 → 센드 → 리턴 → 마스터
     for (let i = c; i < end; i++) { busL[i] = 0; busR[i] = 0; sendL[i] = 0; sendR[i] = 0 }
     for (const t of tracks) {

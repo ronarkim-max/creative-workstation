@@ -2,16 +2,18 @@
  * PD-LITE-01(사용자 11-19 22:13 "맥스는 오픈소스가 아니잖아 ... 퓨어 데이터를 또 우리 프로그램에다가 그 결합을 시키는 거를 또 하자"):
  * 트랙 하나를 'Pd' 트랙으로 — 그 트랙 소리는 앱 안 Pure Data(libpd wasm)의 [dac~]가 낸다. 작품에는 패치 글(FUDI)만 둔다.
  * FUDI = Pd의 말(Pd MCP가 [netreceive]로 보내는 것과 같은 꼴): `obj x y 상자…;` `msg x y …;` `floatatom x y …;` `text x y …;` `connect a o b i;` `clear;`
- * 음: 시퀀서가 음마다 [r cw_pitch](MIDI) · [r cw_vel](0..1) · [r cw_gate](1/0)에 보낸다. 기존 트랙 종류는 그대로(새 종류 하나 — ASSUMPTION PD-TRACK).
+ * 음: 시퀀서가 음마다 [r cw_pitch](MIDI) · [r cw_vel](0..1) · [r cw_gate](1/0)에 보낸다(단음 — 마지막 음). 기존 트랙 종류는 그대로(새 종류 하나 — ASSUMPTION PD-TRACK).
+ * 보이스(W1 FX-07): 같은 음마다 [r cw_note]에 목록 `보이스 음높이 세기`(보이스 1..32 앱 배정 · 놓으면 세기 0) — [poly] 꼴이라 [route 1 2 …]·[unpack]·[clone -s 1 …]으로 받음.
+ * 시각(W1 FX-08): 음 켬/끔은 블록 안 오프셋과 함께 Pd 시계로 감 — [vline~]은 표본 정확, [sig~]·[line~]은 Pd 규칙대로 블록 단위(pd-kernel.ts).
  */
 export interface MusicPd { patch: string }
 
 export const PD_PATCH_MAX = 64000
 
-/** 기본 패치: cw_pitch → mtof → osc~ 톱니 대신 사인 두 개(옥타브) → *~ ← 게이트 엔벨로프(line~) → dac~ 좌우 */
+/** 기본 패치: cw_pitch → mtof → osc~ 톱니 대신 사인 두 개(옥타브) → *~ ← 게이트 엔벨로프(vline~ — W1 FX-08: 음 시작이 표본 정확) → dac~ 좌우 */
 export const PD_DEFAULT_PATCH = [
   'obj 20 20 r cw_pitch;', 'obj 20 50 mtof;', 'obj 20 80 osc~;', 'obj 120 80 *~ 0.5;', 'obj 120 50 * 2;', 'obj 200 80 osc~;',
-  'obj 20 130 +~;', 'obj 20 160 *~;', 'obj 220 20 r cw_gate;', 'obj 220 50 * 0.25;', 'msg 220 80 \\$1 15;', 'obj 220 110 line~;', 'obj 20 200 dac~;',
+  'obj 20 130 +~;', 'obj 20 160 *~;', 'obj 220 20 r cw_gate;', 'obj 220 50 * 0.25;', 'msg 220 80 \\$1 15;', 'obj 220 110 vline~;', 'obj 20 200 dac~;',
   'connect 0 0 1 0;', 'connect 1 0 2 0;', 'connect 1 0 4 0;', 'connect 4 0 5 0;', 'connect 5 0 3 0;', 'connect 2 0 6 0;', 'connect 3 0 6 1;', 'connect 6 0 7 0;',
   'connect 8 0 9 0;', 'connect 9 0 10 0;', 'connect 10 0 11 0;', 'connect 11 0 7 1;', 'connect 7 0 12 0;', 'connect 7 0 12 1;',
 ].join('\n')
