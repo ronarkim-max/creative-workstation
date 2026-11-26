@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { NoveltyEcho, ObservedRange, mapValue, smoothStep, watchList } from '../loop/routes.ts'
+import { watchRequest } from './route-watch.ts'
 import { activeDocument, currentLinks, subscribeLinks } from './links-doc.ts'
 import { isMeshRead } from '../loop/mesh.ts'
 import { TD_BACK_PATH } from '../loop/td-back.ts'
@@ -63,16 +64,20 @@ export function useRouteRunner() {
     const smoothed = new Map<string, { value: number; at: number }>() // MAP-02 부드럽게(반올림 전 값)
     const observed = new Map<string, ObservedRange>() // "관찰한 범위로 맞추기"
     const echoes = new Map<string, NoveltyEcho>() // 똑같이 ↔ 새롭게: 이 잇기가 최근 낸 값
-    let lastWatch = '', lastIds = ''
+    let lastWatch = '', lastIds = '', fresh = true
+    // FX-19: 지켜보기 요청만(잇기 상태는 건드리지 않음) — TD 다리 규칙대로 받은 TD 구조 안의 경로만(route-watch.ts)
+    const refreshWatch = (force = false) => {
+      const nextWatch = watchRequest(watchList(currentLinks().routes), [...meshTdChannels(), ...previewChannels], structureStores.td.get()?.structure), watchKey = JSON.stringify(nextWatch)
+      if (force || watchKey !== lastWatch) { lastWatch = watchKey; watched = nextWatch; void b.tdWatch!({ channels: watched }).catch(() => undefined) }
+    }
+    // FX-19 ①: (다시) 이어진 뒤 첫 구조를 받으면 다시 요청(구조 전에 보낸 요청은 다리가 버림) · 구조의 경로가 바뀌어 요청이 달라져도
+    const offTdStructure = structureStores.td.subscribe(() => { if (!structureStores.td.get()) return; const f = fresh; fresh = false; refreshWatch(f) })
     const sendWatch = (force = false) => {
       const routes = currentLinks().routes
       // ROUTE-UNDO-VALUE-01: 같은 작품 안에서 없어진(실행 취소·지우기) 잇기의 받는 자리를 켜기 전 값으로 한 번(CAS) — 작품을 바꿔 열면 아무것도 안 보냄
       void routeUndo.routesChanged(activeDocument.get(), routes)
       // 지켜볼 채널이 바뀔 때만 TD에 다시 요청. 곡선·범위·부드럽게 같은 설정만 바뀌면 따라가던 상태(부드럽게·마지막 보낸 값)를 이어 간다.
-      const base = watchList(routes), extra = [...meshTdChannels(), ...previewChannels].filter((c, i, all) => !base.some((x) => x.path === c.path && x.chan === c.chan)
-        && all.findIndex((y) => y.path === c.path && y.chan === c.chan) === i)
-      const nextWatch = [...base, ...extra].slice(0, 8), watchKey = JSON.stringify(nextWatch)
-      if (force || watchKey !== lastWatch) { lastWatch = watchKey; watched = nextWatch; void b.tdWatch!({ channels: watched }).catch(() => undefined) }
+      refreshWatch(force)
       const ids = routes.map((r) => `${r.id}:${r.on}`).join(',')
       if (!force && ids === lastIds) { lastSent.clear(); return } // 설정만 바뀜: 새 설정으로 다음 값부터 다시 보냄
       lastIds = ids
@@ -88,7 +93,7 @@ export function useRouteRunner() {
     const offRoutes = subscribeLinks(() => sendWatch())
     previewListeners.add(sendWatch as () => void)
     const offPreview = () => { previewListeners.delete(sendWatch as () => void) }
-    const offState = b.onTdPictureState?.((state) => { if (state === 'connected') sendWatch(true) })
+    const offState = b.onTdPictureState?.((state) => { if (state === 'connected') { fresh = true; sendWatch(true) } })
     // Q-22: Blender가 다시 이어지면(재시작 등) 같은 값이라도 다시 보낸다 — 마지막 값 건너뛰기 때문에 새 Blender가 값을 못 받는 일 방지
     const offBlender = b.onBlenderPictureState?.((state) => { if (state === 'connected') lastSent.clear() })
     // Q-22: Blender 실제 구조에 마지막으로 보낸 값이 보이면 '보임'으로(보낸 것 ≠ 적용된 것)
@@ -185,6 +190,6 @@ export function useRouteRunner() {
           .catch(() => { const c = live.get(r.id); if (c) publish(new Map(live).set(r.id, { ...c, status: 'refused' })) })
       }
     }, 1000)
-    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offPreview(); offState?.(); offBlender?.(); offSeen(); offValues(); offPd(); offPdRoutes(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
+    return () => { setDrivenPars('blender', () => new Set()); window.clearInterval(resend); offRoutes(); offPreview(); offState?.(); offBlender?.(); offSeen(); offTdStructure(); offValues(); offPd(); offPdRoutes(); void b.tdWatch!({ channels: [] }).catch(() => undefined) }
   }, [])
 }
