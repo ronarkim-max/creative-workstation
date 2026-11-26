@@ -16,12 +16,13 @@ export const glWorkerStats: { setMs: number; setMaxMs: number; drawMs: number; u
 
 /** 보기 전환 멈춤 4단계(11-26 프로파일): 됨/안 됨은 창에서 한 번만 잼 — 잴 때마다 OffscreenCanvas WebGL2 문맥을 새로 만들었음(GPU 프로세스와 동기 · 버리지도 않음) */
 let probed: boolean | undefined
-function canOffscreen(): boolean { return (probed ??= probeOffscreen()) }
-function probeOffscreen(): boolean {
+/** 됨·안 됨이 분명하면 기억 · 재다가 예외가 나면(잠깐의 GPU 문제일 수 있음) 기억하지 않고 다음에 다시 잼(Codex 5차) */
+function canOffscreen(): boolean { if (probed !== undefined) return probed; const r = probeOffscreen(); if (r !== null) probed = r; return !!r }
+function probeOffscreen(): boolean | null {
   try {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof HTMLCanvasElement === 'undefined' || !('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false
     return !!new OffscreenCanvas(1, 1).getContext('webgl2')
-  } catch { return false }
+  } catch { return null }
 }
 
 /** 일꾼 그리기 손잡이 · 안 되면 null(이때 캔버스는 그대로 — 화면 스레드 그리기를 쓸 수 있음). ready = 일꾼이 WebGL2를 열었나 */

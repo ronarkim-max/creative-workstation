@@ -26,6 +26,8 @@ interface World {
   replacedIds: Set<number>
   nextId: number
   edits: number; replaces: number; reinstalls: number
+  /** 9차: 수명이 깔려 있나(숨김·진짜 내림이면 거짓) · 진짜 내렸나 · 숨긴 동안 온 새 요청이 있나 · 숨김 횟수 */ installed: boolean; unmounted: boolean; pendingReq: boolean; hides: number
+  /** 시험이 관찰한 '보호를 풂'(상태기계 안의 phase가 아니라 바깥에 보이는 diskHeld가 꺼진 것을 본 요청 id) */ released: Set<number>
   log: string[]
 }
 const clone = (w: World): World => {
@@ -36,15 +38,16 @@ const clone = (w: World): World => {
   return {
     R, gen: w.gen, base: new Map(w.base), applied: new Map([...w.applied].map(([k, v]) => [k, v ? { ...v } : null])), seen: new Map([...w.seen].map(([k, v]) => [k, [...v]])),
     open: w.open.map((o) => ({ ...o, m: cm(o.m) })), timers: w.timers.map((t) => ({ ...t, m: cm(t.m) })), replacedIds: new Set(w.replacedIds), nextId: w.nextId,
-    edits: w.edits, replaces: w.replaces, reinstalls: w.reinstalls, log: [...w.log],
+    edits: w.edits, replaces: w.replaces, reinstalls: w.reinstalls, installed: w.installed, unmounted: w.unmounted, pendingReq: w.pendingReq, hides: w.hides, released: new Set(w.released), log: [...w.log],
   }
 }
 
 /** 효과를 적용하고 불변식 ②·③·④를 그 자리에서 확인 */
 function apply(w: World, effects: Effect[], m: Machine | null, what: string): void {
-  const applies = effects.filter((e) => e.type === 'apply')
+  const applies: Effect[] = [] // 지금까지(이 효과 앞까지) 넣은 것 — say가 apply보다 앞서면 잡음
   for (const e of effects) {
     if (e.type === 'apply') {
+      applies.push(e)
       expect(w.replacedIds.has(e.id), `③ 교체된 요청이 넣음 · ${what} · ${w.log.join(' ')}`).toBe(false)
       expect(w.gen, `④ 사람 편집 뒤 자동으로 넣음 · ${what} · ${w.log.join(' ')}`).toBe(w.base.get(e.id))
       w.applied.set(e.id, { source: e.source, at: e.read.at })
@@ -62,7 +65,10 @@ function apply(w: World, effects: Effect[], m: Machine | null, what: string): vo
     else w.timers.push({ id: e.id, m: m! })
   }
   for (const e of applies) if (e.type === 'apply') w.base.set(e.id, w.gen)
+  observe(w)
 }
+/** 바깥에 보이는 것(diskHeld)만 보고 '풂'을 기록 */
+function observe(w: World): void { if (w.installed && w.R.cur && !w.R.diskHeld && !w.replacedIds.has(w.R.cur.id)) w.released.add(w.R.cur.id) }
 /** 불변식 ①: 보호를 풀었으면, 그 요청이 받은 디스크 기록 중 지금 가진 것(넣은 기록 at · 넣은 것이 없으면 저장소 at — 같은 at은 충돌)보다 같거나 새 것이 없다 */
 function checkHold(w: World): void {
   const m = w.R.cur
@@ -83,34 +89,44 @@ function startReq(w: World): void {
 }
 
 type Step = { name: string; run: (w: World) => void }
-function steps(w: World, lim: { edits: number; replaces: number; reinstalls: number; attempts: number }): Step[] {
+type Lim = { edits: number; replaces: number; reinstalls: number; attempts: number; hides?: number; unmounts?: number; hiddenReqs?: number }
+function steps(w: World, lim: Lim): Step[] {
   const out: Step[] = []
   const cur = w.R.cur!
-  w.timers.forEach((t, i) => out.push({ name: `T${t.id}`, run: (x) => { const tt = x.timers.splice(i, 1)[0]!; const r = onTimeout(tt.m, x.gen, 3); if (x.replacedIds.has(tt.id)) expect(r, '③ 교체된 요청의 시간 초과가 일함').toEqual([]); if (x.R.cur === tt.m) apply(x, r, tt.m, 'timeout') } }))
-  if (wantsRetry(cur) && cur.attempts < lim.attempts) out.push({ name: 'R', run: (x) => { const m = x.R.cur!; apply(x, [nextRead(m)], m, 'retry') } })
+  if (w.installed) w.timers.forEach((t, i) => out.push({ name: `T${t.id}`, run: (x) => { const tt = x.timers.splice(i, 1)[0]!; const r = onTimeout(tt.m, x.gen, 3); if (x.replacedIds.has(tt.id)) expect(r, '③ 교체된 요청의 시간 초과가 일함').toEqual([]); if (x.R.cur === tt.m) apply(x, r, tt.m, 'timeout') } }))
+  if (w.installed && wantsRetry(cur) && cur.attempts < lim.attempts) out.push({ name: 'R', run: (x) => { const m = x.R.cur!; apply(x, [nextRead(m)], m, 'retry') } })
   w.open.forEach((o, i) => {
     for (const k of KINDS) out.push({ name: `A${o.id}.${o.attempt}=${k}`, run: (x) => {
       const oo = x.open.splice(i, 1)[0]!
       const a = answerOf(k)
-      const live = x.R.cur === oo.m && !oo.m.suspended && oo.m.phase !== 'released' && oo.m.phase !== 'replaced'
+      // 참값의 '살아 있음'은 시험이 따로 셈(상태기계의 phase·suspended를 보지 않음): 교체되지 않음 · 깔려 있음 · 바깥에서 풂을 보지 않음
+      const live = !x.replacedIds.has(oo.id) && x.installed && !x.released.has(oo.id)
       if (a.kind === 'record' && live) x.seen.get(oo.id)!.push(a.read.at)
       const r = onAnswer(oo.m, oo.attempt, a, x.gen)
       if (x.replacedIds.has(oo.id)) expect(r, `③ 교체된 요청이 답에 반응 · ${x.log.join(' ')}`).toEqual([])
-      apply(x, r, oo.m, 'answer')
+      if (!x.installed) expect(r, `숨김·내린 동안 온 답이 일함 · ${x.log.join(' ')}`).toEqual([]) // 훅은 이때 상태기계를 부르지도 않음(life.active)
+      if (x.released.has(oo.id) && !x.replacedIds.has(oo.id)) expect(r.filter((e) => e.type === 'apply'), `푼 뒤 넣음 · ${x.log.join(' ')}`).toEqual([])
+      if (x.installed) apply(x, r, oo.m, 'answer')
     } })
   })
-  if (w.edits < lim.edits) out.push({ name: 'E', run: (x) => { x.gen++; x.edits++ } })
-  if (w.replaces < lim.replaces) out.push({ name: 'X', run: (x) => { x.replaces++; startReq(x) } })
-  if (w.reinstalls < lim.reinstalls) out.push({ name: 'I', run: (x) => { x.reinstalls++; x.R.suspend(); x.timers = []; const m = x.R.cur!; apply(x, x.R.wake(), m, 'wake') } })
+  if (w.unmounted) return out // 진짜 내린 뒤에는 늦은 답만
+  if (w.edits < lim.edits && w.installed) out.push({ name: 'E', run: (x) => { x.gen++; x.edits++ } })
+  if (w.replaces < lim.replaces && w.installed) out.push({ name: 'X', run: (x) => { x.replaces++; startReq(x) } })
+  if (w.reinstalls < lim.reinstalls && w.installed) out.push({ name: 'I', run: (x) => { x.reinstalls++; x.R.suspend(); x.timers = []; const m = x.R.cur!; apply(x, x.R.wake(), m, 'wake') } })
+  // 9차: 숨김(H) · 다시 보임(S — 숨긴 동안 온 새 요청이 있으면 그것을 먼저 시작, 훅과 같은 순서) · 숨긴 동안 새 요청(Q) · 진짜 내림(U)
+  if (w.installed && w.hides < (lim.hides ?? 0)) out.push({ name: 'H', run: (x) => { x.hides++; x.installed = false; x.R.suspend(); x.timers = [] } })
+  if (!w.installed && !w.pendingReq && w.replaces < (lim.hiddenReqs ?? 0)) out.push({ name: 'Q', run: (x) => { x.pendingReq = true } })
+  if (!w.installed) out.push({ name: 'S', run: (x) => { x.installed = true; if (x.pendingReq) { x.pendingReq = false; x.replaces++; startReq(x) } else { const m = x.R.cur!; apply(x, x.R.wake(), m, 'wake') } } })
+  if (w.installed && (lim.unmounts ?? 0) > 0) out.push({ name: 'U', run: (x) => { x.unmounted = true; x.installed = false; x.R.suspend(); x.timers = [] } })
   return out
 }
 
 /** 같은 상태(시험 참값 + 상태기계)를 두 번 펼치지 않음 — 불변식은 상태와 그 상태에서의 한 걸음으로 정해지므로 도달 가능한 상태를 모두 덮으면 전수 */
-const keyOf = (w: World, depth: number) => JSON.stringify([depth, w.gen, w.edits, w.replaces, w.reinstalls, w.nextId, w.R.cur, [...w.base], [...w.applied], [...w.seen], w.open.map((o) => [o.id, o.attempt, o.m.id, o.m === w.R.cur]), w.timers.map((t) => [t.id, t.m === w.R.cur]), [...w.replacedIds]])
-function explore(lim: { edits: number; replaces: number; reinstalls: number; attempts: number; depth: number; cap: number }): { paths: number; capped: boolean; states: number } {
+const keyOf = (w: World, depth: number) => JSON.stringify([depth, w.gen, w.edits, w.replaces, w.reinstalls, w.installed, w.unmounted, w.pendingReq, w.hides, [...w.released], w.nextId, w.R.cur, [...w.base], [...w.applied], [...w.seen], w.open.map((o) => [o.id, o.attempt, o.m.id, o.m === w.R.cur]), w.timers.map((t) => [t.id, t.m === w.R.cur]), [...w.replacedIds]])
+function explore(lim: Lim & { depth: number; cap: number }): { paths: number; capped: boolean; states: number } {
   let paths = 0, capped = false
   const seen = new Set<string>()
-  const w0: World = { R: new RestoreLife(), gen: 0, base: new Map(), applied: new Map(), seen: new Map(), open: [], timers: [], replacedIds: new Set(), nextId: 1, edits: 0, replaces: 0, reinstalls: 0, log: [] }
+  const w0: World = { R: new RestoreLife(), gen: 0, base: new Map(), applied: new Map(), seen: new Map(), open: [], timers: [], replacedIds: new Set(), nextId: 1, edits: 0, replaces: 0, reinstalls: 0, installed: true, unmounted: false, pendingReq: false, hides: 0, released: new Set(), log: [] }
   startReq(w0)
   const go = (w: World, depth: number) => {
     if (paths >= lim.cap) { capped = true; return }
@@ -139,12 +155,18 @@ describe('FX-02 8차 복원 상태기계 — 전수 순서', () => {
 
   it('시도 3개 · 편집 2 · 교체 0 · 재설치 1: 깊이 10까지 모든 끼워 넣기 순서(같은 상태는 한 번 · 상한 200만)', () => {
     const r = explore({ edits: 2, replaces: 0, reinstalls: 1, attempts: 3, depth: 10, cap: 2_000_000 })
-    expect(r.states).toBeGreaterThan(1000)
+    expect(r.capped).toBe(false); expect(r.states).toBeGreaterThan(1000)
     console.log(`전수 2: 상태 ${r.states}개 · 끝 경로 ${r.paths}개${r.capped ? '(상한에서 자름)' : '(자르지 않음)'}`)
   }, 120_000)
 
+  it('9차 수명 묶음: 숨김·다시 보임·숨긴 동안 온 답·숨긴 동안 새 요청·진짜 내린 뒤 온 답 — 깊이 10까지 모든 순서', () => {
+    const r = explore({ edits: 1, replaces: 1, reinstalls: 0, attempts: 2, hides: 2, unmounts: 1, hiddenReqs: 1, depth: 10, cap: 3_000_000 })
+    expect(r.capped).toBe(false); expect(r.states).toBeGreaterThan(1000)
+    console.log(`전수 3: 상태 ${r.states}개 · 끝 경로 ${r.paths}개(자르지 않음)`)
+  }, 240_000)
+
   // ---- Codex 8차 재현 셋(반드시 포함 — 이름 붙인 순서로도 돌림) ----
-  const fresh = () => { const w: World = { R: new RestoreLife(), gen: 0, base: new Map(), applied: new Map(), seen: new Map(), open: [], timers: [], replacedIds: new Set(), nextId: 1, edits: 0, replaces: 0, reinstalls: 0, log: [] }; startReq(w); return w }
+  const fresh = () => { const w: World = { R: new RestoreLife(), gen: 0, base: new Map(), applied: new Map(), seen: new Map(), open: [], timers: [], replacedIds: new Set(), nextId: 1, edits: 0, replaces: 0, reinstalls: 0, installed: true, unmounted: false, pendingReq: false, hides: 0, released: new Set(), log: [] }; startReq(w); return w }
   const doStep = (w: World, name: string, lim = { edits: 3, replaces: 2, reinstalls: 2, attempts: 3 }) => { const s = steps(w, lim).find((x) => x.name === name); expect(s, `단계 ${name} 없음 · ${w.log.join(' ')}`).toBeTruthy(); w.log.push(name); s!.run(w); checkHold(w) }
 
   it('재현 1 — 거절 뒤 같은 at=200: 편집 → 시간 초과(거절) → 다시 읽기 → 옛 시도 at 200 → 최신 시도도 at 200 → 보호 유지', () => {
@@ -173,6 +195,13 @@ describe('FX-02 8차 복원 상태기계 — 전수 순서', () => {
     const r = onAnswer(w.R.cur!, 1, answerOf('new'), w.gen); apply(w, r, w.R.cur, 'old')
     const f = onAnswer(w.R.cur!, 2, answerOf('fail'), w.gen)
     expect(f).toEqual([{ type: 'say', text: MSG.failShown('disk') }])
+    expect(w.R.diskHeld).toBe(true)
+  })
+
+  it('9차 문구: 거절(kept) 뒤 저장소와 같은 at의 디스크 기록은 "더 새"라 하지 않음 · 더 새 at이면 "더 새"', () => {
+    const w = fresh(); doStep(w, 'E'); doStep(w, 'T1'); doStep(w, 'R')
+    expect(onAnswer(w.R.cur!, 1, answerOf('same'), w.gen)).toEqual([{ type: 'say', text: MSG.conflictKeptSame }])
+    expect(onAnswer(w.R.cur!, 2, answerOf('new'), w.gen)).toEqual([{ type: 'say', text: MSG.conflictKept }])
     expect(w.R.diskHeld).toBe(true)
   })
 

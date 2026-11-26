@@ -146,7 +146,7 @@ test('MAT-NODES-02 노드 상자 안 색 램프(점 더하기·끌기·자리·�
   expect(errors).toEqual([])
 })
 
-test('MAT-NODES-01 · 7단계 조사(11-26): 값을 고쳐 Blender에서 다시 읽어도 노드 상자가 한순간도 숨지 않음(React Flow가 다시 재는 동안 visibility:hidden이던 것)', async ({ page }) => {
+test('MAT-NODES-01 · 7단계 조사(11-26): 값을 세 번 고쳐 Blender에서 다시 읽는 동안 노드 상자의 style이 visibility:hidden으로 바뀐 기록이 없음(MutationObserver가 본 style 변화 기준 — 그 사이 숨었다 바로 돌아온 것까지 다 잡는다는 뜻은 아님)', async ({ page }) => {
   test.setTimeout(120_000)
   await open(page, { withMaterial: true })
   await page.getByRole('tablist', { name: '내장 Blender 노드 그래프 종류' }).getByRole('tab', { name: '재질 노드 (1)' }).click()
