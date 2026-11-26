@@ -42,39 +42,73 @@ function shortSeq(seq: NonNullable<Seq>, keep: ReadonlySet<string>) {
   return { ...seq, tracks, omitted: { note: `시퀀서가 커서 트랙마다 클립 수·처음/끝만 실었어요(클립 ${cut}개 생략) — 클립 하나하나는 focus에 트랙 id를 넣어 다시 읽어 주세요. 생략한 클립의 내용은 지어내지 마세요`, clips: cut } }
 }
 
-/** 작품 읽기 글(늘 온전한 JSON · 상한 안) */
-export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: Seq, keep: Record<string, unknown> = {}, range: ReadRange = {}, max = READ_MAX_CHARS): string {
+/**
+ * 검토(Codex 11-26 FX-03①): keep(Code Mode revision·staged 등)은 **늘** 싣는다 — 글자·숫자 같은 단순 값은 그대로,
+ * 배열·묶음이 budget을 넘으면 앞에서 들어가는 만큼 + omitted(전체 수·이유)로 정직하게 줄임(버리지 않음).
+ */
+function fitKeep(keep: Record<string, unknown>, budget: number): { keep: Record<string, unknown>; cut: string[] } {
+  if (size(keep) <= budget) return { keep, cut: [] }
+  const out: Record<string, unknown> = {}, cut: string[] = []
+  const big = Object.entries(keep).filter(([, v]) => v !== null && typeof v === 'object')
+  const each = Math.max(64, Math.floor(budget / Math.max(1, big.length)) - 256)
+  for (const [k, v] of Object.entries(keep)) {
+    if (v === null || typeof v !== 'object' || size(v) <= each) { out[k] = v; continue }
+    cut.push(k)
+    const note = `${k === 'staged' ? '이 run의 후보 단계(staged)' : k}가 커서 일부만 실었어요 — 나머지 내용은 지어내지 마세요(Code Mode면 cm_inspect로 run 기록을 보세요)`
+    if (Array.isArray(v)) {
+      const items: unknown[] = []; let used = 2
+      for (const x of v) { const n = size(x) + 1; if (used + n > each) break; items.push(x); used += n }
+      out[k] = { items, omitted: { count: v.length, shown: items.length, note } }
+    } else out[k] = { omitted: { chars: size(v), note } }
+  }
+  return { keep: out, cut }
+}
+/** keep에서 단순 값만(마지막 최소 반환용) */
+const scalars = (keep: Record<string, unknown>) => Object.fromEntries(Object.entries(keep).filter(([, v]) => v === null || typeof v !== 'object'))
+
+/** 작품 읽기 글(늘 온전한 JSON · 상한 안 · keep은 늘 — 너무 크면 줄인 표시와 함께) */
+export function readWorkText(graph: Graph & Record<string, unknown>, sequencer: Seq, keep0: Record<string, unknown> = {}, range: ReadRange = {}, max = READ_MAX_CHARS): string {
   const focus = range.focus ?? []
   const nodeFocus = focus.filter((id) => graph.nodes.some((n) => n.id === id))
   const trackFocus = new Set(focus.filter((id) => !!sequencer?.tracks.some((t) => t.id === id)))
+  const unknownFocus = focus.filter((id) => !nodeFocus.includes(id) && !trackFocus.has(id))
   const ranged = focus.length > 0 || range.hops !== undefined
-  const whole = { ...graph, sequencer, ...keep }
+  const whole = { ...graph, sequencer, ...keep0 }
   if (!ranged && size(whole) <= max) return JSON.stringify(whole)
-  // 시퀀서: 작으면 그대로, 크면(또는 트랙만 골랐으면) 요약
-  let seq: unknown = sequencer
-  if (sequencer && (size(sequencer) > SEQ_SHARE || (trackFocus.size > 0 && size(whole) > max))) seq = shortSeq(sequencer, trackFocus)
-  const how = 'app_read_work {"focus":["<node or track id>"],"hops":0..6} 로 고른 것 둘레를 전문으로 다시 읽을 수 있어요'
-  const extra = size({ sequencer: seq, ...keep, partial: { note: '', how } }) + 64
-  // 노드를 고르지 않고 트랙만 골랐으면 그래프는 상한 규칙대로(범위 강제 아님)
-  const rangeNodes = ranged && (nodeFocus.length > 0 || trackFocus.size === 0)
-  const hops = range.hops !== undefined ? Array.from({ length: range.hops + 1 }, (_, i) => range.hops! - i) : undefined
-  const f = fitGraph(graph, nodeFocus, max, { range: rangeNodes, extra, ...(hops ? { hops } : {}) })
+  const { keep, cut: cutKeep } = fitKeep(keep0, Math.floor(max / 4))
+  // 시퀀서: 범위 읽기면(작아도) 고른 트랙만 전부 · 아니면 클 때만 요약 — 검토 FX-03③
+  const seq: unknown = sequencer && (ranged || size(sequencer) > SEQ_SHARE) ? shortSeq(sequencer, trackFocus) : sequencer
   const cutSeq = seq !== sequencer
-  if (f.fit.fit !== 'too-large') {
-    const g = f.graph as Graph & { omitted?: { note: string } }
-    const cut = f.fit.fit === 'around' || cutSeq
-    const out = { ...g, sequencer: seq, ...keep, ...(cut ? { partial: { note: [g.omitted ? '그래프 일부만(omitted 참고)' : '', cutSeq ? '시퀀서 일부만(sequencer.omitted 참고)' : ''].filter(Boolean).join(' · '), how } } : {}) }
-    if (size(out) <= max) return JSON.stringify(out)
+  const how = 'app_read_work {"focus":["<node or track id>"],"hops":0..6} 로 고른 것 둘레를 전문으로 다시 읽을 수 있어요'
+  const partial = (graphCut: boolean, extraNote = '') => ({ note: [graphCut ? '그래프 일부만(omitted 참고)' : '', cutSeq ? '시퀀서 일부만(sequencer.omitted 참고)' : '', ...cutKeep.map((k) => `${k} 일부만(${k}.omitted 참고)`), extraNote].filter(Boolean).join(' · '), how, ...(unknownFocus.length ? { unknownFocus } : {}) })
+  const fits = (o: unknown) => { const t = JSON.stringify(o); return t.length <= max ? t : null }
+  let g: (Graph & { omitted?: unknown }) | null = null
+  if (ranged && !nodeFocus.length && trackFocus.size) {
+    // 트랙만 골랐으면 그래프는 범위 밖 — 이름·종류만(작아도)
+    g = { ...graph, nodes: [], edges: [], omitted: { note: `범위 읽기(트랙만 고름) — 그래프 ${graph.nodes.length}노드는 이름·종류만(포트·값·식 없음), 연결 ${graph.edges.length}개는 싣지 않았어요 — 지어내지 마세요`, nodes: graph.nodes.length, edges: graph.edges.length, list: graph.nodes.map((n) => ({ id: n.id, label: n.label, kind: n.kind })) } }
+    if (!fits({ ...g, sequencer: seq, ...keep, partial: partial(true) })) g = null
+  } else {
+    const extra = size({ sequencer: seq, ...keep, partial: partial(true) }) + 64
+    const hops = range.hops !== undefined ? Array.from({ length: range.hops + 1 }, (_, i) => range.hops! - i) : undefined
+    const f = fitGraph(graph, nodeFocus, max, { range: ranged, extra, ...(hops ? { hops } : {}) })
+    if (f.fit !== 'too-large') g = f.graph
   }
-  // 마지막: 그림 없이 온전한 작은 JSON(지어내지 않게 — 무엇이 얼마나 있는지만)
+  if (g) {
+    const cut = !!g.omitted || cutSeq || cutKeep.length > 0 || unknownFocus.length > 0
+    const t = fits({ ...g, sequencer: seq, ...keep, ...(cut ? { partial: partial(!!g.omitted) } : {}) })
+    if (t) return t
+  }
+  // 마지막: 그림 없이 온전한 작은 JSON — 단계마다 길이를 다시 잼(검토 FX-03②)
   const byKind: Record<string, number> = {}
   for (const n of graph.nodes) byKind[n.kind] = (byKind[n.kind] ?? 0) + 1
-  const tiny = {
-    partial: { note: `작품이 너무 커서(${size(whole).toLocaleString('en')}자 > ${max.toLocaleString('en')}자) 둘레만으로도 다 못 실었어요 — 노드·연결·값은 싣지 않았으니 지어내지 마세요`, how },
-    nodes: [], edges: [], omitted: { note: '노드 내용 없음 — 종류별 개수만', nodes: graph.nodes.length, edges: graph.edges.length, byKind },
-    sequencer: sequencer ? { tracks: sequencer.tracks.length, omitted: { note: '시퀀서 내용 없음 — 트랙 수만' } } : null,
-    ...keep,
-  }
-  const t = JSON.stringify(tiny)
-  return t.length <= max ? t : JSON.stringify({ partial: tiny.partial, omitted: tiny.omitted, keepOmitted: Object.keys(keep) })
+  const note = `작품이 너무 커서(${size(whole).toLocaleString('en')}자 > ${max.toLocaleString('en')}자) 둘레만으로도 다 못 실었어요 — 노드·연결·값은 싣지 않았으니 지어내지 마세요`
+  const base = { nodes: [], edges: [] }
+  const seqCount = sequencer ? { tracks: sequencer.tracks.length, omitted: { note: '시퀀서 내용 없음 — 트랙 수만' } } : null
+  const kinds = Object.keys(byKind).length
+  for (const o of [
+    { partial: partial(true, note), ...base, omitted: { note: '노드 내용 없음 — 종류별 개수만', nodes: graph.nodes.length, edges: graph.edges.length, byKind }, sequencer: seqCount, ...keep },
+    { partial: partial(true, note), ...base, omitted: { note: `노드 내용 없음 — 종류(${kinds}가지)가 많아 개수만`, nodes: graph.nodes.length, edges: graph.edges.length, kinds }, sequencer: seqCount, ...keep },
+    { partial: { note: `${note} · 후보·기록 같은 큰 칸도 뺐어요(단순 값만)`, how }, ...base, omitted: { nodes: graph.nodes.length, edges: graph.edges.length, kinds }, sequencer: seqCount, ...scalars(keep0) },
+  ]) { const t = fits(o); if (t) return t }
+  return fits({ partial: { note: '작품이 너무 커서 아무것도 싣지 못했어요 — 지어내지 마세요' }, ...scalars(keep0) }) ?? '{"partial":{"note":"too large"}}'
 }

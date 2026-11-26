@@ -45,4 +45,34 @@ describe('FX-03 readWorkText', () => {
     expect(readRange({ hops: -1 })).toEqual({})
     expect(readRange(null)).toEqual({})
   })
+  it('검토 FX-03①: 후보(staged)가 아주 커도 revision은 늘 남고 staged는 정직하게 줄여 표시 · 마지막 반환도 상한 안', () => {
+    const staged = Array.from({ length: 300 }, (_, i) => ({ add: 'expr', as: `s${i}`, code: 'z'.repeat(1000) }))
+    for (const g of [chain(3), chain(400)]) {
+      const t = readWorkText(g, seq(2, 3), { revision: '9', staged }, {}, 150_000)
+      expect(t.length).toBeLessThanOrEqual(150_000)
+      const j = JSON.parse(t)
+      expect(j.revision).toBe('9')
+      expect(j.staged.omitted.count).toBe(300); expect(j.staged.omitted.note).toMatch(/후보/)
+      expect(Array.isArray(j.staged.items)).toBe(true); expect(j.staged.items.length).toBeLessThan(300)
+      expect(j.partial.note).toMatch(/staged/)
+    }
+  })
+  it('검토 FX-03②: 종류가 아주 많아 종류별 개수도 넘치면 마지막 반환도 다시 재서 상한 안 · revision 남음', () => {
+    const g = { nodes: Array.from({ length: 3000 }, (_, i) => ({ id: `n${i}`, label: 'x', kind: `kind-${i}-${'k'.repeat(40)}`, code: 'y'.repeat(50) })), edges: [], kinds: [] }
+    const t = readWorkText(g, null, { revision: '4', staged: [] }, {}, 20_000)
+    expect(t.length).toBeLessThanOrEqual(20_000)
+    const j = JSON.parse(t)
+    expect(j.revision).toBe('4'); expect(j.omitted.nodes).toBe(3000); expect(j.partial.note).toMatch(/지어내지/)
+  })
+  it('검토 FX-03③: 작아도 focus 범위대로 — 트랙 하나를 고르면 그 트랙만 클립 전부 · 나머지 트랙은 요약 · 그래프는 이름·종류만 · 모르는 id는 말함', () => {
+    const j = JSON.parse(readWorkText(chain(3), seq(2, 3), {}, { focus: ['t1', 'nope'] }))
+    expect(j.sequencer.tracks[1].clips).toHaveLength(3)
+    expect(j.sequencer.tracks[0].clips).toMatchObject({ count: 3 })
+    expect(j.nodes).toEqual([]); expect(j.omitted.list).toHaveLength(3); expect(j.omitted.note).toMatch(/범위 읽기/)
+    expect(j.partial.unknownFocus).toEqual(['nope'])
+    const k = JSON.parse(readWorkText(chain(3), seq(2, 3), {}, { focus: ['n1'], hops: 0 }))
+    expect(k.nodes.map((x: { id: string }) => x.id)).toEqual(['n1'])
+    expect(k.sequencer.tracks[0].clips).toMatchObject({ count: 3 }) // 노드만 골랐으면 시퀀서도 범위 밖 = 요약
+  })
 })
+
