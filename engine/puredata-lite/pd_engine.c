@@ -166,6 +166,9 @@ int pde_presym(int len) {
   memcpy(one, pde_buf, len); one[len] = 0;
   return pde_sym(one) ? 1 : 0;
 }
+/* (검토 4차 3) 미리 등록 전에 보는 것 — 만들지 않음: pde_buf 앞 len바이트 글이 이미 기호인가(1/0) · 그 이름의 [r]가 있나(1/0) */
+int pde_symknown(int len) { char one[PDE_SYMMAX]; if (!pde_ready || len <= 0 || len >= PDE_SYMMAX) return 0; memcpy(one, pde_buf, len); one[len] = 0; return pde_symfind(one) ? 1 : 0; }
+int pde_hasrecv(int len) { char one[PDE_SYMMAX]; t_symbol *x; if (!pde_ready || len <= 0 || len >= PDE_SYMMAX) return 0; memcpy(one, pde_buf, len); one[len] = 0; x = pde_symfind(one); return x && x->s_thing ? 1 : 0; }
 /* 수 사건의 선택자 기호 주소(&s_float) — 앱이 이름을 몰라도 수 사건을 가르게 */
 double pde_sfloat(void) { return (double)(size_t)&s_float; }
 int pde_newsym_max(void) { return PDE_NEWSYM_MAX; }

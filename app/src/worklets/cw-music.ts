@@ -2,7 +2,7 @@
  * 음악 처리기(AudioWorklet 'cw-music', MUSIC-V1 · MUSIC-PRO 3). **이 파일이 처리기 묶음의 입구**다 — tools/music-worklet-bundle.ts가 rolldown으로
  * 이 파일과 가져오는 것(재생기·계획기·엔진·랙)을 IIFE 글 하나로 묶어 assets/cw-music-worklet.js로 내보낸다(vite.config cwWorklets · 개발 서버도 같은 글).
  * 시퀀서 시계는 여기 있다: MusicPlayer(loop/music-player.ts)가 소리 스레드 안에서 스스로 계획한다 — 메인 스레드(화면)가 멈춰도 놓치지 않음.
- * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01) · pd-ev-back(RUE P1-msg 사건 칸 돌려받기)
+ * 메시지(모두 epoch를 가짐 — 다른 세대는 버리고 셈): music(작품 바뀜) · play · stop · fill · sample · drop · probe · ping · cardinal-wasm(카디널 엔진 wasm 모듈 — CARDINAL-WASM-01) · pd-wasm · pd-send(앱 안 Pure Data — PD-LITE-01)
  *  · rec-start · rec-buf · rec-stop(FX-12 들은 그대로 녹음: 이 처리기가 내는 마스터 출력을 조각으로 메인에 — 조각 버퍼는 메시지 처리에서만 만들고(블록마다 할당 없음 — 조각이 찰 때 메시지 하나만) 메인이 돌려줌, 모자라면 버린 프레임을 셈).
  * 보고(report)는 약 4096프레임마다 한 번: 적용·놓침·넘침·보이스·미터 + 새로 계획한 이벤트·편집 기록·구간. play·편집 직후에는 구간(seg)을 바로 알림.
  * 구간·보고에는 재생 번호(run — play 메시지가 줌)가 실림: 멈춘 동안의 보고에도 지난 재생의 구간이 남아 있기 때문(PLAY-START-01).
@@ -80,7 +80,6 @@ class CwMusic extends AudioWorkletProcessor {
         this.pdNote = m ? 'ok' : this.pdNote || 'no bytes'
         setPdModule(m); this.p.refreshGraph(); break
       }
-      case 'pd-ev-back': if (typeof d.track === 'string') { const m = this.evBack; m.evBack = d.buf; this.e.rackMessage(d.track, m); m.evBack = null } break // RUE P1-msg: 메인이 다 읽은 사건 칸을 돌려줌(전할 객체는 한 벌을 고쳐 씀)
       case 'pd-send': if (typeof d.track === 'string') { if (Array.isArray(d.atoms)) { const m = this.pdMsg; m.send = d.name; m.atoms = d.atoms; m.at = d.at; this.e.rackMessage(d.track, m); m.atoms = null } else this.e.rackMessage(d.track, { send: d.name, v: d.v }) } break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd) · RUE P1-msg: atoms(symbol·list·bang·anything)·at(엔진 프레임)
       case 'rec-start': { // 조각 버퍼를 여기서(메시지 처리) 미리 만듦 — 그리기 중 할당 없음
         const size = Math.max(1024, Math.min(1 << 18, (d.size | 0) || 16384)), n = Math.max(2, Math.min(64, (d.pool | 0) || 16))
@@ -106,9 +105,8 @@ class CwMusic extends AudioWorkletProcessor {
     }
   }
   /** RUE P1-msg: 받은 메시지를 커널에 전할 객체(한 벌 — 커널은 그 자리에서 칸에 옮겨 담음). 받은 메시지 자체(역직렬화)는 플랫폼 몫 */
-  private evBack: { evBack: unknown } = { evBack: null }
   private pdMsg: { send: unknown; atoms: unknown; at: unknown } = { send: '', atoms: null, at: undefined }
-  /** RUE P1-msg: 보고의 Pd 사건 칸(trackEv[트랙].b — pd-ev.ts)을 옮김(복사하지 않음 · 메인이 'pd-ev-back'으로 돌려줌). 목록은 한 벌을 고쳐 씀 */
+  /** RUE P1-msg: 보고의 Pd 사건 칸(trackEv[트랙].b — pd-ev.ts)을 옮김(복사하지 않음 · 돌려받지 않음 — 보고마다 쓴 만큼의 새 칸). 목록은 한 벌을 고쳐 씀 */
   private moves: ArrayBuffer[] = []
   private evMoves(r: Msg): ArrayBuffer[] {
     this.moves.length = 0

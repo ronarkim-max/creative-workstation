@@ -38,7 +38,7 @@ export function pdSourceState(p: Project | undefined, path: string, chan: string
 export const pdSourceWhy = (s: PdSourceState, chan: string) => s === 'no-track' ? '원천 없음 — 그 Pd 트랙이 작품에 없어요' : s === 'no-send' ? `원천 없음 — Pd 패치에 [s ${chan}]가 없어요` : ''
 export const pdLabel = (chan: string) => (chan.startsWith(PD_OUT_PREFIX) ? chan.slice(PD_OUT_PREFIX.length) : chan)
 
-/** RUE P1-msg: Pd → 앱 사건(처리기 보고 trackEv[트랙] = pd-ev.ts 묶음 — 칸은 다 읽고 처리기에 돌려줌). 연속 값(values)과 따로 쌓음.
+/** RUE P1-msg: Pd → 앱 사건(처리기 보고 trackEv[트랙] = pd-ev.ts 묶음). 연속 값(values)과 따로 쌓음.
  *  읽기는 pd-ev.ts pdEvReader(트랙마다): gen = 메인이 매기는 세대(처리기 시작 id·엔진 세대가 바뀌면 +1 — 처리기를 다시 띄워도 놓치지 않음) · 커서 (gen, seq) ·
  *  사건과 수를 따로 최근 PD_OUT_EV_KEEP개씩(수 폭주가 bang을 밀어내지 않게) · 이름을 모르는 사건도 '?'로 두고 셈. */
 export type PdOutEvent = PdEvent
@@ -70,10 +70,9 @@ export const pdOut = {
     }
     if (changed) bump()
   },
-  /** RUE P1-msg: 처리기 보고의 trackEv(트랙 → 사건 묶음)를 읽음 → 다 읽은 칸(처리기에 'pd-ev-back'으로 돌려줄 것) */
-  receiveEv(trackEv: unknown): { track: string; buf: Float64Array }[] {
-    const back: { track: string; buf: Float64Array }[] = []
-    if (!trackEv || typeof trackEv !== 'object') return back
+  /** RUE P1-msg: 처리기 보고의 trackEv(트랙 → 사건 묶음)를 읽음(칸은 돌려주지 않음) */
+  receiveEv(trackEv: unknown): void {
+    if (!trackEv || typeof trackEv !== 'object') return
     let changed = false
     for (const [tid, v] of Object.entries(trackEv as Record<string, unknown>)) {
       if (!isPack(v)) continue
@@ -81,10 +80,8 @@ export const pdOut = {
       let log = evLog.get(path); if (!log) { log = pdEvReader(PD_OUT_EV_KEEP); evLog.set(path, log) }
       const got = log.read(v, (e) => e.name.startsWith(PD_OUT_PREFIX))
       if (got.length || v.drop || v.fdrop || v.symOver) changed = true
-      if (v.b) back.push({ track: tid, buf: v.b })
     }
     if (changed) bump()
-    return back
   },
   get(path: string, chan: string) { return values.get(key(path, chan)) ?? null },
   /** RUE P1-msg: 그 트랙(경로)의 사건 중 커서 (gen, seq)보다 뒤인 것(사건·수를 차례대로 합침) · chan을 주면 그 [s 이름]만 */

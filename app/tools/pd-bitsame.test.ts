@@ -37,7 +37,7 @@ function kernel(patch: string) {
   const k = pdKernel(48000, () => mod as never), p = k.build({ engine: 'pd', patch }, null), L = new Float32Array(1024), R = new Float32Array(1024), seen: string[] = []
   let events = 0
   const kk = k as unknown as { events?: (p: unknown) => { n: number; b: Float64Array } | null; message: (p: unknown, m: unknown) => boolean }
-  const drain = () => { const pk = kk.events?.(p); if (pk) { for (let i = 0; i < pk.n; i += 6 + 2 * pk.b[i + 4]!) events++; kk.message(p, { evBack: pk.b }) } }
+  const drain = () => { const pk = kk.events?.(p); if (pk) { for (let i = 0; i < pk.n; i += 6 + 2 * pk.b[i + 4]!) events++ } }
   for (let f = 0; f < 48000; f += 1024) { if (f === 2048) k.noteOn(p, 1, 60, 0.8); if (f === 9216) k.noteOff(p, 1); k.process(p, L, R, 0, 1024, { frame0: f }); seen.push(JSON.stringify(k.outputs(p)), h(L), h(R)); drain() }
   const can = !!kk.events && ((p as unknown as { eng?: { M?: { evCap(): number } } }).eng?.M?.evCap() ?? 0) > 0 // 사건 길이 있는 판(새 커널 + 새 wasm)만 사건 수를 봄(2차 1 — 옛 wasm은 PCM만)
   return { hash: createHash('sha256').update(seen.join('|')).digest('hex').slice(0, 16), events: can ? events : -1 }

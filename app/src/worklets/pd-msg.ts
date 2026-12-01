@@ -106,6 +106,10 @@ export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
       const b = inb(); for (let i = 0; i < w.length; i++) b[i] = w.charCodeAt(i)
       return x.pde_presym(w.length) as number
     },
+    /** (4차 3) 미리 보기 — 만들지 않음: 이미 있는 기호인가 · 그 이름의 [r]가 있나(예전 wasm: 둘 다 true — 그 판은 보낼 때 정함) */
+    symKnown(w: string): boolean { if (!x.pde_symknown) return true; if (!okWord(w)) return false; const b = inb(); for (let i = 0; i < w.length; i++) b[i] = w.charCodeAt(i); return x.pde_symknown(w.length) === 1 },
+    hasRecv(w: string): boolean { if (!x.pde_hasrecv) return true; if (!okWord(w)) return false; const b = inb(); for (let i = 0; i < w.length; i++) b[i] = w.charCodeAt(i); return x.pde_hasrecv(w.length) === 1 },
+    newSymMax: (): number => (x.pde_newsym_max ? (x.pde_newsym_max() as number) : Infinity),
     /** 수 사건 선택자 주소(예전 wasm: 모름) */
     sfloat: (): number | undefined => (x.pde_sfloat ? (x.pde_sfloat() as number) : undefined),
     /** Pd getbytes·resizebytes 수(시험용 관측 — 세지 않는 판 −1) */
@@ -125,6 +129,8 @@ export function msgQueue() {
   let count = 0, nfree = PD_MSG_Q
   return {
     get count() { return count },
+    /** 남은 칸(넣기 전에 봄 — 4차 3) */
+    get free() { return nfree },
     /** 넣기 → false면 칸이 참(원자는 미리 검사한 것) */
     push(nm: string, a: ArrayLike<PdAtom>, t: number): boolean {
       if (!nfree) return false

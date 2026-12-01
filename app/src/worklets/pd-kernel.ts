@@ -136,7 +136,7 @@ export interface PdHealth { late: number; overflow: number; note: string; buildi
   /** 지금 걸린 보이스(번호 i+1 = 비트 i) */ held: number
   /** RUE P1-msg: 시각 메시지를 늦게(지난 시각 → 블록 처음) · 앞당겨(예약 칸 모자람 → 시각 전 블록 처음) 보낸 수 · 받는 곳 없음 · 잘못 · 큐가 차서 버린 수 · Pd → 앱 사건 칸이 넘쳐 버린 수(누적) */
   msgLate: number; msgEarly: number; msgNoRecv: number; msgBad: number; msgDrop: number; evDrop: number
-  /** 새 기호 상한에 걸려 안 보낸 메시지 · 엔진 준비 안 됨·예전 wasm · 사건 칸이 안 돌아와 C에서 기다림 · 이름 없이 간 기호 수 · 1000자 넘어 잘린 기호 수 */ msgSymCap: number; msgNoEngine: number; evWait: boolean; evSymOver: number; evSymCut: number }
+  /** 새 기호 상한에 걸려 안 보낸 메시지 · 엔진 준비 안 됨·예전 wasm · 이름 없이 간 기호 수 · 1000자 넘어 잘린 기호 수 */ msgSymCap: number; msgNoEngine: number; evSymOver: number; evSymCut: number }
 /** music-dsp가 주는 미리 보기: [from, to) 프레임 안 이 트랙의 음 켬(k 3)·끔(k 0)을 큐 차례대로. visit이 true면 미리 보냄(그 프레임에 다시 부르지 않음) */
 export type PdAhead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean) => void
 // 받지 못한 이유(고정 글 — 소리 스레드에서 글을 만들지 않음)
@@ -305,15 +305,22 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
    *  at이 있으면 큐에 두었다가 그 블록에서 표본 오프셋으로(지난 시각은 블록 처음 · 늦음), 없으면 바로. 받지 않으면 false(큐가 차면 msgDrop) */
   function message(p: P, m: any): boolean {
     if (!p.eng || !m || typeof m !== 'object') return false
-    if (m.evBack !== undefined) return !!p.ev && p.ev.back(m.evBack) // 메인이 다 읽고 돌려준 사건 칸(pd-ev.ts)
+    if (m.evBack !== undefined) return false // (예전 사건 칸 돌려받기 — 이제 돌려받지 않음, pd-ev.ts)
     if (typeof m.send === 'string' && typeof m.v === 'number' && Number.isFinite(m.v) && m.atoms === undefined) return p.eng.send(m.send, m.v)
     if (!okWord(m.send) || !okAtoms(m.atoms)) { p.msgC[3]!++; return false }
     if (!p.ev && !p.eng.M.evCap()) { p.msgC[5]!++; return false } // 예전 wasm: 새 메시지 길 없음
     const a = m.atoms as PdAtom[]
     if (m.at !== undefined && !(typeof m.at === 'number' && Number.isFinite(m.at))) { p.msgC[3]!++; return false } // 시각이 있는데 수가 아님(NaN 등) — '바로'로 바꾸지 않고 거절(3차 5)
     if (m.at !== undefined) {
+      // (4차 3) 미리 등록 전에 거절할 것부터 — 큐가 참 · 받는 [r]가 없음(바로 보낼 때와 같은 분류) · 새 기호가 상한을 넘음(하나도 등록하지 않음)
+      const M = p.eng.M
+      if (!p.mq.free) { p.msgDrop++; return false }
+      if (!M.hasRecv(m.send)) { p.msgC[2]!++; return false }
+      let need = 0
+      for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w !== 'string' || M.symKnown(w)) continue; let dup = false; for (let j = 0; j < i; j++) if (a[j] === w) { dup = true; break } if (!dup) need++ }
+      if (need && M.newSyms() + need > M.newSymMax()) { p.msgC[4]!++; return false }
       // 준비 단계(3차 2): 처음 보는 글은 지금(메시지 받을 때 — 그리기 밖) 기호표에 → 그리기 안 보내기는 늘 있는 기호만
-      for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w === 'string' && p.eng.M.presym(w) === 0) { p.msgC[4]!++; return false } }
+      for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w === 'string') M.presym(w) }
       if (p.mq.push(m.send, a, m.at)) return true
       p.msgDrop++; return false
     }
@@ -340,7 +347,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */
     health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: p.dspMs, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p), msgLate: p.msgC[0]!, msgEarly: p.msgC[1]!, msgNoRecv: p.msgC[2]!, msgBad: p.msgC[3]!, msgSymCap: p.msgC[4]!, msgNoEngine: p.msgC[5]!, msgDrop: p.msgDrop,
-      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evWait: !!p.ev && p.ev.waiting && !!p.eng && p.eng.M.evCount() > 0, evSymOver: p.ev ? p.ev.symOver : 0, evSymCut: p.ev ? p.ev.symCut : 0 }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
+      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evSymOver: p.ev ? p.ev.symOver : 0, evSymCut: p.ev ? p.ev.symCut : 0 }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
   }
 }
 

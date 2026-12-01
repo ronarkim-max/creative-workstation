@@ -1,45 +1,46 @@
 /**
- * RUE P1-msg 검토 2차 1 · 3차 1·2 — 소리 스레드 새 할당.
- * ① 실제 전송 길(tools/pd-msg-gc.ts: Worker + 진짜 MessagePort + 묶음 cw-music + 메인 pdOut.receiveEv·'pd-ev-back'): 진짜 사건 칸은 어느 구간이든 늘 돌려줌.
- *    전체 보낸 메시지 수 = 받은 사건 수(정확히) · B 구간마다 사건이 흐름·칸을 돌려받음·끝 health 손실 0·기다림 아님 — 새 길이 멈춘 채 통과하지 않게.
- *    짝 셋 평균 |B − C| < 0.8 MB/6000블록(C = 같은 수·꼴 받는 메시지 + 같은 크기 칸 옮김) · S(블록마다 약 1 KB) − C > 2.5 MB(감도).
- *    잰 값(11-27): B − C 평균 +0.40·+0.44 MB ≈ 보고당 약 2 KB — 묶음을 보고에 실어 옮기는(직렬화·transfer) 몫. JS 코드 몫은 ②에서 ~0.
- * ② 연속 값 길(커널 직접 — 전송 빼고): [snapshot~] 수 사건이 블록마다 나는 패치에서 사건 묶음 받기·돌려주기를 하든 안 하든 JS 할당 차이 < 0.05 MB/60000블록.
- *    (전송 자체 — 묶음 직렬화·돌려받는 메시지 역직렬화 — 는 플랫폼 몫이라 ①의 C로 잼. 기록: PD_ENGINE_RUN 8-3)
- * 한계(정직하게): 힙 사용량 + GC가 비운 양(v8 GCProfiler)으로 잰 Node 추정치. Chrome 오디오 스레드 증명 아님 · 잡음(±0.15 MB/6000블록) 밑은 '0'이라 못 함.
+ * RUE P1-msg 소리 스레드 할당 — 사용자 승인 11-27(DECISION_REQUESTS 끝 "예외 승인 (권장)", USER_ACTION_QUEUE FC-9):
+ *   같은 기호 재사용 경로 할당 0 · 처음 보는 기호는 엔진당 4096개 상한 · 숫자 사건 보고는 보고 1회(약 85 ms = 4096프레임)당 ≤ 2.3 KB.
+ * ① 실제 전송 길(tools/pd-msg-gc.ts: Worker + 진짜 MessagePort + 묶음 cw-music + 메인 pdOut.receiveEv): 메시지마다 고유 번호 → 받은 사건의 번호로 빠짐·겹침·엉뚱함을 따로 셈(4차 5) ·
+ *    짝마다(평균 아님 — 4차 2) |B − C| ≤ 2.3 KB × 보고 수(6000블록 = 187.5 보고 → 0.43 MB).
+ * ② 연속 값 길 전체(rack-extras·보고·실제 전송 — 4차 6): 옛 판(ui-r5 — P1-msg 전, 임시 git worktree)과 새 판을 같은 일꾼·같은 [snapshot~] 패치로 → 구간마다 새 − 옛 ≤ 2.3 KB × 보고 수.
+ *    `node --single-threaded`로 돌려 되풀이해도 같은 바이트(측정 잡음 0 — 11-27 네 번 같음). 그래서 여유를 더하지 않고 승인값 그대로 씀. 첫 구간(데우기)도 포함.
+ * 한계: 힙 사용량 + GC가 비운 양(v8 GCProfiler)으로 잰 Node 추정치(Chrome 오디오 스레드 증명 아님) · 감도 S − C > 2.5 MB로 재는 법이 잡음을 확인.
  */
-import { spawnSync } from 'node:child_process'
+import { spawnSync, execFileSync } from 'node:child_process'
+import { existsSync, rmSync, symlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 
-it('① 실제 전송 길: 새 길(시각 메시지·사건 묶음 옮김·돌려받음)이 대조와 정한 허용 차이 안 · 새 길이 실제로 돌았음(사건 수 정확히) · 감도 대조는 잡힘', () => {
-  const r = spawnSync(process.execPath, [resolve('tools/pd-msg-gc.ts'), '6000'], { encoding: 'utf8', timeout: 400000 })
+const KB_PER_REPORT = 2.3e3, REPORTS = (6000 * 128) / 4096, LIMIT = KB_PER_REPORT * REPORTS
+const run = (args: string[]) => {
+  const r = spawnSync(process.execPath, ['--single-threaded', resolve('tools/pd-msg-gc.ts'), '6000', ...args], { encoding: 'utf8', timeout: 600000, env: { PATH: process.env.PATH, HOME: process.env.HOME } }) // 시험 러너의 환경(NODE_ENV=test 등)이 묶음 동작을 바꾸지 않게 · --single-threaded: V8 최적화를 같은 차례로(되풀이해도 같은 바이트 — 동시 최적화 시점에 따라 바탕이 57/106 MB로 갈리던 것)
   expect(r.status, r.stderr).toBe(0)
-  const m = /@@RESULT (.*)/.exec(r.stdout); expect(m, r.stdout).toBeTruthy()
-  const R = JSON.parse(m![1]!) as Record<string, { bytes: number; sent: number; events: number; backs: number; health: { evDrop: number; msgDrop: number; evWait: boolean } }>
-  console.log('PD_ALLOC', JSON.stringify(Object.fromEntries(Object.entries(R).filter(([k]) => k !== 'total').map(([k, v]) => [k, +(v.bytes / 1e6).toFixed(3)]))))
-  for (const b of ['1B', '3B', '5B', '7B']) {
-    expect(R[b]!.sent).toBeGreaterThan(1000)
-    expect(R[b]!.events).toBeGreaterThan(R[b]!.sent * 0.9) // 구간 안에서도 새 길이 돎(늦게 닿은 메시지는 이웃 구간으로 밀릴 수 있어 구간별은 ±)
-    expect(R[b]!.backs).toBeGreaterThan(100)
-    expect(R[b]!.health).toEqual({ evDrop: 0, msgDrop: 0, evWait: false })
-  }
-  const T = (R as unknown as { total: { sent: number; events: number } }).total
-  expect(T.sent).toBeGreaterThan(5000); expect(T.events).toBe(T.sent) // 사건 전송량 정확히(하나라도 멈추거나 잃으면 실패)
-  const pairs = [['3B', '4C'], ['5B', '6C'], ['7B', '8C']] as const, d = pairs.map(([b, c]) => R[b]!.bytes - R[c]!.bytes), mean = d.reduce((a, x) => a + x, 0) / d.length
-  console.log('PD_ALLOC_BC', d.map((x) => +(x / 1e6).toFixed(3)), +(mean / 1e6).toFixed(3))
-  // 허용 차이 근거(총괄 11-27 (a) — 사용자 확인 후보 USER_ACTION_QUEUE FC-8 · 계획 §10 수용 기준 4 풀이 · PD_ENGINE_RUN 8-3):
-  // 묶음을 보고에 실어 옮기는 postMessage 직렬화·transfer·돌려받기 = 기존 보고 경로 예외(music-dsp.ts:16)와 같은 범주.
-  // 잰 값 +0.35 MB/6000블록(보고 187개 ≈ 1.9 KB/보고, 실제 앱 연속 값 길은 약 2.3 KB/보고) · 커널 JS 몫 ≈ 0(②). 한계 0.8 MB ≈ 4.3 KB/보고 — 이보다 크면 다시 판단
-  expect(Math.abs(mean)).toBeLessThan(0.8e6) // 양쪽 한계(3차 1)
-  expect(R['9S']!.bytes - R['8C']!.bytes).toBeGreaterThan(2.5e6)
-}, 600000)
+  return JSON.parse(/@@RESULT (.*)/.exec(r.stdout)![1]!) as Record<string, { bytes: number; sent: number; events: number; backs: number; pd: boolean; health: { evDrop: number; msgDrop: number } }> & { total: { sent: number; events: number; missing: number; dup: number; stray: number } }
+}
 
-it('② 연속 값 길(커널 직접 · 따로 프로세스): 수 사건 묶음을 받고 돌려줘도 커널 JS 할당 차이 < 0.05 MB/60000블록', () => {
-  const r = spawnSync(process.execPath, [resolve('tools/pd-msg-alloc-cont.ts')], { encoding: 'utf8', timeout: 120000 })
-  expect(r.status, r.stderr).toBe(0)
-  const c = JSON.parse(/@@CONT (.*)/.exec(r.stdout)![1]!) as { off: number; on: number; n: number }
-  console.log('PD_ALLOC_CONT', JSON.stringify(c))
-  expect(c.n).toBeGreaterThan(100000) // 수 사건이 실제로 흘렀음
-  expect(Math.abs(c.on - c.off)).toBeLessThan(0.05e6)
-}, 180000)
+it('① 실제 전송 길: 메시지 하나하나가 사건으로(빠짐·겹침 0) · 짝마다 |B − C| ≤ 2.3 KB/보고 · 감도 대조는 잡힘', () => {
+  const R = run([])
+  console.log('PD_ALLOC', JSON.stringify(Object.fromEntries(Object.entries(R).filter(([k]) => k !== 'total').map(([k, v]) => [k, +((v as { bytes: number }).bytes / 1e6).toFixed(3)]))), JSON.stringify(R.total))
+  for (const k of ['1B', '3B', '5B', '7B', '4C', '6C', '8C']) expect(R[k]!.pd).toBe(true)
+  expect(R.total.sent).toBeGreaterThan(5000)
+  expect(R.total).toMatchObject({ events: R.total.sent, missing: 0, dup: 0, stray: 0 })
+  for (const b of ['1B', '3B', '5B', '7B']) { expect(R[b]!.events).toBeGreaterThan(R[b]!.sent * 0.9); expect(R[b]!.backs).toBeGreaterThan(100); expect(R[b]!.health).toMatchObject({ evDrop: 0, msgDrop: 0 }) }
+  for (const [b, c] of [['3B', '4C'], ['5B', '6C'], ['7B', '8C']] as const) expect(Math.abs(R[b]!.bytes - R[c]!.bytes)).toBeLessThanOrEqual(LIMIT)
+  expect(R['9S']!.bytes - R['8C']!.bytes).toBeGreaterThan(2.5e6)
+}, 900000)
+
+it('② 연속 값 길 전체(rack-extras·보고·전송): 옛 판(ui-r5) 대비 보고당 증가 ≤ 2.3 KB(승인값)', () => {
+  const repo = resolve('..'), old = '/tmp/pd-bitsame-old-app'
+  if (existsSync(old)) { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', old]); rmSync(old, { recursive: true, force: true }) }
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '--detach', old, 'origin/claude/ui-r5'])
+  try {
+    symlinkSync(resolve('node_modules'), resolve(old, 'app/node_modules'))
+    const O = run(['--app', resolve(old, 'app'), '--patch', 'lfo', '--phases', 'A,A,A,A']), N = run(['--patch', 'lfo', '--phases', 'A,A,A,A'])
+    for (const k of ['1A', '2A', '3A']) { expect(O[k]!.pd).toBe(true); expect(N[k]!.pd).toBe(true) } // 두 판 모두 Pd 엔진이 실제로 돈 구간만 비교
+    const d = ['1A', '2A', '3A'].map((k) => N[k]!.bytes - O[k]!.bytes)
+    console.log('PD_ALLOC_CONT old', ['1A', '2A', '3A'].map((k) => O[k]!.bytes), 'new', ['1A', '2A', '3A'].map((k) => N[k]!.bytes), 'B/report', d.map((x) => Math.round(x / REPORTS)))
+    for (const x of d) expect(x).toBeLessThanOrEqual(LIMIT)
+    expect(N['3A']!.backs).toBeGreaterThan(100) // 새 판에서 수 사건 묶음이 실제로 오감
+  } finally { execFileSync('git', ['-C', repo, 'worktree', 'remove', '--force', old]) }
+}, 900000)

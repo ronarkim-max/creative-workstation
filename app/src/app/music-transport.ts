@@ -134,7 +134,7 @@ export class MusicTransport {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
       if (r.trackOut) pdOut.receive(r.trackOut) // PD-OUT-01: 메인 스레드에서만 — 잇기·그물이 읽음
-      if ((r as { trackEv?: unknown }).trackEv) for (const b of pdOut.receiveEv((r as { trackEv?: unknown }).trackEv)) this.post({ kind: 'pd-ev-back', track: b.track, buf: b.buf }, [b.buf.buffer]) // RUE P1-msg: Pd 사건 — 다 읽은 칸은 처리기에 돌려줌(옮김)
+      if ((r as { trackEv?: unknown }).trackEv) pdOut.receiveEv((r as { trackEv?: unknown }).trackEv) // RUE P1-msg: Pd 사건(칸은 돌려주지 않음 — pd-ev.ts)
       if (r.probe) this.probeData = r.probe
       if (r.seg && this.state === 'playing' && (r as { run?: number }).run === this.run) this.setSeg(r.seg, typeof r.bpm === 'number' ? r.bpm : this.segBpm)
       for (const s of r.sent ?? []) {

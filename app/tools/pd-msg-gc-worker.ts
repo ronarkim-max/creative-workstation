@@ -1,6 +1,6 @@
 /**
  * pd-msg-gc.ts가 띄우는 일꾼(소리 스레드 흉내): 배포본과 같은 묶음 글(cw-music)을 가짜 AudioWorklet 전역에서 돌리되, port는 **진짜 MessagePort**
- * (부모와 MessageChannel — 보고는 진짜 postMessage·transfer, 메인의 'pd-ev-back'·'pd-send'도 진짜로 받음).
+ * (부모와 MessageChannel — 보고는 진짜 postMessage·transfer, 메인의 'pd-send'도 진짜로 받음).
  * 구간마다 새 할당 바이트 = 사용량 차이 + 그 사이 GC가 비운 양(v8 GCProfiler).
  */
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads'
@@ -26,6 +26,7 @@ let extra = false, sink: unknown = null
 async function run(n: number) { for (let i = 0; i < n; i++) { proc.process([], out); if (extra) sink = new Array(120).fill(i); clock.frame += 128; if ((i & 7) === 7) await tick() } }
 parentPort!.on('message', async (m: { go?: boolean }) => {
   if (!m.go) return
+  while (got < 2) await tick() // 'pd-wasm'·'play'를 먼저 받은 뒤 시작(go는 다른 길로 와 먼저 닿을 수 있음 — 엔진 없이 데우면 바탕이 달라짐)
   await run(400) // 데우기(엔진 짓기·최적화)
   for (const [ix, ph] of phases.entries()) {
     parentPort!.postMessage({ phase: ph }); extra = ph === 'S'; await run(200) // 부모가 모드를 바꿀 틈(재지 않음)

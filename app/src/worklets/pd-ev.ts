@@ -1,9 +1,9 @@
 /**
  * RUE-13 P1-msg Pd → 앱 사건 보고 꼴(검토 1차 2·4·5 · 2차 1~5). 소리 스레드는 사건을 JS 객체·글로 만들지 않는다:
- *  - 트랙(엔진)마다 미리 만든 Float64Array 둘(PD_EV_POOL)을 돌려 쓴다. 보고 때 C 사건 칸을 그 하나에 옮기고(pd-msg evTake), 보고 메시지에 **옮겨(transfer)** 보낸다.
- *    메인이 다 읽고 돌려주면('pd-ev-back' → 커널 message { evBack }) 다시 쓴다. 돌아온 것이 없으면 사건은 C 칸에 남아 기다리고, 그동안 C가 버린 수는
- *    커널 health가 바로 읽어 보인다(pd-kernel evDrop·evWait — 2차 5).
- *  - 칸 하나 = [사건 자리 cap][이름 자리 PD_EV_NAMES]. 사건 꼴(칸 차례): [순번, 프레임, 이름 기호, 선택자 기호, n, more, (종류, 값)×n] — 종류 0 수 · 1 기호(값 = 기호 주소) · 2 그 밖.
+ *  - 트랙(엔진)마다 읽기 자리 하나(미리). 보고 때 C 사건 칸을 거기 옮기고(pd-msg evTake) **쓴 만큼만** 새 칸 하나에 담아 보고 메시지에 옮겨(transfer) 보낸다.
+ *    돌려받지 않는다(4차 — 예전 돌려받기 메시지의 역직렬화 비용을 없앰). 보고마다 칸 하나는 사용자 승인 예외(11-27: 숫자 사건 보고 ≤ 2.3 KB/보고) 안.
+ *    읽지 않는 동안 C가 버린 수는 커널 health가 바로 읽어 보인다(pd-kernel evDrop — 2차 5).
+ *  - 읽기 자리 = [사건 자리 cap][이름 자리 PD_EV_NAMES] · 보고 칸 = [사건 n][이름 nn]. 사건 꼴(칸 차례): [순번, 프레임, 이름 기호, 선택자 기호, n, more, (종류, 값)×n] — 종류 0 수 · 1 기호(값 = 기호 주소) · 2 그 밖.
  *    이름 자리: 그 엔진에서 **처음 본 기호**만 [주소, 길이, 글자 코드…](글자를 수로 — 소리 스레드에서 글을 만들지 않음, 2차 1). 글은 메인이 만든다.
  *    처음 본 기호 표는 미리 만든 Int32Array(열린 주소 해시, 상한 PD_EV_SYMS). 상한을 넘거나 이번 칸 이름 자리가 모자라면 그 기호는 이름 없이 감 —
  *    메인은 그 사건을 버리지 않고 이름 '?'로 두고 셈(unnamed — 2차 3), 커널은 symOver를 셈(화면 줄).
@@ -14,7 +14,6 @@
 import { PD_EV_ARGS } from './pd-msg.ts'
 import type { EngineMsg, PdAtom } from './pd-msg.ts'
 
-export const PD_EV_POOL = 2
 /** 엔진 하나에서 이름을 실어 보낼 기호 수 상한(그 뒤 새 기호는 주소만 — 메인에 '?'로, 셈) */
 export const PD_EV_SYMS = 4096
 /** 칸 하나의 이름 자리(수 칸 수 — 글자 하나 = 칸 하나) */
@@ -28,8 +27,7 @@ let GEN = 0
 
 /** 커널 트랙(엔진 하나)에 붙는 사건 보고 상태 — 엔진을 만들 때(메시지 처리 중) 한 번 만든다. boot = 그 커널(처리기)의 시작 id(3차 7 — 모듈 전역 아님) */
 export function evState(e: EngineMsg, boot: number) {
-  const cap = e.evCap(), pool: Float64Array[] = []
-  for (let i = 0; i < PD_EV_POOL && cap > 0; i++) pool.push(new Float64Array(cap + PD_EV_NAMES))
+  const cap = e.evCap(), scratch = cap > 0 ? new Float64Array(cap + PD_EV_NAMES) : null // 읽기 자리(엔진마다 하나 — 보고에는 쓴 만큼만 새 칸으로)
   const H = PD_EV_SYMS * 2, keys = new Int32Array(H) // 0 = 빔 · 기호 주소(wasm32 → int32에 맞음)
   let nKeys = 0
   const dropped = new Int32Array(2)
@@ -50,22 +48,25 @@ export function evState(e: EngineMsg, boot: number) {
   }
   return {
     pack, cap,
-    get waiting() { return pool.length === 0 },
     get symOver() { return symOver },
     get symCut() { return symCut },
-    /** 보고 때: 쌓인 사건(또는 버린 수)이 있고 빈 칸이 있으면 옮겨 묶음을 돌려줌 · 아니면 null(사건은 C에서 기다림) */
+    /** 보고 때: 쌓인 사건(또는 버린 수)이 있으면 읽기 자리에 옮긴 뒤 **쓴 만큼만** 새 칸(사건 + 이름)에 담아 묶음을 돌려줌 · 없으면 null.
+     *  새 칸은 보고에 옮겨(transfer) 보내고 돌려받지 않는다(4차 — 돌려받는 메시지가 없어 보고당 비용이 줄어듦: 사용자 승인 11-27 ≤ 2.3 KB/보고, tools/pd-msg-gc.test.ts ②) */
     take(): PdEvPack | null {
-      if (!cap || !e.evCount()) return null
-      const b = pool.pop(); if (!b) return null
-      const k = e.evTake(b, dropped)
-      pack.b = b; pack.n = k; pack.nn = 0; pack.drop = dropped[0]!; pack.fdrop = dropped[1]!; pack.symCut = 0
+      if (!scratch || !e.evCount()) return null
+      const b = scratch, k = e.evTake(b, dropped)
+      pack.nn = 0; pack.drop = dropped[0]!; pack.fdrop = dropped[1]!; pack.symCut = 0
       const s0 = symOver
       for (let i = 0; i < k;) { see(b, b[i + 2]!); see(b, b[i + 3]!); const n = b[i + 4]!; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
       pack.symOver = symOver - s0
+      const out = new Float64Array(k + pack.nn) // 보고 하나에 칸 하나(쓴 만큼) — 승인된 보고 예외 안
+      for (let i = 0; i < k; i++) out[i] = b[i]!
+      for (let i = 0; i < pack.nn; i++) out[k + i] = b[cap + i]!
+      pack.b = out; pack.n = k; pack.no = k
       return pack
     },
-    /** 메인이 돌려준 칸(길이가 맞을 때만 · 풀이 차 있으면 거절) */
-    back(b: unknown): boolean { if (!(b instanceof Float64Array) || b.length !== cap + PD_EV_NAMES || pool.length >= PD_EV_POOL || pool.includes(b)) return false; pool.push(b); return true },
+    /** (예전 'pd-ev-back' — 이제 돌려받지 않음) 늘 false */
+    back(_b: unknown): boolean { return false },
   }
 }
 

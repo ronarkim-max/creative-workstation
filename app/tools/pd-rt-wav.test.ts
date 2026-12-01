@@ -49,7 +49,7 @@ function both(patch: string, msgs: Msg[], frames = 96000) {
     for (let i = 0; i < 128; i++) { const g = f + i - F0; if (g >= 0 && g < frames) { RL[g] = out[0]![0]![i]!; RR[g] = out[0]![1]![i]! } }
     for (const r of posted.splice(0)) if (r.kind === 'report') {
       const pk = (r.trackEv as Record<string, PdEvPack | undefined> | undefined)?.[track]
-      if (pk?.b) { rd.read(pk); send({ kind: 'pd-ev-back', track, buf: pk.b }) }
+      if (pk?.b) rd.read(pk)
       const h = (r.pdHealth as Record<string, Record<string, number>> | undefined)?.[track]; if (h) health = h
     }
   }

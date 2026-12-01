@@ -105,7 +105,7 @@ export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): 
   let missed = 0, late = 0, overflow = 0, clipped = 0, nApplied = 0
   const bl = new Float32Array(block), br = new Float32Array(block)
   let f = 0
-  // RUE P1-msg: 형식 있는 시각 메시지(at 차례 — 같은 at은 목록 차례)와 사건 읽기(트랙마다 — 칸은 읽고 커널에 돌려줌)
+  // RUE P1-msg: 형식 있는 시각 메시지(at 차례 — 같은 at은 목록 차례)와 사건 읽기(트랙마다)
   // 블록 번호 → 그 블록의 메시지(목록 차례). 시각이 유한한 수가 아니면 넣지 않고 셈(뒤를 막지 않음)
   const msgLoss = new Map<string, { rejected: number; badTime: number }>(), loss = (id: string) => { let l = msgLoss.get(id); if (!l) { l = { rejected: 0, badTime: 0 }; msgLoss.set(id, l) } return l }
   const pdIds = music.tracks.filter((t) => t.pd).map((t) => t.id)
@@ -122,7 +122,6 @@ export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): 
       if (!pk || !pk.b) continue
       let rd = evRead.get(tid); if (!rd) { rd = pdEvReader(Infinity); evRead.set(tid, rd) }
       rd.read(pk)
-      dsp.rackMessage(tid, { evBack: pk.b })
     }
   }
   const step = (maxFrames: number): boolean => {
