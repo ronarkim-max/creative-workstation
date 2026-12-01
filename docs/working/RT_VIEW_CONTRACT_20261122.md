@@ -438,3 +438,10 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 시험(React 렌더 길 — GnGraph가 쓰는 훅 그대로): `gn-measured-hook.test.tsx` — G1에서 두 노드를 잰 뒤 이름 G2와 노드 목록을 한 rerender에서 바꾸면 기억이 빔(옛 두 번 setState 길을 그대로 옮긴 판에서 'Group Input'이 남아 실패 확인) · 같은 이름에서 노드를 빼면 그 기억이 빠짐 · 바뀐 것 없으면 같은 물체.
 - e2e 주석·제목: ResizeObserver를 바꿔 막는 것은 **그 뒤 새로 만든 관찰자**의 알림뿐이라고 실제 범위대로 고침.
 - 시험: `tsc -b` · 단위 21(arch·responsibility 포함) · e2e blend-gn-graph·blend-mat-graph 6 · `check:changed` — 부하 11~12에서 남의 단위 시험(ai-loop-panel·pick-structure-trace, 이 가지가 안 건드림)이 5 s 시간 초과로 한 번씩 실패 → 혼자 다시 돌려 통과.
+
+### Codex 8차 고침(12-02 · REVIEW_CODEX_W1_VISUAL_8.md — P2 하나)
+- [P2] 옛 렌더의 `record`(그 렌더의 그래프·노드 목록을 쥔 함수)가 늦게 불리면 상태를 옛 그래프로 되돌려, 다음 렌더가 이름이 다르다며 비워 지금 그래프의 기억을 잃었음(같은 그래프의 옛 목록으로 정리하면 새로 잰 노드 기억도 지워짐).
+- 고침(`useMeasuredDims` record): 늘 **지금 상태에** 적음. 다른 그래프의 record = 무시. 같은 그래프의 옛 목록 record = 지금 목록에 있고 그 측정 때와 지금 모양(boxShape)이 같은 노드 것만 적음(모양이 바뀐 노드에 옛 크기를 안 붙임 · 새로 잰 기억은 그대로). 고른 이유: 같은 그래프·같은 모양의 늦은 측정까지 다 버리면 그 노드가 기억에 없어져, 다음에 다시 만들 때 '안 잼'으로 숨는 7단계 길이 다시 열릴 수 있음.
+- 시험(renderHook — 옛 콜백을 붙잡아 두었다가 늦게 부름): `gn-measured-hook.test.tsx` 새 2 — G1의 record를 G2에서 잰 뒤 부르면 G2 기억 그대로 · 같은 그래프에서 노드 목록이 바뀐 뒤 옛 record → 새 노드(C) 기억 그대로, 같은 모양(A)만 붙고 모양이 바뀐(B)는 안 붙음. 둘 다 고치기 전 실패.
+- 실제 React Flow가 옛 콜백을 부르는지는 확인하지 않음(훅 수준 재현).
+- 시험: `tsc -b` · 단위 23(arch·responsibility 포함) · e2e blend-gn-graph·blend-mat-graph 6 · `check:changed` 통과(46 단위 · 17 화면).

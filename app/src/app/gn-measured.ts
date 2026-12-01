@@ -35,11 +35,24 @@ type Box = { id: string; node: GnNode }
 /**
  * GnGraph의 잰 크기 기억(React 상태). Codex 7차: 예전엔 이름이 바뀌면 setDims({}) · 노드 목록이 바뀌면 setDims(kept)를 따로 불러,
  * 둘이 같은 렌더에서 바뀌면 뒤의 것(옛 기억에서 정리한 것)이 비움을 덮었음 → **그래프 이름·노드 목록·기억을 한 상태로** 묶고 한 번에 고침:
- * 이름이 다르면 빈 기억에서 시작 · 노드 목록이 바뀌면 그 목록으로 정리 · 잰 크기는 함수형 갱신으로(이름이 다른 옛 상태면 빈 기억에서).
+ * 이름이 다르면 빈 기억에서 시작 · 노드 목록이 바뀌면 그 목록으로 정리 · 잰 크기는 함수형 갱신으로 지금 상태에(아래 record — 옛 렌더의 것이 늦게 와도 지금 기억을 안 지움).
  */
 export function useMeasuredDims(graph: string, boxes: readonly Box[]): { dims: MeasuredMap; record(got: readonly { id: string; width: number; height: number }[]): void } {
   const [st, setSt] = useState<{ graph: string; boxes: readonly Box[]; m: MeasuredMap }>(() => ({ graph, boxes, m: {} }))
   let cur = st
   if (st.graph !== graph || st.boxes !== boxes) { cur = { graph, boxes, m: recordMeasured(st.graph === graph ? st.m : {}, boxes, []) }; setSt(cur) }
-  return { dims: cur.m, record: (got) => setSt((o) => { const base = o.graph === graph ? o.m : {}; const m = recordMeasured(base, boxes, got); return m === o.m && o.graph === graph && o.boxes === boxes ? o : { graph, boxes, m } }) }
+  // Codex 8차: record는 그 렌더의 그래프·노드 목록을 쥠 → 늦게 불려도 지금 상태(o)를 옛 것으로 되돌리지 않음.
+  //   다른 그래프 = 무시 · 같은 그래프의 옛 목록 = 지금 목록에 있고 **그 측정 때와 지금 모양이 같은** 노드 것만 지금 상태에 적음(새로 잰 기억은 그대로)
+  const record = (got: readonly { id: string; width: number; height: number }[]) => setSt((o) => {
+    if (o.graph !== graph) return o
+    let use = got
+    if (o.boxes !== boxes) {
+      const then = new Map(boxes.map((b) => [b.id, boxShape(b.node)])), now = new Map(o.boxes.map((b) => [b.id, boxShape(b.node)]))
+      use = got.filter((g) => then.get(g.id) !== undefined && then.get(g.id) === now.get(g.id))
+      if (!use.length) return o
+    }
+    const m = recordMeasured(o.m, o.boxes, use)
+    return m === o.m ? o : { ...o, m }
+  })
+  return { dims: cur.m, record }
 }
