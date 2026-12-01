@@ -185,4 +185,5 @@
 | FC-5 | 결정 | Code Mode 기본값(CM-08) — 재벤치 n≥3 뒤 다시 물음(11-26 답) | B08 |
 | FC-6 | 실기기 | Ableton Live 실연결(사용자 "나중에") — 다시 물을 시점 | A·Notion 4앱 동시 |
 | FC-7 | 결정(GPT 상의 대기) | 그물 사건 줄이 사건마다 첫 단계·마지막 사건만 보여, 고리가 도는 동안 관찰·막힘을 사람이 놓침 — 사용자 11-26 "새 기능으로 (권장)" · 재현·원인·제약 [final/MESH_CHAIN_ROWS_FEATURE_MEMO.md](final/MESH_CHAIN_ROWS_FEATURE_MEMO.md) | #119-C 줄 화면 판정(시험은 장부+사건 고르기로 대신) |
-| FC-8 | 확인(총괄 판단 — 사용자 확인 후보) | RUE P1-msg: Pd 사건 묶음을 보고에 실어 옮기는 postMessage 비용(**보고 1회 약 85 ms당 약 2.3 KB 증가 · 커널 JS 몫 ≈ 0**)을 기존 보고 경로 예외(music-dsp.ts:16)와 같은 범주로 봄(총괄 11-27 (a)). 아니라면 수(float) 사건을 이름별로 골라 받는 새 기능이 필요 — [PD_ENGINE_RUN 8-3](PD_ENGINE_RUN_20261125.md) | 계획 §10 수용 기준 4의 해석 |
+| FC-8 | 결정 후보(FIX-OR-FEATURE-01 · 아직 안 물음) | 그물 '지연 끼우기'는 10 Hz 표본을 늦춰 읽어, **바퀴 하나(≈100 ms)보다 짧게 산 입력은 바쁠 때 지연 뒤에 안 나올 수 있음**(FX-15 6차 i119-chain ⑤ 진단 — 지연 없는 길도 바퀴 사이의 짧은 값은 못 봄). 코드로(지연이 표본 대신 받은 변화를 순서대로 늦춰 냄) / 새 기능으로(짧은 펄스를 붙잡는 '잡아 두기' 같은 새 노드) / 성질로 둠 — 권장안은 물을 때 정함 | 근거 docs/working/DEV_CHECKS.md §19 6차 |
+| FC-9 | 확인 완료(사용자 승인 11-27 — DECISION_REQUESTS 끝 "예외 승인 (권장)") | RUE P1-msg Pd 소리 스레드 할당 예외: 같은 기호 재사용 경로 할당 0 · 처음 보는 기호는 엔진당 4096개 상한(최대 약 573 KB) · 숫자 사건 보고는 보고 1회(약 85 ms)당 ≤ 2.3 KB(postMessage 플랫폼 비용, 커널 JS 몫 ≈ 0). 시험 `app/tools/pd-msg-gc.test.ts`·`pd-msg.test.ts` — [PD_ENGINE_RUN 8-3](PD_ENGINE_RUN_20261125.md) | (끝남) |

@@ -89,7 +89,7 @@ test('GN-NODES-01 내장 Blender 구조가 노드 그래프: 노드 상자·소�
   expect(errors).toEqual([])
 })
 
-test('Codex 6차: 노드를 더했다 빼면(측정 알림이 없어도) 기억한 노드 크기에서 그 노드가 빠짐 — 기억 수 = 지금 노드 수(컴포넌트 길)', async ({ page }) => {
+test('Codex 6차: 노드를 더했다 빼면(새로 만든 관찰자의 측정 알림이 없어도) 기억한 노드 크기에서 그 노드가 빠짐 — 기억 수 = 지금 노드 수(컴포넌트 길)', async ({ page }) => {
   test.setTimeout(120_000)
   await page.addInitScript(installFakeBlend, {})
   await page.goto('/?start=example')
@@ -108,7 +108,8 @@ test('Codex 6차: 노드를 더했다 빼면(측정 알림이 없어도) 기억�
   const added = await graph.locator('.react-flow__node [data-gn-node]').evaluateAll((els) => els.map((e) => e.getAttribute('data-gn-node')))
   const name = added.find((n) => n && !['Group Input', 'Group Output'].includes(n) && n.includes('.'))
     ?? (await graph.locator('[data-gn-node]').last().getAttribute('data-gn-node'))!
-  // 남은 노드의 크기 알림을 막음(측정 알림 없는 지우기 길) — React Flow가 다시 재도 알림이 앱에 닿지 않게: ResizeObserver를 멈춤
+  // 측정 알림 없는 지우기 길: 전역 ResizeObserver를 아무것도 안 하는 것으로 바꿈 — **이 뒤에 새로 만드는** 관찰자(노드를 빼면 React Flow가 다시 붙으며 만듦)는 알림을 안 보냄.
+  //   이미 있던 관찰자 몫까지 막는 것은 아님(그 몫이 알림을 보내도 결과는 같음 — 빠진 노드의 기억이 없어야 함)
   await page.evaluate(() => { const g = globalThis as unknown as { ResizeObserver: unknown }; g.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } })
   await graph.getByRole('button', { name: `노드 빼기 ${name}`, exact: true }).click(); seq = await evalAfter(page, seq)
   await expect(graph).toHaveAttribute('data-gn-nodes', '5')

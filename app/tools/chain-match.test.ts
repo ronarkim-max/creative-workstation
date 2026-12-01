@@ -2,7 +2,7 @@
  * FX-15 3차 — i119-chain 시험의 장부 고르기 규칙(e2e/chain-match.ts). 2차 규칙(Codex FAIL)이 틀리게 받던 경우를 재현하고 새 규칙이 거르는지.
  */
 import { describe, expect, it } from 'vitest'
-import { boundTo, continuedAfterBlocked, directNext, overwrittenBy, readsOf, type Delivery, type Ev, type Read, type ReadRec } from '../e2e/chain-match.ts'
+import { boundTo, continuedAfterBlocked, cutShort, directNext, overwrittenBy, readsOf, type Delivery, type Ev, type Read, type ReadRec } from '../e2e/chain-match.ts'
 
 const reply = (m: number) => (m * 0.37) % 1
 const st = (key: string, program: string, value: number, sentAt: number, extra: Partial<Ev['steps'][number]> = {}) => ({ key, program, state: 'seen', value, sentAt, ...extra })
@@ -79,5 +79,20 @@ describe('i119-chain 장부 고르기', () => {
     expect(overwrittenBy(ds, readsOf(recs, /(^|\W)spin(\W|$)/), 0.71, t5, reply)).toBeNull()
     expect(() => readsOf(recs, /nothing/)).toThrow(/0개/)
     expect(() => readsOf([...recs, { read: 'C', label: 'spin', value: 0, at: 0 }], /(^|\W)spin(\W|$)/)).toThrow(/2개/) // 이름이 겹치면 고르지 않음
+  })
+  it('(f) 같은 ms로 깎인 시각: 순서는 페이지 안 줄 번호(seq)로 — 6차 실측(답 도착과 읽기가 둘 다 +15 ms → 시각만으론 덮임 못 봄)', () => {
+    const ds: Delivery[] = [{ src: 'test', value: 0.05, at: 0, seq: 1 }, { src: 'td', value: reply(0.4), at: 15, call: { value: 0.4, at: -10 }, seq: 2 }]
+    const reads: Read[] = [{ at: -2, value: reply(0.4), seq: 0 }, { at: 15, value: reply(0.4), seq: 3 }]
+    expect(overwrittenBy(ds.map(({ seq, ...d }) => d), reads.map(({ seq, ...r }) => r), 0.05, 0, reply)).toBeNull() // 재현: 시각만으론 '진짜 유실'로 봄
+    expect(overwrittenBy(ds, reads, 0.05, 0, reply)).toEqual({ by: ds[1], readAt: 15 })
+    // 읽기가 답보다 앞이면(같은 ms라도) 덮임 아님
+    expect(overwrittenBy(ds, [{ at: 15, value: 0.05, seq: 1.5 }], 0.05, 0, reply)).toBeNull()
+  })
+  it('(g) 지연 시험의 입력이 이어졌나(cutShort): 한 바퀴 만에 가짜 TD 답으로 바뀌면 그 답 · 이어졌거나 TD 답이 아니면 구별', () => {
+    const ds: Delivery[] = [{ src: 'test', value: 0.05, at: 0, seq: 1 }, { src: 'td', value: reply(0.4), at: 15, call: { value: 0.4, at: -10 }, seq: 3 }]
+    const reads: Read[] = [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: reply(0.4), seq: 4 }, { at: 214, value: reply(0.4), seq: 5 }]
+    expect(cutShort(ds, reads, 0.05, 0, 600, reply)).toEqual({ readAt: 114, value: reply(0.4), by: ds[1] })
+    expect(cutShort(ds, [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.05, seq: 4 }, { at: 700, value: 0.3, seq: 6 }], 0.05, 0, 600, reply)).toBeNull() // 600 ms 넘게 이어짐
+    expect(cutShort([ds[0]!], [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.7, seq: 4 }], 0.05, 0, 600, reply)).toEqual({ readAt: 114, value: 0.7, by: null }) // 바뀌었지만 TD 답이 아님 → 진짜 실패 쪽
   })
 })

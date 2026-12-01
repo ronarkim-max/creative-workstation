@@ -14,7 +14,7 @@ export type Step = { key: string; program: string; state: string; value: number;
 export type Ev = { id: string; steps: Step[] }
 export type Mark = { t0: number; keys: string[] }
 /** 앱에 들어온 TD 값 — 시험이 보낸 것(test) · 가짜 TD가 motion 호출에 답한 것(td: 그 호출 값·시각) */
-export type Delivery = { src: 'test' | 'td'; value: number; at: number; call?: { value: number; at: number } }
+export type Delivery = { src: 'test' | 'td'; value: number; at: number; call?: { value: number; at: number }; seq?: number }
 
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-9
 
@@ -58,28 +58,46 @@ export function continuedAfterBlocked(ev: Ev, i: number, downstream: readonly st
 }
 
 /** 앱이 그 받기에서 실제로 읽은 값(장부 observe(read, value, at) 그대로 — at = 그 그물 바퀴 시각 nowMs) */
-export type Read = { at: number; value: number }
+export type Read = { at: number; value: number; seq?: number }
 /** observe 기록 하나(받기 식별자 read · 사람 이름 label — mesh-runner가 받기 노드 이름에서 '…받기: ' 뒤를 넘김) */
-export type ReadRec = { read: string; label: string; value: number; at: number }
+export type ReadRec = { read: string; label: string; value: number; at: number; seq?: number }
 /**
  * 이름(label)이 name에 맞는 받기 **하나**의 읽기만 — 맞는 받기가 0개·2개 넘으면 던짐(값이 같다는 것으로 받기를 고르지 않음: Codex 4차).
  */
 export function readsOf(recs: readonly ReadRec[], name: RegExp): Read[] {
   const ids = [...new Set(recs.filter((r) => name.test(r.label)).map((r) => r.read))]
   if (ids.length !== 1) throw new Error(`이름 ${name}에 맞는 받기가 ${ids.length}개(${ids.join(', ')}) — 하나여야 함`)
-  return recs.filter((r) => r.read === ids[0]).map((r) => ({ at: r.at, value: r.value }))
+  return recs.filter((r) => r.read === ids[0]).map((r) => ({ at: r.at, value: r.value, ...(r.seq !== undefined ? { seq: r.seq } : {}) }))
 }
 /**
  * 시험이 보낸 값(sentValue, 보낸 시각 ≥ t0)이 앱이 읽기 전에 가짜 TD 답으로 덮였나 — 덮은 답과 그 값을 읽은 때, 아니면 null.
  * reads = 그 TD 받기에서 앱이 읽은 값들(장부 observe를 감싸 적음). 보낸 뒤 **처음 읽은 값**이 보낸 값이면 덮이지 않음. 다른 값이면 그 값이
  * 보낸 뒤 · 읽기 전에 들어온 가짜 TD 답(그 호출 값으로 낼 값 = spin = motion · 0.37 소수)이고 그 구간의 **마지막** 도착이어야 덮음.
  */
+/** 순서 열쇠: 페이지 안 한 줄 번호(seq — 도착·읽기마다 늘림)가 있으면 그것, 없으면 시각(같은 ms로 깎인 시각에선 순서가 모호 — 6차 실측) */
+const ord = (x: { at: number; seq?: number }) => x.seq ?? x.at
 export function overwrittenBy(ds: readonly Delivery[], reads: readonly Read[], sentValue: number, t0: number, reply: (call: number) => number): { by: Delivery; readAt: number } | null {
   const s = ds.find((d) => d.src === 'test' && same(d.value, sentValue) && d.at >= t0)
   if (!s) return null
-  const r = reads.filter((x) => x.at > s.at).sort((a, b) => a.at - b.at)[0]
+  const r = reads.filter((x) => ord(x) > ord(s)).sort((a, b) => ord(a) - ord(b))[0]
   if (!r || same(r.value, sentValue)) return null // 아직 안 읽음 · 그 값을 읽었음
-  const between = ds.filter((d) => d.at > s.at && d.at < r.at).sort((a, b) => a.at - b.at)
+  const between = ds.filter((d) => ord(d) > ord(s) && ord(d) < ord(r)).sort((a, b) => ord(a) - ord(b))
   const by = between.at(-1)
   return by && by.src === 'td' && by.call && same(by.value, r.value) && same(by.value, reply(by.call.value)) ? { by, readAt: r.at } : null
+}
+
+/**
+ * 보낸 값이 앱에서 ms 동안 **이어졌나**(지연 시험: 500 ms 지연 뒤 보냄을 보려면 입력이 그만큼 살아 있어야 함 — 한 바퀴만 살면 지연된 표본이 건너뛸 수 있음).
+ * 보낸 뒤 처음 그 값을 읽은 때부터 ms 안의 읽기가 모두 그 값이면 null. 아니면 처음 바뀐 읽기와, 그 값이 보낸 뒤 · 그 읽기 전 마지막으로 들어온 가짜 TD 답인지(by).
+ */
+export function cutShort(ds: readonly Delivery[], reads: readonly Read[], sentValue: number, t0: number, ms: number, reply: (call: number) => number): { readAt: number; value: number; by: Delivery | null } | null {
+  const s = ds.find((d) => d.src === 'test' && same(d.value, sentValue) && d.at >= t0)
+  if (!s) return null
+  const after = reads.filter((x) => ord(x) > ord(s)).sort((a, b) => ord(a) - ord(b))
+  const first = after.find((x) => same(x.value, sentValue))
+  if (!first) return null
+  const cut = after.find((x) => ord(x) > ord(first) && x.at < first.at + ms && !same(x.value, sentValue))
+  if (!cut) return null
+  const by = ds.filter((d) => ord(d) > ord(s) && ord(d) < ord(cut)).sort((a, b) => ord(a) - ord(b)).at(-1) ?? null
+  return { readAt: cut.at, value: cut.value, by: by && by.src === 'td' && by.call && same(by.value, cut.value) && same(by.value, reply(by.call.value)) ? by : null }
 }

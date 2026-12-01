@@ -6,6 +6,7 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: './e2e',
   testMatch: ['blend-embed-real.spec.ts', 'blend-all-real.spec.ts', 'blend-mat-real.spec.ts', 'ai-blend-keep-real.spec.ts', 'artwork-tidewell-real.spec.ts', 'open-blend-near-real.spec.ts', 'blend-to-td-real.spec.ts', 'pk02-pk18-real.spec.ts', 'tide-anim-real.spec.ts', 'blend-rt-time-real.spec.ts', 'blend-max-real.spec.ts', 'i119-chain-real.spec.ts', 'mesh-embed-real.spec.ts', 'artwork-interplay-real.spec.ts', 'semport-blend-real.spec.ts', 'semport-port-ui-real.spec.ts', 'music-sample-real.spec.ts' /* FX-05: 앱 관리 사본(Blender 없이 돎) */],
+  globalSetup: './e2e/real-lock-setup.ts', // FX-15 6차: check:real과 같은 커널 잠금(flock) — 바로 돌려도 겹치지 않게
   workers: 1,
   retries: 0,
   timeout: 420_000,
