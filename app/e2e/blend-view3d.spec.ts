@@ -408,3 +408,37 @@ test('GIZMO-COMMIT-01 바쁜 화면(CPU 8배 느림)에서 G Z 이동하고 바�
   await page.keyboard.press('Control+z')
   await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
 })
+
+test('VIEW3D-05 숫자 입력·눈금: G Z 2 Enter = z +2 정확히(사이드카 값) · Backspace · 실행 취소 한 칸 · Ctrl을 누른 채 끌면 1 단위', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page)
+  const vp = page.getByTestId('blend-viewport')
+  const box = (await vp.boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2
+  await page.mouse.click(cx, cy); await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
+  const h0 = await hash(page)
+  await vp.focus()
+  await page.keyboard.press('g'); await page.keyboard.press('z')
+  for (const k of ['2', '5', 'Backspace']) await page.keyboard.press(k)
+  await expect(vp).toHaveAttribute('data-blend-typed', '2')
+  await expect(vp).toHaveAttribute('data-blend-transform', 'G Z · 0.000, 0.000, 2.000')
+  await page.mouse.move(cx + 80, cy - 90, { steps: 3 }) // 입력이 있으면 마우스는 값을 안 바꿈
+  await expect(vp).toHaveAttribute('data-blend-transform', 'G Z · 0.000, 0.000, 2.000')
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await edits(page)).length).toBe(1)
+  expect((await edits(page))[0]).toMatchObject({ op: 'set-transform', object: 'Tree', what: 'location', value: [0, 0, 2] })
+  await expect(stage(page)).not.toHaveAttribute('data-blend-mesh-hash', h0)
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  expect((await edits(page)).at(-1)).toMatchObject({ what: 'location', value: [0, 0, 0] })
+  // 눈금: Ctrl을 누른 채 위로 끌기 → 값이 정수 · 확정 값도 정수
+  await page.mouse.move(cx, cy); await moveAndSeen(page, cx, cy); await vp.focus()
+  await page.keyboard.press('g'); await page.keyboard.press('z')
+  await page.keyboard.down('Control')
+  await page.mouse.move(cx, cy - 150, { steps: 5 })
+  await expect(vp).toHaveAttribute('data-blend-transform', /^G Z · 0\.000, 0\.000, [1-9]\.000/)
+  await page.keyboard.press('Enter')
+  await page.keyboard.up('Control')
+  await expect.poll(async () => (await edits(page)).length).toBe(3)
+  const z = (await edits(page))[2]!.value![2]!
+  expect(z).toBeGreaterThanOrEqual(1); expect(Number.isInteger(z)).toBe(true)
+})
