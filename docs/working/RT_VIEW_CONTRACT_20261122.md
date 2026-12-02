@@ -445,3 +445,14 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 시험(renderHook — 옛 콜백을 붙잡아 두었다가 늦게 부름): `gn-measured-hook.test.tsx` 새 2 — G1의 record를 G2에서 잰 뒤 부르면 G2 기억 그대로 · 같은 그래프에서 노드 목록이 바뀐 뒤 옛 record → 새 노드(C) 기억 그대로, 같은 모양(A)만 붙고 모양이 바뀐(B)는 안 붙음. 둘 다 고치기 전 실패.
 - 실제 React Flow가 옛 콜백을 부르는지는 확인하지 않음(훅 수준 재현).
 - 시험: `tsc -b` · 단위 23(arch·responsibility 포함) · e2e blend-gn-graph·blend-mat-graph 6 · `check:changed` 통과(46 단위 · 17 화면).
+
+## SIDECAR-LANE-01 실행기 줄 차례 (12-02 · P59 PC 실측 뒤 · FINAL 결함 '코드로')
+- 재현([PC] P59 d50e035 · GTX 1660 SUPER · TD·Max 켜짐 · 조수정 재생, 25 s 창 · 4번): 잇기 왕복 가운데 **5006 · 4827 · 4596 · 4324 ms**(기준 < 4000, ART-TIDEWELL-01과 같은 길·같은 단언) · 화면 긴 일 최대 0~67 ms(화면 스레드 문제 아님).
+- 원인(주 프로세스 `cw:blend-*` 처리기를 감싸 잰 기록): 실행기는 하나이고 줄은 온 차례. 재생 중 실시간 화면(`blend-rt-run.ts`)의 tracks 조각(사이드카 ≈ 0.66 s · 2.6 s마다)과 지오메트리 프레임(≈ 0.17 s · 2.6 s에 3장)이 잇기 edit·evaluate 앞에 서서, 잇기 edit가 0.8~1.0 s · evaluate가 1.2~2.0 s 줄을 섬.
+- 고침(`desktop/blender-sidecar.cjs` `nextJob`): 기다리는 요청 중 **gen.work가 '…:rt'가 아닌 것**을 먼저(그 요청들은 읽기 — 위 머리말) · 저절로 그리는 그림(render out `view-…` = keep:false · FX-13 TD용 한 장 포함)은 :rt 읽기보다도 뒤. 같은 줄 안은 온 차례 · 도는 요청은 끊지 않음 · 사람이 누른 최종 렌더·애니메이션 렌더는 앞 줄 그대로.
+- 결과([PC] 같은 기계 · 설치본의 이 파일만 바꿔 잼 — 잰 뒤 P59 원본으로 되돌림): 잇기 왕복 가운데 **3368 · 3439 · 3604 ms**(최대 4836 · 4704 · 5058 — 셋째는 맨 뒤 줄까지 넣은 마지막 판) — 기준 안. 바퀴 수는 25 s에 7(변화 없음 — evaluate 자체 0.41~0.44 s · 메시 4개).
+- 시험: `desktop/blender-sidecar.test.cjs` SIDECAR-LANE-01 둘(고치기 전 파일에서 2 실패 확인) · 데스크톱 전체.
+- ASSUMPTION(SIDECAR-LANE-01): 앞에 선 :rt 읽기가 뒤에 온 편집 뒤에 돌면 그 답은 조금 더 새 값으로 계산됨(열쇠는 보낼 때 것) — 재생 중엔 열쇠가 바퀴마다 바뀌어 다시 쓰이지 않음.
+- 남은 한계(정직 · 질문 거리): TD가 붙은 PC에서 멈출 때마다 FX-13 TD용 EEVEE 한 장이 **9~20 s** 실행기를 잡음(도는 그림은 끊지 못함) → 그동안 장을 건너 끌면 트랙 표본이 늦음([PC] RT3 같은 길: 표본 최대 35.3 · 10.6 · 15.3 · 19.0 · 19.6 s — 기준 30 s를 한 번 넘음). 줄 차례로는 못 풂 — 그림을 작게/빠르게, 멈춘 뒤 더 기다림, 도는 그림 끊기(사이드카 쪽 새 기능) 중 고름이 필요.
+- 읽은 원문: 이 문서 RT3·RT-PLAYGEO·FX-13 절 · `blend-rt-run.ts` 머리말 · `artwork-tidewell-real.spec.ts`·`blend-rt-time-real.spec.ts` 단언 · W1_COMMON · AGENTS.md·CLAUDE.md.
+- Philosophy fit: 소리 ↔ 3D 실제 고리(정직한 실측)가 빨라짐 · 편집·실행 취소·원본 그대로 · 줄인 것 없음(실시간 화면 읽기는 늦어질 수 있으나 빠지지 않음).
