@@ -1,4 +1,10 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-12-02 17:26 — D1~D9 새 기능 설계 승인 (USER_APPROVED · 구현 진행 중) · 정본 명세 `spec/D1-D9_APPROVED_20261202.html` · 원문 DECISION_REQUESTS 같은 시각 절
+- 사용자 원문: "D1~D9 설계 방향을 승인한다. D2: 제안 우선 및 선택적 자동 분할. D3: Feature·Live·Capture 허용. 모드별 명시적 권한 및 원음 외부 전송 금지."
+- D1 Pd 계층형 그래프(하위 패치·abstraction·clone, .pd 손실 없는 왕복) · D2 AGP 기본 = 제안만, 사용자가 허용한 작품/영역만 자동(RUE 계획 §3-3 '이득 확실하면 자동'을 이 결정으로 고침) · D3 마이크 Feature/Live/Capture · D4 공통 사건 흐름(FC-7+FC-12) · D5 과제별 라우터 Auto/Direct/Code Mode(FC-10) · D6 의존성 인식 부분 채택 · D7 단일 트랜잭션 기록 + 선택적 되돌리기 · D8 Blender 기반 점·변·면 편집(A→B/C→D 단계) · D9 Max·TD 구조 편집 + 관측 Undo 통합(FC-3·FC-4).
+- **MIC-INPUT-01 개정(D3):** 마이크 기본 꺼짐, 모드별 명시적 권한. Feature = 숫자만(예전 동작), Live = 로컬 실시간 DSP(원음 저장 없음), Capture = 별도 녹음 동작으로 로컬 작품 자산 저장. 원음 외부 전송 금지, 모니터링은 따로 허용 전 차단, 다시 열기·Undo가 권한을 되살리지 않음.
+- 구현 순서(명세 10절): D1 + D7 최소 기반 → D2/P3 → D4 + D5 → D6 + D7 완성 → D9 → D8. D3는 P1-io/P1.5와 충돌 없는 범위에서 병렬. RUE P1.5 → P2 → P3 선행 조건 유지. COOP/COEP·로드 방식 변경·SAB/wasm threads는 여전히 별도 승인.
+
 ## 2026-11-22 — I118 내장 WebGPU 입자 1~2단계: 점 밀어내기 규칙 · CPU↔GPU 대조 (USER_STATED 이슈 #118 · 구현 선택은 ASSUMPTION · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·실측 `I118_PARTICLES_20261122.md`
 - ASSUMPTION I118-WGSL: 첫 구현은 얇은 WebGPU/WGSL(Three.js WebGPURenderer+TSL 아님) — 앱에 three 없음 · CPU와 같은 연산 순서를 고정해야 대조가 뜻을 가짐 · 결과 화면 렌더러 교체는 범위 밖. 3단계에서 다시 비교.
 - ASSUMPTION I118-RULE: 오른손 XYZ(Y 위)·단위 없는 길이·[−bound, bound]³ 상자 · 중심 자리·radius ≤ 0·NaN = 힘 0 · 음수 세기 = 끌어당김 · 감쇠 k = exp(−damping·dt)를 호스트가 한 번 계산 · 반-암시 오일러 · 거울 반사 벽 · 요약 = 반경 안 비율.
