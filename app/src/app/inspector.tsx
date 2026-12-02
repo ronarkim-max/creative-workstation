@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { EventOpsField } from './event-ops-field.tsx'
 import { ImageLayersPanel } from './image-layers-ui.tsx'
 import { isJsBox } from '../loop/js-box.ts'
 import { isExprPicture, pictureProblem } from '../loop/expr-picture.ts'
@@ -148,6 +149,7 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
       {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} picture={isExprPicture(node)} />}
       {node.code?.lang === 'expr' && node.kind === 'mapper' && <LawTransferSection key={node.id} project={project} store={store} nodeId={node.id} onError={onError} />}
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
+      <EventOpsField node={node} store={store} onError={onError} />
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
         {node.kind === 'mapper' && !node.code && !node.js && !node.wek && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
         <div className="control-row">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} 좌표<input aria-label={`${axis.toUpperCase()} 좌표`} type="number" key={`${node.id}/${axis}/${project.layout.nodes[node.id]?.[axis]}`} defaultValue={project.layout.nodes[node.id]?.[axis]} onBlur={e => { if (Number(e.target.value) !== project.layout.nodes[node.id]?.[axis]) move(axis, e.target.value) }} /></label>)}</div></details>

@@ -139,6 +139,7 @@ export class MusicTransport {
     if (d.kind === 'report') {
       const r = d as unknown as MusicReport & { applied: number[]; missedLog: number[]; sent?: SentEvent[]; edits?: { cutTick: number; sentFrom: number; frame: number }[]; seg?: { tick: number; frame: number }; bpm?: number; probe?: number[] }
       this.report = r
+      if (typeof r.frame === 'number') pdOut.clock(r.frame, this.ctx?.sampleRate ?? 48000) // D4: 사건 연산의 '지금'(처리기 시계)
       if (r.trackOut) pdOut.receive(r.trackOut) // PD-OUT-01: 메인 스레드에서만 — 잇기·그물이 읽음
       if ((r as { trackEv?: unknown }).trackEv) pdOut.receiveEv((r as { trackEv?: unknown }).trackEv) // RUE P1-msg: Pd 사건(칸은 돌려주지 않음 — pd-ev.ts)
       if (r.probe) this.probeData = r.probe

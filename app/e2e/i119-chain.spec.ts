@@ -84,10 +84,19 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   await expect.poll(async () => { const c = await chainOf('max', 0.71, m5); return c ? `${c.at}${c.first ? '' : '(첫 Max 단계 아님)'} · 직접 결과 ${c.direct}${c.directIsFirst ? '' : '(첫 Blender 단계 아님)'}` : '0.71 단계 없음' }, { timeout: 10_000, message: '0.71로 Max에 보낸 단계(그 사건의 첫 Max 단계)가 관찰되고 그 관찰의 직접 결과(같은 사건 · 원인 시각 = 그 관찰 · 그 사건의 첫 Blender 단계)가 Blender 관찰(seen)' }).toBe('max:seen · 직접 결과 blender:seen')
   const ev5 = (await chainOf('max', 0.71, m5))!
   expect(await viewPicked(m5.n)).toBe(ev5.id)
-  await expect(row('max')).toHaveAttribute('data-state', 'seen') // 줄의 Max = 그 0.71 단계(첫 Max 단계)
-  await expect(row('max')).toContainText('0.710')
-  await expect(row('blender')).toHaveAttribute('data-state', 'seen') // 줄의 Blender = 그 직접 결과(첫 Blender 단계)
-  await expect(row('blender')).toContainText(ev5.directValue)
+  // D4(12-02 승인 명세 — 기본 줄 = 보내기마다 그 사건의 **최신** 단계): 첫 단계는 '전체 단계 보기'의 1번째 방문으로 같은 단언(약하게 하지 않음)
+  const full = chain.getByRole('button', { name: /^전체 단계 보기\(/ })
+  if (await full.count()) await full.click()
+  const first = (prog: string) => chain.locator(`[data-testid="chain-visit"][data-program="${prog}"][data-visit="1"]`)
+  if (await full.count() || await chain.locator('[data-testid="chain-visit"]').count()) {
+    await expect(first('max')).toHaveAttribute('data-state', 'seen') // 그 0.71 단계(첫 Max 단계)
+    await expect(first('max')).toContainText('0.710')
+    await expect(first('blender')).toHaveAttribute('data-state', 'seen') // 그 직접 결과(첫 Blender 단계)
+    await expect(first('blender')).toContainText(ev5.directValue)
+  } else { // 단계가 한 바퀴뿐이면 전체 보기가 없음 — 줄 = 첫(= 최신) 단계
+    await expect(row('max')).toHaveAttribute('data-state', 'seen'); await expect(row('max')).toContainText('0.710')
+    await expect(row('blender')).toHaveAttribute('data-state', 'seen'); await expect(row('blender')).toContainText(ev5.directValue)
+  }
   await viewLatest()
   await row('blender').getByRole('button', { name: '지연 끼우기' }).click()
   await expect(row('blender').getByTestId('chain-delay')).toBeVisible()

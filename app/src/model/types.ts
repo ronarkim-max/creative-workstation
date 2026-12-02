@@ -208,7 +208,8 @@ export type ExternalBinding = (
   /** MIC-INPUT-01(사용자 2026-11-12): 마이크에서 뽑은 숫자 하나를 작품 **입력**으로 — path = 'mic', par = 'level'(세기) | 'pitch'(음높이). 소리 자체는 문서에 없다 */
   | { program: 'mic'; path: string; par: string; label: string }
   /** PD-OUT-01(사용자 11-25 '코드로'): 앱 안 Pd 트랙의 [s cw_out_<이름>] 값 하나를 **받기**로 — path = '/pd/<트랙 id>', chan = 'cw_out_<이름>'(패치 글 그대로). 쓰는 길은 [r 이름](따로) */
-  | { program: 'pd'; path: string; chan: string }
+  | { program: 'pd'; path: string; chan: string
+    /** D4(FC-12): 사건 연산 글 한 줄(loop/event-ops.ts — 예 'route go | counter'). 있으면 받기 값 = 그 연산의 값(사건을 잃지 않고 셈·잡기), 없으면 마지막 수 값(예전) */ events?: string }
 ) & { expect?: TargetExpect }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
