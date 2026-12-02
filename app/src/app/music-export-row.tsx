@@ -2,6 +2,7 @@
  * FX-06 음악 내보내기 줄(음악 편집 ⋯ 칸 안 — 새 패널 없음): WAV(섞은 것 + 이벤트 로그) · 스템(들리는 트랙마다 WAV — ZIP 하나로 내려받기 한 번) · 형식 · 진행·취소.
  * 계산은 일꾼 스레드(music-export.ts — 같은 renderMusic, 결과 비트 같음). 예전 exportWav(music-editor.tsx)의 파일 이름·이벤트 로그·알림 글은 그대로.
  */
+import { micLiveIn, micToRecorded } from '../loop/music-live-inputs.ts'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Circle, Download, Square, X } from 'lucide-react'
 import { WAV_FORMATS } from '../loop/music-wav.ts'
@@ -66,9 +67,17 @@ export function ExportBusy({ x }: { x: MusicExportState }) {
 }
 
 export function ExportButtons({ x, spec, disabled }: { x: MusicExportState; spec: () => ExportSpec; disabled: boolean }) {
+  // D3-T06: 기록 안 된 마이크 Live 입력이 있으면 내보내기 전에 고름 — 녹음 자산으로(있으면) · 명시적 무음 · 취소
+  const [ask, setAsk] = useState<'wav' | 'stems' | null>(null)
+  const go = (k: 'wav' | 'stems') => { const s = spec(); if (micLiveIn(s.music)) setAsk(k); else x.start(k, s) }
+  const pick = (how: 'rec' | 'silent') => { const k = ask!, s = spec(); setAsk(null); const m = how === 'rec' ? micToRecorded(s.music) : s.music; if (m) x.start(k, { ...s, music: m, ...(how === 'rec' ? { live: s.live?.filter((l) => !l.startsWith('마이크 Live')) ?? [] } : {}) }) }
   return <>
-    <button onClick={() => x.start('wav', spec())} disabled={disabled || !!x.busy} aria-label="WAV 내보내기"><Download aria-hidden="true" size={13} strokeWidth={1.7} /> WAV</button>
-    <button onClick={() => x.start('stems', spec())} disabled={disabled || !!x.busy} aria-label="스템 내보내기" title="들리는 트랙마다 WAV 하나를 ZIP 하나로(그 트랙만 솔로 — 같은 엔진·같은 마스터)">Stems</button>
+    <button onClick={() => go('wav')} disabled={disabled || !!x.busy} aria-label="WAV 내보내기"><Download aria-hidden="true" size={13} strokeWidth={1.7} /> WAV</button>
+    <button onClick={() => go('stems')} disabled={disabled || !!x.busy} aria-label="스템 내보내기" title="들리는 트랙마다 WAV 하나를 ZIP 하나로(그 트랙만 솔로 — 같은 엔진·같은 마스터)">Stems</button>
+    {ask && <span role="alertdialog" aria-label="마이크 입력 내보내기" className="music-warn">마이크 Live 입력은 기록되지 않아 WAV에서 다시 낼 수 없어요 —{' '}
+      <button disabled={!micToRecorded(spec().music)} onClick={() => pick('rec')} title="작품은 그대로 · 이 내보내기만 Pd 입력 '마이크 Live'를 Capture 녹음 자산으로">녹음 자산으로{micToRecorded(spec().music) ? '' : '(녹음 없음)'}</button>
+      <button onClick={() => pick('silent')}>무음으로 내보내기</button>
+      <button onClick={() => setAsk(null)}>취소</button></span>}
   </>
 }
 
@@ -93,6 +102,8 @@ export function useMusicRecord(notify: (s: string) => void, wavFormat: string, n
       if (view.on) { save(musicRecorder.stop()); return }
       const r = musicRecorder.start(save)
       if (r === 'not-playing') notify('재생 중에 녹음해요 — 먼저 재생을 누르세요(녹음은 이 작품이 내는 소리 그대로)')
+      else if (r === 'blocked') notify(musicRecorder.blockedWhy)
+      else if (r === 'busy') notify('다른 녹음(마이크 Capture)이 처리기 녹음 칸을 쓰는 중이에요 — 그것을 멈춘 뒤 다시')
     },
   }
 }

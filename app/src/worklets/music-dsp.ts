@@ -39,7 +39,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   const SUB = 32, RAMP_T = 0.005 // 조절 격자(프레임) · 값 램프 시간 상수(초)
   /** 박자 나눔(LFO 동기·딜레이 박자) — 블록마다 배열을 새로 만들지 않게 한 번만 */
   const DIVS = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]
-  const IO = pdIo() // RUE P1-io: 트랙 소리 → Pd [adc~] · Pd [dac~ 3..]
+  const IO = pdIo((id) => samples.get(id) ?? null) // RUE P1-io: 트랙 소리 → Pd [adc~] · Pd [dac~ 3..] · D3 녹음 자산
   const FX = musicFx(SR, DR) // 체인 효과(필터·VCA·드라이브·딜레이·리버브) — music-fx.ts(파일 크기 상한 · 책임별 나눔)
   /** 모듈 상태: 조절원(LFO·엔벨로프·S&H·팔로워)은 여기, 체인 효과는 music-fx */
   const fxState = (type: string) => {
@@ -469,7 +469,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
         if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, L, R, o, n) // 바이패스: 입력은 그대로 지나고, 이미 들어간 꼬리는 끝까지(뮤트와 다름)
       }
     }
-    IO.capture(tracks, o, n, frame + o)
+    IO.capture(tracks, o, n, frame + o, seg.tick / PPQ + ((frame + o - seg.frame) * bpm) / (60 * SR), bpm / (60 * SR))
   }
   /**
    * 조절 신호·믹서·리턴·마스터는 **절대 프레임 격자(MOD_GRID)** 덩어리로 돈다(MUSIC-PRO 1): 처리기 블록 크기(64·128·256·renderQuantumSize)나
@@ -553,6 +553,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function paramOf(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); const m = t?.mods.find((x) => x.id === moduleId); return m ? P(m, name) : NaN }
   void rng
   function prepare(n: number) { ensure(Math.max(n | 0, 8)) }
-  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, appIn: IO.app, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
+  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, appIn: IO.app, micIn: IO.mic, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
 }
 export type MusicDsp = ReturnType<typeof musicDsp>

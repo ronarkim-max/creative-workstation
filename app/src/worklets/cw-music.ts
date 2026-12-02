@@ -38,7 +38,9 @@ class CwMusic extends AudioWorkletProcessor {
   pdNote = ''
   last: number
   /** FX-12 녹음: 켬 · 번호 · 조각 길이 · 빈 조각 · 채우는 조각 · 그 안 자리 · 버린 프레임 · 녹음한 프레임 */
-  rec: { id: number; size: number; pool: [Float32Array, Float32Array][]; cur: [Float32Array, Float32Array] | null; pos: number; dropped: number; frames: number; start: number } | null = null
+  rec: { id: number; size: number; pool: [Float32Array, Float32Array][]; cur: [Float32Array, Float32Array] | null; pos: number; dropped: number; frames: number; start: number; mic: boolean; beat0: number } | null = null
+  /** D3 Capture: 마이크가 안 이어진 블록은 0으로 씀(시계 자리 유지) — 처음 한 번 만든 0 칸 */
+  private zeros = new Float32Array(128)
   constructor(options?: { processorOptions?: { epoch?: number; renderQuantumSize?: number } }) {
     super()
     const o = (options && options.processorOptions) || {}
@@ -83,11 +85,14 @@ class CwMusic extends AudioWorkletProcessor {
       case 'pd-send': if (typeof d.track === 'string') { if (Array.isArray(d.atoms)) { const m = this.pdMsg; m.send = d.name; m.atoms = d.atoms; m.at = d.at; this.e.rackMessage(d.track, m); m.atoms = null } else this.e.rackMessage(d.track, { send: d.name, v: d.v }) } break // [r 이름]에 수(작품 연결: 예 3D 면적 → Pd) · RUE P1-msg: atoms(symbol·list·bang·anything)·at(엔진 프레임)
       case 'rec-start': { // 조각 버퍼를 여기서(메시지 처리) 미리 만듦 — 그리기 중 할당 없음
         const size = Math.max(1024, Math.min(1 << 18, (d.size | 0) || 16384)), n = Math.max(2, Math.min(64, (d.pool | 0) || 16))
-        this.rec = { id: d.id | 0, size, pool: Array.from({ length: n }, () => [new Float32Array(size), new Float32Array(size)] as [Float32Array, Float32Array]), cur: null, pos: 0, dropped: 0, frames: 0, start: currentFrame }
+        // D3 Capture(source 'mic'): 마스터 대신 처리기 둘째 입력(마이크 · DSP 전)을 같은 프레임 시계로 · 시작 박(작품 위치)도 남김 — 다시 낼 때 박 자리로 맞춤
+        const pl = this.p as unknown as { seg: { tick: number; frame: number }; bpm: number }
+        this.rec = { id: d.id | 0, size, pool: Array.from({ length: n }, () => [new Float32Array(size), new Float32Array(size)] as [Float32Array, Float32Array]), cur: null, pos: 0, dropped: 0, frames: 0, start: currentFrame, mic: d.source === 'mic', beat0: pl.seg.tick / 3840 + ((currentFrame - pl.seg.frame) * pl.bpm) / (60 * sampleRate) }
         break
       }
       case 'rec-buf': if (this.rec && (d.id === undefined || d.id === this.rec.id) && d.L instanceof Float32Array && d.R instanceof Float32Array && d.L.length === this.rec.size) this.rec.pool.push([d.L, d.R]); break
-      case 'rec-stop': { const r = this.rec; if (!r || (d.id !== undefined && d.id !== r.id)) break; this.rec = null; if (r.cur && r.pos) this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.pos, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); this.port.postMessage({ kind: 'rec-end', epoch: this.epoch, id: r.id, frames: r.frames, dropped: r.dropped, start: r.start, sampleRate }); break }
+      case 'rec-stop': { const r = this.rec; if (!r || (d.id !== undefined && d.id !== r.id)) break; this.rec = null; if (r.cur && r.pos) this.port.postMessage({ kind: 'rec', epoch: this.epoch, id: r.id, n: r.pos, L: r.cur[0], R: r.cur[1] }, [r.cur[0].buffer, r.cur[1].buffer]); this.port.postMessage({ kind: 'rec-end', epoch: this.epoch, id: r.id, frames: r.frames, dropped: r.dropped, start: r.start, sampleRate, beat0: r.beat0, source: r.mic ? 'mic' : 'master' }); break }
+      case 'mic': this.p.micMonitor = d.monitor === true; this.p.refreshGraph(); break // D3: 모니터링 허락(런타임) — 마이크가 닿는 트랙을 스피커로 낼지
       case 'ping': this.port.postMessage({ kind: 'pong', epoch: this.epoch, frame: currentFrame, token: d.token }); break
     }
   }
@@ -119,8 +124,11 @@ class CwMusic extends AudioWorkletProcessor {
     const L = o[0], R = o[1] || o[0]
     const ii = inputs && inputs[0] // RUE P1.5: 앱 그래프 소리(공용 AudioContext의 버스) — 안 이어지면 빈 목록 → null(Pd 원천 '@app' = 0)
     this.e.appIn(ii && ii[0] ? ii[0] : null, ii && ii[1] ? ii[1] : null)
+    const mi = inputs && inputs[1] // D3: 마이크 실시간(공용 AudioContext의 마이크 버스 — 권한·Live일 때만 이어짐)
+    this.e.micIn(mi && mi[0] ? mi[0] : null, mi && mi[1] ? mi[1] : null)
+    if (this.rec && this.rec.mic) { const z = this.zeros.length === L.length ? this.zeros : (this.zeros = new Float32Array(L.length)); this.record(mi && mi[0] ? mi[0] : z, mi && mi[1] ? mi[1] : mi && mi[0] ? mi[0] : z) } // DSP 전 입력
     this.p.process(L, R, L.length, currentFrame)
-    if (this.rec) this.record(L, R)
+    if (this.rec && !this.rec.mic) this.record(L, R)
     if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; r.run = this.run; (r as Msg).cardinalWasm = !!cardinalModule(); (r as Msg).pdWasm = !!pdModule(); if (this.pdNote) (r as Msg).pdNote = this.pdNote; if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r, this.evMoves(r)); this.last = currentFrame }
     return true
   }
