@@ -1,0 +1,59 @@
+{
+ "file": {
+  "name": "demo-02.blend",
+  "sha256": "07d59dba0fe6047555158a6728f82c918ea0d30f1fab3a4b60fc3096ac1e2c28",
+  "blenderVersion": "5.3.0"
+ },
+ "objects": [
+  {
+   "name": "Orb",
+   "type": "MESH",
+   "modifiers": [
+    {
+     "name": "GeometryNodes",
+     "type": "NODES",
+     "group": "D2_Orb"
+    }
+   ]
+  },
+  {
+   "name": "Key",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "Camera",
+   "type": "CAMERA",
+   "modifiers": []
+  },
+  {
+   "name": "CamTarget",
+   "type": "EMPTY",
+   "modifiers": []
+  }
+ ],
+ "groups": [
+  {
+   "name": "D2_Orb",
+   "interface": [
+    {
+     "name": "Geometry",
+     "index": 0,
+     "type": "NodeSocketGeometry",
+     "dir": "out",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Swell",
+     "index": 0,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_1",
+     "value": 0.20000000298023224,
+     "min": 0,
+     "max": 1
+    }
+   ]
+  }
+ ]
+}
