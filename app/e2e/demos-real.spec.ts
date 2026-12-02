@@ -44,6 +44,9 @@ test('DEMO-01 결과 → 구조: 결과의 3D 물체를 누름 → 그것을 만
     await expect(gn).toHaveAttribute('data-blend-group', 'D1_Tower')
     N.gnNodes = await gn.locator('[data-gn-node]').count()
     expect(N.gnNodes, '진짜 .blend의 노드(Group Input/Output · Cylinder · Set Material)').toBe(4)
+    // 노출 입력 슬라이더 값 = 작품 값(예전: 눈금이 범위/200이라 6을 6.045·2를 2.005로 잡음)
+    await expect(gn.getByRole('slider', { name: '노출 입력 Sides' })).toHaveValue('6')
+    await expect(gn.getByRole('slider', { name: '노출 입력 Height' })).toHaveValue('2')
     const a0 = await areaText(page)
     // 직접 고치기: 노드 안의 값(Cylinder Radius 0.8 → 1.6) — 노출 입력이 아니라 그 물체를 만든 노드 자체
     const radius = gn.getByRole('spinbutton', { name: 'Cylinder Radius' })
@@ -261,7 +264,7 @@ function wavRms(b: Buffer, from: number, to: number) {
   return { rms: Math.sqrt(s / Math.max(1, c)), seconds: n / fmt.sr }
 }
 
-test('DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리와 앱 안 Blender 그림이 함께 반응 · 들은 그대로 녹음한 WAV에 그 입력의 소리가 남음', async () => {
+test('DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리와 앱 안 Blender 그림이 함께 반응 · 들은 그대로 녹음한 WAV에 그 입력의 소리가 남음 · 같은 입력 → 받기 → 식 그림', async () => {
   test.setTimeout(400_000)
   const N: Record<string, unknown> = {}
   const { page, app, errors } = await launch()
@@ -319,7 +322,24 @@ test('DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리
     expect(loud.rms, '입력 0.9 동안 Pd 소리가 녹음에 남음').toBeGreaterThan(0.03)
     expect(quiet.rms, '입력 0 동안은 조용').toBeLessThan(loud.rms / 10)
     expect(N.missed).toBe(0)
+    // 원래 길(FIX-TF-01): 같은 입력 → 받기 노드 → 결과 화면의 식 그림 x(예전엔 늘 0)
+    await page.getByRole('button', { name: '정지' }).click().catch(() => undefined)
+    await openWork(page, ART('demo-05', 'project', 'demo-05-picture.cw.json'))
+    await view(page, '결과')
+    const picX = async () => { const v = await page.getByTestId('clean-result-canvas').getAttribute('data-picture'); return v ? Number(v.split(',')[0]!.split(':')[2]) : NaN }
+    touch = 0.2; await expect.poll(picX, { timeout: 30_000 }).toBeCloseTo(0.2, 2)
+    touch = 0.9; await expect.poll(picX, { timeout: 30_000 }).toBeCloseTo(0.9, 2)
+    await shot(page, 'demo-05-3-picture.png')
+    // 입력이 끊기면 지어내지 않음(0) — 그때 화면에 무엇이 보이나
+    sending = false
+    await expect.poll(picX, { timeout: 30_000 }).toBe(0)
+    N.pictureX = { lo: 0.2, hi: 0.9, stopped: 0 }
+    await view(page, '구조')
+    await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: /TouchDesigner에서 받기: touch/ }).click()
+    await page.waitForTimeout(1500)
+    N.noValueInspector = (await page.getByLabel('Inspector').innerText()).slice(0, 600)
+    await shot(page, 'demo-05-4-no-value.png')
     N.errors = errors
     expect(errors).toEqual([])
-  } finally { sending = false; clearInterval(timer); tx.close(); dump('demo-05', N); await app.close().catch(() => undefined) }
+  } finally { sending = false; clearInterval(timer); tx.close(); dump('demo-05', N); console.log('DEMO-05 end', JSON.stringify(N)); await app.close().catch(() => undefined) }
 })

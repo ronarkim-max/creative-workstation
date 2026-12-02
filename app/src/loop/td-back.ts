@@ -22,6 +22,8 @@ export const TD_BACK_FRESH_MS = 2500
 export const tdBackBinding = (name: string): ExternalBinding => ({ program: 'td', path: TD_BACK_PATH, chan: name })
 export const isTdBackRead = (n: GraphNode | undefined): boolean => isMeshRead(n) && n.external.program === 'td' && n.external.path === TD_BACK_PATH
 export const tdBackKey = (name: string) => `${TD_BACK_PATH}\u0000${name}`
+/** MESH-01: TD가 보낸 채널 값(path·chan → 값·받은 시각) — 그물 중계기·결과 바퀴 바깥 입력 장부(external-inputs)가 함께 읽는 한 곳(app/route-runner가 다시 내보냄) */
+export const tdChannelValues = new Map<string, { value: number; at: number }>()
 
 /** 받기 노드 하나(이 값을 0으로·1로 = 지켜본 범위, 없으면 0..1) */
 export function tdBackReadNode(id: NodeId, name: string, lo = 0, hi = 1): GraphNode {

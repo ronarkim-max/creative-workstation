@@ -140,7 +140,7 @@
   "e2e demos-real.spec.ts › DEMO-02 매체 연결(양방향): 앱 안 Pd 소리 크기 → 앱 안 Blender Swell → 진짜 면적 → Pd 음 높이 · 법칙을 고치면 고리가 끊기고 실행 취소로 돌아옴",
   "e2e demos-real.spec.ts › DEMO-03 AI와 사람이 같은 작품: AI 후보 2개 → 사람이 하나만 채택 → 진짜 입자 계산이 바뀜 → 실행 취소 한 칸 = AI 적용 통째로",
   "e2e demos-real.spec.ts › DEMO-04 규칙·시뮬레이션이 월드 타임라인을 따라 변함: 레인 → 입자 Coupling → 진짜 정렬도 → 식 → FM 변조 · 자리마다 다르고 재생하면 장을 지남",
-  "e2e demos-real.spec.ts › DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리와 앱 안 Blender 그림이 함께 반응 · 들은 그대로 녹음한 WAV에 그 입력의 소리가 남음",
+  "e2e demos-real.spec.ts › DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리와 앱 안 Blender 그림이 함께 반응 · 들은 그대로 녹음한 WAV에 그 입력의 소리가 남음 · 같은 입력 → 받기 → 식 그림",
   "e2e device-probe.spec.ts › 그림 방향 시험: 시험 기록이 꺼진 실행본에서는 단추가 없음",
   "e2e device-probe.spec.ts › 그림 방향 시험: 실제 JPEG로 돌아온 그림을 재서 기록 — 그대로면 ok, 위아래가 뒤집히면 flipped-v",
   "e2e dock.spec.ts › 제목 드래그로 칸 교환, 구조 상태와 좁은 화면을 유지한다",

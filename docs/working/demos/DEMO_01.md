@@ -17,4 +17,6 @@
 `app/e2e/demos-real.spec.ts` › DEMO-01 (check:real 묶음 `playwright.blend-real.config.ts`). 진짜 Electron + 진짜 bpy 사이드카. 숫자: `app/.check/demo-01.json`.
 2026-12-02 VM: 통과 1.5분 · 면적 12.926 → 32.502 · 실행 취소 뒤 12.926 · 메시 지문 처음과 같음 · 화면 오류 0.
 
+고친 것(FIX-TF-01, 12-02): 노출 입력 슬라이더가 6을 6.045·2를 2.005로 잡던 것(눈금 = 범위/200이라 값이 눈금에 안 맞음 — 접근성 값 ≠ 표시) → 눈금을 범위/200 근처의 10의 거듭제곱(0.1·0.01…)으로(`app/src/app/blend-gn-editor.tsx` sliderStep). 시험: DEMO-01이 슬라이더 값 6·2를 확인.
+
 확인 못 함: Windows 배포본·진짜 GPU 그림(PC 몫).

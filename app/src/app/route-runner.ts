@@ -26,8 +26,9 @@ export const routeLiveStore = {
   version: () => version,
   subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f) } },
 }
-/** MESH-01: TD가 보낸 채널 값(path·chan → 값·받은 시각) — 그물 중계기가 TD 받기 노드로 읽는다 */
-export const tdChannelValues = new Map<string, { value: number; at: number }>()
+/** MESH-01: TD가 보낸 채널 값 — 정의는 loop/td-back.ts(결과 바퀴 장부도 읽음), 여기서 그대로 내보냄 */
+export { tdChannelValues } from '../loop/td-back.ts'
+import { tdChannelValues } from '../loop/td-back.ts'
 /** MAP-02(#40:70 사용자 "ㄱㄱ", 2026-11-08 다시 "관찰한 범위에서 대상 범위로"): 채널마다 지켜본 동안의 실제 범위 — 새 잇기의 기본 입력 범위 */
 export const tdChannelObserved = new Map<string, ObservedRange>()
 /** 잇기 말고도 지켜볼 TD 채널(주인별): 잇기 패널이 연 CHOP(관찰 범위 모으기) · 결과 창 타임라인의 작품 시간 등 */
