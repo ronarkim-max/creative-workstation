@@ -36,7 +36,7 @@ import { arrangeView } from './arrange-view-state.ts'
 import { arrangementEnd, barBeat, lensIn, lensOut, playingAt } from '../model/music-arrange.ts'
 import { ClipRow, SeqKindPick } from './music-piano-roll.tsx' // SEQ-TYPES-01
 import { SeqExtras } from './music-seq-extras.tsx'
-import { useMicHeld } from './mic-badge.tsx'
+import { useMicHeld } from './mic-held.ts'
 import { seqOutRun } from './seq-out-run.ts'
 import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
