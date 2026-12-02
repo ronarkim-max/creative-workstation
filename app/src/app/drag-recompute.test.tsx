@@ -53,3 +53,27 @@ describe('FX-17 끌기(layout만 바뀜) 동안 자리와 무관한 분석을 �
     r.unmount()
   })
 })
+
+describe('FX-17 값 바꾸기: 닫힌 원리 지도는 조각·식 사슬을 계산하지 않음 · plan은 작품 하나에 한 번', () => {
+  it('값을 10번 바꿔도 닫힌 원리 지도의 splitProject 0번 · 열면 그때 한 번', () => {
+    const p = bigGraphProject(60, 'light'), store = createDocumentStore(p)
+    const id = p.composition.nodeOrder.find((n) => p.composition.nodes[n]!.kind === 'mapper')!
+    const r = render(<MapHost store={store} />)
+    const s0 = calls.split
+    for (let i = 1; i <= 10; i++) act(() => { const node = store.getSnapshot().document.composition.nodes[id]!, q = node.params[0]!; store.dispatch(transaction([{ type: 'param.set', args: { nodeId: id as never, paramId: q.id, base: q.min + (q.max - q.min) * i / 20 } }], '값')) })
+    expect(calls.split - s0, '닫혀 있으면 조각을 안 셈').toBe(0)
+    const d = r.container.querySelector('details.principle-map') as HTMLDetailsElement
+    act(() => { d.open = true; d.dispatchEvent(new Event('toggle')) })
+    expect(calls.split - s0, '열면 지금 작품으로 한 번').toBe(1)
+    expect(r.container.querySelectorAll('table.principle-map-roles tbody tr').length).toBeGreaterThan(2)
+    r.unmount()
+  })
+  it('같은 작품의 plan은 한 번(구조 화면·속성 Reach가 함께 씀) · 작품이 바뀌면 새로', async () => {
+    const { planOf } = await import('./plan-memo.ts')
+    const p = bigGraphProject(30, 'light'), c0 = calls.plan
+    const a = planOf(p), b = planOf(p)
+    expect(a).toBe(b); expect(calls.plan - c0).toBe(1)
+    const q = { ...p, composition: { ...p.composition } }
+    expect(planOf(q)).not.toBe(a); expect(calls.plan - c0).toBe(2)
+  })
+})

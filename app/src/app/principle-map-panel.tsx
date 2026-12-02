@@ -19,18 +19,21 @@ function save(name: string, text: string, type: string) {
 /** map = 읽은 지도. project를 주면(이 작품) 조각 따로 돌려 보기·식 내보내기가 함께 나온다 */
 export function PrincipleMapPanel({ map, project }: { map: PrincipleMap; project?: Project }) {
   const [ran, setRan] = useState<Record<string, string>>({})
+  // FX-17(E-07): 닫힌 지도는 요약 줄만 — 조각 나누기·식 사슬·노드 표는 열었을 때만 셈·그림(1000노드 값 바꾸기 한 번에 15%를 쓰던 몫)
+  const [open, setOpen] = useState(false)
   const label = (id: string) => map.nodes.find((n) => n.id === id)?.label ?? id
   const count = (r: Role) => map.nodes.filter((n) => n.roles[0] === r).length
-  const groups = useMemo(() => pieceGroups(map), [map])
-  const split = useMemo(() => (project ? splitProject(project) : null), [project])
+  const groups = useMemo(() => (open ? pieceGroups(map) : []), [map, open])
+  const split = useMemo(() => (open && project ? splitProject(project) : null), [project, open])
   const chains = useMemo(() => {
-    if (!project) return []
+    if (!open || !project) return []
     const c = project.composition, heads = c.nodeOrder.filter((id) => { const n = c.nodes[id]; return !!n?.code && n.kind === 'mapper' && !c.edgeOrder.some((e) => { const x = c.edges[e]; const t = x && c.nodes[x.target.nodeId]; return x?.source.nodeId === id && !!t?.code && t.kind === 'mapper' && c.edgeOrder.filter((k) => c.edges[k]?.target.nodeId === t.id).length === 1 }) })
     return heads.map((id) => ({ id, chain: composeChain(project, id) })).filter((x): x is { id: string; chain: { source: string; nodes: string[] } } => !('error' in x.chain))
-  }, [project])
+  }, [project, open])
   const ind = map.independence
-  return <details className="principle-map" data-principle-map={map.kind} data-verdict={ind.verdict}>
+  return <details className="principle-map" data-principle-map={map.kind} data-verdict={ind.verdict} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
     <summary>원리 지도 · {KIND_TEXT[map.kind]} — {ROLES.filter((r) => count(r)).map((r) => `${ROLE_TEXT[r]} ${count(r)}`).join(' · ')} · {VERDICT_TEXT[ind.verdict]}</summary>
+    {open && <>
     <p className="muted">구조에서 읽은 것이에요(읽기만). “짜 맞춤”은 물체 설명에 따른 우리 해석 — 실제 실행에서 잰 것이 아니에요. 모르는 것은 ‘모름’으로 둬요.</p>
     <table className="principle-map-roles"><thead><tr><th>노드</th><th>역할</th><th>근거</th></tr></thead>
       <tbody>{map.nodes.map((n) => <tr key={n.id} data-role={n.roles[0]}><td>{n.label}</td><td>{n.roles.map((r) => ROLE_TEXT[r]).join(' + ')}{n.limit ? ' · 제한' : ''}</td><td>{MAP_GRADE_TEXT[n.grade]} — {n.why}</td></tr>)}</tbody></table>
@@ -49,5 +52,6 @@ export function PrincipleMapPanel({ map, project }: { map: PrincipleMap; project
           {o.ok && o.target === 'blender-gn' && <> <button onClick={() => { const s = exprToGnSpec(chain.source); if (!('error' in s)) save(`renat-gn-${id}.json`, JSON.stringify(s, null, 1), 'application/json') }}>Blender용 노드 사슬(spec) 내려받기</button></>}
           {o.ok && o.target === 'max' && <> <button onClick={() => { const m = exprToMaxpat(chain.source, label(id)); if (!('error' in m)) save(`renat-${id}.maxpat`, m.text, 'application/json') }}>.maxpat 내려받기</button></>}</li>)}</ul></li>)}</ul>
       <p className="muted">Blender: 내려받은 spec을 <code>integrations/blender-embed/gn_from_spec.py</code>가 새 .blend로 지어요. Max: 실제 Max에서 돌려 본 것이 아니에요(식을 Max expr 글로 옮김).</p></>}
+    </>}
   </details>
 }

@@ -12,7 +12,7 @@ import type { Project } from '../src/model/types.ts'
 const SOUND = JSON.parse(readFileSync(new URL('../../integrations/artworks/sound-test/project/sound-test.cw.json', import.meta.url), 'utf8')) as Project
 test.use({ trace: 'off' })
 
-test('FX-17 1000노드 구조: 화면 안 노드만 그림 · 끌기 20걸음이 들어가고 실행 취소 한 칸 · 목록에서 고르면 화면 밖 노드도 그려짐', async ({ page }) => {
+test('FX-17 1000노드 구조: 화면 안 노드만 그림 · 끌기 20걸음이 들어가고 실행 취소 한 칸 · 화면 밖 노드는 명령 검색·작품 목록으로 찾으면 그려지고 골라짐', async ({ page }) => {
   test.setTimeout(240_000)
   const n = 1000, work = { ...bigGraphProject(n, 'light'), music: SOUND.music, timeline: SOUND.timeline }
   await page.goto('/?start=example')
@@ -35,8 +35,19 @@ test('FX-17 1000노드 구조: 화면 안 노드만 그림 · 끌기 20걸음이
   expect(await page.locator('.react-flow__node').count(), '끄는 동안에도 화면 안만').toBeLessThan(n / 2)
   await page.keyboard.press('Control+z')
   await expect.poll(async () => Math.abs((await node.boundingBox())!.x - b0.x)).toBeLessThan(2)
-  // 화면 밖 노드: 목록에서 고르면 그 자리로 옮겨 가고 그려짐
-  const far = 'node-g80-map' // 마지막 줄(83묶음 중) — 처음 화면 밖
-  await page.getByRole('button', { name: 'Mapper g80-map', exact: true }).click()
-  await expect(page.locator(`.react-flow__node[data-id="${far}"]`)).toBeVisible({ timeout: 30_000 })
+  // BIG-GRAPH-CULL 찾기 길: 화면 밖 노드는 접근성 트리에 없음(그리지 않음) → ① 명령 검색(이름) ② 작품 목록 단추로 찾으면 그 자리로 옮겨 그리고 골라짐
+  const far = (g: number) => page.locator(`.react-flow__node[data-id="node-g${g}-map"]`)
+  await expect(far(80)).toHaveCount(0) // 마지막 줄(83묶음 중) — 처음 화면 밖이라 DOM·접근성 트리에 없음
+  await expect(page.getByRole('group', { name: 'Mapper g0-map · node-g0-map' })).toHaveCount(1) // 화면 안 노드는 접근성 트리에 이름으로 있음(같은 찾기 방식의 대조)
+  await expect(page.getByRole('group', { name: 'Mapper g80-map · node-g80-map' })).toHaveCount(0)
+  await page.getByRole('button', { name: '명령 검색' }).click()
+  await page.getByRole('combobox', { name: '명령 검색' }).fill('g80-map')
+  await expect(page.getByRole('dialog', { name: '명령 검색' }).getByRole('option', { name: /^Mapper g80-map · / })).toBeVisible() // 첫 후보 — Enter가 고름
+  await page.getByRole('combobox', { name: '명령 검색' }).press('Enter')
+  await expect(far(80)).toBeVisible({ timeout: 30_000 })
+  await expect(far(80)).toHaveClass(/selected/)
+  await expect(page.getByRole('button', { name: 'Mapper g80-map', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(far(81)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mapper g81-map', exact: true }).click()
+  await expect(far(81)).toBeVisible({ timeout: 30_000 })
 })

@@ -10,7 +10,8 @@ import type { DocumentStore } from '../model/history.ts'
 import { analyzeExecution } from '../model/execution.ts'
 import { BLOCK_REASON_TEXT, delayFixOps } from '../model/fixes.ts'
 import { coverageOf, upstream } from './view.ts'
-import { plan, supportLine, type Executor } from '../loop/plan.ts'
+import { supportLine, type Executor } from '../loop/plan.ts'
+import { planOf } from './plan-memo.ts'
 import { transaction } from './editing.ts'
 import { mediumOf } from './medium.ts'
 import { watchPaneRefit } from './pane-refit'
@@ -128,7 +129,7 @@ export function StructureView({ project, store, selectedId, selectedIds, onSelec
   const { composition: comp, pictures, timing, music, timeline, external } = project
   const related = useMemo(() => { const u = upstream(project, selectedId ?? ''); return { nodeIds: new Set(u.nodeIds), edgeIds: new Set(u.edgeIds) } }, [comp, selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
   const report = useMemo(() => analyzeExecution(comp), [comp])
-  const planNow = useMemo(() => plan(project), [comp, pictures, timing, music, timeline, external]) // eslint-disable-line react-hooks/exhaustive-deps
+  const planNow = useMemo(() => planOf(project), [comp, pictures, timing, music, timeline, external]) // eslint-disable-line react-hooks/exhaustive-deps
   const coverage = useMemo(() => coverageOf(planNow), [planNow])
   const executorsOf = useMemo(() => new Map(planNow.nodes.map((n) => [n.id, n.executors])), [planNow])
   // 라이브러리가 잰 노드 크기를 기억해 다음에 노드 목록을 새로 만들 때 되돌려 준다(onNodesChange의 'dimensions').
