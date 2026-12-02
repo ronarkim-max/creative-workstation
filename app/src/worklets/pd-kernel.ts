@@ -66,6 +66,8 @@ export interface PdEngine {
   readonly nout: number
   /** 다음 render가 읽는 입력 칸(입력 채널 수만큼 교차 · 64프레임 블록이면 앞 64 × 입력 수) — 예전 wasm은 빈 배열 */
   input(): Float32Array
+  /** D1 3차: 지운 숨은 엔진 상태 수(host 안 사용자 캔버스 밖 것·주인 없는 맨 위 캔버스) · 막은 'pd' 전역 명령 수 — 예전 wasm은 0 */
+  hidden(): { swept: number; blocked: number }
   /** pd-canvas 구조 JSON 글 */
   graph(): string
   /** Pd 인쇄 글(오류 포함), 비움 */
@@ -104,6 +106,7 @@ export function pdEngine(mod: WasmModule, sampleRate: number): PdEngine {
     msg: M.msg, msgFree: M.msgFree, frame: M.frame, allocs: M.allocs, M,
     ok: x.pde_init(sampleRate) === 1, error: '',
     fudi(text) { return e.fudiRange(text, 0, text.length) },
+    hidden: () => ({ swept: x.pde_hidden_swept ? (x.pde_hidden_swept() as number) : 0, blocked: x.pde_pd_blocked ? (x.pde_pd_blocked() as number) : 0 }),
     fudiRange(text, from, to) { const n = put(text, from, to); if (n < 0) { e.error = NOT_ASCII; return -1 } return x.pde_fudi(n) as number },
     send(name, v) { const n = put(name, 0, name.length); return n > 0 && x.pde_float(n, v) === 1 },
     at(name, n, a, b, c, frames) {

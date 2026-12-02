@@ -141,7 +141,14 @@
    ]
   ],
   "errors": [],
-  "sound": "9dfea071"
+  "sound": "290da46b",
+  "peak": 0.2,
+  "fed": [
+   "cw_pitch",
+   "cw_vel",
+   "cw_gate",
+   "cw_area"
+  ]
  },
  "demo-05/demo-05-picture.cw.json#d5-t1": {
   "objects": [
@@ -259,7 +266,14 @@
    ]
   ],
   "errors": [],
-  "sound": "bcc31dc5"
+  "sound": "66aac0f7",
+  "peak": 0.2647,
+  "fed": [
+   "cw_pitch",
+   "cw_vel",
+   "cw_gate",
+   "cw_td_touch"
+  ]
  },
  "demo-05/demo-05.cw.json#d5-t1": {
   "objects": [
@@ -377,7 +391,14 @@
    ]
   ],
   "errors": [],
-  "sound": "bcc31dc5"
+  "sound": "66aac0f7",
+  "peak": 0.2647,
+  "fed": [
+   "cw_pitch",
+   "cw_vel",
+   "cw_gate",
+   "cw_td_touch"
+  ]
  },
  "interplay/interplay.cw.json#ip-t12": {
   "objects": [
@@ -875,7 +896,15 @@
    ]
   ],
   "errors": [],
-  "sound": "5c945397"
+  "sound": "d1405f2d",
+  "peak": 0.6047,
+  "fed": [
+   "cw_pitch",
+   "cw_vel",
+   "cw_gate",
+   "cw_area",
+   "cw_beat"
+  ]
  },
  "sound-test/sound-test.cw.json#st-tj": {
   "objects": [
@@ -1019,7 +1048,13 @@
    ]
   ],
   "errors": [],
-  "sound": "b6f20199"
+  "sound": "4170b695",
+  "peak": 0.375,
+  "fed": [
+   "cw_pitch",
+   "cw_vel",
+   "cw_gate"
+  ]
  },
  "tidewell/tidewell.cw.json#tw-t22": {
   "objects": [
@@ -11379,6 +11414,18 @@
    ]
   ],
   "errors": [],
-  "sound": "bcc31dc5"
+  "sound": "fbf1889",
+  "peak": 0.6478,
+  "fed": [
+   "cw_pitch",
+   "cw_vel",
+   "cw_gate",
+   "cw_area",
+   "cw_beat",
+   "cw_growth",
+   "cw_play",
+   "tw_g",
+   "tw_sec"
+  ]
  }
 }

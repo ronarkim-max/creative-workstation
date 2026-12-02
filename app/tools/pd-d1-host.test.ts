@@ -81,3 +81,12 @@ describe('N3 하위 패치를 지우고 뒤 상자를 고침 → 그대로 됨(�
     if (!r.ok) { expect(r.why).toMatch(/가운데에 끼울 수 없어요/); expect(r.why).not.toMatch(/pd 이름/) }
   })
 })
+
+describe('3차: `__send pd …`(엔진을 부리는 쪽 길)은 어떤 판 작품 글에도 못 들어감', () => {
+  it('평평한 글 · 판 1 · 판 2 · [table pd]가 있어도 거절', () => {
+    expect(check({ patch: '__send pd open x.pd .;' }).join(' / ')).toMatch(/__send/)
+    const tsrc = '#N canvas 0 50 450 300 12;\n#X obj 10 10 table pd 3;\n'
+    expect(check({ patch: `${pdRuntimeV1(tsrc).text}\n__send pd 1 2 3;`, source: tsrc, rt: 1 }).length).toBeGreaterThan(0)
+    expect(check({ patch: `${pdRuntime(SRC).text}\n__send pd open x.pd .;`, source: SRC, rt: PD_RUNTIME_V }).length).toBeGreaterThan(0)
+  })
+})

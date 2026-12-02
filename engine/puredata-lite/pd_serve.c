@@ -233,6 +233,7 @@ static int introspect(const char *body, int rate) {
   return 1;
 }
 
+void pde_host_keep_last(void);
 int main(int argc, char **argv) {
   char line[512];
   int rate = argc > 1 ? atoi(argv[1]) : 48000;
@@ -241,7 +242,7 @@ int main(int argc, char **argv) {
   pde_takelog();
   /* PROBE용 숨은 하위 패치(맨 위 host 캔버스 안) */
   { t_canvas *pc0 = canvas_named("pd-canvas"); t_pd *host = pc0 && pc0->gl_owner ? &pc0->gl_owner->gl_pd : 0; t_atom a[4]; SETFLOAT(a, 200); SETFLOAT(a + 1, 20); SETSYMBOL(a + 2, gensym("pd")); SETSYMBOL(a + 3, gensym("__probe"));
-    if (host) pd_typedmess(host, gensym("obj"), 4, a); }
+    if (host) { pd_typedmess(host, gensym("obj"), 4, a); pde_host_keep_last(); } } /* D1 3차: 지우기 때 쓸어 내지 않게(엔진 쪽 것) */
   reply("OK", "ready", 5);
   while (fgets(line, sizeof line, stdin)) {
     char cmd[32]; long len = 0; char *body;

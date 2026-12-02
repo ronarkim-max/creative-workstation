@@ -16,6 +16,7 @@ describe('D1-T08 예제 작품 Pd 트랙이 1차 wasm과 같음', () => {
     expect(tracks.length).toBeGreaterThanOrEqual(5)
     expect(tracks.map((t) => `${t.art}#${t.track}`).sort()).toEqual(Object.keys(ref).sort())
   })
+  it('기준 지문이 무음이 아님(3차 검토 P3 — 그 트랙이 듣는 [r]에 값을 넣어 소리를 냄)', () => { for (const [k, v] of Object.entries(ref)) expect(v.peak, k).toBeGreaterThan(0.01) })
   for (const t of tracks) it(`${t.art} ${t.track}`, () => { expect(snapshot(WASM, t.patch)).toEqual(ref[`${t.art}#${t.track}`]) })
   it('demo-02 [expr min(1, max(0, …))]가 만들어짐(쉼표 = 상자 안 원자)', () => {
     const d2 = tracks.find((t) => t.track === 'd2-t1')!

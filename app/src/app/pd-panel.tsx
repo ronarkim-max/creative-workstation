@@ -4,6 +4,7 @@
  * 값 보내기([r 이름]에 수 하나)는 연주 값 — 작품 글에 남지 않음.
  * PD-INTEG 선택 맞춤: 구조에서 상자·선을 고르면 패치 글에서 그 문장이 골라지고, 글에 커서를 두면 구조에서 그 상자·선이 골라진다(pd-select.ts).
  */
+import { pdDynamicBoxes } from '../model/pd-dynamic.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { MusicTrack } from '../model/music.ts'
 import { pdProblems, type PdGraph } from '../model/music-pd.ts'
@@ -34,6 +35,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
   const [send, setSend] = useState<{ name: string; v: string }>({ name: '', v: '' })
   useEffect(() => { let live = true; void probeGraph(patch).then((g) => { if (live) { setGraph(g); setWhy(g ? '' : 'Pd를 불러오지 못했어요') } }); return () => { live = false } }, [patch])
   const recv = receivesOf(graph)
+  const dyn = graph && patch.trim() ? pdDynamicBoxes(patch, graph.objects.length) : 0 // D1 3차: 패치가 실행 중에 지은 상자(정직하게 셈)
   const ta = useRef<HTMLTextAreaElement>(null)
   const [pick, setPick] = useState<PdPick | null>(null)
   const choose = (p: PdPick) => { // 구조 → 글
@@ -57,10 +59,10 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
       {/* 11-19 PC: 빈 패치에 '상자 0개 · 선 0개'만 보여 무엇이 잘못됐는지 몰랐음 — 빈 글이면 그렇다고, 글은 있는데 상자가 0이면 그것도 */}
       {!patch.trim() ? <p role="status">빈 패치 — 상자 없음 · 아래 글 칸에 obj·connect를 쓰거나 AI에게 지으라고 하세요</p>
         : graph.objects.length === 0 ? <p role="status">패치 글은 있는데 앱 안 Pd가 만든 상자가 없어요 — 글을 확인하세요</p>
-        : <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}</p>}
+        : <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}{dyn ? ` · 동적으로 생긴 상자 ${dyn}개(패치 글에 없음 — 패치가 실행 중에 지음 · 다시 지으면 사라짐)` : ''}</p>}
       <ol aria-label="Pd 상자" start={0}>{graph.objects.map((o) => <li key={o.i} style={o.ok ? undefined : { textDecoration: 'line-through dotted' }}>
         <button type="button" className="pd-pick" aria-pressed={pick?.kind === 'object' && pick.i === o.i} aria-label={`Pd 상자 ${o.i} 고르기`} onClick={() => choose({ kind: 'object', i: o.i })}>
-          <code>{o.kind === 'obj' ? `[${shown(o.text)}]` : o.kind === 'msg' ? `[${shown(o.text)}(` : `${o.kind} ${shown(o.text)}`}</code></button> {o.in}·{o.out}
+          <code>{o.kind === 'obj' ? `[${shown(o.text)}]` : o.kind === 'msg' ? `[${shown(o.text)}(` : `${o.kind} ${shown(o.text)}`}</code></button> {o.in}·{o.out}{dyn && o.i >= graph.objects.length - dyn ? ' (동적)' : ''}
         {graph.connections.filter((c) => c[0] === o.i).map((c) => <button type="button" className="pd-pick" key={c.join('.')} aria-pressed={pick?.kind === 'connection' && pick.c.join() === c.join()} aria-label={`Pd 선 ${c.join(' ')} 고르기`} onClick={() => choose({ kind: 'connection', c })}> → {c[2]}:{c[3]}</button>)}
       </li>)}</ol>
       {pick && <p role="status" aria-label="Pd 고른 것">{pick.kind === 'object' ? `고른 상자 ${pick.i}` : `고른 선 ${pick.c[0]}:${pick.c[1]} → ${pick.c[2]}:${pick.c[3]}`}{draft !== patch ? ' (고치는 중 — 글 자리는 고친 뒤 맞춤)' : ''}</p>}
