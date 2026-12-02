@@ -6,79 +6,12 @@
  *   지연 끼우기(500 ms만큼 늦게 보냄) · 박마다 보내기(공통 시간표 예약 — 같은 박 = 같은 예약 id).
  * 등급: e2e-fake(진짜 앱 화면·명령·Undo·그물 중계기·공통 시간표 · 가짜 다리 — 진짜 TD·Max는 PC 요청표).
  */
-import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 test.use({ outsideBlender: true })
 
-async function boot(page: Page) {
-  await page.addInitScript(() => {
-    const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __calls: unknown[]; __max: { down: boolean; applied: boolean }; creativeConnections: unknown }
-    w.__cb = {}; w.__calls = []; w.__max = { down: false, applied: true }
-    const no = () => Promise.reject(new Error('not in this test'))
-    const on = (k: string) => (cb: (x: unknown) => void) => { w.__cb[k] = cb; return () => undefined }
-    const par = (name: string, value: number) => ({ name, label: name, value, mode: 'constant' })
-    const op = (path: string, name: string, family: string, extra: Record<string, unknown> = {}) => ({ path, name, type: 'x', family, x: 0, y: 0, inputs: [], refs: [], pars: [], ...extra })
-    const maxS = (freq: number) => ({ v: 1, root: '/max', ops: [op('/max/rule_in', 'flonum', 'BOX', { pars: [par('value', 0)] }), op('/max/o16', 'scale 0. 1. 48. 84.', 'BOX', { inputs: ['/max/rule_in'] }), op('/max/o17', 'mtof', 'BOX', { inputs: ['/max/o16'] }), op('/max/freq', 'flonum', 'BOX', { inputs: ['/max/o17'], pars: [par('value', freq)] })] })
-    const blS = (z: number) => ({ v: 1, root: '/CW_Probe', ops: [op('/CW_Probe', 'CW_Probe', 'OBJ', { pars: [par('rotation_euler_z', z)] })] })
-    const later = (f: () => void) => setTimeout(f, 25)
-    const tvLog: unknown[] = []; (w as unknown as { __tvLog: unknown[] }).__tvLog = tvLog
-    // 6차: 도착·읽기에 한 줄 번호(__cwSeq) — performance.now()는 같은 ms로 깎여 순서가 모호할 수 있음
-    const seqW = w as unknown as { __cwSeq: number }; seqW.__cwSeq = 0
-    const logTv = (d: Record<string, unknown>) => { tvLog.push({ ...d, seq: ++seqW.__cwSeq }); if (tvLog.length > 5000) tvLog.shift() }
-    w.creativeConnections = Object.freeze({
-      askLocalAI: no, sendOsc: no, blenderRequest: no,
-      startAbleton: () => Promise.resolve({ status: 'listening', port: 7423 }), stopAbleton: () => Promise.resolve({ status: 'stopped' }),
-      onAbletonStructure: on('as'), onAbletonValues: on('av'), onAbletonState: on('ast'), onAbletonWatch: on('aw'),
-      abletonWatch: () => Promise.resolve({ status: 'applied', ranges: [{ lo: 0, hi: 1 }] }), abletonSet: () => Promise.resolve({ status: 'sent' }),
-      startMax: () => Promise.resolve({ status: 'listening', port: 7424 }), stopMax: () => Promise.resolve({ status: 'stopped' }),
-      onMaxStructure: on('ms'), onMaxValues: on('mv'), onMaxState: on('mst'),
-      // 가짜 Max: rule_in을 받으면 scale → mtof로 freq를 계산해 값(소리 세기, rule_in, freq)을 돌려줌 · 끊김 흉내
-      maxSet: (x: { path: string; value: number }) => { w.__calls.push(['max', x, performance.now()]); if (w.__max.down) return Promise.resolve({ status: 'not-connected' })
-        if (x.path === '/max/rule_in') later(() => { const f = 440 * 2 ** ((48 + 36 * x.value - 69) / 12); w.__cb.mv?.([0, x.value, f]); w.__cb.ms?.(maxS(f)) })
-        return Promise.resolve({ status: w.__max.applied ? 'applied' : 'sent' }) },
-      // 가짜 TD: motion을 받으면 spin = (motion · 0.37) 소수 부분을 계산해 채널 값으로 돌려줌
-      tdWatch: () => Promise.resolve({ status: 'sent', count: 1 }), onTdValues: on('tv'),
-      // FX-15 3차: 답을 낸 때·그 호출 값을 적음(__tvLog) — ⑤ '가짜 TD가 0.71을 덮었나'를 기록으로만 판정
-      tdSet: (x: { path: string; value: number }) => { const at = performance.now(); w.__calls.push(['td', x, at]); if (x.path === '/cw_probe/motion') later(() => { const v = (x.value * 0.37) % 1; logTv({ src: 'td', value: v, at: performance.now(), call: { value: x.value, at } }); w.__cb.tv?.([v]) }); return Promise.resolve({ status: 'sent' }) },
-      // 가짜 Blender: 돌기를 받으면 그 값을 가진 구조를 다시 보냄(되읽기)
-      blenderSet: (x: { path: string; value: number }) => { w.__calls.push(['blender', x, performance.now()]); later(() => w.__cb.bs?.(blS(x.value))); return Promise.resolve({ status: 'applied' }) },
-      startTdPicture: () => Promise.resolve({ status: 'listening' }), stopTdPicture: () => Promise.resolve({}), onTdFrame: on('tf'), onTdStructure: on('ts'),
-      startBlenderPicture: () => Promise.resolve({ status: 'listening' }), stopBlenderPicture: () => Promise.resolve({}), onBlenderFrame: on('bf'), onBlenderStructure: on('bs'),
-      onBlenderPictureState: on('bps'), onTdPictureState: on('tps'), // 공통 시간표 실행기가 '이어짐'을 아는 길
-    })
-    ;(w as unknown as { __maxS: unknown; __blS: unknown }).__maxS = maxS; (w as unknown as { __blS: unknown }).__blS = blS
-  })
-}
-import { calls, chainKit, send } from './i119-chain-kit.ts'
-import { cutShort } from './chain-match.ts'
-
-async function setup(page: Page) {
-  await boot(page)
-  await page.goto('/')
-  const par = (name: string, label: string, value: number) => ({ name, label, value, mode: 'constant' })
-  const op = (path: string, name: string, family: string, extra: Record<string, unknown> = {}) => ({ path, name, type: 'x', family, x: 0, y: 0, inputs: [], refs: [], pars: [], ...extra })
-  await send(page, 'ast', 'connected')
-  await send(page, 'as', { v: 1, root: '/live', ops: [op('/live/r0/d0', 'Reverb', 'DEVICE', { pars: [par('p0', 'Device On', 1), par('p1', 'Predelay', 0.3), par('p2', 'Decay Time', 0.5)] })] })
-  await send(page, 'mst', 'connected')
-  await page.evaluate(() => { const w = globalThis as unknown as { __cb: Record<string, (x: unknown) => void>; __maxS: (f: number) => unknown; __blS: (z: number) => unknown }; w.__cb.ms!(w.__maxS(220)); w.__cb.bs!(w.__blS(0.5)) })
-  await send(page, 'ts', { v: 1, root: '/cw_probe/out_picture', ops: [op('/cw_probe/motion', 'motion', 'CHOP', { chans: ['motion'], pars: [par('const0value', 'Value', 1)] }), op('/cw_probe/spin', 'spin', 'CHOP', { chans: ['motion'], inputs: ['/cw_probe/motion'] })] })
-  await page.getByRole('button', { name: '네 프로그램 그물 · 서로 움직임' }).click()
-  const panel = page.getByRole('complementary', { name: '네 프로그램 그물' })
-  const chain = panel.getByTestId('mesh-chain')
-  const row = (prog: string) => chain.locator(`[data-testid="chain-row"][data-program="${prog}"]`)
-  const kit = await chainKit(page)
-  await send(page, 'tv', [0.25]) // 첫 값(바뀐 때를 못 봄) — 앱이 이 값을 받아 Max로 보낸 것까지 기다림(FX-15: 300 ms 고정 대신)
-  await expect.poll(async () => (await calls(page)).some(([k, x]) => k === 'max' && x.path === '/max/rule_in' && Math.abs(x.value - 0.25) < 1e-9), { timeout: 10_000 }).toBe(true)
-  /** 지킴이가 그 사건을 골랐을 때까지 → 줄 머리가 그 사건 */
-  const viewPicked = async (n: number) => { const id = await kit.picked(n); await expect(page.getByTestId('chain-origin')).toContainText(`사건 ${id} `); return id }
-  /** 고른 것을 풂 = 판을 다시 엶(보기를 구조 → 결과로 — 그물은 앱에서 계속 돎) → 줄은 다시 마지막 사건 */
-  const viewLatest = async () => {
-    const nav = page.getByRole('navigation', { name: '보기 방식' })
-    await nav.getByRole('button', { name: '구조', exact: true }).click(); await expect(page.getByTestId('mesh-chain')).toHaveCount(0)
-    await nav.getByRole('button', { name: '결과', exact: true }).click(); await expect(page.getByTestId('mesh-chain')).toBeVisible()
-  }
-  return { panel, chain, row, viewPicked, viewLatest, ...kit }
-}
+import { calls, send } from './i119-chain-kit.ts'
+import { setup } from './i119-chain-setup.ts'
+import { cutShort, heldWords } from './chain-match.ts'
 
 test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예약 — 가짜 반응 다리', async ({ page }) => {
   test.setTimeout(150_000)
@@ -159,29 +92,21 @@ test('#119-C 다단 사건 · 합류 · 게이트 · 끊김 · 지연 · 박 예
   await row('blender').getByRole('button', { name: '지연 끼우기' }).click()
   await expect(row('blender').getByTestId('chain-delay')).toBeVisible()
   await page.waitForTimeout(1500)
-  // FX-15 4차: 0.05도 고리 속 가짜 TD 답에 덮일 수 있어 덮임 기록일 때만 다시 보냄 ·
-  // 판정(2차와 같음 · 이 입력 뒤로 좁힘): 0.05를 보낸 뒤 생긴 Blender 단계 가운데 앱 안 시간(앞 관찰 → 보냄)이 450 ms 넘는 것이 있음.
-  // (직접 결과로는 못 묶음: 지연 동안 고리가 freq를 다시 바꿔 늦게 보낸 Blender의 원인이 더 새 관찰이 됨 — 실측)
-  // FX-15 6차(원인 확정 — 30번 되풀이 · CPU 3배 느림 15번 중 2번 실패의 진단): 0.05는 Max로 갔으나 **한 바퀴 만에** 가짜 TD의 1초 새로고침 답(고정점 0.095)이
-  // 그 입력을 덮어, freq(0.05)가 그물 기록에 한 표본만 남음 → 500 ms 뒤 지연된 표본이 바쁜 바퀴 간격(>100 ms)에 그 한 표본을 건너뜀 → Blender 값이 안 바뀌어 단계가 없음.
-  // 시험 쪽 원인(입력이 지연보다 짧게 살아 있었음) — 판정은 그대로:
-  //  ① 보내는 순간 = 가는 중 TD 단계 없음 + 가짜 TD 답이 막 옴(다음 1초 새로고침까지 여유) ② 그래도 600 ms 안에 가짜 TD 답으로 입력이 바뀌었으면(기록 cutShort) 그 사실을 남기고 다시 보냄
-  //  ③ 그 밖의 실패는 마지막으로 잰 값 그대로 던짐(진단 뒤 다시 재서 통과하지 않음 — Codex 5차)
+  // 고리 속 지연(8차 — 사용자 결정 11-27 "코드로: 짧은 입력도 보장"): 지연은 바뀐 값을 바뀐 시각과 함께 사건으로 적고 지연 뒤 같은 순서·간격으로 내보냄(loop/mesh-delay).
+  // 그래서 고리 속 가짜 TD 답이 0.05를 한 바퀴 만에 덮어도 그 0.05의 freq는 지연 뒤에 Blender로 감 — 6차의 'cutShort면 다시 보냄'(조건 변경 — Codex 6차 FAIL)은 뺌.
+  // 판정(문턱 그대로): 0.05를 보낸 뒤 생긴 Blender 단계 가운데 앱 안 시간(앞 관찰 → 보냄)이 450 ms 넘는 것이 있음. 다시 보내지 않음 — 실패하면 그 값 그대로 던짐.
+  // 유지 입력·짧은 펄스(바쁠 때 포함)의 따로 판정은 e2e/i119-delay.spec.ts.
   const lateBl = async (t0: number) => Math.max(-1, ...(await evs()).flatMap((e) => e.steps).filter((x) => x.program === 'blender' && x.sentAt >= t0).map((x) => x.appMs ?? 0))
-  for (let k = 0; ; k++) {
-    const m05 = await sendUntilTaken('⑤ 지연', 'max', 0.05, { noTd: true, afterTdReply: true })
-    let last = -1
-    if (await expect.poll(async () => (last = await lateBl(m05.t0)), { timeout: 10_000 }).toBeGreaterThan(450).then(() => true, () => false)) break
-    const cut = cutShort(await deliveries(), await tdReads(), 0.05, m05.t0, 600, (c) => (c * 0.37) % 1)
-    if (cut?.by && k < 3) {
-      const why = `⑤ 지연: ${k + 1}번째 0.05가 ${(cut.readAt - m05.t0).toFixed(0)} ms에 가짜 TD 답 ${cut.value.toFixed(4)}(호출 motion ${cut.by.call!.value.toFixed(4)})로 바뀜 — 지연(500 ms)보다 짧게 살아 있어 다시 보냄`
-      test.info().annotations.push({ type: '다시 보냄(입력이 짧게 덮임)', description: why }); console.log(`[i119-chain] ${why}`)
-      continue
-    }
+  const m05 = await sendUntilTaken('⑤ 지연', 'max', 0.05, { noTd: true, afterTdReply: true })
+  let last = -1
+  if (!(await expect.poll(async () => (last = await lateBl(m05.t0)), { timeout: 10_000 }).toBeGreaterThan(450).then(() => true, () => false))) {
+    const held = cutShort(await deliveries(), await tdReads(), 0.05, m05.t0, 600, (c) => (c * 0.37) % 1)
     const c = await chainOf('max', 0.05, m05), ev = (await evs()).find((e) => e.id === c?.id)
     const bl = (await calls(page)).filter(([kk, , at]) => kk === 'blender' && at >= m05.t0).map(([, x, at]) => `${x.value.toFixed(3)}@${(at - m05.t0).toFixed(0)}`)
-    throw new Error(`0.05를 보낸 뒤 Blender가 지연(500 ms) 뒤에 보내지지 않음(앱 안 시간 > 450 ms 기대 · 마지막으로 잰 값 ${last}) — ${cut ? `입력이 ${(cut.readAt - m05.t0).toFixed(0)} ms에 ${cut.value.toFixed(4)}로 바뀜(${cut.by ? '가짜 TD 답 — 다시 보내기 3번 다 씀' : '가짜 TD 답 아님'})` : '입력은 600 ms 넘게 이어짐'} · 0.05 사건 ${c?.id}: ${ev?.steps.map((x) => `${x.program}:${x.state}:${x.value.toFixed(3)}@${(x.sentAt - m05.t0).toFixed(0)}${x.appMs !== undefined ? `+${x.appMs.toFixed(0)}` : ''}`).join(' ')} · 그 뒤 Blender 호출 ${bl.join(' ')}`)
+    throw new Error(`0.05를 보낸 뒤 Blender가 지연(500 ms) 뒤에 보내지지 않음(앱 안 시간 > 450 ms 기대 · 마지막으로 잰 값 ${last}) — ${heldWords(held, m05.t0, 600)} · 0.05 사건 ${c?.id}: ${ev?.steps.map((x) => `${x.program}:${x.state}:${x.value.toFixed(3)}@${(x.sentAt - m05.t0).toFixed(0)}${x.appMs !== undefined ? `+${x.appMs.toFixed(0)}` : ''}`).join(' ')} · 그 뒤 Blender 호출 ${bl.join(' ')}`)
   }
+  const held05 = cutShort(await deliveries(), await tdReads(), 0.05, m05.t0, 600, (c) => (c * 0.37) % 1)
+  test.info().annotations.push({ type: '⑤ 지연 입력', description: heldWords(held05, m05.t0, 600) }) // 덮였어도 통과해야 함(기록만)
 
   // ⑥ Max·Blender 보내기를 '1박마다'로 → 공통 시간표 예약: 같은 박에 걸린 둘은 같은 예약 id(같은 사건으로 적용) · 가짜 Max가 적용 확인 → 추정 ±ms · 허용 오차 판정
   await send(page, 'bps', 'connected'); await send(page, 'tps', 'connected')

@@ -62,12 +62,12 @@ export function normalizedRead(n: GraphNode, raw: number): number {
  * (appLive: SimLive의 지금 상태 값 + 그 시각). 위쪽에 아직 계산 못 하는 노드가 있거나 appLive가 없으면 보내지 않는다(0을 지어내지 않음).
  */
 export const APP_FED_TAG = 'app-fed'
-export interface MeshSend { nodeId: NodeId; binding: ExternalBinding; value: number; /** #119-C 이 값에 실제로 쓰인 받기(합류 우선순위면 고른 길만) */ from?: NodeId[] }
+export interface MeshSend { nodeId: NodeId; binding: ExternalBinding; value: number; /** #119-C 이 값에 실제로 쓰인 받기(합류 우선순위면 고른 길만) */ from?: NodeId[]; /** 받기마다 읽은 그물 시각(초 — 지연이면 앞) */ fromAt?: Record<NodeId, number> }
 /** MESH-EMBED-01: 그물이 앱 안 Blender 장면 노드의 노출 GN 입력 하나를 모는 값(실시간 값 — 작품 값·Undo 기록은 그대로) */
-export interface BlendDrive { nodeId: NodeId; port: string; value: number; from?: NodeId[] }
+export interface BlendDrive { nodeId: NodeId; port: string; value: number; from?: NodeId[]; fromAt?: Record<NodeId, number> }
 export interface MeshPlan { sends: MeshSend[]; drives: BlendDrive[]; /** 보내기마다 쉰 이유(값 없음·게이트 닫힘·지연 채우는 중·계산 못 함) */ rests: Map<NodeId, { why: string; closed: boolean }>; gates: Map<NodeId, boolean> }
 export function meshStep(p: Project, raw: ReadonlyMap<NodeId, number>, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): MeshSend[] {
-  return meshPlan(p, (id, at) => (Math.abs(at - t) < 1e-9 ? raw.get(id) : undefined), t, appLive, blendNow).sends.map(({ from: _f, ...x }) => x)
+  return meshPlan(p, (id, at) => (Math.abs(at - t) < 1e-9 ? raw.get(id) : undefined), t, appLive, blendNow).sends.map(({ from: _f, fromAt: _a, ...x }) => x)
 }
 /** #119-C: rawAt = 받기 값의 시각 기록(지연 노드가 앞의 값을 읽음 — mesh-eval ReadHistory) */
 export function meshPlan(p: Project, rawAt: RawAt, t: number, appLive?: { live: LiveValues; t: number }, blendNow?: ReadonlyMap<string, number>): MeshPlan {
@@ -86,13 +86,13 @@ export function meshPlan(p: Project, rawAt: RawAt, t: number, appLive?: { live: 
     if (!feeds.length && !blends.length) continue
     const fedNow = n.tags?.includes(APP_FED_TAG) && appLive ? appLive : null
     const r = meshEval(p, id, 'in', { rawAt, now: t, normalize: normalizedRead, isRead: isMeshRead, blendNow, appLive: fedNow?.live, gates })
-    if (r.k === 'v' && Number.isFinite(r.v)) sends.push({ nodeId: id, binding: n.external, value: r.v, from: r.src })
+    if (r.k === 'v' && Number.isFinite(r.v)) sends.push({ nodeId: id, binding: n.external, value: r.v, from: r.src, ...(r.srcAt ? { fromAt: r.srcAt } : {}) })
     else rests.set(id, { why: r.k === 'v' ? '값이 수가 아님' : r.why, closed: r.k === 'closed' })
   }
   // MESH-EMBED-01: 앱 안 Blender 장면 노드의 노출 입력 중 그물(받기·잰 값)이 먹이는 것 — 같은 계산(meshEval)으로, 값이 없으면 쉼(지어내지 않음)
   for (const d of meshDrivenPorts(p)) {
     const r = meshEval(p, d.nodeId, d.port, { rawAt, now: t, normalize: normalizedRead, isRead: isMeshRead, blendNow, gates })
-    if (r.k === 'v' && Number.isFinite(r.v)) drives.push({ nodeId: d.nodeId, port: d.port, value: r.v, from: r.src })
+    if (r.k === 'v' && Number.isFinite(r.v)) drives.push({ nodeId: d.nodeId, port: d.port, value: r.v, from: r.src, ...(r.srcAt ? { fromAt: r.srcAt } : {}) })
     else rests.set(driveId(d.nodeId, d.port), { why: r.k === 'v' ? '값이 수가 아님' : r.why, closed: r.k === 'closed' })
   }
   return { sends, drives, rests, gates }

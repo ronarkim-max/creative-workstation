@@ -87,17 +87,32 @@ export function overwrittenBy(ds: readonly Delivery[], reads: readonly Read[], s
 }
 
 /**
- * 보낸 값이 앱에서 ms 동안 **이어졌나**(지연 시험: 500 ms 지연 뒤 보냄을 보려면 입력이 그만큼 살아 있어야 함 — 한 바퀴만 살면 지연된 표본이 건너뛸 수 있음).
- * 보낸 뒤 처음 그 값을 읽은 때부터 ms 안의 읽기가 모두 그 값이면 null. 아니면 처음 바뀐 읽기와, 그 값이 보낸 뒤 · 그 읽기 전 마지막으로 들어온 가짜 TD 답인지(by).
+ * 보낸 값이 앱에서 ms 동안 **이어졌나** — 8차부터 판정에 쓰지 않고 실패 메시지의 진단에만(지연은 바뀐 값을 사건으로 기록해 짧은 입력도 내보냄 —
+ * 유지 입력·짧은 펄스는 i119-delay.spec.ts가 따로 판정. 6차의 'cutShort면 다시 보냄'은 조건 변경이라 뺌: Codex 6차 6).
+ * 셋으로 나눔(6차는 null 하나를 '600 ms 넘게 이어짐'으로 적어 과장 — Codex 6차 7):
+ *  - cut: 보낸 뒤 처음 그 값을 읽은 때부터 ms 안에 다른 값을 읽음(그 값이 보낸 뒤 · 그 읽기 전 마지막으로 들어온 가짜 TD 답이면 by)
+ *  - held: 그 창 안의 읽기가 모두 그 값이고, 창 끝(first + ms) 이후의 읽기도 있어 **창 전체를 봤음**
+ *  - unobserved: 보낸 값이 없음 · 그 값을 읽은 기록이 없음 · 읽기가 창 끝까지 가지 않음(바뀌었는지 모름 — 이어졌다고 하지 않음)
  */
-export function cutShort(ds: readonly Delivery[], reads: readonly Read[], sentValue: number, t0: number, ms: number, reply: (call: number) => number): { readAt: number; value: number; by: Delivery | null } | null {
+export type HeldResult = { kind: 'cut'; readAt: number; value: number; by: Delivery | null } | { kind: 'held'; firstAt: number; lastAt: number } | { kind: 'unobserved'; why: string }
+export function cutShort(ds: readonly Delivery[], reads: readonly Read[], sentValue: number, t0: number, ms: number, reply: (call: number) => number): HeldResult {
   const s = ds.find((d) => d.src === 'test' && same(d.value, sentValue) && d.at >= t0)
-  if (!s) return null
+  if (!s) return { kind: 'unobserved', why: '보낸 기록 없음' }
   const after = reads.filter((x) => ord(x) > ord(s)).sort((a, b) => ord(a) - ord(b))
   const first = after.find((x) => same(x.value, sentValue))
-  if (!first) return null
+  if (!first) return { kind: 'unobserved', why: '보낸 뒤 그 값을 읽은 기록 없음' }
   const cut = after.find((x) => ord(x) > ord(first) && x.at < first.at + ms && !same(x.value, sentValue))
-  if (!cut) return null
+  if (!cut) {
+    const end = after.find((x) => x.at >= first.at + ms)
+    if (!end) return { kind: 'unobserved', why: `읽기가 ${ms} ms 창 끝까지 가지 않음(마지막 읽기 ${((after.at(-1)?.at ?? first.at) - first.at).toFixed(0)} ms)` }
+    return { kind: 'held', firstAt: first.at, lastAt: end.at }
+  }
   const by = ds.filter((d) => ord(d) > ord(s) && ord(d) < ord(cut)).sort((a, b) => ord(a) - ord(b)).at(-1) ?? null
-  return { readAt: cut.at, value: cut.value, by: by && by.src === 'td' && by.call && same(by.value, cut.value) && same(by.value, reply(by.call.value)) ? by : null }
+  return { kind: 'cut', readAt: cut.at, value: cut.value, by: by && by.src === 'td' && by.call && same(by.value, cut.value) && same(by.value, reply(by.call.value)) ? by : null }
+}
+/** 진단 한 줄(실패 메시지용) */
+export function heldWords(h: HeldResult, t0: number, ms: number): string {
+  if (h.kind === 'cut') return `입력이 ${(h.readAt - t0).toFixed(0)} ms에 ${h.value.toFixed(4)}로 바뀜(${h.by ? '가짜 TD 답' : '가짜 TD 답 아님'})`
+  if (h.kind === 'held') return `입력은 읽은 때부터 ${ms} ms 창 끝까지 이어짐(창 뒤 읽기 ${(h.lastAt - h.firstAt).toFixed(0)} ms)`
+  return `입력이 이어졌는지 모름 — ${h.why}`
 }

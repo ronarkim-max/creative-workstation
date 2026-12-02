@@ -82,6 +82,7 @@ export interface ChainStep {
 }
 export interface ChainEvent { id: string; gen: string; origin: { kind: 'read' | 'app' | 'beat' | 'side'; node?: NodeId; label: string; at: number }; steps: ChainStep[]; joins: string[] }
 export const SEEN_MS = 3000
+const CAUSE_HIST = 256 // 받기마다 원인 차례(10 Hz 바뀜 25초 — 지연 기록 HISTORY_S 10초보다 김)
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-4 * Math.max(1, Math.abs(a))
 
 export class ChainTracker {
@@ -89,6 +90,11 @@ export class ChainTracker {
   private evs: ChainEvent[] = []
   private seq = 0
   private cause = new Map<NodeId, { event: string; at: number }>()
+  /** 받기마다 원인이 바뀐 차례(8차 mesh-delay: 지연된 보내기는 그 값을 읽은 때의 원인을 이어받음 — 지금 원인이 아니라) */
+  private causeHist = new Map<NodeId, { event: string; at: number }[]>()
+  private setCause(read: NodeId, c: { event: string; at: number }) { this.cause.set(read, c); const a = this.causeHist.get(read) ?? []; a.push(c); if (a.length > CAUSE_HIST) a.splice(0, a.length - CAUSE_HIST); this.causeHist.set(read, a) }
+  /** ms(앱 시계) 때 그 받기의 원인 — 그때까지 바뀐 마지막 것(없으면 없음) */
+  causeAt(read: NodeId, ms: number): { event: string; at: number } | undefined { const a = this.causeHist.get(read); if (!a) return undefined; for (let i = a.length - 1; i >= 0; i--) if (a[i]!.at <= ms + 1e-3) return a[i]; return undefined }
   private last = new Map<NodeId, number>()
   private labels = new Map<NodeId, string>()
   private lastSent = new Map<NodeId, number>()
@@ -98,7 +104,7 @@ export class ChainTracker {
   rests = new Map<NodeId, { why: string; closed: boolean }>()
   /** 지난 바퀴에 본 게이트 열림 */
   gates = new Map<NodeId, boolean>()
-  setHops(h: Hop[], gen: string) { this.hops = h; if (gen !== this.gen) { this.gen = gen; this.cause.clear(); this.lastSent.clear(); for (const e of this.evs) for (const s of e.steps) if (s.state === 'sent' || s.state === 'applied' || s.state === 'scheduled') { s.state = 'not-seen'; s.why = '작품 그물이 바뀜' } } }
+  setHops(h: Hop[], gen: string) { this.hops = h; if (gen !== this.gen) { this.gen = gen; this.cause.clear(); this.causeHist.clear(); this.lastSent.clear(); for (const e of this.evs) for (const s of e.steps) if (s.state === 'sent' || s.state === 'applied' || s.state === 'scheduled') { s.state = 'not-seen'; s.why = '작품 그물이 바뀜' } } }
   events(): readonly ChainEvent[] { return this.evs }
   event(id: string) { return this.evs.find((e) => e.id === id) }
   private open(kind: ChainEvent['origin']['kind'], label: string, at: number, node?: NodeId): ChainEvent {
@@ -123,23 +129,23 @@ export class ChainTracker {
         if (!best || s.sentAt > best.sentAt) { best = s; via = hr.via }
       }
     }
-    if (!best) { const e = this.open('read', label, at, read); this.cause.set(read, { event: e.id, at }); this.ledger.begin({ id: `${e.id}>in`, gen: this.gen, route: 'input' }, { stage: 'input', clock: 'app', ms: at, evidence: 'observed', note: label }); return }
+    if (!best) { const e = this.open('read', label, at, read); this.setCause(read, { event: e.id, at }); this.ledger.begin({ id: `${e.id}>in`, gen: this.gen, route: 'input' }, { stage: 'input', clock: 'app', ms: at, evidence: 'observed', note: label }); return }
     const ev: Evidence = via === 'same-value' ? 'readback' : 'observed'
     best.state = 'seen'; best.seenBy = { read, at, value, evidence: ev }
     this.ledger.mark(this.gen, best.key, { stage: 'shown', clock: 'app', ms: at, evidence: ev, note: '시각 순서로 짝지음(바깥 앱이 사건 ID를 돌려주지 않음)' })
     for (const e of this.evs) for (const s of e.steps) if (s !== best && s.write === best.write && s.sentAt < best.sentAt && (s.state === 'sent' || s.state === 'applied')) { s.state = 'superseded'; s.why = '더 새 값에 덮임(연속값 — 최신값으로 합쳐짐)'; this.superseded++ }
-    this.cause.set(read, { event: best.event, at })
+    this.setCause(read, { event: best.event, at })
   }
   /**
    * 보내기 하나가 값을 보냄(같은 값을 다시 보내는 1초 새로고침은 부르지 않음 — 변화가 없어 관찰할 것도 없음).
-   * from = 그 값에 실제로 쓰인 받기들. 박 예약이면 sched.
+   * from = 그 값에 실제로 쓰인 받기들. 박 예약이면 sched. fromAt = 받기마다 그 값을 읽은 앱 시각(ms — 지연된 보내기: 지금 − 지연) → 그때의 원인을 이어받음(8차).
    */
-  send(write: NodeId, program: string, value: number, at: number, from: readonly NodeId[], opts: { traceId?: string; sched?: ChainStep['sched']; originLabel?: string } = {}): ChainStep {
-    const causes = from.map((r) => this.cause.get(r)).filter((x): x is { event: string; at: number } => !!x).sort((a, b) => b.at - a.at)
+  send(write: NodeId, program: string, value: number, at: number, from: readonly NodeId[], opts: { traceId?: string; sched?: ChainStep['sched']; originLabel?: string; fromAt?: Readonly<Record<NodeId, number>> } = {}): ChainStep {
+    const causes = from.map((r) => (opts.fromAt?.[r] !== undefined ? this.causeAt(r, opts.fromAt[r]!) : this.cause.get(r))).filter((x): x is { event: string; at: number } => !!x).sort((a, b) => b.at - a.at)
     let e = causes[0] ? this.event(causes[0].event) : undefined
     if (!e && from.length && !opts.originLabel) { // 받은 값이 있지만 그 값을 바꾼 사건을 못 봄(처음 받은 값 · 그물 시작) — 그 받기에서 시작한 사건으로
       e = this.open('read', `${this.labels.get(from[0]!) ?? from[0]} (처음 받은 값 — 바뀐 때를 못 봄)`, at, from[0])
-      for (const r of from) this.cause.set(r, { event: e.id, at })
+      for (const r of from) this.setCause(r, { event: e.id, at })
     }
     if (!e) e = this.open(opts.sched ? 'beat' : opts.originLabel ? 'side' : 'app', opts.originLabel ?? (opts.sched ? `박 예약 ${opts.sched.beat ?? ''}` : '앱 계산(받기 없음 — 내장 Blender 잰 값·앱 상태)'), at)
     for (const c of causes.slice(1)) if (c.event !== e.id && !e.joins.includes(c.event)) e.joins.push(c.event)
@@ -190,7 +196,7 @@ export class ChainTracker {
     for (let i = this.evs.length - 1; i >= 0 && xs.length < n; i--) for (const s of this.evs[i]!.steps) if (s.write === write && s.state === 'seen' && s.seenBy) xs.push(s.seenBy.at - s.sentAt)
     return stats(xs.reverse())
   }
-  reset() { this.evs = []; this.cause.clear(); this.last.clear(); this.lastSent.clear(); this.superseded = 0; this.rests.clear() }
+  reset() { this.evs = []; this.cause.clear(); this.causeHist.clear(); this.last.clear(); this.lastSent.clear(); this.superseded = 0; this.rests.clear() }
 }
 
 export type RowState = StepState | 'resting' | 'unreached' | 'waiting'

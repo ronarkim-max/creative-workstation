@@ -2,7 +2,7 @@
  * FX-15 3차 — i119-chain 시험의 장부 고르기 규칙(e2e/chain-match.ts). 2차 규칙(Codex FAIL)이 틀리게 받던 경우를 재현하고 새 규칙이 거르는지.
  */
 import { describe, expect, it } from 'vitest'
-import { boundTo, continuedAfterBlocked, cutShort, directNext, overwrittenBy, readsOf, type Delivery, type Ev, type Read, type ReadRec } from '../e2e/chain-match.ts'
+import { boundTo, continuedAfterBlocked, cutShort, directNext, heldWords, overwrittenBy, readsOf, type Delivery, type Ev, type Read, type ReadRec } from '../e2e/chain-match.ts'
 
 const reply = (m: number) => (m * 0.37) % 1
 const st = (key: string, program: string, value: number, sentAt: number, extra: Partial<Ev['steps'][number]> = {}) => ({ key, program, state: 'seen', value, sentAt, ...extra })
@@ -88,11 +88,17 @@ describe('i119-chain 장부 고르기', () => {
     // 읽기가 답보다 앞이면(같은 ms라도) 덮임 아님
     expect(overwrittenBy(ds, [{ at: 15, value: 0.05, seq: 1.5 }], 0.05, 0, reply)).toBeNull()
   })
-  it('(g) 지연 시험의 입력이 이어졌나(cutShort): 한 바퀴 만에 가짜 TD 답으로 바뀌면 그 답 · 이어졌거나 TD 답이 아니면 구별', () => {
+  it('(g) 지연 시험 진단(cutShort): 바뀜 · 창 전체를 보고 이어짐 · 모름을 가름 — 6차는 읽기가 모자라도 null(= "600 ms 넘게 이어짐")', () => {
     const ds: Delivery[] = [{ src: 'test', value: 0.05, at: 0, seq: 1 }, { src: 'td', value: reply(0.4), at: 15, call: { value: 0.4, at: -10 }, seq: 3 }]
     const reads: Read[] = [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: reply(0.4), seq: 4 }, { at: 214, value: reply(0.4), seq: 5 }]
-    expect(cutShort(ds, reads, 0.05, 0, 600, reply)).toEqual({ readAt: 114, value: reply(0.4), by: ds[1] })
-    expect(cutShort(ds, [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.05, seq: 4 }, { at: 700, value: 0.3, seq: 6 }], 0.05, 0, 600, reply)).toBeNull() // 600 ms 넘게 이어짐
-    expect(cutShort([ds[0]!], [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.7, seq: 4 }], 0.05, 0, 600, reply)).toEqual({ readAt: 114, value: 0.7, by: null }) // 바뀌었지만 TD 답이 아님 → 진짜 실패 쪽
+    expect(cutShort(ds, reads, 0.05, 0, 600, reply)).toEqual({ kind: 'cut', readAt: 114, value: reply(0.4), by: ds[1] })
+    expect(cutShort(ds, [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.05, seq: 4 }, { at: 700, value: 0.3, seq: 6 }], 0.05, 0, 600, reply)).toEqual({ kind: 'held', firstAt: 14, lastAt: 700 }) // 창 끝 뒤 읽기까지 봄
+    expect(cutShort([ds[0]!], [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.7, seq: 4 }], 0.05, 0, 600, reply)).toEqual({ kind: 'cut', readAt: 114, value: 0.7, by: null }) // 바뀌었지만 TD 답이 아님
+    // Codex 6차 7 재현: 14·114 ms 두 읽기만 — 6차 판은 null('600 ms 넘게 이어짐')이었음 → 모름
+    const short = cutShort([ds[0]!], [{ at: 14, value: 0.05, seq: 2 }, { at: 114, value: 0.05, seq: 4 }], 0.05, 0, 600, reply)
+    expect(short.kind).toBe('unobserved')
+    expect(heldWords(short, 0, 600)).toMatch(/모름 — 읽기가 600 ms 창 끝까지 가지 않음/)
+    expect(cutShort([ds[0]!], [], 0.05, 0, 600, reply)).toEqual({ kind: 'unobserved', why: '보낸 뒤 그 값을 읽은 기록 없음' })
+    expect(cutShort([], reads, 0.05, 0, 600, reply)).toEqual({ kind: 'unobserved', why: '보낸 기록 없음' })
   })
 })
