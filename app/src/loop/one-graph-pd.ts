@@ -42,7 +42,7 @@ export function addPdHierarchy(t: { id: string; name: string; pd?: PdStore }, ro
   for (const x of d.nodes) {
     if (x.canvasId === '') continue
     const owner = ownerOf.get(x.canvasId), path = pathOf(x.canvasId)
-    add({ id: pdInnerId(t.id, x.nodeId), program: 'pd', label: `${path.join(' › ')} › ${label(x)}`, type: `${x.head} · 하위 패치 안(Pd 구조 칸에서 고침)`, path: `${t.id}/${x.nodeId}`, ports: portsOf(x, d.edges), group, editable: false, within: owner ? idOf(owner) : undefined, depth: path.length })
+    add({ id: pdInnerId(t.id, x.nodeId), program: 'pd', label: `${path.join(' › ')} › ${label(x)}`, type: `${x.head} (입출구 추정) · 하위 패치 안(Pd 구조 칸에서 고침)`, path: `${t.id}/${x.nodeId}`, ports: portsOf(x, d.edges), group, editable: false, within: owner ? idOf(owner) : undefined, depth: path.length })
     n++
   }
   for (const e of d.edges) if (e.canvasId !== '') edge({ id: `pd:${t.id}:w:${e.from}.${e.outlet}>${e.to}.${e.inlet}`, from: { node: idOf(e.from), port: `out:${e.outlet}` }, to: { node: idOf(e.to), port: `in:${e.inlet}` }, via: 'internal', editable: false, kind: 'wire' })
@@ -67,7 +67,7 @@ export function addPdHierarchy(t: { id: string; name: string; pd?: PdStore }, ro
     if (!def) continue
     const dd = parsePd(def.text, use)
     for (const y of dd.nodes.filter((q) => q.canvasId === '')) {
-      add({ id: `${did}:${y.nodeId}`, program: 'pd', label: `${ref} › ${label(y)}`, type: `${y.head} · 정의 안(고치면 새 판)`, path: `${t.id}/def/${ref}/${y.nodeId}`, ports: portsOf(y, dd.edges), group, editable: false, within: did, depth: 1 })
+      add({ id: `${did}:${y.nodeId}`, program: 'pd', label: `${ref} › ${label(y)}`, type: `${y.head} (입출구 추정) · 정의 안(고치면 새 판)`, path: `${t.id}/def/${ref}/${y.nodeId}`, ports: portsOf(y, dd.edges), group, editable: false, within: did, depth: 1 })
       n++
     }
     for (const e of dd.edges.filter((q) => q.canvasId === '')) edge({ id: `${did}:w:${e.from}.${e.outlet}>${e.to}.${e.inlet}`, from: { node: `${did}:${e.from}`, port: `out:${e.outlet}` }, to: { node: `${did}:${e.to}`, port: `in:${e.inlet}` }, via: 'internal', editable: false, kind: 'wire' })

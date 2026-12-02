@@ -9,6 +9,7 @@
   "app/src/app/td-structure-view.tsx": 43000,
   "app/src/loop/trajectory.ts": 64000,
   "desktop/connections.test.cjs": 53000,
+  "desktop/cm-task-route.test.cjs": 42000,
   "app/src/loop/audio-selection.ts": 49000,
   "app/src/loop/skill-reuse.test.ts": 42000,
   "app/src/loop/causal-intervention.ts": 48000,

@@ -507,6 +507,7 @@ function WorkspaceApp() {
   }, [sceneActive, sceneMorphFn, preview])
   // PROJECT-RECOVERY-01: 원래 작품 보호(자동 저장·바꾸기 전 확인·복구)
   const safety = useProjectSafety(original, (p) => replaceWork(p), save, (doc, from, next) => {
+    if (next) pdMigrateOnOpen(next, notify) // RUE P2: 되살린 옛 작품도 같은 자동 이전(실행 취소 한 칸)
     setStartOpen(false) // real-app 2026-11-07: 이어서 하기를 눌러도 "무엇으로 시작할까요?" 카드가 남아 그림 고르기 단추를 가렸다
     // 같은 작품에서 갈라진 버전(실험 갈래)도 되살린다(버전 안의 실행 취소 기록은 없음)
     if (next) requestVersionRestore(doc.id, from, r => { // FX-02: 그 작품을 그리는 훅이 복원(늦은 답·다른 작품은 버림)
