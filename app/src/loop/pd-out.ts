@@ -50,6 +50,8 @@ const values = new Map<string, { value: number; at: number }>()
 const observed = new Map<string, ObservedRange>()
 const subs = new Set<() => void>()
 let version = 0
+/** D4: 처리기 시계(마지막 보고의 엔진 프레임 · 표본율) — 사건 연산이 '지금'을 사건과 같은 시계로 읽음(앱 시계와 섞지 않음) */
+let nowFrame = -1, nowSr = 48000
 const bump = () => { version++; subs.forEach((f) => f()) }
 
 /** 메인 스레드의 Pd 값 장부(보고마다 갱신) */
@@ -91,6 +93,9 @@ export const pdOut = {
   observed(path: string, chan: string) { return observed.get(key(path, chan))?.get() ?? null },
   /** 재생이 멈춤: 값을 지움(관찰 범위는 남김 — 새 잇기의 기본 범위 · 사건 기록도 남김 — 이미 일어난 일) */
   clear() { if (values.size) { values.clear(); bump() } },
+  /** D4: 처리기 보고마다(music-transport) — 엔진 프레임 · 표본율 */
+  clock(frame: number, sr: number) { if (Number.isFinite(frame)) { nowFrame = frame; if (sr > 0) nowSr = sr } },
+  now(): { frame: number; sr: number } | null { return nowFrame >= 0 ? { frame: nowFrame, sr: nowSr } : null },
   version: () => version,
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f) } },
 }

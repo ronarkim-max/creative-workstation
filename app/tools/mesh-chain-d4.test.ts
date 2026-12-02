@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ChainTracker, EVENT_KEEP, STEP_MAX, chainRows, chainSummary, chainVisits, correlationOf } from './mesh-chain.ts'
+import { ChainTracker, EVENT_KEEP, STEP_MAX, chainRows, chainSummary, chainVisits, correlationOf } from '../src/loop/mesh-chain.ts'
 
 /** 받기 r에서 시작한 사건 하나가 TD → Max → Blender를 n바퀴 도는 꼴(같은 받기의 원인을 이어받음 — 고리 사건) */
 function loop(n: number, blockLast = false) {
@@ -54,7 +54,7 @@ describe('D4 사건 추적 표시', () => {
   })
   it('T09: 사건 장부·줄 계산은 화면 스레드 — 소리 처리기(worklets)는 그 파일을 불러오지 않음 · 큰 장부(200사건 × 50단계) 전부 다시 계산해도 100 ms 안', () => {
     const dir = resolve('src/worklets')
-    for (const f of readdirSync(dir).filter((x) => x.endsWith('.ts'))) expect(readFileSync(resolve(dir, f), 'utf8')).not.toMatch(/mesh-chain|latency-events/)
+    for (const f of readdirSync(dir).filter((x: string) => x.endsWith('.ts'))) expect(readFileSync(resolve(dir, f), 'utf8')).not.toMatch(/mesh-chain|latency-events/)
     const t = new ChainTracker(); t.setHops([], 'g')
     for (let i = 0; i < 200; i++) { t.observe(`r${i}`, 0, i); t.observe(`r${i}`, 1, i + 0.5); for (let k = 0; k < 50; k++) t.send(`w${k % 3}`, ['td', 'max', 'blender'][k % 3]!, k, i + 1 + k / 100, [`r${i}`]) }
     const t0 = performance.now(); for (const e of t.events()) { chainRows(t, e, []); chainSummary(e); chainVisits(e) } const ms = performance.now() - t0
