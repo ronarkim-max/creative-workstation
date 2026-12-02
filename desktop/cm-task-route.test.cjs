@@ -221,3 +221,101 @@ test('D5: 라우터 LLM 상시 부름 없음 — 모듈은 네트워크·자식 
   f.add('single', 'code-mode', { turns: 3, s: 10, recoveries: 1, ok: 0 }); f.add('single', 'code-mode', { turns: 3, s: 10, recoveries: 1, ok: 0 });
   assert.equal(f.verdict('single', 'direct').flip, null, '성공률이 낮아지면 안 뒤집음');
 });
+
+// ───────── 검토 D4D5-1 고침(E1·E2·E5) ─────────
+test('검토 E1(R1): 같은 부름 안 결과 불명 뒤 같은 쓰기 다시 → 거절 · 허브 쓰기 1번 · 읽어 확인한 뒤에만 쓰기', async () => {
+  const H = maxHub();
+  const ai = createAiMcp({ hub: H.hub, ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) });
+  const p1 = await ai.prepare({ apps: ['max'], request: 'In Max add one cycle~ 220 object named cwai_osc' });
+  const run1 = ai._run(); const call1 = via(ai, run1);
+  H.seen.lose = 1;
+  const r1 = await call1('max_add_max_object', { varname: 'cwai_osc', obj_type: 'cycle~ 220', position: [0, 0] });
+  assert.equal(r1.unknown, true);
+  const r2 = await call1('max_add_max_object', { varname: 'cwai_osc', obj_type: 'cycle~ 220', position: [0, 0] });
+  assert.equal(r2.isError, true); assert.match(r2.text, /readback-first/);
+  assert.equal(H.seen.add, 1, '같은 부름 안에서도 허브에 한 번만');
+  assert.deepEqual(run1.route.held.map((h) => [h.app, !!h.checked]), [['max', false]]);
+  assert.equal((await call1('max_get_objects_in_patch', {})).isError, false);
+  assert.equal((await call1('max_add_max_object', { varname: 'cwai_b', obj_type: '*~ 0.2', position: [0, 40] })).isError, false, '읽은 뒤 다른 쓰기는 됨');
+  const rec = await p1.finish();
+  assert.equal(rec.route.status, 'unknown-write'); assert.deepEqual(rec.route.pending, [], '같은 부름에서 읽어 확인 — 다음 부름 대기 없음');
+});
+
+test('검토 E1: Code Mode 안(cm_execute → broker mcp 길) 결과 불명 → 그 부름의 다음 cm_execute 거절 · 허브 쓰기 1번 · 다음 부름(Auto)은 Direct + max 읽기 먼저', async () => {
+  const H = maxHub();
+  const ai = createAiMcp({ hub: H.hub, ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) });
+  S.state.mode = 'code-mode';
+  const p1 = await ai.prepare({ apps: ['max'], request: 'In Max add one cycle~ 220 object named cwai_osc' });
+  const run1 = ai._run(); const call1 = via(ai, run1);
+  assert.equal(run1.route.selectedRoute, 'code-mode');
+  const code = "const a = await tools.call('max.object.add', { varname: 'cwai_osc', obj_type: 'cycle~', position: [0, 0] }); return a.status;";
+  H.seen.lose = 1;
+  const r1 = await call1('cm_execute', { code });
+  assert.ok(H.seen.add === 1, `허브 쓰기 ${H.seen.add} · ${String(r1.text).slice(0, 300)}`);
+  assert.deepEqual(run1.route.held.map((h) => h.app), ['max'], '안쪽 부름이 앱을 기록');
+  assert.equal(run1.route.cmHalt, true);
+  const r2 = await call1('cm_execute', { code });
+  assert.equal(r2.isError, true); assert.match(r2.text, /readback-first/);
+  assert.equal(H.seen.add, 1, '다시 보내지 않음');
+  try { const j = JSON.parse(r1.text); if (j.runId) await ai.codeModeWrite.rollback(j.runId); } catch { /* 글 답 */ }
+  await p1.finish();
+  S.state.mode = 'auto';
+  const p2 = await ai.prepare({ apps: ['max'], request: 'In Max add one cycle~ 220 object named cwai_osc' });
+  const run2 = ai._run();
+  assert.equal(run2.route.selectedRoute, 'direct'); assert.deepEqual(run2.route.held.map((h) => h.app), ['max']);
+  await p2.finish();
+});
+
+test('검토 E1: Code Mode 답에만 unknown이 보이고 앱을 모르면(native 길 등) 보수적으로 — 그 부름 cm_execute 멈춤 · 다음 부름은 모든 앱 읽기 먼저', async () => {
+  const tr = router('code-mode');
+  const b = tr.begin({ request: promptOf('M01'), apps: TASKS.M01.needs, av: AV, tools: allTools() });
+  const run = { id: 'sess_u', started: Date.now(), route: b.route }; tr.arm(run, b.tools);
+  await tr.call(run, 'cm_execute', { code: 'x' }, async () => ({ text: JSON.stringify({ runId: 'run_u', status: 'unknown', state: 'blocked' }) }));
+  assert.equal(run.route.cmHalt, true);
+  assert.match((await tr.call(run, 'cm_execute', { code: 'x' }, async () => { throw new Error('보내면 안 됨'); })).text, /readback-first/);
+  tr.end(run, {});
+  const n = tr.begin({ request: promptOf('M01'), apps: TASKS.M01.needs, av: AV, tools: allTools() });
+  assert.deepEqual(n.route.held.map((h) => h.app).sort(), ['app', 'blender', 'max'], '앱을 모르니 모든 앱 읽기 먼저');
+  assert.equal(n.route.selectedRoute, 'blocked', '사람이 고른 Code Mode는 결과 불명 확인 전 막음');
+  assert.match(n.why, /결과 불명 쓰기/);
+});
+
+test('검토 E2(R2): 오류로 빨리 끝난 부름은 성공이 아님(failed) · 비용 이점 없음 · Auto가 실패 길로 안 뒤집힘 · 뒤집힌 길의 최근 실패면 규칙 길로', async () => {
+  const tr = R.createTaskRouter({ setting: fixed('auto'), registry: { connected: () => [{ app: 'max' }] } });
+  const tools = [{ name: 'max_add_max_object' }, { name: 'max_get_objects_in_patch' }, { name: 'cm_execute' }];
+  const av = { max: { ok: true } }, req = 'In Max add 20 objects';
+  const go = async (want, fail, s = fail ? 0.5 : 60, n = fail ? 1 : 9) => {
+    const b = tr.begin({ request: req, av, tools, m: { cm: true, write: true } });
+    const run = { id: `r${Math.random()}`, started: Date.now() - s * 1000, route: b.route };
+    b.route.selectedRoute = want; run.routeTools = new Set(tools.map((t) => t.name));
+    for (let i = 0; i < n; i++) await tr.call(run, want === 'direct' ? 'max_add_max_object' : 'cm_execute', {}, async () => (fail ? { isError: true, text: 'boom' } : { text: 'ok' }));
+    tr.end(run, {}); return run.route.status;
+  };
+  const st = []; for (let i = 0; i < 3; i++) st.push(await go('direct', false)); for (let i = 0; i < 3; i++) st.push(await go('code-mode', true));
+  assert.deepEqual(st, ['done', 'done', 'done', 'failed', 'failed', 'failed']);
+  assert.equal(tr.feedback.stats('batch')['code-mode'].live.ok, 0);
+  const nx = tr.begin({ request: req, av, tools, m: { cm: true, write: true } });
+  assert.equal(nx.route.selectedRoute, 'direct', nx.route.reasons.join(' / '));
+  assert.match(nx.route.reasons.join(), /최근 부름이 실패/);
+  // 성공하는 싼 길은 뒤집힘 · 그 길이 한 번 실패하면 규칙 길로 돌아감(고착 없음)
+  for (let i = 0; i < 3; i++) await go('code-mode', false, 5, 2);
+  assert.equal(tr.begin({ request: req, av, tools, m: { cm: true, write: true } }).route.selectedRoute, 'direct', '성공률(3/6)이 1이 아니면 안 뒤집음');
+  const t2 = R.createTaskRouter({ setting: fixed('auto'), registry: { connected: () => [{ app: 'max' }] } });
+  const f = t2.feedback;
+  for (let i = 0; i < 3; i++) { f.add('batch', 'direct', { turns: 10, s: 60, recoveries: 0, ok: 1 }); f.add('batch', 'code-mode', { turns: 3, s: 5, recoveries: 0, ok: 1 }); }
+  assert.equal(f.verdict('batch', 'direct').flip, 'code-mode');
+  f.add('batch', 'code-mode', { turns: 1, s: 0.2, recoveries: 0, ok: 0 });
+  const v = f.verdict('batch', 'direct'); assert.equal(v.flip, null); assert.match(v.why, /최근 부름이 실패 → 규칙 길/);
+});
+
+test('검토 E5: 엔진 이름 둘 + →·보내 낱말만으로 Code Mode 아님 · 정해진 값 한 번 보내기 · 사람이 의존 없다고 적음 → Direct · 읽거나 잰 값을 다른 곳에 쓰면 Code Mode', () => {
+  const pick = (t) => R.ruleRoute(R.signalsOf(t, { apps: null, av: AV })).route;
+  assert.equal(pick('Blender cube → TD: just rename the TD null to cube_out and set Blender cube color red'), 'direct');
+  assert.equal(pick('Send the number 3 from Blender to TD once'), 'direct');
+  assert.equal(pick('In Blender add a cube and in Max add a cycle~ 220 — these are independent, no dependency'), 'direct');
+  assert.equal(pick('Blender과 Max에 각각 따로 물체를 하나씩 더해줘'), 'direct');
+  assert.equal(pick('Blender에서 물체 높이를 재서 그 값으로 TD 원 크기를 지어'), 'code-mode');
+  assert.equal(pick('Read the Z location of the Blender cube and send it to Max as the cycle~ frequency'), 'code-mode');
+  for (const id of ['M01', 'B05']) assert.equal(pick(promptOf(id)), 'code-mode', id);
+  assert.match(R.ruleRoute(R.signalsOf('Send the number 3 from Blender to TD once', { av: AV })).why[0], /보내기 낱말만은 의존 아님/);
+});

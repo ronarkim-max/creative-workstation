@@ -14,7 +14,8 @@
  */
 export type EvAtom = number | string
 /** 사건 하나(엔진 프레임 · 차례 · 낱말) — Pd anything은 [선택자, …원자] 낱말로 */
-export interface TypedEvent { seq: number; frame: number; sel: string; words: EvAtom[] }
+/** gen = 처리기 세대(메인이 매김 — 처리기·엔진을 다시 띄우면 +1 · seq와 frame은 세대마다 새로 셈). 없으면 세대 하나(기록 재생) */
+export interface TypedEvent { gen?: number; seq: number; frame: number; sel: string; words: EvAtom[] }
 export type EvStep = { k: 'filter'; what: string } | { k: 'route'; word: string } | { k: 'delay'; ms: number }
 export type EvOut = { k: 'counter' } | { k: 'sh' } | { k: 'pulse'; ms: number } | { k: 'trigger' } | { k: 'state' }
 export interface EvPlan { steps: EvStep[]; out: EvOut }
@@ -22,11 +23,13 @@ export const EV_TEXT_MAX = 200
 const STD = new Set(['bang', 'float', 'symbol', 'list'])
 
 /** Pd 사건 → 사건(낱말 규칙: bang [] · float [n] · symbol [글] · list [원자…] · anything [선택자, 원자…]) */
-export function fromPd(e: { seq: number; frame: number; sel: string; atoms: EvAtom[] }): TypedEvent {
-  return { seq: e.seq, frame: e.frame, sel: e.sel, words: STD.has(e.sel) ? [...e.atoms] : [e.sel, ...e.atoms] }
+export function fromPd(e: { gen?: number; seq: number; frame: number; sel: string; atoms: EvAtom[] }): TypedEvent {
+  return { ...(e.gen !== undefined ? { gen: e.gen } : {}), seq: e.seq, frame: e.frame, sel: e.sel, words: STD.has(e.sel) ? [...e.atoms] : [e.sel, ...e.atoms] }
 }
 
 /** 연산 글 → 계획(못 읽으면 이유) */
+/** 작품 파일에 담을 수 있는 사건 연산 글 길이(검토 E4 — 못 읽는 글도 이 안이면 보존) */
+export const EVENT_OPS_MAX = 1000
 export function parseEventOps(text: string): EvPlan | { error: string } {
   if (typeof text !== 'string' || !text.trim()) return { error: '빈 글' }
   if (text.length > EV_TEXT_MAX) return { error: `${EV_TEXT_MAX}자까지` }
@@ -63,8 +66,9 @@ export function passSteps(steps: readonly EvStep[], e: TypedEvent, sr: number): 
 }
 
 /** 값 연산 상태(한 받기 노드) */
-export interface EvState { count: number; held: number; lastAt: number; fired: boolean; last: number; syms: Map<string, number>; pending: TypedEvent[]; seq: number; missed: number }
-export const evStateNew = (): EvState => ({ count: 0, held: 0, lastAt: -Infinity, fired: false, last: 0, syms: new Map(), pending: [], seq: -1, missed: 0 })
+/** gen·seq = 마지막으로 본 사건(세대 안 차례) · missed = 같은 세대 안에서 건너뛴 사건 수 · gens = 세대가 바뀐 횟수(새 세대 첫 사건 앞은 시작 번호를 몰라 셈하지 않음 — 지어내지 않음) */
+export interface EvState { count: number; held: number; lastAt: number; fired: boolean; last: number; syms: Map<string, number>; pending: TypedEvent[]; gen: number | null; seq: number; missed: number; gens: number }
+export const evStateNew = (): EvState => ({ count: 0, held: 0, lastAt: -Infinity, fired: false, last: 0, syms: new Map(), pending: [], gen: null, seq: -1, missed: 0, gens: 0 })
 
 function apply(out: EvOut, st: EvState, e: TypedEvent) {
   if (out.k === 'counter') st.count++
@@ -76,8 +80,18 @@ function apply(out: EvOut, st: EvState, e: TypedEvent) {
 /** 사건 넣기(도착 차례 = seq 차례 — 이미 본 seq는 버림 · 건너뛴 seq는 missed로 셈) */
 export function feed(plan: EvPlan, st: EvState, events: readonly TypedEvent[], sr: number) {
   for (const e of events) {
+    const g = e.gen ?? 0
+    if (st.gen !== null && g < st.gen) continue // 지난 세대(이미 넘어감)
+    if (st.gen === null || g > st.gen) { // 새 세대(검토 E3: 예전엔 gen×1e9+seq 차이를 누락으로 셈 → 999,999,997)
+      if (st.gen !== null) {
+        st.gens++
+        // 지난 세대에서 늦춰 둔 사건은 그 세대 시계로는 더 닿지 않음 → 세대가 바뀐 지금 차례대로 적용(잃지 않음)
+        for (const p of st.pending.splice(0)) apply(plan.out, st, p)
+      }
+      st.gen = g; st.seq = e.seq - 1 // 새 세대 첫 사건 앞은 시작 번호를 모름 → 누락으로 세지 않음
+    }
     if (e.seq <= st.seq) continue
-    if (st.seq >= 0 && e.seq > st.seq + 1) st.missed += e.seq - st.seq - 1 // 보관이 밀려 못 받은 사건(정직하게 셈 — 지어내지 않음)
+    if (st.seq >= 0 && e.seq > st.seq + 1) st.missed += e.seq - st.seq - 1 // 같은 세대 안에서 보관이 밀려 못 받은 사건(정직하게 셈 — 지어내지 않음)
     st.seq = e.seq
     const x = passSteps(plan.steps, e, sr)
     if (x) st.pending.push(x)

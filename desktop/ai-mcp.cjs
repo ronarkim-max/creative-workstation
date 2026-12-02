@@ -54,7 +54,7 @@ const { codeSha } = require('./cm-write.cjs');
 function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = null, codeModeWrite = null, locks = cmLock.shared, lockWaitMs = 5000 } = {}) {
   let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
   const cmF = require('./cm-setting.cjs').flags(codeMode, codeModeWrite); // CM-08 환경변수·설정
-  const TR = require('./cm-task-route.cjs').createTaskRouter({ now, explicit: codeMode != null }); // D5 라우터
+  const TR = require('./cm-task-route.cjs').createTaskRouter({ now, explicit: codeMode != null }); // D5
   const cmw = aiMcpWriteHook({ on: cmF.write, mode: cmF, car, work, pd, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
   const live = new Map(); // CM-05: 지금 도는 부름(id → run) — 동시 부름(parts)이 서로의 세션을 보지 않게
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
@@ -420,7 +420,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   const session = (r) => {
     if (r === undefined) r = live.size === 1 ? [...live.values()][0] : null;
     else if (typeof r === 'string') r = live.get(r) || null;
-    return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => call(r, r.servers, n, a, o), done: () => r.done } : null;
+    return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => TR.inner(r, n, a, (nn, aa) => call(r, r.servers, nn, aa, o)), done: () => r.done } : null;
   };
   const sessions = () => [...live.values()].filter((r) => !r.done).map((r) => ({ id: r.id, part: r.part, started: r.started, apps: Object.keys(r.servers).filter((k) => r.servers[k] && r.servers[k].ok) }));
   return { router: TR, prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current, _summary: summarize, cmExt: (id) => require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run: (typeof id === 'string' ? live.get(id) : current) || null }) }; // CMO-CAPS: 같은 Max·TD 되돌리기(벤치 하네스·시험)
