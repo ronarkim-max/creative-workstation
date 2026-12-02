@@ -231,7 +231,7 @@ test('DEMO-04 규칙·시뮬레이션이 월드 타임라인을 따라 변함: �
     await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
     const seen: { lane: number; coh: number; idx: number }[] = []
     const t0 = Date.now()
-    while (Date.now() - t0 < 16_000) { seen.push({ lane: Number(await lane.getAttribute('data-now')), coh: await simCoh(page), idx: await idx() }); await page.waitForTimeout(250) }
+    while (Date.now() - t0 < 20_000) { seen.push({ lane: Number(await lane.getAttribute('data-now')), coh: await simCoh(page), idx: await idx() }); await page.waitForTimeout(250) }
     await tl(page).getByRole('button', { name: '타임라인 멈추기' }).first().click()
     const u = (xs: number[]) => new Set(xs.filter(Number.isFinite).map((x) => x.toFixed(2))).size
     N.play = { n: seen.length, laneDistinct: u(seen.map((s) => s.lane)), cohRange: [Math.min(...seen.map((s) => s.coh)), Math.max(...seen.map((s) => s.coh))], idxRange: [Math.min(...seen.map((s) => s.idx)), Math.max(...seen.map((s) => s.idx))] }

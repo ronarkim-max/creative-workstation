@@ -13,7 +13,7 @@ import { addWorldLane, setWorldLanePoint } from '../../../../app/src/model/world
 
 const HERE = new URL('.', import.meta.url).pathname
 export const OUT = resolve(HERE, 'demo-04.cw.json')
-export const SIM = 'node-d4-particles', LAW = 'node-d4-law', FM = 'node-d4-fm', LANE = 'd4-coupling', BPM = 120, BARS = 8
+export const SIM = 'node-d4-particles', LAW = 'node-d4-law', FM = 'node-d4-fm', LANE = 'd4-coupling', BPM = 60, BARS = 8
 /** 레인 점(박 · 0..1 · 곡선): 모임 → 머묾 → 흩어짐 → 쉼 */
 export const POINTS = [{ beat: 0, value: 0, curve: 'linear' }, { beat: 8, value: 1, curve: 'hold' }, { beat: 16, value: 1, curve: 'linear' }, { beat: 24, value: 0, curve: 'hold' }] as const
 
@@ -35,7 +35,7 @@ export function buildDemo04() {
   let tl = { ...defaultTimeline(d.doc()), tempo: [{ atBeat: 0, bpm: BPM }], beatsPerBar: 4, loop: { startBeat: 0, lengthBeats: BARS * 4 } }
   tl = addWorldLane(tl, { id: LANE, node: SIM, param: 'coupling', min: 0, max: 1, points: [] })
   for (const p of POINTS) tl = setWorldLanePoint(tl, LANE, p.beat, p.value, p.curve)
-  d.run('월드 타임라인 120 BPM · 8마디 되풀이 · Coupling 레인', [{ type: 'timeline.set', args: { timeline: tl } }])
+  d.run('월드 타임라인 60 BPM · 8마디 되풀이 · Coupling 레인', [{ type: 'timeline.set', args: { timeline: tl } }])
   return d.finish()
 }
 
