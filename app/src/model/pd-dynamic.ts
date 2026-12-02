@@ -25,5 +25,5 @@ export function pdRootBoxCount(patch: string): number {
   return n
 }
 
-/** 엔진 상자 수 − 글이 짓는 상자 수(0 이하면 0) */
+/** 엔진 상자 수 − 글이 짓는 상자 수(0 이하면 0) — **맨 위 캔버스 기준 순 증가**(지었다 지운 것은 서로 빠짐 · 하위 패치 안 동적 상자는 안 셈 — 검토 4차 D1-4-4) */
 export const pdDynamicBoxes = (patch: string, engineBoxes: number) => Math.max(0, engineBoxes - pdRootBoxCount(patch))

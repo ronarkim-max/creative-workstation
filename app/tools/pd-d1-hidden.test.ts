@@ -9,6 +9,7 @@ import { pdProblems } from '../src/model/music-pd.ts'
 import { musicPdProblems, withSource } from '../src/model/pd-defs.ts'
 import { pdDynamicBoxes, pdRootBoxCount } from '../src/model/pd-dynamic.ts'
 import { pdRuntime } from '../src/model/pd-record.ts'
+import { guardPd, isStackOverflow, NOTE_STACK } from '../src/worklets/pd-guard.ts'
 
 const MOD = new (globalThis as any).WebAssembly.Module(readFileSync(resolve(import.meta.dirname, '../src/worklets/pd/pd-lite.wasm')))
 const lb = (msg: string, extra = '') => ['#N canvas 0 50 450 300 12;', '#X obj 10 10 loadbang;', `#X msg 10 40 ${msg};`, extra, '#X connect 0 0 1 0;', ''].filter((l) => l !== '').join('\n') + '\n'
@@ -48,7 +49,7 @@ describe('실행 중 #N canvas로 숨은 맨 위 캔버스를 만들지 못함',
 })
 
 describe("'pd' 전역 명령: 앱 안전을 해치는 것은 막고 이유를 로그에 · dsp 등은 그대로", () => {
-  for (const cmd of ['menunew hid .', 'open zz.pd .', 'quit', 'verifyquit', 'audio-dialog', 'fast-forward 1000', 'save-preferences']) it(`H5 ; pd ${cmd} → 막음`, () => {
+  for (const cmd of ['menunew hid .', 'open zz.pd .', 'quit', 'verifyquit', 'audio-dialog', 'fast-forward 1000', 'save-preferences', 'audiostatus']) it(`H5 ; pd ${cmd} → 막음`, () => {
     const e = pdEngine(MOD, 48000); e.log()
     const w = withSource({ patch: '' } as never, lb(String.raw`\; pd ${cmd} \; pd-hid obj 0 0 r q \; pd-hid obj 0 30 print Q \; pd-hid connect 0 0 1 0`)); if (!w.ok) throw new Error(w.why)
     e.fudi('clear;'); e.fudi(w.store.patch); e.fudi('__dsp 1;'); e.render(64)
@@ -116,5 +117,45 @@ describe('구조 칸 셈: 패치 글이 짓는 맨 위 상자 수(동적 상자 
     expect(pdRootBoxCount(rt)).toBe(4)
     const e = pdEngine(MOD, 48000); e.fudi(rt); expect(JSON.parse(e.graph()).objects.length, '엔진도 4').toBe(4)
     expect(pdDynamicBoxes(rt, 4)).toBe(0)
+  })
+})
+
+describe("검토 4차: 'pd' 허락 명령이 바꾸는 프로세스 전역 값은 다시 지으면 되돌아감", () => {
+  const OSC = 'obj 10 10 osc~ 1234.5; obj 10 40 dac~; connect 0 0 1 0; connect 0 0 1 1;'
+  const print = (e: ReturnType<typeof pdEngine>) => { e.fudi('clear;'); e.fudi(OSC); e.fudi('__dsp 1;'); let h = 0; for (let b = 0; b < 4; b++) { const s = e.render(512); for (let i = 0; i < s.length; i += 7) h = (h * 31 + Math.round(s[i]! * 1e6)) | 0 } return h }
+  it('H12 ; pd compatibility 0.47 → 그 패치 안에서는 바뀜(창작 기법) · 다시 지으면 새 엔진과 같은 [osc~] 지문 · 되돌린 수 셈', () => {
+    const fresh = print(pdEngine(MOD, 48000))
+    const e = open(lb(String.raw`\; pd compatibility 0.47`))
+    e.fudi(OSC.replace(/obj 10 /g, 'obj 300 ').replace('connect 0 0 1 0; connect 0 0 1 1;', 'connect 2 0 3 0; connect 2 0 3 1;')); e.fudi('__dsp 1;')
+    let inPatch = 0; for (let b = 0; b < 4; b++) { const s = e.render(512); for (let i = 0; i < s.length; i += 7) inPatch = (inPatch * 31 + Math.round(s[i]! * 1e6)) | 0 }
+    expect(inPatch, '그 패치 안에서는 옛 판 뜻(예전처럼 쓸 수 있음)').not.toBe(fresh)
+    const r0 = e.hidden().reset
+    expect(print(e), '다시 지은 뒤 = 새 엔진').toBe(fresh)
+    expect(e.hidden().reset - r0).toBeGreaterThanOrEqual(1)
+    expect(print(e), '한 번 더').toBe(fresh)
+  })
+  it('H12b ; pd perf 1 → 다시 지으면 되돌림(셈) · 허락 명령 나머지(dsp·ping·version·key·finderror)는 되돌릴 것이 없음 · 함께 보내도 엔진 멈춤 없음', () => {
+    const e = open(lb(String.raw`\; pd perf 1`))
+    const r0 = e.hidden().reset
+    e.fudi('clear;'); expect(e.hidden().reset - r0).toBe(1)
+    const f = open(lb(String.raw`\; pd dsp 1 \; pd ping \; pd version 0.99 \; pd key 1 65 0 \; pd finderror`))
+    const r1 = f.hidden().reset; f.fudi('clear;'); expect(f.hidden().reset - r1).toBe(0)
+  })
+})
+
+describe('검토 4차 D1-4-3: 메시지 되부름이 처리기 스택을 넘기면 그 트랙만 멈추고 이유를 그렇게 말함', () => {
+  it('H13 자기 [loadbang] 되부름 → 던지는 것은 스택 넘침으로 알아봄 · guardPd가 그 오류를 넘겨 이유 = NOTE_STACK', () => {
+    const w = withSource({ patch: '' } as never, lb(String.raw`\; pd-canvas loadbang`)); if (!w.ok) throw new Error(w.why)
+    const e = pdEngine(MOD, 48000)
+    let err: unknown = null
+    try { e.fudi(w.store.patch) } catch (x) { err = x }
+    expect(err, '앱 안 Pd(wasm)는 진짜 Pd의 1000단계 전에 처리기 스택이 참').not.toBeNull()
+    expect(isStackOverflow(err)).toBe(true)
+    const got: unknown[] = []
+    const g = guardPd<{ trap?: boolean; req: string }, { patch: string }, undefined>({ build: () => { throw err }, process: () => {}, message: () => false, fresh: (x) => ({ req: x.patch }), trapped: (_p, e2) => { got.push(e2) } })
+    g.build({ patch: 'x' }, null)
+    expect(isStackOverflow(got[0])).toBe(true)
+    expect(NOTE_STACK).toMatch(/stack overflow/)
+    expect(isStackOverflow(new Error('RuntimeError: null function'))).toBe(false)
   })
 })

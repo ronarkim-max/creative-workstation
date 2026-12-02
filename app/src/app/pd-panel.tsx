@@ -59,7 +59,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
       {/* 11-19 PC: 빈 패치에 '상자 0개 · 선 0개'만 보여 무엇이 잘못됐는지 몰랐음 — 빈 글이면 그렇다고, 글은 있는데 상자가 0이면 그것도 */}
       {!patch.trim() ? <p role="status">빈 패치 — 상자 없음 · 아래 글 칸에 obj·connect를 쓰거나 AI에게 지으라고 하세요</p>
         : graph.objects.length === 0 ? <p role="status">패치 글은 있는데 앱 안 Pd가 만든 상자가 없어요 — 글을 확인하세요</p>
-        : <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}{dyn ? ` · 동적으로 생긴 상자 ${dyn}개(패치 글에 없음 — 패치가 실행 중에 지음 · 다시 지으면 사라짐)` : ''}</p>}
+        : <p>상자 {graph.objects.length}개 · 선 {graph.connections.length}개{graph.objects.some((o) => !o.ok) ? ` · 못 만든 상자 ${graph.objects.filter((o) => !o.ok).length}개(점선)` : ''}{dyn ? ` · 동적으로 생긴 상자 ${dyn}개(맨 위 캔버스 기준 순 증가 — 패치가 실행 중에 지었다 지운 것은 서로 빠지고 하위 패치 안은 안 셈 · 패치 글에 없음 · 다시 지으면 사라짐)` : ''}</p>}
       <ol aria-label="Pd 상자" start={0}>{graph.objects.map((o) => <li key={o.i} style={o.ok ? undefined : { textDecoration: 'line-through dotted' }}>
         <button type="button" className="pd-pick" aria-pressed={pick?.kind === 'object' && pick.i === o.i} aria-label={`Pd 상자 ${o.i} 고르기`} onClick={() => choose({ kind: 'object', i: o.i })}>
           <code>{o.kind === 'obj' ? `[${shown(o.text)}]` : o.kind === 'msg' ? `[${shown(o.text)}(` : `${o.kind} ${shown(o.text)}`}</code></button> {o.in}·{o.out}{dyn && o.i >= graph.objects.length - dyn ? ' (동적)' : ''}

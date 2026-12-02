@@ -36,15 +36,27 @@ static t_canvas *pde_host = 0;
    · 사용자 캔버스는 이름(pd-canvas)이 아니라 포인터로 찾음(사용자 [pd canvas] 하위 패치가 같은 이름에 묶여도 엔진이 헷갈리지 않음)
    · host 캔버스의 이름(pd-host·pd-host.pd)을 풂 → 패치 안 메시지([; pd-host …(·[s pd-host])로 닿지 않음
    · '#N'은 엔진이 짓는 동안(__pdx · pde_open_text)만 캔버스 만들기 — 실행 중 [; #N canvas …(로 숨은 맨 위 캔버스를 만들지 못함
-   · 'pd' 받는 쪽 앞에 거르개: 허락한 명령(dsp·ping·version·perf·compatibility·key·finderror·audiostatus)만 넘김 — quit·open·menunew·설정 창 등은 막고 로그에 이유
+   · 'pd' 받는 쪽 앞에 거르개: 허락한 명령(dsp·ping·version·perf·compatibility·key·finderror)만 넘김 — quit·open·menunew·설정 창 등은 막고 로그에 이유
    · 지우기·다시 짓기 때 host 안 사용자 캔버스 밖 것 + 주인 없는 맨 위 캔버스(host 빼고)를 모두 지움(pde_sweep) · 지운 수는 pde_hidden_swept()
    동적 패칭 자체(사용자 캔버스·하위 패치 안 — 보이고 다시 짓기 때 지워짐)는 Pd 창작 기법이라 그대로 둔다. */
 static t_canvas *pde_user = 0;
 static t_pd *pde_pdglob = 0;
 static t_class *pdguard_class = 0;
 static int pde_swept = 0, pde_blocked = 0;
+/* 검토 4차 D1-4-1: 'pd' 허락 목록 명령이 바꾸는 **프로세스 전역 값** — 켤 때 값을 적어 두고 지우기·다시 짓기 때 되돌림(그 패치 안에서는 그대로 씀).
+   compatibility → pd_compatibilitylevel(osc~·cos~ 표·d_math·d_filter… 뜻이 바뀜) · perf → sys_perf. 나머지 허락 명령은 전역 값을 남기지 않음:
+   dsp(앱이 다시 짓기마다 __dsp로 정함) · ping · finderror(찾기만) · key(그 엔진 안 [key]로 보내기만) · version(파일 판 경고를 줄이는 셈만 — 소리·구조와 무관) */
+extern int sys_perf;
+static int pde_compat0 = 0, pde_perf0 = 0, pde_reset = 0;
+static void pde_globals_reset(void) {
+  int r = 0;
+  if (pd_compatibilitylevel != pde_compat0) { int d = canvas_suspend_dsp(); pd_compatibilitylevel = pde_compat0; canvas_resume_dsp(d); r++; }
+  if (sys_perf != pde_perf0) { sys_perf = pde_perf0; r++; }
+  pde_reset += r;
+}
+int pde_globals_reset_count(void) { return pde_reset; }
 static void pdguard_anything(t_pd *x, t_symbol *s, int argc, t_atom *argv) {
-  static const char *allow[] = { "dsp", "ping", "version", "perf", "compatibility", "key", "finderror", "audiostatus", 0 };
+  static const char *allow[] = { "dsp", "ping", "version", "perf", "compatibility", "key", "finderror", 0 }; /* 4차: audiostatus는 wasm에서 없는 오디오 장치 함수를 불러 트랩 → 막음 */
   int i; (void)x;
   for (i = 0; allow[i]; i++) if (!strcmp(s->s_name, allow[i])) { if (pde_pdglob) pd_typedmess(pde_pdglob, s, argc, argv); return; }
   pde_blocked++;
@@ -63,6 +75,7 @@ static int pde_sweep(void) {
   int n = 0; t_gobj *y, *nx; t_canvas *c, *cn;
   if (pde_host && pde_user) for (y = pde_host->gl_list; y; y = nx) { nx = y->g_next; if (y != &pde_user->gl_gobj && !pde_kept(y)) { glist_delete(pde_host, y); n++; } }
   for (c = pd_getcanvaslist(); c; c = cn) { cn = c->gl_next; if (c != pde_host && !c->gl_owner && !pde_top_kept(c)) { pd_free(&c->gl_pd); n++; } }
+  pde_globals_reset();
   pde_swept += n; return n;
 }
 /* 지금까지 지운 숨은 엔진 상태 수 · 막은 'pd' 전역 명령 수(앱이 구조 칸·로그에 정직하게 보임) */
@@ -261,6 +274,7 @@ int pde_init(int rate) {
   pde_host = pde_open_text(PDE_HOST, (int)strlen(PDE_HOST), "host.pd");
   if (!pde_host || !gensym("pd-canvas")->s_thing || *gensym("pd-canvas")->s_thing != canvas_class) return 0;
   pde_user = (t_canvas *)gensym("pd-canvas")->s_thing;
+  pde_compat0 = pd_compatibilitylevel; pde_perf0 = sys_perf; /* 4차: 되돌릴 처음 값 */
   s__N.s_thing = 0; /* 실행 중 '#N canvas'로 숨은 맨 위 캔버스를 만들지 못하게(짓는 동안만 pdx_begin·pde_open_text가 잠깐 묶음) */
   /* '#X'(지금 캔버스)가 host에 남아 있으면 실행 중 [; #X obj …(가 숨은 host에 상자를 지음 → 풂(짓는 동안만 canvas_setcurrent가 잠깐 묶음) */
   while (s__X.s_thing == &pde_host->gl_pd || s__X.s_thing == &pde_user->gl_pd) pd_popsym(s__X.s_thing);

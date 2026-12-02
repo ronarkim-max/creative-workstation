@@ -17,7 +17,7 @@
  */
 // oxlint-disable no-explicit-any
 import type { WasmModule } from './cardinal-kernel.ts'
-import { guardPd } from './pd-guard.ts'
+import { guardPd, isStackOverflow, NOTE_STACK } from './pd-guard.ts'
 import { engineMsg, msgQueue, okAtoms, okWord, type EngineMsg, type PdAtom } from './pd-msg.ts'
 import { evState, type PdEvPack } from './pd-ev.ts'
 const WA = (globalThis as any).WebAssembly
@@ -67,7 +67,7 @@ export interface PdEngine {
   /** 다음 render가 읽는 입력 칸(입력 채널 수만큼 교차 · 64프레임 블록이면 앞 64 × 입력 수) — 예전 wasm은 빈 배열 */
   input(): Float32Array
   /** D1 3차: 지운 숨은 엔진 상태 수(host 안 사용자 캔버스 밖 것·주인 없는 맨 위 캔버스) · 막은 'pd' 전역 명령 수 — 예전 wasm은 0 */
-  hidden(): { swept: number; blocked: number }
+  hidden(): { swept: number; blocked: number; reset: number }
   /** pd-canvas 구조 JSON 글 */
   graph(): string
   /** Pd 인쇄 글(오류 포함), 비움 */
@@ -106,7 +106,7 @@ export function pdEngine(mod: WasmModule, sampleRate: number): PdEngine {
     msg: M.msg, msgFree: M.msgFree, frame: M.frame, allocs: M.allocs, M,
     ok: x.pde_init(sampleRate) === 1, error: '',
     fudi(text) { return e.fudiRange(text, 0, text.length) },
-    hidden: () => ({ swept: x.pde_hidden_swept ? (x.pde_hidden_swept() as number) : 0, blocked: x.pde_pd_blocked ? (x.pde_pd_blocked() as number) : 0 }),
+    hidden: () => ({ swept: x.pde_hidden_swept ? (x.pde_hidden_swept() as number) : 0, blocked: x.pde_pd_blocked ? (x.pde_pd_blocked() as number) : 0, reset: x.pde_globals_reset_count ? (x.pde_globals_reset_count() as number) : 0 }),
     fudiRange(text, from, to) { const n = put(text, from, to); if (n < 0) { e.error = NOT_ASCII; return -1 } return x.pde_fudi(n) as number },
     send(name, v) { const n = put(name, 0, name.length); return n > 0 && x.pde_float(n, v) === 1 },
     at(name, n, a, b, c, frames) {
@@ -210,7 +210,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
       want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, dspWhat: 0, cslice: PD_CLEAR_SLICE,
       mq: msgQueue(), msgC: new Float64Array(6), msgDrop: 0, ev: null, evDrop: 0, evCut: 0, frames: 0, nin: 0, nout: 2, ins: [], inb: new Float32Array(0), blk: -1, ioNote: '', fx: false }
-    if (mod) try { const eng = pdEngine(mod, SR); p.eng = eng; if (eng.ok) { p.ev = evState(eng.M, boot); setIo(p, g); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } catch { trapped(p) } // 처음 켬도 잼(dspWhat 0)
+    if (mod) try { const eng = pdEngine(mod, SR); p.eng = eng; if (eng.ok) { p.ev = evState(eng.M, boot); setIo(p, g); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } catch (e) { trapped(p, e) } // 처음 켬도 잼(dspWhat 0)
     return p
   }
   /** from부터 남은 문장이 16개 이하인가(17번째 ';' 앞에서 끝나고 그 뒤는 빈칸뿐) */
@@ -256,7 +256,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     prev.want = g.patch; return prev // 소리를 줄인 뒤 process가 블록 경계에서 바꿔 끼움
   }
   /** 실패로 멈춤: DSP는 꺼진 채(반쯤 지은 그래프를 켜지 않음) · 이유 · 걸린 음 상태는 남겨 다음에 다 지으면 다시 보냄 */
-  function trapped(p: P) { p.trap = true; halt(p, NOTE_TRAP); p.gain = 0 }
+  function trapped(p: P, e?: unknown) { p.trap = true; halt(p, isStackOverflow(e) ? NOTE_STACK : NOTE_TRAP); p.gain = 0 }
   function halt(p: P, note: string) { p.building = null; p.clearing = false; p.want = null; p.restoring = false; p.dead = true; p.note = note }
   /** 블록 경계 한 번(소리가 0일 때): 대기 → 지우기 시작 → 조각 지우기 → 조각 짓기 → 다 지으면 DSP 켜고 걸린 음 다시 시작 */
   function step(p: P) {
