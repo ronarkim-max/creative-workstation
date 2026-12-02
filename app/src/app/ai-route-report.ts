@@ -14,7 +14,9 @@ export interface TaskRouteView {
   status: 'selected' | 'switched' | 'blocked' | 'done' | 'done-with-errors' | 'failed' | 'unknown-write' | 'no-tools'
   /** 검토 E1: 이 부름의 Code Mode 실행에서 결과 모르는 쓰기 → 그 부름의 다음 cm_execute 거절 */
   cmHalt?: boolean
-  held: { app: string; n?: number; from?: string; checked?: boolean; inCall?: boolean; any?: boolean }[]
+  held: { app: string; n?: number; from?: string; checked?: boolean; inCall?: boolean; why?: 'unknown' | 'unknown-app' | 'lost' | 'restore-failed'; restored?: boolean }[]
+  /** 결과 불명 기록을 디스크에 남기는가(데스크톱을 다시 켜도 남음) — 아니면 이 실행 동안만 */
+  persist?: boolean
   pending?: string[]
   switch?: { from: string | null; fromRoute: string | null; to: string; kept: string[]; note: string }
   candidates: string[]
@@ -33,7 +35,7 @@ export function routeLines(r: TaskRouteView): { head: string; why: string[]; cos
   const real = `이번 실측: 도구 ${m.toolCalls}번${m.rejected ? `·거절 ${m.rejected}` : ''}${Number.isFinite(m.ms) ? `·${(m.ms! / 1000).toFixed(1)}s` : ''}·토큰 수는 안 옴`
   const cost = `${est} · ${real} · 라우터 ${m.routerTokens}토큰·${m.routerMs.toFixed(1)}ms`
   const state: string[] = []
-  if (r.held.length) state.push(`복구 먼저: ${r.held.map((h) => `${h.app}${h.checked ? '(읽어 확인함)' : '(결과 모르는 쓰기 — 읽기 전 쓰기 거절)'}`).join(', ')}`)
+  if (r.held.length) state.push(`복구 먼저: ${r.held.map((h) => `${h.app}${h.checked ? '(읽어 확인함)' : h.why === 'restore-failed' ? '(지난 기록을 못 읽음 — 읽어 확인 먼저)' : `(결과 모르는 쓰기${h.why === 'unknown-app' ? ' — 어느 앱인지 몰라 닿던 앱 모두' : ''}${h.restored ? ' · 데스크톱을 다시 켜기 전 기록' : ''} — 읽기 전 쓰기 거절)`}`).join(', ')}`)
   if (m.unknown) state.push(`이번 부름에 결과 모르는 쓰기 ${m.unknown}번 — 다시 보내지 않음 · 다음 부름은 읽어 확인부터`)
   if (r.cmHalt) state.push('Code Mode 실행 멈춤: 결과 모르는 쓰기 — 같은 실행을 다시 보내지 않음')
   if (r.status === 'failed' || r.status === 'done-with-errors') state.push(r.status === 'failed' ? '도구가 모두 실패 — 실측에서 성공으로 안 셈' : '도구 오류 있음 — 실측에서 성공으로 안 셈')

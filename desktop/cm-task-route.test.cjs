@@ -4,6 +4,7 @@
 //       T03·T04·T05·T06(부름) = 진짜 createAiMcp · 진짜 쓰기 façade · 진짜 QuickJS worker · 상태 있는 가짜 Max 허브(진짜 Max 아님) ·
 //       T07 = 재벤치 실측(2026-12-02 PC · n=3 · summary.md)을 라우터가 고른 칸으로 다시 셈 — **새 측정이 아님**(새 측정은 D5-T08 · PC).
 const test = require('node:test');
+const { describe } = test;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -275,7 +276,7 @@ test('검토 E1: Code Mode 답에만 unknown이 보이고 앱을 모르면(nativ
   assert.match((await tr.call(run, 'cm_execute', { code: 'x' }, async () => { throw new Error('보내면 안 됨'); })).text, /readback-first/);
   tr.end(run, {});
   const n = tr.begin({ request: promptOf('M01'), apps: TASKS.M01.needs, av: AV, tools: allTools() });
-  assert.deepEqual(n.route.held.map((h) => h.app).sort(), ['app', 'blender', 'max'], '앱을 모르니 모든 앱 읽기 먼저');
+  assert.deepEqual(n.route.held.map((h) => h.app).sort(), ['app', 'blender', 'max', 'pd'], '앱을 모르니 그 부름에서 닿던 앱 모두(연결된 Pd 포함 — Code Mode는 연결된 아무 앱이나 부름) 읽기 먼저');
   assert.equal(n.route.selectedRoute, 'blocked', '사람이 고른 Code Mode는 결과 불명 확인 전 막음');
   assert.match(n.why, /결과 불명 쓰기/);
 });
@@ -318,4 +319,137 @@ test('검토 E5: 엔진 이름 둘 + →·보내 낱말만으로 Code Mode 아�
   assert.equal(pick('Read the Z location of the Blender cube and send it to Max as the cycle~ frequency'), 'code-mode');
   for (const id of ['M01', 'B05']) assert.equal(pick(promptOf(id)), 'code-mode', id);
   assert.match(R.ruleRoute(R.signalsOf('Send the number 3 from Blender to TD once', { av: AV })).why[0], /보내기 낱말만은 의존 아님/);
+});
+
+test('검토 2차 N1(R4): 앱 모르는 결과 불명(*) — 그 부름 cm_execute 멈춤 · 다음 부름 Direct + 읽기 먼저 · 읽어 확인하면 * 지움 → 그다음 부름은 다시 Code Mode(고착 없음)', async () => {
+  const tr = R.createTaskRouter({ setting: fixed('auto'), registry: { connected: () => [{ app: 'max' }] } });
+  const tools = [{ name: 'max_add_max_object' }, { name: 'max_get_objects_in_patch' }, { name: 'cm_execute' }, { name: 'cm_inspect' }];
+  const av = { max: { ok: true } }, cand = 'In Max try 4 different filter candidates, measure each, keep all';
+  const open = (id) => { const b = tr.begin({ request: cand, av, tools, m: { cm: true, write: true } }); const run = { id, started: Date.now(), route: b.route }; tr.arm(run, b.tools); return run; };
+  const r1 = open('c1');
+  assert.equal(r1.route.selectedRoute, 'code-mode');
+  await tr.call(r1, 'cm_execute', {}, async () => ({ text: JSON.stringify({ status: 'unknown', runId: 'cmr1' }) }));
+  let ran = 0;
+  assert.match((await tr.call(r1, 'cm_execute', {}, async () => { ran++; return { text: '{}' }; })).text, /readback-first/);
+  assert.equal(ran, 0); assert.deepEqual(r1.route.held.map((h) => [h.app, h.why]), [['max', 'unknown-app']], '앱 모름 → 그 부름에서 닿던 앱마다 기록');
+  tr.end(r1, {});
+  assert.deepEqual([...tr.pending().keys()], ['max']);
+  const r2 = open('c2');
+  assert.equal(r2.route.selectedRoute, 'direct'); assert.deepEqual(r2.route.held.map((h) => h.app), ['max']);
+  assert.match((await tr.call(r2, 'max_add_max_object', {}, async () => { throw new Error('읽기 전 쓰기'); })).text, /readback-first/);
+  assert.equal((await tr.call(r2, 'max_get_objects_in_patch', {}, async () => ({ text: 'ok' }))).isError, undefined);
+  tr.end(r2, {});
+  assert.deepEqual([...tr.pending().keys()], [], '읽어 확인 → 그 앱 기록 지움');
+  const r3 = open('c3');
+  assert.equal(r3.route.selectedRoute, 'code-mode', r3.route.reasons.join(' / '));
+  assert.deepEqual(r3.route.held, []);
+  // 같은 부름 안에서 읽어 확인해도 지움(Code Mode 안쪽 읽기)
+  await tr.call(r3, 'cm_execute', {}, async () => ({ text: JSON.stringify({ status: 'unknown', runId: 'cmr3' }) }));
+  await tr.inner(r3, 'max_get_objects_in_patch', {}, async () => ({ text: 'ok' }));
+  assert.deepEqual([...tr.pending().keys()], []);
+  tr.end(r3, {});
+});
+
+// ───────── 검토 3차(N1 부류 전체): 결과 불명 기록이 '확인되지 않은 쓰기 대상'보다 일찍 풀리는 길 — 공격 시나리오 ─────────
+describe('검토 3차 — 결과 불명 기록은 그 앱을 읽어 확인할 때만 풀림(부름 사이·Code Mode 안·동시 부름·재연결·재시작)', () => {
+  const T = ['blender_get_object_info', 'blender_execute_code', 'max_get_objects_in_patch', 'max_add_max_object', 'pd_init', 'pd_read_canvas', 'pd_create_object', 'cm_execute', 'cm_inspect'].map((name) => ({ name }));
+  const av3 = { blender: { ok: true }, max: { ok: true }, pd: { ok: true } };
+  const reg = { connected: (av) => ['blender', 'max', 'pd'].filter((a) => av && av[a] && av[a].ok).map((app) => ({ app })) }; // 진짜 등록부처럼 연결된 것만
+  const mk = (mode = 'auto', store = null) => R.createTaskRouter({ setting: fixed(mode), registry: reg, store });
+  const open = (tr, request, av = av3) => { const b = tr.begin({ request, av, tools: T, m: { cm: true, write: true } }); const run = { id: `r${Math.random()}`, started: Date.now(), route: b.route }; tr.arm(run, b.tools); if (!b.tools.length) run.routeTools = new Set(); return { run, b }; };
+  const ok = async () => ({ text: 'ok' });
+  const unknownCm = async () => ({ text: JSON.stringify({ status: 'unknown', runId: 'x' }) });
+  const DEP = 'Read the height of the Blender cube and use it as the Max cycle~ frequency';
+
+  test('A1(R6 검토 재현): Code Mode 앱 모름 unknown → Max만 읽어도 Blender는 남음 → Blender 쓰기 거절(실행 0)', async () => {
+    const tr = mk();
+    const c1 = open(tr, DEP); assert.equal(c1.run.route.selectedRoute, 'code-mode');
+    await tr.call(c1.run, 'cm_execute', {}, unknownCm); tr.end(c1.run, {});
+    assert.deepEqual([...tr.pending().keys()].sort(), ['blender', 'max', 'pd'], '그 부름에서 닿던 앱 모두');
+    const c2 = open(tr, 'In Max add a cycle~ 220');
+    assert.equal(c2.run.route.selectedRoute, 'direct');
+    await tr.call(c2.run, 'max_get_objects_in_patch', {}, ok); tr.end(c2.run, {});
+    assert.deepEqual([...tr.pending().keys()].sort(), ['blender', 'pd'], 'Max만 풀림');
+    const c3 = open(tr, 'In Blender set the cube scale to 2');
+    let ran = 0;
+    const w = await tr.call(c3.run, 'blender_execute_code', {}, async () => { ran++; return { text: 'ok' }; });
+    assert.match(w.text, /readback-first/); assert.equal(ran, 0);
+    await tr.call(c3.run, 'blender_get_object_info', {}, ok);
+    assert.equal((await tr.call(c3.run, 'blender_execute_code', {}, ok)).isError, undefined, '읽은 뒤에는 됨');
+  });
+  test('A2: 요청 글이 그 앱을 말하지 않아도 닿는 앱이면 held(Code Mode로 몰래 닿지 않게) · 다른 앱 쓰기는 됨', async () => {
+    const tr = mk();
+    const c1 = open(tr, 'In Blender move the cube'); // Direct
+    await tr.call(c1.run, 'blender_execute_code', {}, async () => ({ isError: true, unknown: true, text: 'no answer' })); tr.end(c1.run, {});
+    const c2 = open(tr, 'Make 4 Max filter candidates, measure each, keep all'); // 규칙 = Code Mode
+    assert.equal(c2.run.route.selectedRoute, 'direct'); assert.deepEqual(c2.run.route.held.map((h) => h.app), ['blender']);
+    assert.equal((await tr.call(c2.run, 'max_add_max_object', {}, ok)).isError, undefined);
+    assert.match((await tr.call(c2.run, 'blender_execute_code', {}, ok)).text, /readback-first/);
+  });
+  test('A3: 동시에 도는 다른 부름이 남긴 기록도 막음(그 부름 held에 없어도)', async () => {
+    const tr = mk();
+    const a = open(tr, 'In Max add a cycle~ 220'), b = open(tr, 'In Max add a *~ 0.2');
+    await tr.call(a.run, 'max_add_max_object', {}, async () => ({ isError: true, unknown: true, text: 'timeout' }));
+    let ran = 0;
+    assert.match((await tr.call(b.run, 'max_add_max_object', {}, async () => { ran++; return { text: 'ok' }; })).text, /readback-first/); assert.equal(ran, 0);
+  });
+  test('A4: 데스크톱을 다시 켜도 기록이 남음(저장) · 다시 켠 뒤 그 앱 쓰기 거절 · 읽으면 저장에서도 지움', async () => {
+    let saved = null; const store = { load: () => ({ ok: true, entries: saved || [] }), save: (e) => { saved = JSON.parse(JSON.stringify(e)); return true; } };
+    const t1 = mk('auto', store);
+    const c = open(t1, 'In Blender move the cube');
+    await t1.call(c.run, 'blender_execute_code', {}, async () => ({ isError: true, unknown: true, text: 'x' }));
+    assert.deepEqual(saved.map((e) => e[0]), ['blender']);
+    const t2 = mk('auto', store); // 다시 켬
+    const d = open(t2, 'In Blender move the cube');
+    assert.deepEqual(d.run.route.held.map((h) => [h.app, !!h.restored]), [['blender', true]]);
+    assert.match((await t2.call(d.run, 'blender_execute_code', {}, ok)).text, /readback-first/);
+    await t2.call(d.run, 'blender_get_object_info', {}, ok);
+    assert.deepEqual(saved, []);
+    assert.equal(t2.view(d.run).persist, true);
+  });
+  test('A5: 저장 파일이 깨져 못 읽으면 무엇을 몰랐는지 모름 → 모든 앱 확인 먼저(정직하게 보수적)', async () => {
+    const tr = mk('auto', { load: () => ({ ok: false }), save: () => true });
+    const c = open(tr, 'In Max add a cycle~ 220');
+    assert.deepEqual(c.run.route.held.map((h) => [h.app, h.why]).sort(), [['blender', 'restore-failed'], ['max', 'restore-failed'], ['pd', 'restore-failed']]);
+    assert.match((await tr.call(c.run, 'max_add_max_object', {}, ok)).text, /readback-first/);
+  });
+  test('A6: 안 붙은 앱의 기록은 그 부름을 막지 않음(닿지 않음) · 다시 붙으면 held', async () => {
+    const tr = mk();
+    const c = open(tr, 'In Blender move the cube');
+    await tr.call(c.run, 'blender_execute_code', {}, async () => ({ isError: true, unknown: true, text: 'x' })); tr.end(c.run, {});
+    const off = { max: { ok: true }, pd: { ok: true }, blender: { ok: false } };
+    const b = tr.begin({ request: 'Make 4 Max filter candidates, measure each, keep all', av: off, tools: T.filter((t) => !t.name.startsWith('blender')), m: { cm: true, write: true } });
+    assert.equal(b.route.held.length, 0); assert.equal(b.route.selectedRoute, 'code-mode', 'Blender가 안 붙은 부름은 Blender에 닿지 않음');
+    const on = open(tr, 'Make 4 Max filter candidates, measure each, keep all');
+    assert.deepEqual(on.run.route.held.map((h) => h.app), ['blender'], '다시 붙음 → 확인 먼저');
+  });
+  test('A7: 오류난 읽기·답 없는 읽기·pd_init(초기화)는 확인이 아님', async () => {
+    const tr = mk();
+    const c = open(tr, 'In Pure Data add an osc~');
+    await tr.call(c.run, 'pd_create_object', {}, async () => ({ isError: true, unknown: true, text: 'x' }));
+    await tr.call(c.run, 'pd_read_canvas', {}, async () => ({ isError: true, text: 'boom' }));
+    await tr.call(c.run, 'pd_read_canvas', {}, async () => ({ isError: true, unknown: true, text: 'no answer' }));
+    await tr.call(c.run, 'pd_init', {}, ok);
+    assert.deepEqual([...tr.pending().keys()], ['pd']);
+    assert.match((await tr.call(c.run, 'pd_create_object', {}, ok)).text, /readback-first/);
+    await tr.call(c.run, 'pd_read_canvas', {}, ok);
+    assert.deepEqual([...tr.pending().keys()], []);
+  });
+  test('A8: Code Mode 안쪽에서 다른 앱을 읽어도 그 앱 기록만 풀림 · 기록이 남은 동안 cm_execute 거절(동시 부름이 중간에 남겨도)', async () => {
+    const tr = mk();
+    const cm = open(tr, DEP); assert.equal(cm.run.route.selectedRoute, 'code-mode');
+    const other = open(tr, 'In Blender move the cube'); // 동시 부름(Direct — 이미 Code Mode가 돌고 있어 기록 없음)
+    assert.equal((await tr.call(cm.run, 'cm_execute', {}, ok)).isError, undefined, '처음엔 됨');
+    await tr.call(other.run, 'blender_execute_code', {}, async () => ({ isError: true, unknown: true, text: 'x' }));
+    let ran = 0;
+    assert.match((await tr.call(cm.run, 'cm_execute', {}, async () => { ran++; return { text: '{}' }; })).text, /readback-first/); assert.equal(ran, 0);
+    await tr.inner(cm.run, 'max_get_objects_in_patch', {}, ok);
+    assert.deepEqual([...tr.pending().keys()], ['blender'], 'Max를 읽어도 Blender 기록은 남음');
+    assert.match((await tr.inner(cm.run, 'blender_execute_code', {}, ok)).text, /readback-first/, '안쪽 쓰기도 거절');
+  });
+  test('A9: 사람이 고른 Code Mode는 닿는 앱에 기록이 있으면 막음 · Auto는 Direct', () => {
+    const tr = mk('code-mode', { load: () => ({ ok: true, entries: [['max', { at: 1, run: 'old', n: 1, why: 'unknown' }]] }), save: () => true });
+    const c = open(tr, DEP);
+    assert.equal(c.run.route.selectedRoute, 'blocked'); assert.match(c.b.why, /결과 불명 쓰기/);
+  });
 });

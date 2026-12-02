@@ -29,6 +29,7 @@ describe('D5 AI 카드 길 덩이', () => {
     const b = base({ selectedRoute: 'blocked', wanted: 'code-mode', status: 'blocked', requestedMode: 'code-mode' })
     expect(routeLines(b).head).toBe('AI 길: 막힘(사람이 Code Mode)'); expect(otherRoute(b)).toBe('direct')
     expect(otherRoute(base({ selectedRoute: 'none' }))).toBeNull()
+    expect(routeLines(base({ held: [{ app: 'blender', why: 'unknown-app', restored: true }, { app: 'max', why: 'restore-failed' }], candidates: [] })).state[0]).toBe('복구 먼저: blender(결과 모르는 쓰기 — 어느 앱인지 몰라 닿던 앱 모두 · 데스크톱을 다시 켜기 전 기록 — 읽기 전 쓰기 거절), max(지난 기록을 못 읽음 — 읽어 확인 먼저)')
     expect(routeLines(base({ cmHalt: true, status: 'failed', candidates: [] })).state).toEqual(['Code Mode 실행 멈춤: 결과 모르는 쓰기 — 같은 실행을 다시 보내지 않음', '도구가 모두 실패 — 실측에서 성공으로 안 셈'])
   })
   it('단추: 다음 부름 한 번만 다른 길(next — 앞 부름 id와 길) · 이유 펼치기', async () => {

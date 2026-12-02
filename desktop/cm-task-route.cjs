@@ -65,7 +65,8 @@ function normCost(m, dims) {
 const toolApp = (name) => ENGINES.find((a) => String(name).startsWith(PREFIX[a])) || null;
 const isCm = (name) => String(name).startsWith('cm_');
 /** 읽기 도구(이름 꼴 — 등록부가 없어도) · 결과 불명 쓰기를 확인하는 데 씀 */
-const READ_RX = /_(?:get|read|list|info|inspect|status|search|describe|find|query)(?:_|$)|_get$|^td_(?!build)|^pd_read|^pd_init$|^max_get|^max_check/;
+// 읽기 = 그 앱의 지금 상태를 돌려주는 도구(검토 3차: pd_init 같은 초기화는 확인이 아님 — 빼고, max_check_signal_safety도 상태 확인이 아니라 뺌)
+const READ_RX = /_(?:get|read|list|info|inspect|status|search|describe|find|query)(?:_|$)|_get$|^td_(?!build)|^pd_read|^max_get/;
 const isRead = (name) => READ_RX.test(String(name)) && !/execute|build|apply|create|connect|set|add|remove|delete|send|run_code/.test(String(name).replace(/^td_get.*$/, 'td_get'));
 
 /**
@@ -196,10 +197,37 @@ function estimateOf(cls, route) {
  * @param {{ now?: () => number, explicit?: boolean, setting?: { mode: () => {mode: string, next: object|null}, take: () => object|null }, registry?: object }} o
  *   explicit = 시험·벤치가 createAiMcp에 codeMode를 직접 줌 → 라우팅 안 함('explicit' · 도구 그대로)
  */
-function createTaskRouter({ now = Date.now, explicit = false, setting = null, registry = null } = {}) {
+/**
+ * 결과 불명 쓰기 기록을 데스크톱을 다시 켜도 잃지 않게(검토 3차 — 부류 전체: 재시작 때 잃으면 확인 없이 다시 쓸 수 있음).
+ * Electron 안이면 userData/cm-pending.json(작품 데이터 아님 · 바뀔 때마다 바로 씀) · 밖(시험·벤치)이면 null = 메모리만(view에 persist:false).
+ * 읽기 실패(깨진 파일) = 무엇을 몰랐는지 모름 → 모든 앱을 확인 먼저로(정직하게 보수적).
+ */
+function fileStore() {
+  let app = null;
+  try { const e = require('electron'); app = e && typeof e === 'object' && e.app && typeof e.app.getPath === 'function' ? e.app : null; } catch { app = null; }
+  if (!app) return null;
+  const fs = require('node:fs'), path = require('node:path');
+  const file = () => path.join(app.getPath('userData'), 'cm-pending.json');
+  return {
+    load() { let t; try { t = fs.readFileSync(file(), 'utf8'); } catch { return { ok: true, entries: [] }; } try { const j = JSON.parse(t); return Array.isArray(j.entries) ? { ok: true, entries: j.entries } : { ok: false }; } catch { return { ok: false }; } },
+    save(entries) { try { const f = file(), tmp = `${f}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ v: 1, entries })); fs.renameSync(tmp, f); return true; } catch { return false; } },
+  };
+}
+
+function createTaskRouter({ now = Date.now, explicit = false, setting = null, registry = null, store = undefined } = {}) {
   const S = setting || require('./cm-setting.cjs').routeSetting;
   const feedback = createFeedback();
-  const pending = new Map(); // app → { at, run, n } 결과 불명 쓰기
+  // 결과 불명 쓰기: 앱 → { at, run, n, why } — **앱마다** 기록하고 그 앱을 읽어 확인해야만 지움(앱 모르는 결과 불명도 대상 앱마다 펼쳐 기록 — '*' 하나로 두지 않음)
+  const pending = new Map();
+  const disk = store === undefined ? fileStore() : store;
+  if (disk) {
+    const l = disk.load();
+    if (l && l.ok) { for (const e of l.entries) if (Array.isArray(e) && ENGINES.includes(e[0]) && e[1] && typeof e[1] === 'object') pending.set(e[0], { ...e[1], restored: true }); }
+    else for (const a of ENGINES) pending.set(a, { at: now(), run: null, n: 1, why: 'restore-failed', restored: true });
+  }
+  const persist = () => { if (disk) disk.save([...pending.entries()].map(([a, p]) => [a, { at: p.at, run: p.run, n: p.n, why: p.why || 'unknown' }])); };
+  const setPending = (app, p) => { pending.set(app, p); persist(); };
+  const clearPending = (app) => { if (pending.delete(app)) persist(); };
   const hist = []; // TaskRoute 기록(최근 50)
   let lastRun = null;
 
@@ -228,12 +256,10 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
       if (v.flip) route = v.flip;
     } else { route = requested; reasons.push(`사람이 고름: ${requested === 'direct' ? 'Direct' : 'Code Mode'}${set.once ? '(이번 부름 한 번 — AI 카드 전환)' : ''}`); if (rule.route !== route) reasons.push(`참고 — 규칙이라면 ${rule.route === 'direct' ? 'Direct' : 'Code Mode'}: ${rule.why[0]}`); }
     // 결과 불명 쓰기(D5-T05): 그 앱을 쓰는 부름은 읽기로 확인 먼저 — Code Mode 안에서는 '읽고 확인'을 막을 자리가 없어 Direct로
-    // '*' = 앞 부름 Code Mode 안에서 결과 불명이 났는데 어느 앱인지 모름 → 이 부름의 모든 앱을 읽어 확인부터(보수적)
+    // 이 부름에서 **어떤 길로든 닿는** 앱(직접 도구 · Code Mode capability · 연결)이면 held — 요청 글이 그 앱을 말하지 않아도(검토 3차: Code Mode는 연결된 아무 앱이나 부를 수 있음)
+    const reach = (a) => (av && av[a] && av[a].ok) || cap.directApps.includes(a) || cap.cmApps.includes(a);
     const held = [];
-    for (const [a, p] of pending.entries()) {
-      if (a === '*') { for (const x of (s.live.length ? s.live : cap.directApps)) if (!held.some((h) => h.app === x)) held.push({ app: x, ...p, any: true }); continue; }
-      if (!s.live.length || s.live.includes(a) || cap.directApps.includes(a)) if (!held.some((h) => h.app === a)) held.push({ app: a, ...p });
-    }
+    for (const [a, p] of pending.entries()) if (reach(a)) held.push({ app: a, ...p });
     if (held.length) {
       if (route === 'code-mode' && requested === 'code-mode') { status = 'blocked'; reasons.push(`앞 부름의 결과 불명 쓰기(${held.map((h) => h.app).join(', ')})를 먼저 읽어 확인해야 함 — Code Mode로 다시 보내지 않음 · Direct나 Auto로 확인`); }
       else { if (route === 'code-mode') reasons.push('결과 불명 쓰기 확인이 먼저 → 이번 부름은 Direct(읽기로 확인 · 다시 보내지 않음)'); route = 'direct'; reasons.push(`복구 먼저: ${held.map((h) => h.app).join(', ')} — 읽기 도구로 확인하기 전 그 앱 쓰기는 거절`); }
@@ -250,7 +276,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
       requestedMode: requested, selectedRoute: status === 'blocked' ? 'blocked' : route, wanted: route, reasons: reasons.slice(0, 10), class: s.class,
       signals: { engines: s.engines, candidates: s.candidates, intermediate: s.intermediate, dependent: s.dependent, recovery: s.recovery, conditional: s.conditional, loop: s.loop, bulk: s.bulk },
       capabilities: { direct: cap.directApps, codeMode: cap.cmApps, need: cap.need, cmTools: cap.cmTools, why: cap.why },
-      policyVersion: POLICY, transactionId: id, status, held: held.map((h) => ({ app: h.app, n: h.n, from: h.run })), ...(sw ? { switch: sw } : {}),
+      policyVersion: POLICY, transactionId: id, status, held: held.map((h) => ({ app: h.app, n: h.n, from: h.run, ...(h.why && h.why !== 'unknown' ? { why: h.why } : {}), ...(h.restored ? { restored: true } : {}) })), ...(sw ? { switch: sw } : {}),
       estimate: estimateOf(s.class, route), candidates: [],
       metrics: { routerMs: Number(process.hrtime.bigint() - t0) / 1e6, routerTokens: 0, toolCalls: 0, rejected: 0, unknown: 0, reads: 0 },
     };
@@ -259,22 +285,36 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
 
   /** 결과 불명 쓰기 하나 — **그 부름에도 바로**(검토 E1: 예전엔 다음 부름만 막아 같은 부름 안 재전송이 허브에 두 번 감) + 다음 부름에도(pending) */
   function markUnknown(run, app) {
-    const r = run.route, key = app || '*', m = r.metrics;
+    const r = run.route, m = r.metrics;
     m.unknown++;
-    pending.set(key, { at: now(), run: run.id, n: ((pending.get(key) || {}).n || 0) + 1 });
-    if (key === '*') { r.cmHalt = true; return; }
-    const h = r.held.find((x) => x.app === key);
-    if (h) { h.checked = false; h.n = (h.n || 0) + 1; h.from = run.id; } else r.held.push({ app: key, n: 1, from: run.id, inCall: true });
+    // 앱을 모름(Code Mode 답에만 unknown — Blender native 길 등): 이 부름에서 쓸 수 있었던 앱 **모두**(요청이 말한 앱 ∪ 직접 도구 앱 ∪ Code Mode capability 앱 · 그것도 없으면 다섯 앱 전부)를
+    // 앱마다 기록 → 그 앱을 각각 읽어 확인해야만 풀림(검토 3차 N1: 예전 '*' 하나는 다른 앱 하나만 읽어도 지워져 Blender 쓰기가 확인 없이 다시 갔음)
+    let targets = [app];
+    if (!app) {
+      r.cmHalt = true;
+      const c = r.capabilities || {};
+      targets = [...new Set([...(c.need || []), ...(c.direct || []), ...(c.codeMode || [])])].filter((a) => ENGINES.includes(a));
+      if (!targets.length) targets = ENGINES.slice();
+    }
+    for (const a of targets) {
+      setPending(a, { at: now(), run: run.id, n: ((pending.get(a) || {}).n || 0) + 1, why: app ? 'unknown' : 'unknown-app' });
+      const h = r.held.find((x) => x.app === a);
+      if (h) { h.checked = false; h.n = (h.n || 0) + 1; h.from = run.id; } else r.held.push({ app: a, n: 1, from: run.id, inCall: true, ...(app ? {} : { why: 'unknown-app' }) });
+    }
   }
   /** 결과 불명 확인 전 그 앱 쓰기 거절(바깥 부름·Code Mode 안 부름 같은 규칙) */
   function guard(r, name) {
     const app = toolApp(name);
-    if (app && !isRead(name) && r.held.some((h) => h.app === app && !h.checked)) { r.metrics.rejected++; return { isError: true, text: `readback-first: ${app} 쓰기의 결과를 모름(보냈는데 답 없음) — 먼저 읽기 도구로 지금 상태를 확인하세요. 같은 쓰기를 다시 보내지 않습니다.` }; }
+    // 그 부름의 held뿐 아니라 **지금 남은 기록 전부**(동시에 돈 다른 부름·앞 실행에서 되살린 것 포함 — 검토 3차 부류): 읽어 확인해야만 풀림
+    if (app && !isRead(name) && (pending.has(app) || r.held.some((h) => h.app === app && !h.checked))) { r.metrics.rejected++; return { isError: true, text: `readback-first: ${app} 쓰기의 결과를 모름(보냈는데 답 없음) — 먼저 읽기 도구로 지금 상태를 확인하세요. 같은 쓰기를 다시 보내지 않습니다.` }; }
     return null;
   }
   function afterRead(r, name, res) {
     const app = toolApp(name);
-    if (app && isRead(name) && res && !res.isError) { r.metrics.reads++; for (const h of r.held) if (h.app === app) h.checked = true; pending.delete(app); }
+    if (app && isRead(name) && res && !res.isError && !res.unknown) {
+      r.metrics.reads++; for (const h of r.held) if (h.app === app) h.checked = true;
+      clearPending(app); // 그 앱만 — 다른 앱의 기록은 그 앱을 읽어야 풀림
+    }
   }
   const active = (r) => r && r.selectedRoute !== 'hybrid' && r.selectedRoute !== 'none';
 
@@ -285,7 +325,8 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
     const m = r.metrics;
     if (!run.routeTools || !run.routeTools.has(name)) { m.rejected++; return { isError: true, text: `route: ${name}은(는) 이 부름의 길(${r.selectedRoute})에 없는 도구예요 — 다른 길은 AI 카드에서 다음 부름으로 전환` }; }
     const g = guard(r, name); if (g) return g;
-    if (name === 'cm_execute' && r.cmHalt) { m.rejected++; return { isError: true, text: 'readback-first: 이 부름의 Code Mode 실행에서 결과 모르는 쓰기가 났어요 — 같은 실행을 다시 보내지 않습니다. cm_inspect로 그 run을 확인하세요(다음 부름은 읽어 확인부터).' }; }
+    const reachNow = r.capabilities ? [...new Set([...(r.capabilities.need || []), ...(r.capabilities.direct || []), ...(r.capabilities.codeMode || [])])] : []
+    if (name === 'cm_execute' && (r.cmHalt || reachNow.some((a) => pending.has(a)))) { m.rejected++; return { isError: true, text: 'readback-first: 이 부름의 Code Mode 실행에서 결과 모르는 쓰기가 났어요 — 같은 실행을 다시 보내지 않습니다. cm_inspect로 그 run을 확인하세요(다음 부름은 읽어 확인부터).' }; }
     m.toolCalls++;
     const before = m.unknown;
     const res = await exec(name, args);
@@ -325,7 +366,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
       r.status = m.unknown ? 'unknown-write' : m.errors && okCalls <= 0 ? 'failed' : m.errors ? 'done-with-errors' : 'done';
       if (m.toolCalls > 0) feedback.add(r.class, r.selectedRoute, { turns: m.toolCalls + 1, s: m.ms / 1000, recoveries: m.unknown, ok: r.status === 'done' ? 1 : 0 });
     }
-    if (rec && rec.lost) for (const a of Object.keys(rec.lost)) if (rec.lost[a]) pending.set(a, { at: now(), run: run.id, n: rec.lost[a] });
+    if (rec && rec.lost) for (const a of Object.keys(rec.lost)) if (rec.lost[a] && ENGINES.includes(a)) setPending(a, { at: now(), run: run.id, n: rec.lost[a], why: 'lost' });
     r.halted = !!r.cmHalt;
     lastRun = { id: run.id, route: r.selectedRoute, candidates: r.candidates.slice() };
     hist.push(view(run)); if (hist.length > 50) hist.shift();
@@ -335,7 +376,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
   /** 화면(AI 카드)이 보는 꼴 — 이유·실제 길·비용(추정/실측 구분)·전환/복구 상태 */
   function view(run) {
     const r = run && run.route; if (!r) return null;
-    return { ...r, reasons: r.reasons.slice(), held: r.held.map((h) => ({ ...h })), candidates: r.candidates.slice(), metrics: { ...r.metrics }, pending: [...pending.keys()] };
+    return { ...r, reasons: r.reasons.slice(), held: r.held.map((h) => ({ ...h })), candidates: r.candidates.slice(), metrics: { ...r.metrics }, pending: [...pending.keys()], persist: !!disk };
   }
 
   return { begin, call, inner, end, view, history: () => hist.slice(), feedback, pending: () => new Map(pending), arm: (run, tools) => { run.routeTools = new Set(tools.map((t) => t.name)); } };
