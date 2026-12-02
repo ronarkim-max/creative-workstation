@@ -65,6 +65,8 @@ export interface IslandProposal {
 const NAMED = new Set(['s', 'send', 'r', 'receive', 's~', 'send~', 'r~', 'receive~', 'throw~', 'catch~', 'v', 'value', 'table', 'tabread', 'tabread~', 'tabread4', 'tabread4~', 'tabwrite', 'tabwrite~', 'tabplay~', 'tabreceive~', 'tabsend~', 'tabosc4~', 'soundfiler', 'array', 'delwrite~', 'delread~', 'delread4~', 'vd~', 'text', 'qlist', 'textfile', 'bng', 'tgl', 'nbx', 'hsl', 'vsl', 'hradio', 'vradio', 'vu', 'cnv', 'knob'])
 // 분석하지 않는 것 — 보이면 트랙 전체를 섬 하나로(보수적)
 const LOCK: Record<string, string> = { 'block~': '[block~] — 캔버스 블록 크기·겹침', 'switch~': '[switch~] — 캔버스 DSP 켜고 끔', namecanvas: '[namecanvas] — 캔버스 이름 받기', pdcontrol: '[pdcontrol] — 캔버스 조회', expr: '[expr] 안 배열·값 이름 미분석', 'expr~': '[expr~] 안 이름 미분석', 'fexpr~': '[fexpr~] 안 이름 미분석', declare: '[declare] — 경로·라이브러리' }
+// 아는 바닐라 객체(Pd 0.56) — 밖은 외부·모르는 객체라 못 나눔(보수적 · 빠진 바닐라는 제안이 덜 나올 뿐)
+const KNOWN = new Set(['bang', 'b', 'float', 'f', 'symbol', 'int', 'i', 'list', 'trigger', 't', 'route', 'select', 'sel', 'pack', 'unpack', 'spigot', 'moses', 'until', 'print', 'change', 'swap', 'value', 'v', 'send', 's', 'receive', 'r', 'loadbang', 'metro', 'delay', 'del', 'timer', 'cputime', 'realtime', 'pipe', 'line', 'line~', 'vline~', 'random', 'makenote', 'stripnote', 'poly', 'notein', 'noteout', 'ctlin', 'ctlout', 'bendin', 'bendout', 'pgmin', 'pgmout', 'touchin', 'touchout', 'midiin', 'midiout', '+', '-', '*', '/', 'pow', 'max', 'min', '==', '!=', '>', '<', '>=', '<=', '&', '&&', '|', '||', '%', '<<', '>>', 'mod', 'div', 'sin', 'cos', 'tan', 'atan', 'atan2', 'sqrt', 'log', 'exp', 'abs', 'wrap', 'clip', 'mtof', 'ftom', 'dbtorms', 'rmstodb', 'dbtopow', 'powtodb', 'osc~', 'phasor~', 'cos~', 'tabosc4~', 'noise~', 'sig~', 'snapshot~', 'env~', 'threshold~', '+~', '-~', '*~', '/~', 'max~', 'min~', 'clip~', 'wrap~', 'abs~', 'sqrt~', 'rsqrt~', 'q8_sqrt~', 'q8_rsqrt~', 'exp~', 'log~', 'pow~', 'mtof~', 'ftom~', 'dbtorms~', 'rmstodb~', 'dbtopow~', 'powtodb~', 'samphold~', 'lop~', 'hip~', 'bp~', 'vcf~', 'bob~', 'rpole~', 'rzero~', 'rzero_rev~', 'cpole~', 'czero~', 'czero_rev~', 'biquad~', 'slop~', 'delwrite~', 'delread~', 'delread4~', 'vd~', 's~', 'send~', 'r~', 'receive~', 'throw~', 'catch~', 'tabread', 'tabwrite', 'tabread~', 'tabwrite~', 'tabread4', 'tabread4~', 'tabplay~', 'tabsend~', 'tabreceive~', 'table', 'array', 'dac~', 'adc~', 'inlet', 'outlet', 'inlet~', 'outlet~', 'fft~', 'ifft~', 'rfft~', 'rifft~', 'framp~', 'sigmund~', 'bonk~', 'fiddle~', 'readsf~', 'writesf~', 'soundfiler', 'samplerate~', 'print~', 'expr', 'expr~', 'fexpr~', 'bng', 'tgl', 'nbx', 'hsl', 'vsl', 'hradio', 'vradio', 'vu', 'cnv', 'knob', 'list_append', 'list_prepend', 'text', 'qlist', 'textfile', 'makefilename', 'symbol', 'key', 'keyup', 'keyname', 'netsend', 'netreceive', 'oscparse', 'oscformat', 'fudiparse', 'fudiformat', 'drawnumber', 'clone', 'block~', 'switch~', 'namecanvas', 'pdcontrol', 'declare'])
 const isWord = (a: string) => a !== '' && a !== '-' && a !== 'empty' && !/^-?\d/.test(a)
 
 /** 트랙 하나의 나눔 후보 — 연결과 이름으로 이어진 맨 위 상자 덩어리. 보수적: 모르면 못 나눔 */
@@ -80,20 +82,39 @@ export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' 
   for (const e of doc.edges) join(top(e.from), top(e.to))
   const names = new Map<string, Set<string>>()
   const tie = (name: string, unit: string) => { if (!up.has(unit)) return; const s = names.get(name) ?? new Set(); s.add(unit); names.set(name, s) }
-  for (const n of doc.nodes) {
-    if (n.kind === 'text') continue
-    const u = top(n.nodeId), atoms = n.text.split(/\s+/)
-    const lock = LOCK[n.cls]
-    if (lock) out.blocked.push(lock)
-    else if (n.kind === 'abstraction' || n.kind === 'clone') out.blocked.push(`[${n.cls}] — 정의 안 이름 미분석`) // shortcut: 정의 속 [s]/[r]을 아직 안 봄, 다음 조각에서 정의 글을 같은 규칙으로 읽으면 풀림
-    else if (n.supportStatus.level !== 'supported') out.blocked.push(`[${n.cls}] — ${n.supportStatus.why ?? '지원 범위 밖'}`)
-    else if (n.kind === 'msg' && atoms.some((a) => a === ';' || a === '\\;')) out.blocked.push('메시지 상자의 ; — 받는 곳을 글이 정함')
-    else if (n.kind === 'msg' && /^(send|set)$/.test(atoms[0] ?? '')) out.blocked.push(`메시지 [${atoms[0]} …] — 이름을 실행 중 바꿀 수 있음`)
-    else if ((n.cls === 's' || n.cls === 'send' || n.cls === 's~' || n.cls === 'send~' || n.cls === 'throw~') && atoms.length < 2) out.blocked.push(`[${n.cls}] 이름 없음 — 실행 중 정해짐`)
-    if (n.kind === 'array') tie(atoms[0]!, u)
-    else if (n.kind === 'floatatom' || n.kind === 'symbolatom' || n.kind === 'listbox' || NAMED.has(n.cls)) for (const a of atoms.slice(n.kind === 'obj' ? 1 : 0)) if (isWord(a)) tie(a, u)
-    if (n.kind === 'subpatch' || n.kind === 'graph') { const nm = doc.canvases.find((c) => c.boxNodeId === n.nodeId)?.name; if (nm) tie(`pd-${nm}`, u) }
+  const defs = track.pd.defs ?? [], use = track.pd.use ?? {}
+  // 한 캔버스 글(맨 위 또는 정의 안)의 상자를 같은 규칙으로 — 정의 안은 모두 인스턴스 상자 u 하나에 속함
+  const scan = (d: ReturnType<typeof parsePd>, unitOf: (nodeId: string) => string, args: readonly string[] | null, depth: number) => {
+    // $0 = 맨 위는 패치 하나의 같은 이름(묶음) · 정의 안은 인스턴스마다 다른 이름(그 인스턴스 안에서만 — 이미 한 덩어리라 묶지 않음) · $1… = 인스턴스 인자로 바꿈, 못 바꾸면 못 나눔
+    const sub = (a: string): string | null => { const x = a.replace(/\\\$/g, '$'); if (/^\$0/.test(x)) return args ? null : x; return /\$\d/.test(x) ? (args ? x.replace(/\$(\d)/g, (_, k: string) => args[Number(k) - 1] ?? '\u0000') : '\u0000') : x }
+    const tieAtom = (a: string, u: string) => { const x = sub(a); if (x === null) return; if (x.includes('\u0000')) out.blocked.push(`이름 ${a} — 인자로 정해지는데 값을 모름`); else if (isWord(x)) tie(x, u) }
+    for (const n of d.nodes) {
+      if (n.kind === 'text') continue
+      const u = unitOf(n.nodeId), atoms = n.text.split(/\s+/)
+      const lock = LOCK[n.cls]
+      if (lock) out.blocked.push(lock)
+      else if (n.kind === 'abstraction' || n.kind === 'clone') {
+        const ref = n.definitionRef ?? '', [nm, v] = ref.split('@') as [string, string | undefined]
+        const def = defs.find((q) => q.name === nm && String(q.version) === v)
+        if (!def) out.blocked.push(`[${n.cls}] — 정의가 작품에 없음`)
+        else if (depth >= 8) out.blocked.push(`[${n.cls}] — 정의가 8겹 넘게 겹침`)
+        else {
+          const dd = parsePd(def.text, use)
+          const raw = n.instanceArgs ?? [], lists: string[][] = n.kind === 'clone' ? (raw as string[][]) : [raw as string[]]
+          for (const l of lists) scan(dd, () => u, l.map((x) => sub(x) ?? x), depth + 1)
+        }
+      }
+      else if (n.supportStatus.level !== 'supported') out.blocked.push(`[${n.cls}] — ${n.supportStatus.why ?? '지원 범위 밖'}`)
+      else if (n.kind === 'obj' && !KNOWN.has(n.cls) && !/^(list|pd)$/.test(n.cls)) out.blocked.push(`[${n.cls}] — 모르는 객체(외부·정의 없음)`)
+      else if (n.kind === 'msg' && atoms.some((a) => a === ';' || a === '\\;')) out.blocked.push('메시지 상자의 ; — 받는 곳을 글이 정함')
+      else if (n.kind === 'msg' && /^(send|set)$/.test(atoms[0] ?? '')) out.blocked.push(`메시지 [${atoms[0]} …] — 이름을 실행 중 바꿀 수 있음`)
+      else if ((n.cls === 's' || n.cls === 'send' || n.cls === 's~' || n.cls === 'send~' || n.cls === 'throw~') && atoms.length < 2) out.blocked.push(`[${n.cls}] 이름 없음 — 실행 중 정해짐`)
+      if (n.kind === 'array') tieAtom(atoms[0]!, u)
+      else if (n.kind === 'floatatom' || n.kind === 'symbolatom' || n.kind === 'listbox' || NAMED.has(n.cls)) for (const a of atoms.slice(n.kind === 'obj' ? 1 : 0)) tieAtom(a, u)
+      if (n.kind === 'subpatch' || n.kind === 'graph') { const nm = d.canvases.find((c) => c.boxNodeId === n.nodeId)?.name; if (nm) tieAtom(`pd-${nm}`, u) }
+    }
   }
+  scan(doc, top, null, 0)
   for (const [name, set] of names) { const us = [...set]; for (const u of us.slice(1)) join(us[0]!, u); if (us.length > 1) out.tiedBy[name] = us }
   out.blocked = [...new Set(out.blocked)]
   if (out.blocked.length) return out

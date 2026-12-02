@@ -29,3 +29,29 @@ describe('P3 1조각 — 섬 나눔 제안(D2 제안만 · 실행 안 바꿈)', 
     expect(proposeIslands({ id: 't', pd: { patch: '', source: H + OSC + OSC } }).islands).toEqual([['0'], ['1']]) // 같은 틀에서 막는 상자만 빼면 나뉨
   })
 })
+
+describe('P3 — abstraction·[clone] 정의 안 이름', () => {
+  const H = '#N canvas 0 0 400 300 12;\n'
+  const def = (name: string, body: string) => ({ name, version: 1, text: H + body, sha256: 'x' })
+  const run = (top: string, defs: ReturnType<typeof def>[]) => proposeIslands({ id: 't', pd: { patch: '', source: H + top, defs, use: Object.fromEntries(defs.map((d) => [d.name, 1])) } })
+  it('정의 안 [r k]는 밖 [s k]와 한 섬 · 이름 없는 정의 인스턴스는 따로', () => {
+    const p = run('#X obj 0 0 s k;\n#X obj 0 30 voice;\n#X obj 90 0 osc~;\n', [def('voice', '#X obj 0 0 r k;\n#X obj 0 30 outlet;\n')])
+    expect(p.blocked).toEqual([]); expect(p.tiedBy.k).toEqual(['0', '1']); expect(p.islands).toEqual([['0', '1'], ['2']])
+  })
+  it('$1은 인스턴스 인자로 — 다른 인자면 안 묶이고 같은 인자면 묶임', () => {
+    const v = [def('voice', '#X obj 0 0 r \\$1-in;\n')]
+    expect(run('#X obj 0 0 voice a;\n#X obj 0 30 voice b;\n', v).islands).toEqual([['0'], ['1']])
+    expect(run('#X obj 0 0 voice a;\n#X obj 0 30 voice a;\n', v).tiedBy['a-in']).toEqual(['0', '1'])
+  })
+  it('$0: 정의 안은 인스턴스마다 다름(안 묶음) · 맨 위는 같은 패치라 묶음', () => {
+    expect(run('#X obj 0 0 voice;\n#X obj 0 30 voice;\n', [def('voice', '#X obj 0 0 s \\$0-x;\n#X obj 0 9 r \\$0-x;\n')]).islands).toEqual([['0'], ['1']])
+    expect(run('#X obj 0 0 s \\$0-x;\n#X obj 0 30 r \\$0-x;\n', []).islands).toEqual([])
+  })
+  it('[clone]: 복제마다 $1 — 정의 안 [r g]가 밖과 이어지면 한 섬 · 정의 없거나 인자를 모르면 못 나눔', () => {
+    const p = run('#X obj 0 0 clone voice 3;\n#X obj 0 30 s g;\n#X obj 90 0 osc~;\n', [def('voice', '#X obj 0 0 r g;\n#X obj 0 9 r v\\$1;\n')])
+    expect(p.islands).toEqual([['0', '1'], ['2']])
+    expect(run('#X obj 0 0 voice;\n#X obj 9 9 osc~;\n', []).blocked.join()).toContain('모르는 객체')
+    expect(run('#X obj 0 0 voice;\n#X obj 9 9 osc~;\n', [def('voice', '#X obj 0 0 r \\$2;\n')]).blocked.join()).toContain('값을 모름')
+    expect(proposeIslands({ id: 't', pd: { patch: '', source: H + '#X obj 0 0 voice;\n#X obj 9 9 osc~;\n', defs: [], use: { voice: 1 } } }).blocked.join()).toContain('정의가 작품에 없음')
+  })
+})
