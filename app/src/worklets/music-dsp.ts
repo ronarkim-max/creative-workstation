@@ -94,7 +94,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     eff: number[]; lock: number[]; lockOwn: number[]; modSum: number[]; it: number[]; smU: number[]; ramp: number[]; tgt: number[]; sample: string; targets: { mi: number; pi: number; amount: number }[]; source: number
     voices: any[]; st: any; out: number; outPrev: number
   }
-  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; micMute: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
+  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; micMute: boolean; micFed: boolean; micGate: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, mC = NaN, rC = NaN, bpm = 120, seg = { tick: 0, frame: 0 }
   const TL = segTimeline(), syncT = (f: number) => { const x = TL.at(f); seg = x; bpm = x.bpm } // STIME-01 music-timing.ts
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
@@ -135,17 +135,21 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     for (const t of tracks) { oldT.set(t.id, t); for (const m of t.mods) old.set(m.id, m) }
     for (const m of ret) old.set(m.id, m)
     const n = busL.length
+    let flushRet = false
     tracks = g.tracks.map((t: any, slot: number) => {
       const p = oldT.get(t.id)
       const mods = t.chain.map((x: any) => buildMod(x, old))
-      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible, micMute: t.micMute === true, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
-      tr.inst = mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
+      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible && t.micGate !== true, micMute: t.micMute === true, micFed: t.micFed === true, micGate: t.micGate === true, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
+      // D3 M1: 마이크 문 — 막힌 트랙은 이 블록부터 0(램프 없이) · 허락 뒤 거두면 리턴(딜레이·잔향) 꼬리도 비움 · 막힌 채 마이크 길에서 빠지면 그 트랙 Pd·효과 속 원음을 비움(새로 지음)
+      if (tr.micGate) { tr.gainCur = 0; if (p && p.micFed && !p.micGate && p.send > 0) flushRet = true }
+      else if (p && p.micGate && !tr.micFed) { tr.gainCur = 0; if (t.rack && RK) tr.rack = RK.build(t.rack, null, (id: string) => samples.get(id) ?? null); tr.mods = t.chain.map((x: any) => buildMod(x, new Map())) }
+      tr.inst = tr.mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
       // 바이패스된 음원 · 들리지 않게 된 트랙: 걸린 음을 놓음
-      for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
+      for (const m of tr.mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
       return tr
     })
     IO.plan(tracks, n)
-    ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; if (mC !== mC) { mC = master; rC = retLevel }
+    ret = g.ret.chain.map((x: any) => buildMod(x, flushRet ? new Map() : old)); retLevel = g.ret.level; master = g.master; if (mC !== mC) { mC = master; rC = retLevel }
     for (const t of tracks) for (const m of t.mods) { smooth(m, 0); computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
     for (const m of ret) { smooth(m, 0); computeEff(m) }
     if (MS) MS.set(g.masterCfg ?? { clipOn: true, clipAt: 0.8, clipW: 0.2, limOn: false })
