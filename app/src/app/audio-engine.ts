@@ -226,12 +226,12 @@ export class FmVoice {
     const t = this.ctx.currentTime
     for (const c of this.chains.values()) c.gate.gain.setTargetAtTime(0, t, GLIDE)
     for (const c of this.exprChains.values()) c.gate.gain.setTargetAtTime(0, t, GLIDE)
-    this.state = 'off'
+    this.state = 'off'; this.shared?.hold('graph', false) // P1.5 검토 1차: 끄는 즉시 놓음(150 ms 안에 다시 켜면 start가 다시 잡음 — 늦게 놓아 켜진 소리의 막음을 빼지 않게)
     this.emit()
     this.tapListener?.device(this.deviceState())
     await new Promise((r) => setTimeout(r, 150))
-    this.shared?.hold('graph', false)
-    if (this.state === 'off' && !this.shared?.othersHold('graph') && 'suspend' in this.ctx && !('startRendering' in this.ctx)) await (this.ctx as AudioContext).suspend().catch(() => undefined) // RUE P1.5: 음악이 쓰는 중이면 쉬게 하지 않음
+    const c = this.ctx // P1.5 검토 1차 N1: 기다리는 사이 공용 장치가 닫히면(장치 잃음·음악이 장치를 다시 켬) lostContext가 ctx를 비움 — 없으면 쉬게 할 것도 없음
+    if (c && this.state === 'off' && !this.shared?.othersHold('graph') && 'suspend' in c && !('startRendering' in c)) await (c as AudioContext).suspend().catch(() => undefined) // RUE P1.5: 음악이 쓰는 중이면 쉬게 하지 않음
     this.tapListener?.device(this.deviceState())
   }
 
