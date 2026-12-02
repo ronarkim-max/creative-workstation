@@ -11,8 +11,10 @@ export interface TaskRouteView {
   class?: string
   policyVersion: string
   transactionId: string | null
-  status: 'selected' | 'switched' | 'blocked' | 'done' | 'failed' | 'unknown-write' | 'no-tools'
-  held: { app: string; n?: number; from?: string; checked?: boolean }[]
+  status: 'selected' | 'switched' | 'blocked' | 'done' | 'done-with-errors' | 'failed' | 'unknown-write' | 'no-tools'
+  /** 검토 E1: 이 부름의 Code Mode 실행에서 결과 모르는 쓰기 → 그 부름의 다음 cm_execute 거절 */
+  cmHalt?: boolean
+  held: { app: string; n?: number; from?: string; checked?: boolean; inCall?: boolean; any?: boolean }[]
   pending?: string[]
   switch?: { from: string | null; fromRoute: string | null; to: string; kept: string[]; note: string }
   candidates: string[]
@@ -33,6 +35,8 @@ export function routeLines(r: TaskRouteView): { head: string; why: string[]; cos
   const state: string[] = []
   if (r.held.length) state.push(`복구 먼저: ${r.held.map((h) => `${h.app}${h.checked ? '(읽어 확인함)' : '(결과 모르는 쓰기 — 읽기 전 쓰기 거절)'}`).join(', ')}`)
   if (m.unknown) state.push(`이번 부름에 결과 모르는 쓰기 ${m.unknown}번 — 다시 보내지 않음 · 다음 부름은 읽어 확인부터`)
+  if (r.cmHalt) state.push('Code Mode 실행 멈춤: 결과 모르는 쓰기 — 같은 실행을 다시 보내지 않음')
+  if (r.status === 'failed' || r.status === 'done-with-errors') state.push(r.status === 'failed' ? '도구가 모두 실패 — 실측에서 성공으로 안 셈' : '도구 오류 있음 — 실측에서 성공으로 안 셈')
   if (r.switch) state.push(`전환: ${NAME[r.switch.fromRoute ?? ''] ?? '앞 부름'} → ${NAME[r.switch.to] ?? r.switch.to} · 앞 부름의 미채택 후보 ${r.switch.kept.length}개 그대로`)
   if (r.candidates.length) state.push(`미채택 후보 ${r.candidates.length}개(사람 채택 대기)`)
   if (r.status === 'blocked') state.push('막힘: 이 길로는 부르지 않았어요 — 다른 길로 다시')
