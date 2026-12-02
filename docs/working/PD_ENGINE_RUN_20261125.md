@@ -259,3 +259,12 @@ ui-r5를 먼저 합치고(USER_ACTION_QUEUE 충돌 — 저쪽 FC-8과 번호가 
 - wasm 다시 지음: **2432822바이트 · sha256 `d707732120e17bb7eee5b94570a3e8747427c83f36b8a5efa7956d1c9fd748e6`**(C `pde_symknown`·`pde_hasrecv` 더함).
 - 시험(VM, 부하 평균 1~2): 단위 pd 관련 18파일 157개 + pd-msg-gc 2 · `tsc -b` · oxlint 0 · arch · desktop pd-bridge·pd-app-tx · **e2e pd-track·pd-integ·pd-out·seq-out-pd 5개 통과**(CW_PW_PORT 4393 — 4391은 다른 갈래가 쓰는 중).
 - 남은 것: ① 첫 짝 B − C(+0.42 MB)는 한계(0.43 MB)에 가깝다(되풀이해도 같은 값 — 흔들려서 깨지지는 않지만, 새 길에 할당이 조금만 늘어도 실패). 실제 PC·Chrome 오디오 스레드 측정 없음.
+
+### 8-5. Claude 5차 독립 검토(FAIL, [REVIEW_CLAUDE_RUE_P1MSG_5](final/REVIEW_CLAUDE_RUE_P1MSG_5.md)) 뒤 고침 — 12-02 (ponytail: 가장 작은 완전한 변경)
+먼저 시험 둘(`pd-msg.test.ts` '5차' D1·D2)이 고치기 전 코드에서 실패하는 것을 확인했다.
+- **D1**(P1 회귀): 다시 짓는 중(alive 아님)에는 받는 [r]가 잠깐 없으므로 미래 메시지를 거절하지 않고 큐에 둔다 — 받는 곳은 배달할 때 이미 셈(`pd-kernel.ts`). 시험: `/tmp/rv-scripts/rebuild.mts`를 옮긴 것 — 짓는 중 보낸 메시지가 거절 0·모두 배달·msgNoRecv 0.
+- **D2**(P2): 보고 칸의 **수 사건 몫을 승인값(2.3 KB/보고 — `PD_EV_REPORT_BYTES`) 안으로**: 진짜 사건(bang·symbol·list·anything)과 이름 자리를 먼저 세고 남는 만큼만 수 사건을 싣는다. 넘는 수는 이름별 마지막 값(trackOut)으로 남고 fdrop(→ health evDrop)으로 셈. 진짜 사건은 줄이지 않음(그 보고는 2.3 KB를 넘을 수 있음). 시험: 줄기 16개([snapshot~] → [s]) 패치 20보고 모두 새 칸 바이트(만든 크기 그대로) ≤ 2300 · 연속 값 16개 · fdrop > 0 · 같은 패치의 bang 300개는 다 옴. (전에는 9,704 B/보고)
+- 이 바뀜으로 예전 시험 넷을 새 계약에 맞춤: 사건 칸 순서·넘침 시험은 진짜 사건(symbol)으로 · 수 1030개·bang 시험은 '수는 보고 칸 상한 안 · 나머지는 마지막 값' · WAV 큐 시험의 메시지는 list(진짜 사건)로.
+- 힙 시험(`pd-msg-gc.test.ts`)은 재는 법을 바꾸지 않고, 판정을 데운 뒤 구간만으로(① 5B·6C, 7B·8C · ② 2A·3A — 값은 모두 찍음): 앞 구간은 새 길 함수가 최적화 전이라 코드를 조금 바꿔도 값이 옮겨 감(같은 일꾼에서 고치기 전 판과 비교: 5B·7B·C 구간은 바이트까지 같고 3B만 +0.47 MB). 이 힙 측정은 64바이트 넘는 ArrayBuffer 내용을 못 본다는 한계도 머리말에 적음 — 보고 칸 바이트는 D2 시험이 직접 셈.
+- 기록: presym 돌림값을 버리는 까닭(옛 wasm 캐시일 때만 0) 한 줄 주석 · 시험·코드 주석의 'pd-ev-back' 두 곳 지움(쓰지 않던 `back()`도 지움).
+- 시험: 단위 pd 관련 19파일 161개 · `tsc -b` · oxlint 0 · e2e pd-track·pd-integ·pd-out·seq-out-pd 5개 통과(CW_PW_PORT 4393). wasm은 그대로(C 바뀜 없음 — sha256 `d7077321…48e6`).

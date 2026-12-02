@@ -315,12 +315,12 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
       // (4차 3) 미리 등록 전에 거절할 것부터 — 큐가 참 · 받는 [r]가 없음(바로 보낼 때와 같은 분류) · 새 기호가 상한을 넘음(하나도 등록하지 않음)
       const M = p.eng.M
       if (!p.mq.free) { p.msgDrop++; return false }
-      if (!M.hasRecv(m.send)) { p.msgC[2]!++; return false }
+      if (alive(p) && !M.hasRecv(m.send)) { p.msgC[2]!++; return false } // 짓는 중엔 받는 [r]가 잠깐 없음 — 큐에 두고 배달 때 셈(5차 D1)
       let need = 0
       for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w !== 'string' || M.symKnown(w)) continue; let dup = false; for (let j = 0; j < i; j++) if (a[j] === w) { dup = true; break } if (!dup) need++ }
       if (need && M.newSyms() + need > M.newSymMax()) { p.msgC[4]!++; return false }
       // 준비 단계(3차 2): 처음 보는 글은 지금(메시지 받을 때 — 그리기 밖) 기호표에 → 그리기 안 보내기는 늘 있는 기호만
-      for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w === 'string') M.presym(w) }
+      for (let i = 0; i < a.length; i++) { const w = a[i]; if (typeof w === 'string') M.presym(w) } // 돌림값은 버림: 상한은 위에서 셈 — 0이 나오는 것은 presym 없는 옛 wasm 캐시뿐(그 판은 보낼 때 만듦)
       if (p.mq.push(m.send, a, m.at)) return true
       p.msgDrop++; return false
     }

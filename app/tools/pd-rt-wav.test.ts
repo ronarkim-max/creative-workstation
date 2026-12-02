@@ -83,7 +83,7 @@ it('검토 3차 4 보고 주기: 4096프레임마다 사건 1024개 안이지만
 }, 120_000)
 
 it('검토 3차 5 WAV 큐: 한 블록에 257개 넘게 몰리면 실시간과 같이 거절하고 그 수를 결과에 · 시각이 NaN인 메시지만 거절(뒤를 막지 않음)', () => {
-  const msgs: Msg[] = [{ send: 'in', atoms: ['go', 0.1], at: Number.NaN }, ...Array.from({ length: 300 }, (_, i) => ({ send: 'tag', atoms: [i], at: 500 + (i % 3) }))]
+  const msgs: Msg[] = [{ send: 'in', atoms: ['go', 0.1], at: Number.NaN }, ...Array.from({ length: 300 }, (_, i) => ({ send: 'tag', atoms: [i, 'x'], at: 500 + (i % 3) }))] // list = 진짜 사건(수 사건 보고 상한 밖)
   const x = both(PATCH, msgs, 4096)
   expect(x.W.pdMsgLoss[x.track]).toEqual({ rejected: 300 - 256, badTime: 1 })
   expect(x.rt.msgDrop).toBe(300 - 256) // 실시간도 같은 칸 상한(큐 256)으로 같은 수를 거절

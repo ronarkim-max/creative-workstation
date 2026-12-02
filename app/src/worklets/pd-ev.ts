@@ -18,6 +18,8 @@ import type { EngineMsg, PdAtom } from './pd-msg.ts'
 export const PD_EV_SYMS = 4096
 /** 칸 하나의 이름 자리(수 칸 수 — 글자 하나 = 칸 하나) */
 export const PD_EV_NAMES = 16384
+/** 사용자 승인 11-27: 숫자 사건 보고 칸은 보고당 이 바이트까지(진짜 사건은 안 셈) */
+export const PD_EV_REPORT_BYTES = 2300
 const NAME_MAX = 1000
 export interface PdEvPack { boot: number; gen: number; b: Float64Array | null; n: number; no: number; nn: number; drop: number; fdrop: number; symOver: number
   /** 수 사건 선택자(&s_float) 주소 — 이름을 몰라도 수 사건을 가름(3차 덧) · 이번 묶음에서 1000자 넘어 잘린 기호 수 */ fsel?: number; symCut?: number }
@@ -59,14 +61,17 @@ export function evState(e: EngineMsg, boot: number) {
       const s0 = symOver
       for (let i = 0; i < k;) { see(b, b[i + 2]!); see(b, b[i + 3]!); const n = b[i + 4]!; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
       pack.symOver = symOver - s0
-      const out = new Float64Array(k + pack.nn) // 보고 하나에 칸 하나(쓴 만큼) — 승인된 보고 예외 안
-      for (let i = 0; i < k; i++) out[i] = b[i]!
-      for (let i = 0; i < pack.nn; i++) out[k + i] = b[cap + i]!
-      pack.b = out; pack.n = k; pack.no = k
+      // 5차 D2: 수 사건은 보고 칸 전체가 승인값(2.3 KB/보고) 안에 들 만큼만 — 넘는 수는 이름별 마지막 값(trackOut)으로 남고 fdrop으로 셈. 진짜 사건은 줄이지 않음
+      let keep = 0, floats = 0
+      for (let i = 0; i < k;) { const n = b[i + 4]!; if (b[i + 3] === pack.fsel) floats++; else keep += 6 + 2 * n; i += 6 + 2 * n }
+      const keepF = Math.min(floats, Math.max(0, Math.floor((PD_EV_REPORT_BYTES / 8 - keep - pack.nn) / 8)))
+      pack.fdrop += floats - keepF
+      const n0 = keep + keepF * 8, out = new Float64Array(n0 + pack.nn) // 보고 하나에 칸 하나(쓴 만큼)
+      for (let i = 0, o = 0, f = 0; i < k;) { const sz = 6 + 2 * b[i + 4]!, fl = b[i + 3] === pack.fsel; if (!fl || f++ < keepF) for (let j = 0; j < sz; j++) out[o++] = b[i + j]!; i += sz }
+      for (let i = 0; i < pack.nn; i++) out[n0 + i] = b[cap + i]!
+      pack.b = out; pack.n = n0; pack.no = n0
       return pack
     },
-    /** (예전 'pd-ev-back' — 이제 돌려받지 않음) 늘 false */
-    back(_b: unknown): boolean { return false },
   }
 }
 
