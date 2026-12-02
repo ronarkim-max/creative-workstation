@@ -84,6 +84,8 @@ export class MusicTransport {
   vol = 0.3
   /** D3: 마이크 모니터링 허락(런타임 — 작품·Undo에 없음). 거짓이면 마이크 실시간이 닿는 트랙은 스피커로 안 감(music-graph micFedTracks) */
   micMonitor = false
+  /** D3 M3: 지운 녹음 — 처리기에 보낸 PCM도 버림(다시 보내지 않음: 세션 메모리에서도 지워져 있어야) */
+  dropSample(assetId: string) { for (const k of [...this.sentSamples]) if (k.startsWith(`${assetId}:`)) this.sentSamples.delete(k); this.post({ kind: 'drop', id: assetId }) }
   setMicMonitor(on: boolean) { if (this.micMonitor === on) return; this.micMonitor = on; this.post({ kind: 'mic', monitor: on }); this.emit() }
 
   private makeContext: () => AudioContext

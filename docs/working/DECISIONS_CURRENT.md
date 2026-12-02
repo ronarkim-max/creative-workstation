@@ -5,11 +5,18 @@
 - **MIC-INPUT-01 개정(D3):** 마이크 기본 꺼짐, 모드별 명시적 권한. Feature = 숫자만(예전 동작), Live = 로컬 실시간 DSP(원음 저장 없음), Capture = 별도 녹음 동작으로 로컬 작품 자산 저장. 원음 외부 전송 금지, 모니터링은 따로 허용 전 차단, 다시 열기·Undo가 권한을 되살리지 않음.
 - 구현 순서(명세 10절): D1 + D7 최소 기반 → D2/P3 → D4 + D5 → D6 + D7 완성 → D9 → D8. D3는 P1-io/P1.5와 충돌 없는 범위에서 병렬. RUE P1.5 → P2 → P3 선행 조건 유지. COOP/COEP·로드 방식 변경·SAB/wasm threads는 여전히 별도 승인.
 - **D3 구현 선택(ASSUMPTION · 가지 `claude/d3-mic` · 검토 전):** 새 패널 없이 Pd 입력 상자(pd-io-box) 안 "마이크 모드" 하나(꺼짐/Feature/Live/Capture — 작품 `music.mic.mode`, Undo 됨). 권한·장치·Live 길·모니터링·녹음 중은 **런타임만**(작품·Undo·다시 열기에 안 들어감 — 열면 늘 꺼짐). Live = 공용 AudioContext(P1.5)의 마이크 버스 → 처리기 둘째 입력 → Pd 원천 `@mic`(t −3, `@app` 꼴). Capture = 같은 처리기 녹음 자리에서 **DSP 전** 마이크 입력을 앱 프레임 시계로 받아 32비트 WAV 로컬 작품 자산(기존 표본 저장 keepSample + 파일 자산) → `music.mic.rec` → Pd 원천 `@mic-rec`(t −4).
-  - ASSUMPTION D3-MONITOR: 모니터링 허락 전에는 마이크(`@mic`)가 닿는 트랙(간접 Pd·보내기 포함, 전이 닫힘)을 스피커 합에서 뺌(엔진 `audible`). 녹음 자산(`@mic-rec`) 재생은 이미 사용자가 남긴 작품 자산이라 모니터링 문으로 막지 않음.
+  - **USER_DECIDED D3-MONITOR(사용자 답 2026-12-02 AskUserQuestion — 원문 DECISION_REQUESTS 같은 날 줄, 총괄 전달: "녹음 재생은 허락 없이 (권장)"):** 모니터링 허락이 필요한 것은 **실시간 마이크(`@mic`)뿐** — 허락 전에는 `@mic`이 닿는 트랙(간접 Pd·보내기 포함, 전이 닫힘)이 스피커 합에서 0. Capture 녹음 자산(`@mic-rec`) 재생은 일반 샘플처럼 허락 없이 재생되고 WAV에도 들어감(검토 Q1 — 이 줄이 옛 ASSUMPTION을 대신함).
   - ASSUMPTION D3-REC-TEMPO: `@mic-rec`은 박 자리로 읽음(index = round((박 − beat0)/한 표본 박)) — 템포를 바꾸면 늘어나지 않고 건너뛰거나 겹쳐 읽힘(시간 늘이기는 범위 밖).
   - ASSUMPTION D3-REC-SLOT: 처리기 녹음 자리는 하나 — 마스터 녹음과 마이크 Capture는 동시에 못 함("busy"). Live 마이크가 든 채로 마스터 녹음은 막음(원음이 파일로 새지 않게 — 마이크 Capture로 따로 남기라고 알림).
   - ASSUMPTION D3-EXPORT: WAV 내보내기 때 Live 마이크가 들어 있으면 묻는다: 녹음 자산으로(`@mic`→`@mic-rec`) · 무음으로 · 취소. 원음은 앱 밖(바깥 앱 다리·네트워크)으로 가는 길이 없음(정적 시험 `tools/d3-mic-boundary.test.ts`).
   - 실행본 권한 목록은 넓히지 않음(MIC-INPUT-01 예전 처리기 그대로 — 소리만 허락). 실제 마이크·OS 권한·전체 지연은 PC 실측 전.
+  - D3 1차 검토 REVISE 고침(`docs/working/final/REVIEW_CLAUDE_D3_1_20261202.md`):
+    - M1 마이크 문: 허락 전 마이크가 닿는 트랙(`micGate`)은 **그 블록부터 스피커 0**(음량 램프 없음). 전환 부류 전체(원천 더함·모드 올림·뮤트 풀기·솔로·보내기·모니터링 거둠·간접)를 시험(`tools/d3-mic-leak.test.ts` — 마스터 표본 정확히 0).
+      ASSUMPTION D3-GATE-FLUSH: 모니터링을 거둘 때 그 트랙이 보내기를 쓰고 있었으면 리턴(딜레이·잔향) 상태를 비움 — 다른 트랙의 꼬리도 함께 끊김. 막힌 채 마이크 길에서 빠지면(원천 뺌·모드 내림) 그 트랙의 Pd·효과를 새로 지어 속에 남은 원음을 비움(그 트랙 Pd 상태도 처음부터).
+    - M2: 작품 모드가 Live·Capture가 아니면 엔진은 `@mic`을 조용함(−1)으로, 화면(앱 맨 위 `useMicModeGuard`)은 런타임 Live 길·모니터링을 바로 닫음(실행 취소·후보 채택·AI 편집 포함). 모드가 Live로 돌아와도 권한은 안 되살아남. 장치(Feature 권한)는 켜진 채 — 배지가 보임.
+    - M3: 녹음 지우기(확인 창 뒤) — 앱 관리 사본(데스크톱 `cw:sample` drop · 브라우저 IndexedDB)·세션 메모리·처리기 PCM을 지우고 '지운 표'(데스크톱 `userData/samples/dropped.json` · 브라우저 localStorage `cw.samples.dropped.v1`)에 남김 → 옛 판·자동 저장·분기를 열어도 되살리지 않고 '지운 녹음'. 같은 소리를 사람이 다시 가져오면 표에서 빠짐. 작품에서는 mic.rec를 빼고, 그 자산을 다른 모듈이 안 쓰면 자산도 뺌(실행 취소 한 칸).
+    - M4: 배지는 아래 설명 줄 안 자기 칸(MUSIC-OPEN-INBAR와 같은 길). 줄이 숨으면(결과 화면 도구 숨김) 오른쪽 아래에 뜸. 모든 화면 겹침 0 e2e(`e2e/mic-badge-overlap.spec.ts`).
+    - Q2: 녹음 중 마이크를 끄면(Live 닫힘·모드 내려감 포함) 그때까지 녹음을 자산으로 만들지 않고 배지에서 묻는다 — 남기기 / 버리기(버리면 파일 없음). 재생 정지로 끝난 녹음은 예전대로 남김.
 
 ## 2026-11-22 — I118 내장 WebGPU 입자 1~2단계: 점 밀어내기 규칙 · CPU↔GPU 대조 (USER_STATED 이슈 #118 · 구현 선택은 ASSUMPTION · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·실측 `I118_PARTICLES_20261122.md`
 - ASSUMPTION I118-WGSL: 첫 구현은 얇은 WebGPU/WGSL(Three.js WebGPURenderer+TSL 아님) — 앱에 three 없음 · CPU와 같은 연산 순서를 고정해야 대조가 뜻을 가짐 · 결과 화면 렌더러 교체는 범위 밖. 3단계에서 다시 비교.

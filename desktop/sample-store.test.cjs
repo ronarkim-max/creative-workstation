@@ -231,3 +231,39 @@ test('폴더 검사 직후 관리 폴더를 링크로 바꿔치기(picked.json):
   assert.notEqual(r.status, 'ok');
   assert.ok(!s.opened().includes(s.secret), '고른 적 없는 원본을 열지 않음');
 });
+
+test('D3 M3 drop: 사본·.broken·고른 경로 기억을 지우고 지운 표에 남김 → 사본이 있든 원래 경로가 있든 load는 되살리지 않음(dropped) · 다시 가져오면(keep) 되살아남', async () => {
+  const { src, dir, store } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  await store.keep({ path: src, sha256: h, bytes: b }); fs.writeFileSync(path.join(dir, `${h}.wav.broken`), 'x')
+  assert.deepEqual(await store.drop({ sha256: h }), { status: 'dropped', removed: 2 });
+  assert.deepEqual(wavs(dir), []); assert.ok(!fs.existsSync(path.join(dir, `${h}.wav.broken`)));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'picked.json'), 'utf8')), {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'dropped.json'), 'utf8')), [h]);
+  assert.equal((await store.load({ sha256: h, path: src })).status, 'dropped') // 옛 판이 원래 경로를 적고 있어도
+  fs.writeFileSync(path.join(dir, `${h}.wav`), b) // 누가 사본을 다시 놓아도(백업 되돌림 등)
+  assert.equal((await store.load({ sha256: h })).status, 'dropped')
+  assert.ok(fs.existsSync(src)) // 사람의 원본 파일은 건드리지 않음
+  assert.equal((await store.keep({ sha256: h, bytes: b })).status, 'kept'); assert.equal((await store.load({ sha256: h })).status, 'ok')
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'dropped.json'), 'utf8')), [])
+  assert.equal((await store.drop({ sha256: '../x' })).status, 'rejected')
+  assert.deepEqual(await store.drop({ sha256: '1'.repeat(64) }), { status: 'dropped', removed: 0 }) // 없는 것도 표에는 남김(되살림 막기)
+});
+
+test('D3 M3 drop: 관리 폴더가 링크거나 사본 자리가 링크면 지우지 않음(따라가 남의 파일을 지우지 않게)', async () => {
+  const { root, dir, store } = setup();
+  const b = new Uint8Array([5, 6, 7]), h = sha(b)
+  await store.keep({ sha256: h, bytes: b })
+  const outside = path.join(root, 'outside.wav'); fs.writeFileSync(outside, 'keep me')
+  fs.unlinkSync(path.join(dir, `${h}.wav`)); fs.symlinkSync(outside, path.join(dir, `${h}.wav`))
+  assert.equal((await store.drop({ sha256: h })).status, 'error'); assert.equal(fs.readFileSync(outside, 'utf8'), 'keep me')
+  const { root: r2, dir: d2, store: s2 } = setup(); fs.mkdirSync(path.dirname(d2), { recursive: true }); const real = path.join(r2, 'real'); fs.mkdirSync(real); fs.symlinkSync(real, d2)
+  assert.equal((await s2.drop({ sha256: h })).status, 'error')
+});
+
+test('D3 M3 wireApp: drop도 같은 채널 · 믿는 화면만', async () => {
+  const handlers = {}; let checked = 0
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-sample-wire-'))
+  wireApp({ handle: (c, f) => { handlers[c] = f } }, () => { checked++ }, { getPath: () => root })
+  assert.equal((await handlers['cw:sample']({}, { action: 'drop', sha256: '2'.repeat(64) })).status, 'dropped'); assert.equal(checked, 1)
+});

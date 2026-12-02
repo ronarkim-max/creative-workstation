@@ -9,6 +9,10 @@ import { sharedAudio } from './shared-audio.ts'
 import { musicRecorder } from './music-record.ts'
 import { MicMode } from './mic-mode.tsx'
 import { TrackMeter } from './rack-graphs.tsx'
+import { engineGraph, micFedTracks } from '../loop/music-graph.ts'
+import { DROPPED_WHY, dropSample, keepSample, restoreSamples, sessionSamples } from './music-sample-store.ts'
+import { dropCapture } from './mic-capture.ts'
+import { musicTransport } from './music-shared.ts'
 import { liveMusicInputs, micLiveIn, micToRecorded } from '../loop/music-live-inputs.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
@@ -82,7 +86,7 @@ describe('D3 마이크 권한(런타임)·정리·전송 경계', () => {
     await micDevice.connect(); micDevice.setLive(true); micDevice.setMonitor(true)
     expect(micDevice.held()).toMatchObject({ stream: true, source: true, analyser: true, timer: true, routed: true, live: true, monitor: true })
     micDevice.stop()
-    expect(micDevice.held()).toEqual({ stream: false, source: false, analyser: false, timer: false, routed: false, live: false, monitor: false, capturing: false })
+    expect(micDevice.held()).toEqual({ stream: false, source: false, analyser: false, timer: false, routed: false, live: false, monitor: false, capturing: false, asking: false })
     expect(tracks[0]!.stopped).toBe(true)
     expect(sources[0]!.connected.size).toBe(0)
   })
@@ -112,6 +116,70 @@ describe('D3 마이크 권한(런타임)·정리·전송 경계', () => {
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('모니터링 꺼짐')
     a.unmount(); render(<TrackMeter trackId="t1" label="보통 트랙" />)
     expect(screen.queryByTestId('meter-mic-held')).toBeNull()
+  })
+  it('D3 M2: Live를 연 뒤 작품 모드가 실행 취소·후보 채택·AI 편집으로 Feature·끔이 되면(단추를 거치지 않아도) Live 길·모니터링을 바로 닫음 · 모드가 Live로 돌아와도 권한은 안 되살아남 · Live가 아닌 모드에선 Live를 못 엶', async () => {
+    micDevice.followMode('live')
+    await act(async () => { await micDevice.connect() }); act(() => { micDevice.setLive(true); micDevice.setMonitor(true) })
+    expect([micDevice.live, micDevice.routed, micDevice.monitor]).toEqual([true, true, true])
+    act(() => micDevice.followMode('feature')) // 실행 취소로 모드가 내려감(검토 재현 d3-mode)
+    expect([micDevice.live, micDevice.routed, micDevice.monitor]).toEqual([false, false, false])
+    expect(sources.every((x) => ![...x.connected].some((c) => gains.includes(c as Node)))).toBe(true) // 마이크 버스(GainNode)에서 실제로 뗌
+    expect(micDevice.setLive(true).ok).toBe(false) // Feature 모드에선 못 엶
+    act(() => micDevice.followMode(undefined)); expect(micDevice.live).toBe(false) // 끔
+    act(() => micDevice.followMode('live')) // 다시 실행으로 Live가 돌아와도
+    expect([micDevice.live, micDevice.routed, micDevice.monitor]).toEqual([false, false, false]) // 권한은 사람이 다시 눌러야(T02)
+    expect(micDevice.on).toBe(true) // 장치(Feature 권한)는 그대로 — 배지가 그 사실을 보임(정직)
+    act(() => { micDevice.setLive(true) }); expect(micDevice.live).toBe(true) // 사람이 누르면 다시 열림
+    micDevice.followMode(null) // 따라가기 해제(다른 시험)
+  })
+  it('D3 M2 엔진: 작품 모드가 Live·Capture가 아니면 \'@mic\' 원천은 조용(−1) · 마이크가 닿는 트랙 없음', () => {
+    const m = proj('live').music, off = { ...m, mic: { mode: 'feature' as const, channels: 2 as const } }
+    const ins = (x: MusicSection) => (engineGraph(x).tracks.at(-1)!.rack as { ins?: { t: number }[] }).ins!.map((i) => i.t)
+    expect(ins(m)).toEqual([-3, -3]); expect(ins(off)).toEqual([-1, -1])
+    expect(micFedTracks(off).size).toBe(0); expect(micFedTracks({ ...m, mic: { mode: 'capture', channels: 2 } }).size).toBe(1)
+  })
+  it('D3 M3: 녹음 지우기 — 데스크톱 사본 지움(다리에 drop) · 이 세션 메모리에서 빠짐 · 그 녹음을 가리키는 옛 판을 열어도 되살리지 않음(다리 load도 안 부름) · 다시 가져오면 풀림', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('creativeConnections', { sample: (a: { action: string }) => { calls.push(a.action); return Promise.resolve(a.action === 'keep' ? { status: 'kept', sha256: 'x', bytes: 1 } : a.action === 'drop' ? { status: 'dropped', removed: 1 } : { status: 'ok', from: 'copy', bytes: new Uint8Array(0) }) } })
+    const sha = 'd'.repeat(64), pcm = { rate: 48000, ch: [new Float32Array(4)] } as never
+    await keepSample(null, new Uint8Array([1]), sha, pcm)
+    expect(sessionSamples.has(sha)).toBe(true)
+    expect(await dropSample(sha)).toEqual({ ok: true })
+    expect(sessionSamples.has(sha)).toBe(false); expect(calls).toEqual(['keep', 'drop'])
+    const old = { ...emptyMusic(), assets: [{ id: 'a1', name: '마이크 Capture.wav', kind: 'file' as const, file: { name: '마이크 Capture.wav', bytes: 1, sha256: sha } }] } // 옛 판·자동 저장·분기
+    const r = await restoreSamples(old)
+    expect(r.missing).toEqual([{ name: '마이크 Capture.wav', why: DROPPED_WHY }]); expect(r.restored).toEqual([])
+    expect(calls).toEqual(['keep', 'drop']); expect(sessionSamples.has(sha)).toBe(false) // load조차 안 감
+    await keepSample(null, new Uint8Array([1]), sha, pcm) // 사람이 같은 소리를 다시 들임
+    sessionSamples.delete(sha); await restoreSamples(old); expect(calls.at(-1)).toBe('load') // 막힘이 풀려 다시 연결을 시도함
+    localStorage.clear(); sessionSamples.clear()
+  })
+  it('D3 M3: 작품에서 — mic.rec·자산을 빼고(다른 모듈이 안 쓰면) 처리기의 PCM도 버림 · 실행 취소로 참조가 돌아와도 소리는 없고 \'지운 녹음\'', async () => {
+    vi.stubGlobal('creativeConnections', { sample: () => Promise.resolve({ status: 'dropped', removed: 1 }) })
+    const posted: unknown[] = []; const spy = vi.spyOn(musicTransport, 'dropSample').mockImplementation((id: string) => { posted.push(id) })
+    const sha = 'e'.repeat(64)
+    let music: MusicSection = { ...proj('capture').music, assets: [{ id: 'rec1', name: '마이크 Capture.wav', kind: 'file', file: { name: '마이크 Capture.wav', bytes: 1, sha256: sha } }], mic: { mode: 'capture', channels: 2, rec: { asset: 'rec1', beat0: 0, bpm: 120, sampleRate: 48000, frames: 4 } } }
+    const before = music
+    const api = { get music() { return music }, apply: (f: (m: MusicSection) => MusicSection) => { music = f(music); return true }, notify: () => undefined, busy: false } as unknown as MusicApi
+    const msg = await dropCapture(api, 'rec1')
+    expect(msg).toContain('지웠어요'); expect(posted).toEqual(['rec1'])
+    expect(music.mic).toEqual({ mode: 'capture', channels: 2 }); expect(music.assets.some((a) => a.id === 'rec1')).toBe(false)
+    music = before // 실행 취소
+    render(<MicMode api={api} />)
+    expect(screen.getByRole('status', { name: '마이크 상태' }).textContent).toContain('지운 녹음')
+    expect(screen.queryByRole('button', { name: '녹음 지우기' })).toBeNull()
+    spy.mockRestore(); localStorage.clear()
+  })
+  it('D3 M3: 지우기 단추는 확인 창을 거침(지우기/취소) — 취소하면 아무것도 안 지움', () => {
+    const sha = 'f'.repeat(64)
+    let music: MusicSection = { ...proj('capture').music, assets: [{ id: 'rec2', name: 'r.wav', kind: 'file', file: { name: 'r.wav', bytes: 1, sha256: sha } }], mic: { mode: 'capture', channels: 2, rec: { asset: 'rec2', beat0: 0, bpm: 120, sampleRate: 48000, frames: 4 } } }
+    const api = { get music() { return music }, apply: (f: (m: MusicSection) => MusicSection) => { music = f(music); return true }, notify: () => undefined, busy: false } as unknown as MusicApi
+    const v = render(<MicMode api={api} />)
+    act(() => { screen.getByRole('button', { name: '녹음 지우기' }).click() })
+    expect(screen.getByRole('alertdialog', { name: '마이크 녹음 지우기' }).textContent).toContain('되살아나지 않아요')
+    act(() => { screen.getByRole('button', { name: '취소' }).click() })
+    expect(screen.queryByRole('alertdialog')).toBeNull(); expect(music.mic?.rec?.asset).toBe('rec2')
+    v.unmount()
   })
   it('모드 칸: 기본 끔 · 모드 고르기 = 작품 한 칸(권한은 그대로 꺼짐) · 켜기 단추를 눌러야 장치', () => {
     let music: MusicSection = proj('live').music, applied = 0

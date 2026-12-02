@@ -25,7 +25,7 @@ export const sampleStore = {
   version: () => version,
 }
 
-interface Bridge { sample?: (a: { action: 'keep'; sha256: string; bytes: Uint8Array } | { action: 'load'; sha256: string; path?: string }, file?: File) => Promise<SampleStoreResult> }
+interface Bridge { sample?: (a: { action: 'keep'; sha256: string; bytes: Uint8Array } | { action: 'load'; sha256: string; path?: string } | { action: 'drop'; sha256: string }, file?: File) => Promise<SampleStoreResult> }
 const bridge = (): Bridge | undefined => (globalThis as unknown as { creativeConnections?: Bridge }).creativeConnections
 
 // ---------------------------------------------------------------- 브라우저 저장소(데스크톱 다리가 없을 때만)
@@ -47,7 +47,7 @@ export interface KeepResult { where: 'desktop' | 'browser' | 'none'; path?: stri
  * 사람이 고른 WAV를 앱 관리 사본으로(바이트·지문은 화면이 이미 읽음). 실패해도 가져오기는 그대로(이 세션에서는 소리 남) — 까닭을 돌려 화면이 알림.
  */
 export async function keepSample(file: File | null, bytes: Uint8Array, sha256: string, pcm: Pcm): Promise<KeepResult> {
-  sessionSamples.set(sha256, pcm); sampleWhy.delete(sha256); bump()
+  sessionSamples.set(sha256, pcm); sampleWhy.delete(sha256); setDroppedHere(sha256, false); bump()
   const b = bridge()
   if (b?.sample) {
     try {
@@ -60,13 +60,39 @@ export async function keepSample(file: File | null, bytes: Uint8Array, sha256: s
   try { await idbRun('readwrite', (s) => s.put(bytes.slice(), sha256)); return { where: 'browser' } } catch (e) { return { where: 'none', why: `브라우저 저장소에 못 넣었어요: ${e instanceof Error ? e.message : String(e)}` } }
 }
 
+// ---------------------------------------------------------------- D3 검토 M3: 지우기(사람이 확인한 뒤) · 지운 표(되살리지 않음)
+export const DROPPED_WHY = '지운 녹음 — 사람이 지운 소리라 되살리지 않아요'
+const DROPPED_KEY = 'cw.samples.dropped.v1'
+function droppedHere(): string[] { try { const j = JSON.parse(globalThis.localStorage?.getItem(DROPPED_KEY) ?? '[]'); return Array.isArray(j) ? j.filter((x) => typeof x === 'string') : [] } catch { return [] } }
+function setDroppedHere(sha: string, on: boolean) {
+  try { const l = droppedHere(); if (l.includes(sha) === on) return; globalThis.localStorage?.setItem(DROPPED_KEY, JSON.stringify(on ? [...l, sha] : l.filter((x) => x !== sha))) } catch { /* 저장소 없음 — 데스크톱 표가 따로 막음 */ }
+}
+/** 지운 소리인가(화면이 '지운 녹음'으로 보임) */
+export const isDroppedSample = (sha: string) => droppedHere().includes(sha) || sampleWhy.get(sha) === DROPPED_WHY
+/**
+ * 그 지문의 소리를 앱 데이터에서 지움: 이 세션 메모리 · 데스크톱 앱 관리 사본(+고른 경로 기억) 또는 브라우저 저장소 · 지운 표에 남김.
+ * 작품의 참조(옛 판·분기 포함)는 그대로일 수 있으나 다시 열어도 소리는 되살아나지 않고 '지운 녹음'으로 보임. 사람이 고른 원본 파일은 건드리지 않음.
+ */
+export async function dropSample(sha256: string): Promise<{ ok: true } | { ok: false; why: string }> {
+  setDroppedHere(sha256, true) // 먼저 — 지우는 도중에 다시 열려도 되살리지 않게
+  sessionSamples.delete(sha256); sampleWhy.set(sha256, DROPPED_WHY); bump()
+  const b = bridge()
+  try {
+    if (b?.sample) { const r = await b.sample({ action: 'drop', sha256 }); if (r.status !== 'dropped') return { ok: false, why: 'why' in r && r.why ? r.why : r.status } }
+    else if (hasIdb()) await idbRun('readwrite', (s) => s.delete(sha256))
+    return { ok: true }
+  } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
+}
+
 export interface RestoreResult { restored: { name: string; from: 'copy' | 'source' | 'browser' }[]; missing: { name: string; why: string }[] }
 const inflight = new Map<string, Promise<'copy' | 'source' | 'browser' | { why: string }>>()
 async function loadOne(sha256: string, path: string | undefined): Promise<'copy' | 'source' | 'browser' | { why: string }> {
+  if (droppedHere().includes(sha256)) return { why: DROPPED_WHY } // D3 M3: 사람이 지운 소리 — 옛 판·자동 저장·분기를 열어도 되살리지 않음
   const b = bridge()
   let bytes: Uint8Array | null = null, from: 'copy' | 'source' | 'browser' = 'browser'
   if (b?.sample) {
     const r = await b.sample({ action: 'load', sha256, ...(path ? { path } : {}) })
+    if (r.status === 'dropped') return { why: DROPPED_WHY }
     if (r.status !== 'ok') return { why: r.status === 'changed' ? `원래 자리의 파일이 바뀌었어요(지문이 다름)${path ? ` · ${path}` : ''}` : ('why' in r && r.why) || r.status }
     bytes = r.bytes; from = r.from
   } else if (hasIdb()) {

@@ -128,7 +128,7 @@ export const micDevice = {
   /** D3 Q2: 묻는 중인 녹음(남기기/버리기) — 없으면 null */
   get captureAsk() { return ask },
   /** D3 M2: 작품의 마이크 모드가 바뀌면(실행 취소·후보 채택·AI 편집 — 단추를 거치지 않아도) 런타임 길을 그 모드에 맞춰 닫는다. 넓히는 쪽(열기)은 하지 않음 */
-  followMode(mode: string | undefined) {
+  followMode(mode: string | undefined | null) {
     workMode = mode
     if (mode !== 'live' && mode !== 'capture') { if (live) this.setLive(false) } else if (mode !== 'capture' && capture.getView().on) { holdCapture(); tell() }
   },
