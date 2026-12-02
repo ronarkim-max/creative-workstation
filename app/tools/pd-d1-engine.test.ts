@@ -182,7 +182,8 @@ describe('D1-T05 clone — 모델의 개수·인자·주소가 Pd 기준과 같�
     expect(ref.log).toMatch(/clone: instance number 5 out of range/) // 범위 밖 = Pd도 버림(오류 글)
     expect(predicted).toEqual(['v: 2 100 hello', 'v: 1 100 z', 'v: 3 100 q'])
     expect(sha256Hex(readFileSync(join(ref.dir, 'voice.pd'), 'utf8'))).toBe(before) // Pd가 열어도 원본 파일은 그대로
-    // 앱 길은 아직 못 돌림을 정직하게: 실행 글에는 원문 상자 그대로 + 이유
-    expect(pdRuntime(MAIN, { voice: 1 }).blocked.join()).toMatch(/clone.*P2/)
+    // RUE P2: 정의가 작품에 있으면 앱 안 Pd도 돌림(앱 길 대조는 tools/pd-p2-defs.test.ts) · 정의가 없으면 이유와 함께 막힘
+    expect(pdRuntime(MAIN, { voice: 1 }).blocked).toEqual([])
+    expect(pdRuntime(MAIN, {}).blocked.join()).toMatch(/정의 voice이\(가\) 작품에 없음/)
   })
 })

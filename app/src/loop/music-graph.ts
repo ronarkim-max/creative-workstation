@@ -2,6 +2,7 @@
  * 작품의 음악 칸 → 소리 엔진(worklets/music-dsp.ts)이 읽는 숫자 표 · 계획 이벤트 → 목표 프레임 이벤트(MUSIC-V1).
  * 실시간(app/music-transport.ts)과 WAV(loop/music-render.ts)가 같은 변환을 쓴다.
  */
+import { pdEngineText } from '../model/pd-defs-run.ts'
 import { PD_APP_SOURCE } from '../model/music-pd.ts'
 import { PD_MIC_REC, PD_MIC_SOURCE } from '../model/music-mic.ts'
 import { moduleDef } from '../model/music-modules.ts'
@@ -66,7 +67,7 @@ export function engineGraph(music: MusicSection, seg?: { tick: number; frame: nu
   const rec = music.mic?.rec ? { id: music.mic.rec.asset, beat0: music.mic.rec.beat0, bpm: music.mic.rec.bpm } : undefined
   return {
     bpm: music.bpm, ...(seg ? { seg } : {}), ...(prevIds ? { prevIds } : {}),
-    tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), ...(held.has(t.id) ? { micMute: true as const } : {}), ...(fed.has(t.id) ? { micFed: true as const } : {}), ...(gate.has(t.id) ? { micGate: true as const } : {}), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []), ...(t.pd ? { rack: { engine: 'pd' as const, patch: t.pd.patch, ...(t.pd.ins?.length ? { ins: t.pd.ins.map((x) => ({ t: srcIndex(x.track, idx, micOn), c: x.ch })) } : {}), ...(rec && t.pd.ins?.some((x) => x.track === PD_MIC_REC) ? { rec } : {}), ...(t.pd.outs && t.pd.outs !== 2 ? { outs: t.pd.outs } : {}), ...(t.pd.fx === true ? { fx: true as const } : {}) } } : t.cardinal ? { rack: { engine: 'cardinal' as const, patch: t.cardinal.patch } } : t.rack ? { rack: engineRack(t.rack) } : {}) })),
+    tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), ...(held.has(t.id) ? { micMute: true as const } : {}), ...(fed.has(t.id) ? { micFed: true as const } : {}), ...(gate.has(t.id) ? { micGate: true as const } : {}), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []), ...(t.pd ? { rack: { engine: 'pd' as const, patch: pdEngineText(t.pd), ...(t.pd.ins?.length ? { ins: t.pd.ins.map((x) => ({ t: srcIndex(x.track, idx, micOn), c: x.ch })) } : {}), ...(rec && t.pd.ins?.some((x) => x.track === PD_MIC_REC) ? { rec } : {}), ...(t.pd.outs && t.pd.outs !== 2 ? { outs: t.pd.outs } : {}), ...(t.pd.fx === true ? { fx: true as const } : {}) } } : t.cardinal ? { rack: { engine: 'cardinal' as const, patch: t.cardinal.patch } } : t.rack ? { rack: engineRack(t.rack) } : {}) })),
     ret: { chain: music.ret.chain.flatMap((m) => engineModule(m, music.ret.chain, idx) ?? []), level: music.ret.level },
     master: dbLin(music.master.gain),
     masterCfg: masterCfg(music),

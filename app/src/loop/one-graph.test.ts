@@ -294,7 +294,9 @@ describe('D1 하나로 보기 ↔ .pd 정본 — 같은 변경 연산', () => {
     t.pd = w.store
     const store = createDocumentStore(p), before = ser(store)
     const g = buildOneGraph({ project: store.getSnapshot().document })
-    expect(g.nodes.filter((n) => n.id.startsWith(`pd:${t.id}:`)).map((n) => n.label)).toEqual(['r cw_area', 'pd fx', 'print a', 'text keep U+C8FCU+C11D']) // 맨 위 4상자(안쪽 inlet·outlet은 하위 패치)
+    const mine = g.nodes.filter((n) => n.id.startsWith(`pd:${t.id}:`))
+    expect(mine.filter((n) => n.within === undefined).map((n) => n.label)).toEqual(['r cw_area', 'pd fx', 'print a', 'text keep U+C8FCU+C11D']) // 맨 위 4상자(편집 길 그대로)
+    expect(mine.filter((n) => n.within === `pd:${t.id}:1`).map((n) => [n.label, n.editable])).toEqual([['fx › inlet', false], ['fx › outlet', false]]) // RUE P2: 하위 패치 안은 [pd fx] 아래 계층(보기 · Pd 구조 칸에서 고침)
     apply(store, {}, { type: 'connect', from: { node: `pd:${t.id}:1`, port: 'out:0' }, to: { node: `pd:${t.id}:2`, port: 'in:0' } })
     const pd = store.getSnapshot().document.music!.tracks[0]!.pd!
     expect(pd.source).toBe(src.slice(0, -1) + '\n#X connect 1 0 2 0;\n') // 마지막 레코드 뒤에 레코드 하나만(나머지 바이트 그대로)

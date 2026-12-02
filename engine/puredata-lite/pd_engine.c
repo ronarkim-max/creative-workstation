@@ -16,6 +16,7 @@
 #include "m_pd.h"
 #include "g_canvas.h"
 #include "m_imp.h"
+#include "s_stuff.h"
 
 extern t_class *text_class; /* g_text.c — 만들기에 실패한 상자(빨간 점선)는 이 class의 T_OBJECT */
 #define PDE_MAXFRAMES 4096
@@ -71,11 +72,13 @@ static int pde_kept(t_gobj *y) { int i; for (i = 0; i < pde_keepn; i++) if (pde_
 #define PDE_TOPN 64
 static t_canvas *pde_top0[PDE_TOPN]; static int pde_top0n = 0;
 static int pde_top_kept(t_canvas *c) { int i; for (i = 0; i < pde_top0n; i++) if (pde_top0[i] == c) return 1; return 0; }
+static void pde_defs_clear(void);
 static int pde_sweep(void) {
   int n = 0; t_gobj *y, *nx; t_canvas *c, *cn;
   if (pde_host && pde_user) for (y = pde_host->gl_list; y; y = nx) { nx = y->g_next; if (y != &pde_user->gl_gobj && !pde_kept(y)) { glist_delete(pde_host, y); n++; } }
   for (c = pd_getcanvaslist(); c; c = cn) { cn = c->gl_next; if (c != pde_host && !c->gl_owner && !pde_top_kept(c)) { pd_free(&c->gl_pd); n++; } }
   pde_globals_reset();
+  pde_defs_clear(); /* RUE P2 검토 P2-1: 작품 정의 표도 숨은 상태 — 지우기·다시 짓기 뒤 옛 정의가 남지 않게(머리글은 늘 지우기 뒤에 옴) */
   pde_swept += n; return n;
 }
 /* 지금까지 지운 숨은 엔진 상태 수 · 막은 'pd' 전역 명령 수(앱이 구조 칸·로그에 정직하게 보임) */
@@ -253,6 +256,69 @@ static const char PDE_HOST[] =
   "#N canvas 0 50 480 320 canvas 0;\n"
   "#X restore 20 20 pd canvas;\n";
 
+/* ---- RUE P2(12-02): 작품 안 정의(abstraction·[clone] 정의)를 **파일 없이** — 앱이 정본 defs(판 고정)를 `__pdd` 문장으로 넣고,
+   Pd가 모르는 이름의 상자를 만들 때 loader가 그 이름의 정의가 있으면 Pd의 abstraction 가짜 클래스와 같은 꼴(class_new · A_GIMME)을 등록,
+   만들 때는 Pd의 do_create_abstraction + binbuf_evalfile과 같은 차례로 정의 글을 평가(canvas_setargs → glob_setfilename → #N·#A 묶기 → eval →
+   canvas_popabstraction). 그래서 $0(인스턴스마다 새로)·$1…(인자)·중첩·[clone](pd_objectmaker 길)·"자기 안에서 자기 열기" 막기가 Pd와 같음.
+   내장 클래스 이름은 Pd처럼 내장이 이김(loader까지 오지 않음). 정의 글은 엔진 표에만(캔버스·이름 묶기 없음 — 지우기와 무관, 다음 `__pdd`가 바꿈).
+   `__pdd b <이름>` 시작 · `__pdd t h<16진>` 덧붙임(Pd 원자 길이 1000자 상한 — 조각) · `__pdd e` 끝(같은 이름이면 바꿈) · `__pdd x` 모두 지움. */
+#define PDE_DEFN 128
+typedef struct { t_symbol *name; char *text; int len; int cls; } pde_def_t;
+static pde_def_t pde_defs[PDE_DEFN]; static int pde_defn = 0;
+static char *pdd_acc = 0; static int pdd_len = 0, pdd_cap = 0; static t_symbol *pdd_name = 0;
+void canvas_popabstraction(t_canvas *x);
+int pd_setloadingabstraction(t_symbol *sym);
+/* 표를 비움(글 해제 · 칸 0) — 128칸은 '한 번에 가진 정의 수'(RUE P2 검토 P2-3: 엔진 수명 동안 쌓이지 않음) */
+static void pde_defs_clear(void) { int i; for (i = 0; i < pde_defn; i++) { free(pde_defs[i].text); pde_defs[i].text = 0; pde_defs[i].len = 0; } pde_defn = 0; }
+static pde_def_t *pde_def_find(t_symbol *s) { int i; for (i = 0; i < pde_defn; i++) if (pde_defs[i].name == s) return &pde_defs[i]; return 0; }
+static t_pd *pde_abs_create(t_symbol *s, int argc, t_atom *argv) {
+  pde_def_t *d = pde_def_find(s);
+  t_pd *was, *bn, *ba; t_binbuf *b; char fn[MAXPDSTRING]; int dsp;
+  if (!d || !d->len) { pd_error(0, "%s: no definition in this work (cw)", s->s_name); pd_this->pd_newest = 0; return 0; }
+  if (pd_setloadingabstraction(s)) { pd_error(0, "%s: can't load abstraction within itself", s->s_name); pd_this->pd_newest = 0; return 0; }
+  was = s__X.s_thing; bn = s__N.s_thing; ba = gensym("#A")->s_thing;
+  dsp = canvas_suspend_dsp();
+  canvas_setargs(argc, argv);
+  snprintf(fn, sizeof fn, "%s.pd", s->s_name);
+  glob_setfilename(0, gensym(fn), gensym("/cw-defs"));
+  b = binbuf_new(); binbuf_text(b, d->text, d->len);
+  gensym("#A")->s_thing = 0; s__N.s_thing = &pd_canvasmaker;
+  binbuf_eval(b, 0, 0, 0);
+  if (s__X.s_thing && *s__X.s_thing == canvas_class) canvas_initbang((t_canvas *)(s__X.s_thing));
+  gensym("#A")->s_thing = ba; s__N.s_thing = bn;
+  glob_setfilename(0, &s_, &s_);
+  binbuf_free(b);
+  canvas_resume_dsp(dsp);
+  if (s__X.s_thing && was != s__X.s_thing) canvas_popabstraction((t_canvas *)(s__X.s_thing)); else s__X.s_thing = was;
+  canvas_setargs(0, 0);
+  return pd_this->pd_newest;
+}
+static int pde_abs_loader(t_canvas *canvas, const char *classname, const char *path) {
+  pde_def_t *d = pde_def_find(gensym(classname)); (void)canvas; (void)path;
+  if (!d || !d->len) return 0;
+  /* 클래스는 Pd가 못 지움 — 이전 짓기에서 이미 등록된 이름이면 다시 등록하지 않음(창조자가 지금 표에서 정의를 찾음) */
+  if (!d->cls) { if (!zgetfn(&pd_objectmaker, d->name)) class_new(d->name, (t_newmethod)pde_abs_create, 0, 0, 0, A_GIMME, 0); d->cls = 1; }
+  return 1;
+}
+static int pde_hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
+static void pdd_stmt(t_atom *a, int m) {
+  const char *op = m > 1 && a[1].a_type == A_SYMBOL ? a[1].a_w.w_symbol->s_name : "";
+  if (!strcmp(op, "b") && m > 2 && a[2].a_type == A_SYMBOL) { pdd_name = a[2].a_w.w_symbol; pdd_len = 0; }
+  else if (!strcmp(op, "t") && pdd_name && m > 2 && a[2].a_type == A_SYMBOL && a[2].a_w.w_symbol->s_name[0] == 'h') {
+    const char *h = a[2].a_w.w_symbol->s_name + 1; int n = (int)strlen(h) / 2, i;
+    if (pdd_len + n + 1 > pdd_cap) { int nc = (pdd_len + n + 1) * 2; char *q = (char *)realloc(pdd_acc, nc); if (!q) { pdd_name = 0; return; } pdd_acc = q; pdd_cap = nc; }
+    for (i = 0; i < n; i++) { int x = pde_hexval(h[2 * i]), y = pde_hexval(h[2 * i + 1]); if (x < 0 || y < 0) { pdd_name = 0; return; } pdd_acc[pdd_len++] = (char)(x * 16 + y); }
+  } else if (!strcmp(op, "e") && pdd_name) {
+    pde_def_t *d = pde_def_find(pdd_name);
+    if (!d && pde_defn < PDE_DEFN) { d = &pde_defs[pde_defn++]; d->name = pdd_name; d->text = 0; d->len = 0; d->cls = 0; }
+    else if (!d) pd_error(0, "__pdd: definition table full (%d) — %s not stored (cw)", PDE_DEFN, pdd_name->s_name);
+    if (d) { char *t = (char *)malloc(pdd_len + 1); if (t) { memcpy(t, pdd_acc, pdd_len); t[pdd_len] = 0; free(d->text); d->text = t; d->len = pdd_len; } }
+    pdd_name = 0; pdd_len = 0;
+  } else if (!strcmp(op, "x")) { pde_defs_clear(); pdd_name = 0; } /* 클래스는 남음(Pd가 못 지움) — 정의가 없으면 만들 때 이유와 함께 실패 */
+}
+/* 지금 엔진이 가진 정의 수(시험·진단) */
+int pde_defs_count(void) { int i, n = 0; for (i = 0; i < pde_defn; i++) if (pde_defs[i].len) n++; return n; }
+
 int pde_libs_setup(void); int pde_libs_cyclone(void); int pde_libs_else(void);
 /* ---- 내보내는 함수(wasm export · 네이티브 host.c) ---- */
 int pde_init(int rate) {
@@ -275,6 +341,7 @@ int pde_init(int rate) {
   if (!pde_host || !gensym("pd-canvas")->s_thing || *gensym("pd-canvas")->s_thing != canvas_class) return 0;
   pde_user = (t_canvas *)gensym("pd-canvas")->s_thing;
   pde_compat0 = pd_compatibilitylevel; pde_perf0 = sys_perf; /* 4차: 되돌릴 처음 값 */
+  sys_register_loader(pde_abs_loader); /* RUE P2: 작품 안 정의 */
   s__N.s_thing = 0; /* 실행 중 '#N canvas'로 숨은 맨 위 캔버스를 만들지 못하게(짓는 동안만 pdx_begin·pde_open_text가 잠깐 묶음) */
   /* '#X'(지금 캔버스)가 host에 남아 있으면 실행 중 [; #X obj …(가 숨은 host에 상자를 지음 → 풂(짓는 동안만 canvas_setcurrent가 잠깐 묶음) */
   while (s__X.s_thing == &pde_host->gl_pd || s__X.s_thing == &pde_user->gl_pd) pd_popsym(s__X.s_thing);
@@ -387,6 +454,8 @@ int pde_fudi(int len) {
       if (m > 0) {
         if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__dsp")) {
           pde_set_dsp(m > 1 && atom_getfloat(&a[1]) != 0);
+        } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__pdd")) {
+          pdd_stmt(a, m);
         } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__pdx")) {
           if (m > 1 && atom_getfloat(&a[1]) != 0) pdx_begin((t_canvas *)canvas); else pdx_end(1);
         } else if (pdx_on && a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol->s_name[0] == '#') {

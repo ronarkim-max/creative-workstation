@@ -1,6 +1,9 @@
 > **2026-11-11 GitHub 백업 체크포인트(최신 상태):** SIMREACH·STATE-REDO는 좁은 계약 범위 PASS. OPS-COST는 독립 검토 PASS(고침2/3,17개 시험); 아래 과거 검토 대기 문구는 이 기록으로 대체. STATE-FEEDBACK은3/3 소진·UNVERIFIED로 제품 변경을 WIP 보존. EXTERNAL-PATH는 Blender 실기기 관찰 확보·원문 게이트 미완. PICK-TRACE는 구현 미완·고침0/3, 실제 Claude 세션 한도에 걸린 이력. 전체 R0 완료 아님. 현재 상태·재개 지점·검증 한계: [인계 체크포인트](orca-handoff-20261111/README.md). 사용자 GitHub 업로드 승인; main 병합 승인 아님.
 # CURRENT STATE — 무엇을 했나(최근 것만)
 
+## 지금(12-03) RUE P2 — Pd 상자·섬 · 작품 안 정의 실행 · 옛 작품 자동 이전(가지 `claude/rue-p2` · 독립 검토 대기)
+- 앱 안 Pd가 abstraction·[clone]을 작품 정의 글에서(파일 없이) 짓고 돎 — D1-T05 진짜 Pd와 대조 닫음 · 옛 Pd 작품 열기·되살리기 = 자동 이전 한 칸(Ctrl+Z 한 번이면 옛 꼴) · 하나로 보기에 하위 패치·정의 계층 · 섬 = 트랙 하나(경계 계약 자리만, 분할은 P3). 엔진 wasm 바뀜(`df352a17…5445`). 기록: [PD 계획 §15](PD_UNIFIED_ENGINE_PLAN_20261126.md).
+
 ## 지금(11-26 09:15) — [HANDOFF_20261126_0915.md](HANDOFF_20261126_0915.md)
 - 직접 MCP 32칸·CMO-CAND·AI 확장 검토 1~7·Rust wasm 기본 켬(PC P56 4adbb7a 화면 확인 PASS) · 전체 검사 통과(단위 3195 · e2e 412).
 

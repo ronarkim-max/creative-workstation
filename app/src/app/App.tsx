@@ -145,6 +145,7 @@ import { EXPR_WASM } from '../model/expr-wasm.ts'
 import { aiEvidence } from './ai-evidence.ts'
 import { useRustEngineCommand } from './rust-engine-setting.ts'
 import { useCodeModeCommand } from './code-mode-setting.ts'
+import { pdMigrateOnOpen } from './pd-migrate-open.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
@@ -395,7 +396,7 @@ function WorkspaceApp() {
       }
       const result = parseProject(text); if (!result.ok) { setError(openErrorMessage(result.error)); return }
       const near = await bringNearScenes(file, result.document); if (!isCurrent()) return; if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) { setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return } // OPEN-BLEND-NEAR-01: 없는 장면 사본은 작품 파일 옆 같은 지문 .blend에서
-      const replacement = createDocumentStore(result.document)
+      const replacement = createDocumentStore(result.document); pdMigrateOnOpen(replacement, notify) // RUE P2
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }
       workspace.setSelection([]); setGeneration(g => g + 1); causeProbe.clear(); setError(''); setObjSel(emptySelection()); setStarted(true); if (near) notify(near)
@@ -508,6 +509,7 @@ function WorkspaceApp() {
   }, [sceneActive, sceneMorphFn, preview])
   // PROJECT-RECOVERY-01: 원래 작품 보호(자동 저장·바꾸기 전 확인·복구)
   const safety = useProjectSafety(original, (p) => replaceWork(p), save, (doc, from, next) => {
+    if (next) pdMigrateOnOpen(next, notify) // RUE P2: 되살린 옛 작품도 같은 자동 이전(실행 취소 한 칸)
     setStartOpen(false) // real-app 2026-11-07: 이어서 하기를 눌러도 "무엇으로 시작할까요?" 카드가 남아 그림 고르기 단추를 가렸다
     // 같은 작품에서 갈라진 버전(실험 갈래)도 되살린다(버전 안의 실행 취소 기록은 없음)
     if (next) requestVersionRestore(doc.id, from, r => { // FX-02: 그 작품을 그리는 훅이 복원(늦은 답·다른 작품은 버림)

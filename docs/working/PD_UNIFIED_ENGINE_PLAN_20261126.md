@@ -347,3 +347,40 @@ flowchart TD
 - **3차 독립 검토(REVISE N1′) 고침 — 숨은 엔진 상태 부류 전체(12-02 밤)**: 엔진(README 같은 날 줄) — host·Pd 틀 캔버스 이름 묶음 풂 · `#N`/`#X` 실행 중 엔진 캔버스에 안 묶임 · `pd` 전역 명령 허락 목록(막으면 로그·셈) · 지우기·다시 짓기 때 숨은 것 쓸기 · 사용자 캔버스는 포인터. 화면 — Pd 구조 칸이 패치 글이 짓는 맨 위 상자 수와 엔진 상자 수를 비교해 '동적으로 생긴 상자 N개'(`model/pd-dynamic.ts`). 공격 시나리오 H1~H11(`tools/pd-d1-hidden.test.ts` — 앞 wasm에서는 H1·H5·H9가 실패, H3·H4·H10은 앞에서도 막혀 있던 길의 방어 시험). 예제 고정 자료는 트랙이 듣는 [r]에 값을 넣어 소리 나는 지문으로 다시(1차 wasm d7077321 · 6트랙 모두 피크 > 0.2). 작품 글 문법은 `__send pd …`를 어느 판에서도 받지 않음(`[table pd]`도). wasm sha256 `3a694027…ecf4`.
 - ASSUMPTION D1-PD-DSP: 패치 안 `; pd dsp 0|1`은 허락(그 트랙의 엔진만 — Pd 창작 기법) · 트랙마다 엔진이 따로라 다른 트랙에는 닿지 않는다고 봄(같은 엔진을 여러 트랙이 나누게 되면 다시 볼 것).
 - **4차 독립 검토(REVISE D1-4-1 · P3 셋) 고침(12-02 밤)**: D1-4-1 전역 값 되돌림(compatibility·perf — 다시 지은 뒤 [osc~] 지문 = 새 엔진, H12) · 허락 목록에서 audiostatus 뺌(트랩 — 같은 부류 점검에서 찾음, H5에 더함). D1-4-3 — 메시지 되부름이 처리기 호출 스택을 넘기면(진짜 Pd는 1000단계에서 'stack overflow' 뒤 계속) 앱 안 Pd는 이 트랙만 멈추고 이유를 그렇게 말함(`worklets/pd-guard.ts` NOTE_STACK · H13) — 진짜 Pd처럼 계속 돌려면 Pd 원본 STACKITER를 바꿔야 해(엔진 밖 Pd 소스 수정) 하지 않음. D1-4-4 — 동적 상자 표시 글에 '맨 위 캔버스 기준 순 증가'. D1-4-2(자기 캔버스 clear 트랩)는 진짜 Pd도 죽으므로 그대로(guardPd로 그 트랙만). wasm sha256 `74c5e035…3ed3`.
+
+## 15. RUE P2 구현 기록(2026-12-02~03 · 가지 `claude/rue-p2`, ui-r5 284a645a에서)
+읽은 원문: 이 계획 §2(섬·경계 계약)·§8 P2 줄·§12~14 · 명세 `spec/D1-D9_APPROVED_20261202.html` D1(D1-T05·T07·T08)·D2(P3 전제)·00 계약.
+
+**편집 단위 = Pd 상자, 실행 단위 = 섬.** 지금은 "Pd 트랙 = 섬 하나"(기존 실행 경로 그대로 — 비교군·복구 경로). 섬·계약은 `app/src/model/pd-island.ts`의 **자리**만: `ISLAND_CONTRACT`(§2 값 — 64블록 · 고리 ≥ 64 · 섬 넘는 메시지 = 시각 붙은 사건 · 동기 왕복 없음, 얼림) · `pdIslands(music)`(트랙마다 `plan: 'track'` · 상자 목록 · 경계 = 트랙 입출력·[r]/[s] 이름). 실행은 바꾸지 않음 — P3 분할기는 이 꼴의 `plan`을 'proposed'/'applied'로 채우고 논리 그래프(작품)는 건드리지 않는다.
+
+**하위 패치·abstraction·[clone]의 앱 안 실행(D1-T05 닫음).** 앱 안 Pd(wasm)가 파일 없이 작품 정의 글(`pd.defs` · 고정 판 `pd.use`)에서 짓는다:
+- 엔진: `pd_engine.c`에 정의 표(128) + Pd 로더(`sys_register_loader`) — Pd 0.56 `sys_do_load_abs`/`do_create_abstraction`과 같은 길(`canvas_setargs` → binbuf 평가(#N = canvasmaker, #A = 0, `canvas_initbang`) → `canvas_popabstraction`), 자기 재귀는 `pd_setloadingabstraction`으로 거절, 디렉터리 `/cw-defs`. 정의 글은 `__pdd x|b 이름|t h<hex 490바이트 토막>|e` 문장으로(Pd 원자 1000자 한도).
+- 앱: `model/pd-defs-run.ts` `pdEngineText(store)` = 정본이 있으면 정의 머리글 + 실행 글 — **엔진 그래프를 지을 때만**(저장 꼴은 그대로: patch = 실행 글 v2). `loop/music-graph.ts` 랙 patch가 이것.
+- 시험(`tools/pd-p2-defs.test.ts`, 진짜 wasm vs 계측 네이티브 pd-serve가 `pd open`으로 같은 글을 **파일로**): [clone] 메시지 주소·범위 밖·`all`과 [print] 차례 같음 · 신호 [clone] 비트 같음 · abstraction 인자·`$0` 분리 · 정의 안 정의 · 자기 재귀 거절 · 정의 없음 = 상자 안 지어짐(지어내지 않음) · 판 바꾸기(editDef) v1→v2 · 엔진 그래프 랙 patch = pdEngineText.
+
+**.pd round-trip 지원/제외 목록**(정본 `model/pd-record.ts` supportStatus):
+- 지원(편집·실행 의미 확인): 캔버스 상자·선·메시지·주석, 하위 패치 [pd 이름](이름 없음 포함 — 내부 별칭), 배열 그래프, abstraction 인스턴스(정의가 작품 안에 있을 때), [clone](정의가 작품 안에 있을 때 · `-s`·`-x` 깃발).
+- 보존(원문 그대로 · 편집 안전 범위 밖): `#X declare`(파일 경로 없음) · 데이터 구조 `#N struct`·`#X scalar` · 모르는 레코드 · 인자를 읽지 못한 [clone].
+- 실행 막힘(모델·편집은 됨): 작품에 정의가 없는 [clone] — 앱 안 Pd는 파일을 찾지 않음(정의를 들이면 돎). 이름만 있는 모르는 상자 `[x]`는 정의로 짐작하지 않음(Pd처럼 "못 지음").
+
+**옛 작품 자동 이전 + 되돌림.** `model/pd-migrate.ts`: 평평한 글(rt 없음/판 1) → `.pd` 정본(쉼표 `\,` · 끝 `, f N`은 상자 폭) — 구조(맨 위 상자·선)가 같을 때만, 아니면 이유와 함께 그대로 둠(`disconnect` 등). rt1 → 새 판 다시 만들기. `app/pd-migrate-open.ts`: 작품 파일 열기·되살리기(복구·직전 작업) 때 **systemTransaction 한 번**(`music.set`) + 알림 — Ctrl+Z 한 번이면 옛 꼴(직렬화 바이트 같음), 파일은 저장 전까지 그대로. 예제 시작 카드(새로 만든 작품)는 옮기지 않음(PROGRAM-FIRST-01 · 새 작품 실행 취소 기록에 이전 칸을 넣지 않음).
+- 시험 `tools/pd-p2-migrate.test.ts`: 예제 작품 Pd 트랙 6개 전부 옮긴 뒤 엔진 = 1차 wasm 지문(구조·오류·소리 — `tools/fixtures/d1-examples-r1.json`) · tidewell 열기 → 한 칸 → 알림 → 다시 읽기 → 두 번째는 할 일 없음 → 실행 취소 = 바이트 같음. e2e `e2e/pd-p2-migrate.spec.ts`(진짜 앱 열기 길 · 실행 취소 한 칸 · 파일 그대로).
+- 옮긴 실행 글이 64000자를 넘을 수 있어(tidewell) 파생 글 상한 `PD_DERIVED_MAX` 256000(사람이 쓰는 글 상한은 그대로).
+
+**구조 보기(하나로)의 Pd 계층.** `loop/one-graph-pd.ts`(정본이 있는 트랙만): 하위 패치 안 상자(`within` = 품은 상자 · 길 이름표 · 안쪽 선) · 정의마다 노드 하나(복제 수·인스턴스 수 · 작품에 없으면 ghost) + 인스턴스 → 정의 'ref' 선(`pdDef`) + 정의 안 상자. 안쪽은 읽기만(하위 패치는 Pd 구조 칸 · 정의는 새 판) · 맨 위 상자 id·편집 길은 예전 그대로. 입출구는 선에서 추정(이름표에 적음). 시험 `src/loop/one-graph-pd.test.ts` · 화면 확인(가짜 데스크톱 + 하위 패치·abstraction·[clone]·없는 정의 작품: Pd 틀에 14노드·ref 선 3).
+
+**ASSUMPTION**: (1) 정의 머리글은 고정 판 전부를 매번 보냄(쓰지 않는 정의 포함 — 작품당 32개 상한이라 작음). (2) "하나로" 탭은 바깥 앱이 이어졌을 때만 보임(예전 그대로 — Pd만 있는 작품에서 하나로를 여는 것은 따로 묻기). (3) 섬 경계의 [r]/[s] 이름은 글에서 읽음(동적 이름 `$0-` 등은 P3에서 실측).
+
+**짓기 재현**: 고치기 전 wasm = 저장소 `74c5e035…3ed3`(README D1 4차와 같음) → 고친 C를 새 OUT 두 번(`/tmp/p2/r1`·`r2`) 같은 값: 2,436,388 → 2,438,550바이트 · sha256 `df352a173d991ba86d92f9da1942b07dd3a1ed293c221d9fb4eb0ed7b2f65445`. 네이티브 pd-serve는 저장소 밖 `/tmp/p2/native2`(같은 C · 공유 `/home/claude/pd-native`는 그대로).
+
+**오디오 스레드**: 엔진 C(wasm — 처리기 안에서 도는 코드)가 바뀜 → 독립 검토 대상. 커널 worklet(`pd-kernel.ts`)·`music-dsp.ts`는 안 바뀜(D3 마이크 가지와 겹침 없음 · App.tsx는 두 줄).
+
+### 15-1. P2 1차 독립 검토(REVISE) 뒤 고침(12-03)
+- P2-1(높음): 정의 표를 `pde_sweep`(지우기·다시 짓기·`clear`)에서 비움 — 숨은 엔진 상태. 시험 `pd-d1-hidden` H-P2-1·1b(고치기 전 실패 확인).
+- P2-3: `__pdd x`가 칸(`pde_defn`)을 0으로 비움 · 로더는 `zgetfn(&pd_objectmaker, 이름)`으로 이미 등록된 클래스는 다시 등록하지 않음 · 칸이 차면 `pd_error`("definition table full"). 시험 H-P2-3(130개 연속)·3b(고치기 전 실패 확인). 클래스 자체는 Pd가 못 지워 이름마다 하나씩 남음(작음).
+- P2-2(a): `flatToSource`가 맨 `$`를 `\$`로(Pd 저장과 같음) — `[msg $1 5]`·`[r $0-x]` 뜻 보존. 시험(엔진 대조 — 옮기기 전 평평한 길 vs 옮긴 정본 길 같은 입력 · 고치기 전 실패 확인).
+- P2-2(b): `PD_MIGRATE_LOADBANG`(`model/pd-migrate.ts` 한 곳, 기본 `'keep'`) — [loadbang]·[loadmess]·[init]이 (하위 패치 안까지) 있으면 옮기지 않고 이유를 알림에. `'migrate-and-tell'`로 바꾸면 옮기고 "이제 [loadbang]이 돌아요"를 알림. **사용자 결정 대기**(뜻이 바뀜 · FIX-OR-FEATURE-01): 옮기지 않음(권장) / 알리고 옮김.
+- P2-4: `pdStoreProblems`가 정의 머리글 포함 엔진 글 길이(`PD_ENGINE_TEXT_MAX` 256 KiB 미만)를 보고 이유를 말함. P2-5: `importDef`·`editDef`·저장 검사가 정의 글의 parsePd 문제(닫히지 않은 #N canvas)를 거절.
+- P2-6: e2e "작품 파일 그대로"를 되돌린 뒤 저장 = 열었던 작품과 같은 글로 실제 검사. test-inventory는 전체 check 때 일괄 갱신.
+- 짓기 재현: 새 OUT 두 번(`/tmp/p2/s1`·`s2`) 같은 값 — 2,438,550 → 바이트는 README · sha256 `d2d03bfb2e9208ad58bb12a5e729c41caa745c2cd5611c904cebbe33a92f1b3f`.
+- 병합 메모(병합자): music-graph.ts tracks 줄 충돌 = ui-r5 D3 줄 유지 + `patch: pdEngineText(t.pd)` · arch-budget.json `cm-task-route` 키 중복 = P2의 42000 줄 삭제.

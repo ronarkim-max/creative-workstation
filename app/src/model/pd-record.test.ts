@@ -183,7 +183,8 @@ describe('D1 abstraction · clone 정의', () => {
     const s = cloneSpec(['-s', '1', 'voice', '3'])!
     expect(cloneTarget(s, ['2', '440'])).toEqual([2]); expect(cloneTarget(s, ['0', '1'])).toEqual([]); expect(cloneTarget(s, ['all', '1'])).toEqual([1, 2, 3]); expect(cloneTarget(s, ['next', '1'])).toBeNull()
     const d = parsePd('#N canvas 0 50 450 300 12;\n#X obj 10 10 clone -s 1 voice 3 100;\n', { voice: 2 })
-    expect(d.nodes[0]).toMatchObject({ kind: 'clone', definitionRef: 'voice@2', instanceArgs: [['1', '100'], ['2', '100'], ['3', '100']], supportStatus: { level: 'runtime-blocked' } })
+    expect(d.nodes[0]).toMatchObject({ kind: 'clone', definitionRef: 'voice@2', instanceArgs: [['1', '100'], ['2', '100'], ['3', '100']], supportStatus: { level: 'supported' } }) // RUE P2: 정의가 고정돼 있으면 앱 안 Pd가 지음
+    expect(parsePd('#N canvas 0 50 450 300 12;\n#X obj 10 10 clone -s 1 voice 3 100;\n', {}).nodes[0]!.supportStatus).toMatchObject({ level: 'runtime-blocked', why: expect.stringMatching(/작품에 없음/) })
   })
 })
 

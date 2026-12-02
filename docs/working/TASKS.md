@@ -5,6 +5,7 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] RUE P2(12-03 · `claude/rue-p2`): Pd 상자·섬(섬 = 트랙 하나 · 계약 자리) · 작품 안 정의(abstraction·[clone]) 앱 안 실행 = 진짜 Pd(D1-T05) · 옛 작품 자동 이전 + 실행 취소 한 칸 · 하나로 보기 Pd 계층 — 엔진 wasm 바뀜 → 독립 검토 대기(기록 PD 계획 §15)
 - [x] FAKE-TD-NET-01(11-22~23 무인 · `claude/fake-td-net`): 가짜 TD도 다른 망 사이 선을 안 이음 · Pick 시험 9개 Select TOP 경유 · 숨은 결함 둘 고침(사본 실험 Select가 원본을 읽음 · AI 짓기 TD 틀의 다른 망 선) · 파이썬 전체 297 통과(망 분리 안 — 7414 Frame 포함) → `claude/ui-r5`에 합치기 · PC: AI 짓기 TD 그림이 결과에 나오는지(CURRENT_STATE FAKE-TD-NET-01)
 
 - [ ] FLAKY-CHAIN(11-22 무인 · `claude/flaky-chain`): 진짜 종단 TRACE-01·CHAIN-01 부하 흔들림 원인 셋 고침(제품 BAR-STILL-01 보기 단추 30px 움직임 · 시험 TRACE-SIZE-01·PROFILE-FRESH-01) — 부하 중 5/5 → `claude/ui-r5`에 합치기 · 전체 `npm run check` · PC에서 결과 화면 도구가 숨은 채 '구조' 바로 누르기 확인 · 결정: BAR-STILL-01 코드로 처리(DECISION_REQUESTS 같은 이름)

@@ -159,3 +159,41 @@ describe('검토 4차 D1-4-3: 메시지 되부름이 처리기 스택을 넘기�
     expect(isStackOverflow(new Error('RuntimeError: null function'))).toBe(false)
   })
 })
+
+// RUE P2 검토 P2-1·P2-3: 작품 정의 표도 숨은 엔진 상태 — 지우기·다시 짓기 뒤 옛 정의가 남지 않고, 128칸은 엔진 수명 동안 쌓이지 않음.
+import { importDef } from '../src/model/pd-defs.ts'
+import { pdDefsPrelude } from '../src/model/pd-defs-run.ts'
+describe('RUE P2 정의 표(숨은 상태)', () => {
+  const pdt = (...l: string[]) => ['#N canvas 0 50 450 300 12;', ...l, ''].join('\n')
+  const defOf = (name: string, body: string) => { const r = importDef([], name, pdt('#X obj 10 10 inlet;', `#X obj 10 40 ${body};`, '#X connect 0 0 1 0;'), `/tmp/${name}.pd`); if (!r.ok) throw new Error(r.why); return { defs: r.defs, use: { [name]: r.def.version } } }
+  it('H-P2-1 정의로 지은 뒤 다 지우고 정의 없는 글을 지으면 — 옛 정의가 남아 돌지 않음(새 엔진과 같음)', () => {
+    const e = pdEngine(MOD, 48000)
+    e.fudi(pdDefsPrelude(defOf('vv', 'print vv')) + 'obj 10 10 r go;\nobj 10 40 vv;\nconnect 0 0 1 0;'); e.fudi('__dsp 1;'); e.render(64); e.log()
+    expect(say(e, '__send go 1;')).toMatch(/vv: 1/) // 정의로 지어져 돎
+    while (e.clearSome(8) === 1) { /* 다 지움 */ }
+    e.fudi('obj 10 10 r go;\nobj 10 40 vv;\nconnect 0 0 1 0;'); e.render(64)
+    const after = e.log() + say(e, '__send go 2;')
+    const fresh = pdEngine(MOD, 48000); fresh.fudi('obj 10 10 r go;\nobj 10 40 vv;\nconnect 0 0 1 0;'); fresh.fudi('__dsp 1;'); fresh.render(64)
+    const ref = fresh.log() + say(fresh, '__send go 2;')
+    expect(after).not.toMatch(/vv: 2/); expect(ref).not.toMatch(/vv: 2/)
+    expect(JSON.parse(e.graph()).objects.map((o: { text: string }) => o.text)).toEqual(JSON.parse(fresh.graph()).objects.map((o: { text: string }) => o.text))
+  })
+  it('H-P2-1b `clear` 문장도 정의 표를 비움(같은 부류)', () => {
+    const e = pdEngine(MOD, 48000); e.fudi(pdDefsPrelude(defOf('vw', 'print vw'))); e.fudi('clear;')
+    e.fudi('obj 10 10 r go;\nobj 10 40 vw;\nconnect 0 0 1 0;'); e.fudi('__dsp 1;'); e.render(64)
+    expect(say(e, '__send go 3;')).not.toMatch(/vw: 3/)
+  })
+  it('H-P2-3 이름이 다른 정의 130개를 한 엔진에서 차례로(지우고 새 머리글) — 끝까지 지어짐', () => {
+    const e = pdEngine(MOD, 48000); e.fudi('__dsp 1;'); let bad = 0
+    for (let k = 0; k < 130; k++) {
+      const nm = `dd${k}`; e.fudi('clear;'); e.fudi(pdDefsPrelude(defOf(nm, `print ${nm}`)) + `obj 10 10 r go;\nobj 10 40 ${nm};\nconnect 0 0 1 0;`); e.render(64); e.log()
+      if (!new RegExp(`${nm}: ${k}`).test(say(e, `__send go ${k};`))) bad++
+    }
+    expect(bad).toBe(0)
+  })
+  it('H-P2-3b 한 머리글에 129개 넘게 보내면 넘친 것은 이유 글을 남김(말없이 버리지 않음)', () => {
+    const defs: ReturnType<typeof defOf>['defs'] = []; const use: Record<string, number> = {}
+    for (let k = 0; k < 130; k++) { const d = defOf(`ee${k}`, 'print x'); defs.push(...d.defs); Object.assign(use, d.use) }
+    const e = pdEngine(MOD, 48000); e.fudi(pdDefsPrelude({ defs, use })); expect(e.log()).toMatch(/definition table full/)
+  })
+})
