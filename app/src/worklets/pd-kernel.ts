@@ -150,6 +150,7 @@ export interface PdHealth { late: number; overflow: number; note: string; buildi
   /** RUE P1-msg: 시각 메시지를 늦게(지난 시각 → 블록 처음) · 앞당겨(예약 칸 모자람 → 시각 전 블록 처음) 보낸 수 · 받는 곳 없음 · 잘못 · 큐가 차서 버린 수 · Pd → 앱 사건 칸이 넘쳐 버린 수(누적) */
   msgLate: number; msgEarly: number; msgNoRecv: number; msgBad: number; msgDrop: number; evDrop: number
   /** 새 기호 상한에 걸려 안 보낸 메시지 · 엔진 준비 안 됨·예전 wasm · 이름 없이 간 기호 수 · 1000자 넘어 잘린 기호 수 */ msgSymCap: number; msgNoEngine: number; evSymOver: number; evSymCut: number
+  /** RUE P1-io: 지금 [adc~] 입력 수 · [dac~] 출력 수 · 받지 못한 입출력 설정 이유(없으면 '') */ nin: number; nout: number; ioNote: string
   /** 6차: 보고 크기 상한(2.3 KB)으로 줄인 수 사건 수(큐 넘침 evDrop과 따로 — 이름별 수는 메인 pdOut.eventLoss().cut) */ evCut: number }
 /** music-dsp가 주는 미리 보기: [from, to) 프레임 안 이 트랙의 음 켬(k 3)·끔(k 0)을 큐 차례대로. visit이 true면 미리 보냄(그 프레임에 다시 부르지 않음) */
 export type PdAhead = (from: number, to: number, visit: (k: number, f: number, id: number, pitch: number, vel: number) => boolean) => void
@@ -384,7 +385,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */
     health: (p: P): PdHealth => ({ late: p.late, overflow: p.overflow, note: p.note, building: busy(p), stale: p.dead || (!busy(p) && p.req !== p.patch), dspMs: p.dspMs, dspN: p.dspN, dspWhat: p.dspWhat, held: heldMask(p), msgLate: p.msgC[0]!, msgEarly: p.msgC[1]!, msgNoRecv: p.msgC[2]!, msgBad: p.msgC[3]!, msgSymCap: p.msgC[4]!, msgNoEngine: p.msgC[5]!, msgDrop: p.msgDrop,
-      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evSymOver: p.ev ? p.ev.symOver : 0, evSymCut: p.ev ? p.ev.symCut : 0, evCut: p.evCut }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
+      evDrop: p.evDrop + (p.eng ? p.eng.M.pendingDrop() : 0), evSymOver: p.ev ? p.ev.symOver : 0, evSymCut: p.ev ? p.ev.symCut : 0, evCut: p.evCut, nin: p.nin, nout: p.nout, ioNote: p.ioNote }), // 칸이 안 돌아와도 C가 지금 버린 수까지(2차 5)
   }
 }
 
