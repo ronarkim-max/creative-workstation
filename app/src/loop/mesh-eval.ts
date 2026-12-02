@@ -15,7 +15,8 @@ import { CONTROL_TICK_S, MAX_CONTROL_DEPTH, isStatefulExpr, mapperGain, zeroDela
 import { GATE_OPEN, gateOpen, isGateNode } from './mesh-gate.ts'
 
 export type RawAt = (id: NodeId, at: number) => number | undefined
-export type MeshVal = { k: 'v'; v: number; src: NodeId[] } | { k: 'closed'; why: string; gate: NodeId } | { k: 'missing'; why: string }
+/** srcAt: 받기마다 그 값을 읽은 그물 시각(초 — 지연이면 지금 − 지연) · 사건 장부가 그때의 원인을 찾음(mesh-delay 8차) */
+export type MeshVal = { k: 'v'; v: number; src: NodeId[]; srcAt?: Record<NodeId, number> } | { k: 'closed'; why: string; gate: NodeId } | { k: 'missing'; why: string }
 export interface MeshEnv {
   rawAt: RawAt
   /** 지금(그물 시계 초) — 이보다 앞을 읽다 없으면 '지연 채우는 중' */
@@ -32,6 +33,8 @@ export interface MeshEnv {
 }
 
 const uniq = (xs: NodeId[]) => [...new Set(xs)]
+/** 같은 받기를 두 시각에 읽었으면 늦은 쪽(장부는 가장 새 원인 + joins) */
+const mergeAt = (xs: readonly { srcAt?: Record<NodeId, number> }[]): Record<NodeId, number> => { const o: Record<NodeId, number> = {}; for (const x of xs) for (const [k, t] of Object.entries(x.srcAt ?? {})) o[k] = Math.max(o[k] ?? -Infinity, t); return o }
 export function meshEval(p: Project, nodeId: NodeId, portId: string, env: MeshEnv): MeshVal {
   const c = p.composition, blocked = zeroDelayCycleEdges(c), memo = new Map<string, MeshVal>()
   const label = (id: NodeId) => c.nodes[id]?.label ?? id
@@ -50,7 +53,7 @@ export function meshEval(p: Project, nodeId: NodeId, portId: string, env: MeshEn
     if (env.isRead(n)) {
       const raw = env.rawAt(id, at)
       if (raw === undefined || !Number.isFinite(raw)) return { k: 'missing', why: at < env.now - 1e-9 ? `지연 채우는 중 — ${label(id)}의 ${((env.now - at) * 1000).toFixed(0)} ms 앞 값이 아직 없음` : `${label(id)} 값이 안 옴` }
-      return { k: 'v', v: env.normalize(n, raw), src: [id] }
+      return { k: 'v', v: env.normalize(n, raw), src: [id], srcAt: { [id]: at } }
     }
     if (isBlendNode(n)) {
       const v = env.blendNow?.get(`${id}:${srcPort}`)
@@ -67,17 +70,17 @@ export function meshEval(p: Project, nodeId: NodeId, portId: string, env: MeshEn
       env.gates?.set(id, isOpen)
       if (!isOpen) return { k: 'closed', gate: id, why: open ? `${label(id)} 닫힘(열림 ${open.v.toFixed(3)} ≤ 문턱)` : `${label(id)}: 열림 입력이 안 이어져 닫힘` }
       const x = inp(id, 'in', at, depth + 1)
-      return x.k === 'v' ? { ...x, src: uniq([...x.src, ...open!.src]) } : x
+      return x.k === 'v' ? { ...x, src: uniq([...x.src, ...open!.src]), srcAt: mergeAt([x, open!]) } : x
     }
     if (n.kind === 'mapper' && n.code?.lang === 'expr' && !isStatefulExpr(n)) {
       const x = inp(id, 'in', at, depth + 1)
       if (x.k !== 'v') return x
       const r = runExpr(n.code.source, x.v, at)
-      return r.finite && Number.isFinite(r.value) ? { k: 'v', v: r.value, src: x.src } : { k: 'missing', why: `${label(id)}: 식 결과가 수가 아님` }
+      return r.finite && Number.isFinite(r.value) ? { k: 'v', v: r.value, src: x.src, ...(x.srcAt ? { srcAt: x.srcAt } : {}) } : { k: 'missing', why: `${label(id)}: 식 결과가 수가 아님` }
     }
     if (n.kind === 'mapper' && !n.code && !n.js && !n.wek) {
       const x = inp(id, 'in', at, depth + 1)
-      return x.k === 'v' ? { k: 'v', v: x.v * mapperGain(p, id), src: x.src } : x
+      return x.k === 'v' ? { k: 'v', v: x.v * mapperGain(p, id), src: x.src, ...(x.srcAt ? { srcAt: x.srcAt } : {}) } : x
     }
     const live = env.appLive?.get(srcPort && srcPort !== 'out' ? `${id}:${srcPort}` : id) ?? env.appLive?.get(id)
     if (typeof live === 'number' && Number.isFinite(live)) return { k: 'v', v: live, src: [] }
@@ -98,7 +101,7 @@ export function meshEval(p: Project, nodeId: NodeId, portId: string, env: MeshEn
     if (miss) return miss
     const got = vals.filter((v): v is Extract<MeshVal, { k: 'v' }> => v.k === 'v')
     if (!got.length) return vals[0]!
-    return { k: 'v', v: policy === 'control-max' ? Math.max(...got.map((g) => g.v)) : got.reduce((a, g) => a + g.v, 0), src: uniq(got.flatMap((g) => g.src)) }
+    return { k: 'v', v: policy === 'control-max' ? Math.max(...got.map((g) => g.v)) : got.reduce((a, g) => a + g.v, 0), src: uniq(got.flatMap((g) => g.src)), srcAt: mergeAt(got) }
   }
   return inp(nodeId, portId, env.now, 0)
 }
@@ -118,9 +121,9 @@ export class ReadHistory {
     while (a.length > 2 && t - a[1]!.t > HISTORY_S) a.shift()
   }
   at(id: NodeId, at: number): number | undefined {
-    const a = this.xs.get(id); if (!a?.length || at < a[0]!.t) return undefined
+    const a = this.xs.get(id); if (!a?.length || at < a[0]!.t - 1e-9) return undefined
     let lo = 0, hi = a.length - 1
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m]!.t <= at) lo = m; else hi = m - 1 }
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (a[m]!.t <= at + 1e-9) lo = m; else hi = m - 1 } // 1e-9: 지연 사건 시각(바뀐 때 + 지연) − 지연이 부동소수로 바뀐 때보다 조금 앞서도 그 표본(mesh-delay)
     const s = a[lo]!
     return at - s.t <= this.fresh ? s.v : undefined
   }
