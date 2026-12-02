@@ -18,6 +18,15 @@ describe('pdReach', () => {
   })
 })
 
+describe('pdReach 하위 패치(W2-AI 1차 검토 D2 재현)', () => {
+  it('하위 패치 안 선이 바깥 번호에 섞여도 yes가 아님 — 판정 전 unknown · 설명 상자 사이 진짜 길은 yes', () => {
+    const P = ['obj 10 10 r cw_td_a', 'obj 10 200 s cw_out_x', 'canvas 0 50 450 300 sub 0', 'obj 10 10 f', 'obj 10 40 f', 'connect 0 0 1 0', 'restore 100 100 pd sub', 'obj 200 10 r other', 'connect 3 0 1 0'].map((l) => l + ';').join('\n')
+    expect(pdReach(P, 'cw_td_a', 'cw_out_x').reach).toBe('unknown')
+    const Q = ['obj 10 10 r cw_td_a', 'obj 10 40 f', 'text 10 70 note here', 'obj 10 100 s cw_out_x', 'connect 0 0 1 0', 'connect 1 0 3 0'].map((l) => l + ';').join('\n')
+    expect(pdReach(Q, 'cw_td_a', 'cw_out_x').reach).toBe('yes')
+  })
+})
+
 describe('withPdHops', () => {
   const proj = (patch: string, extra: Project['composition']['nodes'] = {}) => {
     const nodes = { 'r-pd': readNode('r-pd', { program: 'pd', path: '/pd/t1', chan: 'cw_out_y' }, 'y', 0, 1), 'w-td': writeNode('w-td', { program: 'td-par', path: '/a/b', par: 'v', label: 'v' }, 'v'), ...extra }

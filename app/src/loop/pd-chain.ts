@@ -8,7 +8,7 @@
  *  - 앱 안 Pd 단계: 보내기 = TD 값을 그 트랙 [r cw_td_<이름>]에 넘긴 곁길(write `pd-in:<트랙>:cw_td_<이름>`) →
  *    다음 입력 = 같은 트랙의 Pd 받기([s cw_out_…] 값) 중 **패치 구조로 닿는 것만**(선 · 같은 이름 [s]/[r] · [s~]/[r~] · [throw~]/[catch~]).
  *    닿지 않으면 짝짓지 않음(hopVia와 같은 규칙: 구조가 있는데 아래가 아니면 다음 입력이 아님) ·
- *    하위 패치·메시지 [; 이름] 보내기처럼 글에서 길을 다 못 보면 'unknown'(그렇게 적음).
+ *    하위 패치·메시지 [; 이름] 보내기처럼 글에서 길을 다 못 보면 판정 전에 'unknown'(그렇게 적음 — 1차 검토 D2).
  *  - 짝짓기는 기존 장부 그대로 시각 순서(Pd가 사건 ID를 돌려주지 않음). 같은 [s]에 다른 원천도 닿으면 why에 적는다(그 변화일 수 있음).
  */
 import type { NodeId, Project } from '../model/types.ts'
@@ -41,6 +41,8 @@ export function pdReach(patch: string, recv: string, send: string): { reach: 'ye
     if (h === 'msg' && /\\;/.test(text)) hidden ||= '메시지 [; 이름] 보내기'
     boxes.push({ text, cls: h === 'obj' ? norm(w[3] ?? '') : `#${h}`, arg: w[4] ?? '' })
   }
+  // W2-AI 1차 검토 D2: 하위 패치 안 상자·선은 따로 번호를 세므로 한 목록으로 읽으면 바깥 선으로 잘못 읽힘 — 판정 전에 '모름'(지어낸 길로 짝짓지 않음)
+  if (hidden) return { reach: 'unknown', why: `${hidden}가 있어 Pd 글로 길을 다 못 봄 — 이어지는지 모름`, others: [] }
   const fwd = boxes.map(() => [] as number[])
   for (const [a, b] of conns) if (fwd[a] && boxes[b]) fwd[a]!.push(b)
   boxes.forEach((b, i) => { const to = WIRELESS[b.cls]; if (to) boxes.forEach((x, j) => { if (x.cls === to && x.arg === b.arg) fwd[i]!.push(j) }) })
@@ -55,7 +57,6 @@ export function pdReach(patch: string, recv: string, send: string): { reach: 'ye
   while (uq.length) for (const j of back[uq.shift()!]!) if (!up.has(j)) { up.add(j); uq.push(j) }
   const others = [...up].filter((i) => !back[i]!.length && !start.includes(i) && !RECV.has(boxes[i]!.cls)).map((i) => boxes[i]!.text).slice(0, 3)
   if (hit) return { reach: 'yes', why: `Pd 패치에서 [r ${recv}]가 선·[s]/[r] 이름으로 [s ${send}]에 닿음`, others }
-  if (hidden) return { reach: 'unknown', why: `${hidden}가 있어 Pd 글로 길을 다 못 봄 — 이어지는지 모름`, others }
   return { reach: 'no', why: '', others }
 }
 

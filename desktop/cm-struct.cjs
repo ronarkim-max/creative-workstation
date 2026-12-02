@@ -3,7 +3,7 @@
  * W2-AI(마스터 플랜 3절 B · 사용자 12-02 "구조 탐색은 읽기+후보까지"): SEMPORT-07·08 구조 탐색·개입(app/tools/pd-struct-explore.ts)을 앱 안 Code Mode에서.
  * 새 API 층 없음 — 기존 등록부에 동사만:
  *  - 읽기 pd.struct.explore · pd.struct.intervene (여기 STRUCT_CAPS → cm-write WRITE_CAPS): 따로 Node 프로세스(tools/pd-struct-cli.ts — pd_render_check와 같은 꼴)가
- *    오프라인으로 그려 재기만(작품·앱 Pd 트랙·오디오 스레드 안 건드림 · 파일 안 씀). 공통 정책 checkCall('pd_struct_*')를 지남(cm-policy).
+ *    오프라인으로 그려 재기만(작품·앱 Pd 트랙·오디오 스레드 안 건드림 · 작품 파일은 안 씀, pd-serve 그리기는 임시 .fudi만 씀). 공통 정책 checkCall('pd_struct_*')를 지남(cm-policy).
  *  - 쓰기는 후보까지만: pd.struct.stage(cm-candidates CAND_CAPS — 탐색 후보의 Pd 글을 pd_apply 연산으로 낮춰 같은 후보 거래 · 채택 = 실행 취소 한 칸). 바로 넣는 길 없음.
  * 정직: 성질 축은 소리 둘(무게중심·시간 변화) · 미학 점수 없음 · 개입 결과는 "이 시험에서 영향을 지지"만(답 basis에 그대로).
  */
@@ -52,13 +52,15 @@ async function exec(cap, lowered) {
  * 탐색 후보의 Pd 글(.pd — '#N canvas' + '#X obj x y 글;' + '#X connect a o b i;')을 pd_apply 연산으로(후보 거래가 받는 꼴). 그 밖의 줄은 거절(지어내지 않음).
  * dx = 사람 패치와 안 겹치게 오른쪽으로 옮김.
  */
-function pdTextOps(patch, dx = 400) {
+function pdTextOps(patch, dx = 400, tag = require('node:crypto').randomBytes(4).toString('hex')) {
   if (typeof patch !== 'string' || !patch.trim() || patch.length > 200000) throw new Error('patch = 탐색 답의 Pd 글(200 KB까지)');
+  // 1차 검토 D1: 후보마다 같은 $0 이름(지연선 $0-fb<단>)이 한 캔버스($0 하나)에 겹치면 지연선을 함께 써 잰 구조와 다르게 돎 — 이 후보의 $0 이름에 고유 꼬리(-c<무작위 8자>)
+  const own = (t) => t.replace(/(\\?\$0-)([A-Za-z0-9_]+)/g, `$1$2-c${tag}`);
   const ops = []; let n = 0;
   for (const raw of patch.split(/;\s*\n|;\s*$/).map((l) => l.trim()).filter(Boolean)) {
     let m;
     if (/^#N canvas\b/.test(raw) && n === 0 && !ops.length) continue;
-    if ((m = /^#X obj (-?\d+) (-?\d+) (.+)$/s.exec(raw))) { ops.push({ op: 'create', id: `s${n++}`, text: m[3], x: Number(m[1]) + dx, y: Number(m[2]) }); continue; }
+    if ((m = /^#X obj (-?\d+) (-?\d+) (.+)$/s.exec(raw))) { ops.push({ op: 'create', id: `s${n++}`, text: own(m[3]), x: Number(m[1]) + dx, y: Number(m[2]) }); continue; }
     if ((m = /^#X connect (\d+) (\d+) (\d+) (\d+)$/.exec(raw))) { const [a, o, b, i] = m.slice(1).map(Number); if (a >= n || b >= n) throw new Error(`없는 상자를 잇는 줄: ${raw}`); ops.push({ op: 'connect', from: `s${a}`, outlet: o, to: `s${b}`, inlet: i }); continue; }
     throw new Error(`후보 글로 못 옮기는 줄(상자·선만 받음): ${raw.slice(0, 80)}`);
   }

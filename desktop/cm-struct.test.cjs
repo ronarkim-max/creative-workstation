@@ -56,6 +56,11 @@ test('제품 길: 탐색(읽기 · 작품 그대로) → 개입·원리(읽기) 
   t.after(() => p.finish());
   const run = ai._run();
   const exec = async (code) => { const r = await ai._call(run, run.servers, 'cm_execute', { code }); return JSON.parse(r.text); };
+  // 1차 검토 D1: 사람 패치가 이미 같은 이름($0-fb0) 지연선을 씀 — 먼저 그 패치를 작품에(사람이 만든 것과 같게 · 채택 한 칸)
+  const hum = await exec(`const h = await tools.call('pd.patch.apply', { ops: [{ op: 'create', id: 'o', text: 'osc~ 330' }, { op: 'create', id: 'w', text: 'delwrite~ \\\\$0-fb0 500' }, { op: 'create', id: 'r', text: 'delread~ \\\\$0-fb0 70' }, { op: 'create', id: 'd', text: 'dac~' }, { op: 'connect', from: 'o', outlet: 0, to: 'w', inlet: 0 }, { op: 'connect', from: 'r', outlet: 0, to: 'd', inlet: 0 }] }); return h.status + JSON.stringify(h.error || '');`);
+  assert.equal(hum.state, 'preview', JSON.stringify(hum).slice(0, 1500)); assert.match(hum.worker.value, /^ok/);
+  assert.equal((await ai.codeModeWrite.commit(hum.runId, { label: '사람 패치(시험)' })).state, 'committed');
+  const human = pdTrack().pd.patch; assert.match(human, /delwrite~ \\?\$0-fb0 500/);
   const before = JSON.stringify(doc());
 
   const FB = JSON.stringify('#N canvas 0 50 900 700 12;\n#X obj 20 20 osc~ 110;\n#X obj 20 50 +~;\n#X obj 20 80 delwrite~ \\$0-fb0 1000;\n#X obj 200 110 delread~ \\$0-fb0 30;\n#X obj 200 140 *~ 0.5;\n#X obj 20 170 *~ 0.3;\n#X obj 20 200 dac~;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n#X connect 3 0 4 0;\n#X connect 4 0 1 1;\n#X connect 1 0 5 0;\n#X connect 5 0 6 0;\n')
@@ -82,8 +87,24 @@ test('제품 길: 탐색(읽기 · 작품 그대로) → 개입·원리(읽기) 
   assert.equal(c.state, 'committed', JSON.stringify(c));
   const tr = pdTrack(); assert.ok(tr, 'Pd 트랙이 작품에');
   for (const line of v.patch.split('\n').filter((l) => l.startsWith('#X obj'))) { const text = line.replace(/^#X obj \d+ \d+ /, '').replace(/;$/, ''); assert.ok(tr.pd.patch.includes(text.split(' ')[0]), `채택한 글에 ${text}`); }
-  assert.deepEqual(ee.externalHistory.entries().map((e) => e.kind), ['group'], '실행 취소 한 칸');
-  assert.match(tr.pd.patch, /delwrite~ \\?\$0-fb0 1000/); assert.match(tr.pd.patch, /delread~ \\?\$0-fb0 30/);
+  assert.deepEqual(ee.externalHistory.entries().map((e) => e.kind), ['group', 'group'], '사람 패치 한 칸 + 채택 한 칸');
+  assert.ok(tr.pd.patch.startsWith(human.trimEnd().split('\n')[0]), '사람 패치 줄 그대로');
+  // D1: 후보 둘(pick·FB) + 사람 패치 — 지연선 이름이 겹치지 않음(진짜 앱 Pd wasm 로그에 multiply defined 0) · 사람 것은 원래 이름 그대로
+  const names = [...tr.pd.patch.matchAll(/delwrite~ \\?\$0-(\S+)/g)].map((m) => m[1]);
+  assert.equal(new Set(names).size, names.length, `지연선 이름 겹침 없음: ${names.join(' ')}`); assert.ok(names.includes('fb0'), '사람 지연선 이름 그대로');
+  const { pdKernel } = await import('../app/src/worklets/pd-kernel.ts');
+  const mod = new WebAssembly.Module(fs.readFileSync(require('node:path').join(__dirname, '../app/src/worklets/pd/pd-lite.wasm')));
+  const k = pdKernel(48000, () => mod), built = k.build({ engine: 'pd', patch: tr.pd.patch }, null);
+  const log = String(built.eng && built.eng.log ? built.eng.log() : '');
+  assert.doesNotMatch(log, /multiply defined/, log.slice(0, 400));
+  // 채택한 소리 = 잰 구조: 낮춘 연산(이름 바꿈)만으로 다시 지은 글을 진짜 pd-serve로 그린 PCM 지문 = 탐색 글 그대로의 지문
+  const { runPatch } = await import('../app/tools/pd-dsptest/engine.ts'); const { pcmHash } = await import('../app/tools/pd-struct-explore.ts');
+  const st = WRITE_CAPS.find((x) => x.id === 'pd.struct.stage');
+  const back = (ops) => { const idx = new Map(); const L = ['#N canvas 0 50 900 700 12;']; for (const o of ops) if (o.op === 'create') { idx.set(o.id, idx.size); L.push(`#X obj ${o.x} ${o.y} ${o.text};`); } for (const o of ops) if (o.op === 'connect') L.push(`#X connect ${idx.get(o.from)} ${o.outlet} ${idx.get(o.to)} ${o.inlet};`); return L.join('\n') + '\n'; };
+  for (const pt of [v.patch, JSON.parse(FB)]) {
+    const a = pcmHash(runPatch(pt, { seconds: 1, engine: 'native', sampleRate: 16000 }).out), b = pcmHash(runPatch(back(st.lower({ patch: pt }).ops), { seconds: 1, engine: 'native', sampleRate: 16000 }).out);
+    assert.equal(b, a, '이름만 바꾼 후보 = 잰 구조와 같은 소리');
+  }
   u.undo(store); await idle();
   assert.equal(JSON.stringify(doc().music ?? null), JSON.stringify(JSON.parse(before).music ?? null), 'Ctrl+Z 한 번에 원래');
 });

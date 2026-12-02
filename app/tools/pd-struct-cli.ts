@@ -2,7 +2,7 @@
  * W2-AI(마스터 플랜 3절 B · 사용자 12-02 "구조 탐색은 읽기+후보까지"): SEMPORT-07·08 구조 탐색·개입을 **제품 길**에서 부르는 입구.
  * 데스크톱 Code Mode capability(desktop/cm-struct.cjs — pd.struct.explore·pd.struct.intervene, 읽기)가 따로 프로세스로 부름(pd_render_check와 같은 꼴).
  *   node tools/pd-struct-cli.ts  (표준 입력 {op:'explore', mode?, budget, seed, bins?} | {op:'intervene', genome, tol?, bases?})  → JSON 한 줄
- * 오프라인 그리기만(앱 Pd 트랙·작품·오디오 스레드와 무관 · 파일 안 씀). 미학 점수 없음 — 칸 = 두 소리 성질(무게중심 · 시간 변화).
+ * 오프라인 그리기만(앱 Pd 트랙·작품·오디오 스레드와 무관 · 작품 파일은 안 씀, pd-serve 그리기는 임시 .fudi만 씀). 미학 점수 없음 — 칸 = 두 소리 성질(무게중심 · 시간 변화).
  */
 import { readFileSync } from 'node:fs'
 import { nativeAvailable } from './pd-dsptest/engine.ts'
