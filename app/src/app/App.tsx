@@ -1,4 +1,5 @@
 import { streamHub } from './stream-hub.ts'
+import { appAudio } from './shared-audio.ts'
 import { filmCommand } from './export-film.ts'
 import { openErrorMessage } from './open-error.ts'
 import { bringNearScenes } from './blend-near.ts'
@@ -185,7 +186,7 @@ function WorkspaceApp() {
   const [relay] = useState(() => { const b = window.creativeConnections; return new AppToTdRelay(b?.appToTd ? (x) => b.appToTd!(x) : undefined) })
   const [appInTd, setAppInTd] = useState(false)
   // 실제 소리(C7): 처음엔 꺼짐, 사람이 켤 때만
-  const [voice] = useState(() => { const v = new FmVoice(); v.exprInterp = !EXPR_COMPILED.on; v.setSampleSched(readSampleSched()); setSchedEngine(v); return v })
+  const [voice] = useState(() => { const v = new FmVoice(undefined, {}, appAudio) /* RUE P1.5 음악과 같은 장치 */; v.exprInterp = !EXPR_COMPILED.on; v.setSampleSched(readSampleSched()); setSchedEngine(v); return v })
   // PK-08(요청 PK-08-mount 승인): 앱이 켜질 때부터 목소리별 탭을 기록(소급 고르기 — CAP-01 "잡은 것 안에서 좁히기"). 탭은 소리를 바꾸지 않음
   useEffect(() => { tapStoreFor(voice) }, [voice])
   // PK-12 요청(requests/PK-12-ai-evidence.md): AI 요청이 최근 실제 소리(탭 PCM)를 근거로 — 사람이 증거 미리 보기에서 끌 수 있음

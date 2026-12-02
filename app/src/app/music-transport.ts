@@ -8,6 +8,7 @@
  * - 장치: 우리 AudioContext 하나(앱 소리 켜기와 따로 — 음악만 울림). 세대(epoch) = 새 AudioContext마다 +1, 옛 세대 메시지는 처리기가 버림.
  *   듣기 보호는 앱 FM 소리와 같은 설정(볼륨 상한 MAX_VOLUME · 리미터 -12dB/12:1)을 지남. ASSUMPTION(Claude 2026-11-15): 앱 FM 소리 엔진과 섞지 않고 따로 둠 — 음악만 듣게.
  */
+import type { SharedAudio } from './shared-audio.ts'
 import type { PdHealthReport } from './pd-health-text.ts'
 import { cardinalBytes, loadCardinal } from './cardinal-wasm-load.ts'
 import { loadPd, pdBytes } from './pd-wasm-load.ts'
@@ -83,17 +84,20 @@ export class MusicTransport {
   vol = 0.3
 
   private makeContext: () => AudioContext
-  constructor(makeContext: () => AudioContext = () => new AudioContext({ latencyHint: 'interactive' })) { this.makeContext = makeContext }
+  /** RUE P1.5: 공용 소리 장치(그래프 소리와 같은 AudioContext 하나 — shared-audio.ts). 주면 makeContext 대신 그것 · 처리기 입력 하나 = 앱 그래프 소리 버스(Pd [adc~] '@app') */
+  private readonly shared: SharedAudio | null
+  constructor(makeContext: () => AudioContext = () => new AudioContext({ latencyHint: 'interactive' }), shared: SharedAudio | null = null) { this.makeContext = makeContext; this.shared = shared }
   subscribe(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   private emit() { if (this.state !== 'playing') pdOut.clear(); for (const f of this.listeners) f() } // PD-OUT-01: 멈추면 Pd 값을 지움(남은 값으로 움직이는 척 안 함)
 
   private async ensure(): Promise<boolean> {
     if (this.ctx && this.node && this.ctx.state !== 'closed') { if (this.ctx.state === 'suspended') await this.ctx.resume(); return true }
     try {
-      const ctx = this.makeContext()
+      const ctx = this.shared ? this.shared.context() : this.makeContext()
       this.epoch++
       await ctx.audioWorklet.addModule(workletUrl('cw-music'))
-      const node = new AudioWorkletNode(ctx, 'cw-music', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { epoch: this.epoch } })
+      const node = new AudioWorkletNode(ctx, 'cw-music', { numberOfInputs: this.shared ? 1 : 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { epoch: this.epoch } })
+      if (this.shared) { this.shared.bus(ctx).connect(node); this.shared.hold('music', true) } // RUE P1.5: 앱 그래프 소리 → 처리기 입력(같은 장치라 같은 렌더 묶음 — 더한 지연 0) · 음악이 쓰는 동안 그래프 소리를 꺼도 장치를 쉬게 하지 않음
       const volume = ctx.createGain(), limiter = ctx.createDynamicsCompressor()
       volume.gain.value = Math.min(MAX_VOLUME, this.vol); limiter.threshold.value = -12; limiter.ratio.value = 12
       node.connect(volume).connect(limiter).connect(ctx.destination)
@@ -102,7 +106,8 @@ export class MusicTransport {
       // CARDINAL-WASM-01: 카디널 엔진 wasm 모듈을 처리기에 — 오면 처리기가 그래프를 다시 지어 카디널 트랙이 소리를 냄
       void loadCardinal().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'cardinal-wasm', epoch, bytes: cardinalBytes() }) /* 모듈 자체는 처리기 쪽에서 풀리지 않아(messageerror — Chrome 실측) 바이트를 보내 처리기에서 컴파일 */; this.cardinal = 'sent' } catch (e) { this.cardinal = `post failed: ${e instanceof Error ? e.message : String(e)}` } this.emit() })
       void loadPd().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'pd-wasm', epoch, bytes: pdBytes() }) } catch { /* 처리기가 닫힘 — 다음 켜기 때 다시 */ } }) // PD-LITE-01
-      ctx.onstatechange = () => { if (this.ctx !== ctx) return; if (ctx.state === 'closed') this.lost(); else this.emit() } // 멈춤(정책·장치)도 화면에 바로(CW-404 정직한 상태)
+      const onState = () => { if (this.ctx !== ctx) return; if (ctx.state === 'closed') this.lost(); else this.emit() }
+      if (this.shared) ctx.addEventListener('statechange', onState); else ctx.onstatechange = onState // RUE P1.5: 공용 장치에서는 듣기를 더함(그래프 소리의 듣기를 덮지 않게) // 멈춤(정책·장치)도 화면에 바로(CW-404 정직한 상태)
       this.ctx = ctx; this.node = node; this.volume = volume; this.sentSamples.clear(); this.sampleBytes = 0
       if (ctx.state === 'suspended') await ctx.resume()
       return true
@@ -121,7 +126,8 @@ export class MusicTransport {
     const was = this.state === 'playing', music = this.music
     const c = this.ctx
     this.node = null; this.ctx = null; this.state = 'off'
-    if (c) await c.close().catch(() => undefined)
+    if (this.shared) await this.shared.close() // RUE P1.5: 장치 하나 — 바꾸면 그래프 소리도 함께 새 장치(각자 'closed'를 듣고 정리)
+    else if (c) await c.close().catch(() => undefined)
     this.emit()
     if (was && music) await this.play(music, this.positionTick())
   }
@@ -290,5 +296,5 @@ export class MusicTransport {
       clocks,
     }
   }
-  async dispose() { this.stop(); await this.ctx?.close().catch(() => undefined); this.ctx = null; this.node = null }
+  async dispose() { this.stop(); if (this.shared) { this.shared.hold('music', false); try { this.node?.disconnect() } catch { /* 이미 끊김 */ } } else await this.ctx?.close().catch(() => undefined); this.ctx = null; this.node = null } // RUE P1.5: 공용 장치는 닫지 않음(그래프 소리가 씀)
 }
