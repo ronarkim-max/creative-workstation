@@ -1,4 +1,10 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-12-03 00:04 — 에이전트 지침 슬림화 (USER_DECIDED · 토큰 절약) · READ-STAGE-01·상시 철학 전문 읽기 **대체**
+- 사용자가 `CLAUDE.md`(약 0.4KB)·`AGENTS.md`(약 3.8KB)를 직접 줄임(옛 약 27KB). 사용자 원문: "빠져서 위험한 것은 되살려줘."
+- **대체됨:** READ-STAGE-01(작업·단계마다 철학·결정 전문 읽기)·PHILOSOPHY-OPS-01 1절의 상시 전문 읽기·이슈 #7 자동 읽기·`since`/`where` 안내·ORCA/ICP/SKILLS-ADDONS 절. 이제는 "작업에 필요한 것만 읽는다"가 기준이다. 옛 규칙의 원문은 git 이력(`4c638fff` 등)에 남아 있고, 결정 기록(위 310줄 근처)은 보존한다.
+- **되살림(AGENTS.md "반드시 지킬 것"):** FIX-OR-FEATURE-01 · PROGRAM-FIRST-01 · 가짜 데모·기능 축소 금지(CW-ITERATIVE-WHOLE-01) · CHECK-BATCH-01 · 보고에 Philosophy fit 한 줄.
+- 동시 서브에이전트 2개 이하·TF 만들지 않기·main 병합 금지는 대화 지시로 유지(파일에는 없음).
+
 ## 2026-12-02 17:26 — D1~D9 새 기능 설계 승인 (USER_APPROVED · 구현 진행 중) · 정본 명세 `spec/D1-D9_APPROVED_20261202.html` · 원문 DECISION_REQUESTS 같은 시각 절
 - 사용자 원문: "D1~D9 설계 방향을 승인한다. D2: 제안 우선 및 선택적 자동 분할. D3: Feature·Live·Capture 허용. 모드별 명시적 권한 및 원음 외부 전송 금지."
 - D1 Pd 계층형 그래프(하위 패치·abstraction·clone, .pd 손실 없는 왕복) · D2 AGP 기본 = 제안만, 사용자가 허용한 작품/영역만 자동(RUE 계획 §3-3 '이득 확실하면 자동'을 이 결정으로 고침) · D3 마이크 Feature/Live/Capture · D4 공통 사건 흐름(FC-7+FC-12) · D5 과제별 라우터 Auto/Direct/Code Mode(FC-10) · D6 의존성 인식 부분 채택 · D7 단일 트랜잭션 기록 + 선택적 되돌리기 · D8 Blender 기반 점·변·면 편집(A→B/C→D 단계) · D9 Max·TD 구조 편집 + 관측 Undo 통합(FC-3·FC-4).
