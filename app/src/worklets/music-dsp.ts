@@ -138,14 +138,15 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     let flushRet = false
     tracks = g.tracks.map((t: any, slot: number) => {
       const p = oldT.get(t.id)
-      const mods = t.chain.map((x: any) => buildMod(x, old))
-      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible && t.micGate !== true, micMute: t.micMute === true, micFed: t.micFed === true, micGate: t.micGate === true, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
-      // D3 M1: 마이크 문 — 막힌 트랙은 이 블록부터 0(램프 없이) · 허락 뒤 거두면 리턴(딜레이·잔향) 꼬리도 비움 · 막힌 채 마이크 길에서 빠지면 그 트랙 Pd·효과 속 원음을 비움(새로 지음)
-      if (tr.micGate) { tr.gainCur = 0; if (p && p.micFed && !p.micGate && p.send > 0) flushRet = true }
-      else if (p && p.micGate && !tr.micFed) { tr.gainCur = 0; if (t.rack && RK) tr.rack = RK.build(t.rack, null, (id: string) => samples.get(id) ?? null); tr.mods = t.chain.map((x: any) => buildMod(x, new Map())) }
-      tr.inst = tr.mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
+      // D3 M1: 마이크 문 — 막힌 트랙(micGate)은 이 블록부터 0(램프 없이) · 허락 뒤 거두면 리턴(딜레이·잔향) 꼬리도 비움 · 막힌 채 마이크 길에서 빠지면(reset) 그 트랙 Pd·효과를 새로 지어 속 원음을 비움
+      //   (만든 뒤 칸을 다시 쓰지 않고 처음부터 정함 — 고쳐 쓰면 V8이 그 칸을 바뀌는 값으로 보아 소리 길에서 할당이 생김: pd-io-alloc)
+      const gate = t.micGate === true, reset = !gate && !!p && p.micGate && t.micFed !== true
+      if (gate && p && p.micFed && !p.micGate && p.send > 0) flushRet = true
+      const mods = t.chain.map((x: any) => buildMod(x, reset ? new Map() : old))
+      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p && !reset ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: gate || reset ? 0 : p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible && !gate, micMute: t.micMute === true, micFed: t.micFed === true, micGate: gate, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
+      tr.inst = mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
       // 바이패스된 음원 · 들리지 않게 된 트랙: 걸린 음을 놓음
-      for (const m of tr.mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
+      for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
       return tr
     })
     IO.plan(tracks, n)
