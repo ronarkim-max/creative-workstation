@@ -115,3 +115,48 @@ test('Codex 6차: 노드를 더했다 빼면(새로 만든 관찰자의 측정 �
   await expect(graph).toHaveAttribute('data-gn-nodes', '5')
   await expect(graph, '지운 노드의 기억은 빠짐').toHaveAttribute('data-gn-measured', '5')
 })
+
+test('VIEW3D-05 GN 존·그룹 노드: 반복 존이 칸으로 보이고(든 노드) 존 안 노드 값을 고침 · 그룹 노드 안으로 들어가 값을 고침(ref.group = 안쪽 그룹) · 실행 취소 한 칸씩', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(installFakeBlend, { zones: true })
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '구조', exact: true }).click()
+  const imp = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
+  if (!(await imp.isVisible())) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click()
+  await imp.click()
+  await expect(page.getByText(/가져왔어요/)).toBeVisible()
+  await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
+  const gn = page.getByRole('region', { name: '내장 Blender Geometry Nodes 편집' }), graph = gn.getByTestId('gn-graph')
+  await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready')
+  type E = { op: string; ref?: { group: string }; node?: string; value?: unknown }
+  const sent = () => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: unknown[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'edit').flatMap((r) => (r.edits ?? []) as E[]).filter((e) => e.op === 'set-input'))
+  // 1) 반복 존 = 칸 하나(입력 → Twist → 출력) — 그룹 안 다른 노드는 안 듦
+  await expect(graph).toHaveAttribute('data-gn-zones', '1')
+  const zone = graph.locator('[data-gn-zone="repeat"]')
+  await expect(zone).toHaveAttribute('data-gn-zone-members', 'Repeat Input|Twist|Repeat Output')
+  await expect(zone).toContainText('반복 존 · Repeat Input → Repeat Output')
+  const zb = (await zone.boundingBox())!, tb = (await graph.locator('[data-gn-node="Twist"]').boundingBox())!
+  expect(tb.x >= zb.x && tb.y >= zb.y && tb.x + tb.width <= zb.x + zb.width && tb.y + tb.height <= zb.y + zb.height).toBe(true)
+  await page.screenshot({ path: 'test-results/gn-zone.png' })
+  // 존 안 노드 값(반복 횟수)을 고침 = 기존 set-input 한 칸
+  const it = graph.locator('[data-gn-node="Repeat Input"]').getByRole('spinbutton').first()
+  await it.fill('5'); await it.press('Enter')
+  await expect.poll(async () => (await sent()).length).toBe(1)
+  expect((await sent())[0]).toMatchObject({ ref: { group: 'Branch' }, node: 'Repeat Input', value: 5 })
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await sent()).at(-1)).toMatchObject({ node: 'Repeat Input', value: 3 })
+  // 2) 그룹 노드 → 안 보기 → 안쪽 그룹 Leaf가 고칠 수 있는 그래프(읽기만 아님) · 값 고침 = ref.group 'Leaf'
+  await graph.getByRole('button', { name: '그룹 안 보기 Leaf' }).click()
+  await expect(gn).toHaveAttribute('data-blend-group', 'Leaf')
+  await expect(gn.getByTestId('gn-graph')).toHaveAttribute('data-gn-readonly', 'false')
+  await expect(gn.getByText(/이 그룹을 쓰는 곳 \d+곳이 함께 바뀌어요/)).toBeVisible()
+  const v = gn.getByTestId('gn-graph').locator('[data-gn-node="Scale"]').getByRole('spinbutton').first()
+  await v.fill('0.75'); await v.press('Enter')
+  await expect.poll(async () => (await sent()).length).toBe(3)
+  expect((await sent())[2]).toMatchObject({ op: 'set-input', ref: { group: 'Leaf' }, node: 'Scale', value: 0.75 })
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await sent()).at(-1)).toMatchObject({ ref: { group: 'Leaf' }, node: 'Scale', value: 0.5 })
+  // 빵부스러기로 돌아감
+  await gn.getByRole('navigation', { name: /지금 보는 곳/ }).getByRole('button', { name: 'Branch' }).click()
+  await expect(gn).toHaveAttribute('data-blend-group', 'Branch')
+})

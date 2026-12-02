@@ -70,3 +70,11 @@
 .gn-ramp .gn-color { width: 100%; }
 .gn-ramp .gn-color input.gn-num { width: 22%; min-width: 0; }
 .gn-ramp-bar { margin: 0 6px; }
+/* VIEW3D-05: GN 존 칸(Blender처럼 종류마다 색) */
+.gn-zone { border-style: solid; }
+.gn-zone-simulation { border-color: rgba(120, 170, 255, .6); background: rgba(90, 140, 255, .08); }
+.gn-zone-simulation > span { color: #9cc0ff; }
+.gn-zone-repeat { border-color: rgba(200, 130, 255, .6); background: rgba(170, 110, 255, .08); }
+.gn-zone-repeat > span { color: #d4a8ff; }
+.gn-zone-foreach { border-color: rgba(110, 220, 170, .6); background: rgba(90, 200, 150, .08); }
+.gn-zone-foreach > span { color: #9fe6c4; }

@@ -45,19 +45,21 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
   const live = blendSync.live(nodeId), scene = live?.scene
   const objects = scene?.objects.filter((o) => o.modifiers.some((m) => m.group)) ?? []
   const objName = target?.nodeId === nodeId && objects.some((o) => o.name === target.object) ? target.object : objects[0]?.name
-  // GN-NODES-01: 장면 그래프에서 고른 GN 수정자(없으면 첫 GN 수정자) · 그룹 노드 안으로 들어간 길(path — 안쪽 그룹은 읽기만)
+  // GN-NODES-01: 장면 그래프에서 고른 GN 수정자(없으면 첫 GN 수정자) · 그룹 노드 안으로 들어간 길(path)
+  // VIEW3D-05(FINAL 3절): 안쪽 그룹도 고침 — ref.group = 그 그룹(사이드카 _resolve는 그 수정자에서 닿는 그룹이면 받음). Blender처럼 그 그룹을 쓰는 곳이 모두 바뀜(쓰는 곳 수를 보임)
   const obj = objects.find((o) => o.name === objName), mod = (target?.nodeId === nodeId && target.object === objName ? obj?.modifiers.find((m) => m.group && m.name === target.modifier) : undefined) ?? obj?.modifiers.find((m) => m.group)
   const top: GnGroup | undefined = mod ? scene?.groups.find((g) => g.name === mod.group) : undefined
   const path = (target?.nodeId === nodeId && target.object === objName ? target.path ?? [] : []).filter((g) => scene?.groups.some((q) => q.name === g))
   const inner = path.length ? scene?.groups.find((g) => g.name === path[path.length - 1]) : undefined
-  const group: GnGroup | undefined = inner ?? top, ro = !!inner && inner !== top
-  const ref: GnRef | null = obj && mod?.group ? { object: obj.name, modifier: mod.name, group: mod.group } : null
+  const group: GnGroup | undefined = inner ?? top, nested = !!inner && inner !== top
+  const ref: GnRef | null = obj && mod?.group && group ? { object: obj.name, modifier: mod.name, group: group.name } : null
+  const users = nested && scene ? scene.groups.reduce((k, g) => k + g.nodes.filter((n) => n.group === group!.name).length, 0) + scene.objects.reduce((k, o) => k + o.modifiers.filter((m) => m.group === group!.name).length, 0) : 0
   const busy = live?.state !== 'ready' || pending
   const send = (edit: SidecarEdit, inverse: SidecarEdit, label: string) => { const r = dispatchBlendEdit(store, nodeId, edit, inverse, label); setNote(r.ok ? '' : r.error.message); setDone('') }
   const run = (edit: StructEdit, label: string) => { setPending(true); setNote(''); setDone('')
     void dispatchStructEdit(store, nodeId, edit, label).then((r) => { setPending(false); setDone(r.ok ? `${label} — 실행 취소 한 번으로 되돌려요` : `못 했어요 · ${r.why}`) }) }
   const link = (a: GnSocketRef, b: GnSocketRef) => {
-    if (!ref || !group || ro) return
+    if (!ref || !group) return
     const [o, i] = a.dir === 'out' ? [a, b] : [b, a]
     if (o.dir !== 'out' || i.dir !== 'in') { setNote('출력 소켓에서 입력 소켓으로 이어요'); return }
     if (group.links.some((l) => skey(l.to) === skey(i))) { setNote('그 입력은 이미 이어져 있어요 — 먼저 끊어요(되돌리기를 정확히 한 번으로)'); return }
@@ -79,13 +81,13 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
   const outs = group.nodes.flatMap((n) => n.outputs.map((s) => sref(n.name, s))), ins = group.nodes.flatMap((n) => n.inputs.map((s) => sref(n.name, s)))
   const label = sockLabel
   actRef.current = {
-    setInput: (n, sk, value) => { if (ref && !ro) send({ op: 'set-input', ref, node: n.name, socket: sk.index, value }, { op: 'set-input', ref, node: n.name, socket: sk.index, value: sk.value as number | number[] | boolean }, `GN 값: ${n.name}.${sk.name} = ${Array.isArray(value) ? value.join(', ') : value}`) },
-    mute: (n, mute) => { if (ref && !ro) run({ op: 'node-mute', ref, node: n.name, mute }, `노드 ${n.name} ${mute ? '끔' : '켬'}`) },
-    setting: (n, prop, value) => { if (ref && !ro) run({ op: 'node-setting', ref, node: n.name, prop, value }, `${n.name} ${prop} = ${value}`) },
-    remove: (n) => { if (ref && !ro) run({ op: 'node-remove', ref, node: n.name }, `노드 빼기: ${n.name}`) },
+    setInput: (n, sk, value) => { if (ref) send({ op: 'set-input', ref, node: n.name, socket: sk.index, value }, { op: 'set-input', ref, node: n.name, socket: sk.index, value: sk.value as number | number[] | boolean }, `GN 값: ${n.name}.${sk.name} = ${Array.isArray(value) ? value.join(', ') : value}`) },
+    mute: (n, mute) => { if (ref) run({ op: 'node-mute', ref, node: n.name, mute }, `노드 ${n.name} ${mute ? '끔' : '켬'}`) },
+    setting: (n, prop, value) => { if (ref) run({ op: 'node-setting', ref, node: n.name, prop, value }, `${n.name} ${prop} = ${value}`) },
+    remove: (n) => { if (ref) run({ op: 'node-remove', ref, node: n.name }, `노드 빼기: ${n.name}`) },
     link,
-    unlink: (l) => { if (ref && !ro) send({ op: 'unlink', ref, from: l.from, to: l.to }, { op: 'link', ref, from: l.from, to: l.to }, `GN 끊기: ${label(l.from)} → ${label(l.to)}`) },
-    open: (g) => blendTab.enter(g),
+    unlink: (l) => { if (ref) send({ op: 'unlink', ref, from: l.from, to: l.to }, { op: 'link', ref, from: l.from, to: l.to }, `GN 끊기: ${label(l.from)} → ${label(l.to)}`) },
+    open: (g) => { if (!(target?.nodeId === nodeId && target.object === ref.object)) blendTab.open(nodeId, ref.object, ref.modifier); blendTab.enter(g) }, // 고른 물체 없이 탭을 열었을 때도 들어감
   }
   const known = scene.groups.map((g) => g.name)
   const exposed = node.blend.exposed.filter((x) => x.ref.object === ref.object)
@@ -120,18 +122,18 @@ export function BlendGnEditor({ project, store }: { project: Project; store: Doc
         <output>{p.base.toFixed(3)}</output></label> })}</fieldset>}
     <nav className="gn-crumbs" aria-label="지금 보는 곳(장면 › 물체 › 수정자 › 그룹)">
       <button onClick={() => document.querySelector('[data-testid="blend-scene-graph"]')?.scrollIntoView({ block: 'center' })} title="아래 장면 그래프(물체 → 수정자 → 결과)로">장면</button>›<span>{ref.object}</span>›<span>{ref.modifier}</span>›
-      <button aria-current={path.length ? undefined : 'location'} disabled={!path.length} onClick={() => blendTab.leave(0)}>{ref.group}</button>
+      <button aria-current={path.length ? undefined : 'location'} disabled={!path.length} onClick={() => blendTab.leave(0)}>{mod!.group}</button>
       {path.map((g, i) => <span key={`${g}/${i}`}>›<button aria-current={i === path.length - 1 ? 'location' : undefined} disabled={i === path.length - 1} onClick={() => blendTab.leave(i + 1)}>{g}</button></span>)}
-      {ro && <b title="수정자가 직접 쓰는 그룹만 여기서 고쳐요 — 안쪽 그룹은 읽기만(값·연결을 보기만)">읽기만</b>}
+      {nested && <small className="muted" title="Blender와 같음 — 그룹은 한 곳에 있고 그 그룹 노드들이 같은 것을 씀">안쪽 그룹 · 이 그룹을 쓰는 곳 {users}곳이 함께 바뀌어요</small>}
     </nav>
-    {!ro && <div className="gn-toolbar" role="group" aria-label="노드 더하기"><select aria-label="더할 노드" value={nodeType} onChange={(e) => setNodeType(e.target.value)}>{NODE_KINDS.map((k) => <option key={k.type} value={k.type}>{k.label}</option>)}</select>
+    {<div className="gn-toolbar" role="group" aria-label="노드 더하기"><select aria-label="더할 노드" value={nodeType} onChange={(e) => setNodeType(e.target.value)}>{NODE_KINDS.map((k) => <option key={k.type} value={k.type}>{k.label}</option>)}</select>
       <button disabled={busy} onClick={() => { const lab = NODE_KINDS.find((k) => k.type === nodeType)!.label.replace(/\(.*\)/, '').trim(), name = freeName(lab, (q) => group.nodes.some((x) => x.name === q))
         const xs = group.nodes.map((n) => n.location[0]), ys = group.nodes.map((n) => n.location[1])
         run({ op: 'node-add', ref, type: nodeType, name, location: [xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0, ys.length ? Math.min(...ys) - 220 : 0] }, `노드 더하기: ${name}`) }}>노드 더하기</button>
       <small className="muted">더한 노드는 그래프 아래쪽에 생겨요 — 소켓을 끌어 이어요 · 실제 Blender 구조(사이드카가 읽음)</small></div>}
-    <GnGraph group={group} ro={ro} busy={busy} act={act} known={known} />
+    <GnGraph group={group} ro={false} busy={busy} act={act} known={known} />
     {done && <p role="status" aria-label="구조 고치기 결과">{done}</p>}
-    {!ro && <fieldset><legend>키보드로 잇기(끌기의 대안)</legend>
+    {<fieldset><legend>키보드로 잇기(끌기의 대안)</legend>
       <div role="group" aria-label="키보드로 잇기" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         <select aria-label="이을 출력" value={from} onChange={(e) => setFrom(e.target.value)}><option value="">출력 고르기</option>{outs.map((r) => <option key={skey(r)} value={skey(r)}>{label(r)}</option>)}</select>
         <select aria-label="이을 입력" value={to} onChange={(e) => setTo(e.target.value)}><option value="">입력 고르기</option>{ins.map((r) => <option key={skey(r)} value={skey(r)}>{label(r)}</option>)}</select>

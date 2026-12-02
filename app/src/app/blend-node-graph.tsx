@@ -43,7 +43,9 @@ export interface GnActions {
   open?(group: string): void
 }
 type GnData = { n: GnNode; ro: boolean; busy: boolean; act: GnActions; canOpen: boolean; /** MAT-NODES-01: 재질(셰이더) 노드 트리 */ mat: boolean }
-type GnFlowNode = Node<GnData, 'gn'> | Node<{ label: string; w: number; h: number }, 'gnframe'>
+/** Frame 칸 · VIEW3D-05 존 칸(시뮬레이션·반복·요소마다 — 든 노드 이름) */
+type FrameData = { label: string; w: number; h: number; zone?: string; members?: string[] }
+type GnFlowNode = Node<GnData, 'gn'> | Node<FrameData, 'gnframe'>
 type WireData = { label: string; ro: boolean; busy: boolean; cut: () => void }
 
 function GnNodeBox({ data }: NodeProps<Node<GnData, 'gn'>>) {
@@ -76,8 +78,8 @@ function GnNodeBox({ data }: NodeProps<Node<GnData, 'gn'>>) {
       </div> })}
   </div>
 }
-function GnFrameBox({ data }: NodeProps<Node<{ label: string; w: number; h: number }, 'gnframe'>>) {
-  return <div className="gn-frame" style={{ width: data.w, height: data.h }} data-gn-frame={data.label}><span>{data.label}</span></div>
+function GnFrameBox({ data }: NodeProps<Node<FrameData, 'gnframe'>>) {
+  return <div className={data.zone ? `gn-frame gn-zone gn-zone-${data.zone}` : 'gn-frame'} style={{ width: data.w, height: data.h }} data-gn-frame={data.label} {...(data.zone ? { 'data-gn-zone': data.zone, 'data-gn-zone-members': data.members?.join('|') } : {})}><span>{data.label}</span></div>
 }
 function GnWireEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps<Edge<WireData, 'gnwire'>>) {
   const [path] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
@@ -102,7 +104,7 @@ export function GnGraph({ group, ro, busy, act, known, mat = false }: { group: G
   // 7단계 조사(11-26): React Flow가 잰 노드 크기를 id마다 기억해 다시 만든 노드에 넘김 — 안 넘기면 다시 읽을 때마다(busy·lay가 바뀜) 모든 노드가
   // '아직 안 잼'이 되어 visibility:hidden으로 그려지고, 다시 재는 알림이 겹치면 숨은 채 남을 수 있었음(blend-mat-real 7단계 · e2e blend-mat-graph '숨지 않음')
   const nodes: GnFlowNode[] = useMemo(() => [
-    ...lay.frames.map((f): GnFlowNode => ({ id: f.id, type: 'gnframe', position: { x: f.x, y: f.y }, data: { label: f.label, w: f.w, h: f.h }, draggable: false, selectable: false, zIndex: -1 })),
+    ...lay.frames.map((f): GnFlowNode => ({ id: f.id, type: 'gnframe', position: { x: f.x, y: f.y }, data: { label: f.label, w: f.w, h: f.h, ...(f.zone ? { zone: f.zone, members: f.members } : {}) }, draggable: false, selectable: false, zIndex: -1 })),
     ...lay.boxes.map((b): GnFlowNode => ({ id: b.id, type: 'gn', position: moved[b.id] ?? { x: b.x, y: b.y }, ...((m) => (m ? { measured: m } : {}))(measuredFor(dims, b.id, b.node)), data: { n: b.node, ro, busy, act, canOpen: !!b.node.group && known.includes(b.node.group), mat } })),
   ], [lay, moved, ro, busy, act, known, mat, dims])
   const edges: Edge<WireData, 'gnwire'>[] = useMemo(() => lay.wires.map((w) => ({ id: w.id, type: 'gnwire' as const, source: w.source, target: w.target, sourceHandle: w.sourceHandle, targetHandle: w.targetHandle, data: { label: w.label, ro, busy, cut: () => act.unlink(w.link) } })), [lay, ro, busy, act])
@@ -119,7 +121,7 @@ export function GnGraph({ group, ro, busy, act, known, mat = false }: { group: G
     const s = (m[1] === 'out' ? n.outputs : n.inputs).find((q) => q.index === Number(m[2])); return s ? { node: n.name, socket: s.name, dir: s.dir, index: s.index } : null
   }
   const onConnect = (c: Connection) => { const a = sock(c.source, c.sourceHandle), b = sock(c.target, c.targetHandle); if (a && b) act.link(a, b) }
-  return <div className="structure-canvas gn-canvas" data-testid={mat ? 'mat-graph' : 'gn-graph'} data-gn-nodes={lay.boxes.length} data-gn-wires={lay.wires.length} data-gn-frames={lay.frames.length} data-gn-measured={Object.keys(dims).length} data-gn-readonly={ro ? 'true' : 'false'}
+  return <div className="structure-canvas gn-canvas" data-testid={mat ? 'mat-graph' : 'gn-graph'} data-gn-nodes={lay.boxes.length} data-gn-wires={lay.wires.length} data-gn-frames={lay.frames.length} data-gn-zones={lay.frames.filter((f) => f.zone).length} data-gn-measured={Object.keys(dims).length} data-gn-readonly={ro ? 'true' : 'false'}
     aria-label={`${group.name} 노드 그래프 — 출력 소켓(오른쪽)에서 입력 소켓(왼쪽)으로 끌어 잇기 · 선 위 ×로 끊기${ro ? ' · 읽기만' : ''}`}>
     {ready && <ReactFlow<GnFlowNode, Edge<WireData, 'gnwire'>> key={`${group.name}/${lay.boxes.length}`} nodes={nodes} edges={edges} nodeTypes={gnNodeTypes} edgeTypes={gnEdgeTypes} fitView fitViewOptions={{ padding: 0.12 }} minZoom={0.1} maxZoom={2.5} colorMode="dark"
       nodesDraggable nodesConnectable={!ro && !busy} deleteKeyCode={ro || busy ? null : ['Delete', 'Backspace']} onNodesChange={onNodesChange} onConnect={onConnect}
