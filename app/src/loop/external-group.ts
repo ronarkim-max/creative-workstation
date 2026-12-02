@@ -212,3 +212,19 @@ export class GroupJournal {
     return j
   }
 }
+
+/**
+ * D7 상태 말(명세 D7 3절 prepared/committed/rolled-back/unknown/partial)을 이 묶음 상태에 맞춤 — 새 상태 기계가 아니라 이름 맞추기.
+ * 작품 기록 칸(DocumentStore)은 늘 committed(넣기 전 검사로 원자적). 외부 묶음은 걸음 상태로:
+ *  - 답을 모르는 걸음(sending·unknown·undoing·undo-unknown)이 있으면 unknown(성공으로 치지 않음)
+ *  - 끝났지만 사람 몫으로 남긴 걸음(needs-person · 다시 실행에서 뺀 left)이 있으면 partial
+ */
+export type TxStatus = 'prepared' | 'committed' | 'rolled-back' | 'unknown' | 'partial'
+const UNSURE: ReadonlySet<StepState> = new Set(['sending', 'unknown', 'undoing', 'undo-unknown'])
+export function groupTxStatus(g: Group): TxStatus {
+  if (g.state.some((s) => UNSURE.has(s))) return 'unknown'
+  if (g.phase === 'committed') return g.left?.length ? 'partial' : 'committed'
+  if (g.phase === 'rolled-back' || g.phase === 'undone') return 'rolled-back'
+  if (g.phase === 'needs-person') return 'partial'
+  return 'prepared' // running·rolling-back·undoing 중 답을 기다리는 걸음 없음
+}
