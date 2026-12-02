@@ -6,7 +6,20 @@
  * 보이스(W1 FX-07): 같은 음마다 [r cw_note]에 목록 `보이스 음높이 세기`(보이스 1..32 앱 배정 · 놓으면 세기 0) — [poly] 꼴이라 [route 1 2 …]·[unpack]·[clone -s 1 …]으로 받음.
  * 시각(W1 FX-08): 음 켬/끔은 블록 안 오프셋과 함께 Pd 시계로 감 — 표본 정확은 [vline~]처럼 Pd 논리 시간을 쓰는 패치만. [sig~]·[line~]은 Pd 규칙대로 블록 단위(pd-kernel.ts).
  */
-export interface MusicPd { patch: string }
+export interface MusicPd { patch: string
+  /** RUE P1-io: [adc~ 1]부터 차례로 받을 소리 — 작품의 다른 트랙(자기 트랙도 됨) 채널. ch 0 = L · 1 = R(그 트랙 효과 줄 뒤 · 음량·팬 앞) · 2.. = 그 Pd 트랙의 [dac~ 3..].
+   *  지연: 입력 표본은 정확히 64표본(Pd 블록 하나) 뒤 Pd에 닿는다(트랙 차례·고리와 무관 — 실시간 = WAV). 없으면 입력 없음(예전 그대로) */
+  ins?: PdInput[]
+  /** RUE P1-io: [dac~] 채널 수 2..8(없으면 2). 1·2 = 트랙 L·R, 3..은 다른 Pd 트랙의 입력 원천으로만(믹서로 가지 않음) */
+  outs?: number
+  /** RUE P1-io 검토 D2(사용자 12-02 "옛 작품은 효과 끈 채 열기 (권장)"): true면 이 Pd 트랙 소리가 체인 효과(필터·VCA·드라이브·딜레이·리버브)를 지남.
+   *  없으면(P1-io 전에 저장된 작품) 예전 소리 그대로 — 효과 빠짐(효과 줄에 '꺼짐 — 켜면 들림'). 새로 만들거나 새로 Pd로 바꾼 트랙은 true(ASSUMPTION PD-FX-MARK) */
+  fx?: boolean }
+/** 새로 만드는 Pd 칸(효과가 들림 — 표지 fx) */
+export const newPd = (patch: string): MusicPd => ({ patch, fx: true })
+export interface PdInput { track: string; ch: number }
+/** [adc~]·[dac~] 채널 상한(엔진 PDE_MAXCH와 같음) */
+export const PD_IO_MAX = 8
 
 export const PD_PATCH_MAX = 64000
 
@@ -51,7 +64,15 @@ export function fudiStatements(patch: string): string[] {
 export function pdProblems(c: unknown, at: string): string[] {
   const out: string[] = []
   if (!c || typeof c !== 'object' || Array.isArray(c)) return [`${at}: 객체가 아님`]
-  for (const k of Object.keys(c)) if (k !== 'patch') out.push(`${at}.${k}: 모르는 칸`)
+  for (const k of Object.keys(c)) if (k !== 'patch' && k !== 'ins' && k !== 'outs' && k !== 'fx') out.push(`${at}.${k}: 모르는 칸`)
+  const io = c as { ins?: unknown; outs?: unknown; fx?: unknown }
+  if (io.fx !== undefined && typeof io.fx !== 'boolean') out.push(`${at}.fx: 참/거짓`)
+  if (io.outs !== undefined && !(Number.isInteger(io.outs) && (io.outs as number) >= 2 && (io.outs as number) <= PD_IO_MAX)) out.push(`${at}.outs: 2..${PD_IO_MAX} 정수`)
+  if (io.ins !== undefined) {
+    if (!Array.isArray(io.ins) || io.ins.length > PD_IO_MAX) out.push(`${at}.ins: ${PD_IO_MAX}개까지의 목록`)
+    else io.ins.forEach((x, i) => { const v = x as { track?: unknown; ch?: unknown } | null
+      if (!v || typeof v !== 'object' || Object.keys(v).some((k) => k !== 'track' && k !== 'ch') || typeof v.track !== 'string' || !v.track || v.track.length > 128 || !Number.isInteger(v.ch) || (v.ch as number) < 0 || (v.ch as number) >= PD_IO_MAX) out.push(`${at}.ins[${i}]: { track: 트랙 id, ch: 0..${PD_IO_MAX - 1} }`) })
+  }
   const patch = (c as { patch?: unknown }).patch
   if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
   if (patch.length > PD_PATCH_MAX) out.push(`${at}.patch: ${PD_PATCH_MAX}자까지`)

@@ -1,3 +1,4 @@
+import { isExternalInput } from '../loop/control-graph.ts'
 import { VIEW_CANVAS_KEYS } from './view-preferences.ts'
 import { throughTd, type AppToTdRelay } from './app-to-td.ts'
 import { throughFrameFrom, type ThroughFrame } from '../loop/result-selection.ts'
@@ -303,6 +304,8 @@ export function ResultStage({ morph, publishClock = true, project, active, revis
         if (el.dataset.form !== formText) el.dataset.form = formText
         const simText = simIds.map((id) => `${id}:${liveVals.get(id)!.toFixed(3)}`).join(',')
         if (el.dataset.sim !== simText) el.dataset.sim = simText
+        const extText = proj.composition.nodeOrder.filter((id) => isExternalInput(proj.composition.nodes[id])).map((id) => `${id}:${(liveVals.get(id) ?? 0).toFixed(3)}`).join(',') // RUE P1-io: 이 바퀴가 실제로 받은 바깥 입력(Pd·마이크·TD …)
+        if (el.dataset.ext !== extText) el.dataset.ext = extText
         // RUST-ON-01: 입자 시뮬레이션마다 지금 도는 판(rs = Rust wasm · js) — 설정 한 줄(⌘K '설정')을 바꾸면 다음 바퀴에 바뀜
         const implText = simIds.map((id) => `${id}:${(simBook.entries.get(id)?.sim as { impl?: string } | undefined)?.impl ?? 'js'}`).join(',')
         if (el.dataset.simImpl !== implText) el.dataset.simImpl = implText

@@ -15,6 +15,7 @@ import { RoutePanel } from './route-ui.tsx'
 import { pdOut, pdSendNames } from '../loop/pd-out.ts'
 import { pdSourcePath } from '../model/links.ts'
 import { PdPortBox } from './pd-port-box.tsx'
+import { PdIoBox } from './pd-io-box.tsx'
 
 const shown = (t: string) => t.replace(/\\([$;,\\])/g, '$1') // Pd 화면처럼(\$1 → $1)
 const receivesOf = (g: PdGraph | null) => [...new Set((g?.objects ?? []).map((o) => /^(?:r|receive)\s+([A-Za-z_][\w-]*)$/.exec(o.text)?.[1]).filter((x): x is string => !!x))]
@@ -39,7 +40,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
   const save = () => {
     const bad = pdProblems({ patch: draft }, 'Pd')
     if (bad.length) { setWhy(bad.slice(0, 3).join(' · ')); return }
-    api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, pd: { patch: draft } } : x)) }), `Pd 패치 고침 · ${t.name}`)
+    api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, pd: { ...x.pd, patch: draft } } : x)) }), `Pd 패치 고침 · ${t.name}`)
     setEdit(null) // 넣은 뒤 고치던 글을 비움 — 안 그러면 실행 취소로 옛 패치가 돌아왔을 때 base가 같아 넣었던 글이 다시 보였음(AIX-1 e2e로 찾음)
   }
   const [health, setHealth] = useState<PdHealthReport | null>(null)
@@ -61,6 +62,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
     <label>패치 글(FUDI — obj·msg·connect …)<textarea ref={ta} aria-label={`${t.name} Pd 패치 글`} rows={8} spellCheck={false} value={draft} onChange={(e) => setEdit({ base: patch, text: e.target.value })} onSelect={fromText} onClick={fromText} onKeyUp={fromText} /></label>
     <button disabled={draft === patch} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
     <PdPortBox onText={(fudi) => setEdit({ base: patch, text: fudi })} />
+    <PdIoBox api={api} track={t} />
     {why && graph && <span className="music-warn" role="note">{why}</span>}
     {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{pdHealthText(health, routedVoices(graph), pdOut.eventLoss(pdSourcePath(t.id)).cut)}</p>}
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>

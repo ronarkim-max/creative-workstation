@@ -150,7 +150,7 @@ function pdPatchOp(p: Project, trackId: string, add: number[][], remove: number[
   const kept = fudiStatements(t.pd.patch).filter((st) => { const w = st.split(/\s+/); if (remove.some((c) => same(w, c))) { removed++; return false } return true })
   if (removed < remove.length) return '그 Pd 선이 패치 글에 없어요'
   for (const c of add) { if (kept.some((st) => same(st.split(/\s+/), c))) return '이미 이어져 있어요'; kept.push(`connect ${c.join(' ')}`) }
-  t.pd = { patch: kept.map((s) => `${s};`).join('\n') }
+  t.pd = { ...t.pd, patch: kept.map((s) => `${s};`).join('\n') } // RUE P1-io 검토 D1: ins·outs·fx(입출력·효과 표지)는 그대로
   return { type: 'music.set', args: { music: m } }
 }
 const sock = (g: OneGraph, input: OneGraphInput, e: End): GnSocketRef => {
