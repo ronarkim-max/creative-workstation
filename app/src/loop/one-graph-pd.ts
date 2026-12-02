@@ -4,10 +4,11 @@
  *  - 하위 패치([pd 이름]·배열 그래프) 안 상자 — `within` = 그것을 품은 상자 · 이름표에 길(inner › …) · 안쪽 선
  *  - abstraction·[clone] 정의 — 판마다 정의 노드 하나(`정의 이름@판` · [clone]은 복제 수) + 인스턴스 상자 → 정의 'ref' 선 + 정의 안 상자(맨 위 캔버스만)
  * 안쪽 상자는 여기서 바로 고치지 않음(editable false) — 하위 패치는 Pd 구조 칸, 정의는 새 판(정의 수정은 새 버전 — 명세 D1 3절).
- * 실행 단위(섬)는 트랙 하나(RUE P2 — 분할은 P3) · 섬 경계 계약은 model/pd-island.ts.
+ * 실행 단위(섬)는 트랙 하나 · P3 1조각: 나눔 제안을 자리 노드 하나로 보임(적용 안 함 · 명세 D2 제안 우선) · 섬 경계 계약은 model/pd-island.ts.
  */
 import { parsePd, type PdNode } from '../model/pd-record.ts'
 import type { PdStore } from '../model/pd-defs.ts'
+import { proposeIslands } from '../model/pd-island.ts'
 import type { OneEdge, OneNode, OnePort } from './one-graph.ts'
 
 export const PD_DEF_PORT = '@def'
@@ -72,5 +73,12 @@ export function addPdHierarchy(t: { id: string; name: string; pd?: PdStore }, ro
     }
     for (const e of dd.edges.filter((q) => q.canvasId === '')) edge({ id: `${did}:w:${e.from}.${e.outlet}>${e.to}.${e.inlet}`, from: { node: `${did}:${e.from}`, port: `out:${e.outlet}` }, to: { node: `${did}:${e.to}`, port: `in:${e.inlet}` }, via: 'internal', editable: false, kind: 'wire' })
   }
-  return n
+  // P3 1조각 — 섬 나눔 제안(보기만 · 실행 안 바꿈)
+  const p = proposeIslands({ id: t.id, pd })
+  const box = (id: string) => `#${id}`
+  add({ id: `pd:${t.id}:islands`, program: 'pd', role: 'pseudo', ports: [], group, editable: false, path: `${t.id}/islands`,
+    label: p.islands.length ? `섬 나눔 제안 · 섬 ${p.islands.length}개(적용 안 함)` : p.blocked.length ? '섬 나눔 안 됨' : '섬 나눔 후보 없음(한 덩어리)',
+    type: [p.islands.length ? p.islands.map((g, k) => `섬 ${k + 1}: ${g.map(box).join(' ')}`).join(' · ') : '', p.blocked.length ? `못 나누는 이유: ${p.blocked.join(' · ')}` : '',
+      Object.keys(p.tiedBy).length ? `이름으로 묶임: ${Object.entries(p.tiedBy).map(([k, v]) => `${k}(${v.map(box).join(' ')})`).join(' · ')}` : '', '재빌드 비용: 모름(PoC-0 실측 전)'].filter(Boolean).join(' — ') })
+  return n + 1
 }
