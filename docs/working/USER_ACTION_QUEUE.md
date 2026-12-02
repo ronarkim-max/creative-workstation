@@ -189,3 +189,5 @@
 | FC-9 | 확인 완료(사용자 승인 11-27 — DECISION_REQUESTS 끝 "예외 승인 (권장)") | RUE P1-msg Pd 소리 스레드 할당 예외: 같은 기호 재사용 경로 할당 0 · 처음 보는 기호는 엔진당 4096개 상한(최대 약 573 KB) · 숫자 사건 보고는 보고 1회(약 85 ms)당 ≤ 2.3 KB(postMessage 플랫폼 비용, 커널 JS 몫 ≈ 0). 시험 `app/tools/pd-msg-gc.test.ts`·`pd-msg.test.ts` — [PD_ENGINE_RUN 8-3](PD_ENGINE_RUN_20261125.md) | (끝남) |
 | FC-9b | 알림(사용자 확인 거리) | RUE P1-msg: 승인값 '숫자 사건 보고 ≤ 2.3 KB/보고'는 **정상 상태로 풀이**한다. 앱을 켠 뒤 Pd 메시지가 처음 오가는 짧은 구간(측정 1B)은 보고당 약 9 KB(최적화 전)로 판정 밖 — PD_ENGINE_RUN 8-8 | 사용자 | 알림 대기 |
 | FC-10 | Code Mode 과제별 라우터 설계(사용자 12-02 "과제별 라우터") | 사용자·GPT 상의 | 대기 |
+| FC-11 | 결정(GPT 상의 대기) | 마이크 원음 → Pd [adc~]: MIC-INPUT-01(원음 안 냄·숫자만)과 충돌, 녹음·WAV 재현 방법 — 사용자 12-02 "새 기능으로" · 근거 PD_UNIFIED_ENGINE_PLAN §12(가지 claude/rue-p1io) | 사용자·GPT | 대기 |
+| FC-12 | 결정(GPT 상의 대기) | Pd 사건(bang·symbol·list) → 앱 안 시각의 쓰임(맥박·셈·바꾸기) — 사용자 12-02 "새 기능으로", FC-7과 묶음 | 사용자·GPT | 대기 |
