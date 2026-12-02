@@ -10,6 +10,7 @@ import { current, isDraft } from 'immer'
 import { emptyMusic, musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
 import type { CompTimeline, LeaderKind, Project, TempoPoint, Timing } from './types.ts'
 import { worldLanesProblem } from './world-lanes.ts'
+import { keepPdSource, musicPdProblems } from './pd-defs.ts'
 
 export const LEADERS: readonly LeaderKind[] = ['app-result', 'app-audio', 'td', 'blender', 'live', 'max', 'free']
 export const MAX_TEMPO_POINTS = 64
@@ -145,9 +146,14 @@ export function applyTempoOp(draft: Project, op: TempoOp): TempoApplied {
     draft.timing = { on: t.on, bpm: t.bpm, beatsPerBar: t.beatsPerBar }
     if (draft.timeline) { touchTimeline(); draft.timeline.tempo[0]!.bpm = t.bpm; draft.timeline.beatsPerBar = t.beatsPerBar; setMusicBpm(t.bpm) }
   } else if (op.type === 'music.set') {
-    const m = op.args.music
-    if (m !== null) { const problems = musicProblems(m); if (problems.length) return { problem: `music: ${problems.slice(0, 3).join(' · ')}` } }
+    let m = op.args.music
     const before = draft.music
+    if (m !== null && before) { // D1: .pd 정본이 있는 트랙을 평평한 글만으로 덮지 않음(pd-defs keepPdSource)
+      const k = keepPdSource((isDraft(before) ? current(before) : before).tracks, m.tracks)
+      if ('problem' in k) return { problem: k.problem }
+      if (k.tracks.some((t, i) => t !== m!.tracks[i])) m = { ...m, tracks: k.tracks }
+    }
+    if (m !== null) { const problems = [...musicProblems(m), ...musicPdProblems(m)]; if (problems.length) return { problem: `music: ${problems.slice(0, 3).join(' · ')}` } }
     reads.push(['music', 'section'])
     for (const k of musicChangedKeys(before ? (isDraft(before) ? current(before) : before) : undefined, m ?? undefined)) writes.push(['music', k])
     writes.push(['music', 'section'])
@@ -174,7 +180,7 @@ export function parseTempoOp(type: TempoOp['type'], arg: (k: string) => unknown,
   }
   if (type === 'music.set') {
     const music = arg('music')
-    if (music !== null) { const problems = musicProblems(music); if (problems.length) return { problem: `${at}.args.music: ${problems.slice(0, 3).join(' · ')}` } }
+    if (music !== null) { const problems = [...musicProblems(music), ...musicPdProblems(music)]; if (problems.length) return { problem: `${at}.args.music: ${problems.slice(0, 3).join(' · ')}` } }
     return { op: { type, args: { music: music as MusicSection | null } } }
   }
   const tl = arg('timeline')

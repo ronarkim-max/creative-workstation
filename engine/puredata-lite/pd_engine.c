@@ -32,6 +32,55 @@ static char pde_reply[PDE_BUF];    /* 나가는 글(구조 JSON·인쇄) */
 static char pde_log[16384]; static int pde_loglen = 0;
 static int pde_rate = 48000, pde_ready = 0, pde_dsp = 0;
 static t_canvas *pde_host = 0;
+/* D1 3차 검토 N1′(12-02) — 사람이 볼 수 없고 지울 수 없는 엔진 상태가 작품 파일에서 생기는 길을 닫음:
+   · 사용자 캔버스는 이름(pd-canvas)이 아니라 포인터로 찾음(사용자 [pd canvas] 하위 패치가 같은 이름에 묶여도 엔진이 헷갈리지 않음)
+   · host 캔버스의 이름(pd-host·pd-host.pd)을 풂 → 패치 안 메시지([; pd-host …(·[s pd-host])로 닿지 않음
+   · '#N'은 엔진이 짓는 동안(__pdx · pde_open_text)만 캔버스 만들기 — 실행 중 [; #N canvas …(로 숨은 맨 위 캔버스를 만들지 못함
+   · 'pd' 받는 쪽 앞에 거르개: 허락한 명령(dsp·ping·version·perf·compatibility·key·finderror)만 넘김 — quit·open·menunew·설정 창 등은 막고 로그에 이유
+   · 지우기·다시 짓기 때 host 안 사용자 캔버스 밖 것 + 주인 없는 맨 위 캔버스(host 빼고)를 모두 지움(pde_sweep) · 지운 수는 pde_hidden_swept()
+   동적 패칭 자체(사용자 캔버스·하위 패치 안 — 보이고 다시 짓기 때 지워짐)는 Pd 창작 기법이라 그대로 둔다. */
+static t_canvas *pde_user = 0;
+static t_pd *pde_pdglob = 0;
+static t_class *pdguard_class = 0;
+static int pde_swept = 0, pde_blocked = 0;
+/* 검토 4차 D1-4-1: 'pd' 허락 목록 명령이 바꾸는 **프로세스 전역 값** — 켤 때 값을 적어 두고 지우기·다시 짓기 때 되돌림(그 패치 안에서는 그대로 씀).
+   compatibility → pd_compatibilitylevel(osc~·cos~ 표·d_math·d_filter… 뜻이 바뀜) · perf → sys_perf. 나머지 허락 명령은 전역 값을 남기지 않음:
+   dsp(앱이 다시 짓기마다 __dsp로 정함) · ping · finderror(찾기만) · key(그 엔진 안 [key]로 보내기만) · version(파일 판 경고를 줄이는 셈만 — 소리·구조와 무관) */
+extern int sys_perf;
+static int pde_compat0 = 0, pde_perf0 = 0, pde_reset = 0;
+static void pde_globals_reset(void) {
+  int r = 0;
+  if (pd_compatibilitylevel != pde_compat0) { int d = canvas_suspend_dsp(); pd_compatibilitylevel = pde_compat0; canvas_resume_dsp(d); r++; }
+  if (sys_perf != pde_perf0) { sys_perf = pde_perf0; r++; }
+  pde_reset += r;
+}
+int pde_globals_reset_count(void) { return pde_reset; }
+static void pdguard_anything(t_pd *x, t_symbol *s, int argc, t_atom *argv) {
+  static const char *allow[] = { "dsp", "ping", "version", "perf", "compatibility", "key", "finderror", 0 }; /* 4차: audiostatus는 wasm에서 없는 오디오 장치 함수를 불러 트랩 → 막음 */
+  int i; (void)x;
+  for (i = 0; allow[i]; i++) if (!strcmp(s->s_name, allow[i])) { if (pde_pdglob) pd_typedmess(pde_pdglob, s, argc, argv); return; }
+  pde_blocked++;
+  post("cw-blocked: pd %s (global command outside this track - not allowed in the app's Pd)", s->s_name);
+}
+/* 엔진(앱·시험 서버)이 host에 일부러 둔 것만 남김 — 패치는 host에 닿지 못하므로 여기 들 수 없음 */
+#define PDE_KEEPN 4
+static t_gobj *pde_keep[PDE_KEEPN]; static int pde_keepn = 0;
+void pde_host_keep_last(void) { t_gobj *y, *last = 0; if (!pde_host) return; for (y = pde_host->gl_list; y; y = y->g_next) last = y; if (last && pde_keepn < PDE_KEEPN) pde_keep[pde_keepn++] = last; }
+static int pde_kept(t_gobj *y) { int i; for (i = 0; i < pde_keepn; i++) if (pde_keep[i] == y) return 1; return 0; }
+/* 엔진이 켜질 때 이미 있던 맨 위 캔버스(Pd 자신의 숨은 틀 캔버스 _float_template 등 · 라이브러리 것)는 지우지 않음 — 그 뒤 패치가 만든 것만 */
+#define PDE_TOPN 64
+static t_canvas *pde_top0[PDE_TOPN]; static int pde_top0n = 0;
+static int pde_top_kept(t_canvas *c) { int i; for (i = 0; i < pde_top0n; i++) if (pde_top0[i] == c) return 1; return 0; }
+static int pde_sweep(void) {
+  int n = 0; t_gobj *y, *nx; t_canvas *c, *cn;
+  if (pde_host && pde_user) for (y = pde_host->gl_list; y; y = nx) { nx = y->g_next; if (y != &pde_user->gl_gobj && !pde_kept(y)) { glist_delete(pde_host, y); n++; } }
+  for (c = pd_getcanvaslist(); c; c = cn) { cn = c->gl_next; if (c != pde_host && !c->gl_owner && !pde_top_kept(c)) { pd_free(&c->gl_pd); n++; } }
+  pde_globals_reset();
+  pde_swept += n; return n;
+}
+/* 지금까지 지운 숨은 엔진 상태 수 · 막은 'pd' 전역 명령 수(앱이 구조 칸·로그에 정직하게 보임) */
+int pde_hidden_swept(void) { return pde_swept; }
+int pde_pd_blocked(void) { return pde_blocked; }
 
 /* Pd → 앱: [s cw_out_<이름>] 으로 보낸 수. 앱이 pde_take로 가져감(작품의 연결 재료). */
 typedef struct { char name[64]; float v; } pde_val;
@@ -223,7 +272,22 @@ int pde_init(int rate) {
   }
   libpd_init_audio(0, 2, pde_rate);
   pde_host = pde_open_text(PDE_HOST, (int)strlen(PDE_HOST), "host.pd");
-  if (!pde_host || !gensym("pd-canvas")->s_thing) return 0;
+  if (!pde_host || !gensym("pd-canvas")->s_thing || *gensym("pd-canvas")->s_thing != canvas_class) return 0;
+  pde_user = (t_canvas *)gensym("pd-canvas")->s_thing;
+  pde_compat0 = pd_compatibilitylevel; pde_perf0 = sys_perf; /* 4차: 되돌릴 처음 값 */
+  s__N.s_thing = 0; /* 실행 중 '#N canvas'로 숨은 맨 위 캔버스를 만들지 못하게(짓는 동안만 pdx_begin·pde_open_text가 잠깐 묶음) */
+  /* '#X'(지금 캔버스)가 host에 남아 있으면 실행 중 [; #X obj …(가 숨은 host에 상자를 지음 → 풂(짓는 동안만 canvas_setcurrent가 잠깐 묶음) */
+  while (s__X.s_thing == &pde_host->gl_pd || s__X.s_thing == &pde_user->gl_pd) pd_popsym(s__X.s_thing);
+  if (s__X.s_thing && *s__X.s_thing == canvas_class) s__X.s_thing = 0;
+  { t_canvas *c; for (c = pd_getcanvaslist(); c && pde_top0n < PDE_TOPN; c = c->gl_next) if (c != pde_host) pde_top0[pde_top0n++] = c; }
+  /* 엔진 안 맨 위 캔버스(host · Pd 틀 캔버스 _float_template 등 · 라이브러리 것)의 이름 묶음(pd-<이름>)을 풂 → 패치 안 메시지로 닿지 않음(3차 N1′ 부류) */
+  { t_canvas *c; const char *extra[] = { "pd-host", "pd-host.pd" }; int i;
+    for (c = pd_getcanvaslist(); c; c = c->gl_next) { t_symbol *q = canvas_makebindsym(c->gl_name); if (q && q->s_thing == &c->gl_pd) pd_unbind(&c->gl_pd, q); }
+    for (i = 0; i < 2; i++) { t_symbol *q = gensym(extra[i]); if (q->s_thing == &pde_host->gl_pd) pd_unbind(&pde_host->gl_pd, q); } }
+  { t_symbol *ps = gensym("pd");
+    pde_pdglob = ps->s_thing;
+    if (pde_pdglob && !pdguard_class) { pdguard_class = class_new(gensym("cw_pdguard"), 0, 0, sizeof(t_pd), CLASS_PD, 0); class_addanything(pdguard_class, (t_method)pdguard_anything); }
+    if (pde_pdglob) { t_pd *g = pd_new(pdguard_class); pd_unbind(pde_pdglob, ps); pd_bind(g, ps); } }
   { int i; for (i = 0; i < PDE_ATN; i++) { pde_atq[i].clk = clock_new(&pde_atq[i], (t_method)pde_at_tick); clock_setunit(pde_atq[i].clk, 1, 1); pde_atq[i].busy = 0; } }
   { int i; for (i = 0; i < PDE_MSGN; i++) { pde_msgq[i].clk = clock_new(&pde_msgq[i], (t_method)pde_msg_tick); clock_setunit(pde_msgq[i].clk, 1, 1); pde_msgq[i].busy = 0; } }
   pde_rstart = clock_getlogicaltime();
@@ -253,16 +317,66 @@ float *pde_audioin(void) { return pde_in; }
 
 static void pde_set_dsp(int on) {
   t_atom a; SETFLOAT(&a, on ? 1 : 0);
-  pd_typedmess(gensym("pd")->s_thing, gensym("dsp"), 1, &a);
+  pd_typedmess(pde_pdglob ? pde_pdglob : gensym("pd")->s_thing, gensym("dsp"), 1, &a); /* 앱의 DSP 켬·끔은 거르개를 지나지 않음 */
   pde_dsp = on ? 1 : 0;
 }
 
 /* FUDI 글(pde_buf 앞 len바이트)을 mcp_host.pd와 같은 뜻으로 처리. 돌려줌: 처리한 메시지 수(<0이면 앞에서 멈춘 자리) */
+/* D1(2026-12-02 · 검토 E1·E3·E4·E5): 작품의 .pd 정본 레코드(#N canvas · #X … · #A …)를 **Pd 파일 읽기와 같은 길**로 pd-canvas 안에 짓는다.
+   `__pdx 1;` = 시작(pd-canvas를 지금 캔버스로 · #N = 캔버스 만들기 · #A 비움 — pde_open_text와 같은 묶기) ·
+   그 사이 '#'로 시작하는 문장 = binbuf_eval(Pd 자신의 평가 — 쉼표 · $ · 하위 캔버스 push/restore · 배열 #A 그대로) ·
+   `__pdx 0;` = 끝(묶기 되돌림 + canvas_loadbang — 파일을 연 것처럼 [loadbang]). 지우기(clear)가 끝 전에 오면 닫히지 않은 캔버스를 버리고 묶기를 되돌림. */
+#define PDX_MAXDEPTH 256
+static int pdx_on = 0; static t_canvas *pdx_root = 0; static t_pd *pdx_boundn = 0, *pdx_bounda = 0;
+static t_canvas *pdx_open[PDX_MAXDEPTH]; static int pdx_depth = 0;
+static void pdx_end(int loadbang) {
+  if (!pdx_on) return;
+  while (pdx_depth > 0) { /* restore 전에 멈춤: 그 캔버스는 부모에 들지 않았음 — 묶기 되돌리고 버림 */
+    t_canvas *c = pdx_open[--pdx_depth];
+    if (s__X.s_thing == &c->gl_pd) pd_popsym(&c->gl_pd);
+    pd_free(&c->gl_pd);
+  }
+  canvas_unsetcurrent(pdx_root);
+  s__N.s_thing = pdx_boundn; gensym("#A")->s_thing = pdx_bounda;
+  pdx_on = 0;
+  if (loadbang) canvas_loadbang(pdx_root);
+  pdx_root = 0;
+}
+static void pdx_begin(t_canvas *root) {
+  if (pdx_on) pdx_end(0);
+  pdx_root = root; pdx_on = 1; pdx_depth = 0;
+  pdx_boundn = s__N.s_thing; pdx_bounda = gensym("#A")->s_thing;
+  s__N.s_thing = &pd_canvasmaker; gensym("#A")->s_thing = 0;
+  canvas_setcurrent(root);
+}
+/* 한 문장(m 원자 · 쉼표 포함)을 Pd 평가기로. 뒤에 지금 캔버스(#X)를 보고 열린 하위 캔버스 쌓기를 맞춤 */
+static void pdx_eval(t_atom *a, int m) {
+  t_binbuf *one = binbuf_new(); t_atom semi; t_pd *now; int k;
+  binbuf_add(one, m, a); SETSEMI(&semi); binbuf_add(one, 1, &semi);
+  binbuf_eval(one, 0, 0, 0);
+  binbuf_free(one);
+  now = s__X.s_thing;
+  if (now == &pdx_root->gl_pd) { pdx_depth = 0; return; }       /* 맨 위로 돌아옴(restore) */
+  for (k = pdx_depth - 1; k >= 0; k--) if (&pdx_open[k]->gl_pd == now) { pdx_depth = k + 1; return; }
+  if (now && *now == canvas_class && pdx_depth < PDX_MAXDEPTH) pdx_open[pdx_depth++] = (t_canvas *)now; /* #N canvas — 새로 열림 */
+}
+/* 쉼표로 나뉜 한 문장을 같은 받는 쪽에(Pd 평가와 같은 뜻 — 예 `obj 10 10 print m, f 20` = 상자 + 폭). 예전에는 쉼표가 상자 안 원자로 들어갔음(D1-T02가 찾음) */
+/* D1 2차 검토 N2(12-02): 평평한 글(__pdx 밖) 문장 하나 = 예전 뜻 그대로 — 쉼표는 상자 안 원자(`[expr min(1, max(0, …))]`가 깨지지 않게).
+   끝의 `, f N`만 Pd 파일 읽기처럼 상자 폭(캔버스에 `f N` — 바로 앞 상자). 쉼표를 메시지 나눔으로 읽는 것은 .pd 레코드(__pdx · binbuf_eval)뿐. */
+static void pde_flat(t_pd *to, t_atom *a, int m) {
+  int k = m;
+  if (m >= 4 && a[m - 3].a_type == A_COMMA && a[m - 2].a_type == A_SYMBOL && a[m - 2].a_w.w_symbol == gensym("f") && a[m - 1].a_type == A_FLOAT) k = m - 3;
+  if (a[0].a_type == A_SYMBOL) pd_typedmess(to, a[0].a_w.w_symbol, k - 1, a + 1); else pd_list(to, &s_list, k, a);
+  if (k != m) pd_typedmess(to, gensym("f"), 1, a + m - 1);
+}
+/* D1 2차 검토 N1: __send로 엔진의 숨은 host 캔버스·사용자 캔버스 자체를 건드리지 않음(구조 보기에 안 보이고 지울 수 없는 상자를 막음) */
+static int pde_reserved(t_symbol *s) { return s == gensym("pd-host") || s == gensym("pd-host.pd") || s == gensym("pd-canvas"); }
+
 int pde_fudi(int len) {
   t_binbuf *b; int n, i, start = 0, count = 0; t_atom *v;
   t_pd *canvas;
   if (!pde_ready || len < 0 || len >= PDE_BUF) return -1;
-  canvas = gensym("pd-canvas")->s_thing;
+  canvas = pde_user ? &pde_user->gl_pd : 0;
   if (!canvas) return -1;
   b = binbuf_new();
   binbuf_text(b, pde_buf, len);
@@ -273,16 +387,23 @@ int pde_fudi(int len) {
       if (m > 0) {
         if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__dsp")) {
           pde_set_dsp(m > 1 && atom_getfloat(&a[1]) != 0);
+        } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__pdx")) {
+          if (m > 1 && atom_getfloat(&a[1]) != 0) pdx_begin((t_canvas *)canvas); else pdx_end(1);
+        } else if (pdx_on && a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol->s_name[0] == '#') {
+          pdx_eval(a, m);
         } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__send")) {
-          if (m >= 3 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) {
-            t_pd *to = a[1].a_w.w_symbol->s_thing;
+          if (a[1].a_type == A_SYMBOL && pde_reserved(a[1].a_w.w_symbol)) { /* 막음(아무것도 안 함) */ }
+          else if (m >= 3 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) {
+            /* 3차: `__send pd …`은 엔진을 부리는 쪽(앱·시험 서버)의 길 — 작품 글 문법(music-pd)은 `__send pd`를 받지 않음 → 원래 'pd'로(거르개는 패치 안 메시지에만) */
+            t_pd *to = (a[1].a_w.w_symbol == gensym("pd") && pde_pdglob) ? pde_pdglob : a[1].a_w.w_symbol->s_thing;
             if (a[2].a_type == A_SYMBOL) pd_typedmess(to, a[2].a_w.w_symbol, m - 3, a + 3);
             else pd_list(to, &s_list, m - 2, a + 2);
           } else if (m == 2 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) pd_bang(a[1].a_w.w_symbol->s_thing);
-        } else if (a[0].a_type == A_SYMBOL) {
-          pd_typedmess(canvas, a[0].a_w.w_symbol, m - 1, a + 1);
         } else {
-          pd_list(canvas, &s_list, m, a);
+          int clr = a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol == gensym("clear");
+          if (clr) pdx_end(0);
+          pde_flat(canvas, a, m);
+          if (clr) pde_sweep(); /* 지우기 = 숨은 것도 모두 */
         }
         count++;
       }
@@ -394,9 +515,11 @@ int pde_allocs(void) { (void)pde_nalloc; return -1; }
    glist_clear와 같은 glist_delete(연결·[r] 묶음 풀기 포함) — 앱은 DSP를 끈 뒤 부른다(상자마다 DSP 다시 짜지 않게). */
 int pde_clear_some(int n) {
   t_glist *gl; t_gobj *y;
-  if (!pde_ready || !gensym("pd-canvas")->s_thing) return -1;
-  gl = (t_glist *)gensym("pd-canvas")->s_thing;
+  if (!pde_ready || !pde_user) return -1;
+  gl = (t_glist *)pde_user;
+  pdx_end(0); /* D1: 짓다 만 .pd 레코드 묶기를 먼저 되돌림 */
   while (n-- > 0 && (y = gl->gl_list)) glist_delete(gl, y);
+  if (!gl->gl_list) pde_sweep(); /* 다 지웠으면 숨은 것도 */
   return gl->gl_list ? 1 : 0; /* (2차 검토) 남은 목록을 다 세지 않음 — 1 = 더 있음 · 0 = 다 지움 */
 }
 /* [s cw_out_…] 받기 시작(이름은 pde_buf) */
@@ -456,8 +579,8 @@ static char *pde_atoms(t_binbuf *b, int *len) {
 int pde_graph(void) {
   t_canvas *gl; t_gobj *y; int k = 0, idx = 0; t_linetraverser t; t_outconnect *oc; int first = 1;
   char tmp[2048];
-  if (!pde_ready || !gensym("pd-canvas")->s_thing) return -1;
-  gl = (t_canvas *)gensym("pd-canvas")->s_thing;
+  if (!pde_ready || !pde_user) return -1;
+  gl = pde_user;
   k += snprintf(pde_reply + k, PDE_BUF - k, "{\"dsp\":%d,\"objects\":[", pde_dsp);
   for (y = gl->gl_list; y; y = y->g_next, idx++) {
     t_object *ob = pd_checkobject(&y->g_pd);
@@ -491,8 +614,10 @@ int pde_graph(void) {
 /* 저장·되돌리기는 pde_graph(구조 JSON)로 한다: 앱이 그 JSON에서 clear·obj·msg·floatatom·connect FUDI를 다시 만들어 pde_fudi로 짓는다
    (Pd의 canvas_saveto는 내보내지 않는 static이라 쓰지 않음). */
 int pde_clear(void) {
-  if (!pde_ready || !gensym("pd-canvas")->s_thing) return 0;
-  pd_typedmess(gensym("pd-canvas")->s_thing, gensym("clear"), 0, 0);
+  if (!pde_ready || !pde_user) return 0;
+  pdx_end(0);
+  pd_typedmess(&pde_user->gl_pd, gensym("clear"), 0, 0);
+  pde_sweep();
   return 1;
 }
 /* Pd 인쇄 글(오류 포함) → pde_reply, 비움 */

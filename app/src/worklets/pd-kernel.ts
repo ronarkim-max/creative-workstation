@@ -17,6 +17,7 @@
  */
 // oxlint-disable no-explicit-any
 import type { WasmModule } from './cardinal-kernel.ts'
+import { guardPd, isStackOverflow, NOTE_STACK } from './pd-guard.ts'
 import { engineMsg, msgQueue, okAtoms, okWord, type EngineMsg, type PdAtom } from './pd-msg.ts'
 import { evState, type PdEvPack } from './pd-ev.ts'
 const WA = (globalThis as any).WebAssembly
@@ -65,6 +66,8 @@ export interface PdEngine {
   readonly nout: number
   /** 다음 render가 읽는 입력 칸(입력 채널 수만큼 교차 · 64프레임 블록이면 앞 64 × 입력 수) — 예전 wasm은 빈 배열 */
   input(): Float32Array
+  /** D1 3차: 지운 숨은 엔진 상태 수(host 안 사용자 캔버스 밖 것·주인 없는 맨 위 캔버스) · 막은 'pd' 전역 명령 수 — 예전 wasm은 0 */
+  hidden(): { swept: number; blocked: number; reset: number }
   /** pd-canvas 구조 JSON 글 */
   graph(): string
   /** Pd 인쇄 글(오류 포함), 비움 */
@@ -103,6 +106,7 @@ export function pdEngine(mod: WasmModule, sampleRate: number): PdEngine {
     msg: M.msg, msgFree: M.msgFree, frame: M.frame, allocs: M.allocs, M,
     ok: x.pde_init(sampleRate) === 1, error: '',
     fudi(text) { return e.fudiRange(text, 0, text.length) },
+    hidden: () => ({ swept: x.pde_hidden_swept ? (x.pde_hidden_swept() as number) : 0, blocked: x.pde_pd_blocked ? (x.pde_pd_blocked() as number) : 0, reset: x.pde_globals_reset_count ? (x.pde_globals_reset_count() as number) : 0 }),
     fudiRange(text, from, to) { const n = put(text, from, to); if (n < 0) { e.error = NOT_ASCII; return -1 } return x.pde_fudi(n) as number },
     send(name, v) { const n = put(name, 0, name.length); return n > 0 && x.pde_float(n, v) === 1 },
     at(name, n, a, b, c, frames) {
@@ -162,6 +166,8 @@ const NOTE_FAIL_NEXT = '다시 짓기 실패 → 그 사이 들어온 최신 글
 const NOTE_FAIL2 = '다시 짓기·되돌리기 모두 실패 — 반쯤 지은 그래프라 조용히 멈춤(DSP 꺼짐) · 패치 글을 다시 넣으면 다시 지음'
 const NOTE_IO = '입력·다채널 설정을 받지 못함(이 엔진 판에 없음) — 입력 없이 스테레오로'
 const NOTE_CLEAR = '앞 그래프 지우기 실패(앱 안 Pd 캔버스 없음) — 조용히 멈춤(DSP 꺼짐)'
+/** D1 E1: wasm 트랩 → 그 트랙만 멈춤 · 다음 새 글은 새 엔진(PD_UNIFIED_ENGINE_PLAN §14) */
+const NOTE_TRAP = 'Pd 엔진 오류(wasm 트랩) — 이 트랙만 멈춤 · 패치 글을 고치면 새 엔진으로 다시 지음'
 const HIRES = !!(globalThis as any).performance?.now
 const clock: () => number = HIRES ? () => (globalThis as any).performance.now() : () => Date.now() // 처리기 범위에 performance가 없으면 Date(ms 단위 — 해상도 1 ms)
 const ws = (c: number) => c !== c || c === 32 || c === 9 || c === 10 || c === 13 // NaN = 글 처음
@@ -179,7 +185,8 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     mq: ReturnType<typeof msgQueue>; msgC: Float64Array; msgDrop: number; ev: ReturnType<typeof evState> | null; evDrop: number; evCut: number; frames: number
     /** RUE P1-io: [adc~] 입력 수 · [dac~] 출력 수 · 입력마다 원천(트랙 순번 t · 그 트랙 채널 c — music-pd-io가 읽음) · 모으는 입력 블록(64 × nin, 칸 = 절대 프레임 % 64) · 지금 블록 첫 프레임(입력이 있을 때 — 64 격자) · 받지 못한 설정 이유 */
     nin: number; nout: number; ins: { t: number; c: number }[]; inb: Float32Array; blk: number; ioNote: string
-    /** 검토 D2: 체인 효과를 지나나(작품 표지 MusicPd.fx — music-dsp가 읽음) */ fx: boolean }
+    /** 검토 D2: 체인 효과를 지나나(작품 표지 MusicPd.fx — music-dsp가 읽음) */ fx: boolean
+    trap?: boolean }
   /** 패치에 있는 [s cw_out_…]·[send cw_out_…](같은 Pd 물체 — SEMPORT-05)를 모두 듣기(지은 뒤 — 정규식 없이 훑음 · 새 이름만 글이 생김) */
   function hear(p: P) {
     if (!p.eng) return
@@ -203,7 +210,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
       want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, dspWhat: 0, cslice: PD_CLEAR_SLICE,
       mq: msgQueue(), msgC: new Float64Array(6), msgDrop: 0, ev: null, evDrop: 0, evCut: 0, frames: 0, nin: 0, nout: 2, ins: [], inb: new Float32Array(0), blk: -1, ioNote: '', fx: false }
-    if (mod) { const eng = pdEngine(mod, SR); p.eng = eng; if (eng.ok) { p.ev = evState(eng.M, boot); setIo(p, g); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } // 처음 켬도 잼(dspWhat 0)
+    if (mod) try { const eng = pdEngine(mod, SR); p.eng = eng; if (eng.ok) { p.ev = evState(eng.M, boot); setIo(p, g); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } catch (e) { trapped(p, e) } // 처음 켬도 잼(dspWhat 0)
     return p
   }
   /** from부터 남은 문장이 16개 이하인가(17번째 ';' 앞에서 끝나고 그 뒤는 빈칸뿐) */
@@ -249,6 +256,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     prev.want = g.patch; return prev // 소리를 줄인 뒤 process가 블록 경계에서 바꿔 끼움
   }
   /** 실패로 멈춤: DSP는 꺼진 채(반쯤 지은 그래프를 켜지 않음) · 이유 · 걸린 음 상태는 남겨 다음에 다 지으면 다시 보냄 */
+  function trapped(p: P, e?: unknown) { p.trap = true; halt(p, isStackOverflow(e) ? NOTE_STACK : NOTE_TRAP); p.gain = 0 }
   function halt(p: P, note: string) { p.building = null; p.clearing = false; p.want = null; p.restoring = false; p.dead = true; p.note = note }
   /** 블록 경계 한 번(소리가 0일 때): 대기 → 지우기 시작 → 조각 지우기 → 조각 짓기 → 다 지으면 DSP 켜고 걸린 음 다시 시작 */
   function step(p: P) {
@@ -385,7 +393,8 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
   const heldMask = (p: P) => { let m = 0; for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! >= 0) m = (m | (1 << i)) >>> 0; return m }
   const held = (p: P) => { let c = 0; for (let i = 0; i < PD_VOICES; i++) if (p.vId[i]! >= 0) c++; return c }
   return {
-    build, noteOn, noteOff, stop, process, message, outputs, events,
+    ...guardPd({ build, process, message, fresh, trapped }),
+    noteOn, noteOff, stop, outputs, events,
     refreshSample() {}, setProbe() {}, readProbe: () => [] as number[], active: held, paramOf: () => NaN,
     status: (p: P) => (p.eng ? (p.eng.ok ? 'ok' : `error: ${p.eng.error}`) : p.waiting ? 'waiting-wasm' : 'none'),
     /** 건강: 미리 못 보내 늦게 보낸 음 수 · 시계 넘침 수 · 마지막 다시 짓기/이어 짓기를 받지 못한 이유(없으면 '') — 처리기 보고(pdHealth)로 화면에 감 */

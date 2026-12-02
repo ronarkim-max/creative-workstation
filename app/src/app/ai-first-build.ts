@@ -157,3 +157,17 @@ export async function firstBuildEnd(o: { store: DocumentStore; message: string; 
   aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
   await keepAfterFirstBuild(o.store) // AI-BLEND-KEEP-01
 }
+
+/**
+ * D7(2026-12-02 승인): 첫 짓기 뒤에 사람이 고친 것이 있어도 **AI가 지은 칸만** 되돌린다 — 과거 트랜잭션의 안전한 역변경을 새 칸 하나로
+ * (store.revert · model/selective-revert.ts). 뒤 편집과 부딪히면 넣지 않고 이유·선택지(강제 없음 — UNDO-WHY-01 그대로).
+ * 지은 칸 = 시작 작품(같은 참조) 뒤부터 첫 짓기가 끝난 판(buildRevision)까지의 칸.
+ */
+export function firstBuildEntries(store: DocumentStore, start: { doc: unknown } | null, buildRevision: number): string[] {
+  const past = store.getHistory().past
+  const i = start ? past.map((e) => e.beforeDocument as unknown).lastIndexOf(start.doc) : -1
+  return i < 0 ? [] : past.slice(i).filter((e) => e.revisionAfter <= buildRevision && !e.reverts?.length).map((e) => e.transactionId)
+}
+export function revertFirstBuild(store: DocumentStore, ids: readonly string[], includeLater = false) {
+  return store.revert(ids, { id: `revert-ai-${Date.now().toString(36)}`, label: includeLater ? 'AI 첫 짓기 + 그 뒤 부딪힌 편집 되돌림' : 'AI 첫 짓기 되돌림(뒤 편집 유지)', origin: 'user', includeLater })
+}

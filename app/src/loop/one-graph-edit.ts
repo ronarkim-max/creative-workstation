@@ -7,6 +7,8 @@ import type { Edge, ExternalBinding, GraphNode, LinkRoute, Project } from '../mo
 import { linksOf, MAX_LINK_ROUTES, pdSourcePath } from '../model/links.ts'
 import { BLEND_LIMITS, type BlendLinkSpec, type GnSocketRef } from '../model/blend.ts'
 import { fudiStatements, PD_LINK_MODULE } from '../model/music-pd.ts'
+import { pdConnect, pdDisconnect } from '../model/pd-record.ts'
+import { withSource } from '../model/pd-defs.ts'
 import { readNode, writeNode, VALUE_PORT, LIVE_WRITE_SAFE } from './mesh.ts'
 import { expectFrom } from './target-resolve.ts'
 import { TD_BACK_PATH, tdBackReadNode } from './td-back.ts'
@@ -145,6 +147,14 @@ const pdPort = (port: string) => Number(port.split(':')[1])
 function pdPatchOp(p: Project, trackId: string, add: number[][], remove: number[][]): Op | string {
   const m = music(p), t = m.tracks.find((x) => x.id === trackId)
   if (!t?.pd) return '그 트랙에 Pd 패치가 없어요'
+  if (t.pd.source !== undefined) { // D1: .pd 정본이 있으면 글 편집과 같은 변경 연산(pd-record) — 맨 위 캔버스 선만(하위 캔버스는 Pd 구조 칸)
+    let src = t.pd.source
+    for (const c of remove) { const r = pdDisconnect(src, '', c[0]!, c[1]!, c[2]!, c[3]!); if (!r.ok) return '그 Pd 선이 패치 글에 없어요'; src = r.text }
+    for (const c of add) { const r = pdConnect(src, '', c[0]!, c[1]!, c[2]!, c[3]!); if (!r.ok) return r.why === '이미 있는 선' ? '이미 이어져 있어요' : r.why; src = r.text }
+    const w = withSource(t.pd, src); if (!w.ok) return w.why
+    t.pd = w.store
+    return { type: 'music.set', args: { music: m } }
+  }
   const same = (w: string[], c: number[]) => w[0] === 'connect' && w.length === 5 && c.every((v, i) => Number(w[i + 1]) === v)
   let removed = 0
   const kept = fudiStatements(t.pd.patch).filter((st) => { const w = st.split(/\s+/); if (remove.some((c) => same(w, c))) { removed++; return false } return true })

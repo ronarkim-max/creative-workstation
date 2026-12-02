@@ -50,7 +50,7 @@ describe('PD-MCP-PORT-01 가상 프로브(원본 그대로)', () => {
   })
   it('.pd 파일 꼴(하위 패치 포함)도 읽어 하위 패치 안 지점에 프로브', () => {
     const pd = '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 300;\n#N canvas 0 50 450 300 gain 0;\n#X obj 10 10 inlet~;\n#X obj 10 40 *~ 0.25;\n#X obj 10 70 outlet~;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n#X restore 10 40 pd gain;\n#X obj 10 70 dac~;\n#X connect 0 0 1 0;\n#X connect 1 0 2 0;\n'
-    expect(toFudi(parsePatch(pd))).toMatch(/__send pd-gain obj 10 40 \*~ 0.25;/)
+    expect(toFudi(parsePatch(pd))).toMatch(/#N canvas 0 50 450 300 gain 0;\n#X obj 10 10 inlet~;\n#X obj 10 40 \*~ 0.25;[\s\S]*#X restore 10 40 pd gain;/) // D1: 하위 패치 = .pd 레코드(엔진 __pdx)
     const r = runPatch(pd, { seconds: 0.2, probes: [{ id: 'inner', path: '1/1' }] })
     expect(stats(r.out[0]!).peak).toBeCloseTo(0.25, 3); expect(stats(r.probes.inner!).peak).toBeCloseTo(0.25, 3)
   })

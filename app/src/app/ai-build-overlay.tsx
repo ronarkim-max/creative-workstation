@@ -19,6 +19,7 @@ import { undoMcpToo, undoOutsideNotice } from './ai-mcp-report.ts'
 import { appNotice } from './app-notice.ts'
 import { keepAfterFirstBuild } from './ai-blend-keep.ts'
 import { showStartAgain, undoFirstBuild } from './ai-first-build.ts'
+import { AIBuildRevert } from './ai-build-revert.tsx'
 import './ai-build-overlay.css'
 
 const secs = (ms: number) => `${Math.max(0, Math.round(ms / 1000))}초`
@@ -69,6 +70,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <div className="ai-build-actions">
         <button className="primary" onClick={() => { toStructure(); aiBuild.close() }}>구조에서 고치기</button>
         {revision === s.revision && store.getSnapshot().canUndo && <button onClick={() => { undoFirstBuild(store, aiBuild.start()); const out = s.undoOutside; aiBuild.close(); if (out) void out(); void undoMcpToo().then((u) => { const t = undoOutsideNotice(u); if (t) appNotice(t) }); showStartAgain() }}>{s.undoOutside ? '실행 취소(빈 작품 · 바깥 앱에 지은 것도 지움)' : '실행 취소(빈 작품으로)'}</button>}
+        {revision !== s.revision && <AIBuildRevert store={store} start={aiBuild.start()} buildRevision={s.revision} onDone={() => { const out = s.undoOutside; aiBuild.close(); if (out) void out(); void undoMcpToo().then((u) => { const t = undoOutsideNotice(u); if (t) appNotice(t) }) }} />}
         <button onClick={() => aiBuild.close()}>닫기</button>
       </div>
     </>}

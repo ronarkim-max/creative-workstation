@@ -9,6 +9,7 @@ import { wekProblem } from './wek.ts'
 import { blendProblem } from './blend.ts'
 import { freeze } from 'immer'
 import { musicProblems } from './music.ts'
+import { musicPdProblems } from './pd-defs.ts'
 import { layerProblem } from './image-layers.ts'
 import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
 import { EFFECT_KINDS, VALUE_SHAPES, type ExternalLinks, type Project } from './types.ts'
@@ -346,7 +347,7 @@ function checkShape(data: unknown): Project {
     if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) shapeError('$.timing.beatsPerBar', 'expected an integer 1..32')
   }
   if (!v2 && root.music !== undefined) {
-    const problems = musicProblems(root.music)
+    const problems = [...musicProblems(root.music), ...musicPdProblems(root.music)]
     if (problems.length) shapeError('$.music', problems.slice(0, 5).join(' · '))
   }
   if (!v2 && root.timeline !== undefined) { const bad = timelineProblem(root.timeline); if (bad) shapeError('$.timeline', bad) }

@@ -6,7 +6,12 @@
  * 보이스(W1 FX-07): 같은 음마다 [r cw_note]에 목록 `보이스 음높이 세기`(보이스 1..32 앱 배정 · 놓으면 세기 0) — [poly] 꼴이라 [route 1 2 …]·[unpack]·[clone -s 1 …]으로 받음.
  * 시각(W1 FX-08): 음 켬/끔은 블록 안 오프셋과 함께 Pd 시계로 감 — 표본 정확은 [vline~]처럼 Pd 논리 시간을 쓰는 패치만. [sig~]·[line~]은 Pd 규칙대로 블록 단위(pd-kernel.ts).
  */
+/**
+ * D1(2026-12-02 승인): source = 손실 없는 .pd 정본(있으면 patch는 그 실행 글 — pd-record.ts pdRuntime) · defs/use = abstraction·clone 정의 판(pd-defs.ts) · rt = 실행 글 판.
+ * 없으면 예전 그대로(patch 하나가 정본 — 평평한 FUDI).
+ */
 export interface MusicPd { patch: string
+  source?: string; defs?: PdDefRec[]; use?: Record<string, number>; rt?: number
   /** RUE P1-io: [adc~ 1]부터 차례로 받을 소리 — 작품의 다른 트랙(자기 트랙도 됨) 채널. ch 0 = L · 1 = R(그 트랙 효과 줄 뒤 · 음량·팬 앞) · 2.. = 그 Pd 트랙의 [dac~ 3..].
    *  지연: 입력 표본은 정확히 64표본(Pd 블록 하나) 뒤 Pd에 닿는다(트랙 차례·고리와 무관 — 실시간 = WAV). 없으면 입력 없음(예전 그대로) */
   ins?: PdInput[]
@@ -22,6 +27,10 @@ export interface PdInput { track: string; ch: number }
 export const PD_APP_SOURCE = '@app'
 /** [adc~]·[dac~] 채널 상한(엔진 PDE_MAXCH와 같음) */
 export const PD_IO_MAX = 8
+
+
+/** D1 정의 판(모양만 — 검사·다루기는 pd-defs.ts. 소리 처리기 모듈 그래프에 D1 모듈을 넣지 않으려고 여기는 꼴만: pd-io-alloc 시험이 찾은 JIT 할당 회귀) */
+export interface PdDefRec { name: string; version: number; text: string; sha256: string; origin?: { path: string; sha256: string }; from?: number }
 
 export const PD_PATCH_MAX = 64000
 
@@ -66,7 +75,7 @@ export function fudiStatements(patch: string): string[] {
 export function pdProblems(c: unknown, at: string): string[] {
   const out: string[] = []
   if (!c || typeof c !== 'object' || Array.isArray(c)) return [`${at}: 객체가 아님`]
-  for (const k of Object.keys(c)) if (k !== 'patch' && k !== 'ins' && k !== 'outs' && k !== 'fx') out.push(`${at}.${k}: 모르는 칸`)
+  for (const k of Object.keys(c)) if (!PD_KEYS.has(k)) out.push(`${at}.${k}: 모르는 칸`)
   const io = c as { ins?: unknown; outs?: unknown; fx?: unknown }
   if (io.fx !== undefined && typeof io.fx !== 'boolean') out.push(`${at}.fx: 참/거짓`)
   if (io.outs !== undefined && !(Number.isInteger(io.outs) && (io.outs as number) >= 2 && (io.outs as number) <= PD_IO_MAX)) out.push(`${at}.outs: 2..${PD_IO_MAX} 정수`)
@@ -77,17 +86,40 @@ export function pdProblems(c: unknown, at: string): string[] {
   }
   const patch = (c as { patch?: unknown }).patch
   if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
+  const derived = (c as { source?: unknown }).source !== undefined
+  const tables = new Set(derived ? [...patch.matchAll(/(?:^|[;\n]\s*)(?:__send \S+ )?obj -?\d+ -?\d+ table (\S+)/g)].map((m) => m[1]!) : [])
   if (patch.length > PD_PATCH_MAX) out.push(`${at}.patch: ${PD_PATCH_MAX}자까지`)
   // oxlint-disable-next-line no-control-regex -- 탭·줄바꿈만 허락하는 ASCII 검사
   if (/[^\x09\x0a\x0d\x20-\x7e]/.test(patch)) out.push(`${at}.patch: ASCII 글만(Pd FUDI)`)
   fudiStatements(patch).forEach((st, i) => {
-    const w = st.split(/\s+/)
+    let w = st.split(/\s+/)
+    // D1 실행 글(source에서 나온 것)만: `__send pd-이름 <머리말>…`(하위 패치 안) · `__send 표이름 수…`(배열 값) — 다른 받는 이름·실시간 명령은 여전히 막음
+    // D1 실행 글 판 2(source에서 나온 것만): `__pdx 1|0` 사이의 .pd 레코드 — 엔진이 Pd 파일 읽기 길로 지음(머리말·#X 머리말을 좁힘)
+    if (derived && (w[0] === '__pdx' || w[0]!.startsWith('#'))) {
+      if (w[0] === '__pdx') { if (w.length !== 2 || (w[1] !== '0' && w[1] !== '1')) out.push(`${at}.patch ${i + 1}번째 문장: __pdx 0|1`) }
+      else if (w[0] === '#N') { if (w[1] !== 'canvas') out.push(`${at}.patch ${i + 1}번째 문장: #N은 canvas만`) }
+      else if (w[0] === '#A') { if (!w.slice(1).every((x) => /^-?[\d.e+-]+$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: #A는 수만`) }
+      else if (w[0] !== '#X' || !PDX_HEADS.has(w[1]!)) out.push(`${at}.patch ${i + 1}번째 문장: 실행 글에 둘 수 없는 레코드 "${st.slice(0, 40)}"`)
+      return
+    }
+    // D1 실행 글 판 1(옛 — rt 없음): `__send pd-이름 …` · `__send 표이름 수…`
+    if (w[0] === '__send' && derived) {
+      if (/^pd-(?:host|host\.pd|canvas)$/.test(w[1] ?? '')) { out.push(`${at}.patch ${i + 1}번째 문장: ${w[1]}은 앱 안 Pd의 숨은 캔버스 — __send로 보낼 수 없어요`); return } // 2차 검토 N1(엔진도 막음)
+      if (/^pd-[A-Za-z_][\w.-]*$/.test(w[1] ?? '') && (HEADS.has(w[2]!) || w[2] === 'rename')) { if (w[2] === 'rename') return; w = w.slice(2) }
+      else if (tables.has(w[1] ?? '') && w[1] !== 'pd' && w.slice(2).every((x) => /^-?[\d.e+-]+$/.test(x))) return // 'pd'(엔진을 부리는 쪽 길)는 배열 이름이어도 아님
+      else { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치(pd-이름)·배열 값 밖의 __send`); return }
+    }
+    if (w[0] === '__pdx' || /^#[A-Z]$/.test(w[0]!)) { out.push(`${at}.patch ${i + 1}번째 문장: .pd 레코드 실행 글(__pdx·#X …)은 .pd 정본(source)과 함께만 — Pd 구조 칸의 정본 글로 고치세요`); return }
+    if (w[0] === '__send') { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치 실행 글(__send …)은 .pd 정본(source)과 함께만 — Pd 구조 칸의 정본 글로 고치세요`); return }
     if (!HEADS.has(w[0]!)) out.push(`${at}.patch ${i + 1}번째 문장: 모르는 명령 "${st.slice(0, 40)}"`)
     else if (w[0] === 'connect' || w[0] === 'disconnect') { if (w.length !== 5 || !w.slice(1).every((x) => /^\d{1,5}$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: connect a 출구 b 입구`) }
     else if (w[0] !== 'clear' && w[0] !== 'coords' && w[0] !== 'array' && !(w.length >= 3 && /^-?\d{1,5}$/.test(w[1]!) && /^-?\d{1,5}$/.test(w[2]!))) out.push(`${at}.patch ${i + 1}번째 문장: ${w[0]} x y …`)
   })
   return out
 }
+/** 판 2 실행 글의 #X 머리말(pd-record.ts PDX_HEADS와 같음 — 시험이 맞춤) */
+export const PDX_HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text', 'connect', 'restore', 'coords', 'array', 'f'])
+const PD_KEYS = new Set(['patch', 'ins', 'outs', 'fx', 'source', 'defs', 'use', 'rt']) // P1-io 칸 + D1 칸(합집합 — 합친 작품이 열리게)
 
 /** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */
 export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string

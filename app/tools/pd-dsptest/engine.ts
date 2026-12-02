@@ -62,6 +62,14 @@ export function introspectServe(fudi: string, seconds: number, nch: number, sr =
   return { raw, rep }
 }
 
+let pdxCan: boolean | null = null
+/** 이 pd-serve가 D1 __pdx(.pd 레코드를 Pd 파일 읽기 길로)를 아는가 — 모르면 하위 패치를 옛 꼴(__send pd-이름)로 */
+function servePdx(): boolean {
+  if (pdxCan !== null) return pdxCan
+  try { const { rep } = introspectServe('__pdx 1;\n#X obj 10 10 print pdx;\n__pdx 0;\n', 0.01, 2); pdxCan = !/no method for '__pdx'/.test(rep.log) } catch { pdxCan = false }
+  return pdxCan
+}
+const nativeFudi = (t: PdCanvas) => toFudi(t, servePdx() ? 'pdx' : 'legacy')
 let mod: object | null = null
 // oxlint-disable-next-line no-explicit-any
 const wasmModule = () => (mod ??= new (globalThis as any).WebAssembly.Module(readFileSync(WASM_PATH)) as object)
@@ -95,7 +103,7 @@ export function runPatch(patch: string | PdCanvas, o: RunOptions): RunResult {
   if (engine === 'native') {
     if (!nativeAvailable()) throw new Error(`계측 주인 없음: ${NATIVE_HOST} (integrations/pd-port/dsptest/native/build.sh)`)
     const nch = 2 + probes.length
-    const fudi = toFudi(withProbeTaps(tree, probes, 3)) + (o.before ?? '')
+    const fudi = nativeFudi(withProbeTaps(tree, probes, 3)) + (o.before ?? '')
     let raw: Float32Array, rep: NativeReport
     const LEGACY_HOST = legacyHost()
     if (LEGACY_HOST) {

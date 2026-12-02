@@ -284,3 +284,22 @@ describe('ONE-GRAPH-01 앱 안 Pd · 내장 Blender', () => {
     undoOnce(store, mid); undoOnce(store, before)
   })
 })
+
+describe('D1 하나로 보기 ↔ .pd 정본 — 같은 변경 연산', () => {
+  it('D1-T07 정본(하위 패치 포함) 트랙: 하나로 보기에서 Pd 선 잇기 = 정본 편집 한 칸 · 하위 패치·주석 바이트 보존 · 맨 위 번호는 하위 패치 안 문장에 안 밀림 · 실행 취소 한 칸', async () => {
+    const { withSource } = await import('../model/pd-defs.ts')
+    const p = sceneProject(), t = p.music!.tracks[0]!
+    const src = '#N canvas 0 50 450 300 12;\n#X obj 20 20 r cw_area;\n#N canvas 0 50 450 300 fx 0;\n#X obj 1 1 inlet;\n#X obj 1 30 outlet;\n#X connect 0 0 1 0;\n#X restore 20 50 pd fx;\n#X obj 20 80 print a;\n#X text 100 20 keep 주석;\n#X connect 0 0 1 0;\n'
+    const w = withSource({ patch: '' }, src); if (!w.ok) throw new Error(w.why)
+    t.pd = w.store
+    const store = createDocumentStore(p), before = ser(store)
+    const g = buildOneGraph({ project: store.getSnapshot().document })
+    expect(g.nodes.filter((n) => n.id.startsWith(`pd:${t.id}:`)).map((n) => n.label)).toEqual(['r cw_area', 'pd fx', 'print a', 'text keep U+C8FCU+C11D']) // 맨 위 4상자(안쪽 inlet·outlet은 하위 패치)
+    apply(store, {}, { type: 'connect', from: { node: `pd:${t.id}:1`, port: 'out:0' }, to: { node: `pd:${t.id}:2`, port: 'in:0' } })
+    const pd = store.getSnapshot().document.music!.tracks[0]!.pd!
+    expect(pd.source).toBe(src.slice(0, -1) + '\n#X connect 1 0 2 0;\n') // 마지막 레코드 뒤에 레코드 하나만(나머지 바이트 그대로)
+    expect(pd.patch).toContain('connect 1 0 2 0;')
+    expect(store.getHistory().past.length).toBe(1)
+    undoOnce(store, before)
+  })
+})

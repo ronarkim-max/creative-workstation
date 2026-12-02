@@ -289,7 +289,6 @@ flowchart TD
 | D4 | `setIo`가 겹치는 입력·출력 채널을 옮김 · 입력이 처음 생길 때 64 격자 블록이면 이어 씀 | `tools/pd-io-trans.test.ts`(입력 1 → 2 무음 0 — 전: 64 · 블록 96 · 출력 2 → 4 · 입력 0 → 1) |
 | D5 | `pd-io-rt` 머리말 고침 + 재생 시작 F0 = 2560 + 0 · 37 · 100 세 판 | 세 판 모두 비트 같음 |
 
-
 ## 13. P1.5 구현 기록 — AudioContext 하나로(RUE-05 · 12-02 · 가지 `claude/rue-p15`, ui-r5 53029c39에서)
 읽은 원문: `spec/D1-D9_APPROVED_20261202.html`(00 구현 계약 · D1 · D2 · D3 · 10 순서) · 이 계획 §0·§1 RUE-05·§2·§8 P1.5 · DECISIONS_CURRENT 맨 위 D1~D9 절. 실측은 모두 **[VM]**(Chromium · 가짜 출력 장치), PC 확인 없음.
 
@@ -337,3 +336,14 @@ flowchart TD
 | N3 | `liveMusicInputs`에 `@app` → 내보내기 순간 한 줄 알림(기존 내보내기 줄의 '실시간 연결 값 … 빠진 소리' — 공용) | `music-live-inputs.test.ts`(@app이면 들어감 · 다른 트랙 원천이면 아님) |
 | 기타 | `music-rt-safety` 찾기 확인을 `indexOf('process(inputs') >= 0`으로 | 통과 |
 
+## 14. D1 모델 층(2026-12-02 · 가지 claude/d1-d7) — P2의 '하위 패치·abstraction·round-trip' 몫 중 모델·편집 + 엔진 읽기 길
+- 한 것: `.pd` 레코드 정본(원문 바이트 보존 · 중첩 canvas/restore · 좌표·주석·이스케이프·$0·배열·block~/switch~) · 계층 그래프 필드 · abstraction 판/sha · clone 정의+인스턴스 · 글↔그래프 같은 변경 연산.
+- 실행 글 판 2(1차 독립 검토 REVISE E1~E5 뒤): 엔진 `__pdx` = Pd 파일 읽기와 같은 길(binbuf_eval · canvas_loadbang). 판 1(`__send pd-별칭`)은 별칭 충돌로 wasm 트랩(E1)·loadbang 안 감(E3)·배열 값이 받는 이름에 샘(E4)·숫자/$0 이름 거절(E5)이 있었음. 옛 판 작품은 그대로 열림(rt — E2).
+- 확인: 원본 .pd를 네이티브 Pd(`pd open`)가 연 것과 앱 wasm 실행 글의 출력 비트·[print] 순서가 같음 — 지원 범위 15경우(hot/cold·trigger·$0 3단·block~·switch~·공유 배열·이스케이프·폭·loadbang·배열 이름 = 받는 이름·[pd 808]·[pd $0-inner]·같은 이름 [pd] 둘) + 사람이 계산한 기대값(`app/tools/pd-d1-engine.test.ts` — VM).
+- 커널 방어(최소): wasm 트랩 → 그 트랙만 멈춤(`worklets/pd-guard.ts`, pd-kernel은 부르기 한 줄 + trapped/fresh 잡기).
+- 남은 P2 몫: 앱 안 Pd에서 abstraction·[clone] 실행(파일 없는 정의 열기) · 섬 경계 · 옛 작품 자동 이전. Pd 구조 칸의 엔진 그래프 보기는 맨 위 캔버스만.
+- 공유 네이티브 `/home/claude/pd-native/pd-serve`는 옛 C(`__pdx` 모름) — dsptest가 물어보고 하위 패치를 옛 꼴로 보냄. 다시 지을지는 총괄 몫(다른 에이전트 시험이 같은 바이너리를 씀).
+- **2차 독립 검토(REVISE N1·N2·N3) 고침(12-02 밤)**: N1 — 옛 판(rt 없음·1) patch도 판 1 생성기(`model/pd-runtime-v1.ts` — 288bf51b 그대로 남김)로 대조 · 판 1 정본의 `[pd host]`·`[pd canvas]` 하위 패치 거절(숨은 캔버스에 묶임) · 문법·엔진 모두 `__send pd-host|pd-host.pd|pd-canvas` 막음. N2 — 평평한 글 쉼표는 예전 뜻(상자 안 원자) · `, f N`만 상자 폭 — 예제 작품 Pd 트랙 6개(demo-02·demo-05 둘·interplay·sound-test·tidewell)가 1차 wasm(d7077321)과 같은 구조·오류·소리 지문(`tools/pd-d1-examples.test.ts` · 기준 fixture). N3 — 정본 맨 위 글 고치기(pdApplyRootFlat)가 바뀐 구간에서 맞는 꼴끼리만 짝(하위 패치 지우기 + 뒤 상자 고치기가 됨 · 못 하면 실제 원인). wasm sha256 `8161542a…e6f4`(엔진 README).
+- **3차 독립 검토(REVISE N1′) 고침 — 숨은 엔진 상태 부류 전체(12-02 밤)**: 엔진(README 같은 날 줄) — host·Pd 틀 캔버스 이름 묶음 풂 · `#N`/`#X` 실행 중 엔진 캔버스에 안 묶임 · `pd` 전역 명령 허락 목록(막으면 로그·셈) · 지우기·다시 짓기 때 숨은 것 쓸기 · 사용자 캔버스는 포인터. 화면 — Pd 구조 칸이 패치 글이 짓는 맨 위 상자 수와 엔진 상자 수를 비교해 '동적으로 생긴 상자 N개'(`model/pd-dynamic.ts`). 공격 시나리오 H1~H11(`tools/pd-d1-hidden.test.ts` — 앞 wasm에서는 H1·H5·H9가 실패, H3·H4·H10은 앞에서도 막혀 있던 길의 방어 시험). 예제 고정 자료는 트랙이 듣는 [r]에 값을 넣어 소리 나는 지문으로 다시(1차 wasm d7077321 · 6트랙 모두 피크 > 0.2). 작품 글 문법은 `__send pd …`를 어느 판에서도 받지 않음(`[table pd]`도). wasm sha256 `3a694027…ecf4`.
+- ASSUMPTION D1-PD-DSP: 패치 안 `; pd dsp 0|1`은 허락(그 트랙의 엔진만 — Pd 창작 기법) · 트랙마다 엔진이 따로라 다른 트랙에는 닿지 않는다고 봄(같은 엔진을 여러 트랙이 나누게 되면 다시 볼 것).
+- **4차 독립 검토(REVISE D1-4-1 · P3 셋) 고침(12-02 밤)**: D1-4-1 전역 값 되돌림(compatibility·perf — 다시 지은 뒤 [osc~] 지문 = 새 엔진, H12) · 허락 목록에서 audiostatus 뺌(트랩 — 같은 부류 점검에서 찾음, H5에 더함). D1-4-3 — 메시지 되부름이 처리기 호출 스택을 넘기면(진짜 Pd는 1000단계에서 'stack overflow' 뒤 계속) 앱 안 Pd는 이 트랙만 멈추고 이유를 그렇게 말함(`worklets/pd-guard.ts` NOTE_STACK · H13) — 진짜 Pd처럼 계속 돌려면 Pd 원본 STACKITER를 바꿔야 해(엔진 밖 Pd 소스 수정) 하지 않음. D1-4-4 — 동적 상자 표시 글에 '맨 위 캔버스 기준 순 증가'. D1-4-2(자기 캔버스 clear 트랩)는 진짜 Pd도 죽으므로 그대로(guardPd로 그 트랙만). wasm sha256 `74c5e035…3ed3`.

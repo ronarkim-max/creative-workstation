@@ -32,7 +32,11 @@ export function pdReach(patch: string, recv: string, send: string): { reach: 'ye
   const st = fudiStatements(patch).map((s) => s.split(/\s+/))
   const boxes: Box[] = [], conns: [number, number][] = []
   let hidden = ''
-  for (const w of st) {
+  for (const w0 of st) {
+    // D1 실행 글: 판 2 `#X …`(맨 위 레코드) · `#N canvas`(하위 패치) · 판 1 `__send pd-…`(하위 패치 안)
+    if (w0[0] === '__pdx') continue
+    if (w0[0] === '#N' || w0[0] === '#A' || w0[0] === '__send') { hidden ||= '하위 패치'; continue }
+    const w = w0[0] === '#X' ? w0.slice(1) : w0
     const h = w[0]!
     if (h === 'connect' && w.length === 5) { conns.push([Number(w[1]), Number(w[3])]); continue }
     if (h === 'connect' || h === 'disconnect' || h === 'clear' || h === 'coords' || h === 'array') continue
