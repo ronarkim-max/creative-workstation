@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { nativeAvailable } from './pd-dsptest/engine.ts'
-import { archiveOf, explore, extractPrinciple, interventions, patchOf, principleOf, RANGES, ruleSet, summary, transplant, useEngine, KINDS, type Mode, type StructGenome } from './pd-struct-explore.ts'
+import { archiveOf, explore, extractPrinciple, interventions, patchOf, principleOf, RANGES, ruleSet, summary, transplant, setStructEngine, KINDS, type Mode, type StructGenome } from './pd-struct-explore.ts'
 
 const MODES: Mode[] = ['struct-map-elites', 'struct-random', 'param-only']
 function okGenome(g: unknown): g is StructGenome {
@@ -17,7 +17,7 @@ function okGenome(g: unknown): g is StructGenome {
 const cell = (g: StructGenome) => ({ genome: g, principle: principleOf(g), rules: ruleSet(g), patch: patchOf(g) })
 try {
   const q = JSON.parse(readFileSync(0, 'utf8')) as Record<string, unknown>
-  const engine = nativeAvailable() ? 'native' : 'wasm'; useEngine(engine)
+  const engine = nativeAvailable() ? 'native' : 'wasm'; setStructEngine(engine)
   const basis = { engine: engine === 'native' ? 'pd-serve(Pd 0.56.5, 새 프로세스)' : 'wasm(앱 pd-lite — 같은 C)', axes: ['스펙트럼 무게중심(log2 Hz)', '시간 변화(20 ms RMS 포락 변동 계수)'], ranges: RANGES, score: '미학 점수 없음 — 칸 가운데에 가까운 것이 칸 대표 · 무음도 깨짐 아님', grade: '오프라인 그리기(16 kHz · 1초) 측정' }
   let out: unknown
   if (q.op === 'explore') {

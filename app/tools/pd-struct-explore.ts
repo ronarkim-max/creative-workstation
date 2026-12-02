@@ -69,7 +69,7 @@ export const RANGES: [[number, number], [number, number]] = [[Math.log2(50), Mat
 /** 진짜 Pd 오프라인 그리기 한 번(모든 출력 채널 PCM float32) */
 /** 그리는 엔진(기본 pd-serve). W2-AI 제품 길(pd-struct-cli — 한 번 도는 프로세스)은 pd-serve가 없으면 앱과 같은 C의 wasm으로 바꿔 쓰고 답에 적음 */
 let ENGINE: 'native' | 'wasm' = 'native'
-export const useEngine = (e: 'native' | 'wasm') => { ENGINE = e }
+export const setStructEngine = (e: 'native' | 'wasm') => { ENGINE = e }
 export const renderStruct = (g: StructGenome) => runPatch(patchOf(g), { seconds: SECONDS, engine: ENGINE, sampleRate: SR })
 /**
  * PCM 전체의 바이트 지문(검토 항목 7 · 11-26): 채널마다 float32 바이트 그대로 sha256 — '비트 같음'은 이 지문이 같을 때만 말한다.
