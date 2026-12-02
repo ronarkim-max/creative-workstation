@@ -50,3 +50,24 @@ describe('event-ops', () => {
     expect(read(p, st, 1, SR)).toBe(2); expect(st.missed).toBe(3)
   })
 })
+
+describe('검토 E3: 처리기 세대가 바뀌어도 누락 수는 세대 안에서만', () => {
+  it('세대 1 seq 1..3 → 세대 2 seq 1..2: 값 5 · 누락 0 · 세대 바뀜 1 · 세대 안 건너뜀만 셈 · 지난 세대 늦춘 사건은 잃지 않음', () => {
+    const p = plan('counter'), st = evStateNew()
+    const g = (gen: number, seq: number, frame: number) => fromPd({ gen, seq, frame, sel: 'bang', atoms: [] })
+    feed(p, st, [g(1, 1, 100), g(1, 2, 200), g(1, 3, 300)], SR)
+    expect(read(p, st, 400, SR)).toBe(3)
+    feed(p, st, [g(2, 1, 50), g(2, 2, 60)], SR)
+    expect(read(p, st, 70, SR)).toBe(5)
+    expect(st.missed).toBe(0); expect(st.gens).toBe(1)
+    feed(p, st, [g(2, 5, 80)], SR)
+    expect(st.missed).toBe(2) // 같은 세대 안 3·4
+    feed(p, st, [g(1, 9, 999)], SR) // 지난 세대 = 버림
+    expect(read(p, st, 90, SR)).toBe(6); expect(st.missed).toBe(2)
+    const d = plan('delay 1000 | counter'), s2 = evStateNew()
+    feed(d, s2, [g(1, 1, 100)], SR)
+    expect(read(d, s2, 200, SR)).toBe(0)
+    feed(d, s2, [g(2, 1, 10)], SR) // 세대 바뀜: 늦춰 둔 세대 1 사건은 바로 적용(새 시계로는 영영 안 닿음)
+    expect(read(d, s2, 20, SR)).toBe(1)
+  })
+})

@@ -32,7 +32,13 @@ const PREFIX = Object.freeze({ blender: 'blender_', td: 'td_', max: 'max_', pd: 
 
 const RX = {
   // 한 앱에서 읽은·잰 값을 이름 붙여 다른 곳에 씀
-  intermediate: /\blet\s+[a-z]\w*\s*=|\bmeasure[sd]?\b|\bmeasured\b|read (?:the |its )?(?:real |current )?[\w\s-]{0,30}?\b(?:then|and (?:use|set|build))|잰 값|측정한|읽은 값|그 값으로|값을 받아|값으로 지어/i,
+  intermediate: /\blet\s+[a-z]\w*\s*=|\bmeasure[sd]?\b|\bmeasured\b|read (?:the |its )?(?:real |current )?[\w\s-]{0,30}?\b(?:then|and (?:use|set|build))|잰 값|재서|재어|측정한|측정해|읽은 값|읽어서|그 값으로|값을 받아|값으로 지어/i,
+  // 다른 앱의 값을 실제로 읽거나 재는 말(→·보내 같은 낱말만으로는 의존 아님 — 검토 E5)
+  readVerb: /\b(?:read|reads|measure[sd]?|get|gets|sample|query|derive[sd]?|compute[sd]?|calculate[sd]?)\b|잰|재서|재어|읽|측정|가져와|계산/i,
+  // 사람이 의존이 없다고 적음
+  noDep: /\bindependent(?:ly)?\b|\bno (?:dependency|dependencies|data flow)\b|\bseparately\b|\bunrelated\b|서로 (?:상관|의존|관계) ?없|따로따로|각각 따로|의존 없/i,
+  // 정해진 값 하나를 한 번 보냄(읽은 값이 아님): "send the number 3 … once"
+  sendOnce: /\b(?:send|set|push)\b[^.]{0,40}?\b\d+(?:\.\d+)?\b[^.]{0,60}?\bonce\b|한 번(?:만)? 보내|\d+(?:\.\d+)?\s*(?:을|를)\s*한 번/i,
   cross: /→|->|보내|전달|넘겨|매핑|map(?:ping)? (?:to|into)|send .* to|feed .* into|\bdrive[sn]?\b/i,
   recovery: /unreliable|may fail|might fail|fails? even if|recover|rollback|roll back|fully (?:done|unchanged)|never half|복구|롤백|반쯤|전부 아니면|원래대로/i,
   verify: /verify|check (?:the )?(?:real|rendered)|read (?:the scene|it) back|readback|확인|검사/i,
@@ -78,7 +84,8 @@ function signalsOf(request, { apps = null, av = {} } = {}) {
   const s = {
     engines, live,
     candidates: !!shape.experiment,
-    intermediate: RX.intermediate.test(bare) || (engines.length > 1 && RX.cross.test(bare)),
+    intermediate: !RX.noDep.test(bare) && (RX.intermediate.test(bare) || (engines.length > 1 && RX.cross.test(bare) && RX.readVerb.test(bare) && !RX.sendOnce.test(bare))),
+    noDep: RX.noDep.test(bare),
     recovery: RX.recovery.test(bare),
     verify: RX.verify.test(bare),
     conditional: !!shape.conditional,
@@ -100,7 +107,7 @@ function ruleRoute(s) {
   if (s.dependent) { why.push(`여러 엔진(${s.engines.join('·')}) 사이 중간 값 의존: 한 곳에서 읽은 값으로 다른 곳을 지음 → Code Mode(값을 모델이 옮기지 않음)`); return { route: 'code-mode', why }; }
   const one = s.live.length === 1 ? s.live[0] : null;
   if (s.conditional && one && !LOGIC_BATCH[one] && !s.recovery) { why.push(`${one}: 결과를 보고 다음을 정하는데 그 프로그램에 논리 배치 도구가 없음 → Code Mode(단계마다 모델 왕복 대신)`); return { route: 'code-mode', why }; }
-  if (s.engines.length > 1) why.push(`여러 엔진(${s.engines.join('·')})이지만 서로 값을 주고받는 단서 없음 → Direct(앱마다 나란히)`);
+  if (s.engines.length > 1) why.push(s.noDep ? `여러 엔진(${s.engines.join('·')}) · 요청에 서로 의존 없음이라고 적힘 → Direct(앱마다 나란히)` : `여러 엔진(${s.engines.join('·')})이지만 한 곳에서 읽거나 잰 값을 다른 곳에 쓰는 단서 없음(보내기 낱말만은 의존 아님) → Direct(앱마다 나란히)`);
   else if (s.recovery) why.push(`단일 앱 복구(${one || '?'}): 읽어 확인하고 전부 아니면 원래대로 → Direct(그 앱 도구 · 결과 불명 쓰기는 다시 보내지 않음)`);
   else if (s.loop || s.bulk > 1) why.push(`한 앱 안 일괄 일(${one || '?'}${s.bulk ? ` · ${s.bulk}개` : ''}) → Direct(기존 일괄 도구 한 번 — 개수만으로 Code Mode 아님)`);
   else if (s.conditional && one) why.push(`${one}: 조건 판단까지 그 프로그램 코드 하나(${LOGIC_BATCH[one]}) 안에서 → Direct`);
@@ -136,24 +143,42 @@ function createFeedback() {
       for (const route of ['direct', 'code-mode']) {
         const live = (rows.get(cls) || {})[route] || [];
         const avg = (k) => (live.length && live.every((x) => Number.isFinite(x[k])) ? live.reduce((a, x) => a + x[k], 0) / live.length : undefined);
-        out[route] = { n: live.length, live: live.length ? { turns: avg('turns'), s: avg('s'), recoveries: avg('recoveries'), ok: avg('ok') } : null, prior: PRIORS[cls] ? { ...PRIORS[cls][route], n: PRIOR_N, from: `재벤치 ${PRIORS[cls].task}` } : null };
+        out[route] = { n: live.length, live: live.length ? { turns: avg('turns'), s: avg('s'), recoveries: avg('recoveries'), ok: avg('ok') } : null, last: live.length ? { ...live[live.length - 1] } : null, prior: PRIORS[cls] ? { ...PRIORS[cls][route], n: PRIOR_N, from: `재벤치 ${PRIORS[cls].task}` } : null };
       }
       return out;
     },
     /** 규칙이 고른 길을 실측이 뒤집나 — 근거 글과 함께 */
+    /**
+     * 규칙이 고른 길을 실측이 뒤집나 — 근거 글과 함께(검토 E2):
+     *  성공 = 도구 오류·결과 불명 없이 끝난 부름(빨리 실패한 부름은 성공률에만 들어가고 비용에는 안 들어감 — 싸 보이지 않음)
+     *  뒤집기 = 양쪽 성공 표본 ≥ 3 · 다른 길 성공률이 1이고 규칙 길보다 낮지 않음 · 다른 길의 **마지막 부름이 성공** · 성공 부름 비용 0.8배 미만
+     *  다른 길의 최근 부름이 실패하면 규칙 길로 돌아감(한 길에 고착되지 않게 — 규칙 길 표본이 다시 쌓임)
+     */
     verdict(cls, ruled) {
-      const st = this.stats(cls), other = ruled === 'direct' ? 'code-mode' : 'direct';
-      const a = st[ruled], b = st[other];
-      if (a.n >= 3 && b.n >= 3 && a.live && b.live) {
-        const dims = ['turns', 's', 'recoveries'];
-        const ca = normCost(a.live, dims), cb = normCost(b.live, dims);
-        if ((b.live.ok ?? 0) >= (a.live.ok ?? 0) && cb.cost < ca.cost * 0.8) return { flip: other, why: `실측 피드백(이 실행 n=${a.n}/${b.n}): ${other} 비용 ${cb.cost} < ${ruled} ${ca.cost}(${ca.dims.join('·')}) · 성공률 같거나 높음 → ${other}` };
-        return { flip: null, why: `실측 피드백(이 실행 n=${a.n}/${b.n}): 규칙 길 유지(${ruled} ${ca.cost} · ${other} ${cb.cost})` };
+      const other = ruled === 'direct' ? 'code-mode' : 'direct';
+      const R0 = (rows.get(cls) || {});
+      const a = R0[ruled] || [], b = R0[other] || [];
+      if (a.length >= 3 && b.length >= 3) {
+        const rate = (xs) => xs.reduce((n, x) => n + (x.ok ? 1 : 0), 0) / xs.length;
+        const okOnly = (xs) => xs.filter((x) => x.ok);
+        const mean = (xs) => ({ turns: xs.reduce((n, x) => n + x.turns, 0) / xs.length, s: xs.reduce((n, x) => n + x.s, 0) / xs.length, recoveries: xs.reduce((n, x) => n + (x.recoveries || 0), 0) / xs.length });
+        const ra = rate(a), rb = rate(b), sa = okOnly(a), sb = okOnly(b), lastB = b[b.length - 1];
+        const tag = `실측 피드백(이 실행 n=${a.length}/${b.length} · 성공률 ${ruled} ${ra.toFixed(2)} · ${other} ${rb.toFixed(2)})`;
+        if (!lastB.ok) return { flip: null, why: `${tag}: ${other}의 최근 부름이 실패 → 규칙 길(${ruled})` };
+        if (rb < 1 || rb < ra) return { flip: null, why: `${tag}: ${other} 성공률이 낮음 → 규칙 길(${ruled})` };
+        if (sa.length >= 3 && sb.length >= 3) {
+          const dims = ['turns', 's', 'recoveries'];
+          const ca = normCost(mean(sa), dims), cb = normCost(mean(sb), dims);
+          if (cb.cost < ca.cost * 0.8) return { flip: other, why: `${tag}: 성공 부름 비용 ${other} ${cb.cost} < ${ruled} ${ca.cost}(${ca.dims.join('·')}) → ${other}` };
+          return { flip: null, why: `${tag}: 규칙 길 유지(성공 부름 비용 ${ruled} ${ca.cost} · ${other} ${cb.cost})` };
+        }
+        return { flip: null, why: `${tag}: 성공 표본이 모자람 → 규칙 길(${ruled})` };
       }
-      if (a.prior && b.prior) {
+      const st = this.stats(cls); const pa = st[ruled].prior, pb = st[other].prior;
+      if (pa && pb) {
         const dims = ['tokensK', 'turns', 's'];
-        const ca = normCost(a.prior, dims), cb = normCost(b.prior, dims);
-        return { flip: null, why: `재벤치 기준(${a.prior.from} n=${PRIOR_N}): ${ruled} ≈${ca.cost} · ${other} ≈${cb.cost}(정규화 — 토큰·왕복·시간)` };
+        const ca = normCost(pa, dims), cb = normCost(pb, dims);
+        return { flip: null, why: `재벤치 기준(${pa.from} n=${PRIOR_N}): ${ruled} ≈${ca.cost} · ${other} ≈${cb.cost}(정규화 — 토큰·왕복·시간)` };
       }
       return { flip: null, why: '이 꼴의 실측 없음 — 규칙대로' };
     },
@@ -203,7 +228,12 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
       if (v.flip) route = v.flip;
     } else { route = requested; reasons.push(`사람이 고름: ${requested === 'direct' ? 'Direct' : 'Code Mode'}${set.once ? '(이번 부름 한 번 — AI 카드 전환)' : ''}`); if (rule.route !== route) reasons.push(`참고 — 규칙이라면 ${rule.route === 'direct' ? 'Direct' : 'Code Mode'}: ${rule.why[0]}`); }
     // 결과 불명 쓰기(D5-T05): 그 앱을 쓰는 부름은 읽기로 확인 먼저 — Code Mode 안에서는 '읽고 확인'을 막을 자리가 없어 Direct로
-    const held = [...pending.entries()].filter(([a]) => !s.live.length || s.live.includes(a) || cap.directApps.includes(a)).map(([a, p]) => ({ app: a, ...p }));
+    // '*' = 앞 부름 Code Mode 안에서 결과 불명이 났는데 어느 앱인지 모름 → 이 부름의 모든 앱을 읽어 확인부터(보수적)
+    const held = [];
+    for (const [a, p] of pending.entries()) {
+      if (a === '*') { for (const x of (s.live.length ? s.live : cap.directApps)) if (!held.some((h) => h.app === x)) held.push({ app: x, ...p, any: true }); continue; }
+      if (!s.live.length || s.live.includes(a) || cap.directApps.includes(a)) if (!held.some((h) => h.app === a)) held.push({ app: a, ...p });
+    }
     if (held.length) {
       if (route === 'code-mode' && requested === 'code-mode') { status = 'blocked'; reasons.push(`앞 부름의 결과 불명 쓰기(${held.map((h) => h.app).join(', ')})를 먼저 읽어 확인해야 함 — Code Mode로 다시 보내지 않음 · Direct나 Auto로 확인`); }
       else { if (route === 'code-mode') reasons.push('결과 불명 쓰기 확인이 먼저 → 이번 부름은 Direct(읽기로 확인 · 다시 보내지 않음)'); route = 'direct'; reasons.push(`복구 먼저: ${held.map((h) => h.app).join(', ')} — 읽기 도구로 확인하기 전 그 앱 쓰기는 거절`); }
@@ -227,21 +257,60 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
     return { tools: keepTools, route: r, cm: route === 'code-mode' && status !== 'blocked', blocked: status === 'blocked', why: status === 'blocked' ? reasons[reasons.length - 1] : '' };
   }
 
+  /** 결과 불명 쓰기 하나 — **그 부름에도 바로**(검토 E1: 예전엔 다음 부름만 막아 같은 부름 안 재전송이 허브에 두 번 감) + 다음 부름에도(pending) */
+  function markUnknown(run, app) {
+    const r = run.route, key = app || '*', m = r.metrics;
+    m.unknown++;
+    pending.set(key, { at: now(), run: run.id, n: ((pending.get(key) || {}).n || 0) + 1 });
+    if (key === '*') { r.cmHalt = true; return; }
+    const h = r.held.find((x) => x.app === key);
+    if (h) { h.checked = false; h.n = (h.n || 0) + 1; h.from = run.id; } else r.held.push({ app: key, n: 1, from: run.id, inCall: true });
+  }
+  /** 결과 불명 확인 전 그 앱 쓰기 거절(바깥 부름·Code Mode 안 부름 같은 규칙) */
+  function guard(r, name) {
+    const app = toolApp(name);
+    if (app && !isRead(name) && r.held.some((h) => h.app === app && !h.checked)) { r.metrics.rejected++; return { isError: true, text: `readback-first: ${app} 쓰기의 결과를 모름(보냈는데 답 없음) — 먼저 읽기 도구로 지금 상태를 확인하세요. 같은 쓰기를 다시 보내지 않습니다.` }; }
+    return null;
+  }
+  function afterRead(r, name, res) {
+    const app = toolApp(name);
+    if (app && isRead(name) && res && !res.isError) { r.metrics.reads++; for (const h of r.held) if (h.app === app) h.checked = true; pending.delete(app); }
+  }
+  const active = (r) => r && r.selectedRoute !== 'hybrid' && r.selectedRoute !== 'none';
+
   /** onConn의 부름 하나를 감쌈: 이 부름 길에 없는 도구 거절 · 결과 불명 쓰기 확인 전 그 앱 쓰기 거절 · 결과 기록 */
   async function call(run, name, args, exec) {
     const r = run && run.route;
-    if (!r || r.selectedRoute === 'hybrid' || r.selectedRoute === 'none') return exec(name, args);
+    if (!active(r)) return exec(name, args);
     const m = r.metrics;
     if (!run.routeTools || !run.routeTools.has(name)) { m.rejected++; return { isError: true, text: `route: ${name}은(는) 이 부름의 길(${r.selectedRoute})에 없는 도구예요 — 다른 길은 AI 카드에서 다음 부름으로 전환` }; }
-    const app = toolApp(name);
-    const read = isRead(name);
-    if (app && !read && r.held.some((h) => h.app === app && !h.checked)) { m.rejected++; return { isError: true, text: `readback-first: 앞 부름에서 ${app} 쓰기의 결과를 모름(답 없음) — 먼저 읽기 도구로 지금 상태를 확인하세요. 같은 쓰기를 다시 보내지 않습니다.` }; }
+    const g = guard(r, name); if (g) return g;
+    if (name === 'cm_execute' && r.cmHalt) { m.rejected++; return { isError: true, text: 'readback-first: 이 부름의 Code Mode 실행에서 결과 모르는 쓰기가 났어요 — 같은 실행을 다시 보내지 않습니다. cm_inspect로 그 run을 확인하세요(다음 부름은 읽어 확인부터).' }; }
     m.toolCalls++;
+    const before = m.unknown;
     const res = await exec(name, args);
-    if (res && res.unknown) { m.unknown++; if (app) pending.set(app, { at: now(), run: run.id, n: ((pending.get(app) || {}).n || 0) + 1 }); }
-    if (read && app && res && !res.isError) { m.reads++; for (const h of r.held) if (h.app === app) h.checked = true; if (pending.has(app) && pending.get(app).run !== run.id) pending.delete(app); }
-    if (name === 'cm_execute' && res && !res.isError) { try { const j = JSON.parse(res.text); if (j && j.runId && (j.state === 'preview' || j.status === 'preview')) r.candidates.push(j.runId); } catch { /* 글 답 */ } }
-    if (res && res.isError) m.errors = (m.errors || 0) + 1;
+    if (res && res.unknown) markUnknown(run, toolApp(name));
+    else if (res && res.isError) m.errors = (m.errors || 0) + 1;
+    afterRead(r, name, res);
+    if (name === 'cm_execute' && res) {
+      let j = null; try { j = JSON.parse(res.text); } catch { /* 글 답 */ }
+      const txt = String(res.text || '');
+      // Code Mode 안 결과 불명: 안쪽 부름(session 길 — inner)이 이미 앱을 기록했거나, 답에 unknown·blocked가 보이면(Blender native 길 등 앱을 모름) '*'
+      const cmUnknown = m.unknown > before || /"status"\s*:\s*"unknown"/.test(txt) || (j && (j.status === 'unknown' || j.state === 'blocked'));
+      if (cmUnknown) { r.cmHalt = true; if (m.unknown === before) markUnknown(run, null); }
+      if (!res.isError && j && j.runId && (j.state === 'preview' || j.status === 'preview')) r.candidates.push(j.runId);
+    }
+    return res;
+  }
+
+  /** Code Mode 안쪽 부름(broker mcp 길 → ai-mcp session().call): 같은 결과 불명 규칙(검토 E1) — 길 검사는 바깥 cm_execute가 이미 함 */
+  async function inner(run, name, args, exec) {
+    const r = run && run.route;
+    if (!active(r)) return exec(name, args);
+    const g = guard(r, name); if (g) return g;
+    const res = await exec(name, args);
+    if (res && res.unknown) markUnknown(run, toolApp(name));
+    afterRead(r, name, res);
     return res;
   }
 
@@ -252,10 +321,12 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
     const m = r.metrics; m.ms = now() - run.started;
     if (r.selectedRoute === 'blocked') r.status = 'blocked';
     else if (r.selectedRoute !== 'hybrid' && r.selectedRoute !== 'none') {
-      r.status = m.unknown ? 'unknown-write' : m.errors && !m.toolCalls ? 'failed' : 'done';
-      feedback.add(r.class, r.selectedRoute, { turns: m.toolCalls + 1, s: m.ms / 1000, recoveries: m.unknown, ok: m.unknown ? 0 : 1 });
+      const okCalls = m.toolCalls - (m.errors || 0) - m.unknown; // 성공 = 도구 오류·결과 불명 없이 끝남(검토 E2 — 예전엔 오류 부름도 done·성공 1)
+      r.status = m.unknown ? 'unknown-write' : m.errors && okCalls <= 0 ? 'failed' : m.errors ? 'done-with-errors' : 'done';
+      if (m.toolCalls > 0) feedback.add(r.class, r.selectedRoute, { turns: m.toolCalls + 1, s: m.ms / 1000, recoveries: m.unknown, ok: r.status === 'done' ? 1 : 0 });
     }
     if (rec && rec.lost) for (const a of Object.keys(rec.lost)) if (rec.lost[a]) pending.set(a, { at: now(), run: run.id, n: rec.lost[a] });
+    r.halted = !!r.cmHalt;
     lastRun = { id: run.id, route: r.selectedRoute, candidates: r.candidates.slice() };
     hist.push(view(run)); if (hist.length > 50) hist.shift();
     return r;
@@ -267,7 +338,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
     return { ...r, reasons: r.reasons.slice(), held: r.held.map((h) => ({ ...h })), candidates: r.candidates.slice(), metrics: { ...r.metrics }, pending: [...pending.keys()] };
   }
 
-  return { begin, call, end, view, history: () => hist.slice(), feedback, pending: () => new Map(pending), arm: (run, tools) => { run.routeTools = new Set(tools.map((t) => t.name)); } };
+  return { begin, call, inner, end, view, history: () => hist.slice(), feedback, pending: () => new Map(pending), arm: (run, tools) => { run.routeTools = new Set(tools.map((t) => t.name)); } };
 }
 
 module.exports = { POLICY, MODES, PRIORS, NORM, signalsOf, ruleRoute, capabilitiesOf, createFeedback, createTaskRouter, estimateOf, normCost, isRead, toolApp };

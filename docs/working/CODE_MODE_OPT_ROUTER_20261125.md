@@ -133,3 +133,8 @@ Implemented by: Claude(claude/cmo-router) · Reviewed by: 없음(독립 검토 �
 **시험 등급:** `desktop/cm-task-route.test.cjs` — T01·T02·T03·T04 규칙 = 단위(재벤치 실제 프롬프트) · T03·T04·T05·T06 부름 = 진짜 createAiMcp·쓰기 façade·QuickJS + 상태 있는 가짜 Max 허브 · T07 = 재벤치 실측을 라우터가 고른 칸으로 다시 셈(복합 M01·M03 평균 입력 토큰·왕복 A 대비 절반 미만 · 단순 과제 A 그대로 · 성공률 같음 · 전체 평균 H보다 낮음) — **새 측정 아님**. 화면 = `code-mode-setting.test.ts`·`ai-route-line.test.tsx`(단위) · `e2e/code-mode-setting.spec.ts`·`e2e/d5-route-card.spec.ts`(e2e-fake 다리). 벤치 arm R 배선 = 가짜 CLI + 진짜 pd-serve(B04 Direct·B06 Code Mode).
 
 **남은 것:** D5-T08(라우터 비용 포함 PC 실모델 재벤치 · 새 과제·Pd·TD) — 구독 한도 안·종량제 0·자동 재시도 0, PC 에이전트와 겹치지 않게 총괄 확인 뒤. 실측 피드백 디스크 보관. 부름 안 전환(list_changed 확인 뒤). TD 과제(B03·M02)는 하네스에 TD가 없어 미측정.
+
+### D5 검토 1차 고침(REVIEW_CLAUDE_D4D5_1_20261202 · REVISE)
+- E1: 결과 불명 쓰기를 **그 부름에도 바로** held에 넣음(같은 부름 안 재전송 거절 · 허브 1번). Code Mode 안쪽 부름(broker mcp 길 → ai-mcp session().call)도 같은 규칙(`TR.inner`). cm_execute 답에 unknown·blocked가 보이고 앱을 모르면(Blender native 길 등) 보수적으로 그 부름의 다음 cm_execute를 거절하고 다음 부름은 모든 앱 읽기 먼저('*').
+- E2: 성공 = 도구 오류·결과 불명 없이 끝난 부름(status done) — 오류 부름은 failed/done-with-errors. 비용은 성공 부름만으로 비교(빨리 실패해도 싸 보이지 않음). 뒤집기는 다른 길 성공률 1·마지막 부름 성공일 때만, 다른 길의 최근 부름이 실패하면 규칙 길로 돌아감(고착 없음).
+- E5: '→·보내' 낱말 + 엔진 둘만으로는 의존 아님 — 한 곳에서 읽거나 잰 값을 다른 곳에 쓰는 말이 있어야 Code Mode. 정해진 값 한 번 보내기·사람이 의존 없다고 적은 요청은 Direct.

@@ -8,7 +8,7 @@ import type { GraphNode } from '../model/types.ts'
 import { parseEventOps } from '../model/event-ops.ts'
 import { isMeshRead } from '../loop/mesh.ts'
 import { replaceNodeOps } from '../loop/mesh-gate.ts'
-import { eventOpMissed } from '../loop/event-ops-live.ts'
+import { eventOpGens, eventOpMissed } from '../loop/event-ops-live.ts'
 import { transaction } from './editing.ts'
 
 export function EventOpsField({ node, store, onError }: { node: GraphNode; store: DocumentStore; onError: (m: string) => void }) {
@@ -31,7 +31,7 @@ export function EventOpsField({ node, store, onError }: { node: GraphNode; store
     <label>사건 연산(Pd 사건 — bang·symbol·list·수를 잃지 않고) <input aria-label="사건 연산 글" spellCheck={false} value={text} placeholder="비우면 마지막 수 값 · 예: route go | counter"
       onChange={(e) => setDraft({ base: cur, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') apply() }} /></label>
     <button disabled={!!bad || text.trim() === cur} onClick={apply}>적용(실행 취소 한 칸)</button>
-    {bad && <small className="music-warn" role="note">{bad}</small>}
-    <small className="muted"> 앞: filter 선택자|낱말 · route 낱말 · delay ms / 끝: counter · sh · pulse ms · trigger · state · 처리기 보고(약 85 ms) 단위로 갱신{eventOpMissed(node.id) ? ` · 보관이 밀려 못 받은 사건 ${eventOpMissed(node.id)}` : ''}</small>
+    {bad && <small className="music-warn" role="note">{bad}{text === cur ? ' — 이 노드의 사건 연산은 꺼져 있어요(작품에 적힌 글은 그대로 둠 · 고치거나 비우면 다시 켜짐)' : ''}</small>}
+    <small className="muted"> 앞: filter 선택자|낱말 · route 낱말 · delay ms / 끝: counter · sh · pulse ms · trigger · state · 처리기 보고(약 85 ms) 단위로 갱신{eventOpMissed(node.id) ? ` · 보관이 밀려 못 받은 사건 ${eventOpMissed(node.id)}` : ''}{eventOpGens(node.id) ? ` · 처리기 다시 시작 ${eventOpGens(node.id)}번(새 세대 첫 사건 앞은 셈하지 않음)` : ''}</small>
   </div>
 }

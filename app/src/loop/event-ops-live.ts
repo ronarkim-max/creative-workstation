@@ -9,7 +9,6 @@ import { evStateNew, feed, fromPd, parseEventOps, read, type EvPlan, type EvStat
 import { pdOut } from './pd-out.ts'
 
 const live = new Map<NodeId, { text: string; plan: EvPlan; st: EvState; cur: { gen: number; seq: number } | null }>()
-const gseq = (gen: number, seq: number) => gen * 1e9 + seq // 처리기 세대가 바뀌어도 차례가 이어지게(세대 안 seq는 1e9 미만)
 
 /** 그 받기 노드의 지금 값(처리기 시계가 아직 없으면 undefined → 0) */
 export function eventOpValue(id: NodeId, path: string, chan: string, text: string): number | undefined {
@@ -18,15 +17,17 @@ export function eventOpValue(id: NodeId, path: string, chan: string, text: strin
     const plan = parseEventOps(text); if ('error' in plan) return undefined
     const past = pdOut.events(path, null, chan), last = past.at(-1)
     x = { text, plan, st: evStateNew(), cur: last ? { gen: last.gen, seq: last.seq } : null }
-    if (last) x.st.seq = gseq(last.gen, last.seq)
+    if (last) { x.st.gen = last.gen; x.st.seq = last.seq } // 그 뒤 사건부터(세대·차례 따로 — 검토 E3)
     live.set(id, x)
   }
   const now = pdOut.now(), sr = now?.sr ?? 48000
   const evs = pdOut.events(path, x.cur, chan)
-  if (evs.length) { const l = evs.at(-1)!; x.cur = { gen: l.gen, seq: l.seq }; feed(x.plan, x.st, evs.map((e) => fromPd({ seq: gseq(e.gen, e.seq), frame: e.frame, sel: e.sel, atoms: e.atoms })), sr) }
+  if (evs.length) { const l = evs.at(-1)!; x.cur = { gen: l.gen, seq: l.seq }; feed(x.plan, x.st, evs.map((e) => fromPd({ gen: e.gen, seq: e.seq, frame: e.frame, sel: e.sel, atoms: e.atoms })), sr) }
   return now ? read(x.plan, x.st, now.frame, sr) : undefined
 }
 /** 진단·화면: 그 노드가 못 받은(보관이 밀린) 사건 수 */
 export const eventOpMissed = (id: NodeId) => live.get(id)?.st.missed ?? 0
+/** 진단·화면: 그 노드가 본 처리기 세대 바뀜 수(새 세대 첫 사건 앞은 셈하지 않았다는 뜻) */
+export const eventOpGens = (id: NodeId) => live.get(id)?.st.gens ?? 0
 /** 시험: 상태 비움 */
 export const eventOpsReset = () => live.clear()
