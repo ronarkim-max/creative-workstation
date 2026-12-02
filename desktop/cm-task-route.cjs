@@ -225,7 +225,8 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
     if (l && l.ok) { for (const e of l.entries) if (Array.isArray(e) && ENGINES.includes(e[0]) && e[1] && typeof e[1] === 'object') pending.set(e[0], { ...e[1], restored: true }); }
     else for (const a of ENGINES) pending.set(a, { at: now(), run: null, n: 1, why: 'restore-failed', restored: true });
   }
-  const persist = () => { if (disk) disk.save([...pending.entries()].map(([a, p]) => [a, { at: p.at, run: p.run, n: p.n, why: p.why || 'unknown' }])); };
+  let saveOk = true; // 검토 4차 D5-4-1: 저장이 실패하면 카드가 '다시 켜면 잃음'이라고 말함(예전엔 디스크가 있기만 하면 저장됨처럼 보였음)
+  const persist = () => { if (disk) { try { saveOk = disk.save([...pending.entries()].map(([a, p]) => [a, { at: p.at, run: p.run, n: p.n, why: p.why || 'unknown' }])) !== false; } catch { saveOk = false; } } };
   const setPending = (app, p) => { pending.set(app, p); persist(); };
   const clearPending = (app) => { if (pending.delete(app)) persist(); };
   const hist = []; // TaskRoute 기록(최근 50)
@@ -376,7 +377,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
   /** 화면(AI 카드)이 보는 꼴 — 이유·실제 길·비용(추정/실측 구분)·전환/복구 상태 */
   function view(run) {
     const r = run && run.route; if (!r) return null;
-    return { ...r, reasons: r.reasons.slice(), held: r.held.map((h) => ({ ...h })), candidates: r.candidates.slice(), metrics: { ...r.metrics }, pending: [...pending.keys()], persist: !!disk };
+    return { ...r, reasons: r.reasons.slice(), held: r.held.map((h) => ({ ...h })), candidates: r.candidates.slice(), metrics: { ...r.metrics }, pending: [...pending.keys()], persist: !!disk && saveOk, ...(disk && !saveOk ? { saveFailed: true } : {}) };
   }
 
   return { begin, call, inner, end, view, history: () => hist.slice(), feedback, pending: () => new Map(pending), arm: (run, tools) => { run.routeTools = new Set(tools.map((t) => t.name)); } };

@@ -54,6 +54,7 @@ const DESKTOP_WRITES: Record<string, string> = {
   'bridge-home.cjs': 'TD 다리 스크립트의 고정 사본(~/Documents/Creative-Workstation/bridge · 지금 판 파일을 지문 확인해 채움 · 사람이 고친 파일은 덮지 않고 .new — CW-BRIDGE-HOME · 다리 코드뿐)',
   'blend-near.cjs': 'OPEN-BLEND-NEAR-01: 작품 파일을 열 때 빠진 앱 관리 사본을 작품 파일 옆(같은 폴더·한 단계 아래) 지문이 같은 .blend에서 복사(userData/blend-scenes/<sha256>.blend — 원본은 읽기만)',
   'sample-store.cjs': 'FX-05 가져온 WAV 샘플의 앱 관리 사본(userData/samples/<sha256>.wav — 사람이 고른 원본을 읽기만 해 복사(경로가 없으면 화면이 준 바이트를 지문 확인 뒤) · 다시 열 때 사본이 없으면 원래 경로에서 지문이 같을 때만 다시 들임 · 깨진 사본은 .broken으로 옆에 · 사람이 고른 원래 경로 목록 userData/samples/picked.json(지문 → 경로 8개까지 — 작품 파일에 적힌 경로는 여기 있을 때만 읽음, 검토 11-26) · 사용자 11-26 "앱 관리 사본")',
+  'cm-task-route.cjs': 'AI 부름의 결과 불명 쓰기 기록(userData/cm-pending.json — 앱 설정·안전 기록 · 바뀔 때마다 · 데스크톱을 다시 켜도 그 앱을 읽어 확인하기 전 쓰기를 막음 · D5-T05)',
   'blend-store.cjs': '내장 Blender 장면의 앱 관리 사본(userData/blend-scenes/<sha256>.blend — 사람이 고른 원본을 읽기만 해 복사 · 편집은 작품 기록에 있고 사본에는 저장하지 않음 · BLEND-EMBED-01)',
   'ai-mcp.cjs': 'AI 부름 하나의 MCP 설정 파일(운영체제 임시 폴더 cw-ai-mcp-*/mcp.json · 다리 포트·일회용 비밀 · 부름이 끝나면 지움 — AI-MCP-01)',
   'ai-models.cjs': 'AI 역할별 모델 고르기(앱 설정 userData/ai-models.json · 작품과 따로 · AI-MODELS-02)', 'boot-log.cjs': '켤 때 기록(진단)', 'connections-live-max.cjs': 'Live로 보낼 소리 파일·Max 규칙 패치(있는 파일은 덮지 않음)', 'library-store.cjs': '라이브러리 파일 저장소(작품 데이터)',
