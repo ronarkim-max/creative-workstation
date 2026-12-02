@@ -130,7 +130,7 @@ function aiMcpWriteHook({ on: on0 = () => codeModeWriteOn(), mode = null, car, w
     freeze,
     /** 그 부름의 도구 목록에 쓰기 façade(읽기 façade의 cm_execute를 쓰기 쪽으로 바꿈) + CM-06 실험·절차 목록 */
     tools(tools, av, m = freeze()) {
-      if (!m.write) return tools;
+      if (!m.write || !tools.length) return tools; // 쓸 MCP 도구가 하나도 없으면 안 붙임(→ 지금 방식 · CM-08 기본 켬 12-02)
       if (av) lastAv = av;
       const inspect = { name: 'cm_inspect', description: 'Code Mode: status, journal and diff of a run started by cm_execute in this session.', inputSchema: { type: 'object', properties: { runId: { type: 'string' } }, required: ['runId'] } };
       const { CREATE_TOOLS } = require('./cm-create.cjs');

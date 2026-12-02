@@ -23,7 +23,17 @@ const saved = { a: process.env.CW_CODE_MODE, b: process.env.CW_CODE_MODE_WRITE }
 test.beforeEach(() => { delete process.env.CW_CODE_MODE; delete process.env.CW_CODE_MODE_WRITE; S.state.on = false; });
 test.after(() => { if (saved.a !== undefined) process.env.CW_CODE_MODE = saved.a; if (saved.b !== undefined) process.env.CW_CODE_MODE_WRITE = saved.b; S.state.on = false; });
 
-test('기본 끔 · IPC 모양 검사 · 환경변수는 그대로(설정이 끄지 않음)', async () => {
+test('CM-08 12-02 임시 기본 켬(과제별 라우터 대기): 새로 띄운 데스크톱은 화면이 보내기 전에도 하이브리드 · 화면이 끔을 보내면 끔', async () => {
+  const k = require.resolve('./cm-setting.cjs'); const old = require.cache[k]; delete require.cache[k];
+  try {
+    const F = require('./cm-setting.cjs');
+    assert.deepEqual(F.view(), { on: true, env: 'off', effective: { hybrid: true, write: true } });
+    const h = {}; F.setupCodeModeSetting({ ipcMain: { handle: (ch, fn) => { h[ch] = fn; } }, assertTrustedFrame: () => {} });
+    assert.deepEqual(h['cw:code-mode-set']({}, { on: false }).effective, { hybrid: false, write: false });
+  } finally { require.cache[k] = old; }
+});
+
+test('끔 · IPC 모양 검사 · 환경변수는 그대로(설정이 끄지 않음)', async () => {
   const i = ipc();
   assert.deepEqual(await i.get(), { on: false, env: 'off', effective: { hybrid: false, write: false } });
   assert.equal(Object.keys(h0()).join(), 'cw:code-mode-set', '채널은 set 하나');

@@ -208,7 +208,7 @@ test('ai-mcp: CW_CODE_MODE 꺼짐이면 도구 목록에 cm_ 없음 · 켜면(hy
   const car = { status: () => ({ kind: 'embedded', state: 'ready', opened: 'scene.blend' }), internal: async (r) => (r.action === 'log' ? { ok: true, entries: [] } : r.action === 'command' ? { ok: true, answer: { status: 'success', result: { name: 'Scene', objects: [{ name: 'Cube' }] } } } : { ok: true, listening: true }) };
   const off = createAiMcp({ car, node: () => ({ command: process.execPath }), codeMode: false });
   const p0 = await off.prepare({ apps: ['blender'] }); assert.ok(!p0.tools.some((t) => t.startsWith('cm_'))); await p0.finish();
-  const on = createAiMcp({ car, node: () => ({ command: process.execPath }), codeMode: true });
+  const on = createAiMcp({ car, node: () => ({ command: process.execPath }), codeMode: true, codeModeWrite: false }); // 읽기 façade 시험(CM-08 12-02 기본 켬이 쓰기를 켜지 않게 고정)
   const p1 = await on.prepare({ apps: ['blender'] });
   assert.ok(p1.tools.includes('cm_execute') && p1.allowed.includes('mcp__cw__cm_execute'));
   const run = on._run();

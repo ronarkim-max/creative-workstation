@@ -32,7 +32,10 @@ test('lower: 형식 있는 인자만 앱이 쓴 bpy 글로(이름은 JSON 글자
   for (const bad of [{ object: '', channel: 'location', value: [0, 0, 0] }, { object: 'a\nimport os', channel: 'location', value: [0, 0, 0] }, { object: '__x', channel: 'location', value: [0, 0, 0] },
     { object: 'a', channel: 'data', value: [0, 0, 0] }, { object: 'a', channel: 'scale', value: [0, 0] }, { object: 'a', channel: 'scale', value: [0, 0, NaN] }, { object: 'a', channel: 'scale', value: [0, 0, 1e9] }]) assert.throws(() => blenderTransformCode(bad));
   for (const c of WRITE_CAPS.filter((x) => x.effect !== 'read')) assert.notEqual(c.rollback, 'none', `${c.id}: 되돌릴 길이 있어야 함`);
-  assert.equal(codeModeWriteOn({}), false, '기본 꺼짐'); assert.equal(codeModeWriteOn({ CW_CODE_MODE: 'hybrid-preview' }), false); assert.equal(codeModeWriteOn({ CW_CODE_MODE: 'hybrid-preview', CW_CODE_MODE_WRITE: '1' }), true);
+  const S = require('./cm-setting.cjs'), was = S.state.on;
+  assert.equal(codeModeWriteOn({}), true, 'CM-08 12-02 임시 기본 켬(과제별 라우터 대기)');
+  S.state.on = false; // 화면이 끔을 보낸 뒤 = 환경변수만(예전 뜻)
+  try { assert.equal(codeModeWriteOn({}), false, '끔'); assert.equal(codeModeWriteOn({ CW_CODE_MODE: 'hybrid-preview' }), false); assert.equal(codeModeWriteOn({ CW_CODE_MODE: 'hybrid-preview', CW_CODE_MODE_WRITE: '1' }), true); } finally { S.state.on = was; }
   assert.deepEqual(WRITE_TOOLS.map((t) => t.name), ['cm_execute', 'cm_rollback'], 'AI에게 commit 도구는 없음(채택은 사람)');
 });
 

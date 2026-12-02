@@ -7,7 +7,8 @@
  *  - 기억은 화면 쪽(이 컴퓨터 localStorage) — 여기는 메모리만(앱을 켤 때 화면이 다시 보냄). 디스크에 안 씀.
  *  - 읽는 때: AI 부름(prepare) **시작 때 한 번**(cm-write-facade freeze → ai-mcp run.cmMode) — 그 부름 끝까지 고정(도는 중 바꿔도 그 부름의 도구 목록·권한·후보 정리 길은 그대로) · 다음 AI 부름부터 새 값.
  */
-const state = { on: false, at: 0 };
+// CM-08 12-02 사용자 답 '과제별 라우터 (권장)' — 라우터(새 기능 · GPT 설계 대기) 전까지 **임시 기본 켬**(H). 화면이 기억한 끔을 보내면 끔.
+const state = { on: true, at: 0 };
 
 const hybridOn = (env = process.env) => env.CW_CODE_MODE === 'hybrid-preview' || state.on;
 const writeOn = (env = process.env) => (env.CW_CODE_MODE === 'hybrid-preview' && env.CW_CODE_MODE_WRITE === '1') || state.on;

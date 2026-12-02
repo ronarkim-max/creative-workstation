@@ -153,7 +153,8 @@ test('설치한 Blender MCP를 못 띄우면 같은 명령을 사이드카에 �
   try {
     await c.postLocalAI({ model: 'cli:claude', messages: [{ role: 'user', content: 'x' }], format: {} });
     const log = JSON.parse(fs.readFileSync(LOG, 'utf8'));
-    assert.deepEqual(log.tools, ['blender_get_scene_info', 'blender_get_object_info', 'blender_execute_code']);
+    assert.deepEqual(log.tools.filter((t) => t.startsWith('blender_')), [ // CM-08 12-02 기본 켬: cm_* 도구가 함께 붙어도 직접 길 도구는 그대로
+      'blender_get_scene_info', 'blender_get_object_info', 'blender_execute_code']);
     assert.equal(log.calls[0].isError, false);
     assert.ok(car.seen.some((r) => r.action === 'command' && r.command.type === 'execute_code'));
     const last = c.aiMcpLast();

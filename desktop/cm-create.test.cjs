@@ -60,10 +60,12 @@ test('CM-06 도구·안내: AI 도구에 commit·등록 없음 · 켜졌을 때�
   assert.equal(off.note('base', [{ name: 'cm_execute' }]), 'base', '꺼지면 안내 그대로');
   assert.deepEqual(off.tools([{ name: 'a' }], {}), [{ name: 'a' }]);
   const on = aiMcpWriteHook({ on: true, car: null, work: null, sandbox: () => null });
-  const names = on.tools([], {}).map((t) => t.name);
+  const base = [{ name: 'blender_get_scene_info' }];
+  assert.deepEqual(on.tools([], {}), [], '쓸 MCP 도구가 하나도 없으면 Code Mode 도구도 안 붙임(→ 지금 방식 · CM-08 기본 켬 12-02)');
+  const names = on.tools(base, {}).map((t) => t.name);
   assert.ok(names.includes('cm_explore') && names.includes('cm_procedures') && names.includes('cm_execute'));
   assert.ok(!names.some((n) => /commit|adopt|register/.test(n)), `AI 도구에 채택·등록 없음: ${names}`);
-  assert.equal(on.note('base', on.tools([], {})), `base\n\n${CODE_MODE_NOTE}`);
+  assert.equal(on.note('base', on.tools(base, {})), `base\n\n${CODE_MODE_NOTE}`);
   assert.equal(on.note('base', []), 'base', 'cm_execute가 없는 부름에는 안내 안 붙음');
 });
 
