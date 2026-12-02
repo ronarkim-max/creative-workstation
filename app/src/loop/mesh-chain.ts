@@ -175,8 +175,8 @@ export class ChainTracker {
     else if (['rejected', 'cancelled', 'late-cancelled', 'stale-epoch', 'stale-graph'].includes(status)) { step.state = 'blocked'; step.why = reason ?? status }
   }
   /** 그물 밖 곁길(예: TD /cw/td → 앱 안 Pd [r 이름]) — 보냄까지만(적용 확인 길 없음) */
-  side(read: NodeId | null, program: string, label: string, value: number, at: number, why: string): ChainStep {
-    const st = this.send(`side:${label}`, program, value, at, read ? [read] : [], { originLabel: label })
+  side(read: NodeId | null, program: string, label: string, value: number, at: number, why: string, write: NodeId = `side:${label}`): ChainStep {
+    const st = this.send(write, program, value, at, read ? [read] : [], { originLabel: label }) // W2-AI: write = 단계 id(pd-chain pdInWrite — 그 단계의 다음 입력이 있으면 관찰로 짝)
     st.why = why
     return st
   }

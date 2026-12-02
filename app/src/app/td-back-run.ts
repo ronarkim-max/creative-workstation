@@ -12,6 +12,7 @@ import { PD_PREFIX, TD_BACK_PATH, TdBackValues, pdTdNames, tdBackKey, usesTdBack
 import type { Project } from '../model/types.ts'
 import { bumpChain, meshChain } from './mesh-chain-run.ts'
 import { isMeshRead } from '../loop/mesh.ts'
+import { pdInWrite, tdBackReadId } from '../loop/pd-chain.ts'
 import './connections.ts'
 
 export const tdBackValues = new TdBackValues()
@@ -39,11 +40,12 @@ export function applyTdBack(batch: unknown, doc: Project | undefined, at = Date.
     for (const name of took) if (want.has(name)) {
       musicTransport.pdSend(t.id, PD_PREFIX + name, b[name]!)
       // #119-C 다단 사건의 곁길: TD가 계산해 보낸 값 → 앱 안 Pd [r cw_td_이름] — 그물 받기가 같은 값을 읽으면 그 사건을 이어받음. 증거 = 보냄까지
-      const label = `${t.name || t.id} · Pd [r ${PD_PREFIX + name}]`, ms = performance.now()
-      if (meshChain.repeats(`side:${label}`, b[name]!)) continue
-      const read = doc ? doc.composition.nodeOrder.find((id) => { const n = doc.composition.nodes[id]; return isMeshRead(n) && n.external.program === 'td' && n.external.path === TD_BACK_PATH && 'chan' in n.external && n.external.chan === name }) ?? null : null
-      if (read) meshChain.observe(read, b[name]!, ms)
-      meshChain.side(read, 'pd', label, b[name]!, ms, '앱 안 Pd 처리기에 넘김 — Pd가 받아 적용했는지 돌려받는 길은 아직 없음(증거: 보냄)')
+      // W2-AI: 받기 노드가 없으면 가상 받기(tdback:<이름>)로 관찰 — TD 보냄의 다음 입력(pd-chain withPdHops) · 곁길 단계 id = pdInWrite(그 트랙 Pd [s cw_out_…] 받기가 구조로 닿으면 관찰로 짝)
+      const label = `${t.name || t.id} · Pd [r ${PD_PREFIX + name}]`, ms = performance.now(), write = pdInWrite(t.id, PD_PREFIX + name)
+      if (meshChain.repeats(write, b[name]!)) continue
+      const read = (doc ? doc.composition.nodeOrder.find((id) => { const n = doc.composition.nodes[id]; return isMeshRead(n) && n.external.program === 'td' && n.external.path === TD_BACK_PATH && 'chan' in n.external && n.external.chan === name }) : undefined) ?? tdBackReadId(name)
+      meshChain.observe(read, b[name]!, ms, `TD ${name} (/cw/td)`)
+      meshChain.side(read, 'pd', label, b[name]!, ms, '앱 안 Pd 처리기에 넘김(증거: 보냄 — 같은 트랙 Pd [s cw_out_…] 받기가 구조로 닿으면 그 값이 바뀌는 것으로 관찰)', write)
       bumpChain()
     }
   }
