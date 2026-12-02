@@ -12,6 +12,7 @@ import type { GraphNode, PortDomain, Project } from '../model/types.ts'
 import { defaultPictures, PD_OUT_PREFIX, pdTrackOfPath } from '../model/links.ts'
 import { fudiStatements, PD_LINK_MODULE, type PdGraph } from '../model/music-pd.ts'
 import { parsePd } from '../model/pd-record.ts'
+import { addPdHierarchy } from './one-graph-pd.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { wireIn, wireOut, type TdOp, type TdStructure } from './td-structure.ts'
 import type { GnGroup, GnRef } from './blend-sidecar.ts'
@@ -29,7 +30,8 @@ export type OneNode = { id: string; program: Program; label: string; type: strin
   /** 앱 노드 중 바깥 값 하나와 묶인 것: 받기(read)·보내기(write)·TD→Blender 잇기 끝(route-end)·Live/MIDI 입력(source) · 화면 자리 노드(pseudo) */
   role?: 'read' | 'write' | 'route-end' | 'source' | 'pseudo'
   /** role이 있으면 묶인 바깥 노드·포트 */ binds?: End
-  /** 구조에 없는 바깥 대상(그 프로그램 구조를 못 받았거나 경로가 없음) — 묶음을 숨기지 않으려고 자리만 */ ghost?: true }
+  /** 구조에 없는 바깥 대상(그 프로그램 구조를 못 받았거나 경로가 없음) — 묶음을 숨기지 않으려고 자리만 */ ghost?: true
+  /** RUE P2 Pd 계층: 이 상자를 품은 상자(하위 패치·정의) 노드 id · 깊이(맨 위 = 없음) */ within?: string; depth?: number }
 export type End = { node: string; port: string }
 export type EdgeKind = 'wire' | 'ref' | 'bind' | 'value' | 'picture' | 'name'
 export type OneEdge = { id: string; from: End; to: End; program: Program | 'cross'
@@ -246,6 +248,7 @@ export function buildOneGraph(input: OneGraphInput): OneGraph {
     for (const [a, o, b, i] of conns) {
       edge({ id: `pd:${t.id}:${a}.${o}>${b}.${i}`, from: { node: pdNodeId(t.id, a), port: `out:${o}` }, to: { node: pdNodeId(t.id, b), port: `in:${i}` }, via: 'internal', editable: true, kind: 'wire' })
     }
+    addPdHierarchy(t, (i) => pdNodeId(t.id, i), add, edge, port) // RUE P2: 하위 패치 안 · abstraction·[clone] 정의(정본이 있는 트랙만)
     // TD 되돌림 → [r cw_td_이름](이름으로 이어짐)
     for (const o of objs) {
       const nm = pdReceiveName(o)

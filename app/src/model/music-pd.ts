@@ -33,6 +33,8 @@ export const PD_IO_MAX = 8
 export interface PdDefRec { name: string; version: number; text: string; sha256: string; origin?: { path: string; sha256: string }; from?: number }
 
 export const PD_PATCH_MAX = 64000
+/** 정본(source)에서 나온 실행 글 상한 — 정본 상한(pd-defs PD_SOURCE_MAX)과 같은 크기 + `#X `·`__pdx` 머리 몫(커널은 256 KiB 미만만 받음) */
+export const PD_DERIVED_MAX = 256000
 
 /**
  * 기본 패치(W1 검토 ⑨ — 새 Pd 트랙부터 화음): [r cw_note] → [route 1 … PD_DEFAULT_VOICES] → 보이스마다 [unpack f f]
@@ -88,7 +90,8 @@ export function pdProblems(c: unknown, at: string): string[] {
   if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
   const derived = (c as { source?: unknown }).source !== undefined
   const tables = new Set(derived ? [...patch.matchAll(/(?:^|[;\n]\s*)(?:__send \S+ )?obj -?\d+ -?\d+ table (\S+)/g)].map((m) => m[1]!) : [])
-  if (patch.length > PD_PATCH_MAX) out.push(`${at}.patch: ${PD_PATCH_MAX}자까지`)
+  const max = derived ? PD_DERIVED_MAX : PD_PATCH_MAX // RUE P2: 정본에서 나온 실행 글은 정본 상한을 따름(그 판 생성기 글과 같아야 해 따로 지어낼 수 없음 — pd-defs pdStoreProblems)
+  if (patch.length > max) out.push(`${at}.patch: ${max}자까지`)
   // oxlint-disable-next-line no-control-regex -- 탭·줄바꿈만 허락하는 ASCII 검사
   if (/[^\x09\x0a\x0d\x20-\x7e]/.test(patch)) out.push(`${at}.patch: ASCII 글만(Pd FUDI)`)
   fudiStatements(patch).forEach((st, i) => {

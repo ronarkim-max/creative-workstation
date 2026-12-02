@@ -144,6 +144,7 @@ import { EXPR_WASM } from '../model/expr-wasm.ts'
 import { aiEvidence } from './ai-evidence.ts'
 import { useRustEngineCommand } from './rust-engine-setting.ts'
 import { useCodeModeCommand } from './code-mode-setting.ts'
+import { pdMigrateOnOpen } from './pd-migrate-open.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
@@ -393,7 +394,7 @@ function WorkspaceApp() {
       }
       const result = parseProject(text); if (!result.ok) { setError(openErrorMessage(result.error)); return }
       const near = await bringNearScenes(file, result.document); if (!isCurrent()) return; if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) { setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return } // OPEN-BLEND-NEAR-01: 없는 장면 사본은 작품 파일 옆 같은 지문 .blend에서
-      const replacement = createDocumentStore(result.document)
+      const replacement = createDocumentStore(result.document); pdMigrateOnOpen(replacement, notify) // RUE P2
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }
       workspace.setSelection([]); setGeneration(g => g + 1); causeProbe.clear(); setError(''); setObjSel(emptySelection()); setStarted(true); if (near) notify(near)
