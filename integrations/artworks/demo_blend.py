@@ -2,8 +2,9 @@
 
 사용자 12-02 09:40: 데모 5종은 "간단하고 작게" — 장점 하나가 보이면 된다(품질 반복 없음, PROGRAM-FIRST-01).
   demo-01 'Tower'(GN 'D1_Tower'): 원기둥 — Sides(3..32) · Height(0.5..4). 결과에서 눌러 고른 뒤 이 노드 값을 직접 고친다.
+  demo-05 'Orb'(GN 'D5_Orb'): demo-02와 같은 공 — 실시간 입력(OSC)이 Swell을 몲(그림 몫).
   demo-02 'Orb'(GN 'D2_Orb'): 공 — Swell(0..1)이 크기를 키움 → 잰 면적이 Pd [r cw_area]로(3D → 소리) · Pd 소리 크기가 Swell을 몲(소리 → 3D).
-쓰는 법: python(bpy 5.3) demo_blend.py demo-01|demo-02
+쓰는 법: python(bpy 5.3) demo_blend.py demo-01|demo-02|demo-05
 """
 import os
 import sys
@@ -51,8 +52,8 @@ def tower_group(mat):
     return t
 
 
-def orb_group(mat):
-    t, gi, go = group('D2_Orb', [('Swell', 'NodeSocketFloat', 0.2, 0.0, 1.0)])
+def orb_group(mat, name='D2_Orb'):
+    t, gi, go = group(name, [('Swell', 'NodeSocketFloat', 0.2, 0.0, 1.0)])
     sp = t.nodes.new('GeometryNodeMeshUVSphere'); sp.location = (-250, 100)
     sp.inputs['Segments'].default_value = 32; sp.inputs['Rings'].default_value = 16; sp.inputs['Radius'].default_value = 1.0
     ma = t.nodes.new('ShaderNodeMath'); ma.operation = 'MULTIPLY_ADD'; ma.location = (-250, -150)
@@ -71,7 +72,12 @@ def orb_group(mat):
 
 def build(which):
     sc = reset()
-    name, grp = ('Tower', tower_group(material('D1_Clay', (0.85, 0.45, 0.25)))) if which == 'demo-01' else ('Orb', orb_group(material('D2_Glow', (0.3, 0.6, 0.95))))
+    if which == 'demo-01':
+        name, grp = 'Tower', tower_group(material('D1_Clay', (0.85, 0.45, 0.25)))
+    elif which == 'demo-05':
+        name, grp = 'Orb', orb_group(material('D5_Glow', (0.95, 0.55, 0.3)), 'D5_Orb')
+    else:
+        name, grp = 'Orb', orb_group(material('D2_Glow', (0.3, 0.6, 0.95)))
     ob = bpy.data.objects.new(name, bpy.data.meshes.new(name)); sc.collection.objects.link(ob)
     ob.location = (0, 0, 1.0)
     mod = ob.modifiers.new('GeometryNodes', 'NODES'); mod.node_group = grp

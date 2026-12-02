@@ -6,9 +6,10 @@
  */
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { createSocket } from 'node:dgram'
 import { join } from 'node:path'
-import { ART, here, kit, keepTools, areaText, dump, tl, type Any, freshHome, importBlend, launch, openWork, setupDemoApp, settle, shot, stage, startBlank, teardownDemoApp, view } from './demo-real-kit.ts'
+import { ART, here, kit, keepTools, oscFloat, areaText, dump, tl, type Any, freshHome, importBlend, launch, openWork, setupDemoApp, settle, shot, stage, startBlank, teardownDemoApp, view } from './demo-real-kit.ts'
 
 test.beforeAll(() => { test.setTimeout(300_000); setupDemoApp() })
 test.afterAll(teardownDemoApp)
@@ -241,4 +242,84 @@ test('DEMO-04 규칙·시뮬레이션이 월드 타임라인을 따라 변함: �
     N.errors = errors
     expect(errors).toEqual([])
   } finally { dump('demo-04', N); console.log('DEMO-04', JSON.stringify(N)); await app.close().catch(() => undefined) }
+})
+
+/** WAV(16·24비트 정수 또는 32비트 실수) → 구간 RMS(초) */
+function wavRms(b: Buffer, from: number, to: number) {
+  expect(b.toString('ascii', 0, 4)).toBe('RIFF')
+  let i = 12, fmt = { ch: 2, sr: 48000, bits: 16, float: false }, data = { at: 0, len: 0 }
+  while (i + 8 <= b.length) {
+    const id = b.toString('ascii', i, i + 4), len = b.readUInt32LE(i + 4)
+    if (id === 'fmt ') fmt = { float: b.readUInt16LE(i + 8) === 3, ch: b.readUInt16LE(i + 10), sr: b.readUInt32LE(i + 12), bits: b.readUInt16LE(i + 22) }
+    if (id === 'data') { data = { at: i + 8, len: Math.min(len, b.length - i - 8) }; break }
+    i += 8 + len + (len % 2)
+  }
+  const bps = fmt.bits / 8, frame = bps * fmt.ch, n = Math.floor(data.len / frame)
+  const rd = (o: number) => fmt.float ? b.readFloatLE(o) : bps === 2 ? b.readInt16LE(o) / 32768 : bps === 3 ? b.readIntLE(o, 3) / 8388608 : b.readInt32LE(o) / 2147483648
+  let s = 0, c = 0
+  for (let k = Math.floor(from * fmt.sr); k < Math.min(n, Math.floor(to * fmt.sr)); k++) { const v = rd(data.at + k * frame); s += v * v; c++ }
+  return { rms: Math.sqrt(s / Math.max(1, c)), seconds: n / fmt.sr }
+}
+
+test('DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리와 앱 안 Blender 그림이 함께 반응 · 들은 그대로 녹음한 WAV에 그 입력의 소리가 남음', async () => {
+  test.setTimeout(400_000)
+  const N: Record<string, unknown> = {}
+  const { page, app, errors } = await launch()
+  const tx = createSocket('udp4')
+  let touch = 0, sending = true
+  const timer = setInterval(() => { if (sending) tx.send(oscFloat('/cw/td/touch', touch), 7414, '127.0.0.1') }, 40)
+  try {
+    await keepTools(page)
+    await startBlank(page)
+    await importBlend(app, page, ART('demo-05', 'blender', 'demo-05.blend'))
+    await openWork(page, ART('demo-05', 'project', 'demo-05.cw.json'))
+    await view(page, '결과')
+    await expect(stage(page)).toContainText('demo-05.blend', { timeout: 60_000 })
+    await settle(page)
+    await view(page, '타임라인'); await expect(tl(page)).toBeVisible()
+    await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
+    await expect.poll(() => page.evaluate(() => !!(globalThis as Any).__cwMusic.transport.report?.pdWasm), { timeout: 30_000 }).toBe(true)
+    // 그림: 입력을 따라 공이 부풂(진짜 평가 면적)
+    const areaNow = async () => {
+      await view(page, '구조')
+      await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button', { name: '내장 Blender · Geometry Nodes' }).click()
+      await expect(page.getByRole('status', { name: '3D에서 실제로 계산한 값' })).toContainText('면적', { timeout: 60_000 })
+      const a = await areaText(page); await view(page, '결과'); return a
+    }
+    const areaAt = async (v: number) => { touch = v; await page.waitForTimeout(3000); await settle(page); await page.waitForTimeout(1000); return areaNow() }
+    const lo = await areaAt(0)
+    const hi = await areaAt(0.9)
+    await shot(page, 'demo-05-1-touch-high.png')
+    const lo2 = await areaAt(0)
+    Object.assign(N, { areaLo: lo, areaHi: hi, areaLo2: lo2 })
+    console.log('DEMO-05 area', lo, hi, lo2)
+    expect(hi, '입력 0.9 → Swell 0.9 → 공이 큼').toBeGreaterThan(lo * 5)
+    expect(lo2).toBeCloseTo(lo, 2)
+    // 소리: 재생 중 음악 편집에서 '● 들은 그대로 녹음' — 앞 2초 입력 0(조용) · 뒤 2.5초 입력 0.9
+    await view(page, '음악')
+    const music = page.getByRole('region', { name: '음악 편집' }); await expect(music).toBeVisible({ timeout: 20_000 })
+    if (!(await page.getByRole('button', { name: '들은 그대로 녹음' }).isVisible())) await page.getByRole('button', { name: '음악 더 보기' }).click()
+    const wav = join(kit.root, 'demo-05-heard.wav')
+    await app.evaluate((_e, p) => { (globalThis as unknown as { __demoSave: string }).__demoSave = p }, wav)
+    await page.getByRole('button', { name: '들은 그대로 녹음' }).click()
+    await expect(page.getByRole('status', { name: '녹음 중' })).toBeVisible({ timeout: 15_000 })
+    await page.waitForTimeout(2000)
+    touch = 0.9
+    await page.waitForTimeout(2500)
+    await shot(page, 'demo-05-2-recording.png')
+    await page.getByRole('status', { name: '녹음 중' }).click()
+    await expect(page.locator('.music-note')).toContainText('녹음 WAV 내보냄(들은 그대로', { timeout: 30_000 })
+    await expect.poll(() => existsSync(wav) && readFileSync(wav).length > 1000, { timeout: 30_000 }).toBe(true)
+    await page.waitForTimeout(500)
+    const b = readFileSync(wav), all = wavRms(b, 0, 999)
+    const quiet = wavRms(b, 0.3, 1.6), loud = wavRms(b, all.seconds - 1.8, all.seconds - 0.2)
+    Object.assign(N, { seconds: all.seconds, quietRms: quiet.rms, loudRms: loud.rms, missed: await page.evaluate(() => (globalThis as Any).__cwMusic.transport.missed.length) })
+    console.log('DEMO-05', JSON.stringify(N))
+    expect(all.seconds).toBeGreaterThan(3.5)
+    expect(loud.rms, '입력 0.9 동안 Pd 소리가 녹음에 남음').toBeGreaterThan(0.03)
+    expect(quiet.rms, '입력 0 동안은 조용').toBeLessThan(loud.rms / 10)
+    expect(N.missed).toBe(0)
+    N.errors = errors
+    expect(errors).toEqual([])
+  } finally { sending = false; clearInterval(timer); tx.close(); dump('demo-05', N); await app.close().catch(() => undefined) }
 })
