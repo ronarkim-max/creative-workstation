@@ -138,3 +138,4 @@ Implemented by: Claude(claude/cmo-router) · Reviewed by: 없음(독립 검토 �
 - E1: 결과 불명 쓰기를 **그 부름에도 바로** held에 넣음(같은 부름 안 재전송 거절 · 허브 1번). Code Mode 안쪽 부름(broker mcp 길 → ai-mcp session().call)도 같은 규칙(`TR.inner`). cm_execute 답에 unknown·blocked가 보이고 앱을 모르면(Blender native 길 등) 보수적으로 그 부름의 다음 cm_execute를 거절하고 다음 부름은 모든 앱 읽기 먼저('*').
 - E2: 성공 = 도구 오류·결과 불명 없이 끝난 부름(status done) — 오류 부름은 failed/done-with-errors. 비용은 성공 부름만으로 비교(빨리 실패해도 싸 보이지 않음). 뒤집기는 다른 길 성공률 1·마지막 부름 성공일 때만, 다른 길의 최근 부름이 실패하면 규칙 길로 돌아감(고착 없음).
 - E5: '→·보내' 낱말 + 엔진 둘만으로는 의존 아님 — 한 곳에서 읽거나 잰 값을 다른 곳에 쓰는 말이 있어야 Code Mode. 정해진 값 한 번 보내기·사람이 의존 없다고 적은 요청은 Direct.
+- 2차 N1: 앱 모르는 결과 불명('*')은 그 부름의 앱으로 펼쳐 held(any) — 그 앱들을 모두 읽어 확인하면 '*'를 지움(예전엔 영원히 남아 그 실행 동안 Code Mode가 막힘). 시험 R4.

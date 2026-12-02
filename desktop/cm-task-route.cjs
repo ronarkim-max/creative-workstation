@@ -250,7 +250,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
       requestedMode: requested, selectedRoute: status === 'blocked' ? 'blocked' : route, wanted: route, reasons: reasons.slice(0, 10), class: s.class,
       signals: { engines: s.engines, candidates: s.candidates, intermediate: s.intermediate, dependent: s.dependent, recovery: s.recovery, conditional: s.conditional, loop: s.loop, bulk: s.bulk },
       capabilities: { direct: cap.directApps, codeMode: cap.cmApps, need: cap.need, cmTools: cap.cmTools, why: cap.why },
-      policyVersion: POLICY, transactionId: id, status, held: held.map((h) => ({ app: h.app, n: h.n, from: h.run })), ...(sw ? { switch: sw } : {}),
+      policyVersion: POLICY, transactionId: id, status, held: held.map((h) => ({ app: h.app, n: h.n, from: h.run, ...(h.any ? { any: true } : {}) })), ...(sw ? { switch: sw } : {}),
       estimate: estimateOf(s.class, route), candidates: [],
       metrics: { routerMs: Number(process.hrtime.bigint() - t0) / 1e6, routerTokens: 0, toolCalls: 0, rejected: 0, unknown: 0, reads: 0 },
     };
@@ -262,7 +262,12 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
     const r = run.route, key = app || '*', m = r.metrics;
     m.unknown++;
     pending.set(key, { at: now(), run: run.id, n: ((pending.get(key) || {}).n || 0) + 1 });
-    if (key === '*') { r.cmHalt = true; return; }
+    if (key === '*') { // 어느 앱인지 모름 → 이 부름의 앱 모두를 읽어 확인부터(검토 2차 N1: 모두 확인하면 '*'를 지움 — 고착 없음)
+      r.cmHalt = true;
+      const apps = (r.capabilities && r.capabilities.need) || [];
+      for (const a of apps) { const h = r.held.find((x) => x.app === a); if (h) { h.checked = false; h.any = true; } else r.held.push({ app: a, n: 1, from: run.id, inCall: true, any: true }); }
+      return;
+    }
     const h = r.held.find((x) => x.app === key);
     if (h) { h.checked = false; h.n = (h.n || 0) + 1; h.from = run.id; } else r.held.push({ app: key, n: 1, from: run.id, inCall: true });
   }
@@ -274,7 +279,12 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
   }
   function afterRead(r, name, res) {
     const app = toolApp(name);
-    if (app && isRead(name) && res && !res.isError) { r.metrics.reads++; for (const h of r.held) if (h.app === app) h.checked = true; pending.delete(app); }
+    if (app && isRead(name) && res && !res.isError) {
+      r.metrics.reads++; for (const h of r.held) if (h.app === app) h.checked = true; pending.delete(app);
+      // '*'(앱 모르는 결과 불명): '*'로 잡힌 앱을 모두 읽어 확인하면 지움(검토 2차 N1 — 예전엔 영원히 남아 Code Mode가 막힘)
+      const any = r.held.filter((h) => h.any);
+      if (pending.has('*') && any.length && any.every((h) => h.checked)) pending.delete('*');
+    }
   }
   const active = (r) => r && r.selectedRoute !== 'hybrid' && r.selectedRoute !== 'none';
 
