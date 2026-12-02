@@ -20,35 +20,35 @@ function hub() {
   };
 }
 const saved = { a: process.env.CW_CODE_MODE, b: process.env.CW_CODE_MODE_WRITE };
-test.beforeEach(() => { delete process.env.CW_CODE_MODE; delete process.env.CW_CODE_MODE_WRITE; S.state.on = false; });
-test.after(() => { if (saved.a !== undefined) process.env.CW_CODE_MODE = saved.a; if (saved.b !== undefined) process.env.CW_CODE_MODE_WRITE = saved.b; S.state.on = false; });
+test.beforeEach(() => { delete process.env.CW_CODE_MODE; delete process.env.CW_CODE_MODE_WRITE; S.state.on = false; S.state.mode = 'direct'; S.state.next = null; });
+test.after(() => { if (saved.a !== undefined) process.env.CW_CODE_MODE = saved.a; if (saved.b !== undefined) process.env.CW_CODE_MODE_WRITE = saved.b; S.state.on = false; S.state.mode = 'direct'; S.state.next = null; });
 
-test('CM-08 12-02 임시 기본 켬(과제별 라우터 대기): 새로 띄운 데스크톱은 화면이 보내기 전에도 하이브리드 · 화면이 끔을 보내면 끔', async () => {
+test('D5(12-02 과제별 라우터): 새로 띄운 데스크톱은 화면이 보내기 전에도 Auto(Code Mode 쓸 수 있음) · 화면이 끔을 보내면 Direct', async () => {
   const k = require.resolve('./cm-setting.cjs'); const old = require.cache[k]; delete require.cache[k];
   try {
     const F = require('./cm-setting.cjs');
-    assert.deepEqual(F.view(), { on: true, env: 'off', effective: { hybrid: true, write: true } });
+    assert.deepEqual(F.view(), { on: true, mode: 'auto', next: null, env: 'off', effective: { hybrid: true, write: true } });
     const h = {}; F.setupCodeModeSetting({ ipcMain: { handle: (ch, fn) => { h[ch] = fn; } }, assertTrustedFrame: () => {} });
-    assert.deepEqual(h['cw:code-mode-set']({}, { on: false }).effective, { hybrid: false, write: false });
+    const v = h['cw:code-mode-set']({}, { on: false }); assert.deepEqual(v.effective, { hybrid: false, write: false }); assert.equal(v.mode, 'direct');
   } finally { require.cache[k] = old; }
 });
 
 test('끔 · IPC 모양 검사 · 환경변수는 그대로(설정이 끄지 않음)', async () => {
   const i = ipc();
-  assert.deepEqual(await i.get(), { on: false, env: 'off', effective: { hybrid: false, write: false } });
+  assert.deepEqual(await i.get(), { on: false, mode: 'direct', next: null, env: 'off', effective: { hybrid: false, write: false } });
   assert.equal(Object.keys(h0()).join(), 'cw:code-mode-set', '채널은 set 하나');
   assert.throws(() => i.set({ on: 'yes' }), /on: boolean/); assert.throws(() => i.set(null), /on/);
   assert.deepEqual((await i.set({ on: true })).effective, { hybrid: true, write: true });
   await i.set({ on: false });
   process.env.CW_CODE_MODE = 'hybrid-preview';
-  assert.deepEqual(await i.get(), { on: false, env: 'hybrid-read', effective: { hybrid: true, write: false } });
+  assert.deepEqual(await i.get(), { on: false, mode: 'direct', next: null, env: 'hybrid-read', effective: { hybrid: true, write: false } });
   process.env.CW_CODE_MODE_WRITE = '1';
   assert.equal((await i.get()).env, 'hybrid-write');
   // 시험이 직접 준 참/거짓은 설정보다 먼저(예전 시험 그대로)
   S.state.on = true; const f = S.flags(false, false); assert.equal(f.cm(), false); assert.equal(f.write(), false);
 });
 
-test('켜면 같은 데스크톱(이미 만든 createAiMcp)의 다음 부름이 하이브리드로 — 직접 도구 + cm_* · cm_execute 쓰기 = 후보(preview) · 끄면 예전 길', async () => {
+test('D5: Code Mode를 고르면 같은 데스크톱의 다음 부름이 cm_*만(재벤치 C+) · cm_execute 쓰기 = 후보(preview) · Direct면 예전 길 · 옛 {on:true} = Auto(요청 없으면 Direct)', async () => {
   const i = ipc();
   const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) }); // 제품처럼 codeMode 인자 없이(main.cjs와 같음)
   const p0 = await ai.prepare({ apps: ['max'] });
@@ -57,9 +57,15 @@ test('켜면 같은 데스크톱(이미 만든 createAiMcp)의 다음 부름이 
   await p0.finish();
 
   await i.set({ on: true });
+  assert.equal(S.view().mode, 'auto', '옛 화면의 켬 = Auto');
+  const pa = await ai.prepare({ apps: ['max'] });
+  assert.ok(pa.tools.includes('max_add_max_object') && !pa.tools.some((t) => t.startsWith('cm_')), `Auto · 요청 글 없음 → Direct: ${pa.tools.join(',')}`);
+  await pa.finish();
+  await i.set({ on: true, mode: 'code-mode' });
   const p1 = await ai.prepare({ apps: ['max'] });
   try {
-    for (const t of ['cm_search', 'cm_execute', 'cm_rollback', 'cm_inspect', 'max_add_max_object']) assert.ok(p1.tools.includes(t), `켜짐: ${t} · ${p1.tools.join(',')}`);
+    for (const t of ['cm_search', 'cm_execute', 'cm_rollback', 'cm_inspect']) assert.ok(p1.tools.includes(t), `Code Mode: ${t} · ${p1.tools.join(',')}`);
+    assert.ok(!p1.tools.some((t) => !t.startsWith('cm_')), `Code Mode = cm_*만(H처럼 섞지 않음): ${p1.tools.join(',')}`);
     assert.match(p1.note, /Code Mode|cm_execute/);
     const run = ai._run();
     const r = JSON.parse((await ai._call(run, run.servers, 'cm_execute', { code: "const a = await tools.call('max.object.add', { varname: 'cwai_set', obj_type: 'cycle~', position: [0, 0] }); return a.status;" })).text);
@@ -103,6 +109,7 @@ test('검토 CM-08③: 모드는 부름 시작 때 고정 — 도는 중 끄면 
 
 test('검토 CM-08③ 반대: 환경변수 읽기 모드로 시작한 부름은 도는 중 설정을 켜도 쓰기 고리로 안 감(도구 목록·설명과 권한이 같음)', async () => {
   process.env.CW_CODE_MODE = 'hybrid-preview';
+  S.state.mode = 'code-mode'; // D5: 환경변수는 Code Mode를 쓸 수 있게 할 뿐 길을 정하지 않음 — 길은 설정(여기서는 Code Mode · 쓰기는 꺼짐)
   const i = ipc();
   const ai = createAiMcp({ hub: hub(), ensure: async () => ({ ok: true }), work: null, node: () => ({ command: process.execPath }) });
   const p = await ai.prepare({ apps: ['max'] });

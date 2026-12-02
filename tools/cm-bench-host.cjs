@@ -114,6 +114,8 @@ const ARMS = Object.freeze({
   'B+': { codeMode: true, mode: 'mcp', explore: true, context: true },
   'C+': { codeMode: true, mode: 'mixed', nativeFirst: true, explore: true, context: true },
   H: { codeMode: true, direct: true, mode: 'mixed', nativeFirst: true, explore: true, context: true, router: true },
+  // D5(FC-10): 과제별 라우터(desktop/cm-task-route.cjs — LLM 0)가 프롬프트·needs로 A(Direct) 또는 C+(Code Mode)를 골라 그 arm 그대로 · 라우터 비용(ms·토큰 0)을 기록
+  R: { taskRouter: true, codeMode: true },
 });
 
 /** 제품 쪽 개선(다른 브랜치가 만듦)을 있으면 씀 — 없으면 null(지어내지 않음). 계약: desktop/cm-context-contract.cjs(CONTEXT_VERSION 1.0.0) */
@@ -138,14 +140,21 @@ const mentionedIds = (text) => [...new Set(String(text || '').match(CAP_ID_RE) |
 /**
  * 한 회의 환경을 연다.
  * @param {object} o
- * @param {'A'|'B'|'C'|'B+'|'C+'|'H'} o.arm
+ * @param {'A'|'B'|'C'|'B+'|'C+'|'H'|'R'} o.arm
  * @param {{needs: string[], scene?: string, setupBlender?: string, inject?: {firstChange?: boolean}, kind?: string}} o.task
  */
 async function openEnv({ arm, task, blender, pdServe, runDir, now = Date.now, product = productParts(), prompt = '' }) {
-  const spec = ARMS[arm];
+  let spec = ARMS[arm];
   if (!spec) throw new Error(`모르는 arm ${arm}`);
+  let taskRoute = null;
+  if (spec.taskRouter) { // D5: 제품 규칙 그대로(연결 확인 전 — 능력 판정은 제품 부름에서)
+    const R = require(D('cm-task-route.cjs')); const t0 = process.hrtime.bigint();
+    const s = R.signalsOf(prompt, { apps: task.needs }); const rr = R.ruleRoute(s);
+    taskRoute = { route: rr.route, class: s.class, why: rr.why, policyVersion: R.POLICY, routerMs: Number(process.hrtime.bigint() - t0) / 1e6, routerTokens: 0, as: rr.route === 'code-mode' ? 'C+' : 'A' };
+    spec = ARMS[taskRoute.as];
+  }
   fs.mkdirSync(runDir, { recursive: true });
-  const env = { arm, runDir, counts: { modelTools: 0, internal: 0, internalByKind: {}, bookkeeping: 0, injected: 0, execCode: 0, execChanged: 0 }, modelCalls: [], closers: [], phase: 'setup', commits: 0 };
+  const env = { arm, taskRoute, runDir, counts: { modelTools: 0, internal: 0, internalByKind: {}, bookkeeping: 0, injected: 0, execCode: 0, execChanged: 0 }, modelCalls: [], closers: [], phase: 'setup', commits: 0 };
   const count = (k) => { if (env.phase !== 'run') return; env.counts.internal++; env.counts.internalByKind[k] = (env.counts.internalByKind[k] || 0) + 1; };
   const locks = require(D('cm-lock.cjs')).createLocks(); // 회마다 새 lock 묶음(앱 본체 하나 = shared와 같은 꼴 — 직접 길·Code Mode가 같은 것을 씀)
 

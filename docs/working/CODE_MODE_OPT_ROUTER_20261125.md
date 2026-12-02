@@ -103,3 +103,33 @@ Pd(`pd.engine.apply` 연산 목록 한 거래)·TD(`td.network.build` 선언형�
 - `shell.test`의 cw:cm-adopt IPC 실패는 기반에서도 남(이 브랜치 밖 — 따로 볼 일).
 
 Implemented by: Claude(claude/cmo-router) · Reviewed by: 없음(독립 검토 전) · Verified with: 4절 명령 + `node tools/cm-opt-measure.cjs 3` · 증거 등급: 단위 + 진짜 bpy·진짜 사이드카·진짜 ai-mcp 직접 길·진짜 pd-serve·진짜 worker — 실모델·Windows·실 TD/Max 없음 · 쓴 스킬·부가기능: 없음(프로그램 기능 · 시험 장면 gn-a.blend 사본만) · Approval pending: main 병합 · CMO5-BATCH-EXEC · 사이드카 32칸 한도(FIX-OR-FEATURE 질문 거리) · 기본값(꺼짐 유지) · 다음: cmo-context가 `recommend: recommendRoute`를 끼우고 Context text에 route·inner를 실음 → cmo-bench A/B+/C+/H 판.
+
+---
+
+## D5 / FC-10 과제별 라우터(2026-12-02 · 사용자 승인 '과제별 라우터' · 정본 `docs/working/spec/D1-D9_APPROVED_20261202.html` D5)
+
+읽은 원문: D5 사양 전문 · `CODE_MODE_CM08_REBENCH_20261202.md` 전문 · DECISION_REQUESTS CM-08 사용자 답 · 재벤치 `cm-bench-results/2026-12-02-pc-cm08-rebench/summary.md`.
+
+**바뀐 것(위 4절 Router와의 관계):** 위 `recommendRoute`(cm-route.cjs)는 그대로 둔다(벤치 H·옛 시험). 제품 AI 부름은 새 `desktop/cm-task-route.cjs`가 **추천 대신 그 부름의 도구 묶음을 고른다** — Direct = 직접 도구만(재벤치 A), Code Mode = cm_*만(재벤치 C+). H(둘 다 + 추천 글)는 재벤치에서 B09 오추천·M01 무시(3/3)가 나와 제품 길에서 뺐다.
+
+| 근거(사양: 의존 왕복·중간 데이터·후보 반복) | 길 |
+|---|---|
+| 후보 반복(독립 후보 여럿 생성·측정·보관) | Code Mode |
+| 여러 엔진 사이 중간 값 의존(한 앱에서 잰 값으로 다른 앱을 지음) | Code Mode |
+| 한 앱 결과로 다음을 정하는데 그 앱에 논리 배치 도구 없음(Max) | Code Mode |
+| 단일 변경 · 기존 일괄 도구(물체 100개도) · 단일 앱 복구 · 값 의존 없는 여러 앱 · 요청 없음 | Direct |
+
+- 글 길이·물체 수만으로 고르지 않음(시험: 긴 단일 요청 = Direct · B02 100개 = Direct). B09의 "if"·verify는 복구(Direct)로 봄.
+- 실측 피드백: 재벤치 n=3 기준값(PRIORS — summary.md와 같은 값인지 시험이 대조)을 이유 글에 보임 · 이 실행의 부름(도구 수·시간·복구) 양쪽 n≥3이고 다른 길이 정규화 비용 0.8배 미만·성공률 같거나 높을 때만 Auto가 뒤집음. 창작 품질·취향 점수 없음.
+- 지원 능력·권한 먼저(T04): 사람이 고른 길이 그 부름에 없으면(cm_execute 없음·capability 없는 앱·쓰기 꺼짐·직접 도구 없음) **막음**(부름 안 함, 이유) · Auto는 되는 길로(status switched). 부름 중에도 그 길 밖 도구는 거절.
+- 결과 불명 쓰기(T05): '보냈는데 답 없음'이 남은 앱은 다음 부름에서 읽기 도구로 확인하기 전까지 그 앱 쓰기를 거절(다시 안 보냄) · 그동안 Auto는 Direct · 사람이 고른 Code Mode는 막음.
+- 전환(T06): AI 카드 '다음 부름은 Direct/Code Mode로' = 다음 부름 한 번(설정 그대로) · 앞 부름의 미채택 후보 id를 전환 기록에 남기고 취소·되돌리기를 부르지 않음.
+- 설정: 같은 줄·같은 통로(`cw:code-mode-set`)에 `mode`(auto·direct·code-mode)·`next` 더함. 옛 `{on:false}` 기억 = Direct · 옛 켬 = Auto. 환경변수는 Code Mode를 쓸 수 있게 할 뿐 길을 정하지 않음.
+- TaskRoute(실행 기록 — 작품 Undo 아님): requestedMode · selectedRoute · reasons · capabilities · policyVersion(`d5-route-1`) · transactionId(부름 id) · status · metrics(routerMs·routerTokens 0·toolCalls·rejected·unknown·reads·ms) + class·signals·held·switch·candidates·estimate.
+- 벤치 arm `R`(tools/cm-bench-host.cjs): 같은 규칙으로 과제마다 A 또는 C+ · runs.jsonl `taskRoute`에 고른 길·라우터 ms·토큰 0.
+
+**ASSUMPTION D5-SWITCH-BOUNDARY:** 부름 안에서 도구 목록을 바꾸지 않음(프록시에 list_changed 없음 · CLI `--allowedTools` 시작 때 고정) — 전환은 부름 경계. **ASSUMPTION D5-FEEDBACK-MEM:** 실측 피드백은 데스크톱 실행 동안 메모리만. **ASSUMPTION D5-COST-TEXT:** 제품 부름은 CLI `--output-format text`라 실제 토큰 수가 없음 — 카드는 '추정(재벤치)'과 '이번 실측(도구 수·시간)'을 나눠 씀.
+
+**시험 등급:** `desktop/cm-task-route.test.cjs` — T01·T02·T03·T04 규칙 = 단위(재벤치 실제 프롬프트) · T03·T04·T05·T06 부름 = 진짜 createAiMcp·쓰기 façade·QuickJS + 상태 있는 가짜 Max 허브 · T07 = 재벤치 실측을 라우터가 고른 칸으로 다시 셈(복합 M01·M03 평균 입력 토큰·왕복 A 대비 절반 미만 · 단순 과제 A 그대로 · 성공률 같음 · 전체 평균 H보다 낮음) — **새 측정 아님**. 화면 = `code-mode-setting.test.ts`·`ai-route-line.test.tsx`(단위) · `e2e/code-mode-setting.spec.ts`·`e2e/d5-route-card.spec.ts`(e2e-fake 다리). 벤치 arm R 배선 = 가짜 CLI + 진짜 pd-serve(B04 Direct·B06 Code Mode).
+
+**남은 것:** D5-T08(라우터 비용 포함 PC 실모델 재벤치 · 새 과제·Pd·TD) — 구독 한도 안·종량제 0·자동 재시도 0, PC 에이전트와 겹치지 않게 총괄 확인 뒤. 실측 피드백 디스크 보관. 부름 안 전환(list_changed 확인 뒤). TD 과제(B03·M02)는 하네스에 TD가 없어 미측정.
