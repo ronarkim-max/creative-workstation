@@ -38,8 +38,8 @@ export function evState(e: EngineMsg, boot: number) {
   let symOver = 0, symCut = 0
   // 6차 이름별 분배용 표(미리): 이름 기호 → 이번 보고 수 사건 수(RC)·줄인 수(RK) · 쓴 자리(RU) · 사건마다 그 이름의 차례(occ, 진짜 사건 −1)·크기(ESZ)·이름 자리(ESL)
   // (칸을 한 번만 읽음 — 최적화 전에는 Float64Array 읽기마다 수 상자가 생겨 데우기 3B가 +0.5 MB였음)
-  const NH = 1024, RP = new Int32Array(NH), RC = new Int32Array(NH), RK = new Int32Array(NH), RU = new Int32Array(NH), occ = new Int32Array(2048), ESZ = new Int32Array(2048), ESL = new Int32Array(2048)
-  let used = 0
+  const NH = 1024, RP = new Int32Array(NH), RC = new Int32Array(NH), RK = new Int32Array(NH), RU = new Int32Array(NH), occ = new Int32Array(2048), ESZ = new Int32Array(2048), ESL = new Int32Array(2048), PK = new Int32Array(NH)
+  let used = 0, cur = 0 // PK: 남는 몫(R번째 차례)을 받는 이름 · cur: 같은 몫 이름 사이 돌림 시작 자리(7차 D4 — 트랙마다 수 하나)
   /** shortcut: 이름이 1024를 넘으면 마지막 자리를 함께 씀(그 이름들은 한 무리로 나눔) — 한 엔진에 수 이름 1024개를 넘기면 늘림 */
   // 작은 정수(Smi)만 쓰는 해시 — 최적화 전(해석기)에도 수 상자를 만들지 않음(Claude 6차 데우기 3B)
 const slot = (p: number) => { let h = ((p >> 4) ^ (p >> 14)) & (NH - 1); for (let n = 0; n < NH; n++, h = (h + 1) & (NH - 1)) { if (RP[h] === (p | 0)) return h; if (RP[h] === 0) { RP[h] = p | 0; RU[used++] = h; return h } } return h }
@@ -71,24 +71,34 @@ const slot = (p: number) => { let h = ((p >> 4) ^ (p >> 14)) & (NH - 1); for (le
       let floats = 0, ne = 0
       for (let i = 0; i < k; ne++) { const nm = b[i + 2]!, sl = b[i + 3]!, n = b[i + 4]!; see(b, nm); see(b, sl); ESZ[ne] = 6 + 2 * n; if (sl === fs) { const h = slot(nm); ESL[ne] = h; occ[ne] = RC[h]!++; floats++ } else occ[ne] = -1; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
       pack.symOver = symOver - s0
-      // 6차(사용자 11-27 "이름별 공평 분배"·"사건 수만큼 허용"): 수 사건은 보고당 PD_EV_REPORT_BYTES 안에서 **이름마다 고르게**(라운드로빈 — 이름마다 변경 차례 유지).
+      // 6차(사용자 11-27 "이름별 공평 분배"·"사건 수만큼 허용"): 수 사건은 보고당 PD_EV_REPORT_BYTES 안에서 **이름마다 고르게**(라운드로빈 — 이름마다 변경 차례 유지 · 남는 몫은 사건 적은 이름 먼저, 같은 수끼리는 돌아가며 — 7차 D4).
       // 드물게 바뀌는 이름(음 번호 등)은 다 가고 매 블록 바뀌는 줄기만 줄어듦(마지막 값은 trackOut에 그대로). 진짜 사건은 줄이지 않음(크기 = 사건 수 — 상한은 C 칸).
       let R = 0, part = 0
-      if (floats > B) { // 다 채우는 라운드 수 R + 그다음 라운드에서 앞에서부터 part개
+      if (floats > B) { // 다 채우는 라운드 수 R + 그다음 라운드에서 part개(아래 PK)
         for (;;) { let t = 0; for (let u = 0; u < used; u++) t += Math.min(RC[RU[u]!]!, R + 1); if (t > B) break; R++ }
         let t = 0; for (let u = 0; u < used; u++) t += Math.min(RC[RU[u]!]!, R); part = B - t
+        // 7차 D4: 남는 part 자리는 사건이 적은 이름부터(드문 값은 다 감) · 같은 수끼리는 cur부터 돌아가며(매번 같은 이름이 빠지지 않음)
+        for (let lo = R; part > 0;) {
+          let V = 1 << 30, cnt = 0
+          for (let u = 0; u < used; u++) { const c = RC[RU[u]!]!; if (c > lo && c < V) { V = c; cnt = 0 } if (c === V) cnt++ }
+          if (cnt === 0) break
+          if (cnt <= part) { for (let u = 0; u < used; u++) if (RC[RU[u]!] === V) PK[RU[u]!] = 1; part -= cnt; lo = V; continue }
+          for (let n = 0, h = cur; n < NH && part > 0; n++, h = (h + 1) & (NH - 1)) if (RP[h] !== 0 && RC[h] === V) { PK[h] = 1; part--; cur = (h + 1) & (NH - 1) }
+          break
+        }
       } else R = 1 << 30
       let o = 0
       for (let i = 0, j = 0; j < ne; j++) { // 남길 사건을 읽기 자리 앞으로 당김(그 자리에서 — 칸을 다시 읽지 않음)
         const sz = ESZ[j]!, c = occ[j]!
-        const keepIt = c < 0 || c < R || (c === R && part-- > 0)
+        const keepIt = c < 0 || c < R || (c === R && PK[ESL[j]!] === 1)
         if (keepIt) { if (o !== i) b.copyWithin(o, i, i + sz); o += sz } else RK[ESL[j]!]!++
         i += sz
       }
+      // 끝을 넘지 않음: 줄인 수 사건 하나가 8칸을 비우고 그 이름 자리(줄인 수)는 2칸 → o + nn + 2·(줄인 이름) ≤ k + nn ≤ cap + PD_EV_NAMES
       b.copyWithin(o, cap, cap + pack.nn)
       let x = o + pack.nn
       pack.fcut = 0
-      for (let u = 0; u < used; u++) { const s = RU[u]!; if (RK[s]) { b[x++] = RP[s]!; b[x++] = RK[s]!; pack.fcut += RK[s]! } RP[s] = 0; RC[s] = 0; RK[s] = 0 }
+      for (let u = 0; u < used; u++) { const s = RU[u]!; if (RK[s]) { b[x++] = RP[s]!; b[x++] = RK[s]!; pack.fcut += RK[s]! } RP[s] = 0; RC[s] = 0; RK[s] = 0; PK[s] = 0 }
       used = 0
       pack.nc = x - o - pack.nn
       pack.b = b.slice(0, x); pack.n = o; pack.no = o // 보고 하나에 칸 하나(쓴 만큼)

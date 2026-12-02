@@ -47,7 +47,7 @@ export function pdHealthText(h: PdHealthReport, voices: number[] | null, cut?: R
   if (h.msgSymCap) out.push(`새 글(기호) 상한에 걸려 안 보낸 메시지 ${h.msgSymCap}개`)
   if (h.msgNoEngine) out.push(`엔진이 준비 안 돼(또는 예전 판) 안 보낸 메시지 ${h.msgNoEngine}개`)
   if (h.evDrop) out.push(`Pd → 앱 사건 큐(칸 1024)가 넘쳐 버린 사건 ${h.evDrop}개`)
-  if (h.evCut) out.push(`보고 크기 상한(2.3 KB/보고)으로 줄인 수 사건 ${h.evCut}개 — 이름마다 고르게 줄임 · 마지막 값은 그대로${cut && cut.size ? ` (${[...cut].map(([n, c]) => `${n} ${c}`).join(' · ')})` : ''}`)
+  if (h.evCut) out.push(`보고 크기 상한(2.3 KB/보고)으로 줄인 수 사건 ${h.evCut}개 — 드물게 바뀌는 이름은 다 보내고 나머지는 이름마다 돌아가며 줄임 · 마지막 값은 그대로${cut && cut.size ? ` (${[...cut].map(([n, c]) => `${n} ${c}`).join(' · ')})` : ''}`)
   if (h.evSymCut) out.push(`1000자를 넘어 앞 1000자만 보낸(잘린) 기호 ${h.evSymCut}개`)
   if (h.evSymOver) out.push(`이름표가 넘쳐 이름 없이 보낸 기호 ${h.evSymOver}번(받는 쪽은 '?'로 둠)`)
   if (voices && h.held) {

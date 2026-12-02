@@ -525,3 +525,28 @@ describe('RUE P1-msg Claude 6차 검토 고침(사용자 11-27 "이름별 공평
     expect(t).not.toMatch(/큐.*넘쳐/); expect(h.evDrop).toBe(0)
   })
 })
+
+describe('RUE P1-msg Claude 7차 D4: 이름이 상한(35)보다 많을 때 — 드문 이름 먼저 · 같은 몫은 커서로 돌아가며', () => {
+  const run = (n: number) => { // /tmp/rv-scripts/floatloss-n.mts·starve.mts를 옮김
+    const L: string[] = [], C: string[] = []
+    for (let i = 0; i < n; i++) { const b = L.length; L.push(`obj ${i * 40} 10 osc~ ${i + 1}`, `obj ${i * 40} 40 snapshot~`, `obj ${i * 40} 70 s cw_out_s${i}`, `obj ${i * 40} 100 env~`, `obj ${i * 40} 130 t b`); C.push(`connect ${b} 0 ${b + 1} 0`, `connect ${b} 0 ${b + 3} 0`, `connect ${b + 3} 0 ${b + 4} 0`, `connect ${b + 4} 0 ${b + 1} 0`, `connect ${b + 1} 0 ${b + 2} 0`) }
+    L.push('obj 700 10 r hit', 'obj 700 40 s cw_out_note'); C.push(`connect ${L.length - 2} 0 ${L.length - 1} 0`)
+    const k = pdKernel(SR, () => mod as never), p = k.build({ engine: 'pd', patch: fudi([...L, ...C]) }, null)
+    const names = new Map<number, string>(), per = new Map<string, number>(), notes: number[] = []
+    let f = 0
+    for (let r = 0; r < 20; r++) {
+      play(k, p, f, 2048); f += 2048; k.message(p, { send: 'hit', atoms: [60 + r] }); play(k, p, f, 2048); f += 2048
+      const pk = k.events(p)!
+      expect(fbytes(pk)).toBeLessThanOrEqual(2300)
+      for (const e of decodePdEv(pk, names)) { per.set(e.name, (per.get(e.name) ?? 0) + 1); if (e.name === 'cw_out_note') notes.push(e.atoms[0] as number) }
+    }
+    return { per, notes }
+  }
+  for (const n of [36, 40]) it(`floatloss-n: 줄기 ${n}개 + 음 번호 → 20/20 차례대로`, () => {
+    expect(run(n).notes).toEqual(Array.from({ length: 20 }, (_, i) => 60 + i))
+  })
+  it('starve: 줄기 40개 · 20보고 안에 모든 이름이 한 번 이상 사건으로', () => {
+    const { per } = run(40)
+    expect(Array.from({ length: 40 }, (_, i) => 'cw_out_s' + i).filter((x) => !per.get(x))).toEqual([])
+  })
+})
