@@ -117,3 +117,8 @@ test('CMO 벤치 안전 장치: 구독 한도 글은 그 자리에서 CLI를 끊
     if (m01.some((x) => x.status === 'blocked')) assert.match(m01.find((x) => x.status === 'blocked').why, /Max/, '실 Max가 없으면 가짜로 바꾸지 않고 blocked');
   } finally { u.done(); }
 });
+
+test('D2: 구독 세션 한도 글("You\'ve hit your session limit")도 한도로 잡음', () => {
+  for (const t of ["You've hit your session limit · resets 1:30pm", 'You have hit your session limit']) assert.ok(LIMIT_RE.test(t), t);
+  for (const t of ['session started', 'set the limit of the gain to 3', 'hit the kick drum']) assert.ok(!LIMIT_RE.test(t), t);
+});

@@ -25,7 +25,7 @@ const { TASKS, FIRST_REAL } = require('./cm-bench-tasks.cjs');
 const { mentionedIds, productParts, ARMS } = require('./cm-bench-host.cjs');
 
 const PAID = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_API_KEY'];
-const LIMIT_RE = /usage limit|rate limit|limit reached|limit will reset|quota|approaching (?:your )?(?:usage )?limit|out of (?:extra )?usage/i;
+const LIMIT_RE = /usage limit|session limit|rate limit|limit reached|limit will reset|quota|approaching (?:your )?(?:usage )?limit|out of (?:extra )?usage/i;
 const REAL_BUDGET = Object.freeze({ runs: 15, input: 3000000, ms: 900000 }); // 9절 1차 상한(실 CLI 기본)
 
 function parseArgs(argv) {
