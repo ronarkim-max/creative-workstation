@@ -22,6 +22,7 @@ function song(patch = PATCH): MusicSection {
   return { ...m, bpm: 120, bars: 1, master: { ...m.master, limiter: { on: false, ceiling: -1, release: 0.1 } }, tracks: m.tracks.map((t) => ({ ...t, chain: [], pd: { patch } })) }
 }
 const MSGS: { send: string; atoms: (number | string)[]; at: number }[] = [
+  { send: 'tag', atoms: [7.25], at: 900 }, { send: 'tag', atoms: [8], at: 1000 }, // 숫자 메시지 길(수 사건)도(6차)
   { send: 'in', atoms: ['go', 0.5], at: 1000 }, { send: 'tag', atoms: ['symbol', 'a'], at: 1000 }, { send: 'in', atoms: ['go', 0.25], at: 1001 },
   { send: 'tag', atoms: [1, 'two', 3], at: 3333 }, { send: 'in', atoms: ['go', 0.75], at: 3333 }, { send: 'tag', atoms: [], at: 40000 }, { send: 'in', atoms: ['go', 0], at: 60001 },
 ]
@@ -70,7 +71,7 @@ function same(x: ReturnType<typeof both>) {
 it('실시간 처리기(묶음 cw-music + pd-send atoms·at) = renderMusic WAV(pdMessages): PCM 양 채널 표본까지 · 길이 · 사건(프레임·차례·내용) 같음', () => {
   const x = both(PATCH, MSGS)
   same(x)
-  expect(x.rt.ev.map((e) => e[0])).toEqual([1000, 1000, 1001, 3333, 3333, 40000, 60001])
+  expect(x.rt.ev.map((e) => e[0])).toEqual([900, 1000, 1000, 1000, 1001, 3333, 3333, 40000, 60001])
   expect(x.rt.L[999]).toBe(0); expect(x.rt.L[1000]).not.toBe(0); expect(x.rt.L[1001]).not.toBe(x.rt.L[1000]) // 메시지가 그 표본에서 소리를 바꿈
 }, 120_000)
 

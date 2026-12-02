@@ -2,7 +2,7 @@ import type { PdGraph } from '../model/music-pd.ts'
 
 /** pd-kernel.ts PdHealth와 같은 꼴(처리기 보고 pdHealth → 메인 · 이 파일은 DOM 없는 시험에서도 읽힘) */
 export interface PdHealthReport { late: number; overflow: number; note: string; building: boolean; stale: boolean; dspMs: number; dspN: number; dspWhat: number; held: number
-  /** RUE P1-msg(예전 보고엔 없음) */ msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number; msgSymCap?: number; msgNoEngine?: number; evSymOver?: number; evSymCut?: number }
+  /** RUE P1-msg(예전 보고엔 없음) */ msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number; msgSymCap?: number; msgNoEngine?: number; evSymOver?: number; evSymCut?: number; evCut?: number }
 
 /**
  * 이 패치가 받는 보이스 번호(커널은 [r cw_note]에 "번호 음높이 세기"를 1..32로 보냄): [r cw_note]의 출구가 모두 수만 든 [route …]로 가고 그 [route]의 불일치(마지막) 출구가 아무 데도 안 이어지면 그 수들,
@@ -28,7 +28,7 @@ const span = (v: number[]) => (v.length > 1 && v.every((x, i) => x === v[0]! + i
 const WHAT = ['처음 켤 때', '바꿔 끼울 때', '이어 짓기(DSP 켠 채 문장 넣기 전체)']
 
 /** 처리기 보고의 Pd 건강을 한 줄로(다시 짓는 중 · DSP 켜기 ms · 저장 글 ≠ 도는 그래프 · 늦은 음 · 넘침 · 받지 않는 보이스에 걸린 음 · 이유) */
-export function pdHealthText(h: PdHealthReport, voices: number[] | null) {
+export function pdHealthText(h: PdHealthReport, voices: number[] | null, cut?: ReadonlyMap<string, number>) {
   const out: string[] = []
   if (h.building) out.push('다시 짓는 중(소리 줄임)')
   else if (h.dspN) {
@@ -46,7 +46,8 @@ export function pdHealthText(h: PdHealthReport, voices: number[] | null) {
   if (h.msgDrop) out.push(`메시지 큐가 차서 버린 메시지 ${h.msgDrop}개`)
   if (h.msgSymCap) out.push(`새 글(기호) 상한에 걸려 안 보낸 메시지 ${h.msgSymCap}개`)
   if (h.msgNoEngine) out.push(`엔진이 준비 안 돼(또는 예전 판) 안 보낸 메시지 ${h.msgNoEngine}개`)
-  if (h.evDrop) out.push(`Pd → 앱 사건 큐가 넘쳐 버린 사건 ${h.evDrop}개`)
+  if (h.evDrop) out.push(`Pd → 앱 사건 큐(칸 1024)가 넘쳐 버린 사건 ${h.evDrop}개`)
+  if (h.evCut) out.push(`보고 크기 상한(2.3 KB/보고)으로 줄인 수 사건 ${h.evCut}개 — 이름마다 고르게 줄임 · 마지막 값은 그대로${cut && cut.size ? ` (${[...cut].map(([n, c]) => `${n} ${c}`).join(' · ')})` : ''}`)
   if (h.evSymCut) out.push(`1000자를 넘어 앞 1000자만 보낸(잘린) 기호 ${h.evSymCut}개`)
   if (h.evSymOver) out.push(`이름표가 넘쳐 이름 없이 보낸 기호 ${h.evSymOver}번(받는 쪽은 '?'로 둠)`)
   if (voices && h.held) {

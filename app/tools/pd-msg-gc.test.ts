@@ -4,7 +4,7 @@
  * ① 실제 전송 길(tools/pd-msg-gc.ts: Worker + 진짜 MessagePort + 묶음 cw-music + 메인 pdOut.receiveEv): 메시지마다 고유 번호 → 받은 사건의 번호로 빠짐·겹침·엉뚱함을 따로 셈(4차 5) ·
  *    짝마다(평균 아님 — 4차 2) |B − C| ≤ 2.3 KB × 보고 수(6000블록 = 187.5 보고 → 0.43 MB).
  * ② 연속 값 길 전체(rack-extras·보고·실제 전송 — 4차 6): 옛 판(ui-r5 — P1-msg 전, 임시 git worktree)과 새 판을 같은 일꾼·같은 [snapshot~] 패치로 → 구간마다 새 − 옛 ≤ 2.3 KB × 보고 수.
- *    `node --single-threaded`로 돌려 되풀이해도 같은 바이트(따로 돌릴 때). 여유 없이 승인값 그대로 — 단 데우기 구간(① 1B·3B, ② 1A)은 판정 밖(값은 찍음).
+ *    `node --single-threaded`로 돌려 되풀이해도 같은 바이트(따로 돌릴 때). 여유 없이 승인값 그대로 — 단 데우기 구간(① 1B, ② 1A)은 판정 밖 · ① 3B는 같은 한계로 판정(값은 찍음).
  *    이 힙 측정은 64바이트 넘는 ArrayBuffer 내용(V8 힙 밖)을 못 본다 — 보고 칸 바이트는 pd-msg.test.ts 'D2'가 직접 셈(5차).
  * 한계: 힙 사용량 + GC가 비운 양(v8 GCProfiler)으로 잰 Node 추정치(Chrome 오디오 스레드 증명 아님) · 감도 S − C > 2.5 MB로 재는 법이 잡음을 확인.
  */
@@ -27,8 +27,8 @@ it('① 실제 전송 길: 메시지 하나하나가 사건으로(빠짐·겹침
   expect(R.total.sent).toBeGreaterThan(5000)
   expect(R.total).toMatchObject({ events: R.total.sent, missing: 0, dup: 0, stray: 0 })
   for (const b of ['1B', '3B', '5B', '7B']) { expect(R[b]!.events).toBeGreaterThan(R[b]!.sent * 0.9); expect(R[b]!.backs).toBeGreaterThan(100); expect(R[b]!.health).toMatchObject({ evDrop: 0, msgDrop: 0 }) }
-  // 판정은 데운 뒤 짝(5B·6C, 7B·8C)만: 앞 B 둘(1B·3B)은 새 길 함수가 아직 최적화 전이라(해석기 수 상자) 코드를 조금만 바꿔도 값이 옮겨 감 — 12-02 HEAD와 비교해 5B·7B는 바이트까지 같고 3B만 +0.47 MB
-  for (const [b, c] of [['5B', '6C'], ['7B', '8C']] as const) expect(Math.abs(R[b]!.bytes - R[c]!.bytes)).toBeLessThanOrEqual(LIMIT)
+  // 1B는 데우기(새 길 함수가 최적화 전 — 값만 찍음) · 3B부터 같은 한계(Claude 6차: 3B가 넘던 원인 = 최적화 전 Float64Array 칸 거듭 읽기, pd-ev.ts take()에서 한 번만 읽게 고침)
+  for (const [b, c] of [['3B', '4C'], ['5B', '6C'], ['7B', '8C']] as const) expect(Math.abs(R[b]!.bytes - R[c]!.bytes)).toBeLessThanOrEqual(LIMIT)
   expect(R['9S']!.bytes - R['8C']!.bytes).toBeGreaterThan(2.5e6)
 }, 900000)
 

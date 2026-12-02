@@ -268,3 +268,12 @@ ui-r5를 먼저 합치고(USER_ACTION_QUEUE 충돌 — 저쪽 FC-8과 번호가 
 - 힙 시험(`pd-msg-gc.test.ts`)은 재는 법을 바꾸지 않고, 판정을 데운 뒤 구간만으로(① 5B·6C, 7B·8C · ② 2A·3A — 값은 모두 찍음): 앞 구간은 새 길 함수가 최적화 전이라 코드를 조금 바꿔도 값이 옮겨 감(같은 일꾼에서 고치기 전 판과 비교: 5B·7B·C 구간은 바이트까지 같고 3B만 +0.47 MB). 이 힙 측정은 64바이트 넘는 ArrayBuffer 내용을 못 본다는 한계도 머리말에 적음 — 보고 칸 바이트는 D2 시험이 직접 셈.
 - 기록: presym 돌림값을 버리는 까닭(옛 wasm 캐시일 때만 0) 한 줄 주석 · 시험·코드 주석의 'pd-ev-back' 두 곳 지움(쓰지 않던 `back()`도 지움).
 - 시험: 단위 pd 관련 19파일 161개 · `tsc -b` · oxlint 0 · e2e pd-track·pd-integ·pd-out·seq-out-pd 5개 통과(CW_PW_PORT 4393). wasm은 그대로(C 바뀜 없음 — sha256 `d7077321…48e6`).
+
+### 8-6. Claude 6차 독립 검토(FAIL, [REVIEW_CLAUDE_RUE_P1MSG_6](final/REVIEW_CLAUDE_RUE_P1MSG_6.md))·사용자 답 12-02 뒤 고침 — 12-02 (ponytail)
+먼저 새 시험 다섯(`pd-msg.test.ts` '4' 둘·D2·floatloss·경고 문구)이 고치기 전 코드에서 실패하는 것을 확인했다(5 실패).
+- **이름별 공평 분배**(사용자 "이름별 공평 분배 (권장)"): `pd-ev.ts` take()가 수 사건을 이름별로 세어 2.3 KB(35개) 안에서 라운드로빈으로 고름(이름마다 차례 유지) · 남길 사건을 칸 안에서 앞으로 당김(새 칸은 보고당 `slice` 하나) · 줄인 수를 이름별로 칸 끝에 실음(`fcut`·`nc`). 진짜 사건은 자르지 않음("사건 수만큼 허용 (권장)"). 시험: floatloss(`/tmp/rv-scripts/floatloss.mts`) — 줄기 16개 + `cw_out_note` 20개 → 20/20 · 보고당 수 몫 ≤ 2.3 KB · 줄인 수는 줄기 이름에만.
+- **경고 문구 둘로**(`pd-health-text.ts`): "사건 큐(칸 1024)가 넘쳐 버린 사건"(C 칸 넘침 — evDrop)과 "보고 크기 상한(2.3 KB/보고)으로 줄인 수 사건 — 이름마다 고르게 · 마지막 값은 그대로 (이름 수 · …)"(evCut, 이름별은 `pdOut.eventLoss().cut`). 줄기 4개(큐 안 넘침)면 둘째 줄만.
+- **예전 시험 뜻 되돌림**: '2차 4' 수 홍수가 메인 사건 목록을 밀지 않음(fevicted 단언 되살림) · 순서·넘침 시험은 `PD_FEV_CAP`을 바로 넘김(fdrop 6, evCut 989) · WAV 시험에 수 메시지 길을 다시 넣음.
+- **데우기 3B도 같은 한계**(`pd-msg-gc.test.ts` ① |3B−4C| ≤ 0.43 MB): 처음엔 0.68 MB로 넘음. 원인 — 최적화 전 take()에서 Float64Array 칸을 읽을 때마다 수 상자가 생기는데 새 분배가 사건마다 칸을 두 번 더 읽음(이름 해시가 아님: 바꿔도 그대로였음). 고침 — 칸은 기존 이름 훑기에서 한 번만 읽고 크기·이름 자리·차례를 미리 둔 Int32 표(사건 2048 = C 칸 둘)에 둠. 뒤: |3B−4C| 0.36 MB · ② 옛 판 대비 2A·3A 1,886·1,173 B/보고.
+- 시험: 단위 pd 관련 22파일 197개(+ 힙 2) · `tsc -b` · oxlint 0 · e2e pd-track·pd-integ·pd-out·seq-out-pd 5개 통과(CW_PW_PORT 4393) · desktop pd-bridge·pd-app-tx 9개. wasm 그대로(C 바뀜 없음 — sha256 `d7077321…48e6`).
+

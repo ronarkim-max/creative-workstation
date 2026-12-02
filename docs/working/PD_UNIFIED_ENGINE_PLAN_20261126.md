@@ -220,6 +220,7 @@ flowchart TD
        1. **같은 기호 재사용 경로 할당 0**(같은 글을 다시 보냄 · 같은 [s] 이름 · 그리기 안 예약 보내기) — 시험 `app/tools/pd-msg.test.ts`(2차 1·3차 2).
        2. **처음 보는 기호는 엔진당 4096개 상한**(기호 하나 = t_symbol 12 B + 글 ≤ 128 B → 최대 약 573 KB, 할당기 머리 빼고). 시각 메시지는 받을 때(그리기 밖) 미리 등록하되, 큐가 차거나 받는 [r]가 없거나 상한을 넘을 메시지는 하나도 등록하지 않는다 — 시험 `pd-msg.test.ts`(3차 2·4차 3).
        3. **숫자 사건 보고는 보고 1회(약 85 ms = 4096프레임)당 ≤ 2.3 KB**(보고 칸을 postMessage로 옮기는 플랫폼 몫 — 커널 JS 몫 ≈ 0). 시험 `app/tools/pd-msg-gc.test.ts`가 승인값 그대로(여유 없이 — `node --single-threaded`로 측정이 되풀이해도 같은 바이트) 넘으면 실패.
+     - **사용자 답 12-02**(Claude 6차 검토 뒤 · DECISION_REQUESTS 끝): ① **"이름별 공평 분배 (권장)"** — 2.3 KB 안에서 수 사건을 이름마다 고르게(라운드로빈, 이름마다 바뀐 차례 유지). 드물게 바뀌는 값은 다 가고 매 블록 바뀌는 줄기만 줄며(마지막 값은 그대로), 줄인 수를 이름별로 화면에 보인다. ② **"사건 수만큼 허용 (권장)"** — 진짜 사건(bang·symbol·list)은 자르지 않고 보고 크기는 그 수에 비례(상한은 C 칸 1024). 시험 `pd-msg.test.ts` 'Claude 6차' · 데우기 구간도 같은 한계(`pd-msg-gc.test.ts` ① 3B·4C).
   5. wasm 다시 짓고 sha 기록, 실시간 = WAV 시험.
   6. Codex 독립 검토 PASS.
 - 충돌 파일: `pd_engine.c`, `pd-kernel.ts`, `rack-extras.ts`, `cw-music.ts`(보고), `pd-mcp-server.cjs`/`ai-mcp-pd.cjs`. W1-pd는 병합됐다. w1-music·w1-state와는 겹치지 않는다 [확인 필요: 착수 때 diff로].

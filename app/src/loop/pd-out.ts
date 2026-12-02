@@ -79,15 +79,15 @@ export const pdOut = {
       const path = pdSourcePath(tid)
       let log = evLog.get(path); if (!log) { log = pdEvReader(PD_OUT_EV_KEEP); evLog.set(path, log) }
       const got = log.read(v, (e) => e.name.startsWith(PD_OUT_PREFIX))
-      if (got.length || v.drop || v.fdrop || v.symOver) changed = true
+      if (got.length || v.drop || v.fdrop || v.symOver || v.fcut) changed = true
     }
     if (changed) bump()
   },
   get(path: string, chan: string) { return values.get(key(path, chan)) ?? null },
   /** RUE P1-msg: 그 트랙(경로)의 사건 중 커서 (gen, seq)보다 뒤인 것(사건·수를 차례대로 합침) · chan을 주면 그 [s 이름]만 */
   events(path: string, since?: { gen: number; seq: number } | null, chan?: string): PdOutEvent[] { const l = evLog.get(path); return l ? l.since(since).filter((e) => !chan || e.name === chan) : [] },
-  /** 소리 스레드 칸이 넘쳐 버린 수(drop 사건 · fdrop 수) · 메인이 오래돼 밀어낸 수(evicted 사건 · fevicted 수) · 이름을 몰라 '?'로 둔 사건(unnamed) · 이름 없이 온 기호(symOver) · 1000자 넘어 잘린 기호(symCut) */
-  eventLoss(path: string) { const l = evLog.get(path)?.st; return { drop: l?.drop ?? 0, fdrop: l?.fdrop ?? 0, evicted: l?.evicted ?? 0, fevicted: l?.fevicted ?? 0, unnamed: l?.unnamed ?? 0, symOver: l?.symOver ?? 0, symCut: l?.symCut ?? 0 } },
+  /** 소리 스레드 칸이 넘쳐 버린 수(drop 사건 · fdrop 수) · 메인이 오래돼 밀어낸 수(evicted 사건 · fevicted 수) · 이름을 몰라 '?'로 둔 사건(unnamed) · 이름 없이 온 기호(symOver) · 1000자 넘어 잘린 기호(symCut) · 보고 상한으로 줄인 수 사건(fcut 합 · cut 이름별) */
+  eventLoss(path: string) { const l = evLog.get(path)?.st; return { drop: l?.drop ?? 0, fdrop: l?.fdrop ?? 0, evicted: l?.evicted ?? 0, fevicted: l?.fevicted ?? 0, unnamed: l?.unnamed ?? 0, symOver: l?.symOver ?? 0, symCut: l?.symCut ?? 0, fcut: l?.fcut ?? 0, cut: l?.cut ?? new Map<string, number>() } },
   observed(path: string, chan: string) { return observed.get(key(path, chan))?.get() ?? null },
   /** 재생이 멈춤: 값을 지움(관찰 범위는 남김 — 새 잇기의 기본 범위 · 사건 기록도 남김 — 이미 일어난 일) */
   clear() { if (values.size) { values.clear(); bump() } },

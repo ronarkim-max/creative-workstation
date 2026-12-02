@@ -22,7 +22,8 @@ export const PD_EV_NAMES = 16384
 export const PD_EV_REPORT_BYTES = 2300
 const NAME_MAX = 1000
 export interface PdEvPack { boot: number; gen: number; b: Float64Array | null; n: number; no: number; nn: number; drop: number; fdrop: number; symOver: number
-  /** 수 사건 선택자(&s_float) 주소 — 이름을 몰라도 수 사건을 가름(3차 덧) · 이번 묶음에서 1000자 넘어 잘린 기호 수 */ fsel?: number; symCut?: number }
+  /** 수 사건 선택자(&s_float) 주소 — 이름을 몰라도 수 사건을 가름(3차 덧) · 이번 묶음에서 1000자 넘어 잘린 기호 수 */ fsel?: number; symCut?: number
+  /** 6차(사용자 11-27 "이름별 공평 분배"): 보고 상한으로 줄인 수 사건 수 · 칸 뒤 [이름 기호, 줄인 수] 자리 길이 */ fcut?: number; nc?: number }
 export interface PdEvent { gen: number; seq: number; frame: number; name: string; sel: string; atoms: PdAtom[]; more?: number }
 
 let GEN = 0
@@ -35,6 +36,13 @@ export function evState(e: EngineMsg, boot: number) {
   const dropped = new Int32Array(2)
   const pack: PdEvPack = { boot, gen: ++GEN, b: null, n: 0, no: cap, nn: 0, drop: 0, fdrop: 0, symOver: 0, fsel: e.sfloat(), symCut: 0 }
   let symOver = 0, symCut = 0
+  // 6차 이름별 분배용 표(미리): 이름 기호 → 이번 보고 수 사건 수(RC)·줄인 수(RK) · 쓴 자리(RU) · 사건마다 그 이름의 차례(occ, 진짜 사건 −1)·크기(ESZ)·이름 자리(ESL)
+  // (칸을 한 번만 읽음 — 최적화 전에는 Float64Array 읽기마다 수 상자가 생겨 데우기 3B가 +0.5 MB였음)
+  const NH = 1024, RP = new Int32Array(NH), RC = new Int32Array(NH), RK = new Int32Array(NH), RU = new Int32Array(NH), occ = new Int32Array(2048), ESZ = new Int32Array(2048), ESL = new Int32Array(2048)
+  let used = 0
+  /** shortcut: 이름이 1024를 넘으면 마지막 자리를 함께 씀(그 이름들은 한 무리로 나눔) — 한 엔진에 수 이름 1024개를 넘기면 늘림 */
+  // 작은 정수(Smi)만 쓰는 해시 — 최적화 전(해석기)에도 수 상자를 만들지 않음(Claude 6차 데우기 3B)
+const slot = (p: number) => { let h = ((p >> 4) ^ (p >> 14)) & (NH - 1); for (let n = 0; n < NH; n++, h = (h + 1) & (NH - 1)) { if (RP[h] === (p | 0)) return h; if (RP[h] === 0) { RP[h] = p | 0; RU[used++] = h; return h } } return h }
   /** p를 이 칸 이름 자리에 실을지: 처음 보면 싣고 표에 넣음 · 이미 봤으면 아무것도 · 상한·자리 없음이면 셈 */
   const see = (b: Float64Array, p: number) => {
     if (p <= 0) return
@@ -59,28 +67,43 @@ export function evState(e: EngineMsg, boot: number) {
       const b = scratch, k = e.evTake(b, dropped)
       pack.nn = 0; pack.drop = dropped[0]!; pack.fdrop = dropped[1]!; pack.symCut = 0
       const s0 = symOver
-      for (let i = 0; i < k;) { see(b, b[i + 2]!); see(b, b[i + 3]!); const n = b[i + 4]!; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
+      const fs = pack.fsel, B = Math.floor(PD_EV_REPORT_BYTES / 64) // 수 사건 하나 = 8칸 = 64 B
+      let floats = 0, ne = 0
+      for (let i = 0; i < k; ne++) { const nm = b[i + 2]!, sl = b[i + 3]!, n = b[i + 4]!; see(b, nm); see(b, sl); ESZ[ne] = 6 + 2 * n; if (sl === fs) { const h = slot(nm); ESL[ne] = h; occ[ne] = RC[h]!++; floats++ } else occ[ne] = -1; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
       pack.symOver = symOver - s0
-      // 5차 D2: 수 사건은 보고 칸 전체가 승인값(2.3 KB/보고) 안에 들 만큼만 — 넘는 수는 이름별 마지막 값(trackOut)으로 남고 fdrop으로 셈. 진짜 사건은 줄이지 않음
-      let keep = 0, floats = 0
-      for (let i = 0; i < k;) { const n = b[i + 4]!; if (b[i + 3] === pack.fsel) floats++; else keep += 6 + 2 * n; i += 6 + 2 * n }
-      const keepF = Math.min(floats, Math.max(0, Math.floor((PD_EV_REPORT_BYTES / 8 - keep - pack.nn) / 8)))
-      pack.fdrop += floats - keepF
-      const n0 = keep + keepF * 8, out = new Float64Array(n0 + pack.nn) // 보고 하나에 칸 하나(쓴 만큼)
-      for (let i = 0, o = 0, f = 0; i < k;) { const sz = 6 + 2 * b[i + 4]!, fl = b[i + 3] === pack.fsel; if (!fl || f++ < keepF) for (let j = 0; j < sz; j++) out[o++] = b[i + j]!; i += sz }
-      for (let i = 0; i < pack.nn; i++) out[n0 + i] = b[cap + i]!
-      pack.b = out; pack.n = n0; pack.no = n0
+      // 6차(사용자 11-27 "이름별 공평 분배"·"사건 수만큼 허용"): 수 사건은 보고당 PD_EV_REPORT_BYTES 안에서 **이름마다 고르게**(라운드로빈 — 이름마다 변경 차례 유지).
+      // 드물게 바뀌는 이름(음 번호 등)은 다 가고 매 블록 바뀌는 줄기만 줄어듦(마지막 값은 trackOut에 그대로). 진짜 사건은 줄이지 않음(크기 = 사건 수 — 상한은 C 칸).
+      let R = 0, part = 0
+      if (floats > B) { // 다 채우는 라운드 수 R + 그다음 라운드에서 앞에서부터 part개
+        for (;;) { let t = 0; for (let u = 0; u < used; u++) t += Math.min(RC[RU[u]!]!, R + 1); if (t > B) break; R++ }
+        let t = 0; for (let u = 0; u < used; u++) t += Math.min(RC[RU[u]!]!, R); part = B - t
+      } else R = 1 << 30
+      let o = 0
+      for (let i = 0, j = 0; j < ne; j++) { // 남길 사건을 읽기 자리 앞으로 당김(그 자리에서 — 칸을 다시 읽지 않음)
+        const sz = ESZ[j]!, c = occ[j]!
+        const keepIt = c < 0 || c < R || (c === R && part-- > 0)
+        if (keepIt) { if (o !== i) b.copyWithin(o, i, i + sz); o += sz } else RK[ESL[j]!]!++
+        i += sz
+      }
+      b.copyWithin(o, cap, cap + pack.nn)
+      let x = o + pack.nn
+      pack.fcut = 0
+      for (let u = 0; u < used; u++) { const s = RU[u]!; if (RK[s]) { b[x++] = RP[s]!; b[x++] = RK[s]!; pack.fcut += RK[s]! } RP[s] = 0; RC[s] = 0; RK[s] = 0 }
+      used = 0
+      pack.nc = x - o - pack.nn
+      pack.b = b.slice(0, x); pack.n = o; pack.no = o // 보고 하나에 칸 하나(쓴 만큼)
       return pack
     },
   }
 }
 
 /** 메인(또는 시험·WAV): 묶음 → 사건들. names = 그 (boot, gen)의 기호 글(묶음 이름 자리로 채움). 이름을 모르는 기호는 '?' */
-export function decodePdEv(pk: PdEvPack, names: Map<number, string>, gen = pk.gen): PdEvent[] {
+export function decodePdEv(pk: PdEvPack, names: Map<number, string>, gen = pk.gen, cuts?: Map<string, number>): PdEvent[] {
   const out: PdEvent[] = [], b = pk.b
   if (!b) return out
   for (let i = pk.no, end = pk.no + pk.nn; i < end;) { const p = b[i]!, k = Math.min(Math.abs(b[i + 1]!), NAME_MAX); let s = ''; for (let j = 0; j < k; j++) s += String.fromCharCode(b[i + 2 + j]!); names.set(p, s); i += k + 2 }
   const nm = (p: number) => names.get(p) ?? '?'
+  if (cuts) for (let i = pk.no + pk.nn, end = i + (pk.nc ?? 0); i < end; i += 2) { const n = nm(b[i]!); cuts.set(n, (cuts.get(n) ?? 0) + b[i + 1]!) }
   for (let i = 0; i < pk.n;) {
     const seq = b[i]!, frame = b[i + 1]!, name = nm(b[i + 2]!), selP = b[i + 3]!, sel = pk.fsel !== undefined && selP === pk.fsel ? 'float' : nm(selP), n = b[i + 4]!, more = b[i + 5]!
     i += 6
@@ -95,13 +118,14 @@ export function decodePdEv(pk: PdEvPack, names: Map<number, string>, gen = pk.ge
 
 /** 메인 쪽 읽기 하나(트랙 하나): (boot, gen)이 바뀌면 메인 세대 +1 · 기호 표 새로 · 사건과 수를 따로 최근 keep개씩(2차 4) · 손실 셈 */
 export function pdEvReader(keep: number) {
-  const st = { gen: 0, boot: -1, raw: -1, names: new Map<number, string>(), ev: [] as PdEvent[], fl: [] as PdEvent[], drop: 0, fdrop: 0, evicted: 0, fevicted: 0, unnamed: 0, symOver: 0, symCut: 0 }
+  const st = { gen: 0, boot: -1, raw: -1, names: new Map<number, string>(), ev: [] as PdEvent[], fl: [] as PdEvent[], drop: 0, fdrop: 0, evicted: 0, fevicted: 0, unnamed: 0, symOver: 0, symCut: 0,
+    /** 6차: 보고 상한으로 줄인 수 사건 — 합 · 이름별 */ fcut: 0, cut: new Map<string, number>() }
   return {
     st,
     /** 묶음 하나를 읽음 → 새 사건(차례대로). accept(e) = 장부에 둘지(이름이 '?'면 늘 둠 — 조용히 빠지지 않게) */
     read(v: PdEvPack, accept: (e: PdEvent) => boolean = () => true): PdEvent[] {
       if (v.boot !== st.boot || v.gen !== st.raw) { st.gen++; st.boot = v.boot; st.raw = v.gen; st.names = new Map() }
-      const evs = decodePdEv(v, st.names, st.gen), got: PdEvent[] = []
+      const evs = decodePdEv(v, st.names, st.gen, st.cut), got: PdEvent[] = []
       let ne = 0, nf = 0
       for (const e of evs) {
         const unnamed = e.name === '?'
@@ -110,7 +134,7 @@ export function pdEvReader(keep: number) {
         if (e.sel === 'float') { st.fl.push(e); nf++ } else { st.ev.push(e); ne++ }
         got.push(e)
       }
-      st.drop += v.drop; st.fdrop += v.fdrop; st.symOver += v.symOver; st.symCut += v.symCut ?? 0
+      st.drop += v.drop; st.fdrop += v.fdrop; st.symOver += v.symOver; st.symCut += v.symCut ?? 0; st.fcut += v.fcut ?? 0
       // 상한은 **지난** 묶음에만: 방금 받은 묶음은 통째로 남겨 알림을 받은 소비자가 다 읽을 수 있게(2차 4)
       const ke = Math.max(keep, ne), kf = Math.max(keep, nf)
       if (st.ev.length > ke) { const k = st.ev.length - ke; st.ev.splice(0, k); st.evicted += k }

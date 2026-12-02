@@ -4,7 +4,7 @@
  *  out(): 트랙마다 커널이 내놓은 값(Pd [s cw_out_…]) · message(): 트랙 커널에 메시지(예 Pd [r 이름]에 수) — 받지 않으면 false
  */
 type T = { id: string; rack?: unknown }
-type K = { outputs?: (r: never) => unknown; events?: (r: never) => unknown; health?: (r: never) => { late: number; overflow: number; note: string; building?: boolean; stale?: boolean; dspN?: number; held?: number; msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number; msgSymCap?: number; msgNoEngine?: number; evSymOver?: number; evSymCut?: number } | null; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
+type K = { outputs?: (r: never) => unknown; events?: (r: never) => unknown; health?: (r: never) => { late: number; overflow: number; note: string; building?: boolean; stale?: boolean; dspN?: number; held?: number; msgLate?: number; msgEarly?: number; msgNoRecv?: number; msgBad?: number; msgDrop?: number; evDrop?: number; msgSymCap?: number; msgNoEngine?: number; evSymOver?: number; evSymCut?: number; evCut?: number } | null; message?: (r: never, m: unknown) => boolean; readProbe: (r: never) => unknown; paramOf: (r: never, moduleId: string, name: string) => number } | null
 /* eslint-disable @typescript-eslint/no-explicit-any -- probeOf는 원래처럼 랙이 주는 모양 그대로 */
 export function rackExtras(tracks: () => readonly T[], RK: K) {
   // RUE P1-msg(검토 3차 2): 사건 묶음은 연속 값(trackOut — 예전 꼴·예전 할당 그대로)과 **따로** 보고의 trackEv에 — 트랙 → 묶음.
@@ -35,7 +35,7 @@ export function rackExtras(tracks: () => readonly T[], RK: K) {
       const e = this.ev(); if (e) r.trackEv = e
       if (!RK?.health) return
       let h: Record<string, unknown> | null = null
-      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held || v.msgLate || v.msgEarly || v.msgNoRecv || v.msgBad || v.msgDrop || v.evDrop || v.msgSymCap || v.msgNoEngine ||  v.evSymOver || v.evSymCut)) (h ??= {})[t.id] = v }
+      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held || v.msgLate || v.msgEarly || v.msgNoRecv || v.msgBad || v.msgDrop || v.evDrop || v.msgSymCap || v.msgNoEngine ||  v.evSymOver || v.evSymCut || v.evCut)) (h ??= {})[t.id] = v }
       if (h) r.pdHealth = h
     },
     probeOf(trackId: string): any { const t = tracks().find((x) => x.id === trackId); return t && t.rack ? RK!.readProbe(t.rack as never) : [] },
