@@ -17,6 +17,8 @@ import { BUSY, BUSY_MSG, NO_FLOCK, checkDir, flockBin, lockFile } from './real-l
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 
+/** playwright cli(node_modules/@playwright/test/cli.js — npx를 거치지 않고 node로 바로) */
+export const PW_CLI = resolve(new URL('..', import.meta.url).pathname, 'node_modules/@playwright/test/cli.js')
 export interface RealPlan { run: boolean; why: string[]; cmd?: string[] }
 
 /** 환경으로 돌릴 수 있는지 정함(순수 — 시험용). has = 파일이 있나 */
@@ -30,7 +32,9 @@ export function realPlan(env: Record<string, string | undefined>, has: (p: strin
   const xvfb = ['/usr/bin/xvfb-run', '/usr/local/bin/xvfb-run'].find(has)
   if (!env.DISPLAY && !xvfb) why.push('화면 없음(DISPLAY도 xvfb-run도 없음)')
   if (why.length) return { run: false, why }
-  const pw = ['npx', 'playwright', 'test', '-c', 'playwright.blend-real.config.ts'] // 보고 = 설정의 list + .check/e2e-blend-real.json
+  // 8차(Codex 6차): npx(npm exec)는 자식 playwright에 잠금 fd를 물려주지 않음(실측 — npm exec만 쥐고 playwright 프로세스엔 없음) → playwright cli를 node로 바로 띄움.
+  // CW_REAL_PW_CONFIG: 설정 바꾸기(잠금 시험용 — 평소엔 없음). 보고 = 설정의 list + .check/e2e-blend-real.json
+  const pw = [env.CW_NODE_BIN ?? process.execPath, PW_CLI, 'test', '-c', env.CW_REAL_PW_CONFIG ?? 'playwright.blend-real.config.ts']
   return { run: true, why: [], cmd: env.DISPLAY ? pw : [xvfb!, '-a', '-s', '-screen 0 1920x1200x24', ...pw] }
 }
 
@@ -102,7 +106,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const app = resolve(new URL('..', import.meta.url).pathname), check = checkDir(), passed = resolve(check, 'passed.json')
   const plan = realPlan(process.env, existsSync)
   // 6차: 돌리기(옛 보고서 지우기 포함) 전체를 커널 잠금 안에서. 잠금 파일을 열어 그 fd를 `flock -n 3`에 넘겨 잠금(flock(2)은 열린 파일 설명에 붙음 —
-  // flock 프로세스가 끝나도 이 node의 fd가 쥠) → playwright에도 같은 fd를 넘겨, 이 node가 죽어도 묶음이 끝날 때까지 잡혀 있음. 안 돌릴 때(plan · 환경 없음)는 잠그지 않음
+  // flock 프로세스가 끝나도 이 node의 fd가 쥠) → playwright(그 node 프로세스 — npx·xvfb-run을 거쳐도: 8차 시험)에도 같은 fd를 넘겨, 이 node가 죽어도 묶음이 끝날 때까지 잡혀 있음. 안 돌릴 때(plan · 환경 없음)는 잠그지 않음
   let lockFd: number | null = null
   if (plan.run && !process.argv.includes('--plan')) {
     const fl = flockBin()
@@ -123,5 +127,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const dd = process.argv.indexOf('--'), only = dd >= 0 ? process.argv.slice(dd + 1) : []
   if (badArgs(only).length) { console.log(`check:real -- 뒤에는 시험 이름 거르개만: ${badArgs(only).join(' ')} 거절`); process.exit(2) }
   const { contentTree } = await import('./passed.ts')
-  process.exit(runReal({ check, cmd: plan.cmd!, only, tree: contentTree(), spawn: (c, a) => spawnSync(c, a, { cwd: app, stdio: ['inherit', 'inherit', 'inherit', lockFd!], env: { ...process.env, CW_REAL_LOCKED: '1' } }).status })) // 잠금 fd(3)를 playwright에 물려줌 · CW_REAL_LOCKED=1 — globalSetup이 다시 잡지 않음
+  process.exit(runReal({ check, cmd: plan.cmd!, only, tree: contentTree(), spawn: (c, a) => spawnSync(c, a, { cwd: app, stdio: ['inherit', 'inherit', 'inherit', lockFd!] }).status })) // 잠금 fd(3)를 playwright에 물려줌 — globalSetup은 그 fd가 이 잠금 파일이고 그 fd로 잠겨 있는지 스스로 확인(8차: 환경 변수 CW_REAL_LOCKED를 믿지 않음)
 }

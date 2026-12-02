@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, realpathSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
-import { badArgs, outcomesOf, realOk, realPlan, runReal } from './check-real.ts'
-import { BUSY, holdLock } from './real-lock.ts'
+import { spawn, spawnSync } from 'node:child_process'
+import { PW_CLI, badArgs, outcomesOf, realOk, realPlan, runReal } from './check-real.ts'
+import { BUSY, holdLock, type Held } from './real-lock.ts'
 import { verdict, type Passed } from './passed.ts'
 
 describe('FX-14 check:real — 진짜 종단 묶음을 돌릴지', () => {
@@ -20,8 +20,8 @@ describe('FX-14 check:real — 진짜 종단 묶음을 돌릴지', () => {
     expect(realPlan({ CW_ELECTRON_LINUX_DIR: '/el', CW_BLENDER_SIDECAR: '/py' }, (p) => p !== '/usr/bin/xvfb-run' && all(p)).why).toEqual(['화면 없음(DISPLAY도 xvfb-run도 없음)'])
   })
   it('다 있으면 묶음 설정 그대로(xvfb-run 안에서 · DISPLAY가 있으면 바로)', () => {
-    expect(realPlan({ CW_ELECTRON_LINUX_DIR: '/el', CW_BLENDER_SIDECAR: '/py' }, all).cmd).toEqual(['/usr/bin/xvfb-run', '-a', '-s', '-screen 0 1920x1200x24', 'npx', 'playwright', 'test', '-c', 'playwright.blend-real.config.ts'])
-    expect(realPlan({ CW_ELECTRON_LINUX_DIR: '/el', CW_BLENDER_SIDECAR: '/py', DISPLAY: ':1' }, all).cmd![0]).toBe('npx')
+    expect(realPlan({ CW_ELECTRON_LINUX_DIR: '/el', CW_BLENDER_SIDECAR: '/py' }, all).cmd).toEqual(['/usr/bin/xvfb-run', '-a', '-s', '-screen 0 1920x1200x24', process.execPath, PW_CLI, 'test', '-c', 'playwright.blend-real.config.ts'])
+    expect(realPlan({ CW_ELECTRON_LINUX_DIR: '/el', CW_BLENDER_SIDECAR: '/py', DISPLAY: ':1' }, all).cmd![0]).toBe(process.execPath) // 8차: npx를 거치면 잠금 fd가 playwright에 안 닿음
   })
   it('보고서를 시험마다 마지막 시도로 나눔: 최종 실패 · 재시도 통과 · 건너뜀 · 통과(중첩 묶음까지)', () => {
     const t = (...st: string[]) => ({ results: st.map((status) => ({ status })) })
@@ -137,17 +137,97 @@ describe('FX-15 6차 진짜 종단 잠금(flock)', () => {
       try { await expect(setup()).rejects.toThrow(/같은 잠금을 잡고 있어요/) } finally { process.env = prev }
     } finally { (h as { release(): void }).release() }
   }, 30_000)
-  it('playwright 직접 실행의 globalSetup이 잡으면 check:real이 막힘 · 풀면 다시 잡힘', async () => {
-    const { d, env } = fakeEnv(); const check = join(d, 'check')
+  it('8차: 물려받은·남은 CW_REAL_LOCKED=1로는 globalSetup을 건너뛰지 못함(6차 판은 건너뜀 — Codex 6차 2 재현)', async () => {
+    const { d } = fakeEnv(); const check = join(d, 'check'); mkdirSync(check)
+    const h = await holdLock(join(check, 'e2e-blend-real.lock'), process.pid); expect(typeof h).toBe('object')
     const { default: setup } = await import('../e2e/real-lock-setup.ts')
-    const prev = { ...process.env }; process.env.CW_CHECK_DIR = check; delete process.env.CW_REAL_LOCKED
-    let teardown: (() => void) | undefined
-    try { teardown = await setup() as () => void } finally { process.env = prev }
-    expect((await run(env)).code).toBe(3)
-    teardown!()
-    await new Promise((r) => setTimeout(r, 300))
-    const h = await holdLock(join(check, 'e2e-blend-real.lock'), process.pid); expect(typeof h).toBe('object'); (h as { release(): void }).release()
+    const prev = { ...process.env }; process.env.CW_CHECK_DIR = check; process.env.CW_REAL_LOCKED = '1'
+    try { await expect(setup()).rejects.toThrow(/같은 잠금을 잡고 있어요/) } finally { process.env = prev; await (h as Held).release() }
   }, 30_000)
+  // 직접 실행의 globalSetup: 잡으면 check:real이 막힘 · teardown은 풀지 않음(보고서 마지막 쓰기까지) · 그 playwright 프로세스가 끝나면 풀림
+  it('playwright 직접 실행의 globalSetup이 잡으면 check:real이 막힘 · teardown 뒤에도 프로세스가 끝날 때까지 쥠 · 끝나면 1초 안에 풀림', async () => {
+    const { d, env } = fakeEnv(); const check = join(d, 'check'), st = join(d, 'state')
+    const code = `import setup from ${JSON.stringify(new URL('../e2e/real-lock-setup.ts', import.meta.url).pathname)}; import { writeFileSync } from 'node:fs';
+      const td = await setup(); writeFileSync(${JSON.stringify(st)}, 'setup'); await new Promise((r) => setTimeout(r, 1200)); await td(); writeFileSync(${JSON.stringify(st)}, 'teardown'); await new Promise((r) => setTimeout(r, 1500)); process.exit(0)`
+    const c = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...env, CW_CHECK_DIR: check } }); let o = ''; c.stderr.on('data', (b) => (o += b))
+    const exited = new Promise((r) => c.on('exit', r))
+    const until = async (want: string) => { const t = Date.now(); while (Date.now() - t < 15_000) { if (existsSync(st) && readFileSync(st, 'utf8') === want) return; await new Promise((r) => setTimeout(r, 30)) } throw new Error(`${want} 안 옴 ${o}`) }
+    await until('setup')
+    expect((await run(env)).code, '잡은 동안 check:real 3').toBe(3)
+    await until('teardown')
+    expect(await holdLock(join(check, 'e2e-blend-real.lock'), process.pid), 'teardown 뒤에도 프로세스가 살아 있으면 쥠(보고서 쓰기 몫)').toBe('busy')
+    await exited
+    const t = Date.now(); let h: Awaited<ReturnType<typeof holdLock>> = 'busy'
+    while (h === 'busy' && Date.now() - t < 3000) { h = await holdLock(join(check, 'e2e-blend-real.lock'), process.pid); if (h === 'busy') await new Promise((r) => setTimeout(r, 50)) }
+    expect(typeof h, '프로세스가 끝나면 풀림').toBe('object'); expect(Date.now() - t).toBeLessThan(1000)
+    await (h as Held).release()
+  }, 40_000)
+  it('8차 holdLock: 보유자가 풀기 전에 끝나면 lost로 알림(잡은 프로세스는 살아 있음) · release는 종료까지 기다림(바로 다음이 잡음)', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cw-flock-lost-')), lock = join(d, 'x.lock')
+    const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'])
+    try {
+      const h = await holdLock(lock, owner.pid!) as Held
+      expect(h.alive()).toBe(true)
+      // 보유자의 tail(--pid=owner)을 밖에서 죽임 → flock이 끝남 → lost
+      const find = () => readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((x) => { try { const a = readFileSync(`/proc/${x}/cmdline`, 'utf8').split('\0'); return a[0] === 'tail' && a.includes(`--pid=${owner.pid}`) } catch { return false } })
+      let tails = find(); for (let i = 0; i < 100 && !tails.length; i++) { await new Promise((r) => setTimeout(r, 20)); tails = find() } // 'ok' 뒤 exec tail까지
+      expect(tails.length).toBe(1)
+      process.kill(Number(tails[0]), 'SIGKILL')
+      const why = await Promise.race([h.lost, new Promise<string>((r) => setTimeout(() => r('(3초 안에 알림 없음)'), 3000))])
+      expect(why).toMatch(/풀기 전에 끝남.*아직 살아 있음: 잠금을 잃음/)
+      expect(h.alive()).toBe(false)
+      // release: 기다린 뒤 곧바로(쉬지 않고) 다음이 잡음 · 풀어서 끝난 것은 lost가 아님
+      const h2 = await holdLock(lock, owner.pid!) as Held
+      let lost2 = false; void h2.lost.then(() => { lost2 = true })
+      await h2.release()
+      const h3 = await holdLock(lock, process.pid); expect(typeof h3, 'release가 끝나면 바로 잡힘').toBe('object'); await (h3 as Held).release()
+      await new Promise((r) => setTimeout(r, 100)); expect(lost2).toBe(false)
+    } finally { owner.kill('SIGKILL') }
+  }, 30_000)
+  it('8차 inheritedLock: 같은 잠금 파일 fd를 물려받았고 그 fd로 잠겨 있으면 그 fd · 다른 실행이 쥐면 busy · 그런 fd 없으면 null', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cw-flock-inh-')), lock = join(d, 'x.lock'); writeFileSync(lock, '')
+    const probe = (fd3: number | null, env: NodeJS.ProcessEnv = process.env) => new Promise<string>((ok) => {
+      const c = spawn(process.execPath, ['--input-type=module', '-e', `import { inheritedLock } from ${JSON.stringify(mod)}; process.stdout.write(JSON.stringify(inheritedLock(${JSON.stringify(lock)})))`], { env, stdio: ['ignore', 'pipe', 'inherit', ...(fd3 === null ? [] : [fd3])] })
+      let o = ''; c.stdout!.on('data', (b) => (o += b)); c.on('close', () => ok(o)) })
+    const fd = openSync(lock, 'a')
+    try {
+      expect(spawnSync('/usr/bin/flock', ['-n', '3'], { stdio: ['ignore', 'inherit', 'inherit', fd] }).status).toBe(0) // 이 프로세스의 fd가 쥠(check:real과 같음)
+      expect(await probe(fd)).toBe('{"fd":3}')
+      expect(await probe(null)).toBe('null')
+      // 다른 열린 파일 설명(직접 연 fd)은 쥔 것이 아님 → busy
+      const other = openSync(lock, 'a')
+      try { expect(await probe(other)).toBe('"busy"') } finally { closeSync(other) }
+    } finally { closeSync(fd) }
+  }, 30_000)
+  // 8차(Codex 6차 1·4): check:real → (xvfb-run) → playwright 까지 잠금 fd가 실제로 닿는가 · check:real node가 죽은 뒤에도 도는 playwright가 쥐는가.
+  // 진짜 묶음 대신 같은 globalSetup(e2e/real-lock-setup.ts)을 쓰는 작은 설정(CW_REAL_PW_CONFIG)을 check:real의 실제 실행 경로로 띄움.
+  for (const via of ['바로', 'xvfb-run'] as const) it(`8차 fd 상속(${via}): playwright가 물려받은 잠금을 쥠 · check:real을 SIGKILL해도 playwright가 끝날 때까지 잡힘 · 끝나면 풀림`, async () => {
+    if (via === 'xvfb-run' && !existsSync('/usr/bin/xvfb-run')) return
+    const { d, env } = fakeEnv(), check = join(d, 'check'), st = join(d, 'st.json'), go = join(d, 'go')
+    const pwi = JSON.stringify(realpathSync(join(app, 'node_modules/@playwright/test/index.mjs')))
+    writeFileSync(join(d, 'package.json'), '{"type":"module"}') // 앱(app/package.json)과 같은 ES 모듈로 읽게
+    writeFileSync(join(d, 'gs.ts'), `import setup from ${JSON.stringify(join(app, 'e2e/real-lock-setup.ts'))}; import { inheritedLock, lockFile } from ${JSON.stringify(mod)}; import { writeFileSync } from 'node:fs'
+      export default async function () { const inh = inheritedLock(lockFile()); const td = await setup(); writeFileSync(${JSON.stringify(st)}, JSON.stringify({ pid: process.pid, inherited: inh })); return td }`)
+    writeFileSync(join(d, 'pw.config.ts'), `import { defineConfig } from ${pwi}; export default defineConfig({ testDir: ${JSON.stringify(d)}, testMatch: 'w.spec.ts', globalSetup: ${JSON.stringify(join(d, 'gs.ts'))}, reporter: 'line', timeout: 60000 })`)
+    writeFileSync(join(d, 'w.spec.ts'), `import { test } from ${pwi}; import { existsSync } from 'node:fs'; test('w', async () => { while (!existsSync(${JSON.stringify(go)})) await new Promise((r) => setTimeout(r, 50)) })`)
+    const cr = spawn(process.execPath, ['tools/check-real.ts'], { cwd: app, env: { ...env, CW_REAL_PW_CONFIG: join(d, 'pw.config.ts'), DISPLAY: via === '바로' ? ':0' : '' } })
+    let o = ''; cr.stdout.on('data', (b) => (o += b)); cr.stderr.on('data', (b) => (o += b))
+    const t = Date.now(); while (!existsSync(st) && Date.now() - t < 40_000) await new Promise((r) => setTimeout(r, 50))
+    expect(existsSync(st), `globalSetup이 돌았음 — ${o}`).toBe(true)
+    const s = JSON.parse(readFileSync(st, 'utf8')) as { pid: number; inherited: unknown }
+    expect(s.inherited, `playwright 프로세스가 check:real의 잠금 fd를 물려받아 쥠(npx를 거친 6차 판은 null) — ${o}`).toEqual({ fd: 3 })
+    const lock = join(check, 'e2e-blend-real.lock')
+    expect(await holdLock(lock, process.pid)).toBe('busy')
+    cr.kill('SIGKILL'); await new Promise((r) => cr.on('exit', r))
+    await new Promise((r) => setTimeout(r, 300))
+    expect(existsSync(`/proc/${s.pid}`), 'check:real이 죽어도 playwright는 돎').toBe(true)
+    expect(await holdLock(lock, process.pid), 'check:real이 죽은 뒤에도 도는 playwright가 쥠').toBe('busy')
+    writeFileSync(go, '')
+    const t2 = Date.now(); while (existsSync(`/proc/${s.pid}`) && Date.now() - t2 < 30_000) await new Promise((r) => setTimeout(r, 50))
+    const t3 = Date.now(); let h: Awaited<ReturnType<typeof holdLock>> = 'busy'
+    while (h === 'busy' && Date.now() - t3 < 5000) { h = await holdLock(lock, process.pid); if (h === 'busy') await new Promise((r) => setTimeout(r, 50)) }
+    expect(typeof h, 'playwright가 끝나면(xvfb-run이면 그것도 끝난 뒤) 풀림').toBe('object'); await (h as Held).release()
+  }, 120_000)
   const racers = (lock: string, log: string, n: number, holdMs: number) => {
     const at = Date.now() + 1500
     const code = `import { holdLock } from ${JSON.stringify(mod)}; import { appendFileSync } from 'node:fs';
