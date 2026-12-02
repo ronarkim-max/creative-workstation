@@ -22,6 +22,7 @@ import { musicAhead } from './music-ahead.ts'
 import { musicFx } from './music-fx.ts'
 import { blamp4, blep, blep4 } from './music-osc-aa.ts'
 import { rackExtras } from './rack-extras.ts'
+import { pdIo } from './music-pd-io.ts'
 import { segTimeline } from './music-timing.ts'
 
 // oxlint-disable-next-line max-lines-per-function
@@ -38,6 +39,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   const SUB = 32, RAMP_T = 0.005 // 조절 격자(프레임) · 값 램프 시간 상수(초)
   /** 박자 나눔(LFO 동기·딜레이 박자) — 블록마다 배열을 새로 만들지 않게 한 번만 */
   const DIVS = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]
+  const IO = pdIo() // RUE P1-io: 트랙 소리 → Pd [adc~] · Pd [dac~ 3..]
   const FX = musicFx(SR, DR) // 체인 효과(필터·VCA·드라이브·딜레이·리버브) — music-fx.ts(파일 크기 상한 · 책임별 나눔)
   /** 모듈 상태: 조절원(LFO·엔벨로프·S&H·팔로워)은 여기, 체인 효과는 music-fx */
   const fxState = (type: string) => {
@@ -98,7 +100,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
   let bufferGrows = 0
   /** 내부 블록 버퍼를 n 이상으로(커질 때만 새로 — 그 횟수를 셈). 처리기는 시작할 때 renderQuantumSize로 미리 부름 */
-  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
+  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } IO.size(n) } }
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
@@ -142,6 +144,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
       return tr
     })
+    IO.plan(tracks, n)
     ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; if (mC !== mC) { mC = master; rC = retLevel }
     for (const t of tracks) for (const m of t.mods) { smooth(m, 0); computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
     for (const m of ret) { smooth(m, 0); computeEff(m) }
@@ -454,19 +457,19 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     renderFx(m, L, R, o, n)
     for (let i = o; i < o + n; i++) { L[i] = L[i]! + bypL[i]!; R[i] = R[i]! + bypR[i]! }
   }
-  const AH = musicAhead(q, () => tracks), rackTr = { beat0: 0, dBeat: 0, bpm: 120, frame0: 0, ahead: AH.ahead }
+  const AH = musicAhead(q, () => tracks), rackTr = { beat0: 0, dBeat: 0, bpm: 120, frame0: 0, ahead: AH.ahead, x: null as Float32Array[] | null }
   function renderSpan(o: number, n: number) {
     for (const t of tracks) {
       const L = t.L, R = t.R
-      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; AH.st.slot = t.slot; RK.process(t.rack, L, R, o, n, rackTr); continue }
-      for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 }
-      if (t.inst) renderInst(t.inst, L, R, o, n)
+      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; AH.st.slot = t.slot; rackTr.x = IO.x(t.rack); RK.process(t.rack, L, R, o, n, rackTr); if (t.rack.engine !== 'pd') continue } // RUE P1-io: Pd 트랙 소리는 효과 줄을 지남
+      else { for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 } if (t.inst) renderInst(t.inst, L, R, o, n) }
       for (const m of t.mods) {
         if (m.type !== 'filter' && m.type !== 'vca' && m.type !== 'drive' && m.type !== 'delay' && m.type !== 'reverb') continue
         if (!m.bypass) { renderFx(m, L, R, o, n); continue }
         if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, L, R, o, n) // 바이패스: 입력은 그대로 지나고, 이미 들어간 꼬리는 끝까지(뮤트와 다름)
       }
     }
+    IO.capture(tracks, o, n, frame + o)
   }
   /**
    * 조절 신호·믹서·리턴·마스터는 **절대 프레임 격자(MOD_GRID)** 덩어리로 돈다(MUSIC-PRO 1): 처리기 블록 크기(64·128·256·renderQuantumSize)나

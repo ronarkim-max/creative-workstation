@@ -83,7 +83,7 @@ function pdTrack(m: MusicSection): MusicTrack | null {
   return (target ? m.tracks.find((t) => t.id === target && t.pd) : null) ?? m.tracks.find((t) => t.pd) ?? null
 }
 function setTrackPatch(m: MusicSection, id: string, patch: string | null): MusicSection {
-  return { ...m, tracks: m.tracks.map((t) => { if (t.id !== id) return t; if (patch === null) { const { pd: _p, ...rest } = t; return rest } return { ...t, pd: { patch } } }) }
+  return { ...m, tracks: m.tracks.map((t) => { if (t.id !== id) return t; if (patch === null) { const { pd: _p, ...rest } = t; return rest } return { ...t, pd: { ...t.pd, patch } } }) /* RUE P1-io: 입력·출력 설정(ins·outs)은 그대로 */ }
 }
 function commit(next: MusicSection, label: string): string | null {
   const store = musicStoreNow()
