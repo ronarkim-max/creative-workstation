@@ -21,7 +21,7 @@ export function ManualPanel() {
     return () => { document.removeEventListener('click', select, true); document.removeEventListener('focusin', select, true) }
   }, [])
   return <aside className={`manual-panel${open ? '' : ' closed'}`} aria-label="매뉴얼" data-manual>
-    <div className="manual-heading"><button aria-expanded={open} onClick={() => setOpen(!open)}>ⓘ 매뉴얼</button><span>선택한 기능의 설명</span><span className="notice-slot" data-notice-slot /><span className="music-slot" data-music-slot /><button onClick={() => { setAll(!all); setOpen(true) }}>{all ? '문맥 설명' : '전체 매뉴얼'}</button></div>
+    <div className="manual-heading"><button aria-expanded={open} onClick={() => setOpen(!open)}>ⓘ 매뉴얼</button><span>선택한 기능의 설명</span><span className="notice-slot" data-notice-slot /><span className="mic-slot" data-mic-slot /><span className="music-slot" data-music-slot /><button onClick={() => { setAll(!all); setOpen(true) }}>{all ? '문맥 설명' : '전체 매뉴얼'}</button></div>
     {open && <div className="manual-content">{all ? <><nav aria-label="매뉴얼 목차">{MANUAL.map(item => <button key={item.id} onClick={() => { setEntry(item); setAll(false) }}>{item.title}</button>)}</nav><small>현재 구현 기능용 초기 매뉴얼 · 전체 제품 상세 매뉴얼은 계속 작성합니다.</small></> : <article data-manual-id={entry.id}><h2>{entry.title}</h2><p>{entry.body}</p></article>}</div>}
   </aside>
 }

@@ -46,6 +46,7 @@ import { WorkPanels, type AIContextRequest } from './panels.tsx'
 import type { AIGroupId } from './ai-groups.ts'
 import { ContextAIActions } from './context-ai-actions.tsx'
 import { MicBadge } from './mic-badge.tsx'
+import { useMicModeGuard } from './mic-held.ts'
 import { ExternalPanel } from './external-panel.tsx'
 import { modsOf, nextSelection, selectAll, type Mods } from './list-selection.ts'
 import { APP_NOTICE_EVENT } from './app-notice.ts'
@@ -230,6 +231,7 @@ function WorkspaceApp() {
   const inputDoc = useRef(snapshot.document)
   useEffect(() => { inputDoc.current = snapshot.document; simLive.externalInput = (id) => externalValueFor(inputDoc.current, id) }, [snapshot.document, simLive])
   useLiveInputSync(snapshot.document)
+  useMicModeGuard(snapshot.document.music) // D3 M2
   const pick = (next: ObjectSelection, additive: boolean) => setObjSel(s => mergeSelection(s, next, additive))
   // PK-05: TD 합성 그림 위 고르기의 그 장 — 빈 테두리·오래된 장이면 고르지 않고 이유를 알림(지어내지 않음)
   const [through, setThrough] = useState<ThroughFrame | null>(null)

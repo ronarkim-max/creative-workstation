@@ -14,7 +14,8 @@ import { engineGraph } from '../src/loop/music-graph.ts'
 import type { MusicSection } from '../src/model/music.ts'
 import { song, THRU, IMP } from './pd-io-fixture.ts'
 
-const mod = new WebAssembly.Module(readFileSync(resolve('src/worklets/pd/pd-lite.wasm')))
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mod = new (globalThis as any).WebAssembly.Module(readFileSync(resolve('src/worklets/pd/pd-lite.wasm')))
 const MIC = [{ track: '@mic', ch: 0 }, { track: '@mic', ch: 1 }]
 /** 원음을 Pd 지연선에 담아 0.3초 뒤 내보냄 — 원천을 빼도 속에 남은 원음 */
 const DELAY = 'obj 10 10 adc~ 1 2;\nobj 10 40 delwrite~ dl 1000;\nobj 10 70 delread~ dl 300;\nobj 10 100 dac~ 1 2;\nconnect 0 0 1 0;\nconnect 2 0 3 0;\nconnect 2 0 3 1;\n'

@@ -37,6 +37,17 @@ let generation = 0
 let audio: SharedAudio = appAudio
 /** D3 Capture 녹음(처리기 둘째 입력 — DSP 전) */
 const capture = new MusicRecorder(musicTransport, 'mic')
+/** D3 Q2: 사람이 누른 '녹음 멈추고 남기기'가 아닌 멈춤(마이크 끄기 · Live 닫힘 · 작품 모드 내려감)은 자산으로 만들지 않고 묻는다 — 남기기/버리기(버리면 파일도 안 생김) */
+let keeper: ((r: Promise<Recording>) => void) | null = null
+/** D3 M2: 따라가는 작품 모드(null = 따라가는 화면 없음 — 시험) */
+let workMode: string | undefined | null = null
+let ask: { seconds: number; keep(): void; drop(): void } | null = null
+function holdCapture() {
+  if (!capture.getView().on) return
+  const seconds = capture.getView().seconds, p = capture.stop(), k = keeper
+  keeper = null
+  ask = { seconds, keep: () => { ask = null; k?.(p); tell() }, drop: () => { ask = null; void p.then((r) => { r.L.fill(0); r.R.fill(0) }); tell() } } // 버림: 메모리의 녹음을 0으로 덮고 놓음 — 저장소에는 아무것도 안 씀
+}
 // '들은 그대로' 녹음(마스터)은 Live 마이크가 스피커로 나가는 동안 막음 — 그 녹음은 마이크 소리를 파일로 남기게 됨(Live = 원음 저장 없음)
 export const liveRecordGuard = () => (live && monitor ? 'Live 마이크 소리가 스피커로 나가는 동안은 "들은 그대로" 녹음을 하지 않아요(Live는 원음을 남기지 않음) — 남기려면 마이크 Capture 녹음을 쓰세요' : null)
 
@@ -90,8 +101,9 @@ export const micDevice = {
   /** D3 Live 길 열기/닫기(사람이 누를 때만 — 켜진 마이크가 있어야). 닫으면 모니터링 허락도 되돌림 */
   setLive(on: boolean): { ok: true } | { ok: false; reason: string } {
     if (on && !this.on) return { ok: false, reason: '먼저 마이크를 켜세요(권한)' }
+    if (on && workMode !== null && workMode !== 'live' && workMode !== 'capture') return { ok: false, reason: '작품의 마이크 모드가 Live·Capture일 때만 Live 길을 열어요' }
     live = on && this.on
-    if (!live) { this.setMonitor(false); if (capture.getView().on) void capture.stop() }
+    if (!live) { this.setMonitor(false); holdCapture() }
     wireLive(); tell()
     return { ok: true }
   },
@@ -105,24 +117,32 @@ export const micDevice = {
   /** D3 Capture 녹음 시작(사람이 누를 때만 — Live·재생 중). 끝나면 onDone으로 녹음(DSP 전 · 시작 박) */
   startCapture(onDone: (r: Promise<Recording>) => void): { ok: true } | { ok: false; reason: string } {
     if (!live) return { ok: false, reason: 'Capture는 Live 길이 열린 마이크만 녹음해요 — 먼저 마이크 켜기 → Live' }
-    const r = capture.start(onDone)
+    const r = capture.start(onDone) // 재생이 멈춰 끝난 녹음은 예전대로 onDone(남김)
+    if (r === 'started') keeper = onDone
     if (r === 'not-playing') return { ok: false, reason: '재생 중에 녹음해요(시작 박을 작품 시계에 맞춤) — 먼저 재생' }
     if (r === 'busy') return { ok: false, reason: '"들은 그대로" 녹음이 처리기 녹음 칸을 쓰는 중이에요 — 그것을 멈춘 뒤' }
     if (r === 'blocked') return { ok: false, reason: capture.blockedWhy }
     return { ok: true }
   },
-  stopCapture(): Promise<Recording> { return capture.stop() },
+  stopCapture(): Promise<Recording> { keeper = null; return capture.stop() },
+  /** D3 Q2: 묻는 중인 녹음(남기기/버리기) — 없으면 null */
+  get captureAsk() { return ask },
+  /** D3 M2: 작품의 마이크 모드가 바뀌면(실행 취소·후보 채택·AI 편집 — 단추를 거치지 않아도) 런타임 길을 그 모드에 맞춰 닫는다. 넓히는 쪽(열기)은 하지 않음 */
+  followMode(mode: string | undefined) {
+    workMode = mode
+    if (mode !== 'live' && mode !== 'capture') { if (live) this.setLive(false) } else if (mode !== 'capture' && capture.getView().on) { holdCapture(); tell() }
+  },
   /** 마이크 끄기: 장치를 놓고 값을 지운다(켜는 중이었다면 그 요청도 끝나는 대로 놓는다) · Live·모니터링 되돌림 · 녹음 중이면 멈춤(받은 데까지는 부르는 쪽이 받음) */
   stop() {
     generation++
-    if (capture.getView().on) void capture.stop()
+    holdCapture()
     live = false; if (monitor) { monitor = false; musicTransport.setMicMonitor(false) }
     stream?.getTracks().forEach((t) => t.stop()); stream = null
     detach()
     micInputs.clear(); tell()
   },
   /** 시험·진단: 지금 메모리에 마이크 소리를 들고 있는 것(분석 버퍼 하나 · 녹음 조각) — 끈 뒤에는 0이어야(D3-T08) */
-  held() { return { stream: stream !== null, source: src !== null, analyser: analyser !== null, timer: timer !== undefined, routed: wired !== null, live, monitor, capturing: capture.getView().on } },
+  held() { return { stream: stream !== null, source: src !== null, analyser: analyser !== null, timer: timer !== undefined, routed: wired !== null, live, monitor, capturing: capture.getView().on, asking: ask !== null } },
 }
 
 /** 소스 하나 → 분석기(숫자) · Live면 마이크 버스. 장치를 잃으면(컨텍스트 닫힘) 놓음 */
