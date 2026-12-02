@@ -40,7 +40,7 @@ describe('N1 작품 검사: 어떤 판이든 patch = 그 판 생성기의 글 ·
 })
 
 describe('N1 엔진: __send로 pd-host·pd-host.pd·pd-canvas에 아무것도 안 감(검토 재현 그대로)', () => {
-  const mod = new WebAssembly.Module(WASM)
+  const mod = new (globalThis as any).WebAssembly.Module(WASM)
   for (const nm of ['pd-host.pd', 'pd-host']) for (const base of [0, 1]) it(`${nm} · 번호 ${base}`, () => {
     const e = pdEngine(mod, 48000)
     e.fudi(`__send ${nm} obj 300 10 r zz;\n__send ${nm} obj 300 40 print H;\n__send ${nm} connect ${base} 0 ${base + 1} 0;`); e.fudi('__dsp 1;'); e.log()

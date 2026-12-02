@@ -30,7 +30,7 @@ describe('D1-T08 예제 작품 Pd 트랙이 1차 wasm과 같음', () => {
 
 describe('평평한 글의 끝 `, f N` = 상자 폭(Pd 파일 읽기와 같음 · 상자 글은 그대로)', () => {
   it('[print m, f 12] → 상자 글 "print m" · 출력 m', () => {
-    const e = pdEngine(new WebAssembly.Module(WASM), 48000)
+    const e = pdEngine(new (globalThis as any).WebAssembly.Module(WASM), 48000)
     e.fudi('obj 10 10 r go; obj 10 40 print m, f 12; connect 0 0 1 0;')
     const g = JSON.parse(e.graph()) as { objects: { text: string; ok: number }[] }
     expect(g.objects.map((o) => [o.text, o.ok])).toEqual([['r go', 1], ['print m', 1]])

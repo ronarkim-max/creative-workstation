@@ -25,7 +25,7 @@ export function examplePdTracks(): { art: string; track: string; patch: string }
 
 /** 한 판 wasm으로 그 글을 지어 구조·오류·소리 지문(음 하나를 켜고 8블록 × 512) */
 export function snapshot(wasm: Uint8Array, patch: string): Snap {
-  const e = pdEngine(new WebAssembly.Module(wasm), 48000)
+  const e = pdEngine(new (globalThis as any).WebAssembly.Module(wasm), 48000)
   e.fudi(patch); e.fudi('__dsp 1;')
   const g = JSON.parse(e.graph()) as { objects: { text: string; ok: number }[]; connections: number[][] }
   const errors = e.log().split('\n').filter((l) => /error|couldn|no method|bad arg/i.test(l)).slice(0, 20)
