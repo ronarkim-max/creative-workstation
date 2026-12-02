@@ -12,7 +12,9 @@ import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { setPdModule } from '../src/worklets/pd-module.ts'
 import type { MusicTrack } from '../src/model/music.ts'
-import { pdProblems } from '../src/model/music-pd.ts'
+import { newPd, pdProblems, type MusicPd } from '../src/model/music-pd.ts'
+import { addTrack } from '../src/model/music-edit.ts'
+import { emptyMusic } from '../src/model/music.ts'
 import { song, IMP, THRU, type T } from './pd-io-fixture.ts'
 import { renderMusic } from '../src/loop/music-render.ts'
 import { engineGraph } from '../src/loop/music-graph.ts'
@@ -93,20 +95,39 @@ describe('RUE P1-io ③ 다채널 채널 순서', () => {
   })
 })
 
-describe('RUE P1-io ④ Pd 트랙 소리가 Renat 효과 줄을 지남', () => {
+describe('RUE P1-io ④ Pd 트랙 소리가 Renat 효과 줄을 지남(표지 fx — 검토 D2 사용자 12-02 "옛 작품은 효과 끈 채 열기")', () => {
   const vca = (level: number, bypass = false): MusicTrack['chain'] => [{ id: 'v1', type: 'vca', bypass, params: { level, slew: 0 } } as MusicTrack['chain'][number]]
-  it('VCA 레벨 0.5 → Pd 임펄스가 반', () => {
-    const W = renderMusic(song([{ id: 'a', pd: { patch: IMP }, chain: vca(0.5) }]), { sampleRate: 48000, pdMessages: imp('a', 1000) })
+  it('fx 켬 — VCA 레벨 0.5 → Pd 임펄스가 반', () => {
+    const W = renderMusic(song([{ id: 'a', pd: { patch: IMP, fx: true }, chain: vca(0.5) }]), { sampleRate: 48000, pdMessages: imp('a', 1000) })
     expect(nz(W.L)).toEqual([[1000, 0.5]])
   })
-  it('바이패스한 효과 = 효과 없는 Pd 트랙과 비트 같음', () => {
+  it('비교군: 옛 작품(표지 없음) + 효과 있는 체인 = 예전 소리(효과 빠짐 — 체인 없는 것과 비트 같음) · 켠 뒤 = 효과 적용', () => {
     const msgs = imp('a', 1000)
-    const x = renderMusic(song([{ id: 'a', pd: { patch: IMP }, chain: vca(0.5, true) }]), { sampleRate: 48000, pdMessages: msgs })
+    const old = renderMusic(song([{ id: 'a', pd: { patch: IMP }, chain: vca(0.5) }]), { sampleRate: 48000, pdMessages: msgs })
+    const none = renderMusic(song([{ id: 'a', pd: { patch: IMP } }]), { sampleRate: 48000, pdMessages: msgs })
+    const on = renderMusic(song([{ id: 'a', pd: { patch: IMP, fx: true }, chain: vca(0.5) }]), { sampleRate: 48000, pdMessages: msgs })
+    expect(Buffer.compare(Buffer.from(old.L.buffer), Buffer.from(none.L.buffer))).toBe(0); expect(Buffer.compare(Buffer.from(old.R.buffer), Buffer.from(none.R.buffer))).toBe(0)
+    expect(nz(old.L)).toEqual([[1000, 1]]); expect(nz(on.L)).toEqual([[1000, 0.5]])
+  })
+  it('비교군(검토 D2 재현 꼴): 화음 프리셋(osc + 필터 체인)을 Pd로 — 옛 작품은 체인을 무시한 예전 RMS 그대로 · 새로 바꾼 트랙(newPd)은 필터가 들림', () => {
+    let k = 0; const made = addTrack(emptyMusic(), 'chord', (p: string) => `${p}fx${++k}`)
+    const patch = 'obj 10 10 osc~ 3000;\nobj 10 40 dac~ 1 2;\nconnect 0 0 1 0;\nconnect 0 0 1 1;\n'
+    const base = { ...made.music, bars: 1, master: { ...made.music.master, gain: 0, limiter: { on: false, ceiling: -1, release: 0.1 } } }
+    const mk = (pd: MusicPd, chain?: boolean) => ({ ...base, tracks: base.tracks.map((t) => ({ ...t, ...(chain === false ? { chain: [] } : {}), steps: t.steps.map((s) => ({ ...s, on: false })), pd })) })
+    expect(made.music.tracks[0]!.chain.some((m) => m.type === 'filter')).toBe(true)
+    const rms = (a: Float32Array) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]! * a[i]!; return Math.sqrt(s / a.length) }
+    const oldW = renderMusic(mk({ patch }), { sampleRate: 48000 }), ref = renderMusic(mk({ patch }, false), { sampleRate: 48000 }), fresh = renderMusic(mk(newPd(patch)), { sampleRate: 48000 })
+    expect(Buffer.compare(Buffer.from(oldW.L.buffer), Buffer.from(ref.L.buffer))).toBe(0)
+    expect(rms(fresh.L)).toBeLessThan(rms(ref.L) * 0.6) // 저역 필터 2000 Hz가 3000 Hz를 깎음(검토 측정 −7.9 dB)
+  })
+  it('바이패스한 효과 = 효과 없는 Pd 트랙과 비트 같음(fx 켬)', () => {
+    const msgs = imp('a', 1000)
+    const x = renderMusic(song([{ id: 'a', pd: { patch: IMP, fx: true }, chain: vca(0.5, true) }]), { sampleRate: 48000, pdMessages: msgs })
     const y = renderMusic(song([{ id: 'a', pd: { patch: IMP } }]), { sampleRate: 48000, pdMessages: msgs })
     expect(Buffer.compare(Buffer.from(x.L.buffer), Buffer.from(y.L.buffer))).toBe(0)
   })
-  it('효과 줄 뒤 소리가 다른 Pd의 입력 원천(L) — VCA 0.5가 들어감', () => {
-    const W = renderMusic(song([{ id: 'a', pd: { patch: IMP }, chain: vca(0.5), gain: -60 }, { id: 'd', pd: { patch: THRU, ins: [{ track: 'a', ch: 0 }, { track: 'a', ch: 1 }] } }]), { sampleRate: 48000, pdMessages: imp('a', 1000) })
+  it('효과 줄 뒤 소리가 다른 Pd의 입력 원천(L) — VCA 0.5가 들어감(fx 켬)', () => {
+    const W = renderMusic(song([{ id: 'a', pd: { patch: IMP, fx: true }, chain: vca(0.5), gain: -60 }, { id: 'd', pd: { patch: THRU, ins: [{ track: 'a', ch: 0 }, { track: 'a', ch: 1 }] } }]), { sampleRate: 48000, pdMessages: imp('a', 1000) })
     expect(nz(W.L)).toEqual([[1064, 0.5]])
   })
 })
@@ -121,6 +142,7 @@ describe('RUE P1-io ⑤ 작품 검사 · 엔진 그래프', () => {
     expect(pdProblems({ patch: '', ins: Array.from({ length: 9 }, () => ({ track: 'a', ch: 0 })) }, 'pd').length).toBe(1)
     expect(pdProblems({ patch: '', ins: [{ track: 'a', ch: 0, x: 1 }] }, 'pd').length).toBe(1)
     expect(pdProblems({ patch: '', foo: 1 }, 'pd').length).toBe(1)
+    expect(pdProblems({ patch: '', fx: true }, 'pd')).toEqual([]); expect(pdProblems({ patch: '', fx: 1 }, 'pd').length).toBe(1)
   })
   it('엔진 그래프: 트랙 id → 순번 · 없는 트랙 −1 · 입력·출력이 없으면 예전 꼴 그대로({ engine, patch })', () => {
     const m = song([{ id: 'x', pd: { patch: IMP } }, { id: 'y', pd: { patch: THRU, ins: [{ track: 'x', ch: 1 }, { track: 'zz', ch: 0 }], outs: 3 } }])

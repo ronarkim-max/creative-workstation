@@ -16,7 +16,7 @@ import type { XBuild, XBlender, XTd, XMax, XPd, XReady } from '../loop/ai-xbuild
 import type { MusicSection } from '../model/music.ts'
 import type { BlendLinkSpec } from '../model/blend.ts'
 import { addTrack } from '../model/music-edit.ts'
-import { PD_LINK_MODULE } from '../model/music-pd.ts'
+import { newPd, PD_LINK_MODULE } from '../model/music-pd.ts'
 import { tdPlugOps, XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import { beatAreaExample, GN_LINK_INPUT, GN_LINK_REF } from '../loop/beat-area-example.ts'
 import { adoptOpened, blendBridge, blendSync, invertOnOpened, openBlendNode } from './blend-client.ts'
@@ -110,7 +110,7 @@ export function withPdOps(inApp: Op[], spec: XPd, current: MusicSection): { ok: 
   let made: { music: MusicSection; trackId: string }
   try { made = addTrack(base, 'bass', newMusicId, 'Pd · AI') } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
   const patch = `${spec.statements.map((x) => `${x};`).join('\n')}\n`
-  const music: MusicSection = { ...made.music, tracks: made.music.tracks.map((t) => (t.id === made.trackId ? { ...t, pd: { patch } } : t)) }
+  const music: MusicSection = { ...made.music, tracks: made.music.tracks.map((t) => (t.id === made.trackId ? { ...t, pd: newPd(patch) } : t)) }
   if (at >= 0) ops[at] = { type: 'music.set', args: { music } }; else ops.push({ type: 'music.set', args: { music } })
   let linked = ''
   const li = ops.findIndex((o) => o.type === 'blend.links')

@@ -14,7 +14,8 @@ import { micInputs } from './mic-input.ts'
 import { pointerInputs } from './pointer-input.ts'
 import { isMeshRead, normalizedRead } from './mesh.ts'
 import { TD_BACK_FRESH_MS, tdChannelValues } from './td-back.ts'
-import { pdOut, pdSourceState } from './pd-out.ts'
+import { pdOut, pdSendNames } from './pd-out.ts'
+import { pdTrackOfPath } from '../model/links.ts'
 
 function tdReadValue(doc: Project, id: NodeId): number | undefined {
   const n = doc.composition.nodes[id]
@@ -23,12 +24,21 @@ function tdReadValue(doc: Project, id: NodeId): number | undefined {
   return v && Date.now() - v.at < TD_BACK_FRESH_MS ? normalizedRead(n, v.value) : undefined
 }
 
-function pdReadValue(doc: Project, id: NodeId): number | undefined {
+/** 검토 D3: 트랙마다 마지막으로 본 패치 글 → 그 글의 [s cw_out_…] 이름(글이 바뀔 때만 다시 훑음 — 64000자 패치를 매 프레임 훑지 않게). 같은 뜻 = pdSourceState 'ok' */
+const sendNames = new Map<string, { patch: string; names: Set<string> }>()
+function pdHasSend(doc: Project, path: string, chan: string): boolean {
+  const id = pdTrackOfPath(path), t = id ? doc.music?.tracks.find((x) => x.id === id) : undefined
+  if (!id || !t?.pd) return false
+  let c = sendNames.get(id)
+  if (!c || c.patch !== t.pd.patch) { c = { patch: t.pd.patch, names: new Set(pdSendNames(t.pd.patch)) }; sendNames.set(id, c) }
+  return c.names.has(chan)
+}
+export function pdReadValue(doc: Project, id: NodeId): number | undefined {
   const n = doc.composition.nodes[id]
   if (!isMeshRead(n) || n.external.program !== 'pd' || !('chan' in n.external)) return undefined
-  if (pdSourceState(doc, n.external.path, n.external.chan) !== 'ok') return undefined
-  const v = pdOut.get(n.external.path, n.external.chan)
-  return v ? normalizedRead(n, v.value) : undefined
+  const v = pdOut.get(n.external.path, n.external.chan) // 값이 없으면(재생 전·멈춤) 패치 글을 보지 않음
+  if (!v || !pdHasSend(doc, n.external.path, n.external.chan)) return undefined
+  return normalizedRead(n, v.value)
 }
 
 export const externalValueFor = (doc: Project, id: NodeId): number | undefined =>

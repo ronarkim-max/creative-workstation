@@ -178,7 +178,8 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     /** RUE P1-msg: 시각 붙은 메시지 큐 · 셈 [늦음, 앞당김, 받는 곳 없음, 잘못] · 큐가 차서 버린 수 · 사건 보고 상태 · Pd → 앱 사건 넘쳐 버린 수(누적) · tr 없을 때 셀 프레임 */
     mq: ReturnType<typeof msgQueue>; msgC: Float64Array; msgDrop: number; ev: ReturnType<typeof evState> | null; evDrop: number; evCut: number; frames: number
     /** RUE P1-io: [adc~] 입력 수 · [dac~] 출력 수 · 입력마다 원천(트랙 순번 t · 그 트랙 채널 c — music-pd-io가 읽음) · 모으는 입력 블록(64 × nin, 칸 = 절대 프레임 % 64) · 지금 블록 첫 프레임(입력이 있을 때 — 64 격자) · 받지 못한 설정 이유 */
-    nin: number; nout: number; ins: { t: number; c: number }[]; inb: Float32Array; blk: number; ioNote: string }
+    nin: number; nout: number; ins: { t: number; c: number }[]; inb: Float32Array; blk: number; ioNote: string
+    /** 검토 D2: 체인 효과를 지나나(작품 표지 MusicPd.fx — music-dsp가 읽음) */ fx: boolean }
   /** 패치에 있는 [s cw_out_…]·[send cw_out_…](같은 Pd 물체 — SEMPORT-05)를 모두 듣기(지은 뒤 — 정규식 없이 훑음 · 새 이름만 글이 생김) */
   function hear(p: P) {
     if (!p.eng) return
@@ -201,7 +202,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     const p: P = { engine: 'pd', patch: g.patch, eng: null, noteId: -1, noteP: 0, noteV: 0, waiting: !mod, buf: new Float32Array(BLOCK * 2), at: BLOCK, heard: new Set(),
       vId: new Float64Array(PD_VOICES).fill(-1), vPitch: new Float32Array(PD_VOICES), vVel: new Float32Array(PD_VOICES), vAge: new Float64Array(PD_VOICES), clock: 0,
       want: null, clearing: false, building: null, bpos: 0, back: null, gain: 1, note: '', late: 0, overflow: 0, req: g.patch, restoring: false, dead: false, dspMs: 0, dspN: 0, dspWhat: 0, cslice: PD_CLEAR_SLICE,
-      mq: msgQueue(), msgC: new Float64Array(6), msgDrop: 0, ev: null, evDrop: 0, evCut: 0, frames: 0, nin: 0, nout: 2, ins: [], inb: new Float32Array(0), blk: -1, ioNote: '' }
+      mq: msgQueue(), msgC: new Float64Array(6), msgDrop: 0, ev: null, evDrop: 0, evCut: 0, frames: 0, nin: 0, nout: 2, ins: [], inb: new Float32Array(0), blk: -1, ioNote: '', fx: false }
     if (mod) { const eng = pdEngine(mod, SR); p.eng = eng; if (eng.ok) { p.ev = evState(eng.M, boot); setIo(p, g); eng.fudi(g.patch); const t0 = clock(); eng.fudi('__dsp 1;'); p.dspMs = clock() - t0; p.dspN = 1 } p.eng = eng; hear(p) } // 처음 켬도 잼(dspWhat 0)
     return p
   }
@@ -216,12 +217,16 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
   function setIo(p: P, g: any) {
     const ins = Array.isArray(g.ins) ? g.ins.slice(0, PD_MAXCH).map((x: any) => ({ t: Number.isInteger(x?.t) ? x.t : -1, c: Number.isInteger(x?.c) ? x.c : 0 })) : []
     const nin = ins.length, nout = Number.isInteger(g.outs) ? Math.max(2, Math.min(PD_MAXCH, g.outs)) : 2
-    p.ins = ins
+    p.ins = ins; p.fx = g.fx === true
     if (nin === p.nin && nout === p.nout) return
     if (!p.eng!.io(nin, nout)) { p.ioNote = NOTE_IO; return } // 예전 wasm: 예전 길 그대로(스테레오 · 입력 없음)
-    if ((nin > 0) !== (p.nin > 0)) p.blk = -1
+    // 검토 D4: 칸을 새로 잡을 때 겹치는 채널은 옮김(입력 수가 바뀌어도 이어지는 입력에 무음 없음 · 출력 수가 바뀌어도 지금 블록의 L·R 그대로 · p.at 그대로)
+    // 입력이 처음 생김: 지금 블록이 이미 64 격자(처리기·WAV는 대개 그렇다)면 그 블록을 이어 씀(무음 없음), 아니면 다음 격자까지 ≤ 63프레임 조용함
+    if (nin > 0 && p.nin === 0) p.blk = p.at < BLOCK && (p.frames - BLOCK) % BLOCK === 0 ? p.frames - BLOCK : -1
+    const oi = p.inb, on = p.nin, ob = p.buf, oc = p.nout
     p.nin = nin; p.nout = nout; p.ioNote = ''
-    p.inb = new Float32Array(BLOCK * nin); if (p.buf.length !== BLOCK * nout) { p.buf = new Float32Array(BLOCK * nout); p.at = BLOCK }
+    if (nin !== on) { p.inb = new Float32Array(BLOCK * nin); for (let f = 0; f < BLOCK; f++) for (let k = 0; k < nin && k < on; k++) p.inb[f * nin + k] = oi[f * on + k]! }
+    if (nout !== oc) { p.buf = new Float32Array(BLOCK * nout); for (let f = 0; f < BLOCK; f++) for (let c = 0; c < nout && c < oc; c++) p.buf[f * nout + c] = ob[f * oc + c]! }
   }
   function build(g: any, prev: P | null): P {
     if (!prev || !prev.eng || !prev.eng.ok) return fresh(g)

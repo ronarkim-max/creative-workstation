@@ -11,7 +11,12 @@ export interface MusicPd { patch: string
    *  지연: 입력 표본은 정확히 64표본(Pd 블록 하나) 뒤 Pd에 닿는다(트랙 차례·고리와 무관 — 실시간 = WAV). 없으면 입력 없음(예전 그대로) */
   ins?: PdInput[]
   /** RUE P1-io: [dac~] 채널 수 2..8(없으면 2). 1·2 = 트랙 L·R, 3..은 다른 Pd 트랙의 입력 원천으로만(믹서로 가지 않음) */
-  outs?: number }
+  outs?: number
+  /** RUE P1-io 검토 D2(사용자 12-02 "옛 작품은 효과 끈 채 열기 (권장)"): true면 이 Pd 트랙 소리가 체인 효과(필터·VCA·드라이브·딜레이·리버브)를 지남.
+   *  없으면(P1-io 전에 저장된 작품) 예전 소리 그대로 — 효과 빠짐(효과 줄에 '꺼짐 — 켜면 들림'). 새로 만들거나 새로 Pd로 바꾼 트랙은 true(ASSUMPTION PD-FX-MARK) */
+  fx?: boolean }
+/** 새로 만드는 Pd 칸(효과가 들림 — 표지 fx) */
+export const newPd = (patch: string): MusicPd => ({ patch, fx: true })
 export interface PdInput { track: string; ch: number }
 /** [adc~]·[dac~] 채널 상한(엔진 PDE_MAXCH와 같음) */
 export const PD_IO_MAX = 8
@@ -59,8 +64,9 @@ export function fudiStatements(patch: string): string[] {
 export function pdProblems(c: unknown, at: string): string[] {
   const out: string[] = []
   if (!c || typeof c !== 'object' || Array.isArray(c)) return [`${at}: 객체가 아님`]
-  for (const k of Object.keys(c)) if (k !== 'patch' && k !== 'ins' && k !== 'outs') out.push(`${at}.${k}: 모르는 칸`)
-  const io = c as { ins?: unknown; outs?: unknown }
+  for (const k of Object.keys(c)) if (k !== 'patch' && k !== 'ins' && k !== 'outs' && k !== 'fx') out.push(`${at}.${k}: 모르는 칸`)
+  const io = c as { ins?: unknown; outs?: unknown; fx?: unknown }
+  if (io.fx !== undefined && typeof io.fx !== 'boolean') out.push(`${at}.fx: 참/거짓`)
   if (io.outs !== undefined && !(Number.isInteger(io.outs) && (io.outs as number) >= 2 && (io.outs as number) <= PD_IO_MAX)) out.push(`${at}.outs: 2..${PD_IO_MAX} 정수`)
   if (io.ins !== undefined) {
     if (!Array.isArray(io.ins) || io.ins.length > PD_IO_MAX) out.push(`${at}.ins: ${PD_IO_MAX}개까지의 목록`)

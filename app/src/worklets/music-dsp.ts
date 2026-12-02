@@ -461,7 +461,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function renderSpan(o: number, n: number) {
     for (const t of tracks) {
       const L = t.L, R = t.R
-      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; AH.st.slot = t.slot; rackTr.x = IO.x(t.rack); RK.process(t.rack, L, R, o, n, rackTr); if (t.rack.engine !== 'pd') continue } // RUE P1-io: Pd 트랙 소리는 효과 줄을 지남
+      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; AH.st.slot = t.slot; rackTr.x = IO.x(t.rack); RK.process(t.rack, L, R, o, n, rackTr); if (t.rack.engine !== 'pd' || !t.rack.fx) continue } // RUE P1-io: Pd 트랙 소리는 효과 줄을 지남(표지 fx — 옛 작품은 예전대로 빠짐)
       else { for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 } if (t.inst) renderInst(t.inst, L, R, o, n) }
       for (const m of t.mods) {
         if (m.type !== 'filter' && m.type !== 'vca' && m.type !== 'drive' && m.type !== 'delay' && m.type !== 'reverb') continue

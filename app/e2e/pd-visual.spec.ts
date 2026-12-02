@@ -104,3 +104,22 @@ test('@realtime RUE P1-io: Pd 입력·출력 상자 — 다른 트랙 소리를 
   await expect.poll(() => box.getByLabel('adc~ 2 원천').inputValue()).not.toBe(before)
   await expect(box.getByLabel(/Pd 출력 채널 수/)).toHaveValue('4') // 그 앞 칸(출력 4)은 그대로
 })
+
+test('RUE P1-io 검토 D2: Pd 트랙 효과 줄 표시 — 새로 Pd로 바꾼 트랙은 효과가 들림 · 끄면 "꺼짐 — 켜면 들림" · 켜기 · 실행 취소 한 칸', async ({ page }) => {
+  await page.goto('/?start=example')
+  await page.getByRole('button', { name: '음악', exact: true }).click()
+  await page.getByLabel('새 트랙 종류').selectOption({ label: 'FM 베이스' }); await page.getByRole('button', { name: '트랙 추가' }).click()
+  const chain = page.getByRole('region', { name: 'FM 베이스 체인' }).last()
+  await chain.getByLabel('넣을 모듈').selectOption('filter'); await chain.getByRole('button', { name: '모듈 넣기' }).click()
+  const note = page.getByRole('status', { name: 'FM 베이스 Pd 효과 줄' })
+  await expect(note).toHaveCount(0) // Pd가 아니면 표시 없음
+  await page.getByRole('button', { name: 'FM 베이스 Pure Data' }).last().click()
+  await expect(note).toHaveAttribute('data-pd-fx', 'on') // 새로 Pd로 바꾼 트랙 = 효과 들림(표지 fx)
+  await note.getByRole('button', { name: '효과 끄기(예전처럼)' }).click()
+  await expect(note).toHaveAttribute('data-pd-fx', 'off'); await expect(note).toContainText('효과 꺼짐 — 켜면 들림')
+  await page.screenshot({ path: test.info().outputPath('pd-fx-off.png') })
+  await note.getByRole('button', { name: '효과 켜기' }).click()
+  await expect(note).toHaveAttribute('data-pd-fx', 'on')
+  await page.getByRole('button', { name: '음악 실행 취소' }).click() // 켜기 한 칸만 되돌림
+  await expect(note).toHaveAttribute('data-pd-fx', 'off')
+})

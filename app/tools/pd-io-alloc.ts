@@ -23,7 +23,7 @@ function measure(on: boolean) {
   const states: any[] = []
   const e = musicDsp(48000, 0, (r: number) => { const pk = pdKernel(r, () => mod as never); const b = pk.build; pk.build = (g, prev) => { const p = b(g, prev); states.push(p); return p }; return withPd({}, pk) }, masterDsp, driveDsp)
   const m = song([
-    { id: 'src', pd: { patch: SRC, ...(on ? { outs: 4 } : {}) }, ...(on ? { chain: [{ id: 'v', type: 'vca', bypass: false, params: { level: 0.5, slew: 0 } } as never] } : {}) },
+    { id: 'src', pd: { patch: SRC, ...(on ? { outs: 4, fx: true } : {}) }, ...(on ? { chain: [{ id: 'v', type: 'vca', bypass: false, params: { level: 0.5, slew: 0 } } as never] } : {}) },
     { id: 'dst', pd: { patch: THRU, ...(on ? { ins: [{ track: 'src', ch: 0 }, { track: 'src', ch: 1 }, { track: 'src', ch: 2 }] } : {}) } },
   ])
   e.graph(engineGraph(m)); e.prepare(128)
