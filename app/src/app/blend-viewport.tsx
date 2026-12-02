@@ -19,6 +19,7 @@ import { BlendGizmo, GizmoTools } from './blend-gizmo.tsx'
 import { commitAbout, gizmoShape, localAxes, pivotOf, previewsAbout, transformRoots, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
 import { createRenderer, type GlRenderer } from './blend-gl.ts'
 import { precise, typedKey } from './blend-precise.ts'
+import { boxPick, freeTris } from './blend-box.ts'
 import { createRemoteRenderer } from './blend-gl-remote.ts'
 import type { RtScene } from './blend-rt-scene.ts'
 import { useRtStats } from './blend-rt-view.ts'
@@ -65,6 +66,8 @@ export function BlendViewport3D(p: ViewportProps) {
   /** 확정한 뒤 새 평가가 올 때까지 미리보기 유지(제자리로 튀지 않게) */
   const [held, setHeld] = useState<{ ms: Map<string, Float32Array>; seq: number } | null>(null)
   const [tool, setTool] = useState<GizmoTool>('move')
+  /** VIEW3D-05 ③: B = 상자 고르기 준비 → 끌면 상자(from·to) · Shift로 시작하면 빼기 */
+  const [boxSel, boxLive, setBoxSel] = useLatest<{ from?: { x: number; y: number }; to?: { x: number; y: number }; sub?: boolean } | null>(null)
   const also = p.also ?? NONE
   const mouse = useRef({ x: W / 2, y: H / 2 })
   const drag = useRef<{ x: number; y: number; button: number; shift: boolean; moved: boolean; id: number } | null>(null)
@@ -172,6 +175,7 @@ export function BlendViewport3D(p: ViewportProps) {
     e.currentTarget.focus({ preventScroll: true })
     const q = at(e); mouse.current = q
     const m0 = live.current
+    if (boxLive.current && !m0 && e.button === 0) { e.preventDefault(); setBoxSel({ from: q, to: q, sub: e.shiftKey }); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* 시험 환경 */ } return }
     if (m0 && !m0.gizmo) { e.preventDefault(); if (e.button === 0) confirm({ ...m0, now: q, snap: e.ctrlKey }); else { setModal(null); p.onStatus(null) } return }
     drag.current = { ...q, button: e.button, shift: e.shiftKey, moved: false, id: e.pointerId }
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* 시험 환경 */ }
@@ -184,6 +188,7 @@ export function BlendViewport3D(p: ViewportProps) {
     if (act !== e.currentTarget && !(act && (/^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) || act.isContentEditable || act.closest('[role=dialog],[aria-modal=true]')))) e.currentTarget.focus({ preventScroll: true })
     const m0 = live.current
     if (m0 && !m0.gizmo) { setModal({ ...m0, now: q, snap: e.ctrlKey }); return }
+    const bx = boxLive.current; if (bx?.from) { setBoxSel({ ...bx, to: q }); return }
     const d = drag.current; if (!d) return
     const dx = q.x - d.x, dy = q.y - d.y
     if (!d.moved && Math.hypot(dx, dy) < 4) return
@@ -193,7 +198,16 @@ export function BlendViewport3D(p: ViewportProps) {
     d.moved = true; d.x = q.x; d.y = q.y
     p.onView(d.shift || e.shiftKey ? pan(base, dx, dy, H) : orbit(base, dx, dy))
   }
+  const boxDone = (r: { x0: number; y0: number; x1: number; y1: number }, sub: boolean) => {
+    const hit = boxPick(cam ? projectCamera(meshes, cam, W, H) : freeTris(meshes, view, W, H), r)
+    if (!p.onAlso) { if (!sub && hit[0]) p.onPick(hit[0], null); return }
+    if (sub) { const rest = names.filter((n) => !hit.includes(n)); if (chosen && !rest.includes(chosen)) p.onPick(rest[0] ?? null, null); p.onAlso(rest.filter((n) => n !== (chosen && rest.includes(chosen) ? chosen : rest[0]))); return }
+    const added = hit.filter((n) => !names.includes(n)); if (!added.length) return
+    if (!chosen) { p.onPick(added[0]!, null); p.onAlso(added.slice(1)) } else p.onAlso([...also.filter((n) => n !== chosen), ...added]) // 앞(활성) 물체는 그대로 — Blender
+  }
   const up = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const bx = boxLive.current
+    if (bx?.from) { const q = at(e); setBoxSel(null); p.onStatus(null); try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* 이미 놓임 */ } boxDone({ x0: bx.from.x, y0: bx.from.y, x1: q.x, y1: q.y }, !!bx.sub); return }
     const d = drag.current; drag.current = null
     try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* 이미 놓임 */ }
     if (!d) return
@@ -207,6 +221,7 @@ export function BlendViewport3D(p: ViewportProps) {
   })
   const key = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     const modal = live.current, k = e.key.toLowerCase(), used = () => { e.preventDefault(); e.stopPropagation() }
+    if (boxLive.current && k === 'escape') { used(); setBoxSel(null); p.onStatus(null); return }
     if (e.altKey && !e.ctrlKey && !e.metaKey && k === 'a' && !modal) { used(); p.onPick(null, null); p.onAlso?.([]); return }
     if (modal && e.key === 'Control') { used(); if (!modal.snap) setModal({ ...modal, snap: true }); return }
     if ((e.ctrlKey || e.metaKey || e.altKey) && !(modal && (k === 'enter' || k === 'escape'))) return // 눈금 맞춤 중(Ctrl)에도 Enter·Esc
@@ -219,6 +234,7 @@ export function BlendViewport3D(p: ViewportProps) {
       else if (k === 'g' || k === 'r' || k === 's') { used(); setModal({ ...modal, kind: k === 'g' ? 'move' : k === 'r' ? 'rotate' : 'scale', axis: null, typed: '' }) }
       return
     }
+    if (k === 'b' && !cam) { used(); setBoxSel({}); p.onStatus('상자 고르기: 끌어서 상자 안의 물체를 더 고름 · Shift+끌기 = 빼기 · Esc 취소'); return }
     if (k === 'g' || k === 'r' || k === 's') { used(); startModal(k === 'g' ? 'move' : k === 'r' ? 'rotate' : 'scale', null, false) }
     else if (k === '1' || k === '3' || k === '7') { used(); if (cam) leaveCamera(); p.onView(numpadView(cam ? (viewFromCamera(cam.matrix, view.dist) ?? view) : view, k)) }
     else if (k === '0') { used(); p.onCameraKey() }
@@ -244,9 +260,10 @@ export function BlendViewport3D(p: ViewportProps) {
   const ax = axes(view)
   return <>
     <canvas ref={canvas} tabIndex={0} role="img" aria-label="내장 Blender 장면 3D 보기 — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S로 고쳐요" data-testid="blend-viewport"
-      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-typed={modal?.typed ?? ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool} {...rtAttrs}
-      style={{ width: '100%', height: '100%', cursor: modal ? 'move' : 'grab', touchAction: 'none', outline: 'none' }}
+      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-typed={modal?.typed ?? ''} data-blend-box={boxSel ? (boxSel.from ? 'drag' : 'armed') : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool} {...rtAttrs}
+      style={{ width: '100%', height: '100%', cursor: modal ? 'move' : boxSel ? 'crosshair' : 'grab', touchAction: 'none', outline: 'none' }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDragging(false) }} onKeyDown={key} onKeyUp={keyUp} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }} />
+    {boxSel?.from && boxSel.to && <div className="blend-box-select" data-testid="blend-box-select" style={{ left: Math.min(boxSel.from.x, boxSel.to.x), top: Math.min(boxSel.from.y, boxSel.to.y), width: Math.abs(boxSel.to.x - boxSel.from.x), height: Math.abs(boxSel.to.y - boxSel.from.y) }} />}
     {frame && <div className="blend-cam-frame" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }} />}
     {shape && <BlendGizmo shape={shape} W={W} H={H} big={p.big} active={modal?.gizmo ? { kind: modal.kind, axis: modal.axis } : null} onGrab={gizmoDown} onMove={gizmoMove} onUp={gizmoUp} />}
     {!cam && <GizmoTools tool={tool} onTool={setTool} />}

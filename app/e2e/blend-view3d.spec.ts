@@ -442,3 +442,40 @@ test('VIEW3D-05 숫자 입력·눈금: G Z 2 Enter = z +2 정확히(사이드카
   const z = (await edits(page))[2]!.value![2]!
   expect(z).toBeGreaterThanOrEqual(1); expect(Number.isInteger(z)).toBe(true)
 })
+
+test('VIEW3D-05 상자 고르기: B → 끌기 = 상자에 닿는 물체를 더 고름(시점 그대로) · Shift+끌기 = 빼기 · 고른 둘을 G 한 번 = 실행 취소 한 칸', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page, { two: true })
+  const vp = page.getByTestId('blend-viewport'), box = (await vp.boundingBox())!
+  const origin = async (name: string) => { await stage(page).getByRole('button', { name, exact: true }).click(); await expect(stage(page)).toHaveAttribute('data-blend-picked', name); return page.locator('svg.blend-gizmo > circle').last().evaluate((c) => ({ x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) })) }
+  const ro = await origin('Rock'), to = await origin('Tree')
+  const orbit0 = (await vp.getAttribute('data-blend-orbit'))!
+  const boxDrag = async (o: { x: number; y: number }, shift = false) => {
+    await vp.focus(); await page.mouse.move(box.x + o.x, box.y + o.y + 60); await page.keyboard.press('b')
+    await expect(vp).toHaveAttribute('data-blend-box', 'armed')
+    if (shift) await page.keyboard.down('Shift')
+    await page.mouse.move(box.x + o.x - 30, box.y + o.y - 40); await page.mouse.down()
+    await page.mouse.move(box.x + o.x + 30, box.y + o.y + 10, { steps: 4 })
+    await expect(page.getByTestId('blend-box-select')).toBeVisible()
+    await page.mouse.up(); if (shift) await page.keyboard.up('Shift')
+    await expect(vp).toHaveAttribute('data-blend-box', '')
+  }
+  await vp.focus(); await page.keyboard.press('Alt+a'); await expect(stage(page)).toHaveAttribute('data-blend-picked', '')
+  await boxDrag(ro)
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Rock')
+  await boxDrag(to)
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Rock,Tree') // 앞(활성) 물체는 그대로
+  expect(await vp.getAttribute('data-blend-orbit')).toBe(orbit0) // 상자 끌기는 둘러보기가 아님
+  await page.screenshot({ path: 'test-results/view3d-box.png' })
+  // 고른 둘을 G X 1 Enter → 요청 하나(둘 다) · 실행 취소 한 번에 둘 다
+  const h0 = await hash(page), n0 = (await edits(page)).length
+  await vp.focus(); await page.keyboard.press('g'); await page.keyboard.press('x'); await page.keyboard.press('1'); await page.keyboard.press('Enter')
+  await expect.poll(async () => (await edits(page)).length).toBe(n0 + 2)
+  expect((await edits(page)).slice(n0).map((e) => [e.object, e.value])).toEqual([['Rock', [4, 0, 0]], ['Tree', [1, 0, 0]]])
+  await expect(stage(page)).not.toHaveAttribute('data-blend-mesh-hash', h0)
+  await page.keyboard.press('Control+z')
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+  // Shift+상자 = 빼기
+  await boxDrag(ro, true)
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Tree')
+})

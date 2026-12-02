@@ -95,3 +95,42 @@ describe('VIEW3D-05 ② 눈금 맞춤(Ctrl)', () => {
     expect(Math.abs(f * 10 - Math.round(f * 10))).toBeLessThan(1e-6)
   })
 })
+
+describe('VIEW3D-05 ③ 상자 고르기(B → 끌기)', () => {
+  // 서 있는 삼각형 둘(정면에서 보임): Tree x −0.5..0.5 · Rock x 2.5..3.5
+  const treeV = { ...tree, positions: [-0.5, 0, 0, 0.5, 0, 0, 0, 0, 0.5] } as EvaluatedMesh
+  const rock = { ...tree, object: 'Rock', positions: [2.5, 0, 0, 3.5, 0, 0, 3, 0, 0.5] } as EvaluatedMesh
+  function box(steps: (c: HTMLElement) => void, chosen: string | null = null, also: string[] = []) {
+    const picks: (string | null)[] = [], alsos: string[][] = [], views: unknown[] = []
+    const view = { target: [1.5, 0, 0.25] as [number, number, number], dist: 8, yaw: 0, pitch: 0 }
+    const r = render(<BlendViewport3D nodeId={'n' as NodeId} store={{} as DocumentStore} meshes={[treeV, rock]} evalSeq={1} fit={{ c: [1.5, 0, 0.25], r: 2 }} W={400} H={300} big={false}
+      view={view} onView={(v) => views.push(v)} onLeaveCamera={() => undefined} onCameraKey={() => undefined} chosen={chosen} also={also}
+      onPick={(o) => picks.push(o)} onAlso={(a) => alsos.push(a)} onStatus={() => undefined} />)
+    const c = r.getByTestId('blend-viewport') as HTMLCanvasElement
+    c.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300, right: 400, bottom: 300, x: 0, y: 0, toJSON: () => ({}) })
+    act(() => steps(c))
+    r.unmount()
+    return { picks, alsos, views: views.length }
+  }
+  const drag = (c: HTMLElement, x0: number, y0: number, x1: number, y1: number, shift = false) => {
+    fireEvent.pointerDown(c, { clientX: x0, clientY: y0, button: 0, shiftKey: shift, pointerId: 1 })
+    fireEvent.pointerMove(c, { clientX: (x0 + x1) / 2, clientY: (y0 + y1) / 2, pointerId: 1 })
+    fireEvent.pointerMove(c, { clientX: x1, clientY: y1, pointerId: 1 })
+    fireEvent.pointerUp(c, { clientX: x1, clientY: y1, button: 0, pointerId: 1 })
+  }
+  it('B 뒤 화면 전체를 끌면 둘 다 고름(시점은 그대로)', () => {
+    const r = box((c) => { fireEvent.keyDown(c, { key: 'b' }); drag(c, 5, 5, 395, 295) })
+    expect(r.picks.at(-1)).toBe('Tree'); expect(r.alsos.at(-1)).toEqual(['Rock']); expect(r.views, '상자 고르기 중에 시점이 돌면 안 됨').toBe(0)
+  })
+  it('이미 고른 것에 더함 · Shift+끌기 = 빼기 · B 없이 끌기 = 그대로 둘러보기(고르기 안 함)', () => {
+    const add = box((c) => { fireEvent.keyDown(c, { key: 'b' }); drag(c, 210, 5, 395, 295) }, 'Tree')
+    expect(add.picks).toEqual([]); expect(add.alsos.at(-1)).toEqual(['Rock'])
+    const sub = box((c) => { fireEvent.keyDown(c, { key: 'b' }); drag(c, 5, 5, 395, 295, true) }, 'Tree', ['Rock'])
+    expect(sub.picks.at(-1)).toBe(null); expect(sub.alsos.at(-1)).toEqual([])
+    const orbit = box((c) => drag(c, 5, 5, 395, 295)); expect(orbit.views).toBeGreaterThan(0); expect(orbit.alsos).toEqual([])
+  })
+  it('B 뒤 Esc = 상자 고르기 취소(다음 끌기는 둘러보기)', () => {
+    const r = box((c) => { fireEvent.keyDown(c, { key: 'b' }); fireEvent.keyDown(c, { key: 'Escape' }); drag(c, 5, 5, 395, 295) })
+    expect(r.views).toBeGreaterThan(0); expect(r.alsos).toEqual([])
+  })
+})
