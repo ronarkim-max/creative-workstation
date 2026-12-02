@@ -17,6 +17,7 @@ import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type 
 import { rangeText } from '../loop/port-map.ts'
 import { PrincipleArchive } from './principle-archive.tsx'
 import { PrincipleMapPanel } from './principle-map-panel.tsx'
+import { useSansLayout } from './sans-layout.ts'
 import { mapOfProject } from '../loop/principle-map.ts'
 
 /** 외부 프로그램 상태: 데스크톱 연결이 없으면 붙어 있지 않음, 있으면 모름(미리 보기가 막고 사람이 "없이 더하기"를 고름) */
@@ -34,7 +35,8 @@ const STATE = { draft: '초안(시험 안 됨)', tested: '시험 통과 · 등�
 export function SkillTools({ store, library, selectedId, onError, onNotice, onPendingState }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void; onPendingState?: (m: SkillPreview['stateFor'], entry: HistoryEntry) => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
   // PERF-WORKER-01: 원리 지도는 작품 문서가 바뀔 때만 다시 읽음(전에는 이 칸이 다시 그려질 때마다 — 같은 문서면 같은 답)
-  const principleMap = useMemo(() => mapOfProject(snap.document), [snap.document])
+  const analysed = useSansLayout(snap.document) // FX-17: 끌기(자리만 바뀜) 동안 원리 지도를 다시 안 셈
+  const principleMap = useMemo(() => mapOfProject(analysed), [analysed])
   const past = store.getHistory().past
   const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false), [query, setQuery] = useState('')
   const [choices, setChoices] = useState<ApplyChoices>({}), [preview, setPreview] = useState<SkillPreview | null>(null)
@@ -126,7 +128,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     {trash.length > 0 && <><button aria-expanded={showTrash} onClick={() => setShowTrash((x) => !x)}>휴지통 {trash.length}</button>
       {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit(unlinkSkill({ ...library.state, skills: all.filter((x) => x.id !== s.id) }, s.id)); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
     <PrincipleArchive library={library} onNotice={onNotice} onError={onError} />
-    <PrincipleMapPanel map={principleMap} project={snap.document} />
+    <PrincipleMapPanel map={principleMap} project={analysed} />
   </section>
 }
 
