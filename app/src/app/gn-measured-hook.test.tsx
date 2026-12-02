@@ -25,3 +25,25 @@ describe('useMeasuredDims', () => {
     rerender({ g: 'G1', b: boxes('A') }); expect(Object.keys(result.current.dims)).toEqual(['A'])
   })
 })
+
+describe('Codex 8차 — 옛 렌더의 record를 늦게 불러도 지금 기억을 안 지움', () => {
+  it('G1 렌더의 record를 붙잡아 두었다가 G2에서 잰 뒤 부르면: 무시(G2 기억 그대로 · G1 것 안 섞임)', () => {
+    const { result, rerender } = renderHook(({ g, b }) => useMeasuredDims(g, b), { initialProps: { g: 'G1', b: boxes('A') } })
+    const old = result.current.record
+    rerender({ g: 'G2', b: boxes('B') })
+    act(() => result.current.record([{ id: 'B', width: 10, height: 10 }]))
+    act(() => old([{ id: 'A', width: 99, height: 99 }]))
+    rerender({ g: 'G2', b: boxes('B') })
+    expect(result.current.dims).toEqual({ B: expect.objectContaining({ width: 10, height: 10 }) })
+  })
+  it('같은 그래프의 옛 노드 목록 record: 새로 잰 노드 기억은 그대로 · 옛 측정은 지금도 같은 모양인 노드에만', () => {
+    const shaped = (n: string, linked: boolean) => ({ id: n, node: { ...node(n), outputs: [{ name: 'Geometry', index: 0, dir: 'out' as const, type: 'GEOMETRY', linked, editable: false }] } })
+    const { result, rerender } = renderHook(({ g, b }) => useMeasuredDims(g, b), { initialProps: { g: 'G1', b: [shaped('A', false), shaped('B', false)] } })
+    const old = result.current.record
+    rerender({ g: 'G1', b: [shaped('A', false), shaped('B', true), shaped('C', false)] }) // B 모양 바뀜 · C 더함
+    act(() => result.current.record([{ id: 'C', width: 30, height: 30 }]))
+    act(() => old([{ id: 'A', width: 11, height: 11 }, { id: 'B', width: 22, height: 22 }]))
+    rerender({ g: 'G1', b: [shaped('A', false), shaped('B', true), shaped('C', false)] })
+    expect(Object.keys(result.current.dims).sort(), 'C 그대로 · A(같은 모양)만 · B(모양 바뀜)는 안 붙음').toEqual(['A', 'C'])
+  })
+})
