@@ -297,16 +297,16 @@ static void pdx_eval(t_atom *a, int m) {
   if (now && *now == canvas_class && pdx_depth < PDX_MAXDEPTH) pdx_open[pdx_depth++] = (t_canvas *)now; /* #N canvas — 새로 열림 */
 }
 /* 쉼표로 나뉜 한 문장을 같은 받는 쪽에(Pd 평가와 같은 뜻 — 예 `obj 10 10 print m, f 20` = 상자 + 폭). 예전에는 쉼표가 상자 안 원자로 들어갔음(D1-T02가 찾음) */
-static void pde_sendparts(t_pd *to, t_atom *a, int m, int list_if_float) {
-  int s0 = 0, j;
-  for (j = 0; j <= m; j++) {
-    if (j == m || a[j].a_type == A_COMMA) {
-      int k = j - s0; t_atom *p = a + s0;
-      if (k > 0) { if (p[0].a_type == A_SYMBOL) pd_typedmess(to, p[0].a_w.w_symbol, k - 1, p + 1); else if (list_if_float) pd_list(to, &s_list, k, p); }
-      s0 = j + 1;
-    }
-  }
+/* D1 2차 검토 N2(12-02): 평평한 글(__pdx 밖) 문장 하나 = 예전 뜻 그대로 — 쉼표는 상자 안 원자(`[expr min(1, max(0, …))]`가 깨지지 않게).
+   끝의 `, f N`만 Pd 파일 읽기처럼 상자 폭(캔버스에 `f N` — 바로 앞 상자). 쉼표를 메시지 나눔으로 읽는 것은 .pd 레코드(__pdx · binbuf_eval)뿐. */
+static void pde_flat(t_pd *to, t_atom *a, int m) {
+  int k = m;
+  if (m >= 4 && a[m - 3].a_type == A_COMMA && a[m - 2].a_type == A_SYMBOL && a[m - 2].a_w.w_symbol == gensym("f") && a[m - 1].a_type == A_FLOAT) k = m - 3;
+  if (a[0].a_type == A_SYMBOL) pd_typedmess(to, a[0].a_w.w_symbol, k - 1, a + 1); else pd_list(to, &s_list, k, a);
+  if (k != m) pd_typedmess(to, gensym("f"), 1, a + m - 1);
 }
+/* D1 2차 검토 N1: __send로 엔진의 숨은 host 캔버스·사용자 캔버스 자체를 건드리지 않음(구조 보기에 안 보이고 지울 수 없는 상자를 막음) */
+static int pde_reserved(t_symbol *s) { return s == gensym("pd-host") || s == gensym("pd-host.pd") || s == gensym("pd-canvas"); }
 
 int pde_fudi(int len) {
   t_binbuf *b; int n, i, start = 0, count = 0; t_atom *v;
@@ -328,14 +328,15 @@ int pde_fudi(int len) {
         } else if (pdx_on && a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol->s_name[0] == '#') {
           pdx_eval(a, m);
         } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__send")) {
-          if (m >= 3 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) {
+          if (a[1].a_type == A_SYMBOL && pde_reserved(a[1].a_w.w_symbol)) { /* 막음(아무것도 안 함) */ }
+          else if (m >= 3 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) {
             t_pd *to = a[1].a_w.w_symbol->s_thing;
             if (a[2].a_type == A_SYMBOL) pd_typedmess(to, a[2].a_w.w_symbol, m - 3, a + 3);
             else pd_list(to, &s_list, m - 2, a + 2);
           } else if (m == 2 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) pd_bang(a[1].a_w.w_symbol->s_thing);
         } else {
           if (a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol == gensym("clear")) pdx_end(0);
-          pde_sendparts(canvas, a, m, 1);
+          pde_flat(canvas, a, m);
         }
         count++;
       }

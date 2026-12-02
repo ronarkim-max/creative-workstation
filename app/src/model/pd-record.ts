@@ -487,19 +487,29 @@ export function pdApplyRootFlat(source: string, view: string, next: string, pins
   const pairs: [number, number][] = []
   for (let i = 0, j = 0; i < n && j < m;) { if (a.boxes[i]!.st === b.boxes[j]!.st) { pairs.push([i, j]); i++; j++ } else if (L[i + 1]![j]! >= L[i]![j + 1]!) i++; else j++ }
   const mods: [number, number][] = [], dels: number[] = [], adds: number[] = []
+  const d0 = parsePd(source, pins), root = d0.nodes.filter((q) => q.canvasId === '').sort((p, q) => p.index - q.index)
+  // 바뀐 구간 안에서는 **맞는 꼴끼리만** 차례대로 짝(2차 검토 N3: 하위 패치를 지우고 뒤 상자를 고치면 지운 하위 패치와 고친 상자가 짝지어져
+  // "하위 패치 상자 글은 'pd 이름'"이라는 엉뚱한 이유로 거절됐음) — 하위 패치는 `pd …` 상자와만, 나머지는 같은 머리말끼리. 짝 없는 옛 상자 = 지움 · 새 상자 = 끝에 더함
+  const fits = (i: number, j: number) => { const o = a.boxes[i]!, w = b.boxes[j]!, sub = root[i]?.kind === 'subpatch'; return sub ? w.head === 'obj' && /^pd(\s|$)/.test(w.body) : o.head === w.head }
   let pi = 0, pj = 0
   for (const [i, j] of [...pairs, [n, m] as [number, number]]) {
-    const oi = [], nj = []
-    for (let k = pi; k < i; k++) oi.push(k)
-    for (let k = pj; k < j; k++) nj.push(k)
-    const both = Math.min(oi.length, nj.length)
-    for (let k = 0; k < both; k++) mods.push([oi[k]!, nj[k]!])
-    dels.push(...oi.slice(both))
-    if (nj.length > both) { if (i !== n) return fail('새 상자를 가운데에 끼울 수 없어요(Pd 상자 번호는 끝에 붙음)'); adds.push(...nj.slice(both)) }
+    let nk = pj
+    const used = new Set<number>()
+    for (let k = pi; k < i; k++) {
+      let hit = -1
+      for (let q = nk; q < j; q++) if (fits(k, q)) { hit = q; break }
+      if (hit < 0) { dels.push(k); continue }
+      mods.push([k, hit]); used.add(hit); nk = hit + 1
+    }
+    const extra = []; for (let q = pj; q < j; q++) if (!used.has(q)) extra.push(q)
+    if (extra.length) {
+      if (i !== n) return fail(`새 상자(${b.boxes[extra[0]!]!.st.slice(0, 40)})를 가운데에 끼울 수 없어요(Pd 상자 번호는 끝에 붙음) — 끝에 더하거나 Pd 구조 칸에서`)
+      if (extra.some((q) => used.size && q < Math.max(...used))) return fail('지운 상자 자리에 새 상자를 넣고 그 뒤 상자도 고치는 것은 한 번에 못 해요(Pd 상자 번호는 끝에 붙음) — 나눠서 하거나 Pd 구조 칸에서')
+      adds.push(...extra)
+    }
     pi = i + 1; pj = j + 1
   }
   let t = source
-  const d0 = parsePd(source, pins), root = d0.nodes.filter((q) => q.canvasId === '').sort((p, q) => p.index - q.index)
   for (const [i, j] of mods) {
     const o = a.boxes[i]!, w = b.boxes[j]!, node = root[i]!
     const atom = ['floatatom', 'symbolatom', 'listbox'].includes(o.head)

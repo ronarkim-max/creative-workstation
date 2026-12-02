@@ -102,6 +102,7 @@ export function pdProblems(c: unknown, at: string): string[] {
     }
     // D1 실행 글 판 1(옛 — rt 없음): `__send pd-이름 …` · `__send 표이름 수…`
     if (w[0] === '__send' && derived) {
+      if (/^pd-(?:host|host\.pd|canvas)$/.test(w[1] ?? '')) { out.push(`${at}.patch ${i + 1}번째 문장: ${w[1]}은 앱 안 Pd의 숨은 캔버스 — __send로 보낼 수 없어요`); return } // 2차 검토 N1(엔진도 막음)
       if (/^pd-[A-Za-z_][\w.-]*$/.test(w[1] ?? '') && (HEADS.has(w[2]!) || w[2] === 'rename')) { if (w[2] === 'rename') return; w = w.slice(2) }
       else if (tables.has(w[1] ?? '') && w.slice(2).every((x) => /^-?[\d.e+-]+$/.test(x))) return
       else { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치(pd-이름)·배열 값 밖의 __send`); return }

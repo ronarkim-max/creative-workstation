@@ -296,3 +296,4 @@ flowchart TD
 - 커널 방어(최소): wasm 트랩 → 그 트랙만 멈춤(`worklets/pd-guard.ts`, pd-kernel은 부르기 한 줄 + trapped/fresh 잡기).
 - 남은 P2 몫: 앱 안 Pd에서 abstraction·[clone] 실행(파일 없는 정의 열기) · 섬 경계 · 옛 작품 자동 이전. Pd 구조 칸의 엔진 그래프 보기는 맨 위 캔버스만.
 - 공유 네이티브 `/home/claude/pd-native/pd-serve`는 옛 C(`__pdx` 모름) — dsptest가 물어보고 하위 패치를 옛 꼴로 보냄. 다시 지을지는 총괄 몫(다른 에이전트 시험이 같은 바이너리를 씀).
+- **2차 독립 검토(REVISE N1·N2·N3) 고침(12-02 밤)**: N1 — 옛 판(rt 없음·1) patch도 판 1 생성기(`model/pd-runtime-v1.ts` — 288bf51b 그대로 남김)로 대조 · 판 1 정본의 `[pd host]`·`[pd canvas]` 하위 패치 거절(숨은 캔버스에 묶임) · 문법·엔진 모두 `__send pd-host|pd-host.pd|pd-canvas` 막음. N2 — 평평한 글 쉼표는 예전 뜻(상자 안 원자) · `, f N`만 상자 폭 — 예제 작품 Pd 트랙 6개(demo-02·demo-05 둘·interplay·sound-test·tidewell)가 1차 wasm(d7077321)과 같은 구조·오류·소리 지문(`tools/pd-d1-examples.test.ts` · 기준 fixture). N3 — 정본 맨 위 글 고치기(pdApplyRootFlat)가 바뀐 구간에서 맞는 꼴끼리만 짝(하위 패치 지우기 + 뒤 상자 고치기가 됨 · 못 하면 실제 원인). wasm sha256 `8161542a…e6f4`(엔진 README).

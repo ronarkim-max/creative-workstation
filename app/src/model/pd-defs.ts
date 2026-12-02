@@ -8,6 +8,7 @@
  * ASSUMPTION D1-PIN-TRACK: 판 고정은 트랙(패치) 단위 — Pd도 한 패치 안 같은 이름은 같은 파일. 복제 하나만 다른 구조가 필요하면 새 이름 정의(명시적 분기).
  */
 import { parsePd, pdRuntime, PD_RUNTIME_V } from './pd-record.ts'
+import { pdRuntimeV1, PD_V1_RESERVED } from './pd-runtime-v1.ts'
 import type { PdDefRec } from './music-pd.ts'
 
 /** 정의 한 판(꼴은 music-pd.ts PdDefRec — 소리 처리기 모듈 그래프에 이 파일을 넣지 않으려고) */
@@ -98,8 +99,14 @@ export function pdStoreProblems(c: PdStore, at: string): string[] {
     const p = parsePd(c.source).problems
     if (p.length) out.push(`${at}.source: ${p[0]}`)
     else if (c.rt !== undefined && !(Number.isInteger(c.rt) && c.rt >= 1 && c.rt <= PD_RUNTIME_V)) out.push(`${at}.rt: 1..${PD_RUNTIME_V} 정수`)
-    // 지금 판이면 patch = 정본의 실행 글(정본 하나). 옛 판(rt 없음·작음)이면 그 판이 만든 글을 그대로 받음 — 작품이 열리지 않거나 뜻이 몰래 바뀌지 않게(검토 E2). pdRuntimeStale이 알림
-    else if ((c.rt ?? 1) === PD_RUNTIME_V && pdRuntime(c.source, c.use ?? {}).text !== c.patch) out.push(`${at}.patch: source의 실행 글과 달라요(정본 하나 — source를 고치면 patch는 그 실행 글)`)
+    // 어느 판이든 patch = **그 판의 생성기**가 정본에서 만든 글(정본 하나). 옛 판(rt 없음·1)은 판 1 생성기(pd-runtime-v1.ts — 바꾸지 않고 남김)로 대조:
+    // 대조 없이 받으면 `__send pd-host …`로 숨은 host 캔버스에 지울 수 없는 상자를 지을 수 있었음(2차 검토 N1). 열린 옛 판 작품은 pdRuntimeStale이 새 판으로 다시 만들기를 알림(E2).
+    else if ((c.rt ?? 1) === PD_RUNTIME_V) { if (pdRuntime(c.source, c.use ?? {}).text !== c.patch) out.push(`${at}.patch: source의 실행 글과 달라요(정본 하나 — source를 고치면 patch는 그 실행 글)`) }
+    else {
+      const sub = parsePd(c.source, c.use ?? {}).canvases.find((q) => q.kind === 'subpatch' && PD_V1_RESERVED.has(q.name))
+      if (sub) out.push(`${at}.source: 하위 패치 이름 [pd ${sub.name}]은 옛 실행 글 판 1에서 앱 안 Pd의 숨은 캔버스(pd-${sub.name})에 묶여요 — 지금 판(rt ${PD_RUNTIME_V})으로 다시 만들기`)
+      else if (pdRuntimeV1(c.source, c.use ?? {}).text !== c.patch) out.push(`${at}.patch: 옛 실행 글 판 1이 source에서 만드는 글과 달라요(정본 하나 — 판 1 작품도 patch를 따로 고칠 수 없음 · 지금 판(rt ${PD_RUNTIME_V})으로 다시 만들기)`)
+    }
   }
   if (c.defs !== undefined) {
     if (!Array.isArray(c.defs) || c.defs.length > PD_DEFS_MAX) return [...out, `${at}.defs: ${PD_DEFS_MAX}개까지의 목록`]
