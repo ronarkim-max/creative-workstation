@@ -89,6 +89,22 @@
 | W2 깊이 | 3D 직접 편집(숫자·눈금·상자·키프레임·GN 존) · 구조 화면 성능(FX-17) · 구조 탐색 제품 길 · 원인 사슬 확장 · 큰 작품 구조 파악(H-02) · 음악↔구조 이동(H-04) | W1 갈래가 끝난 뒤 같은 파일 |
 | W3 작품·검증 | 작품 5종 제작(VM 진짜 엔진 → PC) · PC 묶음 확인 · SOAK 60분 · Codex 재판정 · 실모델 재벤치 · 비교 측정 | 각 물결 뒤 PC 실행본 |
 
+## 5-1. D1~D9 승인 명세 구현 지도 (2026-12-02 17:26 승인 · 정본 [spec/D1-D9_APPROVED_20261202.html](spec/D1-D9_APPROVED_20261202.html))
+ICP: 새 엔진·패널을 만들지 않고 아래 기존 체계를 늘린다. 수용 기준 ID(D1-T01 등)는 명세 그대로 시험 이름에 붙인다.
+| D | 재사용할 기존 체계(코드) | 빈 곳(새로 할 것) | 차례·담당 |
+|---|---|---|---|
+| D1 Pd 계층 | `loop/one-graph.ts` pdObjects·pdConnects(평평한 FUDI), music.pd.patch 글, pd-bridge·후보 층 글 편집 | 손실 없는 .pd 레코드 정본(중첩 canvas·restore·좌표·주석·이스케이프·$0·배열), 하위 canvas·abstraction 정의/인스턴스·clone, 같은 변경 연산으로 글↔그래프 | 1단 · P1.5와 병렬(모델 층) |
+| D2 AGP | RUE 계획 §3, PoC-0 도구(claude/rue-poc0) | 의존성 분석·후보 검증(오프라인 렌더 비교)·제안 UI, 작품/영역별 자동 허용 | 2단 · P2 뒤(P3) |
+| D3 마이크 | `app/mic-device.ts`(Feature = 숫자만), P1-io 입력 길(`music-pd-io.ts`) | Live(로컬 DSP → Pd [adc~]), Capture(로컬 자산 녹음·표본 시계 정렬), 모니터링 차단·권한 비복원, 내보내기 때 미기록 입력 선택지 | 병렬 · P1-io 병합 뒤 |
+| D4 사건 | `loop/mesh-chain.ts` ChainTracker/chainRows, Pd 사건 큐(`worklets/pd-ev.ts`·`loop/pd-out.ts`) | 방문 전부 표시·오류 요약·검색/최신 따라가기, typed event 포트와 Pulse/Counter/S&H/Route 등 기존 연산 재사용, correlation confirmed/inferred | 3단 |
+| D5 라우터 | `desktop/cm-opt-router.cjs`·H arm 추천 글, CM-08 설정(`cm-setting.cjs`·`code-mode-setting.ts`) | Auto/Direct/Code Mode 선택, 과제 구조 판단 규칙, AI 카드에 경로·이유·비용, TaskRoute 기록, 재벤치 | 3단 |
+| D6 부분 채택 | `desktop/cm-candidates.cjs`·`app/cm-candidates.ts`(전체 채택), 버전·분기 | ChangeSet 3-way(Base/Current/Candidate), 의존 제안·충돌 표시, 한 트랜잭션 채택 | 4단 · D7 위 |
+| D7 공통 Undo | `model/history.ts`(origin user/ai/system · patches/inversePatches · readKeys/writeKeys), `app/undo-group.ts`·`loop/external-group.ts`(TXN-GROUP-01), `loop/external-history.ts`, `app/external-tx.ts` | 선택적 되돌리기(과거 트랜잭션의 안전한 역변경 = 새 트랜잭션, 충돌 이유), AI 카드 되돌리기를 이 기록에 잇기, prepared/committed/unknown/partial 상태 | 1단 최소 기반 → 4단 완성 |
+| D8 메시 | `loop/blend-sidecar.ts`·`blend-precise.ts`, 외부 편집 들이기(EXT-EDIT-IN-01, Edit Mode는 지금 '못 옮김') | A: Edit Mode 변경 반영 → B/C 앱 뷰포트 선택·변형·기본 연산 → D 속성·GN 신호 연결 | 6단 |
+| D9 Max·TD 구조 | `loop/td-structure.ts` TdOp(plug·branch), Max 구조 들이기(1초 관측), external-history | 앱에서 객체 생성·연결·삭제 → 실제 엔진 적용 → readback, echo 중복 제거, unknown/partial | 5단 |
+- 진행 중 선행: RUE P1-io(검토 REVISE 고침 중) → P1.5 → P2(=D1 엔진 몫) → P3(=D2).
+- 동시 서브에이전트 ≤ 2(사용자 12-02 14:16). 같은 핵심 파일(history.ts·music.ts·pd-kernel.ts)을 두 일이 동시에 고치지 않게 나눈다.
+
 ## 6. 차세대로 분리(지금 범위 밖 — 기존 목표와 직접 관계 약함 또는 결정·근거 부족)
 
 - 바깥 앱 프로젝트 파일(.toe/.maxpat/.als) 전체 상태를 작품에 품기 · 바깥 앱 자체 Undo 통합 — 사용자 결정에 따라 범위가 바뀐다.
