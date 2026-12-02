@@ -289,8 +289,10 @@ flowchart TD
 | D4 | `setIo`가 겹치는 입력·출력 채널을 옮김 · 입력이 처음 생길 때 64 격자 블록이면 이어 씀 | `tools/pd-io-trans.test.ts`(입력 1 → 2 무음 0 — 전: 64 · 블록 96 · 출력 2 → 4 · 입력 0 → 1) |
 | D5 | `pd-io-rt` 머리말 고침 + 재생 시작 F0 = 2560 + 0 · 37 · 100 세 판 | 세 판 모두 비트 같음 |
 
-## 14. D1 모델 층(2026-12-02 · 가지 claude/d1-d7) — P2의 '하위 패치·abstraction·round-trip' 몫 중 모델·편집만
-- 한 것: `.pd` 레코드 정본(원문 바이트 보존 · 중첩 canvas/restore · 좌표·주석·이스케이프·$0·배열·block~/switch~) · 계층 그래프 필드 · abstraction 판/sha · clone 정의+인스턴스 · 글↔그래프 같은 변경 연산 · 실행 글(하위 패치 = `__send pd-이름`, 지금 커널 그대로).
-- 확인: 원본 .pd를 네이티브 Pd(pd-serve `pd open`)가 직접 연 것과 앱 wasm에 실행 글을 넣은 것의 출력 비트·[print] 순서가 같음(`app/tools/pd-d1-engine.test.ts` — VM).
-- 남은 P2 몫: 앱 안 Pd에서 abstraction·[clone] 실행(파일 없는 정의 열기) · 섬 경계 · 옛 작품 자동 이전. Pd 구조 칸의 엔진 그래프 보기는 지금도 맨 위 캔버스만.
-
+## 14. D1 모델 층(2026-12-02 · 가지 claude/d1-d7) — P2의 '하위 패치·abstraction·round-trip' 몫 중 모델·편집 + 엔진 읽기 길
+- 한 것: `.pd` 레코드 정본(원문 바이트 보존 · 중첩 canvas/restore · 좌표·주석·이스케이프·$0·배열·block~/switch~) · 계층 그래프 필드 · abstraction 판/sha · clone 정의+인스턴스 · 글↔그래프 같은 변경 연산.
+- 실행 글 판 2(1차 독립 검토 REVISE E1~E5 뒤): 엔진 `__pdx` = Pd 파일 읽기와 같은 길(binbuf_eval · canvas_loadbang). 판 1(`__send pd-별칭`)은 별칭 충돌로 wasm 트랩(E1)·loadbang 안 감(E3)·배열 값이 받는 이름에 샘(E4)·숫자/$0 이름 거절(E5)이 있었음. 옛 판 작품은 그대로 열림(rt — E2).
+- 확인: 원본 .pd를 네이티브 Pd(`pd open`)가 연 것과 앱 wasm 실행 글의 출력 비트·[print] 순서가 같음 — 지원 범위 15경우(hot/cold·trigger·$0 3단·block~·switch~·공유 배열·이스케이프·폭·loadbang·배열 이름 = 받는 이름·[pd 808]·[pd $0-inner]·같은 이름 [pd] 둘) + 사람이 계산한 기대값(`app/tools/pd-d1-engine.test.ts` — VM).
+- 커널 방어(최소): wasm 트랩 → 그 트랙만 멈춤(`worklets/pd-guard.ts`, pd-kernel은 부르기 한 줄 + trapped/fresh 잡기).
+- 남은 P2 몫: 앱 안 Pd에서 abstraction·[clone] 실행(파일 없는 정의 열기) · 섬 경계 · 옛 작품 자동 이전. Pd 구조 칸의 엔진 그래프 보기는 맨 위 캔버스만.
+- 공유 네이티브 `/home/claude/pd-native/pd-serve`는 옛 C(`__pdx` 모름) — dsptest가 물어보고 하위 패치를 옛 꼴로 보냄. 다시 지을지는 총괄 몫(다른 에이전트 시험이 같은 바이너리를 씀).

@@ -5,10 +5,12 @@
 - **MIC-INPUT-01 개정(D3):** 마이크 기본 꺼짐, 모드별 명시적 권한. Feature = 숫자만(예전 동작), Live = 로컬 실시간 DSP(원음 저장 없음), Capture = 별도 녹음 동작으로 로컬 작품 자산 저장. 원음 외부 전송 금지, 모니터링은 따로 허용 전 차단, 다시 열기·Undo가 권한을 되살리지 않음.
 - 구현 순서(명세 10절): D1 + D7 최소 기반 → D2/P3 → D4 + D5 → D6 + D7 완성 → D9 → D8. D3는 P1-io/P1.5와 충돌 없는 범위에서 병렬. RUE P1.5 → P2 → P3 선행 조건 유지. COOP/COEP·로드 방식 변경·SAB/wasm threads는 여전히 별도 승인.
 - **1단 D1+D7 최소 기반 구현 선택(ASSUMPTION · 12-02 · 가지 claude/d1-d7 · 독립 검토 전):**
-  - D1-STORE: 트랙 Pd = `{ patch, source?, defs?, use? }`. source(.pd 레코드, `model/pd-record.ts`)가 있으면 정본이고 patch는 그 실행 글(같은 커널이 받는 `__send pd-이름 …`) — 검사가 둘이 어긋나면 거절(정본 하나). 커널·처리기는 손대지 않음.
+  - D1-STORE: 트랙 Pd = `{ patch, source?, defs?, use?, rt? }`(+ P1-io ins·outs·fx). source(.pd 레코드, `model/pd-record.ts`)가 있으면 정본이고 patch는 그 실행 글. **rt = 실행 글 판**(1차 검토 E2): 지금 판이면 patch = 정본의 실행 글이어야 하고, 옛 판이면 그 판의 글을 그대로 받아 그대로 돌림(작품이 안 열리거나 뜻이 몰래 바뀌지 않음) — Pd 계층 칸이 '새 판으로 다시 만들기(한 칸)'를 알림.
   - D1-PIN-TRACK: abstraction 판 고정은 트랙 단위(`use`) · 정의 수정 = 새 판 · 교체는 명시적 한 칸. 외부 원본은 읽기만(작품 사본 + sha256).
-  - D1-RUNTIME: 앱 안 Pd는 파일이 없어 abstraction·[clone]은 아직 못 돌림(P2) — 상자는 원문 그대로, 이유 표시. 배열 그래프는 실행 글에서 같은 번호 [pd] 안 [table](이름·크기·값 같음, 그림 다름). 상자 폭 `, f N`은 실행 글에서 뺌(앱 pde_fudi가 쉼표를 상자 원자로 받음 — 시험이 찾음).
-  - D1-GUARD: 정본이 있는 트랙을 평평한 글 `{ patch }`만으로 덮는 옛 길(AI·MCP·다리)은 거절(같은 글이면 정본을 이어 붙임).
+  - D1-RUNTIME(판 2, 1차 검토 E1·E3·E4·E5 고침): 실행 글 = `__pdx 1;` + .pd 레코드(맨 위 머리 빼고) + `__pdx 0;` — 엔진(`pd_engine.c`)이 Pd 자신의 평가기(binbuf_eval)로 pd-canvas 안에 파일처럼 짓고 끝에 canvas_loadbang. 그래서 하위 패치 이름($0·숫자 이름·같은 이름 여럿)·쉼표(`, f N`)·배열 #A·[loadbang]이 진짜 Pd와 같음(시험이 네이티브 `pd open`과 비트·[print] 대조). 엔진 pde_fudi 쉼표 = 메시지 나눔(예전엔 상자 원자로 들어감). 넣지 않는 것: #X declare·#N struct·모르는 머리말(Pd도 상자를 안 만듦), #X scalar는 같은 번호 자리에 주석. abstraction·[clone]은 앱 안 Pd에 파일이 없어 못 돌림(P2) — 이유 표시. wasm sha256 80c3d71c…(같은 도구로 옛 C를 지으면 옛 sha e6a55c31과 같음).
+  - D1-GUARD: 정본이 있는 트랙을 평평한 글 `{ patch }`만으로 덮는 길은 거절(보호 그대로).
+  - D1-AI(1차 검토 E6 · 명세 00 "사람·AI·MCP·Code Mode 동일한 구조 편집"): 평평한 글만 아는 AI·MCP·다리·Code Mode 길은 정본 트랙의 **맨 위 캔버스 평평한 보기**(pdRootView, ASCII)를 읽고 고쳐 돌려주며, 앱이 그 차이를 D1 변경 연산(글·자리·지우기·끝에 더하기·선)으로 정본에 넣음(실행 취소 한 칸, CAS). 도구가 다시 지은 글이 잃는 것(폭·숫자 상자 설정)은 바뀐 것으로 안 침. 가운데 끼우기·clear·하위 캔버스 안은 이유와 거절(그곳은 Pd 구조 칸·정본 글). .pd 전체를 주면 정본 교체(명시적).
+  - D1-KERNEL-TRAP: Pd wasm이 트랩하면 그 트랙만 멈춤(이유) · 다음 새 글이면 새 엔진(`worklets/pd-guard.ts`).
   - D7-REPLAY: 선택적 되돌리기 = 대상만 빼고 뒤 칸의 명령(ops)을 다시 실행한 문서를 새 칸 하나로(`model/selective-revert.ts`). immer 역패치를 지금 문서에 덧대지 않음(번호가 밀리면 다른 것을 지움 — 시험). 같은 열쇠를 뒤에서 쓰거나 읽으면 넣지 않고 이유 + 선택지(그대로 / 함께 되돌리기). music.set은 음악 절 전체 열쇠라 음악끼리는 늘 부딪힘으로 보임(D6에서 잘게).
 
 ## 2026-11-22 — I118 내장 WebGPU 입자 1~2단계: 점 밀어내기 규칙 · CPU↔GPU 대조 (USER_STATED 이슈 #118 · 구현 선택은 ASSUMPTION · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·실측 `I118_PARTICLES_20261122.md`
