@@ -14,7 +14,7 @@
 // oxlint-disable no-explicit-any
 const BLOCK = 64
 /** getSample: 작품 자산 PCM(music-dsp samples — 없으면 null) */
-export function pdIo(getSample: (id: string) => { ch: Float32Array[]; len: number } | null = () => null) {
+export function pdIo(getSample: (id: string) => { ch: Float32Array[]; len: number } | null = () => null, beatAt: (frame: number) => number = () => 0, beatStep: () => number = () => 0) {
   let len = 128
   /** Pd 트랙 상태(rack) → [dac~ 3..] 칸(트랙 L/R와 같은 자리·길이) */
   const xs = new Map<any, Float32Array[]>()
@@ -37,7 +37,7 @@ export function pdIo(getSample: (id: string) => { ch: Float32Array[]; len: numbe
     /** 그 트랙 Pd의 [dac~ 3..] 칸(없으면 null) — 할당 없음 */
     x(r: any): Float32Array[] | null { return isPd(r) ? xs.get(r) ?? null : null },
     /** 구간 [o, o+n)(절대 프레임 f0부터)을 모든 트랙이 다 그린 뒤: 입력이 있는 Pd 트랙마다 원천 채널을 입력 블록 칸(절대 프레임 % 64)에. 원천이 없으면 0 */
-    capture(tracks: { rack: any; L: Float32Array; R: Float32Array }[], o: number, n: number, f0: number, beat = 0, dBeat = 0) {
+    capture(tracks: { rack: any; L: Float32Array; R: Float32Array }[], o: number, n: number, f0: number) {
       for (const t of tracks) {
         const r = t.rack
         if (!isPd(r) || !r.nin) continue
@@ -46,7 +46,7 @@ export function pdIo(getSample: (id: string) => { ch: Float32Array[]; len: numbe
           const s = r.ins[k], st = s && s.t >= 0 ? tracks[s.t] : undefined
           if (s && s.t === -4) { // D3 Capture 녹음 자산: 박 자리로(실시간 = WAV)
             const rc = r.rec, smp = rc ? getSample(rc.id) : null, ch = smp ? smp.ch[Math.min(s.c, smp.ch.length - 1)] : null
-            const at0 = rc && dBeat > 0 ? Math.round((beat - rc.beat0) / dBeat) : 0 // 녹음 시작 박부터 지금 템포로 흐른 프레임(ASSUMPTION D3-REC-TEMPO: 녹음 뒤 템포가 바뀌면 자리가 그 템포를 따름)
+            const dBeat = rc ? beatStep() : 0, at0 = rc && dBeat > 0 ? Math.round((beatAt(f0) - rc.beat0) / dBeat) : 0 // 녹음 시작 박부터 지금 템포로 흐른 프레임(ASSUMPTION D3-REC-TEMPO: 녹음 뒤 템포가 바뀌면 자리가 그 템포를 따름)
             for (let i = 0; i < n; i++) { const j = at0 + i; inb[((f0 + i) % BLOCK) * nin + k] = ch && j >= 0 && j < smp!.len ? ch[j]! : 0 }
             continue
           }

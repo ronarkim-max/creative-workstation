@@ -4,6 +4,12 @@
 - D1 Pd 계층형 그래프(하위 패치·abstraction·clone, .pd 손실 없는 왕복) · D2 AGP 기본 = 제안만, 사용자가 허용한 작품/영역만 자동(RUE 계획 §3-3 '이득 확실하면 자동'을 이 결정으로 고침) · D3 마이크 Feature/Live/Capture · D4 공통 사건 흐름(FC-7+FC-12) · D5 과제별 라우터 Auto/Direct/Code Mode(FC-10) · D6 의존성 인식 부분 채택 · D7 단일 트랜잭션 기록 + 선택적 되돌리기 · D8 Blender 기반 점·변·면 편집(A→B/C→D 단계) · D9 Max·TD 구조 편집 + 관측 Undo 통합(FC-3·FC-4).
 - **MIC-INPUT-01 개정(D3):** 마이크 기본 꺼짐, 모드별 명시적 권한. Feature = 숫자만(예전 동작), Live = 로컬 실시간 DSP(원음 저장 없음), Capture = 별도 녹음 동작으로 로컬 작품 자산 저장. 원음 외부 전송 금지, 모니터링은 따로 허용 전 차단, 다시 열기·Undo가 권한을 되살리지 않음.
 - 구현 순서(명세 10절): D1 + D7 최소 기반 → D2/P3 → D4 + D5 → D6 + D7 완성 → D9 → D8. D3는 P1-io/P1.5와 충돌 없는 범위에서 병렬. RUE P1.5 → P2 → P3 선행 조건 유지. COOP/COEP·로드 방식 변경·SAB/wasm threads는 여전히 별도 승인.
+- **D3 구현 선택(ASSUMPTION · 가지 `claude/d3-mic` · 검토 전):** 새 패널 없이 Pd 입력 상자(pd-io-box) 안 "마이크 모드" 하나(꺼짐/Feature/Live/Capture — 작품 `music.mic.mode`, Undo 됨). 권한·장치·Live 길·모니터링·녹음 중은 **런타임만**(작품·Undo·다시 열기에 안 들어감 — 열면 늘 꺼짐). Live = 공용 AudioContext(P1.5)의 마이크 버스 → 처리기 둘째 입력 → Pd 원천 `@mic`(t −3, `@app` 꼴). Capture = 같은 처리기 녹음 자리에서 **DSP 전** 마이크 입력을 앱 프레임 시계로 받아 32비트 WAV 로컬 작품 자산(기존 표본 저장 keepSample + 파일 자산) → `music.mic.rec` → Pd 원천 `@mic-rec`(t −4).
+  - ASSUMPTION D3-MONITOR: 모니터링 허락 전에는 마이크(`@mic`)가 닿는 트랙(간접 Pd·보내기 포함, 전이 닫힘)을 스피커 합에서 뺌(엔진 `audible`). 녹음 자산(`@mic-rec`) 재생은 이미 사용자가 남긴 작품 자산이라 모니터링 문으로 막지 않음.
+  - ASSUMPTION D3-REC-TEMPO: `@mic-rec`은 박 자리로 읽음(index = round((박 − beat0)/한 표본 박)) — 템포를 바꾸면 늘어나지 않고 건너뛰거나 겹쳐 읽힘(시간 늘이기는 범위 밖).
+  - ASSUMPTION D3-REC-SLOT: 처리기 녹음 자리는 하나 — 마스터 녹음과 마이크 Capture는 동시에 못 함("busy"). Live 마이크가 든 채로 마스터 녹음은 막음(원음이 파일로 새지 않게 — 마이크 Capture로 따로 남기라고 알림).
+  - ASSUMPTION D3-EXPORT: WAV 내보내기 때 Live 마이크가 들어 있으면 묻는다: 녹음 자산으로(`@mic`→`@mic-rec`) · 무음으로 · 취소. 원음은 앱 밖(바깥 앱 다리·네트워크)으로 가는 길이 없음(정적 시험 `tools/d3-mic-boundary.test.ts`).
+  - 실행본 권한 목록은 넓히지 않음(MIC-INPUT-01 예전 처리기 그대로 — 소리만 허락). 실제 마이크·OS 권한·전체 지연은 PC 실측 전.
 
 ## 2026-11-22 — I118 내장 WebGPU 입자 1~2단계: 점 밀어내기 규칙 · CPU↔GPU 대조 (USER_STATED 이슈 #118 · 구현 선택은 ASSUMPTION · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·실측 `I118_PARTICLES_20261122.md`
 - ASSUMPTION I118-WGSL: 첫 구현은 얇은 WebGPU/WGSL(Three.js WebGPURenderer+TSL 아님) — 앱에 three 없음 · CPU와 같은 연산 순서를 고정해야 대조가 뜻을 가짐 · 결과 화면 렌더러 교체는 범위 밖. 3단계에서 다시 비교.
