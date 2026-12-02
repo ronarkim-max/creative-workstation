@@ -7,7 +7,7 @@ import { useState } from 'react'
 import type { MusicApi } from './music-shared.ts'
 import type { MusicTrack } from '../model/music.ts'
 import { parsePd, pdAddSubpatch, pdConnect, pdRuntime, pdSetText, type PdDoc, type PdEditFail, type PdEditResult, type PdNode } from '../model/pd-record.ts'
-import { swapDef, withSource, type PdStore } from '../model/pd-defs.ts'
+import { pdRuntimeStale, swapDef, withSource, type PdStore } from '../model/pd-defs.ts'
 import { putPd } from './pd-put.ts'
 
 const shown = (t: string) => t.replace(/\\([$;,\\])/g, '$1')
@@ -30,6 +30,7 @@ export function PdTree({ api, track: t }: { api: MusicApi; track: MusicTrack & {
     setWhy(putPd(api, t, w.store, label))
   }
   const rt = store.source !== undefined ? pdRuntime(store.source, store.use ?? {}) : null
+  const stale = pdRuntimeStale(store) // D1 검토 E2: 옛 판 실행 글 — 작품은 그대로 열리고 그 판대로 돎, 바꾸기는 사람이 한 칸으로
   const crumbs: string[] = []
   for (let c: string | undefined = here; c !== undefined && c !== ''; c = doc.canvases.find((q) => q.canvasId === c)?.parentId) crumbs.unshift(c)
   const nameOf = (id: string) => { const c = doc.canvases.find((q) => q.canvasId === id); return c?.kind === 'graph' ? '배열 그래프' : `pd ${c?.name || '(이름 없음)'}` }
@@ -39,6 +40,8 @@ export function PdTree({ api, track: t }: { api: MusicApi; track: MusicTrack & {
       {crumbs.map((c) => <span key={c}> › <button type="button" className="pd-pick" aria-pressed={c === here} onClick={() => setAt(c)}>{nameOf(c)}</button></span>)}
       {store.source === undefined ? ' · 평평한 글(하위 패치를 만들면 .pd 정본으로 바뀜)' : ' · .pd 정본(원문 바이트 보존)'}
     </p>
+    {stale && <p role="status" aria-label="Pd 실행 글 판">앱 안 Pd 실행 글이 옛 판({stale.from})으로 만들어졌어요 — 정본(.pd)은 그대로이고 지금은 그 판대로 돌아요. 새 판({stale.to})은 Pd 파일 읽기와 같은 길([loadbang]·배열 값·하위 패치 이름이 Pd와 같음).
+      {' '}<button onClick={() => setWhy(putPd(api, t, stale.next, `Pd 실행 글 판 ${stale.to}로 다시 만듦`))}>새 판으로 다시 만들기(한 칸)</button></p>}
     <Canvas doc={doc} id={here} depth={0} open={open} toggle={(id) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })} enter={setAt}
       editing={editing} setEditing={setEditing} save={(id, v) => { setEditing(null); run(pdSetText(text, id, v), `Pd 상자 ${id} 글`) }}
       swap={(name, v) => { const r = swapDef(store, name, v); if (!r.ok) setWhy(r.why); else setWhy(putPd(api, t, r.store, `Pd 정의 ${name} 판 ${v}로 교체`)) }} defs={store.defs ?? []} />

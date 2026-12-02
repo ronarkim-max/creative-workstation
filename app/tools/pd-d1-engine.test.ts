@@ -3,7 +3,7 @@
  *  - 기준(Pd 그대로): 원본 .pd 파일을 계측 네이티브 pd-serve(같은 C: Pure Data + engine/puredata-lite)가 `pd open`으로 연다(파일·abstraction 찾기 = Pd 자신).
  *  - 앱 길: 정본(pd-record) → 실행 글(pdRuntime) → 앱이 실제로 쓰는 pd-lite.wasm(pdEngine — 같은 커널 감싸개).
  *  - 비교: 출력 표본 비트 · [print] 메시지 순서. 네이티브가 없으면 그 비교는 건너뛰고 보고에 '미실행'(시험이 PASS인 척하지 않게 표시).
- * 같은 자극: loadbang 대신 [r go] 등에 시간 0 메시지(앱 FUDI로 지은 상자에는 loadbang이 안 감 — 파일 열기와 다름).
+ * 같은 자극: [r go] 등에 시간 0 메시지 또는 [loadbang](판 2 실행 글은 엔진이 Pd 파일 읽기 길로 지어 끝에 loadbang — 1차 검토 E3 고침).
  */
 import { describe, expect, it } from 'vitest'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -23,11 +23,11 @@ function wasmRun(runtime: string, sends: string[], frames: number) {
   const e = pdEngine(wasmModule(), SR)
   if (!e.ok) throw new Error('wasm init')
   if (e.fudi(runtime) < 0) throw new Error(`wasm가 실행 글을 거절: ${e.error}`)
-  e.fudi('__dsp 1;'); e.log()
+  e.fudi('__dsp 1;'); const built = e.log() // 지을 때 [loadbang]이 찍은 것도 남김(엔진 첫 줄 알림은 prints가 거름)
   for (const s of sends) e.fudi(s)
   const L = new Float32Array(frames), R = new Float32Array(frames)
   for (let f = 0; f < frames; f += BLOCK) { const v = e.render(BLOCK); for (let i = 0; i < BLOCK; i++) { L[f + i] = v[i * 2]!; R[f + i] = v[i * 2 + 1]! } }
-  return { L, R, log: e.log() }
+  return { L, R, log: built + e.log() }
 }
 /** 원본 .pd(+ 같은 폴더의 abstraction 파일들)를 Pd가 직접 염 */
 function nativeRun(files: Record<string, string>, sends: string[], frames: number) {
@@ -71,7 +71,23 @@ const CASES: { id: string; what: string; pd: string; sends: string[]; sound?: bo
   { id: 'D1-T02 메시지 이스케이프·쉼표·세미콜론', what: '[$1 15, 0 100( · [; cw_x 3( 보내기 · 폭 `, f 20` 레코드', sends: ['__send go 4;'], pd: [
     '#N canvas 0 50 450 300 12;', '#X obj 10 10 r go;', '#X msg 10 40 \\$1 15 \\, 0 100 \\; cw_x 3;', '#X obj 10 70 print m, f 20;', '#X obj 100 10 r cw_x;', '#X obj 100 40 print x;',
     '#X connect 0 0 1 0;', '#X connect 1 0 2 0;', '#X connect 3 0 4 0;', '#X text 200 10 주석(한글) — 실행에는 영향 없음;', ''].join('\n') },
-]
+  // 1차 독립 검토 재현(E1·E3·E4·E5) — 고친 뒤 진짜 Pd와 같아야 함
+  { id: 'D1-T02 E4 배열 이름 = 받는 이름', what: '배열 foo의 저장 값(#A)은 배열에만 — 같은 이름 [r foo]에 메시지가 가지 않음 · tabread로 값 확인', sends: ['__send go 2;'], pd: [
+    '#N canvas 0 50 450 300 12;', '#N canvas 0 50 450 250 (subpatch) 0;', '#X array foo 3 float 3;', '#A 0 1 2 3;', '#X coords 0 4 3 0 200 140 1 0 0;', '#X restore 200 10 graph;',
+    '#X obj 10 10 r foo;', '#X obj 10 40 print R;', '#X obj 100 10 r go;', '#X obj 100 40 tabread foo;', '#X obj 100 70 print t;', '#X connect 1 0 2 0;', '#X connect 3 0 4 0;', '#X connect 4 0 5 0;', ''].join('\n') },
+  { id: 'D1-T02 E5 숫자 이름 하위 패치', what: '[pd 808]', sends: ['__send go 5;'], pd: ['#N canvas 0 50 450 300 12;', '#X obj 10 10 r go;', '#N canvas 0 50 450 300 808 0;', '#X obj 10 10 inlet;', '#X obj 10 40 print in808;', '#X connect 0 0 1 0;', '#X restore 10 40 pd 808;', '#X connect 0 0 1 0;', ''].join('\n') },
+  { id: 'D1-T02 E5 $0 이름 하위 패치', what: '[pd $0-inner] + 안에서 [s $0-back] → 맨 위 [r $0-back]', sends: ['__send go 5;'], pd: ['#N canvas 0 50 450 300 12;', '#X obj 10 10 r go;', '#N canvas 0 50 450 300 \\$0-inner 0;', '#X obj 10 10 inlet;', '#X obj 10 40 print inner;', '#X obj 10 70 s \\$0-back;', '#X connect 0 0 1 0;', '#X connect 0 0 2 0;', '#X restore 10 40 pd \\$0-inner;', '#X obj 10 80 r \\$0-back;', '#X obj 10 110 print back;', '#X connect 0 0 1 0;', '#X connect 2 0 3 0;', ''].join('\n') },
+  { id: 'D1-T02 E1 사용자 이름이 예전 별칭 꼴', what: '[pd cw-sub1] + 같은 이름 [pd dup] 둘 — 모두 받음(엔진 트랩 없음)', sends: ['__send go bang;'], pd: ['#N canvas 0 50 450 300 12;', '#X obj 10 10 r go;',
+    '#N canvas 0 50 450 300 cw-sub1 0;', '#X obj 10 10 inlet;', '#X obj 10 40 print user;', '#X connect 0 0 1 0;', '#X restore 10 40 pd cw-sub1;',
+    '#N canvas 0 50 450 300 dup 0;', '#X obj 10 10 inlet;', '#X obj 10 40 print dupA;', '#X connect 0 0 1 0;', '#X restore 100 40 pd dup;',
+    '#N canvas 0 50 450 300 dup 0;', '#X obj 10 10 inlet;', '#X obj 10 40 print dupB;', '#X connect 0 0 1 0;', '#X restore 200 40 pd dup;',
+    '#X connect 0 0 1 0;', '#X connect 0 0 2 0;', '#X connect 0 0 3 0;', ''].join('\n') },
+  { id: 'D1-T02 E3 loadbang', what: '[loadbang] → [1( → [tabread tb](배열 7 8) · 하위 패치 안 [loadbang]도 · 자극 없음', sends: [], pd: ['#N canvas 0 50 450 300 12;', '#N canvas 0 50 450 250 (subpatch) 0;', '#X array tb 2 float 3;', '#A 0 7 8;', '#X coords 0 10 2 0 200 140 1 0 0;', '#X restore 200 10 graph;',
+    '#X obj 10 10 loadbang;', '#X msg 10 40 1;', '#X obj 10 70 tabread tb;', '#X obj 10 100 print lb;', '#N canvas 0 50 450 300 deep 0;', '#X obj 10 10 loadbang;', '#X obj 10 40 print inner;', '#X connect 0 0 1 0;', '#X restore 100 10 pd deep;',
+    '#X connect 1 0 2 0;', '#X connect 2 0 3 0;', '#X connect 3 0 4 0;', ''].join('\n') },
+  { id: 'D1-T02 상자 폭 , f N(메시지·상자)', what: '[$1 15, 0 100; cw_x 3( 폭 20 · [print m] 폭 12 — 쉼표 = Pd처럼 폭(엔진 pde_fudi 쉼표 고침)', sends: ['__send go 4;'], pd: [
+    '#N canvas 0 50 450 300 12;', '#X obj 10 10 r go;', '#X msg 10 40 \\$1 15 \\, 0 100 \\; cw_x 3, f 20;', '#X obj 10 70 print m, f 12;', '#X obj 100 10 r cw_x;', '#X obj 100 40 print x;',
+    '#X connect 0 0 1 0;', '#X connect 1 0 2 0;', '#X connect 3 0 4 0;', ''].join('\n') }]
 
 describe('D1 실행 의미 — 원본(Pd가 직접 염) vs 정본 실행 글(앱 wasm)', () => {
   for (const c of CASES) it(`${c.id}: ${c.what}`, () => {
@@ -101,6 +117,53 @@ describe('D1 실행 의미 — 원본(Pd가 직접 염) vs 정본 실행 글(앱
     expect(run(2).sort()).toEqual(['deep: 14', 'mid: 7'])
     expect(run(5)).toEqual(['val: 2.5', 'val: 9.5'])
     expect(run(6)).toEqual(['m: 4 15', 'm: 0 100', 'x: 3'])
+    const by = (id: string) => { const c = CASES.find((x) => x.id.startsWith(id))!; return prints(wasmRun(pdRuntime(c.pd).text, c.sends, BLOCK * 4).log) }
+    expect(by('D1-T02 E4')).toEqual(['t: 3']) // [r foo]에는 아무것도 안 감
+    expect(by('D1-T02 E5 숫자')).toEqual(['in808: 5'])
+    expect(by('D1-T02 E5 $0').sort()).toEqual(['back: 5', 'inner: 5'])
+    expect(by('D1-T02 E1').sort()).toEqual(['dupA: bang', 'dupB: bang', 'user: bang'])
+    expect(by('D1-T02 E3').sort()).toEqual(['inner: bang', 'lb: 8'])
+    expect(by('D1-T02 상자 폭')).toEqual(['m: 4 15', 'm: 0 100', 'x: 3'])
+  })
+
+  it('엔진 __pdx: 짓다가(하위 캔버스 열린 채) 지우기가 오면 묶기를 되돌림 — 다음 글이 맨 위에 바르게 지어짐(커널의 바꿔 끼우기·실패 되돌림 길)', () => {
+    const e = pdEngine(wasmModule(), SR); if (!e.ok) throw new Error('init')
+    expect(e.fudi('__pdx 1;\n#N canvas 0 50 450 300 half 0;\n#X obj 1 1 r go;\n')).toBeGreaterThan(0) // restore 없이 멈춤
+    expect(e.clearSome(1000)).toBe(0)
+    const rt = pdRuntime(CASES[0]!.pd).text
+    expect(e.fudi(rt)).toBeGreaterThan(0); e.fudi('__dsp 1;'); e.log(); e.fudi('__send go bang;'); e.render(BLOCK)
+    expect(prints(e.log())).toEqual(['sum: 8'])
+    expect(JSON.parse(e.graph()).objects.length).toBe(6) // 맨 위(pd-canvas)에 상자 6개 — 반쯤 연 캔버스 안이 아님
+  })
+})
+
+describe('D1 검토 E1 방어 — 커널: Pd wasm이 트랩하면 그 트랙만 멈춤', () => {
+  it('옛 판 1 실행 글(별칭 충돌 — 1차 검토가 찾은 트랩): 처리기가 던지지 않고 다른 트랙 소리는 계속 · 그 트랙 상태에 이유 · 새 글이면 새 엔진', async () => {
+    const { musicDsp } = await import('../src/worklets/music-dsp.ts'), { masterDsp } = await import('../src/worklets/master-dsp.ts'), { driveDsp } = await import('../src/worklets/drive-dsp.ts')
+    const { pdKernel, withPd } = await import('../src/worklets/pd-kernel.ts'), { engineGraph } = await import('../src/loop/music-graph.ts')
+    const { addTrack } = await import('../src/model/music-edit.ts'), { emptyMusic } = await import('../src/model/music.ts')
+    const V1 = readFileSync(join(import.meta.dirname, 'fixtures', 'd1-e1-v1-trap.txt'), 'utf8')
+    let k = 0; const nid = (p: string) => `${p}tr${++k}`
+    let m = addTrack(emptyMusic(), 'empty', nid).music; m = addTrack(m, 'empty', nid).music
+    const SIN = 'obj 10 10 osc~ 440;\nobj 10 40 dac~;\nconnect 0 0 1 0;\nconnect 0 0 1 1;\n'
+    const ok = { ...m, tracks: m.tracks.map((t) => ({ ...t, steps: t.steps.map((st) => ({ ...st, on: false })), pd: { patch: SIN } })) }
+    const bad = { ...ok, tracks: ok.tracks.map((t, i) => (i === 1 ? { ...t, pd: { patch: V1 } } : t)) }
+    const states: { trap?: boolean; note: string }[] = []
+    const e = musicDsp(48000, 0, (r: number) => { const pk = pdKernel(r, () => wasmModule() as never); const b = pk.build; pk.build = (g, prev) => { const p = b(g, prev); states.push(p as never); return p }; return withPd({}, pk) }, masterDsp, driveDsp)
+    e.graph(engineGraph(ok as never)); e.prepare(128)
+    const L = new Float32Array(128), R = new Float32Array(128); let f = 0
+    const peak = () => { let p = 0; for (let i = 0; i < 60; i++) { e.process(L, R, 128, f); f += 128; for (const v of L) p = Math.max(p, Math.abs(v)) } return p }
+    expect(peak()).toBeGreaterThan(0.01)
+    e.graph(engineGraph(bad as never))
+    expect(() => peak()).not.toThrow()
+    expect(peak()).toBeGreaterThan(0.01) // 첫 트랙은 계속 소리
+    const trapped = states.filter((p) => p.trap)
+    expect(trapped.length).toBeGreaterThan(0)
+    expect(trapped[0]!.note).toMatch(/wasm 트랩/)
+    const fixed = { ...ok, tracks: ok.tracks.map((t, i) => (i === 1 ? { ...t, pd: { patch: 'obj 10 10 osc~ 220;\nobj 10 40 dac~;\nconnect 0 0 1 0;\n' } } : t)) }
+    e.graph(engineGraph(fixed as never))
+    expect(() => peak()).not.toThrow()
+    expect(states.at(-1)!.trap).toBeFalsy() // 새 글 = 새 엔진
   })
 })
 

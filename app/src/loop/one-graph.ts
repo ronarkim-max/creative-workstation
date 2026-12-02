@@ -11,6 +11,7 @@
 import type { GraphNode, PortDomain, Project } from '../model/types.ts'
 import { defaultPictures, PD_OUT_PREFIX, pdTrackOfPath } from '../model/links.ts'
 import { fudiStatements, PD_LINK_MODULE, type PdGraph } from '../model/music-pd.ts'
+import { parsePd } from '../model/pd-record.ts'
 import { isBlendNode } from '../model/blend.ts'
 import { wireIn, wireOut, type TdOp, type TdStructure } from './td-structure.ts'
 import type { GnGroup, GnRef } from './blend-sidecar.ts'
@@ -117,8 +118,12 @@ function bindingOf(n: GraphNode): { program: ExtProgram; path: string; port: str
   return null
 }
 
+/** D1 실행 글 판 2(`__pdx 1;` … `__pdx 0;` — .pd 레코드 그대로): 맨 위 캔버스만 레코드 읽개로(하위 패치 안 상자는 번호에 들지 않음) */
+const pdxRoot = (patch: string) => { const d = parsePd(`#N canvas 0 0 10 10 12;\n${patch.replace(/^__pdx [01];\n?/gm, '')}`); return { nodes: d.nodes.filter((n) => n.canvasId === '').sort((a, b) => a.index - b.index), edges: d.edges.filter((e) => e.canvasId === '') } }
+const isPdx = (patch: string) => patch.startsWith('__pdx 1;')
 /** Pd 패치 글 → 상자 목록(글 차례 = Pd 번호) */
 export function pdObjects(patch: string): { i: number; head: string; text: string }[] {
+  if (isPdx(patch)) return pdxRoot(patch).nodes.map((n) => ({ i: n.index, head: n.head === 'array' ? 'obj' : n.head, text: n.text }))
   const out: { i: number; head: string; text: string }[] = []
   for (const st of fudiStatements(patch)) {
     const w = st.split(/\s+/), head = w[0]!
@@ -129,6 +134,7 @@ export function pdObjects(patch: string): { i: number; head: string; text: strin
   return out
 }
 export function pdConnects(patch: string): [number, number, number, number][] {
+  if (isPdx(patch)) return pdxRoot(patch).edges.map((e) => [Number(e.from), e.outlet, Number(e.to), e.inlet])
   return fudiStatements(patch).map((s) => s.split(/\s+/)).filter((w) => w[0] === 'connect' && w.length === 5).map((w) => w.slice(1).map(Number) as [number, number, number, number])
 }
 /** [r 이름] / [receive 이름]이면 그 이름 */

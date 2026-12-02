@@ -7,20 +7,14 @@
  *   use?:    { [이름]: 판 }          — 이 트랙이 쓰는 판(abstraction·clone이 가리키는 정의). 바꾸면 = 참조 교체(명시적 한 칸)
  * ASSUMPTION D1-PIN-TRACK: 판 고정은 트랙(패치) 단위 — Pd도 한 패치 안 같은 이름은 같은 파일. 복제 하나만 다른 구조가 필요하면 새 이름 정의(명시적 분기).
  */
-import { parsePd, pdRuntime } from './pd-record.ts'
+import { parsePd, pdRuntime, PD_RUNTIME_V } from './pd-record.ts'
+import type { PdDefRec } from './music-pd.ts'
 
-export interface PdDef {
-  name: string
-  version: number
-  /** 작품 사본(.pd 글) */
-  text: string
-  sha256: string
-  /** 들여온 외부 원본 — 경로와 들일 때의 sha256(원본은 읽기만 · 다시 쓰지 않음) */
-  origin?: { path: string; sha256: string }
-  /** 어느 판에서 고쳐 나왔나 */
-  from?: number
-}
-export interface PdStore { patch: string; source?: string; defs?: PdDef[]; use?: Record<string, number> }
+/** 정의 한 판(꼴은 music-pd.ts PdDefRec — 소리 처리기 모듈 그래프에 이 파일을 넣지 않으려고) */
+export type PdDef = PdDefRec
+export interface PdStore { patch: string; source?: string; defs?: PdDef[]; use?: Record<string, number>
+  /** 실행 글 판(pd-record PD_RUNTIME_V). 없으면 판 1(12-02 첫 판). 지금 판이 아니면 patch는 그 판이 만든 글 그대로 두고(뜻 그대로) 화면이 '새 판으로 다시 만들기'를 알림 */
+  rt?: number }
 
 export const PD_DEFS_MAX = 32
 export const PD_SOURCE_MAX = 256000
@@ -90,7 +84,7 @@ export function withSource(store: PdStore, source: string): { ok: true; store: P
   const bad = parsePd(source).problems
   if (bad.length) return { ok: false, why: bad.slice(0, 2).join(' · ') }
   const rt = pdRuntime(source, store.use ?? {})
-  return { ok: true, store: { ...store, source, patch: rt.text } }
+  return { ok: true, store: { ...store, source, patch: rt.text, rt: PD_RUNTIME_V } }
 }
 
 /** 저장 꼴 검사(pdProblems가 부름): source가 있으면 patch = 그 실행 글 · defs 모양 · sha 맞음 · use가 있는 판을 가리킴 */
@@ -103,7 +97,9 @@ export function pdStoreProblems(c: PdStore, at: string): string[] {
     if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(c.source)) out.push(`${at}.source: 제어 문자`)
     const p = parsePd(c.source).problems
     if (p.length) out.push(`${at}.source: ${p[0]}`)
-    else if (pdRuntime(c.source, c.use ?? {}).text !== c.patch) out.push(`${at}.patch: source의 실행 글과 달라요(정본 하나 — source를 고치면 patch는 그 실행 글)`)
+    else if (c.rt !== undefined && !(Number.isInteger(c.rt) && c.rt >= 1 && c.rt <= PD_RUNTIME_V)) out.push(`${at}.rt: 1..${PD_RUNTIME_V} 정수`)
+    // 지금 판이면 patch = 정본의 실행 글(정본 하나). 옛 판(rt 없음·작음)이면 그 판이 만든 글을 그대로 받음 — 작품이 열리지 않거나 뜻이 몰래 바뀌지 않게(검토 E2). pdRuntimeStale이 알림
+    else if ((c.rt ?? 1) === PD_RUNTIME_V && pdRuntime(c.source, c.use ?? {}).text !== c.patch) out.push(`${at}.patch: source의 실행 글과 달라요(정본 하나 — source를 고치면 patch는 그 실행 글)`)
   }
   if (c.defs !== undefined) {
     if (!Array.isArray(c.defs) || c.defs.length > PD_DEFS_MAX) return [...out, `${at}.defs: ${PD_DEFS_MAX}개까지의 목록`]
@@ -138,4 +134,17 @@ export function keepPdSource<T extends { id: string; pd?: PdStore }>(before: rea
     out.push({ ...t, pd: { ...t.pd, source: o.source, ...(o.defs ? { defs: o.defs } : {}), ...(o.use ? { use: o.use } : {}) } })
   }
   return { tracks: out }
+}
+
+/** 옛 판 실행 글인가 — 그렇다면 새 판으로 다시 만든 글과 무엇이 다른지(화면 알림 · 다시 만들기는 사람이 한 칸으로) */
+export function pdRuntimeStale(c: PdStore): { from: number; to: number; next: PdStore } | null {
+  if (c.source === undefined || (c.rt ?? 1) === PD_RUNTIME_V) return null
+  const w = withSource(c, c.source)
+  return w.ok ? { from: c.rt ?? 1, to: PD_RUNTIME_V, next: w.store } : null
+}
+/** 작품 음악 절 전체의 D1 저장 꼴 검사(timeline·format·validate가 부름 — music.ts는 소리 처리기 모듈 그래프라 거기서 부르지 않음) */
+export function musicPdProblems(music: unknown): string[] {
+  const tracks = (music as { tracks?: unknown } | null)?.tracks
+  if (!Array.isArray(tracks)) return []
+  return tracks.flatMap((t, i) => { const pd = (t as { pd?: unknown } | null)?.pd; return pd && typeof pd === 'object' && typeof (pd as PdStore).patch === 'string' ? pdStoreProblems(pd as PdStore, `music.tracks[${i}].pd`) : [] })
 }

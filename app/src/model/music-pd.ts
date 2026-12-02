@@ -11,7 +11,7 @@
  * 없으면 예전 그대로(patch 하나가 정본 — 평평한 FUDI).
  */
 export interface MusicPd { patch: string
-  source?: string; defs?: PdDef[]; use?: Record<string, number>; rt?: number
+  source?: string; defs?: PdDefRec[]; use?: Record<string, number>; rt?: number
   /** RUE P1-io: [adc~ 1]부터 차례로 받을 소리 — 작품의 다른 트랙(자기 트랙도 됨) 채널. ch 0 = L · 1 = R(그 트랙 효과 줄 뒤 · 음량·팬 앞) · 2.. = 그 Pd 트랙의 [dac~ 3..].
    *  지연: 입력 표본은 정확히 64표본(Pd 블록 하나) 뒤 Pd에 닿는다(트랙 차례·고리와 무관 — 실시간 = WAV). 없으면 입력 없음(예전 그대로) */
   ins?: PdInput[]
@@ -26,7 +26,9 @@ export interface PdInput { track: string; ch: number }
 /** [adc~]·[dac~] 채널 상한(엔진 PDE_MAXCH와 같음) */
 export const PD_IO_MAX = 8
 
-import { pdStoreProblems, type PdDef } from './pd-defs.ts'
+
+/** D1 정의 판(모양만 — 검사·다루기는 pd-defs.ts. 소리 처리기 모듈 그래프에 D1 모듈을 넣지 않으려고 여기는 꼴만: pd-io-alloc 시험이 찾은 JIT 할당 회귀) */
+export interface PdDefRec { name: string; version: number; text: string; sha256: string; origin?: { path: string; sha256: string }; from?: number }
 
 export const PD_PATCH_MAX = 64000
 
@@ -90,18 +92,30 @@ export function pdProblems(c: unknown, at: string): string[] {
   fudiStatements(patch).forEach((st, i) => {
     let w = st.split(/\s+/)
     // D1 실행 글(source에서 나온 것)만: `__send pd-이름 <머리말>…`(하위 패치 안) · `__send 표이름 수…`(배열 값) — 다른 받는 이름·실시간 명령은 여전히 막음
+    // D1 실행 글 판 2(source에서 나온 것만): `__pdx 1|0` 사이의 .pd 레코드 — 엔진이 Pd 파일 읽기 길로 지음(머리말·#X 머리말을 좁힘)
+    if (derived && (w[0] === '__pdx' || w[0]!.startsWith('#'))) {
+      if (w[0] === '__pdx') { if (w.length !== 2 || (w[1] !== '0' && w[1] !== '1')) out.push(`${at}.patch ${i + 1}번째 문장: __pdx 0|1`) }
+      else if (w[0] === '#N') { if (w[1] !== 'canvas') out.push(`${at}.patch ${i + 1}번째 문장: #N은 canvas만`) }
+      else if (w[0] === '#A') { if (!w.slice(1).every((x) => /^-?[\d.e+-]+$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: #A는 수만`) }
+      else if (w[0] !== '#X' || !PDX_HEADS.has(w[1]!)) out.push(`${at}.patch ${i + 1}번째 문장: 실행 글에 둘 수 없는 레코드 "${st.slice(0, 40)}"`)
+      return
+    }
+    // D1 실행 글 판 1(옛 — rt 없음): `__send pd-이름 …` · `__send 표이름 수…`
     if (w[0] === '__send' && derived) {
       if (/^pd-[A-Za-z_][\w.-]*$/.test(w[1] ?? '') && (HEADS.has(w[2]!) || w[2] === 'rename')) { if (w[2] === 'rename') return; w = w.slice(2) }
       else if (tables.has(w[1] ?? '') && w.slice(2).every((x) => /^-?[\d.e+-]+$/.test(x))) return
       else { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치(pd-이름)·배열 값 밖의 __send`); return }
     }
+    if (w[0] === '__pdx' || /^#[A-Z]$/.test(w[0]!)) { out.push(`${at}.patch ${i + 1}번째 문장: .pd 레코드 실행 글(__pdx·#X …)은 .pd 정본(source)과 함께만 — Pd 구조 칸의 정본 글로 고치세요`); return }
     if (w[0] === '__send') { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치 실행 글(__send …)은 .pd 정본(source)과 함께만 — Pd 구조 칸의 정본 글로 고치세요`); return }
     if (!HEADS.has(w[0]!)) out.push(`${at}.patch ${i + 1}번째 문장: 모르는 명령 "${st.slice(0, 40)}"`)
     else if (w[0] === 'connect' || w[0] === 'disconnect') { if (w.length !== 5 || !w.slice(1).every((x) => /^\d{1,5}$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: connect a 출구 b 입구`) }
     else if (w[0] !== 'clear' && w[0] !== 'coords' && w[0] !== 'array' && !(w.length >= 3 && /^-?\d{1,5}$/.test(w[1]!) && /^-?\d{1,5}$/.test(w[2]!))) out.push(`${at}.patch ${i + 1}번째 문장: ${w[0]} x y …`)
   })
-  return [...out, ...pdStoreProblems(c as MusicPd, at)]
+  return out
 }
+/** 판 2 실행 글의 #X 머리말(pd-record.ts PDX_HEADS와 같음 — 시험이 맞춤) */
+export const PDX_HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text', 'connect', 'restore', 'coords', 'array', 'f'])
 const PD_KEYS = new Set(['patch', 'ins', 'outs', 'fx', 'source', 'defs', 'use', 'rt']) // P1-io 칸 + D1 칸(합집합 — 합친 작품이 열리게)
 
 /** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */

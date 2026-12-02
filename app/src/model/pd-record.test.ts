@@ -3,8 +3,8 @@
  * 수용 기준 ID는 명세 docs/working/spec/D1-D9_APPROVED_20261202.html D1 4절 그대로.
  */
 import { describe, expect, it } from 'vitest'
-import { cloneSpec, cloneTarget, parsePd, pdAddBox, pdAddSubpatch, pdConnect, pdDisconnect, pdMove, pdRemove, pdRuntime, pdSetText, pdShape, pdToFile, printPd } from './pd-record.ts'
-import { editDef, importDef, pdStoreProblems, sha256Hex, swapDef, withSource, type PdStore } from './pd-defs.ts'
+import { PD_RUNTIME_V, cloneSpec, cloneTarget, parsePd, pdAddBox, pdAddSubpatch, pdConnect, pdDisconnect, pdMove, pdRemove, pdRuntime, pdSetText, pdShape, pdToFile, printPd } from './pd-record.ts'
+import { editDef, importDef, pdRuntimeStale, pdStoreProblems, sha256Hex, swapDef, withSource, type PdStore } from './pd-defs.ts'
 import { pdProblems, PD_DEFAULT_PATCH } from './music-pd.ts'
 import { createDocumentStore } from './history.ts'
 import { createSeedProject } from './seed.ts'
@@ -105,7 +105,8 @@ describe('D1 손실 없는 .pd 레코드', () => {
     // 실행 글에는 보존 레코드를 넣지 않고 그렇다고 적음
     const rt = pdRuntime(NESTED)
     expect(rt.notes.join('\n')).toMatch(/declare/)
-    expect(rt.text).not.toMatch(/declare|scalar/)
+    expect(rt.text).not.toMatch(/#X declare|#X scalar/)
+    expect(rt.text).toMatch(/#X text 0 0 \(scalar/) // scalar는 Pd에서 상자 번호에 듦 → 같은 자리 주석(번호 유지)
   })
 
   it('편집 연산: 상자·선·하위 패치 더하기·지우기(번호 당김) — 바꾸지 않은 레코드 바이트 보존', () => {
@@ -132,19 +133,20 @@ describe('D1 손실 없는 .pd 레코드', () => {
     expect(parsePd(s.text).file).toBe(true)
   })
 
-  it('실행 글: 하위 패치 = __send pd-이름 · 같은 이름 [pd]는 별칭 뒤 rename · 배열 그래프 = 같은 번호 [pd] 안 [table] + 값', () => {
+  it('실행 글 판 2: .pd 레코드 그대로(__pdx 1 … __pdx 0) — 머리 캔버스만 빼고 · 별칭 없음 · 배열 #A 그대로 · 주석 한글은 U+XXXX', () => {
     const rt = pdRuntime(NESTED)
-    expect(rt.text).toContain('obj 20 100 pd outer;')
-    expect(rt.text).toContain('__send pd-outer obj 10 40 t b b;')
-    expect(rt.text).toContain('__send pd-inner obj 10 40 f \\$0;')
-    expect(rt.text).toMatch(/obj 300 100 pd cw-graph\d+;/)
-    expect(rt.text).toContain('table tab1 4;')
-    expect(rt.text).toContain('__send tab1 0 0.1 0.2 0.3 0.4;')
-    expect(rt.text).toContain('U+C8FC') // 주석 한글 → 실행 글에서만 U+XXXX
+    const lines = rt.text.split('\n')
+    expect(lines[0]).toBe('__pdx 1;'); expect(lines.at(-1)).toBe('__pdx 0;')
+    expect(rt.text).not.toContain('#N canvas 0 50 640 480 12;') // 맨 위 머리 = pd-canvas
+    expect(rt.text).toContain('#N canvas 10 60 450 300 outer 0;')
+    expect(rt.text).toContain('#X restore 20 100 pd outer;')
+    expect(rt.text).toContain('#X obj 10 40 t b b , f 12;') // 쉼표 = Pd처럼 폭(엔진이 나눔)
+    expect(rt.text).toContain('#X obj 10 40 f \\$0;')
+    expect(rt.text).toContain('#A 0 0.1 0.2 0.3 0.4;')
+    expect(rt.text).toContain('U+C8FC')
+    expect(rt.text).not.toMatch(/__send|cw-sub|rename/)
     expect(pdProblems({ patch: rt.text, source: NESTED }, 'pd')).toEqual([])
-    const dup = '#N canvas 0 50 450 300 12;\n#N canvas 0 50 450 300 v 0;\n#X obj 1 1 r a;\n#X restore 10 10 pd v;\n#N canvas 0 50 450 300 v 0;\n#X obj 1 1 r b;\n#X restore 10 40 pd v;\n'
-    const r2 = pdRuntime(dup)
-    expect(r2.text).toMatch(/__send pd-cw-sub1 rename v;[\s\S]*__send pd-cw-sub2 rename v;/)
+    expect(pdStoreProblems({ patch: rt.text, source: NESTED, rt: PD_RUNTIME_V }, 'pd')).toEqual([])
   })
 })
 
@@ -224,8 +226,19 @@ describe('D1 작품 명령 · Undo', () => {
     expect(store.undo().ok).toBe(true); expect(tr().source).toBeUndefined(); expect(tr().patch).toBe(flat) // 하위 패치 생성 한 칸 → 원래 평평한 글 바이트 그대로
   })
 
-  it('정본 하나: source가 있으면 patch는 그 실행 글이어야 함 · __send는 실행 글에서만', () => {
-    expect(pdProblems({ patch: 'obj 1 1 osc~;', source: '#N canvas 0 50 450 300 12;\n#X obj 1 1 osc~ 2;\n' }, 'pd').join()).toMatch(/실행 글과 달라요/)
+  it('정본 하나: source가 있으면(지금 판) patch는 그 실행 글이어야 함 · __send·__pdx는 실행 글에서만 · D1 검토 E2 옛 판 실행 글은 그대로 열림', () => {
+    const src = '#N canvas 0 50 450 300 12;\n#X obj 1 1 osc~ 2;\n'
+    expect(pdStoreProblems({ patch: 'obj 1 1 osc~;', source: src, rt: PD_RUNTIME_V }, 'pd').join()).toMatch(/실행 글과 달라요/)
+    expect(pdProblems({ patch: '__pdx 1;\n#X obj 1 1 osc~;\n__pdx 0;' }, 'pd').join()).toMatch(/source\)과 함께만/)
+    expect(pdProblems({ patch: '__pdx 1;\n#X menusave;\n__pdx 0;', source: src }, 'pd').join()).toMatch(/둘 수 없는 레코드/)
+    expect(pdProblems({ patch: '__pdx 1;\n#N struct s float x;\n__pdx 0;', source: src }, 'pd').join()).toMatch(/#N은 canvas만/)
+    // 옛 판(rt 없음 = 판 1): 그 판이 만든 글 그대로 받음 + 다시 만들기 알림
+    const old = { patch: 'obj 1 1 osc~ 2;', source: src }
+    expect(pdStoreProblems(old, 'pd')).toEqual([])
+    const st = pdRuntimeStale(old)!
+    expect([st.from, st.to]).toEqual([1, PD_RUNTIME_V])
+    expect(st.next.patch).toBe(pdRuntime(src).text); expect(st.next.rt).toBe(PD_RUNTIME_V); expect(st.next.source).toBe(src) // 정본은 그대로
+    expect(pdRuntimeStale(st.next)).toBeNull()
     expect(pdProblems({ patch: '__send pd-x obj 1 1 osc~;' }, 'pd').join()).toMatch(/source\)과 함께만/)
     expect(pdProblems({ patch: '__send pd dsp 0;', source: '' }, 'pd').join()).toMatch(/__send/)
   })
@@ -246,7 +259,7 @@ describe('D1 원본 보호 — 평평한 글만 아는 옛 길', () => {
     const flatSrc = '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 220;\n#X text 1 40 keep me;\n#X obj 10 40 dac~;\n#X connect 0 0 2 0;\n'
     const f = withSource({ patch: '' }, flatSrc) as { ok: true; store: PdStore }
     expect(set(f.store, 'c').ok).toBe(true)
-    expect(set({ patch: f.store.patch }, 'd').ok).toBe(true)
+    const d2 = set({ patch: f.store.patch }, 'd'); expect(d2.ok).toBe(false) // 판 2 실행 글은 .pd 레코드라 정본 없이 못 넣음(정본이 사라지지 않음)
     expect((store.getSnapshot().document.music!.tracks[0]!.pd as PdStore).source).toBe(flatSrc)
     const r = set({ patch: 'obj 1 1 osc~;' }, 'e')
     expect(r.ok).toBe(false)

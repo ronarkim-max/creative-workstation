@@ -13,6 +13,7 @@
  * 모르는 레코드(#X declare · 데이터 구조 #N struct·#X scalar · 모르는 머리말 …)는 원문 그대로 두고 'preserved'·이유를 단다.
  * 불명확한 레코드가 있는 캔버스는 안전한 편집(글·자리·선)만 허락하고 상자 지우기(번호 다시 매김)는 막는다(명세 "불명확한 영역은 안전한 편집만").
  */
+import { PDX_HEADS } from './music-pd.ts'
 
 // ------------------------------------------------------------------ 레코드
 
@@ -398,67 +399,45 @@ export function pdToFile(flat: string): string {
 
 const NON_ASCII = /[^\x20-\x7e\t\n\r]/
 const NON_ASCII_G = /[^\x20-\x7e\t\n\r]/gu
+/**
+ * 실행 글 판(작품에 rt로 기록 — 판이 바뀌면 옛 작품도 그대로 열리고, 화면이 "새 판으로 다시 만들기"를 알림. pd-defs pdStoreProblems).
+ *  1 = 하위 패치를 `__send pd-별칭`으로 지음(12-02 첫 판 — 검토 E1 별칭 충돌·E3 loadbang·E4 배열 값·E5 이름 꼴이 Pd와 달랐음)
+ *  2 = .pd 레코드를 그대로 엔진의 Pd 파일 읽기 길(`__pdx`, engine/puredata-lite/pd_engine.c)로 — 별칭 없음
+ */
+export const PD_RUNTIME_V = 2
+/** 실행 글에 넣는 #X 머리말(나머지는 넣지 않음 — 이유는 notes). 엔진이 Pd 캔버스에 그대로 보낸다 */
+export { PDX_HEADS }
 export interface PdRuntime { text: string; notes: string[]; blocked: string[] }
 /**
- * 정본 → 앱 안 Pd(pde_fudi)에 넣을 평평한 글. 같은 커널이 받는 글이다(엔진 변경 없음).
- *  - 하위 패치: `obj x y pd 이름;` 뒤 안쪽 문장을 `__send pd-이름 …;`. 이름이 겹치거나 없으면 별칭으로 지은 뒤 `rename`으로 원래 이름에 묶음
- *    (Pd처럼 같은 이름 [pd]가 여럿이면 pd-이름이 모두에 묶임 — 겹칠 때 뜻이 같다).
- *  - 배열 그래프: 같은 자리(상자 번호)에 [pd 별칭] 하나 + 안에 배열마다 [table 이름 크기] + 저장된 값(#A)을 시간 0에 보냄. 화면 그림은 다름(note).
- *  - 앱 평평한 글이면 그대로(바이트까지).
- *  - abstraction·clone: 원문 상자 그대로(앱 안 Pd는 깨진 상자로 보임) + blocked 이유.
+ * 정본 → 앱 안 Pd(pde_fudi)에 넣을 글. 앱 평평한 글이면 그대로(바이트까지).
+ * .pd 정본이면(판 2): `__pdx 1;` + 레코드(맨 위 `#N canvas` 머리 빼고) + `__pdx 0;` — 엔진이 Pd 자신의 평가기(binbuf_eval)로 pd-canvas 안에
+ * 파일처럼 짓고 끝에 canvas_loadbang. 그래서 하위 패치 이름·$0·쉼표(, f N)·배열 #A·[loadbang]이 파일을 연 Pd와 같다(tools/pd-d1-engine.test.ts).
+ * 넣지 않는 것(번호에 들지 않는 것만 — 상자 번호가 Pd와 같게):
+ *  - #X declare(경로·라이브러리 — 처리기에 파일 없음) · #N struct 등 모르는 레코드 · 모르는 #X 머리말(Pd도 상자를 만들지 않음)
+ *  - #X scalar는 Pd에서 상자 번호에 들므로 같은 자리에 주석 상자(번호 유지) + 이유
+ * ASCII 밖 글자: 주석은 U+XXXX(실행 글만), 다른 상자는 같은 자리 주석 + 이유. abstraction·[clone]은 원문 그대로(앱 안 Pd는 파일이 없어 못 만듦 — 이유).
  */
 export function pdRuntime(source: string, pins: DefPins = {}): PdRuntime {
   const d = parsePd(source, pins)
-  if (!d.file) return { text: source, notes: [], blocked: d.nodes.filter((n) => n.supportStatus.level === 'runtime-blocked').map((n) => `${n.nodeId}: ${n.supportStatus.why}`) }
-  const out: string[] = [], notes: string[] = [], blocked: string[] = [], init: string[] = []
-  const names = new Map<string, number>()
-  for (const c of d.canvases) if (c.kind === 'subpatch') names.set(c.name, (names.get(c.name) ?? 0) + 1)
-  let alias = 0
-  const recOf = (n: PdNode) => d.records.find((r) => r.start === n.sourceSpan[0])!
-  const emit = (canvasId: string, prefix: string) => {
-    const kids = d.nodes.filter((n) => n.canvasId === canvasId).sort((a, b) => a.index - b.index)
-    for (const n of kids) {
-      if (n.supportStatus.level === 'runtime-blocked') blocked.push(`${n.nodeId}: ${n.supportStatus.why}`)
-      if (n.kind === 'subpatch') {
-        const c = d.canvases.find((q) => q.canvasId === n.childCanvasId)!
-        const unique = c.name && names.get(c.name) === 1
-        const nm = unique ? c.name : `cw-sub${++alias}`
-        const restore = d.records.find((r) => r.kind === 'restore' && r.end === n.sourceSpan[1])!
-        out.push(`${prefix}obj ${restore.atoms[1]} ${restore.atoms[2]} pd ${nm};`)
-        emit(c.canvasId, `__send pd-${nm} `)
-        if (!unique && c.name) { out.push(`__send pd-${nm} rename ${c.name};`); notes.push(`${n.nodeId}: 같은 이름 [pd ${c.name}]가 여럿 — 별칭으로 지은 뒤 이름을 되돌림`) }
-        else if (!c.name) notes.push(`${n.nodeId}: 이름 없는 [pd] — 별칭 ${nm}`)
-        continue
-      }
-      if (n.kind === 'graph') {
-        const c = d.canvases.find((q) => q.canvasId === n.childCanvasId)!, nm = `cw-graph${++alias}`
-        const restore = d.records.find((r) => r.kind === 'restore' && r.end === n.sourceSpan[1])!
-        out.push(`${prefix}obj ${restore.atoms[1]} ${restore.atoms[2]} pd ${nm};`)
-        const arrs = d.records.filter((r) => r.canvas === c.canvasId)
-        let k = 0, last: string | null = null
-        for (const r of arrs) {
-          if (r.kind === 'array') { const [nmA, size] = [r.atoms[1]!, r.atoms[2]!]; out.push(`__send pd-${nm} obj 0 ${k++ * 20} table ${nmA} ${size};`); last = nmA }
-          else if (r.kind === 'arraydata' && last) init.push(`__send ${last} ${r.atoms.join(' ')};`) // #A 시작번호 값… = 배열에 목록 보내기와 같은 뜻
-        }
-        notes.push(`${n.nodeId}: 배열 그래프 → 같은 자리 [pd ${nm}] 안 [table](이름·크기·값 같음 · 그림은 다름)`)
-        continue
-      }
-      if (n.kind === 'array') continue // 그래프 안에서 위가 처리
-      const r = recOf(n), body = bodyOf(r.atoms)
-      // 상자 폭 `, f N`(화면 전용): 앱 엔진 pde_fudi는 쉼표를 상자 안 원자로 받아 [print m \, f 20]처럼 상자 뜻이 바뀜(파일 열기와 다름 — D1-T02 시험이 찾음) → 실행 글에서 뺌
-      if (body.length !== r.atoms.length) notes.push(`${n.nodeId}: 상자 폭(, f ${r.atoms[r.atoms.length - 1]})은 화면 전용 — 실행 글에서 뺌(정본은 그대로)`)
-      const line = body.join(' ')
-      if (!NON_ASCII.test(line)) { out.push(`${prefix}${line};`); continue }
-      // 앱 안 Pd(fudi)는 ASCII만 받음(11-25 결함 4와 같은 규칙): 주석은 U+XXXX로 바꾼 사본, 다른 상자는 번호 자리만 지키고 이유를 남김(지어내지 않음)
-      if (n.head === 'text') { out.push(`${prefix}${line.replace(NON_ASCII_G, (ch) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)};`); notes.push(`${n.nodeId}: 주석의 ASCII 밖 글자는 실행 글에서 U+XXXX로(정본은 그대로)`); continue }
-      out.push(`${prefix}text ${r.atoms[1]} ${r.atoms[2]} (ASCII 밖 글자가 있는 상자 — 앱 안 Pd가 못 받음);`)
-      blocked.push(`${n.nodeId}: 상자 글에 ASCII 밖 글자 — 앱 안 Pd가 받지 못함(정본은 그대로)`)
-    }
-    for (const e of d.edges.filter((q) => q.canvasId === canvasId)) out.push(`${prefix}connect ${e.from.split('/').pop()} ${e.outlet} ${e.to.split('/').pop()} ${e.inlet};`)
-    const coords = d.records.find((r) => r.canvas === canvasId && r.kind === 'coords')
-    if (coords && canvasId) out.push(`${prefix}${coords.atoms.join(' ')};`)
-  }
-  emit('', '')
-  for (const c of d.canvases) for (const p of c.preserved) notes.push(`${c.canvasId || '(맨 위)'}: 실행 글에 넣지 않음 — ${p.why}`)
-  return { text: [...out, ...init].join('\n'), notes, blocked }
+  const blocked = d.nodes.filter((n) => n.supportStatus.level === 'runtime-blocked').map((n) => `${n.nodeId}: ${n.supportStatus.why}`)
+  if (!d.file) return { text: source, notes: [], blocked }
+  const out: string[] = ['__pdx 1;'], notes: string[] = []
+  const nodeAt = new Map(d.nodes.map((n) => [n.sourceSpan[0], n]))
+  d.records.forEach((r, k) => {
+    if (k === 0) return // 맨 위 캔버스 머리 = pd-canvas 자신
+    const head = r.atoms[0] ?? '', where = r.canvas || '(맨 위)'
+    const line = `${r.chunk ? r.chunk + ' ' : ''}${r.atoms.join(' ')}`
+    if (r.chunk === '#A') { if (r.atoms.every((x) => /^-?[\d.e+-]+$/.test(x))) out.push(`${line};`); else notes.push(`${where}: 배열 값에 수 아닌 것 — 실행 글에 넣지 않음`); return }
+    if (r.chunk === '#N') { if (head === 'canvas') out.push(`${line};`); else notes.push(`${where}: 실행 글에 넣지 않음 — #N ${head}(원문 보존)`); return }
+    if (r.chunk !== '#X') { notes.push(`${where}: 실행 글에 넣지 않음 — 머리말 ${r.chunk || '없음'}(원문 보존)`); return }
+    if (head === 'scalar') { out.push(`#X text 0 0 (scalar - app Pd runtime skips data structures);`); notes.push(`${where}: #X scalar(데이터 구조) — 같은 번호 자리에 주석(원문 보존)`); return }
+    if (!PDX_HEADS.has(head)) { notes.push(`${where}: 실행 글에 넣지 않음 — #X ${head}${head === 'declare' ? '(경로·라이브러리 — 처리기에 파일 없음)' : ''}(원문 보존)`); return }
+    if (!NON_ASCII.test(line)) { out.push(`${line};`); return }
+    const n = nodeAt.get(r.start)
+    if (head === 'text') { out.push(`${line.replace(NON_ASCII_G, (ch) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)};`); notes.push(`${n?.nodeId ?? where}: 주석의 ASCII 밖 글자는 실행 글에서 U+XXXX로(정본은 그대로)`); return }
+    out.push(`#X text ${r.atoms[1]} ${r.atoms[2]} (non-ASCII box - app Pd cannot read it);`)
+    blocked.push(`${n?.nodeId ?? where}: 상자 글에 ASCII 밖 글자 — 앱 안 Pd가 받지 못함(정본은 그대로)`)
+  })
+  out.push('__pdx 0;')
+  return { text: out.join('\n'), notes, blocked }
 }

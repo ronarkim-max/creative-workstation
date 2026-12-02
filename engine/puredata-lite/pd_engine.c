@@ -258,6 +258,56 @@ static void pde_set_dsp(int on) {
 }
 
 /* FUDI 글(pde_buf 앞 len바이트)을 mcp_host.pd와 같은 뜻으로 처리. 돌려줌: 처리한 메시지 수(<0이면 앞에서 멈춘 자리) */
+/* D1(2026-12-02 · 검토 E1·E3·E4·E5): 작품의 .pd 정본 레코드(#N canvas · #X … · #A …)를 **Pd 파일 읽기와 같은 길**로 pd-canvas 안에 짓는다.
+   `__pdx 1;` = 시작(pd-canvas를 지금 캔버스로 · #N = 캔버스 만들기 · #A 비움 — pde_open_text와 같은 묶기) ·
+   그 사이 '#'로 시작하는 문장 = binbuf_eval(Pd 자신의 평가 — 쉼표 · $ · 하위 캔버스 push/restore · 배열 #A 그대로) ·
+   `__pdx 0;` = 끝(묶기 되돌림 + canvas_loadbang — 파일을 연 것처럼 [loadbang]). 지우기(clear)가 끝 전에 오면 닫히지 않은 캔버스를 버리고 묶기를 되돌림. */
+#define PDX_MAXDEPTH 256
+static int pdx_on = 0; static t_canvas *pdx_root = 0; static t_pd *pdx_boundn = 0, *pdx_bounda = 0;
+static t_canvas *pdx_open[PDX_MAXDEPTH]; static int pdx_depth = 0;
+static void pdx_end(int loadbang) {
+  if (!pdx_on) return;
+  while (pdx_depth > 0) { /* restore 전에 멈춤: 그 캔버스는 부모에 들지 않았음 — 묶기 되돌리고 버림 */
+    t_canvas *c = pdx_open[--pdx_depth];
+    if (s__X.s_thing == &c->gl_pd) pd_popsym(&c->gl_pd);
+    pd_free(&c->gl_pd);
+  }
+  canvas_unsetcurrent(pdx_root);
+  s__N.s_thing = pdx_boundn; gensym("#A")->s_thing = pdx_bounda;
+  pdx_on = 0;
+  if (loadbang) canvas_loadbang(pdx_root);
+  pdx_root = 0;
+}
+static void pdx_begin(t_canvas *root) {
+  if (pdx_on) pdx_end(0);
+  pdx_root = root; pdx_on = 1; pdx_depth = 0;
+  pdx_boundn = s__N.s_thing; pdx_bounda = gensym("#A")->s_thing;
+  s__N.s_thing = &pd_canvasmaker; gensym("#A")->s_thing = 0;
+  canvas_setcurrent(root);
+}
+/* 한 문장(m 원자 · 쉼표 포함)을 Pd 평가기로. 뒤에 지금 캔버스(#X)를 보고 열린 하위 캔버스 쌓기를 맞춤 */
+static void pdx_eval(t_atom *a, int m) {
+  t_binbuf *one = binbuf_new(); t_atom semi; t_pd *now; int k;
+  binbuf_add(one, m, a); SETSEMI(&semi); binbuf_add(one, 1, &semi);
+  binbuf_eval(one, 0, 0, 0);
+  binbuf_free(one);
+  now = s__X.s_thing;
+  if (now == &pdx_root->gl_pd) { pdx_depth = 0; return; }       /* 맨 위로 돌아옴(restore) */
+  for (k = pdx_depth - 1; k >= 0; k--) if (&pdx_open[k]->gl_pd == now) { pdx_depth = k + 1; return; }
+  if (now && *now == canvas_class && pdx_depth < PDX_MAXDEPTH) pdx_open[pdx_depth++] = (t_canvas *)now; /* #N canvas — 새로 열림 */
+}
+/* 쉼표로 나뉜 한 문장을 같은 받는 쪽에(Pd 평가와 같은 뜻 — 예 `obj 10 10 print m, f 20` = 상자 + 폭). 예전에는 쉼표가 상자 안 원자로 들어갔음(D1-T02가 찾음) */
+static void pde_sendparts(t_pd *to, t_atom *a, int m, int list_if_float) {
+  int s0 = 0, j;
+  for (j = 0; j <= m; j++) {
+    if (j == m || a[j].a_type == A_COMMA) {
+      int k = j - s0; t_atom *p = a + s0;
+      if (k > 0) { if (p[0].a_type == A_SYMBOL) pd_typedmess(to, p[0].a_w.w_symbol, k - 1, p + 1); else if (list_if_float) pd_list(to, &s_list, k, p); }
+      s0 = j + 1;
+    }
+  }
+}
+
 int pde_fudi(int len) {
   t_binbuf *b; int n, i, start = 0, count = 0; t_atom *v;
   t_pd *canvas;
@@ -273,16 +323,19 @@ int pde_fudi(int len) {
       if (m > 0) {
         if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__dsp")) {
           pde_set_dsp(m > 1 && atom_getfloat(&a[1]) != 0);
+        } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__pdx")) {
+          if (m > 1 && atom_getfloat(&a[1]) != 0) pdx_begin((t_canvas *)canvas); else pdx_end(1);
+        } else if (pdx_on && a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol->s_name[0] == '#') {
+          pdx_eval(a, m);
         } else if (a[0].a_type == A_SYMBOL && !strcmp(a[0].a_w.w_symbol->s_name, "__send")) {
           if (m >= 3 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) {
             t_pd *to = a[1].a_w.w_symbol->s_thing;
             if (a[2].a_type == A_SYMBOL) pd_typedmess(to, a[2].a_w.w_symbol, m - 3, a + 3);
             else pd_list(to, &s_list, m - 2, a + 2);
           } else if (m == 2 && a[1].a_type == A_SYMBOL && a[1].a_w.w_symbol->s_thing) pd_bang(a[1].a_w.w_symbol->s_thing);
-        } else if (a[0].a_type == A_SYMBOL) {
-          pd_typedmess(canvas, a[0].a_w.w_symbol, m - 1, a + 1);
         } else {
-          pd_list(canvas, &s_list, m, a);
+          if (a[0].a_type == A_SYMBOL && a[0].a_w.w_symbol == gensym("clear")) pdx_end(0);
+          pde_sendparts(canvas, a, m, 1);
         }
         count++;
       }
@@ -396,6 +449,7 @@ int pde_clear_some(int n) {
   t_glist *gl; t_gobj *y;
   if (!pde_ready || !gensym("pd-canvas")->s_thing) return -1;
   gl = (t_glist *)gensym("pd-canvas")->s_thing;
+  pdx_end(0); /* D1: 짓다 만 .pd 레코드 묶기를 먼저 되돌림 */
   while (n-- > 0 && (y = gl->gl_list)) glist_delete(gl, y);
   return gl->gl_list ? 1 : 0; /* (2차 검토) 남은 목록을 다 세지 않음 — 1 = 더 있음 · 0 = 다 지움 */
 }
@@ -492,6 +546,7 @@ int pde_graph(void) {
    (Pd의 canvas_saveto는 내보내지 않는 static이라 쓰지 않음). */
 int pde_clear(void) {
   if (!pde_ready || !gensym("pd-canvas")->s_thing) return 0;
+  pdx_end(0);
   pd_typedmess(gensym("pd-canvas")->s_thing, gensym("clear"), 0, 0);
   return 1;
 }
