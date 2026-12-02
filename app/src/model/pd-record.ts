@@ -245,11 +245,14 @@ export function parsePd(text: string, pins: DefPins = {}): PdDoc {
         node.kind = 'clone'
         if (c) {
           node.definitionRef = `${c.name}@${pins[c.name] ?? '?'}`; node.instanceArgs = c.instances
-          node.supportStatus = { level: 'runtime-blocked', why: `[clone] ${c.count}개 — 정의 하나 + 복제 인스턴스(모델·편집). 앱 안 Pd는 아직 파일 정의를 열지 못함(P2)${c.unknownFlags.length ? ` · 모르는 깃발 ${c.unknownFlags.join(' ')}(원문 보존)` : ''}` }
+          const fl = c.unknownFlags.length ? ` · 모르는 깃발 ${c.unknownFlags.join(' ')}(원문 보존)` : ''
+          node.supportStatus = pins[c.name] !== undefined
+            ? { level: 'supported', why: `[clone] ${c.count}개 — 정의 ${c.name}@${pins[c.name]}(작품 안 판) 하나 + 복제 인스턴스 · 앱 안 Pd가 작품의 정의 글에서 지음(RUE P2)${fl}` }
+            : { level: 'runtime-blocked', why: `[clone] ${c.count}개 — 정의 ${c.name}이(가) 작품에 없음 · 앱 안 Pd는 파일을 찾지 않음(정의를 작품에 들이면 돎)${fl}` }
         } else node.supportStatus = { level: 'preserved', why: '[clone] 인자를 읽지 못함 — 원문 보존' }
       } else if (head === 'obj' && pins[cls] !== undefined) {
         node.kind = 'abstraction'; node.definitionRef = `${cls}@${pins[cls]}`; node.instanceArgs = body.slice(1)
-        node.supportStatus = { level: 'runtime-blocked', why: 'abstraction — 버전 고정 정의 + 인스턴스(모델·편집). 앱 안 Pd는 아직 파일 정의를 열지 못함(P2)' }
+        node.supportStatus = { level: 'supported', why: `abstraction — 정의 ${cls}@${pins[cls]}(작품 안 판) + 인스턴스 · 앱 안 Pd가 작품의 정의 글에서 지음(RUE P2)` }
       } else if (head === 'obj' && cls === 'declare') node.supportStatus = { level: 'preserved', why: PRESERVE_WHY.declare! }
       nodes.push(node)
       continue
@@ -415,7 +418,7 @@ export interface PdRuntime { text: string; notes: string[]; blocked: string[] }
  * 넣지 않는 것(번호에 들지 않는 것만 — 상자 번호가 Pd와 같게):
  *  - #X declare(경로·라이브러리 — 처리기에 파일 없음) · #N struct 등 모르는 레코드 · 모르는 #X 머리말(Pd도 상자를 만들지 않음)
  *  - #X scalar는 Pd에서 상자 번호에 들므로 같은 자리에 주석 상자(번호 유지) + 이유
- * ASCII 밖 글자: 주석은 U+XXXX(실행 글만), 다른 상자는 같은 자리 주석 + 이유. abstraction·[clone]은 원문 그대로(앱 안 Pd는 파일이 없어 못 만듦 — 이유).
+ * ASCII 밖 글자: 주석은 U+XXXX(실행 글만), 다른 상자는 같은 자리 주석 + 이유. abstraction·[clone]은 원문 그대로 — 정의 글은 실행 글이 아니라 엔진 그래프를 지을 때 앞에 붙임(pd-defs-run.ts `__pdd` · RUE P2).
  */
 export function pdRuntime(source: string, pins: DefPins = {}): PdRuntime {
   const d = parsePd(source, pins)
