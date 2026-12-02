@@ -16,9 +16,11 @@ import { pdProblems } from '../src/model/music-pd.ts'
 import { sha256Hex } from '../src/model/pd-defs.ts'
 
 const SR = 48000, BLOCK = 64
-let mod: WebAssembly.Module | null = null
+let mod: object | null = null
+// oxlint-disable-next-line no-explicit-any
+const wasmModule = () => (mod ??= new (globalThis as any).WebAssembly.Module(readFileSync(WASM_PATH)) as object)
 function wasmRun(runtime: string, sends: string[], frames: number) {
-  const e = pdEngine((mod ??= new WebAssembly.Module(readFileSync(WASM_PATH))), SR)
+  const e = pdEngine(wasmModule(), SR)
   if (!e.ok) throw new Error('wasm init')
   if (e.fudi(runtime) < 0) throw new Error(`wasm가 실행 글을 거절: ${e.error}`)
   e.fudi('__dsp 1;'); e.log()

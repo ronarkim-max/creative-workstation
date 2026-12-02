@@ -229,3 +229,9 @@ flowchart TD
 1. L3(SAB·wasm threads·COOP/COEP·로드 방식 변경) — RUE-09에 따라 착수 전 별도 승인.
 2. AGP 자동 분할의 기본값(제안만 vs 자동) — P3 전에 묻는다.
 3. 사건 줄 표시 방식(11-26 "새 기능으로") 등 기존 대기 항목은 그대로.
+
+## 12. D1 모델 층(2026-12-02 · 가지 claude/d1-d7) — P2의 '하위 패치·abstraction·round-trip' 몫 중 모델·편집만
+- 한 것: `.pd` 레코드 정본(원문 바이트 보존 · 중첩 canvas/restore · 좌표·주석·이스케이프·$0·배열·block~/switch~) · 계층 그래프 필드 · abstraction 판/sha · clone 정의+인스턴스 · 글↔그래프 같은 변경 연산 · 실행 글(하위 패치 = `__send pd-이름`, 지금 커널 그대로).
+- 확인: 원본 .pd를 네이티브 Pd(pd-serve `pd open`)가 직접 연 것과 앱 wasm에 실행 글을 넣은 것의 출력 비트·[print] 순서가 같음(`app/tools/pd-d1-engine.test.ts` — VM).
+- 남은 P2 몫: 앱 안 Pd에서 abstraction·[clone] 실행(파일 없는 정의 열기) · 섬 경계 · 옛 작품 자동 이전. Pd 구조 칸의 엔진 그래프 보기는 지금도 맨 위 캔버스만.
+

@@ -122,6 +122,7 @@ export function pdObjects(patch: string): { i: number; head: string; text: strin
   const out: { i: number; head: string; text: string }[] = []
   for (const st of fudiStatements(patch)) {
     const w = st.split(/\s+/), head = w[0]!
+    if (head === '__send') continue // D1 실행 글의 하위 패치 안 문장 — 맨 위 번호에 들지 않음(계층은 pd-record.ts · Pd 구조 칸)
     if (head === 'connect' || head === 'disconnect' || head === 'clear' || head === 'coords' || head === 'array') continue
     out.push({ i: out.length, head, text: w.slice(3).join(' ') })
   }

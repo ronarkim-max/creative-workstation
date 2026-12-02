@@ -4,6 +4,12 @@
 - D1 Pd 계층형 그래프(하위 패치·abstraction·clone, .pd 손실 없는 왕복) · D2 AGP 기본 = 제안만, 사용자가 허용한 작품/영역만 자동(RUE 계획 §3-3 '이득 확실하면 자동'을 이 결정으로 고침) · D3 마이크 Feature/Live/Capture · D4 공통 사건 흐름(FC-7+FC-12) · D5 과제별 라우터 Auto/Direct/Code Mode(FC-10) · D6 의존성 인식 부분 채택 · D7 단일 트랜잭션 기록 + 선택적 되돌리기 · D8 Blender 기반 점·변·면 편집(A→B/C→D 단계) · D9 Max·TD 구조 편집 + 관측 Undo 통합(FC-3·FC-4).
 - **MIC-INPUT-01 개정(D3):** 마이크 기본 꺼짐, 모드별 명시적 권한. Feature = 숫자만(예전 동작), Live = 로컬 실시간 DSP(원음 저장 없음), Capture = 별도 녹음 동작으로 로컬 작품 자산 저장. 원음 외부 전송 금지, 모니터링은 따로 허용 전 차단, 다시 열기·Undo가 권한을 되살리지 않음.
 - 구현 순서(명세 10절): D1 + D7 최소 기반 → D2/P3 → D4 + D5 → D6 + D7 완성 → D9 → D8. D3는 P1-io/P1.5와 충돌 없는 범위에서 병렬. RUE P1.5 → P2 → P3 선행 조건 유지. COOP/COEP·로드 방식 변경·SAB/wasm threads는 여전히 별도 승인.
+- **1단 D1+D7 최소 기반 구현 선택(ASSUMPTION · 12-02 · 가지 claude/d1-d7 · 독립 검토 전):**
+  - D1-STORE: 트랙 Pd = `{ patch, source?, defs?, use? }`. source(.pd 레코드, `model/pd-record.ts`)가 있으면 정본이고 patch는 그 실행 글(같은 커널이 받는 `__send pd-이름 …`) — 검사가 둘이 어긋나면 거절(정본 하나). 커널·처리기는 손대지 않음.
+  - D1-PIN-TRACK: abstraction 판 고정은 트랙 단위(`use`) · 정의 수정 = 새 판 · 교체는 명시적 한 칸. 외부 원본은 읽기만(작품 사본 + sha256).
+  - D1-RUNTIME: 앱 안 Pd는 파일이 없어 abstraction·[clone]은 아직 못 돌림(P2) — 상자는 원문 그대로, 이유 표시. 배열 그래프는 실행 글에서 같은 번호 [pd] 안 [table](이름·크기·값 같음, 그림 다름). 상자 폭 `, f N`은 실행 글에서 뺌(앱 pde_fudi가 쉼표를 상자 원자로 받음 — 시험이 찾음).
+  - D1-GUARD: 정본이 있는 트랙을 평평한 글 `{ patch }`만으로 덮는 옛 길(AI·MCP·다리)은 거절(같은 글이면 정본을 이어 붙임).
+  - D7-REPLAY: 선택적 되돌리기 = 대상만 빼고 뒤 칸의 명령(ops)을 다시 실행한 문서를 새 칸 하나로(`model/selective-revert.ts`). immer 역패치를 지금 문서에 덧대지 않음(번호가 밀리면 다른 것을 지움 — 시험). 같은 열쇠를 뒤에서 쓰거나 읽으면 넣지 않고 이유 + 선택지(그대로 / 함께 되돌리기). music.set은 음악 절 전체 열쇠라 음악끼리는 늘 부딪힘으로 보임(D6에서 잘게).
 
 ## 2026-11-22 — I118 내장 WebGPU 입자 1~2단계: 점 밀어내기 규칙 · CPU↔GPU 대조 (USER_STATED 이슈 #118 · 구현 선택은 ASSUMPTION · 무인 작업) · 원문: DECISION_REQUESTS 같은 이름 절 · 설계·실측 `I118_PARTICLES_20261122.md`
 - ASSUMPTION I118-WGSL: 첫 구현은 얇은 WebGPU/WGSL(Three.js WebGPURenderer+TSL 아님) — 앱에 three 없음 · CPU와 같은 연산 순서를 고정해야 대조가 뜻을 가짐 · 결과 화면 렌더러 교체는 범위 밖. 3단계에서 다시 비교.

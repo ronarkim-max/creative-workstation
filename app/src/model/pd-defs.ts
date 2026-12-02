@@ -123,3 +123,19 @@ export function pdStoreProblems(c: PdStore, at: string): string[] {
   }
   return out
 }
+
+/**
+ * D1 원본 보호: 평평한 글(patch)만 아는 옛 길(AI·MCP·다리 `{ patch }`)이 .pd 정본(source)이 있는 트랙을 덮어 하위 패치·주석·좌표가
+ * 몰래 사라지지 않게. 글이 같으면 정본을 그대로 이어 붙이고(잃는 것 없음), 다르면 거절(이유 — 강제 없음).
+ */
+export function keepPdSource<T extends { id: string; pd?: PdStore }>(before: readonly T[] | undefined, next: readonly T[]): { tracks: T[] } | { problem: string } {
+  const old = new Map((before ?? []).map((t) => [t.id, t.pd]))
+  const out: T[] = []
+  for (const t of next) {
+    const o = old.get(t.id)
+    if (!t.pd || !o?.source || t.pd.source !== undefined) { out.push(t); continue }
+    if (t.pd.patch !== o.patch) return { problem: `트랙 ${t.id}에는 .pd 정본(하위 패치·주석·좌표)이 있어요 — 평평한 글로 덮으면 그것이 사라져요. Pd 구조 칸에서 정본 글로 고치세요` }
+    out.push({ ...t, pd: { ...t.pd, source: o.source, ...(o.defs ? { defs: o.defs } : {}), ...(o.use ? { use: o.use } : {}) } })
+  }
+  return { tracks: out }
+}

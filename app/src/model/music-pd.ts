@@ -73,6 +73,7 @@ export function pdProblems(c: unknown, at: string): string[] {
       else if (tables.has(w[1] ?? '') && w.slice(2).every((x) => /^-?[\d.e+-]+$/.test(x))) return
       else { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치(pd-이름)·배열 값 밖의 __send`); return }
     }
+    if (w[0] === '__send') { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치 실행 글(__send …)은 .pd 정본(source)과 함께만 — Pd 구조 칸의 정본 글로 고치세요`); return }
     if (!HEADS.has(w[0]!)) out.push(`${at}.patch ${i + 1}번째 문장: 모르는 명령 "${st.slice(0, 40)}"`)
     else if (w[0] === 'connect' || w[0] === 'disconnect') { if (w.length !== 5 || !w.slice(1).every((x) => /^\d{1,5}$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: connect a 출구 b 입구`) }
     else if (w[0] !== 'clear' && w[0] !== 'coords' && w[0] !== 'array' && !(w.length >= 3 && /^-?\d{1,5}$/.test(w[1]!) && /^-?\d{1,5}$/.test(w[2]!))) out.push(`${at}.patch ${i + 1}번째 문장: ${w[0]} x y …`)

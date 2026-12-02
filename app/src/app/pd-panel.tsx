@@ -15,16 +15,21 @@ import { RoutePanel } from './route-ui.tsx'
 import { pdOut, pdSendNames } from '../loop/pd-out.ts'
 import { pdSourcePath } from '../model/links.ts'
 import { PdPortBox } from './pd-port-box.tsx'
+import { PdTree } from './pd-tree.tsx'
+import { putPd } from './pd-put.ts'
+import { withSource, type PdStore } from '../model/pd-defs.ts'
 
 const shown = (t: string) => t.replace(/\\([$;,\\])/g, '$1') // Pd 화면처럼(\$1 → $1)
 const receivesOf = (g: PdGraph | null) => [...new Set((g?.objects ?? []).map((o) => /^(?:r|receive)\s+([A-Za-z_][\w-]*)$/.exec(o.text)?.[1]).filter((x): x is string => !!x))]
 
-export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & { pd: { patch: string } } }) {
+export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & { pd: PdStore } }) {
   const patch = t.pd.patch
+  const src = t.pd.source // D1: .pd 정본이 있으면 글 칸은 정본을 고침(patch는 그 실행 글)
+  const text = src ?? patch
   const [graph, setGraph] = useState<PdGraph | null>(null)
   const [why, setWhy] = useState('')
   const [edit, setEdit] = useState<{ base: string; text: string } | null>(null)
-  const draft = edit && edit.base === patch ? edit.text : patch // 패치가 바뀌면(AI·실행 취소) 고치던 글은 새 패치로
+  const draft = edit && edit.base === text ? edit.text : text // 패치가 바뀌면(AI·실행 취소) 고치던 글은 새 패치로
   const [send, setSend] = useState<{ name: string; v: string }>({ name: '', v: '' })
   useEffect(() => { let live = true; void probeGraph(patch).then((g) => { if (live) { setGraph(g); setWhy(g ? '' : 'Pd를 불러오지 못했어요') } }); return () => { live = false } }, [patch])
   const recv = receivesOf(graph)
@@ -32,11 +37,12 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
   const [pick, setPick] = useState<PdPick | null>(null)
   const choose = (p: PdPick) => { // 구조 → 글
     setPick(p)
-    const sp = draft === patch ? (p.kind === 'object' ? spanOfObject(patch, p.i) : spanOfConnection(patch, p.c)) : null
+    const sp = src === undefined && draft === patch ? (p.kind === 'object' ? spanOfObject(patch, p.i) : spanOfConnection(patch, p.c)) : null
     if (sp && ta.current) { ta.current.focus(); ta.current.setSelectionRange(sp.start, sp.end) }
   }
-  const fromText = () => { const el = ta.current; if (el && draft === patch) { const p = pickAt(patch, el.selectionStart); if (p && !samePick(p, pick)) setPick(p) } } // 글 → 구조
+  const fromText = () => { const el = ta.current; if (el && src === undefined && draft === patch) { const p = pickAt(patch, el.selectionStart); if (p && !samePick(p, pick)) setPick(p) } } // 글 → 구조
   const save = () => {
+    if (src !== undefined) { const w = withSource(t.pd, draft); const bad = w.ok ? putPd(api, t, w.store, 'Pd 정본 고침') : w.why; if (bad) setWhy(bad); else setEdit(null); return }
     const bad = pdProblems({ patch: draft }, 'Pd')
     if (bad.length) { setWhy(bad.slice(0, 3).join(' · ')); return }
     api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, pd: { patch: draft } } : x)) }), `Pd 패치 고침 · ${t.name}`)
@@ -58,9 +64,10 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
       </li>)}</ol>
       {pick && <p role="status" aria-label="Pd 고른 것">{pick.kind === 'object' ? `고른 상자 ${pick.i}` : `고른 선 ${pick.c[0]}:${pick.c[1]} → ${pick.c[2]}:${pick.c[3]}`}{draft !== patch ? ' (고치는 중 — 글 자리는 고친 뒤 맞춤)' : ''}</p>}
     </> : <p role="status">{why || '구조를 읽는 중…'}</p>}
-    <label>패치 글(FUDI — obj·msg·connect …)<textarea ref={ta} aria-label={`${t.name} Pd 패치 글`} rows={8} spellCheck={false} value={draft} onChange={(e) => setEdit({ base: patch, text: e.target.value })} onSelect={fromText} onClick={fromText} onKeyUp={fromText} /></label>
-    <button disabled={draft === patch} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
-    <PdPortBox onText={(fudi) => setEdit({ base: patch, text: fudi })} />
+    <PdTree api={api} track={t} />
+    <label>{src !== undefined ? 'Pd 정본 글(.pd — #N canvas · #X …, 원문 바이트 보존)' : '패치 글(FUDI — obj·msg·connect …)'}<textarea ref={ta} aria-label={`${t.name} Pd 패치 글`} rows={8} spellCheck={false} value={draft} onChange={(e) => setEdit({ base: text, text: e.target.value })} onSelect={fromText} onClick={fromText} onKeyUp={fromText} /></label>
+    <button disabled={draft === text} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
+    <PdPortBox onText={(fudi) => setEdit({ base: text, text: fudi })} />
     {why && graph && <span className="music-warn" role="note">{why}</span>}
     {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{pdHealthText(health, routedVoices(graph), pdOut.eventLoss(pdSourcePath(t.id)).cut)}</p>}
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>

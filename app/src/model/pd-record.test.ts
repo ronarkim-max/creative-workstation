@@ -155,17 +155,16 @@ describe('D1 abstraction · clone 정의', () => {
     expect(keep).toBe(sha256Hex(VOICE))
     expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') // FIPS 180-2 예
     const im = importDef([], 'voice', original, 'C:/pd/lib/voice.pd')
-    expect(im.ok).toBe(true)
-    const defs1 = (im as { defs: [] }).defs
-    const ed = editDef(defs1, 'voice', 1, VOICE.replace('osc~ \\$1', 'phasor~ \\$1')) as { ok: true; defs: ReturnType<typeof importDef> extends { defs: infer D } ? D : never; def: { version: number; origin?: { sha256: string }; sha256: string } }
-    expect(ed.ok).toBe(true)
+    if (!im.ok) throw new Error(im.why)
+    const ed = editDef(im.defs, 'voice', 1, VOICE.replace('osc~ \\$1', 'phasor~ \\$1'))
+    if (!ed.ok) throw new Error(ed.why)
     expect(ed.def.version).toBe(2)
     expect(ed.def.origin!.sha256).toBe(keep) // 원본 지문은 들일 때 그대로
     expect(ed.def.sha256).not.toBe(keep)
     expect(original).toBe(VOICE); expect(sha256Hex(original)).toBe(keep) // 원본 글 자체는 그대로
     // 판 고정: 판 1을 쓰는 동안은 판 2를 만들어도 바뀌지 않음 — 교체는 swapDef
     const src = '#N canvas 0 50 450 300 12;\n#X obj 10 10 voice 440;\n#X obj 10 40 dac~;\n#X connect 0 0 1 0;\n'
-    const st0 = withSource({ patch: '', defs: (ed as { defs: never }).defs, use: { voice: 1 } }, src) as { ok: true; store: PdStore }
+    const st0 = withSource({ patch: '', defs: ed.defs, use: { voice: 1 } }, src) as { ok: true; store: PdStore }
     expect(parsePd(src, st0.store.use).nodes[0]!.definitionRef).toBe('voice@1')
     const sw = swapDef(st0.store, 'voice', 2) as { ok: true; store: PdStore }
     expect(sw.store.use).toEqual({ voice: 2 })
@@ -227,7 +226,30 @@ describe('D1 작품 명령 · Undo', () => {
 
   it('정본 하나: source가 있으면 patch는 그 실행 글이어야 함 · __send는 실행 글에서만', () => {
     expect(pdProblems({ patch: 'obj 1 1 osc~;', source: '#N canvas 0 50 450 300 12;\n#X obj 1 1 osc~ 2;\n' }, 'pd').join()).toMatch(/실행 글과 달라요/)
-    expect(pdProblems({ patch: '__send pd-x obj 1 1 osc~;' }, 'pd').join()).toMatch(/모르는 명령/)
+    expect(pdProblems({ patch: '__send pd-x obj 1 1 osc~;' }, 'pd').join()).toMatch(/source\)과 함께만/)
     expect(pdProblems({ patch: '__send pd dsp 0;', source: '' }, 'pd').join()).toMatch(/__send/)
+  })
+})
+
+describe('D1 원본 보호 — 평평한 글만 아는 옛 길', () => {
+  it('정본이 있는 트랙: 같은 글이면 정본을 이어 붙이고(잃음 없음), 다른 평평한 글로 덮으면 거절(이유)', () => {
+    const store = createDocumentStore(createSeedProject())
+    const base = addTrack(emptyMusic(), 'empty', (() => { let k = 0; return () => `u${++k}` })(), 'Pd').music
+    const src = '#N canvas 0 50 450 300 12;\n#N canvas 0 50 450 300 fx 0;\n#X obj 1 1 inlet~;\n#X restore 10 10 pd fx;\n#X text 1 40 keep me;\n'
+    const w = withSource({ patch: '' }, src) as { ok: true; store: PdStore }
+    const set = (pd: PdStore, id: string) => store.dispatch({ id, label: id, origin: 'ai', ops: [{ type: 'music.set', args: { music: { ...base, tracks: base.tracks.map((t) => ({ ...t, pd })) } } }] })
+    expect(set(w.store, 'a').ok).toBe(true)
+    // 하위 패치가 있는 정본: 그 실행 글(__send)을 { patch }만으로 다시 넣으면 거절(정본 없이 실행 글만 남지 않게)
+    const n = set({ patch: w.store.patch }, 'b'); expect(n.ok).toBe(false); expect(!n.ok && n.error.message).toMatch(/\.pd 정본\(source\)과 함께만/)
+    expect((store.getSnapshot().document.music!.tracks[0]!.pd as PdStore).source).toBe(src)
+    // 하위 패치 없는 정본(주석·좌표만): 같은 글이면 정본을 이어 붙임 · 다른 글이면 거절
+    const flatSrc = '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 220;\n#X text 1 40 keep me;\n#X obj 10 40 dac~;\n#X connect 0 0 2 0;\n'
+    const f = withSource({ patch: '' }, flatSrc) as { ok: true; store: PdStore }
+    expect(set(f.store, 'c').ok).toBe(true)
+    expect(set({ patch: f.store.patch }, 'd').ok).toBe(true)
+    expect((store.getSnapshot().document.music!.tracks[0]!.pd as PdStore).source).toBe(flatSrc)
+    const r = set({ patch: 'obj 1 1 osc~;' }, 'e')
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.error.message).toMatch(/\.pd 정본/)
   })
 })
