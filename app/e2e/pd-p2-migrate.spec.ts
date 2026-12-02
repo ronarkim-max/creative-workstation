@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from './fixtures.ts'
+import { parseProject, serializeProject } from '../src/model/format.ts'
 
 const TIDEWELL = resolve(import.meta.dirname, '../../integrations/artworks/tidewell/project/tidewell.cw.json')
 
@@ -20,5 +21,9 @@ test('RUE P2: 옛 Pd 작품 열기 → "새 꼴로 옮겼어요" 알림 · 실�
   await expect(undo).toBeEnabled() // 새로 연 작품의 기록 = 이전 한 칸뿐
   await undo.click()
   await expect(undo).toBeDisabled() // 한 칸 = 옛 꼴(바이트 같음은 단위 시험)
-  expect(readFileSync(TIDEWELL, 'utf8')).toBe(text) // 작품 파일은 건드리지 않음
+  // 실제 검사: 되돌린 뒤 저장하면 열었던 작품과 같은 글(옛 꼴 그대로 — 이전은 저장 전까지 파일에 닿지 않고, 되돌리면 흔적도 없음)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^저장/ }).first().click()])
+  const saved = readFileSync(await download.path(), 'utf8'), parsed = parseProject(text)
+  if (!parsed.ok) throw new Error('작품 읽기')
+  expect(saved).toBe(serializeProject(parsed.document))
 })

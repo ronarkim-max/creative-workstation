@@ -9,6 +9,7 @@
  */
 import { parsePd, pdRuntime, PD_RUNTIME_V } from './pd-record.ts'
 import { pdRuntimeV1, PD_V1_RESERVED } from './pd-runtime-v1.ts'
+import { pdEngineText } from './pd-defs-run.ts'
 import type { PdDefRec } from './music-pd.ts'
 
 /** 정의 한 판(꼴은 music-pd.ts PdDefRec — 소리 처리기 모듈 그래프에 이 파일을 넣지 않으려고) */
@@ -18,6 +19,8 @@ export interface PdStore { patch: string; source?: string; defs?: PdDef[]; use?:
   rt?: number }
 
 export const PD_DEFS_MAX = 32
+/** 처리기(pd-kernel accept)가 받는 글 길이 상한(256 KiB 미만) — 정의 머리글 포함 */
+export const PD_ENGINE_TEXT_MAX = 256 * 1024
 export const PD_SOURCE_MAX = 256000
 const NAME = /^[A-Za-z_][\w.-]{0,63}$/
 
@@ -57,6 +60,8 @@ export function importDef(defs: readonly PdDef[], name: string, originalText: st
   if (!NAME.test(name)) return { ok: false, why: '정의 이름: 글자로 시작, 64자까지' }
   if (defs.some((d) => d.name === name)) return { ok: false, why: `정의 ${name}가 이미 있어요 — 새 판으로 고치거나 다른 이름으로` }
   if (defs.length >= PD_DEFS_MAX) return { ok: false, why: `정의는 ${PD_DEFS_MAX}개까지` }
+  const bad = parsePd(originalText).problems
+  if (bad.length) return { ok: false, why: `정의 ${name}: ${bad[0]} — 닫히지 않은 #N canvas가 있으면 본 패치 상자까지 깨져서 받지 않아요` }
   const sha = sha256Hex(originalText)
   const def: PdDef = { name, version: 1, text: originalText, sha256: sha, origin: { path, sha256: sha } }
   return { ok: true, defs: [...defs, def], def }
@@ -68,6 +73,8 @@ export function editDef(defs: readonly PdDef[], name: string, fromVersion: numbe
   if (!base) return { ok: false, why: `정의 ${name}@${fromVersion}가 없어요` }
   if (text === base.text) return { ok: false, why: '바뀐 것이 없어요' }
   if (defs.length >= PD_DEFS_MAX) return { ok: false, why: `정의는 ${PD_DEFS_MAX}개까지` }
+  const bad = parsePd(text).problems
+  if (bad.length) return { ok: false, why: `정의 ${name}: ${bad[0]} — 새 판으로 받지 않아요` }
   const version = Math.max(...defs.filter((d) => d.name === name).map((d) => d.version)) + 1
   const def: PdDef = { name, version, text, sha256: sha256Hex(text), from: fromVersion, ...(base.origin ? { origin: base.origin } : {}) }
   return { ok: true, defs: [...defs, def], def }
@@ -116,6 +123,7 @@ export function pdStoreProblems(c: PdStore, at: string): string[] {
       if (!d || typeof d !== 'object' || !NAME.test(d.name ?? '') || !Number.isInteger(d.version) || d.version < 1 || typeof d.text !== 'string' || d.text.length > PD_SOURCE_MAX) { out.push(`${w}: name·version·text`); return }
       if (seen.has(`${d.name}@${d.version}`)) out.push(`${w}: 같은 판이 둘`)
       seen.add(`${d.name}@${d.version}`)
+      { const q = parsePd(d.text).problems; if (q.length) out.push(`${w}.text: ${q[0]} (정의 글을 읽지 못함 — 닫히지 않은 #N canvas는 본 패치까지 깨요)`) }
       if (d.sha256 !== sha256Hex(d.text)) out.push(`${w}.sha256: 글과 맞지 않음`)
       if (d.origin !== undefined && !(typeof d.origin.path === 'string' && d.origin.path.length <= 400 && /^[0-9a-f]{64}$/.test(d.origin.sha256 ?? ''))) out.push(`${w}.origin: path·sha256`)
     })
@@ -123,6 +131,11 @@ export function pdStoreProblems(c: PdStore, at: string): string[] {
   if (c.use !== undefined) {
     if (!c.use || typeof c.use !== 'object' || Array.isArray(c.use)) out.push(`${at}.use: 이름 → 판`)
     else for (const [k, v] of Object.entries(c.use)) if (!c.defs?.some((d) => d.name === k && d.version === v)) out.push(`${at}.use.${k}: 없는 판 ${String(v)}`)
+  }
+  // RUE P2 검토 P2-4: 앱 안 Pd가 받는 글 = 정의 머리글(hex라 2배) + 실행 글 — 처리기 입구(256 KiB 미만)를 넘으면 지금 이유를 말함("supported"인데 못 도는 일 없게)
+  if (!out.length && c.source !== undefined && Object.keys(c.use ?? {}).length) {
+    const n = pdEngineText(c).length
+    if (n >= PD_ENGINE_TEXT_MAX) out.push(`${at}: 정의 머리글을 더한 엔진 글이 ${n}자 — 처리기 입구는 ${PD_ENGINE_TEXT_MAX}자 미만(정의 글은 16진 2배로 감 · 쓰는 정의를 줄이거나 나누세요)`)
   }
   return out
 }

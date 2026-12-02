@@ -72,11 +72,13 @@ static int pde_kept(t_gobj *y) { int i; for (i = 0; i < pde_keepn; i++) if (pde_
 #define PDE_TOPN 64
 static t_canvas *pde_top0[PDE_TOPN]; static int pde_top0n = 0;
 static int pde_top_kept(t_canvas *c) { int i; for (i = 0; i < pde_top0n; i++) if (pde_top0[i] == c) return 1; return 0; }
+static void pde_defs_clear(void);
 static int pde_sweep(void) {
   int n = 0; t_gobj *y, *nx; t_canvas *c, *cn;
   if (pde_host && pde_user) for (y = pde_host->gl_list; y; y = nx) { nx = y->g_next; if (y != &pde_user->gl_gobj && !pde_kept(y)) { glist_delete(pde_host, y); n++; } }
   for (c = pd_getcanvaslist(); c; c = cn) { cn = c->gl_next; if (c != pde_host && !c->gl_owner && !pde_top_kept(c)) { pd_free(&c->gl_pd); n++; } }
   pde_globals_reset();
+  pde_defs_clear(); /* RUE P2 검토 P2-1: 작품 정의 표도 숨은 상태 — 지우기·다시 짓기 뒤 옛 정의가 남지 않게(머리글은 늘 지우기 뒤에 옴) */
   pde_swept += n; return n;
 }
 /* 지금까지 지운 숨은 엔진 상태 수 · 막은 'pd' 전역 명령 수(앱이 구조 칸·로그에 정직하게 보임) */
@@ -266,6 +268,8 @@ static pde_def_t pde_defs[PDE_DEFN]; static int pde_defn = 0;
 static char *pdd_acc = 0; static int pdd_len = 0, pdd_cap = 0; static t_symbol *pdd_name = 0;
 void canvas_popabstraction(t_canvas *x);
 int pd_setloadingabstraction(t_symbol *sym);
+/* 표를 비움(글 해제 · 칸 0) — 128칸은 '한 번에 가진 정의 수'(RUE P2 검토 P2-3: 엔진 수명 동안 쌓이지 않음) */
+static void pde_defs_clear(void) { int i; for (i = 0; i < pde_defn; i++) { free(pde_defs[i].text); pde_defs[i].text = 0; pde_defs[i].len = 0; } pde_defn = 0; }
 static pde_def_t *pde_def_find(t_symbol *s) { int i; for (i = 0; i < pde_defn; i++) if (pde_defs[i].name == s) return &pde_defs[i]; return 0; }
 static t_pd *pde_abs_create(t_symbol *s, int argc, t_atom *argv) {
   pde_def_t *d = pde_def_find(s);
@@ -292,7 +296,8 @@ static t_pd *pde_abs_create(t_symbol *s, int argc, t_atom *argv) {
 static int pde_abs_loader(t_canvas *canvas, const char *classname, const char *path) {
   pde_def_t *d = pde_def_find(gensym(classname)); (void)canvas; (void)path;
   if (!d || !d->len) return 0;
-  if (!d->cls) { class_new(d->name, (t_newmethod)pde_abs_create, 0, 0, 0, A_GIMME, 0); d->cls = 1; }
+  /* 클래스는 Pd가 못 지움 — 이전 짓기에서 이미 등록된 이름이면 다시 등록하지 않음(창조자가 지금 표에서 정의를 찾음) */
+  if (!d->cls) { if (!zgetfn(&pd_objectmaker, d->name)) class_new(d->name, (t_newmethod)pde_abs_create, 0, 0, 0, A_GIMME, 0); d->cls = 1; }
   return 1;
 }
 static int pde_hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
@@ -306,9 +311,10 @@ static void pdd_stmt(t_atom *a, int m) {
   } else if (!strcmp(op, "e") && pdd_name) {
     pde_def_t *d = pde_def_find(pdd_name);
     if (!d && pde_defn < PDE_DEFN) { d = &pde_defs[pde_defn++]; d->name = pdd_name; d->text = 0; d->len = 0; d->cls = 0; }
+    else if (!d) pd_error(0, "__pdd: definition table full (%d) — %s not stored (cw)", PDE_DEFN, pdd_name->s_name);
     if (d) { char *t = (char *)malloc(pdd_len + 1); if (t) { memcpy(t, pdd_acc, pdd_len); t[pdd_len] = 0; free(d->text); d->text = t; d->len = pdd_len; } }
     pdd_name = 0; pdd_len = 0;
-  } else if (!strcmp(op, "x")) { int i; for (i = 0; i < pde_defn; i++) { free(pde_defs[i].text); pde_defs[i].text = 0; pde_defs[i].len = 0; } pdd_name = 0; } /* 클래스는 남음(Pd가 못 지움) — 정의가 없으면 만들 때 이유와 함께 실패 */
+  } else if (!strcmp(op, "x")) { pde_defs_clear(); pdd_name = 0; } /* 클래스는 남음(Pd가 못 지움) — 정의가 없으면 만들 때 이유와 함께 실패 */
 }
 /* 지금 엔진이 가진 정의 수(시험·진단) */
 int pde_defs_count(void) { int i, n = 0; for (i = 0; i < pde_defn; i++) if (pde_defs[i].len) n++; return n; }

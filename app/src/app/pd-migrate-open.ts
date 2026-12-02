@@ -17,6 +17,6 @@ export function pdMigrateOnOpen(store: DocumentStore, notify: (t: string) => voi
     if (!res.ok) { notify(`Pd 옛 꼴 자동 이전을 못 넣었어요: ${res.error.message}`); return 0 }
   }
   const bad = r.done.filter((d) => !d.ok)
-  notify([ok.length ? `Pd 트랙 ${ok.length}개를 새 꼴(.pd 정본)로 옮겼어요 — 소리·구조 같음 · 실행 취소 한 번이면 옛 꼴 · 파일은 저장 전까지 그대로` : '', ...bad.map((d) => `${name(d.trackId)}: ${d.why}`)].filter(Boolean).join(' · '))
+  notify([ok.length ? `Pd 트랙 ${ok.length}개를 새 꼴(.pd 정본)로 옮겼어요 — 소리·구조 같음 · 실행 취소 한 번이면 옛 꼴 · 파일은 저장 전까지 그대로` : '', ...ok.filter((d) => d.note).map((d) => `${name(d.trackId)}: ${d.note}`), ...bad.map((d) => `${name(d.trackId)}: ${d.why}`)].filter(Boolean).join(' · '))
   return ok.length
 }

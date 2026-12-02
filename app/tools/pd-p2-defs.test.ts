@@ -132,3 +132,28 @@ describe('정의 판을 바꾸면 다시 지은 엔진이 새 판으로 · 작�
     expect(rack.engine).toBe('pd'); expect(rack.patch).toBe(pdEngineText(store))
   })
 })
+
+// RUE P2 검토 P2-4·P2-5: 모델이 "supported"라고 하는 것과 엔진이 받는 것이 맞음
+import { pdStoreProblems, withSource, PD_ENGINE_TEXT_MAX } from '../src/model/pd-defs.ts'
+describe('정의 검사(P2-4 크기 · P2-5 닫히지 않은 #N canvas)', () => {
+  it('P2-5 닫히지 않은 #N canvas가 든 정의는 들이지 않음(importDef·editDef) · 저장된 작품 검사도 이유를 말함', () => {
+    const bad = pd('#N canvas 0 0 100 100 x 0;', '#X obj 10 10 print in2;')
+    const r = importDef([], 'bad', bad, '/tmp/bad.pd'); expect(r.ok).toBe(false); if (!r.ok) expect(r.why).toMatch(/닫히지 않은|canvas/)
+    const ok = importDef([], 'good', pd('#X obj 10 10 inlet;'), '/tmp/g.pd'); if (!ok.ok) throw new Error(ok.why)
+    const e = editDef(ok.defs, 'good', 1, bad); expect(e.ok).toBe(false)
+    const forged = { ...ok.defs[0]!, text: bad, sha256: sha256Hex(bad) }
+    expect(pdStoreProblems({ patch: '', defs: [forged] }, 'pd').join()).toMatch(/정의 글을 읽지 못함/)
+  })
+  it('P2-4 정의 머리글(16진 2배)까지 합쳐 엔진 글 상한을 넘으면 이유를 말함 · 작으면 말하지 않음', () => {
+    const big = pd('#X obj 10 10 inlet;', `#X text 10 40 ${'a'.repeat(140_000)};`)
+    const r = importDef([], 'bigdef', big, '/tmp/b.pd'); if (!r.ok) throw new Error(r.why)
+    const w = withSource({ patch: '', defs: r.defs, use: { bigdef: 1 } }, pd('#X obj 10 10 bigdef;'))
+    // withSource는 문법만 보므로 저장 검사가 크기 이유를 말해야 함
+    const store = w.ok ? w.store : { patch: '', source: pd('#X obj 10 10 bigdef;'), defs: r.defs, use: { bigdef: 1 } }
+    expect(pdEngineText(store).length).toBeGreaterThanOrEqual(PD_ENGINE_TEXT_MAX)
+    expect(pdStoreProblems(store, 'pd').join()).toMatch(/엔진 글이 \d+자/)
+    const small = importDef([], 'sm', pd('#X obj 10 10 inlet;'), '/tmp/s.pd'); if (!small.ok) throw new Error(small.why)
+    const w2 = withSource({ patch: '', defs: small.defs, use: { sm: 1 } }, pd('#X obj 10 10 sm;')); if (!w2.ok) throw new Error(w2.why)
+    expect(pdStoreProblems(w2.store, 'pd')).toEqual([])
+  })
+})

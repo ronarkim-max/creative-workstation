@@ -374,3 +374,13 @@ flowchart TD
 **짓기 재현**: 고치기 전 wasm = 저장소 `74c5e035…3ed3`(README D1 4차와 같음) → 고친 C를 새 OUT 두 번(`/tmp/p2/r1`·`r2`) 같은 값: 2,436,388 → 2,438,550바이트 · sha256 `df352a173d991ba86d92f9da1942b07dd3a1ed293c221d9fb4eb0ed7b2f65445`. 네이티브 pd-serve는 저장소 밖 `/tmp/p2/native2`(같은 C · 공유 `/home/claude/pd-native`는 그대로).
 
 **오디오 스레드**: 엔진 C(wasm — 처리기 안에서 도는 코드)가 바뀜 → 독립 검토 대상. 커널 worklet(`pd-kernel.ts`)·`music-dsp.ts`는 안 바뀜(D3 마이크 가지와 겹침 없음 · App.tsx는 두 줄).
+
+### 15-1. P2 1차 독립 검토(REVISE) 뒤 고침(12-03)
+- P2-1(높음): 정의 표를 `pde_sweep`(지우기·다시 짓기·`clear`)에서 비움 — 숨은 엔진 상태. 시험 `pd-d1-hidden` H-P2-1·1b(고치기 전 실패 확인).
+- P2-3: `__pdd x`가 칸(`pde_defn`)을 0으로 비움 · 로더는 `zgetfn(&pd_objectmaker, 이름)`으로 이미 등록된 클래스는 다시 등록하지 않음 · 칸이 차면 `pd_error`("definition table full"). 시험 H-P2-3(130개 연속)·3b(고치기 전 실패 확인). 클래스 자체는 Pd가 못 지워 이름마다 하나씩 남음(작음).
+- P2-2(a): `flatToSource`가 맨 `$`를 `\$`로(Pd 저장과 같음) — `[msg $1 5]`·`[r $0-x]` 뜻 보존. 시험(엔진 대조 — 옮기기 전 평평한 길 vs 옮긴 정본 길 같은 입력 · 고치기 전 실패 확인).
+- P2-2(b): `PD_MIGRATE_LOADBANG`(`model/pd-migrate.ts` 한 곳, 기본 `'keep'`) — [loadbang]·[loadmess]·[init]이 (하위 패치 안까지) 있으면 옮기지 않고 이유를 알림에. `'migrate-and-tell'`로 바꾸면 옮기고 "이제 [loadbang]이 돌아요"를 알림. **사용자 결정 대기**(뜻이 바뀜 · FIX-OR-FEATURE-01): 옮기지 않음(권장) / 알리고 옮김.
+- P2-4: `pdStoreProblems`가 정의 머리글 포함 엔진 글 길이(`PD_ENGINE_TEXT_MAX` 256 KiB 미만)를 보고 이유를 말함. P2-5: `importDef`·`editDef`·저장 검사가 정의 글의 parsePd 문제(닫히지 않은 #N canvas)를 거절.
+- P2-6: e2e "작품 파일 그대로"를 되돌린 뒤 저장 = 열었던 작품과 같은 글로 실제 검사. test-inventory는 전체 check 때 일괄 갱신.
+- 짓기 재현: 새 OUT 두 번(`/tmp/p2/s1`·`s2`) 같은 값 — 2,438,550 → 바이트는 README · sha256 `d2d03bfb2e9208ad58bb12a5e729c41caa745c2cd5611c904cebbe33a92f1b3f`.
+- 병합 메모(병합자): music-graph.ts tracks 줄 충돌 = ui-r5 D3 줄 유지 + `patch: pdEngineText(t.pd)` · arch-budget.json `cm-task-route` 키 중복 = P2의 42000 줄 삭제.
