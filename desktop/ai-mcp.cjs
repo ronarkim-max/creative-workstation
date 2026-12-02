@@ -12,12 +12,11 @@ const { clipText } = require('./cm-clip.cjs');
  *  - max(설치한 maxmsp-mcp, 우리 패치 creative_workstation_max_mcp.maxpat 안): 읽기 get_* 도구, 쓰기 add_max_object(varname은 cwai_로 시작)·
  *    connect_max_objects(한쪽이라도 이번에 AI가 더한 물체)·set_*·remove_max_object(이번에 더한 것만).
  *  - td(설치한 TDMCP): 읽기 get_/list_/read_/describe_/find_/search_ 도구, 쓰기는 td_build 하나(선언형 목록 → 앱이 검토한 틀 코드로 /cw_ai 안에만).
- *    AI가 쓴 코드를 TD execute_code에 그대로 넣지 않는다(기존 경계 '렌더러·AI는 코드를 못 보냄'을 TD에서 유지 — 앱 안 Blender는 사이드카가 검사).
+ *    AI가 쓴 코드를 TD execute_code에 넣지 않는다(경계 '렌더러·AI는 코드를 못 보냄' 유지 — 앱 안 Blender는 사이드카가 검사).
  *  - pd(앱 안 Pure Data — PD-LITE-01, 사용자 11-19 22:13): 길은 **설치한 Pd MCP**(jfboisvenue/pd-mcp-server, 허브가 띄움) → FUDI TCP 127.0.0.1:3000
  *    → 앱의 pd-bridge(부름 동안만 엶) → 화면의 Pd 트랙(작품 문서 · 실행 취소) → 앱 안 Pd. 허브가 그 서버를 못 띄우면 같은 도구를 앱이 FUDI로 바로(그렇다고 기록).
- *    허락 도구: pd_init(project_dir 빼고)·pd_create_*(python 상자 빼고)·pd_connect·pd_disconnect·pd_set_dsp·pd_send_message·pd_clear_canvas·pd_resync_index·pd_get_state
- *    + 앱의 pd_read_canvas(앱 안 Pd를 정말로 다시 읽음). 파일을 쓰는 도구(python 상자·체크포인트(git)·프리셋·틀·내보내기)는 막음.
- *    부름 시작에 그 서버의 번호 세기를 지금 캔버스 상자 수에 맞춤(pd_resync_index) — 서버는 Pd를 다시 읽지 않고 제가 만든 수만 세기 때문.
+ *    허락 도구 = PD_TOOLS(project_dir·python 상자 빼고) + 앱의 pd_read_canvas. 파일을 쓰는 도구(python·git·프리셋·틀·내보내기)는 막음.
+ *    부름 시작에 서버의 번호 세기를 캔버스 상자 수에 맞춤(pd_resync_index — 서버는 제가 만든 수만 셈).
  *    되돌리기 = 부름 시작 때 표시해 둔 Pd 트랙 패치로(화면이 작품 명령으로).
  * 끝나면 이번 부름의 기록(도구·대상·성공·되돌릴 것)을 남기고, undoLast()가 거꾸로 되돌린다(Blender = 실행 전 장면, Max = 더한 물체 지움, TD = 만든 것 지움).
  * 쓸 수 있는 MCP가 하나도 없으면 그 이유를 남기고 지금 방식(도구 없이 계획만)으로.
@@ -55,6 +54,7 @@ const { codeSha } = require('./cm-write.cjs');
 function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = null, wake = null, node, fs = require('node:fs'), os = require('node:os'), now = Date.now, codeMode = null, codeModeWrite = null, locks = cmLock.shared, lockWaitMs = 5000 } = {}) {
   let cmBox = null; // CM-02: 격리 worker(동시 2 — 부름 사이에 같이 씀)
   const cmF = require('./cm-setting.cjs').flags(codeMode, codeModeWrite); // CM-08 환경변수·설정
+  const TR = require('./cm-task-route.cjs').createTaskRouter({ now, explicit: codeMode != null }); // D5 라우터
   const cmw = aiMcpWriteHook({ on: cmF.write, mode: cmF, car, work, pd, sandbox: () => (cmBox = cmBox || createSandbox({ node: node() })), now, locks });
   const live = new Map(); // CM-05: 지금 도는 부름(id → run) — 동시 부름(parts)이 서로의 세션을 보지 않게
   let last = null; // 마지막 본래 부름의 기록(화면·되돌리기)
@@ -137,17 +137,17 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     tools = cmw.tools(tools, av, m); // CM-03
     const cctx = m.cm ? cmCtx.contextFor({ request, av, tools, write: m.write, car, work, apps }) : null; // CMO-3: 작업 적응형 capability 안내(로컬 · 모델 호출 0)
     if (cctx) tools = tools.map((t) => cmCtx.adaptExecuteTool(t, cctx, { append: false }));
-    const run = { id: `sess_${crypto.randomBytes(8).toString('hex')}`, started, servers: av, calls: [], cmMode: m, writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null };
-    current = run; live.set(run.id, run);
-    // PK-18(짓는 도중 끊김): 앱 안 Blender 실행기가 이 부름 중에 멈추면(사람이 끔·죽음·시간 초과) 다시 켠 실행기는 작품의 사본을 다시 연다 —
-    // 그 전에 MCP로 고친 것은 사라짐. 마지막으로 멈춘 때를 적어 두고 그보다 먼저 끝난 쓰기는 '지은 것'이 아니라 '사라진 것'으로 센다(finish).
+    const rt = TR.begin({ request, apps, av, tools, m }); tools = rt.tools; // D5 길
+    const run = { id: `sess_${crypto.randomBytes(8).toString('hex')}`, started, servers: av, calls: [], cmMode: m, writes: { blender: [], max: [], td: [], pd: [], app: [] }, done: false, part: !withApp && apps && apps.length === 1 ? apps[0] : null, blenderDown: null, offCar: null, route: rt.route };
+    current = run; live.set(run.id, run); rt.route.transactionId = run.id; TR.arm(run, tools);
+    // PK-18: 부름 중 Blender 실행기가 멈추면 다시 켠 실행기는 사본을 다시 엶 — 멈춘 때보다 먼저 끝난 쓰기는 '사라진 것'으로 셈(finish).
     if (car && av.blender?.ok && typeof car.onStatus === 'function') run.offCar = car.onStatus((st) => { if (!run.done && st && (st.state === 'crashed' || st.state === 'failed')) run.blenderDown = { at: now(), why: String(st.detail || st.state).slice(0, 200) }; });
     const rec0 = { ...summarize(run), used: false };
     if (run.part) parts[run.part] = { rec: rec0, started, ended: null }; else last = rec0;
     if (!tools.length) {
       if (pd && !run.part) await pd.bridge.close();
-      rec0.why = Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · ');
-      if (run.part) parts[run.part].ended = now(); run.done = true; live.delete(run.id);
+      rec0.why = rt.blocked ? rt.why : Object.entries(av).map(([k, v]) => `${k}: ${v.why}`).join(' · ');
+      TR.end(run, rec0); rec0.route = TR.view(run); if (run.part) parts[run.part].ended = now(); run.done = true; live.delete(run.id);
       return { used: false, why: rec0.why, finish: async () => rec0 };
     }
     const n = node();
@@ -168,7 +168,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     const names = tools.map((t) => `mcp__cw__${t.name}`);
     return {
       used: true, session: run.id, config: cfg, allowed: names, tools: tools.map((t) => t.name), // CM-05: session = 이 부름 id
-      note: cmw.note(noteFor(av, apps), tools, m) + (cctx ? `\n\n${cctx.text}` : ''), // CM-06 + CMO-3
+      note: cmw.note(noteFor(av, apps), tools, m) + (cctx && rt.cm ? `\n\n${cctx.text}` : ''), // CM-06 + CMO-3
       ...(cctx ? { context: cctx } : {}),
       finish: () => finish(run),
     };
@@ -202,7 +202,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         let reply;
         try {
           if (msg.op === 'list') reply = { tools };
-          else if (msg.op === 'call') reply = await call(run, av, String(msg.name), msg.args && typeof msg.args === 'object' ? msg.args : {});
+          else if (msg.op === 'call') reply = await TR.call(run, String(msg.name), msg.args && typeof msg.args === 'object' ? msg.args : {}, (n, a) => call(run, av, n, a));
           else reply = { error: 'op은 list·call' };
         } catch (e) { reply = { isError: true, text: `${e.message}` }; }
         sock.write(JSON.stringify({ id: msg.id, ...reply }) + '\n');
@@ -233,7 +233,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       rec.ok = !r.isError;
       return { text: clipText(r.text), isError: !!r.isError };
     }
-    // CM-05: 직접 길 쓰기도 같은 자원 lock — Code Mode run(미리 보기 포함)이 잡고 있으면 기다리고, 넘으면 거절(섞지 않음). broker가 부른 것은 그 run(holder)로 재진입
+    // CM-05: 직접 쓰기도 같은 lock — Code Mode run(미리 보기 포함)이 잡으면 기다리고 넘으면 거절 · broker 부름은 그 run으로 재진입
     const res0 = cmLock.resourceOfDirect(checkCall(name, args, { av, calls: 0, mineMax: new Set(run.writes.max.map((w) => w.varname)) }));
     if (res0) {
       const g = await locks.guard(res0, opts.holder || run.id, () => direct(run, av, name, args), { waitMs: lockWaitMs });
@@ -352,7 +352,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     // PK-18: writes.blender = 지금도 장면에 있는 쓰기(실행기가 마지막으로 멈춘 뒤에 끝난 것) · lost.blender = 그 전에 끝나 멈춤과 함께 사라진 것
     const down = run.blenderDown, lostB = down ? run.writes.blender.filter((w) => (w.t ?? w.at) <= down.at).length : 0;
     if (down && per.blender) per.blender = { ...per.blender, down: `짓는 도중 앱 안 Blender 실행기가 멈췄어요(${down.why}) — 다시 켠 실행기는 작품의 사본을 다시 열어요${lostB ? ` · 그 전에 MCP로 고친 ${lostB}번은 사라짐` : ''}` };
-    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), ...(run.pdVerify ? { pdVerify: run.pdVerify.slice(-3) } : {}), ...(run.pdResyncFail ? { pdResync: run.pdResyncFail } : {}), undone: false };
+    return { at: run.started, servers: per, calls: run.calls.length, tools: run.calls.map((c) => ({ name: c.name, ok: c.ok, route: c.route })), writes: { blender: run.writes.blender.length - lostB, max: run.writes.max.length, td: run.writes.td.length, pd: run.writes.pd.length, app: run.writes.app.length }, ...(lostB ? { lost: { blender: lostB } } : {}), ...(run.pdVerify ? { pdVerify: run.pdVerify.slice(-3) } : {}), ...(run.pdResyncFail ? { pdResync: run.pdResyncFail } : {}), ...(run.route ? { route: TR.view(run) } : {}), undone: false };
   }
 
   async function finish(run) {
@@ -372,6 +372,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       await car.internal({ type: 'mcp', action: 'stop', gen: { work: 'ai-mcp', seq: 0 } }).catch(() => null); // 부름이 끝나면 9876을 닫음
     }
     const rec = { ...summarize(run), used: true, undo: { blender: run.blenderFirst ?? null, max: run.writes.max.map((w) => w.varname), td: run.writes.td.map((w) => w.path), pd: run.writes.pd.length && run.servers.pd?.ok ? run.servers.pd.mark : null }, ...(run.cpNote ? { blenderNote: run.cpNote } : {}) };
+    TR.end(run, rec); rec.route = TR.view(run);
     if (run.part) { parts[run.part] = { rec, started: run.started, ended: now() }; return rec; }
     last = rec;
     return last;
@@ -422,7 +423,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return r && !r.done ? { id: r.id, part: r.part, av: r.servers, started: r.started, calls: () => r.calls.length, mineMax: () => new Set(r.writes.max.map((w) => w.varname)), call: (n, a, o) => call(r, r.servers, n, a, o), done: () => r.done } : null;
   };
   const sessions = () => [...live.values()].filter((r) => !r.done).map((r) => ({ id: r.id, part: r.part, started: r.started, apps: Object.keys(r.servers).filter((k) => r.servers[k] && r.servers[k].ok) }));
-  return { prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current, _summary: summarize, cmExt: (id) => require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run: (typeof id === 'string' ? live.get(id) : current) || null }) }; // CMO-CAPS: 같은 Max·TD 되돌리기(벤치 하네스·시험)
+  return { router: TR, prepare, check, undoLast, last: merged, session, sessions, codeModeWrite: { commit: cmw.commit, rollback: cmw.rollback, cancel: cmw.cancel, undoExt: cmw.undoExt }, _call: call, _servers: servers, _run: () => current, _summary: summarize, cmExt: (id) => require('./cm-ext-undo.cjs').makeExtUndo({ hub, undoOne, run: (typeof id === 'string' ? live.get(id) : current) || null }) }; // CMO-CAPS: 같은 Max·TD 되돌리기(벤치 하네스·시험)
 }
 
 /** 앱 본체(main.cjs)가 실행기를 쓸 때 켜는 관리자를 늦게 잡음 — 부를 때마다 그때의 관리자(PK-18: 멈춤 듣기 onStatus 포함) */

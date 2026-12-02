@@ -61,7 +61,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   // CM-06: Code Mode 후보를 기존 AI 카드로 · 사람이 채택·부분 채택·되돌리기(cm-adopt-main.cjs)
   onCmRun: callback => { const handler = (_event, x) => callback(x); ipcRenderer.on('cw:cm-run', handler); return () => ipcRenderer.removeListener('cw:cm-run', handler); },
   cmAdopt: payload => ipcRenderer.invoke('cw:cm-adopt', payload),
-  codeModeSet: on => ipcRenderer.invoke('cw:code-mode-set', { on }), // CM-08: 설정 '코드 모드(하이브리드) 켜기'(cm-setting.cjs)
+  codeModeSet: (on, mode, next) => ipcRenderer.invoke('cw:code-mode-set', { on, ...(mode ? { mode } : {}), ...(next !== undefined ? { next } : {}) }), // D5: AI 길 Auto·Direct·Code Mode + 다음 부름 한 번(cm-setting.cjs가 모양 검사)
   onPdAsk: callback => { const handler = (_event, q) => callback(q); ipcRenderer.on('cw:pd-ask', handler); return () => ipcRenderer.removeListener('cw:pd-ask', handler); },
   pdAnswer: payload => ipcRenderer.invoke('cw:pd-answer', payload),
   saveDownload: (name, bytes) => ipcRenderer.invoke('cw:save-download', { name, bytes }), // SAVE-WIN-01: 화면 내려받기 → 메인이 저장 창으로 묻고 씀(경로는 사람이 고름)

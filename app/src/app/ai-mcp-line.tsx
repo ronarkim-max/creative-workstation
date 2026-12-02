@@ -7,6 +7,7 @@ import type { AiMcpReport } from './connections.ts'
 import { mcpLineText } from './ai-mcp-report.ts'
 import { aiApps } from './ai-apps.tsx'
 import { appNotice } from './app-notice.ts'
+import { AIRouteLine } from './ai-route-line.tsx'
 
 /** UNDO-WHY-01: Blender 되돌리기가 거절됐으면 장면은 그대로 — '되돌린 장면을 작품에 남김'(onUndone)을 하지 않음(옛 실행본 답 = parts 없음 → 예전 그대로) */
 const blenderBack = (u: { parts?: { app: string; ok: boolean }[] } | undefined) => !u?.parts || u.parts.every((x) => x.app !== 'blender' || x.ok)
@@ -26,6 +27,7 @@ export function AIMcpLine({ when, onUndone }: { when: number; onUndone?: () => P
   const picked = aiApps.picked(), maxOff = r.servers?.max && !r.servers.max.ok && !r.servers.max.off && (!picked || picked.includes('max')) && !!window.creativeConnections?.appRunStart // PICK-APPS-01: 안 고른 Max는 단추도 없음
   return <p className="muted" data-testid="ai-mcp-line">{mcpLineText(r)}
     {can && <> <button onClick={() => { void window.creativeConnections?.aiMcpUndo?.().then((u) => (blenderBack(u) ? onUndone?.() : undefined)).then(() => window.creativeConnections?.aiMcpLast?.()).then((x) => { if (x) setR(x) }) }}>바깥에 지은 것 되돌리기</button></>}
+    {r.route && r.route.selectedRoute !== 'hybrid' && <AIRouteLine route={r.route} />}
     {maxOff && <> <button onClick={() => { void window.creativeConnections!.appRunStart!({ app: 'max' }).then((x) => setMaxNote(`Max: ${x.status === 'launching' ? '다리 패치 여는 중 — 붙으면 다시 만들게 하기' : x.status === 'not-installed' ? 'Max 못 찾음' : x.status}`)).catch((e: unknown) => setMaxNote(`Max: ${String(e instanceof Error ? e.message : e).slice(0, 60)}`)) }}>Max 다리 열기</button>{maxNote && <> {maxNote}</>}</>}
   </p>
 }
