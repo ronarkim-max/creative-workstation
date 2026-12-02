@@ -23,7 +23,7 @@ import { FOV, cameraWorld, clipRange, startView, viewKey, type OrbitView } from 
 import type { DocumentStore } from '../model/history.ts'
 import { AUTO_LONG, FINAL_LONG, engineLabel, hasGpu, nextAuto, renderSize, type ShotKind, type ShotNow } from './blend-quality.ts'
 import { aiBuild } from './ai-build-progress.ts'
-import { embeddedToTd, rtTdNote, rtTdStill, tdLink, tdStillSize, useToTdStatus } from './blend-to-td.ts'
+import { embeddedToTd, rtSettled, rtTdNote, rtTdStill, stillPlan, tdLink, tdStillSize, useToTdStatus } from './blend-to-td.ts'
 import { linksOf } from '../model/links.ts'
 import { worldClock } from '../loop/world-clock.ts'
 import { useBlendAnim } from './blend-anim-view.tsx'
@@ -100,10 +100,10 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
   const matKey = useMemo(() => materialKey(live.meshes, live.scene?.matTrees), [live.meshes, live.scene?.matTrees]) // MAT-NODES-01: 재질만 바뀌어도 옛 그림은 옛 것
   const shotKey = `${hash}|${matKey}|${viewKey(orbitView)}`
   const [renderFailed, setRenderFailed] = useState<string | null>(null) // FX-13: 그 장면 지문에서 그림을 못 받음(이유 글)
-  const take = (kind: ShotKind, size: { width: number; height: number }) => {
+  const take = (kind: ShotKind, size: { width: number; height: number }, eeveeSamples = 32) => {
     const at = shotKey, v = orbitView, g = tdLink.gen // Codex 2차 P2: 실패는 요청을 시작한 연결 세대로 적음(그사이 다시 연결되면 새 세대에서 다시 시도)
     setRendering(kind); setRenderFailed(null)
-    const opt = kind === 'final' ? { engine: 'CYCLES' as const, samples: 128 } : kind === 'material' ? { engine: 'EEVEE' as const, samples: 32, keep: false, studio: true } : { engine: 'WORKBENCH' as const, samples: 8, keep: false }
+    const opt = kind === 'final' ? { engine: 'CYCLES' as const, samples: 128 } : kind === 'material' ? { engine: 'EEVEE' as const, samples: eeveeSamples, keep: false, studio: true } : { engine: 'WORKBENCH' as const, samples: 8, keep: false }
     void blendSync.render(nodeId, size.width, size.height, { ...opt, fit, view: { matrix: cameraWorld(v), fov: FOV, ...clipRange(v, fit?.r ?? 0) } }).then(async (r) => {
       // 큰 그림은 화면에 넣기 전에 풀어 둠(그림을 바꾸는 순간 화면 스레드가 멈추지 않게 — 음악 화면이 같이 돌 때)
       if (r && typeof Image !== 'undefined') { const im = new Image(); im.src = r.url; try { await im.decode() } catch { /* 못 풀면 그냥 넣음 */ } }
@@ -114,6 +114,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
     })
   }
   const [tick, setTick] = useState(0)
+  const settleWait = useRef({ key: '', n: 0 })
   // TIDE-ANIM-01: 타임라인 재생 중·애니메이션 렌더 중에는 저절로 그림을 쉼 — 재생 중 장면이 프레임마다 바뀌어 그 그림은 곧 버려지고(실행기만 붙잡아 실시간 화면이 늦게 따라옴), 애니메이션 렌더와 실행기를 다투지 않게
   const playing = useSyncExternalStore(worldClock.subscribe, () => worldClock.get().playing)
   // RT-VIEW-01 · RT3: 트랙을 받으면 실시간 화면 글 = "실시간(근사) · NN fps · 지오메트리 프레임 F"(Cycles와 같은 그림이라 주장하지 않음)
@@ -134,7 +135,10 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
     const size = rtOn ? tdStillSize(W, H) : auto
     const want = rtOn ? rtTdStill({ ...o, want: rtTd, gpu: hasGpu(gpu.current) }) : nextAuto({ ...o, ...auto })
     if (!want || (shot?.kind === 'final' && shot.hash === shotKey)) return
-    const t = setTimeout(() => { if (blendSync.busy(nodeId)) setTick((n) => n + 1); else take(want, size) }, 700)
+    const plan = stillPlan(rtOn) // RT-TD-STILL-02: TD용 한 장은 2.5 s 멈춘 뒤 · 실시간 화면이 지금 자리를 받은 뒤 · 16표본(blend-to-td.ts)
+    if (settleWait.current.key !== shotKey) settleWait.current = { key: shotKey, n: 0 }
+    const t = setTimeout(() => { // 실시간 화면을 기다리는 것은 같은 장면에서 8번(≈ 20 s)까지 — 지오메트리가 영영 안 맞아도 TD 한 장이 막히지 않게
+      if (blendSync.busy(nodeId) || (rtOn && !rtSettled(rts.status) && settleWait.current.n++ < 8)) setTick((n) => n + 1); else take(want, size, plan.eeveeSamples) }, plan.waitMs)
     return () => clearTimeout(t)
   }, [big, rendering, moving, shotKey, auto.width, auto.height, W, H, shot, building, cam, live.state, live.meshes.length, tick, playing, anim.running, rtOn, rtTd, renderFailed, failKey]) // eslint-disable-line react-hooks/exhaustive-deps
   // EMBED-TO-TD-01: 카드가 받은 실제 사이드카 렌더(저절로 보기 · 최종 렌더 · 구조 보기의 최종 렌더) 중 가장 새것 → TD from_blender(blend-to-td.ts)

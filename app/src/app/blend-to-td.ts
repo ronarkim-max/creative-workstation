@@ -171,6 +171,26 @@ export function tdStillSize(w: number, h: number, long = TD_STILL_LONG): { width
   return { width: Math.max(16, Math.round(Math.max(1, w) * s)), height: Math.max(16, Math.round(Math.max(1, h) * s)) }
 }
 
+/**
+ * RT-TD-STILL-02(12-02 PC P59 실측 · FINAL 결함 '코드로'): TD가 붙은 PC에서 멈출 때마다 TD용 EEVEE 한 장(1280 · 32표본)이 내장 Blender 실행기를 9~20 s 잡아,
+ * 그동안 장을 건너 끌면 트랙 표본이 35 s까지 늦었다(도는 그림은 끊지 못함 — SIDECAR-LANE-01).
+ * 고침(둘을 함께): ① 장면·시점이 **2.5 s** 멈춘 뒤에 그림(전 0.7 s — 끄는 사이사이 쉬는 순간에 시작하지 않게) + 실시간 화면이 지금 자리를 다 받은 뒤(트랙 표본·지오메트리 프레임)
+ *  ② EEVEE 표본 32 → **16**(PC 실측: 1280×720 32표본 5.4~5.9 s · 8표본 1.75 s — 표본 수에 거의 비례). 크기(긴 변 1280)·엔진·스튜디오 빛은 그대로.
+ * 품질 차이(정직): 16표본은 32표본보다 부드러운 그림자·AO·반투명의 알갱이가 조금 더 남음 — TD로 가는 그 한 장만(화면 RT·사람이 누른 최종 렌더 Cycles 128은 그대로).
+ * 결과 화면이 RT가 아닌 장면의 저절로 그림(0.7 s · 32표본)은 바뀌지 않음.
+ */
+export const TD_STILL_WAIT_MS = 2500, TD_STILL_EEVEE_SAMPLES = 16, AUTO_STILL_WAIT_MS = 700
+/** 저절로 그림을 언제·몇 표본으로(순수): rtOn = TD용 한 장 길 */
+export function stillPlan(rtOn: boolean): { waitMs: number; eeveeSamples: number } {
+  return rtOn ? { waitMs: TD_STILL_WAIT_MS, eeveeSamples: TD_STILL_EEVEE_SAMPLES } : { waitMs: AUTO_STILL_WAIT_MS, eeveeSamples: 32 }
+}
+/** 실시간 화면이 지금 자리를 다 받았나(순수) — 트랙 표본이 있고, 지오메트리 물체가 있으면 그 프레임까지 왔을 때. 상태가 없으면(RT 아님) 막지 않음 */
+export function rtSettled(s: { sampled: boolean; frame: number | null; geoFrame: number | null; geoTargets: number; tracks: string } | null | undefined): boolean {
+  if (!s || s.tracks === 'none' || s.tracks === 'unsupported' || s.tracks === 'error') return true
+  if (s.tracks === 'loading' || !s.sampled) return false
+  return s.geoTargets === 0 || (s.frame !== null && s.geoFrame === s.frame)
+}
+
 /** RT 켬 장면에서 TD용으로 지금 그릴 그림(순수) — 없으면 null. 같은 장면·시점에 이미 그린 것(또는 최종 렌더)이 있으면 더 그리지 않음(한 장) */
 export function rtTdStill(o: { want: boolean; hash: string; shot: { hash: string; kind: string } | null; gpu: boolean; ready: boolean; busy: boolean; building: boolean; cameraView: boolean }): 'solid' | 'material' | null {
   if (!o.want || !o.ready || o.busy || o.building || o.cameraView) return null

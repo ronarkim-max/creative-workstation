@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EmbeddedToTd, TdLink, embeddedToTdRule, embeddedToTdText, rtTdNote, rtTdStill, tdLink, tdPictureSize, tdStillSize } from './blend-to-td.ts'
+import { stillPlan, rtSettled, EmbeddedToTd, TdLink, embeddedToTdRule, embeddedToTdText, rtTdNote, rtTdStill, tdLink, tdPictureSize, tdStillSize } from './blend-to-td.ts'
 
 const pic = (url: string) => ({ width: 32, height: 18, rgba: new Uint8Array(32 * 18 * 4).fill(url.length) })
 
@@ -161,5 +161,22 @@ describe('Codex 3차 조사 — 상태 글이 같아도 바뀜을 알림', () =>
     await t.offer('data:r', true, 1); const r1 = t.getRev(), s1 = t.get()
     await t.offer('data:r', true, 2)
     expect(t.get()).toBe(s1); expect(t.getRev()).toBeGreaterThan(r1); expect(t.statusFor('data:r', 2)).toBe(true)
+  })
+})
+
+describe('RT-TD-STILL-02 TD용 한 장은 실행기를 오래 잡지 않게(PC P59: 1280 · 32표본 9~20 s → 끌기 트랙 표본 35 s)', () => {
+  it('RT 켬(TD용 한 장): 2.5 s 멈춘 뒤 · EEVEE 16표본 — RT가 아닌 저절로 그림은 예전 그대로(0.7 s · 32표본)', () => {
+    expect(stillPlan(true)).toEqual({ waitMs: 2500, eeveeSamples: 16 })
+    expect(stillPlan(false)).toEqual({ waitMs: 700, eeveeSamples: 32 })
+  })
+  it('실시간 화면이 지금 자리를 다 받았나: 트랙 받는 중·표본 없음·지오메트리 프레임이 다른 자리면 아직 · RT 아님·지오메트리 물체 없음이면 막지 않음', () => {
+    const base = { sampled: true, frame: 1121, geoFrame: 1121, geoTargets: 2, tracks: 'ready' }
+    expect(rtSettled(base)).toBe(true)
+    expect(rtSettled({ ...base, tracks: 'loading' })).toBe(false)
+    expect(rtSettled({ ...base, sampled: false })).toBe(false)
+    expect(rtSettled({ ...base, geoFrame: 481 })).toBe(false)
+    expect(rtSettled({ ...base, geoFrame: null, geoTargets: 0 })).toBe(true)
+    expect(rtSettled(null)).toBe(true)
+    expect(rtSettled({ ...base, tracks: 'none', sampled: false })).toBe(true)
   })
 })
