@@ -187,7 +187,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
       {chosen && <div className="blend-stage-chosen">
         <span>고른 물체: <b>{chosen}</b>{also.length > 0 && <> 외 <b>{also.length}</b>개(함께 고침)</>}{source && <> · 인스턴스 원본 <b>{source}</b><small>(측정)</small></>}</span>
         <button onClick={() => blendTab.open(nodeId, chosen)} title="이 물체의 Geometry Nodes 그룹 안을 구조 보기에서 열어요(노드 값·소켓 연결을 직접 바꿈)">세부 수정</button>
-        {!cam && <small className="blend-stage-keys">G 옮기기 · R 돌리기 · S 크기 · 손잡이 끌기 · Shift+누르기 더 고르기 · A 모두</small>}
+        {!cam && <small className="blend-stage-keys">G 옮기기 · R 돌리기 · S 크기 · 손잡이 끌기 · Shift+누르기 더 고르기 · B 상자 고르기 · A 모두 · 고치는 중 숫자 = 값 · Ctrl = 눈금 · I 키프레임</small>}
       </div>}
     </div>
   </section>

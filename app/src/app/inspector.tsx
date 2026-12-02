@@ -11,10 +11,12 @@ import { knobStyle } from './knob-style.ts'
 import { mediumOf } from './medium.ts'
 import { soundEffectOf } from '../loop/control-graph.ts'
 import { useReplayedSoundEffect } from './replay-offload.ts'
+import { useSansLayout } from './sans-layout.ts'
+import { planOf } from './plan-memo.ts'
 import { parseExpr } from '../model/expr.ts'
 import { soundingFmIds } from '../loop/fm.ts'
 import { causeProbe } from './cause-probe.ts'
-import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
+import { EXECUTOR_LABEL, influence } from '../loop/plan.ts'
 import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { transaction } from './editing.ts'
@@ -80,7 +82,7 @@ function ParameterBody({ node, param, store, onError, hold }: ParamProps & { hol
 }
 /** Q-20: 이 노드를 실제로 누가 읽고, 결과까지 어떤 길로 가는지(plan 그대로) */
 function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
-  const p = useMemo(() => plan(project), [project])
+  const p = useMemo(() => planOf(project), [project])
   const r = influence(p, nodeId), name = new Map(p.nodes.map((n) => [n.id, n.label]))
   return <div className="inspector-reach" data-reach={r.executors.join(' ') || 'none'}>
     <p><strong>읽는 곳</strong> {r.executors.length ? r.executors.map((x, i) => `${EXECUTOR_LABEL[x]}${r.why[i] ? ` — ${r.why[i]}` : ''}`).join(' · ') : `없음 — ${r.why[0] ?? '결과에 아직 반영 안 됨'}`}</p>
@@ -127,6 +129,7 @@ function CodeEditor({ nodeId, source, store, onError, picture = false }: { nodeI
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
 export function Inspector({ project, store, selectedId, onError }: Props) {
   const [pinned, setPinned] = useState<string | null>(null)
+  const analysed = useSansLayout(project) // FX-17: 끌기(자리만 바뀜) 동안 Reach(plan)·Cause(소리 영향)를 다시 안 셈
   const id = pinned ?? selectedId, node = id ? project.composition.nodes[id] : undefined
   const move = (axis: 'x' | 'y', value: string) => {
     if (!node) return
@@ -136,8 +139,8 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
   }
   return <aside className="inspector" aria-label="Inspector" data-medium={node ? mediumOf(node) : undefined}><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
     {!node ? <p className="inspector-empty">{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '대상을 고르세요'}</p> : <><h3><span className="kind-dot" aria-hidden="true" />{node.label}</h3><p className="muted inspector-kind">{node.kind}</p>
-      <Reach project={project} nodeId={node.id} />
-      <Cause project={project} nodeId={node.id} />
+      <Reach project={analysed} nodeId={node.id} />
+      <Cause project={analysed} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {isJsBox(node) && <JsBoxEditor key={`${node.id}/${node.js.source}`} nodeId={node.id} source={node.js.source} store={store} onError={onError} />}
       {isWekNode(node) && <WekEditor node={node} project={project} store={store} onError={onError} />}

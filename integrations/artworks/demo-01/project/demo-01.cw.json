@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "데모 01 — 결과에서 구조로",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-blend-50a1f2c8-demo01": {
+        "id": "node-blend-50a1f2c8-demo01",
+        "kind": "visual",
+        "label": "내장 Blender 장면 · demo-01.blend",
+        "mock": false,
+        "effects": [
+          "external-read",
+          "external-write"
+        ],
+        "tags": [
+          "Blender",
+          "내장",
+          "Geometry Nodes"
+        ],
+        "ports": [
+          {
+            "id": "gn:Tower:Sides",
+            "label": "Sides (Tower)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Tower:Height",
+            "label": "Height (Tower)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "m:Tower:area",
+            "label": "Tower 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Tower:bbox-height",
+            "label": "Tower 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Tower:location-z",
+            "label": "Tower 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Tower:vertex-count",
+            "label": "Tower 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "image",
+            "label": "평가 메시",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": [
+          {
+            "id": "gn:Tower:Sides",
+            "label": "Tower · Sides",
+            "base": 6,
+            "min": 3,
+            "max": 32
+          },
+          {
+            "id": "gn:Tower:Height",
+            "label": "Tower · Height",
+            "base": 2,
+            "min": 0.5,
+            "max": 4
+          }
+        ],
+        "feedthrough": [],
+        "blend": {
+          "asset": {
+            "copy": "50a1f2c812067997d5e9a56422c4975b22d181f40f6c0d3d125924ee2964c1ac.blend",
+            "source": {
+              "name": "demo-01.blend",
+              "sha256": "50a1f2c812067997d5e9a56422c4975b22d181f40f6c0d3d125924ee2964c1ac"
+            },
+            "blenderVersion": "5.3.0"
+          },
+          "edits": [],
+          "exposed": [
+            {
+              "param": "gn:Tower:Sides",
+              "ref": {
+                "object": "Tower",
+                "modifier": "GeometryNodes",
+                "group": "D1_Tower"
+              },
+              "input": "Sides"
+            },
+            {
+              "param": "gn:Tower:Height",
+              "ref": {
+                "object": "Tower",
+                "modifier": "GeometryNodes",
+                "group": "D1_Tower"
+              },
+              "input": "Height"
+            }
+          ]
+        }
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-blend-50a1f2c8-demo01"
+    ],
+    "edges": {},
+    "edgeOrder": []
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-blend-50a1f2c8-demo01": {
+        "x": 80,
+        "y": 400
+      }
+    }
+  }
+}

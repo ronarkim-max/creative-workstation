@@ -5,6 +5,7 @@
  */
 import { ChainTracker, meshHops, type ChainStep, type Hop } from '../loop/mesh-chain.ts'
 import { ReadHistory } from '../loop/mesh-eval.ts'
+import { withPdHops } from '../loop/pd-chain.ts'
 import { isMeshRead, isMeshWrite, programOf, type MeshSend } from '../loop/mesh.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { CompSchedule, Ticket } from '../loop/comp-sched.ts'
@@ -23,8 +24,9 @@ export function hopsNow(doc: Project): Hop[] {
   const s = { td: structureStores.td.get()?.structure ?? null, max: structureStores.max.get()?.structure ?? null, blender: structureStores.blender.get()?.structure ?? null, ableton: structureStores.ableton.get()?.structure ?? null }
   const c = doc.composition
   const shape = c.nodeOrder.filter((id) => isMeshRead(c.nodes[id]) || isMeshWrite(c.nodes[id])).map((id) => `${id}:${JSON.stringify(c.nodes[id]!.external)}`).join('|') + '#' + c.edgeOrder.join(',')
-  const k = `${shape}#${(['td', 'max', 'blender', 'ableton'] as const).map((x) => s[x] ? s[x].ops.length : -1).join(',')}`
-  if (k !== hopKey) { hopKey = k; hops = meshHops(doc, s); meshChain.setHops(hops, shape) }
+  const pd = (doc.music?.tracks ?? []).map((t) => (t.pd ? `${t.id}:${t.pd.patch}` : '')).join('|') // W2-AI: Pd 단계는 패치 구조를 봄(바뀌어도 사건 원인은 그대로 — shape에 안 넣음)
+  const k = `${shape}#${(['td', 'max', 'blender', 'ableton'] as const).map((x) => s[x] ? s[x].ops.length : -1).join(',')}#${pd}`
+  if (k !== hopKey) { hopKey = k; hops = withPdHops(meshHops(doc, s), doc); meshChain.setHops(hops, shape) }
   return hops
 }
 

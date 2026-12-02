@@ -327,6 +327,9 @@ class Sidecar:
             inner = getattr(n, 'node_tree', None)
             if inner is not None:
                 entry['group'] = inner.name
+            po = getattr(n, 'paired_output', None)  # VIEW3D-05: a zone input node and its paired output (the app draws the zone around them)
+            if po is not None and n.bl_idname in ZONE_KIND:
+                entry['zone'] = {'kind': ZONE_KIND[n.bl_idname], 'output': po.name}
             sets = {}
             for prop in se.node_enum_props(n, tree):  # BLEND-ALL-01: the node's settings and their choices (for node-setting) · MAT-NODES-01: shader nodes — every choice setting
                 rp = n.bl_rna.properties.get(prop)
@@ -2082,6 +2085,9 @@ def _describe(scene):
                             'expr': d.driver.expression[:300], 'vars': len(d.driver.variables)})
     return {'frame': int(scene.frame_current), 'objects': objs, 'groups': groups, 'shaders': shaders, 'animation': anim, 'drivers': drivers,
             'notIncluded': ['mesh-data', 'shape-keys', 'fcurve-modifier-settings', 'world', 'render-settings']}
+
+
+ZONE_KIND = {'GeometryNodeSimulationInput': 'simulation', 'GeometryNodeRepeatInput': 'repeat', 'GeometryNodeForeachGeometryElementInput': 'foreach'}
 
 
 def _describe_tree(t):

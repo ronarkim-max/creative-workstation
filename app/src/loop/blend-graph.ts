@@ -6,13 +6,14 @@
  * - 장면 그래프: 물체 → 수정자(위에서부터 계산 차례) → 평가된 결과. 부모 관계는 점선.
  * 지어내지 않는다: 읽은 구조에 없는 노드·연결은 만들지 않음. 그래프는 보기·고치기의 모양일 뿐 — 편집은 기존 명령(blend.edit·구조 편집)을 그대로 쓴다.
  */
-import type { BlendObject, BlendScene, GnGroup, GnLink, GnNode, GnSocketRef } from './blend-sidecar.ts'
+import type { BlendObject, BlendScene, GnGroup, GnLink, GnNode, GnSocketRef, GnZoneKind } from './blend-sidecar.ts'
 
 export const GN_W = 230, GN_HEAD = 34, GN_TOOLS = 30, GN_ROW = 26, GN_PAD = 14
 const SX = 1.3, SY = 1.3, GAP = 18
 
 export interface GnBox { id: string; node: GnNode; x: number; y: number; w: number; h: number; kind: 'node' | 'io' | 'reroute' }
-export interface GnFrame { id: string; label: string; x: number; y: number; w: number; h: number }
+export interface GnFrame { id: string; label: string; x: number; y: number; w: number; h: number; /** VIEW3D-05: 존 칸이면 그 종류와 든 노드(차례 = 그룹의 노드 차례) */ zone?: GnZoneKind; members?: string[] }
+const ZONE_KO: Record<GnZoneKind, string> = { simulation: '시뮬레이션 존', repeat: '반복 존', foreach: '요소마다 존' }
 export interface GnWire { id: string; link: GnLink; source: string; target: string; sourceHandle: string; targetHandle: string; label: string }
 export interface GnLayout { boxes: GnBox[]; frames: GnFrame[]; wires: GnWire[] }
 
@@ -52,6 +53,16 @@ export function gnLayout(group: GnGroup): GnLayout {
     const x = Math.min(...bs.map((b) => b.x)) - 16, y = Math.min(...bs.map((b) => b.y)) - 34
     return { id: `frame:${label}`, label, x, y, w: Math.max(...bs.map((b) => b.x + b.w)) + 16 - x, h: Math.max(...bs.map((b) => b.y + b.h)) + 16 - y }
   })
+  // VIEW3D-05: 존 = 입력·짝 출력 + 존 입력에서 링크를 따라 닿는 노드(출력에서 멈춤 — Blender: 존 입력 값을 쓰는 노드는 존 안). 짝이 그래프에 없으면 안 그림
+  for (const zi of real) {
+    const z = zi.zone, out = z && by.get(z.output); if (!z || !out || !by.has(zi.name)) continue
+    const seen = new Set([zi.name]), q = [zi.name]
+    while (q.length) { const c = q.shift()!; if (c === z.output) continue; for (const l of group.links) if (l.from.node === c && !seen.has(l.to.node) && by.has(l.to.node)) { seen.add(l.to.node); q.push(l.to.node) } }
+    seen.add(z.output)
+    const members = real.map((n) => n.name).filter((n) => seen.has(n)), bs = members.map((n) => by.get(n)!)
+    const x = Math.min(...bs.map((b) => b.x)) - 20, y = Math.min(...bs.map((b) => b.y)) - 38
+    frames.push({ id: `zone:${zi.name}`, label: `${ZONE_KO[z.kind]} · ${zi.name} → ${z.output}`, x, y, w: Math.max(...bs.map((b) => b.x + b.w)) + 20 - x, h: Math.max(...bs.map((b) => b.y + b.h)) + 20 - y, zone: z.kind, members })
+  }
   const shown = (r: GnSocketRef) => { const n = by.get(r.node)?.node; return !!n && !(r.dir === 'out' ? n.outputs : n.inputs)[r.index]?.off }
   const wires: GnWire[] = group.links.filter((l) => shown(l.from) && shown(l.to)).map((l) => ({ id: wireId(l), link: l, source: l.from.node, target: l.to.node, sourceHandle: handleId('out', l.from.index), targetHandle: handleId('in', l.to.index), label: `${sockLabel(l.from)} → ${sockLabel(l.to)}` }))
   return { boxes, frames, wires }

@@ -7,7 +7,7 @@
  *   **무음도 깨짐이 아님**(의도적 무음을 실패로 세지 않음) — 깨짐 = NaN·Inf·엔진 오류 줄·못 만든 상자만.
  * - 후보마다 Pd 글 + 바뀐 생성 원리 목록(사람이 고르고 Pd 칸에서 직접 고침). 오디오 스레드와 무관(오프라인 시험 도구).
  */
-import { qdSearch, type QdResult, type Measured } from '../src/loop/map-elites.ts'
+import { qdSearch, type QdResult, type Measured } from '../src/loop/qd-archive.ts'
 import { spectralCentroid } from '../src/loop/ddsp.ts'
 import { createHash } from 'node:crypto'
 import { runPatch } from './pd-dsptest/engine.ts'
@@ -67,7 +67,10 @@ export const SR = 16000, SECONDS = 1
 export const RANGES: [[number, number], [number, number]] = [[Math.log2(50), Math.log2(8000)], [0, 1.2]]
 /** 진짜 Pd에서 그려 두 성질. 무음 = 무게중심 바닥 칸·변동 0(깨짐 아님) */
 /** 진짜 Pd 오프라인 그리기 한 번(모든 출력 채널 PCM float32) */
-export const renderStruct = (g: StructGenome) => runPatch(patchOf(g), { seconds: SECONDS, engine: 'native', sampleRate: SR })
+/** 그리는 엔진(기본 pd-serve). W2-AI 제품 길(pd-struct-cli — 한 번 도는 프로세스)은 pd-serve가 없으면 앱과 같은 C의 wasm으로 바꿔 쓰고 답에 적음 */
+let ENGINE: 'native' | 'wasm' = 'native'
+export const setStructEngine = (e: 'native' | 'wasm') => { ENGINE = e }
+export const renderStruct = (g: StructGenome) => runPatch(patchOf(g), { seconds: SECONDS, engine: ENGINE, sampleRate: SR })
 /**
  * PCM 전체의 바이트 지문(검토 항목 7 · 11-26): 채널마다 float32 바이트 그대로 sha256 — '비트 같음'은 이 지문이 같을 때만 말한다.
  * 계약 범위: 같은 pd-serve 바이너리·같은 기계·같은 표본율/길이에서의 재현. 다른 환경(다른 Pd 판·CPU·컴파일러)의 비트 동일은 계약이 아니다.

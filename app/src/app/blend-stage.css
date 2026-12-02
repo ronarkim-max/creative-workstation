@@ -10,6 +10,7 @@
 .blend-view-gizmo { position: absolute; right: 10px; top: 10px; z-index: 3; }
 .blend-stage.big .blend-view-gizmo { top: calc(var(--bar-h, 40px) + 48px); right: 56px; }
 .blend-cam-frame { position: absolute; border: 1px dashed rgba(255, 255, 255, .45); pointer-events: none; z-index: 2; box-sizing: border-box; }
+.blend-box-select { position: absolute; border: 1px dashed #ffb054; background: rgba(255, 176, 84, .12); pointer-events: none; z-index: 3; box-sizing: border-box; }
 .blend-stage-note { position: absolute; left: 8px; top: 8px; z-index: 4; max-width: calc(100% - 16px); padding: 2px 8px; border-radius: 5px; background: rgba(12, 14, 18, .78); color: #ffcf8a; font-size: 12px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blend-stage.big .blend-stage-note { left: 50%; top: auto; transform: translateX(-50%); bottom: 150px; font-size: 13px; }
 /* VIEW3D-04: 손잡이 고르기(옮기기·돌리기·크기·모두) */

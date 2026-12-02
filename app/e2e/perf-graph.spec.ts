@@ -37,7 +37,10 @@ for (const n of process.env.CW_PERF_UI ? SIZES : []) {
     const t0 = Date.now()
     await page.getByLabel('작품 파일 열기').first().setInputFiles({ name: `perf-${n}.cw.json`, mimeType: 'application/json', buffer: Buffer.from(serializeProject(work)) })
     const dlg = page.getByRole('alertdialog', { name: '저장하지 않은 변경' }); if (await dlg.isVisible({ timeout: 2000 }).catch(() => false)) await dlg.getByRole('button', { name: '저장하지 않고 계속' }).click()
-    await expect.poll(() => page.locator('.react-flow__node').count(), { timeout: 120_000 }).toBe(n)
+    // FX-17: 큰 작품(400개 넘게)은 화면 밖 노드를 그리지 않음 — 작품에 n개가 다 들어왔는지는 캔버스 수로, 그려진 것은 화면 안 것
+    await expect(page.getByTestId('structure-canvas')).toHaveAttribute('data-nodes', String(n), { timeout: 120_000 })
+    await expect.poll(() => page.locator('.react-flow__node').count(), { timeout: 120_000 }).toBeGreaterThan(0)
+    if (n <= 400) await expect.poll(() => page.locator('.react-flow__node').count(), { timeout: 120_000 }).toBe(n)
     const openMs = Date.now() - t0
 
     // 오디오·화면 기록 시작(월드 시계 + 음악 재생)

@@ -8,7 +8,7 @@
  * 메시: Set Position이 Grid에 이어져 있으면 바닥 사각형 크기 = Grid.Size, 꼭대기 높이 = Offset Z + Spread(사각뿔).
  *       Grid가 끊기면 작은 점 삼각형 하나만(결과가 눈에 띄게 달라짐).
  */
-export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** MAT-NODES-02: 재질 Bark에 Ramp(색 램프)·Curve(RGB Curves)·Blend(Mix — clamp_factor) 노드를 더함(이어지지 않음 · 모양만 — 진짜는 integrations/tests/test_blender_mat_nodes2.py) */ matExtras?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number; /** RT-VIEW-01 · RT3: 시간에 따라 바뀌는 장면(모양만 — 진짜는 e2e/blend-rt-time-real) — Rock은 키프레임 이동(x = 3 + 0.02·(프레임−1)) · Tree 꼭대기 = +0.01·(프레임−1)(지오메트리) · 빛 Key 세기 = 10·프레임 · tracks 요청 · evaluate frame(그 프레임으로 평가하고 되돌림) */ anim?: boolean; /** 지오메트리 프레임 평가(evaluate frame)에 걸리는 시간 */ geoDelayMs?: number; /** tracks를 모르는 옛 사이드카 */ noTracks?: boolean; /** RT-PLAYGEO-01: tracks 256프레임에 걸리는 시간(요청 프레임 수에 비례) */ tracksDelayMs?: number; /** RT-PLAYGEO-01: 요청을 한 번에 하나씩(진짜 관리자처럼) */ serial?: boolean; /** RT-VIEW-01 RT2: evaluate 답에 장면 빛(재질·빛·세계 — 모양만, 진짜는 integrations/tests/test_blender_rt.py) */ rtScene?: boolean }
+export interface FakeBlendOptions { evalDelayMs?: number; staleOnce?: boolean; withMissing?: boolean; /** BLEND-QUALITY-01: 그린 장치 종류(기본 SOFTWARE) */ gpu?: string; /** VIEW3D-04: 둘째 물체 Rock(상자, x=3) — 여러 물체 함께 고치기 시험 */ two?: boolean; /** MAT-NODES-01: Tree가 재질 'Bark'(셰이더 노드 3개)를 씀 — 모양만(진짜는 integrations/tests/test_blender_mat_nodes.py) */ withMaterial?: boolean; /** MAT-NODES-02: 재질 Bark에 Ramp(색 램프)·Curve(RGB Curves)·Blend(Mix — clamp_factor) 노드를 더함(이어지지 않음 · 모양만 — 진짜는 integrations/tests/test_blender_mat_nodes2.py) */ matExtras?: boolean; /** GIZMO-CAM-01: 장면 카메라 하나(Cam.Front — y=-6에서 원점을 봄) */ camera?: boolean; /** PERF-LINK-01: 지금 사이드카처럼 read·evaluate의 known(지문)을 받음 — 없으면 옛 사이드카처럼 늘 전부 */ fingerprints?: boolean; /** PC-SMALLBOX-01: 바닥 CW_CaveFloor + 수정 CW_Crystal_0..n-1(상자) — 물체가 많은 장면(PC 첫 짓기처럼) */ crystals?: number; /** RT-VIEW-01 · RT3: 시간에 따라 바뀌는 장면(모양만 — 진짜는 e2e/blend-rt-time-real) — Rock은 키프레임 이동(x = 3 + 0.02·(프레임−1)) · Tree 꼭대기 = +0.01·(프레임−1)(지오메트리) · 빛 Key 세기 = 10·프레임 · tracks 요청 · evaluate frame(그 프레임으로 평가하고 되돌림) */ anim?: boolean; /** 지오메트리 프레임 평가(evaluate frame)에 걸리는 시간 */ geoDelayMs?: number; /** tracks를 모르는 옛 사이드카 */ noTracks?: boolean; /** RT-PLAYGEO-01: tracks 256프레임에 걸리는 시간(요청 프레임 수에 비례) */ tracksDelayMs?: number; /** RT-PLAYGEO-01: 요청을 한 번에 하나씩(진짜 관리자처럼) */ serial?: boolean; /** RT-VIEW-01 RT2: evaluate 답에 장면 빛(재질·빛·세계 — 모양만, 진짜는 integrations/tests/test_blender_rt.py) */ rtScene?: boolean; /** VIEW3D-05: Branch에 반복 존(Repeat Input → Twist → Repeat Output) + 그룹 노드 Leaf Group(안쪽 그룹 Leaf: Scale 수 노드) — 결과 메시와는 안 이어짐(모양만 — 진짜는 test_blender_gn_zones.py) */ zones?: boolean }
 
 export function installFakeBlend(opts: FakeBlendOptions = {}) {
   // GIZMO-CAM-01: 카메라 행렬(월드 ← 카메라, 행 우선) — y=-6 · z=0에서 +y를 봄(카메라 -Z = 월드 +y) · 프레임 = 화면 전체
@@ -26,9 +26,17 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       { name: 'Set Position', type: 'GeometryNodeSetPosition', label: '', location: [-150, 100], inputs: [s('Geometry', 0, 'in', 'GEOMETRY'), s('Offset Z', 1, 'in', 'VALUE', 0.3)], outputs: [s('Geometry', 0, 'out', 'GEOMETRY')] },
       { name: 'Group Output', type: 'NodeGroupOutput', label: '', location: [100, 100], inputs: [s('Geometry', 0, 'in', 'GEOMETRY')], outputs: [] },
     ]
+    if (opts.zones) nodes.push(
+      { name: 'Repeat Input', type: 'GeometryNodeRepeatInput', label: '', location: [-400, -500], inputs: [s('Iterations', 0, 'in', 'INT', 3), s('Geometry', 1, 'in', 'GEOMETRY')], outputs: [s('Iteration', 0, 'out', 'INT'), s('Geometry', 1, 'out', 'GEOMETRY')], zone: { kind: 'repeat', output: 'Repeat Output' } } as Node,
+      { name: 'Twist', type: 'GeometryNodeTransform', label: '', location: [-150, -500], inputs: [s('Geometry', 0, 'in', 'GEOMETRY'), s('Rotation Z', 1, 'in', 'VALUE', 0.1)], outputs: [s('Geometry', 0, 'out', 'GEOMETRY')] },
+      { name: 'Repeat Output', type: 'GeometryNodeRepeatOutput', label: '', location: [100, -500], inputs: [s('Geometry', 0, 'in', 'GEOMETRY')], outputs: [s('Geometry', 0, 'out', 'GEOMETRY')] },
+      { name: 'Leaf Group', type: 'GeometryNodeGroup', label: '', location: [-400, -800], inputs: [s('Geometry', 0, 'in', 'GEOMETRY')], outputs: [s('Geometry', 0, 'out', 'GEOMETRY')], group: 'Leaf' } as Node)
+    const leaf = { nodes: [{ name: 'Scale', type: 'ShaderNodeMath', label: '', location: [0, 0] as [number, number], inputs: [s('Value', 0, 'in', 'VALUE', 0.5), s('Value', 1, 'in', 'VALUE', 2)], outputs: [s('Value', 0, 'out', 'VALUE')] }] as Node[] }
     const links: { from: Ref; to: Ref }[] = [
       { from: { node: 'Grid', socket: 'Mesh', dir: 'out', index: 0 }, to: { node: 'Set Position', socket: 'Geometry', dir: 'in', index: 0 } },
       { from: { node: 'Set Position', socket: 'Geometry', dir: 'out', index: 0 }, to: { node: 'Group Output', socket: 'Geometry', dir: 'in', index: 0 } },
+      ...(opts.zones ? [{ from: { node: 'Repeat Input', socket: 'Geometry', dir: 'out' as const, index: 1 }, to: { node: 'Twist', socket: 'Geometry', dir: 'in' as const, index: 0 } },
+        { from: { node: 'Twist', socket: 'Geometry', dir: 'out' as const, index: 0 }, to: { node: 'Repeat Output', socket: 'Geometry', dir: 'in' as const, index: 0 } }] : []),
     ]
     // BLEND-ALL-01: 구조 편집(모양만 — 진짜는 integrations/tests/test_blender_struct_edit.py): 수정자 목록 · 꺼진 노드 · 숨김 · 앱이 더한 물체
     const mods = [{ name: 'GeometryNodes', type: 'NODES', group: 'Branch', on: true, render: true }] as { name: string; type: string; group?: string; on: boolean; render: boolean }[]
@@ -46,7 +54,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
           settings: { blend_type: { value: 'MIX', choices: ['MIX', 'MULTIPLY'] } }, props: { clamp_factor: { kind: 'BOOLEAN', value: true }, clamp_result: { kind: 'BOOLEAN', value: false } } },
       ] : []),
     ] as (Node & { inputs: (Sock & { off?: boolean })[]; ramp?: unknown; curves?: { curves: unknown[] }; props?: Record<string, { kind: string; value: unknown }>; settings?: unknown })[], links: [{ from: { node: 'BSDF', socket: 'BSDF', dir: 'out', index: 0 }, to: { node: 'Out', socket: 'Surface', dir: 'in', index: 0 } }] as { from: Ref; to: Ref }[] }
-    return { mat, nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
+    return { mat, leaf, nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, curves: {} as Record<string, unknown[]>, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
   const sha = 'b'.repeat(64)
@@ -59,8 +67,8 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
   const scene = () => ({ file: { name: 'tree.blend', sha256: sha, blenderVersion: '4.2.3' },
     objects: [{ name: 'Tree', type: 'MESH', modifiers: structuredClone(st.mods), location: [0, 0, 0], parent: null, hidden: st.hidden, hiddenRender: false, materials: opts.withMaterial ? ['Bark'] : [] }, { name: 'Camera', type: 'CAMERA', modifiers: [], location: [0, -6, 2], parent: null, hidden: false, hiddenRender: false, materials: [] },
       ...st.added.map((a) => ({ name: a.name, type: 'MESH', modifiers: [], location: [0, 0, 0], parent: null, hidden: false, hiddenRender: false, materials: [], added: a.kind }))],
-    materials: opts.withMaterial ? ['Bark'] : [], nodeGroups: ['Branch'], ...(opts.withMaterial ? { matTrees: [{ name: 'Bark', material: 'Bark', users: ['Tree'], nodes: structuredClone(st.mat.nodes), links: structuredClone(st.mat.links), interface: [] }], matGroups: [] } : {}),
-    groups: [{ name: 'Branch', nodes: structuredClone(st.nodes).map((n) => ({ ...n, ...(st.mute.includes(n.name) ? { mute: true } : {}) })), links: structuredClone(st.links), interface: [{ name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'in' }, { name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: st.iface.Spread, min: 0, max: 2 }, { name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'out' }] }],
+    materials: opts.withMaterial ? ['Bark'] : [], nodeGroups: opts.zones ? ['Branch', 'Leaf'] : ['Branch'], ...(opts.withMaterial ? { matTrees: [{ name: 'Bark', material: 'Bark', users: ['Tree'], nodes: structuredClone(st.mat.nodes), links: structuredClone(st.mat.links), interface: [] }], matGroups: [] } : {}),
+    groups: [{ name: 'Branch', nodes: structuredClone(st.nodes).map((n) => ({ ...n, ...(st.mute.includes(n.name) ? { mute: true } : {}) })), links: structuredClone(st.links), interface: [{ name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'in' }, { name: 'Spread', index: 1, type: 'FLOAT', dir: 'in', value: st.iface.Spread, min: 0, max: 2 }, { name: 'Geometry', index: 0, type: 'GEOMETRY', dir: 'out' }] }, ...(opts.zones ? [{ name: 'Leaf', nodes: structuredClone(st.leaf.nodes), links: [], interface: [] }] : [])],
     missing: opts.withMissing ? ['textures/bark.png'] : [], unsupported: [] })
   let cur = 1 // RT3: 장면의 지금 프레임(frame 요청)
   const lift = (f: number) => (opts.anim ? 0.01 * (f - 1) : 0), slide = (f: number) => (opts.anim ? 0.02 * (f - 1) : 0)
@@ -85,7 +93,12 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       material: { name: 'Stone', color: [0.5, 0.5, 0.55], metallic: 0, roughness: 0.8, alpha: 1 },
       xform: { location: [...r.loc], rotation: [...r.rot], scale: [...r.scl], mode: 'XYZ', matrix: [cz * r.scl[0]!, -sz * r.scl[1]!, 0, r.loc[0]!, sz * r.scl[0]!, cz * r.scl[1]!, 0, r.loc[1]!, 0, 0, r.scl[2]!, r.loc[2]!, 0, 0, 0, 1], basis: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }
   }
-  const apply = (e: { op: string; node?: string; socket?: number; value?: V; input?: string; from?: Ref; to?: Ref; out?: boolean; ref?: { material?: string } }): string | null => {
+  const apply = (e: { op: string; node?: string; socket?: number; value?: V; input?: string; from?: Ref; to?: Ref; out?: boolean; ref?: { material?: string; group?: string } }): string | null => {
+    if (opts.zones && e.ref?.group === 'Leaf') { // VIEW3D-05: 안쪽 그룹 값(모양만)
+      const n = st.leaf.nodes.find((q) => q.name === e.node), sk = n?.inputs.find((q) => q.index === e.socket)
+      if (e.op === 'set-input' && sk) { sk.value = e.value as V; return null }
+      return 'fake: Leaf set-input only'
+    }
     if (e.ref?.material !== undefined) { // MAT-NODES-01: 재질 트리의 값·잇기·끊기(모양만)
       if (!opts.withMaterial || e.ref.material !== 'Bark') return 'no material'
       const m = st.mat
@@ -116,6 +129,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     if (e.op === 'set-hidden') { if (x.object !== 'Tree') return 'fake: Tree only'; st.hidden = !!x.viewport; return null }
     if (e.op === 'obj-add') { if (x.name === 'Tree' || st.added.some((a) => a.name === x.name)) return 'name taken'; st.added.push({ name: String(x.name), kind: String(x.kind) }); return null }
     if (e.op === 'obj-remove') { const i = st.added.findIndex((a) => a.name === x.object); if (i < 0) return 'only added objects'; st.added.splice(i, 1); return null }
+    if (e.op === 'fcurve-set') { const k = `${JSON.stringify(x.owner)}|${x.path}|${x.index}`; if (x.keys === null) delete st.curves[k]; else st.curves[k] = structuredClone(x.keys as unknown[]); return null } // VIEW3D-05(모양만 — 진짜는 test_blender_keyframe_insert.py)
     return 'bad op'
   }
   /** BLEND-ALL-01 invert(모양만): 지금 가짜 장면에서 되돌리기 */
@@ -135,6 +149,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       case 'mod-on': { const m = st.mods.find((q) => q.name === e.modifier); return m ? { op: 'mod-on', object: e.object, modifier: m.name, viewport: m.on, render: m.render } : 'no modifier' }
       case 'mod-move': { const i = st.mods.findIndex((m) => m.name === e.modifier); return i < 0 ? 'no modifier' : { op: 'mod-move', object: e.object, modifier: e.modifier, index: i } }
       case 'set-hidden': return { op: 'set-hidden', object: e.object, viewport: st.hidden, render: false }
+      case 'fcurve-set': { const k = `${JSON.stringify(e.owner)}|${e.path}|${e.index}`; return { op: 'fcurve-set', owner: e.owner, path: e.path, index: e.index, keys: st.curves[k] ? structuredClone(st.curves[k]) : null } }
       case 'obj-add': return { op: 'obj-remove', object: e.name }
       case 'obj-remove': { const a = st.added.find((q) => q.name === e.object); return a ? { op: 'obj-add', kind: a.kind, name: a.name, location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } : 'only added objects' }
       default: return 'fake: unsupported'
@@ -212,6 +227,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         return { ...base, ok: true, type: 'tracks', fps: 24, tracks }
       }
       if (req.type === 'invert') {
+        const cap = (req as { partial?: boolean }).partial ? 256 : 16; if (!req.edits?.length || req.edits.length > cap) return { ...base, ok: false, error: `edits(1~${cap}) 없음`, code: 'bad-request' } // 진짜 사이드카 invert 상한 그대로(blender_sidecar.py)
         if ((req as { partial?: boolean }).partial) { const rs = (req.edits ?? []).map((e) => inverseOf(e as Record<string, unknown>)); return { ...base, ok: true, type: 'inverted', inverses: rs.map((r) => (typeof r === 'string' ? null : r)), errors: rs.map((r) => (typeof r === 'string' ? r : null)) } } // EXT-EDIT-IN-01(모양만 — 차례 적용은 진짜 사이드카만)
         const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
       if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)

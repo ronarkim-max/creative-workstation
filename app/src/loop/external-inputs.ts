@@ -1,5 +1,7 @@
 /**
- * 바깥 입력 장부를 한 곳에서(결과 바퀴가 바깥 입력 노드의 지금 값을 물을 때): Live 값 → MIDI → 마이크 → 시연 패드(WEK-01) 차례.
+ * 바깥 입력 장부를 한 곳에서(결과 바퀴가 바깥 입력 노드의 지금 값을 물을 때): Live 값 → MIDI → 마이크 → 시연 패드(WEK-01) → TD 받기 차례.
+ * FIX-TF-01(DEMO-05): TD 받기 노드(TD 되돌림 /cw/td · 그물 TD 받기)는 그물 중계기가 읽는 tdChannelValues를 같이 읽는다(새 장부 없음) —
+ * 예전엔 여기에 없어 식 그림·소리 입력이 늘 0이었다. 값 = 그물과 같은 normalizedRead · 오래된(TD_BACK_FRESH_MS) 값은 undefined.
  * App.tsx에 줄줄이 쓰던 것을 옮김(파일 크기 상한 · 새 입력을 더할 때 App을 늘리지 않게). 없으면 undefined(결과 바퀴가 0 — 지어내지 않음).
  */
 import type { NodeId, Project } from '../model/types.ts'
@@ -7,6 +9,15 @@ import { liveInputs } from './live-input.ts'
 import { midiInputs } from './midi-input.ts'
 import { micInputs } from './mic-input.ts'
 import { pointerInputs } from './pointer-input.ts'
+import { isMeshRead, normalizedRead } from './mesh.ts'
+import { TD_BACK_FRESH_MS, tdChannelValues } from './td-back.ts'
+
+function tdReadValue(doc: Project, id: NodeId): number | undefined {
+  const n = doc.composition.nodes[id]
+  if (!isMeshRead(n) || n.external.program !== 'td' || !('chan' in n.external)) return undefined
+  const v = tdChannelValues.get(`${n.external.path}\u0000${n.external.chan}`)
+  return v && Date.now() - v.at < TD_BACK_FRESH_MS ? normalizedRead(n, v.value) : undefined
+}
 
 export const externalValueFor = (doc: Project, id: NodeId): number | undefined =>
-  liveInputs.valueFor(doc, id) ?? midiInputs.valueFor(doc, id) ?? micInputs.valueFor(doc, id) ?? pointerInputs.valueFor(doc, id)
+  liveInputs.valueFor(doc, id) ?? midiInputs.valueFor(doc, id) ?? micInputs.valueFor(doc, id) ?? pointerInputs.valueFor(doc, id) ?? tdReadValue(doc, id)

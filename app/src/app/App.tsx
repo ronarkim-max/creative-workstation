@@ -17,7 +17,7 @@ import { meshInputsNow } from './mesh-start.ts'
 import { chooseFour, fourProgramOps, type FourChoice } from '../loop/four-program.ts'
 import { causeProbe } from './cause-probe.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { MotionConfig, motion } from 'motion/react'
+import { MotionConfig } from 'motion/react'
 import { Columns2, Eye, FolderOpen, LayoutGrid, Library, LoaderCircle, Network, PanelRight, Play, Plus, Redo2, RotateCcw, Save, Search, SlidersHorizontal, Sparkles, Undo2 } from 'lucide-react'
 import { CommandPalette, type PaletteCommand } from './command-palette.tsx'
 import { NoticeHost } from './notices.tsx'
@@ -71,7 +71,7 @@ import './theme-crisp.css'
 import './ui-v3.css'
 import { ThemeToggle } from './theme-toggle.tsx'
 import { DockWorkspace } from './dock-workspace.tsx'
-import { PanelIcon } from './panel-icon.tsx'
+import { ViewBar } from './view-bar.tsx'
 import { ResultStage } from './result-stage.tsx'
 import { BlendStageLayer } from './blend-stage.tsx'
 import { blendTab } from './blend-tab.ts'
@@ -697,7 +697,7 @@ function WorkspaceApp() {
     <div className="toolbar-left"><div className="brand"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span><div className="brand-text"><h1>Renat Table</h1><span className="muted">르네트 테이블 · 다매체 창작 프로토타입</span></div></div>
     <div className="toolbar-status">{shownView === 'result' && started && <button className="keep-tools" aria-pressed={keepChrome} onClick={() => setKeepChrome(!keepChrome)} title="결과 화면에서 가만히 있으면 도구가 사라져요. 켜면 계속 보여요.">도구 계속 보이기</button>}
     <span role="status" className="mock-badge" data-external={tdShowing ? 'true' : undefined} title={truthBadge /* PK-19: 좁으면 …로 줄고 전체는 올려 보기로 */}><span className="mock-badge-text">{truthBadge}</span></span></div></div>
-    {started && <div className="workspace-viewbar"><nav aria-label="보기 방식" className="segmented" title={viewHint}>{([['result', '결과', 'Alt+1'], ['structure', '구조', 'Alt+2'], ['split', '나란히', 'Alt+3']] as const).map(([value, label, key]) => <button key={value} aria-pressed={view === value && !music} onClick={() => setView(value)} title={`${label} 보기 · ${key}`}>{view === value && !music && <motion.span className="segmented-thumb" layoutId="view-thumb" transition={{ type: 'spring', stiffness: 600, damping: 42, mass: 0.6 }} aria-hidden="true" />}<span className="segmented-label">{label}</span></button>)}</nav><span className="music-slot" data-music-slot /><button className="icon-button" aria-label="패널 배치 초기화" title="패널 배치 초기화" onClick={() => window.dispatchEvent(new Event('cw-reset-panels'))}><PanelIcon kind="reset" /></button></div>}
+    {started && <ViewBar view={view} music={!!music} setView={setView} hint={viewHint} />}
     <div className="toolbar-right"><div className="toolbar-actions">{started && <><div className="button-group"><button className="icon-button" aria-label="실행 취소" aria-keyshortcuts="Control+Z" disabled={!canUndoAny || !!snapshot.gesture} onClick={undo} title={undoBusy ? '외부 프로그램의 답을 기다리는 중' : `${unified.undoLabel(store)}${store.getHistory().past.length >= DEFAULT_HISTORY_LIMIT ? ` · 실행 취소는 최근 ${DEFAULT_HISTORY_LIMIT}번까지 남아요(더 오래된 것부터 빠짐 — 작품 저장은 그대로)` : ''}`} aria-busy={undoBusy || undefined}>{undoBusy ? <LoaderCircle className="spin" aria-hidden="true" size={15} strokeWidth={1.6} /> : <Undo2 aria-hidden="true" size={15} strokeWidth={1.6} />}</button><button className="icon-button" aria-label="다시 실행" aria-keyshortcuts="Control+Shift+Z" title="다시 실행 · Ctrl+Shift+Z" disabled={!canRedoAny || !!snapshot.gesture} onClick={redo}><Redo2 aria-hidden="true" size={15} strokeWidth={1.6} /></button></div>
       <button className="save-button" onClick={saveFile} disabled={!!snapshot.gesture} title={safety.dirty ? '저장하지 않은 변경이 있어요' : '작품 파일로 내려받기'} data-dirty={safety.dirty || undefined}>{safety.dirty ? '저장 •' : '저장'}</button></>}
       {safety.hasPrevious && <button onClick={safety.restorePrevious} title="다른 작품으로 바꾸기 직전의 작업(이 컴퓨터에 남겨 둔 것)을 다시 열어요">직전 작업</button>}
