@@ -7,7 +7,8 @@
 import { expect, test } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 
-type W = { __cwMusic: { transport: { ctx: AudioContext | null; state: string; report: { frame?: number; trackOut?: Record<string, Record<string, number>> } | null }; audio: { current(): AudioContext | null; generation: number } } }
+type Ctx = { state: string; currentTime: number }
+type W = { __cwMusic: { transport: { ctx: Ctx | null; state: string; report: { frame?: number; trackOut?: Record<string, Record<string, number>> } | null }; audio: { current(): Ctx | null; generation: number } } }
 const PATCH = 'obj 10 10 adc~ 1;\nobj 10 40 env~ 1024;\nobj 10 70 s cw_out_lvl;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\n'
 const lvl = (page: Page) => page.evaluate(() => { const o = (globalThis as unknown as W).__cwMusic.transport.report?.trackOut ?? {}; for (const t of Object.values(o)) if (typeof t.cw_out_lvl === 'number') return t.cw_out_lvl; return null })
 const dev = (page: Page) => page.evaluate(() => { const m = (globalThis as unknown as W).__cwMusic; const c = m.audio.current(); return { same: !!c && m.transport.ctx === c, gen: m.audio.generation, state: c?.state ?? 'none', frame: m.transport.report?.frame ?? -1, t: c?.currentTime ?? -1 } })

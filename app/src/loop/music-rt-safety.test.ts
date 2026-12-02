@@ -113,7 +113,8 @@ describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 �
     for (const s of ['a[i] = b[c[i]]', 'for (let i = 0; i < n; i++) { L[i] = 0 }', 'if (x) { y = 1 }', 'const v = c ? a[i] : b[i]']) expect(violations(s), s).toEqual([])
   })
   it('처리기(cw-music)는 블록 크기를 출력 버퍼 길이로 · renderQuantumSize로 미리 준비(128 가정 없음)', () => {
-    const proc = braceBody(CW_MUSIC_SRC, CW_MUSIC_SRC.indexOf('{', CW_MUSIC_SRC.indexOf('process(_inputs')))
+    const proc = braceBody(CW_MUSIC_SRC, CW_MUSIC_SRC.indexOf('{', CW_MUSIC_SRC.indexOf('process(inputs'))) // RUE P1.5: 입력을 읽게 되어 이름이 바뀜(검사 내용 그대로)
+    expect(proc.length).toBeGreaterThan(100) // 본문을 실제로 찾았나
     expect(proc).toMatch(/L\.length/)
     expect(proc).not.toMatch(/\b128\b/)
     expect(CW_MUSIC_SRC).toMatch(/this\.e\.prepare\(rq\)/)
