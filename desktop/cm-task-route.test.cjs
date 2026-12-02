@@ -319,3 +319,32 @@ test('검토 E5: 엔진 이름 둘 + →·보내 낱말만으로 Code Mode 아�
   for (const id of ['M01', 'B05']) assert.equal(pick(promptOf(id)), 'code-mode', id);
   assert.match(R.ruleRoute(R.signalsOf('Send the number 3 from Blender to TD once', { av: AV })).why[0], /보내기 낱말만은 의존 아님/);
 });
+
+test('검토 2차 N1(R4): 앱 모르는 결과 불명(*) — 그 부름 cm_execute 멈춤 · 다음 부름 Direct + 읽기 먼저 · 읽어 확인하면 * 지움 → 그다음 부름은 다시 Code Mode(고착 없음)', async () => {
+  const tr = R.createTaskRouter({ setting: fixed('auto'), registry: { connected: () => [{ app: 'max' }] } });
+  const tools = [{ name: 'max_add_max_object' }, { name: 'max_get_objects_in_patch' }, { name: 'cm_execute' }, { name: 'cm_inspect' }];
+  const av = { max: { ok: true } }, cand = 'In Max try 4 different filter candidates, measure each, keep all';
+  const open = (id) => { const b = tr.begin({ request: cand, av, tools, m: { cm: true, write: true } }); const run = { id, started: Date.now(), route: b.route }; tr.arm(run, b.tools); return run; };
+  const r1 = open('c1');
+  assert.equal(r1.route.selectedRoute, 'code-mode');
+  await tr.call(r1, 'cm_execute', {}, async () => ({ text: JSON.stringify({ status: 'unknown', runId: 'cmr1' }) }));
+  let ran = 0;
+  assert.match((await tr.call(r1, 'cm_execute', {}, async () => { ran++; return { text: '{}' }; })).text, /readback-first/);
+  assert.equal(ran, 0); assert.deepEqual(r1.route.held.map((h) => [h.app, !!h.any]), [['max', true]], "'*'는 그 부름의 앱으로 펼침");
+  tr.end(r1, {});
+  assert.deepEqual([...tr.pending().keys()], ['*']);
+  const r2 = open('c2');
+  assert.equal(r2.route.selectedRoute, 'direct'); assert.deepEqual(r2.route.held.map((h) => h.app), ['max']);
+  assert.match((await tr.call(r2, 'max_add_max_object', {}, async () => { throw new Error('읽기 전 쓰기'); })).text, /readback-first/);
+  assert.equal((await tr.call(r2, 'max_get_objects_in_patch', {}, async () => ({ text: 'ok' }))).isError, undefined);
+  tr.end(r2, {});
+  assert.deepEqual([...tr.pending().keys()], [], "읽어 확인 → '*' 지움");
+  const r3 = open('c3');
+  assert.equal(r3.route.selectedRoute, 'code-mode', r3.route.reasons.join(' / '));
+  assert.deepEqual(r3.route.held, []);
+  // 같은 부름 안에서 읽어 확인해도 지움(Code Mode 안쪽 읽기)
+  await tr.call(r3, 'cm_execute', {}, async () => ({ text: JSON.stringify({ status: 'unknown', runId: 'cmr3' }) }));
+  await tr.inner(r3, 'max_get_objects_in_patch', {}, async () => ({ text: 'ok' }));
+  assert.deepEqual([...tr.pending().keys()], []);
+  tr.end(r3, {});
+});
