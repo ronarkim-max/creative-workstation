@@ -202,3 +202,45 @@ test('WORLD-TIME-01 frame(월드 타임라인 → 장면 프레임): 초(0 이�
   for (const bad of [{}, { seconds: -1 }, { seconds: Number.NaN }, { seconds: '2' }, { frame: 1.5 }])
     assert.match(vetRequest({ id: 1, type: 'frame', gen: g1, ...bad }, ctx, () => true).error, /frame: seconds/);
 });
+
+test('SIDECAR-LANE-01 실시간 화면 읽기(gen.work …:rt)는 기다리는 다른 요청 뒤로 — 잇기 편집·평가가 tracks·지오메트리 프레임 줄 뒤에 서지 않음 · 같은 줄 안은 온 차례', async () => {
+  // PC P59(GTX 1660S · 조수정 재생): tracks 조각 ≈ 0.67 s · 지오메트리 프레임 ≈ 0.17 s가 잇기 edit·evaluate 앞에 줄을 서 잇기 왕복 가운데 4.3~5.0 s(기준 < 4 s)
+  let hold = null;
+  const w = fakeWorld({ answer: (r) => { if (r.type === 'tracks' && !hold) { hold = r; return null; } return r.type === 'evaluate' ? { ok: true, type: 'evaluated', meshes: [], measures: [], ms: 1 } : { ok: true, type: 'done' }; } });
+  const rt = (seq) => ({ work: 'n1:rt', seq }), link = (seq) => ({ work: 'n1', seq });
+  const open = w.car.request({ id: 1, gen: link(1), type: 'open', path: COPY }); await open
+  const busy = w.car.request({ id: 2, gen: rt(1), type: 'tracks', frames: [1, 64] }) // 도는 중(끊지 않음)
+  await new Promise((r) => setImmediate(r))
+  const later = [
+    w.car.request({ id: 3, gen: rt(1), type: 'tracks', frames: [65, 128] }),
+    w.car.request({ id: 4, gen: rt(1), type: 'evaluate', frame: 70, objects: ['Water'] }),
+    w.car.request({ id: 5, gen: link(2), type: 'edit', edits: [] }),
+    w.car.request({ id: 6, gen: link(2), type: 'evaluate' }),
+  ]
+  const p = w.spawned[0].p
+  p.say({ id: hold.id, gen: hold.gen, ok: true, type: 'tracks', fps: 24, frames: [1, 64], step: 1, tracks: [], ms: 1 })
+  await busy; await Promise.all(later)
+  const order = p.got.filter((x) => x.type !== 'open').map((x) => `${x.type}${x.gen.work.endsWith(':rt') ? ':rt' : ''}`)
+  assert.deepEqual(order, ['tracks:rt', 'edit', 'evaluate', 'tracks:rt', 'evaluate:rt'])
+});
+
+test('SIDECAR-LANE-01 저절로 그리는 그림(render out view-…)은 기다리는 :rt 읽기보다도 뒤 · 사람이 누른 최종 렌더(render-…)는 앞 줄', async () => {
+  // PC P59: 멈출 때 TD용 EEVEE 한 장(9~16 s)이 끌기의 tracks·지오메트리 프레임 앞에 서 트랙 표본이 18~35 s 늦음
+  let hold = null;
+  const w = fakeWorld({ answer: (r) => { if (r.type === 'edit' && !hold) { hold = r; return null; } return r.type === 'render' ? { ok: true, type: 'rendered', path: r.out, ms: 1 } : { ok: true, type: 'done' }; } });
+  const rt = (seq) => ({ work: 'n1:rt', seq }), main = (seq) => ({ work: 'n1', seq });
+  await w.car.request({ id: 1, gen: main(1), type: 'open', path: COPY })
+  const busy = w.car.request({ id: 2, gen: main(2), type: 'edit', edits: [] })
+  await new Promise((r) => setImmediate(r))
+  const later = [
+    w.car.request({ id: 3, gen: main(2), type: 'render', out: path.resolve('/work/shots/view-n1-3-1.png'), width: 64, height: 36, samples: 8 }),
+    w.car.request({ id: 4, gen: rt(1), type: 'tracks', frames: [1, 64] }),
+    w.car.request({ id: 5, gen: main(2), type: 'render', out: path.resolve('/work/shots/render-n1-5-1.png'), width: 64, height: 36, samples: 8 }),
+    w.car.request({ id: 6, gen: rt(1), type: 'evaluate', frame: 9, objects: ['Water'] }),
+  ]
+  const p = w.spawned[0].p
+  p.say({ id: hold.id, gen: hold.gen, ok: true, type: 'done' })
+  await busy; await Promise.all(later)
+  const order = p.got.filter((x) => x.type !== 'open').map((x) => x.type === 'render' ? path.basename(x.out).split('-')[0] : `${x.type}${x.gen.work.endsWith(':rt') ? ':rt' : ''}`)
+  assert.deepEqual(order, ['edit', 'render', 'tracks:rt', 'evaluate:rt', 'view'])
+});

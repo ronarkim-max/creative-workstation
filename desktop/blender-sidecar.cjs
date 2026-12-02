@@ -185,9 +185,26 @@ function createBlenderSidecar({ env = {}, platform = process.platform, resources
   }
 
   let busy = false;
+  /**
+   * SIDECAR-LANE-01(PC P59 실측 — 조수정 재생 중 잇기 왕복 가운데 4.3~5.0 s, 기준 < 4 s): 실행기는 하나라 실시간 화면(blend-rt-run.ts)의
+   * tracks 조각(≈0.67 s)·지오메트리 프레임(≈0.17 s)이 잇기 edit·evaluate 앞에 줄을 섰다. 그 요청은 gen.work가 '<노드>:rt'인 **읽기**(장면·맞춤 프레임을 바꾸지 않음 —
+   * blend-rt-run.ts 머리말)라, 기다리는 다른 요청이 있으면 그것부터 보낸다. 같은 줄 안은 온 차례 · 도는 요청은 끊지 않음 · 다른 요청끼리의 차례는 그대로.
+   * 맨 뒤 줄: 저절로 그리는 그림(render · out 'view-…' = blend-client의 keep:false — 멈출 때 Solid·EEVEE · FX-13 TD용 한 장, PC에서 9~16 s)은
+   * 기다리는 :rt 읽기보다도 뒤(사람이 누른 최종 렌더·애니메이션 렌더는 그대로 앞 줄). 도는 그림은 끊지 못함 — 그동안 끌기는 기다림(남은 한계).
+   * ASSUMPTION(SIDECAR-LANE-01): 앞에 선 :rt 읽기가 뒤에 온 편집 뒤에 돌면 그 답은 조금 더 새 장면 값으로 계산된다(열쇠는 보낼 때 것) — 재생 중엔 열쇠가 바퀴마다 바뀌어 다시 쓰이지 않음.
+   */
+  const laneOf = (req) => {
+    if (req && req.type === 'render' && path.basename(String(req.out || '')).startsWith('view-')) return 2;
+    return req && req.gen && typeof req.gen.work === 'string' && req.gen.work.endsWith(':rt') ? 1 : 0;
+  };
+  function nextJob() {
+    let best = 0, lane = 3;
+    for (let i = 0; i < queue.length && lane > 0; i++) { const l = laneOf(queue[i].req); if (l < lane) { lane = l; best = i; } }
+    return best;
+  }
   function pump() {
     if (busy || current || !queue.length || state === 'failed') return;
-    busy = true; const job = queue.shift();
+    busy = true; const job = queue.splice(nextJob(), 1)[0];
     current = { ...job, wire: -2, timer: null }; // 켜는 중 자리 잡기
     send(job).finally(() => { busy = false; pump(); });
   }

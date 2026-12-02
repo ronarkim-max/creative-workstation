@@ -2,6 +2,7 @@
  * 트랙 체인·믹서·센드 리턴(MUSIC-V1 · 기본 명세 3절 "모듈 체인"). 음표 효과 → 음원 → 소리 효과 → 믹서(조절 신호는 끝에 — 신호가 아니라 값 보내기).
  * 모듈 넣기·위아래·빼기·바이패스·초기화, 값(막대 + 숫자 — 같은 값·같은 명령), 샘플 고르기/가져오기/다시 연결, 조절 대상, 팔로워 원본 트랙.
  */
+import { PdFxNote } from './pd-fx-note.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { musicModuleContext } from '../loop/ai-collab.ts'
 import { useState, useSyncExternalStore } from 'react'
@@ -85,6 +86,7 @@ export function ChainPanel({ api, track: t }: { api: MusicApi; track: MusicTrack
   const [addRet, setAddRet] = useState('delay')
   return <section className="music-chain" aria-label={`${t.name} 체인`}>
     <h3>{t.name}<span className="music-h-sub"> · 체인</span></h3>
+    <PdFxNote api={api} track={t} />
     <div className="music-add"><select aria-label="넣을 모듈" value={add} onChange={(e) => setAdd(e.target.value)}>{(['note', 'inst', 'fx', 'mod'] as const).map((r) => <optgroup key={r} label={ROLE_LABEL[r]}>{MODULES.filter((d) => d.role === r).map((d) => <option key={d.type} value={d.type}>{d.label} ({d.tier})</option>)}</optgroup>)}</select>
       <button onClick={() => apply((m) => insertModule(m, t.id, add, newMusicId).music, `모듈 넣기 · ${moduleDef(add)?.label}`)}>모듈 넣기</button></div>
     {t.chain.map((m) => <ModuleCard key={m.id} api={api} owner={t} m={m} chain={t.chain} tracks={music.tracks} />)}

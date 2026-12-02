@@ -12,7 +12,7 @@ import type { Project } from '../model/types.ts'
 import type { Op } from '../model/commands.ts'
 import type { MusicSection } from '../model/music.ts'
 import { addTrack } from '../model/music-edit.ts'
-import { pdProblems } from '../model/music-pd.ts'
+import { newPd, pdProblems } from '../model/music-pd.ts'
 import { worldLoop } from '../model/world-loop.ts'
 import { applyMusicOps } from '../loop/ai-music-ops.ts'
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
@@ -34,7 +34,7 @@ export function musicTxOps(d: Project, ops: readonly unknown[], base: MusicSecti
 /** Pd 트랙 하나 더하기(앱 안 Pd 다리 ensureTrack과 같은 꼴: 'Pd · AI' 이름 · bass 틀 위 pd 패치) — 순수 함수 */
 export function addPdTrack(m: MusicSection | undefined, patch: string, newId: NewId = newMusicId): { music: MusicSection; trackId: string } {
   const made = addTrack(m, 'bass', newId, 'Pd · AI'), id = made.trackId
-  return { music: { ...made.music, tracks: made.music.tracks.map((t) => (t.id === id ? { ...t, pd: { patch } } : t)) }, trackId: id }
+  return { music: { ...made.music, tracks: made.music.tracks.map((t) => (t.id === id ? { ...t, pd: newPd(patch) } : t)) }, trackId: id }
 }
 
 export interface CmPd { patch: string; expect: string; track: string | null }
@@ -48,7 +48,7 @@ export function withPdCandidate(m: MusicSection, pd: CmPd): { music: MusicSectio
     const t = m.tracks.find((x) => x.id === pd.track && x.pd)
     if (!t) return { error: 'stale: Pd 트랙이 없어졌어요 — 덮지 않음' }
     if (t.pd!.patch !== pd.expect) return { error: 'stale: 사람이 그새 Pd 패치를 고쳤어요 — 덮지 않음(다시 읽고 다시)' }
-    return { music: { ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, pd: { patch: pd.patch } } : x)) }, track: t.id }
+    return { music: { ...m, tracks: m.tracks.map((x) => (x.id === t.id ? { ...x, pd: { ...x.pd, patch: pd.patch } } : x)) }, track: t.id }
   }
   if (m.tracks.some((x) => x.pd)) return { error: 'stale: 그새 Pd 트랙이 생겼어요 — 덮지 않음(다시 읽고 다시)' }
   if (pd.expect !== '') return { error: 'pd: 트랙이 없을 때 expect는 빈 글' }

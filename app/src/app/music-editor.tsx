@@ -4,7 +4,7 @@
  * 입력 칸에 포커스가 있으면 전역 단축키가 가로채지 않는다(입력이 먼저). Ctrl+Z는 앱의 실행 취소(같은 저장소)로 간다.
  */
 import { CARDINAL_DEFAULT_PATCH } from '../model/music-cardinal.ts'
-import { PD_DEFAULT_PATCH } from '../model/music-pd.ts'
+import { newPd, PD_DEFAULT_PATCH } from '../model/music-pd.ts'
 import { PdPanel } from './pd-panel.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { aiCollabBus } from './ai-collab-bus.ts'
@@ -284,7 +284,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <button aria-label={`${t.name} 카디널 엔진`} aria-pressed={!!t.cardinal} title={t.cardinal ? '이 트랙 소리를 카디널 엔진(Rack·Fundamental wasm)이 냄 — 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 카디널 엔진으로(기본 패치: VCO → VCF ← LFO → VCA ← ADSR · 체인·랙은 그대로 남음)'}
                   onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.cardinal) { const { cardinal: _c, ...rest } = x; return rest } return { ...x, cardinal: { patch: CARDINAL_DEFAULT_PATCH } } }) }), t.cardinal ? `카디널 끔 · ${t.name}` : `카디널 엔진 · ${t.name}`)} className="seq-engine">cardinal</button>
                 <button aria-label={`${t.name} Pure Data`} aria-pressed={!!t.pd} title={t.pd ? '이 트랙 소리를 앱 안 Pure Data(libpd wasm)가 냄 — AI·Pd MCP가 이 패치를 짓고 고침 · 누르면 원래 소리로(패치는 실행 취소로 되돌림)' : '이 트랙 소리를 앱 안 Pure Data로(기본 패치: cw_pitch → mtof → osc~ 두 개 → 게이트 엔벨로프 → dac~)'}
-                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.pd) { const { pd: _p, ...rest } = x; return rest } return { ...x, pd: { patch: PD_DEFAULT_PATCH } } }) }), t.pd ? `Pd 끔 · ${t.name}` : `Pure Data · ${t.name}`)} className="seq-engine">pd</button>
+                  onClick={() => apply((m) => ({ ...m, tracks: m.tracks.map((x) => { if (x.id !== t.id) return x; if (x.pd) { const { pd: _p, ...rest } = x; return rest } return { ...x, pd: newPd(PD_DEFAULT_PATCH) } }) }), t.pd ? `Pd 끔 · ${t.name}` : `Pure Data · ${t.name}`)} className="seq-engine">pd</button>
                 <button aria-label={`${t.name} 트랙 삭제`} onClick={() => { if (apply((m) => removeTrack(m, t.id), `트랙 삭제 · ${t.name}`)) { if (sel?.track === t.id) setSel(null); notify(`트랙 삭제 · ${t.name} — 실행 취소로 되돌릴 수 있어요`) } }} title="트랙 삭제" className="seq-del"><Trash2 aria-hidden="true" size={13} strokeWidth={1.7} /></button>
               </div>
               {probs.length > 0 && <span className="music-warn" role="note">{probs.join(' · ')}</span>}
