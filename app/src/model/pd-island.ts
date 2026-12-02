@@ -47,3 +47,58 @@ export function pdIslands(music: MusicSection | undefined): PdIsland[] {
   }
   return out
 }
+
+/** P3 1조각(D2 — 제안만): 섬 나눔 후보. 실행·작품은 바꾸지 않음 · 적용(plan 'applied')·스케줄러·L1 교체는 다음 조각 */
+export interface IslandProposal {
+  trackId: string
+  /** 나눌 수 있으면 섬 둘 이상(맨 위 상자 nodeId 묶음, 하위 패치는 통째) · 못 나누면 [] */
+  islands: string[][]
+  /** 못 나누는 이유(하나라도 있으면 islands = []) — 화면·AI에 그대로 보임 */
+  blocked: string[]
+  /** 이름으로 묶인 것(자를 수 없는 의존): 이름 → 그 이름을 쓰는 맨 위 상자 */
+  tiedBy: Record<string, string[]>
+  /** 재빌드 시간·CPU는 PoC-0 실측 전이라 모름(지어내지 않음) */
+  cost: 'unknown'
+}
+
+// 이름으로 상태·메시지를 나누는 객체 — 같은 이름이면 같은 섬(Pd 메시지는 같은 논리 시각 동기 — 계약상 섬을 못 넘음)
+const NAMED = new Set(['s', 'send', 'r', 'receive', 's~', 'send~', 'r~', 'receive~', 'throw~', 'catch~', 'v', 'value', 'table', 'tabread', 'tabread~', 'tabread4', 'tabread4~', 'tabwrite', 'tabwrite~', 'tabplay~', 'tabreceive~', 'tabsend~', 'tabosc4~', 'soundfiler', 'array', 'delwrite~', 'delread~', 'delread4~', 'vd~', 'text', 'qlist', 'textfile', 'bng', 'tgl', 'nbx', 'hsl', 'vsl', 'hradio', 'vradio', 'vu', 'cnv', 'knob'])
+// 분석하지 않는 것 — 보이면 트랙 전체를 섬 하나로(보수적)
+const LOCK: Record<string, string> = { 'block~': '[block~] — 캔버스 블록 크기·겹침', 'switch~': '[switch~] — 캔버스 DSP 켜고 끔', namecanvas: '[namecanvas] — 캔버스 이름 받기', pdcontrol: '[pdcontrol] — 캔버스 조회', expr: '[expr] 안 배열·값 이름 미분석', 'expr~': '[expr~] 안 이름 미분석', 'fexpr~': '[fexpr~] 안 이름 미분석', declare: '[declare] — 경로·라이브러리' }
+const isWord = (a: string) => a !== '' && a !== '-' && a !== 'empty' && !/^-?\d/.test(a)
+
+/** 트랙 하나의 나눔 후보 — 연결과 이름으로 이어진 맨 위 상자 덩어리. 보수적: 모르면 못 나눔 */
+export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' | 'pd'>): IslandProposal {
+  const out: IslandProposal = { trackId: track.id, islands: [], blocked: [], tiedBy: {}, cost: 'unknown' }
+  if (!track.pd) return out
+  const doc = parsePd(track.pd.source ?? track.pd.patch, track.pd.use ?? {})
+  const top = (id: string) => id.split('/')[0]!
+  const units = doc.nodes.filter((n) => n.canvasId === '' && n.kind !== 'text').map((n) => n.nodeId)
+  const up = new Map(units.map((u) => [u, u]))
+  const find = (u: string): string => { let x = u; while (up.get(x) !== x) x = up.get(x)!; return x }
+  const join = (a: string, b: string) => { if (up.has(a) && up.has(b)) up.set(find(a), find(b)) }
+  for (const e of doc.edges) join(top(e.from), top(e.to))
+  const names = new Map<string, Set<string>>()
+  const tie = (name: string, unit: string) => { if (!up.has(unit)) return; const s = names.get(name) ?? new Set(); s.add(unit); names.set(name, s) }
+  for (const n of doc.nodes) {
+    if (n.kind === 'text') continue
+    const u = top(n.nodeId), atoms = n.text.split(/\s+/)
+    const lock = LOCK[n.cls]
+    if (lock) out.blocked.push(lock)
+    else if (n.kind === 'abstraction' || n.kind === 'clone') out.blocked.push(`[${n.cls}] — 정의 안 이름 미분석`) // shortcut: 정의 속 [s]/[r]을 아직 안 봄, 다음 조각에서 정의 글을 같은 규칙으로 읽으면 풀림
+    else if (n.supportStatus.level !== 'supported') out.blocked.push(`[${n.cls}] — ${n.supportStatus.why ?? '지원 범위 밖'}`)
+    else if (n.kind === 'msg' && atoms.some((a) => a === ';' || a === '\\;')) out.blocked.push('메시지 상자의 ; — 받는 곳을 글이 정함')
+    else if (n.kind === 'msg' && /^(send|set)$/.test(atoms[0] ?? '')) out.blocked.push(`메시지 [${atoms[0]} …] — 이름을 실행 중 바꿀 수 있음`)
+    else if ((n.cls === 's' || n.cls === 'send' || n.cls === 's~' || n.cls === 'send~' || n.cls === 'throw~') && atoms.length < 2) out.blocked.push(`[${n.cls}] 이름 없음 — 실행 중 정해짐`)
+    if (n.kind === 'array') tie(atoms[0]!, u)
+    else if (n.kind === 'floatatom' || n.kind === 'symbolatom' || n.kind === 'listbox' || NAMED.has(n.cls)) for (const a of atoms.slice(n.kind === 'obj' ? 1 : 0)) if (isWord(a)) tie(a, u)
+    if (n.kind === 'subpatch' || n.kind === 'graph') { const nm = doc.canvases.find((c) => c.boxNodeId === n.nodeId)?.name; if (nm) tie(`pd-${nm}`, u) }
+  }
+  for (const [name, set] of names) { const us = [...set]; for (const u of us.slice(1)) join(us[0]!, u); if (us.length > 1) out.tiedBy[name] = us }
+  out.blocked = [...new Set(out.blocked)]
+  if (out.blocked.length) return out
+  const groups = new Map<string, string[]>()
+  for (const u of units) { const r = find(u); groups.set(r, [...(groups.get(r) ?? []), u]) }
+  if (groups.size > 1) out.islands = [...groups.values()]
+  return out
+}
