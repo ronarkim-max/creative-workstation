@@ -553,6 +553,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function paramOf(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); const m = t?.mods.find((x) => x.id === moduleId); return m ? P(m, name) : NaN }
   void rng
   function prepare(n: number) { ensure(Math.max(n | 0, 8)) }
-  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
+  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, appIn: IO.app, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
 }
 export type MusicDsp = ReturnType<typeof musicDsp>

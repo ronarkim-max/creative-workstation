@@ -12,6 +12,8 @@ import { TAP_WORKLET as tapWorkletSource } from '../worklets/cw-tap.ts'
 import { workletUrl } from '../worklets/url.ts'
 // PK-08: 탭 듣는 쪽은 **타입만** 불러온다(이 파일은 e2e에서 import 줄을 빼고 빈 페이지에 넣어 돌린다 — 실행 시 의존 없음)
 import type { ExprVoiceState, TapListener } from '../loop/audio-selection.ts'
+// RUE P1.5: 공용 소리 장치(타입만 — 실제 것은 App이 넘김 · 이 파일은 실행 시 다른 모듈을 불러오지 않음)
+import type { SharedAudio } from './shared-audio.ts'
 
 export const MAX_VOLUME = 0.5
 const GLIDE = 0.03
@@ -45,8 +47,11 @@ export class FmVoice {
    */
   private readonly makeContext: () => BaseAudioContext
   private readonly tapOptions: Required<TapOptions>
-  constructor(makeContext: () => BaseAudioContext = () => new AudioContext(), tapOptions: TapOptions = {}) {
-    this.makeContext = makeContext
+  /** RUE P1.5: 공용 소리 장치(음악과 같은 AudioContext 하나) — 주면 그것을 쓰고(makeContext는 무시), 끌 때 음악이 쓰는 중이면 장치를 쉬게 하지 않으며, 섞기(음량 앞)를 앱 그래프 소리 버스에 잇는다 */
+  private readonly shared: SharedAudio | null
+  constructor(makeContext: () => BaseAudioContext = () => new AudioContext(), tapOptions: TapOptions = {}, shared: SharedAudio | null = null) {
+    this.shared = shared
+    this.makeContext = shared ? () => shared.context() : makeContext
     this.tapOptions = { chunk: Math.max(32, Math.floor(tapOptions.chunk ?? 2048)), pool: Math.max(2, Math.floor(tapOptions.pool ?? 8)) }
   }
   /**
@@ -171,7 +176,7 @@ export class FmVoice {
       if (fresh) {
         this.clockId = `app-audio:${++contextSeq}`
         this.clockEpoch = this.contexts++
-        ;(ctx as AudioContext).onstatechange = () => { this.tapListener?.device(this.deviceState()); if ((ctx as AudioContext).state === 'closed' && !('startRendering' in ctx)) this.lostContext(ctx) } // 오프라인(시험·WAV 내보내기)은 다 그리면 'closed'가 됨 — 장치를 잃은 것이 아님(전체 검사가 찾음: audio-select 탭이 'not-started'로 돌아가던 것)
+        ;(ctx as AudioContext).addEventListener?.('statechange', () => { this.tapListener?.device(this.deviceState()); if ((ctx as AudioContext).state === 'closed' && !('startRendering' in ctx)) this.lostContext(ctx) }) // RUE P1.5: 듣기를 더함(공용 장치에서 음악의 듣기를 덮지 않게 — 전에는 onstatechange 대입) // 오프라인(시험·WAV 내보내기)은 다 그리면 'closed'가 됨 — 장치를 잃은 것이 아님(전체 검사가 찾음: audio-select 탭이 'not-started'로 돌아가던 것)
       }
       if (this.tapEngine === 'not-started') {
         try {
@@ -188,6 +193,7 @@ export class FmVoice {
         this.heardTap = this.makeTap(TAP_HEARD)
         const afterLimiter: AudioNode = this.heardTap ? limiter.connect(this.heardTap) : limiter
         mix.connect(volumeNode).connect(limiter); afterLimiter.connect(analyser).connect(ctx.destination)
+        if (this.shared) mix.connect(this.shared.bus(ctx)) // RUE P1.5: 앱 그래프 소리 버스(음량 앞 — 듣는 음량과 무관) → 음악 처리기 입력(Pd [adc~] '@app')
         Object.assign(this, { mix, volumeNode, analyser, buf: new Float32Array(analyser.fftSize) })
       }
       if (this.exprEngine === 'not-started') {
@@ -207,7 +213,7 @@ export class FmVoice {
         } catch (e) { this.schedEngine = `샘플 정확 소리를 못 켬: ${e instanceof Error ? e.message : String(e)}` }
       }
       if (!('startRendering' in ctx)) await (ctx as AudioContext).resume() // 오프라인(시험)은 그릴 때 시작
-      this.state = 'on'; this.error = ''
+      this.state = 'on'; this.error = ''; this.shared?.hold('graph', true)
       this.tapListener?.context(this.clockId, ctx.sampleRate); this.tapListener?.device(this.deviceState())
     } catch (e) {
       this.state = 'failed'; this.error = e instanceof Error ? e.message : String(e)
@@ -220,11 +226,12 @@ export class FmVoice {
     const t = this.ctx.currentTime
     for (const c of this.chains.values()) c.gate.gain.setTargetAtTime(0, t, GLIDE)
     for (const c of this.exprChains.values()) c.gate.gain.setTargetAtTime(0, t, GLIDE)
-    this.state = 'off'
+    this.state = 'off'; this.shared?.hold('graph', false) // P1.5 검토 1차: 끄는 즉시 놓음(150 ms 안에 다시 켜면 start가 다시 잡음 — 늦게 놓아 켜진 소리의 막음을 빼지 않게)
     this.emit()
     this.tapListener?.device(this.deviceState())
     await new Promise((r) => setTimeout(r, 150))
-    if (this.state === 'off' && 'suspend' in this.ctx && !('startRendering' in this.ctx)) await (this.ctx as AudioContext).suspend().catch(() => undefined)
+    const c = this.ctx // P1.5 검토 1차 N1: 기다리는 사이 공용 장치가 닫히면(장치 잃음·음악이 장치를 다시 켬) lostContext가 ctx를 비움 — 없으면 쉬게 할 것도 없음
+    if (c && this.state === 'off' && !this.shared?.othersHold('graph') && 'suspend' in c && !('startRendering' in c)) await (c as AudioContext).suspend().catch(() => undefined) // RUE P1.5: 음악이 쓰는 중이면 쉬게 하지 않음
     this.tapListener?.device(this.deviceState())
   }
 

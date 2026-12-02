@@ -289,3 +289,51 @@ flowchart TD
 | D4 | `setIo`가 겹치는 입력·출력 채널을 옮김 · 입력이 처음 생길 때 64 격자 블록이면 이어 씀 | `tools/pd-io-trans.test.ts`(입력 1 → 2 무음 0 — 전: 64 · 블록 96 · 출력 2 → 4 · 입력 0 → 1) |
 | D5 | `pd-io-rt` 머리말 고침 + 재생 시작 F0 = 2560 + 0 · 37 · 100 세 판 | 세 판 모두 비트 같음 |
 
+
+## 13. P1.5 구현 기록 — AudioContext 하나로(RUE-05 · 12-02 · 가지 `claude/rue-p15`, ui-r5 53029c39에서)
+읽은 원문: `spec/D1-D9_APPROVED_20261202.html`(00 구현 계약 · D1 · D2 · D3 · 10 순서) · 이 계획 §0·§1 RUE-05·§2·§8 P1.5 · DECISIONS_CURRENT 맨 위 D1~D9 절. 실측은 모두 **[VM]**(Chromium · 가짜 출력 장치), PC 확인 없음.
+
+### 13-1. 한 일
+| 무엇 | 구현 | 파일 |
+|---|---|---|
+| 장치 하나 | 앱이 스피커로 내는 소리 장치 = `appAudio`(공용 AudioContext 하나). 그래프 소리(FmVoice — 결과 화면 '소리 켜기')와 음악(MusicTransport — 재생)이 같은 컨텍스트 | `app/shared-audio.ts` · `audio-engine.ts` · `music-transport.ts` · `music-shared.ts` · `App.tsx`(넘김 한 줄) |
+| 쉬게 하기 | 아무 엔진도 안 쓸 때만 suspend(`hold`) — 그래프 소리를 꺼도 재생 중인 음악은 계속(공용이 되며 생길 회귀를 막음). 음악은 예전처럼 켜진 뒤 장치를 쉬게 하지 않음 | 같음 |
+| 닫기 | 음악 '장치 다시 켜기'(`restartDevice`) = 공용 장치 닫기 → 두 엔진이 각자 'closed'를 듣고 정리, 다음 사용 때 새 세대. 상태 듣기는 `addEventListener`(서로 `onstatechange`를 덮지 않게) · 음악 `dispose`는 공용을 닫지 않음 | 같음 |
+| 두 시계 | 전에는 결과 화면 시계 짝의 'audio'(FmVoice `currentTime`)와 음악 처리기의 'audio'(`getOutputTimestamp`·표본 번호)가 **이름만 같고 서로 다른 장치 시계**였다(짝 관측 없이는 맞출 수 없음). 이제 같은 컨텍스트라 한 시계 — 두 엔진 사이에 짝 관측이 필요 없음 | — |
+| 앱 그래프 소리 → Pd | 같은 렌더 묶음 안에서 FmVoice 섞기(듣는 음량 앞) → 앱 그래프 소리 버스 → 음악 처리기 입력 하나 → Pd `[adc~]` 원천 `@app`(입출력 상자 '앱 그래프 소리 L/R'). 지연: 처리기 입력까지 0(같은 장치 같은 묶음) + Pd 블록 64표본 | `worklets/cw-music.ts` · `music-dsp.ts`(appIn) · `music-pd-io.ts`(원천 t −2) · `model/music-pd.ts`(`PD_APP_SOURCE`) · `loop/music-graph.ts` · `pd-io-box.tsx` |
+- 시험·WAV(OfflineAudioContext를 넘기는 길)는 예전 그대로 각자 컨텍스트 — 공용 길을 타지 않음.
+- 바꾸지 않은 것: 마이크 분석 컨텍스트(`mic-device` — D3 몫) · 버전 비교 듣기(`version-tree` abCtx) · COOP/COEP·로드 방식·SAB/wasm threads(RUE-09 — 필요 없었음).
+
+### 13-2. 시험(명령 · 결과)
+| 시험 | 무엇 | 결과 |
+|---|---|---|
+| `src/app/shared-audio.test.ts` | 한 컨텍스트 · 닫으면 새 세대 · 다른 엔진이 쓰면 쉬지 않음 · 버스 컨텍스트마다 하나 | 3/3 |
+| `tools/p15-app-input.test.ts`(묶음 cw-music + 진짜 Pd wasm) | ① 앱 소리 임펄스 → Pd → 정확히 +64(L 5000 → 5064 · R 9001 → 9065) ② `@app`을 안 쓰는 작품은 입력이 들어와도·목록이 비어도·없어도 PCM 비트 같음(기존 소리 비교군) ③ 입력이 안 이어지면 `@app` = 0 | 3/3 |
+| `e2e/p15-audio.spec.ts`(진짜 Chromium·Web Audio) | 같은 장치(세대 1) · 그래프 소리를 꺼도 음악 장치 running · 장치 시계 흐름 · 처리기 보고 계속 · 앱 소리 → Pd `[env~]` > 40 dB → 끄면 < 10. **막음(`othersHold`)을 빼면 'Expected running · Received suspended'로 실패(재현)** | 1/1 × 3 |
+| 기존 단위(audio·music·sched·pd·music-worklet·loop/music-*·arch·responsibility) | 회귀 · 실시간 안전 원천 감시(`music-rt-safety` — 함수 이름 찾기만 고침, 검사 그대로 + 본문 찾음 확인) | 57파일 491 |
+| 소리·음악·Pd 화면 시험 묶음 | audio-kit·audio-real·audio-select(+mounted)·loop-sound·mic·mic-permission·sched-worklet·music·music-seq·music-health·music-meter·music-record·p15-audio·pd-track·pd-visual·seq-out-pd | 17파일 40/40 |
+| `@core` 화면 시험 | 창작 한 바퀴·원본 보호 | 17/17 |
+
+### 13-3. 기존 소리 비교군 · 허용 오차(정직)
+- 엔진마다의 소리(처리기·노드 그래프·리미터·음량)는 바뀌지 않음: 음악 처리기는 같은 글(입력은 `@app`을 쓸 때만 읽음 — 위 ②가 PCM 비트 같음), FmVoice 노드 사슬도 같음(버스로 한 갈래를 더 이을 뿐).
+- 바뀐 것은 **마지막 더하기**: 전에는 두 컨텍스트의 출력을 브라우저·운영체제가 섞었고, 이제 같은 컨텍스트의 destination이 float로 더한다. 옛 섞기는 관측할 수 없어 비트 비교가 성립하지 않는다 — 허용 오차를 숫자로 정하지 못함(**[PC] 청취·장치 확인 필요**). 두 장치의 표본율이 달라 운영체제가 다시 표본화하던 경우는 이제 생기지 않음(같은 장치).
+- 장치 하나라 음악이 장치를 다시 켜면(`restartDevice` — 지금은 시험 손잡이뿐, 화면에서 부르지 않음) 음악은 새 장치에서 다시 재생되고, **그래프 소리는 꺼진 채 남는다**(사람이 '소리 켜기'를 다시 눌러야 함 — 전에는 따로라 그래프 소리는 영향이 없었음). 장치를 잃으면 둘 다 꺼진다(검토 N2 — e2e `p15-audio` 둘째 시험이 확인).
+
+### 13-4. ASSUMPTION
+- **P15-ONE**: 공용 장치는 `latencyHint: 'interactive'`(음악과 같음 — FmVoice는 전에 기본값이었고 기본값도 'interactive').
+- **P15-HOLD**: 음악은 한 번 켜면 장치를 쉬게 하지 않는다(예전 동작) — 그래서 음악이 한 번이라도 켜진 뒤에는 그래프 소리를 꺼도 장치는 돈다(전에는 그래프 소리 장치만 쉬었음). 소리는 나지 않음(목소리 문이 닫힘) · CPU는 조금 더 씀.
+- **PD-IO-APP**: 원천 `@app` = 앱 그래프 소리 섞기(듣는 음량 앞 — 듣는 음량을 바꿔도 Pd가 받는 소리는 그대로). **실시간에만** — WAV는 조용(그래프 소리가 WAV 길에 없음 · 재현 불가 입력). 화면 선택지에 "실시간만 — WAV는 조용"을 적음.
+
+### 13-5. 남은 것
+- (고침 — 13-6 N3) 내보내기 순간 알림: `liveMusicInputs`(실시간 연결 값 목록 — 내보내기 줄이 이미 알리는 공용 길)에 '앱 그래프 소리 → Pd(WAV에선 조용)'. 마이크 Live(D3)도 같은 목록에 더하면 같은 알림이 된다.
+- 다른 가지와 겹침: `model/music-pd.ts`에 상수 한 줄(`PD_APP_SOURCE`) — claude/d1-d7(Pd 글 모델)과 같은 파일일 수 있음.
+- 진짜 장치(Windows·블루투스·장치 바꾸기)에서의 동작·지연 [PC].
+
+### 13-6. 1차 독립 검토(PASS · 막지 않는 지적) 뒤 고침 — 원문 `final/REVIEW_CLAUDE_RUE_P15_1_20261202.md`
+| ID | 고침 | 시험(고치기 전 실패 확인) |
+|---|---|---|
+| N1 | FmVoice `stop()`: 150 ms 기다린 뒤 `this.ctx`를 다시 봄(없으면 쉬게 하지 않음) · `hold('graph', false)`를 끄는 즉시로(150 ms 안에 다시 켜면 start가 다시 잡음 — 늦게 놓아 켜진 소리의 막음을 빼던 것도 막음) | e2e `p15-audio` 둘째: 끄기와 장치 잃음(공용 장치 닫기)을 같은 화면 틱에 → 처리 안 된 거부·페이지 오류 0. 고치기 전 판: `TypeError: Cannot use 'in' operator to search for 'suspend' in null`로 실패. (음악 `restartDevice`는 135 ms 안에 새 장치에서 다시 재생해 hold가 걸려 그 줄에 닿지 않음 — 그래서 '잃음'으로 재현) |
+| N2 | 동작은 그대로(장치 다시 켜기 뒤 그래프 소리는 꺼짐), 13-3 문구를 사실대로 | 같은 시험: 세대 3에서 음악 재생 · '소리 켜기' 보임 · 다시 켜면 같은 세대 3 |
+| N3 | `liveMusicInputs`에 `@app` → 내보내기 순간 한 줄 알림(기존 내보내기 줄의 '실시간 연결 값 … 빠진 소리' — 공용) | `music-live-inputs.test.ts`(@app이면 들어감 · 다른 트랙 원천이면 아님) |
+| 기타 | `music-rt-safety` 찾기 확인을 `indexOf('process(inputs') >= 0`으로 | 통과 |
+

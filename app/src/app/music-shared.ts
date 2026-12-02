@@ -1,12 +1,13 @@
 /** 음악 편집 화면들이 함께 쓰는 것(MUSIC-V1): 재생기 하나 · 새 ID · 편집 손잡이 형식. 화면 파일끼리 서로 가져오지 않게 여기에 둔다 */
+import { appAudio } from './shared-audio.ts'
 import type { ArrLoop, MusicSection } from '../model/music.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { MusicTransport, sessionSamples } from './music-transport.ts'
 import { exportMusic } from './music-export.ts'
 
-export const musicTransport = new MusicTransport()
+export const musicTransport = new MusicTransport(undefined, appAudio) // RUE P1.5: 그래프 소리와 같은 AudioContext 하나
 // 시험·검증 손잡이(읽기 위주): 실제 적용 기록·보낸 계획·같은 엔진으로 그리기
-;(globalThis as unknown as { __cwMusic?: unknown }).__cwMusic = { transport: musicTransport, render: renderMusic, sessionSamples, exportMusic /* FX-06 시험: 일꾼 스레드 결과 = render 결과 */ }
+;(globalThis as unknown as { __cwMusic?: unknown }).__cwMusic = { transport: musicTransport, audio: appAudio /* RUE P1.5 공용 장치 */, render: renderMusic, sessionSamples, exportMusic /* FX-06 시험: 일꾼 스레드 결과 = render 결과 */ }
 
 export { newMusicId } from './music-id.ts'
 
