@@ -287,7 +287,8 @@ test('ART-TIDEWELL-01 진짜 종단: 작품 파일 열기 → 고리 5(장 I→I
   await expect(gn).toHaveAttribute('data-blend-group', 'TW_Crystal')
   const count = gn.locator('[data-gn-node="TW_PrimaryCount"]').getByRole('spinbutton', { name: 'TW_PrimaryCount Count', exact: true })
   await count.scrollIntoViewIfNeeded().catch(() => undefined)
-  await count.fill('24', { force: true }); await count.press('Enter')
+  await expect(count).toBeEnabled({ timeout: 60_000 }) // 장면을 계산하는 동안(busy) 칸이 잠김 — 사람도 풀린 뒤에 씀(PC P59: 탭을 연 뒤 약 2 s)
+  await count.fill('24', { force: true, timeout: 60_000 }); await count.press('Enter', { timeout: 60_000 }) // RT-GEO-SPIN-01: 화면이 멈추면 20분 시험 한도까지 조용히 기다리지 않고 여기서 실패
   seq = await evalAfter(page, seq)
   const h1 = await hash(page); expect(h1).not.toBe(h0)
   // (2) 재질 노드 값: TW_CrystalMat · Crystal BSDF IOR 1.544 → 1.33
