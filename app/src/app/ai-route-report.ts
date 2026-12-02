@@ -17,6 +17,8 @@ export interface TaskRouteView {
   held: { app: string; n?: number; from?: string; checked?: boolean; inCall?: boolean; why?: 'unknown' | 'unknown-app' | 'lost' | 'restore-failed'; restored?: boolean }[]
   /** 결과 불명 기록을 디스크에 남기는가(데스크톱을 다시 켜도 남음) — 아니면 이 실행 동안만 */
   persist?: boolean
+  /** 검토 4차: 결과 불명 기록을 디스크에 못 씀(데스크톱을 다시 켜면 이 기록을 잃음 — 지금 실행 동안은 그대로 막음) */
+  saveFailed?: boolean
   pending?: string[]
   switch?: { from: string | null; fromRoute: string | null; to: string; kept: string[]; note: string }
   candidates: string[]
@@ -36,7 +38,9 @@ export function routeLines(r: TaskRouteView): { head: string; why: string[]; cos
   const cost = `${est} · ${real} · 라우터 ${m.routerTokens}토큰·${m.routerMs.toFixed(1)}ms`
   const state: string[] = []
   if (r.held.length) state.push(`복구 먼저: ${r.held.map((h) => `${h.app}${h.checked ? '(읽어 확인함)' : h.why === 'restore-failed' ? '(지난 기록을 못 읽음 — 읽어 확인 먼저)' : `(결과 모르는 쓰기${h.why === 'unknown-app' ? ' — 어느 앱인지 몰라 닿던 앱 모두' : ''}${h.restored ? ' · 데스크톱을 다시 켜기 전 기록' : ''} — 읽기 전 쓰기 거절)`}`).join(', ')}`)
+  if (r.held.length) state.push('확인은 앱 단위 — 그 앱의 읽기 도구가 한 번 정상으로 답하면 풀림(바뀐 물체를 골라 읽는지는 보지 않음)')
   if (m.unknown) state.push(`이번 부름에 결과 모르는 쓰기 ${m.unknown}번 — 다시 보내지 않음 · 다음 부름은 읽어 확인부터`)
+  if (r.saveFailed) state.push('결과 불명 기록을 디스크에 못 씀 — 지금은 막지만 데스크톱을 다시 켜면 이 기록을 잃어요(다시 켠 뒤 그 앱을 먼저 읽어 확인하세요)')
   if (r.cmHalt) state.push('Code Mode 실행 멈춤: 결과 모르는 쓰기 — 같은 실행을 다시 보내지 않음')
   if (r.status === 'failed' || r.status === 'done-with-errors') state.push(r.status === 'failed' ? '도구가 모두 실패 — 실측에서 성공으로 안 셈' : '도구 오류 있음 — 실측에서 성공으로 안 셈')
   if (r.switch) state.push(`전환: ${NAME[r.switch.fromRoute ?? ''] ?? '앞 부름'} → ${NAME[r.switch.to] ?? r.switch.to} · 앞 부름의 미채택 후보 ${r.switch.kept.length}개 그대로`)

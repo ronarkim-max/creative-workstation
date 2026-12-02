@@ -453,3 +453,21 @@ describe('검토 3차 — 결과 불명 기록은 그 앱을 읽어 확인할 �
     assert.equal(c.run.route.selectedRoute, 'blocked'); assert.match(c.b.why, /결과 불명 쓰기/);
   });
 });
+
+test('검토 4차 D5-4-1: 저장이 실패하면 persist=false·saveFailed — 기록은 메모리에서 그대로 막음 · 저장이 되살아나면 다시 true', async () => {
+  let fail = true; const store = { load: () => ({ ok: true, entries: [] }), save: () => !fail };
+  const tr = R.createTaskRouter({ setting: fixed('auto'), registry: { connected: (av) => (av.max && av.max.ok ? [{ app: 'max' }] : []) }, store });
+  const T = [{ name: 'max_get_objects_in_patch' }, { name: 'max_add_max_object' }, { name: 'cm_execute' }];
+  const b = tr.begin({ request: 'In Max add a cycle~ 220', av: { max: { ok: true } }, tools: T, m: { cm: true, write: true } });
+  const run = { id: 'r', started: Date.now(), route: b.route }; tr.arm(run, b.tools);
+  await tr.call(run, 'max_add_max_object', {}, async () => ({ isError: true, unknown: true, text: 'x' }));
+  let v = tr.view(run); assert.equal(v.persist, false); assert.equal(v.saveFailed, true);
+  assert.match((await tr.call(run, 'max_add_max_object', {}, async () => ({ text: 'ok' }))).text, /readback-first/, '메모리 기록은 그대로 막음');
+  fail = false; await tr.call(run, 'max_get_objects_in_patch', {}, async () => ({ text: 'ok' }));
+  v = tr.view(run); assert.equal(v.persist, true); assert.equal(v.saveFailed, undefined);
+  const t2 = R.createTaskRouter({ setting: fixed('auto'), store: { load: () => ({ ok: true, entries: [] }), save: () => { throw new Error('disk') } } });
+  const b2 = t2.begin({ request: 'In Max add a cycle~ 220', av: { max: { ok: true } }, tools: T, m: { cm: true, write: true } });
+  const r2 = { id: 'r2', started: Date.now(), route: b2.route }; t2.arm(r2, b2.tools);
+  await t2.call(r2, 'max_add_max_object', {}, async () => ({ isError: true, unknown: true, text: 'x' }));
+  assert.equal(t2.view(r2).saveFailed, true, '저장이 던져도 셈');
+});
