@@ -9,7 +9,8 @@
  *  - 앱 그래프 소리 버스(bus): FmVoice 섞기(음량 앞)를 음악 처리기 입력에 잇는 한 갈래 — Pd [adc~] 원천 '@app'(RUE P1-io에서 미룬 길).
  *    소리를 스피커로 한 번 더 내지 않음(처리기는 입력을 Pd가 [dac~]로 내보낼 때만 씀).
  * 시험·WAV(OfflineAudioContext)는 엔진에 직접 컨텍스트를 넘겨 이 공용 길을 쓰지 않는다(예전 그대로).
- * 범위 밖: COOP/COEP·로드 방식·SAB/wasm threads(RUE-09 별도 승인) · 마이크 분석 컨텍스트(mic-device — D3) · 버전 비교 듣기(version-tree abCtx).
+ * D3: 마이크(mic-device)도 이 장치 하나 — 분석기와 마이크 버스(micBus → 음악 처리기 둘째 입력)가 같은 표본 시계.
+ * 범위 밖: COOP/COEP·로드 방식·SAB/wasm threads(RUE-09 별도 승인) · 버전 비교 듣기(version-tree abCtx).
  */
 export interface SharedAudio {
   /** 지금 컨텍스트(없거나 닫혔으면 새로) */
@@ -24,22 +25,25 @@ export interface SharedAudio {
   othersHold(who: string): boolean
   /** 앱 그래프 소리 버스(그 컨텍스트에 하나) */
   bus(ctx: BaseAudioContext): GainNode
+  /** D3: 마이크 실시간 버스(그 컨텍스트에 하나) — 음악 처리기 둘째 입력에만 이어짐(스피커에는 잇지 않음) · Pd 원천 '@mic' */
+  micBus(ctx: BaseAudioContext): GainNode
   /** 장치를 닫음(둘 다 잃음 — 다음 사용 때 새 세대) */
   close(): Promise<void>
 }
 
 export function sharedAudio(make: () => AudioContext = () => new AudioContext({ latencyHint: 'interactive' })): SharedAudio {
-  let ctx: AudioContext | null = null, bus: GainNode | null = null, gen = 0
+  let ctx: AudioContext | null = null, bus: GainNode | null = null, mic: GainNode | null = null, gen = 0
   const held = new Set<string>()
   const live = () => (ctx && ctx.state !== 'closed' ? ctx : null)
   return {
-    context() { const c = live(); if (c) return c; ctx = make(); bus = null; held.clear(); gen++; return ctx },
+    context() { const c = live(); if (c) return c; ctx = make(); bus = null; mic = null; held.clear(); gen++; return ctx },
     current: live,
     get generation() { return gen },
     hold(who, on) { if (on) held.add(who); else held.delete(who) },
     othersHold(who) { for (const h of held) if (h !== who) return true; return false },
     bus(c) { if (!bus || bus.context !== c) bus = c.createGain(); return bus },
-    async close() { const c = ctx; ctx = null; bus = null; held.clear(); if (c && c.state !== 'closed') await c.close().catch(() => undefined) },
+    micBus(c) { if (!mic || mic.context !== c) mic = c.createGain(); return mic },
+    async close() { const c = ctx; ctx = null; bus = null; mic = null; held.clear(); if (c && c.state !== 'closed') await c.close().catch(() => undefined) },
   }
 }
 

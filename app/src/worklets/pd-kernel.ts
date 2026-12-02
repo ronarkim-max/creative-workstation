@@ -183,8 +183,8 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
     /** 지금 한 번에 지울 상자 수(잰 시간으로 맞춤) */ cslice: number
     /** RUE P1-msg: 시각 붙은 메시지 큐 · 셈 [늦음, 앞당김, 받는 곳 없음, 잘못] · 큐가 차서 버린 수 · 사건 보고 상태 · Pd → 앱 사건 넘쳐 버린 수(누적) · tr 없을 때 셀 프레임 */
     mq: ReturnType<typeof msgQueue>; msgC: Float64Array; msgDrop: number; ev: ReturnType<typeof evState> | null; evDrop: number; evCut: number; frames: number
-    /** RUE P1-io: [adc~] 입력 수 · [dac~] 출력 수 · 입력마다 원천(트랙 순번 t · 그 트랙 채널 c — music-pd-io가 읽음) · 모으는 입력 블록(64 × nin, 칸 = 절대 프레임 % 64) · 지금 블록 첫 프레임(입력이 있을 때 — 64 격자) · 받지 못한 설정 이유 */
-    nin: number; nout: number; ins: { t: number; c: number }[]; inb: Float32Array; blk: number; ioNote: string
+    /** RUE P1-io: [adc~] 입력 수 · [dac~] 출력 수 · 입력마다 원천(트랙 t · 채널 c) · 모으는 입력 블록(64 × nin, 칸 = 절대 프레임 % 64) · 지금 블록 첫 프레임(입력이 있을 때 — 64 격자) · 받지 못한 설정 이유 */
+    nin: number; nout: number; ins: { t: number; c: number }[]; inb: Float32Array; blk: number; ioNote: string; rec?: { id: string; beat0: number; bpm: number } | null
     /** 검토 D2: 체인 효과를 지나나(작품 표지 MusicPd.fx — music-dsp가 읽음) */ fx: boolean
     trap?: boolean }
   /** 패치에 있는 [s cw_out_…]·[send cw_out_…](같은 Pd 물체 — SEMPORT-05)를 모두 듣기(지은 뒤 — 정규식 없이 훑음 · 새 이름만 글이 생김) */
@@ -224,7 +224,7 @@ export function pdKernel(SR: number, getModule: () => WasmModule | null, boot = 
   function setIo(p: P, g: any) {
     const ins = Array.isArray(g.ins) ? g.ins.slice(0, PD_MAXCH).map((x: any) => ({ t: Number.isInteger(x?.t) ? x.t : -1, c: Number.isInteger(x?.c) ? x.c : 0 })) : []
     const nin = ins.length, nout = Number.isInteger(g.outs) ? Math.max(2, Math.min(PD_MAXCH, g.outs)) : 2
-    p.ins = ins; p.fx = g.fx === true
+    p.ins = ins; p.fx = g.fx === true; p.rec = g.rec && typeof g.rec.id === 'string' ? g.rec : null // D3: '@mic-rec' 녹음 자산(music-pd-io가 읽음)
     if (nin === p.nin && nout === p.nout) return
     if (!p.eng!.io(nin, nout)) { p.ioNote = NOTE_IO; return } // 예전 wasm: 예전 길 그대로(스테레오 · 입력 없음)
     // 검토 D4: 칸을 새로 잡을 때 겹치는 채널은 옮김(입력 수가 바뀌어도 이어지는 입력에 무음 없음 · 출력 수가 바뀌어도 지금 블록의 L·R 그대로 · p.at 그대로)

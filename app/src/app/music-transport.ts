@@ -82,6 +82,11 @@ export class MusicTransport {
   /** 처리기가 계획한 이벤트 일련번호(n)와 편집 기록 — 편집 뒤에 새로 계획한 것을 편집 전 계획과 가려 보기 위해(시험·진단) */
   edits: { cutTick: number; sentFrom: number; frame: number }[] = []
   vol = 0.3
+  /** D3: 마이크 모니터링 허락(런타임 — 작품·Undo에 없음). 거짓이면 마이크 실시간이 닿는 트랙은 스피커로 안 감(music-graph micFedTracks) */
+  micMonitor = false
+  /** D3 M3: 지운 녹음 — 처리기에 보낸 PCM도 버림(다시 보내지 않음: 세션 메모리에서도 지워져 있어야) */
+  dropSample(assetId: string) { for (const k of [...this.sentSamples]) if (k.startsWith(`${assetId}:`)) this.sentSamples.delete(k); this.post({ kind: 'drop', id: assetId }) }
+  setMicMonitor(on: boolean) { if (this.micMonitor === on) return; this.micMonitor = on; this.post({ kind: 'mic', monitor: on }); this.emit() }
 
   private makeContext: () => AudioContext
   /** RUE P1.5: 공용 소리 장치(그래프 소리와 같은 AudioContext 하나 — shared-audio.ts). 주면 makeContext 대신 그것 · 처리기 입력 하나 = 앱 그래프 소리 버스(Pd [adc~] '@app') */
@@ -96,13 +101,14 @@ export class MusicTransport {
       const ctx = this.shared ? this.shared.context() : this.makeContext()
       this.epoch++
       await ctx.audioWorklet.addModule(workletUrl('cw-music'))
-      const node = new AudioWorkletNode(ctx, 'cw-music', { numberOfInputs: this.shared ? 1 : 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { epoch: this.epoch } })
-      if (this.shared) { this.shared.bus(ctx).connect(node); this.shared.hold('music', true) } // RUE P1.5: 앱 그래프 소리 → 처리기 입력(같은 장치라 같은 렌더 묶음 — 더한 지연 0) · 음악이 쓰는 동안 그래프 소리를 꺼도 장치를 쉬게 하지 않음
+      const node = new AudioWorkletNode(ctx, 'cw-music', { numberOfInputs: this.shared ? 2 : 0, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { epoch: this.epoch } })
+      if (this.shared) { this.shared.bus(ctx).connect(node, 0, 0); this.shared.micBus(ctx).connect(node, 0, 1); this.shared.hold('music', true) } // D3: 둘째 입력 = 마이크 버스(Pd '@mic' — 권한·Live일 때만 mic-device가 소스를 이음) // RUE P1.5: 앱 그래프 소리 → 처리기 입력(같은 장치라 같은 렌더 묶음 — 더한 지연 0) · 음악이 쓰는 동안 그래프 소리를 꺼도 장치를 쉬게 하지 않음
       const volume = ctx.createGain(), limiter = ctx.createDynamicsCompressor()
       volume.gain.value = Math.min(MAX_VOLUME, this.vol); limiter.threshold.value = -12; limiter.ratio.value = 12
       node.connect(volume).connect(limiter).connect(ctx.destination)
       const epoch = this.epoch
       node.port.onmessage = (m) => this.onMessage(m.data as Record<string, unknown>, epoch)
+      if (this.micMonitor) node.port.postMessage({ kind: 'mic', epoch, monitor: true }) // D3: 새 처리기도 지금 허락 그대로(작품이 아니라 런타임)
       // CARDINAL-WASM-01: 카디널 엔진 wasm 모듈을 처리기에 — 오면 처리기가 그래프를 다시 지어 카디널 트랙이 소리를 냄
       void loadCardinal().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'cardinal-wasm', epoch, bytes: cardinalBytes() }) /* 모듈 자체는 처리기 쪽에서 풀리지 않아(messageerror — Chrome 실측) 바이트를 보내 처리기에서 컴파일 */; this.cardinal = 'sent' } catch (e) { this.cardinal = `post failed: ${e instanceof Error ? e.message : String(e)}` } this.emit() })
       void loadPd().then((mod) => { if (!mod || this.node !== node) return; try { node.port.postMessage({ kind: 'pd-wasm', epoch, bytes: pdBytes() }) } catch { /* 처리기가 닫힘 — 다음 켜기 때 다시 */ } }) // PD-LITE-01

@@ -339,5 +339,19 @@ body, .workstation { background: var(--bg); color: var(--text); }
 [data-testid="principle-taker"] { max-height: min(30vh, 280px); overflow: auto; align-content: flex-start; }
 .td-structure-row { min-height: 180px; }
 /* MIC-INPUT-01: 마이크 켜짐 표시 — 어느 화면에서나 보이게 오른쪽 아래에 고정 */
-.mic-badge { position: fixed; right: 12px; bottom: 34px; z-index: 60; display: inline-flex; gap: 8px; align-items: center; padding: 3px 8px; font-size: 12px; color: var(--text); background: var(--raised-2); border: 1px solid #a33; border-radius: 4px; }
+.mic-badge { position: fixed; right: 12px; bottom: 6px; z-index: 2147483600; display: inline-flex; gap: 8px; align-items: center; padding: 3px 8px; font-size: 12px; color: var(--text); background: var(--raised-2); border: 1px solid #a33; border-radius: 4px; }
 .mic-badge button { min-height: 0; padding: 0 6px; font-size: 11px; }
+/* D3 M4: 줄 안 배지 = 그 줄의 한 칸(겹침 없음) · 위 층으로(줄을 덮는 것이 남아도 끄기는 눌림) · 줄을 덮던 화면은 줄 높이만큼 올라감 */
+.manual-heading > span.mic-slot { display: inline-flex; flex: none; margin-left: auto; }
+.manual-heading > .mic-slot:empty { display: none; }
+.mic-badge.in-bar { position: relative; right: auto; bottom: auto; z-index: 2147483600; padding: 0 6px; height: 20px; box-sizing: border-box; white-space: nowrap; }
+:root:has(.mic-badge.in-bar) .music-shell { bottom: var(--cw-bar-h, 24px); }
+:root:has(.mic-badge.in-bar) :is(.ai-collab, .ai-collab-note) { bottom: calc(16px + var(--cw-bar-h, 24px)); }
+:root:has(.mic-badge.in-bar) .manual-placeholder { bottom: calc(30px + var(--cw-bar-h, 24px)); }
+/* 뜬 배지(설명 줄이 숨었을 때): 아래 띠를 비움 */
+:root:has(.mic-badge:not(.in-bar)) .music-shell { bottom: 44px; }
+:root:has(.mic-badge:not(.in-bar)) .world-timeline { bottom: 44px; }
+:root:has(.mic-badge:not(.in-bar)) :is(.ai-collab, .ai-collab-note) { bottom: 60px; }
+:root:has(.mic-badge:not(.in-bar)) .music-open { bottom: 52px; }
+.meter-mic-held { display: inline-flex; align-items: center; gap: 3px; }
+.meter-mic-held small { font-size: 10px; line-height: 1; color: #e88; white-space: nowrap; }

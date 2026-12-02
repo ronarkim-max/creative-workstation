@@ -11,10 +11,13 @@
  */
 import { musicTransport } from './music-shared.ts'
 
-export interface Recording { L: Float32Array; R: Float32Array; sampleRate: number; dropped: number; startFrame: number; ended: 'processor' | 'timeout' }
+export interface Recording { L: Float32Array; R: Float32Array; sampleRate: number; dropped: number; startFrame: number; ended: 'processor' | 'timeout'
+  /** D3 Capture: 녹음 시작 때 작품 위치(박 — 처리기 플레이어 시계) · 무엇을 녹음했나(master = 들은 그대로 · mic = 마이크 DSP 전 입력) */ beat0?: number; source?: 'master' | 'mic' }
 export interface RecTransport {
   recListener: ((d: Record<string, unknown>) => void) | null
   recPost(msg: Record<string, unknown>, transfer?: Transferable[]): void
+  /** D3: 지금 처리기 녹음 칸을 쓰는 녹음기(들은 그대로 · 마이크 Capture — 칸이 하나라 서로 막음) */
+  recOwner?: unknown
   readonly recordable: boolean
   readonly sampleRate: number
   readonly state: string
@@ -33,18 +36,26 @@ export class MusicRecorder {
   private listeners = new Set<() => void>()
   private view = { on: false, seconds: 0 }
   private t: RecTransport
-  constructor(t: RecTransport = musicTransport) { this.t = t }
+  /** D3: source 'mic' = 처리기 둘째 입력(마이크 · DSP 전 — Capture) · guard = 시작을 막는 이유(있으면 'blocked' · blockedWhy) */
+  private source: 'master' | 'mic'
+  constructor(t: RecTransport = musicTransport, source: 'master' | 'mic' = 'master') { this.t = t; this.source = source }
+  guard: (() => string | null) | null = null
+  blockedWhy = ''
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getView = () => this.view
   private set(v: Partial<typeof this.view>) { this.view = { ...this.view, ...v }; for (const f of this.listeners) f() }
   /** 녹음 시작(재생 중일 때만). 재생이 멈추면 저절로 멈추고 onStopped로 넘김 */
-  start(onStopped: (r: Promise<Recording>) => void): 'started' | 'not-playing' | 'busy' {
+  start(onStopped: (r: Promise<Recording>) => void): 'started' | 'not-playing' | 'busy' | 'blocked' {
     if (this.view.on) return 'busy'
     if (!this.t.recordable) return 'not-playing'
+    if (this.t.recListener && this.t.recOwner !== undefined && this.t.recOwner !== this) return 'busy' // D3: 처리기 녹음 칸은 하나 — 다른 녹음기(들은 그대로 ↔ Capture)가 쓰는 중이면 덮지 않음
+    const why = this.guard?.() ?? null; this.blockedWhy = why ?? ''
+    if (why) return 'blocked'
     const s: Session = { id: ++this.seq, rate: this.t.sampleRate, chunks: [], frames: 0, done: null, timer: null, finished: false }
     this.sessions.set(s.id, s); this.active = s
+    this.t.recOwner = this
     this.t.recListener = (d) => this.onMsg(d) // 하나의 받는 쪽이 id로 세션을 고름(끝나지 않은 앞 세션도 그대로 받음)
-    this.t.recPost({ kind: 'rec-start', id: s.id, size: CHUNK, pool: POOL })
+    this.t.recPost({ kind: 'rec-start', id: s.id, size: CHUNK, pool: POOL, source: this.source })
     this.set({ on: true, seconds: 0 })
     this.unsub = this.t.subscribe(() => { if (this.t.state !== 'playing' && this.view.on) onStopped(this.stop()) })
     return 'started'
@@ -57,7 +68,7 @@ export class MusicRecorder {
       s.chunks.push([L.slice(0, n), R.slice(0, n)]); s.frames += n
       if (n === L.length && this.active === s) this.t.recPost({ kind: 'rec-buf', id: s.id, L, R }, [L.buffer, R.buffer]) // 다 쓴 조각은 그 세션에 돌려줌(처리기가 다시 씀)
       if (this.active === s) { const sec = Math.floor((s.frames / s.rate) * 10) / 10; if (sec !== this.view.seconds) this.set({ seconds: sec }) }
-    } else if (d.kind === 'rec-end') this.finish(s, { sampleRate: (d.sampleRate as number) || s.rate, dropped: (d.dropped as number) || 0, startFrame: (d.start as number) || 0, ended: 'processor' })
+    } else if (d.kind === 'rec-end') this.finish(s, { sampleRate: (d.sampleRate as number) || s.rate, dropped: (d.dropped as number) || 0, startFrame: (d.start as number) || 0, ended: 'processor', ...(typeof d.beat0 === 'number' ? { beat0: d.beat0 } : {}), source: d.source === 'mic' ? 'mic' : 'master' })
   }
   private finish(s: Session, o: Omit<Recording, 'L' | 'R'>) {
     if (s.finished) return
@@ -67,7 +78,7 @@ export class MusicRecorder {
     let k = 0; for (const [a, b] of s.chunks) { L.set(a, k); R.set(b, k); k += a.length }
     s.chunks = []
     this.sessions.delete(s.id)
-    if (!this.sessions.size && this.t.recListener) this.t.recListener = null
+    if (!this.sessions.size && this.t.recListener && this.t.recOwner === this) { this.t.recListener = null; this.t.recOwner = undefined }
     s.done?.({ L, R, ...o }); s.done = null
   }
   /** 멈추고 녹음한 것을 받음(처리기가 남은 조각과 끝 알림을 보낸 뒤) */

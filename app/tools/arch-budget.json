@@ -17,6 +17,7 @@
   "app/src/model/commands.ts": 40300,
   "app/e2e/blend-embed-real.spec.ts": 42000,
   "app/src/app/blend-client.ts": 41500,
-  "app/src/worklets/music-dsp.ts": 40200
+  "app/src/worklets/music-dsp.ts": 40200,
+  "desktop/cm-task-route.test.cjs": 41000
  }
 }

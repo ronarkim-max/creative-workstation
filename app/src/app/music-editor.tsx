@@ -36,6 +36,7 @@ import { arrangeView } from './arrange-view-state.ts'
 import { arrangementEnd, barBeat, lensIn, lensOut, playingAt } from '../model/music-arrange.ts'
 import { ClipRow, SeqKindPick } from './music-piano-roll.tsx' // SEQ-TYPES-01
 import { SeqExtras } from './music-seq-extras.tsx'
+import { useMicHeld } from './mic-held.ts'
 import { seqOutRun } from './seq-out-run.ts'
 import { paintPlayheads } from './music-seq-view.ts'
 import { defaultRack } from '../model/music-rack.ts'
@@ -59,6 +60,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
   // ARRANGE-01: 편곡에서 고른 클립이 자기 내용을 가지면, 아래 편집 칸은 그 내용을 트랙 패턴 자리에 끼운 '보는 음악'을 고친다(렌즈 — model/music-arrange.ts). 재생·내보내기는 늘 진짜 음악(raw)
   const arr = useSyncExternalStore(arrangeView.subscribe, arrangeView.get), lens = arr.sel
   const music = useMemo(() => lensIn(raw, lens), [raw, lens])
+  const micHeld = useMicHeld(raw) // D3: 모니터링 꺼짐 트랙(엔진과 같은 규칙)
   const busy = !!snap.gesture
   const [note, setNote] = useState('')
   const [sel, setSel] = useState<Sel | null>(null)
@@ -266,7 +268,7 @@ export function MusicEditor({ store, onClose }: { store: DocumentStore; onClose:
                 <input className="music-name" aria-label={`트랙 ${ti + 1} 이름`} value={t.name} maxLength={80} onChange={(e) => apply((m) => updateTrack(m, t.id, { name: e.target.value }), '트랙 이름')} />
                 <button className="seq-ms" aria-pressed={t.mute} aria-label={`${t.name} 뮤트`} onClick={() => apply((m) => updateTrack(m, t.id, { mute: !t.mute }), `뮤트 · ${t.name}`)}>M</button>
                 <button className="seq-ms" data-kind="solo" aria-pressed={t.solo} aria-label={`${t.name} 솔로`} onClick={() => apply((m) => updateTrack(m, t.id, { solo: !t.solo }), `솔로 · ${t.name}`)}>S</button>
-                <span className="seq-meter"><TrackMeter trackId={t.id} h={24} label={t.name} /></span>
+                <span className="seq-meter"><TrackMeter trackId={t.id} h={24} label={t.name} held={micHeld.has(t.id)} /></span>
               </div>
               <div className="seq-head-meta">
                 <SeqKindPick api={api} track={t} />

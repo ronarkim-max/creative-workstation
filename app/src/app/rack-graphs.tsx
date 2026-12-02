@@ -143,10 +143,12 @@ export function LevelMeter({ peak, h = 120, label, scale = true }: { peak: numbe
 }
 
 /** 트랙 하나의 미터(보고의 meters = [트랙 id, 피크]) */
-export function TrackMeter({ trackId, h = 34, label }: { trackId: string; h?: number; label: string }) {
+export function TrackMeter({ trackId, h = 34, label, held = false }: { trackId: string; h?: number; label: string; held?: boolean }) {
   const rep = useMusicReport()
   const peak = rep?.meters.find(([id]) => id === trackId)?.[1] ?? 0
-  return <LevelMeter peak={peak} h={h} label={label} scale={false} />
+  if (!held) return <LevelMeter peak={peak} h={h} label={label} scale={false} />
+  // D3: 모니터링 꺼짐 — 스피커로는 0이지만 미터는 마이크 길을 셈(엔진 micMute) · 0(소리 없음)과 글로 구별
+  return <span className="meter-mic-held" data-testid="meter-mic-held" title="마이크가 닿는 트랙 — 모니터링을 허락하기 전에는 스피커로 안 나가요. 미터는 나갈 소리를 보여 줘요"><LevelMeter peak={peak} h={h} label={`${label} (모니터링 꺼짐 — 스피커로 안 나감)`} scale={false} /><small>모니터링 꺼짐</small></span>
 }
 
 /** 마스터: 단기 LUFS 기록(최근 30번 보고) + 지금 값 — 보고의 master */
