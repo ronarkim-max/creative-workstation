@@ -6,7 +6,9 @@
  */
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { ART, areaText, dump, tl, type Any, freshHome, importBlend, launch, openWork, setupDemoApp, settle, shot, stage, startBlank, teardownDemoApp, view } from './demo-real-kit.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ART, here, kit, areaText, dump, tl, type Any, freshHome, importBlend, launch, openWork, setupDemoApp, settle, shot, stage, startBlank, teardownDemoApp, view } from './demo-real-kit.ts'
 
 test.beforeAll(() => { test.setTimeout(300_000); setupDemoApp() })
 test.afterAll(teardownDemoApp)
@@ -129,4 +131,60 @@ test('DEMO-02 매체 연결(양방향): 앱 안 Pd 소리 크기 → 앱 안 Ble
     N.errors = errors
     expect(errors).toEqual([])
   } finally { dump('demo-02', N); console.log('DEMO-02', JSON.stringify(N)); await app.close().catch(() => undefined) }
+})
+
+const simCoh = (page: Page) => page.getByTestId('clean-result-canvas').getAttribute('data-sim').then((v) => (v ? Number(v.split(':')[1]) : NaN))
+async function cohOver(page: Page, ms: number) { const xs: number[] = []; const t0 = Date.now(); while (Date.now() - t0 < ms) { const c = await simCoh(page); if (Number.isFinite(c)) xs.push(c); await page.waitForTimeout(200) } return xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length) }
+
+test('DEMO-03 AI와 사람이 같은 작품: AI 후보 2개 → 사람이 하나만 채택 → 진짜 입자 계산이 바뀜 → 실행 취소 한 칸 = AI 적용 통째로', async () => {
+  test.setTimeout(400_000)
+  const N: Record<string, unknown> = {}
+  const cliLog = join(kit.root, 'cli-d3.log')
+  const { page, app, errors } = await launch({ CW_CLI_CLAUDE: here('./assets/ai/fake-claude-collab.cjs'), CW_FAKE_CLI_LOG: cliLog })
+  try {
+    await startBlank(page)
+    await openWork(page, ART('demo-03', 'project', 'demo-03.cw.json'))
+    await view(page, '결과')
+    await expect.poll(() => simCoh(page), { timeout: 60_000 }).not.toBeNaN()
+    N.cohBefore = await cohOver(page, 5000)
+    await shot(page, 'demo-03-1-open.png')
+    await view(page, '구조')
+    await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '입자 무리', exact: true }).click()
+    await page.keyboard.press('Control+i')
+    const dlg = page.getByRole('dialog', { name: 'AI와 함께' })
+    await expect(dlg).toContainText('입자 무리')
+    await dlg.getByLabel('AI와 함께 요청').fill('입자를 모아 줘, 덜 흩어지게')
+    await dlg.getByRole('button', { name: /에게 제안 받기$/ }).click()
+    const table = dlg.getByRole('table', { name: 'AI 제안 항목' })
+    await expect(table.getByRole('row')).toHaveCount(3, { timeout: 120_000 }) // 머리 + 후보 2개(Coupling · Noise)
+    await shot(page, 'demo-03-2-candidates.png')
+    await dlg.getByRole('checkbox', { name: /Noise.*쓰기/ }).uncheck() // 사람이 하나만 고름(부분 채택)
+    await dlg.getByRole('button', { name: '고른 것 적용' }).click()
+    await expect(dlg).toContainText('적용했어요')
+    const log = dlg.getByRole('log', { name: 'AI·사람 활동 기록' })
+    await expect(log).toContainText('적용 1/2개')
+    N.log = await log.innerText()
+    await shot(page, 'demo-03-3-adopted.png')
+    const calls = readFileSync(cliLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { offered: string[]; changes: unknown[] })
+    N.cli = calls
+    expect(calls.at(-1)!.changes).toHaveLength(2)
+    // 작품 값: Coupling 0.9(채택) · Noise 0.5(안 고름)
+    const insp = page.getByLabel('Inspector')
+    const det = insp.locator('details').filter({ hasText: '상세 매개변수' }); if ((await det.getAttribute('open')) === null) await det.locator('summary').click()
+    await expect(insp.getByLabel('Coupling 값', { exact: true })).toHaveValue('0.9')
+    await expect(insp.getByLabel('Noise 값', { exact: true })).toHaveValue('0.5')
+    await page.keyboard.press('Escape')
+    await view(page, '결과')
+    N.cohAfter = await cohOver(page, 8000)
+    console.log('DEMO-03 coh', N.cohBefore, N.cohAfter)
+    expect(N.cohAfter as number, '진짜 입자 계산: 결합 0.1 → 0.9면 정렬도가 오름').toBeGreaterThan((N.cohBefore as number) + 0.15)
+    // 실행 취소 한 칸 = AI 적용 통째로
+    await view(page, '구조')
+    await page.getByRole('button', { name: /^실행 취소/ }).first().click()
+    await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '입자 무리', exact: true }).click()
+    const det2 = insp.locator('details').filter({ hasText: '상세 매개변수' }); if ((await det2.getAttribute('open')) === null) await det2.locator('summary').click()
+    await expect(insp.getByLabel('Coupling 값', { exact: true })).toHaveValue('0.1')
+    N.errors = errors
+    expect(errors).toEqual([])
+  } finally { dump('demo-03', N); console.log('DEMO-03', JSON.stringify(N)); await app.close().catch(() => undefined) }
 })
