@@ -6,7 +6,13 @@
  * 보이스(W1 FX-07): 같은 음마다 [r cw_note]에 목록 `보이스 음높이 세기`(보이스 1..32 앱 배정 · 놓으면 세기 0) — [poly] 꼴이라 [route 1 2 …]·[unpack]·[clone -s 1 …]으로 받음.
  * 시각(W1 FX-08): 음 켬/끔은 블록 안 오프셋과 함께 Pd 시계로 감 — 표본 정확은 [vline~]처럼 Pd 논리 시간을 쓰는 패치만. [sig~]·[line~]은 Pd 규칙대로 블록 단위(pd-kernel.ts).
  */
-export interface MusicPd { patch: string }
+/**
+ * D1(2026-12-02 승인): source = 손실 없는 .pd 정본(있으면 patch는 그 실행 글 — pd-record.ts pdRuntime) · defs/use = abstraction·clone 정의 판(pd-defs.ts).
+ * 없으면 예전 그대로(patch 하나가 정본 — 평평한 FUDI).
+ */
+export interface MusicPd { patch: string; source?: string; defs?: PdDef[]; use?: Record<string, number> }
+
+import { pdStoreProblems, type PdDef } from './pd-defs.ts'
 
 export const PD_PATCH_MAX = 64000
 
@@ -51,20 +57,29 @@ export function fudiStatements(patch: string): string[] {
 export function pdProblems(c: unknown, at: string): string[] {
   const out: string[] = []
   if (!c || typeof c !== 'object' || Array.isArray(c)) return [`${at}: 객체가 아님`]
-  for (const k of Object.keys(c)) if (k !== 'patch') out.push(`${at}.${k}: 모르는 칸`)
+  for (const k of Object.keys(c)) if (!PD_KEYS.has(k)) out.push(`${at}.${k}: 모르는 칸`)
   const patch = (c as { patch?: unknown }).patch
   if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
+  const derived = (c as { source?: unknown }).source !== undefined
+  const tables = new Set(derived ? [...patch.matchAll(/(?:^|[;\n]\s*)(?:__send \S+ )?obj -?\d+ -?\d+ table (\S+)/g)].map((m) => m[1]!) : [])
   if (patch.length > PD_PATCH_MAX) out.push(`${at}.patch: ${PD_PATCH_MAX}자까지`)
   // oxlint-disable-next-line no-control-regex -- 탭·줄바꿈만 허락하는 ASCII 검사
   if (/[^\x09\x0a\x0d\x20-\x7e]/.test(patch)) out.push(`${at}.patch: ASCII 글만(Pd FUDI)`)
   fudiStatements(patch).forEach((st, i) => {
-    const w = st.split(/\s+/)
+    let w = st.split(/\s+/)
+    // D1 실행 글(source에서 나온 것)만: `__send pd-이름 <머리말>…`(하위 패치 안) · `__send 표이름 수…`(배열 값) — 다른 받는 이름·실시간 명령은 여전히 막음
+    if (w[0] === '__send' && derived) {
+      if (/^pd-[A-Za-z_][\w.-]*$/.test(w[1] ?? '') && (HEADS.has(w[2]!) || w[2] === 'rename')) { if (w[2] === 'rename') return; w = w.slice(2) }
+      else if (tables.has(w[1] ?? '') && w.slice(2).every((x) => /^-?[\d.e+-]+$/.test(x))) return
+      else { out.push(`${at}.patch ${i + 1}번째 문장: 하위 패치(pd-이름)·배열 값 밖의 __send`); return }
+    }
     if (!HEADS.has(w[0]!)) out.push(`${at}.patch ${i + 1}번째 문장: 모르는 명령 "${st.slice(0, 40)}"`)
     else if (w[0] === 'connect' || w[0] === 'disconnect') { if (w.length !== 5 || !w.slice(1).every((x) => /^\d{1,5}$/.test(x))) out.push(`${at}.patch ${i + 1}번째 문장: connect a 출구 b 입구`) }
     else if (w[0] !== 'clear' && w[0] !== 'coords' && w[0] !== 'array' && !(w.length >= 3 && /^-?\d{1,5}$/.test(w[1]!) && /^-?\d{1,5}$/.test(w[2]!))) out.push(`${at}.patch ${i + 1}번째 문장: ${w[0]} x y …`)
   })
-  return out
+  return [...out, ...pdStoreProblems(c as MusicPd, at)]
 }
+const PD_KEYS = new Set(['patch', 'source', 'defs', 'use'])
 
 /** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */
 export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string

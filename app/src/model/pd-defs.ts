@@ -1,0 +1,125 @@
+/**
+ * D1 abstraction·clone 정의(명세 D1 3절): 외부 원본은 **읽기 전용** — 작품 사본과 SHA-256을 기록하고, 정의 수정 = 새 판, 참조 교체는 명시적.
+ *
+ * 저장 꼴(작품 music.tracks[].pd):
+ *   source?: string                 — 손실 없는 .pd 정본(pd-record.ts). 있으면 patch는 그 실행 글(pdRuntime)이어야 한다(정본 하나).
+ *   defs?:   PdDef[]                — 정의 판들(이름·판·글·sha256·원본 경로와 원본 sha256)
+ *   use?:    { [이름]: 판 }          — 이 트랙이 쓰는 판(abstraction·clone이 가리키는 정의). 바꾸면 = 참조 교체(명시적 한 칸)
+ * ASSUMPTION D1-PIN-TRACK: 판 고정은 트랙(패치) 단위 — Pd도 한 패치 안 같은 이름은 같은 파일. 복제 하나만 다른 구조가 필요하면 새 이름 정의(명시적 분기).
+ */
+import { parsePd, pdRuntime } from './pd-record.ts'
+
+export interface PdDef {
+  name: string
+  version: number
+  /** 작품 사본(.pd 글) */
+  text: string
+  sha256: string
+  /** 들여온 외부 원본 — 경로와 들일 때의 sha256(원본은 읽기만 · 다시 쓰지 않음) */
+  origin?: { path: string; sha256: string }
+  /** 어느 판에서 고쳐 나왔나 */
+  from?: number
+}
+export interface PdStore { patch: string; source?: string; defs?: PdDef[]; use?: Record<string, number> }
+
+export const PD_DEFS_MAX = 32
+export const PD_SOURCE_MAX = 256000
+const NAME = /^[A-Za-z_][\w.-]{0,63}$/
+
+// ------------------------------------------------------------------ SHA-256 (동기 · 순수 — 브라우저·Node 같은 답)
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2])
+export function sha256Hex(input: string | Uint8Array): string {
+  const msg = typeof input === 'string' ? new TextEncoder().encode(input) : input
+  const len = msg.length, total = ((len + 9 + 63) >> 6) << 6, buf = new Uint8Array(total)
+  buf.set(msg); buf[len] = 0x80
+  const dv = new DataView(buf.buffer)
+  dv.setUint32(total - 8, Math.floor(len / 0x20000000)); dv.setUint32(total - 4, (len << 3) >>> 0)
+  const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]), w = new Uint32Array(64)
+  const r = (x: number, n: number) => (x >>> n) | (x << (32 - n))
+  for (let o = 0; o < total; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4)
+    for (let i = 16; i < 64; i++) { const a = w[i - 15]!, b = w[i - 2]!; w[i] = (w[i - 16]! + (r(a, 7) ^ r(a, 18) ^ (a >>> 3)) + w[i - 7]! + (r(b, 17) ^ r(b, 19) ^ (b >>> 10))) >>> 0 }
+    let [a, b, c, d, e, f, g, hh] = h as unknown as number[]
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh! + (r(e!, 6) ^ r(e!, 11) ^ r(e!, 25)) + ((e! & f!) ^ (~e! & g!)) + K[i]! + w[i]!) >>> 0
+      const t2 = ((r(a!, 2) ^ r(a!, 13) ^ r(a!, 22)) + ((a! & b!) ^ (a! & c!) ^ (b! & c!))) >>> 0
+      hh = g; g = f; f = e; e = (d! + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0
+    }
+    h[0] = (h[0]! + a!) >>> 0; h[1] = (h[1]! + b!) >>> 0; h[2] = (h[2]! + c!) >>> 0; h[3] = (h[3]! + d!) >>> 0
+    h[4] = (h[4]! + e!) >>> 0; h[5] = (h[5]! + f!) >>> 0; h[6] = (h[6]! + g!) >>> 0; h[7] = (h[7]! + hh!) >>> 0
+  }
+  return [...h].map((x) => x.toString(16).padStart(8, '0')).join('')
+}
+
+// ------------------------------------------------------------------ 정의 다루기(순수 — 새 값을 돌려줌, 넣기는 music.set 한 칸)
+
+/** 외부 원본을 들임: 원본 글은 받기만(읽기 전용) — 작품 사본 판 1 + 원본 sha. 같은 이름이 이미 있으면 거절(교체는 명시적으로 새 판·참조 교체) */
+export function importDef(defs: readonly PdDef[], name: string, originalText: string, path: string): { ok: true; defs: PdDef[]; def: PdDef } | { ok: false; why: string } {
+  if (!NAME.test(name)) return { ok: false, why: '정의 이름: 글자로 시작, 64자까지' }
+  if (defs.some((d) => d.name === name)) return { ok: false, why: `정의 ${name}가 이미 있어요 — 새 판으로 고치거나 다른 이름으로` }
+  if (defs.length >= PD_DEFS_MAX) return { ok: false, why: `정의는 ${PD_DEFS_MAX}개까지` }
+  const sha = sha256Hex(originalText)
+  const def: PdDef = { name, version: 1, text: originalText, sha256: sha, origin: { path, sha256: sha } }
+  return { ok: true, defs: [...defs, def], def }
+}
+
+/** 정의 수정 = 새 판(옛 판은 그대로 남음 · 쓰는 판(use)은 바꾸지 않음 — 교체는 swapDef로 따로) */
+export function editDef(defs: readonly PdDef[], name: string, fromVersion: number, text: string): { ok: true; defs: PdDef[]; def: PdDef } | { ok: false; why: string } {
+  const base = defs.find((d) => d.name === name && d.version === fromVersion)
+  if (!base) return { ok: false, why: `정의 ${name}@${fromVersion}가 없어요` }
+  if (text === base.text) return { ok: false, why: '바뀐 것이 없어요' }
+  if (defs.length >= PD_DEFS_MAX) return { ok: false, why: `정의는 ${PD_DEFS_MAX}개까지` }
+  const version = Math.max(...defs.filter((d) => d.name === name).map((d) => d.version)) + 1
+  const def: PdDef = { name, version, text, sha256: sha256Hex(text), from: fromVersion, ...(base.origin ? { origin: base.origin } : {}) }
+  return { ok: true, defs: [...defs, def], def }
+}
+
+/** 참조 교체(명시적): 이 트랙이 쓰는 판을 바꿈 */
+export function swapDef(store: PdStore, name: string, version: number): { ok: true; store: PdStore } | { ok: false; why: string } {
+  if (!store.defs?.some((d) => d.name === name && d.version === version)) return { ok: false, why: `정의 ${name}@${version}가 없어요` }
+  if (store.use?.[name] === version) return { ok: false, why: '이미 그 판을 써요' }
+  return withSource({ ...store, use: { ...store.use, [name]: version } }, store.source ?? '')
+}
+
+/** 정본 글을 바꾼 새 저장 꼴 — patch는 늘 정본의 실행 글(정본 하나) */
+export function withSource(store: PdStore, source: string): { ok: true; store: PdStore } | { ok: false; why: string } {
+  const bad = parsePd(source).problems
+  if (bad.length) return { ok: false, why: bad.slice(0, 2).join(' · ') }
+  const rt = pdRuntime(source, store.use ?? {})
+  return { ok: true, store: { ...store, source, patch: rt.text } }
+}
+
+/** 저장 꼴 검사(pdProblems가 부름): source가 있으면 patch = 그 실행 글 · defs 모양 · sha 맞음 · use가 있는 판을 가리킴 */
+export function pdStoreProblems(c: PdStore, at: string): string[] {
+  const out: string[] = []
+  if (c.source !== undefined) {
+    if (typeof c.source !== 'string') return [`${at}.source: 글이 아님`]
+    if (c.source.length > PD_SOURCE_MAX) out.push(`${at}.source: ${PD_SOURCE_MAX}자까지`)
+    // oxlint-disable-next-line no-control-regex -- 탭·줄바꿈 밖 제어 문자만 막음(.pd 주석의 UTF-8은 원문 보존)
+    if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(c.source)) out.push(`${at}.source: 제어 문자`)
+    const p = parsePd(c.source).problems
+    if (p.length) out.push(`${at}.source: ${p[0]}`)
+    else if (pdRuntime(c.source, c.use ?? {}).text !== c.patch) out.push(`${at}.patch: source의 실행 글과 달라요(정본 하나 — source를 고치면 patch는 그 실행 글)`)
+  }
+  if (c.defs !== undefined) {
+    if (!Array.isArray(c.defs) || c.defs.length > PD_DEFS_MAX) return [...out, `${at}.defs: ${PD_DEFS_MAX}개까지의 목록`]
+    const seen = new Set<string>()
+    c.defs.forEach((d, i) => {
+      const w = `${at}.defs[${i}]`
+      if (!d || typeof d !== 'object' || !NAME.test(d.name ?? '') || !Number.isInteger(d.version) || d.version < 1 || typeof d.text !== 'string' || d.text.length > PD_SOURCE_MAX) { out.push(`${w}: name·version·text`); return }
+      if (seen.has(`${d.name}@${d.version}`)) out.push(`${w}: 같은 판이 둘`)
+      seen.add(`${d.name}@${d.version}`)
+      if (d.sha256 !== sha256Hex(d.text)) out.push(`${w}.sha256: 글과 맞지 않음`)
+      if (d.origin !== undefined && !(typeof d.origin.path === 'string' && d.origin.path.length <= 400 && /^[0-9a-f]{64}$/.test(d.origin.sha256 ?? ''))) out.push(`${w}.origin: path·sha256`)
+    })
+  }
+  if (c.use !== undefined) {
+    if (!c.use || typeof c.use !== 'object' || Array.isArray(c.use)) out.push(`${at}.use: 이름 → 판`)
+    else for (const [k, v] of Object.entries(c.use)) if (!c.defs?.some((d) => d.name === k && d.version === v)) out.push(`${at}.use.${k}: 없는 판 ${String(v)}`)
+  }
+  return out
+}
