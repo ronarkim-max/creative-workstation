@@ -21,9 +21,12 @@ extern t_class *text_class; /* g_text.c — 만들기에 실패한 상자(빨간
 #define PDE_MAXFRAMES 4096
 #define PDE_BUF (256 * 1024)
 #define PDE_OUTQ 256
+/* RUE P1-io(Pd 통합 엔진 계획 §8): [adc~] 입력·다채널 [dac~] 출력 상한. 처음은 예전 그대로 입력 0 · 출력 2(pde_init) — pde_io로 바꿀 때만 다름 */
+#define PDE_MAXCH 8
 
-static float pde_in[PDE_MAXFRAMES * 2];
-static float pde_out[PDE_MAXFRAMES * 2];
+static float pde_in[PDE_MAXFRAMES * PDE_MAXCH];
+static float pde_out[PDE_MAXFRAMES * PDE_MAXCH];
+static int pde_nin = 0, pde_nout = 2;
 static char pde_buf[PDE_BUF];      /* 들어오는 글(FUDI·패치 글) */
 static char pde_reply[PDE_BUF];    /* 나가는 글(구조 JSON·인쇄) */
 static char pde_log[16384]; static int pde_loglen = 0;
@@ -235,6 +238,18 @@ char *pde_replybuf(void) { return pde_reply; }
 float *pde_outbuf(void) { return pde_out; }
 int pde_maxframes(void) { return PDE_MAXFRAMES; }
 int pde_blocksize(void) { return libpd_blocksize(); }
+/* RUE P1-io: 입력·출력 채널 수(입력 0..PDE_MAXCH · 출력 2..PDE_MAXCH). 같으면 아무것도 안 함(1). 다르면 libpd_init_audio → Pd가 소리 칸을 다시 잡고
+   DSP 사슬을 다시 짬(s_audio.c sys_setchsr → canvas_update_dsp — 할당 있음: 그리기 밖, 트랙 설정이 바뀔 때만 부름). 돌려줌 1 · 0 잘못·준비 안 됨.
+   교차 배치: pde_audioin = [표본0 ch0, 표본0 ch1, …] (nin개씩) · pde_outbuf = nout개씩(libpd_process_float 그대로) */
+int pde_io(int nin, int nout) {
+  if (!pde_ready || nin < 0 || nin > PDE_MAXCH || nout < 2 || nout > PDE_MAXCH) return 0;
+  if (nin == pde_nin && nout == pde_nout) return 1;
+  libpd_init_audio(nin, nout, pde_rate); pde_nin = nin; pde_nout = nout;
+  return 1;
+}
+int pde_chans(int which) { return which ? pde_nout : pde_nin; }
+int pde_maxch(void) { return PDE_MAXCH; }
+float *pde_audioin(void) { return pde_in; }
 
 static void pde_set_dsp(int on) {
   t_atom a; SETFLOAT(&a, on ? 1 : 0);
@@ -399,7 +414,7 @@ int pde_take(void) {
   return k;
 }
 
-/* n 프레임(블록 크기의 배수) 그리기 → pde_out(스테레오 교차). DSP가 꺼져 있으면 0. */
+/* n 프레임(블록 크기의 배수) 그리기 → pde_out(출력 채널 수만큼 교차 — 처음은 스테레오) · 입력은 pde_in(입력 채널 수만큼 교차). DSP가 꺼져 있으면 0. */
 int pde_render(int n) {
   int bs = libpd_blocksize(), ticks;
   if (!pde_ready || n <= 0 || n > PDE_MAXFRAMES || n % bs) return 0;
