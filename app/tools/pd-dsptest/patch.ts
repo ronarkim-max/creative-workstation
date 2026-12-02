@@ -3,63 +3,80 @@
  * 원본 글은 절대 고치지 않는다: 모든 함수는 새 글을 돌려준다.
  * 경로(path): 맨 위 캔버스(pd-canvas)의 상자 번호 "3", 하위 패치 안이면 "3/1" (Pd의 객체 번호 = 만든 순서).
  */
-import { fudiStatements } from '../../src/model/music-pd.ts'
+import { parsePd, type PdDoc } from '../../src/model/pd-record.ts'
 
-export interface PdBox { index: number; head: string; atoms: string[]; text: string; cls: string; sub?: PdCanvas }
-export interface PdCanvas { name: string; boxes: PdBox[]; connections: [number, number, number, number][]; extra: string[] }
-
-const BOX_HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text'])
+export interface PdBox { index: number; head: string; atoms: string[]; text: string; cls: string; sub?: PdCanvas
+  /** D1: 이 상자 뒤에 딸린 원문 레코드(배열의 #A 값 · 하위 캔버스의 #X coords) — 실행 글에 그대로 */ tail?: string[] }
+export interface PdCanvas { name: string; boxes: PdBox[]; connections: [number, number, number, number][]; extra: string[]
+  /** D1: 하위 캔버스의 #N canvas 머리 원자(없으면 기본) */ head?: string[] }
 
 /** .pd 파일 글이면 true("#N canvas"로 시작) */
 export const isPdFile = (t: string) => /^\s*#N\s+canvas/.test(t)
 
-/** 글 → 캔버스 나무. .pd 꼴의 하위 패치(#N canvas … #X restore x y pd 이름)도 받는다. */
+/**
+ * 글 → 캔버스 나무. 읽기는 앱 정본 읽개(src/model/pd-record.ts parsePd — 손실 없는 레코드)를 그대로 쓴다(ICP: 읽개 하나 — 예전 따로 읽개는
+ * 공백을 줄이고 #X coords·#A·restore 자리를 잃었음). 앱 평평한 글(FUDI)도 같은 읽개.
+ */
 export function parsePatch(text: string): PdCanvas {
-  const root: PdCanvas = { name: 'pd-canvas', boxes: [], connections: [], extra: [] }
-  const stack: PdCanvas[] = [root]
-  const pdFile = isPdFile(text)
-  let first = pdFile
-  for (const raw of fudiStatements(text)) {
-    let s = raw.replace(/\s+/g, ' ').trim()
-    if (pdFile) {
-      if (s.startsWith('#N canvas')) {
-        if (first) { first = false; continue } // 파일 맨 위 캔버스 = pd-canvas 자신
-        stack.push({ name: '', boxes: [], connections: [], extra: [] }); continue
-      }
-      if (s.startsWith('#X restore')) {
-        const child = stack.pop()!; const parent = stack[stack.length - 1]!
-        const atoms = s.split(' ').slice(4) // #X restore x y pd 이름…
-        const x = s.split(' ')[2], y = s.split(' ')[3]
-        child.name = atoms[0] === 'pd' && atoms[1] ? `pd-${atoms[1]}` : ''
-        parent.boxes.push({ index: parent.boxes.length, head: 'obj', atoms: [x!, y!, ...atoms], text: atoms.join(' '), cls: atoms[0] ?? '', sub: child })
+  const d: PdDoc = parsePd(text)
+  const recAt = new Map(d.records.map((r) => [r.start, r])), recEnd = new Map(d.records.map((r) => [r.end, r]))
+  const build = (id: string, name: string): PdCanvas => {
+    const c = d.canvases.find((q) => q.canvasId === id)!
+    const cv: PdCanvas = { name, boxes: [], connections: [], extra: c.preserved.map((p) => p.text) }
+    const open = id ? d.records.find((r) => r.canvas === id && r.kind === 'canvas') : undefined
+    if (open) cv.head = open.atoms
+    for (const n of d.nodes.filter((q) => q.canvasId === id).sort((p, q) => p.index - q.index)) {
+      if (n.childCanvasId) {
+        const r = recEnd.get(n.sourceSpan[1])!, ch = d.canvases.find((q) => q.canvasId === n.childCanvasId)!
+        const sub = build(n.childCanvasId, ch.kind === 'subpatch' ? (ch.name ? `pd-${ch.name}` : '') : '')
+        const coords = d.records.filter((q) => q.canvas === n.childCanvasId && q.kind === 'coords').map((q) => q.atoms.join(' '))
+        cv.boxes.push({ index: n.index, head: 'obj', atoms: r.atoms.slice(1), text: r.atoms.slice(3).join(' '), cls: r.atoms[3] ?? '', sub, ...(coords.length ? { tail: coords } : {}) })
         continue
       }
-      if (s.startsWith('#X ')) s = s.slice(3)
-      else { stack[stack.length - 1]!.extra.push(s); continue } // #A 등(배열 내용) — 그대로 둠(아래 한계)
+      const r = recAt.get(n.sourceSpan[0])!
+      const k = d.records.indexOf(r), tail: string[] = []
+      for (let j = k + 1; j < d.records.length && d.records[j]!.kind === 'arraydata'; j++) tail.push(`#A ${d.records[j]!.atoms.join(' ')}`)
+      cv.boxes.push({ index: n.index, head: r.atoms[0]!, atoms: r.atoms.slice(1), text: n.text, cls: n.kind === 'obj' || n.kind === 'clone' || n.kind === 'abstraction' ? n.cls : r.atoms[0]!, ...(tail.length ? { tail } : {}) })
     }
-    const at = s.split(' '), head = at[0]!, cv = stack[stack.length - 1]!
-    if (head === 'connect' && at.length >= 5) { cv.connections.push([+at[1]!, +at[2]!, +at[3]!, +at[4]!]); continue }
-    if (BOX_HEADS.has(head)) {
-      const body = head === 'obj' || head === 'msg' || head === 'text' ? at.slice(3) : []
-      cv.boxes.push({ index: cv.boxes.length, head, atoms: at.slice(1), text: body.join(' '), cls: head === 'obj' ? body[0] ?? '' : head })
-      continue
-    }
-    cv.extra.push(s)
+    cv.connections = d.edges.filter((e) => e.canvasId === id).map((e) => [Number(e.from.split('/').pop()), e.outlet, Number(e.to.split('/').pop()), e.inlet])
+    return cv
   }
-  return root
+  return build('', 'pd-canvas')
 }
 
-/** 나무 → 앱 Pd 엔진(pde_fudi)에 넣을 FUDI. 하위 패치 안은 `__send pd-이름 …`(엔진 입구와 같은 뜻). */
-export function toFudi(c: PdCanvas): string {
+const hasSub = (c: PdCanvas): boolean => c.boxes.some((b) => !!b.sub)
+/**
+ * 나무 → 앱 Pd 엔진(pde_fudi)에 넣을 글. 하위 캔버스가 없으면 예전 평평한 FUDI 그대로.
+ * 있으면 앱 실행 글 판 2와 같은 꼴(`__pdx 1;` … .pd 레코드 … `__pdx 0;` — 엔진이 Pd 파일 읽기 길로 짓고 끝에 loadbang · src/model/pd-record.ts pdRuntime).
+ * 계측 네이티브 pd-serve도 같은 C이니 engine/puredata-lite/build-serve.sh로 다시 지은 판이어야 __pdx를 안다.
+ */
+export function toFudi(c: PdCanvas, form: 'pdx' | 'legacy' = 'pdx'): string {
   const out: string[] = []
-  const emit = (cv: PdCanvas, pre: string) => {
-    for (const b of cv.boxes) {
-      out.push(`${pre}${b.head} ${b.atoms.join(' ')};`)
-      if (b.sub) { if (!b.sub.name) throw new Error('이름 없는 하위 패치는 FUDI로 지을 수 없음'); emit(b.sub, `__send ${b.sub.name} `) }
+  if (hasSub(c) && form === 'legacy') { // __pdx를 모르는 옛 네이티브 pd-serve 판만(이름 있는 하위 패치 · 같은 이름이 둘이면 Pd와 다를 수 있음 — D1 검토 E1)
+    const em = (cv: PdCanvas, pre: string) => {
+      for (const b of cv.boxes) { out.push(`${pre}${b.head} ${b.atoms.join(' ')};`); if (b.sub) { if (!b.sub.name) throw new Error('이름 없는 하위 패치는 옛 판 FUDI로 지을 수 없음'); em(b.sub, `__send ${b.sub.name} `) } }
+      for (const k of cv.connections) out.push(`${pre}connect ${k.join(' ')};`)
     }
-    for (const k of cv.connections) out.push(`${pre}connect ${k.join(' ')};`)
+    em(c, ''); return out.join('\n') + '\n'
   }
-  emit(c, '')
+  if (!hasSub(c)) {
+    for (const b of c.boxes) out.push(`${b.head} ${b.atoms.join(' ')};`)
+    for (const k of c.connections) out.push(`connect ${k.join(' ')};`)
+    return out.join('\n') + '\n'
+  }
+  const emit = (cv: PdCanvas) => {
+    for (const b of cv.boxes) {
+      if (b.sub) {
+        out.push(`#N ${(b.sub.head ?? ['canvas', '0', '50', '450', '300', b.sub.name.replace(/^pd-/, '') || '(subpatch)', '0']).join(' ')};`)
+        emit(b.sub); for (const t of b.tail ?? []) out.push(`#X ${t};`)
+        out.push(`#X restore ${b.atoms.join(' ')};`)
+        continue
+      }
+      out.push(`#X ${b.head} ${b.atoms.join(' ')};`); for (const t of b.tail ?? []) out.push(`${t};`)
+    }
+    for (const k of cv.connections) out.push(`#X connect ${k.join(' ')};`)
+  }
+  out.push('__pdx 1;'); emit(c); out.push('__pdx 0;')
   return out.join('\n') + '\n'
 }
 
@@ -81,7 +98,7 @@ export function allBoxes(root: PdCanvas): { path: string; box: PdBox; canvas: Pd
   go(root, ''); return r
 }
 
-const clone = (c: PdCanvas): PdCanvas => ({ name: c.name, extra: [...c.extra], connections: c.connections.map((k) => [...k] as [number, number, number, number]), boxes: c.boxes.map((b) => ({ ...b, atoms: [...b.atoms], sub: b.sub ? clone(b.sub) : undefined })) })
+const clone = (c: PdCanvas): PdCanvas => ({ name: c.name, extra: [...c.extra], ...(c.head ? { head: [...c.head] } : {}), connections: c.connections.map((k) => [...k] as [number, number, number, number]), boxes: c.boxes.map((b) => ({ ...b, atoms: [...b.atoms], sub: b.sub ? clone(b.sub) : undefined, ...(b.tail ? { tail: [...b.tail] } : {}) })) })
 
 /** 프로브 = 어느 상자의 몇 번째 출구. id는 결과 이름. */
 export interface Probe { id: string; path: string; outlet?: number }

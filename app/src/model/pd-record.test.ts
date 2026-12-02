@@ -266,3 +266,14 @@ describe('D1 원본 보호 — 평평한 글만 아는 옛 길', () => {
     expect(!r.ok && r.error.message).toMatch(/\.pd 정본/)
   })
 })
+
+describe('D1 하위 패치 안 이름 찾기(앱 ↔ Pd 잇기)', () => {
+  it('[s cw_out_…] · [r cw_td_…] · 월드 레인 [r 이름]이 하위 패치 안에 있어도 보임(Pd 이름은 패치 전체에 하나)', async () => {
+    const { pdSendNames } = await import('../loop/pd-out.ts'), { pdTdNames } = await import('../loop/td-back.ts'), { pdLaneNames } = await import('./world-lanes.ts')
+    const src = ['#N canvas 0 50 450 300 12;', '#X obj 10 10 s cw_out_top;', '#N canvas 0 50 450 300 deep 0;', '#X obj 10 10 r cw_td_bright;', '#X obj 10 40 s cw_out_inner;', '#X obj 10 70 r sweep;', '#X connect 0 0 1 0;', '#X restore 10 40 pd deep;', ''].join('\n')
+    const rt = pdRuntime(src).text
+    expect(pdSendNames(rt).sort()).toEqual(['cw_out_inner', 'cw_out_top'])
+    expect([...pdTdNames(rt)]).toEqual(['bright'])
+    expect(pdLaneNames(rt)).toContain('sweep')
+  })
+})
