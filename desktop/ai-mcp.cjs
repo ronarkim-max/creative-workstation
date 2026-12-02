@@ -32,11 +32,11 @@ const { callApp, appNote } = require('./ai-mcp-app.cjs');
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
 const BLENDER_MCP_PORT = 9876;
 const { toolList, checkCall, MAX_CALLS, MAX_WRITE } = require('./cm-policy.cjs');
-const { FACADE_TOOLS, capsFrom, createFacade } = require('./cm-facade.cjs'); // CM-02 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview)
+const { FACADE_TOOLS, capsFrom, createFacade } = require('./cm-facade.cjs'); // CM-02 읽기 façade
 const { createSandbox } = require('./cm-sandbox.cjs');
 const cmLock = require('./cm-lock.cjs'); // CM-05: 직접 길 쓰기도 Code Mode run과 같은 자원 lock(섞이지 않게)
 const cmCtx = require('./cm-context.cjs'); // CMO-3 Adaptive Capability Context
-const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 façade(기본 꺼짐 — CW_CODE_MODE=hybrid-preview + CW_CODE_MODE_WRITE=1) // CM-01: 노출·인자·권한·소유권·호출 상한 = 공통 정책(Capability Broker와 같은 함수)
+const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 façade(켬·끔 = cm-setting.cjs)
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps, pdResyncIndex } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
@@ -124,7 +124,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     return out;
   }
 
-  // toolList(av) = cm-policy.cjs(CM-01 — 등록 정책 ∩ 실제 연결, broker registry와 같은 함수)
+  // toolList(av) = cm-policy.cjs(CM-01 — 등록 정책 ∩ 실제 연결 · broker와 같은 함수)
 
   /** 한 부름 시작: 다리 서버 + MCP 설정 파일. 쓸 MCP가 없으면 { used: false, why } */
   async function prepare({ apps, withApp = true, request = '' } = {}) {
@@ -259,6 +259,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
         const r = await hub({ server: 'blender', tool, args: kind === 'get_scene_info' ? {} : kind === 'get_object_info' ? { object_name: args.name } : { code: args.code }, timeout: 120 }, 140000).catch((e) => ({ ok: false, error: e.message }));
         rec.route = 'installed-mcp';
         if (r && r.ok) { if (kind === 'execute_code') run.writes.blender.push({ via: 'installed-mcp', at: rec.at, t: now() }); return done(r.text, !!r.isError); }
+        if (r && r.unknown && kind === 'execute_code') { run.writes.blender.push({ unknown: true, at: rec.at }); return { ...done(r.error, true), unknown: true }; } // 답 없음: 다시 안 보냄(두 번 돎)
         rec.route = 'direct'; rec.fallback = String((r && r.error) || '').slice(0, 200); // 설치한 MCP가 이번에 실패 → 같은 명령을 바로
       }
       const r = await car.internal({ type: 'mcp', action: 'command', command: { type: kind, params: kind === 'execute_code' ? { code: args.code } : kind === 'get_object_info' ? { name: args.name } : {} }, gen: { work: 'ai-mcp', seq: 0 } });

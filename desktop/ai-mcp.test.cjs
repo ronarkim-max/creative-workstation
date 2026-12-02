@@ -424,3 +424,32 @@ test('UNDO-WHY-01: 다 되돌리면 예전 그대로(ok · undoResult.ok)', asyn
   assert.match(u.detail, /Blender: 실행 전 장면으로/);
   assert.deepEqual(m.last().undoResult, { ok: true, partial: false, text: u.detail });
 });
+
+test('설치한 Blender MCP가 보낸 뒤 답이 없으면(unknown) 같은 코드를 사이드카에 다시 안 보냄 — 실행 1회 · 됐는지 모름 · 체크포인트로 되돌릴 쓰기로 셈 · 안 보낸 게 확실한 실패만 바로 보냄', async () => {
+  car = fakeCar();
+  let ran = 0, mode = 'unknown';
+  const hub = async (b) => {
+    if (b.list) return b.server === 'blender' ? { ok: true, tools: ['execute_blender_code'] } : { ok: false, error: 'no' };
+    if (b.tool === 'execute_blender_code') {
+      if (mode === 'unknown') { setTimeout(() => { ran++; car.addEntry(); }, 5); return { ok: false, unknown: true, error: '시간 안에 답이 없어요(140초) — 보낸 뒤라 그 프로그램에서 어디까지 됐는지 몰라요' }; } // 늦게 실행 · 답 없음
+      return { ok: false, error: 'no tool execute_blender_code on blender' }; // 부르기 전 실패(안 보냄이 확실)
+    }
+    return { ok: false, error: 'x' };
+  };
+  const m = createAiMcp({ hub, car, node: () => ({ command: process.execPath }) });
+  const p = await m.prepare({ apps: ['blender'], withApp: false });
+  try {
+    const run = m._run();
+    assert.equal(run.servers.blender.route, 'installed-mcp');
+    const r = await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy' });
+    await new Promise((res) => setTimeout(res, 30));
+    assert.equal(ran, 1, '실행 1회');
+    assert.equal(car.seen.filter((x) => x.action === 'command' && x.command.type === 'execute_code').length, 0, '사이드카에 다시 안 보냄');
+    assert.equal(r.isError, true); assert.equal(r.unknown, true); assert.match(r.text, /어디까지 됐는지 몰라요/);
+    assert.equal(run.writes.blender.length, 1, '됐을 수 있는 쓰기로 셈(되돌리기 대상)'); assert.equal(run.writes.blender[0].unknown, true);
+    mode = 'refused';
+    const r2 = await m._call(run, run.servers, 'blender_execute_code', { code: 'import bpy' });
+    assert.equal(r2.isError, false, '안 보낸 게 확실하면 같은 명령을 바로(예전 그대로)');
+    assert.equal(car.seen.filter((x) => x.action === 'command' && x.command.type === 'execute_code').length, 1);
+  } finally { await p.finish(); }
+});
