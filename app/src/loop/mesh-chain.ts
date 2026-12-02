@@ -80,7 +80,17 @@ export interface ChainStep {
   /** 박에 맞춰 예약(CW-302 공통 시간표) — 같은 박의 보내기는 같은 requestId */
   sched?: { requestId: string; beat?: number; status: string; accuracy?: string; within?: boolean | null }
 }
-export interface ChainEvent { id: string; gen: string; origin: { kind: 'read' | 'app' | 'beat' | 'side'; node?: NodeId; label: string; at: number }; steps: ChainStep[]; joins: string[] }
+export interface ChainEvent { id: string; gen: string; origin: { kind: 'read' | 'app' | 'beat' | 'side'; node?: NodeId; label: string; at: number }; steps: ChainStep[]; joins: string[]
+  /** D4(FC-7): 단계 상한(STEP_MAX)으로 지운 오래된 단계 수(끝난 단계만 지움 — 기다리는 단계는 남김) */ cut?: number }
+/** D4: 사건 하나의 단계 상한(고리 사건 하나가 끝없이 자라지 않게 — 지운 수는 cut으로 셈·보임) · 보관 사건 수 */
+export const STEP_MAX = 1000
+export const EVENT_KEEP = 200
+/**
+ * D4-T08 짝짓기 등급(관측 사실과 인과 짝짓기를 가름): confirmed = 다리가 적용을 확인함(그 보냄이 그 앱에 적용됨 — 다음 단계 인과는 아님) ·
+ * inferred = 다음 입력의 변화와 **시각 순서로** 짝지음(바깥 앱이 사건 ID를 돌려주지 않음 — 추정) · unknown = 그 밖(보냄만·예약·막힘·못 봄).
+ */
+export type Correlation = 'confirmed' | 'inferred' | 'unknown'
+export const correlationOf = (s: ChainStep): Correlation => (s.seenBy ? 'inferred' : s.state === 'applied' ? 'confirmed' : 'unknown')
 export const SEEN_MS = 3000
 const CAUSE_HIST = 256 // 받기마다 원인 차례(10 Hz 바뀜 25초 — 지연 기록 HISTORY_S 10초보다 김)
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-4 * Math.max(1, Math.abs(a))
@@ -89,6 +99,8 @@ export class ChainTracker {
   readonly ledger = new EventLedger('shown')
   private evs: ChainEvent[] = []
   private seq = 0
+  /** D4-T06: 보관 상한(EVENT_KEEP)으로 지운 사건 수 */
+  dropped = 0
   private cause = new Map<NodeId, { event: string; at: number }>()
   /** 받기마다 원인이 바뀐 차례(8차 mesh-delay: 지연된 보내기는 그 값을 읽은 때의 원인을 이어받음 — 지금 원인이 아니라) */
   private causeHist = new Map<NodeId, { event: string; at: number }[]>()
@@ -109,7 +121,7 @@ export class ChainTracker {
   event(id: string) { return this.evs.find((e) => e.id === id) }
   private open(kind: ChainEvent['origin']['kind'], label: string, at: number, node?: NodeId): ChainEvent {
     const e: ChainEvent = { id: `e${(++this.seq).toString(36)}`, gen: this.gen, origin: { kind, label, at, ...(node ? { node } : {}) }, steps: [], joins: [] }
-    this.evs.push(e); if (this.evs.length > 200) this.evs.splice(0, this.evs.length - 200)
+    this.evs.push(e); if (this.evs.length > EVENT_KEEP) { this.dropped += this.evs.length - EVENT_KEEP; this.evs.splice(0, this.evs.length - EVENT_KEEP) }
     return e
   }
   /** 받기 값 하나(받은 그대로 · 없으면 null) */
@@ -152,6 +164,10 @@ export class ChainTracker {
     const key = `${e.id}>${write}#${e.steps.length}`
     const step: ChainStep = { key, event: e.id, write, program, value, sentAt: at, state: opts.sched ? 'scheduled' : 'sent', ...(causes[0] ? { appMs: at - causes[0].at } : {}), ...(opts.traceId ? { traceId: opts.traceId } : {}), ...(opts.sched ? { sched: opts.sched } : {}) }
     e.steps.push(step)
+    if (e.steps.length > STEP_MAX) { // D4-T06: 가장 오래된 끝난 단계부터 지움(기다리는 단계는 남김) — 지운 수를 셈
+      const i = e.steps.findIndex((x) => x.state !== 'sent' && x.state !== 'applied' && x.state !== 'scheduled')
+      e.steps.splice(i >= 0 ? i : 0, 1); e.cut = (e.cut ?? 0) + 1
+    }
     const marks: Mark[] = []
     if (causes[0]) marks.push({ stage: 'input', clock: 'app', ms: causes[0].at, evidence: 'observed', note: '앞 단계 관찰·입력' })
     this.ledger.begin({ id: key, gen: this.gen, route: program }, marks[0] ?? { stage: 'send', clock: 'app', ms: at, evidence: 'sent' })
@@ -196,11 +212,12 @@ export class ChainTracker {
     for (let i = this.evs.length - 1; i >= 0 && xs.length < n; i--) for (const s of this.evs[i]!.steps) if (s.write === write && s.state === 'seen' && s.seenBy) xs.push(s.seenBy.at - s.sentAt)
     return stats(xs.reverse())
   }
-  reset() { this.evs = []; this.cause.clear(); this.causeHist.clear(); this.last.clear(); this.lastSent.clear(); this.superseded = 0; this.rests.clear() }
+  reset() { this.dropped = 0; this.evs = []; this.cause.clear(); this.causeHist.clear(); this.last.clear(); this.lastSent.clear(); this.superseded = 0; this.rests.clear() }
 }
 
 export type RowState = StepState | 'resting' | 'unreached' | 'waiting'
-export interface ChainRow { hop: Hop; step?: ChainStep; state: RowState; why: string }
+export interface ChainRow { hop: Hop; step?: ChainStep; state: RowState; why: string
+  /** D4: 이 사건 안에서 이 보내기를 지난 횟수(0 = 아직 안 지남 — 도달 못 함·기다림·쉼) */ visits: number }
 /**
  * 한 사건의 단계 줄: 사건 안 단계(보낸 차례) + 그 사건이 닿았어야 할 다음 단계(앞 단계의 받기에 이어진 보내기)를 '도달 못 함'으로.
  * 앞 단계가 아직 기다리는 중이면 그 뒤는 '기다림'. 쉬는 보내기(게이트 닫힘·값 없음)는 '쉼'과 그 이유.
@@ -211,16 +228,19 @@ export function chainRows(t: ChainTracker, ev: ChainEvent, hops: readonly Hop[])
     for (const h of hops) if (!done.has(h.write) && h.feeds.some((r) => reads.includes(r))) {
       done.add(h.write)
       const rest = t.rests.get(h.write)
-      rows.push({ hop: h, state: rest ? 'resting' : waiting ? 'waiting' : 'unreached', why: rest ? rest.why : why })
+      rows.push({ hop: h, state: rest ? 'resting' : waiting ? 'waiting' : 'unreached', why: rest ? rest.why : why, visits: 0 })
       reach(h.reads.map((r) => r.read), `앞 단계(${pn(h.program)})에 이 사건이 닿지 않음`, waiting)
     }
   }
-  for (const s of ev.steps) {
-    const h = hops.find((x) => x.write === s.write)
-    if (!h) { rows.push({ hop: { write: s.write, program: s.program as MeshProgram, reads: [], feeds: [] }, step: s, state: s.state, why: s.why ?? '' }); continue }
-    if (done.has(h.write)) continue
-    done.add(h.write)
-    rows.push({ hop: h, step: s, state: s.state, why: s.why ?? '' })
+  // D4(FC-7 · MESH_CHAIN_ROWS_FEATURE_MEMO): 보내기마다 그 사건의 **가장 최근 단계**(전에는 첫 단계만 — 고리가 도는 사건은 뒤 바퀴의 관찰·막힘이 안 보였음) + 지난 횟수.
+  //   줄 차례는 처음 지난 차례 그대로. 모든 방문은 chainVisits(전체 보기).
+  const latest = new Map<NodeId, ChainStep>(), count = new Map<NodeId, number>()
+  for (const s of ev.steps) { latest.set(s.write, s); count.set(s.write, (count.get(s.write) ?? 0) + 1) }
+  for (const s0 of ev.steps) {
+    if (done.has(s0.write)) continue
+    done.add(s0.write)
+    const s = latest.get(s0.write)!, h = hops.find((x) => x.write === s.write)
+    rows.push({ hop: h ?? { write: s.write, program: s.program as MeshProgram, reads: [], feeds: [] }, step: s, state: s.state, why: s.why ?? '', visits: count.get(s.write)! })
   }
   for (const r of [...rows]) {
     const s = r.step; if (!s) continue
@@ -233,3 +253,22 @@ export function chainRows(t: ChainTracker, ev: ChainEvent, hops: readonly Hop[])
   if (ev.origin.node) reach([ev.origin.node], '', false)
   return rows
 }
+
+/** D4-T01 전체 보기: 사건 안 모든 단계를 보낸 차례대로 — visit = 이 사건에서 그 보내기의 몇 번째 지남(같은 앱 방문을 빠짐없이 · '바퀴' 번호는 매기지 않음: 갈래가 있으면 근거가 없음) */
+export interface ChainVisit { step: ChainStep; visit: number; correlation: Correlation }
+export function chainVisits(ev: ChainEvent): ChainVisit[] {
+  const n = new Map<NodeId, number>()
+  return ev.steps.map((s) => { const v = (n.get(s.write) ?? 0) + 1; n.set(s.write, v); return { step: s, visit: v, correlation: correlationOf(s) } })
+}
+/** D4-T02 요약: 프로그램마다(처음 나온 차례) 최신 단계 · 단계 수 · **모든 방문의** 오류(막힘·못 봄 — 뒤 방문 것도) */
+export interface ChainSummary { program: string; steps: number; latest: ChainStep; errors: { state: 'blocked' | 'not-seen'; n: number }[] }
+export function chainSummary(ev: ChainEvent): ChainSummary[] {
+  const by = new Map<string, ChainSummary>()
+  for (const s of ev.steps) {
+    let x = by.get(s.program); if (!x) { x = { program: s.program, steps: 0, latest: s, errors: [] }; by.set(s.program, x) }
+    x.steps++; x.latest = s
+    if (s.state === 'blocked' || s.state === 'not-seen') { const e = x.errors.find((y) => y.state === s.state); if (e) e.n++; else x.errors.push({ state: s.state, n: 1 }) }
+  }
+  return [...by.values()]
+}
+
