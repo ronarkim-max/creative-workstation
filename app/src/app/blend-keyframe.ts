@@ -3,7 +3,7 @@
  * 월드 타임라인 **지금 시각**의 장면 프레임에 키프레임으로(Blender의 I 'Location, Rotation & Scale').
  *  - 시간 연결은 기존 것: 월드 초 → 장면 프레임 = frameAtSeconds(RT3가 실시간 화면에 쓰는 같은 식 — 시작 프레임 + 초 × fps).
  *  - 쓰기는 기존 구조 편집 fcurve-set(EXT-EDIT-IN-01): 곡선 통째 · 되돌리는 짝 = 사이드카 invert가 읽은 그 전 곡선(없으면 null).
- *    고른 물체 모두의 9곡선이 작품 명령 **하나**(실행 취소 한 칸) — 하나라도 못 하면 아무것도 안 보냄.
+ *    고른 물체 모두의 9곡선이 작품 명령 **하나**(실행 취소 한 칸) — 하나라도 못 하면 아무것도 안 보냄. 묻기는 16개씩 나눔(FIX-TF-01).
  *  - 같은 프레임에 점이 있으면 값만 바꿈(보간·손잡이 종류 그대로 — Blender 'Replace'). 새 점은 Bezier · 자동 손잡이(Blender 기본 — 사이드카 fc.update()가 손잡이를 다시 셈).
  * ASSUMPTION VIEW3D-KEY-VALUE: '지금 값' = 사이드카가 준 물체 속성 값(평가 xform — 사이드카 장면 프레임은 월드 시계를 따라감: world-clock-run 'frame').
  *   사람이 G/R/S로 고친 직후 I를 누르는 Blender 순서와 같음. 재생 중·시간을 막 옮긴 직후에는 사이드카가 그 프레임을 아직 평가하기 전 값일 수 있음(정직하게 남김).
@@ -32,17 +32,26 @@ export function keyProbes(sel: readonly Sel[], frame: number): StructEdit[] | { 
   return sel.flatMap((s) => PATHS.flatMap(([what, path]) => [0, 1, 2].map((index): StructEdit => ({ op: 'fcurve-set', owner: { object: s.object }, path, index, keys: withKey(null, frame, s.x[what][index] ?? (what === 'scale' ? 1 : 0)) }))))
 }
 
+/** integrations/blender_sidecar.py invert: partial이 아니면 16개까지 */
+const INVERT_CAP = 16
+
 type Invert = (nodeId: string, edits: StructEdit[], partial: boolean) => Promise<{ ok: true; inverses: (StructEdit | null)[]; errors: (string | null)[] } | { ok: false; why: string }>
 type Dispatch = (pairs: { edit: StructEdit; inverse: StructEdit }[], label: string) => { ok: boolean; error?: { message: string } }
 
 export async function insertKeys(o: { nodeId: string; sel: readonly Sel[]; frame: number; invert: Invert; dispatch: Dispatch }): Promise<{ ok: true; frame: number; curves: number } | { ok: false; why: string }> {
   if (!o.sel.length) return { ok: false, why: '먼저 물체를 눌러 고르세요' }
   const probes = keyProbes(o.sel, o.frame); if ('why' in probes) return { ok: false, why: probes.why }
-  const r = await o.invert(o.nodeId, probes, false); if (!r.ok) return r
+  // FIX-TF-01: 사이드카 invert는 partial이 아니면 한 번에 16개까지 — 나눠 묻는다(곡선이 서로 달라 나눠도 답이 같음 · 묻기는 장면을 안 바꿈).
+  // 하나라도 거절되면 아무것도 안 보냄. 보내는 것은 아래 dispatch 한 번(실행 취소 한 칸).
+  const inverses: (StructEdit | null)[] = [], errors: (string | null)[] = []
+  for (let i = 0; i < probes.length; i += INVERT_CAP) {
+    const r = await o.invert(o.nodeId, probes.slice(i, i + INVERT_CAP), false); if (!r.ok) return r
+    inverses.push(...r.inverses); errors.push(...r.errors)
+  }
   const pairs: { edit: StructEdit; inverse: StructEdit }[] = []
   for (const [i, e] of probes.entries()) {
-    const inv = r.inverses[i]
-    if (!inv || inv.op !== 'fcurve-set' || e.op !== 'fcurve-set') return { ok: false, why: r.errors[i] ?? '되돌리기 답이 아니에요' }
+    const inv = inverses[i]
+    if (!inv || inv.op !== 'fcurve-set' || e.op !== 'fcurve-set') return { ok: false, why: errors[i] ?? '되돌리기 답이 아니에요' }
     pairs.push({ edit: { ...e, keys: withKey(inv.keys, o.frame, e.keys![0]![1]) }, inverse: inv })
   }
   const names = [...new Set(o.sel.map((s) => s.object))]

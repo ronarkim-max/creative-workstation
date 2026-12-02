@@ -126,3 +126,29 @@ test('VIEW3D-05 키프레임: 월드 타임라인 2초에서 I = 프레임 49에
   expect((await curves())[2]!.find((e) => e.path === 'location' && e.index === 2)!.keys!.map((k) => k.slice(0, 2))).toEqual([[49, 0]])
   expect((await edits(page)).length).toBe(1) // 옮기기는 그대로
 })
+
+// FIX-TF-01(REVIEW VIEW3D05_1 D1): 물체 둘을 고르고 I — 가짜 사이드카도 진짜처럼 invert 16개 상한 → 18곡선이 명령 하나 · 실행 취소 한 칸
+test('VIEW3D-05 키프레임 여러 물체: 둘을 고르고 I = 18곡선 한 명령(되돌리기 묻기는 16개 상한에 맞춰 나눔) · 실행 취소 한 칸', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page, { two: true })
+  type FE = { op: string; owner?: { object: string }; keys?: number[][] | null }
+  const curves = () => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: unknown[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'edit').map((r) => (r.edits ?? []) as FE[]).filter((es) => es.some((e) => e.op === 'fcurve-set')))
+  const inverts = () => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: unknown[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'invert').map((r) => r.edits?.length ?? 0))
+  const vp = page.getByTestId('blend-viewport')
+  await vp.focus(); await page.keyboard.press('a')
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', /Rock/)
+  await expect(stage(page)).toHaveAttribute('data-blend-picked', /Tree/)
+  const h0 = await hash(page)
+  await page.keyboard.press('i')
+  await expect(page.getByTestId('blend-note')).toContainText('키프레임 넣음')
+  await expect.poll(async () => (await curves()).length).toBe(1)
+  const first = (await curves())[0]!
+  expect(first).toHaveLength(18)
+  expect(new Set(first.map((e) => e.owner?.object))).toEqual(new Set(['Rock', 'Tree']))
+  expect((await inverts()).every((n) => n <= 16)).toBe(true)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await curves()).length).toBe(2)
+  expect((await curves())[1]!.every((e) => e.keys === null)).toBe(true) // 곡선이 없었음 → 되돌리면 둘 다 없앰
+  await expect(stage(page)).toHaveAttribute('data-blend-mesh-hash', h0)
+})
+

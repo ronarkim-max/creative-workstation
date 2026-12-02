@@ -54,4 +54,23 @@ describe('insertKeys', () => {
     const r = await insertKeys({ nodeId: 'n', sel: [{ object: 'Tree', x: X() }], frame: 1, invert: async () => ({ ok: false, why: '곡선 수정자' }), dispatch })
     expect(r).toEqual({ ok: false, why: '곡선 수정자' }); expect(dispatch).not.toHaveBeenCalled()
   })
+  // FIX-TF-01(REVIEW VIEW3D05_1 D1): 진짜 사이드카 invert는 partial이 아니면 16개까지 — 물체 둘(18)·셋(27)도 한 명령(실행 취소 한 칸)
+  const capped = () => vi.fn(async (_n: unknown, es: StructEdit[], _partial: boolean) => (es.length > 16 ? { ok: false as const, why: 'edits(1~16) 없음' } : { ok: true as const, inverses: es.map((e) => (e.op === 'fcurve-set' ? { ...e, keys: null } : e)), errors: es.map(() => null) }))
+  it.each([2, 3])('물체 %i개 = 묻기는 16개 이하로 나눠도 명령은 하나(곡선 9 × 물체)', async (n) => {
+    const invert = capped(), dispatch = vi.fn(() => ({ ok: true }))
+    const sel = Array.from({ length: n }, (_, i) => ({ object: `O${i}`, x: X() }))
+    const r = await insertKeys({ nodeId: 'n', sel, frame: 1, invert, dispatch })
+    expect(r).toEqual({ ok: true, frame: 1, curves: 9 * n })
+    expect(invert.mock.calls.every((c) => c[1].length <= 16 && c[2] === false)).toBe(true)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    const [pairs] = dispatch.mock.calls[0] as unknown as [{ edit: StructEdit; inverse: StructEdit }[]]
+    expect(pairs.map((p) => (p.edit.op === 'fcurve-set' ? p.edit.owner : null))).toEqual(sel.flatMap((s) => Array(9).fill({ object: s.object })))
+  })
+  it('나눈 묻기 중 하나라도 거절되면 아무것도 안 보내고 이유', async () => {
+    let k = 0
+    const invert = vi.fn(async (_n: unknown, es: StructEdit[]) => (k++ === 1 ? { ok: false as const, why: '곡선 수정자' } : { ok: true as const, inverses: es.map((e) => ({ ...e, keys: null }) as StructEdit), errors: es.map(() => null) }))
+    const dispatch = vi.fn()
+    const r = await insertKeys({ nodeId: 'n', sel: [{ object: 'A', x: X() }, { object: 'B', x: X() }], frame: 1, invert, dispatch })
+    expect(r).toEqual({ ok: false, why: '곡선 수정자' }); expect(dispatch).not.toHaveBeenCalled()
+  })
 })

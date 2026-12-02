@@ -227,6 +227,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
         return { ...base, ok: true, type: 'tracks', fps: 24, tracks }
       }
       if (req.type === 'invert') {
+        const cap = (req as { partial?: boolean }).partial ? 256 : 16; if (!req.edits?.length || req.edits.length > cap) return { ...base, ok: false, error: `edits(1~${cap}) 없음`, code: 'bad-request' } // 진짜 사이드카 invert 상한 그대로(blender_sidecar.py)
         if ((req as { partial?: boolean }).partial) { const rs = (req.edits ?? []).map((e) => inverseOf(e as Record<string, unknown>)); return { ...base, ok: true, type: 'inverted', inverses: rs.map((r) => (typeof r === 'string' ? null : r)), errors: rs.map((r) => (typeof r === 'string' ? r : null)) } } // EXT-EDIT-IN-01(모양만 — 차례 적용은 진짜 사이드카만)
         const out = []; for (const e of req.edits ?? []) { const r = inverseOf(e as Record<string, unknown>); if (typeof r === 'string') return { ...base, ok: false, error: r, code: 'unsupported' }; out.push(r) } return { ...base, ok: true, type: 'inverted', inverses: out } }
       if (req.type === 'render') { // BLEND-QUALITY-01: 실제로 그린 엔진 · 시점 · 그린 장치(가짜 = 소프트웨어 그리기)
