@@ -479,3 +479,36 @@ test('VIEW3D-05 상자 고르기: B → 끌기 = 상자에 닿는 물체를 더 
   await boxDrag(ro, true)
   await expect(stage(page)).toHaveAttribute('data-blend-picked', 'Tree')
 })
+
+test('VIEW3D-05 키프레임: 월드 타임라인 2초에서 I = 프레임 49에 위치·회전·크기 9곡선(요청 하나) · 4초에서 옮기고 I = 같은 곡선에 둘째 점 · 실행 취소 한 칸 = 그 전 곡선', async ({ page }) => {
+  test.setTimeout(120_000)
+  await open(page)
+  type FE = { op: string; owner?: { object: string }; path?: string; index?: number; keys?: number[][] | null }
+  const curves = () => page.evaluate(() => (globalThis as unknown as { __fakeBlend: { log: { type: string; edits?: unknown[] }[] } }).__fakeBlend.log.filter((r) => r.type === 'edit').map((r) => (r.edits ?? []) as FE[]).filter((es) => es.some((e) => e.op === 'fcurve-set')))
+  const seek = (b: number) => page.evaluate((x) => (globalThis as unknown as { __cwWorld: { clock: { seek(b: number): void } } }).__cwWorld.clock.seek(x), b)
+  const vp = page.getByTestId('blend-viewport')
+  const box = (await vp.boundingBox())!, cx = box.x + box.width / 2, cy = box.y + box.height / 2
+  await page.mouse.click(cx, cy); await expect(stage(page)).toHaveAttribute('data-blend-chosen', 'Tree')
+  await seek(4) // 120 BPM · 4박 = 2초 → 장면 프레임 1 + 2 × 24 = 49
+  await vp.focus(); await page.keyboard.press('i')
+  await expect(page.getByTestId('blend-note')).toContainText('키프레임 넣음 · 프레임 49')
+  await expect.poll(async () => (await curves()).length).toBe(1)
+  const first = (await curves())[0]!
+  expect(first.map((e) => `${e.path}[${e.index}]`)).toEqual(['location[0]', 'location[1]', 'location[2]', 'rotation_euler[0]', 'rotation_euler[1]', 'rotation_euler[2]', 'scale[0]', 'scale[1]', 'scale[2]'])
+  expect(first.every((e) => e.owner?.object === 'Tree' && e.keys!.length === 1 && e.keys![0]![0] === 49)).toBe(true)
+  // 4초(8박)에서 G Z 1 → I: z 곡선에 점 둘(49: 0 · 97: 1)
+  await seek(8)
+  await page.mouse.move(cx, cy); await vp.focus()
+  await page.keyboard.press('g'); await page.keyboard.press('z'); await page.keyboard.press('1'); await page.keyboard.press('Enter')
+  await expect.poll(async () => (await edits(page)).length).toBe(1)
+  await expect(vp).toHaveAttribute('data-blend-held', '') // 옮긴 값의 새 평가가 왔음(지금 값 = z 1)
+  await page.keyboard.press('i')
+  await expect.poll(async () => (await curves()).length).toBe(2)
+  const z = (await curves())[1]!.find((e) => e.path === 'location' && e.index === 2)!
+  expect(z.keys!.map((k) => k.slice(0, 2))).toEqual([[49, 0], [97, 1]])
+  // 실행 취소 한 번 = 키프레임 명령만 되돌림: z 곡선은 점 하나(49)로
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await curves()).length).toBe(3)
+  expect((await curves())[2]!.find((e) => e.path === 'location' && e.index === 2)!.keys!.map((k) => k.slice(0, 2))).toEqual([[49, 0]])
+  expect((await edits(page)).length).toBe(1) // 옮기기는 그대로
+})

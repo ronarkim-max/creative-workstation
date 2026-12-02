@@ -14,7 +14,9 @@ import { useLatest } from './latest-state.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { NodeId } from '../model/types.ts'
 import type { BlendCamera, EvaluatedMesh } from '../loop/blend-sidecar.ts'
-import { dispatchBlendEdits } from './blend-client.ts'
+import { blendSync, dispatchBlendEdits } from './blend-client.ts'
+import { insertKeys, keyFrameNow } from './blend-keyframe.ts'
+import { worldClock } from '../loop/world-clock.ts'
 import { BlendGizmo, GizmoTools } from './blend-gizmo.tsx'
 import { commitAbout, gizmoShape, localAxes, pivotOf, previewsAbout, transformRoots, ringVia, transformAbout, type GizmoTool, type Sel, type Via } from './blend-multi.ts'
 import { createRenderer, type GlRenderer } from './blend-gl.ts'
@@ -164,6 +166,20 @@ export function BlendViewport3D(p: ViewportProps) {
     if (!sel.length) { p.onStatus(chosen ? '이 물체의 변환 값을 사이드카가 주지 않았어요' : '먼저 물체를 눌러 고르세요'); return }
     setModal({ kind, axis, start: { ...from }, now: { ...from }, gizmo, via })
   }
+  /** VIEW3D-05 ④: I = 고른 물체의 지금 위치·회전·크기를 월드 타임라인 지금 시각의 장면 프레임에 키프레임(실행 취소 한 칸) */
+  const keyNow = async () => {
+    const store = p.store
+    if (!store) { p.onStatus('여기서는 장면을 고칠 수 없어요(읽기만)'); return }
+    if (!sel.length) { p.onStatus(chosen ? '이 물체의 변환 값을 사이드카가 주지 않았어요' : '먼저 물체를 눌러 고르세요'); return }
+    const sec = worldClock.get().positionSeconds
+    let range = blendSync.range(p.nodeId); if (!range) { await blendSync.frame(p.nodeId, sec); range = blendSync.range(p.nodeId) } // blend-anim-view와 같은 길
+    const frame = keyFrameNow(sec, range)
+    if (frame === null) { p.onStatus('장면 프레임 범위를 아직 몰라요 — 장면을 다 읽은 뒤 다시 눌러요'); return }
+    p.onStatus(`키프레임 넣는 중 · 프레임 ${frame}…`)
+    const r = await insertKeys({ nodeId: p.nodeId, sel, frame, invert: (n, e, partial) => blendSync.invertEach(n as NodeId, e, partial),
+      dispatch: (pairs, label) => { const d = dispatchBlendEdits(store, p.nodeId, pairs, label); return d.ok ? { ok: true } : { ok: false, error: d.error } } })
+    p.onStatus(r.ok ? `키프레임 넣음 · 프레임 ${r.frame} · 물체 ${sel.length}개(위치·회전·크기) — 실행 취소 한 번으로 되돌려요` : `키프레임을 못 넣었어요: ${r.why}`)
+  }
   const leaveCamera = (): OrbitView => {
     if (!cam) return view
     const d = p.fit ? Math.max(p.fit.r * 2, Math.hypot(cam.matrix[3]! - p.fit.c[0]!, cam.matrix[7]! - p.fit.c[1]!, cam.matrix[11]! - p.fit.c[2]!)) : view.dist
@@ -234,6 +250,7 @@ export function BlendViewport3D(p: ViewportProps) {
       else if (k === 'g' || k === 'r' || k === 's') { used(); setModal({ ...modal, kind: k === 'g' ? 'move' : k === 'r' ? 'rotate' : 'scale', axis: null, typed: '' }) }
       return
     }
+    if (k === 'i') { used(); void keyNow(); return }
     if (k === 'b' && !cam) { used(); setBoxSel({}); p.onStatus('상자 고르기: 끌어서 상자 안의 물체를 더 고름 · Shift+끌기 = 빼기 · Esc 취소'); return }
     if (k === 'g' || k === 'r' || k === 's') { used(); startModal(k === 'g' ? 'move' : k === 'r' ? 'rotate' : 'scale', null, false) }
     else if (k === '1' || k === '3' || k === '7') { used(); if (cam) leaveCamera(); p.onView(numpadView(cam ? (viewFromCamera(cam.matrix, view.dist) ?? view) : view, k)) }

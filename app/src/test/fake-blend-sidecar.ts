@@ -46,7 +46,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
           settings: { blend_type: { value: 'MIX', choices: ['MIX', 'MULTIPLY'] } }, props: { clamp_factor: { kind: 'BOOLEAN', value: true }, clamp_result: { kind: 'BOOLEAN', value: false } } },
       ] : []),
     ] as (Node & { inputs: (Sock & { off?: boolean })[]; ramp?: unknown; curves?: { curves: unknown[] }; props?: Record<string, { kind: string; value: unknown }>; settings?: unknown })[], links: [{ from: { node: 'BSDF', socket: 'BSDF', dir: 'out', index: 0 }, to: { node: 'Out', socket: 'Surface', dir: 'in', index: 0 } }] as { from: Ref; to: Ref }[] }
-    return { mat, nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
+    return { mat, nodes, links, iface: { Spread: 0.5 } as Record<string, number>, loc: [0, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[], mods, mute: [] as string[], hidden: false, curves: {} as Record<string, unknown[]>, added: [] as { name: string; kind: string }[], rock: { loc: [3, 0, 0] as number[], rot: [0, 0, 0] as number[], scl: [1, 1, 1] as number[] } }
   }
   let st = pristine(), opened = false, staleLeft = !!opts.staleOnce
   const sha = 'b'.repeat(64)
@@ -116,6 +116,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
     if (e.op === 'set-hidden') { if (x.object !== 'Tree') return 'fake: Tree only'; st.hidden = !!x.viewport; return null }
     if (e.op === 'obj-add') { if (x.name === 'Tree' || st.added.some((a) => a.name === x.name)) return 'name taken'; st.added.push({ name: String(x.name), kind: String(x.kind) }); return null }
     if (e.op === 'obj-remove') { const i = st.added.findIndex((a) => a.name === x.object); if (i < 0) return 'only added objects'; st.added.splice(i, 1); return null }
+    if (e.op === 'fcurve-set') { const k = `${JSON.stringify(x.owner)}|${x.path}|${x.index}`; if (x.keys === null) delete st.curves[k]; else st.curves[k] = structuredClone(x.keys as unknown[]); return null } // VIEW3D-05(모양만 — 진짜는 test_blender_keyframe_insert.py)
     return 'bad op'
   }
   /** BLEND-ALL-01 invert(모양만): 지금 가짜 장면에서 되돌리기 */
@@ -135,6 +136,7 @@ export function installFakeBlend(opts: FakeBlendOptions = {}) {
       case 'mod-on': { const m = st.mods.find((q) => q.name === e.modifier); return m ? { op: 'mod-on', object: e.object, modifier: m.name, viewport: m.on, render: m.render } : 'no modifier' }
       case 'mod-move': { const i = st.mods.findIndex((m) => m.name === e.modifier); return i < 0 ? 'no modifier' : { op: 'mod-move', object: e.object, modifier: e.modifier, index: i } }
       case 'set-hidden': return { op: 'set-hidden', object: e.object, viewport: st.hidden, render: false }
+      case 'fcurve-set': { const k = `${JSON.stringify(e.owner)}|${e.path}|${e.index}`; return { op: 'fcurve-set', owner: e.owner, path: e.path, index: e.index, keys: st.curves[k] ? structuredClone(st.curves[k]) : null } }
       case 'obj-add': return { op: 'obj-remove', object: e.name }
       case 'obj-remove': { const a = st.added.find((q) => q.name === e.object); return a ? { op: 'obj-add', kind: a.kind, name: a.name, location: [0, 0, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } : 'only added objects' }
       default: return 'fake: unsupported'

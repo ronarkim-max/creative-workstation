@@ -11,7 +11,9 @@ import type { DocumentStore } from '../model/history.ts'
 import type { NodeId } from '../model/types.ts'
 
 const sent: { pairs: { edit: { what: string; value: number[] }; inverse: { what: string; value: number[] } }[]; label: string }[] = []
-vi.mock('./blend-client.ts', () => ({ dispatchBlendEdits: (_s: unknown, _n: unknown, pairs: never, label: string) => { sent.push({ pairs, label }); return { ok: true } } }))
+vi.mock('./blend-client.ts', () => ({ dispatchBlendEdits: (_s: unknown, _n: unknown, pairs: never, label: string) => { sent.push({ pairs, label }); return { ok: true } },
+  blendSync: { range: () => ({ start: 1, end: 250, fps: 24 }), frame: async () => null,
+    invertEach: async (_n: unknown, es: { keys: unknown }[]) => ({ ok: true, inverses: es.map((e) => ({ ...e, keys: null })), errors: es.map(() => null) }) } }))
 vi.mock('./blend-gl.ts', () => ({ createRenderer: () => null }))
 vi.mock('./blend-gl-remote.ts', () => ({ createRemoteRenderer: () => null }))
 vi.mock('./blend-rt-clock.ts', async () => { const { useRef } = await import('react'); return { useRtTimeLayer: (o: { base: unknown }) => useRef({ frame: null, geoFrame: null, meshes: o.base, preview: new Map(), sample: null }) } })
@@ -132,5 +134,20 @@ describe('VIEW3D-05 ③ 상자 고르기(B → 끌기)', () => {
   it('B 뒤 Esc = 상자 고르기 취소(다음 끌기는 둘러보기)', () => {
     const r = box((c) => { fireEvent.keyDown(c, { key: 'b' }); fireEvent.keyDown(c, { key: 'Escape' }); drag(c, 5, 5, 395, 295) })
     expect(r.views).toBeGreaterThan(0); expect(r.alsos).toEqual([])
+  })
+})
+
+describe('VIEW3D-05 ④ I = 키프레임(월드 타임라인 지금 시각)', () => {
+  it('고른 물체의 위치·회전·크기 9곡선이 작품 명령 하나 · 되돌리기 = 그 전 곡선(없음)', async () => {
+    sent.length = 0
+    const { r, c } = mount()
+    act(() => { fireEvent.pointerMove(c, { clientX: 200, clientY: 150 }); fireEvent.keyDown(c, { key: 'i' }) })
+    await act(async () => { await new Promise((res) => setTimeout(res, 0)) })
+    r.unmount()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]!.label).toContain('프레임 1')
+    const pairs = sent[0]!.pairs as unknown as { edit: { op: string; path: string; index: number; keys: number[][] }; inverse: { keys: unknown } }[]
+    expect(pairs.map((x) => `${x.edit.path}[${x.edit.index}]=${x.edit.keys[0]![1]}@${x.edit.keys[0]![0]}`)).toEqual(['location[0]=1@1', 'location[1]=2@1', 'location[2]=3@1', 'rotation_euler[0]=0@1', 'rotation_euler[1]=0@1', 'rotation_euler[2]=0@1', 'scale[0]=1@1', 'scale[1]=1@1', 'scale[2]=1@1'])
+    expect(pairs.every((x) => x.edit.op === 'fcurve-set' && x.inverse.keys === null)).toBe(true)
   })
 })
