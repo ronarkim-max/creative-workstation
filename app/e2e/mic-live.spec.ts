@@ -9,7 +9,7 @@ import { test } from './fixtures.ts'
 
 test.use({ launchOptions: { ...(process.env.CW_PW_CHROMIUM ? { executablePath: process.env.CW_PW_CHROMIUM } : {}), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] } })
 
-type R = { transport: { report: { meters: [string, number][]; master?: { peak?: number; truePeak?: number } } | null; current: { tracks: { id: string; name: string; pd?: { ins?: { track: string }[] } }[]; mic?: { mode: string; rec?: { frames: number } }; assets: { name: string }[] } | null } }
+type R = { transport: { report: { meters: [string, number][]; master?: { peak?: number; truePeak?: number; lufsM?: number | null } } | null; current: { tracks: { id: string; name: string; pd?: { ins?: { track: string }[] } }[]; mic?: { mode: string; rec?: { frames: number } }; assets: { name: string }[] } | null } }
 const rep = (page: Page) => page.evaluate(() => { const t = (globalThis as unknown as { __cwMusic: R }).__cwMusic.transport; return { meters: t.report?.meters ?? [], master: t.report?.master ?? null, music: t.current } })
 
 test('D3 Live: 권한은 단추로만 · 모니터링 허락 전 스피커 0 · 허락하면 들림 · 끄면 정리 · Capture → 자산 · 내보내기 고르기', async ({ page }) => {
@@ -34,13 +34,23 @@ test('D3 Live: 권한은 단추로만 · 모니터링 허락 전 스피커 0 · 
   await box.getByRole('button', { name: 'Live 열기(원음 → 앱 Pd)' }).click()
   await expect(page.getByTestId('mic-badge')).toContainText('Live(스피커로 안 나감)')
   await page.getByRole('button', { name: '재생' }).click()
-  await page.waitForTimeout(2500)
+  const pdId = (await rep(page)).music!.tracks.at(-1)!.id
+  const meterMax = async (ms: number) => { let mx = 0; for (const end = Date.now() + ms; Date.now() < end;) { mx = Math.max(mx, (await rep(page)).meters.find(([id]) => id === pdId)?.[1] ?? 0); await page.waitForTimeout(40) } return mx } // 가짜 장치는 끊어 우는 삑 — 보고 하나(≈85 ms)는 조용할 수 있어 구간 최댓값
+  // 허락 전: 스피커(마스터) 0 · 트랙 미터는 마이크 길을 셈 + '모니터링 꺼짐'으로 0과 구별(D3-T04)
+  const heldMeter = page.getByTestId('meter-mic-held')
+  await expect(heldMeter).toHaveCount(1); await expect(heldMeter).toContainText('모니터링 꺼짐')
+  const offMax = await meterMax(2500)
   const off = await rep(page)
+  expect(offMax).toBeGreaterThan(0.01) // 미터는 마이크 소리를 셈(정직한 표시)
+  expect(Number.isFinite(off.master?.lufsM ?? NaN)).toBe(false) // 그래도 스피커 합은 조용(−∞ 또는 없음)
+  await page.getByTestId('meter-mic-held').screenshot({ path: 'test-results/mic-meter-held.png' })
   await box.getByRole('button', { name: '모니터링 허락(스피커로)' }).click()
-  await expect.poll(async () => (await rep(page)).meters.find(([id]) => id === off.music!.tracks.at(-1)!.id)?.[1] ?? 0, { timeout: 15_000 }).toBeGreaterThan(0.01)
+  await expect(heldMeter).toHaveCount(0) // 허락하면 '모니터링 꺼짐' 표시는 사라짐
+  const onMax = await meterMax(2500)
+  await expect.poll(async () => Number.isFinite((await rep(page)).master?.lufsM ?? NaN), { timeout: 10_000 }).toBe(true) // 허락하면 들림(D3-T03)
   const on = await rep(page)
-  test.info().annotations.push({ type: 'levels', description: JSON.stringify({ off: { meters: off.meters, master: off.master }, on: { meters: on.meters, master: on.master } }) })
-  expect(off.meters.find(([id]) => id === off.music!.tracks.at(-1)!.id)?.[1] ?? 0).toBe(0) // 허락 전: 그 트랙은 믹서에서 0
+  expect(onMax).toBeGreaterThan(0.01)
+  test.info().annotations.push({ type: 'levels', description: JSON.stringify({ off: { meterMax: offMax, master: off.master }, on: { meterMax: onMax, master: on.master } }) })
   await page.waitForTimeout(300)
   await panel.screenshot({ path: 'test-results/mic-live.png' })
   // Capture: 모드를 capture로 · 녹음 1초 → 작품 자산 + 녹음 원천
@@ -58,8 +68,11 @@ test('D3 Live: 권한은 단추로만 · 모니터링 허락 전 스피커 0 · 
   await expect(page.getByTestId('mic-badge')).not.toContainText('Live')
   await box.getByLabel('마이크 모드').selectOption('capture')
   await expect(page.getByTestId('mic-badge')).not.toContainText('Live')
-  // 끄기: 배지 사라짐(장치·길 정리)
-  await box.getByRole('button', { name: '마이크 끄기' }).click()
+  // 끄기: 음악 편집 화면 위에서도 배지의 '끄기'가 실제로 눌림(가려지지 않음) → 배지 사라짐(장치·길 정리)
+  const badge = page.getByTestId('mic-badge'), bb = (await badge.boundingBox())!
+  expect(await page.evaluate(([x, y]) => (globalThis as unknown as { document: { elementFromPoint(x: number, y: number): { closest(s: string): unknown } | null } }).document.elementFromPoint(x!, y!)?.closest('.mic-badge') != null, [bb.x + bb.width - 10, bb.y + bb.height / 2])).toBe(true) // 맨 위
+  await page.screenshot({ path: 'test-results/mic-badge-music.png' })
+  await badge.getByRole('button', { name: '끄기' }).click() // force 없이 — 가려지면 여기서 실패
   await expect(page.getByTestId('mic-badge')).toHaveCount(0)
   await expect(box.getByRole('status', { name: '마이크 상태' })).toContainText('꺼짐')
   // 내보내기: 기록 안 된 마이크 입력 → 고르기(녹음 자산으로 · 무음 · 취소)

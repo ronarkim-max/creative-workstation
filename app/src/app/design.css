@@ -339,5 +339,12 @@ body, .workstation { background: var(--bg); color: var(--text); }
 [data-testid="principle-taker"] { max-height: min(30vh, 280px); overflow: auto; align-content: flex-start; }
 .td-structure-row { min-height: 180px; }
 /* MIC-INPUT-01: 마이크 켜짐 표시 — 어느 화면에서나 보이게 오른쪽 아래에 고정 */
-.mic-badge { position: fixed; right: 12px; bottom: 34px; z-index: 60; display: inline-flex; gap: 8px; align-items: center; padding: 3px 8px; font-size: 12px; color: var(--text); background: var(--raised-2); border: 1px solid #a33; border-radius: 4px; }
+.mic-badge { position: fixed; right: 12px; bottom: 6px; z-index: 2147483600; display: inline-flex; gap: 8px; align-items: center; padding: 3px 8px; font-size: 12px; color: var(--text); background: var(--raised-2); border: 1px solid #a33; border-radius: 4px; }
 .mic-badge button { min-height: 0; padding: 0 6px; font-size: 11px; }
+/* D3: 마이크 배지는 원음 권한을 끄는 단추 — 늘 맨 위 · 켜진 동안 아래 띠(44px)를 비워 다른 화면의 단추를 덮지도 않음(음악 편집·월드 타임라인·AI 창이 띠 위로 올라감) */
+:root:has(.mic-badge) .music-shell { bottom: 44px; }
+:root:has(.mic-badge) .world-timeline { bottom: 44px; }
+:root:has(.mic-badge) :is(.ai-collab, .ai-collab-note) { bottom: 60px; }
+:root:has(.mic-badge) .music-open { bottom: 52px; }
+.meter-mic-held { display: inline-flex; align-items: center; gap: 3px; }
+.meter-mic-held small { font-size: 10px; line-height: 1; color: #e88; white-space: nowrap; }

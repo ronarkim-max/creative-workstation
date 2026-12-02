@@ -8,6 +8,7 @@ import { micDevice } from './mic-device.ts'
 import { sharedAudio } from './shared-audio.ts'
 import { musicRecorder } from './music-record.ts'
 import { MicMode } from './mic-mode.tsx'
+import { TrackMeter } from './rack-graphs.tsx'
 import { liveMusicInputs, micLiveIn, micToRecorded } from '../loop/music-live-inputs.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
@@ -105,6 +106,13 @@ describe('D3 마이크 권한(런타임)·정리·전송 경계', () => {
     expect(micLiveIn(sw)).toBe(false)
   })
 
+  it('트랙 미터: 모니터링 꺼짐 트랙은 글로 0과 구별(접근성 이름에도) · 아닌 트랙은 예전 그대로', () => {
+    const a = render(<TrackMeter trackId="t1" label="마이크 트랙" held />)
+    expect(screen.getByTestId('meter-mic-held').textContent).toContain('모니터링 꺼짐')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('모니터링 꺼짐')
+    a.unmount(); render(<TrackMeter trackId="t1" label="보통 트랙" />)
+    expect(screen.queryByTestId('meter-mic-held')).toBeNull()
+  })
   it('모드 칸: 기본 끔 · 모드 고르기 = 작품 한 칸(권한은 그대로 꺼짐) · 켜기 단추를 눌러야 장치', () => {
     let music: MusicSection = proj('live').music, applied = 0
     const api = { get music() { return music }, apply: (f: (m: MusicSection) => MusicSection) => { music = f(music); applied++; return true }, notify: () => undefined, busy: false } as unknown as MusicApi

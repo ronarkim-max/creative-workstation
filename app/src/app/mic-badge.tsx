@@ -1,4 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import type { MusicSection } from '../model/music.ts'
+import { micHeldTracks } from '../loop/music-graph.ts'
 import { micDevice } from './mic-device.ts'
 
 /**
@@ -11,4 +13,10 @@ export function MicBadge() {
   return <span className="mic-badge" role="status" data-testid="mic-badge" title="마이크가 켜져 있어요 — 원음은 전송하지 않아요. Feature는 숫자만, Live는 이 앱 Pd로만(저장 없음), Capture는 누른 녹음만 로컬 작품 자산">
     ● 마이크 켜짐{micDevice.live ? ` · Live${micDevice.monitor ? '(스피커로)' : '(스피커로 안 나감)'}` : ''}{micDevice.capturing ? ' · 녹음 중' : ''} <button onClick={() => micDevice.stop()}>끄기</button>
   </span>
+}
+
+/** D3: 모니터링 문이 막은 트랙(엔진과 같은 규칙 — micHeldTracks) — 트랙 미터가 '모니터링 꺼짐'으로 0과 구별 */
+export function useMicHeld(music: MusicSection): Set<string> {
+  const monitor = useSyncExternalStore(micDevice.subscribe, () => micDevice.monitor)
+  return useMemo(() => micHeldTracks(music, monitor), [music, monitor])
 }

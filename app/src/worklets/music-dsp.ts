@@ -94,7 +94,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     eff: number[]; lock: number[]; lockOwn: number[]; modSum: number[]; it: number[]; smU: number[]; ramp: number[]; tgt: number[]; sample: string; targets: { mi: number; pi: number; amount: number }[]; source: number
     voices: any[]; st: any; out: number; outPrev: number
   }
-  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
+  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; micMute: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, mC = NaN, rC = NaN, bpm = 120, seg = { tick: 0, frame: 0 }
   const TL = segTimeline(), syncT = (f: number) => { const x = TL.at(f); seg = x; bpm = x.bpm } // STIME-01 music-timing.ts
   let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
@@ -138,7 +138,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     tracks = g.tracks.map((t: any, slot: number) => {
       const p = oldT.get(t.id)
       const mods = t.chain.map((x: any) => buildMod(x, old))
-      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
+      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible, micMute: t.micMute === true, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
       tr.inst = mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
       // 바이패스된 음원 · 들리지 않게 된 트랙: 걸린 음을 놓음
       for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
@@ -516,7 +516,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
         const l = t.L[i]! * t.gainCur * gl, r = t.R[i]! * t.gainCur * gr
         busL[i] = busL[i]! + l; busR[i] = busR[i]! + r
         sendL[i] = sendL[i]! + l * t.send; sendR[i] = sendR[i]! + r * t.send
-        const a = Math.abs(l) > Math.abs(r) ? Math.abs(l) : Math.abs(r); if (a > pk) pk = a
+        const ml = t.micMute ? t.L[i]! * t.gain * gl : l, mr = t.micMute ? t.R[i]! * t.gain * gr : r // D3: 모니터링 꺼짐 = 스피커 0이지만 미터는 마이크 길을 셈(화면이 '모니터링 꺼짐'으로 구별)
+        const a = Math.abs(ml) > Math.abs(mr) ? Math.abs(ml) : Math.abs(mr); if (a > pk) pk = a
       }
       t.pkGrid = pk; if (gridEnd) t.peakPrev = pk; if (pk > t.peak) t.peak = pk
     }

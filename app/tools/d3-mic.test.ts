@@ -13,7 +13,7 @@ import { buildMusicWorklet } from './music-worklet-bundle.ts'
 import { renderMusic } from '../src/loop/music-render.ts'
 import { setPdModule } from '../src/worklets/pd-module.ts'
 import { song, THRU } from './pd-io-fixture.ts'
-import { micFedTracks } from '../src/loop/music-graph.ts'
+import { engineGraph, micFedTracks, micHeldTracks } from '../src/loop/music-graph.ts'
 import type { MusicSection } from '../src/model/music.ts'
 
 const wasm = readFileSync(resolve('src/worklets/pd/pd-lite.wasm'))
@@ -24,7 +24,8 @@ const mic = (f: number) => 0.25 * Math.sin(f * 0.0123) + 0.1 * Math.sin(f * 0.73
 
 /** 처리기 하나를 돌려 출력(작품 프레임 0부터 frames) — micAt(f) = 처리기 절대 프레임 f의 마이크 표본(없으면 입력 없음) */
 function runProcessor(m: MusicSection, frames: number, o: { monitor?: boolean; micAt?: (f: number) => number; samples?: { id: string; rate: number; ch: Float32Array[] }[]; msgs?: [number, string, number][] } = {}) {
-  class AWP { port = { postMessage: (_x: unknown) => undefined, onmessage: null as null | ((e: { data: unknown }) => void) } }
+  const meter = new Map<string, number>() // 보고의 트랙 미터 — 구간 최댓값
+  class AWP { port = { postMessage: (x: unknown) => { const r = x as { kind?: string; meters?: [string, number][] }; if (r && r.kind === 'report' && r.meters) for (const [id, v] of r.meters) meter.set(id, Math.max(meter.get(id) ?? 0, v)) }, onmessage: null as null | ((e: { data: unknown }) => void) } }
   let P: new (o: unknown) => { port: AWP['port']; process(i: unknown, o: Float32Array[][]): boolean } = null!
   const clock = { frame: 0 }
   new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '__clock', `with (__clock) {\n${code}\n}`)(AWP, (_n: string, c: typeof P) => { P = c }, 48000, { get currentFrame() { return clock.frame } })
@@ -43,7 +44,7 @@ function runProcessor(m: MusicSection, frames: number, o: { monitor?: boolean; m
     const f = clock.frame; p.process(inputs(), out); clock.frame += 128
     for (let i = 0; i < 128; i++) { const g = f + i - F0; if (g >= 0 && g < frames) { L[g] = out[0]![0]![i]!; R[g] = out[0]![1]![i]! } }
   }
-  return { L, R, F0 }
+  return { L, R, F0, meter }
 }
 const peak = (a: Float32Array) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
 
@@ -57,8 +58,15 @@ const liveSong = (): MusicSection => {
   return { ...m, mic: { mode: 'live', channels: 2 }, ret: { chain: [{ id: 'd', type: 'delay', bypass: false, params: {} } as never], level: 1 }, tracks: m.tracks.map((t) => (t.id === 'live' ? { ...t, mix: { ...t.mix, send: 1 } } : t)) }
 }
 
-it('D3-T04 마이크가 닿는 트랙(바로·간접) 계산: live·ind — other는 아님', () => {
+it('D3-T04 마이크가 닿는 트랙(바로·간접) 계산: live·ind — other는 아님 · 모니터링 문이 막은 트랙 = 엔진 micMute(뮤트된 건 아님)', () => {
   expect([...micFedTracks(liveSong())].sort()).toEqual(['ind', 'live'])
+  expect([...micHeldTracks(liveSong(), false)].sort()).toEqual(['ind', 'live'])
+  expect(micHeldTracks(liveSong(), true).size).toBe(0)
+  const muted = { ...liveSong(), tracks: liveSong().tracks.map((t) => (t.id === 'ind' ? { ...t, mute: true } : t)) }
+  expect([...micHeldTracks(muted, false)]).toEqual(['live']) // 뮤트로 이미 안 들리는 건 '모니터링 꺼짐'이 아님
+  const g = engineGraph(liveSong()), by = (id: string) => g.tracks.find((t) => t.id === id)!
+  expect([by('live').audible, by('live').micMute, by('ind').micMute, by('other').micMute, by('other').audible]).toEqual([false, true, true, undefined, true])
+  expect(engineGraph(liveSong(), undefined, undefined, { micMonitor: true }).tracks.every((t) => t.audible && !t.micMute)).toBe(true)
 })
 
 it('D3-T03·T04 Live: 모니터링 허락 전 스피커 출력에 마이크 소리 없음(바로·간접·센드) · 다른 트랙은 들림 — 허락하면 [adc~] → 출력이 마이크 표본 그대로(바로 +64 · 간접 +128)', () => {
@@ -68,8 +76,11 @@ it('D3-T03·T04 Live: 모니터링 허락 전 스피커 출력에 마이크 소�
   const offL = Float32Array.from(off.L); offL[2000] = 0
   expect(off.L[2000]).toBeCloseTo(1, 5)
   expect(peak(offL)).toBe(0); expect(peak(off.R.map((v, i) => (i === 2000 ? 0 : v)))).toBe(0)
+  // 미터는 정직: 스피커는 0이어도 마이크가 닿는 트랙의 미터는 그 소리를 셈(화면은 '모니터링 꺼짐'으로 구별) — 마이크 표본 최대 ≈ 0.35
+  expect(off.meter.get('live')!).toBeGreaterThan(0.3); expect(off.meter.get('ind')!).toBeGreaterThan(0.3)
   const on = runProcessor(liveSong(), frames, { micAt: mic, msgs, monitor: true })
   expect(peak(on.L)).toBeGreaterThan(0.2) // 들림
+  expect(on.meter.get('live')!).toBeCloseTo(off.meter.get('live')!, 3) // 허락 전후 미터가 같은 길을 셈
   // 뜻: 작품 프레임 g의 L = live([adc~] = 마이크 g−64) + ind([adc~] = live L g−64 = 마이크 g−128) + 리턴(딜레이 — 늦게) + other
   const g = 5000, want = mic(on.F0 + g - 64) + mic(on.F0 + g - 128)
   const ret = runProcessor({ ...liveSong(), tracks: liveSong().tracks.map((t) => (t.id === 'live' ? { ...t, mix: { ...t.mix, send: 0 } } : t)) }, frames, { micAt: mic, msgs, monitor: true })
@@ -78,6 +89,7 @@ it('D3-T03·T04 Live: 모니터링 허락 전 스피커 출력에 마이크 소�
   const none = runProcessor(liveSong(), frames, { msgs, monitor: true })
   const noneL = Float32Array.from(none.L); noneL[2000] = 0
   expect(peak(noneL)).toBe(0)
+  expect(none.meter.get('live') ?? 0).toBe(0) // 입력이 없으면 미터도 0(꾸미지 않음)
 }, 180_000)
 
 it('D3-T05 Capture 녹음 자산(@mic-rec): 실시간 처리기 = renderMusic WAV(PCM 비트까지) · 시작 박 자리(0.5박 = 12000프레임 · Pd +64)', () => {
