@@ -174,6 +174,15 @@ class McpSocket:
                 if len(buf) > 4 * MAX_CODE:
                     conn.sendall(json.dumps({'status': 'error', 'message': '명령이 너무 커요'}).encode())
                     break
+                if b'\0' in buf:  # D1: Blender Lab MCP 1.0.3(설치한 blender-lab-server) 말 — 아래 lab_command
+                    line, _sep, buf = buf.partition(b'\0')
+                    try:
+                        cmd = json.loads(line.decode('utf-8'))
+                    except ValueError:
+                        cmd = None
+                    answer = lab_answer(self._ask(lab_command(cmd)))
+                    conn.sendall(json.dumps(answer, ensure_ascii=False, default=str).encode('utf-8') + b'\0')
+                    continue
                 try:
                     cmd = json.loads(buf.decode('utf-8'))
                 except ValueError:
@@ -411,6 +420,21 @@ def object_info(bpy, name):
     if o.type == 'MESH' and o.data is not None:
         info['mesh'] = {'vertices': len(o.data.vertices), 'polygons': len(o.data.polygons)}
     return info
+
+
+def lab_command(cmd):
+    '''D1(12-02): Blender Lab MCP 1.0.3(blmcp send_code)의 {"type": "execute", "code", "strict_json"} → 같은 검사·기록 길(execute_code).
+    그 밖의 모양은 그대로(run_command가 이유와 함께 거절).'''
+    if isinstance(cmd, dict) and cmd.get('type') == 'execute':
+        return {'type': 'execute_code', 'params': {'code': cmd.get('code')}}
+    return cmd
+
+
+def lab_answer(a):
+    '''우리 답 {"status": "success"|"error"} → Lab 말 {"status": "ok"|"error", "result"|"message"}(나머지 칸은 그대로).'''
+    if isinstance(a, dict) and a.get('status') == 'success':
+        return {**a, 'status': 'ok'}
+    return a
 
 
 def run_command(bpy, journal, cmd):
