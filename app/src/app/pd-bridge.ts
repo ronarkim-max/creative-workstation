@@ -23,6 +23,8 @@ import { loadPd } from './pd-wasm-load.ts'
 import { musicTransport } from './music-shared.ts'
 import { musicStoreNow } from './music-store.ts'
 import { pdSendAtoms } from './pd-msg-send.ts'
+import { aiPdApply, aiPdProbeText, aiPdText } from './pd-ai-source.ts'
+import type { PdStore } from '../model/pd-defs.ts'
 import { PD_MSG_ARGS, okWord, type PdAtom } from '../worklets/pd-msg.ts'
 
 export const PD_PATCH_COMPACT = 48000
@@ -76,7 +78,7 @@ export async function nextPatch(patch: string, statements: string[]): Promise<{ 
 
 let target: string | null = null
 /** AI 부름 표시: 그때의 Pd 트랙(없으면 null)과 패치 · created = 표시 뒤 문장이 와서 새로 만든 트랙(되돌리면 트랙째 뺌) */
-const marks = new Map<number, { track: string | null; patch: string | null; created?: string }>()
+const marks = new Map<number, { track: string | null; patch: string | null; pd?: PdStore; created?: string }>() // pd = 그때 저장 꼴 전체(D1 정본 트랙도 그대로 되돌림)
 let markSeq = 0
 
 function pdTrack(m: MusicSection): MusicTrack | null {
@@ -84,6 +86,10 @@ function pdTrack(m: MusicSection): MusicTrack | null {
 }
 function setTrackPatch(m: MusicSection, id: string, patch: string | null): MusicSection {
   return { ...m, tracks: m.tracks.map((t) => { if (t.id !== id) return t; if (patch === null) { const { pd: _p, ...rest } = t; return rest } return { ...t, pd: t.pd ? { ...t.pd, patch } : newPd(patch) } }) /* RUE P1-io: 입력·출력 설정(ins·outs)은 그대로 */ }
+}
+/** D1: 트랙 저장 꼴 통째로(정본 트랙 — 입력·출력 설정도 그 안에) */
+function setTrackPd(m: MusicSection, id: string, pd: PdStore): MusicSection {
+  return { ...m, tracks: m.tracks.map((t) => (t.id === id ? { ...t, pd: pd as NonNullable<MusicTrack['pd']> } : t)) }
 }
 function commit(next: MusicSection, label: string): string | null {
   const store = musicStoreNow()
@@ -111,16 +117,18 @@ function ensureTrack(): { music: MusicSection; track: MusicTrack } | { error: st
 export async function applyFudi(statements: string[], source: string): Promise<string | null> {
   const got = ensureTrack()
   if ('error' in got) return got.error
-  const { patch, sends, dropped } = await nextPatch(got.track.pd?.patch ?? '', statements)
+  const pd0 = got.track.pd as PdStore | undefined, view = pd0 ? aiPdText(pd0) : ''
+  const { patch, sends, dropped } = await nextPatch(view, statements)
   let unsent = 0
   for (const s of sends) if (!('v' in s ? musicTransport.pdSend(got.track.id, s.name, s.v, 'hand') : pdSendAtoms(got.track.id, s.name, s.atoms, { from: 'hand' }))) unsent++
   const why = [dropped ? `받을 수 없는 __send ${dropped}개는 버렸어요(이름 · $ 인자 · 무한 수 · 원자 ${PD_MSG_ARGS}개 넘음 · ASCII 밖)` : '', unsent ? `__send ${unsent}개는 소리 처리기가 없어 못 보냈어요(재생·소리 켠 뒤 다시)` : ''].filter(Boolean).join(' · ')
-  if (patch === (got.track.pd?.patch ?? '')) return why || null
+  if (patch === view) return why || null
   if (patch.length > PD_PATCH_MAX) return `Pd 패치가 ${PD_PATCH_MAX}자를 넘어요`
   const probs = pdProblems({ patch }, 'pd')
   if (probs.length) return probs.join(' · ')
   const store = musicStoreNow()!
   const m = musicOrEmpty(store.getSnapshot().document)
+  if (pd0?.source !== undefined) { const a = aiPdApply(pd0, view, patch); if (!a.ok) return a.why; return commit(setTrackPd(m, got.track.id, a.store), `Pd 정본 · ${source === 'pd-mcp' ? 'Pd MCP' : 'AI'} · ${statements.length}문장`) ?? (why || null) }
   return commit(setTrackPatch(m, got.track.id, patch), `Pd · ${source === 'pd-mcp' ? 'Pd MCP' : 'AI'} · ${statements.length}문장`) ?? (why || null) // 패치는 넣었어도 못 보낸 실시간 값은 알림
 }
 
@@ -134,7 +142,7 @@ export async function answerAsk(q: { op: string; mark?: number; patch?: unknown;
     const before = pdTrack(musicOrEmpty(store.getSnapshot().document))
     if (before) target = before.id
     const id = ++markSeq
-    marks.set(id, { track: before ? before.id : null, patch: before ? before.pd!.patch : null })
+    marks.set(id, { track: before ? before.id : null, patch: before ? before.pd!.patch : null, ...(before ? { pd: structuredClone(before.pd!) as PdStore } : {}) })
     const g = before ? await probeGraph(before.pd!.patch) : null
     return { ok: true, mark: id, track: before ? before.id : null, objects: g ? g.objects.length : 0 }
   }
@@ -150,11 +158,12 @@ export async function answerAsk(q: { op: string; mark?: number; patch?: unknown;
     const store = musicStoreNow()
     if (!store) return { ok: false, error: '작품이 열려 있지 않아요' }
     const t = pdTrack(musicOrEmpty(store.getSnapshot().document))
-    return { ok: true, track: t ? t.id : null, patch: t ? t.pd!.patch : '' }
+    return { ok: true, track: t ? t.id : null, patch: t ? aiPdText(t.pd! as PdStore) : '', ...(t?.pd?.source !== undefined ? { view: 'pd-root' } : {}) } // D1: 정본 트랙은 맨 위 캔버스를 평평한 글로
   }
   if (q.op === 'probe') {
     if (typeof q.patch !== 'string' || q.patch.length > PD_PATCH_MAX) return { ok: false, error: 'patch(글)' }
-    const g = await probeGraph(q.patch)
+    const st = musicStoreNow(), cur = st ? pdTrack(musicOrEmpty(st.getSnapshot().document)) : null
+    const g = await probeGraph(aiPdProbeText(cur?.pd as PdStore | undefined, q.patch))
     return g ? { ok: true, graph: JSON.stringify(g) } : { ok: false, error: '앱 안 Pd를 못 켰어요' }
   }
   if (q.op === 'set') {
@@ -162,13 +171,16 @@ export async function answerAsk(q: { op: string; mark?: number; patch?: unknown;
     const store = musicStoreNow()
     if (!store) return { ok: false, error: '작품이 열려 있지 않아요' }
     const now = pdTrack(musicOrEmpty(store.getSnapshot().document))
-    if ((now ? now.pd!.patch : '') !== q.expect) return { ok: false, error: '사람이 그새 Pd 패치를 고쳤어요(덮지 않음) — 다시 읽고 다시 하세요' }
+    if ((now ? aiPdText(now.pd! as PdStore) : '') !== q.expect) return { ok: false, error: '사람이 그새 Pd 패치를 고쳤어요(덮지 않음) — 다시 읽고 다시 하세요' }
     const probs = pdProblems({ patch: q.patch }, 'pd')
     if (probs.length) return { ok: false, error: probs.slice(0, 3).join(' · ') }
     const got = ensureTrack()
     if ('error' in got) return { ok: false, error: got.error }
     const m = musicOrEmpty(store.getSnapshot().document)
-    const err = commit(setTrackPatch(m, got.track.id, q.patch), typeof q.label === 'string' ? q.label.slice(0, 80) : 'Pd · AI 거래')
+    const label = typeof q.label === 'string' ? q.label.slice(0, 80) : 'Pd · AI 거래'
+    const pdNow = got.track.pd as PdStore | undefined
+    if (pdNow?.source !== undefined) { const a = aiPdApply(pdNow, q.expect, q.patch); if (!a.ok) return { ok: false, error: a.why }; const e2 = commit(setTrackPd(m, got.track.id, a.store), label); return e2 ? { ok: false, error: e2 } : { ok: true, track: got.track.id } }
+    const err = commit(setTrackPatch(m, got.track.id, q.patch), label)
     return err ? { ok: false, error: err } : { ok: true, track: got.track.id }
   }
   if (q.op === 'revert') {
@@ -184,7 +196,7 @@ export async function answerAsk(q: { op: string; mark?: number; patch?: unknown;
       return err ? { ok: false, error: err } : { ok: true }
     }
     if (!m.tracks.some((t) => t.id === mk.track)) return { ok: false, error: 'Pd 트랙이 없어졌어요' }
-    const err = commit(setTrackPatch(m, mk.track, mk.patch ?? ''), 'Pd · AI 부름 전으로')
+    const err = commit(mk.pd ? setTrackPd(m, mk.track, mk.pd) : setTrackPatch(m, mk.track, mk.patch ?? ''), 'Pd · AI 부름 전으로')
     return err ? { ok: false, error: err } : { ok: true }
   }
   return { ok: false, error: `모르는 질문: ${q.op}` }

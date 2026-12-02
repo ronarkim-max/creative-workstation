@@ -13,6 +13,8 @@ import type { Op } from '../model/commands.ts'
 import type { MusicSection } from '../model/music.ts'
 import { addTrack } from '../model/music-edit.ts'
 import { newPd, pdProblems } from '../model/music-pd.ts'
+import { aiPdApply, aiPdText } from './pd-ai-source.ts'
+import type { PdStore } from '../model/pd-defs.ts'
 import { worldLoop } from '../model/world-loop.ts'
 import { applyMusicOps } from '../loop/ai-music-ops.ts'
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
@@ -42,6 +44,13 @@ export interface CmPd { patch: string; expect: string; track: string | null }
 /** Pd 후보 글을 음악 절에 — 검사(pdProblems) · CAS(그 트랙 지금 글 = expect) · 트랙이 없었으면 새 트랙(같은 한 칸). 틀리면 이유 글 */
 export function withPdCandidate(m: MusicSection, pd: CmPd): { music: MusicSection; track: string } | { error: string } {
   if (typeof pd.patch !== 'string' || typeof pd.expect !== 'string') return { error: 'pd: patch·expect(글)' }
+  const src = pd.track ? m.tracks.find((x) => x.id === pd.track && x.pd)?.pd as PdStore | undefined : undefined
+  if (src?.source !== undefined) { // D1 검토 E6: 정본 트랙 — 후보 글 = 맨 위 평평한 글(또는 .pd 전체) → 정본 편집 연산(같은 한 칸)
+    if (aiPdText(src) !== pd.expect) return { error: 'stale: 사람이 그새 Pd 패치를 고쳤어요 — 덮지 않음(다시 읽고 다시)' }
+    const a = aiPdApply(src, pd.expect, pd.patch)
+    if (!a.ok) return { error: `Pd 후보: ${a.why}` }
+    return { music: { ...m, tracks: m.tracks.map((x) => (x.id === pd.track ? { ...x, pd: a.store as NonNullable<typeof x.pd> } : x)) }, track: pd.track! }
+  }
   const probs = pdProblems({ patch: pd.patch }, 'pd')
   if (probs.length) return { error: `Pd 후보: ${probs.slice(0, 3).join(' · ')}` }
   if (pd.track) {

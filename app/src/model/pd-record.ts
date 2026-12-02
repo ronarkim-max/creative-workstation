@@ -441,3 +441,77 @@ export function pdRuntime(source: string, pins: DefPins = {}): PdRuntime {
   out.push('__pdx 0;')
   return { text: out.join('\n'), notes, blocked }
 }
+
+// ------------------------------------------------------------------ AI·MCP·다리 길(평평한 글만 아는 도구)이 정본을 고치는 길(D1 검토 E6 · 명세 00 "사람·AI·MCP·Code Mode 동일한 구조 편집")
+
+/** 정본 맨 위 캔버스를 평평한 앱 글로 보임(하위 패치 = `obj x y pd 이름` · 배열 그래프 = `obj x y graph`) — 도구는 이 글을 읽고 고쳐 돌려준다 */
+export function pdRootView(source: string, pins: DefPins = {}): string {
+  const d = parsePd(source, pins)
+  if (!d.file) return source
+  const recAt = new Map(d.records.map((r) => [r.end, r]))
+  const lines = d.nodes.filter((n) => n.canvasId === '').sort((a, b) => a.index - b.index).map((n) => {
+    if (n.kind === 'subpatch' || n.kind === 'graph') { const r = recAt.get(n.sourceSpan[1])!; return `obj ${r.atoms[1]} ${r.atoms[2]} ${r.atoms.slice(3).join(' ')};` }
+    return `${d.records.find((r) => r.start === n.sourceSpan[0])!.atoms.join(' ')};`
+  })
+  for (const e of d.edges.filter((q) => q.canvasId === '')) lines.push(`connect ${e.from} ${e.outlet} ${e.to} ${e.inlet};`)
+  // 도구 길은 ASCII FUDI만(pdProblems) — 실행 글과 같은 U+XXXX(돌려받은 같은 글은 '안 바뀜'으로 짝지어 정본 UTF-8 글자를 지킴)
+  return lines.join('\n').replace(NON_ASCII_G, (ch) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)
+}
+
+type FlatBox = { head: string; x: number; y: number; body: string; st: string }
+function flatParts(t: string): { boxes: FlatBox[]; wires: string[]; other: string[] } {
+  const boxes: FlatBox[] = [], wires: string[] = [], other: string[] = []
+  for (const s of splitRecords(t).stmts) {
+    const a = pdAtoms(s.body); if (!a.length) continue
+    if (a[0] === 'connect') { wires.push(a.slice(1).join(' ')); continue }
+    if (BOX_HEADS.has(a[0]!)) { boxes.push({ head: a[0]!, x: num(a[1]), y: num(a[2]), body: bodyOf(a.slice(3)).join(' '), st: a.join(' ') }); continue }
+    other.push(a.join(' '))
+  }
+  return { boxes, wires, other }
+}
+
+/**
+ * 도구가 돌려준 맨 위 평평한 글(next) ← 그 도구가 읽은 글(view = pdRootView(source)) 차이를 정본 편집 연산으로(D1 변경 연산 그대로 → 실행 취소 한 칸은 부르는 쪽 music.set).
+ * 짝짓기: 같은 문장은 그대로 · 사이 칸은 차례대로 짝(같은 머리말이면 글·자리 바꾸기) · 남은 옛 상자 = 지우기 · 끝에 붙은 새 상자 = 더하기(Pd처럼 번호는 끝) · 선은 차이만.
+ * 도구가 구조에서 다시 지은 글(graphToFudi)이 잃는 것(상자 폭 `, f N` · 숫자 상자 설정)은 바뀐 것으로 치지 않고 정본 것을 지킴.
+ * 못 옮기는 것(가운데 끼운 새 상자 · 숫자 상자 머리말 바꾸기 · 하위 캔버스 안)은 거절하고 이유.
+ */
+export function pdApplyRootFlat(source: string, view: string, next: string, pins: DefPins = {}): PdEditResult | PdEditFail {
+  if (pdRootView(source, pins) !== view) return fail('정본이 그새 바뀌었어요 — 다시 읽고 다시')
+  const a = flatParts(view), b = flatParts(next)
+  if (b.other.some((s) => !/^(clear|coords)\b/.test(s))) return fail(`정본 트랙에서는 상자·선 말고는 못 옮겨요: ${b.other[0]}`)
+  if (b.other.some((s) => /^clear\b/.test(s))) return fail('정본 트랙을 clear로 통째 지우지 않아요 — 지울 상자를 고르거나 Pd 구조 칸에서')
+  // 같은 문장 기준 최장 공통 부분열
+  const n = a.boxes.length, m = b.boxes.length, L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1))
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i]![j] = a.boxes[i]!.st === b.boxes[j]!.st ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!)
+  const pairs: [number, number][] = []
+  for (let i = 0, j = 0; i < n && j < m;) { if (a.boxes[i]!.st === b.boxes[j]!.st) { pairs.push([i, j]); i++; j++ } else if (L[i + 1]![j]! >= L[i]![j + 1]!) i++; else j++ }
+  const mods: [number, number][] = [], dels: number[] = [], adds: number[] = []
+  let pi = 0, pj = 0
+  for (const [i, j] of [...pairs, [n, m] as [number, number]]) {
+    const oi = [], nj = []
+    for (let k = pi; k < i; k++) oi.push(k)
+    for (let k = pj; k < j; k++) nj.push(k)
+    const both = Math.min(oi.length, nj.length)
+    for (let k = 0; k < both; k++) mods.push([oi[k]!, nj[k]!])
+    dels.push(...oi.slice(both))
+    if (nj.length > both) { if (i !== n) return fail('새 상자를 가운데에 끼울 수 없어요(Pd 상자 번호는 끝에 붙음)'); adds.push(...nj.slice(both)) }
+    pi = i + 1; pj = j + 1
+  }
+  let t = source
+  const d0 = parsePd(source, pins), root = d0.nodes.filter((q) => q.canvasId === '').sort((p, q) => p.index - q.index)
+  for (const [i, j] of mods) {
+    const o = a.boxes[i]!, w = b.boxes[j]!, node = root[i]!
+    const atom = ['floatatom', 'symbolatom', 'listbox'].includes(o.head)
+    if (o.head !== w.head && !(node.kind === 'subpatch' && w.head === 'obj')) return fail(`상자 ${i}: ${o.head} → ${w.head}로 바꾸기는 Pd 구조 칸에서(지우고 새로)`)
+    if (o.x !== w.x || o.y !== w.y) { const r = pdMove(t, node.nodeId, w.x, w.y); if (!r.ok) return r; t = r.text }
+    if (!atom && o.body !== w.body) { const r = pdSetText(t, node.nodeId, w.body); if (!r.ok) return r; t = r.text }
+  }
+  for (const i of [...dels].sort((p, q) => q - p)) { const r = pdRemove(t, root[i]!.nodeId); if (!r.ok) return r; t = r.text }
+  for (const j of adds) { const w = b.boxes[j]!; if (!['obj', 'msg', 'text', 'floatatom'].includes(w.head)) return fail(`${w.head} 상자 더하기는 Pd 구조 칸에서`); const r = pdAddBox(t, '', w.head as 'obj', w.x, w.y, w.head === 'floatatom' ? '' : w.body); if (!r.ok) return r; t = r.text }
+  const want = new Set(b.wires), have = parsePd(t, pins).edges.filter((e) => e.canvasId === '').map((e) => `${e.from} ${e.outlet} ${e.to} ${e.inlet}`)
+  for (const k of have) if (!want.has(k)) { const [p, o, q, i] = k.split(' ').map(Number); const r = pdDisconnect(t, '', p!, o!, q!, i!); if (!r.ok) return r; t = r.text }
+  const now = new Set(parsePd(t, pins).edges.filter((e) => e.canvasId === '').map((e) => `${e.from} ${e.outlet} ${e.to} ${e.inlet}`))
+  for (const k of want) if (!now.has(k)) { const [p, o, q, i] = k.split(' ').map(Number); const r = pdConnect(t, '', p!, o!, q!, i!); if (!r.ok) return fail(`선 ${k}: ${r.why}`); t = r.text }
+  return { ok: true, text: t }
+}
