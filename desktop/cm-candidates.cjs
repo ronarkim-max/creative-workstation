@@ -50,6 +50,12 @@ const CAND_CAPS = Object.freeze([
     lower: (a) => ({ code: a.code, ...(a.spec ? { spec: a.spec } : {}) }),
     example: 'await tools.call("pd.patch.code", { code: "const o = obj(\'osc~ 220\', 20, 20); const d = obj(\'dac~\', 20, 80); connect(o, 0, d, 0)" })',
     description: '앱 안 Pd Code Mode 스크립트(직접 pd_run_code와 같은 격리 실행 → 같은 거래)를 후보 글에 — 상자 수백 개도 부름 1번' }),
+  // W2-AI(사용자 12-02 "구조 탐색은 읽기+후보까지"): 구조 탐색(pd.struct.explore — cm-struct.cjs) 후보의 Pd 글을 후보 글에 — 같은 pd_apply 거래 · 채택 = 실행 취소 한 칸
+  base({ id: 'pd.struct.stage', tool: 'pd_apply', app: 'pd', ownership: 'pd:track-candidate', revisionApp: 'app', limits: L(60000),
+    inputSchema: { type: 'object', additionalProperties: false, required: ['patch'], properties: { patch: { type: 'string', minLength: 1, maxLength: 200000 }, dx: { type: 'integer', minimum: 0, maximum: 4000 } } },
+    lower: (a) => ({ ops: require('./cm-struct.cjs').pdTextOps(a.patch, a.dx ?? 400) }),
+    example: 'await tools.call("pd.struct.stage", { patch: a.data.cells[3].patch })  // 탐색·개입 답의 patch(원리 포함) 그대로',
+    description: '구조 탐색·개입 답의 Pd 글(patch)을 앱 안 Pd 트랙 **후보 글**에 상자·선으로 더함(pd.patch.apply와 같은 사전 검사·전후 비교·소리 검사 · 사람 패치 오른쪽 dx · 채택 전 작품 Pd 그대로 · 채택 = 실행 취소 한 칸)' }),
   ...PD_LEGACY.map((t) => pdCap(t, t === 'pd_clear_canvas' ? { description: '앱 안 Pd 후보 글 비우기(상자를 뒤에서부터 지우는 같은 거래 · 채택 전 작품 Pd 그대로)' } : {})),
 ]);
 for (const c of CAND_CAPS) { const e = C.capabilityErrors(c); if (e.length) throw new Error(`CMO-CAND ${c.id}: ${e.join(' · ')}`); }

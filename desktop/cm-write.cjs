@@ -17,7 +17,8 @@
  */
 const crypto = require('node:crypto');
 const C = require('./cm-contract.cjs');
-const CAND = require('./cm-candidates.cjs'); // CMO-CAND(사용자 11-26 06:0x "코드로"): recipe·music·앱 안 Pd 쓰기 후보 판
+const CAND = require('./cm-candidates.cjs');
+const STRUCT = require('./cm-struct.cjs'); // W2-AI: 구조 탐색·개입 읽기(pd.struct.*) // CMO-CAND(사용자 11-26 06:0x "코드로"): recipe·music·앱 안 Pd 쓰기 후보 판
 /** 사이드카 기록의 code_sha와 같은 꼴(sha256 앞 16자) — 이 run이 보낸 쓰기만 골라 되돌리려고 */
 const codeSha = (code) => crypto.createHash('sha256').update(String(code), 'utf8').digest('hex').slice(0, 16);
 
@@ -133,6 +134,7 @@ const WRITE_CAPS = Object.freeze([
     description: 'Renat 작품 그래프(노드·포트·연결·값)·시퀀서 지금 그대로 + 이 run의 후보 단계 — 크면 온전한 JSON에 partial·omitted(뺀 것은 지어내지 않음) · focus(노드·트랙 id)+hops(0..6) = 그 둘레 전문' }),
   // CMO-CAND: 시작 조각·시퀀서·앱 안 Pd 쓰기도 후보로(같은 도구·같은 공통 정책 · 채택 = 작품 명령 한 칸) — cm-candidates.cjs
   ...CAND.CAND_CAPS,
+  ...STRUCT.STRUCT_CAPS,
 ]);
 /** 읽기 BUILTIN도 이 run에서는 사이드카 길(native)로 — 세션(mcp)이 없을 때 */
 const NATIVE_TOO = new Set(['blender.scene.inspect', 'blender.object.inspect']);
@@ -178,6 +180,7 @@ function writeRoute({ car, app, pd = null, txOf, pdTx = null, pdVerify }) {
   return {
     available: (cap) => {
       if (SIDE_KIND[cap.id]) return car ? true : '앱 안 Blender 관리자가 없어요';
+      if (STRUCT.READ_IDS.has(cap.id)) return STRUCT.available();
       if (CAND.PD_IDS.has(cap.id)) return app && pd ? true : '화면(작품)·앱 안 Pd가 없어요';
       if (cap.app === 'app' && (STEP[cap.id] || CAND.IDS.has(cap.id) || cap.id === 'app.work.apply') || cap.id === 'app.graph.read') return app ? true : '화면(작품)이 없어요';
       return 'CM-03 길이 아닌 capability';
@@ -200,6 +203,7 @@ function writeRoute({ car, app, pd = null, txOf, pdTx = null, pdVerify }) {
         if (a.status !== 'success') return C.failed(null, 'native', C.CODES.TOOL_ERROR, a.message || 'Blender가 거절', false, entry !== null ? { data: { entry } } : {});
         return C.ok(null, 'native', kind === 'execute_code' ? { entry, changed: !!a.result.changed, printed: String(a.result.result || '').slice(0, 2000) } : a.result);
       }
+      if (STRUCT.READ_IDS.has(cap.id)) return STRUCT.exec(cap, env.lowered);
       if (CAND.PD_IDS.has(cap.id)) {
         const r = await CAND.pdCandidate({ cap, lowered: env.lowered, tx, pd, app, pdTx: pdTx || require('./pd-app-tx.cjs').appPdTx, verify: pdVerify === undefined ? require('./pd-app-tx.cjs').verifyPatch : pdVerify, stagedFor: stagedFor(tx) });
         return r;

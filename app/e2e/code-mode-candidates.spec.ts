@@ -115,3 +115,48 @@ test('CMO-CAND 화면: AI 후보(시작 조각·시퀀서·앱 안 Pd) → 카�
   expect(stale.error).toMatch(/stale|expect/)
   expect((await read(page)).sequencer?.tracks.length ?? 0).toBe(tracks0)
 })
+
+// W2-AI(사용자 12-02 "구조 탐색은 읽기+후보까지"): 진짜 구조 탐색기(tools/pd-struct-cli.ts · pd-serve) 후보의 Pd 글 → 데스크톱과 같은 낮추기(cm-struct pdTextOps)·
+// 같은 후보 거래(pd-app-tx appPdTx · 진짜 pd-serve 사전 검사)로 만든 후보 글 → 화면 카드 검토(작품 그대로) → 채택 = 한 칸 → Ctrl+Z 원래.
+// 등급: e2e-fake(화면 진짜 · AI 부름·broker는 가짜) + 그 후보 글은 진짜 탐색기·진짜 거래 함수가 만든 것. 데스크톱 제품 길 전체는 desktop/cm-struct.test.cjs.
+test('W2-AI 구조 탐색 후보: 탐색기 Pd 글 → 후보 거래 → 카드 → 채택 한 칸 → Ctrl+Z', async ({ page }) => {
+  const { createRequire } = await import('node:module'); const { execFileSync } = await import('node:child_process'); const { existsSync } = await import('node:fs')
+  const req = createRequire(import.meta.url)
+  const { pdTextOps } = req('../../desktop/cm-struct.cjs'), tx = req('../../desktop/pd-app-tx.cjs'), { DEFAULT_BIN } = req('../../desktop/patch-control-pd.cjs')
+  test.skip(!existsSync(process.env.PD_SERVE || DEFAULT_BIN), 'pd-serve 없음')
+  const ex = JSON.parse(execFileSync(process.execPath, ['tools/pd-struct-cli.ts'], { input: JSON.stringify({ op: 'explore', budget: 24, seed: 1 }) }).toString()) as { ok: boolean; cells: { patch: string; principle: string; rules: string }[] }
+  expect(ex.ok).toBe(true)
+  const pick = ex.cells.find((c) => c.rules.includes('delayfb')) ?? ex.cells.find((c) => c.rules !== '(없음)')!
+  await fake(page)
+  await page.goto('/')
+  await expect.poll(async () => (await ask(page, { op: 'cm-revision' })).ok).toBe(true)
+  await expect.poll(async () => (await pdAsk(page, { op: 'patch' })).ok).toBe(true)
+  const g0 = await read(page), pd0 = await pdAsk(page, { op: 'patch' })
+  let staged = ''
+  const engine = tx.serveEngine()
+  const r = await tx.appPdTx({ ask: async (q: { op: string; patch?: string }) => (q.op === 'patch' ? { ok: true, patch: String(pd0.patch ?? ''), track: pd0.track ?? null } : q.op === 'set' ? ((staged = String(q.patch)), { ok: true }) : { ok: false, error: q.op }), inject: null, ops: pdTextOps(pick.patch), engine, verify: null, label: 'W2 구조 후보' })
+  expect(r.ok, JSON.stringify(r.errors)).toBe(true)
+  expect(staged).toMatch(/osc~/)
+  const cand: Cand = { steps: [], music: [], pd: { patch: staged, expect: String(pd0.patch ?? ''), track: (pd0.track as string | null) ?? null } }
+  const pv = await ask(page, { op: 'cm-preview', ...cand })
+  expect(pv.ok, pv.error).toBe(true)
+  const p = JSON.parse(pv.text!) as { summary: string; ops: unknown[] }
+  expect(p.summary).toMatch(/앱 안 Pd 패치/)
+  expect(await read(page)).toEqual(g0)
+  const view = { runId: 'run_struct01', intent: `구조 탐색 후보 · ${pick.principle}`, seed: 1, state: 'preview', codeSha: 'cafe01', worker: { status: 'ok', error: null, logs: [] }, reason: null, rolledBack: null,
+    diff: { blender: null, app: p.ops, appSummary: p.summary, pd: null }, parts: ['app'],
+    wrote: [{ capability: 'pd.struct.explore', app: 'pd', status: 'ok' }, { capability: 'pd.struct.stage', app: 'pd', status: 'ok' }], read: [], journal: [], derived: null }
+  await page.evaluate(([v, c, b]) => { (globalThis as unknown as W).__runs[(v as { runId: string }).runId] = { cand: c as Cand, base: b as string, view: v as Record<string, unknown> } }, [view, cand, g0.revision] as const)
+  await page.evaluate((v) => (globalThis as unknown as W).__push({ kind: 'run', run: v }), view)
+  const card = page.getByRole('region', { name: 'Code Mode 후보' })
+  await expect(card).toContainText('앱 안 Pd 패치')
+  await expect(card.getByTestId('cm-wrote')).toContainText('pd.struct.stage(ok)')
+  await page.screenshot({ path: test.info().outputPath('cmstruct-card.png') })
+  await card.getByRole('button', { name: '채택', exact: true }).click()
+  await expect(card.getByTestId('cm-run')).toHaveAttribute('data-state', 'committed')
+  const pd1 = String((await pdAsk(page, { op: 'patch' })).patch)
+  expect(pd1).toBe(staged)
+  await page.locator('body').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => String((await pdAsk(page, { op: 'patch' })).patch ?? '')).toBe(String(pd0.patch ?? ''))
+})

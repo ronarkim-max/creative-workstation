@@ -79,6 +79,7 @@ function checkCall(name, args, { av = {}, calls = 0, mineMax = new Set() } = {})
   }
   if (name.startsWith('pd_') && av.pd?.ok) {
     if (name === 'pd_read_canvas') return { ok: true, app: 'pd', target: 'pd', kind: 'read-canvas', args };
+    if (name === 'pd_struct_explore' || name === 'pd_struct_intervene') return { ok: true, app: 'pd', target: 'pd', kind: 'struct-read', args }; // W2-AI: 오프라인 그리기만(사본 · 작품 안 바뀜) — Code Mode capability pd.struct.*(cm-struct.cjs)
     if (APP_TX_NAMES.has(name)) return { ok: true, app: 'pd', target: 'pd', kind: 'tx', args };
     if (!PD_TOOLS.has(name) || !av.pd.tools.includes(name)) return no('pd', `허락되지 않은 Pd 도구: ${name}`);
     const a0 = name === 'pd_init' ? {} : args; // project_dir(폴더 만들기)는 뺌
