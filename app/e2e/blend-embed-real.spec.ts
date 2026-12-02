@@ -65,6 +65,8 @@ const place = (page: Page) => page.evaluate(() => {
   return { frame: st?.getAttribute('data-blend-frame') ?? '', size: st?.getAttribute('data-blend-size') ?? '', canvas: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : '', box: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null }
 })
 const stage = (page: Page) => page.locator('section.blend-stage')
+// 평가 시간 글 — 같은 칸에 'TD로:' 상태 글(blend-td-note, FX-13)도 role=status라 글로 고름
+const evalStatus = (page: Page) => stage(page).getByRole('status').filter({ hasText: /실제 평가/ })
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
 async function evalAfter(page: Page, seq: string) {
   await expect(stage(page)).not.toHaveAttribute('data-blend-eval', seq, { timeout: 30_000 })
@@ -98,7 +100,7 @@ test('#112 진짜 종단: 시험 장면(가져오기 길) → 물체 클릭 → 
   expect(sha(join(managed, `${exampleSha}.blend`))).toBe(exampleSha)
   let seq = (await stage(page).getAttribute('data-blend-eval'))!
   const h0 = await hash(page)
-  await expect(stage(page).getByRole('status')).toContainText(/실제 평가 [\d.]+ms/)
+  await expect(evalStatus(page)).toContainText(/실제 평가 [\d.]+ms/)
 
   // ── 2) 결과 화면의 물체 클릭 → 세부 수정 → 실제 GN 그룹
   const vp = page.getByTestId('blend-viewport'), box = (await vp.boundingBox())!
@@ -269,7 +271,7 @@ test('#112 진짜 종단: 시험 장면(가져오기 길) → 물체 클릭 → 
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready'); expect(await hash(page)).toBe(hA) // 분석이 편집 중인 장면을 건드리지 않음
   expect(readdirSync(join(managed, 'analyze'))).toEqual([]) // 분석용 임시 사본은 지움
 
-  Object.assign(out, { exampleSha, userFileSha: origSha, evalMs: Number(/실제 평가 ([\d.]+)ms/.exec(await stage(page).getByRole('status').innerText())![1]) })
+  Object.assign(out, { exampleSha, userFileSha: origSha, evalMs: Number(/실제 평가 ([\d.]+)ms/.exec(await evalStatus(page).innerText())![1]) })
   writeFileSync(here('../.check/blend-real-numbers.json'), JSON.stringify(out, null, 1))
   console.log('BLEND-REAL', JSON.stringify(out))
   expect(errors).toEqual([])
