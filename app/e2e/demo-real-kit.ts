@@ -53,6 +53,8 @@ export async function settle(page: Page) { await expect(stage(page)).toHaveAttri
 export const tl = (page: Page) => page.getByRole('region', { name: '월드 타임라인' })
 export const view = (page: Page, name: '결과' | '구조' | '음악' | '타임라인') => page.getByRole('button', { name, exact: true }).click()
 
+/** 결과 화면 도구를 늘 보임(사람처럼 마우스를 먼저 움직이지 않는 시험 — music-sample-real과 같은 열쇠) */
+export async function keepTools(page: Page) { await page.evaluate(() => localStorage.setItem('cw.keepTools.v1', '1')); await page.reload() }
 /** 시작 화면 넘기기(빈 작품으로) */
 export async function startBlank(page: Page) {
   await page.getByRole('button', { name: '구조부터 랜덤 생성' }).click(); await page.getByRole('button', { name: '이걸로 시작' }).click()

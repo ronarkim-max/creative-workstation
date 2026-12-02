@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ART, here, kit, areaText, dump, tl, type Any, freshHome, importBlend, launch, openWork, setupDemoApp, settle, shot, stage, startBlank, teardownDemoApp, view } from './demo-real-kit.ts'
+import { ART, here, kit, keepTools, areaText, dump, tl, type Any, freshHome, importBlend, launch, openWork, setupDemoApp, settle, shot, stage, startBlank, teardownDemoApp, view } from './demo-real-kit.ts'
 
 test.beforeAll(() => { test.setTimeout(300_000); setupDemoApp() })
 test.afterAll(teardownDemoApp)
@@ -187,4 +187,58 @@ test('DEMO-03 AI와 사람이 같은 작품: AI 후보 2개 → 사람이 하나
     N.errors = errors
     expect(errors).toEqual([])
   } finally { dump('demo-03', N); console.log('DEMO-03', JSON.stringify(N)); await app.close().catch(() => undefined) }
+})
+
+test('DEMO-04 규칙·시뮬레이션이 월드 타임라인을 따라 변함: 레인 → 입자 Coupling → 진짜 정렬도 → 식 → FM 변조 · 자리마다 다르고 재생하면 장을 지남', async () => {
+  test.setTimeout(400_000)
+  const N: Record<string, unknown> = {}
+  const { page, app, errors } = await launch()
+  try {
+    await keepTools(page)
+    await startBlank(page)
+    await openWork(page, ART('demo-04', 'project', 'demo-04.cw.json'))
+    await view(page, '결과')
+    await expect.poll(() => simCoh(page), { timeout: 60_000 }).not.toBeNaN()
+    const st = page.getByRole('region', { name: '결과 전용 화면' })
+    await st.hover(); await page.getByRole('button', { name: '소리 켜기' }).click()
+    const meter = page.getByTestId('audio-plug-meter')
+    await expect(meter).toHaveAttribute('data-audio-state', 'sounding', { timeout: 30_000 })
+    const idx = async () => Number(await meter.getAttribute('data-audio-index'))
+    await view(page, '타임라인'); await expect(tl(page)).toBeVisible()
+    const lane = tl(page).locator('.wt-lane')
+    await expect(lane).toHaveCount(1)
+    const ruler = tl(page).getByRole('slider', { name: '타임라인 자리(박)' })
+    const at = async (bars: number) => {
+      await ruler.focus(); await page.keyboard.press('Home'); for (let i = 0; i < bars; i++) await page.keyboard.press('Shift+ArrowRight')
+      await page.waitForTimeout(9000) // 입자가 그 결합에 자리 잡음(멈춘 자리에서도 시뮬레이션은 돎)
+      const xs: { coh: number; idx: number }[] = []
+      for (let i = 0; i < 15; i++) { xs.push({ coh: await simCoh(page), idx: await idx() }); await page.waitForTimeout(200) }
+      const mean = (k: 'coh' | 'idx') => xs.map((x) => x[k]).filter(Number.isFinite).reduce((a, b) => a + b, 0) / xs.length
+      return { bar: bars, lane: Number(await lane.getAttribute('data-now')), coh: mean('coh'), idx: mean('idx') }
+    }
+    const quiet = await at(0), gather = await at(3)
+    await shot(page, 'demo-04-2-gathered.png')
+    const scatter = await at(7)
+    Object.assign(N, { quiet, gather, scatter })
+    console.log('DEMO-04 at', JSON.stringify({ quiet, gather, scatter }))
+    expect(quiet.lane).toBeCloseTo(0, 2); expect(gather.lane).toBeCloseTo(1, 2); expect(scatter.lane).toBeCloseTo(0, 2)
+    expect(gather.coh, '레인 1(결합 1) 자리에서 입자가 모임').toBeGreaterThan(quiet.coh + 0.2)
+    expect(scatter.coh, '다시 0이면 흩어짐').toBeLessThan(gather.coh - 0.2)
+    expect(gather.idx, '식 1 + 6x²: 모이면 소리 변조가 큼').toBeGreaterThan(quiet.idx + 0.5)
+    // 재생: 장을 지나며 레인 값·정렬도·변조가 함께 움직임
+    await ruler.focus(); await page.keyboard.press('Home')
+    await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
+    const seen: { lane: number; coh: number; idx: number }[] = []
+    const t0 = Date.now()
+    while (Date.now() - t0 < 16_000) { seen.push({ lane: Number(await lane.getAttribute('data-now')), coh: await simCoh(page), idx: await idx() }); await page.waitForTimeout(250) }
+    await tl(page).getByRole('button', { name: '타임라인 멈추기' }).first().click()
+    const u = (xs: number[]) => new Set(xs.filter(Number.isFinite).map((x) => x.toFixed(2))).size
+    N.play = { n: seen.length, laneDistinct: u(seen.map((s) => s.lane)), cohRange: [Math.min(...seen.map((s) => s.coh)), Math.max(...seen.map((s) => s.coh))], idxRange: [Math.min(...seen.map((s) => s.idx)), Math.max(...seen.map((s) => s.idx))] }
+    console.log('DEMO-04 play', JSON.stringify(N.play))
+    expect((N.play as Any).laneDistinct).toBeGreaterThanOrEqual(5)
+    expect((N.play as Any).cohRange[1] - (N.play as Any).cohRange[0]).toBeGreaterThan(0.3)
+    await shot(page, 'demo-04-1-timeline.png')
+    N.errors = errors
+    expect(errors).toEqual([])
+  } finally { dump('demo-04', N); console.log('DEMO-04', JSON.stringify(N)); await app.close().catch(() => undefined) }
 })
