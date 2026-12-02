@@ -17,19 +17,23 @@ class AWP { port = port }
 new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', '__clock', `with (__clock) {\n${code}\n}`)(AWP, (_n: string, c: typeof P) => { P = c }, 48000,
   { get currentFrame() { return clock.frame } }) // 게터 하나만 든 with 대상(Proxy 덫은 식별자마다 불려 바탕 할당을 키움)
 const proc = new P({ processorOptions: { epoch: 1 } })
-let got = 0
-;(port as unknown as { addEventListener: (t: string, f: () => void) => void }).addEventListener('message', () => { got++ })
+let got = 0, acks = 0, reports = 0, phaseAck = 0, wake: (() => void) | null = null
+;(port as unknown as { addEventListener: (t: string, f: (e: { data: { kind?: string } }) => void) => void }).addEventListener('message', (e) => { got++; if (e.data.kind === 'gc-ack') { acks++; if (wake && acks >= reports) { const f = wake; wake = null; f() } } })
+// 7차 D5: 차례 고정(lock-step) — 처리기가 보낸 보고 수를 세고, 블록마다 부모가 그 보고에 다 답(메시지 + 'gc-ack')할 때까지 기다림 → 메시지가 닿는 블록이 부하와 무관
+{ const P0 = port as unknown as { postMessage: (m: { kind?: string }, t?: unknown) => void }, orig = P0.postMessage.bind(P0); P0.postMessage = (m, t) => { if (m.kind === 'report') reports++; orig(m, t as never) } }
 const out = [[new Float32Array(128), new Float32Array(128)]]
 const tick = () => new Promise<void>((r) => setImmediate(r))
 let extra = false, sink: unknown = null
 /** 감도 대조(S): 블록마다 1 KB쯤 일부러 할당 — 재는 법이 이 크기를 잡는지 */
-async function run(n: number) { for (let i = 0; i < n; i++) { proc.process([], out); if (extra) sink = new Array(120).fill(i); clock.frame += 128; if ((i & 7) === 7) await tick() } }
-parentPort!.on('message', async (m: { go?: boolean }) => {
+async function run(n: number) { for (let i = 0; i < n; i++) { proc.process([], out); if (extra) sink = new Array(120).fill(i); clock.frame += 128; if (acks < reports) await new Promise<void>((r) => { wake = r }); else if ((i & 7) === 7) await tick() } } // 기다림은 보고 하나에 약속 하나(돌며 묻지 않음 — 구간마다 같은 수)
+parentPort!.on('message', async (m: { go?: boolean; phaseAck?: boolean }) => {
+  if (m.phaseAck) { phaseAck++; return }
   if (!m.go) return
   while (got < 2) await tick() // 'pd-wasm'·'play'를 먼저 받은 뒤 시작(go는 다른 길로 와 먼저 닿을 수 있음 — 엔진 없이 데우면 바탕이 달라짐)
-  await run(400) // 데우기(엔진 짓기·최적화)
+  await run(20000) // 데우기(엔진 짓기·최적화)
   for (const [ix, ph] of phases.entries()) {
-    parentPort!.postMessage({ phase: ph }); extra = ph === 'S'; await run(200) // 부모가 모드를 바꿀 틈(재지 않음)
+    const pa = phaseAck; parentPort!.postMessage({ phase: ph }); while (phaseAck === pa) await tick() // 부모가 모드를 바꾼 뒤에 감(7차 D5)
+    extra = ph === 'S'; await run(200) // 부모가 모드를 바꿀 틈(재지 않음)
     gc(); await tick()
     // 새 할당 = (끝 사용량 − 처음 사용량) + 그 사이 GC마다 (GC 전 − GC 뒤) — GC가 있어도 셈이 맞게(v8 GCProfiler)
     const prof = new GCProfiler(); prof.start()

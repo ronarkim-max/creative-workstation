@@ -48,10 +48,11 @@ port2.on('message', (d: Record<string, unknown>) => {
   if (d.pdWasm === true) pdOk = true
   const kind = mode.startsWith('B') ? 'pd-send' : mode.startsWith('C') ? 'pd-noop' : ''
   if (kind) for (let j = 0; j < 8; j++) { const at = frame + 4096 + j * 200, id = ++uid; if (kind === 'pd-send') { sentAt.push(at); sentIds.push(id) } post({ kind, track, name: 'in', atoms: ['note', id], at }) } // 메시지마다 고유 번호(4차 5)
+  post({ kind: 'gc-ack' }) // 7차 D5: 이 보고에 다 답함(일꾼은 이것까지 받고 다음 블록 — 처리기는 모르는 kind라 버림, 모든 구간 같음)
 })
 w.on('message', (m: Record<string, unknown>) => {
   if (m.ready) { post({ kind: 'pd-wasm', bytes: wasm }); post({ kind: 'play', music, fromTick: 0, startFrame: 0, run: 1 }); setTimeout(() => w.postMessage({ go: true }), 300) }
-  if (typeof m.phase === 'string') { mode = m.phase; backs = 0 }
+  if (typeof m.phase === 'string') { mode = m.phase; backs = 0; w.postMessage({ phaseAck: true }) }
   if (typeof m.result === 'string') res[m.result] = { bytes: m.bytes, msgs: m.msgs, f0: m.f0, f1: m.f1, backs, pd: pdOk && !!health.dspN, health: { evDrop: health.evDrop ?? 0, msgDrop: health.msgDrop ?? 0 } }
   if (m.done) setTimeout(() => { // 마지막 보고까지 받은 뒤 구간마다 셈(보고와 결과가 다른 길로 와 먼저 셀 수 있음)
     for (const v of Object.values(res)) { const inside = (x: number) => x >= (v.f0 as number) && x < (v.f1 as number); v.sent = sentAt.filter(inside).length; v.events = evFrames.filter(inside).length }

@@ -75,12 +75,13 @@ export function engineMsg(x: any, mem: () => any, inb: () => Uint8Array) {
     /** 쌓인 사건 수(두 칸 합 — 예전 wasm 0) */
     evCount: (): number => (x.pde_ev_count ? (x.pde_ev_count() as number) : 0),
     /** 쌓인 사건을 dst에 옮김(사건 꼴은 pd-ev.ts) → 쓴 칸 수 · 그 사이 버린 수(사건 칸·수 칸)는 dropped에. C를 비운다. dst가 모자라면 아무것도 안 하고 −1 */
-    evTake(dst: Float64Array, dropped: Int32Array): number {
+    evTake(dst: Float64Array, dropped: Int32Array, ints?: Int32Array): number {
       if (!x.pde_ev_take) return 0
       views()
       if (dst.length < drain!.length) return -1
       const k = x.pde_ev_take() as number
-      for (let i = 0; i < k; i++) dst[i] = drain![i]!
+      if (ints) for (let i = 0; i < k; i++) { const v = drain![i]!; dst[i] = v; ints[i] = v | 0 } // 7차 D5: 정수 칸도 함께(이 고리는 최적화됨) — 받는 쪽이 최적화 전이어도 Float64 읽기 상자 없이 이름·꼴을 읽게
+      else for (let i = 0; i < k; i++) dst[i] = drain![i]!
       dropped[0] = x.pde_ev_dropped(0); dropped[1] = x.pde_ev_dropped(1); x.pde_ev_clear()
       return k
     },

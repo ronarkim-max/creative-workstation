@@ -30,7 +30,7 @@ let GEN = 0
 
 /** 커널 트랙(엔진 하나)에 붙는 사건 보고 상태 — 엔진을 만들 때(메시지 처리 중) 한 번 만든다. boot = 그 커널(처리기)의 시작 id(3차 7 — 모듈 전역 아님) */
 export function evState(e: EngineMsg, boot: number) {
-  const cap = e.evCap(), scratch = cap > 0 ? new Float64Array(cap + PD_EV_NAMES) : null // 읽기 자리(엔진마다 하나 — 보고에는 쓴 만큼만 새 칸으로)
+  const cap = e.evCap(), scratch = cap > 0 ? new Float64Array(cap + PD_EV_NAMES) : null, I = new Int32Array(Math.max(cap, 0)) // 읽기 자리(엔진마다 하나 — 보고에는 쓴 만큼만 새 칸으로)
   const H = PD_EV_SYMS * 2, keys = new Int32Array(H) // 0 = 빔 · 기호 주소(wasm32 → int32에 맞음)
   let nKeys = 0
   const dropped = new Int32Array(2)
@@ -46,8 +46,8 @@ const slot = (p: number) => { let h = ((p >> 4) ^ (p >> 14)) & (NH - 1); for (le
   /** p를 이 칸 이름 자리에 실을지: 처음 보면 싣고 표에 넣음 · 이미 봤으면 아무것도 · 상한·자리 없음이면 셈 */
   const see = (b: Float64Array, p: number) => {
     if (p <= 0) return
-    let h = (Math.imul(p | 0, 0x9e3779b1) >>> 0) % H
-    for (;;) { const k = keys[h]!; if (k === (p | 0)) return; if (k === 0) break; h = (h + 1) % H }
+    let h = ((p >> 4) ^ (p >> 15)) & (H - 1) // 작은 정수(Smi)만 — 최적화 전에도 수 상자 없음(7차 D5)
+    for (;;) { const k = keys[h]!; if (k === (p | 0)) return; if (k === 0) break; h = (h + 1) & (H - 1) }
     if (nKeys >= PD_EV_SYMS) { symOver++; return }
     const at = cap + pack.nn, k = e.symBytes(p, b, at + 2, cap + PD_EV_NAMES - at - 2) // 글자 코드를 수로 b에 바로
     if (k < 0) { symOver++; return } // 이번 칸에 자리 없음 → 이름 없이(다음 보고에 다시 시도)
@@ -64,12 +64,13 @@ const slot = (p: number) => { let h = ((p >> 4) ^ (p >> 14)) & (NH - 1); for (le
      *  새 칸은 보고에 옮겨(transfer) 보내고 돌려받지 않는다(4차 — 돌려받는 메시지가 없어 보고당 비용이 줄어듦: 사용자 승인 11-27 ≤ 2.3 KB/보고, tools/pd-msg-gc.test.ts ②) */
     take(): PdEvPack | null {
       if (!scratch || !e.evCount()) return null
-      const b = scratch, k = e.evTake(b, dropped)
+      const b = scratch, k = e.evTake(b, dropped, I)
       pack.nn = 0; pack.drop = dropped[0]!; pack.fdrop = dropped[1]!; pack.symCut = 0
       const s0 = symOver
       const fs = pack.fsel, B = Math.floor(PD_EV_REPORT_BYTES / 64) // 수 사건 하나 = 8칸 = 64 B
       let floats = 0, ne = 0
-      for (let i = 0; i < k; ne++) { const nm = b[i + 2]!, sl = b[i + 3]!, n = b[i + 4]!; see(b, nm); see(b, sl); ESZ[ne] = 6 + 2 * n; if (sl === fs) { const h = slot(nm); ESL[ne] = h; occ[ne] = RC[h]!++; floats++ } else occ[ne] = -1; i += 6; for (let a = 0; a < n; a++, i += 2) if (b[i] === 1) see(b, b[i + 1]!) }
+      // 이름·선택자·원자 수·종류는 정수 칸 I에서 읽음(7차 D5 — take()는 보고마다 한 번이라 최적화되지 않아, Float64 칸을 읽을 때마다 수 상자가 생겼음)
+      for (let i = 0; i < k; ne++) { const nm = I[i + 2]!, sl = I[i + 3]!, n = I[i + 4]!; see(b, nm); see(b, sl); ESZ[ne] = 6 + 2 * n; if (sl === fs) { const h = slot(nm); ESL[ne] = h; occ[ne] = RC[h]!++; floats++ } else occ[ne] = -1; i += 6; for (let a = 0; a < n; a++, i += 2) if (I[i] === 1) see(b, I[i + 1]!) }
       pack.symOver = symOver - s0
       // 6차(사용자 11-27 "이름별 공평 분배"·"사건 수만큼 허용"): 수 사건은 보고당 PD_EV_REPORT_BYTES 안에서 **이름마다 고르게**(라운드로빈 — 이름마다 변경 차례 유지 · 남는 몫은 사건 적은 이름 먼저, 같은 수끼리는 돌아가며 — 7차 D4).
       // 드물게 바뀌는 이름(음 번호 등)은 다 가고 매 블록 바뀌는 줄기만 줄어듦(마지막 값은 trackOut에 그대로). 진짜 사건은 줄이지 않음(크기 = 사건 수 — 상한은 C 칸).
