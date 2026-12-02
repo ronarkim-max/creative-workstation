@@ -1,3 +1,4 @@
+import type { TaskRouteView } from './ai-route-report.ts'
 import type { AppRunStatus, RunApp, RunState } from '../loop/app-run.ts'
 import type { AiModelsStatus, AiRole, AiRoleState } from '../loop/ai-models.ts'
 /** PK-02: 짓기 뒤 결과 화면에 그 짓기의 새 장이 들어왔나(앞뒤 장 번호) — 안 왔으면 정확한 이유 */
@@ -83,8 +84,8 @@ export interface CreativeConnections {
   /** CM-06: Code Mode 후보(미리 보기·되돌림)를 기존 AI 카드로 · 사람의 채택·부분 채택·되돌리기(cm-adopt.ts) */
   onCmRun?(callback: (x: import('./cm-adopt.ts').CmPush) => void): () => void
   cmAdopt?(a: import('./cm-adopt.ts').CmAct): Promise<import('./cm-adopt.ts').CmActResult>
-  /** CM-08: 설정 '코드 모드(하이브리드) 켜기' → 데스크톱(cm-setting.cjs) · 답 = 지금 상태 */
-  codeModeSet?(on: boolean): Promise<{ on: boolean; env: 'off' | 'hybrid-read' | 'hybrid-write'; effective: { hybrid: boolean; write: boolean } }>
+  /** D5: AI 길(Auto·Direct·Code Mode) + 다음 부름 한 번 전환(next) → 데스크톱(cm-setting.cjs) · 답 = 지금 상태. 옛 모양 {on}도 받음 */
+  codeModeSet?(on: boolean, mode?: 'auto' | 'direct' | 'code-mode', next?: { mode: 'direct' | 'code-mode'; from?: string; fromRoute?: string } | null): Promise<{ on: boolean; mode?: 'auto' | 'direct' | 'code-mode'; next?: 'direct' | 'code-mode' | null; env: 'off' | 'hybrid-read' | 'hybrid-write'; effective: { hybrid: boolean; write: boolean } }>
   onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
   saveDownload?(name: string, bytes: Uint8Array): Promise<{ ok: boolean; path?: string; canceled?: boolean; saved?: string }> // SAVE-WIN-01
@@ -279,6 +280,8 @@ export interface AiMcpReport {
   undone?: boolean
   /** UNDO-WHY-01: 되돌리기 결과 — ok = 다 됨 · partial = 일부만 · text = 앱마다 글(거절 이유 포함) */
   undoResult?: { ok: boolean; partial: boolean; text: string }
+  /** D5: 이 부름의 TaskRoute(desktop/cm-task-route.cjs — 실행 기록, 작품 Undo 아님) */
+  route?: TaskRouteView
 }
 
 /** AIX-1: 변환기 답(desktop/pd-main.cjs cw:pd-port-maxpat) */

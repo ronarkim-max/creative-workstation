@@ -23,6 +23,8 @@ export interface MusicPd { patch: string
 /** 새로 만드는 Pd 칸(효과가 들림 — 표지 fx) */
 export const newPd = (patch: string): MusicPd => ({ patch, fx: true })
 export interface PdInput { track: string; ch: number }
+/** RUE P1.5: PdInput.track = '@app' → 앱 그래프 소리(소리 노드 FM·식 소리의 섞기, 듣는 음량 앞 · ch 0 L · 1 R). 같은 AudioContext 하나가 된 뒤의 길 — **실시간에만**(WAV는 조용함, 재현 불가 입력). ASSUMPTION PD-IO-APP */
+export const PD_APP_SOURCE = '@app'
 /** [adc~]·[dac~] 채널 상한(엔진 PDE_MAXCH와 같음) */
 export const PD_IO_MAX = 8
 

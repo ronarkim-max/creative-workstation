@@ -1,4 +1,5 @@
 import type { Composition, EditorLayout, Endpoint, GraphNode, GraphNode as Node, Project } from './types.ts'
+import { EVENT_OPS_MAX } from './event-ops.ts'
 import { isFrozenComposition } from './graph-index.ts'
 import { linksOf, linksProblems, pdTrackOfPath } from './links.ts'
 import { musicProblems } from './music.ts'
@@ -284,6 +285,8 @@ export function validateProject(project: Project): ValidationIssue[] {
       const ok = b.program === 'midi' ? midiOk : b.program === 'mic' ? micOk : b.program === 'pd' ? pdOk : b.program === 'td' ? typeof b.path === 'string' && typeof b.chan === 'string' && b.chan.length > 0 && b.chan.length <= 64
         : b.program === 'blender' || b.program === 'ableton' || b.program === 'max' || b.program === 'td-par' ? typeof b.path === 'string' && /^\w{1,64}$/.test(b.par) && typeof b.label === 'string' && b.label.length > 0 && b.label.length <= 128 : false
       if (!ok || (b.program !== 'midi' && b.program !== 'mic' && (!/^\/[\w./-]*$/.test(b.path) || b.path.length > 256))) issues.push({ code: 'invalid-links', message: `${id}: 외부 값의 경로·이름이 규칙에 맞지 않아요` })
+      // D4 · 검토 E4: 사건 연산 글은 짧은 한 줄 글이면 받음 — 못 읽는 연산(다음 판 연산 등)은 그 노드만 꺼짐(원문 보존 · 이유는 Inspector), 작품은 열림
+      if (b.program === 'pd' && 'events' in b && b.events !== undefined && (typeof b.events !== 'string' || b.events.length > EVENT_OPS_MAX || /[\u0000-\u001f]/.test(b.events))) issues.push({ code: 'invalid-links', message: `${id}: 사건 연산(events)은 ${EVENT_OPS_MAX}자 이하 한 줄 글이어야 해요` })
       // I119-B: 잇기 때 본 대상의 모습(선택) — 짧은 글만 · 값 종류는 number|boolean
       const x = b.expect as Record<string, unknown> | undefined
       if (x !== undefined && (typeof x !== 'object' || x === null || Array.isArray(x) || Object.keys(x).some((k) => !['uid', 'type', 'family', 'valueType'].includes(k))

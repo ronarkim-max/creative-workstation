@@ -121,3 +121,25 @@ describe('RT-VIEW-01 RT3 GeoScheduler 느린 평가', () => {
     expect(jobs[0]!.job.frame).toBeGreaterThanOrEqual(110 + 24)
   })
 })
+
+describe('RT-GEO-SPIN-01 못 받은 지오메트리(null·실패)를 곧바로 다시 묻지 않음 — 화면 스레드가 멈추지 않게', () => {
+  // PC P59 · VM TIDE-ANIM-01(20분 시간 초과): 조수정에서 GN 값을 고치면 열쇠가 바뀌어 새 트랙(지오메트리 물체 목록)이 오기 전까지 evaluate가 곧바로 null →
+  // pump가 같은 일을 다시 → 마이크로태스크만 끝없이 돌아 화면 스레드가 90 s 넘게 응답 없음(Debugger.pause로 잡은 스택: next ← pump ← evaluate.then)
+  it('null 답 뒤에는 마이크로태스크에서 다시 안 물음 · 시간이 지나면(later) 다시 물어 받음', async () => {
+    let calls = 0, ok = false; const timers: (() => void)[] = []
+    const s = new GeoScheduler({ evaluate: async (j) => { calls++; if (calls > 500) return new Promise(() => undefined); return ok ? [mesh('Tree', j.frame)] : null }, now: () => 0, later: (_ms, f) => { timers.push(f) } })
+    s.want(10, 'k', false)
+    for (let i = 0; i < 200; i++) await Promise.resolve()
+    expect(calls).toBe(1)
+    ok = true; timers.shift()!()
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    expect(calls).toBe(2); expect(s.pick(10, 'k')?.frame).toBe(10)
+  })
+  it('실패(거절)도 같음', async () => {
+    let calls = 0; const timers: (() => void)[] = []
+    const s = new GeoScheduler({ evaluate: async () => { calls++; if (calls > 500) return new Promise(() => undefined); throw new Error('x') }, now: () => 0, later: (_ms, f) => { timers.push(f) } })
+    s.want(3, 'k', true)
+    for (let i = 0; i < 200; i++) await Promise.resolve()
+    expect(calls).toBe(1); expect(timers.length).toBe(1)
+  })
+})

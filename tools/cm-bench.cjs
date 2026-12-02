@@ -314,7 +314,7 @@ async function main() {
         env.phase = 'judge';
         rec.cli = cliFields(raw); rec.exit = raw.exit; rec.cliTimedOut = !!raw.timedOut;
         meta.used.ms += rec.e2eMs; if (typeof rec.cli.total_input === 'number') meta.used.input += rec.cli.total_input;
-        rec.counts = { ...env.counts }; rec.modelCalls = env.modelCalls.slice(0, 200); rec.cmRuns = env.cmRuns || 0; rec.cmOutcomes = env.cmOutcomes || [];
+        rec.counts = { ...env.counts }; if (env.taskRoute) rec.taskRoute = env.taskRoute; // D5 arm R: 고른 길·라우터 비용 rec.modelCalls = env.modelCalls.slice(0, 200); rec.cmRuns = env.cmRuns || 0; rec.cmOutcomes = env.cmOutcomes || [];
         rec.discovery = { search: env.modelCalls.filter((c) => c.name === 'cm_search').length, describe: env.modelCalls.filter((c) => c.name === 'cm_describe').length };
         rec.discovery.total = rec.discovery.search + rec.discovery.describe;
         if (env.codeMode) {

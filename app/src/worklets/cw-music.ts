@@ -114,9 +114,11 @@ class CwMusic extends AudioWorkletProcessor {
     if (t) for (const id in t) { const b = t[id]?.b; if (b && b.buffer.byteLength) this.moves.push(b.buffer as ArrayBuffer) }
     return this.moves
   }
-  process(_inputs: unknown, outputs: Float32Array[][]) {
+  process(inputs: Float32Array[][] | undefined, outputs: Float32Array[][]) {
     const o = outputs[0]; if (!o || !o[0]) return true
     const L = o[0], R = o[1] || o[0]
+    const ii = inputs && inputs[0] // RUE P1.5: 앱 그래프 소리(공용 AudioContext의 버스) — 안 이어지면 빈 목록 → null(Pd 원천 '@app' = 0)
+    this.e.appIn(ii && ii[0] ? ii[0] : null, ii && ii[1] ? ii[1] : null)
     this.p.process(L, R, L.length, currentFrame)
     if (this.rec) this.record(L, R)
     if (currentFrame - this.last >= 4096) { const r = this.p.report(); r.staleMessages = this.stale; r.run = this.run; (r as Msg).cardinalWasm = !!cardinalModule(); (r as Msg).pdWasm = !!pdModule(); if (this.pdNote) (r as Msg).pdNote = this.pdNote; if (this.cardinalNote) (r as Msg).cardinalNote = this.cardinalNote; this.port.postMessage(r, this.evMoves(r)); this.last = currentFrame }

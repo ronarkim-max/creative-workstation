@@ -18,4 +18,9 @@ describe('liveMusicInputs', () => {
     expect(liveMusicInputs({ composition: comp(), music }, { handPd: new Set(['p']) })).toEqual(['손·AI로 보낸 Pd 값'])
     expect(liveMusicInputs({ composition: comp(), music }, { handPd: new Set(['other']) })).toEqual([])
   })
+  it('RUE P1.5 검토 N3: 앱 그래프 소리 → Pd [adc~](@app)는 재현 불가 입력 — 내보내기 순간 알림 목록에(다른 트랙 원천은 아님)', () => {
+    const mk = (ins: { track: string; ch: number }[]) => ({ ...emptyMusic(), tracks: [{ id: 'p', pd: { patch: 'obj 0 0 adc~;\n', ins } }, { id: 'q' }] } as unknown as MusicSection)
+    expect(liveMusicInputs({ composition: comp(), music: mk([{ track: '@app', ch: 0 }]) })).toEqual(['앱 그래프 소리 → Pd(WAV에선 조용)'])
+    expect(liveMusicInputs({ composition: comp(), music: mk([{ track: 'q', ch: 0 }]) })).toEqual([])
+  })
 })

@@ -463,3 +463,12 @@ RT2 → RT1 요청(계약 제안 · 더하기만): ① evaluate 답에 `view: { 
 - 고침(`blend-to-td.ts` `stillPlan`·`rtSettled` · `blend-stage.tsx`): TD용 한 장 = 장면·시점이 **2.5 s**(전 0.7 s) 멈춘 뒤 · 실시간 화면이 지금 자리를 다 받은 뒤(트랙 표본 · 지오메트리 프레임 — 같은 장면에서 8번 ≈ 20 s까지만 기다림) · EEVEE **16표본**(전 32). 크기·엔진·빛은 그대로.
 - 품질 차이(정직): TD로 가는 그 한 장만 16표본 — 부드러운 그림자·AO·반투명 알갱이가 32표본보다 조금 더 남음. 결과 화면(RT)·사람이 누른 최종 렌더(Cycles 128)·RT가 아닌 장면의 저절로 그림(0.7 s · 32표본)은 그대로. 멈춘 뒤 TD 그림이 오기까지 1.8 s 더 늦음.
 - 시험: 단위 `blend-to-td.test.ts` +2 · e2e `w1-visual.spec.ts` 5 통과(FX-13 가짜 TD).
+
+## RT-GEO-SPIN-01 GN 값을 고친 뒤 화면 스레드 멈춤 (12-02 · TIDE-ANIM-01 20분 초과의 원인 · FINAL 결함 '코드로')
+- 재현([PC] P59 · 작품 사본 · 애니메이션 렌더 없이도): 구조 보기 GN `TW_PrimaryCount` 72 → 24 Enter 약 1 s 뒤부터 화면 응답 없음 90 s 넘게(page.evaluate 5 s마다 시간 초과 · RT `studio` 길로 강제해도 같음). Debugger.pause 스택: `GeoScheduler.next ← pump ← evaluate.then`.
+- 원인(`blend-rt-time.ts` GeoScheduler.pump): 편집으로 열쇠가 바뀌면 새 트랙(지오메트리 물체 목록)이 오기 전까지 `evalGeo`가 곧바로 null → pump가 같은 일을 다시 → 마이크로태스크만 끝없이 돌아 트랙 요청 답(작업)도 못 받음.
+- 고침: null·실패 뒤에는 곧바로 다시 묻지 않고 250 ms 뒤(`GEO_RETRY_MS` · 한 번에 하나). 장면이 바뀐 늦은 답(메시는 있음)은 예전처럼 바로 다음 일.
+- 결과([PC] 설치본 resources/app만 바꿔 잼 → P59 원본으로 되돌림): 같은 편집 뒤 응답 2~44 ms · 화면 맥박 틈 최대 0.8 s. TIDE-ANIM-01과 같은 길 전체(재생 측정 → 렌더 5장 6.2 s → 자리·재생 따라감 → 편집 → 무효 10 s → 실행 취소 → 1761 다시) 통과.
+- [VM] 진짜 종단 `tide-anim-real`(진짜 Electron + bpy · 고치기 전 20분 초과 두 번) **통과**(같은 판의 `blend-rt-time-real`은 여전히 화면 프레임 14.9 s로 실패 — VM 화면 스레드·소프트웨어 GL, PC 0.1~0.3 s).
+- 시험: 단위 `blend-rt-time.test.ts` RT-GEO-SPIN-01 둘(고치기 전 200 마이크로태스크에 201번 다시 물음) · RT 단위 255. 진짜 종단 `tide-anim-real`·`artwork-tidewell-real` 편집 단계: 칸이 풀릴 때까지 기다린 뒤(사람과 같음) · 입력에 60 s 한도(멈추면 20분이 아니라 거기서 실패) — 단언·기준은 그대로.
+- 관찰(결함 아님으로 판단): GN 칸은 장면을 계산하는 동안(busy) 잠겨(disabled) 탭을 연 뒤 2~7 s 입력을 받지 않음 — 잠긴 칸은 글쇠 입력 자체를 받지 않음(받은 값을 조용히 버리는 길은 찾지 못함). 잠긴 칸이 눈에 띄게 보이는지·쓰는 도중 잠기면 어떻게 되는지는 확인하지 않음(남은 확인).

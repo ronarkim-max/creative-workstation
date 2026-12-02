@@ -207,7 +207,8 @@ test('TIDE-ANIM-01 진짜 종단: 재생 중 결과 화면 측정 · 애니메�
     await expect(gn).toHaveAttribute('data-blend-group', 'TW_Crystal', { timeout: 60_000 })
     const count = gn.locator('[data-gn-node="TW_PrimaryCount"]').getByRole('spinbutton', { name: 'TW_PrimaryCount Count', exact: true })
     await count.scrollIntoViewIfNeeded().catch(() => undefined)
-    await count.fill('24', { force: true }); await count.press('Enter')
+    await expect(count).toBeEnabled({ timeout: 60_000 }) // 장면을 계산하는 동안(busy) 칸이 잠김 — 사람도 풀린 뒤에 씀(PC P59: 탭을 연 뒤 약 2 s)
+    await count.fill('24', { force: true, timeout: 60_000 }); await count.press('Enter', { timeout: 60_000 }) // RT-GEO-SPIN-01: 화면이 멈추면 20분 시험 한도까지 조용히 기다리지 않고 여기서 실패
     await page.getByRole('button', { name: '결과', exact: true }).click()
     await expect.poll(async () => (await shown(page)).animFrame, { timeout: 30_000 }).toBeNull()
     await expect(btn).toHaveText('애니메이션 렌더')

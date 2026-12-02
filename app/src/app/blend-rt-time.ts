@@ -141,7 +141,11 @@ export interface GeoOptions {
   now?: () => number
   /** 새 메시가 캐시에 들어감(화면이 다시 그림) */
   onFrame?: (frame: number, key: string) => void
+  /** RT-GEO-SPIN-01: 못 받은 뒤 다시 물을 때(기본 setTimeout — 시험이 바꿈) */
+  later?: (ms: number, f: () => void) => void
 }
+/** RT-GEO-SPIN-01: 못 받은(null·실패) 뒤 다시 묻기까지 */
+export const GEO_RETRY_MS = 250
 export interface GeoStats { evaluated: number; skipped: number; prefetched: number; hits: number; dropped: number; avgMs: number }
 
 /** 열쇠의 장면 몫(`장면~실시간 값`의 앞 — '~'가 없으면 전부) */
@@ -231,7 +235,9 @@ export class GeoScheduler {
       this.stats.avgMs = this.stats.evaluated ? this.stats.avgMs * 0.7 + Math.min(ms, this.stats.avgMs * 2) * 0.3 : ms
       // 늦은 답: 그사이 장면이 바뀌었으면(편집) 그 메시는 옛 장면 것 — 버림(캐시에도 안 넣음). 실시간 값만 흘렀으면(재생 중 잇기) 그때 값의 진짜 메시 — 제 열쇠로 받아 둠
       const t0k = this.target?.key
-      if (!meshes || !t0k || sceneOf(job.key) !== sceneOf(t0k)) { this.stats.dropped++; this.pump(); return }
+      // RT-GEO-SPIN-01: 못 받음(null)은 곧바로 다시 묻지 않음 — evaluate가 바로 null을 주면(새 열쇠의 트랙이 아직 없음 등) 마이크로태스크만 끝없이 돌아 화면 스레드가 멈췄음(PC P59 · VM TIDE-ANIM-01)
+      if (!meshes) { this.stats.dropped++; this.retry(); return }
+      if (!t0k || sceneOf(job.key) !== sceneOf(t0k)) { this.stats.dropped++; this.pump(); return }
       this.stats.evaluated++; if (job.why === 'ahead') this.stats.prefetched++
       this.cache.set(this.id(job.key, job.frame), { frame: job.frame, key: job.key, meshes, at: ++this.done })
       while (this.cache.size > this.cap) this.cache.delete(this.cache.keys().next().value!)
@@ -239,7 +245,14 @@ export class GeoScheduler {
       const t = this.target; if (t && job.why !== 'ahead' && t.frame !== job.frame) this.stats.skipped += Math.max(0, Math.abs(t.frame - job.frame) - 1)
       this.o.onFrame?.(job.frame, job.key)
       this.pump()
-    }, () => { this.inflight = null; this.stats.dropped++; this.pump() })
+    }, () => { this.inflight = null; this.stats.dropped++; this.retry() })
+  }
+  private retrying = false
+  /** 잠시 뒤 다시(그사이 want·edit가 새 일을 주면 그것이 먼저 돎 — 한 번에 하나) */
+  private retry() {
+    if (this.retrying) return
+    this.retrying = true
+    ;(this.o.later ?? ((ms, f) => { setTimeout(f, ms) }))(GEO_RETRY_MS, () => { this.retrying = false; this.pump() })
   }
   /** 모든 캐시 비움(장면 사본이 바뀜 등) */
   clear() { this.cache.clear(); this.target = null }

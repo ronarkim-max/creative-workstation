@@ -15,6 +15,7 @@ import { pointerInputs } from './pointer-input.ts'
 import { isMeshRead, normalizedRead } from './mesh.ts'
 import { TD_BACK_FRESH_MS, tdChannelValues } from './td-back.ts'
 import { pdOut, pdSendNames } from './pd-out.ts'
+import { eventOpValue } from './event-ops-live.ts'
 import { pdTrackOfPath } from '../model/links.ts'
 
 function tdReadValue(doc: Project, id: NodeId): number | undefined {
@@ -36,6 +37,7 @@ function pdHasSend(doc: Project, path: string, chan: string): boolean {
 export function pdReadValue(doc: Project, id: NodeId): number | undefined {
   const n = doc.composition.nodes[id]
   if (!isMeshRead(n) || n.external.program !== 'pd' || !('chan' in n.external)) return undefined
+  if (n.external.events !== undefined) return pdHasSend(doc, n.external.path, n.external.chan) ? (() => { const v = eventOpValue(id, n.external.path, n.external.chan, n.external.events!); return v === undefined ? undefined : normalizedRead(n, v) })() : undefined // D4: 사건 연산(Counter·S&H·Pulse …) — 마지막 수 값 대신
   const v = pdOut.get(n.external.path, n.external.chan) // 값이 없으면(재생 전·멈춤) 패치 글을 보지 않음
   if (!v || !pdHasSend(doc, n.external.path, n.external.chan)) return undefined
   return normalizedRead(n, v.value)
