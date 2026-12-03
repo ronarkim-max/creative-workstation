@@ -101,6 +101,8 @@ describe('연속 편집 · 실패 · 동시 작업 · 저장→열기', () => {
     q.set({ patch: TWO }, { pdIslandAuto: true }); await flush()
     for (let k = 0; k < 5; k++) { const f = later.shift(); if (f) f(); await flush() }
     expect(q.posts.filter((p) => p.kind === 'verify')).toHaveLength(4); expect(q.auto.status.get(q.id)?.state).toBe('refused') // 처음 + 다시 3번 → 그 뒤 기억
+    q.auto.ready(); await flush() // 다시 해 보기를 다 쓴 뒤라도 엔진이 오면 다시(검토 4차 b)
+    expect(q.posts.filter((p) => p.kind === 'verify')).toHaveLength(5)
   })
   it('저장→열기: 설정·계획이 그대로 열리고 다시 판단해도 같은 나눔이면 요청 없음', async () => {
     const r = rig(); r.set({ patch: TWO }, { pdIslandAuto: true }); await flush(); await flush()

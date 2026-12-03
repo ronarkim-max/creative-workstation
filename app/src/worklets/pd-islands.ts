@@ -160,8 +160,11 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
       if (!to && !force && P.isl.some(busy)) return
       P.hold[j] = null; P.holdN--
       if (P.prep) for (const c of P.prep.kids) if (recvIn(c, m.send)) { k.message(c, m); break }
-      if (!to && force) { const b = P.isl.find(busy) // 칸이 참(메시지 처리 중 — 그리기 밖이라 새 객체 됨): 짓는 섬의 시각 큐에 지난 시각으로 → 다 지은 뒤 첫 블록에 차례대로(늦음으로 셈)
-        if (b) { k.message(b, { send: m.send, atoms: Array.isArray(m.atoms) ? m.atoms : [m.v], at: 0 }); continue } }
+      if (!to && force) { // 칸이 참(메시지 처리 중 — 그리기 밖이라 새 객체·정규식 됨): 그 [r]가 글에 있는 짓는 섬(들)의 시각 큐에 지난 시각으로 → 다 지은 뒤 첫 블록에 차례대로(늦음으로 셈 · 검토 4차 a)
+        const rx = new RegExp(`(^|[\\s;])(r|receive)\\s+${m.send.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[;,]`), tm = { send: m.send, atoms: Array.isArray(m.atoms) ? m.atoms : [m.v], at: 0 }
+        const bs = P.isl.filter((c: any) => busy(c) && rx.test(live(c)))
+        if (bs.length) { for (const c of bs) k.message(c, tm); continue }
+        const b = P.isl.find(busy); if (b) { k.message(b, tm); continue } }
       k.message(to ?? P.isl[0], m) // 다 지었는데 받는 곳이 없으면 첫 섬이 '받는 곳 없음'으로 셈(기존과 같음)
     }
   }

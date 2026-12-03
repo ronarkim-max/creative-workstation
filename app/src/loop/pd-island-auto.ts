@@ -42,12 +42,13 @@ export class IslandAuto {
   dropped = 0
   private port: AutoPort; private now: () => MusicSection | null; private apply: (trackId: string, plan: PdIslandPlan, label: string) => boolean; private clock: () => number; private later: (f: () => void, ms: number) => void
   private retries = new Map<string, number>()
+  private gaveUp = new Map<string, string>()
   constructor(port: AutoPort, now: () => MusicSection | null, apply: (trackId: string, plan: PdIslandPlan, label: string) => boolean, clock: () => number = () => Date.now(), later: (f: () => void, ms: number) => void = (f, ms) => { setTimeout(f, ms) }) {
     this.port = port; this.now = now; this.apply = apply; this.clock = clock; this.later = later
     port.onReply((r) => this.reply(r))
   }
   /** 검증 엔진이 준비됨(워커가 Pd 모듈을 받음) — 판정 불가로 미룬 것을 다시 */
-  ready() { this.consider(this.now()) }
+  ready() { for (const [track, tok] of this.gaveUp) this.handled.get(track)?.delete(tok); for (const [, tok] of this.gaveUp) this.retries.delete(tok); this.gaveUp.clear(); this.consider(this.now()) } // 다시 해 보기를 다 쓴 판정 불가도 엔진이 오면 다시(검토 4차 b)
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f) } }
   private set(id: string, s: Omit<AutoState, 'at'>) { this.status.set(id, { ...s, at: this.clock() }); for (const f of this.subs) f() }
   /** 작품이 바뀔 때마다(메인 — 가벼움: 제안기는 글 읽기만 · 검증은 워커) */
@@ -90,7 +91,7 @@ export class IslandAuto {
         done.delete(job.token)
         const n = (this.retries.get(job.token) ?? 0) + 1; this.retries.set(job.token, n)
         if (n <= 3) { this.set(trackId, { state: 'checking', why: `판정 불가라 다시 판단 대기(${n}/3) — ${r.why}` }); this.later(() => this.consider(this.now()), 1500); return }
-        done.add(job.token)
+        done.add(job.token); this.gaveUp.set(trackId, job.token)
       }
       this.set(trackId, { state: 'refused', why: `자동 적용 안 함 — ${r.why}` }); return
     }

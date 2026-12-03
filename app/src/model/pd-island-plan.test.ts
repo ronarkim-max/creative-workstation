@@ -180,3 +180,20 @@ describe('검토 3차 3 — 상자 지우기 · 옮기기 때 섬 정책 번호(
     off()
   })
 })
+
+describe('검토 4차 3 — 내용으로 번호 맞추기(여러 상자 지우기 · 지우기 + 더하기)', () => {
+  it('한 번에 #1·#2를 지우면 #3·#4 정책은 #1·#2로 · 지운 것 가리킨 것은 풂 · 하나 지우고 하나 더해 수가 같아도 내용으로 맞춤', async () => {
+    const { remapPolicies } = await import('./pd-island-policy.ts')
+    const flat = (xs: string[]) => xs.map((x, i) => `obj ${i * 50} 10 ${x};`).join('\n')
+    const A: MusicPd = { patch: flat(['osc~ 0', 'osc~ 1', 'osc~ 2', 'osc~ 3', 'osc~ 4']), islandFix: [['1', '3']], islandCut: [['3', '4']] }
+    const del2 = { ...A, patch: [0, 3, 4].map((i) => `obj ${i * 50} 10 osc~ ${i};`).join('\n') }
+    const r1 = remapPolicies([{ id: 't', pd: A }], [{ id: 't', pd: del2 }])[0]!.pd
+    expect(r1.islandFix).toBeUndefined() // #1을 가리킨 묶음 — 풂
+    expect(r1.islandCut).toEqual([['1', '2']]) // #3 → #1 · #4 → #2(osc~ 4가 아닌 다른 상자로 옮지 않음)
+    const swap = { ...A, patch: [0, 2, 3, 4].map((i) => `obj ${i * 50} 10 osc~ ${i};`).join('\n') + '\nobj 400 10 noise~;' } // #1 지우고 끝에 하나 더함(수 같음)
+    const r2 = remapPolicies([{ id: 't', pd: A }], [{ id: 't', pd: swap }])[0]!.pd
+    expect(r2.islandFix).toBeUndefined(); expect(r2.islandCut).toEqual([['2', '3']])
+    const moveOnly = { ...A, patch: A.patch.replace('obj 150 10 osc~ 3', 'obj 155 90 osc~ 3') } // 자리만 옮김
+    expect(remapPolicies([{ id: 't', pd: A }], [{ id: 't', pd: moveOnly }])[0]!.pd.islandCut).toEqual([['3', '4']])
+  })
+})

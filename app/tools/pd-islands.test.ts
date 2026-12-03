@@ -204,6 +204,20 @@ describe('섬 실행(소리 스레드 커널)', () => {
     expect(p.isl.map((c: Any) => c.eng.log()).join('')).toBe('foo3: 99\n') // foo는 마지막 값(99) 하나 · zz…는 받는 곳 없음(셈)
     expect(p.holdN).toBe(0)
   })
+  it('검토 4차 a: 칸이 차서 내보낼 때 짓는 섬이 둘이면 그 [r]가 글에 있는 섬의 큐로(잃지 않음)', () => {
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), a = texts({ patch: NOTES })
+    const p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: a }, null)
+    run(pi, p, 2)
+    const jf = p.isl.findIndex((c: Any) => c.patch.includes('print foo')), jb = p.isl.findIndex((c: Any) => c.patch.includes('print bar1'))
+    pi.build({ engine: 'pd', patch: 'z', islands: a.map((t, i) => (i === jf ? t.replace('print foo', 'print foo4') : i === jb ? t.replace('print bar1', 'print bar9') : t)) }, p)
+    pi.message(p, { send: 'foo', atoms: [7] })
+    for (let n = 0; n < 32; n++) pi.message(p, { send: `zz${n}`, atoms: [n] }) // 칸이 참 → foo는 [r foo]가 글에 있는 섬 큐로
+    for (const c of p.isl) c.eng.log()
+    run(pi, p, 80)
+    const logs = p.isl.map((c: Any) => c.eng.log())
+    expect(logs[jf]).toMatch(/foo4?: 7/) // 그 [r foo]의 섬 큐로 감(바꿔 끼우기 전 줄이는 동안이면 앞 그래프가 받음 — 기존 트랙 다시 짓기와 같은 규칙)
+    expect(logs[jb]).not.toMatch(/foo/)
+  })
   it('메시지는 그 [r 이름]이 있는 섬으로(받는 곳 없음으로 세지 않음)', () => {
     const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: texts({ patch: NOTES }) }, null)
     run(pi, p, 2)
