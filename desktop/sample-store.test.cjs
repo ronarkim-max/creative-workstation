@@ -261,6 +261,8 @@ test('D3 P3 메모: 지운 표(dropped.json)가 깨졌으면 빈 표로 보지 �
     const r = await store.load({ sha256: h });
     assert.equal(r.status, 'error', `깨진 표 ${JSON.stringify(bad)}`); assert.match(r.why, /dropped\.json/);
     assert.notEqual((await store.drop({ sha256: '3'.repeat(64) })).status, 'dropped');
+    assert.notEqual((await store.keep({ sha256: h, bytes: b })).status, 'kept'); // 다시 가져오기도 표를 못 고치니 멈춤(되살아나지 않음)
+    assert.equal((await store.load({ sha256: h })).status, 'error');
     assert.equal(fs.readFileSync(path.join(dir, 'dropped.json'), 'utf8'), bad, '표를 덮어쓰지 않음');
   }
   fs.rmSync(path.join(dir, 'dropped.json'));

@@ -35,7 +35,7 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
    */
   async function openPlain(p, strict) {
     let l;
-    try { l = await fs.lstat(p); } catch (e) { return { why: e && e.code === 'ENOENT' ? '파일이 없어요' : String((e && e.code) || e), missing: true }; }
+    try { l = await fs.lstat(p); } catch (e) { return { why: e && e.code === 'ENOENT' ? '파일이 없어요' : String((e && e.code) || e), missing: true, ...(e && e.code === 'ENOENT' ? { enoent: true } : {}) }; }
     if (l.isSymbolicLink()) return { link: true, why: '링크예요(따라가지 않음)' };
     if (!l.isFile()) return { why: '파일이 아니에요' };
     if (strict && norm(await fs.realpath(p)) !== norm(p)) return { link: true, why: '위 폴더가 링크예요(따라가지 않음)' };
@@ -67,7 +67,7 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
   async function readManaged(file, sha) {
     const d = dir();
     let d0;
-    try { d0 = await fs.lstat(d); } catch (e) { return { ok: false, missing: true, why: String((e && e.code) || e) }; }
+    try { d0 = await fs.lstat(d); } catch (e) { return { ok: false, missing: true, ...(e && e.code === 'ENOENT' ? { enoent: true } : {}), why: String((e && e.code) || e) }; }
     if (d0.isSymbolicLink() || !d0.isDirectory()) return { ok: false, dirLink: true, why: '관리 폴더가 링크예요(읽지 않음)' };
     const rp0 = norm(await fs.realpath(d));
     const o = await openPlain(file, false);
@@ -113,7 +113,7 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
       if (!(await dirPlain())) return null;
       const r = await readManaged(droppedFile(), null);
       if (r.dirLink || r.dirChanged) return null;
-      if (!r.ok) return r.missing ? [] : BAD_DROPPED;
+      if (!r.ok) return r.enoent ? [] : BAD_DROPPED; // 검토: ENOENT만 '표 없음' — EIO·EACCES 등은 멈춤
       const j = JSON.parse(r.bytes.toString('utf8'));
       return Array.isArray(j) ? j.filter((x) => typeof x === 'string' && SHA.test(x)) : BAD_DROPPED;
     } catch { return BAD_DROPPED; }
