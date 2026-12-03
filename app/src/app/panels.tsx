@@ -1,4 +1,3 @@
-import type { CommandState } from '../model/commands.ts'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { knowledgeFor } from './ai-knowledge.ts'
 import { applyAI } from '../loop/lane-touch.ts'
@@ -26,9 +25,9 @@ import { buildRequest, worldNow } from '../loop/ai-build.ts'
 import { CHAT_MAX_LINE, chatParse } from '../loop/ai-chat-sends.ts'
 import { fitLine } from '../loop/ai-graph-fit.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
-import { firstPassingSignatures, planGroups, subsetProposal } from '../loop/ai-invent.ts'
+import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
 import { AIPlanGroups, type PlanParts } from './ai-plan-groups.tsx'
-import { candidateNeeds, candidatePrint } from '../loop/adopt-candidate.ts'
+import { useHeld, type Pending } from './ai-held.tsx'
 import { aiRuns, attemptRows, type AIBoundary } from '../loop/ai-run-log.ts'
 import { AIPlanCard, AIRunLog } from './ai-plan-card.tsx'
 import { appNotice } from './app-notice.ts'
@@ -64,9 +63,8 @@ interface Props {
   autoPlan?: { id: number; text: string; /** 사람이 쓴 글(화면에 보임) */ request?: string } | null; onAutoPlanTaken?: () => void
 }
 export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
-  const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string; runId?: string | null; parts?: PlanParts; taken?: number[]; adopted?: number[] } | null>(null)
-  // D6: 일부만 채택한 AI 후보의 남은 것(원본 후보 그대로 · 지금 작품 기준으로 다시 열어 더 채택)
-  const [held, setHeld] = useState<{ parts: PlanParts; adopted: number[]; description: string; runId?: string | null; target: DocumentStore; base: CommandState } | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const held = useHeld(onError, setPending)
   /** 31번: 샘플 정확 예약이 기다리는 동안만 — 예약 취소 단추 */
   const [waiting, setWaiting] = useState<{ id: string; cancel: () => void } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
@@ -290,11 +288,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   const apply = (confirmRevision?: number) => {
     if (!pending) return
     const r = applyAI(pending.target, pending.proposal, confirmRevision === undefined ? {} : { confirmRevision })
-    if (r.status === 'applied') {
-      aiRuns.mark(pending.runId, 'applied', confirmRevision === undefined ? '검토 후 적용' : '충돌 확인 후 적용'); setPending(null); setNotice('적용했습니다. 대상 문서에서 실행 취소할 수 있습니다.')
-      const adopted = [...new Set([...(pending.adopted ?? []), ...(pending.taken ?? [])])], total = pending.parts?.outcome.ops.length ?? 0
-      if (pending.parts && pending.taken) setHeld(adopted.length < total ? { parts: pending.parts, adopted, description: pending.description.split('\n')[0]!, runId: pending.runId, target: pending.target, base: pending.target.getCommittedState() } : null) // 다른 제안을 적용해도 남은 후보는 그대로 둠 · 기준 = 채택 바로 뒤(그 뒤 사람 편집은 다시 열어도 충돌로 보임)
-    }
+    if (r.status === 'applied') { aiRuns.mark(pending.runId, 'applied', confirmRevision === undefined ? '검토 후 적용' : '충돌 확인 후 적용'); setPending(null); setNotice('적용했습니다. 대상 문서에서 실행 취소할 수 있습니다.'); held.record(pending) }
     else if (r.status === 'failed') onError(r.error.message)
     else onError(r.message)
   }
@@ -319,19 +313,7 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
-  const reopen = () => {
-    if (!held) return
-    const now = held.base, rest = held.parts.outcome.ops.map((_, i) => i).filter((i) => !held.adopted.includes(i))
-    const units = rest.map((i) => ({ id: String(i), title: String(i), ops: [i], invented: false, corrected: false, kinds: [] }))
-    // 다시 비교: 통째로 안 되면 그 기준 위에서 (기대는 것과 함께) 혼자 서는 것만 골라 둠 — 나머지는 이유와 함께 남김
-    const fits = (take: number[]) => subsetProposal(now, held.parts.outcome, units, new Set(take.map(String)))
-    let take = rest, r = fits(rest)
-    if (!r.ok) { take = rest.filter((i) => fits([i, ...candidateNeeds(now, held.parts.outcome.ops, new Set([i])).need]).ok); r = take.length ? fits(take) : r }
-    if (!r.ok) { onError(`남은 후보를 지금 작품에 넣을 수 있는 것이 없어요(그사이 바뀜): ${r.why}`); return }
-    const off = rest.length - take.length
-    setPending({ proposal: r.proposal, target: held.target, runId: held.runId, description: `${held.description}\n남은 후보 ${rest.length}개 — 앞 채택 뒤 기준으로 다시 비교(그 뒤 바뀐 곳은 충돌로 물음)${off ? ` · ${off}개는 지금 기준으로 못 넣어 고르지 않음` : ''}`, parts: { ...held.parts, base: now, groups: [] }, adopted: held.adopted, taken: take })
-  }
-  const reviewBody = !pending ? <><p>{notice || 'AI 제안이 여기 떠요'}</p>{held && <p data-testid="ai-held">남은 AI 후보 {held.parts.outcome.ops.length - held.adopted.length}개(원본 그대로 · 지문 {candidatePrint(held.parts.outcome.ops)}) <button onClick={reopen}>다시 보기</button> <button onClick={() => setHeld(null)}>버리기</button></p>}{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
+  const reviewBody = !pending ? <><p>{notice || 'AI 제안이 여기 떠요'}</p>{held.view}{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     <AIPlanCard proposal={pending.proposal} target={pending.target} runId={pending.runId} />
     {pending.parts && <AIPlanGroups key={pending.proposal.transaction.id} parts={pending.parts} adopted={pending.adopted} onError={onError} onPick={(proposal, note, taken) => setPending({ ...pending, proposal, taken, parts: { ...pending.parts!, groups: [] }, description: `${pending.description}\n${note}` })} />}
@@ -397,7 +379,7 @@ export function LocalModelPicker() {
 }
 
 /** PD-12 CW-402·GAP-008: 검토한 변경을 다음 박·마디에 적용 예약(Shadow 준비→arm→commit). 늦으면 기본 = 다음 경계로(SHADOW-LATE-01) */
-function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: { proposal: Proposal; target: DocumentStore }; onScheduled: (text: string, waiting?: { id: string; cancel: () => void }) => void; onDone: (text: string, id?: string) => void; onError: (m: string) => void }) {
+function ScheduleApply({ pending, onScheduled, onDone, onError }: { pending: Pending; onScheduled: (text: string, waiting?: { id: string; cancel: () => void }) => void; onDone: (text: string, id?: string) => void; onError: (m: string) => void }) {
   const [when, setWhen] = useState<ApplyWhen>('bar')
   const [late, setLate] = useState<LatePolicy>('defer')
   // 31번(11-15): 샘플 정확 스위치 — 기본 꺼짐 · Windows 실기기 확인(요청 표 32) 전 실험. 켜면 소리 목소리를 샘플 정확 처리기로 바꿈
