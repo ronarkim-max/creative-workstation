@@ -11,7 +11,7 @@ with 'CWJ ' (Blender itself prints other lines to stdout — the host reads only
   python3 integrations/blender_sidecar.py --stdio            (bpy module; same behaviour)
 
 Requests: open (a managed copy) · read · edit (set-input / set-interface / link / unlink / set-transform + BLEND-ALL-01 structural ops in
-blender_struct_edit.py) · invert (exact inverses of structural edits, nothing changes) · state (MOMENT-01: whole
+blender_struct_edit.py; D8 mesh-verts / mesh-op / mesh-restore in blender_mesh_edit.py) · invert (exact inverses of structural edits, nothing changes) · mesh (D8: the base mesh of one object, or a dry run of a topology op) · state (MOMENT-01: whole
 editable scene state + hash, of the open scene or of another .blend the host names — read only) · evaluate (depsgraph meshes + measures)
 · render (one still) · save (the managed copy) · mcp (AI-MCP-01: Blender MCP socket on 127.0.0.1 + journal/revert, blender_mcp_socket.py) · ping · trace (TRACE-01: object structure / camera pick / ablate). Every reply carries
 the request's id and gen back. 'trace ablate' turns one input/node/link off at a time, measures the evaluated mesh, and puts it back
@@ -26,6 +26,8 @@ Safety:
 - Edits change only node socket values, modifier inputs and links of node trees reached from a Geometry Nodes modifier,
   and (set-transform) an object's location / rotation / scale; BLEND-ALL-01 adds nodes (whitelisted kinds), modifiers (whitelisted
   kinds), material slots, primitive objects the app added, visibility and parenting — each with an exact inverse (blender_struct_edit.py).
+  D8-B·C: points of a mesh (absolute values, inverse = previous values) and extrude / merge / subdivide on picked elements (inverse =
+  an in-memory copy of that mesh only) — refused, never approximated, for shape keys, multires, linked data or lost attributes (blender_mesh_edit.py).
 - No code from requests is evaluated — except AI-MCP-01 execute_code (blender_mcp_socket.py: checked source, restricted builtins,
   scene kept before each run so it can go back exactly); the socket listens only while the host asked.
 '''
@@ -44,6 +46,7 @@ import blender_bridge as bb  # reuse PK-16 read-only analysis (analyze_blend, _t
 import blender_mcp_socket as ms  # AI-MCP-01: the installed Blender MCP drives this scene on 127.0.0.1 (only while the app asks)
 import blender_rt as rt  # RT-VIEW-01: materials · lights · world · tracks · bake for the app's real-time view
 import blender_struct_edit as se  # BLEND-ALL-01: structural edits (node·modifier·material·object·hidden·parent) with exact inverses
+import blender_mesh_edit as mx  # D8-B·C: vertex / edge / face edits of the real mesh (bmesh) — positions exact, topology with a mesh checkpoint
 
 VERSION = 'blend-embed-1'
 MAX_TRIS = 400_000          # evaluated triangles per reply (whole scene) — beyond this the reply says truncated
@@ -151,6 +154,7 @@ class Sidecar:
         self.opened = os.path.abspath(path)
         self.mcp_dirty = False
         self._mcache = {}
+        mx.reset()  # D8: mesh checkpoints belong to the file that was open
         return {'type': 'done', 'note': 'opened %s · autoexec %s' % (os.path.basename(path), json.dumps(self.autoexec_state()))}
 
     def close(self, req):
@@ -170,6 +174,7 @@ class Sidecar:
         self._autoexec_off()
         self.opened = None
         self.mcp_dirty = False
+        mx.reset()
         return {'type': 'done', 'note': 'closed %s' % (os.path.basename(was) if was else '-')}
 
     def save(self, req):
@@ -442,11 +447,14 @@ class Sidecar:
             raise Fail('bad-request', 'edits 없음')
         done, readback = [], []
         for e in edits:  # validate all first, then apply (all or nothing for bad requests)
-            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform') + se.STRUCT_OPS:
+            if not isinstance(e, dict) or e.get('op') not in ('set-input', 'set-interface', 'link', 'unlink', 'set-transform') + se.STRUCT_OPS + mx.MESH_OPS:
                 raise Fail('bad-request', '모르는 편집: %s' % (e.get('op') if isinstance(e, dict) else e))
         for e in edits:
             if e['op'] in se.STRUCT_OPS:  # BLEND-ALL-01
                 done.append(se.apply(e))
+                continue
+            if e['op'] in mx.MESH_OPS:  # D8-B·C
+                done.append(mx.apply(e))
                 continue
             if e['op'] == 'set-transform':  # MOMENT-01: object location / rotation (euler) / scale — no GN reference needed
                 ob = bpy.data.objects.get(e.get('object')) if isinstance(e.get('object'), str) else None
@@ -1574,10 +1582,10 @@ class Sidecar:
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
             fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace, 'frame': self.frame,
-                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mcp': self.mcp, 'tracks': self.tracks, 'bake': self.bake, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mesh': lambda r: mx.read(r), 'mcp': self.mcp, 'tracks': self.tracks, 'bake': self.bake, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log', 'pin', 'restore'))) and self.opened is None:
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake', 'mesh') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log', 'pin', 'restore'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
             fr = req.get('frame') if kind == 'evaluate' else None
             if isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:
@@ -2252,6 +2260,7 @@ def _sha256(path):
 
 def _setup_struct():
     se.setup(Fail, Sidecar._resolve, _coerce, _plainval)
+    mx.setup(Fail)
 
 
 _setup_struct()

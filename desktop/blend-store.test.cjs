@@ -210,3 +210,18 @@ test('D8-A adoptFile: Blender 창에서 고쳐 저장한 파일을 그대로 지
   const z = path.join(root, 'z.blend'); fs.writeFileSync(z, Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3, 4])); assert.equal((await store.adoptFile({ path: z })).status, 'ok'); // 압축 저장도 받음
   const link = path.join(root, 'link.blend'); fs.symlinkSync(edited, link); assert.match((await store.adoptFile({ path: link })).why, /링크/);
 });
+
+test('D8-C: 위상 연산(mesh-op)의 결과 메시 체크포인트 폴더는 데스크톱이 정함(관리 폴더 mesh/) — 화면이 보낸 meshDir은 버림 · 다른 편집·메시 읽기는 그대로', async () => {
+  const { dir, seen, store } = setup();
+  const op = { op: 'mesh-op', object: 'Box', topo: 'a'.repeat(40), kind: 'extrude', mode: 'face', verts: [0, 1, 2, 3], offset: [0, 0, 1], ckpt: 'ck-1', meshDir: '/elsewhere' };
+  const mv = { op: 'mesh-verts', object: 'Box', topo: 'a'.repeat(40), verts: [0], co: [0, 0, 0] };
+  await store.request({ id: 5, gen, type: 'edit', edits: [mv, op] });
+  const sent = seen.at(-1);
+  assert.deepEqual(sent.edits[0], mv);
+  assert.equal(sent.edits[1].meshDir, path.join(dir, 'mesh'));
+  assert.ok(fs.statSync(path.join(dir, 'mesh')).isDirectory());
+  await store.request({ id: 6, gen, type: 'edit', edits: [mv] });
+  assert.deepEqual(seen.at(-1).edits, [mv]);
+  await store.request({ id: 7, gen, type: 'mesh', object: 'Box' });
+  assert.deepEqual(seen.at(-1), { id: 7, gen, type: 'mesh', object: 'Box' });
+});

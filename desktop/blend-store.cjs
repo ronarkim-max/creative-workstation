@@ -34,6 +34,8 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
   const anim = path.join(dir, 'anim');
   // RT-VIEW-01: 절차 질감을 구운 그림(bake-<물체>-<열쇠>-<칸>.png)과 그 UV 메시(…-mesh.json)는 bake/에 — 같은 열쇠면 다시 굽지 않음(사이드카가 확인)
   const bakes = path.join(dir, 'bake');
+  // D8-C: 위상 연산(밀어내기·합치기·나누기)의 결과 메시만 담은 작은 .blend(<ckpt>.mesh.blend) — 다시 열 때 같은 결과(번호 차례까지)를 다시 씀
+  const meshes = path.join(dir, 'mesh');
   const baseOf = (name) => (typeof name === 'string' && name.startsWith('view-') ? views : typeof name === 'string' && name.startsWith('anim-') ? anim : typeof name === 'string' && name.startsWith('bake-') ? bakes : renders);
   const pruneAnim = (fresh) => {
     const set = (n) => /^(anim-.+)-f-?\d+\.png$/.exec(n)?.[1] ?? null;
@@ -108,6 +110,10 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     else if (req.type === 'bake') { // 화면은 폴더를 정하지 못함 — 늘 관리 폴더의 bake/
       try { fs.mkdirSync(bakes, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
       out = { ...req, dir: bakes };
+    } else if (req.type === 'edit' && Array.isArray(req.edits) && req.edits.some((e) => e && e.op === 'mesh-op')) {
+      // D8-C: 위상 연산의 결과 메시 체크포인트는 늘 관리 폴더의 mesh/에(화면이 보낸 meshDir는 버림 — 화면은 폴더를 정하지 못함)
+      try { fs.mkdirSync(meshes, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
+      out = { ...req, edits: req.edits.map((e) => (e && e.op === 'mesh-op' ? { ...e, meshDir: meshes } : e)) };
     } else if (req.type === 'evaluate' && req.enc === undefined) out = { ...req, enc: 'b64' }; // RT-VIEW-01: 메시를 base64 바이트로 받아 형식 배열로(JSON 숫자보다 작고 빠름)
     const reply = await car.request(out);
     if (req.type === 'bake' && reply && reply.ok && reply.type === 'baked') return bakedNames(reply, bakes, fs);

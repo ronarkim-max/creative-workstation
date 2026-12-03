@@ -27,6 +27,8 @@ import type { RtScene } from './blend-rt-scene.ts'
 import { useRtStats } from './blend-rt-view.ts'
 import { useRtTimeLayer } from './blend-rt-clock.ts'
 import { cameraFrameRect, pickTri, projectCamera } from './blend-view.ts'
+import { MeshCage, MeshEditBar, useMeshEdit } from './blend-mesh-edit-view.tsx'
+import { previewPoints } from './blend-mesh-edit.ts'
 import { AXIS, add, axes, cameraMatrices, fitOfObjects, frameView, numpadView, orbit, pan, pickRay, projMatrix, rayAt, transformText, viewFromCamera, viewMatrix, zoom,
 
   type Axis, type ObjXform, type OrbitView, type TransformKind, type TransformNow, type ViewFit } from './blend-orbit.ts'
@@ -50,9 +52,10 @@ export interface ViewportProps {
   rt?: RtScene | null; time?: number
 }
 /** VIEW3D-05: typed = 숫자 입력(있으면 마우스 값 대신) · snap = Ctrl을 누른 동안 눈금 맞춤 */
-interface Modal { kind: TransformKind; axis: Axis | null; start: { x: number; y: number }; now: { x: number; y: number }; gizmo: boolean; via?: Via | null; typed?: string; snap?: boolean }
+interface Modal { kind: TransformKind; axis: Axis | null; start: { x: number; y: number }; now: { x: number; y: number }; gizmo: boolean; via?: Via | null; typed?: string; snap?: boolean; /** D8-C: E(밀어내기) — 옮기기만, 확정 = mesh-op */ extrude?: boolean }
 const AX_COLOR: Record<Axis, string> = { x: '#f0606c', y: '#8fd45a', z: '#5b9cf5' }
 const NONE: readonly string[] = []
+const NO_POINTS = new Map<number, [number, number, number]>()
 const xformOf = (meshes: readonly EvaluatedMesh[], object: string | null): ObjXform | null => {
   const x = object ? meshes.find((m) => m.object === object)?.xform : null
   return x && x.matrix?.length === 16 && x.location?.length === 3 ? x : null
@@ -75,7 +78,10 @@ export function BlendViewport3D(p: ViewportProps) {
   const drag = useRef<{ x: number; y: number; button: number; shift: boolean; moved: boolean; id: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   // 시점을 끄는 중 · 고치는 중 · 확정한 값의 새 평가를 기다리는 중에는 큰 그림(내장 Blender 렌더)을 덮지 않음 — 실시간 화면이 보여야 함
-  const busyNow = dragging || !!modal || !!held
+  // D8-B·C: 편집 모드(Tab) — 실제 Blender 메시의 점·변·면(blend-mesh-edit-view.tsx)
+  const me = useMeshEdit({ nodeId: p.nodeId, store: p.store, evalSeq: p.evalSeq, onStatus: p.onStatus })
+  const editing = !!me.st
+  const busyNow = dragging || !!modal || !!held || editing
   useEffect(() => { p.onMoving?.(busyNow) }, [busyNow]) // eslint-disable-line react-hooks/exhaustive-deps
   // 고른 것 모두(변환 값을 아는 것만 고칠 수 있음) — chosen이 맨 앞
   const names = useMemo(() => (chosen ? [chosen, ...also.filter((n) => n !== chosen)] : []), [chosen, also])
@@ -84,7 +90,8 @@ export function BlendViewport3D(p: ViewportProps) {
   /** 실제로 고쳐지는 것(고른 조상이 있는 자식은 빠짐 — Blender) */
   const roots = useMemo(() => transformRoots(sel), [sel])
   const camM = useMemo(() => (cam ? cameraMatrices(cam, W, H, p.fit) : null), [cam, W, H, p.fit])
-  const nowOf = (m: Modal): TransformNow | null => (pivot && !cam ? precise(transformAbout(m.kind, m.axis, view, pivot, m.start, m.now, W, H, m.via), m.typed, m.snap) : null)
+  const pv = editing ? me.pivot : pivot
+  const nowOf = (m: Modal): TransformNow | null => (pv && !cam ? precise(transformAbout(m.kind, m.axis, view, pv, m.start, m.now, W, H, m.via), m.typed, m.snap) : null)
   const tnow = modal ? nowOf(modal) : null
 
   // PERF-LINK-01: 그리기는 일꾼 스레드에서(되면) — GPU 쪽이 밀려도 화면 스레드가 메시 올리기에서 기다리지 않게. 안 되는 곳은 예전처럼 여기서.
@@ -122,7 +129,7 @@ export function BlendViewport3D(p: ViewportProps) {
     // 시간 미리보기(트랙) 위에 사람이 고치는 중인 미리보기가 이김
     const preview = new Map<string, Float32Array>(rt.current.preview)
     if (held) for (const [o, m] of held.ms) preview.set(o, m)
-    if (tnow && pivot) for (const [o, m] of previewsAbout(sel, tnow)) preview.set(o, m)
+    if (tnow && pivot && !editing) for (const [o, m] of previewsAbout(sel, tnow)) preview.set(o, m)
     const track = rt.current.sample
     // 장면 카메라 시점이면 카메라도 그 프레임의 트랙(행렬·frame)으로 — 장면 카메라의 키프레임 이동을 따라감
     const cmT = cam && track?.matrices.get(cam.name), cfT = cam && track?.other.get(`${cam.name}|frame`)
@@ -135,7 +142,7 @@ export function BlendViewport3D(p: ViewportProps) {
   // GPU(이 VM은 소프트웨어 GL)가 밀리고, 메시 올리기(bufferData)가 그 뒤에서 화면 스레드를 몇 초씩 붙잡았음) · 메시·시간은 위 고리가 넣음
   }, [glKind, W, H, view, camM, chosen, also, held, modal, sel, pivot, p.fit, p.rt]) // eslint-disable-line react-hooks/exhaustive-deps
   // 고치는 중에만 숫자 줄을 씀(끝난 뒤에는 건드리지 않음 — 확정이 남긴 알림 '못 고쳤어요…'를 지우지 않게)
-  useEffect(() => { if (tnow) p.onStatus(`${transformText(tnow)}${modal?.typed ? ` · 입력 ${modal.typed}` : modal?.snap ? ' · 눈금' : ''}${sel.length > 1 ? ` · ${sel.length}개 함께` : ''} · Enter 확정 · Esc 취소 · X/Y/Z 축 · 숫자 입력 · Ctrl 눈금`) }, [tnow ? `${transformText(tnow)}|${modal?.typed ?? ''}|${modal?.snap ? 1 : 0}` : '']) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tnow) p.onStatus(`${transformText(tnow)}${modal?.typed ? ` · 입력 ${modal.typed}` : modal?.snap ? ' · 눈금' : ''}${editing ? ` · 점 ${me.st?.sel.size ?? 0}개${modal?.extrude ? ' 밀어내기' : ''}` : sel.length > 1 ? ` · ${sel.length}개 함께` : ''} · Enter 확정 · Esc 취소 · X/Y/Z 축 · 숫자 입력 · Ctrl 눈금`) }, [tnow ? `${transformText(tnow)}|${modal?.typed ?? ''}|${modal?.snap ? 1 : 0}` : '']) // eslint-disable-line react-hooks/exhaustive-deps
 
   const at = (e: { clientX: number; clientY: number }) => { const r = canvas.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / Math.max(1, r.width), y: (e.clientY - r.top) * H / Math.max(1, r.height) } }
   const pickAt = (x: number, y: number, more: boolean) => {
@@ -149,6 +156,7 @@ export function BlendViewport3D(p: ViewportProps) {
   }
   const confirm = (m: Modal) => {
     setModal(null); p.onStatus(null)
+    if (editing) { const t = nowOf(m); if (!t) return; if (m.extrude) void me.op('extrude', t.kind === 'move' ? t.delta : [0, 0, 0]); else me.commit(t); return }
     const t = nowOf(m); if (!t || !pivot || !sel.length) return
     const c = commitAbout(sel, t)
     if ('why' in c) { p.onStatus(c.why); return }
@@ -161,8 +169,9 @@ export function BlendViewport3D(p: ViewportProps) {
     setHeld({ ms: previewsAbout(sel, t), seq: p.evalSeq })
     p.onStatus(sel.some((s) => s.x.animated) ? `${name} 넣음 — 키프레임이 있는 물체는 재생 때 값이 덮일 수 있어요` : null)
   }
-  const startModal = (kind: TransformKind, axis: Axis | null, gizmo: boolean, from = mouse.current, via: Via | null = null) => {
+  const startModal = (kind: TransformKind, axis: Axis | null, gizmo: boolean, from = mouse.current, via: Via | null = null, extrude = false) => {
     if (cam) { p.onStatus('장면 카메라 시점에서는 고르기만 — 끌어서 자유 시점으로 나온 뒤 고쳐요'); return }
+    if (editing) { if (!me.st?.cage) { p.onStatus('메시를 읽는 중이에요'); return } if (!me.pivot) { p.onStatus('먼저 점·변·면을 골라요'); return } setModal({ kind, axis, start: { ...from }, now: { ...from }, gizmo, via, ...(extrude ? { extrude: true } : {}) }); return }
     if (!sel.length) { p.onStatus(chosen ? '이 물체의 변환 값을 사이드카가 주지 않았어요' : '먼저 물체를 눌러 고르세요'); return }
     setModal({ kind, axis, start: { ...from }, now: { ...from }, gizmo, via })
   }
@@ -215,6 +224,7 @@ export function BlendViewport3D(p: ViewportProps) {
     p.onView(d.shift || e.shiftKey ? pan(base, dx, dy, H) : orbit(base, dx, dy))
   }
   const boxDone = (r: { x0: number; y0: number; x1: number; y1: number }, sub: boolean) => {
+    if (editing) { me.box(view, W, H, r, sub); return }
     const hit = boxPick(cam ? projectCamera(meshes, cam, W, H) : freeTris(meshes, view, W, H), r)
     if (!p.onAlso) { if (!sub && hit[0]) p.onPick(hit[0], null); return }
     if (sub) { const rest = names.filter((n) => !hit.includes(n)); if (chosen && !rest.includes(chosen)) p.onPick(rest[0] ?? null, null); p.onAlso(rest.filter((n) => n !== (chosen && rest.includes(chosen) ? chosen : rest[0]))); return }
@@ -228,7 +238,7 @@ export function BlendViewport3D(p: ViewportProps) {
     try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* 이미 놓임 */ }
     if (!d) return
     if (d.moved) { setDragging(false); return }
-    if (d.button === 0) { const q = at(e); pickAt(q.x, q.y, d.shift || e.shiftKey) }
+    if (d.button === 0) { const q = at(e); if (editing) me.pick(view, W, H, q.x, q.y, d.shift || e.shiftKey); else pickAt(q.x, q.y, d.shift || e.shiftKey) }
   }
   useEffect(() => {
     const c = canvas.current; if (!c) return
@@ -238,6 +248,21 @@ export function BlendViewport3D(p: ViewportProps) {
   const key = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     const modal = live.current, k = e.key.toLowerCase(), used = () => { e.preventDefault(); e.stopPropagation() }
     if (boxLive.current && k === 'escape') { used(); setBoxSel(null); p.onStatus(null); return }
+    // D8-B·C 편집 모드: Tab = 끝 · 1/2/3(숫자판 아님) = 점·변·면 · A/Alt+A · E 밀어내기 · M 합치기(나머지 G·R·S·B·숫자판 보기는 아래 그대로)
+    if (editing && !modal && !e.ctrlKey && !e.metaKey) {
+      if (k === 'tab') { used(); me.exit(); return }
+      if (!e.code.startsWith('Numpad') && (k === '1' || k === '2' || k === '3')) { used(); me.setMode(k === '1' ? 'vert' : k === '2' ? 'edge' : 'face'); return }
+      if (k === 'a') { used(); me.all(!e.altKey); return }
+      if (k === 'e' && !e.altKey) { used(); startModal('move', null, false, mouse.current, null, true); return }
+      if (k === 'm' && !e.altKey) { used(); void me.op('merge'); return }
+      if (k === 'i' || k === 'escape') { used(); return }
+    }
+    if (!editing && !modal && k === 'tab' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      used()
+      if (!chosen) { p.onStatus('먼저 메시 물체를 눌러 고른 뒤 Tab'); return }
+      if (cam) leaveCamera()
+      me.enter(chosen); return
+    }
     if (e.altKey && !e.ctrlKey && !e.metaKey && k === 'a' && !modal) { used(); p.onPick(null, null); p.onAlso?.([]); return }
     if (modal && e.key === 'Control') { used(); if (!modal.snap) setModal({ ...modal, snap: true }); return }
     if ((e.ctrlKey || e.metaKey || e.altKey) && !(modal && (k === 'enter' || k === 'escape'))) return // 눈금 맞춤 중(Ctrl)에도 Enter·Esc
@@ -247,7 +272,7 @@ export function BlendViewport3D(p: ViewportProps) {
       else if (k === 'x' || k === 'y' || k === 'z') { used(); setModal({ ...modal, axis: modal.axis === k ? null : k }) }
       else if (k === 'enter') { used(); confirm({ ...modal, snap: e.ctrlKey || !!modal.snap }) }
       else if (k === 'escape') { used(); setModal(null); p.onStatus(null) }
-      else if (k === 'g' || k === 'r' || k === 's') { used(); setModal({ ...modal, kind: k === 'g' ? 'move' : k === 'r' ? 'rotate' : 'scale', axis: null, typed: '' }) }
+      else if ((k === 'g' || k === 'r' || k === 's') && !modal.extrude) { used(); setModal({ ...modal, kind: k === 'g' ? 'move' : k === 'r' ? 'rotate' : 'scale', axis: null, typed: '' }) }
       return
     }
     if (k === 'i') { used(); void keyNow(); return }
@@ -263,7 +288,7 @@ export function BlendViewport3D(p: ViewportProps) {
   // 손잡이(마우스만으로) — 자유 시점에서만. 옮기는 중에는 중심이 따라감 · 크기 상자는 하나만 골랐을 때 그 물체의 축을 따름
   const origin = pivot && !cam ? (tnow && tnow.kind === 'move' ? add(pivot, tnow.delta) : pivot) : null
   // GIZMO-CAM-01: 장면 카메라 시점에서는 손잡이를 그리지 않음(고치기는 자유 시점에서만 — 자유 시점 기준으로 그린 손잡이가 엉뚱한 곳에서 고르기 누름을 가로챘음, TRACE-01 진짜 종단)
-  const shape = origin && !cam && !(modal && !modal.gizmo) ? gizmoShape(view, origin, W, H, p.big ? 78 : 46, tool, roots.length === 1 ? localAxes(roots[0]!.x) : null) : null
+  const shape = origin && !cam && !editing && !(modal && !modal.gizmo) ? gizmoShape(view, origin, W, H, p.big ? 78 : 46, tool, roots.length === 1 ? localAxes(roots[0]!.x) : null) : null
   const gizmoDown = (kind: TransformKind, a: Axis | null, e: React.PointerEvent<SVGElement>, via?: Via | 'ring') => {
     e.stopPropagation(); e.preventDefault(); const q = at(e); mouse.current = q; (e.currentTarget as Element).setPointerCapture?.(e.pointerId)
     canvas.current?.focus({ preventScroll: true }) // 끄는 중 Esc(취소)를 받게
@@ -283,7 +308,9 @@ export function BlendViewport3D(p: ViewportProps) {
     {boxSel?.from && boxSel.to && <div className="blend-box-select" data-testid="blend-box-select" style={{ left: Math.min(boxSel.from.x, boxSel.to.x), top: Math.min(boxSel.from.y, boxSel.to.y), width: Math.abs(boxSel.to.x - boxSel.from.x), height: Math.abs(boxSel.to.y - boxSel.from.y) }} />}
     {frame && <div className="blend-cam-frame" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }} />}
     {shape && <BlendGizmo shape={shape} W={W} H={H} big={p.big} active={modal?.gizmo ? { kind: modal.kind, axis: modal.axis } : null} onGrab={gizmoDown} onMove={gizmoMove} onUp={gizmoUp} />}
-    {!cam && <GizmoTools tool={tool} onTool={setTool} />}
+    {!cam && !editing && <GizmoTools tool={tool} onTool={setTool} />}
+    {editing && !cam && <MeshCage me={me} view={view} W={W} H={H} preview={tnow && me.pivot && me.st?.cage ? previewPoints(me.st.cage, me.st.sel, tnow, me.pivot) : NO_POINTS} />}
+    {editing && <MeshEditBar me={me} onExtrude={() => startModal('move', null, false, mouse.current, null, true)} />}
     {!cam && <svg className="blend-view-gizmo" width={64} height={64} viewBox="-32 -32 64 64" aria-label="보는 방향 — 축을 누르면 그 쪽에서 봄">
       <circle r={30} fill="rgba(20,22,28,.55)" />
       {(['x', 'y', 'z'] as const).map((a) => ({ a, x: AXIS[a][0] * ax.right[0] + AXIS[a][1] * ax.right[1] + AXIS[a][2] * ax.right[2], y: AXIS[a][0] * ax.up[0] + AXIS[a][1] * ax.up[1] + AXIS[a][2] * ax.up[2], z: -(AXIS[a][0] * ax.fwd[0] + AXIS[a][1] * ax.fwd[1] + AXIS[a][2] * ax.fwd[2]) }))

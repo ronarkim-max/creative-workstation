@@ -382,20 +382,24 @@ export const blendSync = {
   },
   /** EXT-EDIT-IN-01: 여러 편집을 차례로 · partial = 편집마다 따로 답(거절된 것은 errors에 Blender의 이유, 나머지는 이어감) */
   async invertEach(nodeId: NodeId, edits: StructEdit[], partial = true): Promise<{ ok: true; inverses: (StructEdit | null)[]; errors: (string | null)[] } | { ok: false; why: string }> {
+    const a = await blendSync.steady(nodeId, { type: 'invert', edits, ...(partial ? { partial } : {}) }); if (!a.ok) return a
+    const r = a.r
+    if (r.type !== 'inverted' || r.inverses.length !== edits.length) return { ok: false, why: '되돌리기 답이 아니에요' }
+    return { ok: true, inverses: r.inverses, errors: r.errors ?? edits.map(() => null) }
+  },
+  /** 기록이 다 들어간 장면에서 요청 하나(그사이 바뀌면 이유) · idle = 맞춤이 쉴 때만(D8) */
+  async steady(nodeId: NodeId, body: ReqBody, idle = false): Promise<{ ok: true; r: OkReply } | { ok: false; why: string }> {
     const b = blendBridge(), s = nodes.get(nodeId); if (!b || !s) return { ok: false, why: '내장 Blender 장면이 없어요' }
-    // 작품 기록이 사이드카에 다 들어간 장면이어야 되돌리기가 맞다(보내는 중이면 잠깐 기다림 · 재생 잇기의 노출 입력은 작품 기록이 아니라 상관없음)
-    const settled = () => openOwner === nodeId && !!s.sentCopy && !!s.live.scene && !!s.want && syncPlan(s.sent, s.want.node.blend.edits).kind === 'none'
+    const settled = () => openOwner === nodeId && !!s.sentCopy && !!s.live.scene && !!s.want && (!idle || (!s.running && !s.dirty)) && syncPlan(s.sent, s.want.node.blend.edits).kind === 'none'
     for (let i = 0; i < 60 && !settled(); i++) await new Promise((r) => setTimeout(r, 50))
     if (!settled()) return { ok: false, why: '장면을 맞추는 중이에요 — 끝나면 다시 눌러요' }
     const epoch = restarts, copy = s.sentCopy, sent = s.sent
     const id = ++reqId, gen = s.gen()
     try {
-      const r = await b.blendRequest!({ type: 'invert', id, gen, edits, ...(partial ? { partial } : {}) })
+      const r = await b.blendRequest!({ ...body, id, gen } as SidecarRequest)
       if (nodes.get(nodeId) !== s || restarts !== epoch || copy !== s.sentCopy || openOwner !== nodeId || sent !== s.sent) return { ok: false, why: '그사이 장면이 바뀌었어요 — 다시 눌러요' }
       if (r.id !== id) return { ok: false, why: '다른 답이 왔어요' }
-      if (!r.ok) return { ok: false, why: r.error }
-      if (r.type !== 'inverted' || r.inverses.length !== edits.length) return { ok: false, why: '되돌리기 답이 아니에요' }
-      return { ok: true, inverses: r.inverses, errors: r.errors ?? edits.map(() => null) }
+      return r.ok ? { ok: true, r } : { ok: false, why: r.error }
     } catch (e) { return { ok: false, why: e instanceof Error ? e.message : String(e) } }
   },
   /** 시험용 */
