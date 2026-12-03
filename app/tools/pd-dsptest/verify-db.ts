@@ -109,7 +109,7 @@ async function main() {
       else {
         await reset()
         const ss = stmts(e.pd_fudi), nConn = ss.filter((s) => s.startsWith('connect ')).length
-        await pd.fudi(ss.map((s) => `__send pd-canvas ${s.replace(/;$/, '')};`).join('\n'))
+        await pd.fudi(ss.map((s) => `${s.replace(/;$/, '')};`).join('\n')) // 맨 위는 평평한 글(엔진이 __send pd-canvas를 막음 — 12-03 FIX-PD-SERVE-SEND)
         const g = await pd.graph(), log = (await pd.log()).trim()
         const failed = g.objects.filter((b: Any) => b.ok === 0).map((b: Any) => b.text)
         ex.structure = { boxes: g.objects.length, failed, connections: g.connections.length, wantConnections: nConn, log: log.split('\n').filter((l: string) => /error|couldn't|no such|bad|failed|no method/i.test(l)).slice(0, 3) }
@@ -120,7 +120,7 @@ async function main() {
         else if (it?.ctl) {
           // 제어: [r cw_in] → 상자 0 왼쪽 입구 · 끝 상자(번호 큰 것) 출구 0 → [s cw_out_o]
           const n = g.objects.length, last = n - 1
-          await pd.fudi(`__send pd-canvas obj 300 10 r cw_in;\n__send pd-canvas obj 300 200 s cw_out_o;\n__send pd-canvas connect ${n} 0 0 0;\n__send pd-canvas connect ${last} 0 ${n + 1} 0;`)
+          await pd.fudi(`obj 300 10 r cw_in;\nobj 300 200 s cw_out_o;\nconnect ${n} 0 0 0;\nconnect ${last} 0 ${n + 1} 0;`)
           await pd.listen('cw_out_o'); await pd.take(); await pd.setFloat('cw_in', it.ctl.in)
           const got = (await pd.take()).cw_out_o
           ex.intent = { in: it.ctl.in, want: it.ctl.want, got }

@@ -330,7 +330,7 @@ function saveVerified(dir, out, test) {
 const req = (c, b) => { const x = Buffer.from(b); return Buffer.concat([Buffer.from(`${c} ${x.length}\n`), x]); };
 /** 로드 시험(격리 pd-serve 따로): 상자 하나 만들어 Pd가 그 class를 받았는지(ok·입출구) + 로그 */
 function loadCheck(sh, name, seconds) {
-  const r = spawnSync(sh, [], { input: Buffer.concat([req('FUDI', `__send pd-canvas obj 10 10 ${name};`), req('GRAPH', ''), req('LOG', ''), req('QUIT', '')]), timeout: (seconds + 5) * 1000 });
+  const r = spawnSync(sh, [], { input: Buffer.concat([req('FUDI', `obj 10 10 ${name};`) /* 맨 위는 평평한 글(엔진이 __send pd-canvas를 막음) */, req('GRAPH', ''), req('LOG', ''), req('QUIT', '')]), timeout: (seconds + 5) * 1000 });
   const txt = (r.stdout ?? Buffer.alloc(0)).toString('utf8');
   const m = /\{"canvas".*?\]\}/s.exec(txt);
   if (r.status !== 0 || !m) return { ok: false, errors: [`로드 시험 프로세스 끝남(${r.signal ?? r.status}) — 앱 프로세스 영향 없음`] };
