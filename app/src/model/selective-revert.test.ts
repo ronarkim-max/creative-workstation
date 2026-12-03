@@ -153,3 +153,20 @@ describe('D7 공통 기록 · 선택적 되돌리기', () => {
 
 /** AI 카드 되돌리기 길에서 쓰는 도우미(ai-first-build.ts)도 같은 기록을 씀 */
 export type _Store = DocumentStore
+
+describe('D7-T08 저장·다시 열기 — 기록 보존 정책(ASSUMPTION D7-KEEP: 기록은 열린 동안만)', () => {
+  it('파일로 저장해도 기록은 그대로 · 저장한 파일을 다시 열면 빈 기록(없는 칸을 되돌리지 않음) · 작품 지문 같음', async () => {
+    const { parseProject } = await import('./format.ts')
+    const { store, doc, firstNode, param, tx } = setup()
+    tx('h1', 'user', [{ type: 'param.set', args: { nodeId: firstNode.id, paramId: param.id, base: 0.25 } }])
+    tx('a1', 'ai', [{ type: 'param.set', args: { nodeId: firstNode.id, paramId: param.id, base: 0.75 } }])
+    const before = store.getHistory().past.map((e) => e.transactionId)
+    const text = serializeProject(doc()) // 저장은 명령이 아님
+    expect(store.getHistory().past.map((e) => e.transactionId)).toEqual(before)
+    const r = parseProject(text); if (!r.ok) throw new Error('다시 열기 실패')
+    const again = createDocumentStore(r.document)
+    expect(again.getHistory().past).toEqual([]); expect(again.getSnapshot().canUndo).toBe(false)
+    expect(fp(again.getSnapshot().document)).toBe(fp(doc()))
+    expect(again.revert(['a1'], { id: 'rv', label: 'x', origin: 'user' }).ok).toBe(false) // 없는 칸은 되돌리지 않음(지어내지 않음)
+  })
+})
