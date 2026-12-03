@@ -27,6 +27,9 @@ let fakeOn = false
 let live = false
 let monitor = false
 let onClosed: (() => void) | null = null
+/** D3-④(사용자 12-03 '코드로'): 장치가 끊겨(빠짐·바뀜·OS가 거둠) 꺼졌으면 그 까닭 — 사람이 다시 켜거나 닫을 때까지 보임 */
+let lost: string | null = null
+export const MIC_LOST_WHY = '마이크 장치가 끊겼어요(빠짐·바뀜) — 마이크를 껐어요. 다시 켜려면 마이크 켜기'
 const subs = new Set<() => void>()
 const tell = () => subs.forEach((f) => f())
 
@@ -70,6 +73,9 @@ export const micDevice = {
   get routed() { return wired !== null },
   get capturing() { return capture.getView().on },
   get captureSeconds() { return capture.getView().seconds },
+  /** D3-④: 장치가 끊겨 꺼졌으면 그 까닭(아니면 null) */
+  get lost() { return lost },
+  dismissLost() { if (lost) { lost = null; tell() } },
   subscribe(f: () => void) { subs.add(f); const u = capture.subscribe(f); return () => { subs.delete(f); u() } },
   /** 시험: 소리 장치를 바꿈 */
   useAudio(a: SharedAudio) { audio = a },
@@ -85,7 +91,10 @@ export const micDevice = {
         s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false })
         if (mine !== generation) { s.getTracks().forEach((t) => t.stop()); return { ok: false, reason: '켜는 중에 껐어요' } }
         attach(audio.context(), (c) => c.createMediaStreamSource(s!))
-        stream = s
+        stream = s; lost = null
+        // D3-④: 장치가 끊기면(track 'ended' — 사람이 끈 stop()에는 안 옴) 놓고 까닭을 남김(Live·모니터링·녹음은 stop()이 늘 하던 대로 닫고 묻기)
+        const gone = () => { if (stream !== s) return; micDevice.stop(); lost = MIC_LOST_WHY; tell() }
+        for (const t of s.getTracks()) (t as MediaStreamTrack).addEventListener?.('ended', gone)
         tell()
         return { ok: true }
       } catch (e) {

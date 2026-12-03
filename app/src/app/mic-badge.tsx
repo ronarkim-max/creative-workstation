@@ -10,12 +10,13 @@ import { micDevice } from './mic-device.ts'
  * D3 Q2: Capture 녹음 중 마이크를 끄면(Live 닫힘·모드 내려감 포함) 그때까지 녹음을 묻는다 — 남기기 / 버리기(버리면 파일도 안 생김).
  */
 export function MicBadge() {
-  useSyncExternalStore(micDevice.subscribe, () => `${micDevice.on}|${micDevice.live}|${micDevice.monitor}|${micDevice.capturing}|${micDevice.captureAsk !== null}`)
-  const slot = useMicSlot(micDevice.on || micDevice.captureAsk !== null)
+  useSyncExternalStore(micDevice.subscribe, () => `${micDevice.on}|${micDevice.live}|${micDevice.monitor}|${micDevice.capturing}|${micDevice.captureAsk !== null}|${micDevice.lost}`)
+  const slot = useMicSlot(micDevice.on || micDevice.captureAsk !== null || micDevice.lost !== null)
   const ask = micDevice.captureAsk
-  if (!micDevice.on && !ask) return null
+  if (!micDevice.on && !ask && !micDevice.lost) return null
   const node = <span className={`mic-badge${slot ? ' in-bar' : ''}`} role="status" data-testid="mic-badge" title="마이크가 켜져 있어요 — 원음은 전송하지 않아요. Feature는 숫자만, Live는 이 앱 Pd로만(저장 없음), Capture는 누른 녹음만 로컬 작품 자산">
     {micDevice.on && <>● 마이크 켜짐{micDevice.live ? ` · Live${micDevice.monitor ? '(스피커로)' : '(스피커로 안 나감)'}` : ''}{micDevice.capturing ? ' · 녹음 중' : ''} <button onClick={() => micDevice.stop()}>끄기</button></>}
+    {!micDevice.on && micDevice.lost && <span>⚠ {micDevice.lost} <button onClick={() => micDevice.dismissLost()}>닫기</button></span>}
     {ask && <span role="group" aria-label="멈춘 마이크 녹음"> 녹음 {ask.seconds.toFixed(1)}초를 <button onClick={() => ask.keep()}>남기기</button> <button onClick={() => ask.drop()}>버리기</button></span>}
   </span>
   return slot ? createPortal(node, slot) : node
