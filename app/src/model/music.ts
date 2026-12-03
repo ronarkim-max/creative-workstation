@@ -129,6 +129,8 @@ export interface MusicAsset {
 }
 export interface MusicSection {
   v: 1
+  /** RUE P3 · 사용자 12-03 21:52: 이 작품의 Pd 섬 자동 나누기 허용 기본값(트랙·하위 패치가 덮어씀 · 없으면 끔 = 제안+수동) */
+  pdIslandAuto?: boolean
   bpm: number
   seed: number
   /** 루프·내보내기 길이(마디 — FX-10: 작품 박자의 마디. 박자가 없으면 4/4) */
@@ -184,7 +186,7 @@ const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/
 const isId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v)
 const between = (v: unknown, lo: number, hi: number): boolean => isNum(v) && v >= lo && v <= hi
 const KEYS = {
-  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs', 'loop', 'mic'],
+  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs', 'loop', 'mic', 'pdIslandAuto'],
   track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal', 'seq', 'clip', 'lanes', 'pd', 'arr'],
   step: ['id', 'state', 'pitches', 'velocity', 'gate', 'tie', 'offset', 'prob', 'ratchet', 'cond', 'locks', 'lockOnly'],
   module: ['id', 'type', 'bypass', 'params', 'sample', 'targets', 'source'],
@@ -337,6 +339,7 @@ export function musicProblems(value: unknown): string[] {
   for (const [at, s] of sourceChecks) if (!trackIds.has(s)) out.push(`${at}: 없는 트랙 ${s}`)
   out.push(...loopProblems(value.loop))
   out.push(...micProblems(value.mic, new Set(assets.filter(isRec).map((a) => String(a.id)))))
+  if (value.pdIslandAuto !== undefined && typeof value.pdIslandAuto !== 'boolean') out.push('music.pdIslandAuto: 참/거짓')
   if (value.outs !== undefined) out.push(...outsProblems(value.outs, tracks.filter(isRec).map((t) => ({ id: String(t.id), lanes: Array.isArray(t.lanes) ? t.lanes.filter(isRec).map((l) => ({ id: String(l.id) })) : undefined })), claim))
   // 레인이 움직이는 앱 안 모듈 값: 있는 모듈·값인지
   tracks.forEach((t, i) => { if (!isRec(t) || !Array.isArray(t.lanes)) return; t.lanes.forEach((l, k) => { if (!isRec(l) || !isRec(l.param)) return; const def = moduleParams.get(String(l.param.module)); if (!def || !def.params.some((p) => p.id === (l.param as Record<string, unknown>).param)) out.push(`music.tracks[${i}].lanes[${k}].param: 없는 모듈·값`) }) })

@@ -3,7 +3,10 @@
  * 제안 우선: 누르기 전에는 작품·실행 그대로(D2-T05). 적용 = 오프라인 차등 렌더(loop/pd-island-verify.ts)가 같다고 할 때만 작품 명령 한 칸(D2-T06),
  * 다르거나 판정 불가면 적용하지 않고 이유(D2-T04). 실측(이 기기에서 검증할 때 잰 시간)과 추정(편집 때 그 섬만 · 메모리)을 나눠 적음(D2-T07) — 실측은 화면 상태만(작품에 안 둠).
  */
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { islandAuto } from './pd-island-auto-run.ts'
+import { autoOf } from '../loop/pd-island-auto.ts'
+import { parsePd } from '../model/pd-record.ts'
 import type { MusicTrack } from '../model/music.ts'
 import type { MusicPd } from '../model/music-pd.ts'
 import { islandRun } from '../model/pd-island-plan.ts'
@@ -19,7 +22,13 @@ const ms = (v: number) => (!(v >= 0) ? '측정 안 됨' : v === 0 ? '0(시계 �
 export function PdIslandBox({ api, track: t, health: hRaw }: { api: MusicApi; track: MusicTrack & { pd: MusicPd }; health?: object | null }) {
   const health = hRaw as { islPrep?: number; prepWait?: boolean } | null | undefined
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [tie, setTie] = useState('')
+  const [tie, setTie] = useState(''), [cut, setCut] = useState('')
+  useSyncExternalStore((f) => islandAuto.subscribe(f), () => islandAuto.status.get(t.id))
+  const auto = islandAuto.status.get(t.id), eff = autoOf(api.music, t.pd)
+  const setPd = (f: (pd: MusicPd) => MusicPd, what: string) => api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id && x.pd ? { ...x, pd: f({ ...x.pd }) } : x)) }), `${what} · ${t.name}`)
+  const subs = (() => { try { return parsePd(t.pd.source ?? t.pd.patch, t.pd.use ?? {}).nodes.filter((n) => n.canvasId === '' && n.kind === 'subpatch') } catch { return [] } })()
+  const triSel = (v: boolean | undefined) => (v === undefined ? 'inherit' : v ? 'on' : 'off')
+  const triVal = (s: string) => (s === 'inherit' ? undefined : s === 'on')
   const [busy, setBusy] = useState(false)
   const plan = t.pd.plan, run = islandRun(t.pd), a = applicableIslands(t)
   const setPlan = (next: MusicPd['plan'] | undefined, what: string) => api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => {
@@ -69,6 +78,15 @@ export function PdIslandBox({ api, track: t, health: hRaw }: { api: MusicApi; tr
     {!plan && a.proposal.islands.length > 1 && <p>{a.proposal.islands.slice(1).map((_, k) => <button key={k} onClick={() => setFix([...fix, [a.proposal.islands[k]![0]!, a.proposal.islands[k + 1]![0]!]], `섬 경계 고정: 섬 ${k + 1}·${k + 2} 나누지 않음`)}>섬 {k + 1}·{k + 2} 나누지 않음(고정)</button>)}</p>}
     <p><label>늘 같은 섬으로 묶을 상자 <input aria-label="묶을 상자 번호" value={tie} placeholder="예: 0 3" onChange={(e) => setTie(e.target.value)} /></label> <button onClick={tieBoxes}>묶기(고정)</button></p>
     {fix.length > 0 && <ul aria-label="고정한 섬 경계">{fix.map((g, k) => <li key={k}>고정 {k + 1}: {g.map((x) => `#${x}`).join(' ')} 늘 같은 섬 <button aria-label={`고정 ${k + 1} 풀기`} onClick={() => setFix(fix.filter((_, j) => j !== k), `섬 경계 고정 ${k + 1} 풂`)}>풀기</button></li>)}</ul>}
+    <fieldset aria-label="자동 섬 나누기"><legend>자동 섬 나누기(기본 끔 = 제안 + 사람이 적용)</legend>
+      <label><input type="checkbox" checked={api.music.pdIslandAuto === true} onChange={(e) => api.apply((m) => { const n = { ...m }; if (e.target.checked) n.pdIslandAuto = true; else delete n.pdIslandAuto; return n }, e.target.checked ? '작품 기본: 자동 섬 나누기 허용' : '작품 기본: 자동 섬 나누기 끔')} /> 이 작품 기본: 자동 허용</label>
+      <label> · 이 트랙 <select aria-label="이 트랙 자동 섬 나누기" value={triSel(t.pd.islandAuto)} onChange={(e) => setPd((pd) => { const v = triVal(e.target.value); if (v === undefined) delete pd.islandAuto; else pd.islandAuto = v; return pd }, `자동 섬 나누기: ${e.target.value === 'inherit' ? '작품 따름' : e.target.value === 'on' ? '허용' : '끔'}`)}><option value="inherit">작품 따름</option><option value="on">허용</option><option value="off">끔</option></select></label>
+      {subs.map((n) => <label key={n.nodeId}> · [{n.text}](#{n.nodeId}) <select aria-label={`하위 패치 #${n.nodeId} 자동 섬 나누기`} value={triSel(t.pd.islandAutoSub?.[n.nodeId])} onChange={(e) => setPd((pd) => { const m = { ...pd.islandAutoSub }, v = triVal(e.target.value); if (v === undefined) delete m[n.nodeId]; else m[n.nodeId] = v; if (Object.keys(m).length) pd.islandAutoSub = m; else delete pd.islandAutoSub; return pd }, `하위 패치 #${n.nodeId} 자동 섬 나누기`)}><option value="inherit">트랙 따름</option><option value="on">허용</option><option value="off">끔</option></select></label>)}
+      {eff.any && <p role="status" aria-label="자동 섬 나누기 상태" data-auto={auto?.state ?? 'idle'}>{auto ? auto.why || auto.state : '판단 전'}</p>}
+      {plan?.auto && <p className="muted" aria-label="자동 적용 기록">자동 적용 기록: {plan.auto.cause} · 바뀌기 전 {plan.auto.prev ? `섬 ${plan.auto.prev.length}개` : '원래 계획(track)'} → 섬 {plan.islands.length}개 · 검증 {plan.check ? `${plan.check.frames}프레임 비트 같음` : '—'}</p>}
+    </fieldset>
+    <p><label>분할 경계 지정(두 상자를 다른 섬으로) <input aria-label="나눌 두 상자 번호" value={cut} placeholder="예: 0 3" onChange={(e) => setCut(e.target.value)} /></label> <button onClick={() => { const ids = [...new Set(cut.split(/[\s,#|]+/).filter((x) => /^\d{1,5}$/.test(x)))]; if (ids.length !== 2) { setMsg({ ok: false, text: '상자 번호 둘(예: 0 3)' }); return } if (setPd((pd) => { pd.islandCut = [...(pd.islandCut ?? []), ids]; return pd }, `섬 경계 지정: #${ids[0]} | #${ids[1]}`)) setCut('') }}>나누기(고정)</button></p>
+    {(a.proposal.cuts ?? []).length > 0 && <ul aria-label="지정한 분할 경계">{a.proposal.cuts!.map((c, k) => <li key={k} data-ok={c.ok ? 'true' : 'false'}>#{c.a} | #{c.b}: {c.ok ? '지킴(서로 다른 섬)' : `적용 불가 — ${c.why}${c.alt ? ` · 대안: ${c.alt}` : ''}`} <button aria-label={`경계 ${k + 1} 풀기`} onClick={() => setPd((pd) => { const l = (pd.islandCut ?? []).filter((_, j) => j !== k); if (l.length) pd.islandCut = l; else delete pd.islandCut; return pd }, `섬 경계 지정 ${k + 1} 풂`)}>풀기</button></li>)}</ul>}
     {msg && <p role="status" aria-label="섬 계획 알림" data-ok={msg.ok ? 'true' : 'false'}>{msg.text}</p>}
   </div>
 }

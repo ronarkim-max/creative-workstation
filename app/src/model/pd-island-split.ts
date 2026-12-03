@@ -6,7 +6,7 @@
  */
 import type { MusicPd } from './music-pd.ts'
 import { parsePd, pdRuntime, PD_RUNTIME_V } from './pd-record.ts'
-import { proposeIslands, type IslandProposal } from './pd-island.ts'
+import { proposeIslands, type IslandProposal, type ProposeOpts } from './pd-island.ts'
 
 export type SplitResult = { ok: true; texts: string[]; sources: string[] } | { ok: false; why: string }
 
@@ -62,8 +62,8 @@ export function execLimits(pd: Pick<MusicPd, 'patch' | 'source' | 'use' | 'rt'>,
 }
 
 /** 제안 + 실행 제약 = 지금 적용할 수 있는 섬(없으면 이유) */
-export function applicableIslands(track: { id: string; pd?: MusicPd }): { islands: string[][]; blocked: string[]; proposal: IslandProposal } {
-  const proposal = proposeIslands(track)
+export function applicableIslands(track: { id: string; pd?: MusicPd }, opts: ProposeOpts = {}): { islands: string[][]; blocked: string[]; proposal: IslandProposal } {
+  const proposal = proposeIslands(track, opts)
   if (!track.pd || proposal.blocked.length || proposal.islands.length < 2) return { islands: [], blocked: proposal.blocked.length ? proposal.blocked : ['나눌 덩어리가 하나뿐'], proposal }
   const lim = execLimits(track.pd, proposal.islands)
   return lim.length ? { islands: [], blocked: lim, proposal } : { islands: proposal.islands, blocked: [], proposal }

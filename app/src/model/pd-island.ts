@@ -59,6 +59,12 @@ export interface IslandProposal {
   tiedBy: Record<string, string[]>
   /** 재빌드 시간·CPU는 PoC-0 실측 전이라 모름(지어내지 않음) */
   cost: 'unknown'
+  /** 사람이 지정한 분할 경계(islandCut)마다: 지킬 수 있나 · 못 지키면 구체 원인과 대안(의미 보존이 먼저 — 사용자 12-03 21:52) */
+  cuts?: { a: string; b: string; ok: boolean; why?: string; alt?: string }[]
+}
+export interface ProposeOpts {
+  /** 자동 나누기 판단: 이 트랙의 자동 허용(작품 기본을 따른 값). 주면 자동 허용 안 된 상자(하위 패치 덮어쓰기 포함)는 서로 한 섬으로 묶음 — 사람 제안에는 안 줌 */
+  auto?: boolean
 }
 
 // 이름으로 상태·메시지를 나누는 객체 — 같은 이름이면 같은 섬(Pd 메시지는 같은 논리 시각 동기 — 계약상 섬을 못 넘음)
@@ -76,7 +82,7 @@ const MSG_TILDE = new Set(['bonk~', 'sigmund~', 'fiddle~', 'inlet~', 'print~'])
 const isWord = (a: string) => a !== '' && a !== '-' && a !== 'empty' && !/^-?\d/.test(a)
 
 /** 트랙 하나의 나눔 후보 — 연결과 이름으로 이어진 맨 위 상자 덩어리. 보수적: 모르면 못 나눔 */
-export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' | 'pd'>): IslandProposal {
+export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' | 'pd'>, opts: ProposeOpts = {}): IslandProposal {
   const out: IslandProposal = { trackId: track.id, islands: [], blocked: [], tiedBy: {}, cost: 'unknown' }
   if (!track.pd) return out
   const doc = parsePd(track.pd.source ?? track.pd.patch, track.pd.use ?? {})
@@ -85,7 +91,8 @@ export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' 
   const up = new Map(units.map((u) => [u, u]))
   const find = (u: string): string => { let x = u; while (up.get(x) !== x) x = up.get(x)!; return x }
   const join = (a: string, b: string) => { if (up.has(a) && up.has(b)) up.set(find(a), find(b)) }
-  for (const e of doc.edges) join(top(e.from), top(e.to))
+  const wires: { a: string; b: string; why: string; sink: string }[] = [] // 원인 설명용(분할 경계 지정이 못 지켜질 때)
+  for (const e of doc.edges) { const a = top(e.from), b = top(e.to); join(a, b); if (a !== b) { const tn = doc.nodes.find((n) => n.nodeId === b), fn = doc.nodes.find((n) => n.nodeId === a); wires.push({ a, b, why: `선 #${a}[${fn?.text ?? ''}] → #${b}[${tn?.text ?? ''}]`, sink: /^(dac~|outlet~?|throw~)$/.test(tn?.cls ?? '') ? b : '' }) } }
   const names = new Map<string, Set<string>>()
   const tie = (name: string, unit: string) => { if (!up.has(unit)) return; const s = names.get(name) ?? new Set(); s.add(unit); names.set(name, s) }
   const defs = track.pd.defs ?? [], use = track.pd.use ?? {}
@@ -138,11 +145,40 @@ export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' 
   // 사람이 고정한 섬 경계(사용자 12-03 21시 승인): 묶음마다 한 섬 — 없는 번호(지워 번호가 당겨짐)면 못 나눔(이유 — 다시 정하기)
   ;(track.pd.islandFix ?? []).forEach((g, k) => { const miss = g.filter((id) => !up.has(id)); if (miss.length) out.blocked.push(`고정 묶음 ${k + 1}의 상자 ${miss.map((x) => `#${x}`).join(' ')}가 없음(상자를 지우면 번호가 당겨짐) — 고정을 다시 정하세요`); else for (const id of g) tie(`(고정 ${k + 1}: 늘 같은 섬)`, id) })
   if (dynamic) for (const u of nameUnits) tie(`(${dynamic})`, u)
+  // 자동 나누기(사용자 12-03 21:52): 자동 허용 안 된 맨 위 상자(하위 패치는 자기·안쪽 덮어쓰기)끼리 한 섬 — 그 영역은 자동으로 안 나눔
+  if (opts.auto !== undefined) {
+    const sub = track.pd.islandAutoSub ?? {}
+    const allowed = (u: string) => { const own = sub[u] ?? opts.auto!; if (!own) return false; return !Object.entries(sub).some(([k, v]) => k.startsWith(`${u}/`) && v === false) }
+    for (const u of units) if (!allowed(u)) tie('(자동 허용 안 함 영역)', u)
+  }
   for (const [name, set] of names) { const us = [...set]; for (const u of us.slice(1)) join(us[0]!, u); if (us.length > 1) out.tiedBy[name] = us }
   out.blocked = [...new Set(out.blocked)]
+  const cuts = track.pd.islandCut ?? []
+  if (cuts.length) out.cuts = cuts.map(([a, b]) => explainCut(a!, b!))
   if (out.blocked.length) return out
   const groups = new Map<string, string[]>()
   for (const u of units) { const r = find(u); groups.set(r, [...(groups.get(r) ?? []), u]) }
   if (groups.size > 1) out.islands = [...groups.values()]
   return out
+
+  /** 분할 경계 a | b: 다른 덩어리면 지킴, 같은 덩어리면 묶는 길(선·이름·씨앗·고정·자동 영역)을 찾아 원인 + 대안 */
+  function explainCut(a: string, b: string): NonNullable<IslandProposal['cuts']>[number] {
+    if (!up.has(a) || !up.has(b)) return { a, b, ok: false, why: `상자 #${!up.has(a) ? a : b}가 없음(주석이거나 지워져 번호가 당겨짐)`, alt: '경계를 다시 지정하세요' }
+    if (out.blocked.length) return { a, b, ok: false, why: `이 트랙은 나눌 수 없음: ${out.blocked[0]}`, alt: '그 상자를 바꾸거나 빼면 다시 판단해요' }
+    if (find(a) !== find(b)) return { a, b, ok: true }
+    // 너비 우선: 상자 → 이웃(선 · 같은 이름 묶음)
+    const nb = new Map<string, { to: string; why: string; alt: string }[]>()
+    const add = (x: string, y: string, why: string, alt: string) => { for (const [p, q] of [[x, y], [y, x]] as const) { const l = nb.get(p) ?? []; l.push({ to: q, why, alt }); nb.set(p, l) } }
+    const fanIn = (u: string) => new Set(wires.filter((w) => w.b === u).map((w) => w.a)).size
+    for (const w of wires) add(w.a, w.b, w.why, w.sink && fanIn(w.sink) > 1 ? `공유하는 [${doc.nodes.find((n) => n.nodeId === w.sink)?.text}](#${w.sink})를 덩어리마다 하나씩 두면 나눌 수 있어요(소리 합은 같음)` : `${w.why}을 끊으면 나뉘지만 소리 뜻이 바뀌어요`)
+    for (const [name, us] of Object.entries(out.tiedBy)) {
+      const alt = name.startsWith('(고정') ? `${name.slice(1, -1)} 묶음을 풀면 돼요` : name === '(자동 허용 안 함 영역)' ? '그 영역의 자동 허용을 켜면 돼요' : name.startsWith('(엔진 전역 씨앗') ? '[random]·[noise~]를 한쪽 덩어리에만 두면 돼요' : name.startsWith('(') ? '그 메시지 길을 고정 이름([tabread 이름] 등)으로 바꾸면 돼요' : `이름 '${name}'을 쓰는 상자(${us.map((x) => `#${x}`).join(' ')})를 같은 쪽으로 함께 옮기거나 한쪽 이름을 바꾸면 돼요`
+      for (const u of us.slice(1)) add(us[0]!, u, name.startsWith('(') ? name : `이름 '${name}'`, alt)
+    }
+    const prev = new Map<string, { from: string; why: string; alt: string }>([[a, { from: '', why: '', alt: '' }]]), q = [a]
+    while (q.length && !prev.has(b)) { const x = q.shift()!; for (const e of nb.get(x) ?? []) if (!prev.has(e.to)) { prev.set(e.to, { from: x, why: e.why, alt: e.alt }); q.push(e.to) } }
+    const steps: { why: string; alt: string }[] = []
+    for (let x = b; x !== a && prev.get(x)?.from !== undefined && prev.get(x)!.from !== ''; x = prev.get(x)!.from) steps.unshift(prev.get(x)!)
+    return { a, b, ok: false, why: `의미 보존이 먼저 — #${a}와 #${b}는 ${steps.map((s) => s.why).join(' · ') || '같은 덩어리'}로 이어져 같은 섬이어야 해요`, alt: [...new Set(steps.map((s) => s.alt))].join(' / ') }
+  }
 }

@@ -42,6 +42,8 @@ export interface PdIslandPlan {
   check?: PdIslandCheck
   /** 편집 뒤 검증하지 못함/실패 — 이유(실행은 원래 track) */
   stale?: string
+  /** 자동 섬 나누기가 넣은 계획이면 그 기록(사용자 12-03 21:52): 원인 · 바뀌기 전 섬(없으면 원래 track) · 시각(ms) */
+  auto?: { cause: string; prev: string[][] | null; at: number }
 }
 
 /** 빠른 지문(암호용 아님 — 검증한 글과 지금 글이 같은가만 · 처리기에서도 싸게): cyrb53 두 씨앗 → 26자리 16진 */
@@ -77,7 +79,7 @@ export function islandRun(pd: Pick<MusicPd, 'patch' | 'source' | 'defs' | 'use' 
 export function planShapeProblems(p: unknown, at: string): string[] {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return [`${at}: 객체가 아님`]
   const q = p as Record<string, unknown>, out: string[] = []
-  for (const k of Object.keys(q)) if (!['v', 'policy', 'islands', 'texts', 'engine', 'fp', 'check', 'stale'].includes(k)) out.push(`${at}.${k}: 모르는 칸`)
+  for (const k of Object.keys(q)) if (!['v', 'policy', 'islands', 'texts', 'engine', 'fp', 'check', 'stale', 'auto'].includes(k)) out.push(`${at}.${k}: 모르는 칸`)
   if (q.v !== PD_ISLAND_PLAN_V) out.push(`${at}.v: ${PD_ISLAND_PLAN_V}`)
   if (q.policy !== 'suggest') out.push(`${at}.policy: 'suggest'(제안 우선 — 자동 적용 없음)`)
   const isl = q.islands
@@ -89,6 +91,10 @@ export function planShapeProblems(p: unknown, at: string): string[] {
   } else {
     if (!Array.isArray(q.texts) || !Array.isArray(isl) || q.texts.length !== isl.length || !q.texts.every((t) => typeof t === 'string')) out.push(`${at}.texts: 섬마다 실행 글 하나`)
     if (typeof q.fp !== 'string' || !/^[0-9a-f]{28}$/.test(q.fp)) out.push(`${at}.fp: 지문(16진 28자)`)
+  }
+  if (q.auto !== undefined) {
+    const a = q.auto as Record<string, unknown> | null
+    if (!a || typeof a !== 'object' || typeof a.cause !== 'string' || a.cause.length > 400 || !Number.isFinite(a.at) || !(a.prev === null || (Array.isArray(a.prev) && a.prev.length <= 64 && a.prev.every((g) => Array.isArray(g) && g.every((x) => typeof x === 'string' && /^\d{1,5}$/.test(x)))))) out.push(`${at}.auto: cause·prev·at`)
   }
   if (q.check !== undefined) {
     const c = q.check as Record<string, unknown> | null

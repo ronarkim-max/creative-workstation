@@ -61,6 +61,25 @@ describe('D2-T02·T03 같은 초기 상태·입력으로 차등 렌더 — 비�
   })
 })
 
+describe('증분 검증의 전제(사용자 12-03 21:52): 섬마다 따로 그려 더한 것 = 섬 커널(실제 실행 길)', () => {
+  it('비트까지 같음 — 소리 입력·4채널 · 음', () => {
+    const r = verifyIslands({ patch: ISL, outs: 4, ins: [{ track: 'x', ch: 0 }, { track: 'x', ch: 1 }] }, 't', mod)
+    if (!r.ok) throw new Error(r.why)
+    const g = { engine: 'pd', patch: ISL, outs: 4, ins: [{ t: -1, c: 0 }, { t: -1, c: 1 }] }
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), P: Any = pi.build({ ...g, islands: r.plan.texts }, null)
+    const alone = r.plan.texts!.map((t) => { const k = pdKernel(48000, () => mod); return { k, p: k.build({ ...g, patch: t }, null) as Any } })
+    const F = 64 * 80, A = [new Float32Array(F), new Float32Array(F)], Bs = [new Float32Array(F), new Float32Array(F)], tmp = [new Float32Array(64), new Float32Array(64)]
+    const xA = [new Float32Array(64), new Float32Array(64)], xB = [new Float32Array(64), new Float32Array(64)]
+    for (let f = 0; f < F; f += 64) {
+      pi.process(P, A[0]!.subarray(f, f + 64), A[1]!.subarray(f, f + 64), 0, 64, { frame0: f, x: xA })
+      alone.forEach(({ k, p }, j) => { const L = j ? tmp[0]! : Bs[0]!.subarray(f, f + 64), R = j ? tmp[1]! : Bs[1]!.subarray(f, f + 64); k.process(p, L, R, 0, 64, { frame0: f, x: j ? [new Float32Array(64), new Float32Array(64)] : xB }); if (j) for (let i = 0; i < 64; i++) { Bs[0]![f + i]! += tmp[0]![i]!; Bs[1]![f + i]! += tmp[1]![i]! } })
+      for (let i = 0; i < 64; i++) { const v = Math.sin(f + i) * 0.3; P.inb[(i % 64) * 2] = v; P.inb[(i % 64) * 2 + 1] = -v; for (const { p } of alone) if (p.nin) { p.inb[(i % 64) * 2] = v; p.inb[(i % 64) * 2 + 1] = -v } }
+    }
+    expect(Buffer.from(A[0]!.buffer).equals(Buffer.from(Bs[0]!.buffer))).toBe(true)
+    expect(Buffer.from(A[1]!.buffer).equals(Buffer.from(Bs[1]!.buffer))).toBe(true)
+  })
+})
+
 describe('D2-T04 다르거나 판정 불가면 적용 안 함(원래 계획)', () => {
   it('[noise~] 두 섬 — 정적 분석이 묶음(검토 3a) · 그래도 억지로 나누면 렌더가 출력 차이를 잡아 거절(T04 마지막 그물)', () => {
     const pd = { patch: 'obj 10 10 noise~;\nobj 10 40 dac~;\nconnect 0 0 1 0;\nobj 99 10 noise~;\nobj 99 40 dac~;\nconnect 2 0 3 0;' }
@@ -138,22 +157,15 @@ describe('섬 실행(소리 스레드 커널)', () => {
     console.log('PD_ISLANDS_PREP_CALL_MS', JSON.stringify({ budgetMs: 2.667, stepCalls: withStep.length, steps: withStep.map((x) => +x.toFixed(2)), otherMax: +mx(plain).toFixed(3), over: withStep.filter((x) => x > 2.667).length + plain.filter((x) => x > 2.667).length }))
     expect(withStep.length).toBe(8) // 엔진 넷 × 두 걸음 — 한 부름에 하나씩
   })
-  it('재생 중 새 섬 필요(사용자 "정지 중에만"): 준비 걸음 0번 · 지금 계획(트랙)으로 계속 · 부름마다 블록 기한 안(Node 값) · 정지하면 이어서 바꿈', () => {
-    let playing = true
-    const pi = pdIslandKernel(pdKernel(48000, () => mod), { SR: 48000, mod: () => mod, playing: () => playing })
-    const t: Any = pi.build({ engine: 'pd', patch: TWO }, null), L = new Float32Array(128), R = new Float32Array(128)
-    for (let b = 0; b < 200; b++) pi.process(t, L, R, 0, 128) // 데우기
-    const p: Any = pi.build({ engine: 'pd', patch: TWO, islands: texts({ patch: TWO }) }, t)
-    const calls: number[] = []
-    for (let b = 0; b < 400; b++) { const t0 = performance.now(); pi.process(p, L, R, 0, 128); calls.push(performance.now() - t0) }
-    expect(p.prepSteps).toBe(0); expect(p.isl).toEqual([t]); expect(p.prep.kids).toEqual([]) // 엔진을 만들지 않음 · 트랙 그대로
-    expect(pi.health(p)).toMatchObject({ prepWait: true, islPrep: 2 }); expect(pi.health(p).isl).toBeUndefined() // 도는 것은 트랙 하나
-    console.log('PD_ISLANDS_PLAYING_CALL_MS', JSON.stringify({ budgetMs: 2.667, max: +Math.max(...calls).toFixed(3) }))
-    expect(Math.max(...calls)).toBeLessThan(2.667)
-    playing = false
-    for (let b = 0; b < 200 && p.prep; b++) pi.process(p, L, R, 0, 128)
-    expect(p.prep).toBeNull(); expect(p.isl.length).toBe(2)
-  })
+  it('재생 중 새 섬 필요(사용자 "정지 중에만"): 준비 걸음 0번 · 엔진 안 만듦 · 지금 계획(트랙) 그대로 · 정지하면 이어서 바꿈 — 부름 시간은 따로 프로세스(Node 오프라인 값)', () => {
+    const run2 = () => { const r = spawnSync(process.execPath, [resolve('tools/pd-islands-playing.ts')], { encoding: 'utf8', timeout: 120000, env: { PATH: process.env.PATH, HOME: process.env.HOME } }); expect(r.status, r.stderr).toBe(0); return JSON.parse(/@@PLAY (.*)/.exec(r.stdout)![1]!) as Record<string, number & boolean & { islands: number; prep: boolean }> }
+    const x = run2()
+    console.log('PD_ISLANDS_PLAYING', JSON.stringify(x))
+    expect([x.prepSteps, x.kids, x.sameTrack, x.wait]).toEqual([0, 0, true, true])
+    expect(x.afterStop).toEqual({ islands: 2, prep: false })
+    expect(x.p99Ms).toBeLessThan(0.267) // 99%가 기한의 10% 밑
+    expect(x.over).toBeLessThanOrEqual(1) // 4000번 중 한 번 남짓의 튐은 JIT·OS(같은 프로세스 비교군 baseMaxMs에도 나타남 — 보고에 그대로)
+  }, 130_000)
   it('짓는 중인 섬에 온 바로 메시지는 이름마다 마지막 값 하나를 두었다가 다 지은 뒤 배달(검토 2차 C)', () => {
     const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), a = texts({ patch: NOTES })
     const p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: a }, null)

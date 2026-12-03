@@ -24,7 +24,12 @@ export interface MusicPd { patch: string
   /** RUE P3 · D2 적용: 사람이 명시적으로 채택한 섬 실행 계획(없으면 원래 'track' — 트랙 = 섬 하나). 논리 그래프(source·patch)는 그대로 · model/pd-island-plan.ts */
   plan?: PdIslandPlan
   /** RUE P3 · 사용자 12-03 21시 승인 '섬 경계 고정': 늘 같은 섬이어야 하는 맨 위 상자 번호 묶음(사람이 정함 · 제안기·실행 계획이 지킴 · .pd 정본 아님) */
-  islandFix?: string[][] }
+  islandFix?: string[][]
+  /** 사용자 12-03 21:52: 분할 경계로 지정한 자리 — 상자 둘(맨 위 번호)이 서로 다른 섬이어야 함. 의미 보존과 부딪치면 의미 우선(이유·대안 표시) */
+  islandCut?: string[][]
+  /** 자동 섬 나누기 허용(없으면 작품 기본 music.pdIslandAuto를 따름) · 하위 패치(맨 위 상자 번호)마다 덮어쓰기 — 그 안쪽은 안쪽 덮어쓰기가 이김 */
+  islandAuto?: boolean
+  islandAutoSub?: Record<string, boolean> }
 /** 새로 만드는 Pd 칸(효과가 들림 — 표지 fx) */
 export const newPd = (patch: string): MusicPd => ({ patch, fx: true })
 export interface PdInput { track: string; ch: number }
@@ -93,6 +98,10 @@ export function pdProblems(c: unknown, at: string): string[] {
   }
   if ((c as { plan?: unknown }).plan !== undefined) out.push(...planShapeProblems((c as { plan?: unknown }).plan, `${at}.plan`))
   if ((c as { islandFix?: unknown }).islandFix !== undefined) out.push(...fixShapeProblems((c as { islandFix?: unknown }).islandFix, `${at}.islandFix`))
+  { const q = c as { islandCut?: unknown; islandAuto?: unknown; islandAutoSub?: unknown }
+    if (q.islandCut !== undefined && (!Array.isArray(q.islandCut) || q.islandCut.length > 64 || !q.islandCut.every((g) => Array.isArray(g) && g.length === 2 && g[0] !== g[1] && g.every((x) => typeof x === 'string' && /^\d{1,5}$/.test(x))))) out.push(`${at}.islandCut: 상자 둘씩 64개까지`)
+    if (q.islandAuto !== undefined && typeof q.islandAuto !== 'boolean') out.push(`${at}.islandAuto: 참/거짓`)
+    if (q.islandAutoSub !== undefined && (!q.islandAutoSub || typeof q.islandAutoSub !== 'object' || Array.isArray(q.islandAutoSub) || Object.keys(q.islandAutoSub).length > 256 || !Object.entries(q.islandAutoSub).every(([k, v]) => /^\d{1,5}(\/\d{1,5}){0,15}$/.test(k) && typeof v === 'boolean'))) out.push(`${at}.islandAutoSub: 하위 패치 상자 번호 → 참/거짓`) }
   const patch = (c as { patch?: unknown }).patch
   if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
   const derived = (c as { source?: unknown }).source !== undefined
@@ -129,7 +138,7 @@ export function pdProblems(c: unknown, at: string): string[] {
 }
 /** 판 2 실행 글의 #X 머리말(pd-record.ts PDX_HEADS와 같음 — 시험이 맞춤) */
 export const PDX_HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text', 'connect', 'restore', 'coords', 'array', 'f'])
-const PD_KEYS = new Set(['patch', 'ins', 'outs', 'fx', 'source', 'defs', 'use', 'rt', 'plan', 'islandFix']) // P1-io 칸 + D1 칸(합집합 — 합친 작품이 열리게)
+const PD_KEYS = new Set(['patch', 'ins', 'outs', 'fx', 'source', 'defs', 'use', 'rt', 'plan', 'islandFix', 'islandCut', 'islandAuto', 'islandAutoSub']) // P1-io 칸 + D1 칸(합집합 — 합친 작품이 열리게)
 
 /** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */
 export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string

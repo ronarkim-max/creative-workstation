@@ -4,6 +4,7 @@ import type { ArrLoop, MusicSection } from '../model/music.ts'
 import { renderMusic } from '../loop/music-render.ts'
 import { MusicTransport, sessionSamples } from './music-transport.ts'
 import { exportMusic } from './music-export.ts'
+import './pd-island-auto-run.ts' // RUE P3 자동 섬 나누기(사용자 12-03 21:52) — 작품 저장소에 붙음 · 자동 허용이 없으면 아무것도 안 함
 
 export const musicTransport = new MusicTransport(undefined, appAudio) // RUE P1.5: 그래프 소리와 같은 AudioContext 하나
 // 시험·검증 손잡이(읽기 위주): 실제 적용 기록·보낸 계획·같은 엔진으로 그리기
