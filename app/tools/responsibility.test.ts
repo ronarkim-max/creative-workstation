@@ -23,7 +23,7 @@ const STORAGE: Record<string, string> = {
   'cw.externalTx.v1': '작품 데이터 — 외부 프로그램 쓰기 거래 기록(되돌리기)',
   'cw.samples.dropped.v1': '이 컴퓨터 기록(작품 파일 아님) — 지운 샘플·마이크 녹음의 지문 표(D3 검토 M3 — 옛 판·자동 저장을 열어도 되살리지 않음 · 지문만, 소리 없음)',
   'cw.ai-apply.v1': '설정 — AI 적용 방식', 'cw.rustEngine.v1': '설정 — Rust 계산(입자·밀어내기 wasm) 켬/끔(RUST-ON-01 · 이 컴퓨터만 · 작품 파일 아님 · 기본 켬)', 'cw.codeMode.v1': '설정 — 코드 모드(하이브리드) 켬/끔(CM-08 사용자 11-26 13:3x · 이 컴퓨터만 · 작품 파일 아님 · 기본 끔 · 데스크톱 cm-setting.cjs는 메모리만)', 'cw.ai-apps': '설정 — AI가 쓸 바깥 프로그램 고르기(이 창 동안 sessionStorage · PICK-APPS-01)', 'cw.testScenes.v1': '설정 — 시험 전용 입구(EXTERNAL-BASE-01: 화면 시험 고정틀만 켬, 앱에 켜는 길 없음)', 'cw.localModel': '설정 — 쓸 로컬 모델', 'cw.externalBlender.v1': '설정 — 따로 설치한 Blender 다리 쓰기(기본 꺼짐 · BLEND-ALL-01 사용자 11-18 22:07)', 'cw.sampleSched.v1': '설정 — 샘플 정확 박 적용 스위치(31번 · 실험)', 'cw.latComp.v1': '설정 — 앱별 지연 보정(LAT-COMP-01 · 이 컴퓨터의 지연 · 기본 끔 · 작품 파일 아님)',
-  'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.knobStyle.v1': '보기 선호', 'cw.theme.v1': '보기 선호(UX-R5-01 밝은·어두운 판)',
+  'cw.capture-length.v1': '보기 선호', 'cw.dock.v1': '보기 선호', 'cw.fit.v1': '보기 선호', 'cw.keepTools.v1': '보기 선호', 'cw.meshGcAuto.v1': '사람 설정(D8-CKPT-LIFE 메시 기록 자동 정리 — 기본 끔)', 'cw.meshHold.v1': 'D8-CKPT-LIFE 장부·표식을 둘 다 못 쓴 저장의 체크포인트 이름(다시 켜도 참조 · 최근이면 정리 멈춤)', 'cw.knobStyle.v1': '보기 선호', 'cw.theme.v1': '보기 선호(UX-R5-01 밝은·어두운 판)',
   'cw.manualOpen.v1': '보기 선호', 'cw.panel.v1.': '보기 선호(패널마다)', 'cw.preview.v1': '보기 선호', 'cw.tdQuality.v1': '보기 선호',
   'cw.replayWorker': '실행 선택(PERF-WORKER-01 — 0이면 다시 돌리기를 메인에서)', 'cw.view-preferences.v1': '보기 선호', 'cw.viewports.v1': '보기 선호(CW-904)',
   // WIN-KIT-01: 시험 기록(CW_DEVICE_LOG)이 켜진 별도 프로필에서만 "저장소 부족 흉내"가 잠깐 쓰고 지움 — 작품 데이터 아님(cw.autosave.v1은 건드리지 않음을 시험)
@@ -47,6 +47,7 @@ const SIMLIVE_USERS: Record<string, string> = {
 const DESKTOP_WRITES: Record<string, string> = {
   'autosave-disk.cjs': '자동 저장·직전 작업 기록의 사본(userData/autosave/<칸>-<시각>.json · 칸마다 최근 5개 돌려 씀 · 임시 파일 → 이름 바꾸기 · 깨진 파일은 .broken으로 옆에 둠 · 사람의 작품 파일은 안 건드림 — AUTOSAVE-DISK-01 요청표 97)',
   'ai-attach.cjs': '첫 짓기 첨부 사본(userData/ai-attach — 사람이 열기 창에서 고른 파일의 사본 · 뽑은 장면 PNG·측정 글 · 원본은 읽기만 — AI-ATTACH-01)',
+  'blend-mesh-gc.cjs': '메시 체크포인트 수명주기(userData/blend-scenes/mesh — 저장 장부 kept-refs.json · 장부를 못 쓰면 보류 표식 blend-scenes/mesh-gc-hold.json · 안 쓰는 체크포인트를 같은 폴더 quarantine/로 이름 바꾸기 · 7일 뒤 사람이 확인해야 삭제 · 모르면 보존 — D8-CKPT-LIFE)',
   'app-autoopen.cjs': '앱 켤 때 TD·Max도 켜기 설정(userData/app-autoopen.json — 켬/끔 하나뿐(사람 설정) — AUTO-OPEN-01)',
   'max-agent.cjs': 'Max MCP 에이전트 js 두 개·socket.io를 사람이 깐 maxmsp-mcp에서 앱 설치 폴더 integrations\\live-max로 복사(없거나 다를 때만 — MAX-AGENT-01)',
   'max-fresh.cjs': 'Max 다리 패치의 새 이름 사본을 같은 integrations\\live-max 폴더에(열려 있던 같은 이름 패치는 Max가 다시 읽지 않음 — MAX-REOPEN-01) · 우리 옛 사본만 지움',

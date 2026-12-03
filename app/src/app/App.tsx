@@ -146,6 +146,7 @@ import { aiEvidence } from './ai-evidence.ts'
 import { useRustEngineCommand } from './rust-engine-setting.ts'
 import { useCodeModeCommand } from './code-mode-setting.ts'
 import { pdMigrateOnOpen } from './pd-migrate-open.ts'
+import { registerMeshRefSource } from './mesh-refs.ts'
 
 installFakeMidi() // PD-12 GAP-025: ?fakeMidi=1에서만 시험용 가짜 MIDI 장치
 installFakeMic() // MIC-INPUT-01: ?fakeMic=1에서만 시험용 가짜 마이크
@@ -487,6 +488,8 @@ function WorkspaceApp() {
   // R0-STATE-REDO-01: 붙이기가 고른 출발 상태는 그 붙이기의 기록 칸과 함께 — 화면에 있는 작품의 다시 실행만 장부에 넣고, 버린 작품(다른 파일·새 작품)의 것은 버림
   useLayoutEffect(() => { fragmentStates.setActive(store) }, [fragmentStates, store])
   useLayoutEffect(() => { fragmentStates.keep([original, ...(experiment ? [experiment.store] : []), ...versions.map(v => v.experiment.store)]) }, [fragmentStates, original, experiment, versions])
+  // D8-CKPT-LIFE: 메시 체크포인트 정리가 묻는 '화면이 가진 것'(작품·실행 취소 기록·실험·저장 판) — 읽기만
+  useEffect(() => registerMeshRefSource(() => [store, original, experiment, versions]), [store, original, experiment, versions])
   useEffect(() => () => fragmentStates.dispose(), [fragmentStates])
   // R0-STATE-FEEDBACK-01: 결과 바퀴가 담은 상태를 실제로 넣어 보다 못 넣으면 기존 알림으로(어느 노드가 처음부터 시작했는지) — 화면에 있는 작품의 것만, 작품이 바뀌면 남은 결과는 버림
   useLayoutEffect(() => { const f = createFragmentStateFeedback(simLive, { labelOf: (id) => store.getSnapshot().document.composition.nodes[id]?.label, notify: (text) => notify(text) }); return () => f.dispose() }, [simLive, store, notify])

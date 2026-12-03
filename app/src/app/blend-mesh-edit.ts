@@ -6,6 +6,7 @@
  *  - 확정 = mesh-verts 한 칸(바뀐 점의 새 로컬 값 · 되돌리기 = 사이드카가 준 이전 값) · E/M/나누기 = mesh-op 한 칸(되돌리기 = mesh-restore).
  */
 import type { MeshEdit, MeshMode, MeshOpKind, MeshRead } from '../model/blend-mesh.ts'
+import { tableNeeds, tableProblem, tableRow, type MeshParams, type MeshTableKind } from '../model/blend-mesh-ops.ts'
 import { MESH_LIMITS } from '../model/blend-mesh.ts'
 import { add, cross, dot, mul, sub, toScreen, unit, type OrbitView, type TransformNow, type V3 } from './blend-orbit.ts'
 
@@ -149,6 +150,21 @@ export function opPair(c: Cage, sel: ReadonlySet<number>, kind: MeshOpKind, mode
   const off = dirToLocal(c, offsetWorld); if (!off) return { why: '이 물체의 변환이 납작해서(크기 0) 밀어낼 수 없어요' }
   const verts = [...sel].sort((a, b) => a - b)
   return { edit: { op: 'mesh-op', object: c.object, topo: c.topo, kind, mode, verts, ...(kind === 'extrude' ? { offset: off } : {}), ckpt }, inverse: { op: 'mesh-restore', object: c.object, ckpt } }
+}
+/**
+ * D8-OPS: 연산 표의 연산 하나(깎기·안쪽 면·합치기…) → mesh-op(params) + mesh-restore. 고른 것이 그 모드의 요구(표 needs)에 맞는지 먼저 봄(아니면 이유).
+ * verts = 고른 차례 그대로(처음·마지막 점으로 합치기가 읽음 — 고르기는 넣은 차례를 지키는 Set).
+ */
+export function tablePair(c: Cage, sel: ReadonlySet<number>, kind: MeshTableKind, mode: MeshMode, params: MeshParams, ckpt = newCkpt()): Pair | { why: string } {
+  const r = tableRow(kind), verts = [...sel]
+  if (!verts.length) return { why: `${r.label}: 먼저 점·변·면을 골라요` }
+  if (verts.length > MESH_LIMITS.pick) return { why: `점을 ${verts.length}개 골랐어요 — 한 번에 ${MESH_LIMITS.pick}개까지` }
+  const needs = tableNeeds(kind, mode); if (!needs) return { why: `${r.label}: ${Object.keys(r.modes).map((m) => (m === 'vert' ? '점' : m === 'edge' ? '변' : '면')).join('·')} 모드에서 해요` }
+  if (needs === 'edge' && !selEdges(c, sel).length) return { why: `${r.label}: 양 끝이 골라진 변이 없어요` }
+  if (needs === 'face' && !selFaces(c, sel).length) return { why: `${r.label}: 고른 면이 없어요(면 모드에서 면을 골라요)` }
+  if (needs === 'verts2' && verts.length < 2) return { why: `${r.label}: 점을 둘 이상 골라요` }
+  const bad = tableProblem(kind, mode, params, verts); if (bad) return { why: bad }
+  return { edit: { op: 'mesh-op', object: c.object, topo: c.topo, kind, mode, verts, params: { ...params }, ckpt }, inverse: { op: 'mesh-restore', object: c.object, ckpt } }
 }
 /** 위상이 바뀐 뒤 고르기: 밀어내기 = 새 점(밀어낸 쪽 — Blender처럼) · 나누기 = 예전 고른 것 + 새 점 · 합치기 = 없음 · 그 밖(실행 취소 등) = 없음(번호 뜻이 달라짐) */
 export function selectionAfter(before: Cage, after: Cage, sel: ReadonlySet<number>, kind: MeshOpKind | null): Set<number> {

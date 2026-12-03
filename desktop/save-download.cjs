@@ -20,7 +20,7 @@ function cleanName(name) {
 /**
  * @param {{ ask(defaultPath: string): Promise<string | null>, write(p: string, bytes: Uint8Array): void,
  *           downloadsDir(): string, companion: ReturnType<typeof import('./download-companion.cjs').createCompanion>,
- *           projectStart?(): void, projectEnd?(ok: boolean): void }} io
+ *           projectStart?(): void, projectEnd?(ok: boolean): void, recordSaved?(bytes: Uint8Array): Promise<unknown> }} io
  */
 function createSaveDownload(io) {
   return async function saveDownload(a) {
@@ -41,8 +41,10 @@ function createSaveDownload(io) {
     try {
       where = await io.ask(path.join(io.downloadsDir(), name));
       if (!where) return { ok: false, canceled: true };
+      // D8-CKPT-LIFE: 저장하는 작품·라이브러리가 가리키는 메시 체크포인트를 장부에(쓰기 전에). 못 쓰면 저장은 하고 경고(정리는 보류 표식으로 막힘)
+      const rec = io.recordSaved && !wav && /\.json$/i.test(name) ? await io.recordSaved(bytes).catch((e) => ({ status: 'error', why: String((e && e.message) || e) })) : null;
       io.write(where, bytes); state = 'completed';
-      return { ok: true, path: where };
+      return { ok: true, path: where, ...(rec && rec.status !== 'ok' ? { warning: `저장했어요 — 다만 이 작품이 쓰는 메시 기록을 장부에 못 적었어요(${rec.why || '이유 모름'}). ${rec.held === false ? '이번 실행에서는 메시 기록 정리를 멈춰요 — 앱 데이터 blend-scenes 폴더 권한을 확인하세요' : '메시 기록 정리가 이 기록들을 지우지 않게 표식을 남겼어요'}`, ...(rec.held === false && Array.isArray(rec.ckpts) ? { held: false, ckpts: rec.ckpts } : {}) } : {}) };
     } finally {
       if (wav) await io.companion.wavDone(state, state === 'completed' ? where : null);
       if (project && io.projectEnd) io.projectEnd(state === 'completed');
@@ -51,8 +53,8 @@ function createSaveDownload(io) {
 }
 
 // main.cjs 연결(파일 크기 상한 때문에 여기로): 저장 창·쓰기·프로젝트 저장 중 창 닫기 미룸
-function wireMain({ companion, app, dialog, fs, win, saves }) {
-  return createSaveDownload({
+function wireMain({ companion, app, dialog, fs, win, saves, recordSaved = null }) {
+  return createSaveDownload({ recordSaved,
     companion, downloadsDir: () => app.getPath('downloads'),
     ask: async (defaultPath) => { const r = await dialog.showSaveDialog(win(), { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
     write: (p, bytes) => fs.writeFileSync(p, bytes),

@@ -31,6 +31,18 @@ describe('D8-B·C 메시 편집 모양', () => {
     expect(editProblem({ ...ext, meshDir: '/tmp' } as unknown as SidecarEdit)).not.toBeNull()
     expect(editProblem({ ...ext, ckpt: '../x' } as SidecarEdit)).not.toBeNull()
   })
+  it('D8-OPS 표 연산(깎기·안쪽 면·합치기): params는 표대로(범위 밖·모르는 이름·면 모드 깎기 거절) · 다른 연산에는 params 없음 · 되돌리기 = 같은 체크포인트', () => {
+    const bev: MeshEdit = { op: 'mesh-op', object: 'Tree', topo: T, kind: 'bevel', mode: 'edge', verts: [0, 1], params: { width: 0.1, segments: 2 }, ckpt: 'ck-b' }
+    expect(editProblem(bev)).toBeNull()
+    expect(editProblem({ ...bev, mode: 'vert', verts: [0] } as MeshEdit)).toBeNull()
+    expect(editProblem({ ...bev, params: undefined } as MeshEdit)).toBeNull() // 빠지면 표 기본값
+    expect(editProblem({ op: 'mesh-op', object: 'Tree', topo: T, kind: 'inset', mode: 'face', verts: [0, 1, 2, 3], params: { thickness: 0.1 }, ckpt: 'ck-i' })).toBeNull()
+    expect(editProblem({ op: 'mesh-op', object: 'Tree', topo: T, kind: 'merge-last', mode: 'vert', verts: [3, 1], params: { at: 1 }, ckpt: 'ck-l' })).toBeNull()
+    expect(inverseProblem(bev as SidecarEdit, { op: 'mesh-restore', object: 'Tree', ckpt: 'ck-b' })).toBeNull()
+    for (const bad of [{ params: { width: 0 } }, { params: { width: -1 } }, { params: { width: Number.NaN } }, { params: { segments: 0 } }, { params: { segments: 65 } }, { params: { segments: 1.5 } }, { params: { nope: 1 } }, { mode: 'face' }, { offset: [0, 0, 1] }, { kind: 'knife' }])
+      expect(editProblem({ ...bev, ...bad } as unknown as SidecarEdit), JSON.stringify(bad)).not.toBeNull()
+    expect(editProblem({ ...ext, params: { width: 0.1 } } as unknown as SidecarEdit)).not.toBeNull()
+  })
   it('편집 확정 = 작품 명령 한 칸 · 실행 취소 한 번 = 그 편집의 되돌리기만 사이드카로 · 저장·열기에도 기록 그대로', () => {
     const store = createDocumentStore(createSeedProject())
     const node = blendSceneNode('node-blend-m', asset, [], ['Tree'])

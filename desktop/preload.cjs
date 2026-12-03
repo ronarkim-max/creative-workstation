@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendAdoptFile: payload => ipcRenderer.invoke('cw:blend-adopt-file', payload), // D8-A: Blender 창에서 고쳐 저장한 .blend를 그대로 새 사본으로(그 파일은 읽기만)
   blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
+  blendMeshGc: payload => ipcRenderer.invoke('cw:blend-mesh-gc', payload), // D8-CKPT-LIFE: 메시 기록 정리(상태 · 격리 · 되돌리기 · 기한 지난 것 지우기 — 경로는 데스크톱만)
   rtDebug: () => ipcRenderer.invoke('cw:rt-debug'), // RT-TDR-01: 실시간 3D 시험 손잡이(앱을 켤 때 CW_RT_OFF·CW_RT_FORCE)
   soakConfig: () => ipcRenderer.invoke('cw:soak-config'), // SOAK-01: 앱을 켤 때 CW_SOAK가 있으면 장시간 구동 기록 설정(없으면 null)
   soakWrite: payload => ipcRenderer.invoke('cw:soak-write', payload), // SOAK-01: 표본·결과를 문서\Creative-Workstation\logs에(CW_SOAK일 때만)

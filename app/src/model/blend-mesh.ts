@@ -4,19 +4,21 @@
  *  - 점 옮기기(G·R·S) = `mesh-verts`: 바뀐 점만, 절대 값(로컬). 되돌리기 = 같은 점의 이전 값(사이드카가 읽어 준 float32 그대로 → 비트까지 같음).
  *  - 위상 연산(Extrude·Merge·Subdivide) = `mesh-op`. 되돌리기 = `mesh-restore`(그 메시만의 체크포인트 — 전체 .blend 복제 아님).
  *    결과는 관리 폴더 mesh/<ckpt>.mesh.blend에 한 번 써 두고, 다시 열면 그것을 씀(bmesh 결과 차례가 실행마다 달라서 — 5.3 실측).
+ *  - D8-OPS(사용자 승인 12-03 21:52 — 21시 'Bevel만'을 넓힘): 깎기·안쪽 면·거리로/처음/마지막 점으로 합치기 = `mesh-op` + params — 연산 표 하나(blend-mesh-ops.ts)
  *  - 점 번호는 영구 ID가 아님: 편집마다 고른 때의 위상 지문(topo)을 싣고, 위상이 바뀌었으면 사이드카가 거절.
  * 층 규칙: model은 아래층(loop·app을 보지 않음). 사이드카 계약(loop/blend-sidecar.ts)은 이 형식을 가져다 씀.
  */
 
 export type MeshMode = 'vert' | 'edge' | 'face'
-export type MeshOpKind = 'extrude' | 'merge' | 'subdivide'
+export type MeshOpKind = 'extrude' | 'merge' | 'subdivide' | MeshTableKind
 export type MeshEdit =
   | { op: 'mesh-verts'; object: string; topo: string; verts: number[]; co: number[] }
-  | { op: 'mesh-op'; object: string; topo: string; kind: MeshOpKind; mode: MeshMode; verts: number[]; offset?: [number, number, number]; ckpt: string }
+  | { op: 'mesh-op'; object: string; topo: string; kind: MeshOpKind; mode: MeshMode; verts: number[]; offset?: [number, number, number]; /** 연산 표의 연산만: 표의 매개변수(빠진 것은 표 기본값) */ params?: MeshParams; ckpt: string }
   | { op: 'mesh-restore'; object: string; ckpt: string }
 
 /** 상한(ASSUMPTION D8-BC-LIMITS): 편집 하나가 실을 점 수 · 앱 편집 모드로 읽는 점 수(넘으면 이유와 함께 Blender 창으로 — D8-A) */
 export const MESH_LIMITS = { pick: 20000, verts: 65536 } as const
+import { isTableKind, MESH_TABLE_KINDS, tableProblem, type MeshParams, type MeshTableKind } from './blend-mesh-ops.ts'
 const MESH_OPS: readonly string[] = ['mesh-verts', 'mesh-op', 'mesh-restore']
 export const isMeshEdit = (e: unknown): e is MeshEdit => !!e && typeof e === 'object' && MESH_OPS.includes((e as { op?: string }).op ?? '')
 
@@ -33,7 +35,11 @@ export function meshEditProblem(e: MeshEdit): string | null {
   if (!topoOk(e.topo)) return `${e.op}: topo(고른 때의 위상 지문)`
   if (!idsOk(e.verts)) return `${e.op}: verts(서로 다른 점 번호 1~${MESH_LIMITS.pick}개)`
   if (e.op === 'mesh-verts') return Array.isArray(e.co) && e.co.length === e.verts.length * 3 && e.co.every(isNum) ? null : 'mesh-verts: co(점마다 x·y·z)'
-  if (!['extrude', 'merge', 'subdivide'].includes(e.kind) || !['vert', 'edge', 'face'].includes(e.mode)) return 'mesh-op: kind(extrude·merge·subdivide)·mode(vert·edge·face)'
+  if (!(['extrude', 'merge', 'subdivide'].includes(e.kind) || isTableKind(e.kind)) || !['vert', 'edge', 'face'].includes(e.mode)) return `mesh-op: kind(extrude·merge·subdivide·${MESH_TABLE_KINDS.join('·')})·mode(vert·edge·face)`
+  if (isTableKind(e.kind)) {
+    const bad = tableProblem(e.kind, e.mode, e.params, e.verts); if (bad) return `mesh-op ${bad}`
+    if (e.offset !== undefined) return `mesh-op ${e.kind}: offset 없음`
+  } else if (e.params !== undefined) return 'mesh-op: params는 연산 표의 연산만'
   if (e.offset !== undefined && !(Array.isArray(e.offset) && e.offset.length === 3 && e.offset.every(isNum))) return 'mesh-op: offset[3]'
   if ('meshDir' in e) return 'mesh-op: meshDir는 데스크톱만 정함'
   return ckptOk(e.ckpt) ? null : 'mesh-op: ckpt'

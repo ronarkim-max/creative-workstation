@@ -8,6 +8,7 @@ bpy가 없으면 건너뜀(통과 아님). CW_BPY_PYTHON = bpy가 든 파이썬.
   T06 위상이 바뀌면 그 전에 고른 번호의 편집은 거절(번호는 영구 ID 아님)
   T07 셰이프 키·다중 해상도 = 이유와 거절 · 속성을 잃는 연산은 미리 시험에서 거절
   다시 열기 = 사본 + 기록 다시 적용이 같은 위상(결정적)
+  D8-BEVEL(사용자 2026-12-03 21시 승인): 변·점 모서리 깎기 = Blender bmesh.ops.bevel 그대로(같은 값으로 bpy에서 따로 돌린 결과와 같음) · 체크포인트·되돌리기·다시 열기 · 거절
 """
 import hashlib
 import json
@@ -370,6 +371,200 @@ class MeshEditRealBlender(unittest.TestCase):
         self.assertFalse(r[3]['ok']); self.assertEqual(r[3]['code'], 'unsupported'); self.assertIn('heat', r[3]['error'])
         self.assertEqual(r[4]['fp'], m0['fp'])
         self.assertTrue(z[2]['ok'], z[2])
+
+    def test_bevel_is_blenders_bevel_with_checkpoint_undo_replay_and_refusals(self):
+        '''D8-BEVEL: 고른 변(양 끝)·점의 모서리 깎기 — 폭(로컬)·분할 수 그대로 bmesh.ops.bevel. 결과 = 같은 값으로 bpy에서 따로 돌린 것 · 속성 그대로 ·
+        되돌리기 정확 · 다시 열면 같은 결과 파일(폭이 다르면 다시 돌림) · 틀린 값·고른 변 없음 = 이유와 거절.'''
+        m0, _ = self.base()
+        mdir = tempfile.mkdtemp(prefix='m-', dir=self.tmp)
+        e0 = m0['edges'][0:2]
+        bev = {'op': 'mesh-op', 'object': 'Box', 'topo': m0['topo'], 'kind': 'bevel', 'mode': 'edge', 'verts': e0, 'params': {'width': 0.2, 'segments': 3}, 'ckpt': 'ck-bev', 'meshDir': mdir}
+        r = run([
+            {'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy},
+            {'id': 2, 'gen': self.g(), 'type': 'mesh', 'object': 'Box', 'try': bev},
+            {'id': 3, 'gen': self.g(), 'type': 'edit', 'edits': [bev]},
+            {'id': 4, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+            {'id': 5, 'gen': self.g(), 'type': 'edit', 'edits': [{'op': 'mesh-restore', 'object': 'Box', 'ckpt': 'ck-bev'}]},
+            {'id': 6, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+        ])
+        self.assertTrue(all(r[i]['ok'] for i in r), r)
+        self.assertTrue(r[2]['try']['ok'], r[2])
+        m1 = r[4]
+        self.assertEqual(r[2]['try']['counts'], m1['counts'])
+        self.assertNotEqual(m1['topo'], m0['topo'])
+        self.assertEqual(m1['attributes'], m0['attributes']); self.assertEqual(m1['groups'], ['Top']); self.assertEqual(m1['mesh'], 'Box'); self.assertEqual(m1['materials'], ['Clay', 'Stone'])
+        for k in ('co', 'edges', 'faces', 'sizes', 'topo', 'fp', 'attributes'):
+            self.assertEqual(r[6][k], m0[k], k)  # 되돌리기 한 칸 = 정확히 전 메시
+        # 같은 값으로 bpy에서 bmesh.ops.bevel을 직접 — 점 수·변·면 수·점 자리(차례 무관)가 같음(앱이 근사하지 않음)
+        ref = bpy_run(r'''
+import bpy, bmesh, sys, json
+bpy.ops.wm.open_mainfile(filepath=sys.argv[-2])
+me = bpy.data.objects['Box'].data; a, b = json.loads(sys.argv[-1])
+bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+es = [e for e in bm.edges if {e.verts[0].index, e.verts[1].index} == {a, b}]
+bmesh.ops.bevel(bm, geom=[*es, *es[0].verts], offset=0.2, offset_type='OFFSET', segments=3, profile=0.5, affect='EDGES', clamp_overlap=True)
+bm.to_mesh(me); bm.free()
+print('REF ' + json.dumps({'counts': [len(me.vertices), len(me.edges), len(me.polygons)], 'co': sorted([round(c, 6) for c in v.co] for v in me.vertices)}))
+''', self.copy, json.dumps(e0))
+        ref = json.loads(next(l for l in ref.splitlines() if l.startswith('REF '))[4:])
+        self.assertEqual(m1['counts'], ref['counts'])
+        self.assertEqual(sorted([round(m1['co'][k + j], 6) for j in range(3)] for k in range(0, len(m1['co']), 3)), ref['co'])
+        # 다시 열기 + 같은 기록 = 처음 결과 파일(번호 차례까지) · 폭이 다르면 그 파일을 쓰지 않고 다시 돌림 · 점 깎기
+        vb = {**bev, 'mode': 'vert', 'verts': [0], 'params': {'width': 0.2, 'segments': 1}, 'ckpt': 'ck-vb'}
+        r = run([
+            {'id': 1, 'gen': self.g(2), 'type': 'open', 'path': self.copy},
+            {'id': 2, 'gen': self.g(2), 'type': 'edit', 'edits': [bev]},
+            {'id': 3, 'gen': self.g(2), 'type': 'mesh', 'object': 'Box'},
+            {'id': 4, 'gen': self.g(2), 'type': 'edit', 'edits': [{'op': 'mesh-restore', 'object': 'Box', 'ckpt': 'ck-bev'}]},
+            {'id': 5, 'gen': self.g(2), 'type': 'edit', 'edits': [{**bev, 'params': {'width': 0.3, 'segments': 3}}]},
+            {'id': 6, 'gen': self.g(2), 'type': 'mesh', 'object': 'Box'},
+            {'id': 7, 'gen': self.g(3), 'type': 'open', 'path': self.copy},
+            {'id': 8, 'gen': self.g(3), 'type': 'edit', 'edits': [vb]},
+            {'id': 9, 'gen': self.g(3), 'type': 'mesh', 'object': 'Box'},
+        ])
+        self.assertTrue(all(r[i]['ok'] for i in r), r)
+        self.assertIn('replay', r[2]['note'])
+        self.assertEqual(r[3]['topo'], m1['topo']); self.assertEqual(r[3]['co'], m1['co']); self.assertEqual(r[3]['fp'], m1['fp'])
+        self.assertNotIn('replay', r[5]['note']); self.assertEqual(r[6]['counts'], m1['counts']); self.assertNotEqual(r[6]['co'], m1['co'])
+        self.assertEqual(r[9]['counts'][0], 10)  # 상자 모서리 점 하나 깎기(분할 1) = 점 하나가 셋으로
+        self.assertEqual(sorted(os.listdir(mdir)), ['ck-bev.mesh.blend', 'ck-vb.mesh.blend'])
+        # 거절: 폭 0·음수 · 분할 0·65 · 면 모드 · 고른 변 없음 — 메시 그대로
+        P = lambda **k: {**bev, 'params': {'width': 0.2, 'segments': 3, **k}}  # noqa: E731
+        bad = [P(width=0), P(width=-1), P(segments=0), P(segments=65), P(segments=2.5), P(profile=2), P(nope=1), {**bev, 'mode': 'face'}, {**bev, 'verts': [0, 6]}, {**bev, 'offset': [0, 0, 1]}, {**bev, 'kind': 'extrude', 'mode': 'face', 'verts': m0['faces'][0:4]}]
+        reqs = [{'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy}]
+        for i, b in enumerate(bad):
+            reqs.append({'id': 10 + i, 'gen': self.g(), 'type': 'edit', 'edits': [{**b, 'ckpt': 'ck-x%d' % i, 'meshDir': mdir}]})
+        reqs.append({'id': 50, 'gen': self.g(), 'type': 'mesh', 'object': 'Box', 'try': P(segments=0)})
+        reqs.append({'id': 51, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'})
+        r = run(reqs)
+        for i in range(len(bad)):
+            self.assertFalse(r[10 + i]['ok'], (bad[i], r[10 + i])); self.assertEqual(r[10 + i]['code'], 'bad-request', r[10 + i])
+        self.assertFalse(r[50]['try']['ok']); self.assertIn('segments', r[50]['try']['why'])
+        self.assertEqual(r[51]['fp'], m0['fp'])
+        self.assertEqual(sorted(os.listdir(mdir)), ['ck-bev.mesh.blend', 'ck-vb.mesh.blend'])  # 거절된 것은 파일도 없음
+        # T07: 층을 잃는 Blender를 흉내 → 깎기도 이유와 거절
+        os.environ['CW_MESH_FAULT'] = 'drop:heat'
+        try:
+            z = run([{'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy}, {'id': 2, 'gen': self.g(), 'type': 'edit', 'edits': [{**bev, 'ckpt': 'ck-f', 'meshDir': None}]}, {'id': 3, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'}])
+        finally:
+            del os.environ['CW_MESH_FAULT']
+        self.assertFalse(z[2]['ok']); self.assertEqual(z[2]['code'], 'unsupported'); self.assertIn('heat', z[2]['error'])
+        self.assertEqual(z[3]['fp'], m0['fp'])
+        self.assertEqual(sha(self.source), self.source_sha); self.assertEqual(sha(self.copy), self.copy_sha)
+
+
+    def test_op_table_each_op_equals_blenders_own_bmesh_result(self):
+        """D8-OPS: 표의 연산마다(깎기 변·점 · 안쪽 면 · 면마다 안쪽 면 · 거리로 합치기 · 처음·마지막 점으로 합치기) 사이드카 결과 = 같은 값으로 bpy에서
+        bmesh를 직접 부른 결과 — 점 자리·면 재질 번호·UV·면 법선·속성 이름·정점 그룹(Blender 연산 의미 그대로) · 되돌리기 한 칸 = 정확히 전 메시 ·
+        연속 편집(깎기 뒤 안쪽 면) · 표에 없는 매개변수·모드 = 거절."""
+        m0, _ = self.base()
+        f0 = m0['faces'][0:m0['sizes'][0]]
+        cases = [
+            ('bevel', 'edge', m0['edges'][0:2], {'width': 0.15, 'segments': 2, 'profile': 0.7}),
+            ('bevel', 'vert', [0], {'width': 0.3, 'segments': 2}),
+            ('inset', 'face', f0, {'thickness': 0.2, 'depth': 0.1}),
+            ('inset', 'face', sorted(set(m0['faces'][0:8])), {'thickness': 0.1, 'individual': True}),
+            ('merge-distance', 'vert', f0, {'distance': 2.1}),
+            ('merge-first', 'vert', [f0[2], f0[0], f0[1]], {'at': f0[2]}),
+            ('merge-last', 'vert', f0[:3], {'at': f0[1]}),
+        ]
+        REF = r"""
+import bpy, bmesh, sys, json
+bpy.ops.wm.open_mainfile(filepath=sys.argv[-2])
+c = json.loads(sys.argv[-1]); me = bpy.data.objects['Box'].data
+if c:
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table(); pick = set(c['verts']); p = c['params']
+    vs = [v for v in bm.verts if v.index in pick]; es = [e for e in bm.edges if all(v.index in pick for v in e.verts)]; fs = [f for f in bm.faces if all(v.index in pick for v in f.verts)]
+    k = c['kind']
+    if k == 'bevel':
+        g = vs if c['mode'] == 'vert' else es + list({v for e in es for v in e.verts})
+        bmesh.ops.bevel(bm, geom=g, offset=p['width'], offset_type='OFFSET', segments=p['segments'], profile=p.get('profile', 0.5), affect='VERTICES' if c['mode'] == 'vert' else 'EDGES', clamp_overlap=True)
+    elif k == 'inset':
+        (bmesh.ops.inset_individual if p.get('individual') else bmesh.ops.inset_region)(bm, faces=fs, thickness=p['thickness'], depth=p.get('depth', 0.0), use_even_offset=True)
+    elif k == 'merge-distance':
+        bmesh.ops.remove_doubles(bm, verts=vs, dist=p['distance'])
+    else:
+        at = bm.verts[p['at']]; bmesh.ops.pointmerge(bm, verts=vs, merge_co=at.co.copy())
+    bm.to_mesh(me); bm.free()
+r = lambda x: round(x, 5)
+uv = me.uv_layers.get('UVMap')
+print('SIG ' + json.dumps({'counts': [len(me.vertices), len(me.edges), len(me.polygons)],
+  'co': sorted([r(x) for x in v.co] for v in me.vertices),
+  'mat': sorted(p.material_index for p in me.polygons),
+  'uv': sorted([r(d.uv[0]), r(d.uv[1])] for d in uv.data) if uv else None,
+  'normals': sorted([r(x) for x in p.normal] for p in me.polygons),
+  'attrs': sorted(a.name for a in me.attributes if not a.name.startswith('.')),
+  'groups': sorted(r(g.weight) for v in me.vertices for g in v.groups)}))
+"""
+        sig = lambda path, c: json.loads(next(l for l in bpy_run(REF, path, json.dumps(c)).splitlines() if l.startswith('SIG '))[4:])  # noqa: E731
+        base = sig(self.copy, None)
+        for i, (kind, mode, verts, params) in enumerate(cases):
+            with self.subTest(kind=kind, mode=mode):
+                e = {'op': 'mesh-op', 'object': 'Box', 'topo': m0['topo'], 'kind': kind, 'mode': mode, 'verts': verts, 'params': params, 'ckpt': 'ck-t%d' % i}
+                out = os.path.join(self.tmp, 'op-%d.blend' % i)
+                r = run([
+                    {'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy},
+                    {'id': 2, 'gen': self.g(), 'type': 'mesh', 'object': 'Box', 'try': e},
+                    {'id': 3, 'gen': self.g(), 'type': 'edit', 'edits': [e]},
+                    {'id': 4, 'gen': self.g(), 'type': 'save', 'path': out, 'copy': True},
+                    {'id': 5, 'gen': self.g(), 'type': 'edit', 'edits': [{'op': 'mesh-restore', 'object': 'Box', 'ckpt': e['ckpt']}]},
+                    {'id': 6, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+                ])
+                self.assertTrue(all(r[j]['ok'] for j in r), r)
+                self.assertTrue(r[2]['try']['ok'], r[2])
+                got, want = sig(out, None), sig(self.copy, {'kind': kind, 'mode': mode, 'verts': verts, 'params': params})
+                self.assertNotEqual(got, base)  # 정말 바뀜
+                self.assertEqual(got, want)  # 점·재질 번호·UV·법선·속성·정점 가중치 = Blender 자신의 결과
+                self.assertEqual(r[2]['try']['counts'], got['counts'])
+                self.assertEqual(r[6]['fp'], m0['fp'])  # 되돌리기 한 칸 = 정확히 전 메시
+        # 연속 편집: 깎기 → (새 위상으로 다시 읽고) 안쪽 면 → 되돌리기 둘 = 처음 메시
+        b = {'op': 'mesh-op', 'object': 'Box', 'topo': m0['topo'], 'kind': 'bevel', 'mode': 'edge', 'verts': m0['edges'][0:2], 'params': {'width': 0.1}, 'ckpt': 'ck-c1'}
+        r = run([{'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy}, {'id': 2, 'gen': self.g(), 'type': 'edit', 'edits': [b]}, {'id': 3, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'}])
+        m1 = r[3]
+        f1 = m1['faces'][0:m1['sizes'][0]]
+        ins = {'op': 'mesh-op', 'object': 'Box', 'topo': m1['topo'], 'kind': 'inset', 'mode': 'face', 'verts': f1, 'params': {'thickness': 0.05}, 'ckpt': 'ck-c2'}
+        r = run([
+            {'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy},
+            {'id': 2, 'gen': self.g(), 'type': 'edit', 'edits': [b]},
+            {'id': 3, 'gen': self.g(), 'type': 'edit', 'edits': [ins]},
+            {'id': 4, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+            {'id': 5, 'gen': self.g(), 'type': 'edit', 'edits': [{'op': 'mesh-restore', 'object': 'Box', 'ckpt': 'ck-c2'}]},
+            {'id': 6, 'gen': self.g(), 'type': 'edit', 'edits': [{'op': 'mesh-restore', 'object': 'Box', 'ckpt': 'ck-c1'}]},
+            {'id': 7, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+            {'id': 8, 'gen': self.g(), 'type': 'edit', 'edits': [{**ins, 'params': {'thickness': 0.05, 'bogus': 1}}]},
+            {'id': 9, 'gen': self.g(), 'type': 'edit', 'edits': [{**ins, 'topo': m1['topo'], 'mode': 'vert'}]},
+            {'id': 10, 'gen': self.g(), 'type': 'edit', 'edits': [{**b, 'kind': 'merge-first', 'params': {'at': 99}}]},
+        ])
+        self.assertTrue(all(r[j]['ok'] for j in range(1, 8)), r)
+        self.assertGreater(r[4]['counts'][2], m1['counts'][2])
+        self.assertEqual(r[7]['fp'], m0['fp'])
+        for j in (8, 9, 10):
+            self.assertFalse(r[j]['ok']); self.assertIn(r[j]['code'], ('bad-request', 'not-found'), r[j])
+        self.assertEqual(sha(self.source), self.source_sha); self.assertEqual(sha(self.copy), self.copy_sha)
+
+
+    def test_table_preview_uses_a_throwaway_copy_and_person_edit_in_between_is_kept(self):
+        """D8-OPS 미리 보기 = 버릴 사본의 결과(점·변)만 — 장면 그대로 · 미리 보기 뒤 사람이 Blender에서 위상을 바꾸면 옛 번호의 확정은 거절(사람 편집이 남음)."""
+        m0, _ = self.base()
+        f0 = m0['faces'][0:m0['sizes'][0]]
+        ins = {'op': 'mesh-op', 'object': 'Box', 'topo': m0['topo'], 'kind': 'inset', 'mode': 'face', 'verts': f0, 'params': {'thickness': 0.2}, 'ckpt': 'ck-pv'}
+        r = run([
+            {'id': 1, 'gen': self.g(), 'type': 'open', 'path': self.copy},
+            {'id': 2, 'gen': self.g(), 'type': 'mesh', 'object': 'Box', 'try': ins, 'geometry': True},
+            {'id': 3, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+            {'id': 4, 'gen': self.g(), 'type': 'mcp', 'action': 'command', 'command': {'type': 'execute_code', 'params': {'code': "import bpy, bmesh\nme = bpy.data.objects['Box'].data\nbm = bmesh.new(); bm.from_mesh(me); bmesh.ops.subdivide_edges(bm, edges=bm.edges[:1], cuts=1); bm.to_mesh(me); bm.free()\n"}}},
+            {'id': 5, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+            {'id': 6, 'gen': self.g(), 'type': 'edit', 'edits': [ins]},
+            {'id': 7, 'gen': self.g(), 'type': 'mesh', 'object': 'Box'},
+        ])
+        t = r[2]['try']
+        self.assertTrue(t['ok'], t)
+        self.assertEqual(len(t['co']), 3 * t['counts'][0]); self.assertEqual(len(t['edges']), 2 * t['counts'][1])
+        self.assertEqual(t['counts'], [12, 20, 10])
+        self.assertEqual(r[3]['fp'], m0['fp'])  # 미리 보기는 장면을 안 바꿈
+        self.assertTrue(r[4]['ok'], r[4])
+        self.assertFalse(r[6]['ok']); self.assertEqual(r[6]['code'], 'not-found')  # 옛 번호(옛 위상) = 거절
+        self.assertEqual(r[7]['fp'], r[5]['fp'])  # 사람 편집 그대로
 
 
 if __name__ == '__main__':

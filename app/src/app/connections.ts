@@ -75,6 +75,8 @@ export interface CreativeConnections {
   blendStatus?(): Promise<BlendSidecarStatus>
   blendRequest?(input: import('../loop/blend-sidecar.ts').SidecarRequest): Promise<import('../loop/blend-sidecar.ts').SidecarReply>
   blendReset?(): Promise<BlendSidecarStatus>
+  /** D8-CKPT-LIFE: 메시 체크포인트 수명주기(desktop/blend-mesh-gc.cjs) — 참조(refs·complete)는 화면이 가진 것(app/src/app/mesh-refs.ts) · 경로는 데스크톱만 */
+  blendMeshGc?(input: { action: 'status' | 'purge'; refs: string[]; complete: boolean } | { action: 'quarantine'; refs: string[]; complete: boolean; files: { name: string; stamp: string }[] } | { action: 'restore'; batch?: string }): Promise<import('./blend-mesh-gc-types.ts').MeshGcReply>
   onBlendState?(callback: (state: BlendSidecarStatus & { reopened?: string }) => void): () => void
   /** PD-LITE-01: 앱 안 Pd — FUDI 다리(127.0.0.1:3000, AI 부름 동안만)가 받은 문장 · AI MCP가 묻는 것과 그 답(pd-bridge.ts가 처리) */
   onPdFudi?(callback: (batch: { statements: string[]; source: string }) => void): () => void
@@ -88,7 +90,7 @@ export interface CreativeConnections {
   codeModeSet?(on: boolean, mode?: 'auto' | 'direct' | 'code-mode', next?: { mode: 'direct' | 'code-mode'; from?: string; fromRoute?: string } | null): Promise<{ on: boolean; mode?: 'auto' | 'direct' | 'code-mode'; next?: 'direct' | 'code-mode' | null; env: 'off' | 'hybrid-read' | 'hybrid-write'; effective: { hybrid: boolean; write: boolean } }>
   onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
-  saveDownload?(name: string, bytes: Uint8Array): Promise<{ ok: boolean; path?: string; canceled?: boolean; saved?: string }> // SAVE-WIN-01
+  saveDownload?(name: string, bytes: Uint8Array): Promise<{ ok: boolean; path?: string; canceled?: boolean; saved?: string; /** D8-CKPT-LIFE: 저장은 됐지만 메시 기록 장부를 못 씀 */ warning?: string }> // SAVE-WIN-01
   /** AIX-1: Max 패치(.maxpat 글) → 앱 안 Pd FUDI 글 + 의미 계약(SEMPORT) — 앱에는 넣지 않음 */
   pdPortMaxpat?(maxpat: string): Promise<PdPortAnswer>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void

@@ -120,7 +120,7 @@ function hardenSession(ses) {
     });
   });
   // SAVE-WIN-01(까닭: save-download.cjs 머리말)
-  saveDownloadImpl = require('./save-download.cjs').wireMain({ companion, app, dialog, fs, win: () => mainWindow, saves: projectSaves });
+  saveDownloadImpl = require('./save-download.cjs').wireMain({ companion, app, dialog, fs, win: () => mainWindow, saves: projectSaves, recordSaved: (b) => getMeshGc().recordSaved(b) });
 }
 
 // Applies to every webContents, including any created unexpectedly.
@@ -404,6 +404,7 @@ const getBlendStore = () => (blendStore ??= createBlendStore({
   dir: blendDir(), fs, car: getBlendCar(), makeAnalysisCar: makeBlendCar, // #111 첨부 읽기는 따로 켠 실행기로(편집 중인 장면과 섞이지 않음)
   examples: ((d) => ({ test: process.env?.CW_TEST_BLEND || '', empty: path.join(d, 'empty.blend') }))(path.join([path.join(__dirname, '..', '..', 'integrations'), path.join(__dirname, '..', 'integrations')].find((d) => fs.existsSync(d)) || '', 'blender-embed', 'examples')), // empty: 빈 장면
   attachedBlend: (id) => attachStore.blendPath(id), // AI-ATTACH-01: 첨부한 .blend를 첫 장면으로(그 사본에서 다시 사본)
+  meshGc: getMeshGc(),
   pickFile: async () => {
     const r = await dialog.showOpenDialog(mainWindow, { title: 'Blender 장면 가져오기(앱 안에 사본을 만들어요 — 원본은 그대로)', properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });
     return r.canceled || !r.filePaths.length ? null : r.filePaths[0];
@@ -411,6 +412,7 @@ const getBlendStore = () => (blendStore ??= createBlendStore({
 }));
 // OPEN-BLEND-NEAR-01: near = 작품 파일 옆 .blend 중 지문 같은 것만 사본으로(blend-near.cjs)
 const blendDir = () => path.join(app.getPath('userData'), 'blend-scenes');
+const getMeshGc = require('./blend-mesh-gc.cjs').wireMain({ ipcMain, assertTrustedFrame, app, blendDir, libraryDir, store: () => blendStore }); // D8-CKPT-LIFE
 for (const [ch, f] of Object.entries({ request: (p) => getBlendStore().request(p), import: (p) => getBlendStore().importScene(p), 'adopt-file': (p) => getBlendStore().adoptFile(p), analyze: (p) => getBlendStore().analyze(p), 'render-image': (p) => getBlendStore().renderImage(p), reset: () => getBlendCar().reset(), near: (p) => require('./blend-near.cjs').bringNear({ dir: blendDir(), fs }, p) })) ipcMain.handle(`cw:blend-${ch}`, (event, payload) => { assertTrustedFrame(event); return f(payload); });
 // AI-ATTACH-01(사용자 11-20 23:03): 첫 짓기 첨부 — 열기 창에서 고른 파일의 사본만 userData/ai-attach에(원본은 읽기만 · 화면은 이름만 앎)
 const attachStore = require('./ai-attach.cjs').createAttachStore({ dir: path.join(app.getPath('userData'), 'ai-attach'), fs, path, crypto: require('node:crypto'),

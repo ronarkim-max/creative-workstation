@@ -59,3 +59,10 @@
 .blend-mesh-bar button[aria-pressed=true] { background: #c9762a; color: #fff; }
 .blend-stage.big .blend-mesh-bar { top: calc(var(--bar-h, 40px) + 48px); left: 12px; }
 .blend-mesh-note { flex-basis: 100%; color: #ffd28a; }
+/* D8-OPS 연산 칸(편집 모드 · 표의 연산 — 매개변수·미리 보기·확정·취소) */
+.blend-mesh-ops { position: absolute; left: 6px; top: 40px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: calc(100% - 12px); background: rgba(12, 14, 18, .82); border-radius: 6px; padding: 3px 6px; font-size: 11px; }
+.blend-mesh-ops label { display: inline-flex; gap: 3px; align-items: center; }
+.blend-mesh-ops input[type=number] { width: 64px; font-size: 11px; }
+.blend-mesh-ops button, .blend-mesh-ops select { font-size: 11px; padding: 2px 6px; }
+.blend-mesh-gc { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; }
+.blend-stage.big .blend-mesh-ops { top: calc(var(--bar-h, 40px) + 84px); left: 12px; }

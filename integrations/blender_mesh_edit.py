@@ -5,13 +5,16 @@ the app's 3D viewport edits the REAL mesh of the open (work-owned) copy — vert
 re-implemented: the app only says which elements (by index, guarded by the topology fingerprint they were picked on) and what to do.
 
 Requests / ops (reached only through blender_sidecar.py 'mesh' and 'edit'; no code from requests is evaluated):
-  mesh          {object, try?: edit}        → the base (pre-modifier) mesh: local points, edges, faces, world matrix, topology fingerprint,
+  mesh          {object, try?: edit, geometry?} → the base (pre-modifier) mesh: local points, edges, faces, world matrix, topology fingerprint,
                                               attributes, vertex groups, and why it cannot be edited here (unsupported). With try: run that
                                               topology op on a throw-away copy and say whether it would keep every attribute (scene unchanged).
   mesh-verts    {object, topo, verts, co}   → set those points (local, absolute). Inverse = mesh-verts with the previous values (exact).
   mesh-op       {object, topo, kind, mode, verts, offset?, ckpt}
                 kind extrude (mode vert = each point · edge = edges whose both ends are picked · face = region of faces whose points are all picked,
-                then the new points moved by offset) · merge (picked points into one at their centre) · subdivide (picked edges, one cut, grid fill).
+                then the new points moved by offset) · merge (picked points into one at their centre) · subdivide (picked edges, one cut, grid fill) ·
+                D8-OPS (사용자 승인 12-03 21:52): every other kind comes from ONE op table, blender_mesh_ops.json (name · bmesh op · params with
+                default / range · which pick each mode needs) — bevel · inset · merge-distance · merge-first · merge-last; params = {name: value}
+                checked against the table (unknown / out-of-range = refused). A new op = one row there + one bmesh call in _TABLE_RUN.
                 Before it runs, the mesh datablock is copied (the asset checkpoint, in memory only — never written: 0 users).
   mesh-restore  {object, ckpt}              → inverse of mesh-op: the checkpoint copy takes the mesh's place for every user, with the same name.
 
@@ -37,7 +40,9 @@ import bmesh
 
 MAX_VERTS = 65536        # points the app's edit mode reads at once (beyond this: edit in the Blender window — D8-A)
 MAX_PICK = 20000         # points one op may name
-KINDS = ('extrude', 'merge', 'subdivide')
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'blender_mesh_ops.json'), encoding='utf-8') as _f:
+    OPS = {k: v for k, v in json.load(_f).items() if not k.startswith('_')}  # D8-OPS table (the app reads the same file's copy — a test compares)
+KINDS = ('extrude', 'merge', 'subdivide') + tuple(OPS)
 MODES = ('vert', 'edge', 'face')
 MESH_OPS = ('mesh-verts', 'mesh-op', 'mesh-restore')
 _NAME = re.compile(r'^[A-Za-z0-9._-]{1,80}$')
@@ -227,10 +232,71 @@ def _vec(v):
     return [float(x) for x in v]
 
 
+def table_params(kind, mode, params, pick):
+    '''Check one table op's mode and params against blender_mesh_ops.json → (needs, {name: value}). Missing params take the table default
+    (pick params: 'first' / 'last' of the picked order); anything unknown, out of range or of the wrong type is refused — never clamped.'''
+    import math
+    row = OPS[kind]
+    if mode not in row['modes']:
+        _fail('bad-request', '%s: mode(%s)' % (kind, '·'.join(row['modes'])))
+    if params is None:
+        params = {}
+    if not isinstance(params, dict) or any(k not in row['params'] for k in params):
+        _fail('bad-request', '%s: params(%s)' % (kind, '·'.join(row['params'])))
+    out = {}
+    for name, d in row['params'].items():
+        v = params.get(name, d['default'])
+        t = d['type']
+        if t == 'pick':
+            v = pick[0] if v == 'first' else pick[-1] if v == 'last' else v
+            if not (isinstance(v, int) and not isinstance(v, bool) and v in pick):
+                _fail('bad-request', '%s: %s(고른 점 중 하나)' % (kind, name))
+        elif t == 'bool':
+            if not isinstance(v, bool):
+                _fail('bad-request', '%s: %s(참·거짓)' % (kind, name))
+        else:
+            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and (t == 'float' or isinstance(v, int))
+            if not ok or not (d['min'] <= v <= d['max']):
+                _fail('bad-request', '%s: %s(%s %g~%g)' % (kind, name, '정수' if t == 'int' else '수', d['min'], d['max']))
+            v = float(v) if t == 'float' else v
+        out[name] = v
+    return row['modes'][mode], out
+
+
+def _run_table(bm, kind, needs, p, vs, es, fs):
+    '''One bmesh call per op (the table's 'bmesh' name) — Blender's own operator, Blender's defaults for everything the table does not name.'''
+    if needs == 'edge' and not es:
+        _fail('bad-request', '%s: 양 끝이 골라진 변이 없어요' % OPS[kind]['label'])
+    if needs == 'face' and not fs:
+        _fail('bad-request', '%s: 고른 면이 없어요(모든 점이 골라진 면)' % OPS[kind]['label'])
+    if needs == 'verts2' and len(vs) < 2:
+        _fail('bad-request', '%s: 점을 둘 이상 골라요' % OPS[kind]['label'])
+    if needs == 'vert' and not vs:
+        _fail('bad-request', '%s: 점을 골라요' % OPS[kind]['label'])
+    op = OPS[kind]['bmesh']
+    if op == 'bevel':
+        geom = vs if needs == 'vert' else list(dict.fromkeys([*es, *(v for ed in es for v in ed.verts)]))
+        bmesh.ops.bevel(bm, geom=geom, offset=p['width'], offset_type='OFFSET', segments=p['segments'], profile=p['profile'],
+                        affect='VERTICES' if needs == 'vert' else 'EDGES', clamp_overlap=True)
+    elif op == 'inset_region':
+        if p['individual']:
+            bmesh.ops.inset_individual(bm, faces=fs, thickness=p['thickness'], depth=p['depth'], use_even_offset=True)
+        else:
+            bmesh.ops.inset_region(bm, faces=fs, thickness=p['thickness'], depth=p['depth'], use_even_offset=True)
+    elif op == 'remove_doubles':
+        bmesh.ops.remove_doubles(bm, verts=vs, dist=p['distance'])
+    elif op == 'pointmerge':
+        at = next(v for v in vs if v.index == p['at'])
+        bmesh.ops.pointmerge(bm, verts=vs, merge_co=at.co.copy())
+    else:  # pragma: no cover - a table row without its bmesh call
+        _fail('unsupported', '%s: 사이드카에 이 연산의 bmesh 연결이 없어요' % kind)
+    return '%s %s %s' % (kind, needs, json.dumps(p, sort_keys=True))
+
+
 def read(req):
     ob = _obj(req.get('object'))
     if req.get('try') is not None:
-        return {'type': 'mesh', 'object': ob.name, 'try': _try(ob, req.get('try'))}
+        return {'type': 'mesh', 'object': ob.name, 'try': _try(ob, req.get('try'), req.get('geometry') is True)}
     bad = why_not(ob)
     out = {'type': 'mesh', 'object': ob.name, 'unsupported': bad}
     if ob.type != 'MESH' or ob.data is None:
@@ -263,7 +329,11 @@ def _bm_op(me, e):
     kind, mode = e.get('kind'), e.get('mode')
     if kind not in KINDS or mode not in MODES:
         _fail('bad-request', 'mesh-op: kind(%s)·mode(%s)' % ('·'.join(KINDS), '·'.join(MODES)))
-    pick = set(_ints(e.get('verts'), len(me.vertices), 'verts'))
+    if kind not in OPS and e.get('params') is not None:
+        _fail('bad-request', 'mesh-op: params는 연산 표의 연산만(%s)' % '·'.join(OPS))
+    if kind in OPS and e.get('offset') is not None:
+        _fail('bad-request', 'mesh-op %s: offset 없음' % kind)
+    pick = set(_ints(e.get('verts'), len(me.vertices), 'verts'))  # verts keep the picked order (merge-first / -last read it)
     bm = bmesh.new()
     try:
         bm.from_mesh(me)
@@ -288,6 +358,9 @@ def _bm_op(me, e):
             new = [g for g in (r.get('geom') or []) + (r.get('verts') or []) if isinstance(g, bmesh.types.BMVert)]
             bmesh.ops.translate(bm, verts=list(dict.fromkeys(new)), vec=off)
             note = 'extrude %s %d' % (mode, len(new))
+        elif kind in OPS:
+            needs, p = table_params(kind, mode, e.get('params'), e.get('verts'))
+            note = _run_table(bm, kind, needs, p, vs, es, fs)
         elif kind == 'merge':
             if len(vs) < 2:
                 _fail('bad-request', '합치기: 점을 둘 이상 골라요')
@@ -309,7 +382,7 @@ def _bm_op(me, e):
     return note
 
 
-def _try(ob, e):
+def _try(ob, e, geometry=False):
     '''Dry run of a topology op on a throw-away copy: would it run, and would every attribute stay? The scene does not change.'''
     if not isinstance(e, dict) or e.get('op') != 'mesh-op':
         _fail('bad-request', 'try: mesh-op 하나')
@@ -324,7 +397,13 @@ def _try(ob, e):
         lost = lost_attrs(before, empty, tmp)
         if lost:
             return {'ok': False, 'why': '이 연산은 속성 %s을(를) 잃어요 — 근사하거나 지우지 않고 거절해요(Blender 창에서 고쳐요)' % ', '.join('%s(%s·%s)' % tuple(a) for a in lost)}
-        return {'ok': True, 'note': note, 'counts': [len(tmp.vertices), len(tmp.edges), len(tmp.polygons)]}
+        out = {'ok': True, 'note': note, 'counts': [len(tmp.vertices), len(tmp.edges), len(tmp.polygons)]}
+        if geometry and len(tmp.vertices) <= MAX_VERTS:  # D8-OPS preview: the throw-away copy's result (local points + edges) — the scene is not changed
+            np = _np()
+            co = np.empty(len(tmp.vertices) * 3, np.float32); tmp.vertices.foreach_get('co', co)
+            ev = np.empty(len(tmp.edges) * 2, np.int32); tmp.edges.foreach_get('vertices', ev)
+            out.update({'co': [float(x) for x in co], 'edges': ev.tolist()})
+        return out
     finally:
         bpy.data.meshes.remove(tmp)
 
@@ -409,7 +488,10 @@ def _swap(cur, keep):
 # stripped, so nothing else is copied) to <meshDir>/<ckpt>.mesh.blend in the app-managed folder the host names; reopening the copy and
 # replaying the journal loads that exact result, so indices picked after it still mean the same points.
 def _op_key(e):
-    return json.dumps({k: e.get(k) for k in ('object', 'topo', 'kind', 'mode', 'verts', 'offset')}, sort_keys=True)
+    key = {k: e.get(k) for k in ('object', 'topo', 'kind', 'mode', 'verts', 'offset')}
+    if 'params' in e:  # table ops only — absent for extrude / merge / subdivide, so their keys (and files already written) stay the same
+        key['params'] = e['params']
+    return json.dumps(key, sort_keys=True)
 
 
 def _ckpt_path(e, ck):
