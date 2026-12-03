@@ -269,6 +269,19 @@ test('D3 P3 메모: 지운 표(dropped.json)가 깨졌으면 빈 표로 보지 �
   assert.equal((await store.load({ sha256: h })).status, 'ok'); // 표가 없을 때만 빈 표
 });
 
+test('D3 검토 2차: 지운 표를 읽다 ENOENT 아닌 오류(EIO)면 빈 표로 보지 않음 — 사본이 있어도 멈춤', async () => {
+  let eio = false;
+  const fsHook = { ...require('node:fs/promises'), lstat: (p) => { if (eio && String(p).endsWith('dropped.json')) { const e = new Error('EIO'); e.code = 'EIO'; return Promise.reject(e); } return require('node:fs/promises').lstat(p); } };
+  const { src, dir, store } = setup({ fs: fsHook });
+  const b = fs.readFileSync(src), h = sha(b);
+  await store.keep({ path: src, sha256: h, bytes: b });
+  assert.equal((await store.drop({ sha256: h })).status, 'dropped');
+  fs.writeFileSync(path.join(dir, `${h}.wav`), b);
+  eio = true;
+  const r = await store.load({ sha256: h });
+  assert.equal(r.status, 'error'); assert.match(r.why, /dropped\.json/);
+});
+
 test('D3 M3 drop: 관리 폴더가 링크거나 사본 자리가 링크면 지우지 않음(따라가 남의 파일을 지우지 않게)', async () => {
   const { root, dir, store } = setup();
   const b = new Uint8Array([5, 6, 7]), h = sha(b)
