@@ -70,3 +70,25 @@ test('FC-15 maxNamesThere: 패치에 같은 varname이 있으면 그 이름을 �
   assert.deepEqual(await maxNamesThere(hub({ ok: true, text }), ['ai_zz99zz_b1']), { ok: true, there: [] });
   assert.equal((await maxNamesThere(hub({ ok: false, error: 'down' }), ['x'])).ok, false);
 });
+
+test('FX-MAX-2PATCH maxRemoveVerified: Max가 지웠다 해도 패치를 다시 읽어 남아 있으면 결과 불명(기록 그대로) · 다 지워졌으면 applied · 다시 못 읽으면 불명', async () => {
+  const { maxRemoveVerified, maxVerify } = require('./connections-mcp.cjs');
+  const names = ['ai_ab12cd_rx', 'ai_ab12cd_route', 'ai_ab12cd_b1'];
+  const patch = (left) => JSON.stringify({ boxes: left.map((v) => ({ varname: v })) });
+  const hub = (removeAns, objectsAns) => { const calls = []; return { calls, request: async (q) => { calls.push(q); return q.remove ? removeAns : objectsAns; } }; };
+  // PC 실측 모양: removed 3 of 4라 했지만 화면 패치에 다 남음
+  let h = hub({ ok: true, text: 'removed 3 of 4 objects' }, { ok: true, text: patch(names) });
+  let r = await maxRemoveVerified(h, names);
+  assert.equal(r.status, 'unknown'); assert.match(r.detail, /아직 남은 물체 3개/); assert.match(r.detail, /기록 그대로/);
+  assert.deepEqual(h.calls.map((c) => c.remove ? 'remove' : c.tool), ['remove', 'get_objects_in_patch']);
+  h = hub({ ok: true, text: 'removed 3 of 3 objects' }, { ok: true, text: patch(['ai_zz99zz_b1']) });
+  assert.equal((await maxRemoveVerified(h, names)).status, 'applied');
+  h = hub({ ok: true, text: 'removed' }, { ok: false, error: 'down' });
+  assert.equal((await maxRemoveVerified(h, names)).status, 'unknown');
+  // 짓기 쪽: 지었다는데 패치에 하나가 없으면 불명
+  h = hub(null, { ok: true, text: patch(['ai_ab12cd_rx', 'ai_ab12cd_route']) });
+  const v = await maxVerify(h, names, 'there', { text: 'ok' });
+  assert.equal(v.status, 'unknown'); assert.match(v.detail, /안 보이는 물체 1개\(ai_ab12cd_b1\)/);
+  h = hub(null, { ok: true, text: patch(names) });
+  assert.equal(await maxVerify(h, names, 'there', { text: 'ok' }), null);
+});
