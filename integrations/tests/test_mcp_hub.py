@@ -118,6 +118,28 @@ class McpHubTransactionTest(unittest.TestCase):
         self.assertFalse(r2['ok'])
         self.assertNotIn('unknown', r2)
 
+    def test_remove_counts_only_objects_the_tool_really_removed(self):
+        # FC-15: remove_max_object answering {"success": false} (or failing) is not "removed"; partial removal is not ok
+        session = FakeSession()
+        session.objects = ['ai_t_a', 'ai_t_c']  # ai_t_b is not there
+        hub = hub_with('max', session)
+        r = asyncio.run(hub.handle({'id': 1, 'server': 'max', 'remove': ['ai_t_a', 'ai_t_b', 'ai_t_c']}))
+        self.assertFalse(r['ok'])
+        self.assertIn('removed 2 of 3', r['error'])
+        self.assertIn('ai_t_b', r['error'])
+        session.objects = ['ai_t_a']
+        ok = asyncio.run(hub.handle({'id': 2, 'server': 'max', 'remove': ['ai_t_a']}))
+        self.assertTrue(ok['ok'])
+        self.assertEqual(ok['text'], 'removed 1 of 1 objects')
+
+        class SaysNo(FakeSession):
+            async def call_tool(self, tool, args):
+                self.calls.append((tool, dict(args)))
+                return Result('{"success": false, "error": "no"}')
+        no = asyncio.run(hub_with('max', SaysNo()).handle({'id': 3, 'server': 'max', 'remove': ['ai_t_x']}))
+        self.assertFalse(no['ok'])
+        self.assertIn('removed 0 of 1', no['error'])
+
     def test_same_op_id_is_not_built_twice(self):
         s = FakeSession()
         hub = hub_with('blender', s)

@@ -61,3 +61,12 @@ test('mcpBuildAI: 렌더러 입력을 다시 검사(틀린 목록은 보내기 �
   assert.equal(typeof ready.uv, 'boolean'); assert.equal(ready.hub.running, false); assert.ok('td' in ready.apps && 'max' in ready.apps);
   c.stopMcp();
 });
+
+test('FC-15 maxNamesThere: 패치에 같은 varname이 있으면 그 이름을 돌려줌(Max 짓기가 덮지 않게) · 못 물으면 ok:false', async () => {
+  const { maxNamesThere } = require('./connections-mcp.cjs');
+  const hub = (answer) => ({ request: async (body) => { assert.equal(body.tool, 'get_objects_in_patch'); return answer; } });
+  const text = JSON.stringify({ objects: [{ varname: 'ai_ab12cd_b1' }, { varname: 'human_osc' }] });
+  assert.deepEqual(await maxNamesThere(hub({ ok: true, text }), ['ai_ab12cd_rx', 'ai_ab12cd_b1']), { ok: true, there: ['ai_ab12cd_b1'] });
+  assert.deepEqual(await maxNamesThere(hub({ ok: true, text }), ['ai_zz99zz_b1']), { ok: true, there: [] });
+  assert.equal((await maxNamesThere(hub({ ok: false, error: 'down' }), ['x'])).ok, false);
+});

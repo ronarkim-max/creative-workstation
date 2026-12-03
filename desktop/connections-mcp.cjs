@@ -203,6 +203,12 @@ async function mcpUndo(input) {
   if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, build: input.build };
   return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 2000), ms, build: input.build };
 }
+/** Max 패치에 이 이름 물체가 이미 있나(get_objects_in_patch 글에서 varname) — 사람이 고친 것·지우다 남은 것을 덮지 않으려고 */
+async function maxNamesThere(hub, varnames) {
+  const now = await hub.request({ server: 'max', tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
+  if (!now.ok || now.isError) return { ok: false, why: String(now.error || now.text || '').slice(0, 1500) };
+  return { ok: true, there: varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || ''))) };
+}
 /** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
 async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   let plan;
@@ -210,9 +216,9 @@ async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   if (!plan || !Array.isArray(plan.steps) || !Array.isArray(plan.varnames)) return { status: 'rejected', detail: '짓기 파일 모양이 달라요', build };
   if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500)); // node.script가 켜질 시간
   const hub = theHub();
-  const now = await hub.request({ server: t.server, tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
-  if (!now.ok || now.isError) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${String(now.error || now.text || '').slice(0, 1500)} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
-  const there = plan.varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || '')));
+  const now = await maxNamesThere(hub, plan.varnames);
+  if (!now.ok) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${now.why} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
+  const there = now.there;
   if (there.length) return { status: 'rejected', detail: `이미 지은 물체가 있어요(${there.slice(0, 6).join(', ')}${there.length > 6 ? ' …' : ''}) — 덮지 않아요. 새 기본 패치에서 다시 짓거나 그 물체를 직접 지운 뒤에`, ms: Date.now() - started, build };
   const r = await hub.request({ server: t.server, steps: plan.steps, timeout: 30, ...op }, 900000);
   if (!r.ok && r.unknown) return { status: 'unknown', detail: `${r.done ?? 0}단계까지 지음 · 그다음은 됐는지 몰라요 · ${String(r.error || '').slice(0, 3000)}`, ms: Date.now() - started, build };
@@ -236,6 +242,9 @@ async function mcpBuildAI(input) {
   const started = Date.now();
   if (max) {
     if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500));
+    const now = await maxNamesThere(theHub(), max.varnames); // FC-15: 같은 이름이 남아 있으면 덮지 않음(다시 하기·지우다 남은 것)
+    if (!now.ok) return { status: 'rejected', detail: `Max MCP에 못 붙었어요: ${now.why}`, ms: Date.now() - started, varnames: max.varnames };
+    if (now.there.length) return { status: 'rejected', detail: `이미 같은 이름 물체가 있어요(${now.there.slice(0, 6).join(', ')}${now.there.length > 6 ? ' …' : ''}) — 덮지 않아요. Max에서 지운 뒤 다시 해 주세요`, ms: Date.now() - started, varnames: max.varnames };
     const r = await theHub().request({ server: 'max', steps: max.steps, timeout: 30, ...op }, 600000);
     const ms = Date.now() - started;
     if (r.ok && !r.isError) return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요`, ms, varnames: max.varnames };
@@ -310,4 +319,4 @@ async function mcpEnsure(target) {
 let agentPortWait = (ms) => require('./max-agent.cjs').waitPort(5002, ms);
 /** 시험용: 에이전트 포트 기다리기를 바꿈 */
 function setAgentPortWait(f) { agentPortWait = f || ((ms) => require('./max-agent.cjs').waitPort(5002, ms)); }
-module.exports = { setAgentPortWait, hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+module.exports = { maxNamesThere, setAgentPortWait, hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

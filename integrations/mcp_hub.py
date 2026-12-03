@@ -279,14 +279,20 @@ class Hub:
         stop_on_error: after a lost answer the session is probably dead — stop at the first failure instead of waiting 10 s per name."""
         if name != 'max':
             return 0
-        n = 0
+        n, self.last_left = 0, []
         for v in reversed(added):
             try:
-                await asyncio.wait_for(s.call_tool('remove_max_object', {'varname': v}), timeout=10)
-                n += 1
+                r = await asyncio.wait_for(s.call_tool('remove_max_object', {'varname': v}), timeout=10)
             except BaseException:  # noqa: BLE001 - keep removing the rest
+                self.last_left.append(v)
                 if stop_on_error:
                     break
+                continue
+            text = '\n'.join(getattr(c, 'text', '') for c in (getattr(r, 'content', None) or []))
+            if bool(getattr(r, 'isError', False)) or '"success": false' in text.replace("'success': False", '"success": false'):
+                self.last_left.append(v)  # FC-15: the tool answered "not removed" — not counted as removed
+                continue
+            n += 1
         return n
 
     async def handle(self, req):
@@ -313,7 +319,10 @@ class Hub:
             if isinstance(req.get('remove'), list):  # MCP-UNDO-01: a build's own objects (names from the reviewed build file)
                 names = [v for v in req['remove'] if isinstance(v, str) and 1 <= len(v) <= 64][:400]
                 n = await self.roll_back(s, name, names)
-                return {'id': rid, 'ok': True, 'text': 'removed %d of %d objects' % (n, len(names)), 'isError': False}
+                text = 'removed %d of %d objects' % (n, len(names))
+                if n < len(names):  # FC-15: some are still there — never a plain success
+                    return {'id': rid, 'ok': False, 'error': '%s — not removed: %s' % (text, ', '.join(self.last_left[:40])), 'text': text, 'isError': True}
+                return {'id': rid, 'ok': True, 'text': text, 'isError': False}
             if isinstance(req.get('steps'), list):
                 sent = True
                 res = await self.run_steps(s, name, req['steps'], float(req.get('timeout', 30)))
