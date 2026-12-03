@@ -116,3 +116,9 @@ PC(Windows) 실행: 저장소 받기 → `cd app` → (`node_modules` 없으면 
 - [VM] 12-03 채움(위).
 - PC: 요청표에 한 줄 — `node tools/rue-poc0/measure.ts --where PC --only M1,M3,M4,M5 --out …/pc.json`(약 수 분, 설치 없음).
 - M6: CM-08 재벤치 때 Pd 과제 셋을 같이.
+
+## P3 적용 — D2-T08 [VM 실측 12-03 20시] · [PC 대기 FC-13b]
+- 도구 `app/tools/rue-poc0/p3-islands.ts`(PoC-0 lib 재사용 · 제품 커널 `worklets/pd-islands.ts`·검증 `loop/pd-island-verify.ts` 그대로) · 원본 `evidence/RUE-POC0-20261203/p3-islands-vm.json`.
+- 패치: voices 꼴 덩어리 4개(457상자씩, 1828상자) · 덩어리 하나의 osc~를 고친 뒤 처리기 호출(128프레임) 600번. 반복 5 · 부하 2.2(다른 작업이 같이 돎 — 값이 흔들림).
+- 원래 계획(엔진 하나): 마지막 `__dsp 1` p50 18.1 ms · 가장 나쁜 호출 p50 19.4 ms(최대 57.9) · 예산 넘은 호출 p50 1(최대 3).
+- 섬 계획(엔진 넷): 바뀐 섬 `__dsp 1` p50 0.67 ms · 가장 나쁜 호출 p50 3.9 ms(최대 4.8) · 예산 넘은 호출 p50 2(최대 3) — **기한 초과 0은 VM에서 못 맞춤**(남은 것은 지우기·짓기 조각 호출로 보임 [추정]). 처리기 안이 아닌 Node 시계라 PC 처리기 값과 다름.

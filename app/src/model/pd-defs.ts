@@ -10,11 +10,14 @@
 import { parsePd, pdRuntime, PD_RUNTIME_V } from './pd-record.ts'
 import { pdRuntimeV1, PD_V1_RESERVED } from './pd-runtime-v1.ts'
 import { pdEngineText } from './pd-defs-run.ts'
+import { splitIslands } from './pd-island-split.ts'
+import { planFp, type PdIslandPlan } from './pd-island-plan.ts'
 import type { PdDefRec } from './music-pd.ts'
 
 /** 정의 한 판(꼴은 music-pd.ts PdDefRec — 소리 처리기 모듈 그래프에 이 파일을 넣지 않으려고) */
 export type PdDef = PdDefRec
 export interface PdStore { patch: string; source?: string; defs?: PdDef[]; use?: Record<string, number>
+  /** RUE P3 D2: 채택한 섬 실행 계획(pd-island-plan.ts) */ plan?: PdIslandPlan
   /** 실행 글 판(pd-record PD_RUNTIME_V). 없으면 판 1(12-02 첫 판). 지금 판이 아니면 patch는 그 판이 만든 글 그대로 두고(뜻 그대로) 화면이 '새 판으로 다시 만들기'를 알림 */
   rt?: number }
 
@@ -131,6 +134,14 @@ export function pdStoreProblems(c: PdStore, at: string): string[] {
   if (c.use !== undefined) {
     if (!c.use || typeof c.use !== 'object' || Array.isArray(c.use)) out.push(`${at}.use: 이름 → 판`)
     else for (const [k, v] of Object.entries(c.use)) if (!c.defs?.some((d) => d.name === k && d.version === v)) out.push(`${at}.use.${k}: 없는 판 ${String(v)}`)
+  }
+  // RUE P3 D2: 섬 계획의 실행 글도 정본에서 이끌어 낸 것과 같아야 함(정본 하나 — 손으로 고친 글을 엔진에 넣지 않음) · 지문도 맞아야
+  const plan = (c as { plan?: PdIslandPlan }).plan
+  // 지문이 지금 글과 안 맞는 계획은 실행에 안 쓰임(islandRun → 원래 track) — 편집 중인 글(작품 명령이 같은 칸에서 다시 검증하거나 stale로 바꿈)이라 여기서 막지 않음
+  if (!out.length && plan && Array.isArray(plan.texts) && Array.isArray(plan.islands) && typeof plan.engine === 'string' && plan.fp === planFp(c, plan.texts, plan.engine)) {
+    const s = splitIslands(c, plan.islands)
+    if (!s.ok) out.push(`${at}.plan: 섬 글을 정본에서 다시 만들지 못함 — ${s.why}`)
+    else if (s.texts.length !== plan.texts.length || s.texts.some((t, i) => t !== plan.texts![i])) out.push(`${at}.plan.texts: 정본에서 이끌어 낸 섬 글과 달라요(정본 하나 — 지문이 맞는 섬 글만 엔진에 감)`)
   }
   // RUE P2 검토 P2-4: 앱 안 Pd가 받는 글 = 정의 머리글(hex라 2배) + 실행 글 — 처리기 입구(256 KiB 미만)를 넘으면 지금 이유를 말함("supported"인데 못 도는 일 없게)
   if (!out.length && c.source !== undefined && Object.keys(c.use ?? {}).length) {

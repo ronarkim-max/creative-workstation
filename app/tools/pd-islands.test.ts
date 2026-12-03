@@ -1,0 +1,128 @@
+/**
+ * RUE P3 · D2 적용 — 실제 엔진(진짜 libpd wasm · Node)으로: D2-T02(출력 표본·메시지 순서 같음) · T03(입출력 지연 같음) · T04(다르면 적용 안 함)
+ * · 바뀐 섬만 다시 지음 · 섬 ↔ 트랙 전환 · 메시지가 그 [r]의 섬으로 · 소리 스레드 평상시 할당(따로 프로세스 — tools/pd-islands-alloc.ts).
+ */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { pdKernel } from '../src/worklets/pd-kernel.ts'
+import { pdIslandKernel } from '../src/worklets/pd-islands.ts'
+import { interleaves, verifyIslands } from '../src/loop/pd-island-verify.ts'
+import { PD_WASM_SHA256 } from '../src/model/pd-island-plan.ts'
+import { withSource, type PdStore } from '../src/model/pd-defs.ts'
+import type { MusicPd } from '../src/model/music-pd.ts'
+import { ISL } from './pd-islands-alloc.ts'
+
+const WASM = resolve('src/worklets/pd/pd-lite.wasm')
+// oxlint-disable-next-line no-explicit-any
+const mod = new (globalThis as any).WebAssembly.Module(readFileSync(WASM)) as never
+// oxlint-disable-next-line no-explicit-any
+type Any = any
+const TWO = 'obj 10 10 osc~ 220;\nobj 10 40 *~ 0.3;\nobj 10 70 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nobj 99 10 phasor~ 3;\nobj 99 40 dac~;\nconnect 3 0 4 0;'
+const NOTES = 'obj 20 20 r cw_note;\nobj 20 50 unpack f f f;\nobj 20 80 mtof;\nobj 20 110 osc~;\nobj 20 140 dac~;\nconnect 0 0 1 0;\nconnect 1 1 2 0;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nobj 300 10 r foo;\nobj 300 40 print foo;\nconnect 5 0 6 0;\nobj 400 10 r bar;\nobj 400 40 t b b;\nobj 400 70 print bar1;\nobj 450 70 print bar2;\nconnect 7 0 8 0;\nconnect 8 0 9 0;\nconnect 8 1 10 0;'
+const FILE = '#N canvas 0 50 450 300 12;\n#X obj 10 10 loadbang;\n#X obj 10 40 print lb;\n#X connect 0 0 1 0;\n#N canvas 0 0 200 200 sub 0;\n#X obj 10 10 osc~ 110;\n#X obj 10 40 dac~;\n#X connect 0 0 1 0;\n#X restore 100 100 pd sub;\n#X obj 200 10 osc~ 330;\n#X obj 200 40 dac~;\n#X connect 3 0 4 0;\n'
+const file = (s: string) => (withSource({ patch: '' }, s) as { ok: true; store: PdStore }).store as MusicPd
+
+describe('엔진 판', () => {
+  it('계획의 엔진 판 = 지금 pd-lite.wasm sha256(바뀌면 이 값과 PD_ISLAND_KERNEL_V를 같이 — 옛 계획은 다시 검증)', () => {
+    expect(createHash('sha256').update(readFileSync(WASM)).digest('hex')).toBe(PD_WASM_SHA256)
+  })
+})
+
+describe('D2-T02·T03 같은 초기 상태·입력으로 차등 렌더 — 비트까지 같음', () => {
+  it('독립 두 덩어리 · 음([r cw_note] 미리 보기·늦게 보내기) · 메시지 인쇄 순서 · .pd 정본(하위 패치·[loadbang])', () => {
+    for (const pd of [{ patch: TWO }, { patch: NOTES }, file(FILE)] as MusicPd[]) {
+      const r = verifyIslands(pd, 't', mod)
+      expect(r.ok, r.ok ? '' : r.why).toBe(true)
+      if (r.ok) { expect(r.plan.islands.length).toBeGreaterThanOrEqual(2); expect(r.plan.texts!.length).toBe(r.plan.islands.length) }
+    }
+    const n = verifyIslands({ patch: NOTES }, 't', mod) as Extract<ReturnType<typeof verifyIslands>, { ok: true }>
+    expect(n.plan.check!.lines).toBe(6) // foo 0.5 · foo 1 · bar2·bar1 두 번 — [t b b] 차례까지 비교
+    const f = verifyIslands(file(FILE), 't', mod) as Extract<ReturnType<typeof verifyIslands>, { ok: true }>
+    expect(f.plan.check!.lines).toBe(1) // 짓는 동안 [loadbang] → print
+  })
+  it('소리 입력([adc~]) · 4채널 출력 — 입력이 있는 섬도 지연 정확히 64(입출력 지연 증가 0)', () => {
+    const pd: MusicPd = { patch: ISL, outs: 4, ins: [{ track: 'x', ch: 0 }, { track: 'x', ch: 1 }] }
+    const r = verifyIslands(pd, 't', mod)
+    expect(r.ok, r.ok ? '' : r.why).toBe(true)
+    if (!r.ok) return
+    expect(r.plan.check).toMatchObject({ channels: 4, audioIn: true })
+    // 따로: 충격 하나 → 트랙·섬 둘 다 64표본 뒤
+    const first = (islands: string[] | undefined) => {
+      const pi = pdIslandKernel(pdKernel(48000, () => mod)), p: Any = pi.build({ engine: 'pd', patch: ISL, outs: 4, ins: [{ t: -1, c: 0 }, { t: -1, c: 1 }], ...(islands ? { islands } : {}) }, null)
+      const L = new Float32Array(256), R = new Float32Array(256), x = [new Float32Array(256), new Float32Array(256)]
+      const tr: Any = { frame0: 0, x }
+      for (let f = 0; f < 256; f += 64) { tr.frame0 = f; pi.process(p, L.subarray(f, f + 64), R.subarray(f, f + 64), 0, 64, { frame0: f, x: x.map((c) => c.subarray(f, f + 64)) }); if (f === 0) p.inb[0] = 1; else p.inb.fill(0) }
+      return x[1]!.findIndex((v) => v !== 0) // [dac~ 4] ← [adc~ 1]만
+    }
+    expect(first(undefined)).toBe(64); expect(first(r.plan.texts)).toBe(64)
+  })
+})
+
+describe('D2-T04 다르거나 판정 불가면 적용 안 함(원래 계획)', () => {
+  it('[noise~] 두 섬 — 엔진 안 씨앗을 나눠 써 출력이 달라짐 → 거절 · 이유', () => {
+    const r = verifyIslands({ patch: 'obj 10 10 noise~;\nobj 10 40 dac~;\nconnect 0 0 1 0;\nobj 99 10 noise~;\nobj 99 40 dac~;\nconnect 2 0 3 0;' }, 't', mod)
+    expect(r.ok).toBe(false); expect(!r.ok && r.why).toMatch(/출력 표본이 달라요.*적용 안 함/)
+  })
+  it('나눌 수 없는 패치 · 엔진 없음 → 거절', () => {
+    expect(verifyIslands({ patch: 'obj 0 0 osc~;\nobj 0 30 dac~;\nconnect 0 0 1 0;' }, 't', mod)).toMatchObject({ ok: false, why: expect.stringContaining('나눌 수 없음') })
+    expect(verifyIslands({ patch: TWO }, 't', null)).toMatchObject({ ok: false })
+  })
+  it('인쇄 섞기 판정: 섬 안 차례는 지키고 섬 사이 섞기는 허락 · 개수 다르면 거짓', () => {
+    expect(interleaves(['a', 'z', 'b'], [['a', 'b'], ['z']])).toBe(true)
+    expect(interleaves(['b', 'a'], [['a', 'b']])).toBe(false)
+    expect(interleaves(['x', 'z', 'x', 'y'], [['x', 'y'], ['x', 'z']])).toBe(true) // 욕심 고르기로는 틀리는 꼴
+    expect(interleaves(['a'], [['a'], ['a']])).toBe(false)
+  })
+})
+
+describe('섬 실행(소리 스레드 커널)', () => {
+  const texts = (pd: MusicPd) => { const r = verifyIslands(pd, 't', mod); if (!r.ok) throw new Error(r.why); return r.plan.texts! }
+  const run = (pi: Any, p: Any, blocks: number) => { const L = new Float32Array(64), R = new Float32Array(64); let peak = 0; for (let b = 0; b < blocks; b++) { pi.process(p, L, R, 0, 64); for (const v of L) peak = Math.max(peak, Math.abs(v)) } return peak }
+  it('바뀐 섬만 다시 지음 — 다른 섬 엔진·DSP 정렬 횟수 그대로 · 소리 안 줄임', () => {
+    const a = texts({ patch: TWO }), b = texts({ patch: TWO.replace('phasor~ 3', 'phasor~ 5') })
+    const changed = a.findIndex((t, i) => t !== b[i]), kept = 1 - changed
+    expect(changed).toBeGreaterThanOrEqual(0)
+    const pi = pdIslandKernel(pdKernel(48000, () => mod)), p: Any = pi.build({ engine: 'pd', patch: TWO, islands: a }, null)
+    run(pi, p, 10)
+    const keep = p.isl[kept], keepDsp = keep.dspN, chDsp = p.isl[changed].dspN
+    pi.build({ engine: 'pd', patch: 'x', islands: b }, p)
+    expect(p.isl[kept]).toBe(keep); expect(keep.want).toBeNull()
+    let minGain = 1
+    for (let k = 0; k < 40; k++) { run(pi, p, 1); minGain = Math.min(minGain, keep.gain) }
+    expect(minGain).toBe(1); expect(keep.dspN).toBe(keepDsp) // 안 바뀐 섬: 줄이지도 다시 정렬하지도 않음
+    expect(p.isl[changed].dspN).toBe(chDsp + 1); expect(p.isl[changed].patch).toBe(b[changed]); expect(pi.health(p).building).toBe(false)
+  })
+  it('트랙 → 섬(앞 엔진을 첫 섬으로 다시 씀 · 새 엔진은 조용할 때) → 트랙(남은 섬은 줄이고 버림 · 다음에 풀림)', () => {
+    const pi = pdIslandKernel(pdKernel(48000, () => mod)), t0: Any = pi.build({ engine: 'pd', patch: TWO }, null)
+    expect(run(pi, t0, 4)).toBeGreaterThan(0)
+    const p: Any = pi.build({ engine: 'pd', patch: TWO, islands: texts({ patch: TWO }) }, t0)
+    expect(p.isl[0]).toBe(t0); expect(p.pend.length).toBe(1)
+    run(pi, p, 60)
+    expect(p.isl.length).toBe(2); expect(p.pend.length).toBe(0); expect(pi.health(p)).toMatchObject({ isl: 2, building: false })
+    const q: Any = pi.build({ engine: 'pd', patch: TWO }, p)
+    expect(q).toBe(p); expect(q.isl.length).toBe(1); expect(q.old.length).toBe(1)
+    run(pi, q, 60)
+    expect(q.old.length).toBe(0); expect(q.isl[0].patch).toBe(TWO)
+    expect(pi.build({ engine: 'pd', patch: TWO }, q)).toBe(t0) // 엔진 하나로 풀림(원래 track 길)
+  })
+  it('메시지는 그 [r 이름]이 있는 섬으로(받는 곳 없음으로 세지 않음)', () => {
+    const pi = pdIslandKernel(pdKernel(48000, () => mod)), p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: texts({ patch: NOTES }) }, null)
+    run(pi, p, 2)
+    for (const c of p.isl) c.eng.log()
+    expect(pi.message(p, { send: 'foo', atoms: [2] })).toBe(true)
+    expect(p.isl.map((c: Any) => c.eng.log()).join('')).toContain('foo: 2')
+    expect(pi.health(p).msgNoRecv).toBe(0)
+  })
+  it('소리 스레드 평상시 할당: 섬 셋(입력·4채널) − 원래 계획 ≤ 64 KB / 30000블록 · Pd wasm 할당 0 · 칸 다시 잡기 0', () => {
+    const r = spawnSync(process.execPath, ['--single-threaded', resolve('tools/pd-islands-alloc.ts')], { encoding: 'utf8', timeout: 300000, env: { PATH: process.env.PATH, HOME: process.env.HOME } })
+    expect(r.status, r.stderr).toBe(0)
+    const x = JSON.parse(/@@ALLOC (.*)/.exec(r.stdout)![1]!) as Record<'track' | 'islands', { bytes: number; pd: number; sound: boolean; grows: number; engines: number }>
+    console.log('PD_ISLANDS_ALLOC', JSON.stringify(x), 'islands−track', x.islands.bytes - x.track.bytes)
+    expect(x.track.sound && x.islands.sound).toBe(true); expect(x.islands.engines).toBe(x.track.engines + 2)
+    expect([x.track.pd, x.islands.pd, x.track.grows, x.islands.grows]).toEqual([0, 0, 0, 0])
+    expect(x.islands.bytes - x.track.bytes).toBeLessThanOrEqual(64 * 1024)
+  }, 320_000)
+})

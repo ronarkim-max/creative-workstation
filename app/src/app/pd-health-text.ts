@@ -30,7 +30,9 @@ const WHAT = ['처음 켤 때', '바꿔 끼울 때', '이어 짓기(DSP 켠 채 
 /** 처리기 보고의 Pd 건강을 한 줄로(다시 짓는 중 · DSP 켜기 ms · 저장 글 ≠ 도는 그래프 · 늦은 음 · 넘침 · 받지 않는 보이스에 걸린 음 · 이유) */
 export function pdHealthText(h: PdHealthReport, voices: number[] | null, cut?: ReadonlyMap<string, number>) {
   const out: string[] = []
-  if (h.building) out.push('다시 짓는 중(소리 줄임)')
+  const isl = (h as { isl?: number; dspIsl?: number[] }).isl, dspIsl = (h as { dspIsl?: number[] }).dspIsl
+  if (isl) out.push(`섬 ${isl}개로 도는 중(섬마다 엔진 하나${dspIsl?.length ? ` · 섬별 마지막 DSP 정렬 ${dspIsl.map((v) => (!(v >= 0) ? '측정 안 됨' : v === 0 ? '0(시계 정밀도 밑)' : `${Number(v.toPrecision(3))} ms`)).join(' · ')}` : ''})`)
+  if (h.building) out.push(isl ? '바뀐 섬 다시 짓는 중(그 섬만 소리 줄임)' : '다시 짓는 중(소리 줄임)')
   else if (h.dspN) {
     // 음수 = 시계가 거꾸로(측정 안 됨) · 0 = 시계가 구분 못 함(해상도를 가정해 '미만'이라 하지 않음, 4차 검토) · 그 밖 = 잰 값(유효 숫자 셋)
     const v = !(h.dspMs >= 0) ? '측정 안 됨' : h.dspMs === 0 ? '측정값 0 — 시계 정밀도로 구분 안 됨' : `${Number(h.dspMs.toPrecision(3))} ms`

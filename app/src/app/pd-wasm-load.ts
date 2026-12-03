@@ -4,6 +4,8 @@
  */
 import wasmB64 from '../worklets/pd/pd-lite.wasm?b64'
 import { setPdModule } from '../worklets/pd-module.ts'
+import { setPdPlanVerifier } from '../model/pd-island-plan.ts'
+import { verifyIslands } from '../loop/pd-island-verify.ts'
 
 let compiled: Promise<WebAssembly.Module | null> | null = null
 export let pdStatus = 'not-loaded'
@@ -15,7 +17,7 @@ export function pdBytes(): Uint8Array {
 export function loadPd(): Promise<WebAssembly.Module | null> {
   if (!compiled) {
     pdStatus = 'loading'
-    compiled = Promise.resolve().then(() => WebAssembly.compile(pdBytes() as BufferSource)).then((m) => { setPdModule(m); pdStatus = 'ready'; return m }, (e: unknown) => { pdStatus = `failed: ${e instanceof Error ? e.message : String(e)}`; return null })
+    compiled = Promise.resolve().then(() => WebAssembly.compile(pdBytes() as BufferSource)).then((m) => { setPdModule(m); setPdPlanVerifier((pd, id) => { const r = verifyIslands(pd, id, m); return r.ok ? { ok: true, plan: r.plan } : { ok: false, why: r.why } }); pdStatus = 'ready'; return m }, (e: unknown) => { pdStatus = `failed: ${e instanceof Error ? e.message : String(e)}`; return null })
   }
   return compiled
 }
