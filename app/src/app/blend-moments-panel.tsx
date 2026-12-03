@@ -100,7 +100,7 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
         const [mine, theirs] = [await blendSync.state(nodeId), await blendSync.state(nodeId, path.trim())]
         if (!mine || !theirs) { setMsg('두 장면 상태를 읽지 못했어요(경로·장면 열림 확인)'); setFound(null); return }
         const ch = stateDiff(mine.state, theirs.state, node.blend!.exposed)
-        setFound(ch); setMsg(ch.length ? `고친 것 ${ch.length} · 옮길 수 있는 것 ${ch.filter((c) => c.adopt).length}` : '다른 점이 없어요')
+        setFound(ch); setSure(false); setMsg(ch.length ? `고친 것 ${ch.length} · 옮길 수 있는 것 ${ch.filter((c) => c.adopt).length}` : '다른 점이 없어요')
       }}>비교</button>
       {found && found.length > 0 && <>
         <ul aria-label="Blender에서 고친 것" style={{ margin: '4px 0' }}>
@@ -112,7 +112,7 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
           const r = res.ops.length ? store.dispatch({ id: `blend-adopt-${++n}`, label: 'Blender에서 고친 것 받아들이기', origin: 'user', ops: res.ops }) : null
           const t = changeTally(res.changes), left = res.changes.filter((c) => !c.adopt)
           setMsg(`${!r ? '받아들인 것 없음' : r.ok ? `받아들임 ${res.ops.length}` : `받아들이지 못했어요(${r.error.message})`} · 못 옮김 ${left.length} (${Object.entries(t).map(([k, v]) => `${KIND[k] ?? k} ${v.adopted}/${v.total}`).join(', ')})`)
-          setFound(left.length ? left : null)
+          setFound(left.length ? left : null); setSure(false)
         }}>옮길 수 있는 것 받아들이기</button>
         {found.some((c) => !c.adopt) && (!sure
           ? <button title="정점·면 고침처럼 명령으로 못 옮기는 것까지: 그 파일 그대로를 작품의 새 장면 사본으로(그 파일·원본은 그대로 · 실행 취소 한 칸 = 예전 사본)" onClick={() => setSure(true)}>이 파일 그대로 작품 장면으로(정점까지 · 실행 취소 한 칸)…</button>
