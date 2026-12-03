@@ -13,6 +13,7 @@ import { validScore, type LinkScore } from './link-performance.ts'
  */
 import type { GraphNode, Param, Port } from './types.ts'
 import { isStructEdit, structInverseProblem, structProblem, type StructEdit } from './blend-struct.ts'
+import { isMeshEdit, meshEditProblem, meshInverseProblem, type MeshEdit } from './blend-mesh.ts'
 
 /*
  * 사이드카 계약(loop/blend-sidecar.ts — 정본, 바꾸지 않음)과 **같은 모양**의 작품 쪽 형식. 층 규칙(model은 아래층 — loop를 보지 않음) 때문에 여기 다시 적고,
@@ -29,6 +30,8 @@ export type SidecarEdit =
   | { op: 'set-transform'; object: string; what: 'location' | 'rotation' | 'scale'; value: [number, number, number] }
   /** BLEND-ALL-01: 구조 편집(노드·수정자·재질·물체·숨김·부모) — model/blend-struct.ts */
   | StructEdit
+  /** D8-B·C: 메시 점·위상 편집 — model/blend-mesh.ts */
+  | MeshEdit
 export type MeasureName = 'area' | 'volume' | 'vertex-count' | 'bbox-height' | 'location-x' | 'location-y' | 'location-z'
 type Measure = { name: MeasureName }
 export interface BlendAsset { copy: string; source: { name: string; sha256: string }; blenderVersion: string; /** AI-BLEND-KEEP-01(loop/blend-sidecar.ts 정본 설명) */ kept?: { sha256: string; from: string } }
@@ -90,6 +93,7 @@ export function editProblem(e: unknown): string | null {
   if (!e || typeof e !== 'object') return '편집이 객체가 아님'
   const x = e as SidecarEdit
   if (isStructEdit(x)) return structProblem(x)
+  if (isMeshEdit(x)) return meshEditProblem(x)
   if (x.op === 'set-transform') return isText(x.object) && (x.what === 'location' || x.what === 'rotation' || x.what === 'scale') && Array.isArray(x.value) && x.value.length === 3 && x.value.every(isNum) ? null : 'set-transform: object·what(location·rotation·scale)·value[3]'
   if (!refOk((x as { ref?: unknown }).ref)) return '그룹 참조(object·modifier·group)가 없음'
   switch (x.op) {
@@ -102,6 +106,7 @@ export function editProblem(e: unknown): string | null {
 
 /** 되돌리는 짝이 맞는가(값 편집은 같은 자리 · 잇기는 반대 동작) */
 export function inverseProblem(edit: SidecarEdit, inverse: SidecarEdit): string | null {
+  if (isMeshEdit(edit) || isMeshEdit(inverse)) return isMeshEdit(edit) ? meshInverseProblem(edit, inverse) : '되돌리기가 같은 종류가 아님'
   if (isStructEdit(edit) || isStructEdit(inverse)) return isStructEdit(edit) ? structInverseProblem(edit, inverse) : '되돌리기가 같은 종류가 아님'
   const bad = editProblem(inverse); if (bad) return `되돌리기: ${bad}`
   if (edit.op === 'set-transform' || inverse.op === 'set-transform') return edit.op === 'set-transform' && inverse.op === 'set-transform' && inverse.object === edit.object && inverse.what === edit.what ? null : '되돌리기가 같은 물체의 같은 변환이 아님'

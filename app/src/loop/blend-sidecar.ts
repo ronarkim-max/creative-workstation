@@ -7,6 +7,7 @@
  */
 
 import type { CurvePoint, KeyRow, RampState, StructEdit } from '../model/blend-struct.ts'
+import type { MeshEdit, MeshRead } from '../model/blend-mesh.ts'
 import type { BakeReplyBody, BakeRequestBody, RtMeshFields, RtSceneFields, TracksReplyBody, TracksRequestBody } from './blend-rt.ts'
 export type * from './blend-rt.ts'
 
@@ -100,6 +101,8 @@ export type SidecarEdit =
   | { op: 'set-transform'; object: string; what: 'location' | 'rotation' | 'scale'; value: [number, number, number] }
   /** BLEND-ALL-01(더하기만): 구조 편집 — 정본 integrations/blender_struct_edit.py · 형식 model/blend-struct.ts. 보내기 전에 `invert`로 되돌리기를 받음 */
   | StructEdit
+  /** D8-B·C(더하기만): 메시 점·위상 편집 — 정본 integrations/blender_mesh_edit.py · 형식 model/blend-mesh.ts */
+  | MeshEdit
 
 /**
  * MOMENT-01(더하기만): 사람이 고칠 수 있는 장면 상태 전체(평문 · 이름순 · 1e-6 반올림) — 사이드카 `state` 답.
@@ -150,6 +153,8 @@ export type SidecarRequest =
   | { id: number; gen: Gen; type: 'invert'; edits: StructEdit[]; /** EXT-EDIT-IN-01: 편집마다 따로 답(거절은 errors · 최대 256) */ partial?: true }
   /** WORLD-TIME-01: 월드 타임라인 → 장면 프레임(frame_start + 초 × fps) — 보는 자리(편집 아님) */
   | { id: number; gen: Gen; type: 'frame'; seconds: number }
+  /** D8-B·C: 물체 하나의 실제 기본 메시(수정자 전) · try = 위상 연산을 버릴 사본에서 미리 시험(장면은 그대로) */
+  | { id: number; gen: Gen; type: 'mesh'; object: string; try?: Extract<MeshEdit, { op: 'mesh-op' }> }
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene; /** PERF-LINK-01(더하기만): 읽은 장면의 지문 */ hash?: string; same?: undefined }
@@ -167,6 +172,8 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'kept'; copy: string; sha256: string }
   | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean; /** CM-03 revert 답 */ reverted?: number; expected?: string; /** CMO-BTX restore 답 */ restored?: number; pins?: unknown[] }
   | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: (StructEdit | null)[]; /** partial일 때: 편집마다 거절 이유(null = 됨) */ errors?: (string | null)[] }
+  | ({ id: number; gen: Gen; ok: true; type: 'mesh'; try?: undefined } & MeshRead)
+  | { id: number; gen: Gen; ok: true; type: 'mesh'; object: string; try: { ok: true; note: string; counts: [number, number, number] } | { ok: false; why: string } }
   | { id: number; gen: Gen; ok: true; type: 'framed'; frame: number; fps: number; start: number; end: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 
