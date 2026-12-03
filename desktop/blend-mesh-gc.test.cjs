@@ -214,7 +214,7 @@ test('검토 REVISE 1: 저장 때 장부를 못 쓰면 보류 표식(다른 폴�
   const u = world(); await u.gc.touch(); u.put('ck-u.mesh.blend'); u.clock.t = T0 + DAY;
   const ubad = createMeshGc({ dir: () => u.mesh, fs: failing(['kept-refs', 'mesh-gc-hold']), now: () => u.clock.t });
   const ur = await ubad.recordSaved(Buffer.from('{"ckpt":"ck-u"}'));
-  assert.equal(ur.held, false);
+  assert.equal(ur.held, false); assert.deepEqual(ur.ckpts, ['ck-u']); // 화면이 이 이름들을 localStorage에(mesh-refs.ts keepMeshHold)
   assert.match((await ubad.status(all([]))).why, /장부를 못 썼어요/);
   // 표식이 깨짐 = 모름
   fs.writeFileSync(path.join(w.scenes, 'mesh-gc-hold.json'), '{nope');

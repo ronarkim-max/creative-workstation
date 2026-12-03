@@ -44,7 +44,7 @@ function createSaveDownload(io) {
       // D8-CKPT-LIFE: 저장하는 작품·라이브러리가 가리키는 메시 체크포인트를 장부에(쓰기 전에). 못 쓰면 저장은 하고 경고(정리는 보류 표식으로 막힘)
       const rec = io.recordSaved && !wav && /\.json$/i.test(name) ? await io.recordSaved(bytes).catch((e) => ({ status: 'error', why: String((e && e.message) || e) })) : null;
       io.write(where, bytes); state = 'completed';
-      return { ok: true, path: where, ...(rec && rec.status !== 'ok' ? { warning: `저장했어요 — 다만 이 작품이 쓰는 메시 기록을 장부에 못 적었어요(${rec.why || '이유 모름'}). ${rec.held === false ? '이번 실행에서는 메시 기록 정리를 멈춰요 — 앱 데이터 blend-scenes 폴더 권한을 확인하세요' : '메시 기록 정리가 이 기록들을 지우지 않게 표식을 남겼어요'}` } : {}) };
+      return { ok: true, path: where, ...(rec && rec.status !== 'ok' ? { warning: `저장했어요 — 다만 이 작품이 쓰는 메시 기록을 장부에 못 적었어요(${rec.why || '이유 모름'}). ${rec.held === false ? '이번 실행에서는 메시 기록 정리를 멈춰요 — 앱 데이터 blend-scenes 폴더 권한을 확인하세요' : '메시 기록 정리가 이 기록들을 지우지 않게 표식을 남겼어요'}`, ...(rec.held === false && Array.isArray(rec.ckpts) ? { held: false, ckpts: rec.ckpts } : {}) } : {}) };
     } finally {
       if (wav) await io.companion.wavDone(state, state === 'completed' ? where : null);
       if (project && io.projectEnd) io.projectEnd(state === 'completed');

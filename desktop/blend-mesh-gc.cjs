@@ -118,7 +118,7 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
     } catch (e) {
       const why = String((e && e.message) || e);
       try { await writeHold([...ckptsOfBytes(bytes)]); return { status: 'error', why, held: true }; } // 다시 켜도 보존(표식)
-      catch (h) { ledgerLost = `${why} · 보류 표식도 못 씀: ${String((h && h.message) || h)}`; return { status: 'error', why: ledgerLost, held: false }; } // 이번 실행 정리 전체를 멈춤
+      catch (h) { ledgerLost = `${why} · 보류 표식도 못 씀: ${String((h && h.message) || h)}`; return { status: 'error', why: ledgerLost, held: false, ckpts: [...ckptsOfBytes(bytes)] }; } // 이번 실행 정리 전체를 멈춤 · 화면이 ckpts를 localStorage에 남김(다시 켜도 참조 — 2차 검토)
     }
   });
 

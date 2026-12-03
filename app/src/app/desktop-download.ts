@@ -5,6 +5,7 @@
  * 다리가 없으면(브라우저·시험) 아무것도 안 바꿈. 순서 지킴: 먼저 누른 내려받기가 먼저 메인에 닿는다(WAV → .events.json 짝).
  */
 import { appNotice } from './app-notice.ts'
+import { keepMeshHold } from './mesh-refs.ts'
 type Save = (name: string, bytes: Uint8Array) => Promise<unknown>
 type Bridge = { saveDownload?: Save }
 
@@ -47,7 +48,7 @@ export function installDesktopDownload(bridge: Bridge | undefined, proto: { clic
   const send = (a: HTMLAnchorElement) => {
     const name = a.download, href = a.href
     const bytes = read(href); bytes.catch(() => undefined) // 지금 읽기 시작(blob 주소는 곧 풀림) · 보내기만 차례대로
-    chain = chain.then(async () => { const r = await save(name, new Uint8Array(await bytes)) as { warning?: unknown } | undefined; if (r && typeof r.warning === 'string') appNotice(r.warning) }) // D8-CKPT-LIFE: 저장은 됐지만 메시 기록 장부를 못 씀 — 알림.catch((e) => { console.error('저장하지 못했어요', e) })
+    chain = chain.then(async () => { const r = await save(name, new Uint8Array(await bytes)) as { warning?: unknown; held?: unknown; ckpts?: unknown } | undefined; if (r && r.held === false && Array.isArray(r.ckpts)) keepMeshHold(r.ckpts.filter((x): x is string => typeof x === 'string')); if (r && typeof r.warning === 'string') appNotice(r.warning) }) // D8-CKPT-LIFE: 저장은 됐지만 메시 기록 장부를 못 씀 — 알림.catch((e) => { console.error('저장하지 못했어요', e) })
   }
   const original = proto.click
   proto.click = function (this: HTMLAnchorElement) { if (isDesktopDownload(this)) send(this); else original.call(this) }

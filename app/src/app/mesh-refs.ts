@@ -9,6 +9,19 @@ let sources: (() => unknown[])[] = []
 export function registerMeshRefSource(f: () => unknown[]): () => void { sources = [...sources, f]; return () => { sources = sources.filter((x) => x !== f) } }
 
 const NAME = /^[A-Za-z0-9._-]{1,80}$/
+/**
+ * 2차 검토: 데스크톱이 장부도 보류 표식도 못 썼을 때(held:false — 디스크 가득 등) 그 저장의 체크포인트를 이 컴퓨터 저장소에 남김 → 다시 켜도 참조
+ * (아래 collectMeshRefs가 localStorage를 다 읽음) · 그 뒤 HOLD_RECENT_MS 동안은 정리 자체를 멈춤(complete 아님). 앱은 이 기록을 지우지 않음(체크포인트 이름은 늘 참조).
+ */
+export const MESH_HOLD_KEY = 'cw.meshHold.v1'
+export const HOLD_RECENT_MS = 30 * 24 * 60 * 60 * 1000
+export function keepMeshHold(ckpts: readonly string[], storage: Pick<Storage, 'getItem' | 'setItem'> | null = (() => { try { return globalThis.localStorage ?? null } catch { return null } })(), now = Date.now()) {
+  if (!storage) return
+  let old: { at?: number; refs?: { ckpt: string }[] } = {}
+  try { old = JSON.parse(storage.getItem(MESH_HOLD_KEY) ?? '{}') ?? {} } catch { old = {} }
+  const refs = [...new Set([...(old.refs ?? []).map((r) => r.ckpt), ...ckpts.filter((x) => NAME.test(x))])].map((ckpt) => ({ ckpt }))
+  try { storage.setItem(MESH_HOLD_KEY, JSON.stringify({ at: now, refs, why: '앱 데이터 폴더에 메시 기록 장부를 못 써서 남긴 참조 — 지우지 마세요' })) } catch { /* 저장소도 못 씀 — 남길 곳이 없음 */ }
+}
 const IN_TEXT = /ckpt\\*"\s*:\s*\\*"([A-Za-z0-9._-]{1,80})/g
 type StoreLike = { getSnapshot(): { document: unknown }; getHistory(): { past: readonly unknown[]; future: readonly unknown[] } }
 const isStore = (v: object): v is StoreLike => typeof (v as StoreLike).getSnapshot === 'function' && typeof (v as StoreLike).getHistory === 'function'
@@ -30,9 +43,11 @@ export function meshRefsOf(roots: readonly unknown[], out = new Set<string>()): 
   return out
 }
 /** 지금 화면이 가리키는 모든 체크포인트 + 다 읽었는가 */
-export function collectMeshRefs(storage: Pick<Storage, 'length' | 'key' | 'getItem'> | null = (() => { try { return globalThis.localStorage ?? null } catch { return null } })()): { refs: string[]; complete: boolean } {
+export function collectMeshRefs(storage: Pick<Storage, 'length' | 'key' | 'getItem'> | null = (() => { try { return globalThis.localStorage ?? null } catch { return null } })(), now = Date.now()): { refs: string[]; complete: boolean } {
   if (!sources.length || !storage) return { refs: [], complete: false } // 출처를 모르거나 이 컴퓨터 저장소를 못 읽으면 = 모름
   try {
+    const hold = storage.getItem(MESH_HOLD_KEY)
+    if (hold) { const at = Number((JSON.parse(hold) as { at?: unknown }).at); if (!Number.isFinite(at) || now - at < HOLD_RECENT_MS) return { refs: [], complete: false } } // 최근 앱 데이터 폴더 쓰기 실패 = 정리 멈춤
     const out = new Set<string>()
     for (const f of sources) meshRefsOf(f(), out)
     for (let i = 0; i < storage.length; i++) { const k = storage.key(i); const v = k === null ? null : storage.getItem(k); if (v) meshRefsOf([v], out) }

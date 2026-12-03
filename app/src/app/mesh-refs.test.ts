@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createDocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { blendSceneNode, type BlendAsset, type SidecarEdit } from '../model/blend.ts'
-import { collectMeshRefs, meshRefsOf, registerMeshRefSource } from './mesh-refs.ts'
+import { collectMeshRefs, HOLD_RECENT_MS, keepMeshHold, meshRefsOf, MESH_HOLD_KEY, registerMeshRefSource } from './mesh-refs.ts'
 
 const asset: BlendAsset = { copy: 'blend/t.blend', source: { name: 't.blend', sha256: 'a'.repeat(64) }, blenderVersion: '5.3.0' }
 const op = (ckpt: string) => ({ edit: { op: 'mesh-op', object: 'Tree', topo: 'a'.repeat(40), kind: 'merge', mode: 'vert', verts: [0, 1], ckpt } as SidecarEdit, inverse: { op: 'mesh-restore', object: 'Tree', ckpt } as SidecarEdit })
@@ -27,5 +27,16 @@ describe('D8-CKPT-LIFE 화면 참조', () => {
     expect(collectMeshRefs(mem({ 'cw.autosave': '{"project":"{\\"ckpt\\":\\"ck-b\\"}"}' }))).toEqual({ refs: ['ck-a', 'ck-b'], complete: true })
     off.push(registerMeshRefSource(() => { throw new Error('x') }))
     expect(collectMeshRefs(mem({})).complete).toBe(false)
+  })
+  it('2차 검토: 데스크톱이 장부·표식을 둘 다 못 씀(held:false) → 그 체크포인트를 이 컴퓨터 저장소에 → 다시 켜도(새 출처) 30일은 정리 멈춤 · 그 뒤에도 늘 참조', () => {
+    const o: Record<string, string> = {}
+    const st = { ...mem(o), setItem: (k: string, v: string) => { o[k] = v } }
+    keepMeshHold(['ck-lost', '../bad'], st, 1000)
+    keepMeshHold(['ck-two'], st, 2000)
+    expect(JSON.parse(o[MESH_HOLD_KEY]!).refs).toEqual([{ ckpt: 'ck-lost' }, { ckpt: 'ck-two' }])
+    off.push(registerMeshRefSource(() => [])) // 다시 켬: 화면 작품에는 그 체크포인트가 없음
+    expect(collectMeshRefs(mem(o), 2000 + HOLD_RECENT_MS - 1).complete).toBe(false)
+    expect(collectMeshRefs(mem(o), 2000 + HOLD_RECENT_MS)).toEqual({ refs: ['ck-lost', 'ck-two'], complete: true })
+    expect(collectMeshRefs(mem({ [MESH_HOLD_KEY]: '{"at":"x"}' })).complete).toBe(false) // 깨진 표식 = 멈춤
   })
 })
