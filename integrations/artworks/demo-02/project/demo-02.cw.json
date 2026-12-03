@@ -379,7 +379,49 @@
           "send": 0
         },
         "pd": {
-          "patch": "text 10 0 DEMO-02 - Pd and Blender move each other - edit the numbers in these boxes;\ntext 10 20 3D to sound: r cw_area = Orb area 0..1 -> pitch;\nobj 10 40 r cw_area;\nobj 10 65 expr 150 + 600*\\$f1;\nobj 10 90 osc~ 220;\ntext 200 20 slow swell of loudness;\nobj 200 40 osc~ 0.35;\nobj 200 65 *~ 0.5;\nobj 200 90 +~ 0.5;\nobj 10 120 *~;\nobj 10 150 *~ 0.2;\nobj 10 180 dac~;\ntext 200 130 sound to 3D: loudness 0..1 -> s cw_out_level -> Orb Swell;\nobj 200 150 env~ 2048;\nobj 200 175 expr min(1, max(0, (\\$f1 - 60) / 37));\nobj 200 200 s cw_out_level;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 6 0 7 0;\nconnect 7 0 8 0;\nconnect 4 0 9 0;\nconnect 8 0 9 1;\nconnect 9 0 10 0;\nconnect 10 0 11 0;\nconnect 10 0 11 1;\nconnect 9 0 13 0;\nconnect 13 0 14 0;\nconnect 14 0 15 0;\n"
+          "patch": "text 10 0 DEMO-02 - Pd and Blender move each other - edit the numbers in these boxes;\ntext 10 20 3D to sound: r cw_area = Orb area 0..1 -> pitch 150..750 Hz;\nobj 10 40 r cw_area;\nobj 10 65 * 600;\nobj 10 90 + 150;\nobj 10 115 osc~ 220;\ntext 200 20 slow swell of loudness;\nobj 200 40 osc~ 0.35;\nobj 200 65 *~ 0.5;\nobj 200 90 +~ 0.5;\nobj 10 145 *~;\nobj 10 175 *~ 0.2;\nobj 10 205 dac~;\ntext 200 130 sound to 3D: loudness 0..1 -> s cw_out_level -> Orb Swell;\nobj 200 150 env~ 2048;\nobj 200 175 - 60;\nobj 200 200 / 37;\nobj 200 225 clip 0 1;\nobj 200 250 s cw_out_level;\ntext 420 20 island 2: a quiet low drone - touches nothing above (no wire and no name);\nobj 420 40 osc~ 55;\nobj 420 65 *~ 0.03;\nobj 420 90 dac~;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\nconnect 7 0 8 0;\nconnect 8 0 9 0;\nconnect 5 0 10 0;\nconnect 9 0 10 1;\nconnect 10 0 11 0;\nconnect 11 0 12 0;\nconnect 11 0 12 1;\nconnect 10 0 14 0;\nconnect 14 0 15 0;\nconnect 15 0 16 0;\nconnect 16 0 17 0;\nconnect 17 0 18 0;\nconnect 20 0 21 0;\nconnect 21 0 22 0;\nconnect 21 0 22 1;\n",
+          "plan": {
+            "v": 1,
+            "policy": "suggest",
+            "islands": [
+              [
+                "20",
+                "21",
+                "22"
+              ],
+              [
+                "2",
+                "3",
+                "4",
+                "5",
+                "7",
+                "8",
+                "9",
+                "10",
+                "11",
+                "12",
+                "14",
+                "15",
+                "16",
+                "17",
+                "18"
+              ]
+            ],
+            "texts": [
+              "text 10 0 DEMO-02 - Pd and Blender move each other - edit the numbers in these boxes;\ntext 10 20 3D to sound: r cw_area = Orb area 0..1 -> pitch 150..750 Hz;\ntext 200 20 slow swell of loudness;\ntext 200 130 sound to 3D: loudness 0..1 -> s cw_out_level -> Orb Swell;\ntext 420 20 island 2: a quiet low drone - touches nothing above (no wire and no name);\nobj 420 40 osc~ 55;\nobj 420 65 *~ 0.03;\nobj 420 90 dac~;\nconnect 5 0 6 0;\nconnect 6 0 7 0;\nconnect 6 0 7 1;\n",
+              "\nobj 10 40 r cw_area;\nobj 10 65 * 600;\nobj 10 90 + 150;\nobj 10 115 osc~ 220;\nobj 200 40 osc~ 0.35;\nobj 200 65 *~ 0.5;\nobj 200 90 +~ 0.5;\nobj 10 145 *~;\nobj 10 175 *~ 0.2;\nobj 10 205 dac~;\nobj 200 150 env~ 2048;\nobj 200 175 - 60;\nobj 200 200 / 37;\nobj 200 225 clip 0 1;\nobj 200 250 s cw_out_level;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 3 0 7 0;\nconnect 6 0 7 1;\nconnect 7 0 8 0;\nconnect 8 0 9 0;\nconnect 8 0 9 1;\nconnect 7 0 10 0;\nconnect 10 0 11 0;\nconnect 11 0 12 0;\nconnect 12 0 13 0;\nconnect 13 0 14 0;\n"
+            ],
+            "engine": "pd-lite@d2d03bfb2e9208ad+isl1",
+            "fp": "1f9be0b8257786111f2ed38add2e",
+            "check": {
+              "frames": 12288,
+              "channels": 2,
+              "lines": 0,
+              "outs": 12,
+              "inputs": 8,
+              "audioIn": false
+            }
+          }
         }
       }
     ],

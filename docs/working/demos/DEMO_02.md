@@ -2,7 +2,7 @@
 
 장점: 소리와 3D가 한 프로그램 안에서 **서로** 움직인다(소리 → 3D 뒤에 3D → 소리). 어느 매체가 먼저라는 순서가 없고, 둘을 잇는 법칙은 사람이 글로 고치는 식 노드다.
 
-작품: `integrations/artworks/demo-02/` — `blender/demo-02.blend`(공 `Orb`, GN `D2_Orb` 입력 Swell) · `pd/demo-02.fudi`(앱 안 Pd 패치 — 사인 음 · 느린 크기 물결 · `[r cw_area]` → 음 높이 · `env~` → `[s cw_out_level]`) · `project/demo-02.cw.json`(짓기 글 `project/build_project.ts`).
+작품: `integrations/artworks/demo-02/` — `blender/demo-02.blend`(공 `Orb`, GN `D2_Orb` 입력 Swell) · `pd/demo-02.fudi`(앱 안 Pd 패치 — 사인 음 · 느린 크기 물결 · `[r cw_area]` → 음 높이 · `env~` → `[s cw_out_level]` · 12-04: 서로 닿지 않는 낮은 드론 한 덩어리) · `project/demo-02.cw.json`(짓기 글 `project/build_project.ts`).
 
 고리:
 - 소리 → 3D: Pd `[s cw_out_level]`(소리 크기 0..1) → 그물 받기 노드 → 식 노드 `x` → Orb **Swell**
@@ -15,10 +15,12 @@
 | 2 | 타임라인 재생 | 소리가 커졌다 작아지는 대로 공이 부풀고, 공이 커질수록 음이 올라감 |
 | 3 | 구조 → '작품 구성'에서 "Pd 소리 크기 → Orb Swell(그대로)" → 식 `x`를 `0`으로 → 식 적용 | 공이 작은 채로 멈춤(소리 → 3D 고리가 끊김) · 음도 낮게 고정 |
 | 4 | 실행 취소 한 번 | 식 `x` — 다시 서로 움직임 |
+| 5 (12-04 · P3/D2) | 정지 → 음악 → 'Pd 숨 Pure Data' → Pd 구조 칸 '실행 섬 계획' | "섬 2개로 적용됨(검증한 지문 그대로)" — 고리 덩어리와 드론 덩어리가 **엔진 둘로 따로** 돎(처리기 상태 "섬 2개로 도는 중") · 검증 12288프레임 비트까지 같음(`demo-02-4-islands.png`) · '되돌리기'/실행 취소 한 칸이면 원래 엔진 하나 |
 
 ## 재현 시험
 `app/e2e/demos-real.spec.ts` › DEMO-02(check:real 묶음). 진짜 Electron + 진짜 bpy 사이드카 + 앱 안 Pd wasm. 숫자: `app/.check/demo-02.json`.
 2026-12-02 VM: 통과 1.8분 · 재생 15초에 Pd 소리 크기 69값(0..1.0) · 진짜 면적 73값(1.99..40.4) · Pd `cw_area` 69값(면적 맵과 5자리 일치) · 놓침 0 ·
 식 0 → 면적 1값(1.99) · 실행 취소 → 면적 44값 · 화면 오류 0.
+12-04: 짓기 글이 제안기(`applicableIslands`)의 섬 2개를 **진짜 Pd wasm**으로 원래 계획과 같은 입력으로 그려 비교(`verifyIslands` — 화면 '적용(검증 뒤)'과 같은 함수)한 뒤에만 `MusicPd.plan`(지문 `1f9be0b8257786111f2ed38add2e`)을 한 칸 명령으로 채택. 패치의 `[expr]` 둘은 제안기가 못 나누는 상자라 같은 계산의 바닐라 상자(`* 600`·`+ 150` · `- 60`·`/ 37`·`clip 0 1`)로 바꿈. 5단계 종단 시험은 Linux Electron이 없어 **아직 안 돌림**.
 
 확인 못 함: 소리를 귀로 듣기 · Windows 배포본. VM 그림에서는 3D 메시가 화면 사진에 안 찍힌다(기존 INTERPLAY 증거 그림도 같음 — VM 소프트웨어 GL 쪽으로 보임, PC에서 확인).

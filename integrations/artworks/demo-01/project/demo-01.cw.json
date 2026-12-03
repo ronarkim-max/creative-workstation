@@ -32,8 +32,8 @@
         "params": [],
         "feedthrough": []
       },
-      "node-blend-50a1f2c8-demo01": {
-        "id": "node-blend-50a1f2c8-demo01",
+      "node-blend-dc0f57d9-demo01": {
+        "id": "node-blend-dc0f57d9-demo01",
         "kind": "visual",
         "label": "내장 Blender 장면 · demo-01.blend",
         "mock": false,
@@ -100,6 +100,42 @@
             ]
           },
           {
+            "id": "m:Plinth:area",
+            "label": "Plinth 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Plinth:bbox-height",
+            "label": "Plinth 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Plinth:location-z",
+            "label": "Plinth 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Plinth:vertex-count",
+            "label": "Plinth 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
             "id": "image",
             "label": "평가 메시",
             "direction": "out",
@@ -125,10 +161,10 @@
         "feedthrough": [],
         "blend": {
           "asset": {
-            "copy": "50a1f2c812067997d5e9a56422c4975b22d181f40f6c0d3d125924ee2964c1ac.blend",
+            "copy": "dc0f57d9f1b5bb1c921d93eb1dff58ac09c669da5737d58d795c194d0bd4c40d.blend",
             "source": {
               "name": "demo-01.blend",
-              "sha256": "50a1f2c812067997d5e9a56422c4975b22d181f40f6c0d3d125924ee2964c1ac"
+              "sha256": "dc0f57d9f1b5bb1c921d93eb1dff58ac09c669da5737d58d795c194d0bd4c40d"
             },
             "blenderVersion": "5.3.0"
           },
@@ -158,7 +194,7 @@
     },
     "nodeOrder": [
       "node-result",
-      "node-blend-50a1f2c8-demo01"
+      "node-blend-dc0f57d9-demo01"
     ],
     "edges": {},
     "edgeOrder": []
@@ -169,7 +205,7 @@
         "x": 900,
         "y": 400
       },
-      "node-blend-50a1f2c8-demo01": {
+      "node-blend-dc0f57d9-demo01": {
         "x": 80,
         "y": 400
       }

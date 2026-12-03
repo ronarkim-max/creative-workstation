@@ -1,7 +1,7 @@
 {
  "file": {
   "name": "demo-01.blend",
-  "sha256": "50a1f2c812067997d5e9a56422c4975b22d181f40f6c0d3d125924ee2964c1ac",
+  "sha256": "dc0f57d9f1b5bb1c921d93eb1dff58ac09c669da5737d58d795c194d0bd4c40d",
   "blenderVersion": "5.3.0"
  },
  "objects": [
@@ -15,6 +15,11 @@
      "group": "D1_Tower"
     }
    ]
+  },
+  {
+   "name": "Plinth",
+   "type": "MESH",
+   "modifiers": []
   },
   {
    "name": "Key",

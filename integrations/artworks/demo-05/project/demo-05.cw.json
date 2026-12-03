@@ -359,7 +359,7 @@
           "send": 0
         },
         "pd": {
-          "patch": "text 10 0 DEMO-05 - live input: OSC /cw/td/touch 0..1 -> pitch and loudness - edit freely;\nobj 10 30 r cw_td_touch;\nobj 10 55 clip 0 1;\nobj 10 80 pack f 30;\nobj 10 105 line 0 10;\nobj 10 135 expr 200 + 800*\\$f1;\nobj 10 165 osc~ 200;\nobj 160 135 sig~;\nobj 10 195 *~;\nobj 10 220 *~ 0.3;\nobj 10 250 dac~;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 4 0 7 0;\nconnect 6 0 8 0;\nconnect 7 0 8 1;\nconnect 8 0 9 0;\nconnect 9 0 10 0;\nconnect 9 0 10 1;\n"
+          "patch": "text 10 0 DEMO-05 - live input: OSC /cw/td/touch 0..1 -> pitch and loudness - edit freely;\nobj 10 30 r cw_td_touch;\nobj 10 55 clip 0 1;\nobj 10 80 pack f 30;\nobj 10 105 line 0 10;\nobj 10 135 expr 200 + 800*\\$f1;\nobj 10 165 osc~ 200;\nobj 160 135 sig~;\nobj 10 195 *~;\nobj 10 220 *~ 0.3;\nobj 10 250 dac~;\ntext 160 30 event: each time the hand goes up past 0.5 -> one bang -> s cw_out_tap (the app counts the bangs);\nobj 160 55 > 0.5;\nobj 160 80 change;\nobj 160 105 sel 1;\nobj 160 130 s cw_out_tap;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 4 0 7 0;\nconnect 6 0 8 0;\nconnect 7 0 8 1;\nconnect 8 0 9 0;\nconnect 9 0 10 0;\nconnect 9 0 10 1;\nconnect 1 0 12 0;\nconnect 12 0 13 0;\nconnect 13 0 14 0;\nconnect 14 0 15 0;\n"
         }
       }
     ],
