@@ -66,6 +66,7 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
   const [msg, setMsg] = useState('')
   const [path, setPath] = useState('')
   const [found, setFound] = useState<StateChange[] | null>(null)
+  const [sure, setSure] = useState(false) // D8-A: 파일 통째로 바꾸기 전 한 번 더(작품 편집 기록이 지워짐)
   if (!node?.blend) return null
   const moments = node.blend.moments ?? []
   const putMoments = (next: BlendMomentRecord[], label: string) => store.dispatch({ id: `blend-moments-${++n}`, label, origin: 'user', ops: [{ type: 'blend.moments', args: { nodeId, moments: next.length ? next : null } }] })
@@ -94,7 +95,7 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
     </ul>
     <details><summary>Blender에서 고친 파일 받아들이기</summary>
       <p className="muted">Blender 창에서 고쳐 저장한 .blend의 절대 경로 — 읽기만 해요(그 파일·원본 사본은 그대로).</p>
-      <input aria-label="고친 .blend 경로" value={path} onChange={(e) => setPath(e.currentTarget.value)} style={{ width: '60%' }} />
+      <input aria-label="고친 .blend 경로" value={path} onChange={(e) => { setPath(e.currentTarget.value); setFound(null); setSure(false) }} style={{ width: '60%' }} />
       <button disabled={!/\.blend$/i.test(path.trim())} onClick={async () => {
         const [mine, theirs] = [await blendSync.state(nodeId), await blendSync.state(nodeId, path.trim())]
         if (!mine || !theirs) { setMsg('두 장면 상태를 읽지 못했어요(경로·장면 열림 확인)'); setFound(null); return }
@@ -113,10 +114,10 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
           setMsg(`${!r ? '받아들인 것 없음' : r.ok ? `받아들임 ${res.ops.length}` : `받아들이지 못했어요(${r.error.message})`} · 못 옮김 ${left.length} (${Object.entries(t).map(([k, v]) => `${KIND[k] ?? k} ${v.adopted}/${v.total}`).join(', ')})`)
           setFound(left.length ? left : null)
         }}>옮길 수 있는 것 받아들이기</button>
-        {found.some((c) => !c.adopt) && <button title="정점·면 고침처럼 명령으로 못 옮기는 것까지: 그 파일 그대로를 작품의 새 장면 사본으로(위 차이 전부가 들어감 · 그 파일·원본은 그대로 · 실행 취소 한 칸 = 예전 사본)" onClick={async () => {
-          const r = await adoptWholeFile(store, nodeId, path.trim())
-          setMsg(r); if (r.startsWith('이 파일 그대로')) setFound(null)
-        }}>이 파일 그대로 작품 장면으로(정점까지 · 실행 취소 한 칸)</button>}
+        {found.some((c) => !c.adopt) && (!sure
+          ? <button title="정점·면 고침처럼 명령으로 못 옮기는 것까지: 그 파일 그대로를 작품의 새 장면 사본으로(그 파일·원본은 그대로 · 실행 취소 한 칸 = 예전 사본)" onClick={() => setSure(true)}>이 파일 그대로 작품 장면으로(정점까지 · 실행 취소 한 칸)…</button>
+          : <p role="alert">위 차이 {found.length}개가 <b>전부</b> 들어가요(앱에서 바꾼 것이 그 파일에 없으면 되돌아감 · 작품 편집 기록 {node.blend.edits.length}개는 이 파일로 대신해 지워짐). 비교한 뒤 그 파일을 다시 저장했다면 먼저 다시 비교하세요.{' '}
+            <button onClick={async () => { const r = await adoptWholeFile(store, nodeId, path.trim()); setMsg(r); setSure(false); if (r.startsWith('이 파일 그대로')) setFound(null) }}>그래도 이 파일 그대로</button> <button onClick={() => setSure(false)}>그만</button></p>)}
       </>}
     </details>
     {msg && <p role="status" className="muted">{msg}</p>}

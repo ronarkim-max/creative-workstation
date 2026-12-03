@@ -192,13 +192,16 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     try {
       const src = arg && typeof arg === 'object' ? arg.path : null;
       if (typeof src !== 'string' || !path.isAbsolute(src) || !src.toLowerCase().endsWith('.blend')) return { status: 'error', why: '.blend 파일의 절대 경로가 아니에요' };
-      const st = fs.statSync(src);
-      if (!st.isFile()) return { status: 'error', why: '파일이 아니에요' };
+      const st = fs.lstatSync(src);
+      if (st.isSymbolicLink() || !st.isFile()) return { status: 'error', why: '파일이 아니에요(바로 가기·링크는 안 받아요)' };
       if (st.size > MAX_BLEND_BYTES) return { status: 'error', why: '파일이 너무 커요(2GB 넘음)' };
+      const head = Buffer.alloc(7), fd = fs.openSync(src, 'r'); try { fs.readSync(fd, head, 0, 7, 0); } finally { fs.closeSync(fd); }
+      const zstd = head[0] === 0x28 && head[1] === 0xb5 && head[2] === 0x2f && head[3] === 0xfd, gz = head[0] === 0x1f && head[1] === 0x8b; // Blender 압축 저장(zstd·옛 gzip)
+      if (head.toString('latin1') !== 'BLENDER' && !zstd && !gz) return { status: 'error', why: 'Blender 파일이 아니에요(머리글 BLENDER·압축 머리글 없음)' };
       const sha = await sha256(src);
       fs.mkdirSync(dir, { recursive: true });
       const copy = `${sha}.blend`, dest = path.join(dir, copy);
-      if (!fs.existsSync(dest)) { const tmp = `${dest}.${process.pid}.tmp`; fs.copyFileSync(src, tmp); fs.renameSync(tmp, dest); }
+      if (!fs.existsSync(dest)) { const tmp = `${dest}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`; fs.copyFileSync(src, tmp); fs.renameSync(tmp, dest); }
       if ((await sha256(dest)) !== sha) return { status: 'error', why: '사본이 그 파일과 달라요(복사 실패)' };
       return { status: 'ok', copy, sha256: sha };
     } catch (e) { return { status: 'error', why: String(e && e.message || e) }; }

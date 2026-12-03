@@ -198,6 +198,7 @@ test('TIDE-SKILLS2-01 typedMeshes vertexScalar: base64·배열 모두 같은 값
 test('D8-A adoptFile: Blender 창에서 고쳐 저장한 파일을 그대로 지문 사본으로 · 그 파일은 읽기만 · 잘못된 경로는 거절', async () => {
   const { root, dir, store } = setup();
   const edited = path.join(root, 'edited.blend'); fs.writeFileSync(edited, 'BLENDER-edited-vertices');
+  const notBlend = path.join(root, 'fake.blend'); fs.writeFileSync(notBlend, 'hello');
   const before = fs.readFileSync(edited), mtime = fs.statSync(edited).mtimeMs, sha = crypto.createHash('sha256').update(before).digest('hex');
   assert.deepEqual(await store.adoptFile({ path: edited }), { status: 'ok', copy: `${sha}.blend`, sha256: sha });
   assert.deepEqual(fs.readFileSync(path.join(dir, `${sha}.blend`)), before);
@@ -205,4 +206,7 @@ test('D8-A adoptFile: Blender 창에서 고쳐 저장한 파일을 그대로 지
   assert.equal((await store.adoptFile({ path: 'edited.blend' })).status, 'error');
   assert.equal((await store.adoptFile({ path: path.join(root, 'x.txt') })).status, 'error');
   assert.equal((await store.adoptFile({ path: path.join(root, 'none.blend') })).status, 'error');
+  assert.match((await store.adoptFile({ path: notBlend })).why, /BLENDER/);
+  const z = path.join(root, 'z.blend'); fs.writeFileSync(z, Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 1, 2, 3, 4])); assert.equal((await store.adoptFile({ path: z })).status, 'ok'); // 압축 저장도 받음
+  const link = path.join(root, 'link.blend'); fs.symlinkSync(edited, link); assert.match((await store.adoptFile({ path: link })).why, /링크/);
 });
