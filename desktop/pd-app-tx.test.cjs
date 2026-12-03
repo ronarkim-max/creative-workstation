@@ -16,7 +16,7 @@ function fakeScreen(patch, probePd) {
   const s = { patch, history: [], sent: [] };
   s.ask = async (q) => {
     if (q.op === 'patch') return { ok: true, track: 't1', patch: s.patch };
-    if (q.op === 'probe') { await probePd.fudi(`__send pd-canvas clear;\n${q.patch}`); const g = await probePd.graph(); return { ok: true, graph: JSON.stringify({ dsp: 1, objects: g.objects.map(({ i, kind, x, y, in: a, out, ok, text }) => ({ i, kind, x, y, in: a, out, ok, text })), connections: g.connections }) }; } // 앱 wasm 그래프 꼴(신호 정보 없음)
+    if (q.op === 'probe') { await probePd.fudi(`clear;\n${q.patch}`) /* 화면 흉내: 맨 위는 평평한 글(엔진이 __send pd-canvas를 막음) */; const g = await probePd.graph(); return { ok: true, graph: JSON.stringify({ dsp: 1, objects: g.objects.map(({ i, kind, x, y, in: a, out, ok, text }) => ({ i, kind, x, y, in: a, out, ok, text })), connections: g.connections }) }; } // 앱 wasm 그래프 꼴(신호 정보 없음)
     if (q.op === 'set') { if (q.expect !== s.patch) return { ok: false, error: '사람이 그새 Pd 패치를 고쳤어요' }; s.history.push(s.patch); s.patch = q.patch; return { ok: true, track: 't1' }; }
     return { ok: false, error: q.op };
   };

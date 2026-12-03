@@ -5,7 +5,7 @@
  *  - serve: engine/puredata-lite/pd_serve.c(pd-serve, 같은 Pd C)를 자식 프로세스로 — 제자리 지우기·옮기기·저장 글·되돌리기·probe·배열 읽기·그리기.
  *  - fudiOnly(caps 축소): FUDI 글만 보낼 수 있는 길(설치한 Pd MCP의 [netreceive]·앱 안 wasm 다리). 지우기·고치기는 그 캔버스를 지우고
  *    구조에서 다시 짓는다(graph → FUDI). 이 경우 다시 지은 상자의 실행 상태(위상·[f] 값)는 처음으로 돌아간다 — 정직하게 caps.rebuild로 알림.
- * FUDI dynamic patching: "__send pd-<캔버스> obj x y …;" · "connect a o b i" · "__dsp 1" (pd_engine.c pde_fudi와 같은 뜻 = jfboisvenue mcp_host.pd).
+ * FUDI dynamic patching: 맨 위 "obj x y …;"(평평한 글) · 하위 "__send pd-<캔버스> obj x y …;" · "connect a o b i" · "__dsp 1" (pd_engine.c pde_fudi와 같은 뜻 = jfboisvenue mcp_host.pd).
  * 오디오 스레드: pd-serve는 한 스레드에서 조작과 그리기를 차례로 한다(조작이 그리기 블록 도중에 끼지 않음). 이 파일은 파일을 쓰지 않는다.
  */
 const { spawn } = require('node:child_process');
@@ -81,11 +81,17 @@ class PdServe {
 }
 
 const canvasName = (c) => (c === 'main' || c === undefined ? MAIN : c);
+/**
+ * 캔버스에 보내는 FUDI 한 문장. 맨 위(pd-canvas)는 이름 없이 평평한 글로(pde_fudi가 pd-canvas로 보냄) — 엔진은 D1 2차 검토 N1부터
+ * `__send pd-canvas …`를 막는다(숨은 host·사용자 캔버스 자체를 건드리지 않게). 하위 패치(pd-<이름>)는 예전처럼 `__send`.
+ * (12-03 FIX-PD-SERVE-SEND · 사용자 '코드로': 어댑터가 막힌 길로 보내 진짜 Pd에 상자가 0개로 남던 회귀)
+ */
+const toCanvas = (cv, rest) => (cv === MAIN ? `${rest};` : `__send ${cv} ${rest};`);
 /** FUDI 한 문장(상자 만들기) — 캔버스 이름으로 바로 */
 function createFudi(canvas, kind, text, x, y) {
   const body = kind === 'floatatom' ? 'floatatom' : kind;
   const rest = kind === 'floatatom' ? ' 5 0 0 0 - - - 0' : text ? ` ${text}` : '';
-  return `__send ${canvas} ${body} ${x} ${y}${rest};`;
+  return toCanvas(canvas, `${body} ${x} ${y}${rest}`);
 }
 
 /** 공통 조작 계층의 Pd 어댑터. pd = PdServe(또는 같은 함수를 가진 길). opts.fudiOnly = 지우기·옮기기·저장 없는 길처럼 흉내(시험·호환) */
@@ -137,7 +143,7 @@ function pdAdapter(pd, opts = {}) {
       for (const p of plan) {
         const cv = canvasName(p.canvas);
         if (p.op === 'create') batch.push(createFudi(cv, p.kind, p.text, p.x, p.y));
-        else if (p.op === 'connect' || p.op === 'disconnect') batch.push(`__send ${cv} ${p.op} ${p.c.join(' ')};`);
+        else if (p.op === 'connect' || p.op === 'disconnect') batch.push(toCanvas(cv, `${p.op} ${p.c.join(' ')}`));
         else if (p.op === 'send') batch.push(`__send ${p.receiver}${p.atoms.length ? ' ' + p.atoms.join(' ') : ''};`);
         else if (p.op === 'dsp') batch.push(`__dsp ${p.on ? 1 : 0};`);
         else if (p.op === 'delete' || p.op === 'edit' || p.op === 'move') {
@@ -147,7 +153,7 @@ function pdAdapter(pd, opts = {}) {
           else await pd.del(cv, p.index);
           if (p.op === 'edit') {
             batch.push(createFudi(cv, p.kind, p.text, p.x, p.y));
-            for (const c of p.reconnect) batch.push(`__send ${cv} connect ${c.join(' ')};`);
+            for (const c of p.reconnect) batch.push(toCanvas(cv, `connect ${c.join(' ')}`));
           }
         }
         await step();
@@ -172,10 +178,10 @@ function arrayNames(text) {
 /** FUDI만 되는 길의 지우기: 캔버스 구조를 읽어 그 상자 없이 다시 짓기(번호는 뒤가 하나씩 당겨짐 — Pd 제자리 지우기와 같은 결과) */
 async function rebuildWithout(pd, canvas, index) {
   const g = await pd.graph(canvas);
-  const lines = [`__send ${canvas} clear;`];
+  const lines = [toCanvas(canvas, 'clear')];
   g.objects.forEach((o, j) => { if (j === index) return; lines.push(createFudi(canvas, o.kind === 'atom' ? 'floatatom' : o.kind === 'other' ? 'text' : o.kind, o.text, o.x, o.y)); });
   const sh = (k) => (k > index ? k - 1 : k);
-  for (const [a, o, b, i] of g.connections) if (a !== index && b !== index) lines.push(`__send ${canvas} connect ${sh(a)} ${o} ${sh(b)} ${i};`);
+  for (const [a, o, b, i] of g.connections) if (a !== index && b !== index) lines.push(toCanvas(canvas, `connect ${sh(a)} ${o} ${sh(b)} ${i}`));
   await pd.fudi(lines.join('\n'));
 }
 

@@ -82,7 +82,7 @@ function serveEngine(bin = process.env.PD_SERVE || DEFAULT_BIN) {
   const pd = new PdServe(bin);
   return {
     pd,
-    probe: async (patch) => { await pd.fudi(`__send ${MAIN} clear;\n${patch}`); return pd.graph(MAIN); },
+    probe: async (patch) => { await pd.fudi(`clear;\n${patch}`); /* 맨 위는 평평한 글로(엔진이 __send pd-canvas를 막음 — patch-control-pd toCanvas) */ return pd.graph(MAIN); },
     canon: async (kind, text) => JSON.parse(await pd.text('CANON', `${kind} ${text}`)),
     close: () => pd.close(),
   };
