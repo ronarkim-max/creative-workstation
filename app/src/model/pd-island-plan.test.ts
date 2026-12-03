@@ -3,7 +3,7 @@
  * D2-T01(숨은 공유·동기 경계 안 자름 — 제안기 + 실행 제약) · T04(못 하면 원래 계획) · T05(채택 전 미적용) · T06(적용 Undo 한 칸) · 원본 바이트 그대로.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { fastFp, islandRun, planFp, planShapeProblems, refreshPdPlans, setPdPlanVerifier, PD_ENGINE_ID, type PdIslandPlan } from './pd-island-plan.ts'
+import { fastFp, islandRun, planFp, planShapeProblems, refreshPdPlans, samePartition, setPdPlanVerifier, PD_ENGINE_ID, type PdIslandPlan } from './pd-island-plan.ts'
 import { applicableIslands, execLimits, splitIslands } from './pd-island-split.ts'
 import { pdStoreProblems, withSource, type PdStore } from './pd-defs.ts'
 import { pdProblems, type MusicPd } from './music-pd.ts'
@@ -72,12 +72,25 @@ describe('D2-T05 제안 우선 — 채택 전 미적용 · D2-T04 못 맞추면 
   it('편집 뒤(같은 명령 안): 다시 검증할 엔진이 없으면 stale · 검증기가 맞다면 새 섬 · 지문이 맞으면 그대로', () => {
     const pd: MusicPd = { patch: FLAT }; pd.plan = planFor(pd)
     const same = [{ id: 't', pd }]; expect(refreshPdPlans(same)).toBe(same)
-    const edited = { patch: FLAT + '\nobj 200 10 osc~ 5;\nobj 200 40 dac~;\nconnect 5 0 6 0;', plan: pd.plan }
-    expect(refreshPdPlans([{ id: 't', pd: edited }])[0]!.pd.plan).toMatchObject({ stale: expect.stringContaining('엔진이 없어요') })
+    const inside = { patch: FLAT.replace('phasor~ 3', 'phasor~ 5') + '\nobj 99 99 print x;\nconnect 4 0 5 0;', plan: pd.plan } // 같은 나눔(섬 안에 상자 더함)
+    const split3 = { patch: FLAT + '\nobj 200 10 osc~ 5;\nobj 200 40 dac~;\nconnect 5 0 6 0;', plan: pd.plan } // 새 덩어리 → 섬 셋
+    expect(refreshPdPlans([{ id: 't', pd: inside }])[0]!.pd.plan).toMatchObject({ stale: expect.stringContaining('판정 불가') }) // wasm 안 실림
     setPdPlanVerifier((x) => ({ ok: true, plan: planFor(x) }))
-    expect(refreshPdPlans([{ id: 't', pd: edited }])[0]!.pd.plan!.islands).toHaveLength(3)
+    const kept = refreshPdPlans([{ id: 't', pd: inside }])[0]!.pd.plan!
+    expect(kept.stale).toBeUndefined(); expect(kept.islands).toEqual([['0', '1'], ['2', '3', '4', '5']])
+    expect(refreshPdPlans([{ id: 't', pd: split3 }])[0]!.pd.plan!.stale).toMatch(/나눔이 바뀜\(섬 2개 → 3개/) // 다른 나눔은 사람이(T05)
+    expect(refreshPdPlans([{ id: 't', pd: { patch: FLAT, plan: { ...pd.plan, engine: 'pd-lite@old' } } }])[0]!.pd.plan!.stale).toMatch(/엔진 판이 바뀜/) // 엔진 판 → 관계없는 편집에도 저절로 다시 채택 안 함
     setPdPlanVerifier(() => ({ ok: false, why: '출력 표본이 달라요' }))
-    expect(refreshPdPlans([{ id: 't', pd: edited }])[0]!.pd.plan!.stale).toMatch(/출력 표본/)
+    expect(refreshPdPlans([{ id: 't', pd: inside }])[0]!.pd.plan!.stale).toMatch(/출력 표본/)
+  })
+})
+
+describe('같은 나눔 판정', () => {
+  it('섬 수·구성 같음(덧붙임 됨) · 번호 사라짐·합침·나눔은 다름', () => {
+    expect(samePartition([['0', '1'], ['2']], [['2', '5'], ['0', '1']])).toBe(true)
+    expect(samePartition([['0', '1'], ['2']], [['0'], ['1', '2']])).toBe(false)
+    expect(samePartition([['0', '1'], ['2']], [['0', '1', '2']])).toBe(false)
+    expect(samePartition([['0', '1'], ['3']], [['0', '1'], ['2']])).toBe(false)
   })
 })
 

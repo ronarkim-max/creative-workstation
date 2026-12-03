@@ -72,18 +72,19 @@ export function masterDsp(sampleRate) {
   // 고리는 2배 길이(같은 값을 w와 w+T에 씀) — 읽을 때 나머지 연산 없이 이어진 T칸
   const hL = new Float64Array(2 * T), hR = new Float64Array(2 * T); let hw = 0
   const dL = new Float32Array(LAT), dR = new Float32Array(LAT); let dw = 0
-  const dqV = new Float64Array(W + 1), dqI = new Float64Array(W + 1); let dqH = 0, dqN = 0, ti = 0
-  let rel = 1
-  const box = new Float64Array(B); let bw = 0, bsum = B
+  const dqV = new Float64Array(W + 1), dqI = new Float64Array(W + 1); let dqH = 0, dqN = 0
+  // 표본마다 바뀌는 실수 상태는 닫힘 변수(let)가 아니라 Float64Array 칸에(검토 P3-2: 닫힘 안 실수 let은 대입마다 V8 수 상자를 새로 만들어
+  // 평상시 블록마다 ~10 KB 할당 — 코드 배치에 따라 최적화가 달라져 시험이 흔들렸음). 값은 float64 그대로라 비트까지 같음.
+  // 0 rel(놓기) · 1 bsum(상자 합) · 2 grMin · 3 acc(계량 합) · 4 tpMax · 5 tpAll · 6 ti(표본 번호 — 6시간 넘어도 수 상자 없게)
+  const S = new Float64Array(7); S[0] = 1; S[1] = B; S[2] = 1
+  const box = new Float64Array(B); let bw = 0
   for (let i = 0; i < B; i++) box[i] = 1
-  let grMin = 1
 
   // ---------------------------------------------------------------- 계량(출력 뒤)
   const kz = new Float64Array(8) // 채널별 셸프 z1 z2 · 고역 z1 z2
   const BLK = Math.round(SR / 10)
-  const ring = new Float64Array(30); let rn = 0, rw = 0, acc = 0, accN = 0
+  const ring = new Float64Array(30); let rn = 0, rw = 0, accN = 0
   const mL = new Float64Array(2 * T), mR = new Float64Array(2 * T); let mw = 0
-  let tpMax = 0, tpAll = 0
 
   function set(cfg) {
     clipOn = !!(cfg && cfg.clipOn); clipAt = cfg && cfg.clipAt > 0 ? cfg.clipAt : 0.8; clipW = cfg && cfg.clipW > 0 ? cfg.clipW : 0.2
@@ -94,72 +95,84 @@ export function masterDsp(sampleRate) {
     if (limOn && !was) reset()
   }
   function reset() {
-    hL.fill(0); hR.fill(0); hw = 0; dL.fill(0); dR.fill(0); dw = 0; dqH = 0; dqN = 0; rel = 1; box.fill(1); bw = 0; bsum = B
+    hL.fill(0); hR.fill(0); hw = 0; dL.fill(0); dR.fill(0); dw = 0; dqH = 0; dqN = 0; S[0] = 1; box.fill(1); bw = 0; S[1] = B
   }
-  // 고리 h(최신이 hw−1)에서 보간 구간(c, c+1)의 세 위상 값 중 최대 절댓값. c = 최신 − T/2.
-  function interpMax(h, w) {
-    let a = 0, b = 0, c = 0
-    for (let j = 0; j < T; j++) { const x = h[w + j]; a += P1[j] * x; b += P2[j] * x; c += P3[j] * x }
-    a = Math.abs(a); b = Math.abs(b); c = Math.abs(c)
-    return a > b ? (a > c ? a : c) : b > c ? b : c
-  }
-  const clip = (x) => { const a = Math.abs(x); if (a <= clipAt) return x; stats.clipped++; return Math.sign(x) * (clipAt + clipW * Math.tanh((a - clipAt) / clipW)) }
-  function biq(c, x, z, o) { const y = c[0] * x + z[o]; z[o] = c[1] * x - c[3] * y + z[o + 1]; z[o + 1] = c[2] * x - c[4] * y; return y }
-  function meter(l, r) {
-    const kl = biq(K.hp, biq(K.shelf, l, kz, 0), kz, 2), kr = biq(K.hp, biq(K.shelf, r, kz, 4), kz, 6)
-    acc += kl * kl + kr * kr; accN++
-    if (accN >= BLK) { ring[rw] = acc / accN; rw = (rw + 1) % 30; if (rn < 30) rn++; acc = 0; accN = 0 }
-    mL[mw] = l; mL[mw + T] = l; mR[mw] = r; mR[mw + T] = r; mw = (mw + 1) % T
-    let p = Math.abs(l) > Math.abs(r) ? Math.abs(l) : Math.abs(r)
-    const il = interpMax(mL, mw), ir = interpMax(mR, mw)
-    if (il > p) p = il; if (ir > p) p = ir
-    if (p > tpMax) tpMax = p
-    if (p > tpAll) tpAll = p
-  }
-
-  /** 표본 하나(float64 그대로 — 예전 한계와 비트까지 같게): 클립 → 리미터 → 계량. 결과는 io.l·io.r(할당 없음). */
-  const io = { l: 0, r: 0 }
-  function step(l, r) {
-    if (clipOn) { l = clip(l); r = clip(r) }
-    if (limOn) {
-      hL[hw] = l; hL[hw + T] = l; hR[hw] = r; hR[hw + T] = r; hw = (hw + 1) % T
-      // 피크: 보간 구간 양 끝 표본 + 사이 세 값(두 채널)
-      const c0 = (hw + T / 2 - 1) % T, c1 = (hw + T / 2) % T
-      let p = Math.max(Math.abs(hL[c0]), Math.abs(hL[c1]), Math.abs(hR[c0]), Math.abs(hR[c1]))
-      const il = interpMax(hL, hw), ir = interpMax(hR, hw)
+  /**
+   * 표본마다(float64 그대로 — 예전 한계와 비트까지 같게): 클립 → 리미터 → 계량. inL·inR[i] → outL·outR[i](Float32Array면 그 칸에 맞춰 반올림).
+   * 검토 P3-2: 소리 길에서 실수를 주고받는 작은 함수(옛 biq·interpMax·clip·meter·step)를 부르면, V8이 그 부름을 인라인하지 않을 때마다
+   * 인자·돌림값이 수 상자(HeapNumber)로 할당됨(평상시 블록마다 ~10 KB · 인라인 여부가 코드 배치에 따라 바뀌어 할당 시험이 흔들림).
+   * 그래서 한 고리 안에 풀어 쓰고, 표본마다 바뀌는 실수 상태는 S 칸에 둔다(닫힘 let 실수도 대입마다 수 상자).
+   */
+  function run(inL, inR, from, to, outL, outR) {
+    const hp = K.hp, sh = K.shelf
+    for (let i = from; i < to; i++) {
+      let l = inL[i], r = inR[i]
+      if (clipOn) {
+        const al = Math.abs(l); if (al > clipAt) { stats.clipped++; l = Math.sign(l) * (clipAt + clipW * Math.tanh((al - clipAt) / clipW)) }
+        const ar = Math.abs(r); if (ar > clipAt) { stats.clipped++; r = Math.sign(r) * (clipAt + clipW * Math.tanh((ar - clipAt) / clipW)) }
+      }
+      if (limOn) {
+        hL[hw] = l; hL[hw + T] = l; hR[hw] = r; hR[hw + T] = r; hw = (hw + 1) % T
+        // 피크: 보간 구간 양 끝 표본 + 사이 세 값(두 채널)
+        const c0 = (hw + T / 2 - 1) % T, c1 = (hw + T / 2) % T
+        let p = Math.max(Math.abs(hL[c0]), Math.abs(hL[c1]), Math.abs(hR[c0]), Math.abs(hR[c1]))
+        let a1 = 0, b1 = 0, d1 = 0, a2 = 0, b2 = 0, d2 = 0
+        for (let j = 0; j < T; j++) { const x = hL[hw + j], y = hR[hw + j]; a1 += P1[j] * x; b1 += P2[j] * x; d1 += P3[j] * x; a2 += P1[j] * y; b2 += P2[j] * y; d2 += P3[j] * y }
+        a1 = Math.abs(a1); b1 = Math.abs(b1); d1 = Math.abs(d1); a2 = Math.abs(a2); b2 = Math.abs(b2); d2 = Math.abs(d2)
+        const il = a1 > b1 ? (a1 > d1 ? a1 : d1) : b1 > d1 ? b1 : d1, ir = a2 > b2 ? (a2 > d2 ? a2 : d2) : b2 > d2 ? b2 : d2
+        if (il > p) p = il; if (ir > p) p = ir
+        const t = p > ceil ? ceil / p : 1
+        // 최소 유지(창 W): 단조 덱
+        while (dqN > 0 && dqV[(dqH + dqN - 1) % (W + 1)] >= t) dqN--
+        dqV[(dqH + dqN) % (W + 1)] = t; dqI[(dqH + dqN) % (W + 1)] = S[6]; dqN++
+        while (dqI[dqH] <= S[6] - W) { dqH = (dqH + 1) % (W + 1); dqN-- }
+        const hmin = dqV[dqH]
+        S[6]++
+        // 놓기(오를 때만 느리게): rel ≤ hmin 이 늘 성립
+        const rel = S[0]; S[0] = hmin < rel ? hmin : hmin + (rel - hmin) * relC
+        // 상자 평균(B)
+        S[1] += S[0] - box[bw]; box[bw] = S[0]; bw = (bw + 1) % B
+        if (bw === 0) { let q = 0; for (let j = 0; j < B; j++) q += box[j]; S[1] = q } // 합의 떠돎 바로잡기
+        const g = S[1] / B
+        if (g < S[2]) S[2] = g
+        if (g < 0.99999) stats.limited++
+        // 오디오 지연(L = W − 1)
+        const ol = dL[dw], or = dR[dw]
+        dL[dw] = l; dR[dw] = r; dw = (dw + 1) % LAT
+        l = ol * g; r = or * g
+      }
+      outL[i] = l; outR[i] = r
+      // 계량(출력 뒤 · float32로 맞춘 값): K-가중 두 단(셸프 → 고역) 채널마다 — biq(c, x, z, o)를 풀어 씀
+      const fl = Math.fround(l), fr = Math.fround(r)
+      let y = sh[0] * fl + kz[0]; kz[0] = sh[1] * fl - sh[3] * y + kz[1]; kz[1] = sh[2] * fl - sh[4] * y
+      const kl = hp[0] * y + kz[2]; kz[2] = hp[1] * y - hp[3] * kl + kz[3]; kz[3] = hp[2] * y - hp[4] * kl
+      y = sh[0] * fr + kz[4]; kz[4] = sh[1] * fr - sh[3] * y + kz[5]; kz[5] = sh[2] * fr - sh[4] * y
+      const kr = hp[0] * y + kz[6]; kz[6] = hp[1] * y - hp[3] * kr + kz[7]; kz[7] = hp[2] * y - hp[4] * kr
+      S[3] += kl * kl + kr * kr; accN++
+      if (accN >= BLK) { ring[rw] = S[3] / accN; rw = (rw + 1) % 30; if (rn < 30) rn++; S[3] = 0; accN = 0 }
+      mL[mw] = fl; mL[mw + T] = fl; mR[mw] = fr; mR[mw + T] = fr; mw = (mw + 1) % T
+      let p = Math.abs(fl) > Math.abs(fr) ? Math.abs(fl) : Math.abs(fr)
+      let a1 = 0, b1 = 0, d1 = 0, a2 = 0, b2 = 0, d2 = 0
+      for (let j = 0; j < T; j++) { const x = mL[mw + j], z = mR[mw + j]; a1 += P1[j] * x; b1 += P2[j] * x; d1 += P3[j] * x; a2 += P1[j] * z; b2 += P2[j] * z; d2 += P3[j] * z }
+      a1 = Math.abs(a1); b1 = Math.abs(b1); d1 = Math.abs(d1); a2 = Math.abs(a2); b2 = Math.abs(b2); d2 = Math.abs(d2)
+      const il = a1 > b1 ? (a1 > d1 ? a1 : d1) : b1 > d1 ? b1 : d1, ir = a2 > b2 ? (a2 > d2 ? a2 : d2) : b2 > d2 ? b2 : d2
       if (il > p) p = il; if (ir > p) p = ir
-      const t = p > ceil ? ceil / p : 1
-      // 최소 유지(창 W): 단조 덱
-      while (dqN > 0 && dqV[(dqH + dqN - 1) % (W + 1)] >= t) dqN--
-      dqV[(dqH + dqN) % (W + 1)] = t; dqI[(dqH + dqN) % (W + 1)] = ti; dqN++
-      while (dqI[dqH] <= ti - W) { dqH = (dqH + 1) % (W + 1); dqN-- }
-      const hmin = dqV[dqH]
-      ti++
-      // 놓기(오를 때만 느리게): rel ≤ hmin 이 늘 성립
-      rel = hmin < rel ? hmin : hmin + (rel - hmin) * relC
-      // 상자 평균(B)
-      bsum += rel - box[bw]; box[bw] = rel; bw = (bw + 1) % B
-      if (bw === 0) { let s = 0; for (let j = 0; j < B; j++) s += box[j]; bsum = s } // 합의 떠돎 바로잡기
-      const g = bsum / B
-      if (g < grMin) grMin = g
-      if (g < 0.99999) stats.limited++
-      // 오디오 지연(L = W − 1)
-      const ol = dL[dw], or = dR[dw]
-      dL[dw] = l; dR[dw] = r; dw = (dw + 1) % LAT
-      l = ol * g; r = or * g
+      if (p > S[4]) S[4] = p
+      if (p > S[5]) S[5] = p
     }
-    io.l = l; io.r = r
-    meter(Math.fround(l), Math.fround(r))
   }
+  /** 표본 하나(시험·도구용 — 소리 길은 run 블록): 결과는 io.l·io.r */
+  const io = { l: 0, r: 0 }, oneL = new Float64Array(1), oneR = new Float64Array(1)
+  function step(l, r) { oneL[0] = l; oneR[0] = r; run(oneL, oneR, 0, 1, oneL, oneR); io.l = oneL[0]; io.r = oneR[0] }
   /** 블록(제자리, 시험·도구용) */
   function process(L, R, n) { for (let i = 0; i < n; i++) { step(L[i], R[i]); L[i] = io.l; R[i] = io.r } }
   const lufs = (ms) => (ms > 0 ? -0.691 + 10 * Math.log10(ms) : -Infinity)
   function mean(k) { if (rn < k) return -Infinity; let s = 0; for (let j = 1; j <= k; j++) s += ring[(rw - j + 30) % 30]; return lufs(s / k) }
   /** 보고용(보고 사이 최대 트루피크·최소 이득은 읽으면 다시 셈) */
   function read() {
-    const r = { lufsM: mean(4), lufsS: mean(30), tpDb: tpMax > 0 ? 20 * Math.log10(tpMax) : -Infinity, grDb: 20 * Math.log10(grMin), latency: limOn ? LAT : 0, clipped: stats.clipped, limited: stats.limited }
-    tpMax = 0; grMin = 1
+    const r = { lufsM: mean(4), lufsS: mean(30), tpDb: S[4] > 0 ? 20 * Math.log10(S[4]) : -Infinity, grDb: 20 * Math.log10(S[2]), latency: limOn ? LAT : 0, clipped: stats.clipped, limited: stats.limited }
+    S[4] = 0; S[2] = 1
     return r
   }
-  return { set, step, io, process, read, reset, get latency() { return limOn ? LAT : 0 }, get truePeakAll() { return tpAll }, k: K, fir: FIR, window: W, box: B, lookahead: LAT }
+  return { set, step, run, io, process, read, reset, get latency() { return limOn ? LAT : 0 }, get truePeakAll() { return +S[5] }, k: K, fir: FIR, window: W, box: B, lookahead: LAT }
 }

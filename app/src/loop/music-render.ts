@@ -93,7 +93,7 @@ export function startMusicRender(music: PlayMusic, o: MusicRenderOptions = {}): 
   const frames = framesBetween(music, startTick, endTick, sr) + Math.round((o.tail ?? 0) * sr) // 템포 지도가 있으면 구간마다(CW-302 S2)
   const fill = o.fillCycles ? (t: string, c: number) => !!o.fillCycles![t]?.includes(c) : undefined
   const sent: SentEvent[] = []
-  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdIslandKernel(pdKernel(r, pdModule))), masterDsp, driveDsp), { ...(fill ? { fill } : {}), noLoop: true, onSent: (e) => sent.push(e), endTick })
+  const player = new MusicPlayer(sr, () => musicDsp(sr, 0, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdIslandKernel(pdKernel(r, pdModule), { eager: true })), masterDsp, driveDsp), { ...(fill ? { fill } : {}), noLoop: true, onSent: (e) => sent.push(e), endTick })
   const dsp = player.dsp
   const { pcm, missing } = samplesFor(music, o.files ?? (() => null))
   for (const [id, p] of pcm) dsp.setSample(id, p.rate, p.ch)

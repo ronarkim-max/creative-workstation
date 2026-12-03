@@ -12,7 +12,7 @@ const pd = (page: Page) => page.evaluate(() => (globalThis as unknown as { __cwM
 const TWO = 'obj 10 10 osc~ 220;\nobj 10 40 *~ 0.2;\nobj 10 70 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 2 1;\nobj 200 10 phasor~ 3;\nobj 200 40 *~ 0.05;\nobj 200 70 dac~;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\n'
 const NOISE = 'obj 10 10 noise~;\nobj 10 40 dac~;\nconnect 0 0 1 0;\nobj 99 10 noise~;\nobj 99 40 dac~;\nconnect 2 0 3 0;\n'
 
-test('@realtime D2 섬 계획: 제안만 → 적용(검증 뒤) 한 칸 → 섬 둘로 돎 → 편집 뒤 다시 검증 → 실행 취소 · 되돌리기 · 다르면 적용 안 함', async ({ page }) => {
+test('@realtime D2 섬 계획: 제안만 → 적용(검증 뒤) 한 칸 → 섬 둘로 돎 → 편집 뒤 다시 검증 → 실행 취소 · 되돌리기 · 나눔 바뀌면 사람이', async ({ page }) => {
   await page.goto('/?start=example')
   await page.getByRole('button', { name: '음악', exact: true }).click()
   await page.getByLabel('새 트랙 종류').selectOption({ label: 'FM 베이스' }); await page.getByRole('button', { name: '트랙 추가' }).click()
@@ -52,12 +52,19 @@ test('@realtime D2 섬 계획: 제안만 → 적용(검증 뒤) 한 칸 → 섬 
   await expect(state).toHaveText(/섬 2개로 적용됨/, { timeout: 20_000 })
   await box.getByRole('button', { name: '되돌리기' }).click()
   await expect.poll(async () => (await pd(page))!.plan).toBeUndefined()
-  // T04: 나눌 수는 있지만 출력이 달라지는 패치 — 적용 안 함, 이유
+  // T05·T04(독립 검토 1차 4): 적용 뒤 나눔이 바뀌는 편집(섬 2 → 3) — 저절로 채택하지 않고 원래 계획(track)으로 · '다시 검증'은 사람이
+  await box.getByRole('button', { name: '적용(검증 뒤)' }).click()
+  await expect(state).toHaveText(/섬 2개로 적용됨/, { timeout: 20_000 })
+  await panel.getByLabel('FM 베이스 Pd 패치 글').fill(TWO + 'obj 400 10 osc~ 5;\nobj 400 40 *~ 0.01;\nobj 400 70 dac~;\nconnect 6 0 7 0;\nconnect 7 0 8 0;\n')
+  await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()
+  await expect(state).toContainText('원래 계획(track)으로 돎 — 나눔이 바뀜(섬 2개 → 3개')
+  expect((await pd(page))!.plan!.stale).toMatch(/다시 적용은 사람이/)
+  await box.getByRole('button', { name: '다시 검증' }).click()
+  await expect(state).toHaveText('섬 3개로 적용됨(검증한 지문 그대로)', { timeout: 20_000 })
+  // T01: 엔진 전역 씨앗([noise~])을 나눠 쓰는 두 덩어리는 제안부터 안 나눔
   await panel.getByLabel('FM 베이스 Pd 패치 글').fill(NOISE)
   await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()
-  await expect(state).toHaveText('섬 나눔 제안 · 섬 2개(적용 안 함)')
-  await box.getByRole('button', { name: '적용(검증 뒤)' }).click()
-  await expect(box.getByRole('status', { name: '섬 계획 알림' })).toContainText(/적용 안 함 — 원래 계획\(track\) 유지: 출력 표본이 달라요/, { timeout: 20_000 })
-  expect((await pd(page))!.plan).toBeUndefined()
+  await box.getByRole('button', { name: '되돌리기' }).click()
+  await expect(state).toHaveText('섬 나눔 안 됨 — 나눌 덩어리가 하나뿐')
   await page.getByRole('button', { name: '정지' }).click()
 })

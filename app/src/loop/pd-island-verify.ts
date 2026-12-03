@@ -48,7 +48,7 @@ const outKey = (o: Record<string, number> | null) => (o ? JSON.stringify(Object.
 // oxlint-disable-next-line no-explicit-any
 type Any = any
 function render(mod: WasmModule, g: Any, receives: string[], banner: string[]) {
-  const pi = pdIslandKernel(pdKernel(SR, () => mod))
+  const pi = pdIslandKernel(pdKernel(SR, () => mod), { eager: true })
   const t0 = performance.now(), p: Any = pi.build(g, null), buildMs = performance.now() - t0
   const nout = Math.max(2, g.outs ?? 2), L = new Float32Array(VERIFY_FRAMES), R = new Float32Array(VERIFY_FRAMES), X = Array.from({ length: nout - 2 }, () => new Float32Array(VERIFY_FRAMES))
   const xs = Array.from({ length: nout - 2 }, () => new Float32Array(B))

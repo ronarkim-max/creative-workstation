@@ -103,8 +103,26 @@ export function setPdPlanVerifier(v: PdPlanVerifier | null) { verifier = v }
 export const pdPlanVerifier = () => verifier
 
 /**
- * 작품 명령(music.set) 안에서: 계획이 있는 트랙의 Pd가 바뀌었고 지문이 지금 글과 다르면 다시 검증 → 맞으면 새 계획, 아니면 stale(이유).
- * 같은 명령 안이라 편집과 계획 갱신이 실행 취소 한 칸. 바뀐 트랙이 없으면 같은 배열을 돌려줌.
+ * 편집 뒤에도 같은 나눔인가(검토 P3-4 — 다른 나눔은 사람이 다시 적용): 섬 수가 같고, 옛 섬마다 상자가 모두 새 섬 하나에 들어가며(덧붙인 상자는 됨),
+ * 옛 상자 번호가 모두 남아 있어야 함(지우면 번호가 당겨져 같은 번호가 다른 상자 — 다른 나눔으로 봄).
+ */
+export function samePartition(old: readonly (readonly string[])[], now: readonly (readonly string[])[]): boolean {
+  if (old.length !== now.length) return false
+  const where = new Map<string, number>()
+  now.forEach((g, k) => g.forEach((id) => where.set(id, k)))
+  const used = new Set<number>()
+  for (const g of old) {
+    const k = where.get(g[0]!)
+    if (k === undefined || used.has(k) || !g.every((id) => where.get(id) === k)) return false
+    used.add(k)
+  }
+  return true
+}
+
+/**
+ * 작품 명령(music.set) 안에서: 계획이 있는 트랙의 Pd가 바뀌어 지문이 지금 글과 다르면 —
+ *  같은 나눔이면 다시 검증해 새 지문(같은 명령 안 · 실행 취소 한 칸), 나눔이 바뀌었거나·엔진 판이 바뀌었거나·검증할 엔진이 없거나(wasm 안 실림 = 판정 불가)·
+ *  검증이 다르면 stale(이유) → 실행은 원래 track. 다른 나눔을 사람 확인 없이 채택하지 않는다(D2-T05) — '다시 검증'(다시 적용)은 사람이.
  */
 export function refreshPdPlans<T extends { id: string; pd?: MusicPd }>(tracks: readonly T[]): T[] {
   let changed = false
@@ -112,8 +130,14 @@ export function refreshPdPlans<T extends { id: string; pd?: MusicPd }>(tracks: r
     const p = t.pd?.plan
     if (!t.pd || !p || p.stale) return t
     if (p.texts && p.fp && p.engine === PD_ENGINE_ID && planFp(t.pd, p.texts) === p.fp) return t
-    const v = verifier ? verifier(t.pd, t.id) : { ok: false as const, why: '이 자리에서는 다시 검증할 엔진이 없어요' }
-    const plan: PdIslandPlan = v.ok ? v.plan : { v: 1, policy: 'suggest', islands: p.islands, engine: p.engine, stale: `편집 뒤 다시 검증 못 함: ${v.why}`.slice(0, 400) }
+    const stale = (why: string): PdIslandPlan => ({ v: 1, policy: 'suggest', islands: p.islands, engine: p.engine, stale: why.slice(0, 400) })
+    let plan: PdIslandPlan
+    if (p.engine !== PD_ENGINE_ID) plan = stale(`엔진 판이 바뀜(${p.engine} → ${PD_ENGINE_ID}) — 다시 적용은 사람이`)
+    else if (!verifier) plan = stale('편집 뒤 다시 검증할 엔진이 없어요(판정 불가) — 다시 적용은 사람이')
+    else {
+      const v = verifier(t.pd, t.id)
+      plan = !v.ok ? stale(`편집 뒤 다시 검증 못 함: ${v.why}`) : samePartition(p.islands, v.plan.islands) ? v.plan : stale(`나눔이 바뀜(섬 ${p.islands.length}개 → ${v.plan.islands.length}개 또는 섬 구성) — 다시 적용은 사람이`)
+    }
     changed = true
     return { ...t, pd: { ...t.pd, plan } }
   })

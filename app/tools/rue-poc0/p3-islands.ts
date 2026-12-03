@@ -27,7 +27,7 @@ export function joined(groups: number, boxes: number, seed = 0): { patch: string
   return { patch: [...L, ...C].join('\n'), texts: parts }
 }
 function run(plan: 'track' | 'islands', groups: number, boxes: number) {
-  const mod = wasmModule(), pi = pdIslandKernel(pdKernel(48000, () => mod as never))
+  const mod = wasmModule(), pi = pdIslandKernel(pdKernel(48000, () => mod as never), { eager: true })
   const a = joined(groups, boxes, 0), b = joined(groups, boxes, 3)
   const isl = (x: ReturnType<typeof joined>) => {
     const ap = applicableIslands({ id: 't', pd: { patch: x.patch } })

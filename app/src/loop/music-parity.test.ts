@@ -153,6 +153,7 @@ const RAW = {
 const ALLOW: Record<string, RegExp> = {
   '../worklets/cw-expr-voice.ts': /^(\/\/.*|const CLOCK = .*|const NOW = .*)$/,
   '../worklets/pd-kernel.ts': /^const clock: \(\) => number = HIRES \? \(\) => \(globalThis as any\)\.performance\.now\(\) : \(\) => Date\.now\(\) \/\/ .*$/,
+  '../worklets/pd-islands.ts': /^const clock: \(\) => number = HIRES \? \(\) => \(globalThis as any\)\.performance\.now\(\) : \(\) => Date\.now\(\) \/\/ 준비 걸음 시간 재기만.*$/, // RUE P3: 섬 준비 걸음 ms(보고만)
 }
 describe('MUSIC-PRO 1 소스 감시: 시드 없는 난수·벽시계 금지', () => {
   it('worklets/**·loop/music-*.ts에 Math.random·Date.now·performance.now 없음(허용 목록은 시간 측정 줄만)', () => {

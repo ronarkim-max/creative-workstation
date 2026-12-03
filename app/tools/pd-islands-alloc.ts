@@ -29,7 +29,7 @@ export function withPlan(pd: MusicPd): MusicPd {
 function measure(islands: boolean) {
   // oxlint-disable-next-line no-explicit-any
   const engines = new Set<any>()
-  const e = musicDsp(48000, 0, (r: number) => { const pk = pdKernel(r, () => mod as never); const b = pk.build; pk.build = (g, prev) => { const p = b(g, prev); engines.add(p); return p }; return withPd({}, pdIslandKernel(pk)) }, masterDsp, driveDsp)
+  const e = musicDsp(48000, 0, (r: number) => { const pk = pdKernel(r, () => mod as never); const b = pk.build; pk.build = (g, prev) => { const p = b(g, prev); engines.add(p); return p }; return withPd({}, pdIslandKernel(pk, { SR: r, mod: () => mod as never })) }, masterDsp, driveDsp)
   const dst: MusicPd = { patch: ISL, outs: 4, fx: true, ins: [{ track: 'src', ch: 0 }, { track: 'src', ch: 1 }] }
   const m = song([{ id: 'src', pd: { patch: SRC, outs: 4 } }, { id: 'dst', pd: islands ? withPlan(dst) : dst }])
   const g = engineGraph(m)

@@ -33,6 +33,8 @@ export function pdHealthText(h: PdHealthReport, voices: number[] | null, cut?: R
   const isl = (h as { isl?: number; dspIsl?: number[] }).isl, dspIsl = (h as { dspIsl?: number[] }).dspIsl
   if (isl) out.push(`섬 ${isl}개로 도는 중(섬마다 엔진 하나${dspIsl?.length ? ` · 섬별 마지막 DSP 정렬 ${dspIsl.map((v) => (!(v >= 0) ? '측정 안 됨' : v === 0 ? '0(시계 정밀도 밑)' : `${Number(v.toPrecision(3))} ms`)).join(' · ')}` : ''})`)
   if (h.building) out.push(isl ? '바뀐 섬 다시 짓는 중(그 섬만 소리 줄임)' : '다시 짓는 중(소리 줄임)')
+  const ps = (h as { prepSteps?: number; prepMaxMs?: number }).prepSteps, pm = (h as { prepMaxMs?: number }).prepMaxMs
+  if (ps) out.push(`섬 엔진 준비 걸음 ${ps}번(처리기 부름 하나에 하나 — 준비하는 동안 지금 소리 그대로) · 가장 긴 걸음 ${pm !== undefined && pm > 0 ? `${Number(pm.toPrecision(3))} ms` : '0(시계 정밀도 밑)'}${pm !== undefined && pm > 2.667 ? ' — 블록 기한 2.67 ms를 넘음(끊길 수 있음)' : ''}`)
   else if (h.dspN) {
     // 음수 = 시계가 거꾸로(측정 안 됨) · 0 = 시계가 구분 못 함(해상도를 가정해 '미만'이라 하지 않음, 4차 검토) · 그 밖 = 잰 값(유효 숫자 셋)
     const v = !(h.dspMs >= 0) ? '측정 안 됨' : h.dspMs === 0 ? '측정값 0 — 시계 정밀도로 구분 안 됨' : `${Number(h.dspMs.toPrecision(3))} ms`
