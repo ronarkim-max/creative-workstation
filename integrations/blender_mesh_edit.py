@@ -19,10 +19,13 @@ Index safety: vertex indices are not permanent IDs. Every op carries `topo` (the
 now has another topology the op is refused (not-found), never applied to whatever those indices mean now.
 Refused plainly (code unsupported, never approximated or stripped): not a mesh, linked / override data, shape keys, a Multiresolution
 modifier, more than MAX_VERTS points, or a topology op that would lose an attribute (checked on a copy before, and again after).
-Undo checkpoints (the mesh before an op) live only in memory while this file is open (open/close clears them). The RESULT of a topology op
-is written once, mesh datablock only, to <meshDir>/<ckpt>.mesh.blend (meshDir = the app-managed folder, set by the host — never by the
-screen): bmesh gives new elements in a different order from run to run, so replay loads that exact result instead of running the op again.
-Without meshDir (tests) the op simply runs again.
+Undo checkpoints (the mesh before an op) live in memory while this file is open (open/close clears them; past MAX_CKPT / MAX_CKPT_VERTS the
+oldest goes to <meshDir>/<ckpt>.before.mesh.blend). The RESULT of a topology op is written once, mesh datablock only (material slots kept
+empty so face material numbers stay), to <meshDir>/<ckpt>.mesh.blend (meshDir = the app-managed folder, set by the host — never by the
+screen): bmesh gives new elements in a different order from run to run, so replay loads that exact result — only when the file was written
+from the same whole mesh state (state_fp: topology + every attribute value + vertex-group weights) by the same op; otherwise the op runs again.
+mesh-restore refuses (conflict, needs-person) when the mesh is no longer exactly that op's result. An attribute whose values were all default
+(0 / False) counts as kept when bmesh drops its layer. If writing the result file fails, the mesh is put back and the op is an error.
 '''
 import hashlib
 import json
@@ -52,11 +55,48 @@ def _fail(code, msg):
     raise _Ctx.Fail(code, msg)
 
 
-_CKPT = {}   # ckpt id -> Mesh datablock copy (0 users) — cleared on open / close
+_CKPT = {}   # ckpt id -> {keep: Mesh copy (0 users) | None, after: state fp of the result, dir, verts, file?, before?} — cleared on open / close
+# Memory caps for undo checkpoints: beyond them the oldest is written to <meshDir>/<ckpt>.before.mesh.blend (mesh only) and dropped from
+# memory; without a meshDir it is dropped (its undo then says not-found → the app reopens the copy and replays the journal).
+MAX_CKPT = int(os.environ.get('CW_MESH_CKPT_MAX', '32'))
+MAX_CKPT_VERTS = int(os.environ.get('CW_MESH_CKPT_VERTS', '2000000'))
 
 
 def reset():
+    for c in _CKPT.values():
+        _free(c.get('keep'))
     _CKPT.clear()
+
+
+def _free(m):
+    try:
+        if m is not None and m.users == 0:
+            bpy.data.meshes.remove(m)
+    except ReferenceError:
+        pass
+
+
+def _drop(ck):
+    c = _CKPT.pop(ck, None)
+    if c is not None:
+        _free(c.get('keep'))
+
+
+def _evict():
+    while len(_CKPT) > 1 and (sum(1 for c in _CKPT.values() if c['keep'] is not None) > MAX_CKPT or sum(c['verts'] for c in _CKPT.values() if c['keep'] is not None) > MAX_CKPT_VERTS):
+        ck, c = next((k, v) for k, v in _CKPT.items() if v['keep'] is not None)
+        if c['dir']:
+            path = os.path.join(c['dir'], ck + '.before.mesh.blend')
+            try:
+                c['before'] = state_fp(c['keep'])
+                _write_mesh(c['keep'], path, {'cw_state': c['before']})
+                c['file'] = path
+                _free(c['keep'])
+                c['keep'] = None
+                continue
+            except Exception:  # noqa: BLE001 - could not write: drop it (undo says not-found → reopen + replay)
+                pass
+        _drop(ck)
 
 
 def _np():
@@ -86,6 +126,60 @@ def topo_of(me):
 def attrs_of(me):
     '''What the mesh carries that an edit must keep (Blender-internal '.' attributes such as selection / UV-select flags excluded).'''
     return sorted([a.name, a.domain, a.data_type] for a in me.attributes if not a.name.startswith('.'))
+
+
+_ATTR_KEY = {'FLOAT': ('value', 1, 'f8'), 'INT': ('value', 1, 'i8'), 'INT8': ('value', 1, 'i8'), 'BOOLEAN': ('value', 1, '?'),
+             'FLOAT_VECTOR': ('vector', 3, 'f8'), 'FLOAT2': ('vector', 2, 'f8'), 'INT32_2D': ('value', 2, 'i8'), 'INT16_2D': ('value', 2, 'i8'),
+             'FLOAT_COLOR': ('color', 4, 'f8'), 'BYTE_COLOR': ('color', 4, 'f8'), 'QUATERNION': ('value', 4, 'f8'), 'FLOAT4X4': ('value', 16, 'f8')}
+
+
+def _attr_raw(a):
+    '''One attribute's values as a numpy array (None = could not read them in bulk — then a slow plain list).'''
+    np = _np()
+    k = _ATTR_KEY.get(a.data_type)
+    if np is None or k is None:
+        return None
+    arr = np.empty(len(a.data) * k[1], k[2])
+    try:
+        a.data.foreach_get(k[0], arr)
+    except (TypeError, RuntimeError, AttributeError):
+        return None
+    return arr
+
+
+def state_fp(me):
+    '''Whole mesh-state fingerprint: topology + every kept attribute's values (positions, UVs, face material numbers …) + vertex-group
+    weights. Material slots are not included (they are object / material data, not this mesh's geometry).'''
+    h = hashlib.sha1(b'cw-mesh-state|')
+    h.update(topo_of(me).encode())
+    for a in sorted((a for a in me.attributes if not a.name.startswith('.')), key=lambda a: (a.name, a.domain)):
+        h.update(('|%s|%s|%s|' % (a.name, a.domain, a.data_type)).encode('utf-8'))
+        raw = _attr_raw(a)
+        if raw is not None:
+            h.update(raw.tobytes())
+        else:
+            h.update(repr([tuple(d.value) if hasattr(d.value, '__len__') and not isinstance(d.value, (str, bytes)) else d.value for d in a.data]).encode('utf-8'))
+    for v in me.vertices:
+        if len(v.groups):
+            h.update(repr((v.index, [(g.group, round(g.weight, 9)) for g in v.groups])).encode('ascii'))
+    return h.hexdigest()
+
+
+def _defaults_only(me):
+    '''Attributes whose every value is the default (0 / False / zero vector) — bmesh may drop such a layer; that loses nothing.'''
+    out = set()
+    for a in me.attributes:
+        if a.name.startswith('.'):
+            continue
+        raw = _attr_raw(a)
+        if raw is not None and not raw.any():
+            out.add((a.name, a.domain, a.data_type))
+    return out
+
+
+def lost_attrs(before, empty, after_me):
+    now = attrs_of(after_me)
+    return [a for a in before if a not in now and tuple(a) not in empty]
 
 
 def why_not(ob):
@@ -142,7 +236,7 @@ def read(req):
     if ob.type != 'MESH' or ob.data is None:
         return out
     me = ob.data
-    out.update({'mesh': me.name, 'users': me.users, 'topo': topo_of(me), 'counts': [len(me.vertices), len(me.edges), len(me.polygons)],
+    out.update({'mesh': me.name, 'users': me.users, 'topo': topo_of(me), 'fp': state_fp(me), 'counts': [len(me.vertices), len(me.edges), len(me.polygons)],
                 'attributes': attrs_of(me), 'groups': [g.name for g in ob.vertex_groups], 'materials': [m.name if m else None for m in me.materials],
                 'matrix': [float(v) for row in ob.matrix_world for v in row]})
     if len(me.vertices) > MAX_VERTS:
@@ -208,6 +302,9 @@ def _bm_op(me, e):
         bm.to_mesh(me)
     finally:
         bm.free()
+    fault = os.environ.get('CW_MESH_FAULT', '')  # TEST ONLY: simulate a Blender that drops a layer ('drop:<name>') — proves the refusal path
+    if fault.startswith('drop:') and me.attributes.get(fault[5:]) is not None:
+        me.attributes.remove(me.attributes[fault[5:]])
     me.update()
     return note
 
@@ -219,12 +316,12 @@ def _try(ob, e):
     me = _check(ob, e)
     tmp = me.copy()
     try:
-        before = attrs_of(me)
+        before, empty = attrs_of(me), _defaults_only(me)
         try:
             note = _bm_op(tmp, e)
         except _Ctx.Fail as f:
             return {'ok': False, 'why': str(f)}
-        lost = [a for a in before if a not in attrs_of(tmp)]
+        lost = lost_attrs(before, empty, tmp)
         if lost:
             return {'ok': False, 'why': '이 연산은 속성 %s을(를) 잃어요 — 근사하거나 지우지 않고 거절해요(Blender 창에서 고쳐요)' % ', '.join('%s(%s·%s)' % tuple(a) for a in lost)}
         return {'ok': True, 'note': note, 'counts': [len(tmp.vertices), len(tmp.edges), len(tmp.polygons)]}
@@ -252,44 +349,44 @@ def apply(e):
         ck = e.get('ckpt')
         if not isinstance(ck, str) or not _NAME.match(ck):
             _fail('bad-request', 'mesh-op: ckpt(글자·숫자·._- 80자까지)')
-        before, from_topo = attrs_of(me), topo_of(me)
+        before, empty, from_topo, from_state = attrs_of(me), _defaults_only(me), topo_of(me), state_fp(me)
         keep = me.copy()  # undo checkpoint: this mesh only (not the whole .blend), in memory, 0 users → never saved in the scene
         saved = _ckpt_path(e, ck)
         try:
+            note = None
             if saved and os.path.isfile(saved):
-                note = _load_after(ob, me, saved, from_topo, _op_key(e))  # replay = the exact result written the first time
-            else:
-                note = _bm_op(me, e)
-        except BaseException:
-            _swap(ob.data, keep)
-            raise
-        lost = [a for a in before if a not in attrs_of(ob.data)]
-        if lost:
-            _swap(ob.data, keep)
-            _fail('unsupported', '이 연산은 속성 %s을(를) 잃어 되돌렸어요 — 근사하거나 지우지 않음' % ', '.join(a[0] for a in lost))
-        if saved and not os.path.isfile(saved):
-            _write_after(ob.data, saved, from_topo, _op_key(e))
-        old = _CKPT.pop(ck, None)
-        if old is not None and old != keep:
-            try:
-                if old.users == 0:
-                    bpy.data.meshes.remove(old)
-            except ReferenceError:
-                pass
-        _CKPT[ck] = keep
+                note = _load_after(ob, me, saved, from_state, _op_key(e))  # replay = the exact result written the first time (None = not for this state)
+            if note is None:
+                note = _bm_op(ob.data, e)
+            lost = lost_attrs(before, empty, ob.data)
+            if lost:
+                _fail('unsupported', '이 연산은 속성 %s을(를) 잃어 되돌렸어요 — 근사하거나 지우지 않음' % ', '.join(a[0] for a in lost))
+            if saved and not os.path.isfile(saved):
+                _write_after(ob.data, saved, from_state, _op_key(e))
+        except BaseException as x:
+            _swap(ob.data, keep)  # nothing half-done: the mesh is back as it was, no checkpoint registered
+            if isinstance(x, _Ctx.Fail):
+                raise
+            _fail('blender-error', '메시 연산을 끝내지 못해 되돌렸어요: %s: %s' % (type(x).__name__, x))
+        _drop(ck)
+        _CKPT[ck] = {'keep': keep, 'after': state_fp(ob.data), 'dir': e.get('meshDir') if saved else None, 'verts': len(keep.vertices)}
+        _evict()
         ob.update_tag()
         return '%s %s' % (note, ob.name)
     if op == 'mesh-restore':
         ck = e.get('ckpt')
-        keep = _CKPT.get(ck) if isinstance(ck, str) else None
-        try:
-            alive = keep is not None and keep.name is not None
-        except ReferenceError:
-            alive = False
-        if not alive:
-            _fail('not-found', '되돌릴 메시 체크포인트가 없어요(%s) — 사본을 다시 열고 기록을 다시 적용해요' % ck)
+        if not isinstance(ck, str) or not _NAME.match(ck):
+            _fail('bad-request', 'mesh-restore: ckpt')
         if ob.type != 'MESH' or ob.data is None:
             _fail('unsupported', '메시 물체가 아니에요')
+        c = _CKPT.get(ck)
+        if c is None:
+            _fail('not-found', '되돌릴 메시 체크포인트가 없어요(%s) — 사본을 다시 열고 기록을 다시 적용해요' % ck)
+        if state_fp(ob.data) != c['after']:  # someone changed this mesh after the op (e.g. a person in a Blender window) — do not throw that away
+            _fail('conflict', 'needs-person: %s 메시가 그 연산 결과와 달라요(그 뒤 다른 곳에서 고침) — 되돌리면 그 고침이 사라져서 멈췄어요' % ob.name)
+        keep = c['keep']
+        if keep is None:
+            keep = _load_before(ob.data, c['file'], c['before'])
         _swap(ob.data, keep)
         del _CKPT[ck]
         ob.update_tag()
@@ -322,35 +419,69 @@ def _ckpt_path(e, ck):
     return os.path.join(d, ck + '.mesh.blend')
 
 
-def _write_after(me, path, from_topo, key):
+def _write_mesh(me, path, props):
+    '''Write ONE mesh datablock to its own small .blend. Material slots are kept as empty slots (so each face's material number stays)
+    — no material is copied; loading puts the live object's materials back by slot.'''
     c = me.copy()
     try:
-        c.materials.clear()
-        c['cw_from_topo'] = from_topo
-        c['cw_op'] = key
-        c['cw_topo'] = topo_of(me)
+        for i in range(len(c.materials)):
+            c.materials[i] = None
+        for k, v in props.items():
+            c[k] = v
         os.makedirs(os.path.dirname(path), exist_ok=True)
         tmp = path + '.%d.tmp' % os.getpid()
-        bpy.data.libraries.write(tmp, {c}, fake_user=True, compress=True)
-        os.replace(tmp, path)
+        try:
+            bpy.data.libraries.write(tmp, {c}, fake_user=True, compress=True)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
     finally:
         bpy.data.meshes.remove(c)
 
 
-def _load_after(ob, me, path, from_topo, key):
+def _write_after(me, path, from_state, key):
+    _write_mesh(me, path, {'cw_from_state': from_state, 'cw_op': key, 'cw_state': state_fp(me)})
+
+
+def _read_mesh(path, live, props):
+    '''Load the one mesh of a checkpoint file and check it carries exactly `props` (and its own state); live = the mesh whose material
+    slots it takes. Returns the mesh, or None when the file is not for this (the mesh is not kept).'''
     with bpy.data.libraries.load(path, link=False) as (src, dst):
         if not src.meshes:
             _fail('not-found', '메시 체크포인트 파일이 비었어요: %s' % os.path.basename(path))
         dst.meshes = [src.meshes[0]]
     got = dst.meshes[0]
-    ok = got.get('cw_from_topo') == from_topo and got.get('cw_op') == key and got.get('cw_topo') == topo_of(got)
+    ok = all(got.get(k) == v for k, v in props.items()) and got.get('cw_state') is not None and len(got.materials) == len(live.materials)
+    if ok:
+        want = got['cw_state']
+        for k in list(props) + ['cw_state']:
+            if k in got:
+                del got[k]
+        ok = state_fp(got) == want
     if not ok:
         bpy.data.meshes.remove(got)
-        _fail('conflict', '메시 체크포인트(%s)가 이 편집의 것이 아니에요 — 다시 적용하지 않음' % os.path.basename(path))
-    for k in ('cw_from_topo', 'cw_op', 'cw_topo'):
-        del got[k]
+        return None
     got.use_fake_user = False
-    for m in me.materials:
-        got.materials.append(m)
+    for i, m in enumerate(live.materials):
+        got.materials[i] = m
+    return got
+
+
+def _load_after(ob, me, path, from_state, key):
+    '''Replay a topology op from its result file — only if the file was written from exactly this mesh state (topology AND values)
+    by exactly this op; otherwise None (the op runs again on what is there now, the file is left as it is).'''
+    got = _read_mesh(path, me, {'cw_from_state': from_state, 'cw_op': key})
+    if got is None:
+        return None
     _swap(me, got)
     return 'replay %s' % os.path.basename(path)
+
+
+def _load_before(live, path, state):
+    got = _read_mesh(path, live, {}) if path and os.path.isfile(path) else None
+    if got is None or state_fp(got) != state:
+        if got is not None:
+            bpy.data.meshes.remove(got)
+        _fail('not-found', '되돌릴 메시 체크포인트 파일이 없거나 달라요 — 사본을 다시 열고 기록을 다시 적용해요')
+    return got

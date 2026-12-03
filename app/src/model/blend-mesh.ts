@@ -53,6 +53,8 @@ export function meshInverseProblem(edit: MeshEdit, inverse: unknown): string | n
 export interface MeshRead {
   object: string; unsupported: string[]
   mesh?: string; users?: number; topo?: string; counts?: [number, number, number]
+  /** 메시 상태 전체 지문(위상 + 모든 속성 값 + 정점 가중치 — 사이드카 state_fp) */
+  fp?: string
   attributes?: [string, string, string][]; groups?: string[]; materials?: (string | null)[]
   /** 세계 행렬(행 우선 16) */
   matrix?: number[]

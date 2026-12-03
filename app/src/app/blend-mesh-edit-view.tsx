@@ -41,10 +41,10 @@ export function useMeshEdit(o: { nodeId: NodeId; store?: DocumentStore | null; e
     try {
       const r = await readMesh(o.nodeId, object)
       if (live.current?.object !== object && !first) return
-      if (!r.ok) { o.onStatus(`메시를 못 읽었어요: ${r.why}`); if (first) setSt(null); return }
+      if (!r.ok) { setHeld(null); o.onStatus(`메시를 못 읽었어요: ${r.why}`); if (first) setSt(null); return } // 검토 1차 7: 확정한 미리 보기 자리를 남기지 않음(다시 읽기 실패 = 사이드카 값 모름)
       if (!('mesh' in r)) return
       const c = cageOf(r.mesh)
-      if ('why' in c) { o.onStatus(`이 메시는 앱 편집 모드로 못 고쳐요 — ${c.why}`); setSt(null); return } // D8-T07: 이유와 거절
+      if ('why' in c) { setHeld(null); o.onStatus(`이 메시는 앱 편집 모드로 못 고쳐요 — ${c.why}`); setSt(null); return } // D8-T07: 이유와 거절
       fetched.current = key
       setHeld(null)
       const b1 = meshBinding(r.mesh)
