@@ -1,4 +1,4 @@
-import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from '../loop/external-history.ts'
+import { ExternalHistory, maxBuildVarnames, pickRedo, pickUndo, type ExternalChange, type MaxBuildSpec } from '../loop/external-history.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { BuildPicture, ExternalResult } from './connections.ts'
 import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
@@ -16,6 +16,7 @@ function sendRaw(c: ExternalChange, forward: boolean, opId?: string): Promise<Ex
   const x = window.creativeConnections
   // PK-18 요청 B 승인 뒤: 거래 id를 허브까지(같은 거래를 다시 보내도 다시 짓거나 지우지 않음)
   if (c.kind === 'build') { const op = opId ? { opId } : {}; return (forward ? x?.mcpBuild?.({ build: c.build, ...op }) : x?.mcpUndo?.({ build: c.build, ...op })) ?? notConnected }
+  if (c.kind === 'max-build') return (forward ? x?.mcpBuildAI?.({ target: 'max', tag: c.tag, spec: c.spec, ...(opId ? { opId } : {}) }) : x?.mcpUndoAI?.({ target: 'max', tag: c.tag, varnames: c.varnames })) ?? notConnected
   if (c.kind === 'set') {
     // Q-01 전제 조건: 하기·다시 하기는 바꾸기 전 값(before), 되돌리기는 우리가 넣은 값(after)이 지금 그대로일 때만
     const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const, expect: forward ? c.before : c.after }
@@ -47,8 +48,8 @@ async function send(c: ExternalChange, forward: boolean, opId?: string): Promise
  * PK-18: 보내기 한 번 = 거래 하나(읽기 → CAS 비교 → 보냄 → 답, `external-tx.ts`). 하기·되돌리기·다시 하기 모두.
  * of = 되돌리기/다시 하기가 가리키는 앞 거래(멱등 열쇠·프로젝트 뿌리 비교에 씀).
  */
-function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: (txId: string) => Promise<ExternalResult> = (txId) => send(c, role !== 'undo', c.kind === 'build' ? txId : undefined)): Promise<TxResult> {
-  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' ? { classify: classifyBuild } : {}) })
+function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: (txId: string) => Promise<ExternalResult> = (txId) => send(c, role !== 'undo', c.kind === 'build' || c.kind === 'max-build' ? txId : undefined)): Promise<TxResult> {
+  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' || c.kind === 'max-build' ? { classify: classifyBuild } : {}) })
 }
 
 const NAME = { td: 'TouchDesigner', blender: 'Blender', ableton: 'Ableton', max: 'Max' } as const
@@ -144,6 +145,19 @@ export async function buildExternal(build: string, source: 'td' | 'blender' | 'm
   const c: ExternalChange = { kind: 'build', build, source, label: `뒤에서 짓기: ${label}`, at: Date.now() }
   const r = await sendTx(c, 'do', undefined, (txId) => x.mcpBuild!({ build, opId: txId }))
   if (r.status === 'unknown') r.detail = `어디까지 지었는지 몰라요 — 보낸 뒤 답이 없었어요(${(r.detail ?? '').slice(0, 300)}) · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요 · 실행 취소 = 그 짓기가 만든 것만 지우기`
+  return settle(c, r)
+}
+
+/**
+ * D9-1: 사람이 Renat에서 Max에 물체를 짓기(앱 범위 ai_<tag>_ 이름만 — ASSUMPTION D9-SCOPE). 앱 신호 하나를 받아(udpreceive·route) 첫 물체로 넣고 고른 차례대로 잇는다.
+ * 답이 없으면 성공으로 치지 않고 "확인 안 됨"으로 기록(다시 보내지 않음 — 같은 거래 id는 허브가 다시 짓지 않음). 실행 취소 한 번 = 그 이름 물체만 지우기.
+ */
+export async function buildMaxBoxes(tag: string, spec: MaxBuildSpec, label: string): Promise<TxResult> {
+  const x = window.creativeConnections
+  if (!x?.mcpBuildAI || !x.mcpUndoAI) return { status: 'not-connected' }
+  const c: ExternalChange = { kind: 'max-build', tag, spec, varnames: maxBuildVarnames(tag, spec), source: 'max', label: `Max에 지음: ${label}`, at: Date.now() }
+  const r = await sendTx(c, 'do')
+  if (r.status === 'unknown') r.detail = `어디까지 지었는지 몰라요 — 보낸 뒤 답이 없었어요(${(r.detail ?? '').slice(0, 300)}) · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요 · 실행 취소 = 이 짓기의 ai_ 물체만 지우기`
   return settle(c, r)
 }
 

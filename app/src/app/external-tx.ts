@@ -72,6 +72,7 @@ export function undoHow(c: Pick<ExternalChange, 'kind' | 'source'>): string {
     case 'build': return c.source === 'max'
       ? '짓기 파일에 이름이 적힌 물체만 지움(Max MCP에는 실행 취소가 없음 — 이름 없는 것은 못 지움)'
       : '그 짓기의 되돌리기 파일(그 짓기가 만든 것만 지움)을 MCP로 실행'
+    case 'max-build': return 'Renat이 Max에 지은 ai_ 이름 물체만 지움(Max MCP에는 실행 취소가 없음 · 사람 물체는 안 건드림)'
     case 'group': return `묶음의 걸음마다 거꾸로 — 외부 값은 우리가 넣은 값 그대로일 때만(CAS), 작품은 실행 취소 한 칸 · ${native}`
   }
 }
@@ -86,6 +87,7 @@ export function planOf(c: ExternalChange, forward: boolean): { target: TxTarget;
     return { target: { engine, kind: 'own-scope', ref: `value:${c.path}.${c.par}` }, reads: [{ path: c.path, par: c.par, expect: from }], writes: [{ path: c.path, par: c.par, before: from, after: to }] }
   }
   if (c.kind === 'group') return { target: { engine, kind: 'own-scope', ref: `group:${c.group}` }, reads: [], writes: [] } // UNDO-GROUP-01: 걸음마다 따로 거래(이 묶음 자체는 보내지 않음)
+  if (c.kind === 'max-build') return { target: { engine, kind: 'own-scope', ref: `max-build:${c.tag}` }, reads: [], writes: [{ path: `max-build:${c.tag}`, par: 'exists', before: !forward, after: forward }] }
   const obj = c.kind === 'build' ? `build:${c.build}` : c.kind === 'plug' ? `plug:${c.id}` : `copy:${c.id}`
   const makes = c.kind === 'remove-copy' ? !forward : forward
   return { target: { engine, kind: 'own-scope', ref: c.kind === 'build' ? `build:${c.build}` : c.root }, reads: [], writes: [{ path: obj, par: 'exists', before: !makes, after: makes }] }
@@ -100,6 +102,7 @@ export function idemOf(c: ExternalChange, role: TxRole, of?: string): string {
     case 'branch': return `do|branch|${c.source}|${c.root}|${c.momentAt}`
     case 'remove-copy': return `do|remove-copy|${c.source}|${c.id}`
     case 'build': return `do|build|${c.build}`
+    case 'max-build': return `do|max-build|${c.tag}`
     case 'group': return `do|group|${c.group}`
   }
 }
