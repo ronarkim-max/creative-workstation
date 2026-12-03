@@ -39,4 +39,13 @@ test('D9-1: Max 칸에서 물체 짓기 → 실행 취소 한 번이면 그것�
   await expect.poll(async () => (await calls()).length).toBe(2)
   const c2 = await calls()
   expect(c2[1]![0]).toBe('undo'); expect(c2[1]![1].varnames).toEqual([`ai_${c1[0]![1].tag}_rx`, `ai_${c1[0]![1].tag}_route`, `ai_${c1[0]![1].tag}_b1`, `ai_${c1[0]![1].tag}_b2`])
+  // D9-2: 바깥 창에서 사람이 물체를 더하고, 우리 ai_ 물체도 구조에 보임 → 관측 묶음에는 사람 것만
+  const box = (path: string, value = 220) => ({ path, name: path.split('/').at(-1), type: 'flonum', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [{ name: 'value', label: '값', value, mode: 'constant' }] })
+  await send('ms', { v: 1, root: '/max', ops: [box('/max/freq'), box('/max/human_gain'), box(`/max/ai_${c1[0]![1].tag}_b1`)] })
+  const seen = page.getByTestId('ext-observed-max')
+  await expect(seen).toBeVisible()
+  await seen.locator('summary').click()
+  await expect(seen).toContainText('human_gain'); await expect(seen).not.toContainText(`ai_${c1[0]![1].tag}`)
+  await seen.screenshot({ path: 'test-results/d9-observed.png' })
 })
+

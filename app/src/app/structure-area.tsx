@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { MaxBoxMaker } from './max-box-maker.tsx'
+import { ExtObserved } from './ext-observed.tsx'
 import { editTabs, type EditTab } from '../loop/edit-tabs.ts'
 import { appRunStore, RUN_STATE_TEXT } from '../loop/app-run.ts'
 import { structureStores, structureTabRequest, type StructureSource } from '../loop/td-structure.ts'
@@ -83,8 +84,8 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple, selec
     {tab === 'maxfile' && store && <div className="structure-area-body"><MaxpatFileTaker store={store} onPrinciple={onPrinciple} /></div>}
     {tab === 'blend' && hasBlend && store && project && <div className="structure-area-body"><BlendGraphs project={project} store={store} /><BlendStructPanel project={project} store={store} /><BlendLinksPanel project={project} store={store} /><BlendTracePanel project={project} store={store} /></div>}
     {tab === 'combined' && shown('combined') && <div className="structure-area-body"><CombinedView /></div>}
-    {(tab === 'td' || tab === 'blender') && shown(tab) && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
-    {(tab === 'ableton' || tab === 'max') && shown(tab) && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}{tab === 'max' && maxp && <MaxBoxMaker />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
+    {(tab === 'td' || tab === 'blender') && shown(tab) && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /><ExtObserved source={tab} /></div>}
+    {(tab === 'ableton' || tab === 'max') && shown(tab) && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}{tab === 'max' && maxp && <MaxBoxMaker />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /><ExtObserved source={tab} /></div>}
   </div>
 }
 
