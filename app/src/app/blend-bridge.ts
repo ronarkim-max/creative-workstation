@@ -25,6 +25,8 @@ export interface BlendBridge {
   onBlendState?: (callback: (state: RawBlendStatus) => void) => () => void
   /** 인자 없음 = 사람이 운영체제 열기 창에서 고름 · { example } = 배포본에 든 예제 장면(이름만 — 경로는 데스크톱이 정함) */
   blendImport?: (arg?: { example: string } | { attachment: string }) => Promise<BlendImportReply>
+  /** D8-A: Blender 창에서 고쳐 저장한 .blend(절대 경로)를 그대로 새 앱 관리 사본으로 — 그 파일은 읽기만 */
+  blendAdoptFile?: (arg: { path: string }) => Promise<{ status: 'ok'; copy: string; sha256: string } | { status: 'error'; why: string }>
   blendRequest?: (req: SidecarRequest) => Promise<SidecarReply>
   blendRenderImage?: (out: string) => Promise<string>
   /** #111 첨부 .blend 읽기: 바이트 → 따로 켠 분석용 실행기가 읽은 장면(읽기만 · 편집 중인 장면과 섞이지 않음) */

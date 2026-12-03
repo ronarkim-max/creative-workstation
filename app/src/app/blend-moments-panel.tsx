@@ -14,10 +14,21 @@ import type { DocumentStore } from '../model/history.ts'
 import { MUSIC_PPQ } from '../model/music.ts'
 import type { Project } from '../model/types.ts'
 import { blendSync } from './blend-client.ts'
+import { blendBridge } from './blend-bridge.ts'
 import { blendLinkRun } from './blend-link-run.ts'
 import { musicTransport } from './music-shared.ts'
 
 let n = 0
+
+/** D8-A: Blender 창에서 고쳐 저장한 파일을 그대로 새 앱 관리 사본으로(데스크톱 blendAdoptFile) → blend.keep(실행 취소 한 칸). 정점·면을 지어내거나 근사하지 않음 */
+export async function adoptWholeFile(store: DocumentStore, nodeId: string, path: string): Promise<string> {
+  const x = blendBridge()
+  if (!x?.blendAdoptFile) return '데스크톱 앱에서만 돼요(파일 사본은 데스크톱이 만듦)'
+  const r = await x.blendAdoptFile({ path }).catch((e: unknown) => ({ status: 'error' as const, why: e instanceof Error ? e.message : String(e) }))
+  if (r.status !== 'ok') return `사본을 못 만들었어요(${r.why})`
+  const d = store.dispatch({ id: `blend-keep-file-${++n}`, label: 'Blender에서 고친 파일 그대로', origin: 'user', ops: [{ type: 'blend.keep', args: { nodeId, copy: r.copy, sha256: r.sha256 } }] })
+  return d.ok ? `이 파일 그대로 작품 장면이 됐어요(사본 ${r.sha256.slice(0, 8)} · 실행 취소 한 번이면 예전 사본)` : `못 바꿨어요(${d.error.message})`
+}
 const KIND: Record<string, string> = {
   'interface-value': 'GN 입력 값', 'node-input': '노드 입력 값', 'link-add': '연결 더하기', 'link-remove': '연결 빼기', transform: '물체 위치·회전·크기',
   'node-add': '노드 더하기', 'node-remove': '노드 빼기', 'node-mute': '노드 끄기', 'node-setting': '노드 설정', 'link-mute': '연결 끄기',
@@ -102,6 +113,10 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
           setMsg(`${!r ? '받아들인 것 없음' : r.ok ? `받아들임 ${res.ops.length}` : `받아들이지 못했어요(${r.error.message})`} · 못 옮김 ${left.length} (${Object.entries(t).map(([k, v]) => `${KIND[k] ?? k} ${v.adopted}/${v.total}`).join(', ')})`)
           setFound(left.length ? left : null)
         }}>옮길 수 있는 것 받아들이기</button>
+        {found.some((c) => !c.adopt) && <button title="정점·면 고침처럼 명령으로 못 옮기는 것까지: 그 파일 그대로를 작품의 새 장면 사본으로(위 차이 전부가 들어감 · 그 파일·원본은 그대로 · 실행 취소 한 칸 = 예전 사본)" onClick={async () => {
+          const r = await adoptWholeFile(store, nodeId, path.trim())
+          setMsg(r); if (r.startsWith('이 파일 그대로')) setFound(null)
+        }}>이 파일 그대로 작품 장면으로(정점까지 · 실행 취소 한 칸)</button>}
       </>}
     </details>
     {msg && <p role="status" className="muted">{msg}</p>}

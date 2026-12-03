@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendRequest: payload => ipcRenderer.invoke('cw:blend-request', payload),
   blendReset: () => ipcRenderer.invoke('cw:blend-reset'),
   blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
+  blendAdoptFile: payload => ipcRenderer.invoke('cw:blend-adopt-file', payload), // D8-A: Blender 창에서 고쳐 저장한 .blend를 그대로 새 사본으로(그 파일은 읽기만)
   blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),
   rtDebug: () => ipcRenderer.invoke('cw:rt-debug'), // RT-TDR-01: 실시간 3D 시험 손잡이(앱을 켤 때 CW_RT_OFF·CW_RT_FORCE)

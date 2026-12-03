@@ -194,3 +194,15 @@ test('TIDE-SKILLS2-01 typedMeshes vertexScalar: base64·배열 모두 같은 값
   assert.deepEqual(t.meshes[0].props, { tw_salt_bloom: 0.3 }); assert.equal(t.meshes[0].vertexScalarName, 'tw_convex.0');
   assert.deepEqual(Array.from(t.meshes[1].vertexScalar), Array.from(new Float32Array([0.1, 0.2, 0.3])));
 });
+
+test('D8-A adoptFile: Blender 창에서 고쳐 저장한 파일을 그대로 지문 사본으로 · 그 파일은 읽기만 · 잘못된 경로는 거절', async () => {
+  const { root, dir, store } = setup();
+  const edited = path.join(root, 'edited.blend'); fs.writeFileSync(edited, 'BLENDER-edited-vertices');
+  const before = fs.readFileSync(edited), mtime = fs.statSync(edited).mtimeMs, sha = crypto.createHash('sha256').update(before).digest('hex');
+  assert.deepEqual(await store.adoptFile({ path: edited }), { status: 'ok', copy: `${sha}.blend`, sha256: sha });
+  assert.deepEqual(fs.readFileSync(path.join(dir, `${sha}.blend`)), before);
+  assert.deepEqual(fs.readFileSync(edited), before); assert.equal(fs.statSync(edited).mtimeMs, mtime);
+  assert.equal((await store.adoptFile({ path: 'edited.blend' })).status, 'error');
+  assert.equal((await store.adoptFile({ path: path.join(root, 'x.txt') })).status, 'error');
+  assert.equal((await store.adoptFile({ path: path.join(root, 'none.blend') })).status, 'error');
+});

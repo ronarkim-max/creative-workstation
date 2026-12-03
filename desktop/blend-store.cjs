@@ -184,7 +184,27 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     return next;
   }
 
-  return { importScene, request, renderImage, analyze, dir };
+  /**
+   * D8-A(명세 D8 "A: Blender Edit Mode 변경 정확히 반영"): 사람이 Blender 창에서 고쳐 저장한 .blend를 **그대로** 새 앱 관리 사본(<sha256>.blend)으로.
+   * 정점·면까지 그 파일 그대로(지어내거나 근사하지 않음). 그 파일과 원본은 읽기만 — 작품 명령 blend.keep이 이 사본을 가리키게(실행 취소 한 칸 = 예전 사본).
+   */
+  async function adoptFile(arg) {
+    try {
+      const src = arg && typeof arg === 'object' ? arg.path : null;
+      if (typeof src !== 'string' || !path.isAbsolute(src) || !src.toLowerCase().endsWith('.blend')) return { status: 'error', why: '.blend 파일의 절대 경로가 아니에요' };
+      const st = fs.statSync(src);
+      if (!st.isFile()) return { status: 'error', why: '파일이 아니에요' };
+      if (st.size > MAX_BLEND_BYTES) return { status: 'error', why: '파일이 너무 커요(2GB 넘음)' };
+      const sha = await sha256(src);
+      fs.mkdirSync(dir, { recursive: true });
+      const copy = `${sha}.blend`, dest = path.join(dir, copy);
+      if (!fs.existsSync(dest)) { const tmp = `${dest}.${process.pid}.tmp`; fs.copyFileSync(src, tmp); fs.renameSync(tmp, dest); }
+      if ((await sha256(dest)) !== sha) return { status: 'error', why: '사본이 그 파일과 달라요(복사 실패)' };
+      return { status: 'ok', copy, sha256: sha };
+    } catch (e) { return { status: 'error', why: String(e && e.message || e) }; }
+  }
+
+  return { importScene, adoptFile, request, renderImage, analyze, dir };
 }
 
 /**
