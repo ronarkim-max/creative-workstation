@@ -35,13 +35,13 @@ describe('D6 AI 후보 부분 채택', () => {
   })
   it('D6-T01·T07·T08: 독립 노드 하나만 채택 → 남은 후보 지문 그대로 → 지금 작품 기준으로 다시 비교해 나머지 추가 채택', async () => {
     const { base, store, o } = await plan(STEPS)
-    const print0 = candidatePrint(o.ops)
+    const print0 = candidatePrint(o.ops), copy = structuredClone(o.ops)
     const hum = o.ops.findIndex((x) => x.type === 'node.add' && (x.args as { node: { kind: string } }).node.kind === 'audio')
     expect(candidateNeeds(base, o.ops, new Set([hum])).need).toEqual([]) // 독립
     const all = one(o.ops.map((_, i) => i))
     const a = subsetProposal(base, o, all, new Set([String(hum)])); if (!a.ok) throw new Error(a.why)
     expect(applyProposal(store, a.proposal).status).toBe('applied')
-    expect(candidatePrint(o.ops)).toBe(print0) // 미채택 후보 원본 그대로
+    expect(candidatePrint(o.ops)).toBe(print0); expect(o.ops).toEqual(copy) // 미채택 후보 원본 그대로(채택이 후보를 건드리지 않음)
     const now = store.getCommittedState(), rest = o.ops.map((_, i) => i).filter((i) => i !== hum)
     expect(candidateNeeds(now, o.ops, new Set(rest)).need).toEqual([]) // 남은 것은 지금 작품 위에서 스스로 섬
     const b = subsetProposal(now, o, all, new Set(rest.map(String))); if (!b.ok) throw new Error(b.why)
@@ -73,6 +73,29 @@ describe('D6 AI 후보 부분 채택', () => {
     expect(applyProposal(store, pick(0)).status).toBe('applied') // 다른 값 → 들어감
     const now = store.getSnapshot().document.composition.nodes
     expect(now[a!.id]!.params[0]!.base).toBe(0.11); expect(now[b!.id]!.params[0]!.base).toBe(0.33) // 사람 편집 그대로
+  })
+  it('D6-T04(남은 후보): 첫 채택 뒤 기준으로 다시 열면, 그 뒤 사람이 고친 같은 값은 충돌로 물음', () => {
+    const store = createDocumentStore(createSeedProject()), base = store.getCommittedState()
+    const [a, b] = Object.values(base.document.composition.nodes).filter((x) => x.params.length)
+    const set = (x: typeof a, v: number) => ({ type: 'param.set', args: { nodeId: x!.id, paramId: x!.params[0]!.id, base: v } }) as Op
+    const ops = [set(a, 0.11), set(b, 0.22)]
+    const o = { ok: true, ops, proposal: { transaction: { id: 'c', label: '후보' } } } as unknown as Parameters<typeof subsetProposal>[1]
+    const first = subsetProposal(base, o, one([0, 1]), new Set(['0'])); if (!first.ok) throw new Error(first.why)
+    expect(applyProposal(store, first.proposal).status).toBe('applied')
+    const after = store.getCommittedState() // 남은 후보의 기준(화면이 채택 바로 뒤에 잡음)
+    expect(store.dispatch({ id: 'h', label: '사람', origin: 'user', ops: [set(b, 0.44)] }).ok).toBe(true)
+    const rest = subsetProposal(after, o, one([0, 1]), new Set(['1'])); if (!rest.ok) throw new Error(rest.why)
+    expect(applyProposal(store, rest.proposal).status).toBe('needs-confirmation')
+    expect(store.getSnapshot().document.composition.nodes[b!.id]!.params[0]!.base).toBe(0.44)
+  })
+  it('D6-T06: 변경 100개를 고르면 실행 취소 한 칸', () => {
+    const p = createSeedProject(), store = createDocumentStore(p), base = store.getCommittedState()
+    const x = Object.values(base.document.composition.nodes).find((n) => n.params.length)!
+    const ops = Array.from({ length: 120 }, (_, k) => ({ type: 'param.set', args: { nodeId: x.id, paramId: x.params[0]!.id, base: (k % 10) / 10 } })) as Op[]
+    const o = { ok: true, ops, proposal: { transaction: { id: 'c', label: '후보' } } } as unknown as Parameters<typeof subsetProposal>[1]
+    const r = subsetProposal(base, o, one(ops.map((_, i) => i)), new Set(ops.slice(0, 100).map((_, i) => String(i)))); if (!r.ok) throw new Error(r.why)
+    expect(r.ops).toHaveLength(100); expect(applyProposal(store, r.proposal).status).toBe('applied')
+    store.undo(); expect(serializeProject(store.getSnapshot().document)).toBe(serializeProject(p))
   })
   it('없는 대상: 작품에도 후보에도 없는 노드는 missing', async () => {
     const { base, o } = await plan(STEPS)

@@ -19,7 +19,9 @@ export function AIPlanGroups({ parts, onPick, onError, adopted = [] }: { parts: 
   const [individual, setIndividual] = useState(reopened)
   const [picked, setPicked] = useState<Set<number>>(() => new Set(parts.outcome.ops.map((_, i) => i).filter((i) => !done.has(i))))
   if (!reopened && (!parts.groups.length || parts.outcome.ops.length < 2) && !parts.sends.length) return null
-  const needs = individual ? candidateNeeds(parts.base, parts.outcome.ops, picked) : { need: [], missing: [] }
+  const raw = individual ? candidateNeeds(parts.base, parts.outcome.ops, picked) : { need: [], missing: [] }
+  // 앞서 채택한 것이 지금 작품에 없으면(그사이 지움·되돌림) 다시 넣지 않고 없는 대상으로 보임
+  const needs = { need: raw.need.filter((i) => !done.has(i)), missing: [...raw.missing, ...raw.need.filter((i) => done.has(i)).map((i) => `앞서 채택한 ${i + 1}번(지금 작품에 없음)`)] }
   const toggle = (id: string) => setChosen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const actionNames: Record<string, string> = { 'node.add': '노드 추가', 'node.code.set': '식 변경', 'edge.connect': '연결', 'edge.disconnect': '연결 해제', 'param.set': '값 변경' }
   const keep = () => {
