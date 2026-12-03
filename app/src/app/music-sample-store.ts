@@ -101,6 +101,8 @@ async function loadOne(sha256: string, path: string | undefined): Promise<'copy'
     bytes = v
   } else return { why: '저장소가 없어요' }
   const pcm = readWav(bytes)
+  // D3 P3 메모(12-03): 읽는 await 동안 사람이 지웠으면(dropSample) 되살리지 않음 — 지운 표를 읽은 뒤 다시 봄
+  if (droppedHere().includes(sha256) || sampleWhy.get(sha256) === DROPPED_WHY) return { why: DROPPED_WHY }
   sessionSamples.set(sha256, pcm)
   return from
 }

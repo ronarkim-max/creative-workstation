@@ -250,6 +250,23 @@ test('D3 M3 drop: 사본·.broken·고른 경로 기억을 지우고 지운 표�
   assert.deepEqual(await store.drop({ sha256: '1'.repeat(64) }), { status: 'dropped', removed: 0 }) // 없는 것도 표에는 남김(되살림 막기)
 });
 
+test('D3 P3 메모: 지운 표(dropped.json)가 깨졌으면 빈 표로 보지 않음 — load는 사본이 있어도 멈춤(이유 보임) · 지우기·다시 가져오기도 표를 덮어쓰지 않고 멈춤', async () => {
+  const { src, dir, store } = setup();
+  const b = fs.readFileSync(src), h = sha(b);
+  await store.keep({ path: src, sha256: h, bytes: b });
+  assert.equal((await store.drop({ sha256: h })).status, 'dropped');
+  fs.writeFileSync(path.join(dir, `${h}.wav`), b); // 사본이 다시 놓여 있어도
+  for (const bad of ['{', '{"a":1}', '']) {
+    fs.writeFileSync(path.join(dir, 'dropped.json'), bad);
+    const r = await store.load({ sha256: h });
+    assert.equal(r.status, 'error', `깨진 표 ${JSON.stringify(bad)}`); assert.match(r.why, /dropped\.json/);
+    assert.notEqual((await store.drop({ sha256: '3'.repeat(64) })).status, 'dropped');
+    assert.equal(fs.readFileSync(path.join(dir, 'dropped.json'), 'utf8'), bad, '표를 덮어쓰지 않음');
+  }
+  fs.rmSync(path.join(dir, 'dropped.json'));
+  assert.equal((await store.load({ sha256: h })).status, 'ok'); // 표가 없을 때만 빈 표
+});
+
 test('D3 M3 drop: 관리 폴더가 링크거나 사본 자리가 링크면 지우지 않음(따라가 남의 파일을 지우지 않게)', async () => {
   const { root, dir, store } = setup();
   const b = new Uint8Array([5, 6, 7]), h = sha(b)

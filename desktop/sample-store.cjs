@@ -102,14 +102,28 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
     pickChain = run.catch(() => undefined);
     return run;
   }
-  /** 지운 표(지문 목록). 관리 폴더가 링크이거나 읽는 동안 바뀌면 null(믿지 않음 → load는 멈춤) */
-  async function readDropped() { try { if (!(await dirPlain())) return null; const r = await readManaged(droppedFile(), null); if (r.dirLink || r.dirChanged) return null; if (!r.ok) return []; const j = JSON.parse(r.bytes.toString('utf8')); return Array.isArray(j) ? j.filter((x) => typeof x === 'string' && SHA.test(x)) : []; } catch { return []; } }
+  /**
+   * 지운 표(지문 목록). 관리 폴더가 링크이거나 읽는 동안 바뀌면 null(믿지 않음 → load는 멈춤).
+   * D3 P3 메모(12-03): 표가 **깨졌으면**(JSON 아님·배열 아님·읽기 오류) 예전엔 빈 표로 보고 지운 소리를 되살렸다 → 이제 BAD_DROPPED(멈춤 · 이유를 알림).
+   * 표가 없을 때만 빈 표. 고치려면 사람이 그 파일을 보고 지우거나 고침(앱이 덮어써 다른 지운 지문을 잃지 않게).
+   */
+  const BAD_DROPPED = '지운 표(samples/dropped.json)가 깨졌어요 — 지운 소리를 되살리지 않으려고 멈췄어요(그 파일을 확인하세요)';
+  async function readDropped() {
+    try {
+      if (!(await dirPlain())) return null;
+      const r = await readManaged(droppedFile(), null);
+      if (r.dirLink || r.dirChanged) return null;
+      if (!r.ok) return r.missing ? [] : BAD_DROPPED;
+      const j = JSON.parse(r.bytes.toString('utf8'));
+      return Array.isArray(j) ? j.filter((x) => typeof x === 'string' && SHA.test(x)) : BAD_DROPPED;
+    } catch { return BAD_DROPPED; }
+  }
   let dropChain = Promise.resolve();
   /** 관리 폴더 안 JSON을 임시 파일 → 이름 바꾸기로(picked.json과 같은 길) */
   async function writeJson(file, v) { await fs.mkdir(dir(), { recursive: true }); if (!(await dirPlain())) throw new Error('관리 폴더가 링크예요'); const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`; await fs.writeFile(tmp, JSON.stringify(v), { flag: 'wx' }); await fs.rename(tmp, file); }
   function setDropped(sha, on) {
     const run = dropChain.then(async () => {
-      const list = await readDropped(); if (list === null) throw new Error('관리 폴더가 링크이거나 바뀌었어요');
+      const list = await readDropped(); if (list === null) throw new Error('관리 폴더가 링크이거나 바뀌었어요'); if (typeof list === 'string') throw new Error(list);
       const has = list.includes(sha); if (has === on) return;
       await writeJson(droppedFile(), on ? [...list, sha] : list.filter((x) => x !== sha));
     });
@@ -159,6 +173,7 @@ function createSampleStore({ dir, fs = fsp, maxBytes = MAX_BYTES, platform = pro
       if (!(await dirPlain())) return { status: 'error', why: '관리 폴더가 링크예요(읽지 않음 — 앱 데이터 samples 폴더를 확인하세요)' };
       const dropped = await readDropped();
       if (dropped === null) return { status: 'error', why: DIR_WHY };
+      if (typeof dropped === 'string') return { status: 'error', why: dropped };
       if (dropped.includes(a.sha256)) return { status: 'dropped', why: '지운 녹음 — 사람이 지운 소리라 되살리지 않아요' }; // D3 M3
       const c = await readManaged(copyOf(a.sha256), a.sha256).catch(() => null);
       if (c && c.ok) return { status: 'ok', from: 'copy', bytes: new Uint8Array(c.bytes) };
