@@ -1,0 +1,80 @@
+{
+ "env": {
+  "where": "VM",
+  "at": "2026-12-03T10:51:21.717Z",
+  "node": "v22.23.5",
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "load": [
+   2.25,
+   1.68,
+   0.9
+  ],
+  "wasmSha256": "d2d03bfb2e9208ad58bb12a5e729c41caa745c2cd5611c904cebbe33a92f1b3f"
+ },
+ "groups": 4,
+ "boxesPerGroup": 457,
+ "totalBoxes": 1828,
+ "budgetMs": 2.667,
+ "track": {
+  "overCallsFirstRep": [
+   [
+    11,
+    4.517
+   ],
+   [
+    200,
+    19.569
+   ]
+  ],
+  "overBudgetCalls": {
+   "p50": 1,
+   "max": 3
+  },
+  "worstCallMs": {
+   "p50": 19.4,
+   "max": 57.913
+  },
+  "graphSwapMs": {
+   "p50": 1.444,
+   "max": 2.256
+  },
+  "lastDspMs": {
+   "p50": 18.072,
+   "max": 21.959
+  },
+  "dspIsl": null,
+  "stillBuilding": false
+ },
+ "islands": {
+  "overCallsFirstRep": [
+   [
+    22,
+    3.763
+   ]
+  ],
+  "overBudgetCalls": {
+   "p50": 2,
+   "max": 3
+  },
+  "worstCallMs": {
+   "p50": 3.878,
+   "max": 4.784
+  },
+  "graphSwapMs": {
+   "p50": 1.277,
+   "max": 2.208
+  },
+  "lastDspMs": {
+   "p50": 0.668,
+   "max": 0.776
+  },
+  "dspIsl": [
+   1.934,
+   0.509,
+   0.496,
+   0.72
+  ],
+  "stillBuilding": false
+ }
+}

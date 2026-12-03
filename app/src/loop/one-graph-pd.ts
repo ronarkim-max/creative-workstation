@@ -9,6 +9,7 @@
 import { parsePd, type PdNode } from '../model/pd-record.ts'
 import type { PdStore } from '../model/pd-defs.ts'
 import { proposeIslands } from '../model/pd-island.ts'
+import { islandRun } from '../model/pd-island-plan.ts'
 import type { OneEdge, OneNode, OnePort } from './one-graph.ts'
 
 export const PD_DEF_PORT = '@def'
@@ -77,8 +78,8 @@ export function addPdHierarchy(t: { id: string; name: string; pd?: PdStore }, ro
   const p = proposeIslands({ id: t.id, pd })
   const box = (id: string) => `#${id}`
   add({ id: `pd:${t.id}:islands`, program: 'pd', role: 'pseudo', ports: [], group, editable: false, path: `${t.id}/islands`,
-    label: p.islands.length ? `섬 나눔 제안 · 섬 ${p.islands.length}개(적용 안 함)` : p.blocked.length ? '섬 나눔 안 됨' : '섬 나눔 후보 없음(한 덩어리)',
+    label: pd.plan ? (islandRun(pd).texts ? `섬 ${pd.plan.islands.length}개로 적용됨` : '섬 계획 적용됨 · 지금은 원래 계획(track)') : p.islands.length ? `섬 나눔 제안 · 섬 ${p.islands.length}개(적용 안 함)` : p.blocked.length ? '섬 나눔 안 됨' : '섬 나눔 후보 없음(한 덩어리)',
     type: [p.islands.length ? p.islands.map((g, k) => `섬 ${k + 1}: ${g.map(box).join(' ')}`).join(' · ') : '', p.blocked.length ? `못 나누는 이유: ${p.blocked.join(' · ')}` : '',
-      Object.keys(p.tiedBy).length ? `이름으로 묶임: ${Object.entries(p.tiedBy).map(([k, v]) => `${k}(${v.map(box).join(' ')})`).join(' · ')}` : '', '재빌드 비용: 모름(PoC-0 실측 전)'].filter(Boolean).join(' — ') })
+      Object.keys(p.tiedBy).length ? `이름으로 묶임: ${Object.entries(p.tiedBy).map(([k, v]) => `${k}(${v.map(box).join(' ')})`).join(' · ')}` : '', pd.plan ? `적용·되돌리기: Pd 구조 칸 '실행 섬 계획'${islandRun(pd).why ? ` — ${islandRun(pd).why}` : ''}` : '적용(검증 뒤): Pd 구조 칸 \'실행 섬 계획\'', '재빌드 비용: 섬 검증 때 실측(Pd 구조 칸) · 트랙 전체는 PoC-0'].filter(Boolean).join(' — ') })
   return n + 1
 }

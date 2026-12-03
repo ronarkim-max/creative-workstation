@@ -20,6 +20,7 @@ import { PdTree } from './pd-tree.tsx'
 import { putPd } from './pd-put.ts'
 import { withSource, type PdStore } from '../model/pd-defs.ts'
 import { PdIoBox } from './pd-io-box.tsx'
+import { PdIslandBox } from './pd-island-box.tsx'
 
 const shown = (t: string) => t.replace(/\\([$;,\\])/g, '$1') // Pd 화면처럼(\$1 → $1)
 const receivesOf = (g: PdGraph | null) => [...new Set((g?.objects ?? []).map((o) => /^(?:r|receive)\s+([A-Za-z_][\w-]*)$/.exec(o.text)?.[1]).filter((x): x is string => !!x))]
@@ -72,6 +73,7 @@ export function PdPanel({ api, track: t }: { api: MusicApi; track: MusicTrack & 
     <button disabled={draft === text} onClick={save}>패치 고치기(실행 취소 한 칸)</button>
     <PdPortBox onText={(fudi) => setEdit({ base: text, text: fudi })} />
     <PdIoBox api={api} track={t} />
+    <PdIslandBox api={api} track={t} health={health} />
     {why && graph && <span className="music-warn" role="note">{why}</span>}
     {health && <p className="music-warn" role="status" aria-label="Pd 처리기 상태">{pdHealthText(health, routedVoices(graph), pdOut.eventLoss(pdSourcePath(t.id)).cut)}</p>}
     {recv.length > 0 && <div role="group" aria-label={`${t.name} Pd 값 보내기`}>

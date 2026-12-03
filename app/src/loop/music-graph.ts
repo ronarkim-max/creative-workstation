@@ -3,7 +3,8 @@
  * 실시간(app/music-transport.ts)과 WAV(loop/music-render.ts)가 같은 변환을 쓴다.
  */
 import { pdEngineText } from '../model/pd-defs-run.ts'
-import { PD_APP_SOURCE } from '../model/music-pd.ts'
+import { islandRun } from '../model/pd-island-plan.ts'
+import { PD_APP_SOURCE, type MusicPd } from '../model/music-pd.ts'
 import { PD_MIC_REC, PD_MIC_SOURCE } from '../model/music-mic.ts'
 import { moduleDef } from '../model/music-modules.ts'
 import { rackDef } from '../model/music-rack-defs.ts'
@@ -12,8 +13,11 @@ import { masterSettings, type MusicSection } from '../model/music.ts'
 import { audibleTracks, seeded, tickToFrame, type PlanEvent } from './music-plan.ts'
 import { builtinPcm, type Pcm } from './music-samples.ts'
 
+/** RUE P3 D2: 채택·검증된 섬 계획이면 섬마다 엔진 글(worklets/pd-islands.ts) — 아니면 원래 track(없음) */
+const pdIslandsOf = (pd: MusicPd) => { const r = islandRun(pd); return r.texts ? { islands: r.texts } : {} }
+
 export interface EngineModule { id: string; type: string; role: string; bypass: boolean; p: number[]; lo: number[]; hi: number[]; log: number[]; en: number[]; it: number[]; names: string[]; sample?: string; targets?: { mi: number; pi: number; amount: number }[]; source?: number }
-export interface EngineGraph { bpm: number; seg?: { tick: number; frame: number }; tracks: { id: string; gain: number; pan: number; send: number; audible: boolean; micMute?: true; micFed?: true; micGate?: true; chain: EngineModule[]; rack?: EngineRack | { engine: 'cardinal'; patch: string } | { engine: 'pd'; patch: string; ins?: { t: number; c: number }[]; outs?: number; fx?: true; rec?: { id: string; beat0: number; bpm: number } } }[]; ret: { chain: EngineModule[]; level: number }; master: number; masterCfg: { clipOn: boolean; clipAt: number; clipW: number; limOn: boolean; ceiling: number; release: number }; prevIds?: string[] }
+export interface EngineGraph { bpm: number; seg?: { tick: number; frame: number }; tracks: { id: string; gain: number; pan: number; send: number; audible: boolean; micMute?: true; micFed?: true; micGate?: true; chain: EngineModule[]; rack?: EngineRack | { engine: 'cardinal'; patch: string } | { engine: 'pd'; patch: string; islands?: string[]; ins?: { t: number; c: number }[]; outs?: number; fx?: true; rec?: { id: string; beat0: number; bpm: number } } }[]; ret: { chain: EngineModule[]; level: number }; master: number; masterCfg: { clipOn: boolean; clipAt: number; clipW: number; limOn: boolean; ceiling: number; release: number }; prevIds?: string[] }
 
 const dbLin = (db: number) => (db <= -60 ? 0 : Math.pow(10, db / 20))
 
@@ -67,7 +71,7 @@ export function engineGraph(music: MusicSection, seg?: { tick: number; frame: nu
   const rec = music.mic?.rec ? { id: music.mic.rec.asset, beat0: music.mic.rec.beat0, bpm: music.mic.rec.bpm } : undefined
   return {
     bpm: music.bpm, ...(seg ? { seg } : {}), ...(prevIds ? { prevIds } : {}),
-    tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), ...(held.has(t.id) ? { micMute: true as const } : {}), ...(fed.has(t.id) ? { micFed: true as const } : {}), ...(gate.has(t.id) ? { micGate: true as const } : {}), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []), ...(t.pd ? { rack: { engine: 'pd' as const, patch: pdEngineText(t.pd), ...(t.pd.ins?.length ? { ins: t.pd.ins.map((x) => ({ t: srcIndex(x.track, idx, micOn), c: x.ch })) } : {}), ...(rec && t.pd.ins?.some((x) => x.track === PD_MIC_REC) ? { rec } : {}), ...(t.pd.outs && t.pd.outs !== 2 ? { outs: t.pd.outs } : {}), ...(t.pd.fx === true ? { fx: true as const } : {}) } } : t.cardinal ? { rack: { engine: 'cardinal' as const, patch: t.cardinal.patch } } : t.rack ? { rack: engineRack(t.rack) } : {}) })),
+    tracks: music.tracks.map((t) => ({ id: t.id, gain: dbLin(t.mix.gain), pan: t.mix.pan, send: t.mix.send, audible: audible.has(t.id), ...(held.has(t.id) ? { micMute: true as const } : {}), ...(fed.has(t.id) ? { micFed: true as const } : {}), ...(gate.has(t.id) ? { micGate: true as const } : {}), chain: t.chain.flatMap((m) => engineModule(m, t.chain, idx) ?? []), ...(t.pd ? { rack: { engine: 'pd' as const, patch: pdEngineText(t.pd), ...pdIslandsOf(t.pd), ...(t.pd.ins?.length ? { ins: t.pd.ins.map((x) => ({ t: srcIndex(x.track, idx, micOn), c: x.ch })) } : {}), ...(rec && t.pd.ins?.some((x) => x.track === PD_MIC_REC) ? { rec } : {}), ...(t.pd.outs && t.pd.outs !== 2 ? { outs: t.pd.outs } : {}), ...(t.pd.fx === true ? { fx: true as const } : {}) } } : t.cardinal ? { rack: { engine: 'cardinal' as const, patch: t.cardinal.patch } } : t.rack ? { rack: engineRack(t.rack) } : {}) })),
     ret: { chain: music.ret.chain.flatMap((m) => engineModule(m, music.ret.chain, idx) ?? []), level: music.ret.level },
     master: dbLin(music.master.gain),
     masterCfg: masterCfg(music),

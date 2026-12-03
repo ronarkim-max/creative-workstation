@@ -85,7 +85,7 @@ describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 �
   it('마스터(master-dsp)·드라이브(drive-dsp) 샘플 경로(MUSIC-PRO 5·7)', () => {
     const bad: string[] = []
     const ms = masterDsp.toString(), dr = driveDsp.toString()
-    for (const f of ['step', 'meter', 'interpMax', 'biq', 'process']) for (const v of violations(fnBody(ms, f))) bad.push(`master.${f} — ${v}`)
+    for (const f of ['step', 'run', 'process']) for (const v of violations(fnBody(ms, f))) bad.push(`master.${f} — ${v}`)
     for (const f of ['process', 'processR', 'up', 'down', 'shape', 'wet', 'dry']) for (const v of violations(fnBody(dr, f))) bad.push(`drive.${f} — ${v}`)
     expect(bad).toEqual([])
   })

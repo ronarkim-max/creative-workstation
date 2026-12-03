@@ -95,12 +95,13 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     voices: any[]; st: any; out: number; outPrev: number
   }
   type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; micMute: boolean; micFed: boolean; micGate: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
-  let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, mC = NaN, rC = NaN, bpm = 120, seg = { tick: 0, frame: 0 }
+  const MRC = new Float64Array([NaN, NaN]) // 마스터·리턴 글라이드(닫힘 let 실수는 수 상자)
+  let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
   const TL = segTimeline(), syncT = (f: number) => { const x = TL.at(f); seg = x; bpm = x.bpm } // STIME-01 music-timing.ts
-  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
+  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128), mxL = new Float64Array(128), mxR = new Float64Array(128)
   let bufferGrows = 0
   /** 내부 블록 버퍼를 n 이상으로(커질 때만 새로 — 그 횟수를 셈). 처리기는 시작할 때 renderQuantumSize로 미리 부름 */
-  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } IO.size(n) } }
+  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); mxL = new Float64Array(n); mxR = new Float64Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } IO.size(n) } }
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
@@ -150,7 +151,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       return tr
     })
     IO.plan(tracks, n)
-    ret = g.ret.chain.map((x: any) => buildMod(x, flushRet ? new Map() : old)); retLevel = g.ret.level; master = g.master; if (mC !== mC) { mC = master; rC = retLevel }
+    ret = g.ret.chain.map((x: any) => buildMod(x, flushRet ? new Map() : old)); retLevel = g.ret.level; master = g.master; if (MRC[0] !== MRC[0]) { MRC[0] = master; MRC[1] = retLevel }
     for (const t of tracks) for (const m of t.mods) { smooth(m, 0); computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
     for (const m of ret) { smooth(m, 0); computeEff(m) }
     if (MS) MS.set(g.masterCfg ?? { clipOn: true, clipAt: 0.8, clipW: 0.2, limOn: false })
@@ -531,12 +532,13 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       else if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, sendL, sendR, c, k)
     }
     for (let i = c; i < end; i++) {
-      mC = FX.glide(mC, master); rC = FX.glide(rC, retLevel) // ZIP-01: 마스터·리턴 값이 바뀌면 5 ms 한 극(트랙 음량과 같음)
-      let l = (busL[i]! + (ret.length ? sendL[i]! * rC : 0)) * mC, r = (busR[i]! + (ret.length ? sendR[i]! * rC : 0)) * mC
+      FX.glideMR(MRC, master, retLevel) // ZIP-01: 마스터·리턴 값이 바뀌면 5 ms 한 극(트랙 음량과 같음)
+      let l = (busL[i]! + (ret.length ? sendL[i]! * MRC[1]! : 0)) * MRC[0]!, r = (busR[i]! + (ret.length ? sendR[i]! * MRC[1]! : 0)) * MRC[0]!
       if (!Number.isFinite(l)) l = 0; if (!Number.isFinite(r)) r = 0
-      if (MS) { MS.step(l, r); outL[i] = MS.io.l; outR[i] = MS.io.r; continue }
+      if (MS) { mxL[i] = l; mxR[i] = r; continue }
       outL[i] = lim(l); outR[i] = lim(r)
     }
+    if (MS) MS.run(mxL, mxR, c, end, outL, outR) // 마스터는 덩어리째(float64 그대로 — 표본마다 부르면 실수 인자가 수 상자)
   }
   const lim = (x: number) => FX.lim(x, stats) // 마스터 뒤 부드러운 한계 — music-fx
   function setSample(id: string, rate: number, ch: Float32Array[]) { const s = { rate, ch, len: ch[0]?.length ?? 0 }; samples.set(id, s); if (RK) for (const t of tracks) if (t.rack) RK.refreshSample(t.rack, id, s) }

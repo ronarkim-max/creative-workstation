@@ -10,6 +10,7 @@
  * D1(2026-12-02 승인): source = 손실 없는 .pd 정본(있으면 patch는 그 실행 글 — pd-record.ts pdRuntime) · defs/use = abstraction·clone 정의 판(pd-defs.ts) · rt = 실행 글 판.
  * 없으면 예전 그대로(patch 하나가 정본 — 평평한 FUDI).
  */
+import { fixShapeProblems, planShapeProblems, type PdIslandPlan } from './pd-island-plan.ts'
 export interface MusicPd { patch: string
   source?: string; defs?: PdDefRec[]; use?: Record<string, number>; rt?: number
   /** RUE P1-io: [adc~ 1]부터 차례로 받을 소리 — 작품의 다른 트랙(자기 트랙도 됨) 채널. ch 0 = L · 1 = R(그 트랙 효과 줄 뒤 · 음량·팬 앞) · 2.. = 그 Pd 트랙의 [dac~ 3..].
@@ -19,7 +20,16 @@ export interface MusicPd { patch: string
   outs?: number
   /** RUE P1-io 검토 D2(사용자 12-02 "옛 작품은 효과 끈 채 열기 (권장)"): true면 이 Pd 트랙 소리가 체인 효과(필터·VCA·드라이브·딜레이·리버브)를 지남.
    *  없으면(P1-io 전에 저장된 작품) 예전 소리 그대로 — 효과 빠짐(효과 줄에 '꺼짐 — 켜면 들림'). 새로 만들거나 새로 Pd로 바꾼 트랙은 true(ASSUMPTION PD-FX-MARK) */
-  fx?: boolean }
+  fx?: boolean
+  /** RUE P3 · D2 적용: 사람이 명시적으로 채택한 섬 실행 계획(없으면 원래 'track' — 트랙 = 섬 하나). 논리 그래프(source·patch)는 그대로 · model/pd-island-plan.ts */
+  plan?: PdIslandPlan
+  /** RUE P3 · 사용자 12-03 21시 승인 '섬 경계 고정': 늘 같은 섬이어야 하는 맨 위 상자 번호 묶음(사람이 정함 · 제안기·실행 계획이 지킴 · .pd 정본 아님) */
+  islandFix?: string[][]
+  /** 사용자 12-03 21:52: 분할 경계로 지정한 자리 — 상자 둘(맨 위 번호)이 서로 다른 섬이어야 함. 의미 보존과 부딪치면 의미 우선(이유·대안 표시) */
+  islandCut?: string[][]
+  /** 자동 섬 나누기 허용(없으면 작품 기본 music.pdIslandAuto를 따름) · 하위 패치(맨 위 상자 번호)마다 덮어쓰기 — 그 안쪽은 안쪽 덮어쓰기가 이김 */
+  islandAuto?: boolean
+  islandAutoSub?: Record<string, boolean> }
 /** 새로 만드는 Pd 칸(효과가 들림 — 표지 fx) */
 export const newPd = (patch: string): MusicPd => ({ patch, fx: true })
 export interface PdInput { track: string; ch: number }
@@ -86,6 +96,12 @@ export function pdProblems(c: unknown, at: string): string[] {
     else io.ins.forEach((x, i) => { const v = x as { track?: unknown; ch?: unknown } | null
       if (!v || typeof v !== 'object' || Object.keys(v).some((k) => k !== 'track' && k !== 'ch') || typeof v.track !== 'string' || !v.track || v.track.length > 128 || !Number.isInteger(v.ch) || (v.ch as number) < 0 || (v.ch as number) >= PD_IO_MAX) out.push(`${at}.ins[${i}]: { track: 트랙 id, ch: 0..${PD_IO_MAX - 1} }`) })
   }
+  if ((c as { plan?: unknown }).plan !== undefined) out.push(...planShapeProblems((c as { plan?: unknown }).plan, `${at}.plan`))
+  if ((c as { islandFix?: unknown }).islandFix !== undefined) out.push(...fixShapeProblems((c as { islandFix?: unknown }).islandFix, `${at}.islandFix`))
+  { const q = c as { islandCut?: unknown; islandAuto?: unknown; islandAutoSub?: unknown }
+    if (q.islandCut !== undefined && (!Array.isArray(q.islandCut) || q.islandCut.length > 64 || !q.islandCut.every((g) => Array.isArray(g) && g.length === 2 && g[0] !== g[1] && g.every((x) => typeof x === 'string' && /^\d{1,5}$/.test(x))))) out.push(`${at}.islandCut: 상자 둘씩 64개까지`)
+    if (q.islandAuto !== undefined && typeof q.islandAuto !== 'boolean') out.push(`${at}.islandAuto: 참/거짓`)
+    if (q.islandAutoSub !== undefined && (!q.islandAutoSub || typeof q.islandAutoSub !== 'object' || Array.isArray(q.islandAutoSub) || Object.keys(q.islandAutoSub).length > 256 || !Object.entries(q.islandAutoSub).every(([k, v]) => /^\d{1,5}(\/\d{1,5}){0,15}$/.test(k) && typeof v === 'boolean'))) out.push(`${at}.islandAutoSub: 하위 패치 상자 번호 → 참/거짓`) }
   const patch = (c as { patch?: unknown }).patch
   if (typeof patch !== 'string') return [...out, `${at}.patch: 글이 아님`]
   const derived = (c as { source?: unknown }).source !== undefined
@@ -122,7 +138,7 @@ export function pdProblems(c: unknown, at: string): string[] {
 }
 /** 판 2 실행 글의 #X 머리말(pd-record.ts PDX_HEADS와 같음 — 시험이 맞춤) */
 export const PDX_HEADS = new Set(['obj', 'msg', 'floatatom', 'symbolatom', 'listbox', 'text', 'connect', 'restore', 'coords', 'array', 'f'])
-const PD_KEYS = new Set(['patch', 'ins', 'outs', 'fx', 'source', 'defs', 'use', 'rt']) // P1-io 칸 + D1 칸(합집합 — 합친 작품이 열리게)
+const PD_KEYS = new Set(['patch', 'ins', 'outs', 'fx', 'source', 'defs', 'use', 'rt', 'plan', 'islandFix', 'islandCut', 'islandAuto', 'islandAutoSub']) // P1-io 칸 + D1 칸(합집합 — 합친 작품이 열리게)
 
 /** 앱 안 Pd가 돌려준 구조(pde_graph JSON) */
 export interface PdGraph { dsp: number; objects: { i: number; kind: 'obj' | 'msg' | 'atom' | 'text' | 'other'; x: number; y: number; in: number; out: number; ok: number; text: string

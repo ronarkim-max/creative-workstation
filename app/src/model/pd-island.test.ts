@@ -55,3 +55,19 @@ describe('P3 — abstraction·[clone] 정의 안 이름', () => {
     expect(proposeIslands({ id: 't', pd: { patch: '', source: H + '#X obj 0 0 voice;\n#X obj 9 9 osc~;\n', defs: [], use: { voice: 1 } } }).blocked.join()).toContain('정의가 작품에 없음')
   })
 })
+
+describe('P3 독립 검토 1차 3 — 엔진 전역 씨앗 · 실행 중 이름 바꾸기', () => {
+  it('(a) [random]·[noise~]·[array random]은 엔진 하나의 전역 씨앗을 나눠 씀 → 서로 다른 덩어리여도 한 섬', () => {
+    const two = 'obj 0 0 key;\nobj 0 30 random 100;\nobj 0 60 sig~;\nobj 0 90 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nobj 99 0 key;\nobj 99 30 random 100;\nobj 99 60 sig~;\nobj 99 90 dac~;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 6 0 7 0;'
+    expect(proposeIslands(tr(two)).islands).toEqual([])
+    expect(proposeIslands(tr('obj 0 0 noise~;\nobj 0 30 dac~;\nconnect 0 0 1 0;\nobj 99 0 random 3;\nobj 200 0 osc~ 1;')).islands).toEqual([['0', '1', '2'], ['3']])
+  })
+  it('(b) [list]로 만든 set이 이름 객체 입구로 → 이름 쓰는 덩어리 전부 한 섬 · 수만 내는 [f] → [tabread]는 그대로 나뉨', () => {
+    const dyn = 'obj 0 0 r go;\nobj 0 30 list prepend set;\nobj 0 60 list trim;\nobj 0 90 tabread a;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nobj 99 0 table a;\nobj 200 0 table b;\nobj 300 0 osc~;\nobj 300 30 dac~;\nconnect 6 0 7 0;'
+    const p = proposeIslands(tr(dyn))
+    expect(p.islands).toEqual([['0', '1', '2', '3', '4', '5'], ['6', '7']]) // [table b]도 [tabread] 덩어리와 한 섬
+    expect(Object.keys(p.tiedBy).join()).toContain('이름을 실행 중 바꿀 수 있는 길')
+    const safe = 'obj 0 0 f;\nobj 0 30 tabread a;\nconnect 0 0 1 0;\nobj 99 0 table a;\nobj 200 0 table b;'
+    expect(proposeIslands(tr(safe)).islands).toEqual([['0', '1', '2'], ['3']])
+  })
+})

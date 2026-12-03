@@ -133,5 +133,7 @@ export function musicFx(SR: number, DR: any) {
   /** 한 극 5 ms(트랙 음량 gainCur와 같은 상수) — 충분히 가까우면 목표 그대로(값이 그대로면 곱하는 수가 예전과 비트 같음) */
   const GC = 1 - Math.exp(-1 / (0.005 * SR))
   function glide(c: number, t: number) { if (c === t) return t; const d = t - c; return Math.abs(d) < 1e-9 ? t : c + d * GC }
-  return { fxState, renderFx, ramp, lim, glide }
+  /** glide 둘(마스터 · 리턴)을 칸 s[0]·s[1]에서 바로(실수 인자·돌림값 없음 — 인라인 안 될 때 수 상자 할당을 막음, 검토 P3-2) */
+  function glideMR(s: Float64Array, m: number, r: number) { s[0] = glide(s[0]!, m); s[1] = glide(s[1]!, r) }
+  return { fxState, renderFx, ramp, lim, glide, glideMR }
 }
