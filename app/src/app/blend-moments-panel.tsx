@@ -15,6 +15,7 @@ import { MUSIC_PPQ } from '../model/music.ts'
 import type { Project } from '../model/types.ts'
 import { blendSync } from './blend-client.ts'
 import { blendBridge } from './blend-bridge.ts'
+import { topologyNote, type TopologyNote } from '../loop/blend-topology.ts'
 import { blendLinkRun } from './blend-link-run.ts'
 import { musicTransport } from './music-shared.ts'
 
@@ -66,6 +67,7 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
   const [msg, setMsg] = useState('')
   const [path, setPath] = useState('')
   const [found, setFound] = useState<StateChange[] | null>(null)
+  const [topo, setTopo] = useState<TopologyNote | null>(null)
   const [sure, setSure] = useState(false) // D8-A: 파일 통째로 바꾸기 전 한 번 더(작품 편집 기록이 지워짐)
   if (!node?.blend) return null
   const moments = node.blend.moments ?? []
@@ -100,7 +102,7 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
         const [mine, theirs] = [await blendSync.state(nodeId), await blendSync.state(nodeId, path.trim())]
         if (!mine || !theirs) { setMsg('두 장면 상태를 읽지 못했어요(경로·장면 열림 확인)'); setFound(null); return }
         const ch = stateDiff(mine.state, theirs.state, node.blend!.exposed)
-        setFound(ch); setSure(false); setMsg(ch.length ? `고친 것 ${ch.length} · 옮길 수 있는 것 ${ch.filter((c) => c.adopt).length}` : '다른 점이 없어요')
+        setFound(ch); setSure(false); setTopo(topologyNote(project, nodeId, mine.state, theirs.state)); setMsg(ch.length ? `고친 것 ${ch.length} · 옮길 수 있는 것 ${ch.filter((c) => c.adopt).length}` : '다른 점이 없어요')
       }}>비교</button>
       {found && found.length > 0 && <>
         <ul aria-label="Blender에서 고친 것" style={{ margin: '4px 0' }}>
@@ -116,7 +118,8 @@ export function BlendMomentsBox({ project, store, nodeId }: { project: Project; 
         }}>옮길 수 있는 것 받아들이기</button>
         {found.some((c) => !c.adopt) && (!sure
           ? <button title="정점·면 고침처럼 명령으로 못 옮기는 것까지: 그 파일 그대로를 작품의 새 장면 사본으로(그 파일·원본은 그대로 · 실행 취소 한 칸 = 예전 사본)" onClick={() => setSure(true)}>이 파일 그대로 작품 장면으로(정점까지 · 실행 취소 한 칸)…</button>
-          : <p role="alert">위 차이 {found.length}개가 <b>전부</b> 들어가요(앱에서 바꾼 것이 그 파일에 없으면 되돌아감 · 작품 편집 기록 {node.blend.edits.length}개는 이 파일로 대신해 지워짐). 비교한 뒤 그 파일을 다시 저장했다면 먼저 다시 비교하세요.{' '}
+          : <p role="alert">위 차이 {found.length}개가 <b>전부</b> 들어가요(앱에서 바꾼 것이 그 파일에 없으면 되돌아감 · 작품 편집 기록 {node.blend.edits.length}개는 이 파일로 대신해 지워짐). 비교한 뒤 그 파일을 다시 저장했다면 먼저 다시 비교하세요.
+            {topo && (topo.changed.length > 0 || topo.gone.length > 0) && <> 점·면이 바뀐 물체: {topo.changed.join(', ') || '없음'} · 없어지는 물체: {topo.gone.join(', ') || '없음'} · 끊기는 잇기 {topo.broken.length}{topo.broken.length ? `(${topo.broken.slice(0, 4).join(' · ')})` : ''} · 뜻이 바뀔 수 있어 다시 볼 잇기 {topo.review.length}{topo.review.length ? `(${topo.review.slice(0, 4).join(' · ')})` : ''} — 잇기는 저절로 고치지 않아요.</>}{' '}
             <button onClick={async () => { const r = await adoptWholeFile(store, nodeId, path.trim()); setMsg(r); setSure(false); if (r.startsWith('이 파일 그대로')) setFound(null) }}>그래도 이 파일 그대로</button> <button onClick={() => setSure(false)}>그만</button></p>)}
       </>}
     </details>
