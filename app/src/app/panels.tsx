@@ -25,8 +25,9 @@ import { buildRequest, worldNow } from '../loop/ai-build.ts'
 import { CHAT_MAX_LINE, chatParse } from '../loop/ai-chat-sends.ts'
 import { fitLine } from '../loop/ai-graph-fit.ts'
 import { webglCompiler } from './webgl-compile.ts' // ① AI 짓기: 바깥 세계·코드 관찰·Live 읽기/보내기 제안
-import { firstPassingSignatures, planGroups } from '../loop/ai-invent.ts'
+import { firstPassingSignatures, planGroups, subsetProposal } from '../loop/ai-invent.ts'
 import { AIPlanGroups, type PlanParts } from './ai-plan-groups.tsx'
+import { candidatePrint } from '../loop/adopt-candidate.ts'
 import { aiRuns, attemptRows, type AIBoundary } from '../loop/ai-run-log.ts'
 import { AIPlanCard, AIRunLog } from './ai-plan-card.tsx'
 import { appNotice } from './app-notice.ts'
@@ -62,7 +63,9 @@ interface Props {
   autoPlan?: { id: number; text: string; /** 사람이 쓴 글(화면에 보임) */ request?: string } | null; onAutoPlanTaken?: () => void
 }
 export function WorkPanels({ store, original, experiment, selectedId, onExperiment, onError, aiRequest = null, onCloseAI, onLawVariants, autoPlan = null, onAutoPlanTaken }: Props) {
-  const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string; runId?: string | null; parts?: PlanParts } | null>(null)
+  const [pending, setPending] = useState<{ proposal: Proposal; target: DocumentStore; description: string; runId?: string | null; parts?: PlanParts; taken?: number[]; adopted?: number[] } | null>(null)
+  // D6: 일부만 채택한 AI 후보의 남은 것(원본 후보 그대로 · 지금 작품 기준으로 다시 열어 더 채택)
+  const [held, setHeld] = useState<{ parts: PlanParts; adopted: number[]; description: string; runId?: string | null; target: DocumentStore } | null>(null)
   /** 31번: 샘플 정확 예약이 기다리는 동안만 — 예약 취소 단추 */
   const [waiting, setWaiting] = useState<{ id: string; cancel: () => void } | null>(null)
   const [checked, setChecked] = useState<string[]>([]), [notice, setNotice] = useState('')
@@ -286,7 +289,11 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
   const apply = (confirmRevision?: number) => {
     if (!pending) return
     const r = applyAI(pending.target, pending.proposal, confirmRevision === undefined ? {} : { confirmRevision })
-    if (r.status === 'applied') { aiRuns.mark(pending.runId, 'applied', confirmRevision === undefined ? '검토 후 적용' : '충돌 확인 후 적용'); setPending(null); setNotice('적용했습니다. 대상 문서에서 실행 취소할 수 있습니다.') }
+    if (r.status === 'applied') {
+      aiRuns.mark(pending.runId, 'applied', confirmRevision === undefined ? '검토 후 적용' : '충돌 확인 후 적용'); setPending(null); setNotice('적용했습니다. 대상 문서에서 실행 취소할 수 있습니다.')
+      const adopted = [...(pending.adopted ?? []), ...(pending.taken ?? [])], total = pending.parts?.outcome.ops.length ?? 0
+      setHeld(pending.parts && pending.taken && adopted.length < total ? { parts: pending.parts, adopted, description: pending.description.split('\n')[0]!, runId: pending.runId, target: pending.target } : null)
+    }
     else if (r.status === 'failed') onError(r.error.message)
     else onError(r.message)
   }
@@ -311,10 +318,18 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
     <label className="ai-apply-setting">AI 적용<select aria-label="AI 적용 방식" value={applySetting} onChange={(e) => { const v = e.target.value as AIApplySetting; setApplySetting(v); writeApplySetting(v) }}>{Object.entries(AI_APPLY_SETTINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
     {!window.creativeConnections && <p className="muted">실제 AI 연결은 독립 실행 프로그램에서 사용합니다.</p>}
   </>
-  const reviewBody = !pending ? <><p>{notice || 'AI 제안이 여기 떠요'}</p>{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
+  const reopen = () => {
+    if (!held) return
+    const now = held.target.getCommittedState(), rest = held.parts.outcome.ops.map((_, i) => i).filter((i) => !held.adopted.includes(i))
+    const units = rest.map((i) => ({ id: String(i), title: String(i), ops: [i], invented: false, corrected: false, kinds: [] }))
+    const r = subsetProposal(now, held.parts.outcome, units, new Set(rest.map(String)))
+    if (!r.ok) { onError(`남은 후보를 지금 작품에 그대로는 못 넣어요(그사이 바뀜): ${r.why}`); return }
+    setPending({ proposal: r.proposal, target: held.target, runId: held.runId, description: `${held.description}\n남은 후보 ${rest.length}개 — 지금 작품 기준으로 다시 비교`, parts: { ...held.parts, base: now, groups: [] }, adopted: held.adopted, taken: rest })
+  }
+  const reviewBody = !pending ? <><p>{notice || 'AI 제안이 여기 떠요'}</p>{held && <p data-testid="ai-held">남은 AI 후보 {held.parts.outcome.ops.length - held.adopted.length}개(원본 그대로 · 지문 {candidatePrint(held.parts.outcome.ops)}) <button onClick={reopen}>다시 보기</button> <button onClick={() => setHeld(null)}>버리기</button></p>}{waiting && <button onClick={() => waiting.cancel()}>예약 취소</button>}<AIRunLog /></> : <>
     <p>{pending.description}</p><small>기준 수정 {pending.proposal.baseRevision} · 쓰기 범위 {pending.proposal.scope.length}개</small>
     <AIPlanCard proposal={pending.proposal} target={pending.target} runId={pending.runId} />
-    {pending.parts && <AIPlanGroups key={pending.proposal.transaction.id} parts={pending.parts} onError={onError} onPick={(proposal, note) => setPending({ ...pending, proposal, parts: { ...pending.parts!, groups: [] }, description: `${pending.description}\n${note}` })} />}
+    {pending.parts && <AIPlanGroups key={pending.proposal.transaction.id} parts={pending.parts} adopted={pending.adopted} onError={onError} onPick={(proposal, note, taken) => setPending({ ...pending, proposal, taken, parts: { ...pending.parts!, groups: [] }, description: `${pending.description}\n${note}` })} />}
     {review?.status === 'ready' && <button onClick={() => apply()}>적용</button>}
     {review?.status === 'ready' && <ScheduleApply pending={pending} onScheduled={(text, w) => { aiRuns.mark(pending.runId, 'scheduled', '박자에 맞춰 적용 예약'); setPending(null); setNotice(text); setWaiting(w ?? null) }} onDone={(text, id) => { setWaiting((x) => (x && x.id === id ? null : x)); setNotice(text); appNotice(text) }} onError={onError} />}
     {review?.status === 'needs-confirmation' && <><p className="conflict">현재 문서와 충돌하거나 새 실행 차단이 생겼습니다.</p><pre>{[...review.conflicts, ...review.newBlocked].join('\n')}</pre><button onClick={() => apply(review.revision)}>현재 변경을 확인하고 적용</button></>}
