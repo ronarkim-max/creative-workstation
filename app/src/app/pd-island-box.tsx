@@ -16,8 +16,10 @@ import type { MusicApi } from './music-shared.ts'
 const measured = new Map<string, VerifyMeasure>()
 const ms = (v: number) => (!(v >= 0) ? '측정 안 됨' : v === 0 ? '0(시계 정밀도 밑)' : `${Number(v.toPrecision(3))} ms`)
 
-export function PdIslandBox({ api, track: t }: { api: MusicApi; track: MusicTrack & { pd: MusicPd } }) {
+export function PdIslandBox({ api, track: t, health: hRaw }: { api: MusicApi; track: MusicTrack & { pd: MusicPd }; health?: object | null }) {
+  const health = hRaw as { islPrep?: number; prepWait?: boolean } | null | undefined
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [tie, setTie] = useState('')
   const [busy, setBusy] = useState(false)
   const plan = t.pd.plan, run = islandRun(t.pd), a = applicableIslands(t)
   const setPlan = (next: MusicPd['plan'] | undefined, what: string) => api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => {
@@ -26,6 +28,19 @@ export function PdIslandBox({ api, track: t }: { api: MusicApi; track: MusicTrac
     if (next) pd.plan = next; else delete pd.plan
     return { ...x, pd }
   }) }), `${what} · ${t.name}`)
+  // 섬 경계 고정(사용자 12-03 21시 승인): 실행 계획 정책(MusicPd.islandFix — 작품 상태 · .pd 정본 아님) · 바꿈마다 한 칸
+  const fix = t.pd.islandFix ?? []
+  const setFix = (next: string[][], what: string) => api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => {
+    if (x.id !== t.id || !x.pd) return x
+    const pd: MusicPd = { ...x.pd }
+    if (next.length) pd.islandFix = next; else delete pd.islandFix
+    return { ...x, pd }
+  }) }), `${what} · ${t.name}`)
+  const tieBoxes = () => {
+    const ids = [...new Set(tie.split(/[\s,#]+/).filter((x) => /^\d{1,5}$/.test(x)))]
+    if (ids.length < 2) { setMsg({ ok: false, text: '묶을 상자 번호를 둘 이상(예: 0 3)' }); return }
+    if (setFix([...fix, ids], `섬 경계 고정: ${ids.map((x) => `#${x}`).join(' ')} 늘 같은 섬`)) { setTie(''); setMsg({ ok: true, text: '고정함 — 제안은 이 묶음을 나누지 않아요 · 실행 취소 한 칸' }) }
+  }
   const verify = async () => {
     setBusy(true); setMsg({ ok: true, text: '검증 중 — 원래 계획과 섬 계획을 같은 입력으로 그려 비교해요' })
     const mod = await loadPd()
@@ -49,6 +64,11 @@ export function PdIslandBox({ api, track: t }: { api: MusicApi; track: MusicTrac
     {plan?.check && <p className="muted" aria-label="섬 검증 내용">검증 [실측]: {plan.check.frames}프레임 · 출력 {plan.check.channels}채널 비트까지 같음(지연 보정 없음 → 입출력 지연 같음) · Pd 인쇄 {plan.check.lines}줄 순서 맞음 · 보낸 음·메시지 {plan.check.inputs}개{plan.check.audioIn ? ' · 소리 입력 넣음' : ''} — 유한 시험이라 모든 입력의 동등성 증명은 아님</p>}
     {m && <p className="muted" aria-label="섬 비용">실측(이 기기 · 마지막 검증 때 — 작품에 안 둠): 트랙 짓기 {ms(m.trackBuildMs)} · DSP 정렬 {ms(m.trackDspMs)} / 섬 엔진 {m.islandDspMs.length}개 짓기 {ms(m.islandBuildMs)} · 섬별 DSP 정렬 {m.islandDspMs.map(ms).join(' · ')}</p>}
     {n > 1 && <p className="muted">추정: 편집하면 바뀐 섬만 다시 지어요(그 섬만 소리 줄임) · 메모리 = 섬마다 Pd 엔진 하나(엔진마다 시작 32 MB[사실] → +{(n - 1) * 32} MB 이상) · 섬이 새로 생기면 새 엔진을 만드는 동안 블록 기한을 넘을 수 있음(PC 실측 FC-13)</p>}
+    {plan && health?.prepWait && <p role="status" aria-label="섬 계획 실행">실행: 재생 중이라 지금 계획 그대로 — 정지하면 섬 계획으로 바꿔요(새 섬 엔진 준비는 정지 중에만)</p>}
+    {plan && !health?.prepWait && health?.islPrep ? <p role="status" aria-label="섬 계획 실행">실행: 섬 엔진 준비 중(정지 중) — 지금 계획 소리 그대로, 다 되면 겹쳐 바꿈</p> : null}
+    {!plan && a.proposal.islands.length > 1 && <p>{a.proposal.islands.slice(1).map((_, k) => <button key={k} onClick={() => setFix([...fix, [a.proposal.islands[k]![0]!, a.proposal.islands[k + 1]![0]!]], `섬 경계 고정: 섬 ${k + 1}·${k + 2} 나누지 않음`)}>섬 {k + 1}·{k + 2} 나누지 않음(고정)</button>)}</p>}
+    <p><label>늘 같은 섬으로 묶을 상자 <input aria-label="묶을 상자 번호" value={tie} placeholder="예: 0 3" onChange={(e) => setTie(e.target.value)} /></label> <button onClick={tieBoxes}>묶기(고정)</button></p>
+    {fix.length > 0 && <ul aria-label="고정한 섬 경계">{fix.map((g, k) => <li key={k}>고정 {k + 1}: {g.map((x) => `#${x}`).join(' ')} 늘 같은 섬 <button aria-label={`고정 ${k + 1} 풀기`} onClick={() => setFix(fix.filter((_, j) => j !== k), `섬 경계 고정 ${k + 1} 풂`)}>풀기</button></li>)}</ul>}
     {msg && <p role="status" aria-label="섬 계획 알림" data-ok={msg.ok ? 'true' : 'false'}>{msg.text}</p>}
   </div>
 }

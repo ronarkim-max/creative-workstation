@@ -135,6 +135,8 @@ export function proposeIslands(track: Pick<MusicSection['tracks'][number], 'id' 
     }
   }
   scan(doc, top, null, 0)
+  // 사람이 고정한 섬 경계(사용자 12-03 21시 승인): 묶음마다 한 섬 — 없는 번호(지워 번호가 당겨짐)면 못 나눔(이유 — 다시 정하기)
+  ;(track.pd.islandFix ?? []).forEach((g, k) => { const miss = g.filter((id) => !up.has(id)); if (miss.length) out.blocked.push(`고정 묶음 ${k + 1}의 상자 ${miss.map((x) => `#${x}`).join(' ')}가 없음(상자를 지우면 번호가 당겨짐) — 고정을 다시 정하세요`); else for (const id of g) tie(`(고정 ${k + 1}: 늘 같은 섬)`, id) })
   if (dynamic) for (const u of nameUnits) tie(`(${dynamic})`, u)
   for (const [name, set] of names) { const us = [...set]; for (const u of us.slice(1)) join(us[0]!, u); if (us.length > 1) out.tiedBy[name] = us }
   out.blocked = [...new Set(out.blocked)]

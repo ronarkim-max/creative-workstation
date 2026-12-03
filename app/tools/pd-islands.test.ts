@@ -98,7 +98,7 @@ describe('섬 실행(소리 스레드 커널)', () => {
     expect(p.isl[changed].dspN).toBe(chDsp + 1); expect(p.isl[changed].patch).toBe(b[changed]); expect(pi.health(p).building).toBe(false)
   })
   it('트랙 → 섬: 트랙 소리는 그대로 두고 섬 엔진을 준비(부름 하나에 걸음 하나) → 다 지으면 겹쳐 바꿈 → 트랙으로 되돌림 · 줄인 엔진은 다시 씀', () => {
-    const pi = pdIslandKernel(pdKernel(48000, () => mod), { SR: 48000, mod: () => mod }), t0: Any = pi.build({ engine: 'pd', patch: TWO }, null)
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { SR: 48000, mod: () => mod, playing: () => false }), t0: Any = pi.build({ engine: 'pd', patch: TWO }, null)
     expect(run(pi, t0, 4)).toBeGreaterThan(0)
     const isl = texts({ patch: TWO }), p: Any = pi.build({ engine: 'pd', patch: TWO, islands: isl }, t0)
     expect(p.isl).toEqual([t0]); expect(t0.want).toBeNull(); expect(p.prep.texts).toEqual(isl) // 트랙은 다시 짓지 않음(소리 그대로)
@@ -115,11 +115,11 @@ describe('섬 실행(소리 스레드 커널)', () => {
     expect(q.old.length).toBe(0); expect(q.isl[0].patch).toBe(TWO)
     expect(pi.build({ engine: 'pd', patch: TWO }, q)).toBe(q.isl[0]) // 엔진 하나로 풀림(원래 track 길)
   })
-  it('도는 중 새 섬 생김(1 → 4 섬, 독립 검토 1차 1): 처리기 부름 한 번의 최대 시간을 잼 — 준비 걸음이 든 부름 · 아닌 부름', () => {
+  it('정지 중 새 섬 준비(1 → 4 섬): 처리기 부름 한 번의 시간을 잼 — 준비 걸음이 든 부름 · 아닌 부름(오프라인 Node 값 · 실제 장치 아님)', () => {
     const one = 'obj 10 10 osc~ 220;\nobj 10 40 *~ 0.1;\nobj 10 70 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 2 1;\n'
     const four = [0, 1, 2, 3].map((g) => one.replace('osc~ 220', `osc~ ${220 + g * 50}`).replace(/obj (\d+)/g, (_m, x) => `obj ${Number(x) + g * 100}`))
     const join = four.map((t, g) => t.replace(/connect (\d+) (\d+) (\d+) (\d+)/g, (_m, a, b, c, d) => `connect ${+a + g * 3} ${b} ${+c + g * 3} ${d}`)).join('')
-    const pi = pdIslandKernel(pdKernel(48000, () => mod), { SR: 48000, mod: () => mod })
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { SR: 48000, mod: () => mod, playing: () => false })
     const t: Any = pi.build({ engine: 'pd', patch: join }, null), L = new Float32Array(128), R = new Float32Array(128)
     for (let b = 0; b < 50; b++) pi.process(t, L, R, 0, 128)
     const r = verifyIslands({ patch: join }, 't', mod)
@@ -137,6 +137,38 @@ describe('섬 실행(소리 스레드 커널)', () => {
     const mx = (a: number[]) => Math.max(...a)
     console.log('PD_ISLANDS_PREP_CALL_MS', JSON.stringify({ budgetMs: 2.667, stepCalls: withStep.length, steps: withStep.map((x) => +x.toFixed(2)), otherMax: +mx(plain).toFixed(3), over: withStep.filter((x) => x > 2.667).length + plain.filter((x) => x > 2.667).length }))
     expect(withStep.length).toBe(8) // 엔진 넷 × 두 걸음 — 한 부름에 하나씩
+  })
+  it('재생 중 새 섬 필요(사용자 "정지 중에만"): 준비 걸음 0번 · 지금 계획(트랙)으로 계속 · 부름마다 블록 기한 안(Node 값) · 정지하면 이어서 바꿈', () => {
+    let playing = true
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { SR: 48000, mod: () => mod, playing: () => playing })
+    const t: Any = pi.build({ engine: 'pd', patch: TWO }, null), L = new Float32Array(128), R = new Float32Array(128)
+    for (let b = 0; b < 200; b++) pi.process(t, L, R, 0, 128) // 데우기
+    const p: Any = pi.build({ engine: 'pd', patch: TWO, islands: texts({ patch: TWO }) }, t)
+    const calls: number[] = []
+    for (let b = 0; b < 400; b++) { const t0 = performance.now(); pi.process(p, L, R, 0, 128); calls.push(performance.now() - t0) }
+    expect(p.prepSteps).toBe(0); expect(p.isl).toEqual([t]); expect(p.prep.kids).toEqual([]) // 엔진을 만들지 않음 · 트랙 그대로
+    expect(pi.health(p)).toMatchObject({ prepWait: true, islPrep: 2 }); expect(pi.health(p).isl).toBeUndefined() // 도는 것은 트랙 하나
+    console.log('PD_ISLANDS_PLAYING_CALL_MS', JSON.stringify({ budgetMs: 2.667, max: +Math.max(...calls).toFixed(3) }))
+    expect(Math.max(...calls)).toBeLessThan(2.667)
+    playing = false
+    for (let b = 0; b < 200 && p.prep; b++) pi.process(p, L, R, 0, 128)
+    expect(p.prep).toBeNull(); expect(p.isl.length).toBe(2)
+  })
+  it('짓는 중인 섬에 온 바로 메시지는 이름마다 마지막 값 하나를 두었다가 다 지은 뒤 배달(검토 2차 C)', () => {
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), a = texts({ patch: NOTES })
+    const p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: a }, null)
+    run(pi, p, 2)
+    const j = p.isl.findIndex((c: Any) => c.patch.includes('print foo'))
+    const b = a.map((t, i) => (i === j ? t.replace('print foo', 'print foo2') : t)) // foo 섬만 다시 지음
+    pi.build({ engine: 'pd', patch: 'x', islands: b }, p)
+    expect(p.isl[j].want).not.toBeNull()
+    for (const v of [1, 2, 3]) expect(pi.message(p, { send: 'foo', atoms: [v] })).toBe(true)
+    expect(p.holdN).toBe(1)
+    for (const c of p.isl) c.eng.log()
+    run(pi, p, 60)
+    expect(p.holdN).toBe(0)
+    expect(p.isl.map((c: Any) => c.eng.log()).join('')).toBe('foo2: 3\n') // 마지막 값만 · 다 지은 뒤
+    expect(pi.health(p).msgNoRecv).toBe(0)
   })
   it('메시지는 그 [r 이름]이 있는 섬으로(받는 곳 없음으로 세지 않음)', () => {
     const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: texts({ patch: NOTES }) }, null)

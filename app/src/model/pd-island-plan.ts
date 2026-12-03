@@ -62,10 +62,11 @@ export function planFp(pd: Pick<MusicPd, 'patch' | 'source' | 'defs' | 'use' | '
 }
 
 /** 실행 쪽(music-graph · 처리기 안에서도): 채택 계획이 지금 글로 검증된 그대로면 섬마다 엔진 글, 아니면 null(원래 track) + 이유 */
-export function islandRun(pd: Pick<MusicPd, 'patch' | 'source' | 'defs' | 'use' | 'ins' | 'outs' | 'plan'>): { texts: string[] | null; why: string } {
+export function islandRun(pd: Pick<MusicPd, 'patch' | 'source' | 'defs' | 'use' | 'ins' | 'outs' | 'plan' | 'islandFix'>): { texts: string[] | null; why: string } {
   const p = pd.plan
   if (!p) return { texts: null, why: '' }
   if (p.stale) return { texts: null, why: `원래 계획(track)으로 돎 — ${p.stale}` }
+  if (!fixHeld(p.islands, pd.islandFix)) return { texts: null, why: '원래 계획(track)으로 돎 — 고정한 섬 경계와 계획이 달라요 · 다시 검증' }
   if (p.engine !== PD_ENGINE_ID) return { texts: null, why: `원래 계획(track)으로 돎 — 검증한 엔진 판(${p.engine})과 지금 엔진(${PD_ENGINE_ID})이 달라요 · 다시 검증` }
   if (!p.texts || p.texts.length < 2 || !p.fp || planFp(pd, p.texts) !== p.fp) return { texts: null, why: '원래 계획(track)으로 돎 — 검증 지문이 지금 글과 달라요 · 다시 검증' }
   const pre = pd.source !== undefined ? pdDefsPrelude(pd) : ''
@@ -94,6 +95,19 @@ export function planShapeProblems(p: unknown, at: string): string[] {
     if (!c || typeof c !== 'object' || !['frames', 'channels', 'lines', 'outs', 'inputs'].every((k) => Number.isInteger(c[k]) && (c[k] as number) >= 0) || typeof c.audioIn !== 'boolean') out.push(`${at}.check: frames·channels·lines·outs·inputs·audioIn`)
   }
   return out
+}
+
+/** 섬 경계 고정 모양: 묶음 64개까지 · 묶음마다 맨 위 상자 번호 2..512개 */
+export function fixShapeProblems(f: unknown, at: string): string[] {
+  if (!Array.isArray(f) || f.length > 64 || !f.every((g) => Array.isArray(g) && g.length >= 2 && g.length <= 512 && g.every((x) => typeof x === 'string' && /^\d{1,5}$/.test(x)))) return [`${at}: 묶음 64개까지 · 묶음마다 맨 위 상자 번호 2개 이상`]
+  return []
+}
+/** 계획이 고정 경계를 지키나: 묶음마다 상자가 모두 한 섬에(없는 번호가 있으면 못 지킴) */
+export function fixHeld(islands: readonly (readonly string[])[], fix: readonly (readonly string[])[] | undefined): boolean {
+  if (!fix?.length) return true
+  const where = new Map<string, number>()
+  islands.forEach((g, k) => g.forEach((id) => where.set(id, k)))
+  return fix.every((g) => { const k = where.get(g[0]!); return k !== undefined && g.every((id) => where.get(id) === k) })
 }
 
 /** 편집 뒤 다시 검증하는 손잡이(앱이 wasm을 들고 등록 — 없으면 stale) */
@@ -129,10 +143,12 @@ export function refreshPdPlans<T extends { id: string; pd?: MusicPd }>(tracks: r
   const out = tracks.map((t) => {
     const p = t.pd?.plan
     if (!t.pd || !p || p.stale) return t
-    if (p.texts && p.fp && p.engine === PD_ENGINE_ID && planFp(t.pd, p.texts) === p.fp) return t
+    const held = fixHeld(p.islands, t.pd.islandFix)
+    if (held && p.texts && p.fp && p.engine === PD_ENGINE_ID && planFp(t.pd, p.texts) === p.fp) return t
     const stale = (why: string): PdIslandPlan => ({ v: 1, policy: 'suggest', islands: p.islands, engine: p.engine, stale: why.slice(0, 400) })
     let plan: PdIslandPlan
-    if (p.engine !== PD_ENGINE_ID) plan = stale(`엔진 판이 바뀜(${p.engine} → ${PD_ENGINE_ID}) — 다시 적용은 사람이`)
+    if (!held) plan = stale('고정한 섬 경계가 바뀜 — 다시 적용은 사람이')
+    else if (p.engine !== PD_ENGINE_ID) plan = stale(`엔진 판이 바뀜(${p.engine} → ${PD_ENGINE_ID}) — 다시 적용은 사람이`)
     else if (!verifier) plan = stale('편집 뒤 다시 검증할 엔진이 없어요(판정 불가) — 다시 적용은 사람이')
     else {
       const v = verifier(t.pd, t.id)

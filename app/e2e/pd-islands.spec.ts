@@ -33,7 +33,12 @@ test('@realtime D2 섬 계획: 제안만 → 적용(검증 뒤) 한 칸 → 섬 
   await expect(box.getByLabel('섬 비용')).toContainText('섬별 DSP 정렬')
   const a = (await pd(page))!
   expect(a.plan!.islands).toHaveLength(2); expect(a.patch).toBe(TWO) // 논리 그래프 바이트 그대로
-  await expect(panel.getByRole('status', { name: 'Pd 처리기 상태' })).toContainText('섬 2개로 도는 중', { timeout: 15_000 })
+  // 사용자 "정지 중에만": 재생 중에는 새 섬 엔진을 만들지 않고 지금 계획(트랙)으로 — 화면에 '정지하면'
+  const hstat = panel.getByRole('status', { name: 'Pd 처리기 상태' })
+  await expect(hstat).toContainText('재생 중이라 지금 계획으로 돎', { timeout: 15_000 })
+  await expect(box.getByRole('status', { name: '섬 계획 실행' })).toContainText('정지하면 섬 계획으로')
+  await page.getByRole('button', { name: '정지' }).click()
+  await expect(hstat).toContainText('섬 2개로 도는 중', { timeout: 15_000 })
   // 편집: 한 섬만 바꿈 → 같은 명령 안에서 다시 검증(지문 바뀜 · 계획 유지)
   await panel.getByLabel('FM 베이스 Pd 패치 글').fill(TWO.replace('phasor~ 3', 'phasor~ 5'))
   await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()
@@ -52,6 +57,15 @@ test('@realtime D2 섬 계획: 제안만 → 적용(검증 뒤) 한 칸 → 섬 
   await expect(state).toHaveText(/섬 2개로 적용됨/, { timeout: 20_000 })
   await box.getByRole('button', { name: '되돌리기' }).click()
   await expect.poll(async () => (await pd(page))!.plan).toBeUndefined()
+  // 섬 경계 고정(사용자 승인 12-03 21시): 제안된 경계 하나를 '나누지 않음' → 제안이 그 고정을 지킴 · 한 칸
+  await box.getByRole('button', { name: '섬 1·2 나누지 않음(고정)' }).click()
+  await expect(state).toHaveText('섬 나눔 안 됨 — 나눌 덩어리가 하나뿐')
+  await expect(box.getByRole('list', { name: '고정한 섬 경계' })).toContainText('고정 1:')
+  expect((await pd(page) as { islandFix?: string[][] })!.islandFix).toHaveLength(1)
+  await page.locator('body').click({ position: { x: 2, y: 2 } })
+  await page.keyboard.press('Control+z')
+  await expect(state).toHaveText('섬 나눔 제안 · 섬 2개(적용 안 함)')
+  expect((await pd(page) as { islandFix?: string[][] })!.islandFix).toBeUndefined()
   // T05·T04(독립 검토 1차 4): 적용 뒤 나눔이 바뀌는 편집(섬 2 → 3) — 저절로 채택하지 않고 원래 계획(track)으로 · '다시 검증'은 사람이
   await box.getByRole('button', { name: '적용(검증 뒤)' }).click()
   await expect(state).toHaveText(/섬 2개로 적용됨/, { timeout: 20_000 })
@@ -66,5 +80,4 @@ test('@realtime D2 섬 계획: 제안만 → 적용(검증 뒤) 한 칸 → 섬 
   await panel.getByRole('button', { name: '패치 고치기(실행 취소 한 칸)' }).click()
   await box.getByRole('button', { name: '되돌리기' }).click()
   await expect(state).toHaveText('섬 나눔 안 됨 — 나눌 덩어리가 하나뿐')
-  await page.getByRole('button', { name: '정지' }).click()
 })

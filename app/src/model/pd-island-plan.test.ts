@@ -123,3 +123,34 @@ describe('D2-T06 적용 · 되돌리기 = 작품 명령 한 칸', () => {
     expect(store.redo().ok).toBe(true); expect(tr().plan?.fp).toBe(planFor(pd).fp)
   })
 })
+
+describe('섬 경계 고정(사용자 12-03 21시 승인) — 실행 계획 정책 · 한 칸 · 저장 꼴', () => {
+  const THREE = FLAT + '\nobj 300 10 osc~ 5;\nobj 300 40 dac~;\nconnect 5 0 6 0;'
+  it('제안기는 고정을 지키는 안에서만 나눔 · 없는 번호면 못 나눔(이유)', () => {
+    expect(applicableIslands({ id: 't', pd: { patch: THREE } }).islands).toHaveLength(3)
+    expect(applicableIslands({ id: 't', pd: { patch: THREE, islandFix: [['0', '5']] } }).islands).toEqual([['0', '1', '5', '6'], ['2', '3', '4']])
+    expect(applicableIslands({ id: 't', pd: { patch: THREE, islandFix: [['0', '2'], ['2', '5']] } }).islands).toEqual([]) // 다 묶임 → 한 덩어리
+    expect(applicableIslands({ id: 't', pd: { patch: THREE, islandFix: [['0', '9']] } }).blocked.join()).toMatch(/고정 묶음 1의 상자 #9가 없음/)
+  })
+  it('채택한 계획이 고정과 다르면 실행은 원래 track · 편집 명령 안에서 stale', () => {
+    const pd: MusicPd = { patch: THREE }; pd.plan = planFor(pd)
+    expect(islandRun(pd).texts).not.toBeNull()
+    const fixed = { ...pd, islandFix: [['0', '5']] }
+    expect(islandRun(fixed).why).toMatch(/고정한 섬 경계/)
+    expect(refreshPdPlans([{ id: 't', pd: fixed }])[0]!.pd.plan!.stale).toMatch(/고정한 섬 경계가 바뀜/)
+  })
+  it('모양 검사 · 저장/열기(JSON 왕복) · 고정 = 작품 명령 한 칸(정본 바이트 그대로)', () => {
+    expect(pdProblems({ patch: THREE, islandFix: [['0', '5']] }, 'pd')).toEqual([])
+    expect(pdProblems({ patch: THREE, islandFix: [['0']] } as never, 'pd').join()).toMatch(/islandFix/)
+    const back = JSON.parse(JSON.stringify({ patch: THREE, islandFix: [['0', '5']] })) as MusicPd
+    expect(pdProblems(back, 'pd')).toEqual([]); expect(back.islandFix).toEqual([['0', '5']])
+    const store = createDocumentStore(createSeedProject())
+    const base = addTrack(emptyMusic(), 'empty', (() => { let k = 0; return () => `f${++k}` })(), 'Pd').music
+    const set = (x: MusicPd, id: string) => store.dispatch({ id, label: id, origin: 'user', ops: [{ type: 'music.set', args: { music: { ...base, tracks: base.tracks.map((t) => ({ ...t, pd: x })) } } }] })
+    expect(set({ patch: THREE }, 'a').ok).toBe(true)
+    expect(set({ patch: THREE, islandFix: [['0', '5']] }, 'fix').ok).toBe(true)
+    const tr = () => store.getSnapshot().document.music!.tracks[0]!.pd!
+    expect(tr().islandFix).toEqual([['0', '5']]); expect(tr().patch).toBe(THREE)
+    expect(store.undo().ok).toBe(true); expect(tr().islandFix).toBeUndefined()
+  })
+})

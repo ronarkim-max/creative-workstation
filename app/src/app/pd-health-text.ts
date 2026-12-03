@@ -31,6 +31,8 @@ const WHAT = ['처음 켤 때', '바꿔 끼울 때', '이어 짓기(DSP 켠 채 
 export function pdHealthText(h: PdHealthReport, voices: number[] | null, cut?: ReadonlyMap<string, number>) {
   const out: string[] = []
   const isl = (h as { isl?: number; dspIsl?: number[] }).isl, dspIsl = (h as { dspIsl?: number[] }).dspIsl
+  const prep = (h as { islPrep?: number; prepWait?: boolean })
+  if (prep.islPrep) out.push(prep.prepWait ? `섬 ${prep.islPrep}개 계획 — 재생 중이라 지금 계획으로 돎(정지하면 바꿈 · 엔진 준비는 정지 중에만)` : `섬 ${prep.islPrep}개 엔진 준비 중(정지 중 · 지금 계획 소리 그대로 · 다 되면 겹쳐 바꿈)`)
   if (isl) out.push(`섬 ${isl}개로 도는 중(섬마다 엔진 하나${dspIsl?.length ? ` · 섬별 마지막 DSP 정렬 ${dspIsl.map((v) => (!(v >= 0) ? '측정 안 됨' : v === 0 ? '0(시계 정밀도 밑)' : `${Number(v.toPrecision(3))} ms`)).join(' · ')}` : ''})`)
   if (h.building) out.push(isl ? '바뀐 섬 다시 짓는 중(그 섬만 소리 줄임)' : '다시 짓는 중(소리 줄임)')
   const ps = (h as { prepSteps?: number; prepMaxMs?: number }).prepSteps, pm = (h as { prepMaxMs?: number }).prepMaxMs

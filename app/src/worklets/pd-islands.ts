@@ -6,7 +6,8 @@
  *  - 새 엔진이 있어야 하면(트랙 → 섬 · 섬 수가 바뀜 · 작품을 열 때) **준비**(독립 검토 1차 1): 지금 소리(트랙 또는 지금 섬들)는 그대로 두고,
  *    처리기 부름 하나에 무거운 걸음 하나만(① wasm 인스턴스 ② 초기화 — pd-engine.ts pdEngineSteps) · 다 만들면 숨겨서 그리며 나눠 짓고 ·
  *    모두 다 지으면 블록 경계에서 바꿈(새 섬은 PD_FADE로 키우고 앞 것은 줄임). 줄어든 엔진은 다음 준비에 다시 씀(새로 안 만듦).
- *    한 걸음 자체(VM 2~6 ms)는 쪼갤 수 없어 그 부름은 블록 기한(2.67 ms)을 넘을 수 있음 — tools/pd-islands.test.ts가 재서 보고(PC 확인 FC-13b).
+ *    한 걸음 자체(VM 1~27 ms)는 쪼갤 수 없어 그 부름은 블록 기한(2.67 ms)을 넘을 수 있음 → **준비는 정지 중에만**(사용자 12-03 21시 "코드로: 정지 중에만" · playing).
+ *    재생 중에는 지금 계획(트랙 또는 지금 섬)으로 계속하고 화면에 '정지하면 적용'.
  *  - 블록 맞춤: 모든 섬이 같은 64프레임 블록 경계에서 그림 → 섬 사이 추가 지연 0. 출력 = 섬 출력의 합(첫 섬 + 둘째 + …).
  *  - 음 미리 보기(FX-08): 한 블록 창의 음을 한 번만 music-dsp에서 받아(표 d) 섬마다(준비 중인 섬도) 다시 보여 줌 · 미리 못 받은 섬에만 블록 뒤에 보냄.
  *  - 메시지: 그 [r 이름]이 있는 섬으로(없으면 짓는 중인 섬 → 큐, 그래도 없으면 첫 섬이 '받는 곳 없음'으로 셈) · 준비 중인 섬에도 같이.
@@ -16,13 +17,16 @@
 import { PD_FADE, type pdKernel } from './pd-kernel.ts'
 import { pdEngineSteps } from './pd-engine.ts'
 import type { WasmModule } from './cardinal-kernel.ts'
-const BLOCK = 64, EVMAX = 256, XMAX = 6, SPARE_MAX = 2 // 남겨 두는 엔진(엔진마다 시작 32 MB)
+const BLOCK = 64, EVMAX = 256, XMAX = 6, HOLD = 32, SPARE_MAX = 2 // 남겨 두는 엔진(엔진마다 시작 32 MB)
 const HIRES = !!(globalThis as any).performance?.now
 const clock: () => number = HIRES ? () => (globalThis as any).performance.now() : () => Date.now() // 준비 걸음 시간 재기만(소리에 안 씀) · 처리기 범위에 performance가 없으면 Date(1 ms)
 type K = ReturnType<typeof pdKernel>
 
-/** SR·mod: 엔진을 두 걸음으로 만들려면(없으면 한 번에) · eager: 처음 짓기(prev 없음)를 바로(오프라인 검증 — 같은 초기 상태). 소리 스레드는 준비 걸음으로 */
-export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | null; eager?: boolean } = {}) {
+/**
+ * SR·mod: 엔진을 두 걸음으로 만들려면(없으면 한 번에) · eager: 처음 짓기(prev 없음)를 바로(오프라인 검증 — 같은 초기 상태).
+ * playing: 재생 중이면 true — 사용자 12-03 21시 "코드로: 정지 중에만": 재생 중에는 준비(엔진 만들기·숨겨 짓기·바꾸기)를 하지 않고 지금 계획으로 계속, 멈추면 이어서.
+ */
+export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | null; eager?: boolean; playing?: () => boolean } = {}) {
   let cur: any = null
   const collect = (kk: number, f: number, id: number, p: number, v: number) => {
     const P = cur; if (P.cN >= EVMAX) return false
@@ -50,7 +54,8 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
       sL: new Float32Array(BLOCK), sR: new Float32Array(BLOCK), sx: Array.from({ length: XMAX }, () => new Float32Array(BLOCK)), oL: new Float32Array(BLOCK), oR: new Float32Array(BLOCK),
       trc: { frame0: 0, ahead: undefined as any, x: null as Float32Array[] | null }, tr: null as any,
       cFrom: NaN, cN: 0, cK: new Float64Array(EVMAX), cF: new Float64Array(EVMAX), cId: new Float64Array(EVMAX), cP: new Float64Array(EVMAX), cV: new Float64Array(EVMAX), dN: 0, dJ: new Int32Array(EVMAX),
-      dspSeen: [] as number[], dspLast: 0, prepSteps: 0, prepMaxMs: 0 }
+      dspSeen: [] as number[], dspLast: 0, prepSteps: 0, prepMaxMs: 0, prepWait: false,
+      /** 짓는 중인 섬에 온 바로 메시지(시각 없음)를 이름마다 마지막 것 하나씩 둠 → 다 지은 뒤 그 [r]의 섬에(검토 2차 C · 칸은 미리) */ hold: new Array(HOLD).fill(null) as any[], holdN: 0 }
   }
   /** 준비 시작(또는 새 글로 다시): 이미 만든 준비 엔진·남는 엔진은 다시 씀(그 섬 글로 나눠 다시 짓기) */
   function prepare(P: any, texts: string[]) {
@@ -112,7 +117,8 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
   function process(P: any, L: Float32Array, R: Float32Array, o0: number, n: number, tr?: any) {
     if (!P.isl) { k.process(P, L, R, o0, n, tr); return }
     cur = P; P.tr = tr || null
-    if (P.prep) prepStep(P)
+    if (P.prep) { P.prepWait = !!(o.playing && o.playing()); if (!P.prepWait) prepStep(P) } // 재생 중: 준비 안 함(지금 계획 그대로) — 정지하면 이어서
+    if (P.holdN) flushHold(P)
     const x = tr && tr.x, nx = x ? Math.min(x.length, XMAX) : 0, grid = P.nin > 0 && !!tr, trc = P.trc
     let i = 0
     while (i < n) {
@@ -130,7 +136,7 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
         for (let q = 0; q < len; q++) { L[o0 + i + q]! += P.sL[q]!; R[o0 + i + q]! += P.sR[q]! }
         for (let q = 0; q < nx; q++) { const xs = x[q], s = P.sx[q]; for (let w = 0; w < len; w++) xs[o0 + i + w] += s[w] }
       }
-      if (P.prep) { if (tr) trc.x = x ? P.sx : null; for (let j = 0; j < P.prep.kids.length; j++) draw(P, P.prep.kids[j], P.sL, P.sR, 0, len, tr ? trc : undefined, edge) } // 준비 중: 숨겨서 그림(나눠 짓기·음 상태가 이어지게 — 소리는 버림)
+      if (P.prep && !P.prepWait) { if (tr) trc.x = x ? P.sx : null; for (let j = 0; j < P.prep.kids.length; j++) draw(P, P.prep.kids[j], P.sL, P.sR, 0, len, tr ? trc : undefined, edge) } // 준비 중: 숨겨서 그림(나눠 짓기·음 상태가 이어지게 — 소리는 버림)
       for (let j = P.old.length - 1; j >= 0; j--) { // 없어진 것: 줄이며 더하고 다 줄면 남는 엔진으로(다음 준비에 다시 씀)
         const c = P.old[j]
         k.process(c, P.oL, P.oR, 0, len, undefined)
@@ -141,19 +147,38 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
     }
     cur = null
   }
+  const recvIn = (c: any, name: string) => c.eng && c.eng.ok && !busy(c) && c.eng.M && c.eng.M.hasRecv(name)
+  /** 다 지은 섬이 생기면 둔 메시지를 그 [r]의 섬(과 준비 중인 섬)에 — 아직 짓는 섬이 있고 받는 곳이 없으면 계속 둠 */
+  function flushHold(P: any) {
+    const anyBusy = P.isl.some(busy)
+    for (let j = 0; j < HOLD; j++) {
+      const m = P.hold[j]; if (!m) continue
+      let to: any = null
+      for (const c of P.isl) if (recvIn(c, m.send)) { to = c; break }
+      if (!to && anyBusy) continue
+      P.hold[j] = null; P.holdN--
+      if (P.prep) for (const c of P.prep.kids) if (recvIn(c, m.send)) { k.message(c, m); break }
+      k.message(to ?? P.isl[0], m) // 다 지었는데 받는 곳이 없으면 첫 섬이 '받는 곳 없음'으로 셈(기존과 같음)
+    }
+  }
   function message(P: any, m: any): boolean {
     if (!P.isl) return k.message(P, m)
     const name = m && typeof m.send === 'string' ? m.send : null
-    if (name !== null && P.prep) for (let j = 0; j < P.prep.kids.length; j++) { const c = P.prep.kids[j]; if (c.eng && c.eng.ok && !busy(c) && c.eng.M && c.eng.M.hasRecv(name)) { k.message(c, m); break } } // 준비 중인 섬에도(바꾼 뒤 값이 이어지게)
+    if (name !== null && P.prep) for (let j = 0; j < P.prep.kids.length; j++) { const c = P.prep.kids[j]; if (recvIn(c, name)) { k.message(c, m); break } } // 준비 중인 섬에도(바꾼 뒤 값이 이어지게)
     if (name !== null) {
-      for (let j = 0; j < P.isl.length; j++) { const c = P.isl[j]; if (c.eng && c.eng.ok && !busy(c) && c.eng.M && c.eng.M.hasRecv(name)) return k.message(c, m) }
-      for (const c of P.isl) if (busy(c)) return k.message(c, m) // 짓는 중인 섬 — 다 지은 뒤 배달(기존 track 길과 같음)
+      for (let j = 0; j < P.isl.length; j++) { const c = P.isl[j]; if (recvIn(c, name)) return k.message(c, m) }
+      if (m.at === undefined && P.isl.some(busy)) { // 바로 메시지 · 짓는 중인 섬이 있음 → 이름마다 마지막 값 하나 둠(시각 있는 메시지는 커널 큐가 받음)
+        let free = -1
+        for (let j = 0; j < HOLD; j++) { const h = P.hold[j]; if (h && h.send === name) { P.hold[j] = m; return true } if (!h && free < 0) free = j }
+        if (free >= 0) { P.hold[free] = m; P.holdN++; return true }
+      }
+      for (const c of P.isl) if (busy(c)) return k.message(c, m) // 시각 있는 메시지 → 짓는 섬의 큐(다 지은 뒤 배달)
     }
     return k.message(P.isl[0], m)
   }
   function health(P: any) {
     if (!P.isl) return k.health(P)
-    const hs = P.isl.map((c: any) => k.health(c)), n = P.prep ? P.prep.texts.length : P.isl.length, h = { ...hs[0], ...(n > 1 ? { isl: n } : {}) }
+    const hs = P.isl.map((c: any) => k.health(c)), n = P.isl.length, h = { ...hs[0], ...(n > 1 ? { isl: n } : {}), ...(P.prep ? { islPrep: P.prep.texts.length } : {}) } // isl = 지금 도는 섬 수 · islPrep = 준비 중인 섬 수
     let last = P.dspLast
     hs.forEach((x: any, j: number) => { if (x.dspN !== P.dspSeen[j]) { P.dspSeen[j] = x.dspN; last = j } })
     P.dspLast = Math.min(last, hs.length - 1)
@@ -162,8 +187,9 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
     h.stale = hs.some((x: any) => x.stale)
     h.note = hs.map((x: any) => x.note).find((s: string) => s) ?? ''
     h.dspMs = hs[P.dspLast].dspMs; h.dspWhat = hs[P.dspLast].dspWhat
-    if (n > 1 && !P.prep) h.dspIsl = hs.map((x: any) => x.dspMs)
-    if (P.prepSteps) { h.prepSteps = P.prepSteps; h.prepMaxMs = P.prepMaxMs } // 섬 엔진 준비 걸음 수 · 가장 오래 걸린 걸음(처리기 부름 안 — 실측)
+    if (n > 1) h.dspIsl = hs.map((x: any) => x.dspMs)
+    if (P.prepSteps) { h.prepSteps = P.prepSteps; h.prepMaxMs = P.prepMaxMs }
+    if (P.prep && P.prepWait) h.prepWait = true // 재생 중이라 준비를 미룸 — 정지하면 섬 계획으로 // 섬 엔진 준비 걸음 수 · 가장 오래 걸린 걸음(처리기 부름 안 — 실측)
     return h
   }
   return {

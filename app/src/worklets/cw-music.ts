@@ -47,7 +47,7 @@ class CwMusic extends AudioWorkletProcessor {
     const o = (options && options.processorOptions) || {}
     this.epoch = (o.epoch ?? 0) | 0
     const epoch = this.epoch
-    this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdIslandKernel(pdKernel(r, pdModule, epoch), { SR: r, mod: pdModule })) /* RUE P1-msg: 사건 세대 기준 = 이 처리기 epoch(처리기마다) · CARDINAL-RACK-01: 랙 트랙도 Rack 엔진 모듈(wasm) — 예전 JS 커널은 비교 시험에만 */, masterDsp, driveDsp))
+    this.p = new MusicPlayer(sampleRate, () => musicDsp(sampleRate, epoch, (r: number) => withPd(withCardinal(cardinalRackKernel(r, cardinalModule), cardinalKernel(r, cardinalModule)), pdIslandKernel(pdKernel(r, pdModule, epoch), { SR: r, mod: pdModule, playing: () => !!this.p && this.p.playing })) /* RUE P1-msg: 사건 세대 기준 = 이 처리기 epoch(처리기마다) · CARDINAL-RACK-01: 랙 트랙도 Rack 엔진 모듈(wasm) — 예전 JS 커널은 비교 시험에만 */, masterDsp, driveDsp))
     this.e = this.p.dsp
     this.e.frame = currentFrame; this.last = currentFrame
     // 블록 크기는 고정이라 가정하지 않음(MUSIC-PRO 2): 전역 renderQuantumSize → processorOptions → 없으면 Web Audio 기본 블록. 처음 한 번 버퍼를 맞춰 두고, process는 받은 출력 길이를 씀

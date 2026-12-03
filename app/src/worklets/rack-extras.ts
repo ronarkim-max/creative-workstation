@@ -35,7 +35,7 @@ export function rackExtras(tracks: () => readonly T[], RK: K) {
       const e = this.ev(); if (e) r.trackEv = e
       if (!RK?.health) return
       let h: Record<string, unknown> | null = null
-      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held || v.msgLate || v.msgEarly || v.msgNoRecv || v.msgBad || v.msgDrop || v.evDrop || v.msgSymCap || v.msgNoEngine ||  v.evSymOver || v.evSymCut || v.evCut || (v as { isl?: number }).isl)) (h ??= {})[t.id] = v }
+      for (const t of tracks()) if (t.rack) { const v = RK.health(t.rack as never); if (v && (v.late || v.overflow || v.note || v.building || v.stale || v.dspN || v.held || v.msgLate || v.msgEarly || v.msgNoRecv || v.msgBad || v.msgDrop || v.evDrop || v.msgSymCap || v.msgNoEngine ||  v.evSymOver || v.evSymCut || v.evCut || (v as { isl?: number }).isl || (v as { islPrep?: number }).islPrep)) (h ??= {})[t.id] = v }
       if (h) r.pdHealth = h
     },
     probeOf(trackId: string): any { const t = tracks().find((x) => x.id === trackId); return t && t.rack ? RK!.readProbe(t.rack as never) : [] },
