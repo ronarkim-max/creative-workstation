@@ -13,6 +13,10 @@
  *  - 검사 뒤 바뀐 파일 보호: 격리 직전 파일의 dev·ino·크기·수정 시각이 검사 때(stamp)와 같아야 · 관리 폴더 lstat·실제 경로가 앞뒤 같아야(managed-fs.cjs와 같은 고정).
  *  - 비정상 종료·중단: 기록 파일 없이 '이름 바꾸기 한 번'씩이라 어느 순간에 죽어도 파일은 mesh/ 아니면 quarantine/ 에 그대로(시험: 중간에 프로세스를 죽임).
  *    빈 격리 묶음 폴더는 다음 검사 때 치움.
+ *  - 저장 때 장부를 못 쓰면(검토 REVISE 1): 장부와 다른 폴더(blend-scenes/mesh-gc-hold.json — mesh/ 바깥 한 단계)에 '보류 표식'(그 저장의 체크포인트 + 시각)을
+ *    남김 → 다시 켜도 그 체크포인트와 표식 시각 이전 파일은 보존. 표식도 못 쓰면 이번 실행 정리 전체를 '모름' · 저장 답에 경고(저장은 막지 않음).
+ *    표식이 깨졌거나 못 읽으면 = 모름(정리 안 함). 표식은 앱이 지우지 않음(사람이 그 저장 파일을 확인한 뒤 지울 수 있음).
+ *  - 격리 폴더(mesh/quarantine)와 그 안 묶음도 링크면 멈춤(검토 REVISE 2) — 실제 경로가 관리 폴더/quarantine 이어야.
  *  - 같은 내용 중복 저장 막기: 사이드카가 체크포인트마다 한 번만 씀(있으면 다시 쓰지 않음) — 내용 해시 이름은 사이드카가 이름(<ckpt>)으로 찾는 지금 구조와
  *    맞지 않아 하지 않음(ASSUMPTION D8-CKPT-DEDUP).
  */
@@ -23,7 +27,7 @@ const { createManagedFs } = require('./managed-fs.cjs');
 const NAME = /^[A-Za-z0-9._-]{1,80}$/;
 const FILE = /^([A-Za-z0-9._-]{1,80})\.mesh\.blend$/;
 const BATCH = /^(\d{13})-[0-9a-f]{8}$/;
-const LEDGER = 'kept-refs.json', QDIR = 'quarantine';
+const LEDGER = 'kept-refs.json', QDIR = 'quarantine', HOLD = 'mesh-gc-hold.json';
 const DAY = 24 * 60 * 60 * 1000;
 const MAX_SCAN_BYTES = 512 * 1024 * 1024, MAX_REFS = 200_000, RECENT_MS = 60_000;
 
@@ -47,6 +51,33 @@ function ckptsOfBytes(buf) {
  */
 function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = Date.now, graceMs = 7 * DAY, platform = process.platform, hook = () => {} }) {
   const mfs = createManagedFs({ dir, fs, maxBytes: MAX_SCAN_BYTES, platform });
+  const holdDir = () => path.dirname(dir()), hfs = createManagedFs({ dir: holdDir, fs, maxBytes: MAX_SCAN_BYTES, platform });
+  /** 보류 표식: 없으면 null · 깨짐/못 읽음/링크 = 던짐 */
+  async function readHold() {
+    const r = await hfs.readManaged(path.join(holdDir(), HOLD), null);
+    if (!r.ok) { if (r.enoent) return null; throw new Error(`보류 표식(${HOLD})을 못 읽었어요: ${r.why} — 정리하지 않아요`); }
+    let j; try { j = JSON.parse(r.bytes.toString('utf8')); } catch { j = null; }
+    if (!j || j.v !== 1 || !Number.isFinite(j.at) || !Array.isArray(j.refs) || !j.refs.every((x) => typeof x === 'string')) throw new Error(`보류 표식(${HOLD})이 깨졌어요 — 정리하지 않아요`);
+    return j;
+  }
+  async function writeHold(ids) {
+    const old = await readHold().catch(() => null);
+    const j = { v: 1, at: Math.max(now(), old ? old.at : 0), refs: [...new Set([...(old ? old.refs : []), ...ids])], why: '작품을 저장할 때 메시 기록 장부를 못 써서 남긴 표식 — 이 시각 이전 메시 기록과 이 체크포인트들은 정리하지 않아요' };
+    await fs.mkdir(holdDir(), { recursive: true });
+    if (!(await hfs.dirPlain())) throw new Error('blend-scenes 폴더가 링크예요');
+    const f = path.join(holdDir(), HOLD), tmp = `${f}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(j), { flag: 'wx' }); await fs.rename(tmp, f);
+  }
+  /** 격리 폴더 고정: 없으면 null(make면 만듦) · 링크·폴더 아님·실제 경로가 관리 폴더/quarantine 아님 = 던짐 */
+  async function pinQ(make = false) {
+    const q = path.join(dir(), QDIR);
+    let l; try { l = await fs.lstat(q); } catch (e) { if (!(e && e.code === 'ENOENT')) throw e; if (!make) return null; await fs.mkdir(q); l = await fs.lstat(q); }
+    if (l.isSymbolicLink() || !l.isDirectory()) throw new Error('격리 폴더(mesh/quarantine)가 링크이거나 폴더가 아니에요 — 건드리지 않아요');
+    if (mfs.norm(await fs.realpath(q)) !== mfs.norm(path.join(await fs.realpath(dir()), QDIR))) throw new Error('격리 폴더의 실제 자리가 관리 폴더 안이 아니에요 — 건드리지 않아요');
+    return q;
+  }
+  /** 묶음 폴더 하나: 링크 아님·폴더 */
+  async function plainBatch(b) { const l = await fs.lstat(b).catch(() => null); if (!l || l.isSymbolicLink() || !l.isDirectory()) throw new Error('격리 묶음 폴더가 링크이거나 폴더가 아니에요 — 건드리지 않아요'); }
   let chain = Promise.resolve(), ledgerLost = null;
   const serial = (f) => { const r = chain.then(f, f); chain = r.then(() => undefined, () => undefined); return r; };
   const unknown = (why) => ({ status: 'unknown', why });
@@ -84,7 +115,11 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
       const add = ids.filter((x) => !j.refs.includes(x));
       if (add.length || !(await fs.lstat(path.join(dir(), LEDGER)).catch(() => null))) await writeLedger({ ...j, refs: [...j.refs, ...add] });
       return { status: 'ok', added: add.length };
-    } catch (e) { ledgerLost = String((e && e.message) || e); return { status: 'error', why: ledgerLost }; } // 이번 실행 동안 정리를 멈춤(그 저장 파일의 참조를 모름)
+    } catch (e) {
+      const why = String((e && e.message) || e);
+      try { await writeHold([...ckptsOfBytes(bytes)]); return { status: 'error', why, held: true }; } // 다시 켜도 보존(표식)
+      catch (h) { ledgerLost = `${why} · 보류 표식도 못 씀: ${String((h && h.message) || h)}`; return { status: 'error', why: ledgerLost, held: false }; } // 이번 실행 정리 전체를 멈춤
+    }
   });
 
   /** 한 폴더(와 그 아래 한 단계 — 라이브러리 blobs/) 안 파일들의 바이트에 남은 후보 이름이 있으면 지움. 못 읽으면 던짐 */
@@ -106,8 +141,9 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
     }
   }
   /** 후보 이름들 중 참조된 것을 뺀 집합. 모르면 던짐 */
-  async function unreferenced(ids, refs, ledger) {
+  async function unreferenced(ids, refs, ledger, hold) {
     const left = new Set(ids);
+    if (hold) for (const r of hold.refs) left.delete(r);
     for (const r of refs) left.delete(r);
     for (const r of ledger.refs) left.delete(r);
     for (const r of inflight()) left.delete(r);
@@ -120,21 +156,21 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
     return null;
   }
   /** mesh/ 의 파일 → { cand: [{name, ids, bytes, stamp}], kept: {old, recent, odd} } */
-  async function listLive(ledger) {
+  async function listLive(ledger, hold = null) {
     const t = now(), cand = [], kept = { old: 0, recent: 0, odd: 0 };
     for (const ent of await fs.readdir(dir(), { withFileTypes: true })) {
       const ids = ckptsOfName(ent.name); if (!ids) continue;
       const st = await fs.lstat(path.join(dir(), ent.name)).catch(() => null);
       if (!st || st.isSymbolicLink() || !st.isFile()) { kept.odd++; continue; }
-      if (st.mtimeMs < ledger.since) { kept.old++; continue; }
+      if (st.mtimeMs < ledger.since || (hold && st.mtimeMs <= hold.at)) { kept.old++; continue; } // 장부 전 · 보류 표식 시각 이전 = 모름 → 보존
       if (t - st.mtimeMs < RECENT_MS) { kept.recent++; continue; }
       cand.push({ name: ent.name, ids, bytes: st.size, stamp: stampOf(st) });
     }
     return { cand, kept };
   }
   async function listQuarantine() {
-    const q = path.join(dir(), QDIR), out = [];
-    let ents; try { ents = await fs.readdir(q, { withFileTypes: true }); } catch (e) { if (e && e.code === 'ENOENT') return out; throw e; }
+    const q = await pinQ(), out = []; if (!q) return out;
+    const ents = await fs.readdir(q, { withFileTypes: true });
     for (const ent of ents) {
       const m = BATCH.exec(ent.name); if (!m || !ent.isDirectory()) continue;
       const files = [];
@@ -153,8 +189,9 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
     const pin = await pinDir(); if (!pin) return { status: 'ok', candidates: [], kept: { old: 0, recent: 0, odd: 0, referenced: 0 }, quarantine: [], pin: null };
     const ledger = await readLedger();
     if (!ledger) { await writeLedger({ v: 1, since: now(), refs: [] }); return { status: 'ok', candidates: [], kept: { old: (await listLive({ since: Infinity })).kept.old, recent: 0, odd: 0, referenced: 0 }, quarantine: await listQuarantine(), pin }; }
-    const { cand, kept } = await listLive(ledger);
-    const left = await unreferenced(cand.flatMap((c) => c.ids), a.refs, ledger);
+    const hold = await readHold();
+    const { cand, kept } = await listLive(ledger, hold);
+    const left = await unreferenced(cand.flatMap((c) => c.ids), a.refs, ledger, hold);
     const free = cand.filter((c) => c.ids.every((id) => left.has(id)));
     return { status: 'ok', candidates: free, kept: { ...kept, referenced: cand.length - free.length }, quarantine: await listQuarantine(), pin, ledger, refs: a.refs };
   }
@@ -171,12 +208,13 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
     const s = await survey(a); if (s.status !== 'ok') return s;
     const go = s.candidates.filter((c) => want.get(c.name) === c.stamp);
     if (!go.length) return { status: 'quarantined', moved: 0, bytes: 0, skipped: want.size, batch: null };
-    const id = `${String(now()).padStart(13, '0')}-${crypto.randomBytes(4).toString('hex')}`, bdir = path.join(dir(), QDIR, id);
-    await fs.mkdir(bdir, { recursive: true });
+    const id = `${String(now()).padStart(13, '0')}-${crypto.randomBytes(4).toString('hex')}`, bdir = path.join(await pinQ(true), id);
+    await fs.mkdir(bdir); await plainBatch(bdir);
     let moved = 0, bytes = 0;
     for (const c of go) {
       const src = path.join(dir(), c.name), st = await fs.lstat(src).catch(() => null);
       if (!st || st.isSymbolicLink() || !st.isFile() || stampOf(st) !== c.stamp || !(await samePin(s.pin))) continue; // 검사 뒤 바뀜 = 보존
+      await pinQ(); await plainBatch(bdir);
       await fs.rename(src, path.join(bdir, c.name)); moved++; bytes += c.bytes;
       hook('moved');
     }
@@ -194,6 +232,7 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
         const dest = path.join(dir(), f.name);
         if (await fs.lstat(dest).catch(() => null)) { conflicts++; continue; }
         if (!(await samePin(pin))) throw new Error('되돌리는 동안 관리 폴더가 바뀌었어요');
+        await pinQ(); await plainBatch(path.join(dir(), QDIR, b.id));
         await fs.rename(path.join(dir(), QDIR, b.id, f.name), dest); restored++;
         hook('restored');
       }
@@ -208,13 +247,15 @@ function createMeshGc({ dir, fs, sources = () => [], inflight = () => [], now = 
     const bad = checkRefs(a); if (bad) return unknown(bad);
     const pin = await pinDir(); if (!pin) return { status: 'purged', deleted: 0, bytes: 0, restored: 0 };
     const ledger = await readLedger(); if (!ledger) return unknown('장부가 없어요 — 지우지 않아요');
+    const hold = await readHold();
     const due = (await listQuarantine()).filter((b) => b.purgeAt <= now());
-    const left = await unreferenced(due.flatMap((b) => b.files.flatMap((f) => f.ids)), a.refs, ledger);
+    const left = await unreferenced(due.flatMap((b) => b.files.flatMap((f) => f.ids)), a.refs, ledger, hold);
     let deleted = 0, bytes = 0, restored = 0;
     for (const b of due) {
       for (const f of b.files) {
         const p = path.join(dir(), QDIR, b.id, f.name);
         if (!(await samePin(pin))) throw new Error('지우는 동안 관리 폴더가 바뀌었어요');
+        await pinQ(); await plainBatch(path.join(dir(), QDIR, b.id));
         if (!f.ids.every((id) => left.has(id))) { if (!(await fs.lstat(path.join(dir(), f.name)).catch(() => null))) { await fs.rename(p, path.join(dir(), f.name)); restored++; } continue; }
         const st = await fs.lstat(p).catch(() => null); if (!st || st.isSymbolicLink() || !st.isFile()) continue;
         await fs.unlink(p); deleted++; bytes += f.bytes;

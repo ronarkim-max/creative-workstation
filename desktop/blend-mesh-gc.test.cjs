@@ -68,11 +68,14 @@ test('모르면 보존: 장부가 깨짐 · 자동 저장 폴더에 링크 · �
   // 관리 폴더가 링크
   const v = world(); await v.gc.touch(); const real = path.join(v.root, 'real'); fs.renameSync(v.mesh, real); fs.symlinkSync(real, v.mesh);
   assert.equal((await v.gc.status(all([]))).status, 'unknown');
-  // 저장 때 장부를 못 씀 → 이번 실행 동안 정리 멈춤
-  const u = world(); await u.gc.touch(); fs.writeFileSync(path.join(u.mesh, 'kept-refs.json'), 'nope');
-  assert.equal((await u.gc.recordSaved(Buffer.from('{"ckpt":"ck-z"}'))).status, 'error');
+  // 저장 때 장부를 못 씀(깨진 장부 — 덮지 않음) → 보류 표식으로 그 체크포인트 보존(검토 REVISE 1 — 표식도 못 쓰는 경우는 아래 시험)
+  const u = world(); await u.gc.touch(); u.put('ck-z.mesh.blend'); u.clock.t = T0 + 2 * 60_000; fs.writeFileSync(path.join(u.mesh, 'kept-refs.json'), 'nope');
+  const ur = await u.gc.recordSaved(Buffer.from('{"ckpt":"ck-z"}'));
+  assert.equal(ur.status, 'error'); assert.equal(ur.held, true);
+  assert.equal(fs.readFileSync(path.join(u.mesh, 'kept-refs.json'), 'utf8'), 'nope');
   fs.writeFileSync(path.join(u.mesh, 'kept-refs.json'), JSON.stringify({ v: 1, since: T0, refs: [] }));
-  assert.match((await u.gc.status(all([]))).why, /장부를 못 썼어요/);
+  u.clock.t = T0 + DAY;
+  assert.equal((await u.gc.status(all([]))).candidates.count, 0);
 });
 
 test('격리 → 유예(7일) 전에는 안 지움 · 되돌리기 · 검사 뒤 바뀐 파일은 안 옮김 · 지우기 직전 참조가 생기면 지우지 않고 되돌림', async () => {
@@ -180,4 +183,69 @@ test('중간에 죽여도(SIGKILL) 파일을 잃지 않음: 격리 도중 → �
   for (const [n, b] of Object.entries(left)) assert.equal(b, bodies[n]);
   w.clock.t = T0 + 9 * DAY;
   assert.equal((await w.gc.purge(all([]))).deleted, 3); // 이어서 끝냄
+});
+
+test('검토 REVISE 1: 저장 때 장부를 못 쓰면 보류 표식(다른 폴더) → 앱을 다시 켜도 그 체크포인트와 표식 시각 이전 파일은 보존 · 표식도 못 쓰면 이번 실행 정리 전체 모름 · 표식이 깨지면 모름 · 저장 답에 경고', async () => {
+  const w = world();
+  await w.gc.touch();
+  w.put('ck-a.mesh.blend'); w.put('ck-before.mesh.blend'); // 둘 다 저장 전에 생김(ck-before는 아무도 안 가리킴)
+  const failing = (what) => new Proxy(fsp, { get: (t, k) => (k === 'writeFile' || k === 'rename') ? async (p, ...r) => { if (what.some((x) => String(p).includes(x))) { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } return t[k](p, ...r); } : t[k] });
+  w.clock.t = T0 + 5 * 60_000;
+  const bad = createMeshGc({ dir: () => w.mesh, fs: failing(['kept-refs']), now: () => w.clock.t });
+  const r = await bad.recordSaved(Buffer.from('{"ckpt":"ck-a"}'));
+  assert.equal(r.status, 'error'); assert.equal(r.held, true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(w.scenes, 'mesh-gc-hold.json'), 'utf8')).refs, ['ck-a']);
+  // 다시 켬(새 정리기 · 하루 뒤): ck-a(표식) · ck-before(표식 시각 이전) 보존 · 표식 뒤 새 파일만 대상
+  w.clock.t = T0 + DAY; w.put('ck-after.mesh.blend', 'x', T0 + 10 * 60_000);
+  const again = createMeshGc({ dir: () => w.mesh, fs: fsp, now: () => w.clock.t });
+  const s = await again.status(all([]));
+  assert.equal(s.status, 'ok', s.why);
+  assert.deepEqual(names(s), ['ck-after.mesh.blend']);
+  // 이미 격리된 ck-a를 표식이 가리키면 기한이 지나도 지우지 않고 되돌림
+  const v = world(); await v.gc.touch(); v.put('ck-q.mesh.blend'); v.clock.t = T0 + DAY;
+  const vs = await v.gc.status(all([])); await v.gc.quarantine({ ...all([]), files: vs.candidates.files });
+  const vbad = createMeshGc({ dir: () => v.mesh, fs: failing(['kept-refs']), now: () => v.clock.t });
+  assert.equal((await vbad.recordSaved(Buffer.from('{"ckpt":"ck-q"}'))).held, true);
+  v.clock.t += 8 * DAY;
+  const vp = await createMeshGc({ dir: () => v.mesh, fs: fsp, now: () => v.clock.t }).purge(all([]));
+  assert.deepEqual({ d: vp.deleted, r: vp.restored }, { d: 0, r: 1 });
+  assert.ok(fs.existsSync(path.join(v.mesh, 'ck-q.mesh.blend')));
+  // 표식도 못 씀 → 이번 실행 정리 전체 모름
+  const u = world(); await u.gc.touch(); u.put('ck-u.mesh.blend'); u.clock.t = T0 + DAY;
+  const ubad = createMeshGc({ dir: () => u.mesh, fs: failing(['kept-refs', 'mesh-gc-hold']), now: () => u.clock.t });
+  const ur = await ubad.recordSaved(Buffer.from('{"ckpt":"ck-u"}'));
+  assert.equal(ur.held, false);
+  assert.match((await ubad.status(all([]))).why, /장부를 못 썼어요/);
+  // 표식이 깨짐 = 모름
+  fs.writeFileSync(path.join(w.scenes, 'mesh-gc-hold.json'), '{nope');
+  assert.match((await again.status(all([]))).why, /보류 표식/);
+  // 저장 답에 경고(저장 자체는 됨)
+  const { createSaveDownload } = require('./save-download.cjs');
+  let wrote = 0;
+  const save = createSaveDownload({ ask: async (p) => p, write: () => { wrote++; }, downloadsDir: () => '/d', companion: { tempFor: () => null, wavStarted() {}, wavDone: async () => {}, logDone: async () => {} }, recordSaved: async () => ({ status: 'error', why: 'EACCES', held: true }) });
+  const sr = await save({ name: 'creative-workstation-a.json', bytes: new TextEncoder().encode('{"ckpt":"ck-s"}') });
+  assert.equal(wrote, 1); assert.equal(sr.ok, true); assert.match(sr.warning, /장부에 못 적었어요/);
+});
+
+test('검토 REVISE 2: 격리 폴더(mesh/quarantine)나 그 안 묶음이 링크면 관리 폴더 밖을 옮기거나 지우지 않고 멈춤', async () => {
+  const w = world();
+  await w.gc.touch(); w.put('ck-1.mesh.blend', 'one'); w.clock.t = T0 + DAY;
+  const outside = path.join(w.root, 'outside'); fs.mkdirSync(path.join(outside, '1800000000000-deadbeef'), { recursive: true });
+  fs.writeFileSync(path.join(outside, '1800000000000-deadbeef', 'ck-x.mesh.blend'), 'not ours');
+  fs.symlinkSync(outside, path.join(w.mesh, 'quarantine'));
+  const s = await w.gc.status(all([]));
+  assert.equal(s.status, 'unknown'); assert.match(s.why, /격리 폴더/);
+  w.clock.t += 30 * DAY;
+  assert.equal((await w.gc.purge(all([]))).status, 'unknown');
+  assert.equal((await w.gc.restore({ batch: 'all' })).status, 'unknown');
+  assert.equal(fs.readFileSync(path.join(outside, '1800000000000-deadbeef', 'ck-x.mesh.blend'), 'utf8'), 'not ours');
+  assert.equal(fs.readFileSync(path.join(w.mesh, 'ck-1.mesh.blend'), 'utf8'), 'one');
+  // 진짜 격리 폴더 안 묶음 하나가 링크
+  fs.unlinkSync(path.join(w.mesh, 'quarantine')); fs.mkdirSync(path.join(w.mesh, 'quarantine'));
+  fs.symlinkSync(path.join(outside, '1800000000000-deadbeef'), path.join(w.mesh, 'quarantine', '1800000000001-cafebabe'));
+  const t = await w.gc.purge(all([]));
+  assert.notEqual(t.status, 'purged-outside');
+  assert.equal(fs.readFileSync(path.join(outside, '1800000000000-deadbeef', 'ck-x.mesh.blend'), 'utf8'), 'not ours'); // 링크 묶음은 건너뜀(읽지도 지우지도 않음)
+  assert.equal((await w.gc.restore({ batch: 'all' })).status, 'restored');
+  assert.ok(!fs.existsSync(path.join(w.mesh, 'ck-x.mesh.blend')));
 });
