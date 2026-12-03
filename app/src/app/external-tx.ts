@@ -325,6 +325,11 @@ export function phaseWord(phase: TxPhase, m?: Pick<TxMeta, 'kind' | 'conflict'>)
 }
 
 /** 데스크톱 mcpBuild 답 정리: 보낸 뒤 끊김·시간 초과는 '거절'이 아니라 '됐는지 모름'(요청 4번이 들어가면 데스크톱이 바로 'unknown'을 준다) */
+/** D9-1 Max 짓기 되돌리기: 허브 답 "removed n of m"에서 n < m이면 다 지운 것이 아님 → 성공으로 치지 않음(T09). n = m도 허브가 물체마다 결과를 확인하지 않아 확실하지는 않음(USER_ACTION_QUEUE FC-15) */
+export function classifyMaxBuild(r: ExternalResult): ExternalResult {
+  const b = classifyBuild(r), m = /removed (\d+) of (\d+)/.exec(b.detail ?? '')
+  return b.status === 'applied' && m && Number(m[1]) < Number(m[2]) ? { ...b, status: 'unknown', detail: `일부만 지워졌어요(${m[1]}/${m[2]}) — 남은 ai_ 물체가 있을 수 있어요 · ${b.detail}` } : b
+}
 export function classifyBuild(r: ExternalResult): ExternalResult {
   return r.status === 'rejected' && BUILD_UNKNOWN.test(r.detail ?? '') ? { ...r, status: 'unknown' } : r
 }

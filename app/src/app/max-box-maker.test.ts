@@ -52,4 +52,16 @@ describe('D9-1 Renat → Max 물체 짓기', () => {
     const bad = await buildMaxBoxes('ijkl9012', s.spec, '거절')
     expect(bad.status).toBe('rejected'); expect(bad.detail).toContain('type not allowed'); expect(externalHistory.entries().length).toBe(n) // T10: 이유 그대로
   })
+  it('T09: 되돌리기 답이 "removed 2 of 4"면 성공으로 치지 않음(확인 안 됨)', async () => {
+    W.creativeConnections = {
+      mcpBuildAI: async () => ({ status: 'applied', detail: 'ok' }),
+      mcpUndoAI: async () => ({ status: 'applied', detail: 'removed 2 of 4 objects' }),
+    }
+    const s = maxSpecOf('fm', 'cycle~\ndac~'); if (!s.ok) throw new Error(s.why)
+    expect((await buildMaxBoxes('mnop3456', s.spec, '일부')).status).toBe('applied')
+    const errs: string[] = [], notes: string[] = []
+    makeUnifiedUndo((m) => errs.push(m), (m) => notes.push(m)).undo(createDocumentStore(createSeedProject())); await flush(); await flush()
+    const said = [...errs, ...notes].join(' ')
+    expect(said).toContain('결과 불명: 일부만 지워졌어요(2/4)'); expect(said).toContain('성공으로 치지 않고')
+  })
 })

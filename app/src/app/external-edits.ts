@@ -5,7 +5,7 @@ import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
 import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource, type TdOp } from '../loop/td-structure.ts'
-import { classifyBuild, externalTx, type TxResult, type TxRole } from './external-tx.ts'
+import { classifyBuild, classifyMaxBuild, externalTx, type TxResult, type TxRole } from './external-tx.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
 export const externalHistory = new ExternalHistory()
@@ -49,7 +49,7 @@ async function send(c: ExternalChange, forward: boolean, opId?: string): Promise
  * of = 되돌리기/다시 하기가 가리키는 앞 거래(멱등 열쇠·프로젝트 뿌리 비교에 씀).
  */
 function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: (txId: string) => Promise<ExternalResult> = (txId) => send(c, role !== 'undo', c.kind === 'build' || c.kind === 'max-build' ? txId : undefined)): Promise<TxResult> {
-  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' || c.kind === 'max-build' ? { classify: classifyBuild } : {}) })
+  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' ? { classify: classifyBuild } : c.kind === 'max-build' ? { classify: classifyMaxBuild } : {}) })
 }
 
 const NAME = { td: 'TouchDesigner', blender: 'Blender', ableton: 'Ableton', max: 'Max' } as const
@@ -253,7 +253,7 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       const c = externalHistory.peekUndo()
       if (which === 'ext' && c!.kind === 'group') return `${c!.label} (한 번에 ${c!.steps}곳: ${c!.apps.join('·')})`
-      return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? (c!.kind === 'build' ? ' (확인 안 됨 — 어디까지 지었는지 몰라요 · 실행 취소 = 그 짓기가 만든 것만 지우기)' : ' (적용 확인 안 됨)') : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
+      return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? (c!.kind === 'build' || c!.kind === 'max-build' ? ' (확인 안 됨 — 어디까지 지었는지 몰라요 · 실행 취소 = 그 짓기가 만든 것만 지우기)' : ' (적용 확인 안 됨)') : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
     },
   }
 }
