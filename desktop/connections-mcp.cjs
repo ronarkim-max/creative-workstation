@@ -223,7 +223,7 @@ async function maxVerify(hub, names, want, r) {
       const j = JSON.parse(String(now.text || ''));
       if (j && typeof j === 'object' && !Array.isArray(j) && j.error === undefined && Array.isArray(j.boxes)) {
         const vs = j.boxes.map((b) => (b && typeof b === 'object' && b.box && typeof b.box === 'object' ? b.box : b));
-        if (vs.every((b) => b && typeof b === 'object')) there = new Set(vs.map((b) => b.varname).filter((v) => typeof v === 'string'));
+        if (vs.every((b) => b && typeof b === 'object')) there = new Set(vs.flatMap((b) => [b.varname, b.id]).filter((v) => typeof v === 'string')); // 검토 2차 참고: varname 또는 id
       }
     } catch { there = null; }
   }

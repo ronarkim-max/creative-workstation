@@ -90,6 +90,8 @@ test('FX-MAX-2PATCH maxRemoveVerified: Max가 지웠다 해도 패치를 다시 
     h = hub({ ok: false, isError: true, text: 'removed 0 of 2' }, { ok: true, text: bad });
     assert.equal((await maxRemoveVerified(h, names)).status, 'unknown', `다시 읽기 답 ${JSON.stringify(bad)}`);
   }
+  h = hub({ ok: true, text: 'removed 3 of 3' }, { ok: true, text: JSON.stringify({ boxes: [{ box: { maxclass: 'newobj', id: 'ai_ab12cd_rx' } }] }) });
+  assert.equal((await maxRemoveVerified(h, names)).status, 'unknown'); // id로만 남은 것도 남은 것
   // 확인되면 applied 상세에 Max의 'removed n of m'를 남기지 않음(앱 classifyMaxBuild가 뒤집지 않게)
   h = hub({ ok: true, text: 'removed 3 of 4 objects' }, { ok: true, text: patch([]) });
   r = await maxRemoveVerified(h, names); assert.equal(r.status, 'applied'); assert.doesNotMatch(r.detail, /removed \d+ of \d+/); assert.match(r.detail, /에이전트가 답한 패치만/);
