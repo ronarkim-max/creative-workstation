@@ -20,7 +20,7 @@ function cleanName(name) {
 /**
  * @param {{ ask(defaultPath: string): Promise<string | null>, write(p: string, bytes: Uint8Array): void,
  *           downloadsDir(): string, companion: ReturnType<typeof import('./download-companion.cjs').createCompanion>,
- *           projectStart?(): void, projectEnd?(ok: boolean): void }} io
+ *           projectStart?(): void, projectEnd?(ok: boolean): void, recordSaved?(bytes: Uint8Array): Promise<unknown> }} io
  */
 function createSaveDownload(io) {
   return async function saveDownload(a) {
@@ -41,6 +41,7 @@ function createSaveDownload(io) {
     try {
       where = await io.ask(path.join(io.downloadsDir(), name));
       if (!where) return { ok: false, canceled: true };
+      if (io.recordSaved && !wav && /\.json$/i.test(name)) await io.recordSaved(bytes).catch(() => undefined); // D8-CKPT-LIFE: 저장하는 작품·라이브러리가 가리키는 메시 체크포인트를 장부에(쓰기 전에 — 못 쓰면 정리가 멈춤)
       io.write(where, bytes); state = 'completed';
       return { ok: true, path: where };
     } finally {
@@ -51,8 +52,8 @@ function createSaveDownload(io) {
 }
 
 // main.cjs 연결(파일 크기 상한 때문에 여기로): 저장 창·쓰기·프로젝트 저장 중 창 닫기 미룸
-function wireMain({ companion, app, dialog, fs, win, saves }) {
-  return createSaveDownload({
+function wireMain({ companion, app, dialog, fs, win, saves, recordSaved = null }) {
+  return createSaveDownload({ recordSaved,
     companion, downloadsDir: () => app.getPath('downloads'),
     ask: async (defaultPath) => { const r = await dialog.showSaveDialog(win(), { title: 'Save file', defaultPath }); return r.canceled ? null : r.filePath || null; },
     write: (p, bytes) => fs.writeFileSync(p, bytes),

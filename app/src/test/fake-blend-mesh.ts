@@ -14,7 +14,9 @@ export function installFakeBlendMesh(opts: FakeBlendMeshOptions = {}) {
   const topoOf = (c: Cage) => { const t = JSON.stringify([c.co.length, c.edges, c.faces, c.sizes]); let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0 } return h.toString(16).padStart(8, '0').repeat(5) }
   const SHAPE = '셰이프 키 2개가 있어요 — 기본 모양만 고치면 키와 어긋나서, 셰이프 키가 있는 메시는 Blender 창에서 고쳐요'
   /** 밀어내기 = 고른 점 복사 + 잇는 변 · 합치기 = 고른 점 → 가운데 한 점 · 나누기 = 고른 변 가운데 점 */
-  const meshOp = (c: Cage, x: Record<string, unknown>): string | null => {
+  const meshOp = (c: Cage, x0: Record<string, unknown>): string | null => {
+    let x = x0
+    if (x.kind === 'merge-first' || x.kind === 'merge-last' || x.kind === 'merge-distance') x = { ...x, kind: 'merge' } // 가짜: 가운데로 합치기와 같은 모양
     const pick = new Set(x.verts as number[]), n = c.co.length / 3
     const es: number[] = []; for (let k = 0; k < c.edges.length; k += 2) if (pick.has(c.edges[k]!) && pick.has(c.edges[k + 1]!)) es.push(k)
     if (x.kind === 'extrude') {
@@ -33,6 +35,19 @@ export function installFakeBlendMesh(opts: FakeBlendMeshOptions = {}) {
       const faces: number[] = [], sizes: number[] = []; let s0 = 0
       for (const z of c.sizes) { const f = [...new Set(c.faces.slice(s0, s0 + z).map(R))]; s0 += z; if (f.length >= 3) { faces.push(...f); sizes.push(f.length) } }
       Object.assign(c, { co, edges, faces, sizes }); return null
+    }
+    if (x.kind === 'inset') { // 가짜: 고른 면마다 그 면의 점 복사(+ 잇는 변)
+      const fs: number[][] = []; let s0 = 0; for (const z of c.sizes) { const f = c.faces.slice(s0, s0 + z); s0 += z; if (f.every((i) => pick.has(i))) fs.push(f) }
+      if (!fs.length) return '안쪽 면 넣기: 고른 면이 없어요'
+      for (const f of fs) for (const i of f) { const v = c.co.length / 3; c.co.push(c.co[3 * i]!, c.co[3 * i + 1]!, c.co[3 * i + 2]!); c.edges.push(i, v) }
+      return null
+    }
+    if (x.kind === 'bevel') { // D8-BEVEL 가짜: 점 깎기 = 고른 점마다 이웃 쪽 새 점 · 변 깎기 = 고른 변마다 분할 수만큼 새 점(모양만 — 진짜는 bmesh.ops.bevel)
+      const seg = Number((x.params as { segments?: number } | undefined)?.segments) || 1
+      if (x.mode === 'vert') { for (const i of pick) { const v = c.co.length / 3; c.co.push(c.co[3 * i]!, c.co[3 * i + 1]!, c.co[3 * i + 2]!); c.edges.push(i, v) } return null }
+      if (!es.length) return '모서리 깎기: 고른 변이 없어요'
+      for (const k of es) for (let s = 0; s < seg; s++) { const a = c.edges[k]!, v = c.co.length / 3; c.co.push(c.co[3 * a]!, c.co[3 * a + 1]!, c.co[3 * a + 2]! + 0.01 * (s + 1)); c.edges.push(a, v) }
+      return null
     }
     if (!es.length) return '나누기: 고른 변이 없어요'
     for (const k of es) { const a = c.edges[k]!, b = c.edges[k + 1]!, v = c.co.length / 3; c.co.push(...[0, 1, 2].map((j) => (c.co[3 * a + j]! + c.co[3 * b + j]!) / 2)); c.edges[k + 1] = v; c.edges.push(v, b) }
@@ -58,7 +73,7 @@ export function installFakeBlendMesh(opts: FakeBlendMeshOptions = {}) {
       if (req.try) {
         if (opts.meshLosesAttr) return { ...base, ok: true, type: 'mesh', object: 'Tree', try: { ok: false, why: '이 연산은 속성 heat(POINT·FLOAT)을(를) 잃어요 — 근사하거나 지우지 않고 거절해요(Blender 창에서 고쳐요)' } }
         const c = structuredClone(cage), bad = meshOp(c, req.try)
-        return { ...base, ok: true, type: 'mesh', object: 'Tree', try: bad ? { ok: false, why: bad } : { ok: true, counts: [c.co.length / 3, c.edges.length / 2, c.sizes.length] } }
+        return { ...base, ok: true, type: 'mesh', object: 'Tree', try: bad ? { ok: false, why: bad } : { ok: true, counts: [c.co.length / 3, c.edges.length / 2, c.sizes.length], ...((req as { geometry?: boolean }).geometry ? { co: c.co, edges: c.edges } : {}) } }
       }
       const st = g.__fakeBlend.state(), cz = Math.cos(st.rot[2]!), sz = Math.sin(st.rot[2]!)
       const matrix = [cz * st.scl[0]!, -sz * st.scl[1]!, 0, st.loc[0]!, sz * st.scl[0]!, cz * st.scl[1]!, 0, st.loc[1]!, 0, 0, st.scl[2]!, st.loc[2]!, 0, 0, 0, 1]

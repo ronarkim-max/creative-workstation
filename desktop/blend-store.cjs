@@ -26,7 +26,10 @@ const fail = (req, code, error) => ({ id: req && Number.isInteger(req.id) ? req.
  * @param {{ status: () => any, request: (req: any) => Promise<any> }} o.car 사이드카 관리자
  * @param {Record<string, string>} [o.examples] 예제 이름 → 배포본 안 .blend 절대 경로
  */
-function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisCar = null, attachedBlend = null }) {
+function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisCar = null, attachedBlend = null, meshGc = null }) {
+  // D8-CKPT-LIFE: 사이드카로 가는 중인 메시 편집의 체크포인트(정리가 '진행 중 참조'로 봄) · 격리된 체크포인트를 편집이 다시 찾으면 먼저 되돌림(meshGc.reclaim)
+  const meshInflight = new Map();
+  const inflightAdd = (ids, d) => { for (const id of ids) meshInflight.set(id, (meshInflight.get(id) || 0) + d); for (const id of ids) if (!meshInflight.get(id)) meshInflight.delete(id); };
   const renders = path.join(dir, 'renders');
   // BLEND-QUALITY-01: 결과 화면이 저절로 받는 보기 그림(view-*.png)은 views/에 — 사람이 누른 렌더(renders/)와 섞지 않고, 앱이 만든 보기 그림만 최근 VIEW_KEEP장 남김
   const views = path.join(dir, 'views');
@@ -110,10 +113,19 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     else if (req.type === 'bake') { // 화면은 폴더를 정하지 못함 — 늘 관리 폴더의 bake/
       try { fs.mkdirSync(bakes, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
       out = { ...req, dir: bakes };
-    } else if (req.type === 'edit' && Array.isArray(req.edits) && req.edits.some((e) => e && e.op === 'mesh-op')) {
+    } else if (req.type === 'edit' && Array.isArray(req.edits) && req.edits.some((e) => e && (e.op === 'mesh-op' || e.op === 'mesh-restore'))) {
       // D8-C: 위상 연산의 결과 메시 체크포인트는 늘 관리 폴더의 mesh/에(화면이 보낸 meshDir는 버림 — 화면은 폴더를 정하지 못함)
       try { fs.mkdirSync(meshes, { recursive: true }); } catch (e) { return fail(req, 'bad-request', String(e && e.message || e)); }
       out = { ...req, edits: req.edits.map((e) => (e && e.op === 'mesh-op' ? { ...e, meshDir: meshes } : e)) };
+      const ids = req.edits.filter((e) => e && (e.op === 'mesh-op' || e.op === 'mesh-restore') && typeof e.ckpt === 'string').map((e) => e.ckpt);
+      if (meshGc && ids.length) {
+        inflightAdd(ids, 1);
+        try {
+          if (req.edits.some((e) => e && e.op === 'mesh-op')) { const t = await meshGc.touch(); if (t && t.status !== 'ok') return fail(req, 'blender-error', `메시 기록 장부를 못 만들었어요: ${t.why || ''}`); }
+          await meshGc.reclaim(ids); // 격리된 결과 파일이면 먼저 제자리로(다시 열기 · 기록 다시 적용이 같은 결과를 씀)
+          return typedMeshes(await car.request(out));
+        } finally { inflightAdd(ids, -1); }
+      }
     } else if (req.type === 'evaluate' && req.enc === undefined) out = { ...req, enc: 'b64' }; // RT-VIEW-01: 메시를 base64 바이트로 받아 형식 배열로(JSON 숫자보다 작고 빠름)
     const reply = await car.request(out);
     if (req.type === 'bake' && reply && reply.ok && reply.type === 'baked') return bakedNames(reply, bakes, fs);
@@ -213,7 +225,7 @@ function createBlendStore({ dir, fs, pickFile, car, examples = {}, makeAnalysisC
     } catch (e) { return { status: 'error', why: String(e && e.message || e) }; }
   }
 
-  return { importScene, adoptFile, request, renderImage, analyze, dir };
+  return { importScene, adoptFile, request, renderImage, analyze, dir, meshDir: () => meshes, meshInflight: () => meshInflight.keys() };
 }
 
 /**

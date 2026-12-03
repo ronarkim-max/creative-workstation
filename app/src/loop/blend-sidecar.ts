@@ -154,7 +154,7 @@ export type SidecarRequest =
   /** WORLD-TIME-01: 월드 타임라인 → 장면 프레임(frame_start + 초 × fps) — 보는 자리(편집 아님) */
   | { id: number; gen: Gen; type: 'frame'; seconds: number }
   /** D8-B·C: 물체 하나의 실제 기본 메시(수정자 전) · try = 위상 연산을 버릴 사본에서 미리 시험(장면은 그대로) */
-  | { id: number; gen: Gen; type: 'mesh'; object: string; try?: Extract<MeshEdit, { op: 'mesh-op' }> }
+  | { id: number; gen: Gen; type: 'mesh'; object: string; try?: Extract<MeshEdit, { op: 'mesh-op' }>; /** D8-OPS 미리 보기: 버릴 사본의 결과 점·변도 */ geometry?: true }
 
 export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'scene'; scene: BlendScene; /** PERF-LINK-01(더하기만): 읽은 장면의 지문 */ hash?: string; same?: undefined }
@@ -173,7 +173,7 @@ export type SidecarReply =
   | { id: number; gen: Gen; ok: true; type: 'mcp'; entries?: unknown[]; hash?: string; dirty?: boolean; /** CM-03 revert 답 */ reverted?: number; expected?: string; /** CMO-BTX restore 답 */ restored?: number; pins?: unknown[] }
   | { id: number; gen: Gen; ok: true; type: 'inverted'; inverses: (StructEdit | null)[]; /** partial일 때: 편집마다 거절 이유(null = 됨) */ errors?: (string | null)[] }
   | ({ id: number; gen: Gen; ok: true; type: 'mesh'; try?: undefined } & MeshRead)
-  | { id: number; gen: Gen; ok: true; type: 'mesh'; object: string; try: { ok: true; note: string; counts: [number, number, number] } | { ok: false; why: string } }
+  | { id: number; gen: Gen; ok: true; type: 'mesh'; object: string; try: { ok: true; note: string; counts: [number, number, number]; /** geometry일 때: 결과 로컬 점·변 */ co?: number[]; edges?: number[] } | { ok: false; why: string } }
   | { id: number; gen: Gen; ok: true; type: 'framed'; frame: number; fps: number; start: number; end: number }
   | { id: number; gen: Gen; ok: false; error: string; code: 'not-found' | 'unsupported' | 'bad-request' | 'blender-error' | 'stale' | 'conflict' }
 

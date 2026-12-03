@@ -28,7 +28,10 @@ import { useRtStats } from './blend-rt-view.ts'
 import { useRtTimeLayer } from './blend-rt-clock.ts'
 import { cameraFrameRect, pickTri, projectCamera } from './blend-view.ts'
 import { MeshCage, MeshEditBar, useMeshEdit } from './blend-mesh-edit-view.tsx'
+import { MeshOpPanel } from './blend-mesh-op-panel.tsx'
+import type { MeshTableKind } from '../model/blend-mesh-ops.ts'
 import { previewPoints } from './blend-mesh-edit.ts'
+import { bevelKey, bevelPreview, bevelSegments, bevelStart, bevelText, bevelWheel, bevelWidth, type BevelModal } from './blend-mesh-bevel.ts'
 import { AXIS, add, axes, cameraMatrices, fitOfObjects, frameView, numpadView, orbit, pan, pickRay, projMatrix, rayAt, transformText, viewFromCamera, viewMatrix, zoom,
 
   type Axis, type ObjXform, type OrbitView, type TransformKind, type TransformNow, type ViewFit } from './blend-orbit.ts'
@@ -81,6 +84,11 @@ export function BlendViewport3D(p: ViewportProps) {
   // D8-B·C: 편집 모드(Tab) — 실제 Blender 메시의 점·변·면(blend-mesh-edit-view.tsx)
   const me = useMeshEdit({ nodeId: p.nodeId, store: p.store, evalSeq: p.evalSeq, onStatus: p.onStatus })
   const editing = !!me.st
+  /** D8-BEVEL: Ctrl+B 깎는 중(끌어서 폭 · 휠 분할) — 끄는 동안 사이드카를 부르지 않음 */
+  const [bev, bevLive, setBev] = useLatest<BevelModal | null>(null)
+  /** D8-OPS: 연산 칸(표의 연산 — 매개변수·미리 보기·확정·취소) */
+  const [opKind, setOpKind] = useState<MeshTableKind | null>(null)
+  useEffect(() => { if (!editing) { if (bevLive.current) setBev(null); setOpKind(null) } }, [editing]) // eslint-disable-line react-hooks/exhaustive-deps
   const busyNow = dragging || !!modal || !!held || editing
   useEffect(() => { p.onMoving?.(busyNow) }, [busyNow]) // eslint-disable-line react-hooks/exhaustive-deps
   // 고른 것 모두(변환 값을 아는 것만 고칠 수 있음) — chosen이 맨 앞
@@ -93,6 +101,14 @@ export function BlendViewport3D(p: ViewportProps) {
   const pv = editing ? me.pivot : pivot
   const nowOf = (m: Modal): TransformNow | null => (pv && !cam ? precise(transformAbout(m.kind, m.axis, view, pv, m.start, m.now, W, H, m.via), m.typed, m.snap) : null)
   const tnow = modal ? nowOf(modal) : null
+  const bevW = bev && me.st?.cage && me.pivot ? bevelWidth(me.st.cage, bev, view, me.pivot, W, H) : 0
+  const bevLines = bev && me.st?.cage ? bevelPreview(me.st.cage, me.st.sel, bev.affect, bevW) : undefined
+  useEffect(() => { if (bev) p.onStatus(bevelText(bev, bevW)) }, [bev ? `${bevelText(bev, bevW)}` : '']) // eslint-disable-line react-hooks/exhaustive-deps
+  const bevDone = (m: BevelModal) => {
+    setBev(null); p.onStatus(null)
+    const c = me.st?.cage, pv = me.pivot; if (!c || !pv) return
+    void me.bevel(m.affect, bevelWidth(c, m, view, pv, W, H), bevelSegments(m))
+  }
 
   // PERF-LINK-01: 그리기는 일꾼 스레드에서(되면) — GPU 쪽이 밀려도 화면 스레드가 메시 올리기에서 기다리지 않게. 안 되는 곳은 예전처럼 여기서.
   // 넘긴 캔버스는 되돌릴 수 없어 같은 캔버스의 다시 붙기(React 개발 모드의 두 번 붙기)에는 같은 손잡이를 씀(떼기는 한 틱 미룸)
@@ -169,6 +185,14 @@ export function BlendViewport3D(p: ViewportProps) {
     setHeld({ ms: previewsAbout(sel, t), seq: p.evalSeq })
     p.onStatus(sel.some((s) => s.x.animated) ? `${name} 넣음 — 키프레임이 있는 물체는 재생 때 값이 덮일 수 있어요` : null)
   }
+  /** D8-BEVEL: Ctrl+B — 고른 것으로 시작(아니면 이유) */
+  const startBevel = () => {
+    if (cam) { p.onStatus('장면 카메라 시점에서는 고르기만 — 끌어서 자유 시점으로 나온 뒤 고쳐요'); return }
+    const c = me.st?.cage; if (!c) { p.onStatus('메시를 읽는 중이에요'); return }
+    const b = bevelStart(c, me.st!.sel, mouse.current)
+    if ('why' in b) { p.onStatus(b.why); return }
+    setBev(b)
+  }
   const startModal = (kind: TransformKind, axis: Axis | null, gizmo: boolean, from = mouse.current, via: Via | null = null, extrude = false) => {
     if (cam) { p.onStatus('장면 카메라 시점에서는 고르기만 — 끌어서 자유 시점으로 나온 뒤 고쳐요'); return }
     if (editing) { if (!me.st?.cage) { p.onStatus('메시를 읽는 중이에요'); return } if (!me.pivot) { p.onStatus('먼저 점·변·면을 골라요'); return } setModal({ kind, axis, start: { ...from }, now: { ...from }, gizmo, via, ...(extrude ? { extrude: true } : {}) }); return }
@@ -200,6 +224,8 @@ export function BlendViewport3D(p: ViewportProps) {
     e.currentTarget.focus({ preventScroll: true })
     const q = at(e); mouse.current = q
     const m0 = live.current
+    const b0 = bevLive.current
+    if (b0) { e.preventDefault(); if (e.button === 0) bevDone({ ...b0, now: q }); else { setBev(null); p.onStatus(null) } return }
     if (boxLive.current && !m0 && e.button === 0) { e.preventDefault(); setBoxSel({ from: q, to: q, sub: e.shiftKey }); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* 시험 환경 */ } return }
     if (m0 && !m0.gizmo) { e.preventDefault(); if (e.button === 0) confirm({ ...m0, now: q, snap: e.ctrlKey }); else { setModal(null); p.onStatus(null) } return }
     drag.current = { ...q, button: e.button, shift: e.shiftKey, moved: false, id: e.pointerId }
@@ -212,6 +238,7 @@ export function BlendViewport3D(p: ViewportProps) {
     const act = typeof document !== 'undefined' ? document.activeElement as HTMLElement | null : null
     if (act !== e.currentTarget && !(act && (/^(INPUT|TEXTAREA|SELECT)$/.test(act.tagName) || act.isContentEditable || act.closest('[role=dialog],[aria-modal=true]')))) e.currentTarget.focus({ preventScroll: true })
     const m0 = live.current
+    const b0 = bevLive.current; if (b0) { setBev({ ...b0, now: q }); return }
     if (m0 && !m0.gizmo) { setModal({ ...m0, now: q, snap: e.ctrlKey }); return }
     const bx = boxLive.current; if (bx?.from) { setBoxSel({ ...bx, to: q }); return }
     const d = drag.current; if (!d) return
@@ -242,12 +269,15 @@ export function BlendViewport3D(p: ViewportProps) {
   }
   useEffect(() => {
     const c = canvas.current; if (!c) return
-    const wheel = (e: WheelEvent) => { e.preventDefault(); e.stopPropagation(); const base = cam ? leaveCamera() : view; p.onView(zoom(base, e.deltaY)) }
+    const wheel = (e: WheelEvent) => { e.preventDefault(); e.stopPropagation(); const b0 = bevLive.current; if (b0) { setBev(bevelWheel(b0, e.deltaY)); return } const base = cam ? leaveCamera() : view; p.onView(zoom(base, e.deltaY)) }
     c.addEventListener('wheel', wheel, { passive: false }); return () => c.removeEventListener('wheel', wheel)
   })
   const key = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     const modal = live.current, k = e.key.toLowerCase(), used = () => { e.preventDefault(); e.stopPropagation() }
     if (boxLive.current && k === 'escape') { used(); setBoxSel(null); p.onStatus(null); return }
+    const b0 = bevLive.current
+    if (b0) { const r = bevelKey(b0, e.key); if (r === null) { if (!e.ctrlKey && !e.metaKey) used(); return } used(); if (r === 'confirm') bevDone(b0); else if (r === 'cancel') { setBev(null); p.onStatus(null) } else setBev(r); return }
+    if (editing && !modal && (e.ctrlKey || e.metaKey) && !e.altKey && k === 'b') { used(); startBevel(); return }
     // D8-B·C 편집 모드: Tab = 끝 · 1/2/3(숫자판 아님) = 점·변·면 · A/Alt+A · E 밀어내기 · M 합치기(나머지 G·R·S·B·숫자판 보기는 아래 그대로)
     if (editing && !modal && !e.ctrlKey && !e.metaKey) {
       if (k === 'tab') { used(); me.exit(); return }
@@ -255,7 +285,8 @@ export function BlendViewport3D(p: ViewportProps) {
       if (k === 'a') { used(); me.all(!e.altKey); return }
       if (k === 'e' && !e.altKey) { used(); startModal('move', null, false, mouse.current, null, true); return }
       if (k === 'm' && !e.altKey) { used(); void me.op('merge'); return }
-      if (k === 'i' || k === 'escape') { used(); return }
+      if (k === 'i') { used(); setOpKind('inset'); return } // D8-OPS: I = 안쪽 면 넣기(Blender와 같은 키) — 연산 칸
+      if (k === 'escape') { used(); if (opKind) { me.cancelTable(); setOpKind(null) } return }
     }
     if (!editing && !modal && k === 'tab' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
       used()
@@ -302,15 +333,16 @@ export function BlendViewport3D(p: ViewportProps) {
   const ax = axes(view)
   return <>
     <canvas ref={canvas} tabIndex={0} role="img" aria-label="내장 Blender 장면 3D 보기 — 끌어서 둘러보고, 물체를 눌러 고르고, G·R·S로 고쳐요" data-testid="blend-viewport"
-      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-typed={modal?.typed ?? ''} data-blend-box={boxSel ? (boxSel.from ? 'drag' : 'armed') : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool} {...rtAttrs}
+      data-blend-gl={glKind} data-blend-gl-thread={glThread} data-blend-orbit={cam ? '' : `${view.yaw.toFixed(3)},${view.pitch.toFixed(3)},${view.dist.toFixed(3)}`} data-blend-transform={tnow ? transformText(tnow) : ''} data-blend-typed={modal?.typed ?? ''} data-mesh-bevel={bev ? `${bev.affect}|${bevW.toFixed(4)}|${bevelSegments(bev)}` : ''} data-blend-box={boxSel ? (boxSel.from ? 'drag' : 'armed') : ''} data-blend-held={held ? [...held.ms.keys()].join(',') : ''} data-blend-tool={tool} {...rtAttrs}
       style={{ width: '100%', height: '100%', cursor: modal ? 'move' : boxSel ? 'crosshair' : 'grab', touchAction: 'none', outline: 'none' }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setDragging(false) }} onKeyDown={key} onKeyUp={keyUp} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }} />
     {boxSel?.from && boxSel.to && <div className="blend-box-select" data-testid="blend-box-select" style={{ left: Math.min(boxSel.from.x, boxSel.to.x), top: Math.min(boxSel.from.y, boxSel.to.y), width: Math.abs(boxSel.to.x - boxSel.from.x), height: Math.abs(boxSel.to.y - boxSel.from.y) }} />}
     {frame && <div className="blend-cam-frame" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }} />}
     {shape && <BlendGizmo shape={shape} W={W} H={H} big={p.big} active={modal?.gizmo ? { kind: modal.kind, axis: modal.axis } : null} onGrab={gizmoDown} onMove={gizmoMove} onUp={gizmoUp} />}
     {!cam && !editing && <GizmoTools tool={tool} onTool={setTool} />}
-    {editing && !cam && <MeshCage me={me} view={view} W={W} H={H} preview={tnow && me.pivot && me.st?.cage ? previewPoints(me.st.cage, me.st.sel, tnow, me.pivot) : NO_POINTS} />}
-    {editing && <MeshEditBar me={me} onExtrude={() => startModal('move', null, false, mouse.current, null, true)} />}
+    {editing && !cam && <MeshCage me={me} view={view} W={W} H={H} preview={tnow && me.pivot && me.st?.cage ? previewPoints(me.st.cage, me.st.sel, tnow, me.pivot) : NO_POINTS} bevel={bevLines} />}
+    {editing && <MeshEditBar me={me} onExtrude={() => startModal('move', null, false, mouse.current, null, true)} onBevel={startBevel} onOps={() => setOpKind(opKind ? null : 'inset')} />}
+    {editing && opKind && <MeshOpPanel me={me} kind={opKind} onKind={setOpKind} onClose={() => { setOpKind(null); canvas.current?.focus({ preventScroll: true }) }} />}
     {!cam && <svg className="blend-view-gizmo" width={64} height={64} viewBox="-32 -32 64 64" aria-label="보는 방향 — 축을 누르면 그 쪽에서 봄">
       <circle r={30} fill="rgba(20,22,28,.55)" />
       {(['x', 'y', 'z'] as const).map((a) => ({ a, x: AXIS[a][0] * ax.right[0] + AXIS[a][1] * ax.right[1] + AXIS[a][2] * ax.right[2], y: AXIS[a][0] * ax.up[0] + AXIS[a][1] * ax.up[1] + AXIS[a][2] * ax.up[2], z: -(AXIS[a][0] * ax.fwd[0] + AXIS[a][1] * ax.fwd[1] + AXIS[a][2] * ax.fwd[2]) }))

@@ -12,6 +12,7 @@
  * BLEND-QUALITY-01(11-21): 큰 화면은 장면이 멈추면 저절로 내장 Blender 실제 그림(Solid → GPU면 EEVEE, blend-quality.ts)을 칸의 실제 픽셀 크기로 · '최종 렌더' = Cycles.
  * 메시 미리보기와 구별해 표시(실제로 그린 엔진 이름) · 장면이 바뀌면 다시 실제 메시로(늦은 그림을 보이지 않게).
  */
+import { MeshGcPanel, useMeshGcAuto } from './blend-mesh-gc-view.tsx'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { isBlendNode } from '../model/blend.ts'
 import type { NodeId, Project } from '../model/types.ts'
@@ -193,6 +194,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
         <button onClick={() => blendTab.open(nodeId, chosen)} title="이 물체의 Geometry Nodes 그룹 안을 구조 보기에서 열어요(노드 값·소켓 연결을 직접 바꿈)">세부 수정</button>
         {!cam && <small className="blend-stage-keys">G 옮기기 · R 돌리기 · S 크기 · 손잡이 끌기 · Shift+누르기 더 고르기 · B 상자 고르기 · A 모두 · 고치는 중 숫자 = 값 · Ctrl = 눈금 · I 키프레임</small>}
       </div>}
+      <MeshGcPanel />
     </div>
   </section>
 }
@@ -201,6 +203,7 @@ function Viewport({ nodeId, live, name, store, toTd = false }: { nodeId: NodeId;
 export function BlendStageLayer({ project, store }: { project: Project; store?: DocumentStore | null }) {
   useSyncExternalStore(blendSync.subscribe, blendSync.version)
   useEffect(() => { blendSync.update(project) }, [project])
+  useMeshGcAuto() // D8-CKPT-LIFE: 자동 정리(켠 사람만 — 기본 끔)
   const id = shownBlendNode(project) // PK-02: 구조 보기 칸들과 같은 규칙(마지막 장면 노드)
   if (!id) return null
   const live = blendSync.live(id)

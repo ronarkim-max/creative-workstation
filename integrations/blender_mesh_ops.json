@@ -1,0 +1,19 @@
+{
+  "_": "D8-OPS(사용자 승인 12-03 21:52): 메시 편집 연산 표 — 정본. 사이드카(blender_mesh_edit.py)가 읽어 검사·실행하고, 앱(app/src/model/blend-mesh-ops.ts)은 같은 표를 씀(시험이 둘이 같은지 봄). 새 연산 = 여기 한 줄 + 사이드카의 bmesh 연결 한 줄. 매개변수 type: float · int · bool · pick(고른 점 중 하나의 번호). modes = 고르기 모드(vert 점 · edge 변 · face 면). needs = 그 모드에서 고른 것이 무엇이어야 하는가(vert 점 1개+ · verts2 점 2개+ · edge 양 끝이 골라진 변 1개+ · face 모든 점이 골라진 면 1개+).",
+  "bevel": { "label": "모서리 깎기", "key": "Ctrl+B", "bmesh": "bevel", "modes": { "edge": "edge", "vert": "vert" },
+    "params": {
+      "width": { "type": "float", "default": 0.1, "min": 1e-6, "max": 1000000, "label": "폭(로컬)" },
+      "segments": { "type": "int", "default": 1, "min": 1, "max": 64, "label": "분할" },
+      "profile": { "type": "float", "default": 0.5, "min": 0, "max": 1, "label": "모양" } } },
+  "inset": { "label": "안쪽 면 넣기", "key": "I", "bmesh": "inset_region", "modes": { "face": "face" },
+    "params": {
+      "thickness": { "type": "float", "default": 0.1, "min": 0, "max": 1000000, "label": "두께(로컬)" },
+      "depth": { "type": "float", "default": 0, "min": -1000000, "max": 1000000, "label": "깊이(로컬)" },
+      "individual": { "type": "bool", "default": false, "label": "면마다 따로" } } },
+  "merge-distance": { "label": "거리로 합치기", "key": "M → 거리", "bmesh": "remove_doubles", "modes": { "vert": "verts2", "edge": "verts2", "face": "verts2" },
+    "params": { "distance": { "type": "float", "default": 0.0001, "min": 0, "max": 1000000, "label": "거리(로컬)" } } },
+  "merge-first": { "label": "처음 점으로 합치기", "key": "M → 처음", "bmesh": "pointmerge", "modes": { "vert": "verts2", "edge": "verts2", "face": "verts2" },
+    "params": { "at": { "type": "pick", "default": "first", "label": "처음 고른 점" } } },
+  "merge-last": { "label": "마지막 점으로 합치기", "key": "M → 마지막", "bmesh": "pointmerge", "modes": { "vert": "verts2", "edge": "verts2", "face": "verts2" },
+    "params": { "at": { "type": "pick", "default": "last", "label": "마지막 고른 점" } } }
+}
