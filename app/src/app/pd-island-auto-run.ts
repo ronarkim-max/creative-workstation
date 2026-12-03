@@ -21,7 +21,7 @@ function port(): AutoPort {
     const w = new Worker(boxWorkerUrl(workerFile), { name: 'cw-pd-islands', type: dev ? 'module' : 'classic' })
     w.onmessage = (e: MessageEvent<AutoReply>) => reply(e.data)
     w.onerror = (e) => { e.preventDefault() }
-    void loadPd().then((m) => { if (m) w.postMessage({ kind: 'mod', mod: m }) })
+    void loadPd().then((m) => { if (m) { w.postMessage({ kind: 'mod', mod: m }); queueMicrotask(() => islandAuto.ready()) } }) // 판정 불가(엔진 준비 전)로 미룬 것을 다시
     return { post: (m) => w.postMessage(m), onReply: (f) => { reply = f } }
   } catch {
     autoWhere = 'main'

@@ -182,6 +182,28 @@ describe('섬 실행(소리 스레드 커널)', () => {
     expect(p.isl.map((c: Any) => c.eng.log()).join('')).toBe('foo2: 3\n') // 마지막 값만 · 다 지은 뒤
     expect(pi.health(p).msgNoRecv).toBe(0)
   })
+  it('검토 3차 1: 짓는 중 둔 값 → 다 지은 직후 새 값이 와도 차례대로(옛 값이 새 값을 덮지 않음) · 33번째 이름이 와도 도착 차례 유지', () => {
+    const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), a = texts({ patch: NOTES })
+    const p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: a }, null)
+    run(pi, p, 2)
+    const j = p.isl.findIndex((c: Any) => c.patch.includes('print foo'))
+    pi.build({ engine: 'pd', patch: 'x', islands: a.map((t, i) => (i === j ? t.replace('print foo', 'print foo2') : t)) }, p)
+    pi.message(p, { send: 'foo', atoms: [1] })
+    for (let b = 0; b < 60 && (p.isl[j].want !== null || p.isl[j].building !== null || p.isl[j].clearing); b++) run(pi, p, 1) // 다 지을 때까지(둔 값은 아직 — 다음 부름 처음에 나감)
+    for (const c of p.isl) c.eng.log()
+    pi.message(p, { send: 'foo', atoms: [5] }) // 다 지은 직후 · 다음 부름 전
+    run(pi, p, 2)
+    expect(p.isl.map((c: Any) => c.eng.log()).join('')).toBe('foo2: 1\nfoo2: 5\n')
+    // 33번째 이름: 칸이 차면 둔 것을 차례대로 짓는 섬의 시각 큐로(잃지 않음) — 차례 그대로
+    const b2 = a.map((t, i) => (i === j ? t.replace('print foo', 'print foo3') : t))
+    pi.build({ engine: 'pd', patch: 'y', islands: b2 }, p)
+    for (let n = 0; n < 33; n++) pi.message(p, { send: n === 32 ? 'foo' : `zz${n}`, atoms: [n] })
+    pi.message(p, { send: 'foo', atoms: [99] })
+    for (const c of p.isl) c.eng.log()
+    run(pi, p, 80)
+    expect(p.isl.map((c: Any) => c.eng.log()).join('')).toBe('foo3: 99\n') // foo는 마지막 값(99) 하나 · zz…는 받는 곳 없음(셈)
+    expect(p.holdN).toBe(0)
+  })
   it('메시지는 그 [r 이름]이 있는 섬으로(받는 곳 없음으로 세지 않음)', () => {
     const pi = pdIslandKernel(pdKernel(48000, () => mod), { eager: true }), p: Any = pi.build({ engine: 'pd', patch: NOTES, islands: texts({ patch: NOTES }) }, null)
     run(pi, p, 2)

@@ -55,7 +55,7 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
       trc: { frame0: 0, ahead: undefined as any, x: null as Float32Array[] | null }, tr: null as any,
       cFrom: NaN, cN: 0, cK: new Float64Array(EVMAX), cF: new Float64Array(EVMAX), cId: new Float64Array(EVMAX), cP: new Float64Array(EVMAX), cV: new Float64Array(EVMAX), dN: 0, dJ: new Int32Array(EVMAX),
       dspSeen: [] as number[], dspLast: 0, prepSteps: 0, prepMaxMs: 0, prepWait: false,
-      /** 짓는 중인 섬에 온 바로 메시지(시각 없음)를 이름마다 마지막 것 하나씩 둠 → 다 지은 뒤 그 [r]의 섬에(검토 2차 C · 칸은 미리) */ hold: new Array(HOLD).fill(null) as any[], holdN: 0 }
+      /** 짓는 중인 섬에 온 바로 메시지(시각 없음)를 이름마다 마지막 것 하나씩 둠 → 다 지은 뒤 그 [r]의 섬에(검토 2차 C · 칸은 미리) */ hold: new Array(HOLD).fill(null) as any[], holdSeq: new Float64Array(HOLD), holdN: 0, seq: 0 }
   }
   /** 준비 시작(또는 새 글로 다시): 이미 만든 준비 엔진·남는 엔진은 다시 씀(그 섬 글로 나눠 다시 짓기) */
   function prepare(P: any, texts: string[]) {
@@ -149,29 +149,40 @@ export function pdIslandKernel(k: K, o: { SR?: number; mod?: () => WasmModule | 
   }
   const recvIn = (c: any, name: string) => c.eng && c.eng.ok && !busy(c) && c.eng.M && c.eng.M.hasRecv(name)
   /** 다 지은 섬이 생기면 둔 메시지를 그 [r]의 섬(과 준비 중인 섬)에 — 아직 짓는 섬이 있고 받는 곳이 없으면 계속 둠 */
-  function flushHold(P: any) {
-    const anyBusy = P.isl.some(busy)
-    for (let j = 0; j < HOLD; j++) {
-      const m = P.hold[j]; if (!m) continue
+  /** 둔 메시지를 도착 차례(holdSeq)대로 배달 — force가 아니면 아직 받을 섬이 짓는 중인 첫 것에서 멈춤(뒤 것이 앞질러 가지 않게 · 검토 3차 1) */
+  function flushHold(P: any, force = false) {
+    while (P.holdN) {
+      let j = -1
+      for (let q = 0; q < HOLD; q++) if (P.hold[q] && (j < 0 || P.holdSeq[q] < P.holdSeq[j])) j = q
+      const m = P.hold[j]
       let to: any = null
       for (const c of P.isl) if (recvIn(c, m.send)) { to = c; break }
-      if (!to && anyBusy) continue
+      if (!to && !force && P.isl.some(busy)) return
       P.hold[j] = null; P.holdN--
       if (P.prep) for (const c of P.prep.kids) if (recvIn(c, m.send)) { k.message(c, m); break }
+      if (!to && force) { const b = P.isl.find(busy) // 칸이 참(메시지 처리 중 — 그리기 밖이라 새 객체 됨): 짓는 섬의 시각 큐에 지난 시각으로 → 다 지은 뒤 첫 블록에 차례대로(늦음으로 셈)
+        if (b) { k.message(b, { send: m.send, atoms: Array.isArray(m.atoms) ? m.atoms : [m.v], at: 0 }); continue } }
       k.message(to ?? P.isl[0], m) // 다 지었는데 받는 곳이 없으면 첫 섬이 '받는 곳 없음'으로 셈(기존과 같음)
     }
+  }
+  /** 이름마다 마지막 값 하나를 도착 차례와 함께 둠(칸은 미리 · 할당 없음) */
+  function hold(P: any, m: any) {
+    let free = -1
+    for (let q = 0; q < HOLD; q++) { const h = P.hold[q]; if (h && h.send === m.send) { P.hold[q] = m; P.holdSeq[q] = ++P.seq; return } if (!h && free < 0) free = q }
+    if (free < 0) { flushHold(P, true); free = 0 } // 칸이 다 참: 둔 것을 차례대로 다 내보낸 뒤 새 것을 둠(차례 유지)
+    P.hold[free] = m; P.holdSeq[free] = ++P.seq; P.holdN++
   }
   function message(P: any, m: any): boolean {
     if (!P.isl) return k.message(P, m)
     const name = m && typeof m.send === 'string' ? m.send : null
+    if (name !== null && m.at === undefined && P.holdN) { // 바로 메시지 · 둔 것이 있음: 먼저 둔 것을 차례대로 · 아직 둔 것이 남으면 이것도 그 뒤에(앞지르지 않게)
+      flushHold(P)
+      if (P.holdN) { hold(P, m); return true }
+    }
     if (name !== null && P.prep) for (let j = 0; j < P.prep.kids.length; j++) { const c = P.prep.kids[j]; if (recvIn(c, name)) { k.message(c, m); break } } // 준비 중인 섬에도(바꾼 뒤 값이 이어지게)
     if (name !== null) {
       for (let j = 0; j < P.isl.length; j++) { const c = P.isl[j]; if (recvIn(c, name)) return k.message(c, m) }
-      if (m.at === undefined && P.isl.some(busy)) { // 바로 메시지 · 짓는 중인 섬이 있음 → 이름마다 마지막 값 하나 둠(시각 있는 메시지는 커널 큐가 받음)
-        let free = -1
-        for (let j = 0; j < HOLD; j++) { const h = P.hold[j]; if (h && h.send === name) { P.hold[j] = m; return true } if (!h && free < 0) free = j }
-        if (free >= 0) { P.hold[free] = m; P.holdN++; return true }
-      }
+      if (m.at === undefined && P.isl.some(busy)) { hold(P, m); return true } // 바로 메시지 · 짓는 중인 섬이 있음 → 둠(시각 있는 메시지는 커널 큐가 받음)
       for (const c of P.isl) if (busy(c)) return k.message(c, m) // 시각 있는 메시지 → 짓는 섬의 큐(다 지은 뒤 배달)
     }
     return k.message(P.isl[0], m)

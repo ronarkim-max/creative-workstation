@@ -154,3 +154,29 @@ describe('섬 경계 고정(사용자 12-03 21시 승인) — 실행 계획 정�
     expect(store.undo().ok).toBe(true); expect(tr().islandFix).toBeUndefined()
   })
 })
+
+describe('검토 3차 3 — 상자 지우기 · 옮기기 때 섬 정책 번호(같은 명령 안)', () => {
+  it('지운 상자 뒤 번호는 당기고 · 지운 상자를 가리킨 정책은 풀고 알림 · 옮기기는 그대로 · 실행 취소 한 칸', async () => {
+    const { onPolicyNote } = await import('./pd-island-policy.ts')
+    const { pdRemove, pdMove } = await import('./pd-record.ts')
+    const src = '#N canvas 0 50 450 300 12;\n#X obj 10 10 osc~ 1;\n#X obj 10 40 dac~;\n#X connect 0 0 1 0;\n#X obj 99 10 osc~ 2;\n#X obj 99 40 dac~;\n#X connect 2 0 3 0;\n#X obj 200 10 osc~ 3;\n#X obj 200 40 dac~;\n#X connect 4 0 5 0;\n'
+    const st = (withSource({ patch: '' }, src) as { ok: true; store: PdStore }).store as MusicPd
+    const store = createDocumentStore(createSeedProject())
+    const base = addTrack(emptyMusic(), 'empty', (() => { let k = 0; return () => `r${++k}` })(), 'Pd').music
+    const set = (x: MusicPd, id: string) => store.dispatch({ id, label: id, origin: 'user', ops: [{ type: 'music.set', args: { music: { ...base, tracks: base.tracks.map((t) => ({ ...t, pd: x })) } } }] })
+    const tr = () => store.getSnapshot().document.music!.tracks[0]!.pd!
+    expect(set({ ...st, islandFix: [['4', '5'], ['0', '2']], islandCut: [['2', '4']] }, 'a').ok).toBe(true)
+    const notes: string[] = []; const off = onPolicyNote((_id, t) => notes.push(t))
+    const moved = withSource(tr(), (pdMove(tr().source!, '4', 300, 300) as { ok: true; text: string }).text) as { ok: true; store: PdStore }
+    expect(set({ ...tr(), ...moved.store }, 'move').ok).toBe(true)
+    expect(tr().islandFix).toEqual([['4', '5'], ['0', '2']]); expect(notes).toEqual([]) // 자리만 → 그대로
+    const removed = withSource(tr(), (pdRemove(tr().source!, '1') as { ok: true; text: string }).text) as { ok: true; store: PdStore }
+    expect(set({ ...tr(), ...removed.store }, 'remove').ok).toBe(true)
+    expect(tr().islandFix).toEqual([['3', '4'], ['0', '1']]); expect(tr().islandCut).toEqual([['1', '3']]) // 2→1 · 4→3 · 5→4
+    const removed0 = withSource(tr(), (pdRemove(tr().source!, '0') as { ok: true; text: string }).text) as { ok: true; store: PdStore }
+    expect(set({ ...tr(), ...removed0.store }, 'remove0').ok).toBe(true)
+    expect(tr().islandFix).toEqual([['2', '3']]); expect(tr().islandCut).toEqual([['0', '2']]); expect(notes.join()).toMatch(/고정 묶음 2\(#0 #1\)/) // 지운 #0을 가리킨 묶음은 풀고 알림
+    expect(store.undo().ok).toBe(true); expect(tr().islandFix).toEqual([['3', '4'], ['0', '1']]) // 지우기 + 번호 고침 = 한 칸
+    off()
+  })
+})

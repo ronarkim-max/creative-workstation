@@ -20,7 +20,7 @@ import { withSource, type PdStore } from '../src/model/pd-defs.ts'
 const mod = new (globalThis as any).WebAssembly.Module(readFileSync(resolve('src/worklets/pd/pd-lite.wasm'))) as never
 const TWO = 'obj 10 10 osc~ 220;\nobj 10 40 *~ 0.3;\nobj 10 70 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nobj 99 10 phasor~ 3;\nobj 99 40 dac~;\nconnect 3 0 4 0;'
 const flush = () => new Promise((r) => setTimeout(r, 0))
-function rig(fake?: (q: AutoReq) => AutoReply | null) {
+function rig(fake?: (q: AutoReq) => AutoReply | null, later?: (f: () => void, ms: number) => void) {
   const store = createDocumentStore(createSeedProject())
   const base = addTrack(emptyMusic(), 'empty', (() => { let k = 0; return () => `a${++k}` })(), 'Pd').music
   const posts: (AutoReq | AutoCancel)[] = []
@@ -31,7 +31,7 @@ function rig(fake?: (q: AutoReq) => AutoReply | null) {
   const auto = new IslandAuto(port, music, (trackId, plan, label) => {
     if (failApply) return false
     const m = music()!; return store.dispatch({ id: `auto-${Math.random()}`, label, origin: 'system', ops: [{ type: 'music.set', args: { music: { ...m, tracks: m.tracks.map((t) => (t.id === trackId ? { ...t, pd: { ...t.pd!, plan } } : t)) } } }] }).ok
-  }, () => 1000)
+  }, () => 1000, later)
   store.subscribe(() => auto.consider(music()))
   const set = (pd: MusicPd, extra: Partial<MusicSection> = {}) => { const m: MusicSection = { ...base, ...extra, tracks: base.tracks.map((t) => ({ ...t, pd })) }; const r = store.dispatch({ id: `u-${Math.random()}`, label: 'edit', origin: 'user', ops: [{ type: 'music.set', args: { music: m } }] }); if (!r.ok) throw new Error(r.error.message) }
   const pd = () => store.getSnapshot().document.music!.tracks[0]!.pd!
@@ -87,6 +87,20 @@ describe('연속 편집 · 실패 · 동시 작업 · 저장→열기', () => {
     expect(r.pd().plan).toBeUndefined(); expect(r.auto.status.get(r.id)).toMatchObject({ state: 'refused', why: expect.stringContaining('인쇄 순서') })
     const q = rig(); q.fail(true); q.set({ patch: TWO }, { pdIslandAuto: true }); await flush(); await flush()
     expect(q.pd().plan).toBeUndefined(); expect(q.auto.status.get(q.id)?.state).toBe('refused')
+  })
+  it('검토 3차 2: 판정 불가(엔진 준비 전)는 기억하지 않음 — 준비되면(ready) 다시 판단해 적용 · 3번 넘게 판정 불가면 그때 기억', async () => {
+    let n = 0
+    const later: (() => void)[] = []
+    const r = rig(() => (n++ === 0 ? { id: 0, ok: false, why: 'Pd 엔진(wasm)이 아직 준비 안 됨' } : null), (f) => { later.push(f) })
+    r.set({ patch: TWO }, { pdIslandAuto: true }); await flush()
+    expect(r.pd().plan).toBeUndefined(); expect(r.auto.status.get(r.id)?.why).toMatch(/판정 불가라 다시 판단 대기\(1\/3\)/)
+    r.auto.ready(); await flush(); await flush() // 워커가 모듈을 받음
+    expect(r.pd().plan?.islands).toHaveLength(2); expect(r.auto.status.get(r.id)?.state).toBe('applied')
+    const q = rig(() => ({ id: 0, ok: false, why: '검증 렌더 실패(판정 불가): x' }), (f) => { later.push(f) })
+    later.length = 0
+    q.set({ patch: TWO }, { pdIslandAuto: true }); await flush()
+    for (let k = 0; k < 5; k++) { const f = later.shift(); if (f) f(); await flush() }
+    expect(q.posts.filter((p) => p.kind === 'verify')).toHaveLength(4); expect(q.auto.status.get(q.id)?.state).toBe('refused') // 처음 + 다시 3번 → 그 뒤 기억
   })
   it('저장→열기: 설정·계획이 그대로 열리고 다시 판단해도 같은 나눔이면 요청 없음', async () => {
     const r = rig(); r.set({ patch: TWO }, { pdIslandAuto: true }); await flush(); await flush()

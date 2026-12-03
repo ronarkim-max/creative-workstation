@@ -12,6 +12,7 @@ import type { CompTimeline, LeaderKind, Project, TempoPoint, Timing } from './ty
 import { worldLanesProblem } from './world-lanes.ts'
 import { keepPdSource, musicPdProblems } from './pd-defs.ts'
 import { refreshPdPlans } from './pd-island-plan.ts'
+import { remapPolicies } from './pd-island-policy.ts'
 
 export const LEADERS: readonly LeaderKind[] = ['app-result', 'app-audio', 'td', 'blender', 'live', 'max', 'free']
 export const MAX_TEMPO_POINTS = 64
@@ -154,6 +155,7 @@ export function applyTempoOp(draft: Project, op: TempoOp): TempoApplied {
       if ('problem' in k) return { problem: k.problem }
       if (k.tracks.some((t, i) => t !== m!.tracks[i])) m = { ...m, tracks: k.tracks }
     }
+    if (m !== null && before) { const pb = (isDraft(before) ? current(before) : before).tracks, r = remapPolicies(pb, m.tracks); if (r !== m.tracks) m = { ...m, tracks: r } } // 검토 3차 3: 상자를 지우면 섬 정책 번호도 같은 칸 안에서 당김
     if (m !== null) { const r = refreshPdPlans(m.tracks); if (r !== m.tracks) m = { ...m, tracks: r } } // RUE P3 D2: 편집 뒤 섬 계획을 같은 명령 안에서 다시 검증(못 하면 stale → 원래 track)
     if (m !== null) { const problems = [...musicProblems(m), ...musicPdProblems(m)]; if (problems.length) return { problem: `music: ${problems.slice(0, 3).join(' · ')}` } }
     reads.push(['music', 'section'])

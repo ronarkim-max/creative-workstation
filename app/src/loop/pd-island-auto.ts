@@ -29,6 +29,9 @@ export function autoOf(music: Pick<MusicSection, 'pdIslandAuto'>, pd: MusicPd): 
 /** 판단할 내용의 지문(계획 칸은 뺌 — 계획만 바뀐 것은 새 판이 아님) */
 export const contentToken = (pd: MusicPd) => { const { plan: _p, ...rest } = pd; return fastFp(JSON.stringify(rest)) }
 
+/** 기억하지 않는 실패(다시 판단할 것): 판정 불가 · 엔진 준비 전 */
+const RETRY = /판정 불가|준비 안 됨/
+
 export class IslandAuto {
   private next = 0
   private pending = new Map<string, { id: number; token: string; prev: string[][] | null }>()
@@ -37,11 +40,14 @@ export class IslandAuto {
   private subs = new Set<() => void>()
   /** 버린 결과 수(오래된 판·취소) — 시험·화면 */
   dropped = 0
-  private port: AutoPort; private now: () => MusicSection | null; private apply: (trackId: string, plan: PdIslandPlan, label: string) => boolean; private clock: () => number
-  constructor(port: AutoPort, now: () => MusicSection | null, apply: (trackId: string, plan: PdIslandPlan, label: string) => boolean, clock: () => number = () => Date.now()) {
-    this.port = port; this.now = now; this.apply = apply; this.clock = clock
+  private port: AutoPort; private now: () => MusicSection | null; private apply: (trackId: string, plan: PdIslandPlan, label: string) => boolean; private clock: () => number; private later: (f: () => void, ms: number) => void
+  private retries = new Map<string, number>()
+  constructor(port: AutoPort, now: () => MusicSection | null, apply: (trackId: string, plan: PdIslandPlan, label: string) => boolean, clock: () => number = () => Date.now(), later: (f: () => void, ms: number) => void = (f, ms) => { setTimeout(f, ms) }) {
+    this.port = port; this.now = now; this.apply = apply; this.clock = clock; this.later = later
     port.onReply((r) => this.reply(r))
   }
+  /** 검증 엔진이 준비됨(워커가 Pd 모듈을 받음) — 판정 불가로 미룬 것을 다시 */
+  ready() { this.consider(this.now()) }
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f) } }
   private set(id: string, s: Omit<AutoState, 'at'>) { this.status.set(id, { ...s, at: this.clock() }); for (const f of this.subs) f() }
   /** 작품이 바뀔 때마다(메인 — 가벼움: 제안기는 글 읽기만 · 검증은 워커) */
@@ -79,7 +85,15 @@ export class IslandAuto {
     const done = this.handled.get(trackId) ?? new Set<string>(); done.add(job.token); this.handled.set(trackId, done)
     const music = this.now(), t = music?.tracks.find((x) => x.id === trackId)
     if (!t?.pd || contentToken(t.pd) !== job.token || !autoOf(music!, t.pd).any) { this.dropped++; return } // 오래된 판 — 버림(그 사이 바뀐 글은 consider가 다시 봄)
-    if (!r.ok) { this.set(trackId, { state: 'refused', why: `자동 적용 안 함 — ${r.why}` }); return }
+    if (!r.ok) {
+      if (RETRY.test(r.why)) { // 판정 불가(엔진 준비 전 · 렌더가 던짐)는 기억하지 않음 — 준비되면(ready) 또는 조금 뒤 다시(같은 글 3번까지 · 검토 3차 2)
+        done.delete(job.token)
+        const n = (this.retries.get(job.token) ?? 0) + 1; this.retries.set(job.token, n)
+        if (n <= 3) { this.set(trackId, { state: 'checking', why: `판정 불가라 다시 판단 대기(${n}/3) — ${r.why}` }); this.later(() => this.consider(this.now()), 1500); return }
+        done.add(job.token)
+      }
+      this.set(trackId, { state: 'refused', why: `자동 적용 안 함 — ${r.why}` }); return
+    }
     const cause = job.prev ? `자동 허용 · 편집으로 나눔이 바뀜(섬 ${job.prev.length}개 → ${r.plan.islands.length}개)` : `자동 허용 · 나눌 수 있는 덩어리 ${r.plan.islands.length}개`
     const plan: PdIslandPlan = { ...r.plan, auto: { cause, prev: job.prev, at: this.clock() } }
     const ok = this.apply(trackId, plan, `자동 섬 나누기(검증 통과 · 섬 ${plan.islands.length}개)`)

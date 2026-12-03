@@ -3,7 +3,8 @@
  * 제안 우선: 누르기 전에는 작품·실행 그대로(D2-T05). 적용 = 오프라인 차등 렌더(loop/pd-island-verify.ts)가 같다고 할 때만 작품 명령 한 칸(D2-T06),
  * 다르거나 판정 불가면 적용하지 않고 이유(D2-T04). 실측(이 기기에서 검증할 때 잰 시간)과 추정(편집 때 그 섬만 · 메모리)을 나눠 적음(D2-T07) — 실측은 화면 상태만(작품에 안 둠).
  */
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { onPolicyNote } from '../model/pd-island-policy.ts'
 import { islandAuto } from './pd-island-auto-run.ts'
 import { autoOf } from '../loop/pd-island-auto.ts'
 import { parsePd } from '../model/pd-record.ts'
@@ -23,6 +24,7 @@ export function PdIslandBox({ api, track: t, health: hRaw }: { api: MusicApi; tr
   const health = hRaw as { islPrep?: number; prepWait?: boolean } | null | undefined
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [tie, setTie] = useState(''), [cut, setCut] = useState('')
+  useEffect(() => onPolicyNote((id, text) => { if (id === t.id) setMsg({ ok: false, text }) }), [t.id]) // 상자를 지워 정책을 푼 알림
   useSyncExternalStore((f) => islandAuto.subscribe(f), () => islandAuto.status.get(t.id))
   const auto = islandAuto.status.get(t.id), eff = autoOf(api.music, t.pd)
   const setPd = (f: (pd: MusicPd) => MusicPd, what: string) => api.apply((m) => ({ ...m, tracks: m.tracks.map((x) => (x.id === t.id && x.pd ? { ...x, pd: f({ ...x.pd }) } : x)) }), `${what} · ${t.name}`)
