@@ -85,6 +85,14 @@ test('FX-MAX-2PATCH maxRemoveVerified: Max가 지웠다 해도 패치를 다시 
   assert.equal((await maxRemoveVerified(h, names)).status, 'applied');
   h = hub({ ok: true, text: 'removed' }, { ok: false, error: 'down' });
   assert.equal((await maxRemoveVerified(h, names)).status, 'unknown');
+  // 검토 P1: 다시 읽은 답이 구조가 아니면(빈 글·오류 글·boxes 없음·따옴표 이스케이프 글) '지워짐'으로 보지 않음
+  for (const bad of ['', '{"error":"no patch"}', '{"lines":[]}', JSON.stringify(JSON.stringify({ boxes: [] })), 'not json']) {
+    h = hub({ ok: false, isError: true, text: 'removed 0 of 2' }, { ok: true, text: bad });
+    assert.equal((await maxRemoveVerified(h, names)).status, 'unknown', `다시 읽기 답 ${JSON.stringify(bad)}`);
+  }
+  // 확인되면 applied 상세에 Max의 'removed n of m'를 남기지 않음(앱 classifyMaxBuild가 뒤집지 않게)
+  h = hub({ ok: true, text: 'removed 3 of 4 objects' }, { ok: true, text: patch([]) });
+  r = await maxRemoveVerified(h, names); assert.equal(r.status, 'applied'); assert.doesNotMatch(r.detail, /removed \d+ of \d+/); assert.match(r.detail, /에이전트가 답한 패치만/);
   // 짓기 쪽: 지었다는데 패치에 하나가 없으면 불명
   h = hub(null, { ok: true, text: patch(['ai_ab12cd_rx', 'ai_ab12cd_route']) });
   const v = await maxVerify(h, names, 'there', { text: 'ok' });

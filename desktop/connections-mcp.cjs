@@ -214,19 +214,32 @@ async function maxNamesThere(hub, varnames) {
  * PC 실측: 지운 뒤 'removed 3 of 4'였는데 화면 패치에는 4개가 그대로(에이전트 패치가 둘 열려 있음) — 답과 패치가 다르면 결과 불명(기록 그대로).
  */
 async function maxVerify(hub, names, want, r) {
-  const after = await maxNamesThere(hub, names);
-  if (!after.ok) return { status: 'unknown', detail: `${String((r && (r.text || r.error)) || '').slice(0, 600)} · 그 뒤 Max 패치를 다시 읽지 못해 확인 안 됨: ${after.why}` };
-  const wrong = want === 'gone' ? after.there : names.filter((n) => !after.there.includes(n));
+  const now = await hub.request({ server: 'max', tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
+  const said = String((r && (r.text || r.error)) || '').replace(/removed (\d+) of (\d+)/g, '지움 $1/$2').slice(0, 400);
+  // 검토 P1: 구조(boxes 목록)를 실제로 읽었을 때만 믿음 — 빈 글·오류 글·모양이 다른 답이면 확인 안 됨(결과 불명)
+  let there = null;
+  if (now.ok && !now.isError) {
+    try {
+      const j = JSON.parse(String(now.text || ''));
+      if (j && typeof j === 'object' && !Array.isArray(j) && j.error === undefined && Array.isArray(j.boxes)) {
+        const vs = j.boxes.map((b) => (b && typeof b === 'object' && b.box && typeof b.box === 'object' ? b.box : b));
+        if (vs.every((b) => b && typeof b === 'object')) there = new Set(vs.map((b) => b.varname).filter((v) => typeof v === 'string'));
+      }
+    } catch { there = null; }
+  }
+  if (!there) return { status: 'unknown', detail: `그 뒤 Max 패치 구조를 다시 읽지 못해 확인 안 됨(${String(now.error || now.text || '').slice(0, 160)}) · 기록 그대로 · Max 답: ${said}` };
+  const wrong = want === 'gone' ? names.filter((n) => there.has(n)) : names.filter((n) => !there.has(n));
   if (!wrong.length) return null;
   const what = want === 'gone' ? '아직 남은 물체' : '안 보이는 물체';
-  return { status: 'unknown', detail: `Max 답과 패치가 달라요 — ${what} ${wrong.length}개(${wrong.slice(0, 6).join(', ')}${wrong.length > 6 ? ' …' : ''}) · 에이전트가 든 Max 패치가 둘 이상 열려 있으면 다른 패치로 갔을 수 있어요(하나만 남기고 다시) · 기록 그대로 · Max 답: ${String((r && (r.text || r.error)) || '').slice(0, 400)}` };
+  return { status: 'unknown', detail: `Max 답과 패치가 달라요 — ${what} ${wrong.length}개(${wrong.slice(0, 6).join(', ')}${wrong.length > 6 ? ' …' : ''}) · 에이전트가 든 Max 패치가 둘 이상 열려 있으면 다른 패치로 갔을 수 있어요(하나만 남기고 다시) · 기록 그대로 · Max 답: ${said}` };
 }
 /** 우리 이름 물체 지우기 + 다시 읽어 맞추기 */
 async function maxRemoveVerified(hub, names) {
   const r = await hub.request({ server: 'max', remove: names, timeout: 30 }, 300000);
   const bad = await maxVerify(hub, names, 'gone', r);
   if (bad) return bad;
-  return { status: 'applied', detail: `${String(r.text || r.error || '').slice(0, 600)}${r.ok && !r.isError ? '' : ' · Max는 오류라 했지만 패치를 다시 읽으니 모두 지워짐'} · 다시 읽어 확인함` };
+  // 검토 P2·3: 다시 읽기는 같은 에이전트가 답한 패치뿐(다른 Max 패치는 못 봄) · Max의 'removed n of m' 글은 남기지 않음(패치로 확인했으니)
+  return { status: 'applied', detail: `우리 물체 ${names.length}개가 에이전트 패치에서 없어진 것을 다시 읽어 확인함(에이전트가 답한 패치만 봄)${r.ok && !r.isError ? '' : ' · Max는 오류라 답함'}` };
 }
 /** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
 async function mcpBuildSteps(t, text, on, started, build, op = {}) {
@@ -269,7 +282,7 @@ async function mcpBuildAI(input) {
     if (r.ok && !r.isError) {
       const bad = await maxVerify(theHub(), max.varnames, 'there', r); // FX-MAX-2PATCH: 지었다는 답을 패치로 맞춤
       if (bad) return { ...bad, ms: Date.now() - started, varnames: max.varnames };
-      return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요(다시 읽어 확인함)`, ms, varnames: max.varnames };
+      return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요(에이전트 패치를 다시 읽어 확인함)`, ms, varnames: max.varnames };
     }
     if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, varnames: max.varnames };
     return { status: 'rejected', detail: `Max MCP: ${String(r.error || r.text || '').slice(0, 2000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, varnames: max.varnames };
