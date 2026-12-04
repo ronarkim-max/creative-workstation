@@ -17,7 +17,9 @@ import { aiPdApply, aiPdText } from './pd-ai-source.ts'
 import type { PdStore } from '../model/pd-defs.ts'
 import { worldLoop } from '../model/world-loop.ts'
 import { applyMusicOps } from '../loop/ai-music-ops.ts'
-import { arrangementEnd, barBeat, setLoopRegion } from '../model/music-arrange.ts'
+import { ARR_MAX_TICK, arrangementEnd, barBeat, setLoopRegion } from '../model/music-arrange.ts'
+import type { ArrLoop } from '../model/music.ts'
+const sameLoopRegion = (a: ArrLoop | undefined, b: ArrLoop | undefined) => !!a && !!b && a.from === b.from && a.to === b.to
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
 import { newMusicId } from './music-id.ts'
 
@@ -33,8 +35,11 @@ export function musicTxOps(d: Project, ops: readonly unknown[], base: MusicSecti
   // SONG-LOOP-01: 편곡(클립)이 이번에 처음 생기고 되풀이 구간이 어디에도 없으면 곡 끝에서 처음으로 되풀이 —
   // 그러지 않으면 재생이 곡 끝을 지나가며 클립 트랙만 멎고(편곡 안 한 트랙은 계속) "베이스가 안 나와요"가 됨(P77 PC). 같은 한 칸 · 사람이 구간을 고치면 그대로.
   let music = made.music, summary = made.summary
-  const end = arrangementEnd(music), hadArr = !!base?.tracks.some((t) => t.arr !== undefined)
-  if (end !== null && end > 0 && !hadArr && !music.loop && !worldLoop(d)) { music = setLoopRegion(music, { from: 0, to: end }); summary += ` · 곡 1.1–${barBeat(end)} 되풀이` }
+  // 검토 반영: AI가 같은 부름에서 구간을 다뤘으면(op 'loop' — 끔 포함) 손대지 않음 · 앞 부름이 만든 '곡 전체' 구간(0–옛 끝)이면 새 끝으로 늘림(뒤 클립이 잘려 들리지 않게) · 한도 밖이면 안 넣음
+  const was = base ?? d.music, end = arrangementEnd(music), oldEnd = was ? arrangementEnd(was) : null
+  const autoBefore = !!was?.loop && was.loop.from === 0 && oldEnd !== null && was.loop.to === oldEnd && sameLoopRegion(music.loop, was.loop)
+  const fresh = !was?.tracks.some((t) => t.arr !== undefined) && !music.loop
+  if (!loopOp && !d.timeline?.loop && end !== null && end > 0 && end <= ARR_MAX_TICK && (fresh || (autoBefore && end !== oldEnd))) { music = setLoopRegion(music, { from: 0, to: end }); summary += ` · 곡 1.1–${barBeat(end)} 되풀이` }
   const out: Op[] = [{ type: 'music.set', args: { music } }, ...(lift ? [{ type: 'timeline.set', args: { timeline: { ...d.timeline!, loop: null } } } as Op] : [])]
   return { ops: out, music, summary, alias: made.alias }
 }

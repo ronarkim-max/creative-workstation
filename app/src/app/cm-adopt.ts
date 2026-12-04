@@ -11,7 +11,7 @@ const conn = (): CreativeConnections | undefined => (globalThis as { creativeCon
 /** CM-WHY-01: 명령 검사의 영어 이유를 사람 말로(원문은 '자세히' 기록에 그대로) — P77 PC: 다른 안 후보를 이어 넣으려다 결과 입력이 이미 차 있었음 */
 export function cmWhy(detail: string): string {
   const m = /input "?([^"/\s]+)"?\/"?([^"\s]+)"? is occupied by/.exec(detail)
-  if (m) return `${m[1] === 'node-result' ? `결과 화면의 ${m[2] === 'image' ? '그림' : m[2] === 'audio' ? '소리' : m[2]} 입력` : `${m[1]}의 ${m[2]} 입력`}에 이미 다른 노드가 이어져 있어요(앞에서 넣은 후보일 수 있어요) — 이 후보는 그 자리를 바꾸는 다른 안이라 같이 못 넣어요. 이것으로 바꾸려면 Ctrl+Z로 앞의 것을 빼고 채택하세요 · 작품 그대로`
+  if (m) return `${m[1] === 'node-result' ? `결과 화면의 ${m[2] === 'image' ? '그림' : m[2] === 'audio' ? '소리' : m[2]} 입력` : `${m[1]}의 ${m[2]} 입력`}에 이미 다른 노드가 이어져 있어요(앞에서 넣은 후보일 수 있어요) — 이 후보는 그 자리를 바꾸는 다른 안이라 같이 못 넣어요. 앞에서 넣은 후보라면 Ctrl+Z로 그것을 빼고 채택하세요(직접 이은 것이면 구조에서 그 연결을 바꾸세요) · 작품 그대로`
   return detail
 }
 

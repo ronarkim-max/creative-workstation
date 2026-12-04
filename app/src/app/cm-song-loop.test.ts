@@ -39,3 +39,24 @@ describe('CM-WHY-01', () => {
     expect(cmWhy('다른 이유')).toBe('다른 이유')
   })
 })
+
+describe('SONG-LOOP-01 검토 반영', () => {
+  it('직접 길로 두 번 부르면 앞 부름이 만든 곡 구간이 새 끝으로 늘어남', () => {
+    const d = aiCanvasProject()
+    const a = musicTxOps(d, ops, undefined, id).music
+    const bass = a.tracks[1]!.id
+    const b = musicTxOps({ ...d, music: a }, [{ op: 'clip', track: bass, start: 16, length: 16, notes: [{ at: 0, dur: 1, pitch: 40 }] }], a, id)
+    expect(b.music.loop).toEqual({ from: 0, to: 32 * 3840 })
+  })
+  it('사람이 정한 구간(곡 전체가 아님)은 늘리지 않음', () => {
+    const d = aiCanvasProject()
+    const a = { ...musicTxOps(d, ops, undefined, id).music, loop: { from: 0, to: 8 * 3840 } }
+    const b = musicTxOps({ ...d, music: a }, [{ op: 'clip', track: a.tracks[1]!.id, start: 16, length: 16 }], a, id)
+    expect(b.music.loop).toEqual({ from: 0, to: 8 * 3840 })
+  })
+  it("같은 부름에 op 'loop'(끔)이 있으면 구간을 만들지 않음", () => {
+    const d = aiCanvasProject()
+    const r = musicTxOps(d, [...ops, { op: 'loop', off: true }], undefined, id)
+    expect(r.music.loop).toBeUndefined()
+  })
+})
