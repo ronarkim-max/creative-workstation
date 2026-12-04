@@ -26,25 +26,25 @@ function Diff({ e }: { e: CmEntry }) {
 
 /** CM-CARD-BRIEF-01(PC 12-04 사용자: "카드가 겹치는 게 문제고 너무 내용이 많아 … 채택을 했더니 아무것도 안 돼"):
  * 한 줄 요약 + 채택·버리기만 앞에 · diff·쓴 곳·journal·계산 값·되돌림은 '자세히' 안에(글은 그대로 — 사람이 열면 다 봄).
- * superseded = 같은 짓기의 다른 후보를 이미 넣음 → 이건 작품이 바뀌어 그대로 못 넣으므로 채택 단추를 빼고 이유를 말함(버리기만). */
+ * superseded = 같은 짓기의 다른 후보를 이미 넣음 → CM-STACK-01: 그 위에 '이것도 넣기'(판이 Code Mode 채택으로만 바뀌었으면 화면이 받음) · '버리기'. */
 function RunCard({ e, superseded = false }: { e: CmEntry; superseded?: boolean }) {
   const r = e.run
   const [parts, setParts] = useState<Set<string>>(() => new Set(r.parts))
   const busy = useSyncExternalStore(cmAdopt.subscribe, () => cmAdopt.get().busy, () => false)
   const preview = r.state === 'preview'
-  const canAdopt = preview && !superseded
+  const canAdopt = preview
   const toggle = (p: string) => setParts((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n })
   const what = r.diff?.appSummary || (r.intent ? (r.intent.length > 80 ? `${r.intent.slice(0, 80)}…` : r.intent) : '')
   return <div className="cm-adopt-run" data-testid="cm-run" data-state={r.state} data-run={r.runId} data-superseded={superseded || undefined}>
-    <h2>AI 후보 — {superseded && preview ? '다른 후보를 이미 넣음' : STATE_TEXT[r.state] ?? r.state}</h2>
+    <h2>AI 후보 — {superseded && preview ? '같은 짓기의 다른 조각' : STATE_TEXT[r.state] ?? r.state}</h2>
     {what && <p className="cm-adopt-what" data-testid="cm-what">{what}</p>}
-    {superseded && preview && <p className="muted" data-testid="cm-superseded">같은 짓기의 다른 후보를 이미 작품에 넣어서, 이건 그대로 넣으면 겹쳐요(작품이 바뀌어 덮지 않음). 필요 없으면 버리세요.</p>}
+    {superseded && preview && <p className="muted" data-testid="cm-superseded">넣은 후보 위에 이어 넣을 수 있어요(같은 검사를 다시 거침). 그사이 직접 고쳤거나 실행 취소했으면 덮지 않고 막혀요. 필요 없으면 버리세요.</p>}
     {r.reason && <p role="alert" data-testid="cm-reason">이유: {r.reason}</p>}
     {e.note && <p data-testid="cm-note">{e.note}</p>}
     {e.procedure && <p className="muted" data-testid="cm-proc">절차 {e.procedure.id}: {e.procedure.status} — {e.procedure.checks.join(' · ')}</p>}
     {canAdopt && r.parts.length > 1 && <fieldset className="cm-parts" aria-label="채택할 것 고르기">{r.parts.map((p) => <label key={p}><input type="checkbox" checked={parts.has(p)} onChange={() => toggle(p)} /> {PART_TEXT[p]}</label>)}</fieldset>}
     <div className="ai-build-actions">
-      {canAdopt && <button className="primary" disabled={busy} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts })}>채택</button>}
+      {canAdopt && <button className="primary" disabled={busy} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts })}>{superseded ? '이것도 넣기' : '채택'}</button>}
       {canAdopt && r.parts.length > 1 && <button disabled={busy || parts.size === 0 || parts.size === r.parts.length} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts.filter((p) => parts.has(p)) })}>고른 것만 채택</button>}
       {preview && <button disabled={busy} onClick={() => void cmAdopt.act({ action: 'rollback', runId: r.runId })}>{superseded ? '버리기' : '되돌리기'}</button>}
       {r.state === 'committed' && !e.procedure && <button disabled={busy} onClick={() => void cmAdopt.act({ action: 'procedure-save', runId: r.runId })}>절차 후보로 저장</button>}
@@ -92,7 +92,7 @@ export function CmAdoptCard({ inline = false }: { inline?: boolean }) {
   const body = <section className={inline ? 'cm-adopt cm-adopt-inline' : 'ai-build-card cm-adopt'} role="region" aria-label="Code Mode 후보" aria-live="polite">
     {s.job && <JobCard job={s.job} />}
     {main && <RunCard key={main.run.runId} e={main} superseded={sup(main)} />}
-    {rest.length > 0 && <details className="cm-adopt-rest" data-testid="cm-rest"><summary>다른 후보 {rest.length}개{committed ? ' — 하나를 이미 넣었어요' : ' — 하나만 넣을 수 있어요'}</summary>
+    {rest.length > 0 && <details className="cm-adopt-rest" data-testid="cm-rest"><summary>다른 후보 {rest.length}개{committed ? ' — 넣은 것 위에 이어 넣을 수 있어요' : ' — 같은 짓기의 다른 조각일 수 있어요'}</summary>
       {rest.map((e) => <RunCard key={e.run.runId} e={e} superseded={sup(e)} />)}
     </details>}
   </section>

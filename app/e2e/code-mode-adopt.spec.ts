@@ -126,7 +126,7 @@ test('CM-06 화면: 기존 AI 카드에 Code Mode 미리 보기(실제 diff·쓴
 
 // CM-CARD-BRIEF-01(사용자 12-04 "카드가 겹치는 게 문제고 너무 내용이 많아 … 다 채택을 눌렀더니 아무것도 안 돼"):
 // 후보 여러 개 → 앞에는 하나(한 줄 요약 + 채택) · 나머지는 접힘 · 하나를 넣으면 나머지는 채택 단추 없이 이유와 '버리기'만 · 넣은 뒤 '재생하면 움직여요'
-test('CM-CARD-BRIEF-01 후보 3개: 앞에 하나 · 다른 후보 접힘 · 하나 채택 → 나머지는 "이미 넣음"(채택 없음) · 음악이면 재생 안내', async ({ page }) => {
+test('CM-CARD-BRIEF-01 · CM-STACK-01 후보 3개: 앞에 하나 · 다른 후보 접힘 · 하나 채택 → 나머지는 "이것도 넣기"로 이어 넣음(stale 아님) · 음악이면 재생 안내', async ({ page }) => {
   await fake(page)
   await page.goto('/')
   await expect.poll(async () => (await ask(page, { op: 'cm-revision' })).ok).toBe(true)
@@ -139,15 +139,19 @@ test('CM-CARD-BRIEF-01 후보 3개: 앞에 하나 · 다른 후보 접힘 · 하
   const card = page.getByRole('region', { name: 'Code Mode 후보' })
   await expect(card.getByRole('button', { name: '채택', exact: true })).toHaveCount(1)
   await expect(card.getByTestId('cm-what').first()).toContainText('트랙 kick (r3)')
-  await expect(card.getByTestId('cm-rest')).toContainText('다른 후보 2개 — 하나만 넣을 수 있어요')
+  await expect(card.getByTestId('cm-rest')).toContainText('다른 후보 2개 — 같은 짓기의 다른 조각일 수 있어요')
   await expect(card.getByTestId('cm-wrote').first()).toBeHidden() // 기록은 '자세히' 안
   await card.getByRole('button', { name: '채택', exact: true }).click()
   await expect(card.locator('[data-testid="cm-run"][data-state="committed"]')).toBeVisible()
   await expect(card.getByTestId('cm-note')).toContainText('음악 탭에서 ▶ 재생하면 움직여요')
   await expect(card.getByRole('button', { name: '채택', exact: true })).toHaveCount(0)
-  await expect(card.getByTestId('cm-rest')).toContainText('하나를 이미 넣었어요')
+  await expect(card.getByTestId('cm-rest')).toContainText('넣은 것 위에 이어 넣을 수 있어요')
   await card.getByTestId('cm-rest').locator('> summary').click()
   await expect(card.getByTestId('cm-superseded')).toHaveCount(2)
   await expect(card.getByRole('button', { name: '버리기' })).toHaveCount(2)
+  // CM-STACK-01: 같은 짓기의 다른 조각을 이어 넣음 — 판이 Code Mode 채택으로만 바뀌었으니 화면이 받음(stale 아님)
+  await card.getByRole('button', { name: '이것도 넣기' }).first().click()
+  await expect(card.locator('[data-testid="cm-run"][data-state="committed"]')).toHaveCount(2)
+  await expect(card.getByText(/stale-revision|덮지 않았어요/)).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('cm-card-brief.png') })
 })

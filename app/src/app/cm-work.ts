@@ -23,6 +23,20 @@ import { runGrouped } from './undo-group.ts'
 import { seqLinkMusic } from './ai-seq-link.ts' // CM-SEQ-LINK-01
 
 let store: DocumentStore | null = null
+/**
+ * CM-STACK-01(PC 12-04: Claude가 한 작품을 여러 후보(앱 노드 한 조각 · 시퀀서 한 조각)로 나눠 남김 → 하나를 넣으면 판이 바뀌어 나머지가 모두 stale로 막힘):
+ * 판이 바뀐 까닭이 **Code Mode 채택뿐**이면(사람 편집·실행 취소·다른 명령 없음) 그 위에 이어 넣음 — 넣을 때 지금 작품에 같은 검사(planFromAI·시퀀서 편집·dry-run)를 다시 거침.
+ * 채택 한 번 = 이전 판 → 새 판 고리 하나. base에서 고리를 따라 지금 판에 닿을 때만 허용. 다른 무엇이든 판을 바꾸면 고리가 끊겨 예전처럼 거절.
+ */
+const chains = new WeakMap<DocumentStore, Map<string, string>>() // 작품(store)마다 따로 — 판 번호는 작품마다 0부터라 섞이면 안 됨
+const chainOf = (s: DocumentStore): Map<string, string> => { let c = chains.get(s); if (!c) { c = new Map(); chains.set(s, c) } return c }
+function onlyCmSince(base: string, now: string): boolean {
+  if (!store) return false
+  const cmChain = chainOf(store)
+  let at = base
+  for (let i = 0; i < 64 && cmChain.has(at); i++) { at = cmChain.get(at)!; if (at === now) return true }
+  return false
+}
 /** Code Mode가 쓸 작품(AI 부름을 시작한 쪽이 넣음 · null = 끔) */
 export function setCmStore(s: DocumentStore | null): void { store = s }
 
@@ -92,7 +106,7 @@ export async function answerCm(q: CmAsk): Promise<Answer> {
     return { ok: true, text: JSON.stringify({ summary: b.summary, ops: brief(b.graphOps), revision: String(now.revision), ...(b.aliases.length ? { aliases: b.aliases } : {}), ...(b.music ? { music: b.music } : {}), ...(b.pd ? { pd: b.pd } : {}) }) }
   }
   if (q.op === 'cm-commit') {
-    if (q.baseRevision != null && String(now.revision) !== String(q.baseRevision)) return { ok: false, error: `stale-revision: 작품이 이 run이 본 뒤에 바뀌었어요(${q.baseRevision} → ${now.revision}) — 덮지 않음` }
+    if (q.baseRevision != null && String(now.revision) !== String(q.baseRevision) && !onlyCmSince(String(q.baseRevision), String(now.revision))) return { ok: false, error: `stale-revision: 작품이 이 run이 본 뒤에 바뀌었어요(${q.baseRevision} → ${now.revision}) — 덮지 않음` }
     const label = (q.label || 'Code Mode').slice(0, 120)
     let doc
     if (steps.length || (Array.isArray(q.music) && q.music.length) || q.pd) {
@@ -104,6 +118,9 @@ export async function answerCm(q: CmAsk): Promise<Answer> {
     const extra: GroupStep[] = [...extStep, ...(q.blender ? [{ id: 'cm-blender', engine: 'cm-blender' as const, label: '앱 안 Blender(Code Mode)', where: { entry: q.blender.entry, ...(Number.isInteger(q.blender.pin) ? { pin: q.blender.pin } : {}) }, before: q.blender.before, after: q.blender.after }] : [])]
     if (!doc && !extra.length) return { ok: true, text: '채택할 것이 없어요' }
     const r = await runGrouped(store, { label, sets: [], extra, ...(doc ? { doc } : {}) })
+    // 독립 검토(12-04): 고리는 작품 걸음이 **실제로 들어간 history 칸**의 전/후 판으로만 — 외부 걸음(Blender·Max/TD)을 기다리는 사이 사람 편집·다른 dispatch가 끼어도 그것을 고리에 넣지 않음
+    const h = r.ok && doc ? store.getHistory().past.find((e) => e.transactionId === doc.id) : undefined
+    if (h) { const c = chainOf(store); c.set(String(h.revisionBefore), String(h.revisionAfter)); if (c.size > 64) c.delete(c.keys().next().value!) }
     return r.ok ? { ok: true, text: r.text } : { ok: false, error: r.text }
   }
   return { ok: false, error: `모르는 Code Mode 질문: ${q.op}` }
