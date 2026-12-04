@@ -34,7 +34,7 @@ test('설계대로 지은 그림은 두 약속 모두 통과 · 끝나면 신호
   assert.equal(r.ok, true, r.why);
   assert.deepEqual(r.results.map((x) => x.ok), [true, true]);
   const s = f.state();
-  assert.equal(s.rx, true, '받기 다시 켬');
+  assert.equal(s.rx, true, '받기 다시 켬'); assert.equal(s.rx2, true, '이름이 다른 받기도 다시 켬');
   assert.equal(s.v.band_low, 0.3); assert.equal(s.v.seq_beat, 0.3);
   assert.deepEqual(s.st, {}, '저장한 것 지움');
 });
@@ -77,7 +77,7 @@ test('검토: 예전 연결이라 신호가 없으면 설계 탓으로 안 함(w
 test('검토: 앞 재기가 끊겨 남은 붙잡기(받기 꺼짐·0/1)는 시작할 때 먼저 원래대로', { skip: !py && '파이썬+numpy 없음' }, async () => {
   const v = { seq_beat: 1, seq_note: 0, band_level: 0, band_low: 1, band_mid: 0, band_high: 0, sound: 0, surface: 0, swarm: 0, wind: 0, particles: 0, fm: 0, hesitate: 0, amount: 0, motion: 0 };
   const orig = Object.fromEntries(Object.keys(v).map((k) => [k, 0.7]));
-  const f = fakeHub('good', { seed: { v, rx: false, st: { cw_meas_hold: { rx: true, v: orig } } } });
+  const f = fakeHub('good', { seed: { v, rx: false, rx2: true, st: { cw_meas_hold: { rx: true, v: orig } } } });
   const r = await tdMeasure(f.hub, [CHECKS[0]], fast);
   assert.equal(r.ok, true); assert.equal(f.state().v.band_low, 0.7, '남은 붙잡기의 원래 값'); assert.equal(f.state().rx, true);
 });
@@ -102,4 +102,11 @@ test('PC P79: TD MCP가 우리 줄을 자기 JSON 글로 싸서 줘도 찾음 ·
   const blank = async (b) => (/numpyArray/.test(b.args.code) ? { ok: true, text: 'CWM1{"ok": true}' } : { ok: true, text: 'CWM1{"ok": true, "missing": []}' });
   const z = await tdMeasure(blank, CHECKS, fast);
   assert.equal(z.ok, false); assert.equal(z.results.length, 0); assert.match(z.why, /못 읽음.*설계 판정 안 함/);
+});
+
+test('PC P80: 이름이 다른 OSC 받기도 끄고 재기 · 무언가 계속 덮으면 설계 판정 대신 재기 실패(되읽기)', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const r = await tdMeasure(fakeHub('good').hub, CHECKS, fast);
+  assert.equal(r.ok, true, r.why);
+  const z = await tdMeasure(fakeHub('stuck').hub, CHECKS, fast);
+  assert.equal(z.ok, false); assert.equal(z.results.length, 0); assert.match(z.why, /seq_beat을\(를\) 1로 놓았는데 TD에서 0.*설계 판정 안 함/);
 });

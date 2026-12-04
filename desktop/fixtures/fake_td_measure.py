@@ -6,28 +6,38 @@ STATE = os.environ['FAKE_TD_STATE']; MODEL = os.environ.get('FAKE_TD_MODEL', 'go
 NAMES = ['seq_beat','seq_note','band_level','band_low','band_mid','band_high','sound','surface','swarm','wind','particles','fm','hesitate','amount','motion']
 def load():
     if os.path.exists(STATE): return json.load(open(STATE))
-    return {'v': {k: 0.3 for k in NAMES}, 'rx': True, 'st': {}}
+    return {'v': {k: 0.3 for k in NAMES}, 'rx': True, 'rx2': True, 'st': {}}
 S = load()
 def save(): json.dump(S, open(STATE, 'w'))
 class P:
     def __init__(s, n): object.__setattr__(s, 'n', n)
     def __getattr__(s, k):
         if k == 'value0': return S['v'][s.n]
-        if k == 'active': return S['rx']
+        if k == 'active': return S[s.n]
         raise AttributeError(k)
     def __setattr__(s, k, x):
         if k == 'value0':
             S['v'][s.n] = float(x); S.setdefault('at', {})[s.n] = time.time(); save()
-        elif k == 'active': S['rx'] = bool(x); save()
+        elif k == 'active': S[s.n] = bool(x); save()
         else: raise AttributeError(k)
+def live():
+    # 'other_rx'(이름이 다른 OSC 받기)가 켜져 있으면 앱이 보내는 0이 계속 덮음 · MODEL 'stuck' = OSC 밖의 무언가가 늘 덮음
+    if S.get('rx2', True) or MODEL == 'stuck':
+        for k in ('seq_beat', 'band_low', 'band_high'): S['v'][k] = 0.0
+class Chan:
+    def __init__(s, n): s.n = n
+    def eval(s): live(); return S['v'][s.n]
 class Sig:
-    def __init__(s, n): s.par = P(n)
+    OPType = 'constantCHOP'
+    def __init__(s, n): s.par = P(n); s.name = n; s.numChans = 1
+    def __getitem__(s, i): return Chan(s.name)
 class Rx:
-    def __init__(s): s.par = P('rx')
+    OPType = 'oscinDAT'
+    def __init__(s, key='rx', name='receive_amount'): s.par = P(key); s.name = name
 class Out:
     width, height = 320, 180
     def numpyArray(s, delayed=False):
-        h, w = 90, 160; y, x = np.mgrid[0:h, 0:w]
+        live(); h, w = 90, 160; y, x = np.mgrid[0:h, 0:w]
         beat = S['v']['seq_beat']
         if MODEL == 'decay':  # 박이 1이 된 뒤 0.6초 동안만 커짐(Trigger 감쇠) — 0.8초 뒤 한 번만 읽으면 놓침
             beat = beat * max(0.0, 1 - (time.time() - S.get('at', {}).get('seq_beat', 0)) / 0.6)
@@ -43,9 +53,12 @@ class Out:
             return a[..., :1]
         return a
 class Probe:
+    @property
+    def children(s): return [Rx(), Rx('rx2', 'other_rx')] + [Sig(n) for n in NAMES if n not in MISSING]
     def op(s, n):
         if n in NAMES: return None if n in MISSING else Sig(n)
         if n == 'receive_amount': return Rx()
+        if n == 'other_rx': return Rx('rx2', 'other_rx')
         if n == 'out_picture': return Out()
         return None
     def store(s, k, v): S['st'][k] = v; save()

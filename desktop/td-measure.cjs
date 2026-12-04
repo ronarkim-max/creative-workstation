@@ -11,7 +11,7 @@
  *  - TD 연산자 이름·코드는 이 파일이 만든 고정 글만(AI 글은 JSON 데이터로만 들어감 — 임의 Python 금지 정책 그대로).
  */
 const SIGNALS = Object.freeze(['seq_beat', 'seq_note', 'band_level', 'band_low', 'band_mid', 'band_high', 'sound', 'surface', 'swarm', 'wind', 'particles', 'fm', 'hesitate', 'amount', 'motion']);
-/** red/green/blue = 그 색이 다른 색보다 얼마나 앞서나(흰색은 0 — 밝기만 오른 것을 '붉어짐'으로 치지 않음) · bright = 평균 밝기 · area = 밝은(>0.5) 넓이 비율 · change = 위 값 중 가장 크게 바뀐 것 */
+/** red/green/blue = 그 색이 다른 색보다 얼마나 앞서나(흰색은 0 — 밝기만 오른 것을 '붉어짐'으로 치지 않음) · bright = 평균 밝기 · area = 보이는(밝기>0.15) 넓이 비율 · change = 위 값 중 가장 크게 바뀐 것 */
 const MEASURES = Object.freeze(['red', 'green', 'blue', 'bright', 'area', 'change']);
 const MIN_DELTA = 0.01;
 const WAIT_MS = 800;
@@ -40,11 +40,12 @@ function setCode(values) {
 p = op('/cw_probe')
 vals = json.loads(${lit})
 names = ${NAMES_PY}
-rx = p.op('receive_amount')
+# PC P80: 받기 이름이 다를 수 있음 — /cw_probe 안의 OSC In DAT을 모두 잠시 끔(이름·켜짐을 저장)
+rxs = [o for o in p.children if o.OPType == 'oscinDAT' and hasattr(o.par, 'active')]
 if p.fetch('cw_meas_hold', None, search=False) is None:
-    p.store('cw_meas_hold', {'rx': bool(rx.par.active) if rx is not None else False, 'v': {k: float(p.op(k).par.value0) for k in names if p.op(k) is not None and hasattr(p.op(k).par, 'value0')}})
-if rx is not None:
-    rx.par.active = False
+    p.store('cw_meas_hold', {'rxs': {o.name: bool(o.par.active) for o in rxs}, 'v': {k: float(p.op(k).par.value0) for k in names if p.op(k) is not None and hasattr(p.op(k).par, 'value0')}})
+for o in rxs:
+    o.par.active = False
 missing = []
 for k in names:
     o = p.op(k)
@@ -73,7 +74,9 @@ else:
     def lead(x, y, z):
         d = x - ((y > z) * y + (y <= z) * z)
         return float((d * (d > 0)).mean())
-    print('CWM1' + json.dumps({'ok': True, 'red': lead(r, g, b), 'green': lead(g, r, b), 'blue': lead(b, r, g), 'bright': float(lum.mean()), 'area': float((lum > 0.5).mean()), 'size': [int(o.width), int(o.height)]}))`;
+    p = op('/cw_probe')
+    sig = {k: float(p.op(k)[0].eval()) for k in ${NAMES_PY} if p is not None and p.op(k) is not None and p.op(k).numChans > 0}
+    print('CWM1' + json.dumps({'ok': True, 'red': lead(r, g, b), 'green': lead(g, r, b), 'blue': lead(b, r, g), 'bright': float(lum.mean()), 'area': float((lum > 0.15).mean()), 'size': [int(o.width), int(o.height)], 'sig': sig}))`;
 /** 되돌리기 — 저장한 값·받기 상태 그대로 */
 const RESTORE_CODE = `import json
 p = op('/cw_probe')
@@ -83,9 +86,12 @@ if h is not None:
         o = p.op(k)
         if o is not None and hasattr(o.par, 'value0'):
             o.par.value0 = v
-    rx = p.op('receive_amount')
-    if rx is not None:
-        rx.par.active = h['rx']
+    for n, on in (h.get('rxs') or {}).items():
+        o = p.op(n)
+        if o is not None:
+            o.par.active = on
+    if 'rx' in h and p.op('receive_amount') is not None:
+        p.op('receive_amount').par.active = h['rx']
     p.unstore('cw_meas_hold')
 print('CWM1' + json.dumps({'ok': True, 'restored': h is not None}))`;
 
@@ -106,7 +112,7 @@ function judge(c, a, b) {
   const delta = c.measure === 'change' ? Math.max(...STATS.map((k) => Math.abs(d(k)))) : d(c.measure);
   const ok = c.measure === 'change' ? delta >= MIN_DELTA : c.expect === 'up' ? delta >= MIN_DELTA : -delta >= MIN_DELTA;
   const f = (x) => (Math.round(x * 1000) / 1000).toString();
-  const what = { red: '붉은 정도', green: '초록 정도', blue: '파란 정도', bright: '밝기', area: '밝은 넓이', change: '그림' }[c.measure];
+  const what = { red: '붉은 정도', green: '초록 정도', blue: '파란 정도', bright: '밝기', area: '보이는 넓이', change: '그림' }[c.measure];
   const text = c.measure === 'change'
     ? `${c.signal} 0→1: 그림이 ${ok ? '바뀜' : '거의 안 바뀜'}(가장 큰 변화 ${f(delta)})`
     : `${c.signal} 0→1: 보이는 화면 ${what} ${f(a[c.measure])}→${f(b[c.measure])}${ok ? '' : ` (${c.expect === 'up' ? '올라야' : '내려야'} 하는데 ${Math.abs(delta) < MIN_DELTA ? '그대로' : '반대로'})`}`;
@@ -156,6 +162,9 @@ async function measureOnce(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new
       const reads = [];
       let t = 0; for (const at of (wait ? READ_AT : [0])) { await sleep(at - t); t = at; reads.push(await py(READ_CODE)); }
       if (!reads.every(statsOk)) { why = '보이는 그림 값을 못 읽음 · 설계 판정 안 함'; break; }
+      // PC P80: 놓은 신호가 정말 1로 남았는지(다른 것이 덮으면 '그대로'를 설계 탓으로 볼 수 없음)
+      const held = reads.filter((x) => x.sig && typeof x.sig[c.signal] === 'number');
+      if (held.length && held.some((x) => Math.abs(x.sig[c.signal] - 1) > 0.05)) { why = `${c.signal}을(를) 1로 놓았는데 TD에서 ${held.map((x) => (Math.round(x.sig[c.signal] * 100) / 100)).join('·')}로 읽힘 — 다른 것이 계속 덮어써서 못 잼 · 설계 판정 안 함`; break; }
       results.push(judge(c, a, best(c, a, reads)));
     }
   } catch (e) { why = `재다가 멈춤: ${e.message}`; }
