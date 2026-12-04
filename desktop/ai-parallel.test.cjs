@@ -171,3 +171,11 @@ test('DESIGN-VERIFY-02 Max: 구조 약속(path)을 앱이 패치로 확인 · �
   assert.equal(r.verify.ok, true); assert.equal(r.verify.kind, 'structure');
   assert.match(partSystem("max"), /"path"[\s\S]*get_objects_in_patch/);
 });
+
+test('DESIGN-VERIFY-03: 다시 잴 프로그램은 첫 부름 시간에 고쳐 짓기 몫을 남김(5분 → 첫 3분) · 안 재는 프로그램은 그대로', async () => {
+  const seen = [];
+  const mk = (extra) => createParts({ runner: () => async (_m, _b, _mcp, opt) => { seen.push(opt.deepMs); return { message: { content: TD_ANS(CK) } }; }, prepare: async () => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => ({ writes: {} }) }), ...extra });
+  await mk({ measure: async () => PASS }).ask({ app: 'td', request: 'x', deepMs: 300000 });
+  await mk({}).ask({ app: 'blender', request: 'x', deepMs: 300000 });
+  assert.deepEqual(seen, [180000, 300000]);
+});

@@ -86,10 +86,14 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
     const t0 = now();
     try {
       const messages = [{ role: 'system', content: partSystem(o.app) }, { role: 'user', content: JSON.stringify({ request: o.request }) }];
-      let reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: o.deepMs, part: partNote(o.deepMs) });
+      // DESIGN-VERIFY-03(PC P82: TD가 시간을 거의 다 써서 고쳐 묻기를 못 함 → 검은 화면 그대로 '설계대로 안 됨'): 앱이 다시 잴 프로그램은 첫 부름에 시간을 다 주지 않고
+      // 고쳐 짓기 몫(남은 시간의 35% · 최소 REPAIR_MIN_MS+30초)을 남겨 둠 — 다 맞으면 그냥 일찍 끝남
+      const verifying = (o.app === 'td' && measure) || (o.app === 'max' && maxCheck);
+      const firstMs = verifying ? Math.max(60000, o.deepMs - Math.max(REPAIR_MIN_MS + 30000, Math.round(o.deepMs * 0.35))) : o.deepMs;
+      let reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: firstMs, part: partNote(firstMs) });
       // DESIGN-VERIFY-01: TD는 답을 믿지 않고 앱이 보이는 그림을 다시 잼 → 설계가 안 맞으면 측정 숫자를 붙여 한 번 더 부름(시간이 남을 때만) → 다시 잼
       let verify = null;
-      if ((o.app === 'td' && measure) || (o.app === 'max' && maxCheck)) {
+      if (verifying) {
         verify = await verifyTd(reply.message.content, o.app);
         const left = o.deepMs - (now() - t0);
         // 검토 반영: 고쳐 묻기는 설계가 안 맞다고 **잰** 때(또는 잴 약속이 없을 때)만 — 재기 쪽 문제(TD 끊김·신호 없음)로 부름을 더 쓰지 않음
