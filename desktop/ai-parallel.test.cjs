@@ -179,3 +179,17 @@ test('DESIGN-VERIFY-03: 다시 잴 프로그램은 첫 부름 시간에 고쳐 �
   await mk({}).ask({ app: 'blender', request: 'x', deepMs: 300000 });
   assert.deepEqual(seen, [180000, 300000]);
 });
+
+test('DESIGN-VERIFY-05: 첫 몫이 시간 초과면 남겨 둔 몫으로 마저 끝내기 한 번 → 다시 잼(고쳐 묻기는 더 안 함) · 사람 멈춤은 그대로 멈춤', async () => {
+  const asked = [];
+  const mk = (err) => createParts({
+    runner: () => async (_m, body) => { asked.push(body.messages.length); if (asked.length === 1) throw new Error(err); return { message: { content: TD_ANS(CK) } }; },
+    prepare: async () => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => ({ writes: { td: 9 } }) }),
+    measure: async () => FAIL, stoppedText: STOPPED_TEXT,
+  });
+  const r = await mk('Claude가 180초 안에 답하지 않았어요').ask({ app: 'td', request: 'x', deepMs: 300000 });
+  assert.equal(asked.length, 2); assert.equal(r.status, 'done'); assert.equal(r.verify.ok, false); assert.equal(r.verify.continued, true);
+  asked.length = 0;
+  const s = await mk(STOPPED_TEXT).ask({ app: 'td', request: 'x', deepMs: 300000 });
+  assert.equal(asked.length, 1); assert.equal(s.status, 'error');
+});

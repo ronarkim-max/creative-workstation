@@ -92,7 +92,17 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
       // 고쳐 짓기 몫(남은 시간의 35% · 최소 REPAIR_MIN_MS+30초)을 남겨 둠 — 다 맞으면 그냥 일찍 끝남
       const verifying = (o.app === 'td' && measure) || (o.app === 'max' && maxCheck);
       const firstMs = verifying ? Math.max(60000, o.deepMs - Math.max(REPAIR_MIN_MS + 30000, Math.round(o.deepMs * 0.35))) : o.deepMs;
-      let reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: firstMs, part: partNote(firstMs) });
+      let reply;
+      try { reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: firstMs, part: partNote(firstMs) }); } catch (e) {
+        // DESIGN-VERIFY-05(PC P84: TD가 첫 몫 3분 안에 끝 답을 못 냄 → 잴 것도 없이 '일부 지음'): 시간 초과(사람 멈춤 아님)이고 남겨 둔 몫이 있으면
+        // 그 몫으로 '마저 끝내기' 부름 하나(지은 것은 그대로 남아 있음 · checks를 내고 재고 고친 뒤 답) — 이 길은 고쳐 묻기 몫을 쓴 것으로 셈
+        const left = o.deepMs - (now() - t0);
+        if (!verifying || stopped(e) || !/안에 답하지/.test(String(e && e.message)) || left < REPAIR_MIN_MS) throw e;
+        messages.push({ role: 'user', content: 'Your time for the first pass ran out; what you built is still in the program. Read it, finish the design, give "checks", verify (TouchDesigner: td_measure · Max: read the patch), fix, and answer the JSON now.' });
+        const ms = Math.max(60000, left - 15000);
+        reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: ms, part: partNote(ms) });
+        reply.continued = true;
+      }
       // DESIGN-VERIFY-01: TD는 답을 믿지 않고 앱이 보이는 그림을 다시 잼 → 설계가 안 맞으면 측정 숫자를 붙여 한 번 더 부름(시간이 남을 때만) → 다시 잼
       let verify = null;
       if (verifying) {
@@ -100,7 +110,7 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
         const left = o.deepMs - (now() - t0);
         // 검토 반영: 고쳐 묻기는 설계가 안 맞다고 **잰** 때(또는 잴 약속이 없을 때)만 — 재기 쪽 문제(TD 끊김·신호 없음)로 부름을 더 쓰지 않음
         const designFail = verify && verify.needed && !verify.ok && (verify.noChecks || ((verify.results || []).length > 0 && verify.results.some((x) => !x.ok)));
-        if (designFail && left >= REPAIR_MIN_MS) {
+        if (designFail && !reply.continued && left >= REPAIR_MIN_MS) {
           messages.push({ role: 'assistant', content: reply.message.content }, { role: 'user', content: repairText(verify.results, verify.why) });
           const ms = Math.max(60000, left - 15000);
           // 새 CLI 부름 하나(앞 대화·측정 숫자를 이어 붙임 · 같은 MCP 다리) — 고쳐 묻기는 한 번만 · 사람이 멈추면 '멈춤' 그대로
@@ -109,7 +119,7 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
         }
       }
       report = await mcp.finish().catch(() => null);
-      return { status: 'done', app: o.app, content: reply.message.content, writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}), ...(verify && verify.needed ? { verify: { ok: verify.ok, kind: o.app === 'max' ? 'structure' : 'measured', results: verify.results || [], ...(verify.why ? { why: verify.why } : {}), ...(verify.repaired ? { repaired: true } : {}), ...(verify.repairFailed ? { repairFailed: true } : {}) } } : {}) };
+      return { status: 'done', app: o.app, content: reply.message.content, writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}), ...(verify && verify.needed ? { verify: { ok: verify.ok, kind: o.app === 'max' ? 'structure' : 'measured', results: verify.results || [], ...(verify.why ? { why: verify.why } : {}), ...(verify.repaired ? { repaired: true } : {}), ...(verify.repairFailed ? { repairFailed: true } : {}), ...(reply.continued ? { continued: true } : {}) } } : {}) };
     } catch (e) {
       report = await mcp.finish().catch(() => null);
       return { status: 'error', app: o.app, why: String(e.message).slice(0, 300), writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}) };
