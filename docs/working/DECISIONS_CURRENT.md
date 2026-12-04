@@ -1,4 +1,9 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-12-04 18:1x — CM-CARD-BRIEF-01 후보 카드 한 장 · SEQ-FOLLOW-01 시퀀서가 곡의 시계 (사용자 17:53 FIX-OR-FEATURE-01 답 '코드로 고치기' · IMPLEMENTED · TESTED 컨테이너 + PC P73)
+- 사용자 원문: "그 카드가 겹치는 게 존나 문제고 너무 내용이 많아 그 안에 … 그 존나 많은 거를 채택을 했더니 그냥 아무것도 안 돼".
+- 후보는 AI 짓기 카드 안(따로 떠서 겹치지 않음) · 앞에는 하나(넣은 게 있으면 그것) · 나머지는 '다른 후보 N개' 안 · 하나를 넣으면 나머지 미리 보기는 superseded(채택 단추 없음 — 작품이 바뀌어 넣어도 stale로 거절되므로) · diff·쓴 곳·journal·계산 값·되돌림은 '자세히' 안(글은 그대로) · stale 거절 이유를 사람 말로 · 시퀀서 후보를 넣으면 "음악 탭에서 ▶ 재생하면 움직여요". 원본 보호·실행 취소 한 칸·stale 거절은 그대로.
+- SEQ-FOLLOW-01: 동시 짓기 계약에 SONG CLOCK(곡이 있으면 시퀀서가 시계 — 다른 프로그램은 자기 metro/LFO/absTime 박을 만들지 않음) · 단일 짓기 SEQ_LISTEN에도 한 줄. PC P73: Max가 시퀀서 note를 받아 베이스 음높이를 따름.
+
 ## 2026-12-04 16:20 — PC 실측으로 찾은 Code Mode 결함 4개 고침 (FIX-OR-FEATURE-01 "코드로" 상시 답 · IMPLEMENTED · TESTED 컨테이너 + PC P68~P71)
 - 사용자 원문: "아직 안 한 것 끝내놔"(실제 PC에서 Claude 첫 짓기 · 시퀀서 ↔ TD/Max).
 - **CM-QJS-PKG-01**: 설치본에 QuickJS가 없어 AI 프로그램(Code Mode)이 늘 "QuickJS 파일이 없어요"로 거절 → `tools/package-windows.sh`가 resources/app/node_modules에 QuickJS 3묶음(약 4MB)을 넣음. PC P68: 프로그램이 실제로 돎.
