@@ -112,14 +112,20 @@ test('TD-SHOW-01 td_build: 마지막 TOP(또는 show)을 /cw_probe ai_in_live �
   const spec = JSON.parse(JSON.parse(b.code.match(/json\.loads\(("(?:[^"\\]|\\.)*")\)/)[1]));
   assert.equal(spec.show, 'x_out'); // 다른 노드로 안 나가는 마지막 TOP(CHOP은 아님)
   assert.match(b.code, /probe\.create\(selectTOP, 'ai_in_live'\)/);
-  assert.match(b.code, /out\.store\('cw_ai_prev'/);
+  assert.match(b.code, /if cur != sel\.path:\n\s+out\.store\('cw_ai_prev', cur\)/); // 검토 B: 사람이 다시 이었으면 지금 것이 돌아갈 곳
+  assert.match(b.code, /cw_ai_shows/); // 검토 C: 보인 것 쌓기
+  assert.match(b.code, /except Exception as e:\n\s+shown = 'error: '/); // 보이기 실패해도 지은 것은 기록
   assert.match(b.code, /out\.inputConnectors\[0\]\.connect\(sel\)/);
   const named = tdBuildCode({ nodes: [{ type: 'circleTOP', name: 'c1' }, { type: 'nullTOP', name: 'o2' }], show: 'c1' });
   assert.equal(JSON.parse(JSON.parse(named.code.match(/json\.loads\(("(?:[^"\\]|\\.)*")\)/)[1])).show, 'c1');
   assert.match(tdBuildCode({ nodes: [{ type: 'lfoCHOP', name: 'l1' }], show: 'l1' }).error, /show는 이 목록 안 TOP/);
   assert.equal(JSON.parse(JSON.parse(tdBuildCode({ nodes: [{ type: 'lfoCHOP', name: 'l1' }] }).code.match(/json\.loads\(("(?:[^"\\]|\\.)*")\)/)[1])).show, null); // TOP이 없으면 화면을 안 바꿈
   const u = tdUndoCode(['/cw_ai/x_out']);
-  assert.match(u, /out\.fetch\('cw_ai_prev', ''\)/);
-  assert.match(u, /op\(sel\.par\.top\.eval\(\)\) is None/);
+  assert.match(u, /out\.fetch\('cw_ai_prev', '', search=False\)/);
+  assert.match(u, /sel\.par\.top\.eval\(\) is None/);
+  assert.match(u, /if out\.inputs and out\.inputs\[0\]\.path == sel\.path:/); // 검토 A: 사람이 바꾼 배선은 덮지 않음
+  assert.match(u, /sel\.par\.top = stack\[-1\]/); // 검토 C: 남은 가장 최근 것으로
+  assert.match(u, /c\.fetch\('prev', '', search=False\) == sel\.path/); // 검토 D
+  assert.match(require('./mcp-ai-build.cjs').tdUndoCode('abcd'), /out\.fetch\('cw_ai_prev', '', search=False\) == reader\.path/);
   assert.match(u, /sel\.destroy\(\)/);
 });

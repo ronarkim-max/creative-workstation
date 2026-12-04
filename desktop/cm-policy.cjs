@@ -40,7 +40,7 @@ function toolList(av) {
   }
   if (av.td?.ok) {
     for (const t of av.td.tools) if (READ_PREFIX.test(t)) tools.push({ name: `td_${t}`, description: `TouchDesigner 읽기 ${t}`, inputSchema: av.td.schemas[t] || { type: 'object' } });
-    tools.push({ name: 'td_build', description: 'TouchDesigner /cw_ai 안에 연산자를 짓고 잇기(선언형). nodes:[{type:"noiseTOP", name:"n1", params:{period:2}}], connect:[{from:"n1", to:"out1", input:0}], show?:"out1" (the TOP the app result screen shows — default: the last TOP that feeds nothing; the app wires it to /cw_probe/out_picture and restores the old picture on undo). /cw_ai 밖은 못 건드림', inputSchema: { type: 'object', properties: { nodes: { type: 'array' }, connect: { type: 'array' }, show: { type: 'string' } }, required: ['nodes'] } });
+    tools.push({ name: 'td_build', description: 'TouchDesigner /cw_ai 안에 연산자를 짓고 잇기(선언형). nodes:[{type:"noiseTOP", name:"n1", params:{period:2}}], connect:[{from:"n1", to:"out1", input:0}], show?:"out1" (the TOP the app result screen shows — default: the last TOP that feeds nothing; the app wires it to /cw_probe/out_picture and restores the old picture on undo). 짓기는 /cw_ai 안만 · 보이기는 /cw_probe의 out_picture 입력 0과 앱의 ai_in_live만', inputSchema: { type: 'object', properties: { nodes: { type: 'array' }, connect: { type: 'array' }, show: { type: 'string' } }, required: ['nodes'] } });
   }
   return tools;
 }

@@ -8,6 +8,7 @@
  * 사용자 11-21 14:30(원문은 DECISION_REQUESTS): 예제 장면을 화면에서 없애고 "클로드가 만든 결과물을 화면에 띄워야지": 첫 짓기는 늘 **빈 장면**(카메라·빛만 · 배포본 empty.blend의 사본)에서
  *   시작한다 — 예제 장면도, 전에 열려 있던 장면도 다시 쓰지 않음(사람이 붙인 .blend만 예외). 결과 화면에는 Claude가 지은 것만 보인다.
  */
+import { aiApps } from './ai-apps-state.ts'
 import type { GraphNode } from '../model/types.ts'
 import type { BlendSpec } from '../model/blend.ts'
 import type { BlendScene, Gen } from '../loop/blend-sidecar.ts'
@@ -40,6 +41,9 @@ export async function ensureFirstScene(): Promise<FirstScene> {
   if (!blendBridge()?.blendImport) return { text: null }
   // AI-ATTACH-01: 사람이 .blend를 붙였으면 그 장면(첨부 사본의 사본)을 연다 — 예제 대신 · 이미 열린 장면보다 먼저
   const attached = attachedBlend()
+  // SCENE-PICK-01(PC 12-04: Blender를 빼고 골랐는데도 빈 장면을 열어 결과 화면이 TD 그림 대신 빈 3D 장면을 보였음): 사람이 Blender를 뺐고 붙인 장면도 없으면 열지 않음
+  const picked = aiApps.picked()
+  if (!attached && picked && !picked.includes('blender')) return { text: null }
   const o = await openBlendNode(attached ? { attachment: attached.id } : { example: FIRST_SCENE_EXAMPLE }).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   if (o.ok !== true) return { text: `3D 못 엶 · ${o.ok === 'cancel' ? '취소' : o.why.slice(0, 60)}` }
   pre = { node: o.node, scene: o.scene, gen: o.gen }

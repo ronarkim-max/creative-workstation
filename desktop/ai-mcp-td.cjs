@@ -70,12 +70,18 @@ shown = ''
 probe = op('/cw_probe')
 out = probe.op('out_picture') if probe is not None else None
 if spec.get('show') and out is not None:
-    sel = probe.op('ai_in_live') or probe.create(selectTOP, 'ai_in_live')
-    if out.fetch('cw_ai_prev', None) is None:
-        out.store('cw_ai_prev', out.inputs[0].path if out.inputs else '')
-    sel.par.top = root.op(spec['show']).path
-    out.inputConnectors[0].connect(sel)
-    shown = root.op(spec['show']).path
+    try:
+        sel = probe.op('ai_in_live') or probe.create(selectTOP, 'ai_in_live')
+        cur = out.inputs[0].path if out.inputs else ''
+        if cur != sel.path:
+            out.store('cw_ai_prev', cur)  # 처음이거나 사람이 그새 다시 이었으면 지금 것이 돌아갈 곳
+        tgt = root.op(spec['show']).path
+        out.store('cw_ai_shows', [p for p in out.fetch('cw_ai_shows', [], search=False) if op(p) is not None] + [tgt])
+        sel.par.top = tgt
+        out.inputConnectors[0].connect(sel)
+        shown = tgt
+    except Exception as e:
+        shown = 'error: ' + str(e)[:120]  # 지은 노드는 남음(기록·되돌리기 됨) — 보이기만 실패
 print(json.dumps({'made': made, 'shown': shown}))
 `;
   return { code, paths: clean.nodes.map((n) => `/cw_ai/${n.name}`) };
@@ -91,13 +97,26 @@ for p in json.loads(${literal}):
         n += 1
 restored = ''
 out, sel = op('/cw_probe/out_picture'), op('/cw_probe/ai_in_live')
-if out is not None and sel is not None and op(sel.par.top.eval()) is None:
-    prev = out.fetch('cw_ai_prev', '')
-    if prev and op(prev) is not None:
-        out.inputConnectors[0].connect(op(prev))
-        restored = prev
-    out.unstore('cw_ai_prev')
-    sel.destroy()
+if out is not None and sel is not None and sel.par.top.eval() is None:
+    stack = [p for p in out.fetch('cw_ai_shows', [], search=False) if op(p) is not None]
+    if stack:
+        sel.par.top = stack[-1]  # 아직 남은 가장 최근에 보인 것으로
+        out.store('cw_ai_shows', stack)
+        restored = stack[-1]
+    else:
+        prev = out.fetch('cw_ai_prev', '', search=False)
+        if out.inputs and out.inputs[0].path == sel.path:  # 사람이 그새 다시 이었으면 그대로 둠
+            if prev and op(prev) is not None:
+                out.inputConnectors[0].connect(op(prev))
+                restored = prev
+            else:
+                out.inputConnectors[0].disconnect()
+        for c in op('/').children:  # 앱 정해진 짓기(/cw_ai_<표시>)가 ai_in_live를 prev로 기억했으면 우리 prev로 바꿔 줌
+            if c.name.startswith('cw_ai_') and c.fetch('prev', '', search=False) == sel.path:
+                c.store('prev', prev)
+        out.unstore('cw_ai_prev')
+        out.unstore('cw_ai_shows')
+        sel.destroy()
 print(json.dumps({'removed': n, 'restored': restored}))
 `;
 }

@@ -147,7 +147,7 @@ function sideOf(c) {
 function constraintsOf(c, codeMode) {
   const k = [];
   if (c.effect !== 'read' && codeMode) k.push('inside cm_execute writes are a CANDIDATE until a person adopts (you cannot adopt)');
-  if (c.app === 'td') k.push('no arbitrary Python in TouchDesigner — declarative td_build inside /cw_ai only');
+  if (c.app === 'td') k.push('no arbitrary Python in TouchDesigner — declarative td_build inside /cw_ai only (its last TOP, or show, is wired to the app result screen)');
   if (/^max\./.test(c.id) && c.effect !== 'read') k.push('only objects added in this run (varname cwai_)');
   if (c.id === 'blender.batch.set_transform') k.push('≤1000 items · generated bpy ≤60KB');
   if (c.id === 'blender.code.execute' || c.id === 'blender.batch.exec') k.push('sidecar code check (restricted builtins, no os/files/network); app-managed scene copy');

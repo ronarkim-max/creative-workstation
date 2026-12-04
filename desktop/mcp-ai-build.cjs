@@ -134,6 +134,9 @@ function tdUndoCode(tag) {
     '    for later in op(\'/\').children:',  // 이것 위에 지은 것은 이것 앞 입력으로 돌아가게(지우는 차례가 섞여도 원래 그림으로)
     "        if later.name.startswith('cw_ai_') and later is not comp and reader is not None and later.fetch('prev', '') == reader.path:",
     "            later.store('prev', prev)",
+    // TD-SHOW-01 검토 D: td_build(ai_in_live)가 이 reader를 돌아갈 곳으로 기억했으면 이것 앞 입력으로 바꿔 줌
+    "    if out is not None and reader is not None and out.fetch('cw_ai_prev', '', search=False) == reader.path:",
+    "        out.store('cw_ai_prev', prev)",
     '    if reader is not None:',
     '        reader.destroy()',
     '    comp.destroy()',
