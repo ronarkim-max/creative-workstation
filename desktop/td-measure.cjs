@@ -52,14 +52,14 @@ for k in names:
         o.par.value0 = float(vals.get(k, 0.0))
     else:
         missing.append(k)
-print(json.dumps({'ok': True, 'missing': missing}))`;
+print('CWM1' + json.dumps({'ok': True, 'missing': missing}))`;
 }
 /** 보이는 그림(out_picture) 통계 */
 const READ_CODE = `import json
 o = op('/cw_probe/out_picture')
 a = o.numpyArray(delayed=False) if o is not None else None
 if a is None or a.size == 0:
-    print(json.dumps({'ok': False, 'why': 'out_picture를 못 읽음'}))
+    print('CWM1' + json.dumps({'ok': False, 'why': 'out_picture를 못 읽음'}))
 else:
     import numpy as np
     if a.ndim == 2:
@@ -73,7 +73,7 @@ else:
     def lead(x, y, z):
         d = x - ((y > z) * y + (y <= z) * z)
         return float((d * (d > 0)).mean())
-    print(json.dumps({'ok': True, 'red': lead(r, g, b), 'green': lead(g, r, b), 'blue': lead(b, r, g), 'bright': float(lum.mean()), 'area': float((lum > 0.5).mean()), 'size': [int(o.width), int(o.height)]}))`;
+    print('CWM1' + json.dumps({'ok': True, 'red': lead(r, g, b), 'green': lead(g, r, b), 'blue': lead(b, r, g), 'bright': float(lum.mean()), 'area': float((lum > 0.5).mean()), 'size': [int(o.width), int(o.height)]}))`;
 /** 되돌리기 — 저장한 값·받기 상태 그대로 */
 const RESTORE_CODE = `import json
 p = op('/cw_probe')
@@ -87,9 +87,20 @@ if h is not None:
     if rx is not None:
         rx.par.active = h['rx']
     p.unstore('cw_meas_hold')
-print(json.dumps({'ok': True, 'restored': h is not None}))`;
+print('CWM1' + json.dumps({'ok': True, 'restored': h is not None}))`;
 
 const STATS = ['red', 'green', 'blue', 'bright', 'area'];
+/**
+ * PC P79: TD MCP의 execute_code 답은 우리 print를 **자기 JSON 안의 글**로 싸서 줌 — 맨 끝 {…}을 잡으면 겉 JSON이 잡혀 값이 없었고(NaN) 그것을 '설계대로 안 됨'으로 판정했다.
+ * 고침: 우리 줄에 표시(CWM1)를 붙이고, 답 글 그대로와 답 JSON 안의 모든 글에서 그 줄을 찾음. 숫자가 아니면 재기 실패(설계 판정 안 함).
+ */
+function ourLine(text) {
+  const texts = [String(text || '')];
+  try { const walk = (v) => { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(walk); }; walk(JSON.parse(String(text))); } catch { /* 그냥 글 */ }
+  for (const t of texts) { const m = /CWM1(\{[^\n]*\})/.exec(t); if (m) { try { return JSON.parse(m[1]); } catch { /* 다음 */ } } }
+  return null;
+}
+const statsOk = (x) => STATS.every((k) => typeof x[k] === 'number' && Number.isFinite(x[k]));
 function judge(c, a, b) {
   const d = (k) => b[k] - a[k];
   const delta = c.measure === 'change' ? Math.max(...STATS.map((k) => Math.abs(d(k)))) : d(c.measure);
@@ -126,8 +137,7 @@ async function measureOnce(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new
   const py = async (code) => {
     const r = await hub({ server: 'td', tool: 'execute_code', args: { code }, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
     if (!r || !r.ok || r.isError) throw new Error(String((r && (r.error || r.text)) || 'TD 답 없음').slice(0, 300));
-    const m = /\{[\s\S]*\}\s*$/.exec(String(r.text || '').trim());
-    const j = m ? JSON.parse(m[0]) : null;
+    const j = ourLine(r.text);
     if (!j || j.ok === false) throw new Error((j && j.why) || `TD 답을 못 읽음: ${String(r.text).slice(0, 120)}`);
     return j;
   };
@@ -141,9 +151,11 @@ async function measureOnce(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new
       if (missing.has(c.signal)) { why = `TD의 /cw_probe에 ${c.signal} 신호가 없어요(예전 연결 — 앱이 다시 연결하면 생김) · 설계 탓이 아님`; break; }
       if (now() > end) { why = `재는 시간(${Math.round(deadlineMs / 1000)}초)을 넘어 나머지 ${rc.checks.length - results.length}개는 못 잼`; break; }
       await py(setCode({})); await sleep(wait); const a = await py(READ_CODE);
+      if (!statsOk(a)) { why = `보이는 그림 값을 못 읽음(${JSON.stringify(a).slice(0, 120)}) · 설계 판정 안 함`; break; }
       await py(setCode({ [c.signal]: 1 }));
       const reads = [];
       let t = 0; for (const at of (wait ? READ_AT : [0])) { await sleep(at - t); t = at; reads.push(await py(READ_CODE)); }
+      if (!reads.every(statsOk)) { why = '보이는 그림 값을 못 읽음 · 설계 판정 안 함'; break; }
       results.push(judge(c, a, best(c, a, reads)));
     }
   } catch (e) { why = `재다가 멈춤: ${e.message}`; }
@@ -155,4 +167,4 @@ async function measureOnce(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new
 /** 결과 → 사람 말 한 줄씩 */
 const resultLines = (rs) => rs.map((r) => `${r.ok ? '✓' : '✗'} ${r.part} — ${r.text}`);
 
-module.exports = { SIGNALS, MEASURES, MIN_DELTA, readChecks, setCode, READ_CODE, RESTORE_CODE, judge, tdMeasure, resultLines };
+module.exports = { ourLine, SIGNALS, MEASURES, MIN_DELTA, readChecks, setCode, READ_CODE, RESTORE_CODE, judge, tdMeasure, resultLines };

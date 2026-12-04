@@ -90,3 +90,16 @@ test('검토: 동시에 두 번 불러도 차례로(서로의 신호를 덮지 �
   const rs = f.calls.map((c, i) => (/restored/.test(c) ? i : -1)).filter((i) => i >= 0);
   assert.equal(rs.length, 4); assert.equal(rs[2], rs[1] + 1, '첫 재기의 끝 되돌림 바로 다음이 둘째의 시작 되돌림');
 });
+
+test('PC P79: TD MCP가 우리 줄을 자기 JSON 글로 싸서 줘도 찾음 · 값이 없으면 설계 판정 대신 재기 실패', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const { ourLine } = require('./td-measure.cjs');
+  assert.deepEqual(ourLine(JSON.stringify({ success: true, data: { result: null, stdout: 'x\nCWM1{"ok": true, "red": 0.1}\n' } })), { ok: true, red: 0.1 });
+  assert.equal(ourLine('{"success":true}'), null);
+  const f = fakeHub('good');
+  const wrap = async (b, ms) => { const r = await f.hub(b, ms); return { ...r, text: JSON.stringify({ success: true, data: { stdout: r.text } }) }; };
+  const r = await tdMeasure(wrap, CHECKS, fast);
+  assert.equal(r.ok, true, r.why); assert.deepEqual(r.results.map((x) => x.ok), [true, true]);
+  const blank = async (b) => (/numpyArray/.test(b.args.code) ? { ok: true, text: 'CWM1{"ok": true}' } : { ok: true, text: 'CWM1{"ok": true, "missing": []}' });
+  const z = await tdMeasure(blank, CHECKS, fast);
+  assert.equal(z.ok, false); assert.equal(z.results.length, 0); assert.match(z.why, /못 읽음.*설계 판정 안 함/);
+});
