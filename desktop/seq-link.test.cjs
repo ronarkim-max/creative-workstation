@@ -93,3 +93,13 @@ test('CM-JOURNAL-WHY-01 카드 journal에 실패 이유 글이 함께 · CM-MUSI
   for (const w of ['op:"bpm"', 'op:"track"', 'op:"pattern"', 'op:"clip"', 'notes = [{at,dur,pitch']) assert.ok(cap.description.includes(w), w);
   assert.match(cap.example, /op: "clip".*notes/);
 });
+
+// SEQ-FOLLOW-01(PC 12-04: Max가 시퀀서 대신 자기 [metro]로 박을 만듦 — 동시 짓기 안내가 metro 예를 주고 시퀀서 따르기는 조건부였음)
+test('SEQ-FOLLOW-01 동시 짓기·단일 짓기 안내: 곡이 있으면 시퀀서가 시계 · 다른 프로그램은 자기 metro/LFO 박을 만들지 않음', () => {
+  const { partSystem } = require('./ai-parallel.cjs');
+  const { SEQ_LISTEN } = require('./ai-apps.cjs');
+  for (const app of ['max', 'td', 'pd']) assert.match(partSystem(app), /SONG CLOCK: .*sequencer IS the clock.*do NOT make your own \[metro\]/);
+  assert.match(partSystem('max'), /\[route \/cw\/seq\/beat \/cw\/seq\/note\].*no own \[metro\]/);
+  assert.match(partSystem('td'), /instead of your own LFO or absTime beat/);
+  assert.match(SEQ_LISTEN, /song clock — do not build a separate \[metro\]\/LFO beat/);
+});

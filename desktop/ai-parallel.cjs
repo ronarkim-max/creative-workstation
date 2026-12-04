@@ -21,15 +21,17 @@ const CONTRACT = [
   'Blender objects you make in the open scene are measured by the app (area, motion) and drive the app sound.',
   // PAR-LINK-01(PC 11-21 18:10: 네 프로그램이 다 지었지만 TD 번쩍임이 안 움직였고 회전 속도와도 안 이어졌음) — 모두가 같은 속도·같은 시작을 쓰게
   'COMMON PULSE (so the parts move together without seeing each other): unless the request names a speed, everything that must share "the same speed" uses ONE cycle every 2 seconds (0.5 Hz, 120 BPM half notes), phase 0 at time 0.',
-  'Blender: 24 fps, one cycle = 48 frames, looping (cyclic F-curve modifier). TouchDesigner: absTime.seconds * 0.5 (fraction = phase). Pure Data: [metro 2000] or [phasor~ 0.5]. Max: [phasor~ 0.5] or [metro 2000], or lock to the app clock /cw/world/beat (see the Max line). If the request gives a speed, every program uses that same number instead.',
+  'Blender: 24 fps, one cycle = 48 frames, looping (cyclic F-curve modifier). TouchDesigner: absTime.seconds * 0.5 (fraction = phase). Pure Data: [metro 2000] or [phasor~ 0.5]. Max: [phasor~ 0.5] or [metro 2000], or lock to the app clock /cw/world/beat (see the Max line) — but a song beat comes from the sequencer (SONG CLOCK). If the request gives a speed, every program uses that same number instead.',
+  // SEQ-FOLLOW-01(PC 12-04: 시퀀서로 킥·베이스를 지었는데 Max가 매번 자기 [metro]로 박을 따로 만듦 — 위 COMMON PULSE 줄의 metro 예가 이기고, 시퀀서 따르기는 '음악이 있으면' 조건부라 Max 담당은 시퀀서가 있는 줄 몰랐음)
+  'SONG CLOCK: when the request has a beat, rhythm, song, kick, bass or melody, another agent builds that music in the app sequencer, and the sequencer IS the clock — follow its beat and note (names below) for everything that hits, flashes or plays notes on the beat; do NOT make your own [metro], [phasor~], LFO or absTime clock for that beat. The common pulse above is only for slow shared motion or pieces without music.',
   `SEQUENCER LINK: ${require('./ai-apps.cjs').SEQ_LISTEN}`,
   'Anything the request says moves, flashes, pulses or sounds MUST really change over time when you finish — a static picture or a silent patch is a failure; check it by reading a value twice at different times when the tools allow.',
 ].join(' ');
 const PER_APP = Object.freeze({
   blender: 'Blender: build in the open scene with blender_execute_code in small pieces (objects, materials, modifiers or Geometry Nodes); name new objects CW_*; keep it light enough to evaluate fast.',
-  td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>'] — when the piece has music, follow the sequencer with op('/cw_probe/seq_beat')['seq_beat'] / op('/cw_probe/seq_note')['seq_note']; end the chain in a TOP; drive the motion with an expression (absTime.seconds or a /cw_probe signal), not a fixed value.",
+  td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>'] — when the request has a beat or song, follow the sequencer with op('/cw_probe/seq_beat')['seq_beat'] / op('/cw_probe/seq_note')['seq_note'] instead of your own LFO or absTime beat; end the chain in a TOP; drive the motion with an expression (absTime.seconds or a /cw_probe signal), not a fixed value.",
   pd: 'Pure Data: call pd_init first, then build a patch that listens to [r cw_area] / [r cw_pitch] / [r cw_gate] (and the sequencer link [r cw_seq_beat] / [r cw_seq_note]) and makes sound through [dac~].',
-  max: 'Max: build with the max_* tools in our patch (varname starting cwai_), listening to the signal sound — when the piece has music, follow the sequencer with [route /cw/seq/beat /cw/seq/note] on [udpreceive 7405].',
+  max: 'Max: build with the max_* tools in our patch (varname starting cwai_), listening to the signal sound — when the request has a beat or song, take it from the sequencer: [udpreceive 7405] -> [route /cw/seq/beat /cw/seq/note] (beat 1 on each hit, note 0..1 → e.g. [scale 0. 1. 28 52] -> [mtof]); no own [metro] for that beat.',
 });
 function partSystem(app) {
   return [
