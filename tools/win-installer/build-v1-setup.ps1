@@ -12,13 +12,16 @@ try {
   $info = Get-Content (Join-Path $App 'BUILD-INFO.txt') -Raw
   if ($info -notmatch $Want) { throw "설치된 앱이 V1($Want)이 아님 — BUILD-INFO: $info" }
   $Pay = Join-Path $Work 'payload'
-  if (Test-Path $Pay) { throw "이미 있음(덮지 않음): $Pay" }
+  # 앞 판이 중간에 멈춰 남긴 이 스크립트의 작업 폴더(payload·stage)만 지움 — 작업 폴더 밖·다른 파일은 그대로
+  # 지우다 잠긴 파일(백신 검사 등)이 있어도 멈추지 않음 — 임시 자리는 판마다 새 이름(stage-<시각>)
+  foreach ($d in @($Pay) + @(Get-ChildItem $Work -Directory -Filter 'stage*' | ForEach-Object FullName)) { if (Test-Path $d) { try { Remove-Item -Recurse -Force $d -ErrorAction Stop } catch { if ($d -eq $Pay) { throw } } } }
   New-Item -ItemType Directory -Path $Pay | Out-Null
   Note "시작 · 앱 $App · 커밋 $Want"
 
   # 1) 앱 ZIP
   $name = "Renat-Table-V1-$Want-Windows"
-  $stage = Join-Path $Work "stage\$name"
+  $stageRoot = Join-Path $Work ('stage-' + (Get-Date -Format 'HHmmss'))
+  $stage = Join-Path $stageRoot $name
   $null = & robocopy $App $stage /E /NFL /NDL /NJH /NJS /NP /XD (Join-Path $App 'resources\blender') /XF uninstall.ps1
   if ($LASTEXITCODE -ge 8) { throw "robocopy 실패 $LASTEXITCODE" }
   if (-not (Test-Path (Join-Path $stage 'Renat Table.exe'))) { throw '복사본에 Renat Table.exe 없음' }
@@ -26,7 +29,8 @@ try {
   $zip = Join-Path $Pay "$name.zip"
   [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
   Note ("앱 ZIP {0:N0} B" -f (Get-Item $zip).Length)
-  Remove-Item -Recurse -Force (Join-Path $Work 'stage')
+  # 백신 검사 등으로 잠깐 잠긴 파일이 있으면 몇 번 다시(못 지워도 짓기는 계속 — 다음 판 시작 때 지움)
+  for ($i = 0; $i -lt 5; $i++) { try { Remove-Item -Recurse -Force $stageRoot -ErrorAction Stop; break } catch { Start-Sleep -Seconds 3 } }
 
   # 2) Blender ZIP
   $bn = 'blender-5.3.0-windows-x64.zip'; $bsha = '3ac567a63d59d9934f7b9213bfb27ba05760e1fb366f8f55c381573ec3eabfa8'
