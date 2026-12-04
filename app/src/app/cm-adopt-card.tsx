@@ -81,14 +81,35 @@ function JobCard({ job }: { job: CmJob }) {
 
 /** AIBuildOverlay가 그림 — inline이면 AI 짓기 카드 **안**(따로 떠서 겹치지 않음) · 아니면 같은 카드 꼴로 혼자 · 후보가 없으면 아무것도 안 그림.
  * CM-CARD-BRIEF-01: 앞에는 최신 것 하나(넣은 게 있으면 넣은 것) · 나머지는 '다른 후보 N개' 안에 접음. 하나를 넣었으면 나머지 미리 보기는 superseded. */
+/**
+ * CM-CARD-MINI-01(P78 PC: 채택한 뒤 AI 카드를 닫으면 후보 카드가 결과 화면 아래를 크게 가렸음 — 사용자 17:53 "카드가 겹치는 게 문제"):
+ * 따로 뜬(inline 아님) 카드는 정할 것이 없으면(넣었음·되돌림·실패만, 일 없음) 한 줄로 접힘 — '열기'로 다시 펼침 · '닫기'는 지금처럼 없앰(작품은 그대로).
+ */
+function settled(s: { runs: CmEntry[]; job: CmJob | null }): boolean {
+  if (s.job) return false
+  const committed = s.runs.some((e) => e.run.state === 'committed')
+  return s.runs.every((e) => e.run.state !== 'preview' || committed)
+}
 export function CmAdoptCard({ inline = false }: { inline?: boolean }) {
   useEffect(() => listenCmRuns(), [])
   const s = useSyncExternalStore(cmAdopt.subscribe, cmAdopt.get, cmAdopt.get)
+  // 이 카드에서 정할 것을 본 적이 있으면(여기서 채택 중) 펼친 채로 — 다른 곳(AI 짓기 카드 안)에서 다 정하고 넘어온 것만 접힘
+  const [open, setOpen] = useState(() => !settled(cmAdopt.get()))
+  const pending = !settled(s)
+  useEffect(() => { if (pending) setOpen(true) }, [pending])
   if (!s.runs.length && !s.job) return null
   const committed = s.runs.find((e) => e.run.state === 'committed')
   const main = committed ?? s.runs[0]
   const rest = s.runs.filter((e) => e !== main)
   const sup = (e: CmEntry) => !!committed && e !== committed && e.run.state === 'preview'
+  if (!inline && !open && settled(s)) {
+    const more = s.runs.filter((e) => e.run.state === 'preview').length
+    return createPortal(<div className="cm-adopt-mini" role="region" aria-label="Code Mode 후보" data-testid="cm-mini">
+      <span>AI 후보 — {committed ? '작품에 넣었어요(Ctrl+Z로 되돌림)' : '정할 것 없음'}{more ? ` · 이어 넣을 수 있는 후보 ${more}개` : ''}</span>
+      <button onClick={() => setOpen(true)}>열기</button>
+      <button onClick={() => { for (const e of s.runs) cmAdopt.close(e.run.runId) }}>닫기</button>
+    </div>, document.body)
+  }
   const body = <section className={inline ? 'cm-adopt cm-adopt-inline' : 'ai-build-card cm-adopt'} role="region" aria-label="Code Mode 후보" aria-live="polite">
     {s.job && <JobCard job={s.job} />}
     {main && <RunCard key={main.run.runId} e={main} superseded={sup(main)} />}

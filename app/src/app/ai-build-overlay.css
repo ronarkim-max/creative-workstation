@@ -33,3 +33,7 @@
 .cm-adopt-what { font-weight: 600; }
 .cm-adopt-rest > summary, .cm-adopt-more > summary { cursor: pointer; }
 .cm-adopt-rest .cm-adopt-run { border-top: 1px solid rgb(var(--ink-rgb) / .12); margin-top: 8px; padding-top: 8px; }
+
+/* CM-CARD-MINI-01: 다 정한 후보 카드는 한 줄(결과 화면을 가리지 않게) */
+.cm-adopt-mini { position: fixed; left: 16px; bottom: 16px; z-index: 40; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; background: var(--panel, var(--raised)); color: var(--text); border: 1px solid var(--border, var(--edge)); font-size: 12px; max-width: min(560px, 70vw); }
+.cm-adopt-mini span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
