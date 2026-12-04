@@ -53,6 +53,10 @@ rm -rf "${APP:?}/ui"
 DESKTOP_FILES=$(cd "$REPO/desktop" && ls *.cjs | grep -v '\.test\.cjs$')
 for f in $DESKTOP_FILES package.json; do cp "$REPO/desktop/$f" "$APP/"; done
 cp -R "$UI_DIST" "$APP/ui"
+# CM-QJS-PKG-01(PC 12-04: 설치본에서 AI 프로그램(Code Mode)이 늘 "QuickJS 파일이 없어요"로 거절됨 — cm-sandbox.cjs는 resources/app/node_modules에서 찾는데 묶지 않았음):
+# 자유 코드 실행기 QuickJS(wasm 한 파일 + 얇은 껍데기 · 약 4MB)를 앱 부분에 함께
+rm -rf "${APP:?}/node_modules"; mkdir -p "$APP/node_modules/@jitl"
+for q in quickjs-emscripten-core @jitl/quickjs-singlefile-browser-release-sync @jitl/quickjs-ffi-types; do cp -R "$REPO/app/node_modules/$q" "$APP/node_modules/$q"; done
 python3 - "$APP/ui/index.html" <<'PY'
 import re, sys
 p = sys.argv[1]; html = open(p, encoding='utf-8').read()

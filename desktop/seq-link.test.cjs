@@ -69,3 +69,16 @@ test('BAND-LINK-01 보내기 길: /cw/band/level·low·mid·high(0..1)만 받음
   assert.match(require('./mcp-ai-build.cjs').MAX_MCP_NOTE, /\/cw\/band\/low/);
   assert.match(TD_SEQ_ENSURE_PY, /'band_level', 'band_low', 'band_mid', 'band_high'/);
 });
+
+test('CM-QJS-PKG-01 묶음: Windows 묶기가 QuickJS를 resources/app/node_modules에 넣고 · cm-sandbox가 그 자리(묶인 앱의 __dirname 옆)에서 찾음', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const sh = fs.readFileSync(path.join(__dirname, '..', 'tools', 'package-windows.sh'), 'utf8');
+  for (const q of ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-browser-release-sync', '@jitl/quickjs-ffi-types']) assert.ok(sh.includes(q), q);
+  const { findQuickJs } = require('./cm-sandbox.cjs');
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-qjs-')), nm = path.join(app, 'node_modules');
+  try {
+    assert.equal(findQuickJs(nm), null, '없으면 null');
+    for (const q of ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-browser-release-sync', '@jitl/quickjs-ffi-types']) fs.cpSync(path.join(__dirname, '..', 'app', 'node_modules', q), path.join(nm, q), { recursive: true, dereference: true });
+    assert.ok(findQuickJs(nm), '묶인 자리에서 찾음');
+  } finally { fs.rmSync(app, { recursive: true, force: true }); }
+});
