@@ -121,7 +121,7 @@ test('DESIGN-VERIFY-01 TD: 잰 결과가 안 맞으면 같은 부름에 측정 �
   const r = await parts.ask({ app: 'td', request: '저음이면 붉게', deepMs: 300000 });
   assert.equal(asked.length, 2); assert.equal(measured.length, 2);
   assert.match(asked[1], /FAIL 저음이 커지면 붉게: band_low 0→1: 보이는 화면 붉은 정도 0→0/);
-  assert.deepEqual(r.verify, { ok: true, results: PASS.results, repaired: true });
+  assert.deepEqual(r.verify, { ok: true, kind: 'measured', results: PASS.results, repaired: true });
 });
 test('DESIGN-VERIFY-01 TD: 고쳐도 안 맞으면 verify.ok=false(화면이 "설계대로 안 됨") · 고침은 한 번만', async () => {
   const { parts, asked } = vparts({ answers: [TD_ANS(CK)], measures: [FAIL] });
@@ -138,7 +138,7 @@ test('DESIGN-VERIFY-01 TD: 잴 약속(checks)이 없으면 그 자체로 안 맞
 test('DESIGN-VERIFY-01: needed:false·TD 밖 프로그램은 재지 않음(verify 칸 없음) · TD 지시에 보이는 그림·td_measure', async () => {
   const { parts, measured } = vparts({ answers: ['{"needed":false,"summary":"","built":[]}'], measures: [PASS] });
   assert.equal((await parts.ask({ app: 'td', request: 'x', deepMs: 300000 })).verify, undefined);
-  assert.equal((await parts.ask({ app: 'max', request: 'x', deepMs: 300000 })).verify, undefined);
+  assert.equal((await parts.ask({ app: 'max', request: 'x', deepMs: 300000 })).verify, undefined, 'maxCheck가 없으면 안 잼');
   assert.equal(measured.length, 0);
   assert.match(partSystem('td'), /ONLY \/cw_probe\/out_picture[\s\S]*td_measure/);
   assert.doesNotMatch(partSystem('max'), /td_measure/);
@@ -156,4 +156,18 @@ test('DESIGN-VERIFY-01 검토: 재기 쪽 문제(TD 끊김·신호 없음)는 �
   });
   const s = await p2.ask({ app: 'td', request: 'x', deepMs: 300000 });
   assert.equal(s.status, 'error'); assert.equal(s.why, STOPPED_TEXT);
+});
+
+test('DESIGN-VERIFY-02 Max: 구조 약속(path)을 앱이 패치로 확인 · 안 이어졌으면 한 번 고쳐 묻기 · kind=structure', async () => {
+  const asked = [];
+  let n = 0;
+  const parts = createParts({
+    runner: () => async (_m, body) => { asked.push(body.messages.map((m) => m.content).join('\n')); return { message: { content: JSON.stringify({ needed: true, summary: 's', built: ['b'], checks: [{ part: '사인파', path: ['cwai_udp', 'cwai_dac'] }] }) } }; },
+    prepare: async () => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => ({ writes: { max: 2 } }) }),
+    maxCheck: async () => (n++ ? { ok: true, kind: 'structure', results: [{ part: '사인파', ok: true, text: '구조로 확인' }] } : { ok: false, kind: 'structure', results: [{ part: '사인파', ok: false, text: 'cwai_udp → cwai_dac 연결이 없어요' }] }),
+  });
+  const r = await parts.ask({ app: 'max', request: 'x', deepMs: 300000 });
+  assert.equal(asked.length, 2); assert.match(asked[1], /FAIL 사인파: cwai_udp → cwai_dac 연결이 없어요/);
+  assert.equal(r.verify.ok, true); assert.equal(r.verify.kind, 'structure');
+  assert.match(partSystem("max"), /"path"[\s\S]*get_objects_in_patch/);
 });

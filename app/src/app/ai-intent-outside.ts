@@ -30,7 +30,7 @@ export function intentStatus(row: IntentRow, ctx: { apps?: readonly AppBuilt[]; 
   const missing = st.filter((x) => x.s === 'failed' || x.s === 'skipped'), unknown = st.filter((x) => x.s === 'unknown'), part = st.filter((x) => x.s === 'partial'), unmet = st.filter((x) => x.s === 'unmet'), pending = st.filter((x) => x.s === 'pending')
   const sub = row.ok ? ` · 앱 안 ${[...new Set(named.map((a) => a.instead))].join('·')} 대신 — 확인됨` : ''
   if (missing.length) return { ok: false, text: `안 됨 — ${missing.map((x) => x.a.short).join('·')} 없음${sub}` }
-  if (unmet.length) return { ok: false, text: `안 됨 — ${unmet.map((x) => x.a.short).join('·')} 보이는 결과를 재 보니 설계대로 안 나옴${sub}` } // DESIGN-VERIFY-01
+  if (unmet.length) return { ok: false, text: `안 됨 — ${unmet.map((x) => x.a.short).join('·')} 확인해 보니 설계대로 안 됨${sub}` } // DESIGN-VERIFY-01·02
   if (part.length) return { ok: false, text: `일부 — ${part.map((x) => x.a.short).join('·')} 끝 답 없이 일부만 지음${sub}` } // PC-PART-01
   if (unknown.length) return { ok: false, text: `모름 — ${unknown.map((x) => x.a.short).join('·')} 됐는지 모름${sub}` }
   if (pending.length) return { ok: false, text: `${inApp}(앱 안) · ${pending.map((x) => x.a.short).join('·')} 짓기 전` }

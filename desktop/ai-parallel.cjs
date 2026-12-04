@@ -12,7 +12,7 @@ const PART_SCHEMA = Object.freeze({
     summary: { type: 'string', maxLength: 600 },
     built: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 200 } },
     // DESIGN-VERIFY-01: 설계의 각 부분을 잴 수 있는 약속(지금은 TouchDesigner — 앱이 보이는 그림을 직접 재요 · td-measure.cjs)
-    checks: { type: 'array', maxItems: 8, items: { type: 'object', properties: { part: { type: 'string', maxLength: 160 }, signal: { type: 'string' }, measure: { type: 'string' }, expect: { type: 'string' } }, required: ['part', 'signal', 'measure', 'expect'] } },
+    checks: { type: 'array', maxItems: 8, items: { type: 'object', properties: { part: { type: 'string', maxLength: 160 }, signal: { type: 'string' }, measure: { type: 'string' }, expect: { type: 'string' }, path: { type: 'array', maxItems: 16, items: { type: 'string', maxLength: 60 } } }, required: ['part'] } }, // TD: signal·measure·expect · Max: path(DESIGN-VERIFY-02)
   },
   required: ['needed', 'summary', 'built'],
 });
@@ -42,12 +42,14 @@ const TD_VERIFY = [
   `CHECKS (required when needed:true): in "checks" give one entry per visual part of the request: {"part": "<that part of the request>", "signal": one of ${TD_SIGNALS.join('|')}, "measure": one of ${TD_MEASURES.join('|')} (red/green/blue = that color leads the others, white is not red; area = bright area; bright = mean brightness; change = picture changes), "expect": "up"|"down"} — e.g. kick → circle grows: {"signal":"seq_beat","measure":"area","expect":"up"}; low band → redder: {"signal":"band_low","measure":"red","expect":"up"}.`,
   'Before you answer, call td_measure with your checks: the app sets the signal 0 then 1 and measures the SHOWN picture. If any check fails, fix the network (td_build) and measure again. Answer only when all pass, or say in summary which part still fails. The app measures again after you answer and shows the person the real numbers.',
 ].join(' ');
+/** DESIGN-VERIFY-02: Max 담당에게 — 소리를 앱이 못 들으니 설계 부분마다 신호가 지나갈 상자 사슬을 약속으로 · 앱이 패치를 다시 읽어 이어졌는지 봄 */
+const MAX_VERIFY = 'CHECKS (required when needed:true): the app cannot hear Max, so it checks your design by STRUCTURE: in "checks" give one entry per sound part of the request: {"part": "<that part of the request>", "path": ["<varname>", ...]} = the boxes the signal really goes through, in order, from the input (e.g. your [udpreceive 7405]) to the [dac~] (every box needs a varname). The app re-reads the patch (get_objects_in_patch) and checks every box exists and each one is wired to the next. Read the patch yourself first and fix missing wires. If an OLD chain (your own [metro]/[phasor~] beat) also reaches the dac~ while the sequencer is the song clock, say so in summary — you may only remove boxes you added in this call.';
 function partSystem(app) {
   return [
     `You are ONE of several agents building ONE artwork for Renat Table at the same time. You build ONLY in ${NAMES[app]}, through the MCP tools you have. Other agents build the app's own nodes and the other programs right now — do not wait for them and do not build their parts.`,
     CONTRACT,
     PER_APP[app],
-    ...(app === 'td' ? [TD_VERIFY] : []),
+    ...(app === 'td' ? [TD_VERIFY] : app === 'max' ? [MAX_VERIFY] : []),
     `If the request does not need ${NAMES[app]}, build nothing and answer at once with needed:false. Otherwise build something specific to the request, check it once (read back, fix errors — never repeat the same failing call), then answer.`,
     'built: short lines of what really exists now in the program. summary: one or two sentences. Every line must be true. Write built and summary in Korean (the person reads Korean); keep object/operator names as they are.',
   ].join('\n');
@@ -64,10 +66,10 @@ function partNote(ms) {
 /** 앱이 다시 잰 결과 → 고쳐 짓기 부탁 글(같은 부름 이어서 · 한 번만) */
 function repairText(results, why) {
   const lines = (results || []).map((r) => `${r.ok ? 'OK' : 'FAIL'} ${r.part}: ${r.text}`);
-  return `The app measured the SHOWN picture (/cw_probe/out_picture) after your answer:\n${lines.join('\n')}${why ? `\n(measure problem: ${why})` : ''}\nFix the network so every FAIL part really shows in the shown picture (td_build; keep what passes), call td_measure until all pass, then answer the same JSON again (with checks).`;
+  return `The app checked your design after your answer (TouchDesigner: measured the SHOWN picture /cw_probe/out_picture · Max: re-read the patch wiring):\n${lines.join('\n')}${why ? `\n(measure problem: ${why})` : ''}\nFix it so every FAIL part is really built (TouchDesigner: in the shown picture, call td_measure until all pass · Max: wire the boxes, read the patch again); keep what passes; then answer the same JSON again (with checks).`;
 }
 const REPAIR_MIN_MS = 90000;
-function createParts({ runner, prepare, measure = null, now = Date.now, stoppedText = null }) {
+function createParts({ runner, prepare, measure = null, maxCheck = null, now = Date.now, stoppedText = null }) {
   const stopped = (e) => !!stoppedText && e && e.message === stoppedText;
   const live = new Set();
   const run = runner({ set: (f) => live.add(f), clear: (f) => live.delete(f) });
@@ -87,8 +89,8 @@ function createParts({ runner, prepare, measure = null, now = Date.now, stoppedT
       let reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: o.deepMs, part: partNote(o.deepMs) });
       // DESIGN-VERIFY-01: TD는 답을 믿지 않고 앱이 보이는 그림을 다시 잼 → 설계가 안 맞으면 측정 숫자를 붙여 한 번 더 부름(시간이 남을 때만) → 다시 잼
       let verify = null;
-      if (o.app === 'td' && measure) {
-        verify = await verifyTd(reply.message.content);
+      if ((o.app === 'td' && measure) || (o.app === 'max' && maxCheck)) {
+        verify = await verifyTd(reply.message.content, o.app);
         const left = o.deepMs - (now() - t0);
         // 검토 반영: 고쳐 묻기는 설계가 안 맞다고 **잰** 때(또는 잴 약속이 없을 때)만 — 재기 쪽 문제(TD 끊김·신호 없음)로 부름을 더 쓰지 않음
         const designFail = verify && verify.needed && !verify.ok && (verify.noChecks || ((verify.results || []).length > 0 && verify.results.some((x) => !x.ok)));
@@ -97,23 +99,23 @@ function createParts({ runner, prepare, measure = null, now = Date.now, stoppedT
           const ms = Math.max(60000, left - 15000);
           // 새 CLI 부름 하나(앞 대화·측정 숫자를 이어 붙임 · 같은 MCP 다리) — 고쳐 묻기는 한 번만 · 사람이 멈추면 '멈춤' 그대로
           const again = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: ms, part: partNote(ms) }).catch((e) => { if (stopped(e)) throw e; return null; });
-          if (again) { reply = again; verify = { ...(await verifyTd(reply.message.content)), repaired: true }; } else verify = { ...verify, repairFailed: true };
+          if (again) { reply = again; verify = { ...(await verifyTd(reply.message.content, o.app)), repaired: true }; } else verify = { ...verify, repairFailed: true };
         }
       }
       report = await mcp.finish().catch(() => null);
-      return { status: 'done', app: o.app, content: reply.message.content, writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}), ...(verify && verify.needed ? { verify: { ok: verify.ok, results: verify.results || [], ...(verify.why ? { why: verify.why } : {}), ...(verify.repaired ? { repaired: true } : {}), ...(verify.repairFailed ? { repairFailed: true } : {}) } } : {}) };
+      return { status: 'done', app: o.app, content: reply.message.content, writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}), ...(verify && verify.needed ? { verify: { ok: verify.ok, kind: o.app === 'max' ? 'structure' : 'measured', results: verify.results || [], ...(verify.why ? { why: verify.why } : {}), ...(verify.repaired ? { repaired: true } : {}), ...(verify.repairFailed ? { repairFailed: true } : {}) } } : {}) };
     } catch (e) {
       report = await mcp.finish().catch(() => null);
       return { status: 'error', app: o.app, why: String(e.message).slice(0, 300), writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}) };
     }
   }
   /** 답 글 → 재기(필요 없다고 했으면 needed:false) · checks가 없으면 그 자체가 안 맞음 */
-  async function verifyTd(content) {
+  async function verifyTd(content, app = 'td') {
     let j = null;
     try { j = JSON.parse(content); } catch { /* 아래 */ }
     if (!j || j.needed === false) return { needed: false, ok: true };
     if (!Array.isArray(j.checks) || !j.checks.length) return { needed: true, ok: false, noChecks: true, results: [], why: '설계 부분마다 잴 약속(checks)이 답에 없어요 — 보이는 그림이 설계대로인지 확인 못 함' };
-    const r = await measure(j.checks).catch((e) => ({ ok: false, why: e.message, results: [] }));
+    const r = await (app === 'max' ? maxCheck : measure)(j.checks).catch((e) => ({ ok: false, why: e.message, results: [] }));
     const results = r.results || [];
     return { needed: true, ok: !!r.ok && results.length > 0 && results.every((x) => x.ok), results, ...(r.why ? { why: r.why } : {}) };
   }

@@ -22,6 +22,13 @@ describe('DESIGN-VERIFY-01 화면', () => {
     const row: IntentRow = { part: '저음이 커지면 TouchDesigner 화면이 붉게', nodes: [], labels: [], behaves: 'follows', ok: true, why: '' }
     const s = intentStatus(row, { apps: [{ app: 'TouchDesigner', status: 'unmet', text: '보이는 결과를 재 보니 설계대로 안 나옴' }] })
     expect(s.ok).toBe(false)
-    expect(s.text).toMatch(/안 됨 — TD 보이는 결과를 재 보니 설계대로 안 나옴/)
+    expect(s.text).toMatch(/안 됨 — TD 확인해 보니 설계대로 안 됨/)
+  })
+})
+
+describe('DESIGN-VERIFY-02 Max 구조 확인', () => {
+  it('구조로 확인한 것은 "소리는 못 잼"을 밝힘', () => {
+    const r = readPart('max', { status: 'done', content, verify: { ok: true, kind: 'structure', results: [{ part: '베이스 사인파', ok: true, text: '구조로 확인: cwai_udp → cwai_dac 이어짐(소리는 못 잼)' }] } })
+    expect(r.verify?.kind).toBe('structure')
   })
 })

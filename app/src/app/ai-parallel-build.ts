@@ -18,16 +18,16 @@ const NAME: Record<PartApp, string> = { blender: 'Blender', td: 'TouchDesigner',
 
 /** lost(PK-18): 짓는 도중 그 앱(앱 안 Blender 실행기)이 멈춰 사라진 MCP 쓰기 수 — writes(남은 쓰기)에는 안 셈 */
 /** verify(DESIGN-VERIFY-01): 앱이 보이는 결과를 직접 잰 것(지금 TD) — ok 아니면 '설계대로 안 됨' */
-export interface PartVerify { ok: boolean; lines: string[]; why?: string; repaired?: boolean }
+export interface PartVerify { ok: boolean; lines: string[]; why?: string; repaired?: boolean; /** DESIGN-VERIFY-02: measured = 보이는 결과를 잼(TD) · structure = 패치 구조로만 확인(Max — 소리는 못 잼) */ kind?: 'measured' | 'structure' }
 export interface PartResult { app: PartApp; status: 'done' | 'off' | 'error'; needed: boolean; summary: string; built: string[]; writes: number; why: string; lost?: number; verify?: PartVerify }
 let cur: { apps: PartApp[]; promise: Promise<PartResult[]>; results: PartResult[] } | null = null
 
 /** 데스크톱 답 하나 → 결과(믿지 않는 입력: 모양이 틀리면 글만) */
 function readVerify(v: unknown): PartVerify | undefined {
   if (!v || typeof v !== 'object') return undefined
-  const o = v as { ok?: unknown; results?: unknown; why?: unknown; repaired?: unknown }
+  const o = v as { ok?: unknown; results?: unknown; why?: unknown; repaired?: unknown; kind?: unknown }
   const rs = Array.isArray(o.results) ? o.results.filter((x): x is { ok: boolean; part: string; text: string } => !!x && typeof x === 'object' && typeof (x as { part?: unknown }).part === 'string' && typeof (x as { text?: unknown }).text === 'string').slice(0, 8) : []
-  return { ok: o.ok === true && rs.length > 0 && rs.length === (o.results as unknown[]).length && rs.every((x) => x.ok === true), lines: rs.map((x) => `${x.ok === true ? '✓' : '✗'} ${x.part.slice(0, 80)} — ${x.text.slice(0, 160)}`), ...(typeof o.why === 'string' ? { why: o.why.slice(0, 200) } : {}), ...(o.repaired === true ? { repaired: true } : {}) }
+  return { ok: o.ok === true && rs.length > 0 && rs.length === (o.results as unknown[]).length && rs.every((x) => x.ok === true), lines: rs.map((x) => `${x.ok === true ? '✓' : '✗'} ${x.part.slice(0, 80)} — ${x.text.slice(0, 160)}`), ...(typeof o.why === 'string' ? { why: o.why.slice(0, 200) } : {}), ...(o.repaired === true ? { repaired: true } : {}), ...(o.kind === 'structure' ? { kind: 'structure' as const } : o.kind === 'measured' ? { kind: 'measured' as const } : {}) }
 }
 export function readPart(app: PartApp, r: { status: string; content?: string; why?: string; writes?: Record<string, number>; lost?: Record<string, number>; verify?: unknown } | null | undefined): PartResult {
   const sum = (o: Record<string, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
@@ -49,7 +49,7 @@ export function readPart(app: PartApp, r: { status: string; content?: string; wh
 const partial = (x: PartResult) => x.status !== 'done' && x.writes > 0
 const why = (w: string) => /안에 답하지/.test(w) ? '시간 다 됨' : /사람이 멈췄/.test(w) ? '멈춤' : /실행기가 멈춰/.test(w) ? w.slice(0, 160) : `끝 답 없음(${w.slice(0, 80)})`
 const partialText = (x: PartResult) => `${why(x.why)} · MCP로 ${x.writes}번 고침(남김 · 실행 취소로 되돌림)`
-const vtext = (v: PartVerify) => `${v.ok ? '보이는 결과를 재 봄 — 설계대로' : v.lines.some((l) => l.startsWith('✗')) ? '보이는 결과를 재 보니 설계대로 안 나옴' : '보이는 결과를 다 재지 못함(설계대로인지 모름)'}${v.repaired ? '(한 번 고쳐 다시 잼)' : ''}: ${[...v.lines, ...(v.why ? [v.why] : [])].join(' · ') || '잴 약속 없음'}`
+const vtext = (v: PartVerify) => `${v.kind === 'structure' ? (v.ok ? '패치 구조로 확인 — 설계대로 이어짐(소리는 못 잼)' : v.lines.some((l) => l.startsWith('✗')) ? '패치 구조를 읽어 보니 설계대로 안 이어짐' : '패치 구조를 다 확인 못함(설계대로인지 모름)') : v.ok ? '보이는 결과를 재 봄 — 설계대로' : v.lines.some((l) => l.startsWith('✗')) ? '보이는 결과를 재 보니 설계대로 안 나옴' : '보이는 결과를 다 재지 못함(설계대로인지 모름)'}${v.repaired ? '(한 번 고쳐 다시 잼)' : ''}: ${[...v.lines, ...(v.why ? [v.why] : [])].join(' · ') || '잴 약속 없음'}`
 const unmet = (x: PartResult) => x.status === 'done' && x.needed && !!x.verify && !x.verify.ok
 const line = (x: PartResult) => unmet(x) ? `${NAME[x.app]}: ${vtext(x.verify!)}` : x.status === 'done' && x.needed && x.verify?.ok ? `${NAME[x.app]}: ${vtext(x.verify)}` : partial(x) ? `${NAME[x.app]}: 일부 지음 — ${partialText(x)}` : x.status !== 'done' ? `${NAME[x.app]}: 못 지음 — ${x.why}` : !x.needed ? `${NAME[x.app]}: 이 요청엔 안 씀` : `${NAME[x.app]}: ${x.built.length ? x.built.slice(0, 3).join(' · ') : x.summary || '지음'}`
 
@@ -80,7 +80,7 @@ export function partsReady(x: XReady): XReady { return cur ? { blender: false, t
 export const partsBuilt = (): number => (cur?.results ?? []).filter((x) => x.writes > 0 || (x.status === 'done' && x.needed && x.built.length > 0)).length
 /** 요청에 필요 없다고 한 프로그램은 카드에 안 씀(사용자 11-21 14:31 — 안 쓰는 앱 이야기로 시끄럽지 않게) */
 export const partsRows = (): AppBuilt[] => (cur?.results ?? []).filter((x) => x.status !== 'done' || x.needed).map((x): AppBuilt => unmet(x) ? { app: NAME[x.app], status: x.verify!.lines.some((l) => l.startsWith('✗')) || !x.verify!.lines.length ? 'unmet' : 'unknown', text: line(x).replace(/^[^:]+: /, '') } : partial(x) ? { app: NAME[x.app], status: 'partial', text: partialText(x) } : ({ app: NAME[x.app], status: x.status !== 'done' ? 'failed' : !x.needed ? 'skipped' : x.writes > 0 || x.built.length ? 'built' : 'unknown', text: line(x).replace(/^[^:]+: /, '') }))
-export const partsSummary = (): string => (cur?.results ?? []).filter((x) => x.status === 'done' && x.needed && (x.writes > 0 || x.built.length)).map((x) => `${NAME[x.app]} ${x.built.length || x.writes}개${unmet(x) ? '(설계대로 안 나옴 — 아래 측정)' : x.verify?.ok ? '(보이는 결과 재 봄 ✓)' : ''}`).join(' · ')
+export const partsSummary = (): string => (cur?.results ?? []).filter((x) => x.status === 'done' && x.needed && (x.writes > 0 || x.built.length)).map((x) => `${NAME[x.app]} ${x.built.length || x.writes}개${unmet(x) ? '(설계대로 안 됨 — 아래 확인)' : x.verify?.ok ? (x.verify.kind === 'structure' ? '(구조 확인 ✓)' : '(보이는 결과 재 봄 ✓)') : ''}`).join(' · ')
 
 /** 본래 부름이 끝난 뒤: 프로그램별 부름이 다 끝날 때까지 기다림(카드는 '짓는 중' 그대로 · 멈추기는 모두 끊음) */
 export async function partsDone(): Promise<void> { if (cur) await cur.promise }
