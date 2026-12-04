@@ -105,57 +105,12 @@
           }
         ],
         "params": []
-      },
-      "node-d5-taps": {
-        "id": "node-d5-taps",
-        "kind": "source",
-        "label": "앱 안 Pd에서 받기: cw_out_tap · 손 올림 사건",
-        "mock": false,
-        "effects": [
-          "external-read"
-        ],
-        "tags": [
-          "mesh",
-          "read"
-        ],
-        "external": {
-          "program": "pd",
-          "path": "/pd/d5-t1",
-          "chan": "cw_out_tap",
-          "events": "counter"
-        },
-        "ports": [
-          {
-            "id": "value",
-            "label": "값",
-            "direction": "out",
-            "domain": "control"
-          }
-        ],
-        "params": [
-          {
-            "id": "lo",
-            "label": "이 값을 0으로",
-            "base": 0,
-            "min": -10,
-            "max": 20
-          },
-          {
-            "id": "hi",
-            "label": "이 값을 1로",
-            "base": 10,
-            "min": -10,
-            "max": 20
-          }
-        ],
-        "feedthrough": []
       }
     },
     "nodeOrder": [
       "node-result",
       "node-d5-touch",
-      "node-d5-picture",
-      "node-d5-taps"
+      "node-d5-picture"
     ],
     "edges": {
       "e-d5-touch-pic": {
@@ -179,23 +134,11 @@
           "nodeId": "node-result",
           "portId": "image"
         }
-      },
-      "e-d5-taps-pic": {
-        "id": "e-d5-taps-pic",
-        "source": {
-          "nodeId": "node-d5-taps",
-          "portId": "value"
-        },
-        "target": {
-          "nodeId": "node-d5-picture",
-          "portId": "in"
-        }
       }
     },
     "edgeOrder": [
       "e-d5-touch-pic",
-      "e-d5-pic-out",
-      "e-d5-taps-pic"
+      "e-d5-pic-out"
     ]
   },
   "layout": {
@@ -211,10 +154,6 @@
       "node-d5-picture": {
         "x": 420,
         "y": 300
-      },
-      "node-d5-taps": {
-        "x": 100,
-        "y": 460
       }
     }
   },

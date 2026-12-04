@@ -168,8 +168,7 @@ test('DEMO-02 매체 연결(양방향): 앱 안 Pd 소리 크기 → 앱 안 Ble
     const plan = await page.evaluate(() => { const t = (globalThis as Any).__cwMusic.transport.current?.tracks.find((x: Any) => x.name === 'Pd 숨'); return t?.pd?.plan ? { islands: t.pd.plan.islands.length, stale: t.pd.plan.stale ?? null, fp: t.pd.plan.fp ?? null } : null })
     N.plan = plan
     expect(plan).toMatchObject({ islands: 2, stale: null })
-    await view(page, '음악')
-    await page.getByRole('button', { name: 'Pd 숨 Pure Data' }).first().click()
+    await view(page, '음악') // Pd 구조 칸은 첫 트랙(Pd 숨)으로 이미 열림 — 'Pure Data' 단추는 Pd를 끄는 단추라 누르지 않음
     const pdPanel = page.getByRole('region', { name: 'Pd 숨 Pd 구조' })
     const isl = pdPanel.getByRole('group', { name: 'Pd 숨 실행 섬 계획' })
     await expect(isl.getByRole('status', { name: '섬 계획 상태' })).toHaveText('섬 2개로 적용됨(검증한 지문 그대로)')
@@ -232,8 +231,10 @@ test('DEMO-03 AI와 사람이 같은 작품: AI 후보 2개 → 사람이 하나
     await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: '입자 무리', exact: true }).click()
     const det2 = insp.locator('details').filter({ hasText: '상세 매개변수' }); if ((await det2.getAttribute('open')) === null) await det2.locator('summary').click()
     await expect(insp.getByLabel('Coupling 값', { exact: true })).toHaveValue('0.1')
-    // 12-04 D6 부분 채택: AI 칸 구조 제안(식 소리 둘 = 노드 추가 + 잇기 × 2) → 잇기 하나만 고르면 앱이 그것이 기대는 노드를 '같이 고르기'로 물음 →
+    // 12-04 D6 부분 채택: AI 칸 구조 제안(식 소리 둘 = 노드 추가 · 식 · 잇기 × 2) → 잇기 하나만 고르면 앱이 그것이 기대는 노드를 '같이 고르기'로 물음 →
     // 그 한 겹만 적용 → 남은 후보(원본 그대로)를 나중에 다시 열어 채택 → 실행 취소 한 칸 = 두 번째 채택만
+    const collab = page.getByRole('dialog', { name: 'AI와 함께' })
+    if (await collab.isVisible().catch(() => false)) await collab.getByRole('button', { name: 'AI와 함께 닫기' }).click()
     await page.getByRole('button', { name: '나란히', exact: true }).click()
     const tabs = page.getByRole('navigation', { name: '편집 도구 선택' })
     await tabs.getByRole('button', { name: 'AI 요청' }).click()
@@ -245,8 +246,8 @@ test('DEMO-03 AI와 사람이 같은 작품: AI 후보 2개 → 사람이 하나
     await expect(groups).toBeVisible({ timeout: 120_000 })
     await groups.locator('label', { hasText: '개별 구조 변경 고르기' }).locator('input').check()
     const each = groups.getByRole('group', { name: '가져올 노드·연결·값' }).locator('label')
-    await expect(each).toHaveCount(4)
-    for (const i of [0, 2, 3]) await each.nth(i).locator('input').uncheck() // 반짝임 잇기만 남김
+    await expect(each).toHaveCount(6) // 소리마다 노드 추가 · 식 · 잇기
+    for (const i of [0, 3, 4, 5]) await each.nth(i).locator('input').uncheck() // 반짝임의 식·잇기만 남김(노드 추가는 뺌)
     await expect(groups.getByRole('status')).toContainText('기대는 것 1개')
     await expect(groups.getByRole('button', { name: '선택한 구조 변경만 남기기' })).toBeDisabled() // 깨진 채로는 못 넣음
     await shot(page, 'demo-03-4-needs.png')
@@ -256,7 +257,7 @@ test('DEMO-03 AI와 사람이 같은 작품: AI 후보 2개 → 사람이 하나
     const nodeN = (t: string) => page.locator('.react-flow__node', { hasText: t })
     await expect(nodeN('반짝임(식 소리)')).toHaveCount(1); await expect(nodeN('낮은 바닥(식 소리)')).toHaveCount(0)
     const held = review.getByTestId('ai-held')
-    await expect(held).toContainText('남은 AI 후보 2개')
+    await expect(held).toContainText('남은 AI 후보 3개')
     N.held = await held.innerText()
     await held.getByRole('button', { name: '다시 보기' }).click()
     await expect(review.getByTestId('ai-plan-groups')).toContainText('(채택됨)')
@@ -405,9 +406,6 @@ test('DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리
     // 원래 길(FIX-TF-01): 같은 입력 → 받기 노드 → 결과 화면의 식 그림 x(예전엔 늘 0)
     await page.getByRole('button', { name: '정지' }).click().catch(() => undefined)
     await openWork(page, ART('demo-05', 'project', 'demo-05-picture.cw.json'))
-    const playing = () => page.evaluate(() => (globalThis as Any).__cwMusic.transport.state as string)
-    if ((await playing()) === 'playing') { await view(page, '타임라인'); await tl(page).getByRole('button', { name: '타임라인 멈추기' }).first().click() }
-    await expect.poll(playing, { timeout: 15_000 }).not.toBe('playing') // 아래 x는 손 값만(Pd가 멈춰 사건 없음)
     await view(page, '결과')
     const picX = async () => { const v = await page.getByTestId('clean-result-canvas').getAttribute('data-picture'); return v ? Number(v.split(',')[0]!.split(':')[2]) : NaN }
     touch = 0.2; await expect.poll(picX, { timeout: 30_000 }).toBeCloseTo(0.2, 2)
@@ -422,9 +420,13 @@ test('DEMO-05 실시간 인터랙티브: 입력(OSC) 하나에 앱 안 Pd 소리
     await page.waitForTimeout(1500)
     N.noValueInspector = (await page.getByLabel('Inspector').innerText()).slice(0, 600)
     await shot(page, 'demo-05-4-no-value.png')
-    // 12-04 D4 사건: Pd가 손이 0.5를 넘어 올라갈 때마다 bang 하나([s cw_out_tap]) → 받기 노드 사건 연산 counter가 잃지 않고 셈(0..10 → 0..1) → 식 그림 x = 손 + 횟수/10
+    // 12-04 D4 사건(셋째 작품 demo-05-taps): Pd가 손이 0.5를 넘어 올라갈 때마다 bang 하나([s cw_out_tap]) → 받기 노드 사건 연산 counter가 잃지 않고 셈(0..10 → 0..1) → 식 그림 x = 횟수/10
     touch = 0; sending = true
-    await view(page, '타임라인'); await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
+    await openWork(page, ART('demo-05', 'project', 'demo-05-taps.cw.json'))
+    await view(page, '타임라인') // 타임라인 단추는 켬/끔(앞에서 켠 채면 한 번 더)
+    if (!(await tl(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) await view(page, '타임라인')
+    await expect(tl(page)).toBeVisible({ timeout: 20_000 })
+    await tl(page).getByRole('button', { name: '타임라인 재생' }).first().click()
     await expect.poll(() => page.evaluate(() => !!(globalThis as Any).__cwMusic.transport.report?.pdWasm), { timeout: 30_000 }).toBe(true)
     await view(page, '결과')
     await expect.poll(picX, { timeout: 30_000 }).toBeCloseTo(0, 2)

@@ -18,7 +18,7 @@
 ## 재현 시험
 `app/e2e/demos-real.spec.ts` › DEMO-01 (check:real 묶음 `playwright.blend-real.config.ts`). 진짜 Electron + 진짜 bpy 사이드카. 숫자: `app/.check/demo-01.json`.
 2026-12-02 VM: 통과 1.5분 · 면적 12.926 → 32.502 · 실행 취소 뒤 12.926 · 메시 지문 처음과 같음 · 화면 오류 0.
-12-04: 6·7단계를 같은 시험에 더함(진짜 사이드카 길 — 편집 모드 칸·연산 표 `integrations/blender_mesh_ops.json`). 이 컨테이너에는 Linux Electron이 없어 종단 시험은 **아직 안 돌림**. 대신 진짜 bpy(5.3)로 같은 사이드카 함수(`blender_mesh_edit.read/apply`)를 새 `demo-01.blend`에 직접: Plinth 8·12·6 → inset(면마다) 32·60·30 → mesh-restore 8·12·6 확인.
+12-04: 6·7단계를 같은 시험에 더함(진짜 사이드카 길 — 편집 모드 칸·연산 표 `integrations/blender_mesh_ops.json`). 2026-12-04 VM 종단 통과(5/5 묶음 6.2분): Plinth 8·12·6 → 32·60·30 → 실행 취소 8·12·6 · 메시 지문 f70c652d → 91af20cd → f70c652d · 화면 오류 0. 진짜 bpy(5.3)로도 같은 사이드카 함수(`blender_mesh_edit.read/apply`)를 새 `demo-01.blend`에 직접: Plinth 8·12·6 → inset(면마다) 32·60·30 → mesh-restore 8·12·6 확인.
 
 고친 것(FIX-TF-01, 12-02): 노출 입력 슬라이더가 6을 6.045·2를 2.005로 잡던 것(눈금 = 범위/200이라 값이 눈금에 안 맞음 — 접근성 값 ≠ 표시) → 눈금을 범위/200 근처의 10의 거듭제곱(0.1·0.01…)으로(`app/src/app/blend-gn-editor.tsx` sliderStep). 시험: DEMO-01이 슬라이더 값 6·2를 확인.
 
