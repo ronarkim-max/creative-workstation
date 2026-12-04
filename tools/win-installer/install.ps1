@@ -43,17 +43,27 @@ try {
   $newApp = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
   if (-not (Test-Path (Join-Path $newApp.FullName 'Renat Table.exe'))) { throw '풀린 앱에 Renat Table.exe가 없어요' }
 
-  $oldBlender = Join-Path $Dest 'resources\blender'
-  $keptBlender = Join-Path $Cache 'blender-kept'
-  if ((Test-Path (Join-Path $oldBlender 'blender.exe')) -and -not (Test-Path $keptBlender)) { Note '예전 판의 앱 안 Blender를 옮겨 두는 중…'; Move-Item -Path $oldBlender -Destination $keptBlender }
-  if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
-  New-Item -ItemType Directory -Force -Path (Split-Path $Dest) | Out-Null
-  Move-Item -Path $newApp.FullName -Destination $Dest
+  # INSTALL-INPLACE-01(12-04 PC: Max가 integrations\live-max를 쥐고 있어 '지우고 넣기'가 중간에 멈춰 integrations 대부분이 지워졌음):
+  # 이미 설치된 곳은 **지우지 않고** robocopy 거울 복사로 바꿔 넣음 — 잠긴 파일은 그대로 두고 알림(다음에 다시 누르면 마저), 앱 안 Blender 폴더는 건드리지 않음(/XD).
+  $locked = 0
+  if (Test-Path (Join-Path $Dest 'Renat Table.exe')) {
+    Note '앱 바꿔 넣는 중(잠긴 파일은 그대로 두고 알려요)…'
+    $rlog = Join-Path $Cache 'robocopy.log'
+    $rp = Start-Process -FilePath 'robocopy.exe' -ArgumentList @("`"$($newApp.FullName)`"", "`"$Dest`"", '/MIR', '/XD', "`"$(Join-Path $Dest 'resources\blender')`"", '/XF', 'uninstall.ps1', '/R:2', '/W:1', '/NP', '/NDL', "/LOG:`"$rlog`"") -WindowStyle Hidden -PassThru -Wait
+    if ($rp.ExitCode -ge 8) { $locked = @(Select-String -Path $rlog -Pattern 'ERROR' -ErrorAction SilentlyContinue).Count; Note "바꾸지 못한 파일 $locked개(다른 프로그램이 쓰는 중) — $rlog" }
+  } else {
+    if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
+    New-Item -ItemType Directory -Force -Path (Split-Path $Dest) | Out-Null
+    Move-Item -Path $newApp.FullName -Destination $Dest
+  }
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  $keptBlender = Join-Path $Cache 'blender-kept' # 예전 판이 옮겨 둔 것이 남아 있으면 되돌려 씀(아래)
 
   # 2) 앱 안 Blender
   $blenderDir = Join-Path $Dest 'resources\blender'
-  if (Test-Path (Join-Path $keptBlender 'blender.exe')) {
+  if (Test-Path (Join-Path $blenderDir 'blender.exe')) {
+    Note '앱 안 Blender 그대로(이미 있음)'
+  } elseif (Test-Path (Join-Path $keptBlender 'blender.exe')) {
     Note '앱 안 Blender 다시 넣는 중(예전 판 것)…'
     Move-Item -Path $keptBlender -Destination $blenderDir
   } else {
@@ -108,6 +118,7 @@ Set-Location `$env:TEMP; Remove-Item -Recurse -Force '$Dest'
   if (Test-Path $Examples) { $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 예시 작품.lnk')); $l.TargetPath = $Examples; $l.Save() }
   $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 지우기.lnk')); $l.TargetPath = 'powershell.exe'; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$un`""; $l.Save()
 
+  if ($locked) { [System.Windows.Forms.MessageBox]::Show("설치했어요. 다만 다른 프로그램(예: Max·TouchDesigner)이 쓰고 있던 파일 $locked개는 예전 것 그대로예요.`n그 프로그램을 닫고 설치 프로그램을 한 번 더 누르면 마저 바뀌어요.", 'Renat Table 설치') | Out-Null }
   Note '설치 끝 — 앱을 켜요'
   if (-not $NoLaunch) { Start-Process -FilePath $exe -WorkingDirectory $Dest }
   Start-Sleep -Seconds 2
