@@ -36,7 +36,7 @@ function candidates(fs, base) {
  * @param {{ dir: string, fs: typeof import('node:fs') }} o dir = 앱 관리 폴더(blend-store.cjs와 같은 곳)
  * @param {{ project?: unknown, copies?: unknown }} payload
  */
-async function bringNear({ dir, fs }, payload) {
+async function bringNear({ dir, fs, base = null }, payload) { // base: 찾을 폴더(없으면 작품 파일 폴더) — 앱에 든 예시 작품은 작품 폴더 맨 위(example-works.cjs)
   try {
     const project = payload && payload.project, copies = payload && payload.copies;
     if (typeof project !== 'string' || !project || !path.isAbsolute(project) || !project.toLowerCase().endsWith('.json')) return { status: 'error', why: '작품 파일 경로를 몰라요' };
@@ -60,7 +60,7 @@ async function bringNear({ dir, fs }, payload) {
       if (!COPY.test(copy)) { results.push({ copy, state: 'missing', mismatched: [] }); continue; }
       const dest = path.join(dir, copy);
       if (fs.existsSync(dest)) { results.push({ copy, state: 'have' }); continue; }
-      near ??= candidates(fs, path.dirname(project));
+      near ??= candidates(fs, base || path.dirname(project));
       const want = copy.slice(0, 64), mismatched = [];
       let hit = null;
       for (const c of near) { if ((await fp(c)) === want) { hit = c; break; } mismatched.push(c.name); }

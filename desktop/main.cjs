@@ -412,6 +412,7 @@ const getBlendStore = () => (blendStore ??= createBlendStore({
 }));
 // OPEN-BLEND-NEAR-01: near = 작품 파일 옆 .blend 중 지문 같은 것만 사본으로(blend-near.cjs)
 const blendDir = () => path.join(app.getPath('userData'), 'blend-scenes');
+require('./example-works.cjs').wireMain({ ipcMain, assertTrustedFrame, fs, blendDir }); // LIB-PROJECTS-01
 const getMeshGc = require('./blend-mesh-gc.cjs').wireMain({ ipcMain, assertTrustedFrame, app, blendDir, libraryDir, store: () => blendStore }); // D8-CKPT-LIFE
 for (const [ch, f] of Object.entries({ request: (p) => getBlendStore().request(p), import: (p) => getBlendStore().importScene(p), 'adopt-file': (p) => getBlendStore().adoptFile(p), analyze: (p) => getBlendStore().analyze(p), 'render-image': (p) => getBlendStore().renderImage(p), reset: () => getBlendCar().reset(), near: (p) => require('./blend-near.cjs').bringNear({ dir: blendDir(), fs }, p) })) ipcMain.handle(`cw:blend-${ch}`, (event, payload) => { assertTrustedFrame(event); return f(payload); });
 // AI-ATTACH-01(사용자 11-20 23:03): 첫 짓기 첨부 — 열기 창에서 고른 파일의 사본만 userData/ai-attach에(원본은 읽기만 · 화면은 이름만 앎)

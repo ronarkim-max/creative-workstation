@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
   blendRequest: payload => ipcRenderer.invoke('cw:blend-request', payload),
   blendReset: () => ipcRenderer.invoke('cw:blend-reset'),
   blendImport: payload => ipcRenderer.invoke('cw:blend-import', payload),
+  exampleList: () => ipcRenderer.invoke('cw:example-list'), // LIB-PROJECTS-01: 앱에 든 예시 작품(라이브러리 '프로젝트')
+  exampleOpen: id => ipcRenderer.invoke('cw:example-open', id),
   blendAdoptFile: payload => ipcRenderer.invoke('cw:blend-adopt-file', payload), // D8-A: Blender 창에서 고쳐 저장한 .blend를 그대로 새 사본으로(그 파일은 읽기만)
   blendAnalyze: payload => ipcRenderer.invoke('cw:blend-analyze', payload),
   blendRenderImage: payload => ipcRenderer.invoke('cw:blend-render-image', payload),

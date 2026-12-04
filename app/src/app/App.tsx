@@ -3,6 +3,7 @@ import { appAudio } from './shared-audio.ts'
 import { filmCommand } from './export-film.ts'
 import { openErrorMessage } from './open-error.ts'
 import { bringNearScenes } from './blend-near.ts'
+import { openExample, type NearFor } from './library-projects-open.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
 import { AppToTdRelay } from './app-to-td.ts'
 import { AudioSelect } from './audio-select.tsx'
@@ -379,12 +380,13 @@ function WorkspaceApp() {
       return true
     } catch (e) { setError(e instanceof Error ? e.message : '저장할 수 없습니다.'); return false }
   }
-  const load = (file: File | undefined) => {
+  const load = (file: File | undefined, nearFor?: NearFor) => {
     if (!file) return
-    if (mode === 'b' && experiment) { void loadNow(file); return } // 실험 쪽 열기는 원래 작품을 바꾸지 않음
-    safety.guard('파일 열기', () => { void loadNow(file) })
+    if (mode === 'b' && experiment) { void loadNow(file, nearFor); return } // 실험 쪽 열기는 원래 작품을 바꾸지 않음
+    safety.guard('파일 열기', () => { void loadNow(file, nearFor) })
   }
-  const loadNow = async (file: File) => {
+  const openProject = (id: string) => { setLibraryOpen(false); void openExample(id, load, setError) } // LIB-PROJECTS-01
+  const loadNow = async (file: File, nearFor?: NearFor) => {
     const request = ++loadRequest.current, revision = store.getCommittedState().revision
     const isCurrent = () => request === loadRequest.current && activeStore.current === store
     if (store.getSnapshot().gesture) { setError('조절을 끝내거나 취소한 뒤 파일을 여세요.'); return }
@@ -396,7 +398,7 @@ function WorkspaceApp() {
         setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return
       }
       const result = parseProject(text); if (!result.ok) { setError(openErrorMessage(result.error)); return }
-      const near = await bringNearScenes(file, result.document); if (!isCurrent()) return; if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) { setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return } // OPEN-BLEND-NEAR-01: 없는 장면 사본은 작품 파일 옆 같은 지문 .blend에서
+      const near = await (nearFor ? nearFor(result.document) : bringNearScenes(file, result.document)); if (!isCurrent()) return; if (store.getSnapshot().gesture || store.getCommittedState().revision !== revision) { setError('파일을 읽는 동안 작품이 변경됐습니다. 변경을 보존했습니다. 필요하면 파일을 다시 여세요.'); return } // OPEN-BLEND-NEAR-01: 없는 장면 사본은 작품 파일 옆 같은 지문 .blend에서
       const replacement = createDocumentStore(result.document); pdMigrateOnOpen(replacement, notify) // RUE P2
       if (mode === 'b' && experiment) setExperiment({ ...experiment, store: replacement })
       else { setOriginal(replacement); setExperiment(null); setMode('a') }
@@ -749,7 +751,7 @@ function WorkspaceApp() {
         {started && treeOpen && (versions.length > 0 || extCopies.length > 0) && <VersionTree side={sideBySide} original={original.getCommittedState().document} versions={versions} currentId={mode === 'b' ? versionId : null} onChoose={v => { setSideBySide(false); chooseVersion(v) }} onClose={() => setTreeOpen(false)} onMerge={v => { setMerging(v); setTreeOpen(false) }} onStar={v => setVersions(list => list.map(x => x.id === v.id ? { ...x, starred: !x.starred } : x))} />}
         {started && merging && versions.includes(merging) && <MergePanel key={merging.id} version={merging} original={original} onClose={() => setMerging(null)} onDone={m => { setMerging(null); notify(m) }} onAIVersion={(doc, name, note) => { const c = original.getCommittedState(), base = Object.freeze({ document: structuredClone(c.document), revision: c.revision }), v: Version = { id: `ver-${crypto.randomUUID()}`, name, experiment: Object.freeze({ base, store: createDocumentStore(doc) }), startT: 0, sourceId: null, parentId: null, createdAt: Date.now() }; setVersions(list => [...list, v]); notify(`AI 보정안을 새 버전으로 · ${note.slice(0, 160)}`) }} />}
         {started && <div className="stage-actions"><SpeakPick onSpeak={speak} /><button aria-pressed={libraryOpen} onClick={() => setLibraryOpen(o => !o)} title="라이브러리 (L)">라이브러리</button><SoundToggle voice={voice} project={snapshot.document} onTear={tearSound} />{!sideBySide && <AudioSelect voice={voice} project={snapshot.document} revision={snapshot.committedRevision} onShowNode={id => { workspace.setSelection([id]); setView('split') }} onTorn={(item) => { const error = library.add(item); notify(error ?? `소리 구간에서 뜯었어요 · ${item.name}`) }} />}{!selectionSize(objSel) && !sideBySide && <PickHint front={frontPicture} project={snapshot.document} />}{frontPicture && !sideBySide && (frontPicture === 'td' ? tdStructure : blenderStructure) && <button onClick={() => { structureTabRequest.open(frontPicture); setView('structure') }} title="이 화면을 만드는 앱의 편집 탭 열기 — 앱은 뒤에서 계속 실행·연결">이 화면 세부 수정</button>}</div>}
-        {libraryOpen && <LibraryDrawer library={library} onInvent={(c, item) => { const ops = candidateOps(store.getCommittedState().document, c); if (!ops) return; const r = store.dispatch(transaction(ops, `다른 원리 후보 넣기 · ${item.name}`)); if (r.ok) { notify(`넣었어요 · ${c.label} — 재구성 후보예요(원래 원리 아님). 구조에서 이어 보세요`); setView('split') } else setError(r.error.message) }} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} onPasteFragment={pasteFragment} onAssembleFragment={assembleFragment} project={snapshot.document} recorder={simLive.recorder instanceof TrajectoryRecorder ? simLive.recorder : null} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? askPlugExternal : undefined} />}
+        {libraryOpen && <LibraryDrawer library={library} onOpenProject={window.creativeConnections?.exampleOpen ? openProject : undefined} onInvent={(c, item) => { const ops = candidateOps(store.getCommittedState().document, c); if (!ops) return; const r = store.dispatch(transaction(ops, `다른 원리 후보 넣기 · ${item.name}`)); if (r.ok) { notify(`넣었어요 · ${c.label} — 재구성 후보예요(원래 원리 아님). 구조에서 이어 보세요`); setView('split') } else setError(r.error.message) }} onClose={() => setLibraryOpen(false)} onNotice={notify} onPlug={(item, targetId) => plug(item, undefined, '', targetId)} onPasteRule={pasteRule} onPasteScene={pasteScene} onPasteFragment={pasteFragment} onAssembleFragment={assembleFragment} project={snapshot.document} recorder={simLive.recorder instanceof TrajectoryRecorder ? simLive.recorder : null} targets={plugTargets(snapshot.document)} onPreview={(item) => { setPreviewItem(item); setLibraryOpen(false) }} onRestart={restartFrom} onPlugExternal={window.creativeConnections?.tdPlug || window.creativeConnections?.blenderPlug ? askPlugExternal : undefined} />}
         {started && meshMissing && view === 'result' && !libraryOpen && !sideBySide && !startOpen && <MeshPanel title={meshTitle} project={snapshot.document} store={store} missing={meshMissing} onRebuild={beginMesh} onClose={() => setMeshMissing(null)}
           onOpen={(pr) => { setView('structure'); if (pr !== 'app') structureTabRequest.open(pr === 'live' ? 'ableton' : pr) }} />}
         {started && fourReport && !!snapshot.document.composition.nodes['node-four-swarm'] && view === 'result' && !libraryOpen && !selectionSize(objSel) && !sideBySide && !startOpen && <FourPanel report={fourReport} relay={relay} appInTd={appInTd} onAppInTd={setAppInTd} onRebuild={beginFour} onClose={() => setFourReport(null)}

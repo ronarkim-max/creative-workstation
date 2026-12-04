@@ -20,6 +20,9 @@ export type AutosaveSlot = 'autosave' | 'previous' | 'versions' | 'previous-vers
 /** FX-05 샘플 사본 답(desktop/sample-store.cjs) */
 export type SampleStoreResult = { status: 'kept'; sha256: string; bytes: number; path?: string; remembered?: boolean; why?: string } | { status: 'ok'; from: 'copy' | 'source'; bytes: Uint8Array } | { status: 'dropped'; removed?: number; why?: string } | { status: 'changed' | 'missing' | 'rejected' | 'too-big' | 'error'; why: string }
 export interface CreativeConnections {
+  /** LIB-PROJECTS-01: 앱에 든 예시 작품(라이브러리 '프로젝트') — 화면은 id만 · 여는 글과 장면 사본 가져온 결과(blend-near와 같은 꼴) */
+  exampleList?(): Promise<{ status: 'ok'; items: { id: string; name: string; about: string }[] }>
+  exampleOpen?(id: string): Promise<{ status: 'ok'; name: string; text: string; near: import('./blend-bridge.ts').BlendNearReply | null } | { status: 'error'; why: string }>
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
