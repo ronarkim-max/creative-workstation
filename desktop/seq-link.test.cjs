@@ -82,3 +82,14 @@ test('CM-QJS-PKG-01 묶음: Windows 묶기가 QuickJS를 resources/app/node_modu
     assert.ok(findQuickJs(nm), '묶인 자리에서 찾음');
   } finally { fs.rmSync(app, { recursive: true, force: true }); }
 });
+
+// CM-JOURNAL-WHY-01 · CM-MUSIC-OPS-01 (PC 12-04: app.music.apply 실패가 이유 없이 'tool-error'로만 보였음 · Code Mode엔 시퀀서 연산 말 목록이 없었음)
+test('CM-JOURNAL-WHY-01 카드 journal에 실패 이유 글이 함께 · CM-MUSIC-OPS-01 app.music.apply 설명에 app_music 연산 목록', () => {
+  const { runView } = require('./cm-create.cjs');
+  const journal = { get: () => ({ calls: [{ callId: 'c1', capability: 'app.music.apply', route: 'native', effect: 'write-owned', status: 'failed', error: { code: 'tool-error', detail: '후보에 안 넣었어요(작품 그대로): 시퀀서 후보: 모르는 연산 addTrack' } }] }) };
+  const v = runView({ runId: 'r1', state: 'preview', tx: { state: 'preview' } }, journal);
+  assert.match(v.journal[0].error, /^tool-error: .*모르는 연산 addTrack/);
+  const cap = require('./cm-candidates.cjs').CAND_CAPS.find((c) => c.id === 'app.music.apply');
+  for (const w of ['op:"bpm"', 'op:"track"', 'op:"pattern"', 'op:"clip"', 'notes = [{at,dur,pitch']) assert.ok(cap.description.includes(w), w);
+  assert.match(cap.example, /op: "clip".*notes/);
+});

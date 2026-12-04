@@ -14,7 +14,9 @@
  * 넣지 않음: pd_send_message·pd_set_dsp(external-side-effect — 소리가 바로 나감, 후보 개념 없음).
  */
 const C = require('./cm-contract.cjs');
-const { RECIPES } = require('./ai-mcp-app.cjs');
+const { RECIPES, APP_TOOLS } = require('./ai-mcp-app.cjs');
+// CM-MUSIC-OPS-01(PC 12-04: Code Mode 안에서 app.music.apply가 두 번 실패 — 직접 길 app_music의 연산 말 목록이 Code Mode 쪽엔 없었음): 같은 설명을 그대로
+const MUSIC_OPS = (APP_TOOLS.find((t) => t.name === 'app_music') || { description: '' }).description.replace(/^[^—]*— /, '');
 const { pdDirectFudi, pdLegacyOps } = require('./ai-mcp-pd.cjs');
 
 const L = (timeoutMs, maxBytes = 140000) => ({ timeoutMs, maxBytes });
@@ -38,8 +40,8 @@ const CAND_CAPS = Object.freeze([
   base({ id: 'app.music.apply', tool: 'app_music', app: 'app', ownership: 'app:work-candidate',
     inputSchema: { type: 'object', additionalProperties: false, required: ['ops'], properties: { ops: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object' } } } },
     lower: (a) => ({ ops: a.ops }),
-    example: 'await tools.call("app.music.apply", { ops: [{ op: "track", preset: "kick", as: "k" }, { op: "pattern", track: "$k", steps: "x...x...x...x..." }] })',
-    description: '시퀀서(편곡) 연산 묶음(직접 app_music과 같은 말)을 후보로 — run 안 부름끼리 "$별명"이 이어짐 · 채택 = 작품 명령 한 칸(같은 편집 함수 applyMusicOps)' }),
+    example: 'await tools.call("app.music.apply", { ops: [{ op: "bpm", bpm: 120 }, { op: "track", preset: "kick", name: "kick", as: "k" }, { op: "pattern", track: "$k", steps: "x...x...x...x..." }, { op: "track", preset: "bass", name: "bass", as: "b" }, { op: "clip", track: "$b", start: 0, length: 16, notes: [{ at: 0, dur: 1, pitch: 36 }, { at: 4, dur: 1, pitch: 43 }] }] })  // 실패하면 답 error.detail에 이유',
+    description: `시퀀서(편곡) 연산 묶음(직접 app_music과 같은 말)을 후보로 — run 안 부름끼리 "$별명"이 이어짐 · 채택 = 작품 명령 한 칸(같은 편집 함수 applyMusicOps). ${MUSIC_OPS}` }),
   base({ id: 'pd.patch.apply', tool: 'pd_apply', app: 'pd', ownership: 'pd:track-candidate', revisionApp: 'app', limits: L(60000),
     inputSchema: { type: 'object', additionalProperties: false, required: ['ops'], properties: { ops: { type: 'array', minItems: 1, maxItems: 20000 }, spec: SPEC } },
     lower: (a) => ({ ops: a.ops, ...(a.spec ? { spec: a.spec } : {}) }),

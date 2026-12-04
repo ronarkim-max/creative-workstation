@@ -119,7 +119,7 @@ function runView(out, journal) {
     parts,
     wrote: calls.filter((c) => c.effect && c.effect !== 'read').map((c) => ({ capability: c.capability, app: c.app, status: c.status })),
     read: [...new Set(calls.filter((c) => c.effect === 'read' && c.status === 'ok').map((c) => c.capability))],
-    journal: calls.slice(0, 60).map((c) => ({ callId: c.callId, capability: c.capability, route: c.route, effect: c.effect, status: c.status, ...(c.error ? { error: c.error.code } : {}) })),
+    journal: calls.slice(0, 60).map((c) => ({ callId: c.callId, capability: c.capability, route: c.route, effect: c.effect, status: c.status, ...(c.error ? { error: c.error.detail ? `${c.error.code}: ${String(c.error.detail).slice(0, 300)}` : c.error.code } : {}) })), // CM-JOURNAL-WHY-01(PC 12-04: 카드가 'failed · tool-error'만 보여 실패 이유를 알 수 없었음) — 이유 글도 함께
     // 프로그램이 돌려준 값 = 실제 읽은 것(read)에서 프로그램이 **계산한 것** — 실제 생성 구조가 아니라 추정·재구성으로 표시(설계 8절 (5))
     derived: out.worker && out.worker.value !== undefined ? { fidelity: 'derived', value: JSON.stringify(out.worker.value ?? null).slice(0, 4000) } : null,
   };
