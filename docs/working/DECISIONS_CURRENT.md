@@ -1,4 +1,13 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-12-04 16:20 — PC 실측으로 찾은 Code Mode 결함 4개 고침 (FIX-OR-FEATURE-01 "코드로" 상시 답 · IMPLEMENTED · TESTED 컨테이너 + PC P68~P71)
+- 사용자 원문: "아직 안 한 것 끝내놔"(실제 PC에서 Claude 첫 짓기 · 시퀀서 ↔ TD/Max).
+- **CM-QJS-PKG-01**: 설치본에 QuickJS가 없어 AI 프로그램(Code Mode)이 늘 "QuickJS 파일이 없어요"로 거절 → `tools/package-windows.sh`가 resources/app/node_modules에 QuickJS 3묶음(약 4MB)을 넣음. PC P68: 프로그램이 실제로 돎.
+- **CM-JOURNAL-WHY-01**: 카드 실행 기록이 'failed · tool-error'만 보여 줬음 → 이유 글도 함께(`cm-create.cjs` runView).
+- **CM-MUSIC-OPS-01**: Code Mode `app.music.apply` 설명에 직접 길 `app_music`의 연산 목록 + 킥·베이스 예.
+- **CM-FWD-01**(독립 검토 OK): 메인 다리 `app-work-main.cjs`가 cm- 질문에서 steps만 넘기고 **music·pd·ext·blender.pin을 버렸음** → PC에서 시퀀서 후보가 늘 "후보가 비었어요", 앱 안 Pd 후보도 화면에 안 감, Max/TD만 채택하면 실행 취소 칸이 안 생김. 같은 한도로 넘김(화면이 다시 검사). PC P70: `app.music.apply(ok)` · 채택 → kick·bass 트랙.
+- **CM-SEQ-LINK-01**(독립 검토 → 범위 좁힘): Code Mode로 **빈 시퀀서에 트랙이 처음 들어오면** 박·음(beat·note → TD·Max)·대역 보내기도 같은 채택 한 칸에(`seqLinkMusic` — 첫 짓기 끝 잇기와 같은 함수). 이미 트랙이 있으면 잇지 않음(사람이 끊은 연결을 되살리지 않게).
+- PC 결과(P71 da04a49): 후보 요약 "시퀀서: 템포 120 · 트랙 kick · bass … · 시퀀서 → touchdesigner·max 잇기" · TD는 `/cw_probe/seq_beat`로 킥 번쩍임 · `/cw_probe/band_low`로 붉기를 지음. P70에서 대역 보내기 실측: 재생 중 크기 0.51 · 저음 0.71 · 보냄 TD 115 · Max 115. **P71 채택 뒤 Outputs 숫자는 PC 쪽 확인 못 함**(사용자가 PC를 쓰는 중이라 조작 멈춤).
+
 ## 2026-12-04 15:38 — LIB-PROJECTS-01 라이브러리 '프로젝트' · BAND-LINK-01 소리 크기·대역 반응 (USER_APPROVED 요청 · IMPLEMENTED · TESTED 컨테이너)
 - 사용자 원문: "그 라이브러리에서 프로젝트 선택할 수 있게 하자. 프로젝트 선택할 수 있는 거에다가 일단 예시작품 5개 넣어놓고 … 소리 크기나 주파수 대역별로 해가지고 특정 대역의 소리가 커지면은 거기에 반응한다던가 이런 식으로 연결하는 걸 만들면 좋을 것 같아".
 - **LIB-PROJECTS-01**: 라이브러리 맨 위 '프로젝트' = 앱에 든 예시 작품 5개(`desktop/example-works.cjs` · cw:example-list/open). 여는 길 = 작품 파일 열기(검사·직전 작업·실행 취소) · 3D 장면 사본은 예시 폴더의 같은 지문 .blend에서(blend-near · base = 예시 폴더 맨 위). 예시 원본은 읽기만. ASSUMPTION LIB-PROJ-ONLY-EXAMPLES: 지금 목록은 예시 5개뿐(사람 작품 목록·최근 작품은 다음 — "일단").
