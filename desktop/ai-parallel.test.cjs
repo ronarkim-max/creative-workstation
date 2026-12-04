@@ -143,3 +143,17 @@ test('DESIGN-VERIFY-01: needed:false·TD 밖 프로그램은 재지 않음(verif
   assert.match(partSystem('td'), /ONLY \/cw_probe\/out_picture[\s\S]*td_measure/);
   assert.doesNotMatch(partSystem('max'), /td_measure/);
 });
+
+test('DESIGN-VERIFY-01 검토: 재기 쪽 문제(TD 끊김·신호 없음)는 고쳐 묻지 않음 · 고쳐 묻는 중 사람이 멈추면 "멈춤"', async () => {
+  const { parts, asked } = vparts({ answers: [TD_ANS(CK)], measures: [{ ok: false, why: 'TD의 /cw_probe에 band_low 신호가 없어요', results: [] }] });
+  const r = await parts.ask({ app: 'td', request: 'x', deepMs: 300000 });
+  assert.equal(asked.length, 1); assert.equal(r.verify.ok, false); assert.match(r.verify.why, /신호가 없어요/);
+  let n = 0;
+  const p2 = createParts({
+    runner: () => async () => { if (n++) throw new Error(STOPPED_TEXT); return { message: { content: TD_ANS(CK) } }; },
+    prepare: async () => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => ({ writes: { td: 1 } }) }),
+    measure: async () => FAIL, stoppedText: STOPPED_TEXT,
+  });
+  const s = await p2.ask({ app: 'td', request: 'x', deepMs: 300000 });
+  assert.equal(s.status, 'error'); assert.equal(s.why, STOPPED_TEXT);
+});

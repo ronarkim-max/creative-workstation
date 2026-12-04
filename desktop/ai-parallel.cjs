@@ -67,7 +67,8 @@ function repairText(results, why) {
   return `The app measured the SHOWN picture (/cw_probe/out_picture) after your answer:\n${lines.join('\n')}${why ? `\n(measure problem: ${why})` : ''}\nFix the network so every FAIL part really shows in the shown picture (td_build; keep what passes), call td_measure until all pass, then answer the same JSON again (with checks).`;
 }
 const REPAIR_MIN_MS = 90000;
-function createParts({ runner, prepare, measure = null, now = Date.now }) {
+function createParts({ runner, prepare, measure = null, now = Date.now, stoppedText = null }) {
+  const stopped = (e) => !!stoppedText && e && e.message === stoppedText;
   const live = new Set();
   const run = runner({ set: (f) => live.add(f), clear: (f) => live.delete(f) });
   async function ask(input) {
@@ -84,15 +85,18 @@ function createParts({ runner, prepare, measure = null, now = Date.now }) {
     try {
       const messages = [{ role: 'system', content: partSystem(o.app) }, { role: 'user', content: JSON.stringify({ request: o.request }) }];
       let reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: o.deepMs, part: partNote(o.deepMs) });
-      // DESIGN-VERIFY-01: TD는 답을 믿지 않고 앱이 보이는 그림을 다시 잼 → 안 맞으면 같은 부름을 한 번 이어서 고침(시간이 남을 때만) → 다시 잼
+      // DESIGN-VERIFY-01: TD는 답을 믿지 않고 앱이 보이는 그림을 다시 잼 → 설계가 안 맞으면 측정 숫자를 붙여 한 번 더 부름(시간이 남을 때만) → 다시 잼
       let verify = null;
       if (o.app === 'td' && measure) {
         verify = await verifyTd(reply.message.content);
         const left = o.deepMs - (now() - t0);
-        if (verify && !verify.ok && verify.needed && left >= REPAIR_MIN_MS) {
+        // 검토 반영: 고쳐 묻기는 설계가 안 맞다고 **잰** 때(또는 잴 약속이 없을 때)만 — 재기 쪽 문제(TD 끊김·신호 없음)로 부름을 더 쓰지 않음
+        const designFail = verify && verify.needed && !verify.ok && (verify.noChecks || ((verify.results || []).length > 0 && verify.results.some((x) => !x.ok)));
+        if (designFail && left >= REPAIR_MIN_MS) {
           messages.push({ role: 'assistant', content: reply.message.content }, { role: 'user', content: repairText(verify.results, verify.why) });
           const ms = Math.max(60000, left - 15000);
-          const again = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: ms, part: partNote(ms) }).catch(() => null);
+          // 새 CLI 부름 하나(앞 대화·측정 숫자를 이어 붙임 · 같은 MCP 다리) — 고쳐 묻기는 한 번만 · 사람이 멈추면 '멈춤' 그대로
+          const again = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: ms, part: partNote(ms) }).catch((e) => { if (stopped(e)) throw e; return null; });
           if (again) { reply = again; verify = { ...(await verifyTd(reply.message.content)), repaired: true }; } else verify = { ...verify, repairFailed: true };
         }
       }
@@ -108,7 +112,7 @@ function createParts({ runner, prepare, measure = null, now = Date.now }) {
     let j = null;
     try { j = JSON.parse(content); } catch { /* 아래 */ }
     if (!j || j.needed === false) return { needed: false, ok: true };
-    if (!Array.isArray(j.checks) || !j.checks.length) return { needed: true, ok: false, results: [], why: '설계 부분마다 잴 약속(checks)이 답에 없어요 — 보이는 그림이 설계대로인지 확인 못 함' };
+    if (!Array.isArray(j.checks) || !j.checks.length) return { needed: true, ok: false, noChecks: true, results: [], why: '설계 부분마다 잴 약속(checks)이 답에 없어요 — 보이는 그림이 설계대로인지 확인 못 함' };
     const r = await measure(j.checks).catch((e) => ({ ok: false, why: e.message, results: [] }));
     const results = r.results || [];
     return { needed: true, ok: !!r.ok && results.length > 0 && results.every((x) => x.ok), results, ...(r.why ? { why: r.why } : {}) };

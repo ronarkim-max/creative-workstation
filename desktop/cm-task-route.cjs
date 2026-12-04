@@ -67,7 +67,7 @@ const isCm = (name) => String(name).startsWith('cm_');
 const MEASURE_TOOLS = new Set(['td_measure']);
 /** 읽기 도구(이름 꼴 — 등록부가 없어도) · 결과 불명 쓰기를 확인하는 데 씀 */
 // 읽기 = 그 앱의 지금 상태를 돌려주는 도구(검토 3차: pd_init 같은 초기화는 확인이 아님 — 빼고, max_check_signal_safety도 상태 확인이 아니라 뺌)
-const READ_RX = /_(?:get|read|list|info|inspect|status|search|describe|find|query)(?:_|$)|_get$|^td_(?!build)|^pd_read|^max_get/;
+const READ_RX = /_(?:get|read|list|info|inspect|status|search|describe|find|query)(?:_|$)|_get$|^td_(?!build|measure)|^pd_read|^max_get/;
 const isRead = (name) => READ_RX.test(String(name)) && !/execute|build|apply|create|connect|set|add|remove|delete|send|run_code/.test(String(name).replace(/^td_get.*$/, 'td_get'));
 
 /**

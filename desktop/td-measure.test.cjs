@@ -8,15 +8,16 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { tdMeasure, readChecks } = require('./td-measure.cjs');
 
 const py = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import numpy']).status === 0);
-function fakeHub(model, { failRead = false } = {}) {
+function fakeHub(model, { failRead = false, missing = '', seed = null } = {}) {
   const state = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tdm-')), 's.json');
+  if (seed) fs.writeFileSync(state, JSON.stringify(seed));
   const calls = [];
   const hub = async (body) => {
     calls.push(body.args.code);
     if (failRead && /numpyArray/.test(body.args.code)) return { ok: false, error: 'TD 답 없음' };
     const driver = `import sys\nsys.path.insert(0, ${JSON.stringify(path.join(__dirname, 'fixtures'))})\nimport fake_td_measure as T\nexec(open(sys.argv[1], encoding='utf-8').read(), {'op': T.op})`;
     const f = state + `.${calls.length}.py`; fs.writeFileSync(f, body.args.code);
-    const r = spawnSync(py, ['-I', '-c', driver, f], { encoding: 'utf8', env: { ...process.env, FAKE_TD_STATE: state, FAKE_TD_MODEL: model } });
+    const r = spawnSync(py, ['-I', '-c', driver, f], { encoding: 'utf8', env: { ...process.env, FAKE_TD_STATE: state, FAKE_TD_MODEL: model, FAKE_TD_MISSING: missing } });
     return r.status === 0 ? { ok: true, text: r.stdout } : { ok: true, isError: true, text: r.stderr };
   };
   return { hub, calls, state: () => JSON.parse(fs.readFileSync(state, 'utf8')) };
@@ -57,4 +58,35 @@ test('약속 검사: 모르는 신호·잴 값은 거절(TD에 아무것도 안 
   assert.match(readChecks([]).error, /1~8/);
   let n = 0; const r = await tdMeasure(async () => { n++; return { ok: true, text: '{}' }; }, [{ part: 'x', signal: 'nope', measure: 'red', expect: 'up' }]);
   assert.equal(r.ok, false); assert.equal(n, 0);
+});
+
+test('검토: 박마다 1 → 0.6초 감쇠하는 반응도 잡음(1 뒤 여러 번 읽음)', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const r = await tdMeasure(fakeHub('decay').hub, [CHECKS[0]], { wait: 800 });
+  assert.equal(r.results[0].ok, true, r.results[0].text);
+});
+test('검토: 단색(1채널) 그림도 읽음 · 흑백이면 붉게는 안 맞음', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const r = await tdMeasure(fakeHub('mono').hub, CHECKS, fast);
+  assert.equal(r.why, undefined); assert.deepEqual(r.results.map((x) => x.ok), [true, false]);
+});
+test('검토: 예전 연결이라 신호가 없으면 설계 탓으로 안 함(why) · 되돌림', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const f = fakeHub('good', { missing: 'band_low' });
+  const r = await tdMeasure(f.hub, CHECKS, fast);
+  assert.equal(r.ok, false); assert.match(r.why, /band_low 신호가 없어요/); assert.deepEqual(r.results.map((x) => x.ok), [true], '있는 신호(seq_beat)는 잼 · 없는 것은 판정 안 함');
+  assert.equal(f.state().rx, true);
+});
+test('검토: 앞 재기가 끊겨 남은 붙잡기(받기 꺼짐·0/1)는 시작할 때 먼저 원래대로', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const v = { seq_beat: 1, seq_note: 0, band_level: 0, band_low: 1, band_mid: 0, band_high: 0, sound: 0, surface: 0, swarm: 0, wind: 0, particles: 0, fm: 0, hesitate: 0, amount: 0, motion: 0 };
+  const orig = Object.fromEntries(Object.keys(v).map((k) => [k, 0.7]));
+  const f = fakeHub('good', { seed: { v, rx: false, st: { cw_meas_hold: { rx: true, v: orig } } } });
+  const r = await tdMeasure(f.hub, [CHECKS[0]], fast);
+  assert.equal(r.ok, true); assert.equal(f.state().v.band_low, 0.7, '남은 붙잡기의 원래 값'); assert.equal(f.state().rx, true);
+});
+test('검토: 동시에 두 번 불러도 차례로(서로의 신호를 덮지 않음)', { skip: !py && '파이썬+numpy 없음' }, async () => {
+  const f = fakeHub('good');
+  let live = 0, peak = 0;
+  const hub = async (b, ms) => { live++; peak = Math.max(peak, live); try { return await f.hub(b, ms); } finally { live--; } };
+  const [a, b] = await Promise.all([tdMeasure(hub, [CHECKS[0]], fast), tdMeasure(hub, [CHECKS[1]], fast)]);
+  assert.equal(a.ok && b.ok, true); assert.equal(peak, 1);
+  const rs = f.calls.map((c, i) => (/restored/.test(c) ? i : -1)).filter((i) => i >= 0);
+  assert.equal(rs.length, 4); assert.equal(rs[2], rs[1] + 1, '첫 재기의 끝 되돌림 바로 다음이 둘째의 시작 되돌림');
 });

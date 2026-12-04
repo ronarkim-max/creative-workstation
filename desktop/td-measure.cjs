@@ -45,11 +45,14 @@ if p.fetch('cw_meas_hold', None, search=False) is None:
     p.store('cw_meas_hold', {'rx': bool(rx.par.active) if rx is not None else False, 'v': {k: float(p.op(k).par.value0) for k in names if p.op(k) is not None and hasattr(p.op(k).par, 'value0')}})
 if rx is not None:
     rx.par.active = False
+missing = []
 for k in names:
     o = p.op(k)
     if o is not None and hasattr(o.par, 'value0'):
         o.par.value0 = float(vals.get(k, 0.0))
-print(json.dumps({'ok': True}))`;
+    else:
+        missing.append(k)
+print(json.dumps({'ok': True, 'missing': missing}))`;
 }
 /** 보이는 그림(out_picture) 통계 */
 const READ_CODE = `import json
@@ -58,6 +61,11 @@ a = o.numpyArray(delayed=False) if o is not None else None
 if a is None or a.size == 0:
     print(json.dumps({'ok': False, 'why': 'out_picture를 못 읽음'}))
 else:
+    import numpy as np
+    if a.ndim == 2:
+        a = a[..., None]
+    if a.shape[2] < 3:
+        a = np.repeat(a[..., :1], 3, axis=2)
     sy = max(1, a.shape[0] // 90); sx = max(1, a.shape[1] // 160)
     a = a[::sy, ::sx, :3]
     r = a[..., 0]; g = a[..., 1]; b = a[..., 2]
@@ -98,9 +106,23 @@ function judge(c, a, b) {
  * 재기: hub(body, ms) = connections-mcp hubRequest · 답 { ok, results:[{part, ok, text, …}] } 또는 { ok:false, why }.
  * sleep·wait는 시험용.
  */
-async function tdMeasure(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+/** 검토 반영: 같은 앱 안의 재기는 한 번에 하나(두 재기가 서로의 신호를 덮거나 되돌리지 않게 — 에이전트의 td_measure와 앱의 다시 재기 모두 이 줄) */
+let queue = Promise.resolve();
+function tdMeasure(hub, rawChecks, opts = {}) {
+  const job = queue.then(() => measureOnce(hub, rawChecks, opts), () => measureOnce(hub, rawChecks, opts));
+  queue = job.catch(() => null);
+  return job;
+}
+/** 1로 놓은 뒤 읽는 때(ms, 누적) — 박마다 1 → 감쇠하는 반응(Trigger·Lag)도 잡게 여러 번 읽고 기대 방향으로 가장 크게 벗어난 것을 씀 */
+const READ_AT = Object.freeze([100, 300, 800]);
+function best(c, a, reads) {
+  const score = (b) => { const j = judge(c, a, b); const d = (j.after ?? 0) - (j.before ?? 0); return c.measure === 'change' ? Math.max(...STATS.map((k) => Math.abs(b[k] - a[k]))) : c.expect === 'up' ? d : -d; };
+  return reads.reduce((x, y) => (score(y) > score(x) ? y : x));
+}
+async function measureOnce(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), deadlineMs = 60000, now = Date.now } = {}) {
   const rc = readChecks(rawChecks);
   if (rc.error) return { ok: false, why: rc.error };
+  const end = now() + deadlineMs;
   const py = async (code) => {
     const r = await hub({ server: 'td', tool: 'execute_code', args: { code }, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
     if (!r || !r.ok || r.isError) throw new Error(String((r && (r.error || r.text)) || 'TD 답 없음').slice(0, 300));
@@ -112,10 +134,17 @@ async function tdMeasure(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new P
   const results = [];
   let why = null;
   try {
+    await py(RESTORE_CODE); // 검토 반영: 앞에서 재다가 끊겨 남은 붙잡기(받기 꺼짐·0/1 값)를 먼저 원래대로
+    const base = await py(setCode({}));
+    const missing = new Set(base.missing || []);
     for (const c of rc.checks) {
+      if (missing.has(c.signal)) { why = `TD의 /cw_probe에 ${c.signal} 신호가 없어요(예전 연결 — 앱이 다시 연결하면 생김) · 설계 탓이 아님`; break; }
+      if (now() > end) { why = `재는 시간(${Math.round(deadlineMs / 1000)}초)을 넘어 나머지 ${rc.checks.length - results.length}개는 못 잼`; break; }
       await py(setCode({})); await sleep(wait); const a = await py(READ_CODE);
-      await py(setCode({ [c.signal]: 1 })); await sleep(wait); const b = await py(READ_CODE);
-      results.push(judge(c, a, b));
+      await py(setCode({ [c.signal]: 1 }));
+      const reads = [];
+      let t = 0; for (const at of (wait ? READ_AT : [0])) { await sleep(at - t); t = at; reads.push(await py(READ_CODE)); }
+      results.push(judge(c, a, best(c, a, reads)));
     }
   } catch (e) { why = `재다가 멈춤: ${e.message}`; }
   finally {
