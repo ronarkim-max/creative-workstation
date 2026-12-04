@@ -21,7 +21,7 @@ function AttachRow() {
 }
 
 /** 처음 켜면 보이는 시작 카드: 구조부터 랜덤 생성 / 추천(규칙 기반, 실제 AI 아님) / 다시 굴리기 / 일부만 다시. */
-export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onBlendTest, blendWhy, onClose }: {
+export function StartCard({ blank = false, candidate, workName, parts, onRandom, onRecommend, onReroll, onExample, onSimExample, onFirstArtwork, onAINew, aiName, onFour, onBlendTest, blendWhy, onOpen, onClose }: {
   /** 아직 아무것도 시작하지 않음: 가운데에 요청만 띄우고 닫을 수 없다. */
   blank?: boolean
   candidate: { title: string; why: string } | null
@@ -44,6 +44,8 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
   /** 시험 전용(blend-example.ts): 내장 Blender 시험 장면 — 실행기가 없으면 이유(blendWhy)와 함께 꺼짐. 사용자 목록에 없음 */
   onBlendTest?: () => void
   blendWhy?: string
+  /** V1-SETUP-01(사용자 12-04 "작품을 열면 그냥 한번에 열려야지"): 처음 켠 사람도 작품 파일(.cw.json — 예시 작품 포함)을 바로 엶. 옆 .blend는 열기 길이 지문으로 함께 가져옴 */
+  onOpen?: () => void
   onClose: () => void
 }) {
   const [picked, setPicked] = useState<string[]>([])
@@ -70,6 +72,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
     <div className="start-actions">
       <button className="primary" onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
+      {onOpen && <button onClick={onOpen} title="작품 파일(.cw.json)을 열어요 — 예시 작품은 문서\Renat Table 예시 작품에 있어요. Blender 장면도 함께 열려요">작품 열기</button>}
     </div>
     <p className="muted start-hint">추천 = 규칙 기반 · AI 아님</p>
     {four}
@@ -82,6 +85,7 @@ export function StartCard({ blank = false, candidate, workName, parts, onRandom,
     <div className="start-actions">
       <button onClick={onRandom}>구조부터 랜덤 생성</button>
       <button onClick={onRecommend} title="규칙 기반 추천 · 실제 AI 아님">추천 받기</button>
+      {onOpen && <button onClick={onOpen} title="작품 파일(.cw.json)을 열어요 — Blender 장면도 함께 열려요">작품 열기</button>}
     </div>
     {candidate && <>
       <div className="start-actions"><button onClick={() => onReroll(parts.map((p) => p.id))}>다시 굴리기</button></div>

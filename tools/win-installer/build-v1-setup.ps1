@@ -1,15 +1,14 @@
 ﻿# V1-SETUP-01(사용자 2026-12-04 "설치 프로그램 … 클릭만 하면 모든 게 세팅 · 예시작품 5개 같이"): Windows PC에서 V1 설치 프로그램(exe 하나)을 만든다.
-#  1) 이 PC에 설치된 V1(%LOCALAPPDATA%\Programs\Renat Table, BUILD-INFO 커밋 확인)을 앱 ZIP으로 — 앱 안 Blender·지우기 글은 빼고(설치 때 따로 넣음)
+#  1) 이 PC에 설치된 V1(-App, 기본 %LOCALAPPDATA%\Programs\Renat Table · BUILD-INFO 커밋 확인)을 앱 ZIP으로 — 앱 안 Blender·지우기 글은 빼고(설치 때 따로 넣음)
 #  2) 고정 판 Blender ZIP(공식 지문 확인)을 찾아 함께 넣음 → 설치할 때 내려받지 않음. 못 찾으면 공식 사이트에서 받음(fetch.ps1)
 #  3) 예시 작품 묶음(renat-examples.zip) · install.ps1 · setup-stub.cs · 라이선스 → make-setup.ps1로 exe 하나
 #  4) 시험 설치(-Dest·-Examples를 이 작업 폴더 안으로 · 바로가기·켜기 없음)로 exe를 실제로 풀어 확인
 # 읽기만: 설치된 앱 폴더. 쓰기: -Work 폴더 안만. 관리자 권한·레지스트리 없음.
-param([Parameter(Mandatory)][string]$Work, [string]$Want = '2b61768d', [switch]$NoTest)
+param([Parameter(Mandatory)][string]$Work, [string]$Want = '2b61768d', [string]$App = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [switch]$NoTest)
 $ErrorActionPreference = 'Stop'
 $Log = Join-Path $Work 'build.log'
 function Note($m) { $line = "{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $m; Add-Content -Path $Log -Value $line -Encoding UTF8; Write-Host $line }
 try {
-  $App = Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'
   $info = Get-Content (Join-Path $App 'BUILD-INFO.txt') -Raw
   if ($info -notmatch $Want) { throw "설치된 앱이 V1($Want)이 아님 — BUILD-INFO: $info" }
   $Pay = Join-Path $Work 'payload'
@@ -53,7 +52,7 @@ try {
 
   # 4) 시험 설치(이 작업 폴더 안)
   if (-not $NoTest) {
-    $td = Join-Path $Work 'test-install'; $te = Join-Path $Work 'test-examples'
+    $td = Join-Path $Work ('test-install-' + (Get-Date -Format 'HHmmss')); $te = Join-Path $Work ('test-examples-' + (Get-Date -Format 'HHmmss'))
     Note '시험 설치 시작(바로가기·켜기 없음)'
     $p = Start-Process -FilePath $exe -ArgumentList @('-Dest', "`"$td`"", '-Examples', "`"$te`"", '-NoShortcuts', '-NoLaunch') -PassThru -Wait
     $ok = (Test-Path (Join-Path $td 'Renat Table.exe')) -and (Test-Path (Join-Path $td 'resources\blender\blender.exe'))
