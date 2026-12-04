@@ -27,3 +27,9 @@
 .cm-parts { border: 0; padding: 0; margin: 6px 0; display: flex; gap: 12px; flex-wrap: wrap; }
 .ai-build-intent tr[data-status="failed"] td:nth-child(2) { color: #ff8a80; }
 .ai-build-intent tr[data-status="validated"] td:nth-child(2) { color: #8be28b; }
+/* CM-CARD-BRIEF-01: 후보는 AI 짓기 카드 안 — 한 줄 요약 + 단추가 먼저, 나머지는 접힘 */
+.cm-adopt-inline { margin: 10px 0; padding: 10px 12px; border: 1px solid rgb(var(--ink-rgb) / .16); border-radius: 8px; }
+.cm-adopt-inline .cm-adopt-run h2, .cm-adopt .cm-adopt-run h2 { font-size: 14px; margin-bottom: 4px; }
+.cm-adopt-what { font-weight: 600; }
+.cm-adopt-rest > summary, .cm-adopt-more > summary { cursor: pointer; }
+.cm-adopt-rest .cm-adopt-run { border-top: 1px solid rgb(var(--ink-rgb) / .12); margin-top: 8px; padding-top: 8px; }

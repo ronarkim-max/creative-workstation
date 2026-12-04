@@ -82,6 +82,10 @@ test('CM-06 화면: 기존 AI 카드에 Code Mode 미리 보기(실제 diff·쓴
   await expect(card.getByTestId('cm-diff')).toContainText('Branches location [0, 0, 1] → [0, 0, 1.8]')
   await expect(card.getByTestId('cm-diff')).toContainText(`${node.id}.${par.id} ${par.value} → ${want}`)
   await expect(card.getByTestId('cm-wrote')).toContainText('blender.object.set_transform(ok)')
+  // CM-CARD-BRIEF-01(사용자 12-04 "너무 내용이 많아"): 앞에는 한 줄 요약 + 채택 — 계산 값·diff·기록은 '자세히' 안(열면 추정 표시가 보임)
+  await expect(card.getByTestId('cm-what')).toBeVisible()
+  await expect(card.getByText('프로그램이 계산한 값 — 추정·재구성(실제 생성 구조 아님)')).toBeHidden()
+  await card.getByText('자세히(바뀌는 것 · 쓴 곳 · 기록)').click()
   await expect(card.getByText('프로그램이 계산한 값 — 추정·재구성(실제 생성 구조 아님)')).toBeVisible()
   expect(await valueNow()).toBe(par.value) // 미리 보기는 작품을 안 바꿈
   await page.screenshot({ path: test.info().outputPath('cm06-card-preview.png') })
@@ -118,4 +122,32 @@ test('CM-06 화면: 기존 AI 카드에 Code Mode 미리 보기(실제 diff·쓴
   await job.locator('tr[data-seed="23"]').getByRole('button', { name: '다시 돌려 보기' }).click()
   await expect.poll(async () => (await page.evaluate(() => (globalThis as unknown as W).__acts)).at(-1)).toEqual({ action: 'reproduce', jobId: 'job_e2e', candidateId: 'job_e2e.s23.1' })
   await page.screenshot({ path: test.info().outputPath('cm06-card-explore.png') })
+})
+
+// CM-CARD-BRIEF-01(사용자 12-04 "카드가 겹치는 게 문제고 너무 내용이 많아 … 다 채택을 눌렀더니 아무것도 안 돼"):
+// 후보 여러 개 → 앞에는 하나(한 줄 요약 + 채택) · 나머지는 접힘 · 하나를 넣으면 나머지는 채택 단추 없이 이유와 '버리기'만 · 넣은 뒤 '재생하면 움직여요'
+test('CM-CARD-BRIEF-01 후보 3개: 앞에 하나 · 다른 후보 접힘 · 하나 채택 → 나머지는 "이미 넣음"(채택 없음) · 음악이면 재생 안내', async ({ page }) => {
+  await fake(page)
+  await page.goto('/')
+  await expect.poll(async () => (await ask(page, { op: 'cm-revision' })).ok).toBe(true)
+  const base = JSON.parse((await ask(page, { op: 'cm-revision' })).text!).revision as string
+  const mk = (id: string) => ({ runId: id, intent: `후보 ${id}`, seed: null, state: 'preview', codeSha: null, worker: null, reason: null, rolledBack: null, diff: { blender: null, app: [], appSummary: `시퀀서: 템포 120 · 트랙 kick (${id}) · 시퀀서 → touchdesigner·max 잇기`, pd: null }, parts: ['app'], wrote: [{ capability: 'app.music.apply', app: 'app', status: 'ok' }], read: [], journal: [], derived: null })
+  for (const id of ['r1', 'r2', 'r3']) {
+    await page.evaluate(([v, b]) => { const w = globalThis as unknown as W; w.__runs[(v as { runId: string }).runId] = { steps: [], base: b as string, view: v as Record<string, unknown> } }, [mk(id), base] as const)
+    await push(page, { kind: 'run', run: mk(id) })
+  }
+  const card = page.getByRole('region', { name: 'Code Mode 후보' })
+  await expect(card.getByRole('button', { name: '채택', exact: true })).toHaveCount(1)
+  await expect(card.getByTestId('cm-what').first()).toContainText('트랙 kick (r3)')
+  await expect(card.getByTestId('cm-rest')).toContainText('다른 후보 2개 — 하나만 넣을 수 있어요')
+  await expect(card.getByTestId('cm-wrote').first()).toBeHidden() // 기록은 '자세히' 안
+  await card.getByRole('button', { name: '채택', exact: true }).click()
+  await expect(card.locator('[data-testid="cm-run"][data-state="committed"]')).toBeVisible()
+  await expect(card.getByTestId('cm-note')).toContainText('음악 탭에서 ▶ 재생하면 움직여요')
+  await expect(card.getByRole('button', { name: '채택', exact: true })).toHaveCount(0)
+  await expect(card.getByTestId('cm-rest')).toContainText('하나를 이미 넣었어요')
+  await card.getByTestId('cm-rest').locator('> summary').click()
+  await expect(card.getByTestId('cm-superseded')).toHaveCount(2)
+  await expect(card.getByRole('button', { name: '버리기' })).toHaveCount(2)
+  await page.screenshot({ path: test.info().outputPath('cm-card-brief.png') })
 })

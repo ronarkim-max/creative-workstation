@@ -56,11 +56,13 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       {live.length > 0 && <ul className="ai-build-live muted" data-testid="ai-build-live" aria-label="짓는 동안 바로 생긴 것">{live.map((l, i) => <li key={i}>{l}</li>)}</ul>}
       <p className="muted">다 되면 바로 화면에 띄워요. 짓는 동안 생기는 것(3D 장면·앱 노드)은 바로 보이고, 멈추거나 끊겨도 그때까지 들어간 것은 남아요(실행 취소로 되돌림).</p>
       <IntentTable rows={rows} ctx={{ pending: true }} />
+      <CmAdoptCard inline />
       <div className="ai-build-actions"><button onClick={() => aiBuild.stop()} disabled={s.stopping}>멈추기</button></div>
     </>}
     {s.status === 'applied' && <>
       <h2>{s.ai}가 지은 작품을 화면에 띄웠어요{s.stopped ? ' (멈춘 때까지의 답)' : ''}</h2>
       <p>{s.summary}</p>
+      <CmAdoptCard inline />
       {s.apps && s.apps.length > 0 && <ul className="ai-build-apps" aria-label="앱마다 지은 것">{s.apps.map((a) => <li key={a.app} data-status={a.status}><b>{a.app}</b> {a.status === 'built' ? '지었음' : a.status === 'partial' ? '일부 지음' : a.status === 'skipped' ? '못 지음' : a.status === 'unknown' ? '됐는지 모름' : '실패'} — {a.text}</li>)}</ul>}
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
@@ -80,8 +82,9 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)} · 작품은 그대로예요(빈 작품).</p>
       <IntentTable rows={rows} ctx={{ scene: !!scene }} />
       <AIMcpLine when={s.ms} />
+      <CmAdoptCard inline />
       <div className="ai-build-actions"><button onClick={() => aiBuild.close()}>닫기</button></div>
     </>}
   </section>
-  return <>{createPortal(card, document.body)}<CmAdoptCard /></>
+  return createPortal(card, document.body) // CM-CARD-BRIEF-01: 후보는 이 카드 안(따로 떠서 겹치지 않음)
 }

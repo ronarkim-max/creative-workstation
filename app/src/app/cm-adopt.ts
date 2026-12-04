@@ -47,7 +47,7 @@ export const cmAdopt = {
   push(x: CmPush): void {
     if (x.kind === 'job') { set({ job: x.job }); return }
     if (!x.run) return
-    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}${x.result.pdResync?.status === 'failed' && x.result.pdResync.detail ? ` · ${x.result.pdResync.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
+    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${/시퀀서|트랙/.test(x.run.diff?.appSummary ?? '') ? ' · 음악 탭에서 ▶ 재생하면 움직여요(박·음이 다른 프로그램으로 나감)' : ''}${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}${x.result.pdResync?.status === 'failed' && x.result.pdResync.detail ? ` · ${x.result.pdResync.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${/stale-revision/.test(x.result.error.detail) ? '작품이 그사이 바뀌어서(다른 후보를 넣었거나 직접 고침) 덮지 않았어요 — 이 후보는 버리고, 다시 원하면 새로 지어 주세요' : x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
     const prev = st.runs.find((e) => e.run.runId === x.run!.runId)
     const adopted = x.run.state === 'committed' ? pendingParts.get(x.run.runId) ?? prev?.adopted : prev?.adopted
     const e: CmEntry = { ...prev, run: x.run, note: note ?? prev?.note ?? null, adopted, ...(x.candidate ? { candidate: x.candidate } : {}) }

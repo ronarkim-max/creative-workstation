@@ -160,3 +160,4 @@ test('W2-AI 구조 탐색 후보: 탐색기 Pd 글 → 후보 거래 → 카드 
   await page.keyboard.press('Control+z')
   await expect.poll(async () => String((await pdAsk(page, { op: 'patch' })).patch ?? '')).toBe(String(pd0.patch ?? ''))
 })
+

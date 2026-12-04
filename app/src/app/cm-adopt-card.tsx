@@ -24,35 +24,42 @@ function Diff({ e }: { e: CmEntry }) {
   </ul>
 }
 
-function RunCard({ e }: { e: CmEntry }) {
+/** CM-CARD-BRIEF-01(PC 12-04 사용자: "카드가 겹치는 게 문제고 너무 내용이 많아 … 채택을 했더니 아무것도 안 돼"):
+ * 한 줄 요약 + 채택·버리기만 앞에 · diff·쓴 곳·journal·계산 값·되돌림은 '자세히' 안에(글은 그대로 — 사람이 열면 다 봄).
+ * superseded = 같은 짓기의 다른 후보를 이미 넣음 → 이건 작품이 바뀌어 그대로 못 넣으므로 채택 단추를 빼고 이유를 말함(버리기만). */
+function RunCard({ e, superseded = false }: { e: CmEntry; superseded?: boolean }) {
   const r = e.run
   const [parts, setParts] = useState<Set<string>>(() => new Set(r.parts))
   const busy = useSyncExternalStore(cmAdopt.subscribe, () => cmAdopt.get().busy, () => false)
   const preview = r.state === 'preview'
+  const canAdopt = preview && !superseded
   const toggle = (p: string) => setParts((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n })
-  return <div className="cm-adopt-run" data-testid="cm-run" data-state={r.state} data-run={r.runId}>
-    <h2>AI 프로그램(Code Mode) — {STATE_TEXT[r.state] ?? r.state}</h2>
-    {r.intent && <p className="muted">“{r.intent.length > 80 ? `${r.intent.slice(0, 80)}…` : r.intent}”{r.seed !== null ? ` · seed ${r.seed}` : ''}{e.candidate ? ` · 실험 후보 ${e.candidate.id}(부모 ${e.candidate.parents.join(', ')} · 재현 ${e.candidate.fidelity})` : ''}</p>}
+  const what = r.diff?.appSummary || (r.intent ? (r.intent.length > 80 ? `${r.intent.slice(0, 80)}…` : r.intent) : '')
+  return <div className="cm-adopt-run" data-testid="cm-run" data-state={r.state} data-run={r.runId} data-superseded={superseded || undefined}>
+    <h2>AI 후보 — {superseded && preview ? '다른 후보를 이미 넣음' : STATE_TEXT[r.state] ?? r.state}</h2>
+    {what && <p className="cm-adopt-what" data-testid="cm-what">{what}</p>}
+    {superseded && preview && <p className="muted" data-testid="cm-superseded">같은 짓기의 다른 후보를 이미 작품에 넣어서, 이건 그대로 넣으면 겹쳐요(작품이 바뀌어 덮지 않음). 필요 없으면 버리세요.</p>}
     {r.reason && <p role="alert" data-testid="cm-reason">이유: {r.reason}</p>}
-    <Diff e={e} />
-    {r.diff?.appSummary && <p className="muted">작품 후보: {r.diff.appSummary}</p>}
-    <p className="muted" data-testid="cm-wrote">쓴 곳: {r.wrote.length ? r.wrote.map((w) => `${w.capability}(${w.status})`).join(' · ') : '없음'} · 실제로 읽은 것: {r.read.join(', ') || '없음'}</p>
-    <details className="ai-build-mcp muted"><summary>실행 기록(journal {r.journal.length}줄)</summary>
-      <table><tbody>{r.journal.map((c) => <tr key={c.callId}><td>{c.capability}</td><td>{c.route}</td><td>{c.effect}</td><td>{c.status}{c.error ? ` · ${c.error}` : ''}</td></tr>)}</tbody></table>
-    </details>
-    {r.derived && <details className="ai-build-mcp muted"><summary>프로그램이 계산한 값 — 추정·재구성(실제 생성 구조 아님)</summary><code>{r.derived.value}</code></details>}
-    {r.rolledBack && <p className="muted" data-testid="cm-back">되돌림: {JSON.stringify(r.rolledBack).slice(0, 300)}</p>}
     {e.note && <p data-testid="cm-note">{e.note}</p>}
     {e.procedure && <p className="muted" data-testid="cm-proc">절차 {e.procedure.id}: {e.procedure.status} — {e.procedure.checks.join(' · ')}</p>}
-    {preview && r.parts.length > 1 && <fieldset className="cm-parts" aria-label="채택할 것 고르기">{r.parts.map((p) => <label key={p}><input type="checkbox" checked={parts.has(p)} onChange={() => toggle(p)} /> {PART_TEXT[p]}</label>)}</fieldset>}
+    {canAdopt && r.parts.length > 1 && <fieldset className="cm-parts" aria-label="채택할 것 고르기">{r.parts.map((p) => <label key={p}><input type="checkbox" checked={parts.has(p)} onChange={() => toggle(p)} /> {PART_TEXT[p]}</label>)}</fieldset>}
     <div className="ai-build-actions">
-      {preview && <button className="primary" disabled={busy} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts })}>채택</button>}
-      {preview && r.parts.length > 1 && <button disabled={busy || parts.size === 0 || parts.size === r.parts.length} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts.filter((p) => parts.has(p)) })}>고른 것만 채택</button>}
-      {preview && <button disabled={busy} onClick={() => void cmAdopt.act({ action: 'rollback', runId: r.runId })}>되돌리기</button>}
+      {canAdopt && <button className="primary" disabled={busy} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts })}>채택</button>}
+      {canAdopt && r.parts.length > 1 && <button disabled={busy || parts.size === 0 || parts.size === r.parts.length} onClick={() => void cmAdopt.act({ action: 'commit', runId: r.runId, parts: r.parts.filter((p) => parts.has(p)) })}>고른 것만 채택</button>}
+      {preview && <button disabled={busy} onClick={() => void cmAdopt.act({ action: 'rollback', runId: r.runId })}>{superseded ? '버리기' : '되돌리기'}</button>}
       {r.state === 'committed' && !e.procedure && <button disabled={busy} onClick={() => void cmAdopt.act({ action: 'procedure-save', runId: r.runId })}>절차 후보로 저장</button>}
       {e.procedure?.status === 'verified' && <button disabled={busy} onClick={() => void cmAdopt.act({ action: 'procedure-register', procedureId: e.procedure!.id })}>절차로 등록</button>}
       {!preview && <button onClick={() => cmAdopt.close(r.runId)}>닫기</button>}
     </div>
+    <details className="ai-build-mcp muted cm-adopt-more"><summary>자세히(바뀌는 것 · 쓴 곳 · 기록)</summary>
+      {r.intent && <p className="muted">“{r.intent.length > 80 ? `${r.intent.slice(0, 80)}…` : r.intent}”{r.seed !== null ? ` · seed ${r.seed}` : ''}{e.candidate ? ` · 실험 후보 ${e.candidate.id}(부모 ${e.candidate.parents.join(', ')} · 재현 ${e.candidate.fidelity})` : ''}</p>}
+      <Diff e={e} />
+      {r.diff?.appSummary && <p className="muted">작품 후보: {r.diff.appSummary}</p>}
+      <p className="muted" data-testid="cm-wrote">쓴 곳: {r.wrote.length ? r.wrote.map((w) => `${w.capability}(${w.status})`).join(' · ') : '없음'} · 실제로 읽은 것: {r.read.join(', ') || '없음'}</p>
+      <table><caption>실행 기록(journal {r.journal.length}줄)</caption><tbody>{r.journal.map((c) => <tr key={c.callId}><td>{c.capability}</td><td>{c.route}</td><td>{c.effect}</td><td>{c.status}{c.error ? ` · ${c.error}` : ''}</td></tr>)}</tbody></table>
+      {r.derived && <p>프로그램이 계산한 값 — 추정·재구성(실제 생성 구조 아님): <code>{r.derived.value}</code></p>}
+      {r.rolledBack && <p className="muted" data-testid="cm-back">되돌림: {JSON.stringify(r.rolledBack).slice(0, 300)}</p>}
+    </details>
   </div>
 }
 
@@ -72,13 +79,22 @@ function JobCard({ job }: { job: CmJob }) {
   </div>
 }
 
-/** AIBuildOverlay가 그림(같은 카드 자리) — 후보가 없으면 아무것도 안 그림 */
-export function CmAdoptCard() {
+/** AIBuildOverlay가 그림 — inline이면 AI 짓기 카드 **안**(따로 떠서 겹치지 않음) · 아니면 같은 카드 꼴로 혼자 · 후보가 없으면 아무것도 안 그림.
+ * CM-CARD-BRIEF-01: 앞에는 최신 것 하나(넣은 게 있으면 넣은 것) · 나머지는 '다른 후보 N개' 안에 접음. 하나를 넣었으면 나머지 미리 보기는 superseded. */
+export function CmAdoptCard({ inline = false }: { inline?: boolean }) {
   useEffect(() => listenCmRuns(), [])
   const s = useSyncExternalStore(cmAdopt.subscribe, cmAdopt.get, cmAdopt.get)
   if (!s.runs.length && !s.job) return null
-  return createPortal(<section className="ai-build-card cm-adopt" role="region" aria-label="Code Mode 후보" aria-live="polite">
+  const committed = s.runs.find((e) => e.run.state === 'committed')
+  const main = committed ?? s.runs[0]
+  const rest = s.runs.filter((e) => e !== main)
+  const sup = (e: CmEntry) => !!committed && e !== committed && e.run.state === 'preview'
+  const body = <section className={inline ? 'cm-adopt cm-adopt-inline' : 'ai-build-card cm-adopt'} role="region" aria-label="Code Mode 후보" aria-live="polite">
     {s.job && <JobCard job={s.job} />}
-    {s.runs.slice(0, 3).map((e) => <RunCard key={e.run.runId} e={e} />)}
-  </section>, document.body)
+    {main && <RunCard key={main.run.runId} e={main} superseded={sup(main)} />}
+    {rest.length > 0 && <details className="cm-adopt-rest" data-testid="cm-rest"><summary>다른 후보 {rest.length}개{committed ? ' — 하나를 이미 넣었어요' : ' — 하나만 넣을 수 있어요'}</summary>
+      {rest.map((e) => <RunCard key={e.run.runId} e={e} superseded={sup(e)} />)}
+    </details>}
+  </section>
+  return inline ? body : createPortal(body, document.body)
 }
