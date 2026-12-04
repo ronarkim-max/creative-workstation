@@ -64,6 +64,7 @@ function normCost(m, dims) {
 
 const toolApp = (name) => ENGINES.find((a) => String(name).startsWith(PREFIX[a])) || null;
 const isCm = (name) => String(name).startsWith('cm_');
+const MEASURE_TOOLS = new Set(['td_measure']);
 /** 읽기 도구(이름 꼴 — 등록부가 없어도) · 결과 불명 쓰기를 확인하는 데 씀 */
 // 읽기 = 그 앱의 지금 상태를 돌려주는 도구(검토 3차: pd_init 같은 초기화는 확인이 아님 — 빼고, max_check_signal_safety도 상태 확인이 아니라 뺌)
 const READ_RX = /_(?:get|read|list|info|inspect|status|search|describe|find|query)(?:_|$)|_get$|^td_(?!build)|^pd_read|^max_get/;
@@ -271,7 +272,7 @@ function createTaskRouter({ now = Date.now, explicit = false, setting = null, re
       if (requested === 'auto' && cap.ok[other] && !(other === 'code-mode' && held.length)) { reasons.push(`${route === 'direct' ? 'Direct' : 'Code Mode'}는 이 부름에 못 씀(${cap.why[route].join(' · ')}) → ${other === 'direct' ? 'Direct' : 'Code Mode'}`); route = other; status = 'switched'; }
       else { status = 'blocked'; reasons.push(`${route === 'direct' ? 'Direct' : 'Code Mode'}는 이 부름에 못 씀: ${cap.why[route].join(' · ')} — 다른 길로 몰래 바꾸지 않음`); }
     }
-    const keepTools = status === 'blocked' ? [] : tools.filter((t) => (route === 'code-mode' ? isCm(t.name) : !isCm(t.name)));
+    const keepTools = status === 'blocked' ? [] : tools.filter((t) => (MEASURE_TOOLS.has(t.name) || (route === 'code-mode' ? isCm(t.name) : !isCm(t.name)))); // DESIGN-VERIFY-01: 재기 도구는 두 길 모두(작품 쓰기가 아님)
     const sw = set.once ? { from: set.once.from || null, fromRoute: set.once.fromRoute || null, to: route, kept: (lastRun && lastRun.candidates ? lastRun.candidates.slice() : []), note: '앞 부름의 미채택 후보·원본은 그대로(취소·되돌리기 안 부름)' } : null;
     const r = {
       requestedMode: requested, selectedRoute: status === 'blocked' ? 'blocked' : route, wanted: route, reasons: reasons.slice(0, 10), class: s.class,

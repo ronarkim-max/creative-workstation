@@ -63,7 +63,7 @@ export function AIBuildOverlay({ store }: { store: DocumentStore }) {
       <h2>{s.ai}가 지은 작품을 화면에 띄웠어요{s.stopped ? ' (멈춘 때까지의 답)' : ''}</h2>
       <p>{s.summary}</p>
       <CmAdoptCard inline />
-      {s.apps && s.apps.length > 0 && <ul className="ai-build-apps" aria-label="앱마다 지은 것">{s.apps.map((a) => <li key={a.app} data-status={a.status}><b>{a.app}</b> {a.status === 'built' ? '지었음' : a.status === 'partial' ? '일부 지음' : a.status === 'skipped' ? '못 지음' : a.status === 'unknown' ? '됐는지 모름' : '실패'} — {a.text}</li>)}</ul>}
+      {s.apps && s.apps.length > 0 && <ul className="ai-build-apps" aria-label="앱마다 지은 것">{s.apps.map((a) => <li key={a.app} data-status={a.status}><b>{a.app}</b> {a.status === 'built' ? '지었음' : a.status === 'partial' ? '일부 지음' : a.status === 'unmet' ? '설계대로 안 됨' : a.status === 'skipped' ? '못 지음' : a.status === 'unknown' ? '됐는지 모름' : '실패'} — {a.text}</li>)}</ul>}
       {scene && <p className="muted" data-testid="ai-build-scene">{scene}</p>}
       <p className="muted">{s.calls}번 물음 · {secs(s.ms)}{s.problems.length ? ` · 남은 문제: ${s.problems.slice(0, 3).join(' · ')}` : ''}</p>
       <IntentTable rows={rows} ctx={{ ...(s.apps ? { apps: s.apps } : {}), scene: !!scene }} />

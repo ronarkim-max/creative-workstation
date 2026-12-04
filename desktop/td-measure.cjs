@@ -1,0 +1,129 @@
+'use strict';
+/**
+ * DESIGN-VERIFY-01(사용자 2026-12-04 19:34 "AI가 창작하는 과정에서 설계한 대로 구현이 안 되는 게 제일 중요한 거야. 이런 에러가 안 생기게"):
+ * P78 PC: TD 담당 AI가 "저음은 붉게 · 고음은 파랗게"를 지었다고 답했지만 붉은·파란 연산자가 **보이는 사슬 밖**에 있어 결과 화면은 흑백이었다.
+ * 답("built")만 믿고 '지었음'으로 띄운 것이 원인 — 사람이 보는 것(/cw_probe/out_picture)을 아무도 재지 않았다.
+ *
+ * 고침: 설계의 각 부분을 **측정할 수 있는 약속(check)** 으로 받고, 앱이 그 신호를 직접 0 → 1로 움직여 보이는 그림을 잰다.
+ *  - check = { part, signal, measure, expect } — signal은 /cw_probe의 앱 신호(아래 SIGNALS), measure는 보이는 그림의 한 값(MEASURES), expect 'up'|'down'.
+ *  - 재는 동안: 앱 신호 받기(receive_amount)를 잠시 끄고(라이브 값이 덮지 않게) 모든 신호를 0 → 그 신호만 1, 기다렸다(지연·부드럽게 CHOP이 따라오게) 그림 통계를 읽음.
+ *  - 끝나면 **반드시** 원래 신호 값과 받기 상태로 되돌림(작품·사람 연산자는 안 건드림 — /cw_probe의 Constant CHOP 값과 받기 스위치만).
+ *  - TD 연산자 이름·코드는 이 파일이 만든 고정 글만(AI 글은 JSON 데이터로만 들어감 — 임의 Python 금지 정책 그대로).
+ */
+const SIGNALS = Object.freeze(['seq_beat', 'seq_note', 'band_level', 'band_low', 'band_mid', 'band_high', 'sound', 'surface', 'swarm', 'wind', 'particles', 'fm', 'hesitate', 'amount', 'motion']);
+/** red/green/blue = 그 색이 다른 색보다 얼마나 앞서나(흰색은 0 — 밝기만 오른 것을 '붉어짐'으로 치지 않음) · bright = 평균 밝기 · area = 밝은(>0.5) 넓이 비율 · change = 위 값 중 가장 크게 바뀐 것 */
+const MEASURES = Object.freeze(['red', 'green', 'blue', 'bright', 'area', 'change']);
+const MIN_DELTA = 0.01;
+const WAIT_MS = 800;
+
+function checkProblem(c) {
+  if (!c || typeof c !== 'object') return 'check는 {part, signal, measure, expect}';
+  if (typeof c.part !== 'string' || !c.part.trim() || c.part.length > 160) return 'part: 요청의 그 부분 글(1~160자)';
+  if (!SIGNALS.includes(c.signal)) return `signal: ${SIGNALS.join(' | ')}`;
+  if (!MEASURES.includes(c.measure)) return `measure: ${MEASURES.join(' | ')}`;
+  if (c.expect !== 'up' && c.expect !== 'down') return "expect: 'up' | 'down'";
+  return null;
+}
+/** 믿지 않는 입력 → 깨끗한 check 목록(최대 8) 또는 { error } */
+function readChecks(v) {
+  if (!Array.isArray(v) || !v.length || v.length > 8) return { error: 'checks: 1~8개' };
+  const out = [];
+  for (const c of v) { const p = checkProblem(c); if (p) return { error: p }; out.push({ part: c.part.trim(), signal: c.signal, measure: c.measure, expect: c.expect }); }
+  return { checks: out };
+}
+
+const NAMES_PY = JSON.stringify(SIGNALS);
+/** 신호 값 놓기(처음 한 번 원래 값·받기 상태를 /cw_probe에 저장) */
+function setCode(values) {
+  const lit = JSON.stringify(JSON.stringify(values));
+  return `import json
+p = op('/cw_probe')
+vals = json.loads(${lit})
+names = ${NAMES_PY}
+rx = p.op('receive_amount')
+if p.fetch('cw_meas_hold', None, search=False) is None:
+    p.store('cw_meas_hold', {'rx': bool(rx.par.active) if rx is not None else False, 'v': {k: float(p.op(k).par.value0) for k in names if p.op(k) is not None and hasattr(p.op(k).par, 'value0')}})
+if rx is not None:
+    rx.par.active = False
+for k in names:
+    o = p.op(k)
+    if o is not None and hasattr(o.par, 'value0'):
+        o.par.value0 = float(vals.get(k, 0.0))
+print(json.dumps({'ok': True}))`;
+}
+/** 보이는 그림(out_picture) 통계 */
+const READ_CODE = `import json
+o = op('/cw_probe/out_picture')
+a = o.numpyArray(delayed=False) if o is not None else None
+if a is None or a.size == 0:
+    print(json.dumps({'ok': False, 'why': 'out_picture를 못 읽음'}))
+else:
+    sy = max(1, a.shape[0] // 90); sx = max(1, a.shape[1] // 160)
+    a = a[::sy, ::sx, :3]
+    r = a[..., 0]; g = a[..., 1]; b = a[..., 2]
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    def lead(x, y, z):
+        d = x - ((y > z) * y + (y <= z) * z)
+        return float((d * (d > 0)).mean())
+    print(json.dumps({'ok': True, 'red': lead(r, g, b), 'green': lead(g, r, b), 'blue': lead(b, r, g), 'bright': float(lum.mean()), 'area': float((lum > 0.5).mean()), 'size': [int(o.width), int(o.height)]}))`;
+/** 되돌리기 — 저장한 값·받기 상태 그대로 */
+const RESTORE_CODE = `import json
+p = op('/cw_probe')
+h = p.fetch('cw_meas_hold', None, search=False)
+if h is not None:
+    for k, v in h['v'].items():
+        o = p.op(k)
+        if o is not None and hasattr(o.par, 'value0'):
+            o.par.value0 = v
+    rx = p.op('receive_amount')
+    if rx is not None:
+        rx.par.active = h['rx']
+    p.unstore('cw_meas_hold')
+print(json.dumps({'ok': True, 'restored': h is not None}))`;
+
+const STATS = ['red', 'green', 'blue', 'bright', 'area'];
+function judge(c, a, b) {
+  const d = (k) => b[k] - a[k];
+  const delta = c.measure === 'change' ? Math.max(...STATS.map((k) => Math.abs(d(k)))) : d(c.measure);
+  const ok = c.measure === 'change' ? delta >= MIN_DELTA : c.expect === 'up' ? delta >= MIN_DELTA : -delta >= MIN_DELTA;
+  const f = (x) => (Math.round(x * 1000) / 1000).toString();
+  const what = { red: '붉은 정도', green: '초록 정도', blue: '파란 정도', bright: '밝기', area: '밝은 넓이', change: '그림' }[c.measure];
+  const text = c.measure === 'change'
+    ? `${c.signal} 0→1: 그림이 ${ok ? '바뀜' : '거의 안 바뀜'}(가장 큰 변화 ${f(delta)})`
+    : `${c.signal} 0→1: 보이는 화면 ${what} ${f(a[c.measure])}→${f(b[c.measure])}${ok ? '' : ` (${c.expect === 'up' ? '올라야' : '내려야'} 하는데 ${Math.abs(delta) < MIN_DELTA ? '그대로' : '반대로'})`}`;
+  return { part: c.part, signal: c.signal, measure: c.measure, expect: c.expect, ok, text, before: a[c.measure] ?? null, after: b[c.measure] ?? null };
+}
+
+/**
+ * 재기: hub(body, ms) = connections-mcp hubRequest · 답 { ok, results:[{part, ok, text, …}] } 또는 { ok:false, why }.
+ * sleep·wait는 시험용.
+ */
+async function tdMeasure(hub, rawChecks, { wait = WAIT_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const rc = readChecks(rawChecks);
+  if (rc.error) return { ok: false, why: rc.error };
+  const py = async (code) => {
+    const r = await hub({ server: 'td', tool: 'execute_code', args: { code }, timeout: 30 }, 60000).catch((e) => ({ ok: false, error: e.message }));
+    if (!r || !r.ok || r.isError) throw new Error(String((r && (r.error || r.text)) || 'TD 답 없음').slice(0, 300));
+    const m = /\{[\s\S]*\}\s*$/.exec(String(r.text || '').trim());
+    const j = m ? JSON.parse(m[0]) : null;
+    if (!j || j.ok === false) throw new Error((j && j.why) || `TD 답을 못 읽음: ${String(r.text).slice(0, 120)}`);
+    return j;
+  };
+  const results = [];
+  let why = null;
+  try {
+    for (const c of rc.checks) {
+      await py(setCode({})); await sleep(wait); const a = await py(READ_CODE);
+      await py(setCode({ [c.signal]: 1 })); await sleep(wait); const b = await py(READ_CODE);
+      results.push(judge(c, a, b));
+    }
+  } catch (e) { why = `재다가 멈춤: ${e.message}`; }
+  finally {
+    try { await py(RESTORE_CODE); } catch (e) { why = `${why ? `${why} · ` : ''}신호 되돌리기 실패: ${e.message}`; }
+  }
+  return why ? { ok: false, why, results } : { ok: true, results };
+}
+/** 결과 → 사람 말 한 줄씩 */
+const resultLines = (rs) => rs.map((r) => `${r.ok ? '✓' : '✗'} ${r.part} — ${r.text}`);
+
+module.exports = { SIGNALS, MEASURES, MIN_DELTA, readChecks, setCode, READ_CODE, RESTORE_CODE, judge, tdMeasure, resultLines };

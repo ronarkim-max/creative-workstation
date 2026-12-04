@@ -99,3 +99,47 @@ test('PK-18 앱별 부름 답에 사라진 쓰기(lost)를 실음 · 없으면 �
   });
   assert.deepEqual(await parts.ask({ app: 'blender', request: 'x', deepMs: 300000 }), { status: 'done', app: 'blender', content: '{"needed":true,"summary":"탑","built":["탑"]}', writes: { blender: 0 }, lost: { blender: 1 } });
 });
+
+// DESIGN-VERIFY-01(사용자 12-04 19:34 "AI가 … 설계한 대로 구현이 안 되는 게 제일 중요"): TD 답을 믿지 않고 앱이 보이는 그림을 잼 → 안 맞으면 같은 부름을 한 번 이어서 고침 → 다시 잼
+const TD_ANS = (checks) => JSON.stringify({ needed: true, summary: '원', built: ['원'], ...(checks ? { checks } : {}) });
+const CK = [{ part: '저음이 커지면 붉게', signal: 'band_low', measure: 'red', expect: 'up' }];
+function vparts({ answers, measures, clock }) {
+  const asked = [], measured = [];
+  const parts = createParts({
+    runner: () => async (_m, body) => { asked.push(body.messages.map((m) => m.content).join('\n---\n')); return { message: { content: answers[Math.min(asked.length - 1, answers.length - 1)] } }; },
+    prepare: async () => ({ used: true, config: 'c', allowed: [], note: '', finish: async () => ({ writes: { td: 3 } }) }),
+    measure: async (c) => { measured.push(c); return measures[Math.min(measured.length - 1, measures.length - 1)]; },
+    ...(clock ? { now: clock } : {}),
+  });
+  return { parts, asked, measured };
+}
+const FAIL = { ok: true, results: [{ part: '저음이 커지면 붉게', ok: false, text: 'band_low 0→1: 보이는 화면 붉은 정도 0→0 (올라야 하는데 그대로)' }] };
+const PASS = { ok: true, results: [{ part: '저음이 커지면 붉게', ok: true, text: 'band_low 0→1: 보이는 화면 붉은 정도 0→0.12' }] };
+
+test('DESIGN-VERIFY-01 TD: 잰 결과가 안 맞으면 같은 부름에 측정 숫자를 주고 한 번 고침 → 다시 재서 통과', async () => {
+  const { parts, asked, measured } = vparts({ answers: [TD_ANS(CK), TD_ANS(CK)], measures: [FAIL, PASS] });
+  const r = await parts.ask({ app: 'td', request: '저음이면 붉게', deepMs: 300000 });
+  assert.equal(asked.length, 2); assert.equal(measured.length, 2);
+  assert.match(asked[1], /FAIL 저음이 커지면 붉게: band_low 0→1: 보이는 화면 붉은 정도 0→0/);
+  assert.deepEqual(r.verify, { ok: true, results: PASS.results, repaired: true });
+});
+test('DESIGN-VERIFY-01 TD: 고쳐도 안 맞으면 verify.ok=false(화면이 "설계대로 안 됨") · 고침은 한 번만', async () => {
+  const { parts, asked } = vparts({ answers: [TD_ANS(CK)], measures: [FAIL] });
+  const r = await parts.ask({ app: 'td', request: 'x', deepMs: 300000 });
+  assert.equal(asked.length, 2); assert.equal(r.verify.ok, false); assert.equal(r.verify.repaired, true);
+});
+test('DESIGN-VERIFY-01 TD: 잴 약속(checks)이 없으면 그 자체로 안 맞음 · 시간이 모자라면 고쳐 묻지 않음', async () => {
+  let n = 0; const clock = () => (n++ ? 50000 : 0); // 시작 0 → 답 뒤 50초(남은 50초 < 고쳐 묻기 최소 90초)
+  const { parts, asked, measured } = vparts({ answers: [TD_ANS(null)], measures: [PASS], clock });
+  const r = await parts.ask({ app: 'td', request: 'x', deepMs: 100000 });
+  assert.equal(measured.length, 0); assert.equal(asked.length, 1);
+  assert.equal(r.verify.ok, false); assert.match(r.verify.why, /checks/);
+});
+test('DESIGN-VERIFY-01: needed:false·TD 밖 프로그램은 재지 않음(verify 칸 없음) · TD 지시에 보이는 그림·td_measure', async () => {
+  const { parts, measured } = vparts({ answers: ['{"needed":false,"summary":"","built":[]}'], measures: [PASS] });
+  assert.equal((await parts.ask({ app: 'td', request: 'x', deepMs: 300000 })).verify, undefined);
+  assert.equal((await parts.ask({ app: 'max', request: 'x', deepMs: 300000 })).verify, undefined);
+  assert.equal(measured.length, 0);
+  assert.match(partSystem('td'), /ONLY \/cw_probe\/out_picture[\s\S]*td_measure/);
+  assert.doesNotMatch(partSystem('max'), /td_measure/);
+});

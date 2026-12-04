@@ -40,6 +40,7 @@ const { aiMcpWriteHook } = require('./cm-write-facade.cjs'); // CM-03 쓰기 fa�
 const { PD_TOOLS, pdMcpArgs, pdDirectFudi, pdLegacyOps, pdResyncIndex } = require('./ai-mcp-pd.cjs');
 const { appPdTx, verifyLine } = require('./pd-app-tx.cjs'); // PD-INTEG: 공통 조작 계층 거래(가이드 8절)
 const { tdBuildCode, tdUndoCode } = require('./ai-mcp-td.cjs');
+const { tdMeasure, resultLines } = require('./td-measure.cjs'); // DESIGN-VERIFY-01
 const { callCheckpoint } = require('./blender-checkpoint.cjs'); // 11-26 '코드로': 부름 하나 = Blender 체크포인트 하나
 const { codeSha } = require('./cm-write.cjs');
 
@@ -325,6 +326,10 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
       return done(JSON.stringify({ ok: true, sent: f.fudi }));
     }
     if (pc.app === 'td') {
+      if (name === 'td_measure') { // DESIGN-VERIFY-01: 보이는 그림 재기(되돌림까지 td-measure.cjs) — 작품 쓰기가 아님(writes에 안 셈)
+        const r = await tdMeasure(hub, args && args.checks);
+        return done(JSON.stringify(r.results ? { ok: r.ok && r.results.every((x) => x.ok), lines: resultLines(r.results), ...(r.why ? { why: r.why } : {}) } : r), !r.ok && !r.results);
+      }
       if (name === 'td_build') {
         const b = tdBuildCode(args);
         if (b.error) return done(b.error, true);

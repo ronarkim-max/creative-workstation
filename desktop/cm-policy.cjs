@@ -40,6 +40,8 @@ function toolList(av) {
   }
   if (av.td?.ok) {
     for (const t of av.td.tools) if (READ_PREFIX.test(t)) tools.push({ name: `td_${t}`, description: `TouchDesigner 읽기 ${t}`, inputSchema: av.td.schemas[t] || { type: 'object' } });
+    // DESIGN-VERIFY-01: 보이는 그림 재기(앱이 /cw_probe 신호를 잠시 0→1로 놓고 out_picture 통계를 읽은 뒤 되돌림 · td-measure.cjs)
+    tools.push({ name: 'td_measure', description: 'Measure the SHOWN picture (/cw_probe/out_picture) for each design check: the app sets every app signal to 0, then the check signal to 1, and reads red/green/blue (that color leads the others), bright, area (bright area). checks:[{part, signal, measure, expect:"up"|"down"}]. Signals are restored afterwards. Use it before answering; fix with td_build until all pass.', inputSchema: { type: 'object', properties: { checks: { type: 'array' } }, required: ['checks'] } });
     tools.push({ name: 'td_build', description: 'TouchDesigner /cw_ai 안에 연산자를 짓고 잇기(선언형). nodes:[{type:"noiseTOP", name:"n1", params:{period:2}}], connect:[{from:"n1", to:"out1", input:0}], show?:"out1" (the TOP the app result screen shows — default: the last TOP that feeds nothing; the app wires it to /cw_probe/out_picture and restores the old picture on undo). 짓기는 /cw_ai 안만 · 보이기는 /cw_probe의 out_picture 입력 0과 앱의 ai_in_live만', inputSchema: { type: 'object', properties: { nodes: { type: 'array' }, connect: { type: 'array' }, show: { type: 'string' } }, required: ['nodes'] } });
   }
   return tools;
@@ -89,6 +91,7 @@ function checkCall(name, args, { av = {}, calls = 0, mineMax = new Set() } = {})
   }
   if (name.startsWith('td_') && av.td?.ok) {
     if (name === 'td_build') return { ok: true, app: 'td', target: 'td', kind: 'build', args };
+    if (name === 'td_measure') return { ok: true, app: 'td', target: 'td', kind: 'measure', args };
     const tool = name.slice(3);
     if (!READ_PREFIX.test(tool) || !av.td.tools.includes(tool)) return no('td', `TD는 읽기 도구와 td_build만: ${tool}`);
     return { ok: true, app: 'td', target: 'td', tool, kind: 'read', args };
