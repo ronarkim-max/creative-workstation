@@ -17,6 +17,7 @@ import { aiPdApply, aiPdText } from './pd-ai-source.ts'
 import type { PdStore } from '../model/pd-defs.ts'
 import { worldLoop } from '../model/world-loop.ts'
 import { applyMusicOps } from '../loop/ai-music-ops.ts'
+import { arrangementEnd, barBeat, setLoopRegion } from '../model/music-arrange.ts'
 import { recipeSteps, type RecipeParams } from '../loop/ai-recipes.ts'
 import { newMusicId } from './music-id.ts'
 
@@ -29,8 +30,13 @@ type NewId = (prefix: string) => string
 export function musicTxOps(d: Project, ops: readonly unknown[], base: MusicSection | undefined = d.music, newId: NewId = newMusicId): { ops: Op[]; music: MusicSection; summary: string; alias: Record<string, string> } {
   const loopOp = ops.some((o) => (o as { op?: unknown } | null)?.op === 'loop'), lift = loopOp && !!d.timeline?.loop && !!base
   const made = applyMusicOps(lift ? { ...base!, loop: worldLoop(d)! } : base, ops, newId)
-  const out: Op[] = [{ type: 'music.set', args: { music: made.music } }, ...(lift ? [{ type: 'timeline.set', args: { timeline: { ...d.timeline!, loop: null } } } as Op] : [])]
-  return { ops: out, music: made.music, summary: made.summary, alias: made.alias }
+  // SONG-LOOP-01: 편곡(클립)이 이번에 처음 생기고 되풀이 구간이 어디에도 없으면 곡 끝에서 처음으로 되풀이 —
+  // 그러지 않으면 재생이 곡 끝을 지나가며 클립 트랙만 멎고(편곡 안 한 트랙은 계속) "베이스가 안 나와요"가 됨(P77 PC). 같은 한 칸 · 사람이 구간을 고치면 그대로.
+  let music = made.music, summary = made.summary
+  const end = arrangementEnd(music), hadArr = !!base?.tracks.some((t) => t.arr !== undefined)
+  if (end !== null && end > 0 && !hadArr && !music.loop && !worldLoop(d)) { music = setLoopRegion(music, { from: 0, to: end }); summary += ` · 곡 1.1–${barBeat(end)} 되풀이` }
+  const out: Op[] = [{ type: 'music.set', args: { music } }, ...(lift ? [{ type: 'timeline.set', args: { timeline: { ...d.timeline!, loop: null } } } as Op] : [])]
+  return { ops: out, music, summary, alias: made.alias }
 }
 
 /** Pd 트랙 하나 더하기(앱 안 Pd 다리 ensureTrack과 같은 꼴: 'Pd · AI' 이름 · bass 틀 위 pd 패치) — 순수 함수 */

@@ -6,7 +6,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { cmAdopt, listenCmRuns, PART_TEXT, type CmEntry, type CmJob } from './cm-adopt.ts'
+import { cmAdopt, cmWhy, listenCmRuns, PART_TEXT, type CmEntry, type CmJob } from './cm-adopt.ts'
 
 const STATE_TEXT: Record<string, string> = { preview: '후보(아직 작품에 안 넣음)', committed: '채택함', 'rolled-back': '되돌림(readback 확인)', blocked: '멈춤 — 되돌림 확인 못 함(사람 확인)', running: '도는 중' }
 const fmt = (v: unknown) => (Array.isArray(v) ? `[${v.join(', ')}]` : String(v))
@@ -39,7 +39,7 @@ function RunCard({ e, superseded = false }: { e: CmEntry; superseded?: boolean }
     <h2>AI 후보 — {superseded && preview ? '같은 짓기의 다른 조각' : STATE_TEXT[r.state] ?? r.state}</h2>
     {what && <p className="cm-adopt-what" data-testid="cm-what">{what}</p>}
     {superseded && preview && <p className="muted" data-testid="cm-superseded">넣은 후보 위에 이어 넣을 수 있어요(같은 검사를 다시 거침). 그사이 직접 고쳤거나 실행 취소했으면 덮지 않고 막혀요. 필요 없으면 버리세요.</p>}
-    {r.reason && <p role="alert" data-testid="cm-reason">이유: {r.reason}</p>}
+    {r.reason && <p role="alert" data-testid="cm-reason">이유: {cmWhy(r.reason)}</p>}
     {e.note && <p data-testid="cm-note">{e.note}</p>}
     {e.procedure && <p className="muted" data-testid="cm-proc">절차 {e.procedure.id}: {e.procedure.status} — {e.procedure.checks.join(' · ')}</p>}
     {canAdopt && r.parts.length > 1 && <fieldset className="cm-parts" aria-label="채택할 것 고르기">{r.parts.map((p) => <label key={p}><input type="checkbox" checked={parts.has(p)} onChange={() => toggle(p)} /> {PART_TEXT[p]}</label>)}</fieldset>}

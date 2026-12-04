@@ -7,6 +7,14 @@ const conn = (): CreativeConnections | undefined => (globalThis as { creativeCon
  * 'cw:cm-adopt'로 데스크톱에 — 실제 채택은 데스크톱 run 상태 기계(cm-run-tx)가 화면에 'cm-commit'을 물어 runGrouped 실행 취소 한 칸으로 넣는다.
  * AI는 이 길에 닿지 않는다(채택은 사람만).
  */
+
+/** CM-WHY-01: 명령 검사의 영어 이유를 사람 말로(원문은 '자세히' 기록에 그대로) — P77 PC: 다른 안 후보를 이어 넣으려다 결과 입력이 이미 차 있었음 */
+export function cmWhy(detail: string): string {
+  const m = /input "?([^"/\s]+)"?\/"?([^"\s]+)"? is occupied by/.exec(detail)
+  if (m) return `${m[1] === 'node-result' ? `결과 화면의 ${m[2] === 'image' ? '그림' : m[2] === 'audio' ? '소리' : m[2]} 입력` : `${m[1]}의 ${m[2]} 입력`}에 이미 다른 노드가 이어져 있어요(앞에서 넣은 후보일 수 있어요) — 이 후보는 그 자리를 바꾸는 다른 안이라 같이 못 넣어요. 이것으로 바꾸려면 Ctrl+Z로 앞의 것을 빼고 채택하세요 · 작품 그대로`
+  return detail
+}
+
 export interface CmCall { callId: string; capability: string; route?: string; effect?: string; status: string; error?: string }
 export interface CmRunView {
   runId: string; intent: string; seed: number | null; state: string; codeSha: string | null
@@ -47,7 +55,7 @@ export const cmAdopt = {
   push(x: CmPush): void {
     if (x.kind === 'job') { set({ job: x.job }); return }
     if (!x.run) return
-    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${/시퀀서|트랙/.test(x.run.diff?.appSummary ?? '') ? ' · 음악 탭에서 ▶ 재생하면 움직여요(박·음이 다른 프로그램으로 나감)' : ''}${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}${x.result.pdResync?.status === 'failed' && x.result.pdResync.detail ? ` · ${x.result.pdResync.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${/stale-revision/.test(x.result.error.detail) ? '작품이 그사이 바뀌어서(다른 후보를 넣었거나 직접 고침) 덮지 않았어요 — 이 후보는 버리고, 다시 원하면 새로 지어 주세요' : x.result.error.detail}` : x.result.state ? `상태: ${x.result.state}` : null) : null
+    const note = x.result ? (x.result.state === 'committed' ? `작품에 넣었어요 — 실행 취소 한 칸(Ctrl+Z)${/시퀀서|트랙/.test(x.run.diff?.appSummary ?? '') ? ' · 음악 탭에서 ▶ 재생하면 움직여요(박·음이 다른 프로그램으로 나감)' : ''}${x.result.pd?.detail ? ` · ${x.result.pd.detail}` : ''}${x.result.pdResync?.status === 'failed' && x.result.pdResync.detail ? ` · ${x.result.pdResync.detail}` : ''}` : x.result.error?.detail ? `채택 안 됨: ${/stale-revision/.test(x.result.error.detail) ? '작품이 그사이 바뀌어서(다른 후보를 넣었거나 직접 고침) 덮지 않았어요 — 이 후보는 버리고, 다시 원하면 새로 지어 주세요' : cmWhy(x.result.error.detail)}` : x.result.state ? `상태: ${x.result.state}` : null) : null
     const prev = st.runs.find((e) => e.run.runId === x.run!.runId)
     const adopted = x.run.state === 'committed' ? pendingParts.get(x.run.runId) ?? prev?.adopted : prev?.adopted
     const e: CmEntry = { ...prev, run: x.run, note: note ?? prev?.note ?? null, adopted, ...(x.candidate ? { candidate: x.candidate } : {}) }
