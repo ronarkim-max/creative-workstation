@@ -8,6 +8,19 @@
  */
 const OPS = new Set(['ready', 'read', 'apply', 'recipe', 'music', 'cm-revision', 'cm-read', 'cm-preview', 'cm-commit']); // cm-* = CM-03 Code Mode 쓰기(cm-run-tx.cjs ↔ 화면 cm-work.ts) // recipe = SPEED-SLIM-01 시작 조각 · music = ARRANGE-2 시퀀서 짓기(ai-mcp-app.cjs)
 const { readArgs, readProblem } = require('./ai-mcp-app.cjs'); // FX-03 범위 읽기(focus·hops)
+/**
+ * CM-FWD-01(PC 12-04: Code Mode의 app.music.apply가 늘 "후보가 비었어요" — 여기 cm- 질문 거르개가 steps만 넘기고
+ * 시퀀서(music)·앱 안 Pd 후보(pd)·채택 때 Max/TD 실행 취소 기록(ext)·Blender 체크포인트(pin)를 버렸음): 화면(cm-work.ts CmAsk)이 받는 칸을 같은 한도로 넘김.
+ * 모양이 틀린 칸은 넘기지 않음(화면이 다시 검사 — 권한 근거 아님).
+ */
+const strList = (a, n) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, 200)) : []);
+function cmCands(q) {
+  const o = {};
+  if (Array.isArray(q.music) && q.music.length) o.music = q.music.slice(0, 256);
+  if (q.pd && typeof q.pd === 'object' && typeof q.pd.patch === 'string' && typeof q.pd.expect === 'string') o.pd = { patch: q.pd.patch, expect: q.pd.expect, track: typeof q.pd.track === 'string' ? q.pd.track : null };
+  if (q.ext && typeof q.ext === 'object' && typeof q.ext.runId === 'string') o.ext = { runId: q.ext.runId.slice(0, 80), max: strList(q.ext.max, 500), td: strList(q.ext.td, 500) };
+  return o;
+}
 const ASK_MS = Object.freeze({ ready: 5000, read: 15000, apply: 30000, recipe: 30000, music: 30000, 'cm-revision': 5000, 'cm-read': 15000, 'cm-preview': 15000, 'cm-commit': 60000 });
 
 function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-work-ask' }) {
@@ -33,7 +46,7 @@ function setupAppWork({ ipcMain, window, assertTrustedFrame, channel = 'cw:app-w
     return new Promise((res, rej) => {
       const t = setTimeout(() => { waiting.delete(id); rej(new Error('화면이 작품 질문에 답하지 않았어요')); }, ASK_MS[q.op]);
       waiting.set(id, { res, t });
-      const cm = q.op.startsWith('cm-') ? { ...(Array.isArray(q.steps) ? { steps: q.steps.slice(0, 64) } : {}), ...(typeof q.baseRevision === 'string' ? { baseRevision: q.baseRevision } : {}), ...(typeof q.label === 'string' ? { label: q.label.slice(0, 120) } : {}), ...(typeof q.runId === 'string' ? { runId: q.runId.slice(0, 80) } : {}), ...(q.blender && Number.isInteger(q.blender.entry) ? { blender: { entry: q.blender.entry, before: String(q.blender.before), after: String(q.blender.after) } } : {}) } : {};
+      const cm = q.op.startsWith('cm-') ? { ...(Array.isArray(q.steps) ? { steps: q.steps.slice(0, 64) } : {}), ...(typeof q.baseRevision === 'string' ? { baseRevision: q.baseRevision } : {}), ...(typeof q.label === 'string' ? { label: q.label.slice(0, 120) } : {}), ...(typeof q.runId === 'string' ? { runId: q.runId.slice(0, 80) } : {}), ...(q.blender && Number.isInteger(q.blender.entry) ? { blender: { entry: q.blender.entry, before: String(q.blender.before), after: String(q.blender.after), ...(Number.isInteger(q.blender.pin) ? { pin: q.blender.pin } : {}) } } : {}), ...cmCands(q) } : {};
       if (!send({ id, op: q.op, ...cm, ...(q.op === 'apply' ? { steps: q.steps } : {}), ...(q.op === 'recipe' ? { name: q.name, params: q.params || {} } : {}), ...(q.op === 'music' ? { ops: q.ops } : {}), ...(q.op === 'read' || q.op === 'cm-read' ? readArgs(q) : {}) })) { clearTimeout(t); waiting.delete(id); rej(new Error('화면이 없어요')); }
     });
   }

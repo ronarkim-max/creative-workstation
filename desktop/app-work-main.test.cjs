@@ -114,3 +114,20 @@ test('FX-03 범위 읽기: app_read_work focus·hops가 화면 질문까지 감(
   for (const bad of [{ focus: [3] }, { focus: ['ok', ''] }, { focus: Array.from({ length: 65 }, () => 'a') }, { hops: 7 }, { hops: 1.5 }]) assert.ok(C.validate(tool.inputSchema, bad).length > 0, JSON.stringify(bad).slice(0, 60));
   assert.deepEqual(C.validate(tool.inputSchema, { focus: ['a'], hops: 2 }), []);
 });
+
+// CM-FWD-01(PC 12-04: Code Mode 시퀀서 후보가 늘 "후보가 비었어요" — 이 다리가 cm- 질문의 music·pd·ext·pin을 버렸음)
+test('CM-FWD-01 cm-preview·cm-commit: 시퀀서·Pd 후보·Max/TD 기록·Blender pin이 화면까지 · 틀린 모양은 안 넘김', async () => {
+  const { link, sent } = rig(() => ({ ok: true, text: 'ok' }));
+  const music = [{ op: 'track', preset: 'kick', as: 'k' }, { op: 'pattern', track: '$k', steps: 'x...x...x...x...' }];
+  await link.ask({ op: 'cm-preview', steps: [], music, pd: { patch: '#N canvas 0 0 10 10 12;', expect: '', track: null } });
+  await link.ask({ op: 'cm-commit', runId: 'r1', steps: [], music, pd: null, ext: { runId: 'r1', max: ['cwai_osc', 3], td: ['/cw_ai/a'] }, blender: { entry: 4, before: 'a', after: 'b', pin: 2 } });
+  await link.ask({ op: 'cm-preview', steps: [], music: 'nope', pd: { patch: 1 }, ext: { max: [] } });
+  const [p, c, bad] = sent.map(([, q]) => q);
+  assert.deepEqual(p.music, music); assert.deepEqual(p.pd, { patch: '#N canvas 0 0 10 10 12;', expect: '', track: null });
+  assert.deepEqual(c.music, music); assert.deepEqual(c.ext, { runId: 'r1', max: ['cwai_osc'], td: ['/cw_ai/a'] }); assert.deepEqual(c.blender, { entry: 4, before: 'a', after: 'b', pin: 2 });
+  assert.equal(c.pd, undefined);
+  for (const k of ['music', 'pd', 'ext']) assert.equal(bad[k], undefined, k);
+  await link.ask({ op: 'cm-commit', runId: 'r2', music: Array.from({ length: 300 }, () => ({ op: 'bpm', bpm: 120 })), pd: { patch: 'x', expect: 'y', track: 7 }, blender: { entry: 1, before: 'a', after: 'b', pin: 1.5 } });
+  const edge = sent.at(-1)[1];
+  assert.equal(edge.music.length, 256); assert.equal(edge.pd.track, null); assert.equal('pin' in edge.blender, false);
+});
