@@ -1,0 +1,60 @@
+'use strict';
+// SEQ-LINK-01(사용자 2026-12-04 12:37 "우리 음악 프로그램도 선택하게 해놓고 ai가 우리 음악시퀀서도 쓰게 … 서로 상호작용 되게"):
+// 고르기에 시퀀서(music) · 고르면 AI 안내에 '반드시 app_music' + 서로 듣는 이름 · 빼면 app_music 도구 없음 · TD 다리가 /cw/seq/beat·note를 받게.
+// 등급: 진짜 createAiMcp 정책 + 가짜 화면 다리(app-work-main.test.cjs와 같은 꼴) · TD 틀은 글만 검사(실제 TD는 PC 몫).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeApps, checkApps, appsNote, seqNote, SEQ_LISTEN } = require('./ai-apps.cjs');
+const { createAiMcp } = require('./ai-mcp.cjs');
+const { TD_SEQ_ENSURE_PY } = require('./td-seq-link.cjs');
+
+test('SEQ-LINK-01 고르기: music을 받고(앱 안 — 늘 붙음) · 바깥 프로그램 목록 글에는 안 섞음', async () => {
+  assert.deepEqual(normalizeApps(['max', 'music']), ['music', 'max']);
+  assert.deepEqual(await checkApps({}, ['music']), { music: { ok: true, why: '' } });
+  assert.match(appsNote(['music']), /none outside Renat Table/);
+  assert.doesNotMatch(appsNote(['td']), /sequencer/);
+});
+
+test('SEQ-LINK-01 안내: 고르면 반드시 app_music · 서로 듣는 정해진 이름(TD·Max·Pd) · 거꾸로 길(cw_td → Pd 트랙 · Blender 면적)', () => {
+  assert.match(seqNote(true), /MUST build the music .* with app_music/);
+  assert.match(seqNote(false), /when the request has rhythm/);
+  for (const s of ["op('/cw_probe/seq_beat')['seq_beat']", '[route /cw/seq/beat /cw/seq/note]', '[r cw_seq_beat]', '/cw/td/<name> to 127.0.0.1 port 7414', '[r cw_td_<name>]']) assert.ok(SEQ_LISTEN.includes(s), s);
+  assert.ok(require('./ai-parallel.cjs').partSystem('td').includes('seq_beat'), '동시 짓기(TD 부름)도 같은 이름');
+  assert.ok(require('./ai-parallel.cjs').partSystem('max').includes('/cw/seq/beat'));
+  assert.ok(require('./ai-parallel.cjs').partSystem('pd').includes('cw_seq_beat'));
+});
+
+async function prep(apps) {
+  const work = { ask: async (q) => (q.op === 'ready' ? { ok: true, text: '짓는 중' } : { ok: true, text: '' }) };
+  const m = createAiMcp({ work, node: () => ({ command: process.execPath }) });
+  return m.prepare(apps === undefined ? {} : { apps });
+}
+test('SEQ-LINK-01 도구: 시퀀서를 고르거나 알아서면 app_music + 안내 · 빼기로 고르면 app_music 없음·안내 없음', async () => {
+  for (const [apps, has, must] of [[['music', 'td'], true, true], [undefined, true, false], [['td'], false, false], [[], false, false]]) {
+    const p = await prep(apps);
+    try {
+      assert.equal(p.tools.includes('app_music'), has, `${JSON.stringify(apps)} app_music`);
+      assert.ok(p.tools.includes('app_apply_steps'), '앱 안 노드 도구는 그대로');
+      assert.equal(/MUSIC SEQUENCER/.test(p.note), has);
+      assert.equal(/MUST build the music/.test(p.note), must);
+    } finally { await p.finish(); }
+  }
+});
+
+test('SEQ-LINK-01 TD 다리 조각: /cw_probe 안에만 seq_beat·seq_note를 만들고 받기 LIMITS에 두 주소를 더함(있으면 그대로) · 두 TD 짓기 틀에 들어감', () => {
+  assert.match(TD_SEQ_ENSURE_PY, /op\('\/cw_probe'\)/);
+  assert.match(TD_SEQ_ENSURE_PY, /'\/cw\/seq\/beat' not in _cb\.text/);
+  assert.match(TD_SEQ_ENSURE_PY, /\('seq_beat', 'seq_note'\)/);
+  assert.doesNotMatch(TD_SEQ_ENSURE_PY, /op\('\/'\)\.create|destroy/);
+  const { tdBuildCode } = require('./ai-mcp-td.cjs');
+  assert.ok(tdBuildCode({ nodes: [{ type: 'noiseTOP', name: 'n1' }] }).code.includes(TD_SEQ_ENSURE_PY));
+  // Python 문법: 들여쓰기 그대로 이어지는지(파이썬이 있으면 컴파일)
+  const py = require('node:child_process').spawnSync('python3', ['-c', 'import sys; compile(sys.stdin.read(), "x", "exec")'], { input: TD_SEQ_ENSURE_PY });
+  if (!py.error) assert.equal(py.status, 0, String(py.stderr));
+});
+
+test('SEQ-LINK-01 새 TD 다리(touchdesigner_setup.py)도 처음부터 seq_beat·seq_note를 받음', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'integrations', 'touchdesigner_setup.py'), 'utf8');
+  assert.match(src, /'\/cw\/seq\/beat': \('seq_beat', 1\.0\), '\/cw\/seq\/note': \('seq_note', 1\.0\)/);
+  assert.match(src, /\('seq_beat', 0\.0\), \('seq_note', 0\.0\)/);
+});

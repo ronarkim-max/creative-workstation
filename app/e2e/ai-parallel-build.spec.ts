@@ -43,7 +43,7 @@ test('SPEED-PAR-01 만들게 하기: 앱 안 부름(parallel · 바깥 앱 없�
   expect(Math.max(...parts.map((p) => p.at)) - Math.min(...parts.map((p) => p.at))).toBeLessThan(500) // 하나 끝나길 기다리지 않고 함께 띄움
   // 앱 안 부름은 이미 답했지만(앱 노드는 그 부름 몫) 프로그램별 부름이 끝날 때까지 카드는 짓는 중
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __plans: unknown[] }).__plans.length)).toBe(1)
-  expect(await page.evaluate(() => (globalThis as unknown as { __plans: { parallel?: boolean; apps?: unknown[]; deep?: boolean }[] }).__plans[0])).toMatchObject({ parallel: true, apps: [], deep: true })
+  expect(await page.evaluate(() => (globalThis as unknown as { __plans: { parallel?: boolean; apps?: unknown[]; deep?: boolean }[] }).__plans[0])).toMatchObject({ parallel: true, apps: ['music'], deep: true }) // SEQ-LINK-01: 앱 안 시퀀서는 본래 부름 몫
   await expect(card).toContainText('Claude가 작품을 짓고 있어요')
   await page.evaluate(() => (globalThis as unknown as { __release: () => void }).__release())
   await expect(card).toContainText('Claude가 지은 작품을 화면에 띄웠어요')

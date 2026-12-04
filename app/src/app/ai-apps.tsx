@@ -9,9 +9,10 @@ import { useSyncExternalStore } from 'react'
 import { aiBuild } from './ai-build-progress.ts'
 import './ai-apps.css'
 
-export type AppKey = 'blender' | 'td' | 'pd' | 'max'
-export const APP_KEYS: readonly AppKey[] = ['blender', 'td', 'pd', 'max']
-export const APP_NAMES: Record<AppKey, string> = { blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
+// SEQ-LINK-01(사용자 12-04 12:37 "우리 음악 프로그램도 선택하게"): music = 앱 안 음악 시퀀서(바깥 앱이 아님 — 늘 붙음 · 고르면 AI가 반드시 시퀀서로 음악을 짓고 다른 프로그램과 이음)
+export type AppKey = 'music' | 'blender' | 'td' | 'pd' | 'max'
+export const APP_KEYS: readonly AppKey[] = ['music', 'blender', 'td', 'pd', 'max']
+export const APP_NAMES: Record<AppKey, string> = { music: 'Renat 음악(시퀀서)', blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
 type Choice = { auto: boolean; on: readonly AppKey[] }
 const KEY = 'cw.ai-apps'
 
@@ -49,11 +50,12 @@ type Bridge = { aiAppsCheck?: (apps?: AppKey[]) => Promise<{ status: string; app
  */
 export async function precheckApps(bridge: Bridge | undefined): Promise<{ apps?: AppKey[] } | null> {
   const picked = aiApps.picked()
-  if (!picked || !picked.length || !bridge?.aiAppsCheck) return picked ? { apps: picked } : {}
+  if (!picked || !picked.some((k) => k !== 'music') || !bridge?.aiAppsCheck) return picked ? { apps: picked } : {} // 시퀀서는 앱 안이라 늘 붙음 — 묻지 않음
   aiBuild.step({ phase: 'apps' })
-  const r = await bridge.aiAppsCheck(picked).catch((e: unknown) => ({ status: 'error', apps: Object.fromEntries(picked.map((k) => [k, { ok: false, why: e instanceof Error ? e.message : String(e) }])) as Partial<Record<AppKey, { ok: boolean; why: string }>> }))
+  const ext = picked.filter((k) => k !== 'music') // 시퀀서는 앱 안 — 확인할 것 없음
+  const r = await bridge.aiAppsCheck(ext).catch((e: unknown) => ({ status: 'error', apps: Object.fromEntries(ext.map((k) => [k, { ok: false, why: e instanceof Error ? e.message : String(e) }])) as Partial<Record<AppKey, { ok: boolean; why: string }>> }))
   if (r.status === 'off') return { apps: picked }
-  const missing = picked.filter((k) => !r.apps[k]?.ok).map((k) => ({ key: k, why: r.apps[k]?.why || '답이 없어요' }))
+  const missing = ext.filter((k) => !r.apps[k]?.ok).map((k) => ({ key: k, why: r.apps[k]?.why || '답이 없어요' }))
   if (!missing.length) return { apps: picked }
   const go = await new Promise<boolean>((res) => {
     let done = false
@@ -71,7 +73,7 @@ export function AppsPick() {
     <legend>쓸 프로그램</legend>
     <label><input type="checkbox" checked={c.auto} onChange={(e) => aiApps.setAuto(e.target.checked)} /> Claude가 알아서</label>
     {APP_KEYS.map((k) => <label key={k} className={c.auto ? 'muted' : ''}><input type="checkbox" disabled={c.auto} checked={c.auto || c.on.includes(k)} onChange={() => aiApps.toggle(k)} /> {APP_NAMES[k]}</label>)}
-    {!c.auto && !c.on.length && <span className="muted">바깥 프로그램 없이 앱 안에서만</span>}
+    {!c.auto && !c.on.some((k) => k !== 'music') && <span className="muted">바깥 프로그램 없이 앱 안에서만</span>}
   </fieldset>
 }
 

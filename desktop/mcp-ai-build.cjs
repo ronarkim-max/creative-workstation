@@ -16,6 +16,7 @@ const TAG = /^[a-z0-9]{4,16}$/;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const SIGNALS = Object.freeze(['motion', 'wind', 'particles', 'fm', 'hesitate', 'sound', 'swarm', 'surface']);
 const MAX_SIGNAL_PORT = 7405;
+const { TD_SEQ_ENSURE_PY } = require('./td-seq-link.cjs');
 const MAX_OBJ_TYPES = Object.freeze(['flonum', 'number', 'expr', 'scale', '*', '+', '-', '/', '%', 'abs', 'mtof', 'line~', 'cycle~', 'saw~', 'rect~', 'tri~', 'noise~', 'pink~', '*~', '+~', 'lores~', 'svf~', 'onepole~', 'clip~', 'tapin~', 'tapout~', 'dac~', 'peakamp~', 'change', 't', 'i', 'f', 'comment', 'message', 'slide', 'snapshot~', 'sig~']);
 const MAX_ARG = /^[\w.$*+\-/<>=!&|()%~]{1,40}$/;
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -76,6 +77,7 @@ function tdBuildCode(tag, spec) {
   return [
     'import json',
     `SPEC = json.loads(${JSON.stringify(data)})`,
+    TD_SEQ_ENSURE_PY, // SEQ-LINK-01: 시퀀서 beat·note 받는 칸(이미 있으면 그대로)
     "name = 'cw_ai_' + SPEC['tag']",
     "out = op('/cw_probe/out_picture')",
     "assert out is not None, '/cw_probe/out_picture가 없어요(앱 다리 예제를 먼저)'",
@@ -175,6 +177,6 @@ function maxBuildPlan(tag, input) {
  * AI-MAX-LINK-01(PC 11-22 13:25 — 대화로 지은 Max 잔향이 [metro 2000]으로 '같은 주기일 뿐 위상은 안 맞음'): Max MCP를 쓰는 부름(대화·첫 짓기·Max 몫)에 알리는 줄.
  * 앱의 월드 시계는 Max 다리가 이어져 있으면 늘 OSC로 이 포트에 감(app/src/app/world-clock-run.ts — 움직일 때 약 20번/초) — 받는 상자는 진짜 Max 물체 이름 그대로.
  */
-const MAX_MCP_NOTE = `- Max: max_* tools (our own patch; new objects need varname starting cwai_). The app's world timeline reaches Max as OSC on UDP ${MAX_SIGNAL_PORT} (about 20 times/s while it moves): /cw/world/beat (float, quarter notes), /cw/world/playing (1|0), /cw/world/bpm, /cw/world/seconds. Receive with [udpreceive ${MAX_SIGNAL_PORT}] -> [route /cw/world/beat /cw/world/playing] (if the patch already has a [udpreceive ${MAX_SIGNAL_PORT}], connect to it instead of making another). For rhythm locked to the work's clock use beat, not a free [metro]: e.g. beat -> [/ 4.] -> [i] -> [change] -> [t b] fires on every bar; gate with playing. It is control rate (up to ~50 ms late), not sample-exact — say so if the request needs tighter.`;
+const MAX_MCP_NOTE = `- Max: max_* tools (our own patch; new objects need varname starting cwai_). The app's world timeline reaches Max as OSC on UDP ${MAX_SIGNAL_PORT} (about 20 times/s while it moves): /cw/world/beat (float, quarter notes), /cw/world/playing (1|0), /cw/world/bpm, /cw/world/seconds. Receive with [udpreceive ${MAX_SIGNAL_PORT}] -> [route /cw/world/beat /cw/world/playing] (if the patch already has a [udpreceive ${MAX_SIGNAL_PORT}], connect to it instead of making another). For rhythm locked to the work's clock use beat, not a free [metro]: e.g. beat -> [/ 4.] -> [i] -> [change] -> [t b] fires on every bar; gate with playing. It is control rate (up to ~50 ms late), not sample-exact — say so if the request needs tighter. The work's own music sequencer also arrives on the same port as /cw/seq/beat (1 on each rhythm hit, 0 between) and /cw/seq/note (melody pitch 0..1) — [route /cw/seq/beat /cw/seq/note] (SEQ-LINK-01).`;
 
 module.exports = { MAX_MCP_NOTE, maxArgs, tdExprOk, validTdBuild, tdBuildCode, tdUndoCode, maxBuildPlan, MAX_SIGNAL_PORT, MAX_OBJ_TYPES, SIGNALS, TAG };

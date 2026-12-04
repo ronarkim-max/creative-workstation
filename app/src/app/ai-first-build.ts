@@ -23,6 +23,7 @@ import { XAPP_NAMES } from '../loop/ai-xbuild.ts'
 import { aiApps } from './ai-apps.tsx'
 import type { AppBuilt } from './ai-build-progress.ts'
 import { keepAfterFirstBuild } from './ai-blend-keep.ts'
+import { linkSeqAfterBuild } from './ai-seq-link.ts'
 
 /** 시작 화면 '만들게 하기'가 AI에게 보내는 글(App.tsx에서 옮김 — 크기 상한) */
 export const firstBuildText = (request: string) => `빈 작품이에요(Result 노드만 있음). 노드 목록에서 골라 실제 소리와 그림(3D 형태·입자)이 나오는 작품을 처음부터 지어 주세요 — 노드를 더하고, 이어서 node-result의 audio·image에 닿게 하고, 필요하면 식으로 법칙을 쓰세요. 요청: ${request}`
@@ -88,7 +89,7 @@ export function firstBuildApply(args: FirstArgs): void {
   aiBuild.set({ status: 'applied', ai, calls: r.calls, ms: x0.ms, summary: pick.summary, revision: store.getSnapshot().committedRevision, problems, stopped })
   x0.setNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — 실행 취소 한 번으로 빈 작품으로 돌아가요.\n${pick.summary}`)
   appNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — 실행 취소로 되돌려요`)
-  void keepAfterFirstBuild(store) // AI-BLEND-KEEP-01: MCP로 고친 장면을 작품에(다시 열어도 남게)
+  void keepAfterFirstBuild(store).then(() => linkSeqAfterBuild(store)) // AI-BLEND-KEEP-01: MCP로 고친 장면을 작품에(다시 열어도 남게) · SEQ-LINK-01: 시퀀서 박·음을 고른 프로그램에
 }
 
 /**
@@ -133,6 +134,7 @@ async function applyCross(pick: XPlanOutcome & Ok, a: FirstArgs & { ai: string }
   a.setNotice(`${ai}가 지은 작품을 화면에 띄웠어요 — ${apps.map((x) => `${x.app}: ${x.text}`).join(' / ')}`)
   appNotice(`${ai}가 지은 작품을 띄웠어요 — ${apps.filter((x) => x.status === 'built').map((x) => x.app).join('·') || '앱 안'}`)
   await keepAfterFirstBuild(store) // AI-BLEND-KEEP-01
+  linkSeqAfterBuild(store) // SEQ-LINK-01
 }
 
 /**
@@ -156,6 +158,7 @@ export async function firstBuildEnd(o: { store: DocumentStore; message: string; 
   const summary = `${o.stopped ? '멈춘 때까지 ' : /안에 답하지/.test(o.message) ? '시간이 다 된 때까지 ' : ''}지은 것: ${parts.join(' · ')}` // 시간 초과가 아니면 '시간이 다 된'이라 하지 않음(PC 11-21 18:10)
   aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
   await keepAfterFirstBuild(o.store) // AI-BLEND-KEEP-01
+  linkSeqAfterBuild(o.store) // SEQ-LINK-01
 }
 
 /**

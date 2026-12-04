@@ -21,7 +21,8 @@ describe('SPEED-PAR-01 ai-parallel-build', () => {
     expect(partsStart('파란 공', {}, 0, 5, () => 60_000)).toBe(true)
     expect(asked.map((a) => a.app)).toEqual(['blender', 'td', 'pd', 'max']) // 끝나기 전에 넷이 이미 떠 있음 = 동시
     expect(asked[0]!.deepMs).toBe(240_000)
-    expect(partsAp({})).toEqual({ apps: [], parallel: true })
+    expect(partsAp({})).toEqual({ apps: ['music'], parallel: true }) // SEQ-LINK-01: 앱 안 시퀀서는 본래 부름 몫(알아서면 함께)
+    expect(partsAp({ apps: ['td'] })).toEqual({ apps: [], parallel: true }) // 시퀀서를 뺐으면 본래 부름도 안 씀
     expect(partsReady({ blender: true, td: true, max: true, pd: true })).toMatchObject({ blender: false, td: false, max: false, pd: false })
     expect(aiBuild.live().filter((l) => l.includes('짓는 중(동시에)'))).toHaveLength(4)
     release.forEach((f) => f()); await partsDone()

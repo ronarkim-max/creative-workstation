@@ -43,7 +43,7 @@ test('PICK-APPS-01 고른 Max가 안 붙으면 긴 부름 전에 카드에서 �
   await page.screenshot({ path: 'test-results/ai-pick-apps-ask.png' })
   await ask.getByRole('button', { name: '빼고 계속' }).click()
   await expect.poll(async () => (await plans(page)).length).toBeGreaterThan(0)
-  expect((await plans(page))[0]!.apps).toEqual(['blender', 'pd'])
+  expect((await plans(page))[0]!.apps).toEqual(['music', 'blender', 'pd']) // SEQ-LINK-01: 앱 안 시퀀서(기본 켬 · 확인은 안 함)
 })
 
 test('PICK-APPS-01 묻는 카드에서 멈추기 → 부르지 않음 · 알아서로 되돌리면 apps 없이 부름(Claude가 고름)', async ({ page }) => {

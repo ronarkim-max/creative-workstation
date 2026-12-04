@@ -12,15 +12,16 @@ import { aiTimeLimit, MIN_CALL_MS } from './ai-time-budget.ts'
 import type { AppKey } from './ai-apps.tsx'
 import type { XReady } from '../loop/ai-xbuild.ts'
 
-const ORDER: readonly AppKey[] = ['blender', 'td', 'pd', 'max']
-const NAME: Record<AppKey, string> = { blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
+type PartApp = Exclude<AppKey, 'music'> // SEQ-LINK-01: 앱 안 시퀀서는 프로그램별 부름이 없음(본래 부름 몫)
+const ORDER: readonly PartApp[] = ['blender', 'td', 'pd', 'max']
+const NAME: Record<PartApp, string> = { blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
 
 /** lost(PK-18): 짓는 도중 그 앱(앱 안 Blender 실행기)이 멈춰 사라진 MCP 쓰기 수 — writes(남은 쓰기)에는 안 셈 */
-export interface PartResult { app: AppKey; status: 'done' | 'off' | 'error'; needed: boolean; summary: string; built: string[]; writes: number; why: string; lost?: number }
-let cur: { apps: AppKey[]; promise: Promise<PartResult[]>; results: PartResult[] } | null = null
+export interface PartResult { app: PartApp; status: 'done' | 'off' | 'error'; needed: boolean; summary: string; built: string[]; writes: number; why: string; lost?: number }
+let cur: { apps: PartApp[]; promise: Promise<PartResult[]>; results: PartResult[] } | null = null
 
 /** 데스크톱 답 하나 → 결과(믿지 않는 입력: 모양이 틀리면 글만) */
-export function readPart(app: AppKey, r: { status: string; content?: string; why?: string; writes?: Record<string, number>; lost?: Record<string, number> } | null | undefined): PartResult {
+export function readPart(app: PartApp, r: { status: string; content?: string; why?: string; writes?: Record<string, number>; lost?: Record<string, number> } | null | undefined): PartResult {
   const sum = (o: Record<string, number> | undefined) => Object.values(o ?? {}).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
   const writes = sum(r?.writes), lost = sum(r?.lost)
   if (!r || r.status !== 'done') return { app, status: r?.status === 'off' ? 'off' : 'error', needed: true, summary: '', built: [], writes, why: String(r?.why ?? '답 없음').slice(0, 200), ...(lost ? { lost } : {}) }
@@ -50,7 +51,7 @@ export function partsStart(request: string, ap: { apps?: AppKey[] } | null, star
   if (!apps.length) return false
   const deepMs = Math.max(MIN_CALL_MS, Math.min(2_700_000, minutes * 60_000 - (now() - startMs)))
   const results: PartResult[] = []
-  const one = async (app: AppKey): Promise<PartResult> => {
+  const one = async (app: PartApp): Promise<PartResult> => {
     aiBuild.addLive(`${NAME[app]}: 짓는 중(동시에)`)
     const x = await b.askLocalAIPart!({ app, request, deepMs }).then((r) => readPart(app, r), (e: unknown) => readPart(app, { status: 'error', why: e instanceof Error ? e.message : String(e) }))
     results.push(x); if (x.status !== 'done' || x.needed) aiBuild.addLive(line(x))
@@ -61,7 +62,7 @@ export function partsStart(request: string, ap: { apps?: AppKey[] } | null, star
 }
 export const partsActive = () => cur !== null
 /** 본래 부름에 실을 값: 동시 짓기면 바깥 앱 없음 + parallel */
-export function partsAp<T extends { apps?: AppKey[] } | null>(ap: T): T | { apps: AppKey[]; parallel: true } { return cur ? { apps: [], parallel: true } : ap }
+export function partsAp<T extends { apps?: AppKey[] } | null>(ap: T): T | { apps: AppKey[]; parallel: true } { return cur ? { apps: !ap?.apps || ap.apps.includes('music') ? ['music'] : [], parallel: true } : ap } // SEQ-LINK-01: 앱 안 시퀀서는 본래 부름 몫(고르면 그대로)
 /** 본래 부름의 짓기 문법: 동시 짓기면 바깥 앱 단계를 묻지 않음(꼭 넣을 앱도 없음) */
 export function partsReady(x: XReady): XReady { return cur ? { blender: false, td: false, max: false, pd: false, off: ['blender', 'td', 'max', 'pd'] } : x }
 /** 지은 것이 있는 프로그램 수(KEEP-BUILT-01) */

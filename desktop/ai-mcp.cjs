@@ -25,7 +25,7 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { MAX_MCP_NOTE } = require('./mcp-ai-build.cjs');
-const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote } = require('./ai-apps.cjs');
+const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote, seqNote } = require('./ai-apps.cjs');
 const { callApp, appNote } = require('./ai-mcp-app.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
@@ -132,6 +132,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     let tools = toolList(av);
+    if (apps && !apps.includes('music')) tools = tools.filter((t) => t.name !== 'app_music'); // SEQ-LINK-01: 사람이 시퀀서를 빼기로 골랐으면 시퀀서 도구 없음
     const m = cmw.freeze(); // CM-08 부름 고정
     if (m.cm && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 façade
     tools = cmw.tools(tools, av, m); // CM-03
@@ -177,6 +178,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   function noteFor(av, picked) {
     const l = [];
     if (av.app?.ok) l.push(appNote()); // ai-mcp-app.cjs (SPEED-SLIM-01: app_recipe 먼저)
+    if (av.app?.ok && (!picked || picked.includes('music'))) l.push(seqNote(!!picked)); // SEQ-LINK-01
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push(MAX_MCP_NOTE); // AI-MAX-LINK-01: 월드 시계 받기(mcp-ai-build.cjs)

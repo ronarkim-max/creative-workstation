@@ -1,5 +1,6 @@
 'use strict';
 /** ai-mcp.cjs에서 나눔(파일 크기 상한 — 책임별): td_build 목록 검사 → TD 틀 코드 · 되돌림 코드. 동작은 그대로. */
+const { TD_SEQ_ENSURE_PY } = require('./td-seq-link.cjs'); // SEQ-LINK-01
 const TD_TYPE = /^[a-z][A-Za-z0-9]{1,40}(TOP|CHOP|SOP|DAT|COMP|MAT|POP)$/;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const PAR = /^[a-z][a-z0-9]{0,30}$/;
@@ -25,6 +26,7 @@ function tdBuildCode(spec) {
   const literal = JSON.stringify(JSON.stringify(clean)); // JSON 문자열 = 그대로 Python 문자열 글자
   const code = `import json
 spec = json.loads(${literal})
+${TD_SEQ_ENSURE_PY}
 root = op('/cw_ai')
 if root is None:
     root = op('/').create(baseCOMP, 'cw_ai')

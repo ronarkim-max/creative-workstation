@@ -90,6 +90,15 @@ class Receive(unittest.TestCase):
         self.assertEqual(self.value('sound'), 7.5)
         self.assertEqual(self.td.find('/cw_probe').fetch('last_sound'), 7.5)
 
+    def test_sequencer_link_beat_and_note_are_taken(self):
+        # SEQ-LINK-01(2026-12-04): 앱 시퀀서 출력 /cw/seq/beat(게이트 0/1)·/cw/seq/note(음높이 0..1) → seq_beat·seq_note CHOP
+        self.osc('/cw/seq/beat', [1.0])
+        self.osc('/cw/seq/note', [0.3])
+        self.assertEqual(self.value('seq_beat'), 1.0)
+        self.assertEqual(self.value('seq_note'), 0.3)
+        self.osc('/cw/seq/beat', [2.0])  # 범위 밖은 버림
+        self.assertEqual(self.value('seq_beat'), 1.0)
+
     def test_world_timeline_values_are_taken(self):
         # WORLD-TIME-01: 앱의 월드 타임라인(초·박·템포·재생 중)이 /cw_probe의 world_* CHOP으로
         for address, name, v in (('/cw/world/seconds', 'world_seconds', 12.5), ('/cw/world/beat', 'world_beat', 25.0), ('/cw/world/bpm', 'world_bpm', 96.0), ('/cw/world/playing', 'world_playing', 1.0)):
@@ -971,6 +980,46 @@ class Refresh(unittest.TestCase):
         self.assertEqual(td.find('/cw_probe/world_bpm').par.value0.val, 120.0)
         self.assertIn("'/cw/world/beat'", td.find('/cw_probe/receive_callbacks').text)
         self.assertEqual(td.find('/cw_probe/amount').par.value0.val, 0.42)
+
+
+class SeqLinkUpgrade(unittest.TestCase):
+    """SEQ-LINK-01: 옛 /cw_probe(seq_* 없음 · 옛 받기 규칙)도 ① TD를 열 때의 다리 새로 고침 ② AI가 TD에 지을 때 앞에 붙는 조각(desktop/td-seq-link.cjs)으로
+    seq_beat·seq_note를 받게 된다 — 사람이 둔 값·다른 규칙은 그대로."""
+
+    def old_probe(self):
+        td = build()
+        for name in ('seq_beat', 'seq_note'):
+            td.find('/cw_probe/' + name).destroy()
+        cb = td.find('/cw_probe/receive_callbacks')
+        cb.text = cb.text.replace("'/cw/seq/beat': ('seq_beat', 1.0), '/cw/seq/note': ('seq_note', 1.0), ", '')
+        self.assertNotIn('/cw/seq/beat', cb.text)
+        return td
+
+    def check_receives(self, td):
+        g = td.run_dat('/cw_probe/receive_callbacks')
+        g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/seq/beat', [1.0], '')
+        g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/sound', [3.0], '')
+        self.assertEqual(td.find('/cw_probe/seq_beat').par.value0.val, 1.0)
+        self.assertEqual(td.find('/cw_probe/sound').par.value0.val, 3.0)
+
+    def test_bridge_refresh_adds_the_sequencer_link(self):
+        td = self.old_probe()
+        before = set(td.ops)
+        path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
+        td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note'})
+        self.check_receives(td)
+
+    def test_ai_build_snippet_adds_the_sequencer_link_once(self):
+        import subprocess
+        snippet = subprocess.run(['node', '-e', "process.stdout.write(require('./desktop/td-seq-link.cjs').TD_SEQ_ENSURE_PY)"], cwd=str(SETUP.parent.parent), capture_output=True, text=True, check=True).stdout
+        td = self.old_probe()
+        before = set(td.ops)
+        td.run_text(snippet, td.root, 'td-seq-link')
+        td.run_text(snippet, td.root, 'td-seq-link')  # 두 번 돌려도 같음
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note'})
+        self.assertEqual(td.find('/cw_probe/receive_callbacks').text.count('/cw/seq/beat'), 1)
+        self.check_receives(td)
 
 
 class BridgeHome(unittest.TestCase):
