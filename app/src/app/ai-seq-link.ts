@@ -10,9 +10,9 @@ import type { OutApp } from '../model/music-seqtypes.ts'
 import type { MusicSection } from '../model/music.ts'
 import { withSeqLinks } from '../model/seq-link.ts'
 import type { BandApp } from '../model/music-bands.ts'
-import { aiApps } from './ai-apps.tsx'
+import { aiApps } from './ai-apps-state.ts'
 import { aiBuild } from './ai-build-progress.ts'
-import { newMusicId } from './music-shared.ts'
+import { newMusicId } from './music-id.ts'
 
 /** 이을 앱(시퀀서를 쓰기로 했을 때만) */
 export function seqLinkApps(picked: readonly string[] | undefined, hasPd: boolean): OutApp[] {

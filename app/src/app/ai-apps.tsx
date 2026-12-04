@@ -9,39 +9,8 @@ import { useSyncExternalStore } from 'react'
 import { aiBuild } from './ai-build-progress.ts'
 import './ai-apps.css'
 
-// SEQ-LINK-01(사용자 12-04 12:37 "우리 음악 프로그램도 선택하게"): music = 앱 안 음악 시퀀서(바깥 앱이 아님 — 늘 붙음 · 고르면 AI가 반드시 시퀀서로 음악을 짓고 다른 프로그램과 이음)
-export type AppKey = 'music' | 'blender' | 'td' | 'pd' | 'max'
-export const APP_KEYS: readonly AppKey[] = ['music', 'blender', 'td', 'pd', 'max']
-export const APP_NAMES: Record<AppKey, string> = { music: 'Renat 음악(시퀀서)', blender: 'Blender', td: 'TouchDesigner', pd: 'Pure Data', max: 'Max' }
-type Choice = { auto: boolean; on: readonly AppKey[] }
-const KEY = 'cw.ai-apps'
-
-function load(): Choice {
-  try {
-    const v = JSON.parse(globalThis.sessionStorage?.getItem(KEY) ?? 'null') as Partial<Choice> | null
-    if (v && typeof v.auto === 'boolean' && Array.isArray(v.on)) return { auto: v.auto, on: APP_KEYS.filter((k) => v.on!.includes(k)) }
-  } catch { /* 저장소를 못 쓰면 기본 */ }
-  return { auto: true, on: APP_KEYS }
-}
-let choice: Choice = load()
-let ask: { missing: { key: AppKey; why: string }[]; answer: (go: boolean) => void } | null = null
-const subs = new Set<() => void>()
-const emit = () => subs.forEach((f) => f())
-const save = () => { try { globalThis.sessionStorage?.setItem(KEY, JSON.stringify(choice)) } catch { /* 이 창 메모리만 */ } }
-
-export const aiApps = {
-  subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
-  choice: (): Choice => choice,
-  /** 부름에 실을 값: 알아서면 undefined(예전처럼) */
-  picked: (): AppKey[] | undefined => (choice.auto ? undefined : [...choice.on]),
-  setAuto(auto: boolean) { choice = { ...choice, auto }; save(); emit() },
-  toggle(k: AppKey) { choice = { ...choice, on: APP_KEYS.filter((x) => (x === k ? !choice.on.includes(k) : choice.on.includes(x))) }; save(); emit() },
-  pending: () => ask,
-  /** 시험·재시작용 */
-  reset() { choice = { auto: true, on: APP_KEYS }; ask = null; save(); emit() },
-}
-/** 대화·첫 짓기 요청에 붙일 조각 */
-export const appsField = (): { apps?: AppKey[] } => { const p = aiApps.picked(); return p ? { apps: p } : {} }
+import { aiApps, APP_KEYS, APP_NAMES, appsField, type AppKey } from './ai-apps-state.ts'
+export { aiApps, APP_KEYS, APP_NAMES, appsField, type AppKey }
 
 type Bridge = { aiAppsCheck?: (apps?: AppKey[]) => Promise<{ status: string; apps: Partial<Record<AppKey, { ok: boolean; why: string }>> }> }
 /**
@@ -59,9 +28,9 @@ export async function precheckApps(bridge: Bridge | undefined): Promise<{ apps?:
   if (!missing.length) return { apps: picked }
   const go = await new Promise<boolean>((res) => {
     let done = false
-    const answer = (v: boolean) => { if (done) return; done = true; ask = null; off(); emit(); res(v) }
+    const answer = (v: boolean) => { if (done) return; done = true; aiApps.setAsk(null); off(); res(v) }
     const off = aiBuild.subscribe(() => { const s = aiBuild.get(); if (s.status !== 'running' || s.stopping) answer(false) })
-    ask = { missing, answer }; emit()
+    aiApps.setAsk({ missing, answer })
   })
   return go ? { apps: picked.filter((k) => !missing.some((m) => m.key === k)) } : null
 }
