@@ -145,8 +145,8 @@ let stopCurrent = null;
 // 부르기 한 번은 cli-run.cjs(크기 상한 — 그대로 옮김 + AI-DEEP-01·AI-ATTACH-01)
 const stops = { set: (f) => { stopCurrent = f; }, clear: (f) => { if (stopCurrent === f) stopCurrent = null; } };
 const runCliOnce = require('./cli-run.cjs').createCliRun({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, stops, aiMcpCli, CLI_TIMEOUT_MS });
-// SPEED-PAR-01: 프로그램별 동시 부름(ai-parallel.cjs)
-const parts = require('./ai-parallel.cjs').createParts({ runner: (st) => require('./cli-run.cjs').createCliRun({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, stops: st, aiMcpCli, CLI_TIMEOUT_MS }), prepare: (o) => aiMcpCli.prepareParts(o), measure: (checks) => require('./td-measure.cjs').tdMeasure((b, ms) => hubRequest(b, ms), checks), maxCheck: (checks) => require('./max-verify.cjs').maxVerifyDesign((b, ms) => hubRequest(b, ms), checks), stoppedText: STOPPED_TEXT }); // DESIGN-VERIFY-01
+// SPEED-PAR-01: 프로그램별 동시 부름(ai-parallel.cjs) · DESIGN-VERIFY-01·02 앱이 다시 확인(part-verify.cjs)
+const parts = require('./part-verify.cjs').makeParts({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, aiMcpCli, CLI_TIMEOUT_MS, hub: (b, ms) => hubRequest(b, ms) });
 const askLocalAIPart = (i) => parts.ask(i);
 function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const n = parts.stopAll(), f = stopCurrent; if (f) f(); return f || n ? { status: 'stopped', stopped: true } : { status: 'off', stopped: false }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
 function postLocalAI(body, opts) {
