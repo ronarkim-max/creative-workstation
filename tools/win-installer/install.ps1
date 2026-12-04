@@ -4,7 +4,8 @@
 #   2) 앱 안 Blender: 예전 판에 있던 것을 옮기거나, 이 PC의 Blender ZIP을 찾거나, 공식 사이트에서 받아(약 425MB, 지문 확인) 넣음
 #   3) 바탕화면·시작 메뉴 바로가기(Renat Table · Renat Table 지우기) → 앱을 켬
 # 시험용 손잡이: -Dest <폴더> -Cache <폴더> -NoShortcuts -NoLaunch (설치 프로그램은 아무것도 넘기지 않음 = 보통 설치)
-param([string]$Dest = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [string]$Cache = (Join-Path $env:LOCALAPPDATA 'Renat Table\installer'), [switch]$NoShortcuts, [switch]$NoLaunch)
+#   2b) 예시 작품(V1-SETUP-01, 사용자 2026-12-04): 설치 프로그램 안 renat-examples.zip → 문서\Renat Table 예시 작품 (이미 있는 작품 폴더는 덮지 않음 — 사용자가 고친 것 보존)
+param([string]$Dest = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [string]$Cache = (Join-Path $env:LOCALAPPDATA 'Renat Table\installer'), [string]$Examples = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Renat Table 예시 작품'), [switch]$NoShortcuts, [switch]$NoLaunch)
 $ErrorActionPreference = 'Stop'
 $Src = $PSScriptRoot
 New-Item -ItemType Directory -Force -Path $Cache | Out-Null
@@ -70,6 +71,22 @@ try {
     if ($code -ne 0) { throw "Blender 넣기 실패(exit $code) — $Log" }
   }
 
+  # 2b) 예시 작품 — 폴더마다 따로: 없을 때만 넣음(있으면 사용자 것 그대로)
+  $exZip = Join-Path $Src 'renat-examples.zip'
+  if (Test-Path $exZip) {
+    Note '예시 작품 넣는 중…'
+    $exTmp = Join-Path $Cache 'examples-unpack'
+    if (Test-Path $exTmp) { Remove-Item -Recurse -Force $exTmp }
+    Expand-Archive -Path $exZip -DestinationPath $exTmp -Force
+    New-Item -ItemType Directory -Force -Path $Examples | Out-Null
+    foreach ($item in Get-ChildItem -Path $exTmp) {
+      $to = Join-Path $Examples $item.Name
+      if (Test-Path $to) { Note "예시 작품 그대로 둠(이미 있음): $($item.Name)"; continue }
+      Move-Item -Path $item.FullName -Destination $to
+    }
+    Remove-Item -Recurse -Force $exTmp -ErrorAction SilentlyContinue
+  }
+
   # 3) 바로가기 + 지우기
   if ($NoShortcuts) { Note '시험 설치 — 바로가기 건너뜀'; $form.Close(); exit 0 }
   Note '바로가기 만드는 중…'
@@ -88,6 +105,7 @@ Set-Location `$env:TEMP; Remove-Item -Recurse -Force '$Dest'
   foreach ($p in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Renat Table.lnk'), (Join-Path $menu 'Renat Table.lnk'))) {
     $l = $sh.CreateShortcut($p); $l.TargetPath = $exe; $l.WorkingDirectory = $Dest; $l.IconLocation = "$exe,0"; $l.Save()
   }
+  if (Test-Path $Examples) { $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 예시 작품.lnk')); $l.TargetPath = $Examples; $l.Save() }
   $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 지우기.lnk')); $l.TargetPath = 'powershell.exe'; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$un`""; $l.Save()
 
   Note '설치 끝 — 앱을 켜요'
