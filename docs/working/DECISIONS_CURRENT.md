@@ -1,4 +1,12 @@
 # 최신 결정 요약 (옛 연구 가설과 구별)
+## 2026-12-04 12:37 — SEQ-LINK-01 시퀀서도 고르기 · AI가 시퀀서로 음악 · 프로그램끼리 서로 (USER_APPROVED 요청 · IMPLEMENTED · TESTED 컨테이너)
+- 사용자 원문: "그 처음에 선택할떄 맥스 블렌더 퓨데 말고도 우리 음악 프로그램도 선택하게 해놓고 ai가 우리 음악시퀀서도 쓰게 만들어놔 그리고 중요한건 서로 상호작용 되게".
+- 시작 카드 '쓸 프로그램'에 **Renat 음악(시퀀서)**(`music` — 앱 안이라 확인 없음 · 기본 켬). 고르면(또는 알아서) AI 안내에 `app_music`으로 반드시 음악(리듬·선율, 시각 위주 요청도 최소 박 하나) + 서로 듣는 이름. 빼기로 고르면 `app_music` 도구 자체가 없음(`desktop/ai-apps.cjs` seqTools).
+- 서로 잇기(새 엔진 없음 — 기존 시퀀서 출력 SEQ-OUT-01 `music.outs`): 첫 짓기가 끝나면 **정해진 이름** beat(리듬 트랙 게이트)·note(선율 트랙 음높이 0..1)를 고른 TD·Max(알아서면 둘 다)·Pd(트랙이 있을 때)로 — 작품 명령 한 칸, 카드 '실행 취소(빈 작품으로)'에 함께 빠짐(`model/seq-link.ts` · `app/ai-seq-link.ts`). 같은 앱·같은 이름 출력이 있으면 덮지 않음.
+- 받는 쪽: TD `op('/cw_probe/seq_beat')`·`seq_note`(새 다리 setup.py · TD를 열 때 다리 새로 고침이 LIMITS를 읽어 채움 · 이미 열린 TD는 AI TD 짓기 앞 조각 `desktop/td-seq-link.cjs`가 한 번 채움 — /cw_probe 안만) · Max `[udpreceive 7405] → [route /cw/seq/beat /cw/seq/note]` · Pd `[r cw_seq_beat]`·`[r cw_seq_note]`. 거꾸로(이미 있던 길만 안내): TD·Max가 OSC `/cw/td/<이름>` → 127.0.0.1:7414 → Pd 트랙 `[r cw_td_<이름>]` · Blender 잰 면적 → 시퀀서 FM. 동시 짓기(SPEED-PAR-01) 계약에도 같은 이름.
+- ASSUMPTION SEQ-LINK-PICK: 리듬 트랙 = 이름(킥·드럼·퍼커·스네어·햇·beat) 첫 것, 없으면 첫 트랙 · 선율 = 이름(베이스·리드·화음·패드·아르프) 또는 MIDI 클립 트랙, 없으면 리듬 트랙. 사람이 출력을 고치거나 끌 수 있음(음악 탭 Seq outputs).
+- 한계(정직하게): 실제 TD·Max가 /cw/seq를 받는 것은 가짜 TD(파이썬)·데스크톱 시험으로만 확인 — 진짜 TD·Max·진짜 AI 짓기는 PC 몫. 제어율(약 10 ms 화면 타이머 · UDP) — 샘플 단위 아님.
+
 ## 2026-12-03 21:52 — P3-AUTO·P3-PIN 사용자 승인 12-03 21:52 (USER_APPROVED · 구현 가지 claude/p3-apply · 독립 검토 전)
 - 사용자 결정(총괄 전달 요약): 우선순위로 **자동 섬 나누기 + 경계 고정**. 기존 제안기·검증기·계획 저장 공유(별도 분석 시스템 금지).
 - **P3-AUTO 자동 섬 나누기**: 기본은 제안 + 수동. 작품(`music.pdIslandAuto`)·트랙(`MusicPd.islandAuto`)·하위 패치(`MusicPd.islandAutoSub` — 맨 위 상자 번호, 안쪽 덮어쓰기가 이김) 단위 '자동 적용 허용'(위를 물려받고 아래가 덮어씀). 허용 안 된 영역은 제안기에서 한 섬으로 묶음.
