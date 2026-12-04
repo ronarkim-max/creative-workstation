@@ -20,6 +20,7 @@ import { readRange, readWorkText } from '../loop/ai-read-fit.ts'
 import { expandRecipes, musicTxOps, withPdCandidate, type CmPd } from './cm-candidates.ts'
 import type { GroupStep } from '../loop/external-group.ts'
 import { runGrouped } from './undo-group.ts'
+import { seqLinkMusic } from './ai-seq-link.ts' // CM-SEQ-LINK-01
 
 let store: DocumentStore | null = null
 /** Code Mode가 쓸 작품(AI 부름을 시작한 쪽이 넣음 · null = 끔) */
@@ -62,7 +63,8 @@ function build(q: CmAsk): Built {
     const d = now.document
     let m = d.music
     if (music.length) {
-      try { const r = musicTxOps(d, music); extra = r.ops; m = r.music; mSum = { summary: r.summary, ops: music.length }; parts.push(`시퀀서: ${r.summary}`) } catch (e) { return { ok: false, error: `시퀀서 후보: ${e instanceof Error ? e.message : String(e)}` } }
+      // CM-SEQ-LINK-01: 빈 시퀀서에 트랙이 처음 들어올 때만 박·음·대역도 같은 한 칸에(seqLinkMusic — 첫 짓기 끝 잇기와 같은 함수 · 독립 검토: 이미 트랙이 있으면 사람이 끊은 연결을 되살리지 않게 잇지 않음)
+      try { const r = musicTxOps(d, music); extra = r.ops; m = r.music; mSum = { summary: r.summary, ops: music.length }; parts.push(`시퀀서: ${r.summary}`); const l = d.music?.tracks.length ? null : seqLinkMusic(m); if (l) { m = l.music; extra = [{ type: 'music.set', args: { music: m } }, ...extra.slice(1)]; parts.push(`시퀀서 → ${[...new Set(l.added.map((a) => a.split(':')[0]))].join('·')} 잇기`) } } catch (e) { return { ok: false, error: `시퀀서 후보: ${e instanceof Error ? e.message : String(e)}` } }
     }
     if (pd) {
       const w = withPdCandidate(musicOrEmpty({ music: m, timeline: d.timeline }), pd)
