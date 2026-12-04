@@ -55,4 +55,7 @@ const SEQ_LISTEN = "Sequencer -> other programs (the app wires these two fixed n
 function seqNote(picked) {
   return `- Renat Table's own MUSIC SEQUENCER (app_music): ${picked ? 'it is on for this build — you MUST build the music (rhythm and melody) with app_music, and even for a mostly visual request at least a simple beat that the other programs follow' : 'when the request has rhythm, beat or melody, build it with app_music'}; name the rhythm track like "kick" or "drum" and the melody track like "bass" or "lead". ${SEQ_LISTEN} Make the parts really answer each other: at least one thing in each other program must follow beat or note, and at least one value must come back into the sequencer when those programs are used.`;
 }
-module.exports = { APPS, NAMES, OFF_WHY, normalizeApps, chosen, checkApps, appsNote, seqNote, SEQ_LISTEN };
+/** 시퀀서를 쓰는 부름인가(알아서 또는 고름) · 사람이 빼기로 골랐으면 app_music 도구를 뺀 목록 */
+const seqOn = (apps) => apps === undefined || apps.includes('music');
+const seqTools = (tools, apps) => (seqOn(apps) ? tools : tools.filter((t) => t.name !== 'app_music'));
+module.exports = { APPS, NAMES, OFF_WHY, normalizeApps, chosen, checkApps, appsNote, seqNote, seqOn, seqTools, SEQ_LISTEN };

@@ -18,14 +18,15 @@ describe('D1-T08 예제 작품 Pd 트랙이 1차 wasm과 같음', () => {
   })
   it('기준 지문이 무음이 아님(3차 검토 P3 — 그 트랙이 듣는 [r]에 값을 넣어 소리를 냄)', () => { for (const [k, v] of Object.entries(ref)) expect(v.peak, k).toBeGreaterThan(0.01) })
   for (const t of tracks) it(`${t.art} ${t.track}`, () => { expect(snapshot(WASM, t.patch)).toEqual(ref[`${t.art}#${t.track}`]) })
-  it('demo-02 [expr min(1, max(0, …))]가 만들어짐(쉼표 = 상자 안 원자)', () => {
-    const d2 = tracks.find((t) => t.track === 'd2-t1')!
-    const s = snapshot(WASM, d2.patch)
+  // 12-04: demo-02가 [expr]를 바닐라 상자로 바꿈(사용자 승인 데모 갱신) → 이 회귀 시험은 그 전 demo-02 Pd 글(adfcc255)을 고정 입력으로 씀(시험 뜻 그대로)
+  const COMMA = readFileSync(resolve(import.meta.dirname, 'fixtures/d1-comma-expr.pd.txt'), 'utf8')
+  it('옛 demo-02 글의 [expr min(1, max(0, …))]가 만들어짐(쉼표 = 상자 안 원자)', () => {
+    const s = snapshot(WASM, COMMA)
     expect(s.objects.find(([x]) => x.startsWith('expr min('))).toEqual(['expr min(1 \\, max(0 \\, (\\$f1 - 60) / 37))', 1])
+    expect(s.errors).toEqual([])
   })
-  it.skipIf(!process.env.D1_BAD_WASM || !existsSync(process.env.D1_BAD_WASM ?? ''))('(자기 점검) 쉼표를 나누던 판은 demo-02에서 다름', () => {
-    const d2 = tracks.find((t) => t.track === 'd2-t1')!
-    expect(snapshot(readFileSync(process.env.D1_BAD_WASM!), d2.patch)).not.toEqual(ref[`${d2.art}#d2-t1`])
+  it.skipIf(!process.env.D1_BAD_WASM || !existsSync(process.env.D1_BAD_WASM ?? ''))('(자기 점검) 쉼표를 나누던 판은 옛 demo-02 글에서 다름', () => {
+    expect(snapshot(readFileSync(process.env.D1_BAD_WASM!), COMMA)).not.toEqual(snapshot(WASM, COMMA))
   })
 })
 

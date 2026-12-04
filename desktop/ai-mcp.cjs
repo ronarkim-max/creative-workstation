@@ -25,7 +25,8 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { MAX_MCP_NOTE } = require('./mcp-ai-build.cjs');
-const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote, seqNote } = require('./ai-apps.cjs');
+const { pdNote } = require('./ai-mcp-notes.cjs');
+const { OFF_WHY, normalizeApps, chosen, checkApps, appsNote, seqNote, seqOn, seqTools } = require('./ai-apps.cjs');
 const { callApp, appNote } = require('./ai-mcp-app.cjs');
 
 const PROXY = path.join(__dirname, 'ai-mcp-proxy.cjs');
@@ -132,7 +133,7 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
     apps = normalizeApps(apps);
     const av = await servers(apps, withApp);
     let tools = toolList(av);
-    if (apps && !apps.includes('music')) tools = tools.filter((t) => t.name !== 'app_music'); // SEQ-LINK-01: 사람이 시퀀서를 빼기로 골랐으면 시퀀서 도구 없음
+    tools = seqTools(tools, apps); // SEQ-LINK-01
     const m = cmw.freeze(); // CM-08 부름 고정
     if (m.cm && capsFrom(tools).length) tools.push(...FACADE_TOOLS); // CM-02 읽기 façade
     tools = cmw.tools(tools, av, m); // CM-03
@@ -178,11 +179,11 @@ function createAiMcp({ hub = null, ensure = null, car = null, pd = null, work = 
   function noteFor(av, picked) {
     const l = [];
     if (av.app?.ok) l.push(appNote()); // ai-mcp-app.cjs (SPEED-SLIM-01: app_recipe 먼저)
-    if (av.app?.ok && (!picked || picked.includes('music'))) l.push(seqNote(!!picked)); // SEQ-LINK-01
+    if (av.app?.ok && seqOn(picked)) l.push(seqNote(!!picked)); // SEQ-LINK-01
     if (av.blender?.ok) l.push(`- Blender (the app's own Blender, scene ${av.blender.scene}): blender_get_scene_info, blender_get_object_info, blender_execute_code`);
     if (av.td?.ok) l.push('- TouchDesigner: td_* read tools, td_build (inside /cw_ai only)');
     if (av.max?.ok) l.push(MAX_MCP_NOTE); // AI-MAX-LINK-01: 월드 시계 받기(mcp-ai-build.cjs)
-    if (av.pd?.ok) l.push(`- Pure Data (inside the app, a Pd track's canvas with ${av.pd.objects} object(s) now — new objects get ids from ${av.pd.objects}): call pd_init first, pd_read_canvas to see it, pd_create_object/pd_connect/pd_send_message … to build. Sound goes out through [dac~]; the sequencer sends [r cw_pitch] [r cw_vel] [r cw_gate]; values come in from Blender links as [r <name>] and from TouchDesigner as [r cw_td_<name>]; [s cw_out_<name>] is heard by the app but not yet forwarded to TD/Blender. Prefer pd_apply (many ops as ONE checked transaction — one undo step; dryRun to preview; spec to check the real sound, e.g. {checks:[{kind:"sine",hz:440}]}) or pd_run_code for big builds; read the verify result in its answer and fix if it failed`);
+    if (av.pd?.ok) l.push(pdNote(av.pd.objects)); // ai-mcp-notes.cjs
     // AUTO-OPEN-01(사용자 11-21 09:24 "명령하지 않아도 … 알아서 블렌더, 터치 디자이너, 맥스, 퓨어 데이터 등등을 알아서 사용해서"): 고르기는 Claude 몫 · 지금 못 쓰는 앱은 이유와 함께 정직하게
     const off = [['blender', 'Blender'], ['td', 'TouchDesigner'], ['max', 'Max'], ['pd', 'Pure Data']].filter(([k]) => av[k] && !av[k].ok && !av[k].off).map(([k, n]) => `${n} (${String(av[k].why || '').slice(0, 100)})`);
     if (picked) l.push(appsNote(picked)); else l.push('Choose the programs yourself from what the request needs — the person does not have to name them: 3D scenes/objects/geometry → Blender; realtime or generative visuals → TouchDesigner; sound, synthesis, patching → Max or Pure Data; use several together when the piece spans media.');
