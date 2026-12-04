@@ -23,6 +23,13 @@ function tdBuildCode(spec) {
     if (!c || !NAME.test(c.from ?? '') || !NAME.test(c.to ?? '') || !(c.input === undefined || (Number.isInteger(c.input) && c.input >= 0 && c.input < 16))) return { error: 'connect 항목은 {from, to, input?}' };
   }
   const clean = { nodes: spec.nodes.map((n) => ({ type: n.type, name: n.name, params: n.params ?? {} })), connect: connect.map((c) => ({ from: c.from, to: c.to, input: c.input ?? 0 })) };
+  // TD-SHOW-01(PC 12-04: Claude가 /cw_ai에 TD 그림을 지었는데 앱 결과 화면(/cw_probe/out_picture)에 안 이어져 화면이 비었음):
+  // 보일 TOP = spec.show(이 목록의 TOP 이름) 또는 이 목록에서 다른 노드로 나가지 않는 마지막 TOP. 그것을 /cw_probe의 Select TOP 'ai_in_live'로 out_picture에 잇는다
+  // (처음 한 번 원래 입력을 out_picture에 저장 → 되돌리기 때 다시 잇기 · 사람이 만든 노드는 안 지움 · mcp-ai-build tdBuildCode의 ai_in_<표시>와 같은 길).
+  if (spec.show !== undefined && (typeof spec.show !== 'string' || !names.has(spec.show) || !/TOP$/.test(spec.nodes.find((n) => n.name === spec.show).type))) return { error: 'show는 이 목록 안 TOP 이름' };
+  const fromSet = new Set(clean.connect.map((c) => c.from));
+  const tops = clean.nodes.filter((n) => /TOP$/.test(n.type));
+  clean.show = spec.show ?? ([...tops].reverse().find((n) => !fromSet.has(n.name)) || {}).name ?? null;
   const literal = JSON.stringify(JSON.stringify(clean)); // JSON 문자열 = 그대로 Python 문자열 글자
   const code = `import json
 spec = json.loads(${literal})
@@ -59,7 +66,17 @@ except Exception:
         if o is not None:
             o.destroy()
     raise
-print(json.dumps({'made': made}))
+shown = ''
+probe = op('/cw_probe')
+out = probe.op('out_picture') if probe is not None else None
+if spec.get('show') and out is not None:
+    sel = probe.op('ai_in_live') or probe.create(selectTOP, 'ai_in_live')
+    if out.fetch('cw_ai_prev', None) is None:
+        out.store('cw_ai_prev', out.inputs[0].path if out.inputs else '')
+    sel.par.top = root.op(spec['show']).path
+    out.inputConnectors[0].connect(sel)
+    shown = root.op(spec['show']).path
+print(json.dumps({'made': made, 'shown': shown}))
 `;
   return { code, paths: clean.nodes.map((n) => `/cw_ai/${n.name}`) };
 }
@@ -72,7 +89,16 @@ for p in json.loads(${literal}):
     if o is not None and o.parent() is not None and o.parent().path == '/cw_ai':
         o.destroy()
         n += 1
-print(json.dumps({'removed': n}))
+restored = ''
+out, sel = op('/cw_probe/out_picture'), op('/cw_probe/ai_in_live')
+if out is not None and sel is not None and op(sel.par.top.eval()) is None:
+    prev = out.fetch('cw_ai_prev', '')
+    if prev and op(prev) is not None:
+        out.inputConnectors[0].connect(op(prev))
+        restored = prev
+    out.unstore('cw_ai_prev')
+    sel.destroy()
+print(json.dumps({'removed': n, 'restored': restored}))
 `;
 }
 

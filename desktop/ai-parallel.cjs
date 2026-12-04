@@ -29,7 +29,7 @@ const CONTRACT = [
 ].join(' ');
 const PER_APP = Object.freeze({
   blender: 'Blender: build in the open scene with blender_execute_code in small pieces (objects, materials, modifiers or Geometry Nodes); name new objects CW_*; keep it light enough to evaluate fast.',
-  td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>'] — when the request has a beat or song, follow the sequencer with op('/cw_probe/seq_beat')['seq_beat'] / op('/cw_probe/seq_note')['seq_note'] instead of your own LFO or absTime beat; end the chain in a TOP; drive the motion with an expression (absTime.seconds or a /cw_probe signal), not a fixed value.",
+  td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>'] — when the request has a beat or song, follow the sequencer with op('/cw_probe/seq_beat')['seq_beat'] / op('/cw_probe/seq_note')['seq_note'] instead of your own LFO or absTime beat; end the chain in a TOP (td_build shows the last TOP that feeds nothing — or the one you name with show — on the app result screen); drive the motion with an expression (absTime.seconds or a /cw_probe signal), not a fixed value.",
   pd: 'Pure Data: call pd_init first, then build a patch that listens to [r cw_area] / [r cw_pitch] / [r cw_gate] (and the sequencer link [r cw_seq_beat] / [r cw_seq_note]) and makes sound through [dac~].',
   max: 'Max: build with the max_* tools in our patch (varname starting cwai_), listening to the signal sound — when the request has a beat or song, take it from the sequencer: [udpreceive 7405] -> [route /cw/seq/beat /cw/seq/note] (beat 1 on each hit, note 0..1 → e.g. [scale 0. 1. 28 52] -> [mtof]); no own [metro] for that beat.',
 });
