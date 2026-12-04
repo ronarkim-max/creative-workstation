@@ -1,0 +1,6 @@
+/* BAND-LINK-01 */
+.seq-bands { margin-top: 8px; }
+.seq-bands .band-meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+.seq-bands .band-meter { display: grid; grid-template-columns: 120px 1fr 36px; gap: 6px; align-items: center; font-size: 11px; }
+.seq-bands .band-meter meter { width: 100%; }
+.seq-bands .band-to { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 6px; font-size: 12px; }

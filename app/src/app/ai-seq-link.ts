@@ -8,6 +8,7 @@
 import type { DocumentStore } from '../model/history.ts'
 import type { OutApp } from '../model/music-seqtypes.ts'
 import { withSeqLinks } from '../model/seq-link.ts'
+import type { BandApp } from '../model/music-bands.ts'
 import { aiApps } from './ai-apps.tsx'
 import { aiBuild } from './ai-build-progress.ts'
 import { newMusicId } from './music-shared.ts'
@@ -24,11 +25,14 @@ export function linkSeqAfterBuild(store: DocumentStore): string[] {
   if (!m?.tracks.length) return []
   const apps = seqLinkApps(aiApps.picked(), m.tracks.some((t) => !!t.pd))
   const r = withSeqLinks(m, apps, newMusicId)
-  if (!r) return []
+  // BAND-LINK-01: 같은 프로그램으로 소리 크기·대역 값도(사람이 이미 정했으면 그대로)
+  const bandTo = apps.filter((a): a is BandApp => a !== 'blender'), bands = !m.bands && bandTo.length ? { to: bandTo } : null
+  if (!r && !bands) return []
+  const music = { ...(r?.music ?? m), ...(bands ? { bands } : {}) }, added = [...(r?.added ?? []), ...(bands ? bands.to.map((a) => `${a}:bands`) : [])]
   const rev = store.getSnapshot().committedRevision
-  const d = store.dispatch({ id: `seq-link-${Date.now().toString(36)}`, label: '시퀀서 박·음을 다른 프로그램에 잇기', origin: 'ai', ops: [{ type: 'music.set', args: { music: r.music } }] })
+  const d = store.dispatch({ id: `seq-link-${Date.now().toString(36)}`, label: '시퀀서 박·음과 소리 대역을 다른 프로그램에 잇기', origin: 'ai', ops: [{ type: 'music.set', args: { music } }] })
   if (!d.ok) return []
-  const s = aiBuild.get(), note = `시퀀서 → ${[...new Set(r.added.map((a) => a.split(':')[0]))].join('·')} (beat·note)`
+  const s = aiBuild.get(), note = `시퀀서 → ${[...new Set(added.map((a) => a.split(':')[0]))].join('·')} (${r ? 'beat·note' : ''}${r && bands ? ' · ' : ''}${bands ? '소리 크기·대역' : ''})`
   if (s.status === 'applied' && s.revision === rev) aiBuild.set({ ...s, revision: store.getSnapshot().committedRevision, summary: s.summary.includes(note) ? s.summary : `${s.summary} · ${note}` })
-  return r.added
+  return added
 }

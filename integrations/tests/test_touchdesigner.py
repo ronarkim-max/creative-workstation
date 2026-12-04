@@ -99,6 +99,14 @@ class Receive(unittest.TestCase):
         self.osc('/cw/seq/beat', [2.0])  # 범위 밖은 버림
         self.assertEqual(self.value('seq_beat'), 1.0)
 
+    def test_sound_bands_are_taken(self):
+        # BAND-LINK-01: 앱 소리 크기·대역 /cw/band/level·low·mid·high(0..1) → band_* CHOP
+        for n, v in (('level', 0.4), ('low', 0.9), ('mid', 0.2), ('high', 0.05)):
+            self.osc('/cw/band/' + n, [v])
+            self.assertEqual(self.value('band_' + n), v)
+        self.osc('/cw/band/low', [1.5])  # 범위 밖은 버림
+        self.assertEqual(self.value('band_low'), 0.9)
+
     def test_world_timeline_values_are_taken(self):
         # WORLD-TIME-01: 앱의 월드 타임라인(초·박·템포·재생 중)이 /cw_probe의 world_* CHOP으로
         for address, name, v in (('/cw/world/seconds', 'world_seconds', 12.5), ('/cw/world/beat', 'world_beat', 25.0), ('/cw/world/bpm', 'world_bpm', 96.0), ('/cw/world/playing', 'world_playing', 1.0)):
@@ -988,10 +996,10 @@ class SeqLinkUpgrade(unittest.TestCase):
 
     def old_probe(self):
         td = build()
-        for name in ('seq_beat', 'seq_note'):
+        for name in ('seq_beat', 'seq_note', 'band_level', 'band_low', 'band_mid', 'band_high'):
             td.find('/cw_probe/' + name).destroy()
         cb = td.find('/cw_probe/receive_callbacks')
-        cb.text = cb.text.replace("'/cw/seq/beat': ('seq_beat', 1.0), '/cw/seq/note': ('seq_note', 1.0), ", '')
+        cb.text = cb.text.replace("'/cw/seq/beat': ('seq_beat', 1.0), '/cw/seq/note': ('seq_note', 1.0), '/cw/band/level': ('band_level', 1.0), '/cw/band/low': ('band_low', 1.0), '/cw/band/mid': ('band_mid', 1.0), '/cw/band/high': ('band_high', 1.0), ", '')
         self.assertNotIn('/cw/seq/beat', cb.text)
         return td
 
@@ -999,7 +1007,9 @@ class SeqLinkUpgrade(unittest.TestCase):
         g = td.run_dat('/cw_probe/receive_callbacks')
         g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/seq/beat', [1.0], '')
         g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/sound', [3.0], '')
+        g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/band/high', [0.7], '')
         self.assertEqual(td.find('/cw_probe/seq_beat').par.value0.val, 1.0)
+        self.assertEqual(td.find('/cw_probe/band_high').par.value0.val, 0.7)
         self.assertEqual(td.find('/cw_probe/sound').par.value0.val, 3.0)
 
     def test_bridge_refresh_adds_the_sequencer_link(self):
@@ -1007,7 +1017,7 @@ class SeqLinkUpgrade(unittest.TestCase):
         before = set(td.ops)
         path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
         td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
-        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note'})
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note', '/cw_probe/band_level', '/cw_probe/band_low', '/cw_probe/band_mid', '/cw_probe/band_high'})
         self.check_receives(td)
 
     def test_ai_build_snippet_adds_the_sequencer_link_once(self):
@@ -1017,8 +1027,9 @@ class SeqLinkUpgrade(unittest.TestCase):
         before = set(td.ops)
         td.run_text(snippet, td.root, 'td-seq-link')
         td.run_text(snippet, td.root, 'td-seq-link')  # 두 번 돌려도 같음
-        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note'})
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note', '/cw_probe/band_level', '/cw_probe/band_low', '/cw_probe/band_mid', '/cw_probe/band_high'})
         self.assertEqual(td.find('/cw_probe/receive_callbacks').text.count('/cw/seq/beat'), 1)
+        self.assertEqual(td.find('/cw_probe/receive_callbacks').text.count('/cw/band/low'), 1)
         self.check_receives(td)
 
 

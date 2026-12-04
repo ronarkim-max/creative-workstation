@@ -162,7 +162,8 @@ test('SEQ-LINK-01 시작 카드에 "Renat 음악(시퀀서)" 고르기 · AI가 
   const o = await outs(), name = (id: string) => o.tracks.find((t) => t.id === id)?.name
   expect(o.outs.filter((x) => x.name === 'beat').every((x) => name(x.track) === 'kick')).toBe(true)
   expect(o.outs.filter((x) => x.name === 'note').every((x) => name(x.track) === 'bass')).toBe(true)
-  await expect(card).toContainText('시퀀서 → touchdesigner·max (beat·note)')
+  await expect(card).toContainText('시퀀서 → touchdesigner·max (beat·note · 소리 크기·대역)')
+  expect(await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('cw.autosave.v1') ?? '{}') as { project?: string }; return (JSON.parse(r.project ?? '{}') as { music?: { bands?: unknown } }).music?.bands })).toEqual({ to: ['touchdesigner', 'max'] }) // BAND-LINK-01: 같은 프로그램으로 소리 크기·대역도
   // 사람이 시퀀서 화면에서 그 출력을 그대로 봄(고치고 끌 수 있는 같은 출력 — SEQ-OUT-01 화면)
   await page.getByRole('button', { name: '음악', exact: true }).click()
   const seqOuts = page.getByRole('region', { name: 'Seq outputs' }).locator('code')

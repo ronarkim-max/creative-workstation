@@ -3,6 +3,7 @@
  * 레인: 캔버스 누르기 = 점(1/16에 붙음 · 같은 자리면 바꿈) · Alt+누르기 = 점 지우기 · 끌기 = 그 점 값 옮기기. 대상(Target)이 있으면 앱 안 모듈 값을 움직임.
  * 출력: 트랙의 Note·Gate·Pitch·Vel 또는 레인 값을 Blender(앱 안)·TouchDesigner·Max·Pd로. 주소 /cw/seq/<name>(Blender = 3D 잇기에서 'Seq out · <name>' 고르기).
  */
+import { BandsPanel } from './music-bands-panel.tsx'
 import { useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import { ticksPerBar, type MusicSection, type MusicTrack } from '../model/music.ts'
 import { moduleDef } from '../model/music-modules.ts'
@@ -118,5 +119,6 @@ export function SeqExtras({ api, focusTrack }: { api: MusicApi; focusTrack: stri
         <button aria-label="출력 추가하기">+ Out</button>
       </form>
     </section>
+    <BandsPanel api={api} />
   </div>
 }

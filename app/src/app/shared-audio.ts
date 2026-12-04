@@ -27,23 +27,26 @@ export interface SharedAudio {
   bus(ctx: BaseAudioContext): GainNode
   /** D3: 마이크 실시간 버스(그 컨텍스트에 하나) — 음악 처리기 둘째 입력에만 이어짐(스피커에는 잇지 않음) · Pd 원천 '@mic' */
   micBus(ctx: BaseAudioContext): GainNode
+  /** BAND-LINK-01: 스피커로 나가는 소리 전체를 재는 분석기(그 컨텍스트에 하나 — 두 엔진의 리미터 뒤가 이어짐 · 소리 길은 그대로) */
+  meter(ctx: BaseAudioContext): AnalyserNode
   /** 장치를 닫음(둘 다 잃음 — 다음 사용 때 새 세대) */
   close(): Promise<void>
 }
 
 export function sharedAudio(make: () => AudioContext = () => new AudioContext({ latencyHint: 'interactive' })): SharedAudio {
-  let ctx: AudioContext | null = null, bus: GainNode | null = null, mic: GainNode | null = null, gen = 0
+  let ctx: AudioContext | null = null, bus: GainNode | null = null, mic: GainNode | null = null, meter: AnalyserNode | null = null, gen = 0
   const held = new Set<string>()
   const live = () => (ctx && ctx.state !== 'closed' ? ctx : null)
   return {
-    context() { const c = live(); if (c) return c; ctx = make(); bus = null; mic = null; held.clear(); gen++; return ctx },
+    context() { const c = live(); if (c) return c; ctx = make(); bus = null; mic = null; meter = null; held.clear(); gen++; return ctx },
     current: live,
     get generation() { return gen },
     hold(who, on) { if (on) held.add(who); else held.delete(who) },
     othersHold(who) { for (const h of held) if (h !== who) return true; return false },
     bus(c) { if (!bus || bus.context !== c) bus = c.createGain(); return bus },
     micBus(c) { if (!mic || mic.context !== c) mic = c.createGain(); return mic },
-    async close() { const c = ctx; ctx = null; bus = null; mic = null; held.clear(); if (c && c.state !== 'closed') await c.close().catch(() => undefined) },
+    meter(c) { if (!meter || meter.context !== c) { meter = c.createAnalyser(); meter.fftSize = 2048; meter.smoothingTimeConstant = 0.6 } return meter },
+    async close() { const c = ctx; ctx = null; bus = null; mic = null; meter = null; held.clear(); if (c && c.state !== 'closed') await c.close().catch(() => undefined) },
   }
 }
 

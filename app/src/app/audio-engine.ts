@@ -193,6 +193,7 @@ export class FmVoice {
         this.heardTap = this.makeTap(TAP_HEARD)
         const afterLimiter: AudioNode = this.heardTap ? limiter.connect(this.heardTap) : limiter
         mix.connect(volumeNode).connect(limiter); afterLimiter.connect(analyser).connect(ctx.destination)
+        if (this.shared) afterLimiter.connect(this.shared.meter(ctx)) // BAND-LINK-01: 스피커로 나가는 소리를 잼(갈래 하나 — 소리 길 그대로)
         if (this.shared) mix.connect(this.shared.bus(ctx)) // RUE P1.5: 앱 그래프 소리 버스(음량 앞 — 듣는 음량과 무관) → 음악 처리기 입력(Pd [adc~] '@app')
         Object.assign(this, { mix, volumeNode, analyser, buf: new Float32Array(analyser.fftSize) })
       }

@@ -1,4 +1,5 @@
 import { LinkPerformancePanel } from './link-performance-panel.tsx'
+import { BAND_LABELS, BAND_NAMES, bandBlendLabel } from '../loop/sound-bands.ts'
 import { outValueLabel } from '../model/music-seqtypes.ts'
 import { BlendMomentsBox } from './blend-moments-panel.tsx'
 /**
@@ -111,13 +112,14 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
       const seqOut = pick.startsWith('out:') ? music.outs?.find((o) => `out:${o.id}` === pick) : undefined // SEQ-OUT-01: 시퀀서 출력(Blender)
       const exposed = node.blend.exposed.find((x) => x.param === values.get('input'))
       const param = node.params.find((p) => p.id === exposed?.param)
-      if ((!track && !seqOut) || !exposed || !param) return
-      const source = seqOut ? { kind: 'value' as const, label: outValueLabel(seqOut) } : { kind: 'step-envelope' as const, trackId: track!.id }
-      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, ...gnInputId(scene, exposed.ref.group, exposed.input), map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
+      const band = BAND_NAMES.find((n) => pick === bandBlendLabel(n)) // BAND-LINK-01: 소리 크기·대역 → 3D(값 0..1)
+      if ((!track && !seqOut && !band) || !exposed || !param) return
+      const source = band ? { kind: 'value' as const, label: bandBlendLabel(band) } : seqOut ? { kind: 'value' as const, label: outValueLabel(seqOut) } : { kind: 'step-envelope' as const, trackId: track!.id }
+      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, ...gnInputId(scene, exposed.ref.group, exposed.input), map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, band ? `소리 ${BAND_LABELS[band]} → 3D` : seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
     }}>
-      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}{(music.outs ?? []).filter((o) => o.app === 'blender').map((o) => <option key={o.id} value={`out:${o.id}`}>Seq out · {o.name}</option>)}</select></label>
+      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}{(music.outs ?? []).filter((o) => o.app === 'blender').map((o) => <option key={o.id} value={`out:${o.id}`}>Seq out · {o.name}</option>)}{BAND_NAMES.map((n) => <option key={n} value={bandBlendLabel(n)}>소리 · {BAND_LABELS[n]}</option>)}</select></label>
       <label>3D 입력 <select name="input">{node.blend.exposed.map((x) => <option key={x.param} value={x.param}>{x.ref.object} · {x.input}</option>)}</select></label>
-      <button disabled={!music.tracks.length || !node.blend.exposed.length || links.inputs.length >= BLEND_LIMITS.links}>박 → 3D 잇기</button>
+      <button disabled={!node.blend.exposed.length || links.inputs.length >= BLEND_LIMITS.links} title="박 트랙·시퀀서 출력·소리 크기/대역(앱이 스피커로 내는 소리를 잼 — 그 대역이 커지면 3D 값이 커져요)">박 → 3D 잇기</button>
     </form>
     <form onSubmit={(e) => {
       e.preventDefault()

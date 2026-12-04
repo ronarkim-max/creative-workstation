@@ -106,6 +106,7 @@ export class MusicTransport {
       const volume = ctx.createGain(), limiter = ctx.createDynamicsCompressor()
       volume.gain.value = Math.min(MAX_VOLUME, this.vol); limiter.threshold.value = -12; limiter.ratio.value = 12
       node.connect(volume).connect(limiter).connect(ctx.destination)
+      if (this.shared) limiter.connect(this.shared.meter(ctx)) // BAND-LINK-01: 스피커로 나가는 음악도 같은 분석기로
       const epoch = this.epoch
       node.port.onmessage = (m) => this.onMessage(m.data as Record<string, unknown>, epoch)
       if (this.micMonitor) node.port.postMessage({ kind: 'mic', epoch, monitor: true }) // D3: 새 처리기도 지금 허락 그대로(작품이 아니라 런타임)

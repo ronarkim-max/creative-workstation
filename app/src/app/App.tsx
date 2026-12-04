@@ -4,6 +4,7 @@ import { filmCommand } from './export-film.ts'
 import { openErrorMessage } from './open-error.ts'
 import { bringNearScenes } from './blend-near.ts'
 import { openExample, type NearFor } from './library-projects-open.ts'
+import { soundBands } from './sound-bands-run.ts'
 import { readSampleSched, setSchedEngine } from './sched-audio.ts'
 import { AppToTdRelay } from './app-to-td.ts'
 import { AudioSelect } from './audio-select.tsx'
@@ -212,6 +213,7 @@ function WorkspaceApp() {
   const library = useLibrary()
   const [captureLength, setCaptureLength] = useState<CaptureLength>(readCaptureLength)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  useEffect(() => { soundBands.ensure(); return () => soundBands.stop() }, []) // BAND-LINK-01: 소리 크기·대역 재기·보내기
   const [stageMenu, setStageMenu] = useState<{ x: number; y: number } | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false) // PD-11 명령 검색
   const { notice: toast, notify, close: clearToast, painted: toastPainted } = useNoticeQueue() // NOTICE-QUEUE-01: 알림 자리는 하나, 겹쳐 오면 그 자리에서 차례로

@@ -10,6 +10,8 @@
  * 소리 처리기는 이 계층을 기다리지 않는다: 3D 답이 늦으면 음악은 받은 마지막 값으로 계속 돈다.
  * 잇기 줄이 가리키는 것(노출 입력·출력 포트·트랙·모듈)이 작품에 없으면 그 줄만 쉬고 이유를 보인다(지어내지 않음).
  */
+import { soundBands } from './sound-bands-run.ts'
+import { BAND_NAMES, bandBlendLabel } from '../loop/sound-bands.ts'
 import { PD_LINK_MODULE, PD_RECEIVE_NAME } from '../model/music-pd.ts'
 import { playMusicOf } from '../loop/play-music.ts'
 import { BlendLink, mapRange, musicPerformCopy, type BlendLinks, type BlendLinkStats, type BlendOutputLink } from '../loop/blend-link.ts'
@@ -160,6 +162,7 @@ class BlendLinkRun {
     const link = this.link, base = this.base; if (!link || !base) return
     link.feedMusic(base, musicTransport.heardTick())
     for (const [label, v] of seqOutRun.blenderValues()) link.feedValue(label, v) // SEQ-OUT-01: 시퀀서 출력(Blender) — 라벨 seq:<출력 ID>
+    { const b = soundBands.values(); for (const n of BAND_NAMES) link.feedValue(bandBlendLabel(n), b[n]) } // BAND-LINK-01: 소리 크기·대역 — 라벨 band:<이름>
     link.tick()
     // SEMPORT-05: 다른 길이 몬 평가(그물 Pd → 장면 입력 등)의 실제 값도 나오는 잇기로 — 새 평가가 있을 때만
     const lv = this.nodeId ? blendSync.live(this.nodeId) : null

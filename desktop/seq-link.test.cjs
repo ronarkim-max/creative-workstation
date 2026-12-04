@@ -43,8 +43,9 @@ test('SEQ-LINK-01 도구: 시퀀서를 고르거나 알아서면 app_music + 안
 
 test('SEQ-LINK-01 TD 다리 조각: /cw_probe 안에만 seq_beat·seq_note를 만들고 받기 LIMITS에 두 주소를 더함(있으면 그대로) · 두 TD 짓기 틀에 들어감', () => {
   assert.match(TD_SEQ_ENSURE_PY, /op\('\/cw_probe'\)/);
-  assert.match(TD_SEQ_ENSURE_PY, /'\/cw\/seq\/beat' not in _cb\.text/);
-  assert.match(TD_SEQ_ENSURE_PY, /\('seq_beat', 'seq_note'\)/);
+  assert.match(TD_SEQ_ENSURE_PY, /not in _cb\.text/); // 없는 주소만 더함
+  assert.match(TD_SEQ_ENSURE_PY, /\('\/cw\/seq\/beat', 'seq_beat'\)/);
+  assert.match(TD_SEQ_ENSURE_PY, /\('seq_beat', 'seq_note'/);
   assert.doesNotMatch(TD_SEQ_ENSURE_PY, /op\('\/'\)\.create|destroy/);
   const { tdBuildCode } = require('./ai-mcp-td.cjs');
   assert.ok(tdBuildCode({ nodes: [{ type: 'noiseTOP', name: 'n1' }] }).code.includes(TD_SEQ_ENSURE_PY));
@@ -57,4 +58,14 @@ test('SEQ-LINK-01 새 TD 다리(touchdesigner_setup.py)도 처음부터 seq_beat
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'integrations', 'touchdesigner_setup.py'), 'utf8');
   assert.match(src, /'\/cw\/seq\/beat': \('seq_beat', 1\.0\), '\/cw\/seq\/note': \('seq_note', 1\.0\)/);
   assert.match(src, /\('seq_beat', 0\.0\), \('seq_note', 0\.0\)/);
+});
+
+test('BAND-LINK-01 보내기 길: /cw/band/level·low·mid·high(0..1)만 받음 · 그 밖의 band 이름 거절 · 안내 글에 받는 이름', () => {
+  const seq = require('./connections-seq.cjs');
+  for (const n of ['level', 'low', 'mid', 'high']) assert.ok(seq.encodeSeqOsc(`/cw/band/${n}`, [0.5]).length > 0);
+  assert.throws(() => seq.encodeSeqOsc('/cw/band/sub', [0.5]), /address/);
+  for (const s of ["op('/cw_probe/band_low')", '[route /cw/band/level /cw/band/low /cw/band/mid /cw/band/high]', '[r cw_band_low]']) assert.ok(SEQ_LISTEN.includes(s), s);
+  assert.match(require('./ai-mcp-notes.cjs').pdNote(1), /\[r cw_band_low\]/);
+  assert.match(require('./mcp-ai-build.cjs').MAX_MCP_NOTE, /\/cw\/band\/low/);
+  assert.match(TD_SEQ_ENSURE_PY, /'band_level', 'band_low', 'band_mid', 'band_high'/);
 });

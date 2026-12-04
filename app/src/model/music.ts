@@ -5,6 +5,7 @@
  * ID: 트랙·스텝·모듈은 안정 ID(배열 순번은 화면 배치에만). 확률 시드 = (작품 시드, 트랙 ID, 스텝 ID, 회차, 목적).
  * 실행 상태(재생 위치·Fill 켬·예약 큐)는 여기 없다 — 작품 데이터와 따로.
  */
+import { bandsProblems, type BandsOut } from './music-bands.ts'
 import { MODULES, moduleDef, clampParam, type ModuleDef } from './music-modules.ts'
 import { micProblems, type MicSetting } from './music-mic.ts'
 import { rackProblems, type MusicRack } from './music-rack.ts'
@@ -151,6 +152,8 @@ export interface MusicSection {
   loop?: ArrLoop
   /** D3: 마이크 입력 설정(모드·채널·Capture 녹음) — 권한·켜짐은 작품에 없음(music-mic.ts) */
   mic?: MicSetting
+  /** BAND-LINK-01: 앱 소리의 크기·대역 값(level·low·mid·high)을 보낼 프로그램(loop/sound-bands.ts). 없음 = 안 보냄 */
+  bands?: BandsOut
 }
 
 export interface MusicMaster { gain: number; clip?: { on: boolean; at: number }; limiter?: { on: boolean; ceiling: number; release: number } }
@@ -186,7 +189,7 @@ const ID_RE = /^[A-Za-z0-9_.:-]{1,80}$/
 const isId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v)
 const between = (v: unknown, lo: number, hi: number): boolean => isNum(v) && v >= lo && v <= hi
 const KEYS = {
-  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs', 'loop', 'mic', 'pdIslandAuto'],
+  root: ['v', 'bpm', 'seed', 'bars', 'tracks', 'ret', 'master', 'assets', 'outs', 'loop', 'mic', 'pdIslandAuto', 'bands'],
   track: ['id', 'name', 'color', 'length', 'div', 'offset', 'pitch', 'velocity', 'gate', 'mode', 'mute', 'solo', 'steps', 'chain', 'mix', 'rack', 'cardinal', 'seq', 'clip', 'lanes', 'pd', 'arr'],
   step: ['id', 'state', 'pitches', 'velocity', 'gate', 'tie', 'offset', 'prob', 'ratchet', 'cond', 'locks', 'lockOnly'],
   module: ['id', 'type', 'bypass', 'params', 'sample', 'targets', 'source'],
@@ -340,6 +343,7 @@ export function musicProblems(value: unknown): string[] {
   out.push(...loopProblems(value.loop))
   out.push(...micProblems(value.mic, new Set(assets.filter(isRec).map((a) => String(a.id)))))
   if (value.pdIslandAuto !== undefined && typeof value.pdIslandAuto !== 'boolean') out.push('music.pdIslandAuto: 참/거짓')
+  out.push(...bandsProblems(value.bands)) // BAND-LINK-01
   if (value.outs !== undefined) out.push(...outsProblems(value.outs, tracks.filter(isRec).map((t) => ({ id: String(t.id), lanes: Array.isArray(t.lanes) ? t.lanes.filter(isRec).map((l) => ({ id: String(l.id) })) : undefined })), claim))
   // 레인이 움직이는 앱 안 모듈 값: 있는 모듈·값인지
   tracks.forEach((t, i) => { if (!isRec(t) || !Array.isArray(t.lanes)) return; t.lanes.forEach((l, k) => { if (!isRec(l) || !isRec(l.param)) return; const def = moduleParams.get(String(l.param.module)); if (!def || !def.params.some((p) => p.id === (l.param as Record<string, unknown>).param)) out.push(`music.tracks[${i}].lanes[${k}].param: 없는 모듈·값`) }) })
