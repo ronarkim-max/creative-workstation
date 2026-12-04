@@ -16,6 +16,7 @@ import type { XPlanOutcome } from '../loop/ai-xbuild-plan.ts'
 import { blenderOps, buildOutside, dispatchWithBlender, firstSceneOps, mcpLine, withPdOps } from './ai-xbuild-run.ts'
 import { dropFirstScene, scenePlaced } from './ai-first-scene.ts'
 import { isLiveOutcome, liveWork } from './ai-live-work.ts'
+import { cmAdopt } from './cm-adopt.ts'
 import { partsBuilt, partsSummary } from './ai-parallel-build.ts'
 import { closeOpenedScene } from './blend-client.ts'
 import { musicOrEmpty } from '../model/timeline.ts'
@@ -148,15 +149,20 @@ export async function firstBuildEnd(o: { store: DocumentStore; message: string; 
   const w = (mcp?.writes ?? {}) as Record<string, number>
   const outside = Object.entries(w).filter(([k, n]) => k !== 'app' && n > 0)
   const sceneBuilt = scenePlaced() && (w.blender ?? 0) > 0
-  if (!live && !sceneBuilt && !outside.length && !partsBuilt()) { // SPEED-PAR-01: 프로그램별 부름이 지은 것도 '지은 것'
+  // CM-FINAL-EMPTY-01(PC 12-04: Code Mode로 지은 것은 사람이 채택할 '후보'라 작품에 아직 없음 → Claude가 남은 단계 없이 답하면 '단계가 없어요'로 거절 →
+  // 카드에 "마지막 정리 답을 못 보냈어요"): 채택 대기 후보가 있으면 실패·문제가 아니라 '후보에 있어요 — 채택하면 들어가요'(자동 채택은 안 함 — 채택은 사람)
+  const cands = cmAdopt.get().runs.filter((e) => e.run.state === 'preview').length
+  const candOnly = cands > 0 && /단계가 없어요/.test(o.message)
+  if (!live && !sceneBuilt && !outside.length && !partsBuilt() && !cands) { // SPEED-PAR-01: 프로그램별 부름이 지은 것도 '지은 것'
     void dropFirstScene()
     aiBuild.set({ status: 'failed', ai, calls: o.calls, ms: o.ms, reason: o.message, stopped: o.stopped })
     return
   }
   const n = (t: Op['type']) => ops.filter((x) => x.type === t).length
   const parts = [partsSummary(), live ? `앱 안 노드 ${n('node.add')}개 · 연결 ${n('edge.connect')}개` : '', ...outside.map(([k, v]) => `${k === 'blender' ? 'Blender' : k === 'td' ? 'TouchDesigner' : k === 'pd' ? 'Pure Data' : k === 'max' ? 'Max' : k} ${v}번 고침`)].filter(Boolean)
-  const summary = `${o.stopped ? '멈춘 때까지 ' : /안에 답하지/.test(o.message) ? '시간이 다 된 때까지 ' : ''}지은 것: ${parts.join(' · ')}` // 시간 초과가 아니면 '시간이 다 된'이라 하지 않음(PC 11-21 18:10)
-  aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
+  const summary = `${o.stopped ? '멈춘 때까지 ' : /안에 답하지/.test(o.message) ? '시간이 다 된 때까지 ' : ''}지은 것: ${parts.join(' · ')}`
+    + (cands ? `${parts.length ? ' · ' : ''}작품에 넣을 후보 ${cands}개 — 아래 '채택'을 누르면 들어가요` : '') // 시간 초과가 아니면 '시간이 다 된'이라 하지 않음(PC 11-21 18:10)
+  aiBuild.set({ status: 'applied', ai, calls: o.calls, ms: o.ms, summary, revision: o.store.getSnapshot().committedRevision, problems: candOnly ? [] : [`${ai}가 마지막 정리 답을 못 보냈어요 — 지은 것은 그대로 띄움(${o.message.slice(0, 120)})`], stopped: o.stopped, ...(mcp ? { mcp: '' } : {}) })
   await keepAfterFirstBuild(o.store) // AI-BLEND-KEEP-01
   linkSeqAfterBuild(o.store) // SEQ-LINK-01
 }
