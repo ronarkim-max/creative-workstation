@@ -49,7 +49,7 @@ test('AI-BUILD-SHOW-01 만들게 하기: 결과 보기 한가운데 진행 → �
   await ask(page, '숨 쉬는 빛과 낮은 소리')
   const card = page.getByRole('region', { name: 'AI 짓기' })
   await expect(card).toContainText('Claude가 작품을 짓고 있어요')
-  await expect(card.getByTestId('ai-build-step')).toContainText('1번째 시도 · AI가 생각하며 짓는 중(최대 5분)') // AI-TIME-5MIN-01: 기본 5분
+  await expect(card.getByTestId('ai-build-step')).toContainText('1번째 시도 · AI가 생각하며 짓는 중(최대 45분)') // LONG-BUILD-01: 기본 45분(사용자 결정 12-05 23:4x)
   await expect(card).toContainText('숨 쉬는 빛과 낮은 소리')
   await expect(page.getByRole('button', { name: '결과', exact: true })).toHaveAttribute('aria-pressed', 'true') // 다른 보기로 보내지 않음
   await page.screenshot({ path: 'test-results/ai-first-build-running.png' })
@@ -62,9 +62,9 @@ test('AI-BUILD-SHOW-01 만들게 하기: 결과 보기 한가운데 진행 → �
   expect(await asks(page)).toBe(1)
   // AI-DEEP-01: 첫 짓기는 깊게(가장 깊은 생각·긴 시간 — 데스크톱이 CLI 인자로 바꿈)
   expect(await page.evaluate(() => (globalThis as unknown as { __asks: { deep?: boolean; attachments?: unknown }[] }).__asks[0]!)).toMatchObject({ deep: true })
-  // AI-TIME-5MIN-01(사용자 11-21 12:09 "5분 제한"): 첫 짓기에 줄 시간 = 남은 시간(5분 안 · 60초 이상)
+  // AI-TIME-5MIN-01 · LONG-BUILD-01: 첫 짓기에 줄 시간 = 남은 시간(기본 45분 안 · 60초 이상)
   const ms = await page.evaluate(() => (globalThis as unknown as { __asks: { deepMs?: number }[] }).__asks[0]!.deepMs ?? 0)
-  expect(ms).toBeGreaterThan(4 * 60000); expect(ms).toBeLessThanOrEqual(5 * 60000)
+  expect(ms).toBeGreaterThan(44 * 60000); expect(ms).toBeLessThanOrEqual(45 * 60000)
   // 바로 고치기: 실행 취소 한 번 → 빈 작품
   await card.getByRole('button', { name: '실행 취소(빈 작품으로)' }).click()
   await expect(card).toHaveCount(0)
@@ -75,7 +75,7 @@ test('AI-TIME-5MIN-01 짓는 시간: 시작 카드에서 15분으로 바꾸면 �
   await fakeBridge(page, [GOOD])
   await page.goto('/')
   const pick = page.getByLabel('짓는 시간')
-  await expect(pick).toHaveValue('5')
+  await expect(pick).toHaveValue('45')
   await pick.selectOption('15')
   await page.getByLabel('AI에게 만들게 할 작품').fill('숨')
   await page.getByRole('button', { name: '만들게 하기' }).click()

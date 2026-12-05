@@ -77,4 +77,18 @@ describe('SPEED-PAR-01 ai-parallel-build', () => {
     expect(some).toMatchObject({ status: 'error', writes: 2, lost: 1 })
     expect(readPart('blender', { ...done, writes: { blender: 1 } })).toMatchObject({ status: 'done', built: ['탑'] }) // 멈춤이 없으면 예전 그대로
   })
+  it('LONG-BUILD-01: 1시간 이상이면 totalMs(전체) + 한 부름은 45분 안 · 다듬기 횟수·한도 멈춤을 카드 줄에 씀 · 45분이면 totalMs 없음', async () => {
+    const asked: { app: string; deepMs: number; totalMs?: number }[] = []
+    setBridge({ askLocalAIPart: async (q: { app: string; deepMs: number; totalMs?: number }) => { asked.push(q); return { status: 'done', app: q.app, content: JSON.stringify({ needed: true, summary: 's', built: [`CW_${q.app}`] }), writes: { [q.app]: 3 }, rounds: 4, ...(q.app === 'td' ? { limitHit: true } : {}) } } })
+    aiBuild.set({ status: 'running', ai: 'Claude', attempt: 1, phase: 'asking', startedAt: 0, request: 'x', stopping: false })
+    expect(partsStart('x', { apps: ['blender', 'td'] }, 0, 180, () => 60_000)).toBe(true)
+    await partsDone()
+    expect(asked[0]).toMatchObject({ deepMs: 2_700_000, totalMs: 3 * 3_600_000 - 60_000 })
+    const lines = aiBuild.live()
+    expect(lines.find((l) => l.startsWith('Blender:') && !l.includes('짓는 중'))).toContain('다듬기 4번')
+    expect(lines.find((l) => l.startsWith('TouchDesigner:') && !l.includes('짓는 중'))).toContain('사용 한도에 닿아 멈춤 — 그때까지 결과 남김')
+    partsReset(); asked.length = 0
+    expect(partsStart('x', { apps: ['pd'] }, 0, 45, () => 0)).toBe(true); await partsDone()
+    expect(asked[0]!.totalMs).toBeUndefined()
+  })
 })
