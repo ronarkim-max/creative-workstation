@@ -323,7 +323,7 @@ function mcpReady(a) {
   return {
     status: mcpHub && mcpHub.status().running ? 'ok' : 'off', // CW-207: 모든 IPC 답에 상태(허브가 안 떴으면 off)
     hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
-    uv: !!mcpHubModule.findUv(), integrations: !!mcpHubModule.integrationsDir(),
+    uv: !!mcpHubModule.hubCommand(mcpHubModule.blenderServerDir(), 'mcp_hub.py'), integrations: !!mcpHubModule.integrationsDir(),
     servers: { blender: fs.existsSync(mcpHubModule.blenderServerDir()), max: fs.existsSync(maxDir), td: 'TD 안(TDMCP — TD가 이어져야 켬)' },
     apps: { td: linked(health(MCP_TARGETS.td.bridge)), max: linked(health(MCP_TARGETS.max.bridge)) },
   };

@@ -2,9 +2,10 @@
 #  1) 이 PC에 설치된 V1(-App, 기본 %LOCALAPPDATA%\Programs\Renat Table · BUILD-INFO 커밋 확인)을 앱 ZIP으로 — 앱 안 Blender·지우기 글은 빼고(설치 때 따로 넣음)
 #  2) 고정 판 Blender ZIP(공식 지문 확인)을 찾아 함께 넣음 → 설치할 때 내려받지 않음. 못 찾으면 공식 사이트에서 받음(fetch.ps1)
 #  3) 예시 작품 묶음(renat-examples.zip) · install.ps1 · setup-stub.cs · 라이선스 → make-setup.ps1로 exe 하나
+#  3b) MCP 키트(V1-SETUP-02 · build-mcp-kit.ps1이 만든 -Kit\mcp-kit) → renat-mcp-kit.zip
 #  4) 시험 설치(-Dest·-Examples를 이 작업 폴더 안으로 · 바로가기·켜기 없음)로 exe를 실제로 풀어 확인
 # 읽기만: 설치된 앱 폴더. 쓰기: -Work 폴더 안만. 관리자 권한·레지스트리 없음.
-param([Parameter(Mandatory)][string]$Work, [string]$Want = '2b61768d', [string]$App = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [switch]$NoTest)
+param([Parameter(Mandatory)][string]$Work, [string]$Want = '2b61768d', [string]$App = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [string]$Kit = '', [switch]$NoTest)
 $ErrorActionPreference = 'Stop'
 $Log = Join-Path $Work 'build.log'
 function Note($m) { $line = "{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $m; Add-Content -Path $Log -Value $line -Encoding UTF8; Write-Host $line }
@@ -48,6 +49,11 @@ try {
 
   # 3) 나머지 + exe
   foreach ($f in 'install.ps1', 'setup-stub.cs', 'make-setup.ps1', 'renat-examples.zip', 'BLENDER_EMBED_LICENSE.md') { Copy-Item (Join-Path $Work $f) (Join-Path $Pay $f) }
+  if ($Kit) {
+    if (-not (Test-Path (Join-Path $Kit 'mcp-kit\uv.exe'))) { throw "MCP 키트가 없음: $Kit" }
+    [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $Kit 'mcp-kit'), (Join-Path $Pay 'renat-mcp-kit.zip'), [IO.Compression.CompressionLevel]::Optimal, $true)
+    Note ("MCP 키트 ZIP {0:N0} B" -f (Get-Item (Join-Path $Pay 'renat-mcp-kit.zip')).Length)
+  }
   $exe = Join-Path $Work 'Renat-Table-V1-Setup.exe'
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pay 'make-setup.ps1') -Dir $Pay -Out $exe
   $ml = Get-Content (Join-Path $Work 'make-setup.log') -Raw
@@ -56,14 +62,16 @@ try {
 
   # 4) 시험 설치(이 작업 폴더 안)
   if (-not $NoTest) {
-    $td = Join-Path $Work ('test-install-' + (Get-Date -Format 'HHmmss')); $te = Join-Path $Work ('test-examples-' + (Get-Date -Format 'HHmmss'))
+    $td = Join-Path $Work ('test-install-' + (Get-Date -Format 'HHmmss')); $te = Join-Path $Work ('test-examples-' + (Get-Date -Format 'HHmmss')); $tm = Join-Path $Work ('test-mcp-' + (Get-Date -Format 'HHmmss'))
     Note '시험 설치 시작(바로가기·켜기 없음)'
-    $p = Start-Process -FilePath $exe -ArgumentList @('-Dest', "`"$td`"", '-Examples', "`"$te`"", '-NoShortcuts', '-NoLaunch') -PassThru -Wait
+    $p = Start-Process -FilePath $exe -ArgumentList @('-Dest', "`"$td`"", '-Examples', "`"$te`"", '-McpRoot', "`"$tm`"", '-Cache', "`"$(Join-Path $Work 'test-cache')`"", '-NoShortcuts', '-NoLaunch', '-Quiet') -PassThru -Wait
     $ok = (Test-Path (Join-Path $td 'Renat Table.exe')) -and (Test-Path (Join-Path $td 'resources\blender\blender.exe'))
     $ex = @(Get-ChildItem $te -Directory -ErrorAction SilentlyContinue).Count
     $bi = Get-Content (Join-Path $td 'BUILD-INFO.txt') -Raw -ErrorAction SilentlyContinue
     Note "시험 설치 exit=$($p.ExitCode) 앱·Blender=$ok 예시작품폴더=$ex BUILD=$(($bi -split "`n")[0..2] -join ' | ')"
-    if ($p.ExitCode -ne 0 -or -not $ok -or $ex -ne 5) { throw '시험 설치 확인 실패' }
+    $venvs = @('blender-lab-server', 'maxmsp-mcp', 'pd-mcp-server' | Where-Object { Test-Path (Join-Path $tm "$_\.venv\Scripts\python.exe") }).Count
+    Note "시험 설치 MCP: venv $venvs/3 · uv=$(Test-Path (Join-Path $tm '_tools\uv.exe')) · TDMCP=$(Test-Path (Join-Path $tm 'TDMCP.tox'))"
+    if ($p.ExitCode -ne 0 -or -not $ok -or $ex -ne 5 -or ($Kit -and $venvs -ne 3)) { throw '시험 설치 확인 실패' }
   }
   Remove-Item -Recurse -Force $Pay
   Note 'DONE'

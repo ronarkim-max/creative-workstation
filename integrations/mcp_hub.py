@@ -226,8 +226,13 @@ class Hub:
                 params = StdioServerParameters(command=py, args=['-m', 'puredata_mcp.server'], env=env, cwd=SERVER_DIRS['pd'])
                 r, w = await stack.enter_async_context(stdio_client(params))
             else:
-                uv = shutil.which('uv') or 'uv'
-                params = StdioServerParameters(command=uv, args=['run', '--directory', SERVER_DIRS['blender'], 'blender-mcp'])
+                # V1-SETUP-02: 설치 프로그램이 오프라인으로 만든 .venv의 blender-mcp를 먼저(uv run은 네트워크로 다시 풀 수 있음)
+                exe = os.path.join(SERVER_DIRS['blender'], '.venv', 'Scripts' if os.name == 'nt' else 'bin', 'blender-mcp.exe' if os.name == 'nt' else 'blender-mcp')
+                if os.path.exists(exe):
+                    params = StdioServerParameters(command=exe, args=[], cwd=SERVER_DIRS['blender'])
+                else:
+                    uv = os.environ.get('CW_UV') or shutil.which('uv') or 'uv'
+                    params = StdioServerParameters(command=uv, args=['run', '--directory', SERVER_DIRS['blender'], 'blender-mcp'])
                 r, w = await stack.enter_async_context(stdio_client(params))
             s = await stack.enter_async_context(ClientSession(r, w))
             await s.initialize()

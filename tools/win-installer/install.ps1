@@ -4,8 +4,11 @@
 #   2) 앱 안 Blender: 예전 판에 있던 것을 옮기거나, 이 PC의 Blender ZIP을 찾거나, 공식 사이트에서 받아(약 425MB, 지문 확인) 넣음
 #   3) 바탕화면·시작 메뉴 바로가기(Renat Table · Renat Table 지우기) → 앱을 켬
 # 시험용 손잡이: -Dest <폴더> -Cache <폴더> -NoShortcuts -NoLaunch (설치 프로그램은 아무것도 넘기지 않음 = 보통 설치)
+#   2c) AI 짓기 도구(V1-SETUP-02, 사용자 2026-12-05 "다른 컴퓨터에 깔아도 쓸 수 있게"): renat-mcp-kit.zip → 문서\Creative-Workstation\mcp
+#       uv·Python 3.12는 _tools에, MCP 서버(Blender·Max·Pd)는 없을 때만 넣고 .venv를 인터넷 없이 만듦(이미 되는 서버는 건드리지 않음 · 깨진 .venv는 지우지 않고 옆으로 치움)
+#       TDMCP.tox는 Derivative 라이선스라 싣지 않고 공식 배포처에서 받아 지문 확인 · Claude Code가 없으면 설치할지 물음(로그인은 본인)
 #   2b) 예시 작품(V1-SETUP-01, 사용자 2026-12-04): 설치 프로그램 안 renat-examples.zip → 문서\Renat Table 예시 작품 (이미 있는 작품 폴더는 덮지 않음 — 사용자가 고친 것 보존)
-param([string]$Dest = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [string]$Cache = (Join-Path $env:LOCALAPPDATA 'Renat Table\installer'), [string]$Examples = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Renat Table 예시 작품'), [switch]$NoShortcuts, [switch]$NoLaunch)
+param([string]$Dest = (Join-Path $env:LOCALAPPDATA 'Programs\Renat Table'), [string]$Cache = (Join-Path $env:LOCALAPPDATA 'Renat Table\installer'), [string]$Examples = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Renat Table 예시 작품'), [string]$McpRoot = (Join-Path $env:USERPROFILE 'Documents\Creative-Workstation\mcp'), [switch]$NoShortcuts, [switch]$NoLaunch, [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $Src = $PSScriptRoot
 New-Item -ItemType Directory -Force -Path $Cache | Out-Null
@@ -22,7 +25,9 @@ $bar = New-Object System.Windows.Forms.ProgressBar; $bar.Left = 18; $bar.Top = 7
 $form.Controls.Add($label); $form.Controls.Add($bar); $form.Show(); [System.Windows.Forms.Application]::DoEvents()
 
 function Note($m) { $label.Text = $m; Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format 'HH:mm:ss'), $m) -Encoding UTF8; [System.Windows.Forms.Application]::DoEvents() }
-function Wait-Proc($p) { while (-not $p.HasExited) { Start-Sleep -Milliseconds 150; [System.Windows.Forms.Application]::DoEvents() }; return $p.ExitCode }
+function Wait-Proc($p) { $null = $p.Handle; while (-not $p.HasExited) { Start-Sleep -Milliseconds 150; [System.Windows.Forms.Application]::DoEvents() }; return $p.ExitCode }
+function Run-Exe($file, $argList, $tag) { $o = Join-Path $Cache "$tag.out.txt"; $e = Join-Path $Cache "$tag.err.txt"; $c = Wait-Proc (Start-Process -FilePath $file -ArgumentList $argList -WindowStyle Hidden -PassThru -RedirectStandardOutput $o -RedirectStandardError $e); Get-Content $o, $e -ErrorAction SilentlyContinue | Add-Content -Path $Log -Encoding UTF8; return $c }
+function Q($x) { "`"$x`"" }
 function Run-Ps($file, $argList) { Wait-Proc (Start-Process -FilePath 'powershell.exe' -ArgumentList (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$file`"") + $argList) -WindowStyle Hidden -PassThru) }
 
 try {
@@ -81,6 +86,76 @@ try {
     if ($code -ne 0) { throw "Blender 넣기 실패(exit $code) — $Log" }
   }
 
+  # 2c) AI 짓기 도구 — 실패해도 앱 설치는 계속(무엇이 빠졌는지 끝에 알림)
+  $mcpMissing = @()
+  $kitZip = Join-Path $Src 'renat-mcp-kit.zip'
+  if (Test-Path $kitZip) {
+    try {
+      Note 'AI 짓기 도구 넣는 중(Blender·Max·Pd MCP · 인터넷 없이)…'
+      $kt = Join-Path $Cache 'mcpkit-unpack'
+      if (Test-Path $kt) { Remove-Item -Recurse -Force $kt }
+      $job = Start-Job -ScriptBlock { param($z, $t) Expand-Archive -Path $z -DestinationPath $t -Force } -ArgumentList $kitZip, $kt
+      while ($job.State -eq 'Running') { Start-Sleep -Milliseconds 150; [System.Windows.Forms.Application]::DoEvents() }
+      Receive-Job $job -ErrorAction Stop | Out-Null; Remove-Job $job
+      $kit = Join-Path $kt 'mcp-kit'
+      $tools = Join-Path $McpRoot '_tools'
+      New-Item -ItemType Directory -Force -Path $tools | Out-Null
+      # 앱이 찾는 곳 = %USERPROFILE%\Documents(앱 mcp-hub.cjs·mcp_hub.py와 같음 — OneDrive 문서 폴더 아님)
+      if (-not (Test-Path (Join-Path $tools 'uv.exe'))) { Copy-Item (Join-Path $kit 'uv.exe') (Join-Path $tools 'uv.exe.tmp'); Move-Item (Join-Path $tools 'uv.exe.tmp') (Join-Path $tools 'uv.exe') }
+      if (-not (Test-Path (Join-Path $tools 'python\python.exe'))) {
+        # 중간에 끊긴 복사(python.exe 없음)는 옆으로 치우고 새로 — 임시 이름에 복사한 뒤 바꿔 달기
+        if (Test-Path (Join-Path $tools 'python')) { Rename-Item (Join-Path $tools 'python') ('python.partial-' + (Get-Date -Format 'yyyyMMddHHmmss')) }
+        $pt = Join-Path $tools 'python.tmp'; if (Test-Path $pt) { Remove-Item -Recurse -Force $pt }
+        Copy-Item -Recurse (Join-Path $kit 'python') $pt; Rename-Item $pt 'python'
+      }
+      Copy-Item -Force (Join-Path $kit 'THIRD_PARTY.txt') $tools
+      $uvx = Join-Path $tools 'uv.exe'; $pyx = Join-Path $tools 'python\python.exe'; $wh = Join-Path $kit 'wheels'
+      $env:UV_CACHE_DIR = Join-Path $Cache 'uv-cache'; $env:UV_PYTHON_DOWNLOADS = 'never'; $env:UV_OFFLINE = '1'
+      $probe = @{ 'maxmsp-mcp' = 'import socketio, mcp.server.fastmcp'; 'blender-lab-server' = 'import blmcp, mcp'; 'pd-mcp-server' = 'import puredata_mcp.server, mcp' }
+      $projWheel = @{ 'blender-lab-server' = 'blender_mcp-*.whl'; 'pd-mcp-server' = 'puredata_mcp-*.whl' }
+      foreach ($s in @('blender-lab-server', 'maxmsp-mcp', 'pd-mcp-server')) {
+        try {
+        $d = Join-Path $McpRoot $s
+        if (-not (Test-Path $d)) { Copy-Item -Recurse (Join-Path $kit "servers\$s") $d }
+        $vp = Join-Path $d '.venv\Scripts\python.exe'
+        if ((Test-Path $vp) -and ((Run-Exe $vp @('-c', (Q $probe[$s])) "probe-$s") -eq 0)) { Note "AI 짓기 도구 그대로(이미 됨): $s"; continue }
+        if (Test-Path (Join-Path $d '.venv')) { Rename-Item (Join-Path $d '.venv') (".venv.broken-" + (Get-Date -Format 'yyyyMMddHHmmss')) }
+        $req = Join-Path $d 'requirements.cw-lock.txt'
+        if (-not (Test-Path $req)) { Copy-Item (Join-Path $kit "servers\$s\requirements.cw-lock.txt") $req }
+        Note "AI 짓기 도구 준비 중: $s…"
+        $ok = (Run-Exe $uvx @('venv', '--python', (Q $pyx), (Q (Join-Path $d '.venv'))) "venv-$s") -eq 0
+        if ($ok) { $ok = (Run-Exe $uvx @('pip', 'install', '--python', (Q $vp), '--offline', '--no-index', '--find-links', (Q $wh), '-r', (Q $req)) "pip-$s") -eq 0 }
+        if ($ok -and $projWheel[$s]) { $w = Get-ChildItem $wh -Filter $projWheel[$s] | Select-Object -First 1; $ok = $w -and ((Run-Exe $uvx @('pip', 'install', '--python', (Q $vp), '--offline', '--no-index', '--no-deps', (Q $w.FullName)) "proj-$s") -eq 0) }
+        if ($ok) { $ok = (Run-Exe $vp @('-c', (Q $probe[$s])) "probe2-$s") -eq 0 }
+        if ($ok) { Note "AI 짓기 도구 됨: $s" } else { $mcpMissing += $s; Note "AI 짓기 도구 실패: $s — $Log" }
+        } catch { $mcpMissing += $s; Note "AI 짓기 도구 실패: $s — $($_.Exception.Message)" }  # 하나가 막혀도(파일 잠김 등) 나머지는 계속
+      }
+      Remove-Item -Recurse -Force $kt -ErrorAction SilentlyContinue
+    } catch { $mcpMissing += 'MCP 키트'; Note "AI 짓기 도구 넣기 실패: $($_.Exception.Message)" }
+    # TDMCP.tox(Derivative · TouchDesigner 이용자 전용 공유 라이선스) — 공식 배포처에서 받고 지문 확인(TouchDesigner가 있어야 씀)
+    $tox = Join-Path $McpRoot 'TDMCP.tox'
+    if (-not (Test-Path $tox)) {
+      try {
+        Note 'TouchDesigner MCP(TDMCP 1.1.56) 받는 중(공식 배포처)…'
+        $tt = "$tox.download"
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072  # TLS 1.2(옛 Windows 10의 PS 5.1)
+        Invoke-WebRequest -TimeoutSec 60 -UseBasicParsing -Uri 'https://github.com/TouchDesigner/TDMCP/releases/download/1.1.56/TDMCP.tox' -OutFile $tt
+        if ((Get-FileHash $tt -Algorithm SHA256).Hash -ne 'C7EEB31D259704D3A21A967130E12BF54321D2F2E1C869669FE0A1B35FF2D441') { Remove-Item -Force $tt; throw '지문이 달라요' }
+        Move-Item $tt $tox
+      } catch { $mcpMissing += 'TDMCP(TouchDesigner)'; Note "TDMCP 받기 실패: $($_.Exception.Message) — 인터넷 연결 뒤 설치 프로그램을 다시 누르면 받아요" }
+    }
+  }
+  # Claude Code(AI 짓기의 두뇌 · 본인 Claude 로그인) — 없으면 설치할지 물음
+  $claude = (Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:USERPROFILE '.local\bin\claude.exe'))
+  if (-not $claude -and -not $Quiet) {
+    $a = [System.Windows.Forms.MessageBox]::Show("AI로 짓기에는 Claude Code가 필요해요(이 PC에 없음).`n지금 설치할까요? (winget · Anthropic.ClaudeCode)`n`n설치 뒤 한 번 'claude'를 켜서 본인 Claude 계정으로 로그인해야 해요.", 'Renat Table 설치', 'YesNo')
+    if ($a -eq 'Yes') {
+      Note 'Claude Code 설치 중(winget)…'
+      $wg = Get-Command winget -ErrorAction SilentlyContinue
+      if (-not $wg -or (Run-Exe $wg.Source @('install', '-e', '--id', 'Anthropic.ClaudeCode', '--accept-source-agreements', '--accept-package-agreements', '--silent') 'winget-claude') -ne 0) { $mcpMissing += 'Claude Code'; Note 'Claude Code 설치 못 함 — https://claude.com/claude-code 에서 설치해 주세요' }
+    } else { $mcpMissing += 'Claude Code(설치 안 함)' }
+  }
+
   # 2b) 예시 작품 — 폴더마다 따로: 없을 때만 넣음(있으면 사용자 것 그대로)
   $exZip = Join-Path $Src 'renat-examples.zip'
   if (Test-Path $exZip) {
@@ -98,7 +173,7 @@ try {
   }
 
   # 3) 바로가기 + 지우기
-  if ($NoShortcuts) { Note '시험 설치 — 바로가기 건너뜀'; $form.Close(); exit 0 }
+  if ($NoShortcuts) { Note "시험 설치 — 바로가기 건너뜀 · AI 짓기 빠진 것: $($mcpMissing -join ', ')"; $form.Close(); if ($mcpMissing | Where-Object { $_ -notlike 'Claude*' -and $_ -notlike 'TDMCP*' }) { exit 3 }; exit 0 }
   Note '바로가기 만드는 중…'
   $un = Join-Path $Dest 'uninstall.ps1'
   Set-Content -Path $un -Encoding UTF8 -Value @"
@@ -118,6 +193,7 @@ Set-Location `$env:TEMP; Remove-Item -Recurse -Force '$Dest'
   if (Test-Path $Examples) { $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 예시 작품.lnk')); $l.TargetPath = $Examples; $l.Save() }
   $l = $sh.CreateShortcut((Join-Path $menu 'Renat Table 지우기.lnk')); $l.TargetPath = 'powershell.exe'; $l.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$un`""; $l.Save()
 
+  if ($mcpMissing.Count -and -not $Quiet) { [System.Windows.Forms.MessageBox]::Show("앱은 설치했어요. 다만 AI 짓기 준비 중 빠진 것: $($mcpMissing -join ', ')`n앱은 그대로 쓸 수 있고, 빠진 것만 AI 짓기가 안 돼요. 기록: $Log", 'Renat Table 설치') | Out-Null }
   if ($locked) { [System.Windows.Forms.MessageBox]::Show("설치했어요. 다만 다른 프로그램(예: Max·TouchDesigner)이 쓰고 있던 파일 $locked개는 예전 것 그대로예요.`n그 프로그램을 닫고 설치 프로그램을 한 번 더 누르면 마저 바뀌어요.", 'Renat Table 설치') | Out-Null }
   Note '설치 끝 — 앱을 켜요'
   if (-not $NoLaunch) { Start-Process -FilePath $exe -WorkingDirectory $Dest }

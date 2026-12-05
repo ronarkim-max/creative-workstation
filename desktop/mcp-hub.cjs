@@ -30,13 +30,35 @@ function integrationsDir() {
   return null;
 }
 const blenderServerDir = () => process.env.CW_BLENDER_MCP_DIR || path.join(os.homedir(), 'Documents', 'Creative-Workstation', 'mcp', 'blender-lab-server');
+/** V1-SETUP-02: 설치 프로그램이 MCP 도구(uv·Python 3.12)를 놓는 곳 — 다른 PC에는 PATH에 uv가 없다. */
+const mcpToolsDir = () => process.env.CW_MCP_TOOLS_DIR || path.join(os.homedir(), 'Documents', 'Creative-Workstation', 'mcp', '_tools');
 function findUv() {
   if (process.env.CW_UV) return process.env.CW_UV;
+  const kit = path.join(mcpToolsDir(), process.platform === 'win32' ? 'uv.exe' : 'uv');
+  if (fs.existsSync(kit)) return kit;
   try {
     const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['uv'], { timeout: 4000, windowsHide: true, encoding: 'utf8' });
     const first = (r.stdout || '').split(/\r?\n/).find((l) => l.trim());
     if (r.status === 0 && first) return first.trim();
   } catch { /* fall through */ }
+  return null;
+}
+const venvPython = (dir) => path.join(dir, '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', process.platform === 'win32' ? 'python.exe' : 'python');
+/**
+ * V1-SETUP-02: 허브를 무엇으로 띄우나. 서버의 .venv Python이 있으면 그것으로 바로(네트워크·uv 필요 없음 — 설치 프로그램이 오프라인으로 만든 venv),
+ * 없으면 예전처럼 uv run. 둘 다 없으면 null + 이유. PATH 앞에 uv 폴더를 붙여 허브가 띄우는 하위 서버도 uv를 찾게 한다.
+ */
+function venvAlive(dir) {
+  // .venv의 바탕 Python(pyvenv.cfg home)이 사라졌으면(uv Python 갱신 등) 그 venv는 못 뜸 → uv run으로
+  try { const m = /^home\s*=\s*(.+)$/m.exec(fs.readFileSync(path.join(dir, '.venv', 'pyvenv.cfg'), 'utf8')); return !m || fs.existsSync(m[1].trim()); } catch { return true; }
+}
+function hubCommand(server, script) {
+  const py = venvPython(server), uv = findUv();
+  const env = { ...process.env, PYTHONUTF8: '1' };
+  if (uv && path.dirname(uv) === mcpToolsDir()) { const k = Object.keys(env).find((x) => x.toUpperCase() === 'PATH') || 'PATH'; env[k] = path.dirname(uv) + path.delimiter + (env[k] || ''); }
+  if (uv) env.CW_UV = uv;
+  if (fs.existsSync(py) && venvAlive(server)) return { cmd: py, args: [script], env };
+  if (uv) return { cmd: uv, args: ['run', '--directory', server, 'python', script], env };
   return null;
 }
 
@@ -60,11 +82,12 @@ function createHub({ spawnImpl = spawn, auth = null } = {}) {
   const failAll = (why) => { for (const [id, w] of waiting) { clearTimeout(w.timer); w.resolve({ ok: false, unknown: true, error: `${why} — ${UNKNOWN_TEXT}`, id }); } waiting.clear(); gaveUp.clear(); };
   function start() {
     if (child) return true;
-    const dir = integrationsDir(), uv = findUv(), server = blenderServerDir();
+    const dir = integrationsDir(), server = blenderServerDir();
     if (!dir) { lastError = 'integrations 폴더(mcp_hub.py)를 못 찾았어요'; return false; }
-    if (!uv) { lastError = 'uv를 못 찾았어요(MCP 서버를 돌리는 도구)'; return false; }
     if (!fs.existsSync(server)) { lastError = `Blender MCP 서버 폴더가 없어요: ${server}`; return false; }
-    child = spawnImpl(uv, ['run', '--directory', server, 'python', path.join(dir, 'mcp_hub.py')], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1' } });
+    const run = hubCommand(server, path.join(dir, 'mcp_hub.py'));
+    if (!run) { lastError = 'uv도 MCP 서버의 Python(.venv)도 못 찾았어요 — Renat Table 설치 프로그램을 다시 실행하면 채워져요'; return false; }
+    child = spawnImpl(run.cmd, run.args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: run.env });
     if (auth) { try { child.stdin.write(JSON.stringify({ auth: auth.load(), persist: !!auth.available() }) + '\n'); } catch { /* 허브가 바로 죽음 — exit가 알림 */ } }
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => {
@@ -119,4 +142,4 @@ function ownOnly(builds = BUILDS) {
   return Object.entries(builds).filter(([, b]) => b.into !== 'own').map(([id]) => id);
 }
 
-module.exports = { BUILDS, TD_CODE_TOOL, UNKNOWN_TEXT, createHub, ownOnly, integrationsDir, blenderServerDir, findUv };
+module.exports = { BUILDS, TD_CODE_TOOL, UNKNOWN_TEXT, createHub, ownOnly, integrationsDir, blenderServerDir, findUv, hubCommand, mcpToolsDir };
