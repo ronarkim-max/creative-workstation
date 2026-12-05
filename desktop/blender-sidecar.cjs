@@ -19,7 +19,7 @@
 const path = require('node:path');
 
 const TYPES = Object.freeze(['open', 'close', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert', 'mcp', 'frame', 'tracks', 'bake', 'mesh', 'bus']); // bus = CW-BUS-01(앱 값 버스 ↔ 장면 cw_bus_*/cw_out_* 사용자 속성) // mesh = D8-B·C(물체 하나의 실제 기본 메시 읽기 · 위상 연산 미리 시험 — 장면은 안 바뀜) // tracks·bake = RT-VIEW-01(실시간 화면 — 애니메이션 표본 · 절차 질감 굽기, docs/working/RT_VIEW_CONTRACT_20261122.md) // frame = WORLD-TIME-01(월드 타임라인 → 장면 프레임 · 보는 자리) // close = AI-FIRST-SCENE-01(앱이 연 사본을 닫음 — 다시 켜져도 다시 열지 않음) · mcp = AI-MCP-01(Blender MCP 소켓·기록·되돌리기 — 켜기·끄기·명령은 앱 본체만, 화면은 status·log·revert만) // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
-const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000, frame: 15_000, tracks: 180_000, bake: 900_000, bus: 5_000 });
+const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000, frame: 15_000, tracks: 180_000, bake: 900_000, bus: 60_000 }); // bus: 짧게 두면 무거운 장면 평가 중 Blender를 끊음 — evaluate와 같게
 const MAX_RESTART = 3, RESTART_WINDOW_MS = 120_000, MAX_QUEUE = 64;
 const SCRIPT = 'blender_sidecar.py';
 

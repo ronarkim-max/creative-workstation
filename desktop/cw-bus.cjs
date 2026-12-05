@@ -79,7 +79,8 @@ function createBus({ dgram = require('node:dgram'), blender = null, toScreen = (
     const set = take('blender');
     try {
       const r = await blender(set);
-      if (r && r.ok !== false && r.out) { put(r.out, 'blender'); blenderNext = 0; lastError = ''; }
+      // 장면에 cw_out_이 없고 보낼 것도 없으면 1초에 한 번만 읽음(AI가 Blender를 짓는 동안 그 줄을 막지 않게)
+      if (r && r.ok !== false && r.out) { put(r.out, 'blender'); blenderNext = Object.keys(r.out).length || Object.keys(set).length ? 0 : now + 1000; lastError = ''; }
       else { for (const n of Object.keys(set)) dirty.get('blender').add(n); blenderNext = now + BLENDER_IDLE_MS; lastError = String((r && r.error) || 'Blender 장면 없음').slice(0, 160); } // 장면이 안 열렸으면 쉬었다가(값은 남겨 둠)
     } catch (e) { for (const n of Object.keys(set)) dirty.get('blender').add(n); blenderNext = now + BLENDER_IDLE_MS; lastError = String(e && e.message).slice(0, 160); }
     finally { blenderBusy = false; }
