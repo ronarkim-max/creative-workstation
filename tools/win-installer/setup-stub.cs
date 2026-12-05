@@ -18,7 +18,7 @@ static class RenatSetup {
         using (FileStream dst = File.Create(Path.Combine(dir, name))) { src.CopyTo(dst, 1 << 20); }
       }
       ProcessStartInfo si = new ProcessStartInfo("powershell.exe",
-        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.Combine(dir, "install.ps1") + "\" " + string.Join(" ", argv)); // 시험용 손잡이(-Dest · -NoShortcuts · -NoLaunch)를 그대로 넘김 — 보통은 없음
+        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.Combine(dir, "install.ps1") + "\" " + string.Join(" ", Array.ConvertAll(argv, a => a.IndexOf(' ') >= 0 ? "\"" + a + "\"" : a))); // 시험용 손잡이(-Dest · -NoShortcuts · -NoLaunch)를 그대로 넘김 — 보통은 없음
       si.UseShellExecute = false; si.CreateNoWindow = true; si.WorkingDirectory = dir;
       using (Process p = Process.Start(si)) { p.WaitForExit(); return p.ExitCode; }
     } catch (Exception e) {
