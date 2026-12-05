@@ -12,6 +12,7 @@ import {
 } from './commands.ts'
 import { createDocumentStore, type DocumentStore, type HistoryEntry } from './history.ts'
 import type { GraphNode, NodeId, ParamId, Project } from './types.ts'
+import { ProjectFormatException, serializeProject as serializePlain } from './format.ts'
 
 // ------------------------------------------------------------------ public types: proposals
 
@@ -125,6 +126,11 @@ export type ApplyResult = AppliedResult | NeedsConfirmationResult | DeferredResu
 export interface ApplyOptions {
   /** Accept conflicts/new blocks shown for exactly this committed revision. */
   confirmRevision?: number
+  /**
+   * WORLD-LANE-TOUCH(R4 7번): 적용할 때 같은 칸에 덧붙일 명령 — 제안을 적용한 뒤의 문서를 보고 만듦(예: 타임라인이 잡은 값을 AI가 고치면 그 자리 점 —
+   * loop/lane-touch.ts aiLaneTouch). 범위(scope) 검사는 제안 명령에만 — 덧붙인 것은 부르는 쪽의 규칙. 실행 취소 한 칸 그대로.
+   */
+  alsoOps?: (after: Project, tx: Transaction) => readonly Op[]
 }
 
 // ------------------------------------------------------------------ public types: experiments & files
@@ -145,11 +151,28 @@ export {
   MAX_PROJECT_BYTES,
   ProjectFormatException,
   parseProject,
-  serializeProject,
   type ParseProjectResult,
   type ProjectFormatError,
   type ProjectFormatErrorCode,
 } from './format.ts'
+
+/**
+ * EXT-STATE-01: 저장(파일 저장·자동 저장)할 때만 작품에 덧붙일 것 — 앱 층이 등록한다(바깥 앱 상태 사본 · app/ext-state-run.ts).
+ * 모델은 그것이 무엇인지 모른다. 덧붙인 판이 너무 크면(`too-large`) 덧붙이기 쪽에 한 번 더 작게 달라고 하고(lean),
+ * 그래도 안 되면 덧붙이지 않은 그대로 저장한다(저장이 실패하지 않게). 등록이 없으면 format.ts의 serializeProject와 같다.
+ */
+export type SaveExtras = (project: Project, lean: boolean) => Project
+let saveExtras: SaveExtras | null = null
+export function setSaveExtras(fn: SaveExtras | null): void { saveExtras = fn }
+export function serializeProject(project: Project): string {
+  if (!saveExtras) return serializePlain(project)
+  for (const lean of [false, true]) {
+    let extended: Project
+    try { extended = saveExtras(project, lean) } catch { break }
+    try { return serializePlain(extended) } catch (e) { if (!(e instanceof ProjectFormatException) || e.code !== 'too-large') break }
+  }
+  return serializePlain(project)
+}
 
 // ------------------------------------------------------------------ resource keys
 
@@ -379,6 +402,7 @@ interface Checked {
   readonly conflicts: readonly string[]
   readonly newBlocked: readonly string[]
   readonly preview: ProposalPreview
+  readonly after: Project
 }
 
 function evaluate(store: DocumentStore, proposal: Proposal): Checked | DeferredResult | FailedResult {
@@ -422,7 +446,7 @@ function evaluate(store: DocumentStore, proposal: Proposal): Checked | DeferredR
   const preview = previewOf(current.revision, rerun)
   const baseline = new Set(proposal.baselineBlocked)
   const newBlocked = freeze(preview.blocked.filter((b) => !baseline.has(b)))
-  return { status: 'checked', revision: current.revision, conflicts, newBlocked, preview }
+  return { status: 'checked', revision: current.revision, conflicts, newBlocked, preview, after: rerun.state.document }
 }
 
 function classify(proposal: Proposal, checked: Checked, confirmRevision?: number): ReadyResult | NeedsConfirmationResult {
@@ -462,7 +486,8 @@ export function applyProposal(store: DocumentStore, proposal: Proposal, options:
   const verdict = classify(proposal, checked, options.confirmRevision)
   if (verdict.status === 'needs-confirmation' && options.confirmRevision !== checked.revision) return verdict
 
-  const result = store.dispatch(structuredClone(proposal.transaction))
+  const tx = structuredClone(proposal.transaction), also = options.alsoOps?.(checked.after, tx) ?? []
+  const result = store.dispatch(also.length ? { ...tx, ops: [...tx.ops, ...also] } : tx)
   if (!result.ok) return failed('dispatch-failed', `The document rejected the proposal: ${result.error.message}`)
   const used = applied.get(store) ?? new WeakSet<Proposal>()
   used.add(proposal)

@@ -20,7 +20,6 @@ New-Item -ItemType Directory -Path $assets, $out | Out-Null
 $files = @(
   'integrations\creative_workstation.toe',
   'integrations\creative_workstation.maxpat',
-  'integrations\tree\creative_workstation_tree.maxpat',
   'integrations\live-max\CW Bridge.amxd',
   'integrations\live-max\creative_workstation_bridge.maxpat',
   # 패치가 부르는 js(같은 폴더에 없으면 Max가 구조를 못 보냄 — 11-18 PC 실측에서 찾은 키트 결함)

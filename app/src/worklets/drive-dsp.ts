@@ -136,5 +136,16 @@ export function driveDsp() {
       L[i] = (dry(st, cl, l, aa) * (1 - mix) + yl * mix) * out; R[i] = (dry(st, cr, r, aa) * (1 - mix) + yr * mix) * out
     }
   }
-  return { make, process, latency, coefs: { C1, C2 }, shape }
+  /** process와 같되 pre·mix·out이 표본마다(PRE[i − o] … — 칸 안 직선 보간 ZIP-01). 값이 같으면 process와 비트 같음 */
+  function processR(st: any, L: Float32Array, R: Float32Array, o: number, n: number, PRE: Float64Array, hard: boolean, MIX: Float64Array, OUT: Float64Array, aa: boolean, osIdx: number) {
+    const os = osIdx >= 1.5 ? 4 : osIdx >= 0.5 ? 2 : 1
+    if (st.os !== os || st.aa !== (aa ? 1 : 0)) reset(st, os, aa)
+    const cl = st.ch[0], cr = st.ch[1]
+    for (let i = o; i < o + n; i++) {
+      const l = L[i]!, r = R[i]!, pre = PRE[i - o]!, mix = MIX[i - o]!, out = OUT[i - o]!
+      const yl = wet(st, cl, l * pre, hard, aa), yr = wet(st, cr, r * pre, hard, aa)
+      L[i] = (dry(st, cl, l, aa) * (1 - mix) + yl * mix) * out; R[i] = (dry(st, cr, r, aa) * (1 - mix) + yr * mix) * out
+    }
+  }
+  return { make, process, processR, latency, coefs: { C1, C2 }, shape }
 }

@@ -8,6 +8,7 @@ import { renderWork } from './render-wav.ts'
 import { mediumOf } from './medium.ts'
 import type { Project } from '../model/types.ts'
 import { canRemoveCopy, describeResult, editExternalValue, externalHistory, removeCopy } from './external-edits.ts'
+import { runGrouped } from './undo-group.ts'
 import { branchNotes } from './branch-notes.ts'
 
 /**
@@ -144,12 +145,14 @@ function AdoptCopy({ source, moment, now }: { source: StructureSource; moment: T
   const apply = async () => {
     setBusy(true)
     const lines: string[] = []
-    for (const i of chosen) lines.push(describeResult(source, await editExternalValue(source, { path: i.path, par: i.par, label: `${i.opName} · ${i.label}`, before: i.now, after: i.moment }), `${i.opName} · ${i.label} → ${fmt(i.moment)}`))
+    // UNDO-GROUP-01: 여러 값은 묶음 하나 — 하나라도 안 되면 앞서 바꾼 값까지 원래대로, 되면 실행 취소 한 번에 모두
+    if (chosen.length > 1) lines.push((await runGrouped(null, { label: `복사본 값 ${chosen.length}개 원래로`, sets: chosen.map((i) => ({ source, path: i.path, par: i.par, before: i.now, after: i.moment, label: `${i.opName} · ${i.label}` })) })).text)
+    else for (const i of chosen) lines.push(describeResult(source, await editExternalValue(source, { path: i.path, par: i.par, label: `${i.opName} · ${i.label}`, before: i.now, after: i.moment }), `${i.opName} · ${i.label} → ${fmt(i.moment)}`))
     setBusy(false); setNote(lines.join(' / ')); setSkip([])
   }
   if (!open) return <button className="version-adopt-open" onClick={() => setOpen(true)}>원래로 가져오기…</button>
   return <div className="version-adopt" role="group" aria-label="복사본 값을 원래로 가져오기">
-    <p className="muted">복사본을 만든 순간의 값 → 지금 원래 {PROGRAM[source]}. 고정 값만 · 실행 취소는 값마다 한 번씩</p>
+    <p className="muted">복사본을 만든 순간의 값 → 지금 원래 {PROGRAM[source]}. 고정 값만 · 여러 값은 실행 취소 한 번에 함께</p>
     <ul>{items.map((i) => <li key={key(i)}><label><input type="checkbox" checked={!skip.includes(key(i))} onChange={(e) => setSkip(e.target.checked ? skip.filter((k) => k !== key(i)) : [...skip, key(i)])} /> {i.opName} · {i.label} <small className="muted">지금 {fmt(i.now)} → {fmt(i.moment)}</small></label></li>)}</ul>
     <button className="primary" disabled={busy || !chosen.length} onClick={() => { void apply() }}>고른 값 원래로 ({chosen.length}개)</button> <button onClick={() => setOpen(false)}>닫기</button>
     {note && <p role="status" className="muted">{note}</p>}

@@ -71,7 +71,7 @@
       22
      ],
      "varname": "node",
-     "text": "node.script cw_max_net.js @restart 0",
+     "text": "node.script cw_max_net.js @restart 1",
      "numinlets": 1,
      "numoutlets": 2
     }

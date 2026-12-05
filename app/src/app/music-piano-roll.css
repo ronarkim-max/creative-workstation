@@ -4,30 +4,33 @@
 .clip-tools input[type="number"] { width: 46px; }
 .clip-tools button { padding: 1px 6px; }
 .clip-roll { position: relative; display: flex; overflow: auto; max-height: 300px; border: 1px solid rgba(128, 128, 128, 0.3); outline-offset: 2px; }
-.clip-keys { flex: 0 0 34px; position: sticky; left: 0; z-index: 2; background: #15161a; }
-.clip-key { font-size: 9px; line-height: 12px; padding-left: 2px; color: #9aa; border-bottom: 1px solid rgba(255, 255, 255, 0.04); box-sizing: border-box; }
-.clip-key[data-black] { background: #0d0e11; }
+.clip-keys { flex: 0 0 34px; position: sticky; left: 0; z-index: 2; background: var(--raised); }
+.clip-key { font-size: 9px; line-height: 12px; padding-left: 2px; color: var(--muted); border-bottom: 1px solid rgb(var(--ink-rgb) / 0.04); box-sizing: border-box; }
+.clip-key[data-black] { background: var(--surface); }
 .clip-grid { position: relative; flex: 0 0 auto; cursor: crosshair; touch-action: none;
-  background-image: linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(to right, rgba(255,255,255,0.3) 1px, transparent 1px);
-  background-color: #1b1c21; }
+  background-image: linear-gradient(to right, rgb(var(--ink-rgb) / 0.05) 1px, transparent 1px), linear-gradient(to right, rgb(var(--ink-rgb) / 0.12) 1px, transparent 1px), linear-gradient(to right, rgb(var(--ink-rgb) / 0.3) 1px, transparent 1px);
+  background-color: var(--raised); }
 .music-shell .clip-note, .clip-note { position: absolute; box-sizing: border-box; padding: 0; min-width: 4px; border: 1px solid #b7f0ff; border-radius: 2px; background: #3aa8c8; cursor: grab; }
 .music-shell .clip-note[data-sel], .clip-note[data-sel] { border-color: #ffd84a; box-shadow: 0 0 0 1px #ffd84a; }
 .clip-note::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 5px; cursor: ew-resize; }
 .music-shell .clip-ghost, .clip-ghost { background: rgba(58, 168, 200, 0.4); border-style: dashed; pointer-events: none; }
-.clip-count { position: sticky; right: 4px; bottom: 2px; align-self: flex-end; font-size: 10px; color: #9aa; padding: 0 4px; }
+.clip-count { position: sticky; right: 4px; bottom: 2px; align-self: flex-end; font-size: 10px; color: var(--muted); padding: 0 4px; }
 .seq-kind { font-size: 11px; }
 .seq-extras { margin-top: 8px; display: grid; gap: 8px; }
 .seq-extras h4 { margin: 0 0 4px; font-size: 12px; }
 .seq-lanes, .seq-outs { border: 1px solid rgba(128, 128, 128, 0.3); padding: 6px; }
 .lane-row { display: grid; grid-template-columns: auto 1fr; gap: 6px; align-items: start; margin-bottom: 6px; }
 .lane-head { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; max-width: 260px; }
-.lane-canvas { position: relative; height: 56px; background: #1b1c21; border: 1px solid rgba(255,255,255,0.08); cursor: crosshair; touch-action: none; overflow: hidden; }
+.lane-canvas { position: relative; height: 56px; background: var(--raised); border: 1px solid rgb(var(--ink-rgb) / 0.08); cursor: crosshair; touch-action: none; overflow: hidden; }
 .lane-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lane-point { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #ffd84a; border: 0; padding: 0; }
 .out-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; margin-bottom: 4px; }
 .out-row input[type="number"] { width: 56px; }
 .out-row input[type="text"] { width: 90px; }
-.out-status { font-size: 10px; color: #9aa; }
+.out-status { font-size: 10px; color: var(--muted); }
 /* .music-shell button(음악 화면 공통 단추 모양)보다 먼저 — 음은 단추지만 막대 모양 */
 .music-shell .clip-note { padding: 0; border-radius: 2px; background: #3aa8c8; border-color: #b7f0ff; }
 .music-shell .clip-note[aria-pressed=true] { background: #3aa8c8; border-color: #ffd84a; }
+/* ARRANGE-3: 편곡 길이 레인 — 편곡 확대로 넓어지면 가로 스크롤(편곡 보기와 같이) */
+.lane-scroll { min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.lane-zoom { display: inline-flex; gap: 2px; align-items: center; }

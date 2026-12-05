@@ -4,6 +4,7 @@
  */
 import { expect, test } from './fixtures.ts'
 import type { Page } from '@playwright/test'
+import { openMore } from './ui-helpers.ts'
 
 type Rack = { modules: { id: string; type: string }[]; cables: { id: string }[] }
 const rackOf = (page: Page) => page.evaluate(() => { const t = (globalThis as unknown as { __cwMusic: { transport: { current: { tracks: { name: string; rack?: unknown }[] } | null } } }).__cwMusic.transport; return t.current!.tracks.find((x) => x.name === 'FM 베이스')!.rack }) as Promise<Rack>
@@ -20,6 +21,7 @@ test('랙 patch.json 내보내기 → 고친 파일 읽기(남의 모듈은 빼�
   const before = await rackOf(page)
   // 내려받기 글은 cardinal-track.spec과 같이 createObjectURL로 잡음(헤드리스 셸은 blob 내려받기 이름을 'download'로 줌)
   await page.evaluate(`(() => { globalThis.__cwBlobs = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { globalThis.__cwBlobs.push(b); return make(b) } })()`)
+  await openMore(page, '랙 더 보기')
   await page.getByRole('button', { name: '랙 patch.json 내보내기' }).click()
   await page.waitForFunction('globalThis.__cwBlobs.length >= 1')
   const v = JSON.parse(await page.evaluate(`globalThis.__cwBlobs[0].text()`) as string)

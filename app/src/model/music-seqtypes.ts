@@ -30,7 +30,13 @@ export type LaneCurve = 'hold' | 'linear' | 'smooth'
 export interface LanePoint { tick: number; value: number; curve: LaneCurve }
 /** 레인이 앱 안 소리 모듈 값을 움직일 때(없으면 출력 전용 — music.outs로만 씀) */
 export interface LaneParam { module: string; param: string; min: number; max: number }
-export interface CvLane { id: string; name: string; length: number; points: LanePoint[]; param?: LaneParam }
+/**
+ * span 'arr'(ARRANGE-2): 레인이 **편곡 시간줄**에 놓임 — 점의 틱 = 시간줄 틱, 되풀이하지 않음(첫 점 앞 = 첫 값 · 마지막 점 뒤 = 마지막 값), 길이는 시간줄 한계까지.
+ * 없음 = 옛 방식(레인 길이로 되풀이 · 64마디까지) — 옛 작품의 값은 그대로.
+ */
+export interface CvLane { id: string; name: string; length: number; points: LanePoint[]; param?: LaneParam; span?: 'arr' }
+/** 편곡 길이 레인의 길이 한계(시간줄 한계와 같음 — model/music-arr-check ARR_MAX_TICK) */
+export const LANE_ARR_MAX_LEN = 4_000_000_000
 
 export const OUT_APPS = ['blender', 'touchdesigner', 'max', 'pd'] as const
 export type OutApp = (typeof OUT_APPS)[number]
@@ -79,9 +85,10 @@ export function trackSeqProblems(t: Record<string, unknown>, at: string, claim: 
     else t.lanes.forEach((l, i) => {
       const lat = `${at}.lanes[${i}]`
       if (!isRec(l)) { out.push(`${lat}: 객체가 아님`); return }
-      unknownKeys(l, ['id', 'name', 'length', 'points', 'param'], lat, out); claim(l.id, lat)
+      unknownKeys(l, ['id', 'name', 'length', 'points', 'param', 'span'], lat, out); claim(l.id, lat)
+      if (l.span !== undefined && l.span !== 'arr') out.push(`${lat}.span: 'arr'만(없으면 레인 길이로 되풀이)`)
       if (typeof l.name !== 'string' || l.name.length > 40) out.push(`${lat}.name: 40자까지`)
-      if (!isInt(l.length) || !between(l.length, CLIP_MIN_LEN, CLIP_MAX_LEN)) out.push(`${lat}.length: ${CLIP_MIN_LEN}..${CLIP_MAX_LEN} 틱 정수`)
+      { const maxLen = l.span === 'arr' ? LANE_ARR_MAX_LEN : CLIP_MAX_LEN; if (!isInt(l.length) || !between(l.length, CLIP_MIN_LEN, maxLen)) out.push(`${lat}.length: ${CLIP_MIN_LEN}..${maxLen} 틱 정수`) }
       if (!Array.isArray(l.points) || l.points.length > LANE_MAX_POINTS) out.push(`${lat}.points: ${LANE_MAX_POINTS}개까지`)
       else { const pts: unknown[] = l.points; pts.forEach((p, k) => {
         const pat = `${lat}.points[${k}]`
@@ -129,6 +136,17 @@ const smooth = (x: number) => x * x * (3 - 2 * x)
 export function laneValueAt(l: CvLane, tick: number): number {
   const pts = l.points
   if (!pts.length) return 0
+  if (l.span === 'arr') { // 편곡 길이: 되풀이 없음
+    const first = pts[0]!, last = pts[pts.length - 1]!
+    if (tick <= first.tick) return first.value
+    if (tick >= last.tick) return last.value
+    let k = 0
+    while (k + 1 < pts.length && pts[k + 1]!.tick <= tick) k++
+    const p = pts[k]!, q = pts[k + 1]!
+    if (p.curve === 'hold') return p.value
+    const x = (tick - p.tick) / (q.tick - p.tick)
+    return p.value + (q.value - p.value) * (p.curve === 'smooth' ? smooth(x) : x)
+  }
   const L = l.length, t = ((tick % L) + L) % L
   let i = -1
   for (let k = 0; k < pts.length; k++) if (pts[k]!.tick <= t) i = k; else break

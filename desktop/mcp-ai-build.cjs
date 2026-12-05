@@ -16,6 +16,7 @@ const TAG = /^[a-z0-9]{4,16}$/;
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const SIGNALS = Object.freeze(['motion', 'wind', 'particles', 'fm', 'hesitate', 'sound', 'swarm', 'surface']);
 const MAX_SIGNAL_PORT = 7405;
+const { TD_SEQ_ENSURE_PY } = require('./td-seq-link.cjs');
 const MAX_OBJ_TYPES = Object.freeze(['flonum', 'number', 'expr', 'scale', '*', '+', '-', '/', '%', 'abs', 'mtof', 'line~', 'cycle~', 'saw~', 'rect~', 'tri~', 'noise~', 'pink~', '*~', '+~', 'lores~', 'svf~', 'onepole~', 'clip~', 'tapin~', 'tapout~', 'dac~', 'peakamp~', 'change', 't', 'i', 'f', 'comment', 'message', 'slide', 'snapshot~', 'sig~']);
 const MAX_ARG = /^[\w.$*+\-/<>=!&|()%~]{1,40}$/;
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -76,6 +77,7 @@ function tdBuildCode(tag, spec) {
   return [
     'import json',
     `SPEC = json.loads(${JSON.stringify(data)})`,
+    TD_SEQ_ENSURE_PY, // SEQ-LINK-01: 시퀀서 beat·note 받는 칸(이미 있으면 그대로)
     "name = 'cw_ai_' + SPEC['tag']",
     "out = op('/cw_probe/out_picture')",
     "assert out is not None, '/cw_probe/out_picture가 없어요(앱 다리 예제를 먼저)'",
@@ -105,8 +107,14 @@ function tdBuildCode(tag, spec) {
     '            except Exception as e:',
     "                skipped.append(o['name'] + '.' + p['name'] + ' (' + str(e)[:60] + ')')",
     "    comp.store('prev', out.inputs[0].path if out.inputs else '')",
-    "    out.inputConnectors[0].connect(made[SPEC['root']])",
+    // FAKE-TD-NET-01: 진짜 TD(PC 11-22)는 다른 망(/cw_ai_<표시> → /cw_probe) 사이 선을 오류 없이 안 이음 → 앱 결과가 비었음.
+    // /cw_probe 안 Select TOP 'ai_in_<표시>'(top = 지은 끝 단계)을 같은 망 안에서 out_picture에 잇는다(조수정 tidewell_in과 같음).
+    "    reader = out.parent().op('ai_in_' + SPEC['tag']) or out.parent().create(selectTOP, 'ai_in_' + SPEC['tag'])",
+    "    reader.par.top = made[SPEC['root']].path",
+    '    out.inputConnectors[0].connect(reader)',
     'except Exception:',
+    "    if out.parent().op('ai_in_' + SPEC['tag']) is not None:",
+    "        out.parent().op('ai_in_' + SPEC['tag']).destroy()",
     '    comp.destroy()',
     '    raise',
     "print('CW AI build TD: ' + name + ' ' + str(len(made)) + ' steps' + (' · skipped ' + ', '.join(skipped) if skipped else ''))",
@@ -119,8 +127,18 @@ function tdUndoCode(tag) {
     "comp, out = op('/' + name), op('/cw_probe/out_picture')",
     'if comp is not None:',
     "    prev = comp.fetch('prev', '')",
-    "    if out is not None and prev and op(prev) is not None:",
+    "    reader = op('/cw_probe/ai_in_' + " + JSON.stringify(tag) + ')',
+    '    shows = out is not None and reader is not None and [i.path for i in out.inputs] == [reader.path]',  // 더 새로 지은 것이 보이면 그대로 둠
+    "    if out is not None and prev and op(prev) is not None and (shows or reader is None):",
     '        out.inputConnectors[0].connect(op(prev))',
+    '    for later in op(\'/\').children:',  // 이것 위에 지은 것은 이것 앞 입력으로 돌아가게(지우는 차례가 섞여도 원래 그림으로)
+    "        if later.name.startswith('cw_ai_') and later is not comp and reader is not None and later.fetch('prev', '') == reader.path:",
+    "            later.store('prev', prev)",
+    // TD-SHOW-01 검토 D: td_build(ai_in_live)가 이 reader를 돌아갈 곳으로 기억했으면 이것 앞 입력으로 바꿔 줌
+    "    if out is not None and reader is not None and out.fetch('cw_ai_prev', '', search=False) == reader.path:",
+    "        out.store('cw_ai_prev', prev)",
+    '    if reader is not None:',
+    '        reader.destroy()',
     '    comp.destroy()',
     "print('CW AI build TD: removed ' + name)",
   ].join('\n');
@@ -158,4 +176,10 @@ function maxBuildPlan(tag, input) {
   return { steps, varnames };
 }
 
-module.exports = { maxArgs, tdExprOk, validTdBuild, tdBuildCode, tdUndoCode, maxBuildPlan, MAX_SIGNAL_PORT, MAX_OBJ_TYPES, SIGNALS, TAG };
+/**
+ * AI-MAX-LINK-01(PC 11-22 13:25 — 대화로 지은 Max 잔향이 [metro 2000]으로 '같은 주기일 뿐 위상은 안 맞음'): Max MCP를 쓰는 부름(대화·첫 짓기·Max 몫)에 알리는 줄.
+ * 앱의 월드 시계는 Max 다리가 이어져 있으면 늘 OSC로 이 포트에 감(app/src/app/world-clock-run.ts — 움직일 때 약 20번/초) — 받는 상자는 진짜 Max 물체 이름 그대로.
+ */
+const MAX_MCP_NOTE = `- Max: max_* tools (our own patch; new objects need varname starting cwai_). The app's world timeline reaches Max as OSC on UDP ${MAX_SIGNAL_PORT} (about 20 times/s while it moves): /cw/world/beat (float, quarter notes), /cw/world/playing (1|0), /cw/world/bpm, /cw/world/seconds. Receive with [udpreceive ${MAX_SIGNAL_PORT}] -> [route /cw/world/beat /cw/world/playing] (if the patch already has a [udpreceive ${MAX_SIGNAL_PORT}], connect to it instead of making another). For rhythm locked to the work's clock use beat, not a free [metro]: e.g. beat -> [/ 4.] -> [i] -> [change] -> [t b] fires on every bar; gate with playing. It is control rate (up to ~50 ms late), not sample-exact — say so if the request needs tighter. The work's own music sequencer also arrives on the same port as /cw/seq/beat (1 on each rhythm hit, 0 between) and /cw/seq/note (melody pitch 0..1) — [route /cw/seq/beat /cw/seq/note] (SEQ-LINK-01). Loudness and frequency bands of the app's sound (0..1) arrive as /cw/band/level, /cw/band/low (20-250 Hz), /cw/band/mid, /cw/band/high (BAND-LINK-01).`;
+
+module.exports = { MAX_MCP_NOTE, maxArgs, tdExprOk, validTdBuild, tdBuildCode, tdUndoCode, maxBuildPlan, MAX_SIGNAL_PORT, MAX_OBJ_TYPES, SIGNALS, TAG };

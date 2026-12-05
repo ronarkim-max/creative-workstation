@@ -30,8 +30,10 @@ export type InputPolicy = 'single' | 'multi'
  * - 'audio-sum': 소리를 같은 세기 합으로 섞는다(목소리 n개를 각각 1/√n로 줄여 더함 — 합쳐도 갑자기 커지지 않게).
  *   사용자 승인 AUDIO-MIX-Q(2026-11-05).
  * - 'image-layers': 그림을 연결 순서대로 레이어처럼 쌓는다(맨 아래 = 첫 연결, 위 레이어마다 Edge.layer의 방식·불투명도). 사용자 결정 IMAGE-LAYERS-01(2026-11-16).
+ * - 'control-max' · 'control-priority'(#119-C 이슈 원문 "합류에는 sum/max/priority 등 의도한 정책을 직접 정하게 한다"): control 값의 가장 큰 것 · 연결 순서가 앞인 것
+ *   (그물에서는 값이 안 왔거나 게이트가 닫힌 연결을 건너뛰고 다음 연결 — loop/mesh-eval.ts).
  */
-export type CombinePolicy = 'control-sum' | 'event-merge' | 'audio-sum' | 'image-layers'
+export type CombinePolicy = 'control-sum' | 'control-max' | 'control-priority' | 'event-merge' | 'audio-sum' | 'image-layers'
 
 /**
  * 지연 단위.
@@ -186,7 +188,13 @@ export interface GraphNode {
   blend?: BlendSpec
 }
 
-export type ExternalBinding =
+/**
+ * I119-B(#119 B절 "저장·재열기나 세션 변경 때 같은 대상을 다시 연결한다. 안정 ID가 있으면 우선하고, 이름/경로로 찾는 경우에도 객체와 자료형을 확인한다"):
+ * 잇기를 만들 때 본 대상의 모습. 다시 열 때 지금 구조와 대조한다(loop/target-resolve.ts) — 다르거나 후보가 여럿이면 '미해결'로 쉬고 고르지 않는다.
+ * 없으면(옛 작품) 경로·값 이름만 본다(그대로 열림).
+ */
+export interface TargetExpect { /** 그 프로그램이 준 안정 ID(있을 때만) */ uid?: string; /** 연산자·물체 종류(TdOp.type) */ type?: string; family?: string; valueType?: 'number' | 'boolean' }
+export type ExternalBinding = (
   | { program: 'td'; path: string; chan: string }
   | { program: 'blender'; path: string; par: string; label: string }
   /** PD-08A A3: Live 세트의 값 하나를 작품 **입력**으로(kind 'source' · effect external-read에서만) */
@@ -199,6 +207,10 @@ export type ExternalBinding =
   | { program: 'midi'; path: string; par: string; label: string }
   /** MIC-INPUT-01(사용자 2026-11-12): 마이크에서 뽑은 숫자 하나를 작품 **입력**으로 — path = 'mic', par = 'level'(세기) | 'pitch'(음높이). 소리 자체는 문서에 없다 */
   | { program: 'mic'; path: string; par: string; label: string }
+  /** PD-OUT-01(사용자 11-25 '코드로'): 앱 안 Pd 트랙의 [s cw_out_<이름>] 값 하나를 **받기**로 — path = '/pd/<트랙 id>', chan = 'cw_out_<이름>'(패치 글 그대로). 쓰는 길은 [r 이름](따로) */
+  | { program: 'pd'; path: string; chan: string
+    /** D4(FC-12): 사건 연산 글 한 줄(loop/event-ops.ts — 예 'route go | counter'). 있으면 받기 값 = 그 연산의 값(사건을 잃지 않고 셈·잡기), 없으면 마지막 수 값(예전) */ events?: string }
+) & { expect?: TargetExpect }
 /** 잇기 설정(LinkRoute에서 id·from·to를 뺀 것 — from·to는 연결된 외부 노드가 말한다) */
 export type MappingSpec = Omit<LinkRoute, 'id' | 'from' | 'to'>
 
@@ -238,8 +250,8 @@ export interface EditorLayout {
  */
 export interface LinkRoute {
   id: string
-  /** TD CHOP 채널 */
-  from: { path: string; chan: string }
+  /** TD CHOP 채널 · PD-OUT-01: program 'pd'면 앱 안 Pd 트랙(path '/pd/<트랙 id>')의 [s chan] 값. program이 없으면 TD(옛 작품 그대로) */
+  from: { path: string; chan: string; program?: 'pd' }
   /** Blender 물체·모디파이어 값 */
   to: { path: string; par: string; label: string }
   inMin: number
@@ -292,6 +304,8 @@ export interface Project {
   music?: MusicSection
   /** 선택: 작품 시간축(CW-302 S2 — 사용자 결정 CW302-C-S1: 템포 지도·반복·leader 저장). 없으면 옛 작품 그대로(timing·music 각자) */
   timeline?: CompTimeline
+  /** 선택: EXT-STATE-01 작품 파일 안의 바깥 앱(TD·Max·Live) 상태 — 앱이 보낸·지은 것 + 구조 사본(model/ext-state.ts). 없으면 옛 파일 그대로 */
+  external?: import('./ext-state.ts').ExternalState
 }
 
 /** 작품의 템포: on일 때만 장면 전환을 다음 박·마디에 맞출 수 있다(앱 안 시계 — Ableton Link·MIDI clock은 아직) */
@@ -312,6 +326,8 @@ export interface CompTimeline {
   loop: { startBeat: number; lengthBeats: number } | null
   leader: LeaderKind
   tempoOwner: 'app' | 'live'
+  /** WORLD-TIME-01: 월드 타임라인 값 레인(선택) — 노드 값 하나를 박에 따라 움직임(model/world-lanes.ts) */
+  lanes?: import('./world-lanes.ts').WorldLane[]
 }
 
 /** ASSUMPTION: v0 선택은 노드 ID 집합. 결과 요소 선택은 T06/T08에서 확장한다. */

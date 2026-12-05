@@ -1,0 +1,382 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "데모 04 — 시간을 따라 변하는 규칙",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-d4-particles": {
+        "id": "node-d4-particles",
+        "kind": "visual",
+        "label": "입자 무리",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time"
+        ],
+        "state": [
+          {
+            "id": "particles",
+            "label": "입자 위치·방향",
+            "shape": "buffer",
+            "version": 1
+          }
+        ],
+        "ports": [
+          {
+            "id": "force",
+            "label": "Force",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          },
+          {
+            "id": "coherence",
+            "label": "Coherence",
+            "direction": "out",
+            "domain": "control",
+            "unit": "ratio",
+            "tags": [
+              "입자 정렬도"
+            ]
+          },
+          {
+            "id": "neighbors",
+            "label": "Neighbors (관계)",
+            "direction": "out",
+            "domain": "state",
+            "tags": [
+              "이웃 그래프"
+            ]
+          },
+          {
+            "id": "steer",
+            "label": "Steer ← 위상들",
+            "direction": "in",
+            "domain": "state",
+            "accepts": "single"
+          }
+        ],
+        "params": [
+          {
+            "id": "count",
+            "label": "Count",
+            "base": 300,
+            "min": 10,
+            "max": 2000
+          },
+          {
+            "id": "speed",
+            "label": "Speed",
+            "base": 1,
+            "min": 0,
+            "max": 5
+          },
+          {
+            "id": "coupling",
+            "label": "Coupling",
+            "base": 0.1,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "noise",
+            "label": "Noise",
+            "base": 0.45,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 11,
+            "min": 0,
+            "max": 999
+          },
+          {
+            "id": "attract",
+            "label": "Attract",
+            "base": 0,
+            "min": -1,
+            "max": 1
+          },
+          {
+            "id": "lag",
+            "label": "Lag",
+            "base": 0,
+            "min": 0,
+            "max": 8
+          },
+          {
+            "id": "radius",
+            "label": "Radius",
+            "base": 1,
+            "min": 1,
+            "max": 3
+          },
+          {
+            "id": "entrain",
+            "label": "Entrain",
+            "base": 0.3,
+            "min": 0,
+            "max": 1
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-d4-law": {
+        "id": "node-d4-law",
+        "kind": "mapper",
+        "label": "정렬도 → 소리 거칠기(식)",
+        "mock": false,
+        "effects": [
+          "pure"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "1 + 6 * x * x"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Value",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "node-d4-fm": {
+        "id": "node-d4-fm",
+        "kind": "audio",
+        "label": "무리 소리(FM)",
+        "mock": false,
+        "effects": [
+          "reads-time"
+        ],
+        "ports": [
+          {
+            "id": "mod",
+            "label": "Mod",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "carrier",
+            "label": "Carrier",
+            "base": 220,
+            "min": 20,
+            "max": 2000,
+            "unit": "Hz"
+          },
+          {
+            "id": "index",
+            "label": "FM Index",
+            "base": 2.5,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "feedthrough": [
+          [
+            "mod",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-d4-particles",
+      "node-d4-law",
+      "node-d4-fm"
+    ],
+    "edges": {
+      "e-d4-sim-img": {
+        "id": "e-d4-sim-img",
+        "source": {
+          "nodeId": "node-d4-particles",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      },
+      "e-d4-sim-law": {
+        "id": "e-d4-sim-law",
+        "source": {
+          "nodeId": "node-d4-particles",
+          "portId": "coherence"
+        },
+        "target": {
+          "nodeId": "node-d4-law",
+          "portId": "in"
+        }
+      },
+      "e-d4-law-fm": {
+        "id": "e-d4-law-fm",
+        "source": {
+          "nodeId": "node-d4-law",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-d4-fm",
+          "portId": "mod"
+        }
+      },
+      "e-d4-fm-out": {
+        "id": "e-d4-fm-out",
+        "source": {
+          "nodeId": "node-d4-fm",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      }
+    },
+    "edgeOrder": [
+      "e-d4-sim-img",
+      "e-d4-sim-law",
+      "e-d4-law-fm",
+      "e-d4-fm-out"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-d4-particles": {
+        "x": 160,
+        "y": 300
+      },
+      "node-d4-law": {
+        "x": 440,
+        "y": 420
+      },
+      "node-d4-fm": {
+        "x": 700,
+        "y": 420
+      }
+    }
+  },
+  "timeline": {
+    "tempo": [
+      {
+        "atBeat": 0,
+        "bpm": 60
+      }
+    ],
+    "beatsPerBar": 4,
+    "loop": {
+      "startBeat": 0,
+      "lengthBeats": 32
+    },
+    "leader": "app-result",
+    "tempoOwner": "app",
+    "lanes": [
+      {
+        "id": "d4-coupling",
+        "node": "node-d4-particles",
+        "param": "coupling",
+        "min": 0,
+        "max": 1,
+        "points": [
+          {
+            "beat": 0,
+            "value": 0,
+            "curve": "linear"
+          },
+          {
+            "beat": 8,
+            "value": 1,
+            "curve": "hold"
+          },
+          {
+            "beat": 16,
+            "value": 1,
+            "curve": "linear"
+          },
+          {
+            "beat": 24,
+            "value": 0,
+            "curve": "hold"
+          }
+        ]
+      }
+    ]
+  }
+}

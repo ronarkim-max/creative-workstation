@@ -5,10 +5,11 @@ import { analyzeExecution } from './execution.ts'
 import type { Edge, EdgeId, Endpoint, GraphNode, LayerBlend, LinkRoute, NodeId, ParamId, PictureMixSpec, Port, PortId, Project, Timing, CompTimeline } from './types.ts'
 import { MAX_LINK_ROUTES, curveProblem, defaultPictures, linksOf, mixProblem, routeGraph, routeProblem } from './links.ts'
 import { validateProject } from './validate.ts'
+import { RESERVED_KEYS, jsonIssue, markTrusted, trusted } from './json-check.ts'
 import { parseExpr } from './expr.ts'
 import { JS_BOX } from './js-box.ts'
 import { wekProblem, type WekSpec } from './wek.ts'
-import { blendLinksOpProblem, blendOpProblem, putBlendRecords, type BlendEditArgs, type BlendLinksArgs, type BlendMomentsArgs, type BlendTracesArgs } from './blend.ts'
+import { blendLinksOpProblem, blendOpProblem, putBlendRecords, type BlendEditArgs, type BlendKeepArgs, type BlendLinksArgs, type BlendMomentsArgs, type BlendTracesArgs } from './blend.ts'
 import { layerEdges, layerProblem, layeredPort, movedOrder } from './image-layers.ts'
 import { missingRelationPort } from './relation-ports.ts'
 import { MAX_PROJECT_BYTES, ProjectFormatException, serializeProject } from './format.ts'
@@ -35,6 +36,7 @@ export type Op =
   | { type: 'blend.edit'; args: BlendEditArgs } // #112 내장 Blender 장면 편집 하나(되돌리는 짝과 함께 기록) — model/blend.ts
   | { type: 'blend.moments'; args: BlendMomentsArgs } // MOMENT-01: 잡은 순간 기록
   | { type: 'blend.traces'; args: BlendTracesArgs } // TRACE-01: 원인 추적 기록 전체(null = 없앰)
+  | { type: 'blend.keep'; args: BlendKeepArgs } // AI-BLEND-KEEP-01 — model/blend.ts
   | { type: 'blend.links'; args: BlendLinksArgs } // #112 합침: 내장 장면 ⇄ 음악 잇기 전체 바꾸기(null = 없앰) — model/blend.ts
   | { type: 'edge.connect'; args: { edge: Edge; replace?: boolean; layer?: boolean } }
   | { type: 'edge.disconnect'; args: { edgeId: EdgeId } }
@@ -202,6 +204,7 @@ function commit(state: CommandState, tx: Transaction): CommandSuccess {
   }
   if (!ops.every((op) => SAFE_FOR_FILE.has(op.type))) checkSaveable(after)
 
+  markTrusted(after, before, patches) // 바뀐 자리만 JSON 검사(같은 답) — 다음 거래의 checkState가 전체를 다시 훑지 않게
   const revisionAfter = state.revision + 1
   const entry: CommandEntry = Object.freeze({
     transactionId: tx.id,
@@ -266,7 +269,7 @@ function applyOp(ctx: Ctx, op: Op): void {
     case 'node.js.set': return setJs(ctx, op)
     case 'node.wek.set': return setWek(ctx, op)
     case 'blend.edit': { const n = requireNode(ctx, op.args.nodeId), bad = blendOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 장면: ${bad}`); n.blend!.edits.push(structuredClone({ edit: op.args.edit, inverse: op.args.inverse })); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
-    case 'blend.moments': case 'blend.traces': { const n = requireNode(ctx, op.args.nodeId), bad = putBlendRecords(n, op.type, op.args); if (bad) fail('invalid-op', `Blender 기록: ${bad}`); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
+    case 'blend.moments': case 'blend.traces': case 'blend.keep': { const n = requireNode(ctx, op.args.nodeId), bad = putBlendRecords(n, op.type, op.args); if (bad) fail('invalid-op', `Blender 기록: ${bad}`); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
     case 'blend.links': { const n = requireNode(ctx, op.args.nodeId), bad = blendLinksOpProblem(n, op.args); if (bad) fail('invalid-op', `Blender 잇기: ${bad}`); if (op.args.links === null) delete n.blend!.links; else n.blend!.links = structuredClone(op.args.links); write(ctx, ['node.code', op.args.nodeId]); ctx.expanded.push(op); return }
     case 'edge.connect': return connect(ctx, op)
     case 'edge.disconnect': return disconnect(ctx, op)
@@ -553,10 +556,12 @@ function checkState(state: CommandState): void {
     fail('invalid-state', `revision must be a non-negative safe integer, got ${show(revision)}`)
   }
   if (!isRecord(document)) fail('invalid-state', 'document must be an object')
+  if (trusted(document)) return // PERF-GRAPH-01: 이미 이 검사를 통과한 얼린 문서(json-check.ts)
   const issue = jsonIssue(document, 'document')
   if (issue) fail('invalid-state', issue)
   const issues = validateProject(document)
   if (issues.length > 0) fail('invalid-state', 'document fails project validation', issues)
+  markTrusted(document)
 }
 
 /** Validates the header and returns owned, structurally checked clones of the ops. */
@@ -598,6 +603,7 @@ function parseOp(raw: unknown, at: string): Op {
     case 'node.wek.set': return { type: 'node.wek.set', args: { nodeId: id('nodeId'), wek: arg('wek') as WekSpec } }
     case 'blend.edit': return { type: 'blend.edit', args: { nodeId: id('nodeId'), edit: cloneJson(arg('edit')) as BlendEditArgs['edit'], inverse: cloneJson(arg('inverse')) as BlendEditArgs['inverse'] } }
     case 'blend.moments': case 'blend.traces': { const k = type === 'blend.traces' ? 'traces' : 'moments', v = arg(k); return { type, args: { nodeId: id('nodeId'), [k]: v === null ? null : cloneJson(v) } } as unknown as Op }
+    case 'blend.keep': return { type, args: { nodeId: id('nodeId'), copy: arg('copy'), sha256: arg('sha256') } } as Op
     case 'blend.links': return { type: 'blend.links', args: { nodeId: id('nodeId'), links: arg('links') === null ? null : cloneJson(arg('links')) as BlendLinksArgs['links'] } }
     case 'node.rename': {
       const label = arg('label')
@@ -624,7 +630,7 @@ function parseOp(raw: unknown, at: string): Op {
       if (!isRecord(route)) fail('invalid-op', `${at}.args.route must be an object`)
       const keys = ['id', 'from', 'to', 'inMin', 'inMax', 'outMin', 'outMax', 'round', 'on']
       if (Object.keys(route).some((k) => !keys.includes(k) && k !== 'curve' && k !== 'smooth' && k !== 'novelty' && k !== 'group') || keys.some((k) => !Object.hasOwn(route, k))) fail('invalid-op', `${at}.args.route has missing or unknown fields`)
-      if (!isRecord(route.from) || Object.keys(route.from).sort().join() !== 'chan,path' || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
+      if (!isRecord(route.from) || !['chan,path', 'chan,path,program'].includes(Object.keys(route.from).sort().join()) || !isRecord(route.to) || Object.keys(route.to).sort().join() !== 'label,par,path') fail('invalid-op', `${at}.args.route from/to have missing or unknown fields`)
       const problem = routeProblem(route)
       if (problem) fail('invalid-op', `${at}.args.route: ${problem}`)
       return { type: 'link.route.add', args: { route } }
@@ -716,50 +722,8 @@ function requireNumber(value: unknown, at: string): number {
   return value
 }
 
-/** Keys that would hit prototype machinery (and that Immer refuses to patch). */
-const RESERVED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
-
 const isId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && !RESERVED_KEYS.has(value)
-
-/**
- * Returns a description of the first value that would not survive a JSON round trip
- * unchanged (functions, class instances, Map/Set/Date, cycles, undefined, NaN/Infinity, -0,
- * holes, accessors, symbol or reserved keys), or undefined if `value` is plain JSON.
- */
-function jsonIssue(value: unknown, path: string, ancestors: Set<object> = new Set()): string | undefined {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return undefined
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return `${path} is a non-finite number`
-    return Object.is(value, -0) ? `${path} is -0, which JSON cannot preserve` : undefined
-  }
-  if (typeof value !== 'object') return `${path} is a ${typeof value}, which is not JSON`
-  if (ancestors.has(value)) return `${path} is part of a cycle`
-  const isArray = Array.isArray(value)
-  const proto: unknown = Object.getPrototypeOf(value)
-  if (isArray ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
-    return `${path} is not a plain object or array`
-  }
-  if (Object.getOwnPropertySymbols(value).length > 0) return `${path} has symbol keys`
-  const names = Object.getOwnPropertyNames(value).filter((name) => !(isArray && name === 'length'))
-  if (isArray && (names.length !== (value as unknown[]).length || names.some((name, i) => name !== String(i)))) {
-    return `${path} is a sparse array or has extra properties`
-  }
-  ancestors.add(value)
-  try {
-    for (const name of names) {
-      const at = isArray ? `${path}[${name}]` : `${path}.${name}`
-      if (RESERVED_KEYS.has(name)) return `${at} uses a reserved key`
-      const descriptor = Object.getOwnPropertyDescriptor(value, name)
-      if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) return `${at} is not a plain data property`
-      const issue = jsonIssue(descriptor.value, at, ancestors)
-      if (issue) return issue
-    }
-    return undefined
-  } finally {
-    ancestors.delete(value)
-  }
-}
 
 // ------------------------------------------------------------------ helpers
 

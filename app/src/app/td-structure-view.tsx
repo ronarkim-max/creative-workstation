@@ -8,6 +8,7 @@ import { tearExternal, type ExternalItem } from '../loop/external-fragment.ts'
 import { branchFrom, describeResult, editExternalValue, externalHistory } from './external-edits.ts'
 import { branchNotes, branchNoteText, editablePar, editedMoment, type MomentEdit } from './branch-notes.ts'
 import { MappingEditor, RoutePanel } from './route-ui.tsx'
+import { NumberField } from './number-field.tsx'
 import { useLinks } from './links-doc.ts'
 import { applyCurve } from '../model/links.ts'
 import { bundles, type Route } from '../loop/routes.ts'
@@ -26,7 +27,6 @@ const SOURCE_TEXT: Record<StructureSource, { name: string; unit: string; refs: s
 const READ_ONLY_FAMILIES = new Set(['ANIM', 'LIGHT'])
 /** TD 값 한 줄: 일반 숫자·켜기/끄기는 바로 바꾸기(TD-WRITE, 바꾸기 전 값 기록 → 실행 취소), 식은 잠금, 글은 읽기만. */
 function ParRow({ source, path, p, editable, onNote }: { source: StructureSource; path: string; p: TdPar; editable: boolean; onNote: (m: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
   const commit = async (after: number | boolean) => {
     if (after === p.value) return
     const r = await editExternalValue(source, { path, par: p.name, label: p.label, before: p.value as number | boolean, after })
@@ -39,16 +39,15 @@ function ParRow({ source, path, p, editable, onNote }: { source: StructureSource
     <td>{canEdit && typeof p.value === 'boolean'
       ? <input type="checkbox" aria-label={`${p.label} 값`} checked={p.value} onChange={(e) => { void commit(e.target.checked) }} />
       : canEdit && typeof p.value === 'number'
-        ? <input type="number" step="any" aria-label={`${p.label} 값`} value={draft ?? String(p.value)} onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => { if (draft !== null) { const v = Number(draft); setDraft(null); if (draft.trim() !== '' && Number.isFinite(v)) void commit(v) } }}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setDraft(null) }} />
+        ? <NumberField label={`${p.label} 값`} value={p.value} step={0.1} snap={false} onCommit={(v) => { void commit(v) }}
+            {...(p.range ? { soft: p.range, softWhat: `${source === 'blender' ? 'Blender' : source === 'max' ? 'Max' : 'TD'}가 정한 조절 범위` } : {})} />
         : String(p.value)}</td>
     <td>{lockedExpr ? <span title={source === 'blender' ? '드라이버가 정하는 값은 덮어쓰지 않아요(원래 의도를 지키려고).' : '식은 덮어쓰지 않아요(원래 의도를 지키려고). 식 편집은 따로.'}><code>{p.expr}</code> 🔒</span> : p.mode === 'constant' ? '' : p.mode}</td>
   </tr>
 }
 
 /** 사건 타임라인의 표시: 외부 기록 종류 → 이름과 매체 색(디자인 시스템 v1: 색은 의미만). */
-const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' }, 'remove-copy': { name: '복사본 지움', color: 'var(--m-event)' }, build: { name: '뒤에서 짓기', color: 'var(--m-geometry, var(--m-image))' } } as const
+const EVENT_KIND = { set: { name: '값 바꿈', color: 'var(--m-control)' }, plug: { name: '꽂기', color: 'var(--m-image)' }, branch: { name: '복사본', color: 'var(--m-event)' }, 'remove-copy': { name: '복사본 지움', color: 'var(--m-event)' }, build: { name: '뒤에서 짓기', color: 'var(--m-geometry, var(--m-image))' }, 'max-build': { name: 'Max에 지음', color: 'var(--m-geometry, var(--m-image))' }, group: { name: '여러 프로그램 묶음', color: 'var(--m-control)' } } as const
 
 /**
  * TIMELINE-EDIT-01(사용자 2026-11-09 14:3x "새 분기로"): 고른 순간(구간이면 그 시작 순간)의 **기록된 값**을 보여 주고, 사람이 바꾼 값을 그 순간 값 위에 얹어

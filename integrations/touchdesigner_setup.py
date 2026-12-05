@@ -71,6 +71,15 @@ for _name, _start in (('wind', 1.0), ('particles', 1.0), ('fm', 1.0), ('hesitate
     _op.par.name0 = _name
     _op.par.value0 = _start
     signal_ops.append(_op)
+# WORLD-TIME-01 (2026-11-21): the app's world timeline, one Constant CHOP each — read with op('/cw_probe/world_seconds')['world_seconds'] etc.
+# /cw/world/seconds (work time, s) · /cw/world/beat (beats from 0) · /cw/world/bpm · /cw/world/playing (0/1). Sent only while the app's timeline moves.
+# SEQ-LINK-01 (2026-12-04): the app's music sequencer -> TD with two fixed names (beat = 1 on each rhythm hit, note = melody pitch 0..1) — op('/cw_probe/seq_beat')['seq_beat']
+# BAND-LINK-01 (2026-12-04): loudness and band energy of the app's sound (0..1) — band_level, band_low (20-250 Hz), band_mid (250 Hz-2 kHz), band_high (2-10 kHz)
+for _name, _start in (('world_seconds', 0.0), ('world_beat', 0.0), ('world_bpm', 120.0), ('world_playing', 0.0), ('seq_beat', 0.0), ('seq_note', 0.0), ('band_level', 0.0), ('band_low', 0.0), ('band_mid', 0.0), ('band_high', 0.0)):
+    _op = base.create(constantCHOP, _name)
+    _op.par.name0 = _name
+    _op.par.value0 = _start
+    signal_ops.append(_op)
 # 'spin' adds the speed factor up over time (a running rotation amount, unbounded).
 speed = base.create(speedCHOP, 'spin')
 speed.inputConnectors[0].connect(motion)
@@ -80,7 +89,7 @@ color.par.colorg.expr = "min(1, op('motion')[0].eval() / 2)"
 color.par.colorb = 0.5
 callbacks = base.create(textDAT, 'receive_callbacks')
 callbacks.text = '''import math
-LIMITS = {'/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0), '/cw/sound': ('sound', 20.0), '/cw/swarm': ('swarm', 1.0), '/cw/surface': ('surface', 4.0)}
+LIMITS = {'/cw/seq/beat': ('seq_beat', 1.0), '/cw/seq/note': ('seq_note', 1.0), '/cw/band/level': ('band_level', 1.0), '/cw/band/low': ('band_low', 1.0), '/cw/band/mid': ('band_mid', 1.0), '/cw/band/high': ('band_high', 1.0), '/cw/amount': ('amount', 1.0), '/cw/motion': ('motion', 16.0), '/cw/wind': ('wind', 2.0), '/cw/particles': ('particles', 16.0), '/cw/fm': ('fm', 16.0), '/cw/hesitate': ('hesitate', 1.0), '/cw/sound': ('sound', 20.0), '/cw/swarm': ('swarm', 1.0), '/cw/surface': ('surface', 4.0), '/cw/world/seconds': ('world_seconds', 1000000.0), '/cw/world/beat': ('world_beat', 1000000.0), '/cw/world/bpm': ('world_bpm', 400.0), '/cw/world/playing': ('world_playing', 1.0)}
 def onReceiveOSC(dat, rowIndex, message, byteData, timeStamp, address, args, peer):
     target = LIMITS.get(address)
     if target is None or len(args) != 1:
@@ -234,7 +243,7 @@ setp(thumb, 'resolutionh', 90)
 
 picture = base.create(executeDAT, 'send_picture')
 # An Execute DAT also keeps its Python in its own text (no 'callbacks' parameter; Execute DAT docs).
-picture.text = '''import socket, struct, time, select, json, math, re, posixpath, ast
+picture.text = '''import socket, struct, time, select, json, math, re, posixpath, ast, random
 
 HOST, PORT, MAX_FPS, QUALITY = "127.0.0.1", 7421, 30, 0.75
 _s = None
@@ -248,6 +257,10 @@ _REF = re.compile(r"op\\(\\s*[\\x27\\x22]([^\\x27\\x22]+)[\\x27\\x22]\\s*\\)")
 _FAMILIES = ("TOP", "CHOP", "SOP", "DAT", "COMP", "MAT", "POP", "OBJ")
 _last_structure = None
 _next_structure = 0.0
+# I119-B: TD's OP.id stays with an operator through a rename but only in this TD session (Derivative OP Class: not kept when the
+# file is opened again; TD has no id saved in the .toe). So it is sent as a SESSION id: 's:<this bridge load>:<OP.id>'. The app
+# compares it only with ids from the same load; after TD restarts it checks path + type instead (target-resolve.ts).
+_UID_SCOPE = "s:td%x%08x:" % (int(time.time() * 1000), random.getrandbits(32))
 # Small picture of each TOP in that chain (read-only): our own Select TOP 'thumb_src' points at one
 # TOP at a time and our 'thumb' (160x90) is read one frame later. Nothing outside /cw_probe changes.
 _thumb_paths = []
@@ -379,6 +392,26 @@ def _read_commands():
         _optional("app picture", _apply_blender_picture, newest_app, "from_app")
     return True
 
+def _missing_picture_top(name):
+    """TD-FROMAPP-01 (PC P49 11-25: 'app picture' switched off — op('from_app') None). Bridge refresh only replaces
+    our code, so a cw_probe made by an older setup lacks the from_app Script TOP. Add it inside OUR bridge component
+    only (never the user's network), with the same callbacks as from_blender, and join it to our combine TOP."""
+    here = parent()
+    source = op("from_blender")
+    if here is None or source is None or name != "from_app":
+        return None
+    made = here.create(scriptTOP, name)
+    made.par.callbacks = source.par.callbacks.eval()
+    combine = op("combine")
+    if combine is not None:
+        try:
+            combine.inputConnectors[len(combine.inputs)].connect(made)
+        except (IndexError, AttributeError):
+            made.outputConnectors[0].connect(combine)
+    made.nodeX, made.nodeY = source.nodeX, source.nodeY - 150
+    print("Creative Workstation: added missing from_app picture input to the bridge")
+    return made
+
 def _apply_blender_picture(body, name="from_blender"):
     """COMBINE-01: hand the newest Blender picture (uint16 width, height + RGBA rows bottom-up) to our own
     from_blender Script TOP, which copies it into its texture when it cooks."""
@@ -386,6 +419,10 @@ def _apply_blender_picture(body, name="from_blender"):
     if not (16 <= width <= 1280 and 16 <= height <= 1280) or len(body) != 4 + width * height * 4:
         return
     target = op(name)
+    if target is None:
+        target = _missing_picture_top(name)  # TD-FROMAPP-01: a bridge made before FOUR-01 has no from_app TOP
+        if target is None:
+            return
     target.store("cw_frame", (width, height, body[4:]))
     target.cook(force=True)
 
@@ -1015,14 +1052,39 @@ def _par_value(par):
         return v if math.isfinite(v) else str(v)
     return str(getattr(v, "path", v))[:256]
 
+def _input_slots(o):
+    """EXT-EDIT-IN-01: [(source op, its output connector, this op's input connector)] from the real connectors (None if TD gives none)."""
+    conns = getattr(o, "inputConnectors", None)
+    if not conns:
+        return None
+    out = []
+    for k, c in enumerate(list(conns)[:64]):
+        for x in list(getattr(c, "connections", None) or [])[:4]:
+            src = getattr(x, "owner", None)
+            if src is not None:
+                out.append((src, int(getattr(x, "index", 0) or 0), int(getattr(c, "index", k))))
+    return out
+
+
 def _snapshot(root):
     seen, ops, queue = set(), [], [root]
+    # MESH-TD-PROBE-01 (PC 2026-11-25): the bridge's own contract CHOPs (motion -> spin) go in even when
+    # out_picture is rewired to a person's own network (the walk below only follows the picture's inputs).
+    queue.extend(x for x in (op("motion"), op("spin")) if x is not None)
     while queue and len(ops) < 400:
         o = queue.pop(0)
         if o is None or o.path in seen or o.family not in _FAMILIES:
             continue
         seen.add(o.path)
         inputs = [i for i in (getattr(o, "inputs", None) or []) if i is not None][:32]
+        # EXT-EDIT-IN-01: which connector each wire really goes into (a person may leave input 0 empty and wire input 1 —
+        # a plain list would shift it to 0). Only sent when it differs from "wire k into connector k" (older snapshots unchanged).
+        slots = _optional("input connectors", _input_slots, o)
+        at = None
+        if slots:
+            pairs = [(src, (out_i, in_i)) for src, out_i, in_i in slots[:32]]
+            if [p[1] for p in pairs] != [(0, k) for k in range(len(pairs))] or [p[0] for p in pairs] != inputs:
+                inputs, at = [p[0] for p in pairs], [list(p[1]) for p in pairs]
         refs, pars = [], []
         for par in o.pars():
             mode = _par_mode(par)
@@ -1048,6 +1110,11 @@ def _snapshot(root):
         entry = {"path": o.path, "name": o.name[:128], "type": o.OPType, "family": o.family,
                  "x": float(o.nodeX), "y": float(o.nodeY),
                  "inputs": [i.path for i in inputs], "refs": [r.path for r in refs], "pars": pars}
+        if at is not None:
+            entry["at"] = at
+        uid = getattr(o, "id", None)
+        if isinstance(uid, int) and not isinstance(uid, bool):
+            entry["uid"] = _UID_SCOPE + str(uid)
         if o.family == "CHOP":
             names = _optional("channel names", lambda: [c.name[:64] for c in o.chans()[:32]])
             if names is not None:

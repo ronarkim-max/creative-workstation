@@ -18,7 +18,7 @@ describe('PK-04 5차 writeAccess — 같은 프로그램 안에서도 값마다 
     expect(writeAccess(b('const0value'), s)).toMatchObject({ ok: true, basis: 'structure' })
     expect(writeAccess(b('const1value'), s)).toMatchObject({ ok: false, basis: 'structure' })
     expect(writeAccess(b('name0'), s).ok).toBe(false)
-    // 구조에 안 실린 값(TD 다리는 기본값을 싣지 않음 — 세계수 tree_ctrl const2value): TD는 실제 값을 보고 받아 줌 → 거절이라 하지 않고 모양 판정에 머묾
+    // 구조에 안 실린 값(TD 다리는 기본값을 싣지 않음 — TD Constant CHOP const2value): TD는 실제 값을 보고 받아 줌 → 거절이라 하지 않고 모양 판정에 머묾
     expect(writeAccess(b('const2value'), s)).toMatchObject({ ok: true, basis: 'shape' })
     expect(writeAccess(b('const2value'), s).why).toMatch(/실려 있지 않아/)
     expect(writeAccess({ program: 'td-par', path: '/a/gone', par: 'x', label: 'x' }, s).why).toMatch(/구조에 \/a\/gone가 없어요/)

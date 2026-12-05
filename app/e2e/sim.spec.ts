@@ -130,7 +130,7 @@ test('R0-SIMREACH-01 입자 그림 연결만 끊으면 입자·Mapper·Sensor/No
   await expect(meter).toHaveAttribute('data-audio-state', 'sounding')
   const card = (id: string) => page.locator(`.react-flow__node[data-id="${id}"]`)
   const chain = ['node-particles-sim', 'node-mapper', 'node-sensor-noise']
-  const support = { 'node-mapper': 'mapper · 실제 입자 시뮬레이션 조절에 쓰임', 'node-sensor-noise': 'source · Mock 신호 → 실제 입자 시뮬레이션' }
+  const support = { 'node-mapper': 'mapper · 실제 입자 시뮬레이션 조절에 쓰임', 'node-sensor-noise': 'source · 실제 입자 시뮬레이션 조절에 쓰임' }
   const computed = async (particle: string) => {
     for (const id of chain) {
       await expect(card(id).locator('.coverage-badge')).toHaveCount(0)

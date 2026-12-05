@@ -14,14 +14,14 @@ test('CW_DEVICE_LOG가 없으면 아무것도 만들지 않음', () => {
 test('호출을 재며 감쌈 — 답·오류는 그대로 · 성공/실패·status·걸린 시간 · 대상 경로만', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-devlog-'));
   let t = 1000; const log = createDeviceLog(dir, () => t);
-  const r = await log.wrap('cw:blender', { op: 'build', path: '/CW_Tree', note: '비밀 글' }, () => { t += 42; return Promise.resolve({ status: 'applied', objects: 3, items: [1, 2], name: 'x' }); });
+  const r = await log.wrap('cw:blender', { op: 'build', path: '/CW_Probe', note: '비밀 글' }, () => { t += 42; return Promise.resolve({ status: 'applied', objects: 3, items: [1, 2], name: 'x' }); });
   assert.deepEqual(r, { status: 'applied', objects: 3, items: [1, 2], name: 'x' }); // 동작 그대로
   await assert.rejects(log.wrap('cw:td-set', { path: '/a', par: 'v', value: 0.5 }, () => Promise.reject(new Error('끊김'))), /끊김/);
   const bad = await log.wrap('cw:max-set', {}, () => ({ status: 'not-connected' }));
   assert.equal(bad.status, 'not-connected');
   const L = lines(log.file);
   assert.equal(L[0].kind, 'start');
-  assert.deepEqual(L[1], { t: 1000, kind: 'call', channel: 'cw:blender', target: { op: 'build', path: '/CW_Tree' }, ms: 42, ok: true, status: 'applied', reply: { status: 'applied', objects: 3, items: { length: 2 } } });
+  assert.deepEqual(L[1], { t: 1000, kind: 'call', channel: 'cw:blender', target: { op: 'build', path: '/CW_Probe' }, ms: 42, ok: true, status: 'applied', reply: { status: 'applied', objects: 3, items: { length: 2 } } });
   assert.equal(L[2].ok, false); assert.match(L[2].error, /끊김/); assert.deepEqual(L[2].target, { path: '/a', par: 'v', value: 0.5 });
   assert.equal(L[3].ok, true); assert.equal(L[3].status, 'not-connected'); // '연결 안 됨'은 실패로 셈? 아님 — 판정기가 status로 따로 봄
 });

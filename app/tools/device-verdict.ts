@@ -83,12 +83,12 @@ export function judge(lines: Line[], soak: Soak[], manual: Manual): Verdict[] {
     out.push(finish('PD-13', auto, why, manual))
   }
   { // PK-02: Windows Blender 짓기 성공 뒤 새 장·장면 바꾸기·30회
-    const why: string[] = [], n = longestCycles(lines, 'tree-test')
+    const why: string[] = [], n = longestCycles(lines, 'probe-test')
     why.push(`Blender 짓기→되돌리기 연속 성공 ${n}회(기준 30)`)
-    const lastBuild = calls(lines, 'cw:mcp-build', (l) => buildOf(l) === 'tree-test' && !!l.ok).at(-1)
+    const lastBuild = calls(lines, 'cw:mcp-build', (l) => buildOf(l) === 'probe-test' && !!l.ok).at(-1)
     const framesAfter = lastBuild ? lines.filter((l) => l.kind === 'frame-rate' && l.stream === 'blender' && l.t > lastBuild.t).reduce((s, l) => s + (l.frames ?? 0), 0) : 0
     why.push(`마지막 짓기 뒤 Blender 그림 ${framesAfter}장`)
-    const auto: Grade = !calls(lines, 'cw:mcp-build', (l) => buildOf(l) === 'tree-test').length ? 'NO-DATA' : n >= 30 && framesAfter > 0 ? 'PASS' : 'FAIL'
+    const auto: Grade = !calls(lines, 'cw:mcp-build', (l) => buildOf(l) === 'probe-test').length ? 'NO-DATA' : n >= 30 && framesAfter > 0 ? 'PASS' : 'FAIL'
     out.push(finish('PK-02', auto, why, manual))
   }
   { // PK-03: Live 10분 hang 0 · 그물 2중 고리
@@ -113,8 +113,8 @@ export function judge(lines: Line[], soak: Soak[], manual: Manual): Verdict[] {
     out.push(finish('PK-06', !pick.length ? 'NO-DATA' : pick.some((l) => l.ok) ? 'PASS' : 'FAIL', why, manual))
   }
   { // PK-18: 복사본 실행 취소 · 짓기 중 끊김
-    const why: string[] = [], undo = calls(lines, 'cw:mcp-undo', (l) => buildOf(l) === 'tree-test')
-    const builds = calls(lines, 'cw:mcp-build', (l) => buildOf(l) === 'tree-test'), rec = recovered(builds)
+    const why: string[] = [], undo = calls(lines, 'cw:mcp-undo', (l) => buildOf(l) === 'probe-test')
+    const builds = calls(lines, 'cw:mcp-build', (l) => buildOf(l) === 'probe-test'), rec = recovered(builds)
     why.push(`되돌리기 성공 ${undo.filter((l) => l.ok).length}/${undo.length}`)
     why.push(rec === null ? '짓기 중 끊김 기록 없음(끊김 시험을 안 했거나 끊겨도 성공으로 기록됨)' : rec ? '짓기 실패 뒤 다시 짓기 성공(복구)' : '짓기 실패 뒤 복구 안 됨')
     const auto: Grade = !undo.length || rec === null ? 'NO-DATA' : undo.some((l) => l.ok) && rec ? 'PASS' : 'FAIL'

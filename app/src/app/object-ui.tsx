@@ -14,6 +14,7 @@ import type { PickedItem, Version } from '../loop/branch.ts'
 import { BringSection, type BringResult } from './adopt-ui.tsx'
 import { simSelectionValid, type SimLive } from '../loop/sim-live.ts'
 import { formSelectionValid } from '../loop/form3d.ts'
+import { PushPickSection } from './push-pick-ui.tsx'
 import { controlAt } from '../loop/control-graph.ts'
 import { KIND_GROUP, type BlenderPickItem, type BlenderPickResult } from '../loop/blender-pick.ts'
 import { mergeTdIntoAppReply, type TdSelection } from '../loop/td-pick.ts'
@@ -161,6 +162,7 @@ export function ObjectPanel({ project, selection, recorder, onTear, onClear, onS
         <ul className="object-connected">{rules.connected.map((c) => <li key={c.nodeId}><label><input type="checkbox" checked={live.includes(c.nodeId)} onChange={() => toggle(c.nodeId)} />{c.label}</label><span className="muted">{c.via}에서 같이 받음</span></li>)}</ul>}
     </section>
     {simLive && !!selection.form?.length && <FormEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
+    {simLive && !!selection.push?.length && <PushPickSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} />}
     {simLive && !!selection.sim?.length && <SimEditSection project={project} selection={selection} simLive={simLive} onShowNode={onShowNode} {...(onMakeControl ? { onMakeControl } : {})} />}
     {version && onBring && <BringSection version={version} producers={rules.producers} included={live} project={project} onBring={onBring} {...(original ? { original } : {})} {...(simLive ? { simLive } : {})} {...(onCarryState ? { onCarryState } : {})} {...(carried ? { carried } : {})} />}
     <details className="object-cut" aria-label="어디서 자를까">

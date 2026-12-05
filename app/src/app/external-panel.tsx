@@ -14,6 +14,9 @@ import { AppRunPanel } from './app-run-panel.tsx'
 import { CompSchedulePanel } from './comp-schedule-panel.tsx'
 import { PictureProbeButton } from './device-probe-button.tsx'
 import { WinProbePanel } from './win-probe-panel.tsx'
+import { TdBackSection } from './td-back-section.tsx'
+import { ExtStateSection } from './ext-state-section.tsx'
+import { embeddedToTd, embeddedToTdText } from './blend-to-td.ts'
 
 /** 처음 고르는 값: Mapper Amount가 있으면 그것(전부터의 동작), 없으면 이 작품에서 값이 있는 첫 노드의 첫 값 */
 const DEFAULT_LINK = 'node-mapper/amount'
@@ -130,6 +133,8 @@ export function ExternalPanel({ store }: { store: DocumentStore }) {
     {bridge?.blenderToTd && outsideOn && <BlenderToTdRow />}
     {bridge?.mcpBuild && <McpBuildRow />}
     <PictureProbeButton />
+    <TdBackSection store={store} />
+    <ExtStateSection store={store} />
     <WinProbePanel store={store} />
 
     <BlendImportRow store={store} />
@@ -176,9 +181,11 @@ function BlenderToTdRow() {
     poll(); const timer = window.setInterval(poll, 2000)
     return () => { alive = false; window.clearInterval(timer) }
   }, [on])
+  const embedded = useSyncExternalStore(embeddedToTd.subscribe, embeddedToTd.get) // EMBED-TO-TD-01: 내장 장면 렌더도 같은 길·같은 장 수
+  const embeddedText = embeddedToTdText(embedded, embeddedToTd.last)
   return <div className="control-row combine-row">
     <label><input type="checkbox" checked={on} onChange={(e) => { editLinks([{ type: 'link.blenderToTd.set', args: { on: e.target.checked } }], e.target.checked ? 'Blender 화면을 TD로 보내기 켬' : 'Blender 화면을 TD로 보내기 끔') }} /> Blender 화면을 TD 안으로 보내기 · 결합</label>
-    <small className="muted">TD의 우리 from_blender 단계에 실시간으로 들어가 TD 그림과 combine에서 하나로 섞여요(원래 OP는 그대로). {counts ? `TD로 보낸 장 ${counts.sent} · 밀려서 버린 장 ${counts.dropped}` : ''}</small>
+    <small className="muted">TD의 우리 from_blender 단계에 실시간으로 들어가 TD 그림과 combine에서 하나로 섞여요(원래 OP는 그대로). {counts ? `TD로 보낸 장 ${counts.sent} · 밀려서 버린 장 ${counts.dropped}` : ''}{embeddedText && <span data-testid="embedded-to-td" data-status={embedded}> · {embeddedText}</span>}</small>
   </div>
 }
 

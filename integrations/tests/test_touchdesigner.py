@@ -44,6 +44,22 @@ class Setup(unittest.TestCase):
         self.assertEqual(f('/cw_probe/receive_amount').par.port.val, 7401)
         self.assertEqual(f('/cw_probe/receive_amount').par.localaddress.val, '127.0.0.1')
         self.assertIn('def onValueChange', f('/cw_probe/send_from_td').text)
+        self.assertEqual(td.refused_wires, [], '다른 망 사이 선을 쓰지 않음(진짜 TD는 안 이음)')
+
+    def test_fake_td_like_real_td_never_wires_across_networks(self):
+        # FAKE-TD-NET-01: 진짜 TD(PC 11-22 · TD-REAL-WIRE-01)는 부모가 다른 OP 사이 선을 오류 없이 그냥 안 잇는다 — 가짜도 같게
+        td = FakeTD()
+        a, b = td.root.create('baseCOMP', 'a'), td.root.create('baseCOMP', 'b')
+        x, y, z = a.create('noiseTOP', 'x'), b.create('nullTOP', 'y'), b.create('nullTOP', 'z')
+        y.inputConnectors[0].connect(x)
+        x.outputConnectors[0].connect(z)
+        self.assertEqual((y.inputs, z.inputs), ([], []), '다른 망: 안 이어짐')
+        self.assertEqual(td.refused_wires, [('/a/x', '/b/y', 0), ('/a/x', '/b/z', 0)])
+        y.inputConnectors[0].connect(z)
+        self.assertEqual(y.inputs, [z], '같은 망: 이어짐')
+        reader = b.create('selectTOP', 'x_in')
+        reader.par.top = '/a/x'
+        self.assertIs(reader.par.top.eval(), x, '다른 망은 Select TOP으로 읽음')
 
     def test_every_text_the_setup_writes_is_valid_python(self):
         texts = {o.path: o.text for o in build().created if o.text}
@@ -74,6 +90,33 @@ class Receive(unittest.TestCase):
         self.assertEqual(self.value('sound'), 7.5)
         self.assertEqual(self.td.find('/cw_probe').fetch('last_sound'), 7.5)
 
+    def test_sequencer_link_beat_and_note_are_taken(self):
+        # SEQ-LINK-01(2026-12-04): 앱 시퀀서 출력 /cw/seq/beat(게이트 0/1)·/cw/seq/note(음높이 0..1) → seq_beat·seq_note CHOP
+        self.osc('/cw/seq/beat', [1.0])
+        self.osc('/cw/seq/note', [0.3])
+        self.assertEqual(self.value('seq_beat'), 1.0)
+        self.assertEqual(self.value('seq_note'), 0.3)
+        self.osc('/cw/seq/beat', [2.0])  # 범위 밖은 버림
+        self.assertEqual(self.value('seq_beat'), 1.0)
+
+    def test_sound_bands_are_taken(self):
+        # BAND-LINK-01: 앱 소리 크기·대역 /cw/band/level·low·mid·high(0..1) → band_* CHOP
+        for n, v in (('level', 0.4), ('low', 0.9), ('mid', 0.2), ('high', 0.05)):
+            self.osc('/cw/band/' + n, [v])
+            self.assertEqual(self.value('band_' + n), v)
+        self.osc('/cw/band/low', [1.5])  # 범위 밖은 버림
+        self.assertEqual(self.value('band_low'), 0.9)
+
+    def test_world_timeline_values_are_taken(self):
+        # WORLD-TIME-01: 앱의 월드 타임라인(초·박·템포·재생 중)이 /cw_probe의 world_* CHOP으로
+        for address, name, v in (('/cw/world/seconds', 'world_seconds', 12.5), ('/cw/world/beat', 'world_beat', 25.0), ('/cw/world/bpm', 'world_bpm', 96.0), ('/cw/world/playing', 'world_playing', 1.0)):
+            self.osc(address, [v])
+            self.assertEqual(self.value(name), v)
+        self.osc('/cw/world/bpm', [999.0])  # 범위 밖은 버림(자르지 않음)
+        self.assertEqual(self.value('world_bpm'), 96.0)
+        self.osc('/cw/world/other', [1.0])
+        self.assertIsNone(self.td.find('/cw_probe/world_other'))
+
     def test_out_of_range_and_odd_values_are_ignored_not_clamped(self):
         for address, args in (('/cw/sound', [20.5]), ('/cw/amount', [1.5]), ('/cw/amount', [float('nan')]), ('/cw/amount', [True]),
                               ('/cw/amount', [0.1, 0.2]), ('/cw/other', [0.5]), ('/cw/amount', ['0.5'])):
@@ -99,6 +142,37 @@ class Picture(unittest.TestCase):
         self.assertIn('/cw_probe/amount', look['refs'])
         self.assertEqual({p['name']: p['mode'] for p in look['pars']}['period'], 'expression')
         self.assertNotIn('/cw_probe/speaker', self.snap, '그림에 이어지지 않은 것은 구조에 없다')
+
+    def test_snapshot_keeps_bridge_motion_spin_when_picture_is_rewired(self):
+        # MESH-TD-PROBE-01(PC 11-25): out_picture가 사람 망에 이어져도 그물(meshChoice)이 쓰는 motion·spin은 구조에 남는다
+        snap = self.g['_snapshot'](self.td.find('/cw_probe/speaker'))
+        paths = {o['path'] for o in snap['ops']}
+        self.assertIn('/cw_probe/motion', paths)
+        self.assertIn('/cw_probe/spin', paths)
+        motion = next(o for o in snap['ops'] if o['path'] == '/cw_probe/motion')
+        self.assertTrue(any(p['name'] in ('const0value', 'value0') for p in motion['pars']))
+
+    def test_person_wires_and_unwires_in_td_show_in_the_next_snapshot(self):
+        # EXT-EDIT-IN-01(가이드 P0-01): 사람이 TD 창에서 선을 잇고 끊은 것이 다음 구조 스냅숏에 그대로 — 새 OP · 몇 번 단자 · 끊긴 OP는 빠짐
+        snap = lambda: {o['path']: o for o in self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))['ops']}  # noqa: E731
+        probe, out = self.td.find('/cw_probe'), self.td.find('/cw_probe/out_picture')
+        before = out.inputs[0]
+        cross, extra = probe.create('crossTOP', 'person_cross'), probe.create('noiseTOP', 'person_noise')
+        cross.inputConnectors[1].connect(extra)  # 0은 비우고 1에만(정해진 두 입력 TOP)
+        out.inputConnectors[0].connect(cross)
+        s = snap()
+        self.assertIn('/cw_probe/person_cross', s)
+        self.assertIn('/cw_probe/person_noise', s)
+        self.assertEqual(s['/cw_probe/person_cross']['inputs'], ['/cw_probe/person_noise'])
+        self.assertEqual(s['/cw_probe/person_cross']['at'], [[0, 1]], '빈 단자 0을 건너 1번에 이어진 것')
+        self.assertNotIn('at', s['/cw_probe/out_picture'], '단자 k에 k번째 선이면 예전 모양 그대로')
+        cross.inputConnectors[0].connect(before)  # 0에도 이음
+        self.assertNotIn('at', snap()['/cw_probe/person_cross'])
+        self.assertEqual(snap()['/cw_probe/person_cross']['inputs'], [before.path, '/cw_probe/person_noise'])
+        cross.inputConnectors[1].disconnect()  # 끊음 → 그림에 안 이어진 OP는 구조에서 빠짐
+        s = snap()
+        self.assertNotIn('/cw_probe/person_noise', s)
+        self.assertEqual(s['/cw_probe/person_cross']['inputs'], [before.path])
 
     def test_value_edit_with_expect(self):
         apply_set = self.g['_apply_set']
@@ -190,6 +264,17 @@ class Picture(unittest.TestCase):
         no_top['root'] = '/lib/none'
         no_top['id'] = 'other'
         self.assertIn('does not end in a TOP', self.g['_apply_plug'](no_top))
+
+    def test_ext_state_plug_shows_in_structure_under_its_id_and_replug_is_refused(self):
+        # EXT-STATE-01: 앱은 다시 연 작품의 '꽂은 조각'이 TD에 있는지 구조의 /cw_plugged/p_<id> 경로로 가린다 —
+        # 꽂으면 out_picture에서 거슬러 오르는 구조에 그 경로가 들어오고, 같은 id로 다시 꽂기(복원)는 덮지 않고 거절, 빼면 사라짐.
+        snap = lambda: [o['path'] for o in self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))['ops']]
+        self.assertFalse(any(p.startswith('/cw_plugged/p_frag_1') for p in snap()))
+        self.assertIs(self.g['_apply_plug'](self.fragment()), True)
+        self.assertTrue(any(p.startswith('/cw_plugged/p_frag_1/') for p in snap()), snap())
+        self.assertIn('already exists', self.g['_apply_plug'](self.fragment()))
+        self.assertIs(self.g['_apply_unplug']('frag-1'), True)
+        self.assertFalse(any(p.startswith('/cw_plugged/p_frag_1') for p in snap()))
 
     def test_bind_choices_fill_outside_inputs(self):
         frag = self.fragment()
@@ -438,6 +523,21 @@ class BlenderPicture(unittest.TestCase):
         app.sendall(b'CWB1' + struct.pack('>I', too_big))
         self.assertIs(self.g['_read_commands'](), False, '한도 넘는 길이는 연결을 끊음(틀이 깨진 것)')
 
+class OldBridgeFromApp(unittest.TestCase):
+    """TD-FROMAPP-01(PC P49 11-25 Textport: 'app picture' switched off — op('from_app') None): 다리 새로고침은 코드만
+    바꾸므로 FOUR-01 전에 만든 cw_probe에는 from_app이 없다. 앱 그림이 오면 우리 다리 안에만 만들어 받는다."""
+
+    def test_missing_from_app_is_added_inside_our_bridge_and_receives_the_picture(self):
+        td = build()
+        td.find('/cw_probe/from_app').destroy()
+        g = td.run_dat('/cw_probe/send_picture')
+        g['_apply_blender_picture'](picture(32, 18, 4), 'from_app')
+        made = td.find('/cw_probe/from_app')
+        self.assertIsNotNone(made, '우리 다리 안에 다시 만듦')
+        self.assertEqual(made.fetch('cw_frame')[2][2], 4)
+        self.assertEqual(made.cooks, 1)
+        self.assertEqual(made.par.callbacks.eval(), td.find('/cw_probe/from_blender').par.callbacks.eval())
+
 class AppPicture(unittest.TestCase):
     """FOUR-01: 앱의 실제 3D·입자 그림(CWA1)이 from_app으로 가서 Blender 그림과 섞이지 않고 따로 쿡된다(같은 모양·한도)."""
 
@@ -530,6 +630,14 @@ def bright(level, alpha=1.0):
     return lambda u, v: (level, level, level, alpha)
 
 
+def read_in(td, source, where=None, name='show_in'):
+    """where(기본 /cw_probe) 안 Select TOP name(top = source 경로)을 만들거나 다시 씀 — 다른 망의 그림을 읽는 진짜 TD 방법."""
+    where = where or td.find('/cw_probe')
+    reader = where.op(name) or where.create('selectTOP', name)
+    reader.par.top = source.path
+    return reader
+
+
 def ops_state(td, skip=()):
     """사람이 볼 수 있는 상태: 기본값이 아닌 파라미터·입력·우회. (가짜는 읽기만 해도 Par를 만들어 두므로 기본값은 뺀다.)"""
     return {p: (dict((k, (v._val, v._expr)) for k, v in x._pars.items() if not v.isDefault), [i.path for i in x.inputs], x.bypass)
@@ -570,7 +678,7 @@ class Pick(unittest.TestCase):
         return {s['path']: s for s in data['steps']}
 
     def user_net(self, *made):
-        """사람 네트워크 /project1 안에 OP들을 만들고 out_picture를 마지막 것에 잇는다."""
+        """사람 네트워크 /project1 안에 OP들을 만든다(보이게 하려면 show)."""
         project = self.td.root.op('project1') or self.td.root.create('baseCOMP', 'project1')
         ops = {}
         for typ, name in made:
@@ -578,7 +686,12 @@ class Pick(unittest.TestCase):
         return project, ops
 
     def show(self, o):
-        self.td.find('/cw_probe/out_picture').inputConnectors[0].connect(o)
+        """사람 그림 o를 앱 결과로: 진짜 TD는 다른 망 사이 선을 잇지 않으므로(TD-REAL-WIRE-01) /cw_probe 안 Select TOP
+        'show_in'(top = o 경로)을 out_picture에 잇는다 — 조수정 tidewell_in과 같은 모양(FAKE-TD-NET-01)."""
+        out = self.td.find('/cw_probe/out_picture')
+        reader = read_in(self.td, o)
+        out.inputConnectors[0].connect(reader)
+        self.assertEqual(out.inputs, [reader], '같은 망 선은 이어짐')
         self.settle()
 
     def settle(self):
@@ -713,7 +826,7 @@ class Pick(unittest.TestCase):
         self.assertNotIn('unknown', self.ask(0.25, 0.5, age=400)['data'])
         project, o = self.user_net(('noiseTOP', 'renamed'),)
         self.td.images['/project1/renamed'] = bright(0.3)
-        self.td.find('/cw_probe/turn').inputConnectors[0].connect(o['renamed'])  # 사람이 그 사이 연결을 바꿈
+        self.td.find('/cw_probe/turn').inputConnectors[0].connect(read_in(self.td, o['renamed']))  # 사람이 그 사이 연결을 바꿈(Select 경유)
         d = self.ask(0.25, 0.5, age=400)['data']
         self.assertIn('network changed', d['unknown'])
         self.assertNotIn('steps', d, '바뀐 뒤에는 옛 장의 원인을 지어내지 않음')
@@ -820,6 +933,29 @@ class Contrib(unittest.TestCase):
         self.assertIn('bad experiment', self.g['_contrib']({'u': 2, 'v': 0.5, 'target': '/cw_probe/turn'}))
         self.assertFalse([p for p in self.td.ops if '/lab_' in p])
 
+    def test_a_step_in_another_network_read_through_a_select_is_bypassed_in_the_copy(self):
+        # FAKE-TD-NET-01: 진짜 TD에서 사람 그림(/project1)은 /cw_probe 안 Select TOP으로만 들어온다. 사본의 Select가 원본을 계속 읽으면
+        # 사본에서 원본 단계를 우회해도 그림이 그대로라 '기여 없음'으로 잘못 답한다 → 사본 Select는 복사된 단계를 읽어야 한다.
+        project = self.td.root.create('baseCOMP', 'project1')
+        spot, lvl = project.create('noiseTOP', 'spot'), project.create('levelTOP', 'lvl')
+        self.td.images['/project1/spot'] = bright(0.6)
+        lvl.inputConnectors[0].connect(spot)
+        self.td.find('/cw_probe/out_picture').inputConnectors[0].connect(read_in(self.td, lvl))
+        self.g['_snapshot_paths'].update(o['path'] for o in self.g['_snapshot'](self.td.find('/cw_probe/out_picture'))['ops'])
+        before = self.state()
+        result = self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/project1/lvl'})
+        self.assertIs(result[0], True, result)
+        r = result[2]
+        self.assertEqual(r['kind'], 'bypass')
+        self.assertTrue(r['copyMatches'])
+        self.assertAlmostEqual(r['delta'], 0.0, places=3, msg='Level(값 그대로)을 우회해도 같음')
+        r = self.g['_contrib']({'u': 0.25, 'v': 0.5, 'target': '/project1/spot'})[2]
+        self.assertEqual(r['kind'], 'bypass')
+        self.assertTrue(r['copyMatches'])
+        self.assertGreater(r['delta'], 0.5, '다른 망의 원천을 사본에서 우회하면 그 점이 어두워짐(사본 Select가 사본을 읽음)')
+        self.assertEqual(self.state(), before, '원본 그대로(사람 Select의 top도), 사본은 지워짐')
+        self.assertFalse([p for p in self.td.ops if '/lab_' in p])
+
     def test_the_app_never_sends_an_experiment_by_itself(self):
         # 다리에는 길이 있지만, 앱 코드(app/src)에 contrib을 보내는 곳이 없어야 한다(PK-18 전 — 사람이 누를 때만, requests/PK-07-*.md)
         app = SETUP.parents[1] / 'app' / 'src'
@@ -837,6 +973,64 @@ class Refresh(unittest.TestCase):
         self.assertEqual(set(td.ops) - before, {'/cw_probe/pick_code'})
         self.assertEqual(td.find('/cw_probe/pick_code').text, (SETUP.parent / 'td_pick.py').read_text(encoding='utf-8'))
         self.assertTrue(hasattr(td.find('/cw_probe/pick_code').module, 'trace'))
+
+    def test_refresh_upgrades_an_old_probe_with_missing_world_clock_chops_and_receive_rules(self):
+        # TD-PROBE-UPGRADE-01(PC 11-22): 옛 /cw_probe(world_* 없음 · 받기 규칙도 옛 글) → 새로고침으로 빠진 CHOP만 생기고 규칙은 새 글
+        td = build()
+        for name in ('world_seconds', 'world_beat', 'world_bpm', 'world_playing'):
+            td.find('/cw_probe/' + name).destroy()
+        td.find('/cw_probe/receive_callbacks').text = "LIMITS = {'/cw/amount': ('amount', 1.0)}\n"
+        td.find('/cw_probe/amount').par.value0 = 0.42  # 사람이 둔 값은 그대로
+        before = set(td.ops)
+        path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
+        td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/world_seconds', '/cw_probe/world_beat', '/cw_probe/world_bpm', '/cw_probe/world_playing'})
+        self.assertEqual(td.find('/cw_probe/world_bpm').par.value0.val, 120.0)
+        self.assertIn("'/cw/world/beat'", td.find('/cw_probe/receive_callbacks').text)
+        self.assertEqual(td.find('/cw_probe/amount').par.value0.val, 0.42)
+
+
+class SeqLinkUpgrade(unittest.TestCase):
+    """SEQ-LINK-01: 옛 /cw_probe(seq_* 없음 · 옛 받기 규칙)도 ① TD를 열 때의 다리 새로 고침 ② AI가 TD에 지을 때 앞에 붙는 조각(desktop/td-seq-link.cjs)으로
+    seq_beat·seq_note를 받게 된다 — 사람이 둔 값·다른 규칙은 그대로."""
+
+    def old_probe(self):
+        td = build()
+        for name in ('seq_beat', 'seq_note', 'band_level', 'band_low', 'band_mid', 'band_high'):
+            td.find('/cw_probe/' + name).destroy()
+        cb = td.find('/cw_probe/receive_callbacks')
+        cb.text = cb.text.replace("'/cw/seq/beat': ('seq_beat', 1.0), '/cw/seq/note': ('seq_note', 1.0), '/cw/band/level': ('band_level', 1.0), '/cw/band/low': ('band_low', 1.0), '/cw/band/mid': ('band_mid', 1.0), '/cw/band/high': ('band_high', 1.0), ", '')
+        self.assertNotIn('/cw/seq/beat', cb.text)
+        return td
+
+    def check_receives(self, td):
+        g = td.run_dat('/cw_probe/receive_callbacks')
+        g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/seq/beat', [1.0], '')
+        g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/sound', [3.0], '')
+        g['onReceiveOSC'](None, 0, '', b'', 0, '/cw/band/high', [0.7], '')
+        self.assertEqual(td.find('/cw_probe/seq_beat').par.value0.val, 1.0)
+        self.assertEqual(td.find('/cw_probe/band_high').par.value0.val, 0.7)
+        self.assertEqual(td.find('/cw_probe/sound').par.value0.val, 3.0)
+
+    def test_bridge_refresh_adds_the_sequencer_link(self):
+        td = self.old_probe()
+        before = set(td.ops)
+        path = SETUP.parent / 'touchdesigner_refresh_bridge.py'
+        td.run_text(path.read_text(encoding='utf-8'), td.root, str(path))
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note', '/cw_probe/band_level', '/cw_probe/band_low', '/cw_probe/band_mid', '/cw_probe/band_high'})
+        self.check_receives(td)
+
+    def test_ai_build_snippet_adds_the_sequencer_link_once(self):
+        import subprocess
+        snippet = subprocess.run(['node', '-e', "process.stdout.write(require('./desktop/td-seq-link.cjs').TD_SEQ_ENSURE_PY)"], cwd=str(SETUP.parent.parent), capture_output=True, text=True, check=True).stdout
+        td = self.old_probe()
+        before = set(td.ops)
+        td.run_text(snippet, td.root, 'td-seq-link')
+        td.run_text(snippet, td.root, 'td-seq-link')  # 두 번 돌려도 같음
+        self.assertEqual(set(td.ops) - before, {'/cw_probe/seq_beat', '/cw_probe/seq_note', '/cw_probe/band_level', '/cw_probe/band_low', '/cw_probe/band_mid', '/cw_probe/band_high'})
+        self.assertEqual(td.find('/cw_probe/receive_callbacks').text.count('/cw/seq/beat'), 1)
+        self.assertEqual(td.find('/cw_probe/receive_callbacks').text.count('/cw/band/low'), 1)
+        self.check_receives(td)
 
 
 class BridgeHome(unittest.TestCase):
@@ -937,6 +1131,42 @@ class PickLoopback(unittest.TestCase):
         g['_drop']()
 
 
+class AiBuild(unittest.TestCase):
+    """AI-XBUILD-01 TD 틀(desktop/mcp-ai-build.cjs)이 만든 파이썬 글 그대로를 가짜 TD에서 돌림(fake-sdk).
+    FAKE-TD-NET-01: 지은 /cw_ai_<표시>는 다른 망이라 out_picture에 바로 못 이음(진짜 TD) → /cw_probe 안 Select TOP 경유."""
+
+    def code(self, fn, *args):
+        import shutil
+        import subprocess
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node 없음')
+        js = "const b=require(process.argv[1]);const [f,...a]=JSON.parse(process.argv[2]);" \
+             "const s=f==='tdBuildCode'?b.tdBuildCode(a[0],b.validTdBuild(a[1])):b.tdUndoCode(a[0]);process.stdout.write(s)"
+        mod = str(SETUP.parents[1] / 'desktop' / 'mcp-ai-build.cjs')
+        return subprocess.run([node, '-e', js, mod, json.dumps([fn] + list(args))], check=True, capture_output=True, text=True).stdout
+
+    def test_ai_build_reaches_out_picture_through_a_select_and_undo_restores(self):
+        td = build()
+        spec = {'ops': [{'name': 'n1', 'type': 'noiseTOP'}, {'name': 'lv', 'type': 'levelTOP', 'inputs': ['n1'], 'pars': [{'name': 'brightness1', 'value': 1.2}]}], 'root': 'lv'}
+        out = td.find('/cw_probe/out_picture')
+        td.run_text(self.code('tdBuildCode', 'ab12cd', spec), td.root, 'ai_build')
+        self.assertEqual(td.refused_wires, [], '다른 망 사이 선을 쓰지 않음')
+        reader = td.find('/cw_probe/ai_in_ab12cd')
+        self.assertEqual(out.inputs, [reader], '앱 결과 = 같은 망 Select')
+        self.assertIs(reader.par.top.eval(), td.find('/cw_ai_ab12cd/lv'), 'Select가 지은 끝 단계를 읽음')
+        self.assertEqual([i.path for i in td.find('/cw_ai_ab12cd/lv').inputs], ['/cw_ai_ab12cd/n1'], '지은 것끼리는 같은 망 선')
+        td.run_text(self.code('tdBuildCode', 'ef34gh', spec), td.root, 'ai_build2')
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/ai_in_ef34gh'])
+        td.run_text(self.code('tdUndoCode', 'ab12cd'), td.root, 'ai_undo_old')
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/ai_in_ef34gh'], '옛 것을 지워도 더 새 것은 그대로 보임')
+        td.run_text(self.code('tdUndoCode', 'ef34gh'), td.root, 'ai_undo')
+        self.assertIsNone(td.find('/cw_ai_ef34gh'))
+        self.assertIsNone(td.find('/cw_probe/ai_in_ef34gh'))
+        self.assertIsNone(td.find('/cw_probe/ai_in_ab12cd'))
+        self.assertEqual([i.path for i in out.inputs], ['/cw_probe/combine'], '두 번 다 지우면 원래 그림(지운 차례가 섞여도)')
+
+
 FIXTURES = SETUP.parents[1] / 'app' / 'src' / 'loop' / 'td-pick.fixtures.json'
 VOLATILE = ('tdFrame', 'pictureAgoMs', 'shapeAgoMs')
 
@@ -951,7 +1181,7 @@ def fixture_answers():
     project, o = t.user_net(('renderTOP', 'render1'),)
     t.td.images['/project1/render1'] = bright(0.6)
     t.td.scene['/project1/render1'] = lambda u, v: {'path': '/project1/tree/branch3', 'instance': 3, 'tx': 1.5, 'ty': 2.0, 'tz': -0.5, 'depth': 0.42}
-    t.td.find('/cw_probe/turn').inputConnectors[0].connect(o['render1'])
+    t.td.find('/cw_probe/turn').inputConnectors[0].connect(read_in(t.td, o['render1']))
     t.settle()
     out['render'] = t.ask(0.25, 0.5, age=40)['data']
     t2 = Pick('setUp')
@@ -969,7 +1199,7 @@ def fixture_answers():
     vendor = t2.td.root.create('baseCOMP', 'vendor')
     secret = vendor.create('noiseTOP', 'secret')
     vendor.isPrivate = vendor.isPrivacyActive = True
-    o['mix'].inputConnectors[1].connect(secret)
+    o['mix'].inputConnectors[1].connect(read_in(t2.td, secret, o['mix'].parent(), 'vendor_in'))  # 다른 망(/vendor)은 /project1 안 Select로
     t2.settle()
     out['protected'] = t2.ask(0.6, 0.5, age=40)['data']
     out['old'] = t2.ask(0.6, 0.5, age=2500)['data']

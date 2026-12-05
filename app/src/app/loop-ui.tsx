@@ -1,3 +1,5 @@
+import { paramSetOps } from './world-lane-touch.ts'
+import { LibraryProjects } from './library-projects.tsx'
 import type { Project } from '../model/types.ts'
 import { Sparkline } from './sparkline.tsx'
 import { FragmentBench } from './fragment-bench.tsx'
@@ -59,7 +61,7 @@ function inventFor(item: LibraryItem): InverseResult {
   const t = item.record.t, dt = t.length > 1 ? Math.max(1 / 120, (t[t.length - 1]! - t[0]!) / (t.length - 1)) : 1 / 30
   return inverseCandidates(item.record.speed.slice(0, 1800), dt)
 }
-export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onPasteFragment, onAssembleFragment, project, onInvent, targets = [], recorder }: { library: ReturnType<typeof useLibrary>; /** PK-10-mount: 지금 작품 결과 화면의 궤적 기록기(이식 미리 보기가 B의 실제 바퀴·바깥 입력으로) */ recorder?: TrajectoryRecorder | null; onPasteFragment?: (item: LibraryItem, edits: FragmentEdits) => void; project?: Project; onAssembleFragment?: (item: LibraryItem, edits: FragmentEdits, choice: AssemblyChoice) => void; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
+export function LibraryDrawer({ library, onOpenProject, onClose, onNotice, onPlug, onPreview, onRestart, onPlugExternal, onPasteRule, onPasteScene, onPasteFragment, onAssembleFragment, project, onInvent, targets = [], recorder }: { library: ReturnType<typeof useLibrary>; /** LIB-PROJECTS-01: 라이브러리 '프로젝트'에서 예시 작품 열기 */ onOpenProject?: (id: string) => void; /** PK-10-mount: 지금 작품 결과 화면의 궤적 기록기(이식 미리 보기가 B의 실제 바퀴·바깥 입력으로) */ recorder?: TrajectoryRecorder | null; onPasteFragment?: (item: LibraryItem, edits: FragmentEdits) => void; project?: Project; onAssembleFragment?: (item: LibraryItem, edits: FragmentEdits, choice: AssemblyChoice) => void; onInvent?: (c: Candidate, item: LibraryItem) => void; onClose: () => void; onNotice: (text: string, undo?: () => void) => void; onPlug: (item: LibraryItem, targetId?: string) => void; onPasteRule?: (item: LibraryItem) => void; onPasteScene?: (item: LibraryItem) => void; targets?: readonly PlugTarget[]; onPreview: (item: LibraryItem) => void; onRestart: (item: LibraryItem) => void; onPlugExternal?: (item: ExternalItem, target?: string, bind?: PlugBind) => void }) {
   const { state, commit, warning, where } = library
   const [invent, setInvent] = useState<{ item: LibraryItem; result: InverseResult } | null>(null)
   const [bench, setBench] = useState<LibraryItem | null>(null)
@@ -174,6 +176,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
   useEffect(() => { editor.current?.focus(); editor.current?.select() }, [editing?.id, editing?.field])
   return <aside ref={drawerRef} className="library-drawer" aria-label="라이브러리" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation() }}>
     <header><strong>라이브러리</strong><span className="muted">{state.items.length + state.externals.length}개</span><button aria-label="라이브러리 닫기" title="닫기 (L)" onClick={onClose}>×</button></header>
+    {onOpenProject && <LibraryProjects onOpen={onOpenProject} />}
     <div className="library-file">
       <button onClick={exportFile} disabled={!state.items.length && !state.externals.length} title="이 컴퓨터 밖에 백업하거나 다른 컴퓨터로 옮기기">파일로 내보내기</button>
       <button onClick={() => importInput.current?.click()} title="내보낸 라이브러리 파일의 항목을 더하기(지금 것은 그대로)">파일에서 가져오기</button>
@@ -250,7 +253,7 @@ export function LibraryDrawer({ library, onClose, onNotice, onPlug, onPreview, o
       <Sparkline values={hover.item.preview} width={240} height={64} label="잡은 구간의 움직임 속도" />
       <dl><dt>길이</dt><dd>{hover.item.seconds.toFixed(1)}초{hover.item.record.truncated ? ' (기록이 짧아 일부만)' : ''}{gapText(hover.item.record.gaps)}</dd><dt>멈칫</dt><dd>{hover.item.traits.hesitations}회</dd><dt>불규칙성</dt><dd>{hover.item.traits.irregularity.toFixed(2)}</dd><dt>매체</dt><dd>{hover.item.media.join(', ')}</dd>{hover.item.record.gaps.length > 0 && <><dt>기록 손실</dt><dd>{hover.item.record.gaps.length}곳</dd></>}</dl>
       <ul className="fidelity-lines" aria-label="이 기록이 얼마나 정확한지">{captureFidelity(hover.item.record).lines.map((l) => <li key={l}>{l}</li>)}</ul>
-      <small className="muted">그때 구조 포함 · MOCK 기록</small>
+      <small className="muted">그때 구조 포함 · 앱 그림 기록</small>
     </div>}
     {bench && bench.object && <FragmentBench key={bench.id} item={bench} onClose={() => setBench(null)} {...(onPasteFragment ? { onPaste: (e: FragmentEdits) => onPasteFragment(bench, e) } : {})} {...(project ? { project } : {})} recorder={recorder ?? null} {...(onAssembleFragment ? { onAssemble: (e: FragmentEdits, c: AssemblyChoice) => onAssembleFragment(bench, e, c) } : {})} />}
     {invent && <section className="library-invent" aria-label="다른 원리 후보" data-testid="invent-panel">
@@ -272,7 +275,7 @@ export function PlugPanel({ store, onError, children }: { store: DocumentStore; 
   const set = (nodeId: string, paramId: string, label: string) => ({
     begin: () => { const r = store.beginGesture(`plug-${nodeId}-${paramId}`, label); if (!r.ok) onError(r.error.message) },
     change: (v: number) => {
-      const tx = transaction([{ type: 'param.set', args: { nodeId, paramId, base: v } }], label)
+      const tx = transaction(paramSetOps(store, nodeId, paramId, v), label) // WORLD-TIME-4: 타임라인이 잡은 값이면 그 자리에 점도
       const r = store.getSnapshot().gesture ? store.updateGesture(tx) : store.dispatch(tx, { coalesceKey: `${nodeId}/${paramId}` })
       if (!r.ok) onError(r.error.message)
     },

@@ -1,0 +1,80 @@
+/* GN-NODES-01: 내장 Blender 노드 그래프 — 구조 보기의 .structure-canvas · .module-node 위에 필요한 것만 */
+.gn-canvas.structure-canvas { height: 560px !important; min-height: 320px !important; flex: none !important; margin: 8px 0; }
+.bl-canvas.gn-canvas.structure-canvas { height: 360px !important; }
+.gn-canvas .gn-reset { position: absolute; right: 8px; top: 8px; z-index: 5; font-size: 11px; min-height: 26px; }
+.module-node.gn-node { width: 230px; min-height: 0; padding: 0 0 6px; }
+.module-node.bl-node { width: 230px; min-height: 0; padding: 0 0 8px; }
+.module-node.bl-obj { width: 250px; }
+.module-node.gn-reroute { width: 60px; }
+.gn-node-head { padding: 6px 10px 4px; border-bottom: 1px solid var(--faint); background: rgba(120, 160, 200, .12); border-radius: 6px 6px 0 0; }
+.module-node .gn-node-head strong { margin: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn-node-head small { font-size: 10px; opacity: .75; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn-node-head button { min-height: 26px !important; padding: 2px 8px !important; font-weight: 600; }
+.gn-io .gn-node-head { background: rgba(120, 200, 150, .16); }
+.bl-obj .gn-node-head { background: rgba(220, 170, 90, .16); }
+.bl-out .gn-node-head { background: rgba(120, 200, 150, .16); }
+.bl-out > small { display: block; padding: 4px 10px; font-size: 10px; }
+.gn-muted { opacity: .55; border-style: dashed !important; }
+.gn-node-tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; padding: 3px 8px; font-size: 11px; }
+.gn-node-tools button, .gn-node-tools select, .bl-fields button, .bl-fields select { min-height: 22px !important; padding: 1px 5px !important; font-size: 11px; max-width: 120px; }
+.gn-node-tools label, .bl-fields label { display: inline-flex; gap: 3px; align-items: center; font-size: 11px; }
+.bl-fields { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 0; }
+.gn-row { position: relative; display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; font-size: 11px; }
+.gn-row.gn-out { justify-content: flex-end; }
+.gn-row.gn-in > span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn-row.gn-vec { flex-wrap: wrap; min-height: 52px; }
+.gn-vec-fields { display: flex; gap: 2px; width: 100%; }
+.gn-row input.gn-num { width: 72px; min-height: 20px !important; padding: 0 4px !important; font-size: 11px; }
+.gn-vec-fields input.gn-num { width: 33%; }
+.gn-row input[type=checkbox] { min-height: 14px !important; }
+.gn-row .react-flow__handle { width: 10px; height: 10px; border: 1px solid #111; }
+.gn-row.gn-out .react-flow__handle { background: #7c9; right: -5px; }
+.gn-row.gn-in .react-flow__handle { background: #c97; left: -5px; }
+.gn-canvas .react-flow__edge-path.gn-wire, .gn-canvas .gn-wire .react-flow__edge-path { stroke: #8ab; stroke-width: 2; }
+.gn-canvas .react-flow__edge-path.gn-wire.selected { stroke: var(--mock); stroke-width: 3; }
+.bl-parent-wire .react-flow__edge-path { stroke-dasharray: 5 4; stroke: #c9a; }
+.gn-wire-cut { position: absolute; pointer-events: all; width: 18px; height: 18px; min-height: 18px !important; padding: 0 !important; border-radius: 9px !important; font-size: 12px; line-height: 1; background: #20242c !important; color: #cde !important; opacity: .8; }
+.gn-wire-cut:hover, .gn-wire-cut:focus-visible { opacity: 1; background: #a44 !important; }
+.gn-frame { border: 1px dashed rgba(200, 200, 120, .5); background: rgba(200, 200, 120, .06); border-radius: 8px; pointer-events: none; }
+.gn-frame > span { position: absolute; left: 10px; top: 6px; font-size: 12px; color: #dda; font-weight: 600; }
+.gn-crumbs { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; font-size: 12px; margin: 6px 0; }
+.gn-crumbs button { min-height: 26px !important; padding: 2px 8px !important; }
+.gn-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+
+/* 끊기 ×가 노드 상자에 가려지지 않게: 선 라벨 층을 노드 층 위로(라벨 층 자체는 눌림을 안 받고 × 단추만 받음) */
+.gn-canvas .react-flow__edgelabel-renderer { z-index: 6; }
+.gn-canvas .gn-wire-cut { pointer-events: all; }
+/* MAT-NODES-01: 재질 노드 — 색 칸(색 고르기 + R·G·B·A 숫자) · Geometry Nodes | 재질 노드 전환 */
+.gn-color input.gn-swatch { width: 26px; min-width: 26px; height: 20px; min-height: 20px !important; padding: 0 !important; border: 1px solid var(--faint); background: none; }
+.gn-color input.gn-num { width: 22%; }
+.gn-row.gn-out.gn-vec { justify-content: flex-start; }
+.gn-kind-tabs { display: flex; gap: 4px; margin: 4px 0; }
+.gn-kind-tabs button[aria-selected=true] { border-color: var(--accent, #7ab); font-weight: 700; }
+/* MAT-NODES-02: 색 램프·곡선 칸(노드 상자 안 — 값 칸과 같은 숫자 칸) */
+.gn-ramp, .gn-curve { display: flex; flex-direction: column; gap: 3px; padding: 4px 10px; font-size: 11px; }
+.gn-ramp-bar { position: relative; height: 18px; border: 1px solid var(--faint); border-radius: 3px; cursor: copy; }
+.gn-ramp-stop { position: absolute; top: 12px; width: 12px; height: 12px; min-height: 12px !important; padding: 0 !important; margin-left: -6px; border-radius: 2px !important; background: #ddd !important; border: 1px solid #111 !important; cursor: ew-resize; touch-action: none; }
+.gn-ramp-stop[aria-pressed=true] { background: var(--accent, #7ab) !important; outline: 2px solid #fff; }
+.gn-ramp-bar + .gn-ramp-row { margin-top: 8px; }
+.gn-ramp-row { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.gn-ramp-row select, .gn-ramp-row button { min-height: 22px !important; padding: 1px 5px !important; font-size: 11px; }
+.gn-ramp-row button[aria-pressed=true] { border-color: var(--accent, #7ab); font-weight: 700; }
+.gn-ramp input.gn-num, .gn-curve input.gn-num, .gn-node-tools input.gn-num { width: 64px; min-height: 20px !important; padding: 0 4px !important; font-size: 11px; }
+.gn-curve-plot { width: 100%; height: 120px; background: rgba(0, 0, 0, .25); border: 1px solid var(--faint); border-radius: 3px; touch-action: none; cursor: crosshair; }
+.gn-curve-guide { stroke: rgba(255, 255, 255, .15); stroke-dasharray: 3 3; }
+.gn-curve-other { fill: none; stroke: rgba(180, 180, 180, .3); stroke-width: 1; }
+.gn-curve-line { fill: none; stroke: #9cf; stroke-width: 1.5; }
+.gn-curve-pt { fill: #ddd; stroke: #111; cursor: move; }
+.gn-curve-pt.sel { fill: var(--accent, #7ab); stroke: #fff; }
+.gn-why { color: #e99; }
+.gn-ramp .gn-color { width: 100%; }
+.gn-ramp .gn-color input.gn-num { width: 22%; min-width: 0; }
+.gn-ramp-bar { margin: 0 6px; }
+/* VIEW3D-05: GN 존 칸(Blender처럼 종류마다 색) */
+.gn-zone { border-style: solid; }
+.gn-zone-simulation { border-color: rgba(120, 170, 255, .6); background: rgba(90, 140, 255, .08); }
+.gn-zone-simulation > span { color: #9cc0ff; }
+.gn-zone-repeat { border-color: rgba(200, 130, 255, .6); background: rgba(170, 110, 255, .08); }
+.gn-zone-repeat > span { color: #d4a8ff; }
+.gn-zone-foreach { border-color: rgba(110, 220, 170, .6); background: rgba(90, 200, 150, .08); }
+.gn-zone-foreach > span { color: #9fe6c4; }

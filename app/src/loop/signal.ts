@@ -7,7 +7,20 @@
 
 /** seed → [0,1) 난수열 (mulberry32). */
 export function seededRandom(seed: number): () => number {
-  let a = (Math.floor(seed) >>> 0) || 1
+  return mulberry32((Math.floor(seed) >>> 0) || 1)
+}
+/**
+ * RUST-ON-01: seededRandom(seed)를 skip번 뽑은 뒤와 같은 난수열(mulberry32는 상태가 뽑을 때마다 상수만큼 늘어 — O(1)로 건너뜀).
+ * 입자 시뮬레이션을 JS 판 ↔ Rust 판 사이에서 옮길 때 숨은 상태(난수 위치)를 그대로 잇는 데 쓴다.
+ */
+export function seededRandomAt(seed: number, skip: number): () => number {
+  return mulberry32(mulberry32State(seed, skip))
+}
+/** 상태 a(u32)에서 이어 뽑는 mulberry32 — 다음 값은 a + 0x6d2b79f5에서 */
+export function mulberry32State(seed: number, skip: number): number {
+  return (((Math.floor(seed) >>> 0) || 1) + Math.imul((skip % 4294967296) >>> 0, 0x6d2b79f5)) >>> 0
+}
+function mulberry32(a: number): () => number {
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
     let t = a

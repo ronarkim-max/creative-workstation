@@ -5,6 +5,44 @@
 끝나면 이 목록에서 지우고 `STATUS_REGISTRY.md`를 고친다(이야기는 `CURRENT_STATE.md`).
 
 ## 사용자가 할 것
+- [ ] RUE P2(12-03 · `claude/rue-p2`): Pd 상자·섬(섬 = 트랙 하나 · 계약 자리) · 작품 안 정의(abstraction·[clone]) 앱 안 실행 = 진짜 Pd(D1-T05) · 옛 작품 자동 이전 + 실행 취소 한 칸 · 하나로 보기 Pd 계층 — 엔진 wasm 바뀜 → 독립 검토 대기(기록 PD 계획 §15)
+- [x] FAKE-TD-NET-01(11-22~23 무인 · `claude/fake-td-net`): 가짜 TD도 다른 망 사이 선을 안 이음 · Pick 시험 9개 Select TOP 경유 · 숨은 결함 둘 고침(사본 실험 Select가 원본을 읽음 · AI 짓기 TD 틀의 다른 망 선) · 파이썬 전체 297 통과(망 분리 안 — 7414 Frame 포함) → `claude/ui-r5`에 합치기 · PC: AI 짓기 TD 그림이 결과에 나오는지(CURRENT_STATE FAKE-TD-NET-01)
+
+- [ ] FLAKY-CHAIN(11-22 무인 · `claude/flaky-chain`): 진짜 종단 TRACE-01·CHAIN-01 부하 흔들림 원인 셋 고침(제품 BAR-STILL-01 보기 단추 30px 움직임 · 시험 TRACE-SIZE-01·PROFILE-FRESH-01) — 부하 중 5/5 → `claude/ui-r5`에 합치기 · 전체 `npm run check` · PC에서 결과 화면 도구가 숨은 채 '구조' 바로 누르기 확인 · 결정: BAR-STILL-01 코드로 처리(DECISION_REQUESTS 같은 이름)
+- [ ] PK-06 외부 다리 VM 몫(11-22 무인 · `claude/pk06`): 진짜 bpy로 다리 고르기 정답표 18/24 → 결함 둘 고쳐 24/24(인스턴스 주인 = `parent` · 컬렉션 원본) · 시험 8 — ui-r5에 합치기 · 남은 것: PC Windows Blender에서 실제 뷰포트 클릭(PC 묶음 10번)
+
+- [ ] PK-02·PK-18(11-22 무인 · `claude/pk0218`): 내장 Blender 길 — 새 장면 뒤 구조가 옛 장면을 붙잡던 것 · 가져오기 실행 취소 뒤 빠진 사본 · 짓는 도중 끊김을 '지었음'으로 보이던 것 고침 · 진짜 종단 2(고치기 전 실패 확인) → ui-r5에 합치기 · 전체 검사 · PC: Windows Blender File > New·장면 목록(기기 키트 3·4단계) · 결정: 끊기기 전 AI 장면 되살리기(DECISION_REQUESTS PK18-KEEP-MIDBUILD)
+- [ ] AI-MAX-LINK-01(11-22 무인 · `claude/ai-max-link`): 대화 → Max 값 잇기(그 부름 안에 지은 숫자 상자 · 보내기 노드) · Max MCP 줄에 월드 시계 받기 — 구현·VM 시험 끝 → ui-r5에 합침 · PC: 같은 대화로 다시(요청표 87) · 결정: Blender 면적 → Max 길 (가)/(나)/(다)(DECISION_REQUESTS)
+- [ ] BLEND-MAX-01(11-23 · `claude/blend-max` · 사용자 결정 ①(가)): 그물이 내장 Blender 잰 값(사이드카 지금 값)을 읽어 기존 Max 보내기 노드로 — 구현·VM 시험(단위 · e2e 가짜 사이드카+가짜 Max · 진짜 bpy+가짜 Max TCP) 끝 · PC: 진짜 Max 숫자 상자(요청표 92) · 소리 엔진은 이 값을 아직 안 받음(그물만)
+
+- [ ] LIVE-REATTACH-01(11-22 무인 · `claude/live-reattach`): Live 장치에도 MAX-REATTACH-01 지킴이(cw_live.js alive 감시 · 장치 다리 상자 `@restart 1`) 구현·VM 시험 끝 → ui-r5에 합치기 · PC: 새 CW Bridge.amxd를 넣은 뒤 Live 켜 둔 채 앱만 껐다 켜기 확인(요청표 89)
+- [ ] MAX-REATTACH-01(11-22 무인 · `claude/max-reattach`): 다리 js 멈춤 막기·[js] 지킴이·`@restart 1` 구현·VM 시험(진짜 Node 자식 프로세스 + 진짜 7424) 끝 → ui-r5에 합침 · PC: 지금 Max는 `script start` 한 번(요청표 85) · 업데이트 뒤 Max 켜 둔 채 앱만 껐다 켜기 확인 · Live 장치(CW Bridge.amxd)는 같은 지킴이 아직 없음
+
+- [ ] CW-906·CW-903(11-22 무인 · `claude/cw906-checker` · R4 남은 일 8번): 점검기 맹점 둘 보강(REACH-RATIO-01) · 새로 잡힌 배치 결함 둘(Result 뒤로 도는 선 · 법칙 간격) 고침 · Mapping·TD 값 칸 공통 숫자 칸 → ui-r5에 합치기 · 전체 검사 · PC에서 새 실행본 화면 점검 다시(요청표 84) · 남음: CSS 중복 정리(디자인 확인과 함께) · `keyboardAll`·두 모니터·2시간(사람 칸)
+- [ ] I118 1~2단계(#118, 11-22 무인): 점 밀어내기 CPU 기준 · WGSL compute·draw · CPU↔GPU 대조(SwiftShader 차 0) · CPU 대체 표시 구현·VM 시험 끝(`claude/i118-particles`) → ui-r5에 합치기 · 전체 검사 · Windows 실제 GPU 1만 실측(요청표 83) · 3단계 VM 몫 부분(11-23 `claude/i118-step3`: 노드·결과 보기·Undo·저장·월드 레인·늦은 답/세대/손실/해제) · 남은 것: 결과에서 입자 고르기·상태 포착·재생·오디오 전후·ui-r5 합치기 · Three.js TSL 비교 확인(DECISION_REQUESTS I118)
+- [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — 고칠지) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
+
+- [ ] OPEN-BLEND-NEAR-01(11-22 무인 · `claude/open-blend-near`): 작품 파일 옆 같은 지문 .blend를 열 때 가져옴 — 구현·진짜 종단 통과 → `claude/ui-r5`에 합침 · PC에서 작품 파일+.blend 한 폴더로 「조수정」 열기 확인 · 형제 폴더 판단(DECISION_REQUESTS)
+- [ ] SOAK-01(11-25 · `claude/core-soak`): 장시간 구동 틀·VM 짧은 판 통과·SOAK-NOTE-TEXT-01 고침 → 합침 · PC 설치본에서 CW_SOAK로 소리 시험 작품 60분(CURRENT_STATE SOAK-01 '켜는 법') · 그다음 조수정(내장 Blender·그물) 같은 틀
+- [ ] PERF-LINK-01(11-22 무인 · `claude/perf-link`): 잇기 한 바퀴·화면 멈춤 고침·진짜 종단 단언 끝 → `claude/artwork-tidewell`(또는 ui-r5)에 합침 · PC(GPU)에서 Tidewell 재생 중 3D 갱신·화면 멈춤 확인 · 재생 중 월드 프레임 2.5 s 간격(ASSUMPTION PERF-FRAME-BUSY) 괜찮은지
+- [ ] ART-TIDEWELL-01 통합(11-22 무인 · `claude/art-int`): 작품 파일·진짜 종단·WAV 끝 → `claude/artwork-tidewell`에 합침 · PC에서 작품 파일 열고 TD·Max·AI 확인(요청표 81) · 판단 둘: 성능 병목(잇기마다 장면 전체 메시 — **PERF-LINK-01로 고침**, 위 줄) · 박 봉우리가 확률로 안 들린 박도 따를지(ARTWORK 6-I 결함 2·7)
+- [ ] ART-TIDEWELL-01 TD + TD-BACK-01(11-22 무인): TD 빌드 글·GLSL·되돌림 길 구현·시험 끝(`claude/art-td`) → `claude/artwork-tidewell`에 합침 · PC 진짜 TD에서 빌드 글 실행 + 밝기 → Max 잔향 확인(요청표 80) · "코드로/기능으로" 답(DECISION_REQUESTS TD-BACK-01)
+
+- [ ] I119-A·B(#119, 11-22 무인): 지연 사건 짝짓기·포트 한 표·같은 대상 재연결 구현·VM 시험 끝(`claude/i119-latency-ports`) → ui-r5에 합치기 · 전체 검사 · Windows·TD·Max 지연 실측(요청표 82) · 11-23 `claude/i119-rest`: TD·창 Blender·Max 다리가 안정 ID를 줌 + 그물 판 미해결 줄에 '바로 다시 고르기' 단추(VM 시험) — 남음: TD·Max 실앱 확인(요청표 91) · 내장 Blender GN 잇기 판의 다시 고르기 단추 · Live 다리 ID · 사건 장부를 진단 화면에
+- [ ] LAT-COMP-01(11-25 `claude/core-lat`): 앱별 지연 재기·보정(공통 시간표 칸 안 · 기본 끔) 구현·VM 시험 끝 → ui-r5에 합치기 · PC 재기·귀 확인(요청표 94) · 저장 자리 결정(95) · 공통 예약 TD 실행기 확인 없이 보냄(왕복 안 쌓임) 물을 것
+- [ ] MAT-NODES-01(11-21 19:09): 재질 노드 그래프 구현·시험 끝(`claude/mat-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 숫자 설정·색 램프·이미지·안쪽 그룹 편집은 안 함
+- [ ] MAT-NODES-02(11-22): 색 램프·곡선 점·숫자/참거짓 설정 편집 구현·시험 끝(`claude/mat-nodes-2`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 진짜 Electron 종단에 램프·곡선 단계 더하기 · 램프·곡선 노드 빼기/더하기·곡선 tone/level·GN 화면 편집은 안 함
+- [ ] NO-SOLARPUNK-01(11-21 19:09): 솔라펑크 예제·세계수 제거 끝(`claude/no-solarpunk`) → ui-r5에 합치기 · 전체 검사 · 새 시험 짓기(probe-build)를 실제 Blender·TD·Max에서 한 번(요청표 77)
+- [ ] GN-NODES-01(11-21 15:26): 구현·시험 끝(`claude/gn-nodes`) → ui-r5에 합침 · 전체 검사 · PC에서 눈으로 · 재질 노드 그래프는 안 함
+- [ ] WORLD-TIME-4(11-21 19:09 "아직 안된것 일단 구현하고"): 타임라인이 잡은 값 표시(노브·노드 카드 ⏱·그 레인으로) · 손 고침 = 그 자리에 점(ASSUMPTION WORLD-LANE-TOUCH — 사용자 확인 대기) · 쉬기 · 여러 점 편집·곡선·복사/붙이기·눈금 · 진짜 libpd/진짜 UDP 검증 구현·시험 끝(`claude/world-time-4`). 남음: ui-r5 합치기 · 전체 검사 · PC 확인 목록(CURRENT_STATE) · 장면 막대·XY·AI 값 바꾸기의 점 넣기.
+- [ ] WORLD-TIME-01(11-21 15:27): 시계·따라가기·타임라인 칸·값 레인·편곡 잇기 구현·시험 끝(`claude/world-time`) → ui-r5에 합치기 · 전체 검사 · PC에서 TD·Max·Blender가 따라가는지(요청표 76)
+- [ ] ARRANGE-3(11-22): 여러 클립 트랙 사이 같이 옮기기 · 여러 클립 복제 · 클립 이름 · 편곡 길이 레인 확대 구현·시험 끝(`claude/arrange-3`) → ui-r5에 합치기 · 전체 검사 · @realtime 편곡 e2e를 조용한 기계에서 다시 · PC 확인
+- [ ] ARRANGE-2(11-21 19:09): Claude의 시퀀서 짓기(app_music) · 앞 자르기 · 트랙 사이 옮기기 · 여러 클립 · 편곡 길이 오토메이션 구현·시험 끝(`claude/arrange-2`) → 합치기 → PC에서 진짜 Claude로 확인(남음)
+- [ ] ARRANGE-01(11-21 15:27): 모델·엔진·편곡 화면 구현·시험 끝(`claude/arrange`) → 합치기(월드 타임라인 seek 잇기) · 전체 검사 · 남은 것(AI 단계 말 · 레인 늘리기 · 왼쪽 끝 · 트랙 사이) · 사용자 청취(요청표 75)
+- [ ] VIEW3D-04(11-21 19:09): 돌리기·크기 손잡이 · 여러 물체 함께 고치기 · 머리글 잘림 — 구현·시험 끝(`claude/view3d-4`) → ui-r5에 합침 · 전체 검사 · PC 확인
+- [ ] VIEW3D-01(11-21 15:26): 구현·시험 끝(`claude/view3d`) → 합침 · 전체 검사 · PC에서 화질·둘러보기·G/R/S 확인
+- [ ] SPEED-PAR-01(11-21 14:50): 구현·시험(fake) 끝(`claude/speed-par`) → 합치기 · PC에서 진짜 Claude 여럿이 동시에 짓는지·시간
+- [ ] SPEED-SLIM-01(11-21 14:50): app_recipe·요청 줄이기 구현·시험(fake) 끝(`claude/speed-slim`) → 합치기 · PC에서 첫 결과까지 걸린 시간 재기
 - [ ] PHYS-TO-MAX-01 뒤: 실제 Max 9에서 `evidence/PHYS2MAX-20261118/maxpat/*.maxpat`을 열어 gen~ 값이 Max 뜻 모형과 같은지(PC) · 앱 안 내장 Blender 장면에서 바로 "Max로 다시 짓기" 길(화면 — FIX-OR-FEATURE-01로 물을 것) · 사람이 만든 실제 .blend로 재기
 - [ ] ISOLATE-01·COMBINE-01 뒤: 사람이 만든 실제 복잡한 Max·Blender 작품으로 원리 분리 재기 · 잘라 낸 .maxpat을 실제 Max에서 열기(PC) · 형상·필드 노드까지 · "원리 하나만 잘라 내기" 칸 낱말·자리 사용자 확인(ASSUMPTION) · 결합 전용 화면이 필요한지(FIX-OR-FEATURE-01)
 - [ ] MAX-FEEDBACK-01 뒤: 실제 Max에서 같은 패치의 수열을 재서 Max 뜻 모형과 대조(PC) · "되먹임 고리 옮기기" 칸의 자리·낱말·기본 입력/그림 식 사용자 확인(ASSUMPTION) · 내장 Blender 장면으로 바로 들여오기 · Windows 묶인 Blender에서 `gn_feedback_from_spec.py` 한 번 — 근거 `evidence/MAXFB-20261118/`
@@ -27,6 +65,21 @@
 - [ ] 확인에서 안 된 칸 고치기
 
 ## Claude — 지금 (승인 범위)
+- [ ] RUST-PART-01(`claude/rust-perf`): 입자 Rust 판 wasm 짓기·wasm 차등(`particles-diff.ts --wasm`)·벤치 — **BLOCKED**(wasm32 대상 내려받기 403, 질문 Q-RUST-1) · form3d(잇지 않음 — 목표 미달)·push-field(스위치 기본 끔) 끝 · 남은: push wasm 차등 도구(--wasm)·Electron 안 확인
+- [ ] CODE-MODE-HYBRID-01 CM-02~08(CM-00 PARTIAL · CM-01 PASS — `claude/cm-core`) · 단계별 상태는 [CODE_MODE_STATUS_20261125.md](CODE_MODE_STATUS_20261125.md)
+- [ ] AI-BLEND-KEEP-01(11-22 무인 · R4 남은 일 5번 · `claude/fix-ai-blend-keep`): AI가 MCP로 고친 Blender 장면을 부름 끝에 새 사본으로 떠 둬 작품에(`blend.keep` 한 칸) — 재현·고침·단위·e2e·진짜 bpy·진짜 Electron 종단 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · PC에서 진짜 Claude로 첫 짓기 → 저장 → 다시 열기 · 남은 것: 부름 도중 사이드카가 죽으면 그때까지의 MCP 고침 잃음 · 떠 둔 사본 정리
+- [x] PC-CARD-01 · PC-SMALLBOX-01(11-22 · `claude/pc-fix-card-box`): 동시 짓기 카드 MCP 줄(늦게 끝난 프로그램별 부름 기록이 덮음 · off 빠짐) · TD 그림 앞 작은 칸 겹침 — 고침·desktop·단위·e2e 2 → PC 사람 확인은 다음 업데이트 파일 뒤
+- [x] PC-PART-01(11-22 · `claude/pc-part` · 코드로 — 사전 구두 승인): 앱별 부름이 시간 안에 끝 답을 못 줘도 MCP로 고친 것이 있으면 '실패 — 못 지음' 대신 '일부 지음 · 시간 다 됨 — MCP로 N번 고침(남김 · 실행 취소로 되돌림)' · Pd만 고친 부름도 카드 실행 취소가 되돌림 — 단위·e2e(가짜 다리)·desktop 끝 → PC 사람 확인은 다음 업데이트 파일 뒤
+- [ ] FIX-MULTI-LANE(11-22 무인 · R4 남은 일 7번 · `claude/fix-multi-lane`): 부모·자식 이중 적용 · 장면 막대/XY/AI가 레인 값을 고칠 때 점 — 고침·단위·e2e·진짜 bpy 끝 → ui-r5에 합침 · 전체 `npm run check` · 다음 업데이트 파일 · 남은 길(버전 가져오기·실험 채택·박자 적용)은 같은 alsoOps로
+- [ ] STAB-MUSIC-185(11-22 무인 · `claude/stab-185`): 원인 확정·고침·단위 회귀 시험 끝 → ui-r5에 합침 · 전체 `npm run check` · 진짜 종단 #112를 부하 때 여러 번 · 다음 업데이트 파일에 넣음
+- [ ] KEEP-BUILT-01 · FIRST-SCENE-EMPTY-01 · PICK-APPS-OFF-01(11-21 14:36): 구현·시험(단위·e2e) 끝 → P22 업데이트 · PC에서 5분 짓기 결과가 뜨는지(빈 장면에서 · 뺀 Max 안 보임)
+- [ ] AI-TIME-5MIN-01(11-21 12:09): 구현·시험(fake) 끝 → 전체 검사 · 업데이트 · PC에서 5분 안에 답이 뜨는지
+- [ ] PICK-APPS-01(11-21 12:07): 구현·시험(fake) 끝(`claude/pick-apps`) → 합치기·전체 검사 · 업데이트에 넣기 · PC에서 Max를 끈 채 Max 체크 → 짓기 카드가 긴 부름 전에 묻는지 확인 · 이번 45분 실패의 Max 연결 원인은 따로 조사
+- [ ] LIVE-BUILD-01(11-21 09:20 "둘 다"): 구현·시험(e2e-fake) 끝(`claude/live-build`) → ui-r5에 합침 · 전체 검사 · 다음 업데이트 파일에 넣음 · PC에서 진짜 Claude로 첫 짓기를 하며 장면·노드가 짓는 동안 생기는지, 끊겨도 남는지 확인
+- [ ] TD-TOKEN-01(11-21 09:51): 구현·시험(fake) 끝 → 합치기·전체 검사 · 업데이트에 넣기 · PC 확인(한 번 허가 → 앱 다시 켬 → 창 없이 연결 · USER_ACTION_QUEUE 72)
+- [ ] BLEND-QUALITY-01(11-21 09:22 "일반 블렌더에서 보는 것처럼"): 구현·시험 끝(`claude/blend-quality`) → 합치기·전체 검사 · PC에서 GTX 1660으로 Solid→EEVEE 화질·시간 눈으로 확인
+- [ ] AI-SHOW-BLEND-01·AI-DEEP-01·AI-ATTACH-01(11-20 23:03): 구현·시험(e2e-fake) 끝 → 전체 검사 · P19 설치본 · PC에서 진짜 Claude로 첨부+깊게 짓기 한 번 확인(결과 화면 전체에 Blender) · 남은 한계였던 'AI가 MCP로 장면을 직접 고친 것이 다시 열면 사라짐'은 AI-BLEND-KEEP-01에서 고침(위 줄)
+- [ ] AUTO-OPEN-01(11-21 09:26): 앱 켤 때 TD·Max도 켜기(기본 켬·끌 수 있음 · 이미 켜져 있으면 두 번째 창 없음) + Claude 부르기 전 깨우기(최대 45초) + 고르기 안내 글 — 단위·e2e 통과 · 남은 것: 전체 검사 · 업데이트 묶음 · PC 확인(요청표 71)
 - [ ] AI-R4-01 뒤 남은 것(11-18): CW-706 원문 TEST 01~04를 실제 TD·Max·Blender에서(요청표 55 뒤) · PK-12를 실제 앱 화면에서 고른 소리·그림으로 · 군당 3~5회 반복 · #114 고친 판(3f26d57)을 실제 모델로 다시 · 결정 대기: 식 그림의 상태 줄 거절을 AI 설명에 밝힐지 / 60,000자 넘는 작품의 AI 읽기(`evidence/AI-R4-20261118/README.md`)
 - [ ] R0-NOTICE-SWALLOW-01 뒤 전체 `npm run check` 한 번(고친 뒤에는 focused만 돌림) · Codex가 R0-STATE-FEEDBACK-01 판정을 재현 근거로 다시 볼지 결정
 - [ ] **R0-PICK-TRACE-01 PT05**(PC에서 도는 세션): 이 커밋으로 네이티브 묶음 다시 만들기 → 공장 Blender에서 Cube 고르기 → "구조에서 보기" → /Cube가 골라져 값이 바로 보이는지 전후 사진 → 손 고르기 → 다시 요청. 순서 `pk-reports/R0-PICK-TRACE-01.md` "PT05 재개 순서". 코드·unit·브라우저는 제출됨(Codex 검토 대기)
@@ -60,9 +113,10 @@
 - [ ] Blender가 뒤 프로세스로 자람 프레임 미리 그리기 + TD 실시간 효과(고칠 때만 다시 그림)
 - [ ] 프레임 드랍 원인(TD 프레임마다 JPEG) 재기 · 줄이기
 - [ ] TD 시작 파일 다리 갱신 · 전체 검사·시험 목록 복구
-- [x] TREE-01 세계수(Blender 3D·TD 움직임·이펙트·Max 소리) — 실제 PC에서 잇기 11개 돎
+- [x] TREE-01 세계수(Blender 3D·TD 움직임·이펙트·Max 소리) — 실제 PC에서 잇기 11개 돎 · **2026-11-21 사용자 지시로 제품·데이터에서 지움(NO-SOLARPUNK-01)**
 - [ ] TREE-01 남은 것: 스크립트 실행을 MCP로 · 품질 다듬기 · Max 소리 귀로 확인 · Blender 최소화 때 그림 멈춤
 - [x] MESH-01 네 프로그램 그물(서로 움직임) — 실제 PC에서 Blender·TD·Max 고리 확인
+- [x] MESH-EMBED-01 그물의 Blender 몫을 앱 안 Blender 장면(노출 GN 입력 몰기 + 사이드카 잰 값)으로 — VM 진짜 bpy 종단 통과 · PC 확인 대기(CURRENT_STATE 같은 이름 절)
 - [ ] MESH-01 남은 것: LIVE-HANG(Live로 보내면 멈춤, 실제 세 번 — 지금 Live는 받기만) 원인 찾기 → Live 보내기 되살리기 · 결과 화면에 다른 판이 겹침 · Blender 받기는 구조(1초)로 느림 → Blender 값 빠른 길 · 판에서 잇기 더하기(지금은 구조 화면에서 노드로) · Claude가 그물을 짓게(받기·보내기를 AI 노드 목록에)
 - [x] FOUR-01 네 프로그램 한 작품 + TD 합친 화면 위 고르기·뜯기·결합(실제 PC 2026-11-08 16:20)
 - [ ] FOUR-01 남은 것: "같이 받는 것" 체크 유지 · TD 시작 파일(CW_Start) 새 /cw_probe로 다시 설치(사용자 TD에서) · 앱 그림→TD를 작품 설정으로 저장할지(사용자 확인) · Claude가 외부 프로그램 노드까지 골라 짓기(AI 노드 목록에 외부 연결)

@@ -48,7 +48,17 @@ DENY_NAMES = frozenset({
     'unpack', 'export_scene', 'export_mesh', 'export_anim', 'import_scene', 'import_mesh', 'import_image', 'reload', 'texts',
 })
 MAX_CODE = 64 * 1024
-MAX_ENTRIES = 32
+MAX_ENTRIES = 32        # 하나씩 되돌릴 수 있는 기록(기록마다 실행 전 장면 사본) — 체크포인트 없는 쓰기용(올리지 않음). Code Mode run·직접 MCP AI 부름은 아래 체크포인트를 씀.
+# CMO-BTX(사용자 11-25 18:18 결정 2 "코드로" — 한도 늘리기 금지): Code Mode run 하나 = 체크포인트(pin) 하나.
+# 11-26 06:0x 사용자 '코드로': 직접 MCP AI 부름 하나도 같은 체크포인트(desktop/blender-checkpoint.cjs callCheckpoint — 부름 시작 pin · 끝 keep · 되돌리기 restore).
+#  - run 시작 때 장면 사본 1개(pin)를 떠 두고, 그 run이 끝날 때까지 기록 번호가 from 이상인 쓰기는 **사본을 따로 뜨지 않고**(저장 효율)
+#    기록(전후 지문·code_sha)만 남김 → 내부 변경이 32·100·수백 번이어도 시작 상태로 한 번에 돌아감(restore).
+#  - 내부 변경 횟수(run 안 쓰기 수)와 사용자 Undo 횟수(채택한 run 수 = 남겨 둔 kept pin 수)를 나눔.
+#  - 덮어 쓰지 않는 한도(복구 보장 못 하면 시작 전 거절·중간 안전 중단): 열린 pin 4개(lock이 보통 1개만 허락) · run 하나 안 쓰기 MAX_TX_ENTRIES ·
+#    채택한 run 되돌리기(Ctrl+Z)용 kept pin MAX_KEPT_PINS(넘으면 가장 오래된 것의 Ctrl+Z가 '못 되돌림'으로 정직하게 거절됨 — 조용히 틀리지 않음).
+MAX_OPEN_PINS = 4
+MAX_TX_ENTRIES = 5000
+MAX_KEPT_PINS = 32
 
 
 def check_code(code):
@@ -164,6 +174,15 @@ class McpSocket:
                 if len(buf) > 4 * MAX_CODE:
                     conn.sendall(json.dumps({'status': 'error', 'message': '명령이 너무 커요'}).encode())
                     break
+                if b'\0' in buf:  # D1: Blender Lab MCP 1.0.3(설치한 blender-lab-server) 말 — 아래 lab_command
+                    line, _sep, buf = buf.partition(b'\0')
+                    try:
+                        cmd = json.loads(line.decode('utf-8'))
+                    except ValueError:
+                        cmd = None
+                    answer = lab_answer(self._ask(lab_command(cmd)))
+                    conn.sendall(json.dumps(answer, ensure_ascii=False, default=str).encode('utf-8') + b'\0')
+                    continue
                 try:
                     cmd = json.loads(buf.decode('utf-8'))
                 except ValueError:
@@ -198,31 +217,67 @@ class McpJournal:
     def __init__(self, bpy, describe, state_hash):
         self.bpy, self.describe, self.state_hash = bpy, describe, state_hash
         self.dir = tempfile.mkdtemp(prefix='cw-mcp-journal-')
-        self.entries = []   # {id, at, before, after, ok, code_sha, note}
+        self.entries = []   # {id, at, before, after, ok, code_sha, note, pin?}  (_path = 실행 전 사본 — pin이 덮는 기록은 None)
         self.next = 1
+        self.pins = {}      # pin id -> {id, from, hash, scene, state: 'open'|'kept', at, label, _path}
+        self.next_pin = 1
 
     def scene_hash(self):
         return self.state_hash(self.describe(self.bpy.context.scene))
 
+    def _save_copy(self, path):
+        self.bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, copy=True, compress=False, relative_remap=True)
+
+    def open_pin(self):
+        '''지금 열린 pin 중 가장 오래된 것(그 from 뒤 기록은 이 pin이 덮음)'''
+        opens = [p for p in self.pins.values() if p['state'] == 'open']
+        return min(opens, key=lambda p: p['from']) if opens else None
+
+    def covered(self):
+        '''열린 pin이 덮는 기록 수(run 안 쓰기 수)'''
+        p = self.open_pin()
+        return sum(1 for e in self.entries if p is not None and e['id'] >= p['from'])
+
     def keep(self):
+        '''execute_code 직전: 기록 번호를 받고, 열린 pin이 없을 때만 실행 전 장면 사본을 뜸(pin이 있으면 pin이 시작 상태를 지킴)'''
         eid = self.next
         self.next += 1
+        if self.open_pin() is not None:
+            return eid, None
         path = os.path.join(self.dir, 'before-%d.blend' % eid)
-        self.bpy.ops.wm.save_as_mainfile(filepath=path, check_existing=False, copy=True, compress=False, relative_remap=True)
+        self._save_copy(path)
         return eid, path
 
     def record(self, eid, path, before, after, ok, code, note):
-        self.entries.append({'id': eid, 'at': time.time(), 'before': before, 'after': after, 'ok': ok,
-                             'code_sha': hashlib.sha256(code.encode('utf-8')).hexdigest()[:16], 'note': note[:300], '_path': path})
-        while len(self.entries) > MAX_ENTRIES:
-            old = self.entries.pop(0)
-            try:
-                os.remove(old['_path'])
-            except OSError:
-                pass
+        p = self.open_pin()
+        e = {'id': eid, 'at': time.time(), 'before': before, 'after': after, 'ok': ok,
+             'code_sha': hashlib.sha256(code.encode('utf-8')).hexdigest()[:16], 'note': note[:300], '_path': path}
+        if p is not None and eid >= p['from']:
+            e['pin'] = p['id']
+        self.entries.append(e)
+        # 오래된 기록 버리기: pin이 덮는 기록(열린 pin의 from 이상)은 run이 끝날 때까지 기록(작음)을 남김 — rollback이 '내 쓰기·남의 쓰기'를 가르려고.
+        # 사본 파일이 있는 기록만 MAX_ENTRIES를 셈(직접 MCP 부름 되돌리기 칸 — 예전 그대로).
+        keep_from = p['from'] if p is not None else None
+        while True:
+            files = [x for x in self.entries if x['_path']]
+            olds = [x for x in self.entries if keep_from is None or x['id'] < keep_from]
+            if len(files) <= MAX_ENTRIES and (keep_from is not None or len(self.entries) <= MAX_ENTRIES):
+                break
+            if not olds:
+                break
+            old = olds[0]
+            self.entries.remove(old)
+            if old['_path']:
+                try:
+                    os.remove(old['_path'])
+                except OSError:
+                    pass
 
     def public(self):
         return [{k: v for k, v in e.items() if not k.startswith('_')} for e in self.entries]
+
+    def public_pins(self):
+        return [{k: v for k, v in p.items() if not k.startswith('_')} for p in sorted(self.pins.values(), key=lambda p: p['id'])]
 
     def revert(self, eid):
         '''Scene back to just before entry eid; later entries are dropped. `opened` = the managed copy's path (kept as is).'''
@@ -230,16 +285,113 @@ class McpJournal:
         if idx is None:
             return None
         entry = self.entries[idx]
+        if not entry['_path']:
+            return {'error': 'covered', 'pin': entry.get('pin')}  # run 안 기록 — 하나씩 못 되돌림(run 체크포인트로 통째로)
         # the scene in memory becomes the snapshot; the sidecar keeps `opened` (the managed copy) as the save target — save names the path
         self.bpy.ops.wm.open_mainfile(filepath=entry['_path'], load_ui=False, use_scripts=False)
         dropped = self.entries[idx:]
         self.entries = self.entries[:idx]
         for e in dropped:
-            try:
-                os.remove(e['_path'])
-            except OSError:
-                pass
+            if e['_path']:
+                try:
+                    os.remove(e['_path'])
+                except OSError:
+                    pass
         return {'reverted': eid, 'dropped': [e['id'] for e in dropped], 'hash': self.scene_hash(), 'expected': entry['before']}
+
+    # ---------- CMO-BTX: run 체크포인트
+    def pin(self, scene, label=''):
+        '''run 시작: 지금 장면 사본 1개. 못 뜨면 예외(→ run을 시작하지 않음 — 복구를 보장 못 하면 시작 전 거절).'''
+        if sum(1 for p in self.pins.values() if p['state'] == 'open') >= MAX_OPEN_PINS:
+            raise RuntimeError('열린 run 체크포인트가 이미 %d개예요 — 끝난 run을 먼저 정리해야 시작해요' % MAX_OPEN_PINS)
+        pid = self.next_pin
+        self.next_pin += 1
+        path = os.path.join(self.dir, 'pin-%d.blend' % pid)
+        h = self.scene_hash()
+        self._save_copy(path)
+        if not os.path.isfile(path) or os.path.getsize(path) <= 0:
+            raise RuntimeError('체크포인트 파일을 못 썼어요')
+        self.pins[pid] = {'id': pid, 'from': self.next, 'hash': h, 'scene': scene, 'state': 'open', 'at': time.time(),
+                          'label': str(label)[:120], '_path': path}
+        return {'pin': pid, 'from': self.next, 'hash': h}
+
+    def tx_full(self):
+        return self.open_pin() is not None and self.covered() >= MAX_TX_ENTRIES
+
+    def restore(self, pid, scene, only_kept=False):
+        '''장면을 pin 때로(사본을 다시 엶). pin 뒤 기록은 버림. 다른 장면(열린 사본이 다름)의 pin은 거절.'''
+        p = self.pins.get(pid)
+        if p is None:
+            return None
+        if only_kept and p['state'] != 'kept':
+            return {'error': 'not-kept'}
+        if p['scene'] != scene:
+            return {'error': 'other-scene'}
+        self.bpy.ops.wm.open_mainfile(filepath=p['_path'], load_ui=False, use_scripts=False)
+        dropped = [e for e in self.entries if e['id'] >= p['from']]
+        self.entries = [e for e in self.entries if e['id'] < p['from']]
+        for e in dropped:
+            if e['_path']:
+                try:
+                    os.remove(e['_path'])
+                except OSError:
+                    pass
+        # 이 pin 뒤에 만든 pin(같은 장면 위 나중 run)은 이제 가리키는 상태가 사라짐 → 버림
+        for q in [q for q in self.pins.values() if q['id'] > pid]:
+            self.unpin(q['id'])
+        return {'restored': pid, 'dropped': len(dropped), 'hash': self.scene_hash(), 'expected': p['hash']}
+
+    def keep_pin(self, pid):
+        '''채택: 열린 pin을 사용자 Undo(Ctrl+Z) 한 칸으로 남김. 남긴 pin이 MAX_KEPT_PINS를 넘으면 가장 오래된 것부터 지움(그 Ctrl+Z는 정직하게 거절됨).'''
+        p = self.pins.get(pid)
+        if p is None:
+            return None
+        p['state'] = 'kept'
+        self._compact(p)
+        kept = sorted([q for q in self.pins.values() if q['state'] == 'kept'], key=lambda q: q['id'])
+        gone = []
+        while len(kept) > MAX_KEPT_PINS:
+            gone.append(kept.pop(0)['id'])
+            self.unpin(gone[-1])
+        return {'kept': pid, 'dropped': gone}
+
+    MAX_SUMMARY_SHAS = 500
+
+    def _compact(self, p):
+        '''끝난(남긴) 체크포인트가 덮는 기록을 한 줄 요약으로(11-26 직접 MCP AI 부름): 끝난 뒤 기록 칸(MAX_ENTRIES)에 밀려 사라지면 되돌리기 전
+        기록 사슬·남의 쓰기 검사를 못 하므로 — 요약 = 첫 before·마지막 after·안의 사슬 끊김(gaps)·code_sha 목록(많으면 shas_more).
+        다른 열린 체크포인트가 있으면(그 run이 아직 도는 중 — 그 기록을 삼키면 안 됨) 하지 않음.'''
+        if any(q['state'] == 'open' for q in self.pins.values()):
+            return
+        rng = [e for e in self.entries if e['id'] >= p['from']]
+        if len(rng) < 2 or any(e['_path'] for e in rng):
+            return
+        gaps, shas, more = [], [], False
+        for i, e in enumerate(rng):
+            gaps.extend(e.get('gaps') or [])
+            if i and e['before'] != rng[i - 1]['after']:
+                gaps.append(e['id'])
+            more = more or bool(e.get('shas_more'))
+            for h in (e.get('shas') if 'shas' in e else [e['code_sha']]):
+                if h not in shas:
+                    shas.append(h)
+        if len(shas) > self.MAX_SUMMARY_SHAS:
+            shas, more = [], True
+        last = rng[-1]
+        summary = {'id': last['id'], 'at': last['at'], 'before': rng[0]['before'], 'after': last['after'], 'ok': all(e['ok'] for e in rng),
+                   'code_sha': None, 'shas': shas, 'shas_more': more, 'gaps': gaps, 'count': sum(e.get('count', 1) for e in rng),
+                   'note': '체크포인트 %d 안 쓰기 %d번(요약)' % (p['id'], len(rng)), 'pin': p['id'], '_path': None}
+        self.entries = [e for e in self.entries if e['id'] < p['from']] + [summary]
+
+    def unpin(self, pid):
+        p = self.pins.pop(pid, None)
+        if p is None:
+            return None
+        try:
+            os.remove(p['_path'])
+        except OSError:
+            pass
+        return {'unpinned': pid}
 
     def dispose(self):
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -270,6 +422,21 @@ def object_info(bpy, name):
     return info
 
 
+def lab_command(cmd):
+    '''D1(12-02): Blender Lab MCP 1.0.3(blmcp send_code)의 {"type": "execute", "code", "strict_json"} → 같은 검사·기록 길(execute_code).
+    그 밖의 모양은 그대로(run_command가 이유와 함께 거절).'''
+    if isinstance(cmd, dict) and cmd.get('type') == 'execute':
+        return {'type': 'execute_code', 'params': {'code': cmd.get('code')}}
+    return cmd
+
+
+def lab_answer(a):
+    '''우리 답 {"status": "success"|"error"} → Lab 말 {"status": "ok"|"error", "result"|"message"}(나머지 칸은 그대로).'''
+    if isinstance(a, dict) and a.get('status') == 'success':
+        return {**a, 'status': 'ok'}
+    return a
+
+
 def run_command(bpy, journal, cmd):
     '''Main thread: one MCP command → reply (blender-mcp wire format).'''
     kind, params = cmd.get('type'), cmd.get('params') or {}
@@ -283,6 +450,8 @@ def run_command(bpy, journal, cmd):
             why = check_code(code)
             if why:
                 return {'status': 'error', 'message': why}
+            if journal.tx_full():  # CMO-BTX: run 하나 안 쓰기 상한 — 실행 전에 멈춤(장면 그대로 · 체크포인트로 전부 되돌릴 수 있음)
+                return {'status': 'error', 'message': '이 run(Code Mode run 또는 AI 부름 하나) 안 Blender 쓰기가 %d번에 닿았어요 — 더 쓰지 않고 멈춤(시작 상태로 되돌릴 수 있음). 반복은 Blender 안 bpy 한 번(batch.exec)으로 묶어 주세요' % MAX_TX_ENTRIES, 'tx_full': True}
             before = journal.scene_hash()
             eid, path = journal.keep()
             out = io.StringIO()

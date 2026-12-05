@@ -41,8 +41,11 @@ test.beforeAll(() => {
 async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await _electron.launch({ executablePath: join(ELECTRON_DIR!, 'electron'),
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', appDir],
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '', CW_BLENDER_SIDECAR: out.wrapper as string } as Record<string, string> })
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '', CW_BLENDER_SIDECAR: out.wrapper as string, CW_TEST_BLEND: here('./assets/blend/test-gn-scene.blend') } as Record<string, string> })
+  // 시험 장면 입구(사용자 목록에 없음 — test-scenes.ts 열쇠)를 켬: 첫 창이 뜨기 전에
+  await app.context().addInitScript(() => { try { localStorage.setItem('cw.testScenes.v1', '1') } catch { /* 저장소 없음 */ } })
   const page = await app.firstWindow()
+  if (await page.evaluate(() => localStorage.getItem('cw.testScenes.v1')) !== '1') { await page.evaluate(() => localStorage.setItem('cw.testScenes.v1', '1')); await page.reload() } // 첫 창이 초기 스크립트보다 먼저 떴을 때
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900) })
   return { app, page }
 }
@@ -63,7 +66,7 @@ test('BLEND-ALL-01 진짜 종단: 따로 설치한 Blender 다리는 안 열림 
   await page.waitForTimeout(1500) // 화면이 켜지며 그림 다리를 열 기회를 준 뒤
   numbers.port7422 = await new Promise<string>((done) => { const c = connect(7422, '127.0.0.1'); c.once('connect', () => { c.destroy(); done('listening') }); c.once('error', (e: NodeJS.ErrnoException) => done(e.code ?? 'error')) })
   expect(numbers.port7422, '따로 설치한 Blender 그림 다리(7422)를 듣지 않음').toBe('ECONNREFUSED')
-  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await page.getByRole('button', { name: '내장 Blender 시험 장면' }).click()
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
   let seq = (await stage(page).getAttribute('data-blend-eval'))!
   const h0 = await hash(page)
@@ -73,8 +76,8 @@ test('BLEND-ALL-01 진짜 종단: 따로 설치한 Blender 다리는 안 열림 
   const st = page.getByRole('region', { name: '내장 Blender 구조 고치기' })
   await expect(st).toBeVisible({ timeout: 30_000 })
   const a0 = await area(page)
-  await st.getByRole('checkbox', { name: '노드 끄기 Lift' }).click() // 체크는 장면 상태를 따라감(되돌리기를 묻고 맞춘 뒤 켜짐)
-  await expect(st.getByRole('checkbox', { name: '노드 끄기 Lift' })).toBeChecked({ timeout: 30_000 })
+  await gn.getByRole('checkbox', { name: '노드 끄기 Lift' }).click() // 체크는 장면 상태를 따라감(되돌리기를 묻고 맞춘 뒤 켜짐)
+  await expect(gn.getByRole('checkbox', { name: '노드 끄기 Lift' })).toBeChecked({ timeout: 30_000 })
   seq = await evalAfter(page, seq)
   const h1 = await hash(page); expect(h1).not.toBe(h0)
   await st.getByRole('combobox', { name: '더할 수정자' }).selectOption('SUBSURF')

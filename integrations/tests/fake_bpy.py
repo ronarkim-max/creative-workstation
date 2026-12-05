@@ -372,7 +372,8 @@ class Evaluated:
 
 
 class Depsgraph:
-    """bpy.types.Depsgraph의 일부: object_instances(보이는 물체 + Geometry Nodes 인스턴스). 진짜처럼 하나씩 돌려줌."""
+    """bpy.types.Depsgraph의 일부: object_instances(보이는 물체 + Geometry Nodes 인스턴스). 진짜처럼 하나씩 돌려줌.
+    진짜 bpy 5.3.0과 같게(PK-06 2026-11-22 확인): parent = 인스턴스를 만든 물체, instance_object = 찍히는 물체 자신."""
 
     def __init__(self, scene):
         self.scene = scene
@@ -384,14 +385,14 @@ class Depsgraph:
             if obj.hidden:
                 continue
             pid += 1
-            yield types.SimpleNamespace(object=Evaluated(obj), instance_object=None, is_instance=False, matrix_world=obj.matrix_world.copy(),
+            yield types.SimpleNamespace(object=Evaluated(obj), instance_object=None, parent=None, is_instance=False, matrix_world=obj.matrix_world.copy(),
                                         persistent_id=(pid, 0, 0, 0, 0, 0, 0, 0), random_id=pid)
             for mod in obj.modifiers:
                 if mod.type != 'NODES' or not getattr(mod, 'show_viewport', True):
                     continue
                 for i, (local, src) in enumerate(mod.instances):
                     ob = Evaluated(src) if isinstance(src, Object) else Evaluated(obj, mesh=src)
-                    yield types.SimpleNamespace(object=ob, instance_object=Evaluated(obj), is_instance=True, matrix_world=obj.matrix_world @ local,
+                    yield types.SimpleNamespace(object=ob, instance_object=ob, parent=Evaluated(obj), is_instance=True, matrix_world=obj.matrix_world @ local,
                                                 persistent_id=(pid, i, 0, 0, 0, 0, 0, 0), random_id=1000 + i)
 
 

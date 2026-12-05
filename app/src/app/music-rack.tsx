@@ -26,13 +26,17 @@ import { musicTransport, newMusicId, type MusicApi } from './music-shared.ts'
 import { KnobField } from './knob.tsx'
 import { moduleShort, paramShort } from './music-terms.ts'
 import './music-rack.css'
+import { MoreMenu } from './more-menu.tsx'
+import { ArrowLeft, Plus } from 'lucide-react'
+import { AdsrGraph, FilterGraph, FracasGraph, ScopeView, TonGraph, TrackMeter } from './rack-graphs.tsx'
 
 const HP = 18 // 1hp = 18px(확대 1일 때)
 /** RACK-SEE-01(사용자 11-18 23:06 "다 잘려 있고 … 볼 수가 없는 게 제일 크거든"): hp 폭만으로는 단추·숫자 칸·단자 이름이 잘림(3hp = 54px) → 모듈은 이 폭보다 좁지 않게(내용이 다 보이는 폭) */
 export const PANEL_MIN = 184
-const JACK_COLOR: Record<PortKind, string> = { audio: '#2bb3a6', cv: '#4a8fe0', pitch: '#9a6be0', gate: '#e0a13a', clock: '#e06ba8' }
+/** UX-R5-01: 신호 색은 테마 토큰(theme-r5.css --sig-*) — 케이블도 단자와 같은 색(5차 판: 색 = 신호 종류) */
+const JACK_COLOR: Record<PortKind, string> = { audio: 'var(--sig-audio)', cv: 'var(--sig-cv)', pitch: 'var(--sig-pitch)', gate: 'var(--sig-gate)', clock: 'var(--sig-clock)' }
 const JACK_MARK: Record<PortKind, string> = { audio: '∿', cv: '~', pitch: '♪', gate: '▮', clock: '◷' }
-const CABLE_COLOR: Record<PortKind, string> = { audio: '#e0483e', cv: '#3fbf5f', pitch: '#e8cf3a', gate: '#4a8fe0', clock: '#4a8fe0' }
+const CABLE_COLOR = JACK_COLOR
 const ROW_NAME: Record<RackRow, string> = { 2: '위 줄 · 효과·믹스·출력', 1: '가운데 줄 · 음원·변조', 0: '아래 줄 · 연주·클록' }
 /** 화면에 보이는 줄 이름(짧게 — 사용자 11-19 22:15 "짧은 표현, 짧은 단어") · 읽기 도구 이름(aria-label)은 ROW_NAME 그대로 */
 const ROW_SHORT: Record<RackRow, string> = { 2: 'FX · Mix · Out', 1: 'Voice · Mod', 0: 'Play · Clock' }
@@ -52,6 +56,7 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
   const rack = track.rack!
   const { notify } = api
   const [zoom, setZoom] = useState(1)
+  const [more, setMore] = useState(false) // UX-R5-02 ⋯ 칸
   const [drag, setDrag] = useState<null | { from: { m: string; side: 'in' | 'out'; p: string }; move?: { cable: string; end: 'from' | 'to' }; x: number; y: number; snap: JackKey | null }>(null)
   const [selCable, setSelCable] = useState<string | null>(null)
   const [menu, setMenu] = useState<null | { m: string; side: 'in' | 'out'; p: string }>(null)
@@ -195,11 +200,11 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
       if (e.key === 'Escape' && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.stopPropagation(); if (menu || search) { setMenu(null); setSearch(null) } else onClose() }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selCable && !(e.target instanceof HTMLElement && e.target.matches('input,select,textarea'))) { e.preventDefault(); applyRack((r) => disconnectRack(r, selCable), '케이블 빼기'); setSelCable(null) }
     }}>
-      <div className="rack-bar" role="toolbar" aria-label="랙 도구">
-        <button onClick={onClose} aria-label="스텝으로">← 스텝으로</button>
+      <div className="rack-bar" role="toolbar" aria-label="랙 도구" onContextMenu={(e) => { if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return; e.preventDefault(); setMore(true) }}>
+        {/* UX-R5-02: 늘 보이는 것 = 돌아가기 · 이름 · 모듈 넣기. 연결 정책·확대·patch.json·랙 빼기는 ⋯(또는 이 줄 우클릭) */}
+        <button onClick={onClose} aria-label="스텝으로" title="스텝으로"><ArrowLeft aria-hidden="true" size={14} strokeWidth={1.8} /></button>
         <strong>{track.name} 랙</strong>
-        <span className="rack-policy" tabIndex={0} aria-label={`연결 정책 · ${rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'}`} title={`${rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'} (패치마다 저장)`}>{rack.policy === 'chassis' ? 'Chassis' : 'Grid'} ⓘ</span>
-        <label>확대 <input type="range" aria-label="랙 확대" min={0.5} max={2} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /> {Math.round(zoom * 100)}%</label>
+        <div className="rack-add" role="group" aria-label="모듈 넣기">
         <input aria-label="모듈 찾기" placeholder="모듈 찾기" value={palette} onChange={(e) => setPalette(e.target.value)} />
         <select aria-label="넣을 랙 모듈" id={`rack-add-${track.id}`} defaultValue="">
           <option value="" disabled>모듈 고르기</option>
@@ -214,9 +219,22 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
             if (rackDef(type)?.sample) { const b = takeBuiltin(mm, 'break', newMusicId); mm = b.music; r = setRackSample(r, res.id, b.assetId) }
             return withRack(mm, track.id, () => r)
           }, `랙 모듈 넣기 · ${rackDef(type)?.label}`)
-        }}>넣기</button>
+        }} title="고른 모듈 넣기"><Plus aria-hidden="true" size={14} strokeWidth={1.8} /></button>
+        </div>
+        <MoreMenu label="랙 더 보기" open={more} setOpen={setMore}>
+          <div className="more-row">
+        <span className="rack-policy" tabIndex={0} aria-label={`연결 정책 · ${rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'}`} title={`${rack.policy === 'chassis' ? 'Chassis식: 한 입력에 여러 케이블 = 합산' : 'Grid식: 입력 하나에 케이블 하나'} (패치마다 저장)`}>{rack.policy === 'chassis' ? 'Chassis' : 'Grid'} ⓘ</span>
+          </div>
+          <div className="more-row">
+        <label>확대 <input type="range" aria-label="랙 확대" min={0.5} max={2} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /> {Math.round(zoom * 100)}%</label>
+          </div>
+          <div className="more-row">
         <RackVcvIO rack={rack} name={track.name} applyRack={applyRack} notify={notify} />
+          </div>
+          <div className="more-row">
         <button aria-label="랙 빼기(체인으로)" onClick={() => api.apply((m) => ({ ...m, tracks: m.tracks.map((t) => { if (t.id !== track.id) return t; const { rack: _r, ...rest } = t; return rest }) }), `랙 빼기 · ${track.name}`)} title="이 트랙을 원래 체인 소리로(랙은 실행 취소로 되돌림)">랙 빼기</button>
+          </div>
+        </MoreMenu>
       </div>
       <div className="rack-scroll" ref={scrollRef} onScroll={() => setTick((t) => t + 1)}>
         <div className="rack-inner" ref={innerRef} style={{ transform: `scale(${zoom})`, transformOrigin: '0 0', width: `${100 / zoom}%` }}>
@@ -236,15 +254,15 @@ export function RackView({ api, store, track, onClose }: { api: MusicApi; store:
               const k = kindOf(c.from.m, 'out', c.from.p)
               return <g key={c.id} className="rack-cable" data-cable={c.id} data-sel={selCable === c.id || undefined}>
                 <path d={d} className="rack-cable-hit" onPointerDown={(e) => { e.stopPropagation(); setSelCable(c.id) }} />
-                <path d={d} stroke={CABLE_COLOR[k]} strokeWidth={selCable === c.id ? 5 : 3} fill="none" opacity={selCable === c.id ? 0.95 : 0.6} />
+                <path d={d} style={{ stroke: CABLE_COLOR[k] }} strokeWidth={selCable === c.id ? 4 : 2.5} strokeLinecap="round" fill="none" opacity={selCable === c.id ? 1 : 0.85} />
               </g>
             })}
-            {drag && <path d={dragPath() ?? ''} stroke="#fff" strokeDasharray="6 4" strokeWidth={2} fill="none" />}
+            {drag && <path d={dragPath() ?? ''} style={{ stroke: 'var(--text)' }} strokeDasharray="6 4" strokeWidth={2} fill="none" />}
           </svg>
         </div>
       </div>
       <div className="rack-foot">
-        <Scope data={probeData} playing={playing} label={probe ? label(probe.split('|')[0]!, probe.split('|')[1] as 'in' | 'out', probe.split('|')[2]!) : null} />
+        <ScopeView fmt={fmt} data={probeData} playing={playing} label={probe ? label(probe.split('|')[0]!, probe.split('|')[1] as 'in' | 'out', probe.split('|')[2]!) : null} />
         {selCable && <span role="status">케이블 고름 — Delete로 빼기 · <button onClick={() => { applyRack((r) => disconnectRack(r, selCable), '케이블 빼기'); setSelCable(null) }}>케이블 빼기</button></span>}
         <details className="rack-parity"><summary>34개 모듈 대응표</summary>
           <table><thead><tr><th>레퍼런스</th><th>우리 모듈</th><th>상태</th></tr></thead><tbody>
@@ -296,6 +314,7 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
       <AskAIButton where={`랙 ${d.label}`} make={(doc) => rackModuleContext(doc, track.id, m.id)} label="AI" />
       {!d.single && <button aria-label={`${d.label} 빼기`} onClick={() => applyRack((r) => removeRackModule(r, m.id), `모듈 빼기 · ${d.label}`)}>×</button>}
     </div>
+    <ModuleGraph m={m} d={d} track={track} set={(ps, live) => { const f = (r: MusicRack) => Object.entries(ps).reduce((acc, [k, v]) => setRackParam(acc, m.id, k, v as number), r); if (live) gestureSet(f, `${d.label} 그래프`); else applyRack(f, `${d.label} 그래프`) }} />
     {d.type === 'coupe' && <CoupeView m={m} music={api.music} />}
     {d.type === 'tresse' && <TresseField m={m} d={d} gestureSet={gestureSet} />}
     {(d.type === 'qmap' || d.type === 'liasse') && <RackLinks m={m} d={d} rack={rack} applyRack={applyRack} />}
@@ -318,6 +337,18 @@ function Panel({ m, d, rack, track, api, jacks, onJackDown, onJackKey, onJackHov
     </div>
     <span hidden>{track.id}</span>
   </div>
+}
+
+/** UX-R5-01: 모듈마다 동작을 보여 주는 그래프(진짜 값) — 없는 모듈은 노브만 */
+function ModuleGraph({ m, d, track, set }: { m: RackModule; d: RackModuleDef; track: MusicTrack; set: (p: Record<string, number>, live: boolean) => void }) {
+  const v = (id: string) => m.params[id] ?? d.params.find((p) => p.id === id)?.def ?? 0
+  const g = d.type === 'svf' ? <FilterGraph cut={v('cut')} res={v('res')} set={(p, live) => set(p as Record<string, number>, live)} />
+    : d.type === 'adsr' ? <AdsrGraph a={v('a')} d={v('d')} s={v('s')} r={v('r')} />
+    : d.type === 'ton' ? <TonGraph pw={v('pw')} />
+    : d.type === 'fracas' ? <FracasGraph params={Object.fromEntries(d.params.map((p) => [p.id, v(p.id)]))} />
+    : d.type === 'out' ? <div className="rg-out"><TrackMeter trackId={track.id} h={120} label={`${track.name} 출력`} /><small>peak</small></div>
+    : null
+  return g ? <div className="rack-screen">{g}</div> : null
 }
 
 const isToggle = (p: RackParamDef) => !p.choices && !!p.int && p.min === 0 && p.max === 1
@@ -386,14 +417,6 @@ function TresseField({ m, d, gestureSet }: { m: RackModule; d: RackModuleDef; ge
     {Array.from({ length: 8 }, (_, i) => i + 1).map((k) => <circle key={k} cx={m.params[`x${k}`]} cy={m.params[`y${k}`]} r={7} fill={`hsl(${k * 45},70%,55%)`} opacity={(m.params[`mu${k}`] ?? 0) > 0.5 ? 0.3 : 1}><title>{`채널 ${k}`}</title></circle>)}
     <path d={`M${(m.params.lx ?? 100) - 8},${m.params.ly} h16 M${m.params.lx},${(m.params.ly ?? 100) - 8} v16`} stroke="#fff" strokeWidth={2} />
   </svg>
-}
-
-function Scope({ data, playing, label }: { data: number[]; playing: boolean; label: string | null }) {
-  if (!label) return <span className="rack-scope-note">단자에 마우스를 올리거나 초점을 두면 그 신호가 보여요</span>
-  if (!playing || !data.length) return <span className="rack-scope-note">{label} — 재생하면 보여요</span>
-  let lo = Infinity, hi = -Infinity; for (const v of data) { if (v < lo) lo = v; if (v > hi) hi = v }
-  const span = Math.max(1e-6, hi - lo), pts = data.map((v, i) => `${(i / (data.length - 1)) * 300},${50 - ((v - lo) / span) * 46 - 2}`).join(' ')
-  return <span className="rack-scope" role="img" aria-label={`스코프 · ${label} · ${fmt(lo)}..${fmt(hi)}V`}><svg width={300} height={50}><polyline points={pts} fill="none" stroke="#7fd" strokeWidth={1} /></svg><small>{label} · {fmt(lo)}..{fmt(hi)} V</small></span>
 }
 
 function CableMenu({ rack, at, label, onClose, applyRack }: { rack: MusicRack; at: { m: string; side: 'in' | 'out'; p: string }; label: (m: string, s: 'in' | 'out', p: string) => string; onClose: () => void; applyRack: (f: (r: MusicRack) => MusicRack, label: string) => boolean }) {

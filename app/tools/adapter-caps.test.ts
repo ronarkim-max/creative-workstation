@@ -18,14 +18,14 @@ function body(text: string, start: RegExp): string {
   const rest = text.slice(m.index + m[0].length), next = /\n(?:def |function |const \w+ = |async function )/.exec(rest)
   return m[0] + (next ? rest.slice(0, next.index) : rest)
 }
-const PROGRAMS: BindingProgram[] = ['td', 'td-par', 'blender', 'max', 'ableton', 'midi', 'mic']
+const PROGRAMS: BindingProgram[] = ['td', 'td-par', 'blender', 'max', 'ableton', 'midi', 'mic', 'pd' /* PD-OUT-01: 앱 안 Pd [s cw_out_…] 받기만 */]
 
 describe('PK-04 5차 어댑터 능력 표 ↔ 어댑터 원본', () => {
   it('표는 묶음 종류(ExternalBinding.program)를 모두 덮음 · 쓰는 길이 없는 것은 TD 채널·MIDI·마이크뿐', () => {
     expect(Object.keys(ADAPTER_CAPS).sort()).toEqual([...PROGRAMS].sort())
     const types = src('app/src/model/types.ts'), union = body(types, /export type ExternalBinding =/)
     expect([...union.matchAll(/program: '([\w-]+)'/g)].map((m) => m[1]).sort()).toEqual([...PROGRAMS].sort())
-    expect(PROGRAMS.filter((p) => !ADAPTER_CAPS[p].write).sort()).toEqual(['mic', 'midi', 'td'])
+    expect(PROGRAMS.filter((p) => !ADAPTER_CAPS[p].write).sort()).toEqual(['mic', 'midi', 'pd', 'td'])
   })
 
   it('쓰는 길마다: preload가 그 연결 이름을 그 IPC로 내놓고 · main이 그 IPC를 그 처리 함수로 · 처리 함수가 desktop에 있고 path·par·value를 받음', () => {

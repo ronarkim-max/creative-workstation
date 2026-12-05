@@ -93,7 +93,7 @@ describe('첫 작품 fixture (PD-00)', () => {
     expect(ex('node-audio-fm')).toContain('web-audio')
     expect(ex(FIRST_ARTWORK_OSC)).toContain('state')
     expect(ex('node-mapper')).toEqual(expect.arrayContaining(['sim', 'form']))
-    expect(pl.nodes.every((n) => !n.executors.includes('mock-visual'))).toBe(true) // MOCK 그림 없음
+    expect(pl.nodes.every((n) => !n.executors.includes('orbit'))).toBe(true) // MOCK 그림 없음
   })
   it('한 바퀴에서 셋이 같이 돈다: 입자 정렬도·표면 출렁임·발진기 질서도가 모두 실제 값', () => {
     const { book, live } = run(p, 4)

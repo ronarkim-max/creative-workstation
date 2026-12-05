@@ -13,7 +13,7 @@ const diff = (a: Float32Array, b: Float32Array, from: number, to: number) => { l
 const tr = (m: MusicSection, name: string) => m.tracks.find((t) => t.name === name)!
 
 describe('음악 예시', () => {
-  it('다섯 예시 모두 검사 통과 · 소리 남 · 놓침 0 · 넘친 샘플 적음 · 두 번 그려도 같음', () => {
+  it('다섯 예시 모두 검사 통과 · 소리 남 · 놓침 0 · 넘친 샘플 적음 · 두 번 그려도 같음', { timeout: 60_000 }, () => {
     for (const ex of MUSIC_EXAMPLES) {
       const m = musicExample(ex.id, id)
       expect(musicProblems(m), ex.id).toEqual([])

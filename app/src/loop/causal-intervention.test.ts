@@ -186,12 +186,12 @@ describe('작품 1: "3D 표면이 왜 이렇게 출렁이나" — 바람·Mapper
     expect(frag.nodes.sort()).toEqual(['node-form3d', 'node-mapper', 'node-osc-beat', 'node-particles-sim', 'node-sensor-noise'].sort())
     expect(r.baseline.reproduced).toBe(true)
   })
-  it('Mapper·입자·발진기를 빼 보면 표면이 바뀜(실험 근거) · 바람은 가짜(Mock)라고 따로 말함', () => {
+  it('Mapper·입자·발진기·바람을 빼 보면 표면이 바뀜(실험 근거) · MOCK-REMOVE-01: 바람은 정해진 잡음 식이라 가짜라고 하지 않음', () => {
     for (const id of ['node:node-mapper', 'node:node-particles-sim', 'node:node-osc-beat']) expect(cand(r, id).verdict, id).toBe('contributes')
     const s = cand(r, 'node:node-sensor-noise')
     expect(s.verdict).toBe('contributes')
-    expect(s.mock).toBe(true)
-    expect(s.why).toContain('가짜(Mock)')
+    expect(s.mock).toBe(false)
+    expect(s.why).not.toMatch(/Mock|가짜/)
   })
   it('발진기는 되먹임 고리 안(표면 energy → 발진기 결합 → 박동 → 표면) — 그렇다고 표시', () => {
     expect(cand(r, 'node:node-osc-beat').inLoop).toBe(true)

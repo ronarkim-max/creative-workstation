@@ -66,8 +66,9 @@ describe('묶음에 실리는 커널(MUSIC-PRO 5·7 — 실시간 길 = WAV 길)
     expect(code).toMatch(/function driveDsp\(/)
     expect(code).toMatch(/function masterDsp\(/)
     // CARDINAL-WASM-01: 랙 커널은 카디널 커널과 함께(트랙마다 고름) · PD-LITE-01: 그 바깥에 Pd 커널 — 마스터·드라이브는 그대로 넘김
-    expect(code).toMatch(/withPd\(withCardinal\(cardinalRackKernel\(r, cardinalModule\), cardinalKernel\(r, cardinalModule\)\), pdKernel\(r, pdModule\)\),\s*masterDsp, driveDsp\)/) // CARDINAL-RACK-01: 랙도 Rack 엔진 wasm
+    expect(code).toMatch(/withPd\(withCardinal\(cardinalRackKernel\(r, cardinalModule\), cardinalKernel\(r, cardinalModule\)\), pdIslandKernel\(pdKernel\(r, pdModule, epoch\), \{\s*SR: r,\s*mod: pdModule,\s*playing: \(\) => !!this\.p && this\.p\.playing\s*\}\)\),\s*masterDsp, driveDsp\)/) // CARDINAL-RACK-01: 랙도 Rack 엔진 wasm · RUE P1-msg: Pd 커널은 처리기 epoch(사건 세대 기준) · RUE P3: Pd 커널을 섬 커널이 감쌈(섬 계획 아니면 그대로)
     expect(code).toMatch(/function cardinalKernel\(/)
     expect(code).toMatch(/function pdKernel\(/)
+    expect(code).toMatch(/function pdIslandKernel\(/)
   })
 })

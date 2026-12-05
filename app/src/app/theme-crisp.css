@@ -12,15 +12,15 @@
   --r-ctl: 0px; --r-card: 0px; --r-panel: 0px;
   --h-ctl: 24px;            /* 기본 조작기 높이(WCAG 2.2 최소 24px) */
   --h-ctl-s: 22px;          /* 머리줄·분절 버튼 안 */
-  --line-hard: rgba(255, 255, 255, .1);
-  --shadow-float: 0 0 0 1px rgba(255, 255, 255, .14), 0 6px 18px rgba(0, 0, 0, .55);
-  --surface-head: #16171c;
+  --line-hard: rgb(var(--ink-rgb) / .1);
+  --shadow-float: 0 0 0 1px rgb(var(--ink-rgb) / .14), 0 6px 18px rgba(0, 0, 0, .55);
+  --surface-head: var(--raised);
 }
 
 /* ---------- 1. 모서리: 웬만하면 전부 각지게. 원이어야 뜻이 있는 것(단자·점·노브)만 둥글게 ---------- */
 .workstation, .workstation *, .workstation *::before, .workstation *::after,
 .palette-backdrop *, .context-menu, .context-menu *, .loop-toast, .loop-toast *, .hint-tooltip,
-[data-sonner-toaster] *, .cmdk-overlay * { border-radius: 0 !important; }
+[data-sonner-toaster] *, .cmdk-overlay * { border-radius: var(--r-x, 0px) !important; } /* UX-R5-01: 5차 판 작은 둥글기 */
 .workstation .react-flow__handle, .workstation .kind-dot, .workstation .mock-badge::before,
 .workstation .ring-dot, .workstation .knob, .workstation input[type=radio],
 .workstation .bar-mark, .workstation .status-dot, .workstation [class*="-dot"] { border-radius: 50% !important; }
@@ -32,13 +32,13 @@
   box-shadow: inset 0 0 0 1px var(--line-hard);
   transition: background-color 90ms linear, box-shadow 90ms linear, color 90ms linear;
 }
-:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)):hover:not(:disabled), :root .workstation .file-control:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)):hover:not(:disabled), :root .workstation .file-control:hover { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .2); }
 :root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)):active:not(:disabled) { background: var(--fill-3); }
-:root .workstation button[aria-pressed="true"] { background: #2a2c33; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34); }
-:root .workstation button.primary, :root .start-card button.primary { background: var(--accent); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+:root .workstation button[aria-pressed="true"] { background: var(--raised-2); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .34); }
+:root .workstation button.primary, :root .start-card button.primary { background: var(--accent); box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .18); }
 :root .workstation input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not(.knob-input),
 :root .workstation select, :root .workstation textarea {
-  min-height: var(--h-ctl); padding: 2px 7px; font-size: 12px; background: #08090b; box-shadow: inset 0 0 0 1px var(--line-hard);
+  min-height: var(--h-ctl); padding: 2px 7px; font-size: 12px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-hard);
 }
 :root .workstation input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus,
 :root .workstation select:focus, :root .workstation textarea:focus { box-shadow: inset 0 0 0 1px var(--accent); }
@@ -58,31 +58,31 @@
 :root .workspace-toolbar .mock-badge { padding: 1px 7px 1px 6px; font-size: 11.5px; box-shadow: inset 0 0 0 1px var(--line-hard); }
 :root .workspace-toolbar .mock-badge::before { width: 5px; height: 5px; }
 :root .workspace-toolbar .keep-tools { height: var(--h-ctl); min-height: var(--h-ctl); padding: 1px 8px; font-size: 11.5px; }
-:root .workstation .command-button { min-width: 120px; padding: 2px 4px 2px 8px; background: #08090b; }
+:root .workstation .command-button { min-width: 120px; padding: 2px 4px 2px 8px; background: var(--bg); }
 :root .workstation .command-button kbd { padding: 0 4px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-hard); font-size: 10.5px; }
 .button-group { border-right-color: var(--line-hard); }
 .workstation[data-view=result] > .workspace-toolbar { padding-bottom: 10px; }
 
 /* 분절 버튼: 각진 칸, 고른 칸은 한 단계 밝은 면 + 아래 1px 흰 줄(장비의 눌린 스위치) */
-:root .segmented { padding: 1px; gap: 1px; background: #08090b; box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .segmented { padding: 1px; gap: 1px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-hard); }
 :root .workstation .segmented button { min-width: 64px; min-height: var(--h-ctl-s); padding: 1px 14px; font-size: 12px; box-shadow: none; }
-:root .segmented-thumb { background: #2a2c33; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .7); }
-:root .branch-tabs, :root .editor-tool-tabs, :root .version-bar { padding: 1px; gap: 1px; background: #08090b; box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .segmented-thumb { background: var(--raised-2); box-shadow: inset 0 -1px 0 rgb(var(--ink-rgb) / .7); }
+:root .branch-tabs, :root .editor-tool-tabs, :root .version-bar { padding: 1px; gap: 1px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-hard); }
 :root .workstation .branch-tabs button, :root .workstation .editor-tool-tabs button, :root .workstation .mode-split .editor-tool-tabs button, :root .workstation .version-bar button {
   min-height: var(--h-ctl-s); padding: 1px 9px; font-size: 11.5px; box-shadow: none;
 }
 :root .workstation .branch-tabs button[aria-pressed="true"], :root .workstation .editor-tool-tabs button[aria-pressed="true"], :root .workstation .version-bar button[aria-pressed="true"] {
-  background: #2a2c33; box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .7);
+  background: var(--raised-2); box-shadow: inset 0 -1px 0 rgb(var(--ink-rgb) / .7);
 }
 
 /* ---------- 4. 패널: 각진 판 + 1px 선. 머리줄은 한 단계 다른 면, 지금 만지는 판은 번호가 파랑 ---------- */
 :root .free-panel { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-hard); }
 :root .free-panel-bar { min-height: 26px; background: var(--surface-head); border-bottom: 1px solid var(--line-hard); }
 :root .workstation .free-panel-bar .free-panel-move { min-height: 25px; padding: 0 8px; font-size: 11.5px; font-weight: 600; }
-:root .panel-index { margin-right: 7px; font-size: 10px; color: #6b6e78; }
+:root .panel-index { margin-right: 7px; font-size: 10px; color: var(--faint); }
 :root .free-panel:focus-within .panel-index { color: var(--accent); }
-:root .free-panel:focus-within { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
-:root .free-panel.floating { background: #15161b; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); }
+:root .free-panel:focus-within { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .18); }
+:root .free-panel.floating { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); }
 :root .dock-slot.drop-over, :root .dock-slot.dock-target { outline: 1px solid var(--accent); }
 :root .workspace-bottom .free-panel-content { padding: 6px 10px; }
 
@@ -99,25 +99,25 @@
 
 /* ---------- 5. 결과 화면 위 도구: 흐린 유리 대신 단단한 검은 판 + 1px 선 ---------- */
 :root .workstation .stage-actions button, :root .speak-pick input, :root .pick-hint {
-  background: rgba(10, 11, 13, .86) !important; -webkit-backdrop-filter: none; backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12) !important;
+  background: rgb(var(--base-rgb) / .86) !important; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .12) !important;
 }
 :root .workstation .stage-actions button { min-height: var(--h-ctl); padding: 2px 10px; font-size: 12px; }
 :root .speak-pick input { min-height: var(--h-ctl); width: 220px; font-size: 12px; }
 :root .pick-hint { padding: 3px 8px; font-size: 11.5px; }
-:root .result-tool-rail { width: 34px; padding: 6px 3px; background: #0a0b0d; -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid var(--line-hard); }
+:root .result-tool-rail { width: 34px; padding: 6px 3px; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid var(--line-hard); }
 :root .workstation .result-tool-rail button { width: 28px; min-height: 28px; height: 28px; box-shadow: none; }
 :root .workstation .result-tool-rail button[aria-pressed="true"]::after { right: -3px; top: 4px; bottom: 4px; width: 2px; }
-:root .result-tool-drawer { background: #111216; -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid var(--line-hard); }
+:root .result-tool-drawer { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; border-left: 1px solid var(--line-hard); }
 :root .result-tool-drawer > header { min-height: 28px; padding: 2px 4px 2px 10px; font-size: 12px; background: var(--surface-head); border-bottom-color: var(--line-hard); }
 .workstation[data-view=result] .workspace-toolbar .segmented, .workstation[data-view=result] .workspace-toolbar .command-button {
-  background: rgba(8, 9, 11, .86) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  background: rgb(var(--base-rgb) / .86) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
 
 /* 결과 위 카드들(시작·고른 물체·라이브러리·버전…): 단단한 판 + 1px 선 + 머리줄 */
 :root .start-card, :root .object-panel, :root .library-drawer, :root .version-tree, :root .merge-panel, :root .preview-picker, :root .four-panel,
 :root .plug-panel header, :root .plug, :root .version-bar, :root .stream-control {
-  background: #111216 !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float);
+  background: var(--surface) !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float);
 }
 
 /* 시작 카드: 레시피 목록(175310)처럼 — 작은 고정폭 이름표 위 제목, 선택지는 같은 높이 칸 */
@@ -136,82 +136,82 @@
 :root .library-item[aria-pressed="true"] { background: rgba(10, 132, 255, .12); box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px rgba(10, 132, 255, .5); }
 
 /* ---------- 6. 우클릭·명령 검색·알림·툴팁: 각진 단단한 판, 고른 줄은 파란 칸 ---------- */
-:root .context-menu { padding: 3px; background: #15161b; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); font-size: 12.5px; }
+:root .context-menu { padding: 3px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); font-size: 12.5px; }
 :root .workstation .context-menu button, :root .context-menu button { min-height: 24px; padding: 2px 8px; font-size: 12.5px; box-shadow: none; }
 :root .workstation .context-menu button:hover:not(:disabled), :root .context-menu button:focus-visible { box-shadow: none; }
-:root .context-menu-heading { padding: 5px 8px 2px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: #6b6e78; }
+:root .context-menu-heading { padding: 5px 8px 2px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: var(--faint); }
 :root .palette-backdrop { background: rgba(0, 0, 0, .5); }
-:root .palette { background: #15161b; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); width: min(600px, calc(100vw - 32px)); }
+:root .palette { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float); width: min(600px, calc(100vw - 32px)); }
 :root .palette-input { height: 42px; padding: 0 12px; border-bottom-color: var(--line-hard); }
 :root .palette-input input, :root .workstation .palette-input input { font-size: 14px; }
 :root .palette-list { padding: 3px; }
-:root .palette [cmdk-group-heading] { padding: 7px 9px 3px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: #6b6e78; }
+:root .palette [cmdk-group-heading] { padding: 7px 9px 3px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: var(--faint); }
 :root .palette [cmdk-item] { min-height: 28px; padding: 3px 9px; font-size: 13px; }
 :root .palette-input kbd, :root .palette-foot kbd { background: transparent; box-shadow: inset 0 0 0 1px var(--line-hard); }
 :root .palette-foot { padding: 6px 12px; border-top-color: var(--line-hard); font-size: 11.5px; }
-:root .loop-toast { padding: 7px 7px 7px 12px; background: #15161b; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float), inset 3px 0 0 var(--accent); font-size: 12.5px; }
+:root .loop-toast { padding: 7px 7px 7px 12px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-float), inset 3px 0 0 var(--accent); font-size: 12.5px; }
 :root .loop-toast button { padding: 2px 9px; font-size: 12px; }
-:root .hint-tooltip { padding: 3px 7px; background: #1d1f25; -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 11.5px; }
-:root .safety-dialog { background: #15161b; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root .hint-tooltip { padding: 3px 7px; background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 11.5px; }
+:root .safety-dialog { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* ---------- 7. 구조: 랙 모듈처럼 — 각진 카드, 위에 매체 색 2px 띠, 머리 칸은 매체 색이 아주 엷게 ---------- */
-:root .structure-canvas { box-shadow: inset 0 0 0 1px var(--line-hard); background-color: #0a0b0d; background-image: radial-gradient(circle, rgba(255, 255, 255, .06) 1px, transparent 1.2px); background-size: 16px 16px; }
+:root .structure-canvas { box-shadow: inset 0 0 0 1px var(--line-hard); background-color: var(--bg); background-image: radial-gradient(circle, rgb(var(--ink-rgb) / .06) 1px, transparent 1.2px); background-size: 16px 16px; }
 :root .module-node {
-  background: #141519;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 2px 0 rgba(0, 0, 0, .45);
-  background-image: linear-gradient(color-mix(in srgb, var(--node-c, #888) 9%, transparent), transparent 34px);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .13), 0 2px 0 rgba(0, 0, 0, .45);
+  background-image: linear-gradient(color-mix(in srgb, var(--node-c, var(--muted)) 9%, transparent), transparent 34px);
 }
 :root .module-node::before { left: 0; right: 0; top: 0; width: auto; height: 2px; background: var(--node-c); }
 :root .module-head { padding: 8px 10px 0; }
 :root .module-node .module-head strong { font-size: 12.5px; }
-:root .module-node small.module-support { padding: 1px 10px 6px 26px; font-family: var(--mono); font-size: 10.5px; color: color-mix(in srgb, var(--node-c, #888) 45%, #6b6e78); }
+:root .module-node small.module-support { padding: 1px 10px 6px 26px; font-family: var(--mono); font-size: 10.5px; color: color-mix(in srgb, var(--node-c, var(--muted)) 45%, var(--faint)); }
 :root .kind-dot { width: 7px; height: 7px; box-shadow: none; }
 :root .module-ports { border-top-color: var(--line-hard); }
 :root .port-row { height: 22px; padding: 0 10px; font-size: 11.5px; }
 :root .port-row small { font-size: 10px; }
 /* 단자: 원(뜻이 있음) — 2px 고리, 이어지면 채움. 흐린 빛 고리 대신 단단한 바깥 1px */
-:root .module-node .react-flow__handle.port-handle { width: 10px; height: 10px; border-width: 2px; box-shadow: 0 0 0 1px #0a0b0d; }
-:root .module-node[data-connecting] .port-row[data-fit="yes"] .port-handle { box-shadow: 0 0 0 1px #0a0b0d, 0 0 0 3px var(--port-c); }
+:root .module-node .react-flow__handle.port-handle { width: 10px; height: 10px; border-width: 2px; box-shadow: 0 0 0 1px var(--bg); }
+:root .module-node[data-connecting] .port-row[data-fit="yes"] .port-handle { box-shadow: 0 0 0 1px var(--bg), 0 0 0 3px var(--port-c); }
 /* 고른 노드: 흰 1px 선 + 1px 틈(빛 번짐 없음) */
 :root .react-flow__node .module-node.selected, :root .dependency-node .module-node.selected, :root .module-node.selected {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 0 0 1px #0a0b0d, 0 0 0 2px #fff;
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .13), 0 0 0 1px var(--bg), 0 0 0 2px var(--text-hi);
 }
-:root .dependency-node .module-node { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4), 0 2px 0 rgba(0, 0, 0, .45); }
+:root .dependency-node .module-node { box-shadow: inset 0 0 0 1px rgb(var(--ink-rgb) / .4), 0 2px 0 rgba(0, 0, 0, .45); }
 :root .structure-canvas .react-flow__edge-path { stroke-width: 1.5; }
 :root .structure-canvas .react-flow__edge:hover .react-flow__edge-path { stroke-width: 2.5; }
 :root .structure-canvas .react-flow__edge.selected .react-flow__edge-path { stroke-width: 2.5; }
-:root .workstation .react-flow__controls button { width: 24px; height: 24px; min-height: 24px !important; padding: 5px; background: #111216; box-shadow: inset 0 0 0 1px var(--line-hard); }
+:root .workstation .react-flow__controls button { width: 24px; height: 24px; min-height: 24px !important; padding: 5px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-hard); }
 
 /* 작품 목록: 행 격자, 고른 행은 왼쪽 파란 2px */
 :root .node-outline { gap: 0; padding: 2px 0; }
-:root .node-outline h2 { margin: 4px 8px 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: #6b6e78; }
+:root .node-outline h2 { margin: 4px 8px 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; color: var(--faint); }
 :root .workstation .node-outline button { min-height: 26px; padding: 2px 10px; font-size: 12px; box-shadow: none; border-bottom: 1px solid var(--line); }
 :root .workstation .node-outline button[aria-pressed="true"] { background: rgba(10, 132, 255, .12); box-shadow: inset 2px 0 0 var(--accent); }
 
 /* ---------- 8. Inspector: 값 카드는 각진 칸, 위 1px 매체 색. 숫자는 더 또렷하게 ---------- */
 :root .inspector { padding: 8px 10px 12px; }
 :root .inspector h3 { font-size: 15px; margin-top: 10px; }
-:root .inspector .inspector-kind { color: color-mix(in srgb, var(--node-c, #888) 55%, #6b6e78); }
-:root .inspector-reach { background: #0e0f12; box-shadow: inset 0 0 0 1px var(--line); padding: 6px 8px; }
-:root .parameter { margin: 8px 0; padding: 8px 9px 7px; background: #0f1013; box-shadow: inset 0 0 0 1px var(--line-hard), inset 0 1px 0 var(--node-c, var(--accent)); }
+:root .inspector .inspector-kind { color: color-mix(in srgb, var(--node-c, var(--muted)) 55%, var(--faint)); }
+:root .inspector-reach { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 6px 8px; }
+:root .parameter { margin: 8px 0; padding: 8px 9px 7px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-hard), inset 0 1px 0 var(--node-c, var(--accent)); }
 :root .workstation .scrub-number { height: var(--h-ctl); font-size: 12.5px; }
-:root .knob-track { stroke-linecap: butt; stroke: rgba(255, 255, 255, .12); }
+:root .knob-track { stroke-linecap: butt; stroke: rgb(var(--ink-rgb) / .12); }
 :root .knob-value { stroke-linecap: butt; }
 :root .bar-track { height: 6px; margin-top: -3px; }
 :root .workstation .inspector .panel-heading button { min-height: 22px; padding: 0 8px; font-size: 11.5px; }
 /* 명령 검색 입력 칸은 상자 없이(머리줄 전체가 입력) */
 :root .workstation .palette-input input, :root .palette-input input, :root .workstation .palette-input input:focus { min-height: 0; padding: 0; background: transparent; box-shadow: none !important; }
 /* 비활성 기본 단추: 파랑을 빼고 글은 읽히게(실제 PC "만들게 하기"가 안 보였음) */
-:root .workstation button.primary:disabled, :root .start-card button.primary:disabled { background: #0f1a28; color: #6f87a6; box-shadow: inset 0 0 0 1px rgba(10, 132, 255, .25); }
+:root .workstation button.primary:disabled, :root .start-card button.primary:disabled { background: var(--raised); color: #6f87a6; box-shadow: inset 0 0 0 1px rgba(10, 132, 255, .25); }
 
 /* ---------- 9. D-03 남은 화면: 버전 나무·나란히 재기·합치기·고른 물체 ---------- */
 /* 비교표 미니 그래프 = 그 줄의 매체 색(GAP-042 "조작기 속 실제 미니 피드백"·색은 매체만). 원래와 다른 칸은 엷은 면 + 왼쪽 1px */
 .branch-compare tr[data-medium="audio"] { --row-c: var(--m-audio); } .branch-compare tr[data-medium="image"] { --row-c: var(--m-image); }
 .branch-compare tr[data-medium="3d"] { --row-c: var(--m-3d); } .branch-compare tr[data-medium="control"] { --row-c: var(--m-control); }
-.branch-compare tr[data-medium="event"] { --row-c: var(--m-event); } .branch-compare tr[data-medium="out"] { --row-c: #f4f4f7; }
+.branch-compare tr[data-medium="event"] { --row-c: var(--m-event); } .branch-compare tr[data-medium="out"] { --row-c: var(--text); }
 :root .branch-compare .branch-spark { color: var(--row-c, var(--muted)); }
 :root .branch-compare tbody th[scope="row"] { box-shadow: inset 2px 0 0 var(--row-c, transparent); padding-left: 8px; }
-:root .branch-compare td[data-differs] { background: rgba(255, 255, 255, .035); box-shadow: inset 1px 0 0 var(--row-c, var(--line-loud)); }
+:root .branch-compare td[data-differs] { background: rgb(var(--ink-rgb) / .035); box-shadow: inset 1px 0 0 var(--row-c, var(--line-loud)); }
 :root .branch-compare table { border-collapse: collapse; }
 :root .branch-compare th, :root .branch-compare td { border-color: var(--line-hard); }
 :root .branch-compare thead th strong { font-size: 12px; }
@@ -232,12 +232,12 @@
 :root .object-panel button { box-shadow: inset 0 0 0 1px var(--line-hard); }
 
 /* PD-12 MIDI 배우기 안내(구조 위, 기다리는 동안만) */
-:root .midi-learn { position: absolute; z-index: 6; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 10px; background: #15161b; box-shadow: var(--shadow-float), inset 3px 0 0 var(--m-control); font-size: 12px; white-space: nowrap; }
+:root .midi-learn { position: absolute; z-index: 6; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 10px; background: var(--raised); box-shadow: var(--shadow-float), inset 3px 0 0 var(--m-control); font-size: 12px; white-space: nowrap; }
 /* MIC-LINE-OVERLAP(실기기 2026-11-12): 마이크 줄은 노드가 있는 동안 계속 보이므로 떠 있지 않고 제 줄을 차지한다 — 떠 있으면 구조 탭(Max 실제 구조 등)을 덮음. MIDI 배우기 알림은 잠깐이라 그대로 뜸. */
 :root .midi-learn.mic-line { position: static; transform: none; flex: none; align-self: flex-start; max-width: 100%; margin: 0 0 4px; white-space: normal; box-shadow: inset 3px 0 0 var(--m-control); }
 
 /* PD-12 장면 막대(SCENE-01): 결과 위, 버전 막대 바로 위에 한 줄(좁으면 줄바꿈) */
-:root .scene-bar { position: absolute; z-index: 7; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: min(1100px, calc(100% - 96px)); padding: 5px 8px; background: #111216; box-shadow: var(--shadow-float), inset 0 2px 0 var(--m-event); font-size: 12px; }
+:root .scene-bar { position: absolute; z-index: 7; left: 50%; bottom: 88px; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: min(1100px, calc(100% - 96px)); padding: 5px 8px; background: var(--surface); box-shadow: var(--shadow-float), inset 0 2px 0 var(--m-event); font-size: 12px; }
 :root .scene-bar .scene-title { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; color: var(--m-event); margin-right: 2px; }
 :root .scene-bar label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 :root .scene-bar input[type=number] { width: 58px; }
@@ -245,7 +245,7 @@
 :root .scene-bar .scene-status { flex: 1 1 200px; min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root .scene-bar select { width: 210px; max-width: 32vw; }
 /* PD-12 가벼운 미리보기 표시(결과 왼쪽 아래, 늘 보임 — 가볍게 보는 걸 잊지 않게) */
-:root .preview-note { position: absolute; z-index: 5; left: 12px; bottom: 56px; margin: 0; padding: 2px 8px; font-size: 11.5px; background: rgba(10, 11, 13, .86); box-shadow: inset 0 0 0 1px rgba(255, 214, 10, .45); color: #e8d27a; pointer-events: auto; }
+:root .preview-note { position: absolute; z-index: 5; left: 12px; bottom: 56px; margin: 0; padding: 2px 8px; font-size: 11.5px; background: rgb(var(--base-rgb) / .86); box-shadow: inset 0 0 0 1px rgba(255, 214, 10, .45); color: #e8d27a; pointer-events: auto; }
 
 /* ── PK-19 고대비(Windows 대비 테마 = forced-colors) — 평소 화면은 바뀌지 않음 ─────────────────────────────
    대비 테마에서는 브라우저가 글·배경·테두리 색을 시스템 색으로 바꾸고 box-shadow를 지운다. 이 앱은 "눌림·고름·패널 테두리"를

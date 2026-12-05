@@ -19,9 +19,11 @@ import type {
 } from './types.ts'
 import { validateStructure, type ValidationIssue } from './validate.ts'
 import { unitRelation } from './units.ts'
+import { freeze } from 'immer'
+import { isFrozenComposition } from './graph-index.ts'
 
 /** 모든 판정 결과에 붙는 라벨: 실제 엔진 실행이 아니라 선언 기반 구조 판정임을 밝힌다. */
-export const EXECUTION_LABEL = '구조 판정(Mock)'
+export const EXECUTION_LABEL = '구조 판정'
 
 /** 엣지를 blocked로 만드는 이유 코드 */
 export type BlockReason =
@@ -100,6 +102,8 @@ export const DELAY_UNIT_BY_DOMAIN: Readonly<Record<PortDomain, DelayUnit>> = {
 /** 정책별 허용 도메인(audio-sum = AUDIO-MIX-Q 2026-11-05 · image-layers = IMAGE-LAYERS-01 2026-11-16). */
 export const COMBINE_POLICY_DOMAIN: Readonly<Record<CombinePolicy, PortDomain>> = {
   'control-sum': 'control',
+  'control-max': 'control',
+  'control-priority': 'control',
   'event-merge': 'event',
   'audio-sum': 'audio',
   'image-layers': 'image',
@@ -145,7 +149,7 @@ function policyFailure(domain: PortDomain, policy: CombinePolicy | undefined, co
 }
 
 /**
- * control 입력 결합. 입력 1개는 정책 없이 그대로 통과하고, 2개 이상은 'control-sum'으로 입력 순서대로 더한다.
+ * control 입력 결합. 입력 1개는 정책 없이 그대로 통과하고, 2개 이상은 'control-sum'으로 입력 순서대로 더한다('control-max' = 가장 큰 값 · 'control-priority' = 첫 입력).
  * NaN/Infinity 입력이나 유한하지 않은 합은 거부한다(clamp·대체값 없음).
  */
 export function combineControl(values: readonly number[], policy?: CombinePolicy): CombineResult<number> {
@@ -154,7 +158,7 @@ export function combineControl(values: readonly number[], policy?: CombinePolicy
   let sum: number | undefined
   for (const [i, v] of values.entries()) {
     if (!Number.isFinite(v)) return fail('invalid-number', `control 입력 ${i}: 유한한 수가 아님 (${v})`)
-    sum = sum === undefined ? v : sum + v
+    sum = sum === undefined ? v : policy === 'control-max' ? Math.max(sum, v) : policy === 'control-priority' ? sum : sum + v
   }
   if (sum === undefined || !Number.isFinite(sum)) return fail('invalid-number', 'control 합이 유한한 수가 아님')
   return { ok: true, value: sum }
@@ -392,7 +396,34 @@ function unreachableInfo(composition: Composition): UnreachableInfo[] {
  * 연결 엣지만 blocked. 노드 단위 SCC 전체를 막지 않는다(A→B→A + A→Delay→A에서 Delay 경로는 executable).
  * 무효한 Delay는 시간 경계가 되지 못하므로 즉시 의존을 보수적으로 유지하고, 그 노드에 닿은 엣지를 막는다.
  */
+/**
+ * PERF-GRAPH-01: 얼린 구성(작품 기록 — 바뀔 수 없음)이면 같은 객체에 같은 답을 기억해 돌려준다(답도 얼림 — 고쳐 쓰지 못하게).
+ * 노드를 끄는 한 걸음(node.move)은 구성을 그대로 두므로(배치만 바뀜) 거래·구조 화면·소리 계산이 매번 다시 판정하지 않는다.
+ */
+const analyzed = new WeakMap<Composition, ExecutionAnalysis>()
+/**
+ * Q-PERF-3(11-25 '코드로'): 값만 바뀐 거래(param.set·끌기 등 — 연결·순서·노드마다 종류·포트·즉시 통과·지연 객체가 그대로)는 실행 분석이 같다.
+ * 분석이 읽는 것이 그것뿐이고(buildImmediateGraph·edgeReasons·unreachableInfo), 값은 구조 검사(validateStructure)로만 들어온다 → 구조 검사가 깨끗하면 앞 판의 답을 그대로.
+ * 얼린 구성끼리만(작품 기록이 만든 것 — 제자리에서 안 바뀜). 전: 1000노드 거래 한 번마다 실행 분석 전체(거래 시간의 약 33%).
+ */
+let lastAnalyzed: { c: Composition; r: ExecutionAnalysis } | null = null
+function sameExecStructure(a: Composition, b: Composition): boolean {
+  if (a.edges !== b.edges || a.edgeOrder !== b.edgeOrder || a.nodeOrder !== b.nodeOrder) return false
+  for (const id of b.nodeOrder) { const x = a.nodes[id], y = b.nodes[id]; if (x === y) continue; if (!x || !y || x.kind !== y.kind || x.ports !== y.ports || x.feedthrough !== y.feedthrough || x.delay !== y.delay) return false }
+  return Object.keys(a.nodes).length === Object.keys(b.nodes).length
+}
 export function analyzeExecution(composition: Composition): ExecutionAnalysis {
+  const hit = analyzed.get(composition)
+  if (hit) return hit
+  const frozen = isFrozenComposition(composition)
+  if (frozen && lastAnalyzed?.r.ok && sameExecStructure(lastAnalyzed.c, composition) && validateStructure(composition).length === 0) {
+    const r = lastAnalyzed.r; analyzed.set(composition, r); lastAnalyzed = { c: composition, r }; return r
+  }
+  const r = analyzeFresh(composition)
+  if (!frozen) return r
+  const f = freeze(r, true); analyzed.set(composition, f); lastAnalyzed = { c: composition, r: f }; return f
+}
+function analyzeFresh(composition: Composition): ExecutionAnalysis {
   const structureIssues = validateStructure(composition)
   if (structureIssues.length > 0) return { label: EXECUTION_LABEL, ok: false, structureIssues }
 

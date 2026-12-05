@@ -1,0 +1,469 @@
+{
+ "at": "2026-11-25T08:41:06.792Z",
+ "node": "v22.23.4",
+ "platform": "linux 6.18.44-fc-v880",
+ "reps": 3,
+ "n": 100,
+ "blender": {
+  "rows": [
+   {
+    "app": "blender",
+    "name": "individual",
+    "rep": 0,
+    "state": "preview",
+    "worker": "ok",
+    "value": 100,
+    "ms": 2742,
+    "capCalls": 100,
+    "ipc": {
+     "all": 305,
+     "execute_code": 100,
+     "other": 205
+    },
+    "rollback": {
+     "state": "blocked",
+     "ms": 34,
+     "readbackEqualsBaseline": false,
+     "detail": "Blender 되돌림을 확인 못 함(되돌렸지만 지문이 baseline과 다름)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "batchTyped",
+    "rep": 0,
+    "state": "preview",
+    "worker": "ok",
+    "value": "{'count': 100, 'changed': 100}\n",
+    "ms": 193,
+    "capCalls": 1,
+    "ipc": {
+     "all": 8,
+     "execute_code": 1,
+     "other": 7
+    },
+    "rollback": {
+     "state": "rolled-back",
+     "ms": 34,
+     "readbackEqualsBaseline": true,
+     "detail": "Blender: 기록 103부터 되돌림(readback 지문 = baseline)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "batchExec",
+    "rep": 0,
+    "state": "preview",
+    "worker": "ok",
+    "value": "100\n",
+    "ms": 154,
+    "capCalls": 1,
+    "ipc": {
+     "all": 8,
+     "execute_code": 1,
+     "other": 7
+    },
+    "rollback": {
+     "state": "rolled-back",
+     "ms": 34,
+     "readbackEqualsBaseline": true,
+     "detail": "Blender: 기록 105부터 되돌림(readback 지문 = baseline)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "direct-no-codemode",
+    "rep": 0,
+    "state": "success",
+    "ms": 25,
+    "capCalls": 1,
+    "ipc": {
+     "all": 1,
+     "execute_code": 1,
+     "other": 0
+    }
+   },
+   {
+    "app": "blender",
+    "name": "individual",
+    "rep": 1,
+    "state": "preview",
+    "worker": "ok",
+    "value": 100,
+    "ms": 2968,
+    "capCalls": 100,
+    "ipc": {
+     "all": 305,
+     "execute_code": 100,
+     "other": 205
+    },
+    "rollback": {
+     "state": "blocked",
+     "ms": 31,
+     "readbackEqualsBaseline": false,
+     "detail": "Blender 되돌림을 확인 못 함(되돌렸지만 지문이 baseline과 다름)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "batchTyped",
+    "rep": 1,
+    "state": "preview",
+    "worker": "ok",
+    "value": "{'count': 100, 'changed': 100}\n",
+    "ms": 160,
+    "capCalls": 1,
+    "ipc": {
+     "all": 8,
+     "execute_code": 1,
+     "other": 7
+    },
+    "rollback": {
+     "state": "rolled-back",
+     "ms": 34,
+     "readbackEqualsBaseline": true,
+     "detail": "Blender: 기록 210부터 되돌림(readback 지문 = baseline)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "batchExec",
+    "rep": 1,
+    "state": "preview",
+    "worker": "ok",
+    "value": "100\n",
+    "ms": 127,
+    "capCalls": 1,
+    "ipc": {
+     "all": 8,
+     "execute_code": 1,
+     "other": 7
+    },
+    "rollback": {
+     "state": "rolled-back",
+     "ms": 30,
+     "readbackEqualsBaseline": true,
+     "detail": "Blender: 기록 212부터 되돌림(readback 지문 = baseline)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "direct-no-codemode",
+    "rep": 1,
+    "state": "success",
+    "ms": 18,
+    "capCalls": 1,
+    "ipc": {
+     "all": 1,
+     "execute_code": 1,
+     "other": 0
+    }
+   },
+   {
+    "app": "blender",
+    "name": "individual",
+    "rep": 2,
+    "state": "preview",
+    "worker": "ok",
+    "value": 100,
+    "ms": 3083,
+    "capCalls": 100,
+    "ipc": {
+     "all": 305,
+     "execute_code": 100,
+     "other": 205
+    },
+    "rollback": {
+     "state": "blocked",
+     "ms": 35,
+     "readbackEqualsBaseline": false,
+     "detail": "Blender 되돌림을 확인 못 함(되돌렸지만 지문이 baseline과 다름)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "batchTyped",
+    "rep": 2,
+    "state": "preview",
+    "worker": "ok",
+    "value": "{'count': 100, 'changed': 100}\n",
+    "ms": 198,
+    "capCalls": 1,
+    "ipc": {
+     "all": 8,
+     "execute_code": 1,
+     "other": 7
+    },
+    "rollback": {
+     "state": "rolled-back",
+     "ms": 40,
+     "readbackEqualsBaseline": true,
+     "detail": "Blender: 기록 317부터 되돌림(readback 지문 = baseline)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "batchExec",
+    "rep": 2,
+    "state": "preview",
+    "worker": "ok",
+    "value": "100\n",
+    "ms": 170,
+    "capCalls": 1,
+    "ipc": {
+     "all": 8,
+     "execute_code": 1,
+     "other": 7
+    },
+    "rollback": {
+     "state": "rolled-back",
+     "ms": 34,
+     "readbackEqualsBaseline": true,
+     "detail": "Blender: 기록 319부터 되돌림(readback 지문 = baseline)"
+    },
+    "recommended": "app-code"
+   },
+   {
+    "app": "blender",
+    "name": "direct-no-codemode",
+    "rep": 2,
+    "state": "success",
+    "ms": 17,
+    "capCalls": 1,
+    "ipc": {
+     "all": 1,
+     "execute_code": 1,
+     "other": 0
+    }
+   }
+  ],
+  "originalUnchanged": true
+ },
+ "pd": {
+  "rows": [
+   {
+    "app": "pd",
+    "name": "individual",
+    "rep": 0,
+    "state": "done",
+    "value": 100,
+    "ms": 302,
+    "ipc": 301,
+    "boxes": 100,
+    "recommended": "app-code",
+    "undoStepsToStart": 100,
+    "backToStart": true
+   },
+   {
+    "app": "pd",
+    "name": "batch",
+    "rep": 0,
+    "state": "done",
+    "value": 100,
+    "ms": 133,
+    "ipc": 4,
+    "boxes": 100,
+    "recommended": "app-code",
+    "undoStepsToStart": 1,
+    "backToStart": true
+   },
+   {
+    "app": "pd",
+    "name": "individual",
+    "rep": 1,
+    "state": "done",
+    "value": 100,
+    "ms": 291,
+    "ipc": 301,
+    "boxes": 100,
+    "recommended": "app-code",
+    "undoStepsToStart": 100,
+    "backToStart": true
+   },
+   {
+    "app": "pd",
+    "name": "batch",
+    "rep": 1,
+    "state": "done",
+    "value": 100,
+    "ms": 203,
+    "ipc": 4,
+    "boxes": 100,
+    "recommended": "app-code",
+    "undoStepsToStart": 1,
+    "backToStart": true
+   },
+   {
+    "app": "pd",
+    "name": "individual",
+    "rep": 2,
+    "state": "done",
+    "value": 100,
+    "ms": 271,
+    "ipc": 301,
+    "boxes": 100,
+    "recommended": "app-code",
+    "undoStepsToStart": 100,
+    "backToStart": true
+   },
+   {
+    "app": "pd",
+    "name": "batch",
+    "rep": 2,
+    "state": "done",
+    "value": 100,
+    "ms": 141,
+    "ipc": 4,
+    "boxes": 100,
+    "recommended": "app-code",
+    "undoStepsToStart": 1,
+    "backToStart": true
+   }
+  ]
+ },
+ "table": [
+  {
+   "case": "blender:individual",
+   "reps": 3,
+   "msP50": 2968,
+   "msAll": [
+    2742,
+    2968,
+    3083
+   ],
+   "capCalls": 100,
+   "ipc": {
+    "all": 305,
+    "execute_code": 100,
+    "other": 205
+   },
+   "states": [
+    "preview"
+   ],
+   "rollback": [
+    "blocked:false"
+   ],
+   "rollbackMsP50": 34,
+   "recommended": "app-code",
+   "undo": null
+  },
+  {
+   "case": "blender:batchTyped",
+   "reps": 3,
+   "msP50": 193,
+   "msAll": [
+    193,
+    160,
+    198
+   ],
+   "capCalls": 1,
+   "ipc": {
+    "all": 8,
+    "execute_code": 1,
+    "other": 7
+   },
+   "states": [
+    "preview"
+   ],
+   "rollback": [
+    "rolled-back:true"
+   ],
+   "rollbackMsP50": 34,
+   "recommended": "app-code",
+   "undo": null
+  },
+  {
+   "case": "blender:batchExec",
+   "reps": 3,
+   "msP50": 154,
+   "msAll": [
+    154,
+    127,
+    170
+   ],
+   "capCalls": 1,
+   "ipc": {
+    "all": 8,
+    "execute_code": 1,
+    "other": 7
+   },
+   "states": [
+    "preview"
+   ],
+   "rollback": [
+    "rolled-back:true"
+   ],
+   "rollbackMsP50": 34,
+   "recommended": "app-code",
+   "undo": null
+  },
+  {
+   "case": "blender:direct-no-codemode",
+   "reps": 3,
+   "msP50": 18,
+   "msAll": [
+    25,
+    18,
+    17
+   ],
+   "capCalls": 1,
+   "ipc": {
+    "all": 1,
+    "execute_code": 1,
+    "other": 0
+   },
+   "states": [
+    "success"
+   ],
+   "rollback": [],
+   "rollbackMsP50": null,
+   "recommended": null,
+   "undo": null
+  },
+  {
+   "case": "pd:individual",
+   "reps": 3,
+   "msP50": 291,
+   "msAll": [
+    302,
+    291,
+    271
+   ],
+   "capCalls": null,
+   "ipc": 301,
+   "states": [
+    "done"
+   ],
+   "rollback": [],
+   "rollbackMsP50": null,
+   "recommended": "app-code",
+   "undo": 100
+  },
+  {
+   "case": "pd:batch",
+   "reps": 3,
+   "msP50": 141,
+   "msAll": [
+    133,
+    203,
+    141
+   ],
+   "capCalls": null,
+   "ipc": 4,
+   "states": [
+    "done"
+   ],
+   "rollback": [],
+   "rollbackMsP50": null,
+   "recommended": "app-code",
+   "undo": 1
+  }
+ ]
+}

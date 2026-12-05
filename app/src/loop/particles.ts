@@ -11,7 +11,7 @@
  * 정직: CPU 계산 + Canvas 2D 그리기(GPU 아님). 결정적(같은 seed·같은 입력열이면 같은 상태). 그래프의 force 입력을 실제로 읽는다.
  */
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
-import { seededRandom } from './signal.ts'
+import { seededRandom, seededRandomAt } from './signal.ts'
 import { SIM_RELATION_PORTS } from '../model/relation-ports.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
@@ -52,6 +52,16 @@ export const simSettings = (n: GraphNode): SimSettings => ({
 
 const GRID = 12 // 이웃 찾기 칸(한 변). 반경 = 1/GRID
 const TAU = Math.PI * 2
+const MAX_LAG = 8
+/** 칸 감기 표: WRAP[c + o + 3] = (c + o + GRID*4) % GRID (o ∈ −3..3) */
+const WRAP = Int32Array.from({ length: GRID + 6 }, (_, k) => (k - 3 + GRID * 4) % GRID)
+/** d − Math.round(d) — 위치가 [0,1]이라 d ∈ [−1,1]이면 비교 셋으로(값 같음), 밖이면 원래 식 */
+const wrapDelta = (d: number) => (d >= 0.5 ? (d <= 1 ? d - 1 : d - Math.round(d)) : d < -0.5 ? (d >= -1 ? d + 1 : d - Math.round(d)) : d)
+
+/** RUST-ON-01: 판을 옮길 때 넘기는 숨은 상태 */
+export interface ParticleHidden { drawn: number; ring: Float32Array[] }
+export interface ParticleResume extends ParticleHidden { x: ArrayLike<number>; y: ArrayLike<number>; a: ArrayLike<number>; t: number; lastSpeed: number }
+export const PARTICLE_MAX_LAG = MAX_LAG
 
 export class ParticleSim {
   readonly count: number
@@ -59,7 +69,9 @@ export class ParticleSim {
   readonly x: Float32Array
   readonly y: Float32Array
   readonly a: Float32Array
-  private readonly rand: () => number
+  private rand: () => number
+  /** RUST-ON-01: 지금까지 뽑은 난수 수(생성 3n + 단계마다 n) — 판을 옮길 때 난수 위치를 잇는 데 */
+  private drawn: number
   /** 지금까지 지난 시뮬레이션 시간(초) */
   t = 0
   /** 마지막 단계의 입자 빠르기(화면 너비/초). 이 모형에선 모든 입자가 같다 */
@@ -67,52 +79,97 @@ export class ParticleSim {
 
   constructor(count: number, seed: number) {
     this.count = count; this.seed = seed
-    this.rand = seededRandom(seed * 7919 + 1)
+    this.rand = seededRandom(seed * 7919 + 1); this.drawn = 3 * count
     this.x = new Float32Array(count); this.y = new Float32Array(count); this.a = new Float32Array(count)
     for (let i = 0; i < count; i++) { this.x[i] = this.rand(); this.y[i] = this.rand(); this.a[i] = this.rand() * TAU }
+    this.nx = new Float32Array(count); this.cs = new Float64Array(count); this.sn = new Float64Array(count)
+    this.cellList = new Int32Array(count); this.cellOf = new Int32Array(count); this.ring = new Float32Array(count * (MAX_LAG + 1))
   }
 
+  /**
+   * RUST-PART-01 Q-RUST-2('코드로', 11-25): Rust 판과 같은 구조로 — 바퀴마다 새 배열을 만들지 않음(칸 나누기 = 미리 잡은 CSR, next·cos·sin·lag 고리 미리) ·
+   * 칸 감기 표(입자·칸마다 % 두 번 대신) · 감싼 거리 d − round(d)를 비교 셋으로(d ∈ [−1,1]: round = −1·0·1, d − (−0) = d · d − (−1) = d + 1 — IEEE에서 같은 연산).
+   * 더하는 순서(칸 ox→oy, 칸 안은 입자 번호 순)·난수 뽑는 순서·f32/f64 자리는 그대로라 상태가 비트까지 같다(CW-408 지문 · tools/perf/particles-diff.ts 차등).
+   */
+  private readonly nx: Float32Array
+  private readonly cs: Float64Array
+  private readonly sn: Float64Array
+  private readonly cellStart = new Int32Array(GRID * GRID + 1)
+  private readonly cellFill = new Int32Array(GRID * GRID)
+  private readonly cellList: Int32Array
+  private readonly cellOf: Int32Array
+  /** CW-801 lag: 이웃의 몇 단계 전 방향에 반응하나(관계의 시간 지연). 지난 방향 고리(칸 MAX_LAG+1개 — 앞 = 가장 오래된 것) */
+  private readonly ring: Float32Array
+  private ringStart = 0
+  private ringLen = 0
+
   /** 한 단계. force = 그래프의 force 입력(바람 등, 0 이상 권장). 비정상 값은 0으로(조용히 퍼지지 않게). */
-  /** CW-801 lag: 이웃의 몇 단계 전 방향에 반응하나(관계의 시간 지연). 지난 방향 고리 */
-  private past: Float32Array[] = []
   step(dt: number, s: Pick<SimSettings, 'speed' | 'coupling' | 'noise'> & Partial<Pick<SimSettings, 'attract' | 'lag' | 'radius'>>, force: number): void {
     if (!(dt > 0) || !Number.isFinite(dt)) return
     const f = Number.isFinite(force) ? Math.max(0, Math.min(4, force)) : 0
-    const n = this.count, { x, y, a } = this
-    // 칸 나누기
-    const buckets: number[][] = Array.from({ length: GRID * GRID }, () => [])
-    for (let i = 0; i < n; i++) buckets[(Math.floor(x[i]! * GRID) % GRID) * GRID + (Math.floor(y[i]! * GRID) % GRID)]!.push(i)
-    const next = new Float32Array(n)
+    const n = this.count, { x, y, a, cs, sn, cellStart, cellFill, cellList, cellOf, nx } = this
+    this.drawn += n // 아래 입자마다 난수 하나
+    // 칸 나누기(CSR) — 칸 안은 입자 번호 순(전의 buckets[c].push(i)와 같은 순서)
+    cellFill.fill(0)
+    for (let i = 0; i < n; i++) { const c = (Math.floor(x[i]! * GRID) % GRID) * GRID + (Math.floor(y[i]! * GRID) % GRID); cellOf[i] = c; cellFill[c]!++ }
+    let acc = 0
+    for (let c = 0; c < GRID * GRID; c++) { cellStart[c] = acc; acc += cellFill[c]!; cellFill[c] = cellStart[c]! }
+    cellStart[GRID * GRID] = acc
+    for (let i = 0; i < n; i++) cellList[cellFill[cellOf[i]!]!++] = i
     // CW-408(실측 병목: 2000개에서 바퀴당 6~8ms): 이웃마다 cos/sin을 다시 계산하던 것을 입자마다 한 번으로. 같은 입력·같은 함수라 결과는 비트까지 같다(시험).
     // CW-801 관계 규칙: lag(이웃의 lag단계 전 방향에 맞춤) · radius(이웃 칸 반경) · attract(+ 이웃 무게중심 쪽으로, − 멀어짐). 기본(0·0·1)이면 예전 계산 그대로(비트 동일 시험)
     const lag = Math.max(0, Math.min(8, Math.round(s.lag ?? 0))), R = Math.max(1, Math.min(3, Math.round(s.radius ?? 1))), attract = s.attract ?? 0
-    if (lag > 0) { this.past.push(Float32Array.from(a)); while (this.past.length > lag + 1) this.past.shift() } else if (this.past.length) this.past = []
-    const seen = lag > 0 ? this.past[0]! : a
-    const cs = new Float64Array(n), sn = new Float64Array(n)
+    if (lag > 0) {
+      if (this.ringLen === MAX_LAG + 1) { this.ringStart = (this.ringStart + 1) % (MAX_LAG + 1); this.ringLen-- }
+      this.ring.set(a, ((this.ringStart + this.ringLen) % (MAX_LAG + 1)) * n); this.ringLen++
+      while (this.ringLen > lag + 1) { this.ringStart = (this.ringStart + 1) % (MAX_LAG + 1); this.ringLen-- }
+    } else if (this.ringLen) { this.ringLen = 0; this.ringStart = 0 }
+    const seen = lag > 0 ? this.ring.subarray(this.ringStart * n, this.ringStart * n + n) : a
     for (let i = 0; i < n; i++) { cs[i] = Math.cos(seen[i]!); sn[i] = Math.sin(seen[i]!) }
     for (let i = 0; i < n; i++) {
-      const cx = Math.floor(x[i]! * GRID) % GRID, cy = Math.floor(y[i]! * GRID) % GRID
+      const xi = x[i]!, yi = y[i]!, ai = a[i]!, cx = (cellOf[i]! / GRID) | 0, cy = cellOf[i]! % GRID
       let sx = 0, sy = 0, px = 0, py = 0, m = 0
       for (let ox = -R; ox <= R; ox++) for (let oy = -R; oy <= R; oy++) {
-        for (const j of buckets[((cx + ox + GRID * 4) % GRID) * GRID + ((cy + oy + GRID * 4) % GRID)]!) {
+        const c = WRAP[cx + ox + 3]! * GRID + WRAP[cy + oy + 3]!
+        for (let k = cellStart[c]!, e = cellStart[c + 1]!; k < e; k++) {
+          const j = cellList[k]!
           sx += cs[j]!; sy += sn[j]!
-          if (attract !== 0 && j !== i) { let dx = x[j]! - x[i]!, dy = y[j]! - y[i]!; dx -= Math.round(dx); dy -= Math.round(dy); px += dx; py += dy; m++ }
+          if (attract !== 0 && j !== i) { px += wrapDelta(x[j]! - xi); py += wrapDelta(y[j]! - yi); m++ }
         }
       }
       const mean = Math.atan2(sy, sx)
-      let d = mean - a[i]!; d = Math.atan2(Math.sin(d), Math.cos(d))
+      let d = mean - ai; d = Math.atan2(Math.sin(d), Math.cos(d))
       let turn = s.coupling * d
-      if (attract !== 0 && m > 0) { let dc = Math.atan2(py, px) - a[i]!; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); turn += attract * dc }
-      next[i] = a[i]! + turn + s.noise * (this.rand() - 0.5) * Math.PI
+      if (attract !== 0 && m > 0) { let dc = Math.atan2(py, px) - ai; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); turn += attract * dc }
+      nx[i] = ai + turn + s.noise * (this.rand() - 0.5) * Math.PI
     }
     const v = s.speed * (0.15 + 0.6 * f) * 0.12 // 화면 너비/초 — 모든 입자가 같은 빠르기(방향만 다름)
     this.lastSpeed = v
     for (let i = 0; i < n; i++) {
-      a[i] = next[i]!
+      a[i] = nx[i]!
       x[i] = (((x[i]! + Math.cos(a[i]!) * v * dt) % 1) + 1) % 1
       y[i] = (((y[i]! + Math.sin(a[i]!) * v * dt) % 1) + 1) % 1
     }
     this.t += dt
+  }
+
+  /**
+   * RUST-ON-01 숨은 상태(판을 옮길 때 — particles-rs.ts): 뽑은 난수 수 + lag 고리(앞 = 가장 오래된 것, 복사본).
+   * 보이는 상태(x·y·a·t·lastSpeed)와 이것을 합치면 다음 단계가 비트까지 같다.
+   */
+  hidden(): ParticleHidden {
+    const n = this.count, ring: Float32Array[] = []
+    for (let k = 0; k < this.ringLen; k++) { const s0 = ((this.ringStart + k) % (MAX_LAG + 1)) * n; ring.push(this.ring.slice(s0, s0 + n)) }
+    return { drawn: this.drawn, ring }
+  }
+  /** RUST-ON-01: 보이는 상태 + 숨은 상태에서 JS 판을 다시 만듦(값은 복사) — 다음 단계가 원래 시뮬레이션과 비트까지 같다 */
+  static resume(count: number, seed: number, s: ParticleResume): ParticleSim {
+    const sim = new ParticleSim(count, seed), n = count
+    if (s.x.length !== n || s.y.length !== n || s.a.length !== n || s.ring.length > MAX_LAG + 1 || s.ring.some((r) => r.length !== n)) throw new Error('이어받을 상태 크기가 다름')
+    sim.x.set(s.x); sim.y.set(s.y); sim.a.set(s.a); sim.t = s.t; sim.lastSpeed = s.lastSpeed
+    sim.rand = seededRandomAt(seed * 7919 + 1, s.drawn); sim.drawn = s.drawn
+    s.ring.forEach((r, k) => sim.ring.set(r, k * n)); sim.ringStart = 0; sim.ringLen = s.ring.length
+    return sim
   }
 
   /**

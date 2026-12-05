@@ -15,6 +15,9 @@ import type { Closure } from '../src/loop/closure.ts'
 interface Part { ruleJson: string; closure: Closure; trajectory?: FragmentTrajectory }
 
 test('브라우저가 기록한 3D 표면 궤적으로 "누가 출렁이게 했나"를 빼 보기 실험으로 잼(기준 EXACT → 실험 근거)', async ({ page }) => {
+  // FX-15(SURVEY_B_G D2): 기본 30초 한도는 시험 몸이 실제로 하는 일(작품 1을 띄워 결과 바퀴를 앱 시간 3초 = 약 190바퀴 돌림 → 뜯기 → 저장 → Node에서 개입 실험)보다 짧았음.
+  // 부하 12~14에서 3/3 시간 초과(바퀴 돌리기까지 37 s · 끝까지 47 s — 혼자 잰 단계별 시간). 판정은 그대로, 시간 한도만 일의 크기에 맞게 명시.
+  test.setTimeout(150_000)
   await page.goto('/?start=work1')
   await recordedAtLeast(page, 3)
   const c = page.getByTestId('clean-result-canvas'), box = (await c.boundingBox())!, panel = page.getByRole('complementary', { name: '고른 물체' })

@@ -1,11 +1,11 @@
-import { ExternalHistory, pickRedo, pickUndo, type ExternalChange } from '../loop/external-history.ts'
+import { ExternalHistory, maxBuildVarnames, pickRedo, pickUndo, type ExternalChange, type MaxBuildSpec } from '../loop/external-history.ts'
 import type { DocumentStore } from '../model/history.ts'
 import type { BuildPicture, ExternalResult } from './connections.ts'
 import { EXTERNAL_MOMENT_FIDELITY } from '../loop/fidelity.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import type { ExternalItem } from '../loop/external-fragment.ts'
-import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource } from '../loop/td-structure.ts'
-import { classifyBuild, externalTx, type TxResult, type TxRole } from './external-tx.ts'
+import { tdVersionsStore, tdViewStore, versionRoot, type StructureMoment, type StructureSource, type TdOp } from '../loop/td-structure.ts'
+import { classifyBuild, classifyMaxBuild, externalTx, type TxResult, type TxRole } from './external-tx.ts'
 
 /** 이 실행 동안의 외부 값 바꾸기 기록(TD-WRITE). 앱의 실행 취소/다시 실행과 시간 순서로 섞인다. */
 export const externalHistory = new ExternalHistory()
@@ -16,6 +16,7 @@ function sendRaw(c: ExternalChange, forward: boolean, opId?: string): Promise<Ex
   const x = window.creativeConnections
   // PK-18 요청 B 승인 뒤: 거래 id를 허브까지(같은 거래를 다시 보내도 다시 짓거나 지우지 않음)
   if (c.kind === 'build') { const op = opId ? { opId } : {}; return (forward ? x?.mcpBuild?.({ build: c.build, ...op }) : x?.mcpUndo?.({ build: c.build, ...op })) ?? notConnected }
+  if (c.kind === 'max-build') return (forward ? x?.mcpBuildAI?.({ target: 'max', tag: c.tag, spec: c.spec, ...(opId ? { opId } : {}) }) : x?.mcpUndoAI?.({ target: 'max', tag: c.tag, varnames: c.varnames })) ?? notConnected
   if (c.kind === 'set') {
     // Q-01 전제 조건: 하기·다시 하기는 바꾸기 전 값(before), 되돌리기는 우리가 넣은 값(after)이 지금 그대로일 때만
     const edit = { path: c.path, par: c.par, value: forward ? c.after : c.before, confirm: true as const, expect: forward ? c.before : c.after }
@@ -27,6 +28,7 @@ function sendRaw(c: ExternalChange, forward: boolean, opId?: string): Promise<Ex
     if (c.source === 'blender') return (forward ? x?.blenderUnbranch?.({ id: c.id }) : x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops })) ?? notConnected
     return (forward ? x?.tdUnbranch?.({ id: c.id }) : x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops })) ?? notConnected
   }
+  if (c.kind === 'group') return Promise.resolve({ status: 'rejected', detail: '묶음은 걸음마다 따로 보내요(undo-group)' })
   if (c.source === 'blender') return (forward ? x?.blenderBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.blenderUnbranch?.({ id: c.id })) ?? notConnected
   return (forward ? x?.tdBranch?.({ id: c.id, root: c.root, ops: c.ops }) : x?.tdUnbranch?.({ id: c.id })) ?? notConnected
 }
@@ -46,8 +48,8 @@ async function send(c: ExternalChange, forward: boolean, opId?: string): Promise
  * PK-18: 보내기 한 번 = 거래 하나(읽기 → CAS 비교 → 보냄 → 답, `external-tx.ts`). 하기·되돌리기·다시 하기 모두.
  * of = 되돌리기/다시 하기가 가리키는 앞 거래(멱등 열쇠·프로젝트 뿌리 비교에 씀).
  */
-function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: (txId: string) => Promise<ExternalResult> = (txId) => send(c, role !== 'undo', c.kind === 'build' ? txId : undefined)): Promise<TxResult> {
-  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' ? { classify: classifyBuild } : {}) })
+function sendTx(c: ExternalChange, role: TxRole, of?: string, transport: (txId: string) => Promise<ExternalResult> = (txId) => send(c, role !== 'undo', c.kind === 'build' || c.kind === 'max-build' ? txId : undefined)): Promise<TxResult> {
+  return externalTx.run(c, role, transport, { ...(of ? { of } : {}), ...(c.kind === 'build' ? { classify: classifyBuild } : c.kind === 'max-build' ? { classify: classifyMaxBuild } : {}) })
 }
 
 const NAME = { td: 'TouchDesigner', blender: 'Blender', ableton: 'Ableton', max: 'Max' } as const
@@ -146,6 +148,19 @@ export async function buildExternal(build: string, source: 'td' | 'blender' | 'm
   return settle(c, r)
 }
 
+/**
+ * D9-1: 사람이 Renat에서 Max에 물체를 짓기(앱 범위 ai_<tag>_ 이름만 — ASSUMPTION D9-SCOPE). 앱 신호 하나를 받아(udpreceive·route) 첫 물체로 넣고 고른 차례대로 잇는다.
+ * 답이 없으면 성공으로 치지 않고 "확인 안 됨"으로 기록(다시 보내지 않음 — 같은 거래 id는 허브가 다시 짓지 않음). 실행 취소 한 번 = 그 이름 물체만 지우기.
+ */
+export async function buildMaxBoxes(tag: string, spec: MaxBuildSpec, label: string): Promise<TxResult> {
+  const x = window.creativeConnections
+  if (!x?.mcpBuildAI || !x.mcpUndoAI) return { status: 'not-connected' }
+  const c: ExternalChange = { kind: 'max-build', tag, spec, varnames: maxBuildVarnames(tag, spec), source: 'max', label: `Max에 지음: ${label}`, at: Date.now() }
+  const r = await sendTx(c, 'do')
+  if (r.status === 'unknown') r.detail = `어디까지 지었는지 몰라요 — 보낸 뒤 답이 없었어요(${(r.detail ?? '').slice(0, 300)}) · 성공으로 치지 않고 "확인 안 됨"으로 남겼어요 · 실행 취소 = 이 짓기의 ai_ 물체만 지우기`
+  return settle(c, r)
+}
+
 export async function plugExternal(item: ExternalItem, target?: string, bind?: Record<string, string>): Promise<string> {
   if (item.source !== 'td' && item.source !== 'blender') return `${item.source === 'max' ? 'Max' : 'Ableton Live'} 조각은 아직 꽂지 못해요 — 다시 만드는 다리가 없어 보관·비교만 돼요.`
   if (item.source === 'blender') return plugBlender(item, target)
@@ -161,6 +176,15 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
 }
 
 /**
+ * EXT-STATE-01: 작품 파일에 담긴, 앱이 전에 꽂은 조각을 **같은 id로** 다시 꽂는다(TD가 이미 있으면 거절 — 덮지 않음).
+ * 보통 꽂기와 같은 거래·기록(실행 취소 = 빼기).
+ */
+export async function replugExternal(p: { id: string; root: string; ops: readonly TdOp[]; label: string; bind?: Record<string, string> }): Promise<string> {
+  const c: ExternalChange = { kind: 'plug', id: p.id, root: p.root, ops: [...p.ops], source: 'td', label: p.label, at: Date.now(), ...(p.bind && Object.keys(p.bind).length ? { bind: { ...p.bind } } : {}) }
+  return describeResult('td', settle(c, await sendTx(c, 'do')), `${p.label} — 작품 파일의 조각을 TouchDesigner에 다시 꽂았어요(우리 /cw_plugged 안에만)`, 'plug')
+}
+
+/**
  * 앱 실행 취소/다시 실행 하나로: 작품 기록과 외부 기록 중 시간 순서로 고른다.
  * docUndone = 작품을 되돌린 시각들(다시 실행 순서용, 새 작품 변경이 생기면 비운다).
  *
@@ -168,6 +192,11 @@ export async function plugExternal(item: ExternalItem, target?: string, bind?: R
  * 답을 기다리는 동안은 다른 실행 취소·다시 실행을 받지 않는다(앞지르지 않음). 거절·연결 안 됨 → 기록 그대로 + 알림.
  * 결과 불명 → 기록을 옮기되 "확인 안 됨"으로(다음 구조에서 정리 — 다시 하기·되돌리기 모두, CW-206), 알림.
  */
+/** UNDO-GROUP-01: 묶음 칸(kind 'group')의 실행 취소·다시 실행 — `undo-group.ts`가 등록한다(순환 import 없이). move = 기록을 옮김 */
+export type GroupStepper = (c: Extract<ExternalChange, { kind: 'group' }>, forward: boolean, store: DocumentStore) => Promise<{ move: boolean; ok: boolean; text: string }>
+let groupStepper: GroupStepper | undefined
+export function setGroupStepper(f: GroupStepper): void { groupStepper = f }
+
 export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string) => void = () => undefined) {
   const docUndone: number[] = []
   let busy = false
@@ -176,10 +205,17 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
   const sync = (store: DocumentStore) => { const n = store.getHistory().future.length; if (docUndone.length > n) docUndone.splice(0, docUndone.length - n) }
   // PK-18: 지난 실행에서 정리되지 않은 외부 쓰기를 앱을 켠 뒤 한 번 알린다(기존 알림 자리 — 새 패널 없음)
   setTimeout(() => { const n = externalTx.previousRunNotice(); if (n) onError(n) }, 0)
-  const external = async (c: ExternalChange, forward: boolean) => {
+  const external = async (c: ExternalChange, forward: boolean, store: DocumentStore) => {
     setBusy(true)
     externalHistory.touch(c.source, Date.now()) // TIMELINE-HAND: 보내는 때를 남긴다(기록은 답을 받은 뒤 옮겨지므로)
     try {
+      if (c.kind === 'group') {
+        // UNDO-GROUP-01: 한 행동이 바꾼 여러 프로그램을 한 번에 — 앱이 적용했다고 답한 것만 '되돌림'(undo-group.ts)
+        const r = groupStepper ? await groupStepper(c, forward, store) : { move: false, ok: false, text: '이 묶음을 되돌릴 길이 없어요 · 기록은 그대로예요' }
+        if (r.move) { if (forward) externalHistory.redo(); else externalHistory.undo(Date.now()) }
+        ;(r.ok ? onNote : onError)(r.text)
+        return
+      }
       // PK-18: 되돌리기·다시 하기도 거래 하나(CAS: 되돌리기는 우리가 넣은 값 그대로일 때만)
       const r = await sendTx(c, forward ? 'redo' : 'undo', forward ? externalHistory.undoTxOf(c) : c.tx)
       const what = `${forward ? '다시 실행' : '실행 취소'}: ${c.label}`
@@ -203,20 +239,21 @@ export function makeUnifiedUndo(onError: (m: string) => void, onNote: (m: string
       sync(store)
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       if (which === 'doc') { const r = store.undo(); if (!r.ok) onError(r.error.message); else docUndone.push(Date.now()) }
-      if (which === 'ext') void external(externalHistory.peekUndo()!, false)
+      if (which === 'ext') void external(externalHistory.peekUndo()!, false, store)
     },
     redo(store: DocumentStore) {
       if (busy) return
       sync(store)
       const which = pickRedo(store.getSnapshot().canRedo ? docUndone.at(-1) ?? 0 : undefined, externalHistory.lastUndoneAt())
       if (which === 'doc') { const r = store.redo(); if (!r.ok) onError(r.error.message); else docUndone.pop() }
-      if (which === 'ext') void external(externalHistory.peekRedo()!, true)
+      if (which === 'ext') void external(externalHistory.peekRedo()!, true, store)
     },
     /** 다음 실행 취소가 무엇인지(단추 설명용) */
     undoLabel(store: DocumentStore): string | undefined {
       const which = pickUndo(store.getHistory().past.at(-1)?.timestamp, externalHistory.lastPastAt())
       const c = externalHistory.peekUndo()
-      return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? (c!.kind === 'build' ? ' (확인 안 됨 — 어디까지 지었는지 몰라요 · 실행 취소 = 그 짓기가 만든 것만 지우기)' : ' (적용 확인 안 됨)') : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
+      if (which === 'ext' && c!.kind === 'group') return `${c!.label} (한 번에 ${c!.steps}곳: ${c!.apps.join('·')})`
+      return which === 'ext' ? `${NAME[c!.source]} ${c!.label}${c!.unconfirmed ? (c!.kind === 'build' || c!.kind === 'max-build' ? ' (확인 안 됨 — 어디까지 지었는지 몰라요 · 실행 취소 = 그 짓기가 만든 것만 지우기)' : ' (적용 확인 안 됨)') : ''}` : which === 'doc' ? store.getSnapshot().undoLabels[0] : undefined
     },
   }
 }

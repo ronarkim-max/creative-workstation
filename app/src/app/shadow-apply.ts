@@ -11,10 +11,12 @@ import type { Transaction } from '../model/commands.ts'
 import type { Timing } from '../model/types.ts'
 import { ShadowRuntime, type LatePolicy, type Ticket } from '../loop/shadow.ts'
 import { resultClock } from './result-clock.ts'
+import { laneTouchAfter } from '../loop/lane-touch.ts'
 
 export type ApplyWhen = 'beat' | 'bar'
 const runtimes = new WeakMap<DocumentStore, ShadowRuntime>()
-const runtimeOf = (store: DocumentStore) => { let r = runtimes.get(store); if (!r) { r = new ShadowRuntime(store); runtimes.set(store, r) } return r }
+// WORLD-LANE-TOUCH(사용자 확정 11-23 08:12): 타임라인이 잡은 값이면 적용하는 순간의 재생 막대 자리에 점(같은 칸) — 없으면 레인이 예약한 값을 덮었음
+const runtimeOf = (store: DocumentStore) => { let r = runtimes.get(store); if (!r) { r = new ShadowRuntime(store, undefined, undefined, laneTouchAfter); runtimes.set(store, r) } return r }
 
 export const LATE_LABEL: Record<LatePolicy, string> = { defer: '늦으면 다음 경계로(기본)', cancel: '늦으면 취소(원본 유지)', asap: '늦으면 가능한 즉시' }
 

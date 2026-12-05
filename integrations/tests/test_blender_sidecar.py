@@ -1,7 +1,7 @@
 """BLEND-EMBED-01(#112) 내장 Blender 사이드카 시험 — **진짜 Blender**(PyPI 'bpy' 모듈 = Blender를 Python 모듈로 만든 것) 위에서
 integrations/blender_sidecar.py를 다른 프로세스로 띄워 줄 JSON으로 이야기한다. bpy가 없으면 건너뜀(건너뛴 것으로 기록 — 통과 아님).
 
-장면: app/e2e/assets/blend/solar-a.blend(make_blend.py로 만듦) — Geometry Nodes 'CW_Branches'(모디파이어 GeometryNodes — C 갈래 SOLARPUNK_SCENE_SHAPE와 같은 이름): Grid 점을 Spread × x만큼 올림(SetPosition
+장면: app/e2e/assets/blend/gn-a.blend(make_blend.py로 만듦) — Geometry Nodes 'CW_Branches'(모디파이어 GeometryNodes — C 갈래 GN_SCENE_SHAPE와 같은 이름): Grid 점을 Spread × x만큼 올림(SetPosition
 ← Lift ← SpreadMul ← Group Input.Spread) → 원뿔 인스턴스 → Realize. 글 블록 cw_autoexec_probe.py(use_module=True)는 자동 실행되면
 'AUTOEXEC_RAN' 물체를 만듦.
 
@@ -21,8 +21,8 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SIDECAR = ROOT / 'integrations' / 'blender_sidecar.py'
-ASSET = ROOT / 'app' / 'e2e' / 'assets' / 'blend' / 'solar-a.blend'
-ASSET_B = ROOT / 'app' / 'e2e' / 'assets' / 'blend' / 'solar-b.blend'
+ASSET = ROOT / 'app' / 'e2e' / 'assets' / 'blend' / 'gn-a.blend'
+ASSET_B = ROOT / 'app' / 'e2e' / 'assets' / 'blend' / 'gn-b.blend'
 PY = os.environ.get('CW_BPY_PYTHON', sys.executable)
 
 
@@ -110,6 +110,23 @@ class SidecarRealBlender(unittest.TestCase):
         self.assertTrue(grid['inputs'][2]['editable'])
         self.assertEqual(s['missing'], [])
 
+    def test_read_gives_node_graph_shape(self):
+        '''GN-NODES-01: the app draws the group as a node graph — every node carries an absolute canvas position, its sockets, and every link names real sockets.'''
+        g = next(x for x in self.r[2]['scene']['groups'] if x['name'] == 'CW_Branches')
+        by = {n['name']: n for n in g['nodes']}
+        for n in g['nodes']:
+            self.assertEqual(len(n['at']), 2, n['name'])
+            self.assertTrue(all(isinstance(v, float) for v in n['at']), n)
+            self.assertEqual(len(n['location']), 2)
+            self.assertTrue(all(sk['dir'] == 'in' and sk['index'] == i for i, sk in enumerate(n['inputs'])), n['name'])
+            self.assertTrue(all(sk['dir'] == 'out' and sk['index'] == i for i, sk in enumerate(n['outputs'])), n['name'])
+        self.assertGreater(len({tuple(n['at']) for n in g['nodes']}), 1)  # not all on one spot
+        self.assertGreater(len(g['links']), 5)
+        for l in g['links']:
+            self.assertEqual(by[l['from']['node']]['outputs'][l['from']['index']]['name'], l['from']['socket'])
+            self.assertEqual(by[l['to']['node']]['inputs'][l['to']['index']]['name'], l['to']['socket'])
+            self.assertTrue(by[l['to']['node']]['inputs'][l['to']['index']]['linked'])
+
     def test_edits_change_evaluated_mesh_and_inverse_restores(self):
         base, spread, grid6, cut, relink, back = (heights(self.r[i]) for i in (3, 5, 7, 9, 11, 13))
         self.assertTrue(all(self.r[i]['ok'] for i in (4, 6, 8, 10, 12)), [self.r[i] for i in (4, 6, 8, 10, 12)])
@@ -186,12 +203,12 @@ class BridgeGnInputsRealBlender(unittest.TestCase):
         self.assertIsInstance(spread[0]['value'], (int, float))
 
 
-EXAMPLE = ROOT / 'integrations' / 'blender-embed' / 'examples' / 'solarpunk-branches.blend'
+EXAMPLE = ROOT / 'app' / 'e2e' / 'assets' / 'blend' / 'test-gn-scene.blend'
 
 
 @unittest.skipUnless(HAS_BPY, 'bpy(Blender 모듈)가 없음 — pip install bpy 뒤 돎')
-class ExampleScene(unittest.TestCase):
-    """배포본에 드는 예제 '솔라펑크 가지': 앱 예제(app/src/loop/solarpunk-example.ts)가 기대하는 이름·관계가 진짜 파일에 있고,
+class LinkScene(unittest.TestCase):
+    """박 ↔ 면적 잇기 시험 장면(test-gn-scene.blend): 앱의 잇기 모양(app/src/loop/beat-area-example.ts)이 기대하는 이름·관계가 진짜 파일에 있고,
     Spread를 움직이면 **평가된 면적이 실제로 달라져** 예제의 범위(면적 0.5..3.5 → FM 변조 지수)가 죽은 연결이 아님."""
 
     def test_names_and_area_follows_spread(self):
@@ -222,7 +239,7 @@ class ExampleScene(unittest.TestCase):
         self.assertTrue(0.4 < areas[0] < 0.7 and 3.0 < areas[2] < 3.6, areas)
         self.assertEqual(sha(EXAMPLE), before)
 
-    def test_no_script_text_in_shipped_example(self):
+    def test_no_script_text_in_link_scene(self):
         code = "import bpy,sys,json;bpy.ops.wm.open_mainfile(filepath=sys.argv[1],use_scripts=False);print('CWT '+json.dumps([t.name for t in bpy.data.texts]))"
         out = subprocess.run([PY, '-c', code, str(EXAMPLE)], capture_output=True, text=True, timeout=300)
         line = [l for l in out.stdout.splitlines() if l.startswith('CWT ')]

@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "데모 05c — 손 올림을 세는 그림(사건)",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-d5-touch": {
+        "id": "node-d5-touch",
+        "kind": "source",
+        "label": "TouchDesigner에서 받기: touch (TD가 계산해 보냄 · /cw/td)",
+        "mock": false,
+        "effects": [
+          "external-read"
+        ],
+        "tags": [
+          "mesh",
+          "read",
+          "td-back"
+        ],
+        "external": {
+          "program": "td",
+          "path": "/cw/td",
+          "chan": "touch"
+        },
+        "ports": [
+          {
+            "id": "value",
+            "label": "값",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "lo",
+            "label": "이 값을 0으로",
+            "base": 0,
+            "min": -1,
+            "max": 2
+          },
+          {
+            "id": "hi",
+            "label": "이 값을 1로",
+            "base": 1,
+            "min": -1,
+            "max": 2
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-d5-taps": {
+        "id": "node-d5-taps",
+        "kind": "source",
+        "label": "앱 안 Pd에서 받기: cw_out_tap · 손 올림 사건",
+        "mock": false,
+        "effects": [
+          "external-read"
+        ],
+        "tags": [
+          "mesh",
+          "read"
+        ],
+        "external": {
+          "program": "pd",
+          "path": "/pd/d5-t1",
+          "chan": "cw_out_tap",
+          "events": "counter"
+        },
+        "ports": [
+          {
+            "id": "value",
+            "label": "값",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "lo",
+            "label": "이 값을 0으로",
+            "base": 0,
+            "min": -10,
+            "max": 20
+          },
+          {
+            "id": "hi",
+            "label": "이 값을 1로",
+            "base": 10,
+            "min": -10,
+            "max": 20
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-d5-picture": {
+        "id": "node-d5-picture",
+        "kind": "visual",
+        "label": "올린 횟수 그림(식)",
+        "mock": false,
+        "effects": [
+          "reads-time"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "x * (0.6 + 0.4 * sin(u * 30 + t * 2)) * (1 - v * 0.5)"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": []
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-d5-touch",
+      "node-d5-taps",
+      "node-d5-picture"
+    ],
+    "edges": {
+      "e-d5-taps-pic": {
+        "id": "e-d5-taps-pic",
+        "source": {
+          "nodeId": "node-d5-taps",
+          "portId": "value"
+        },
+        "target": {
+          "nodeId": "node-d5-picture",
+          "portId": "in"
+        }
+      },
+      "e-d5-pic-out": {
+        "id": "e-d5-pic-out",
+        "source": {
+          "nodeId": "node-d5-picture",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      }
+    },
+    "edgeOrder": [
+      "e-d5-taps-pic",
+      "e-d5-pic-out"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-d5-touch": {
+        "x": 100,
+        "y": 300
+      },
+      "node-d5-taps": {
+        "x": 100,
+        "y": 460
+      },
+      "node-d5-picture": {
+        "x": 420,
+        "y": 380
+      }
+    }
+  },
+  "music": {
+    "v": 1,
+    "bpm": 100,
+    "seed": 1,
+    "bars": 8,
+    "tracks": [
+      {
+        "id": "d5-t1",
+        "name": "Pd 손 소리",
+        "color": 0,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "d5-s2",
+            "state": "off"
+          },
+          {
+            "id": "d5-s3",
+            "state": "off"
+          },
+          {
+            "id": "d5-s4",
+            "state": "off"
+          },
+          {
+            "id": "d5-s5",
+            "state": "off"
+          },
+          {
+            "id": "d5-s6",
+            "state": "off"
+          },
+          {
+            "id": "d5-s7",
+            "state": "off"
+          },
+          {
+            "id": "d5-s8",
+            "state": "off"
+          },
+          {
+            "id": "d5-s9",
+            "state": "off"
+          },
+          {
+            "id": "d5-sa",
+            "state": "off"
+          },
+          {
+            "id": "d5-sb",
+            "state": "off"
+          },
+          {
+            "id": "d5-sc",
+            "state": "off"
+          },
+          {
+            "id": "d5-sd",
+            "state": "off"
+          },
+          {
+            "id": "d5-se",
+            "state": "off"
+          },
+          {
+            "id": "d5-sf",
+            "state": "off"
+          },
+          {
+            "id": "d5-sg",
+            "state": "off"
+          },
+          {
+            "id": "d5-sh",
+            "state": "off"
+          }
+        ],
+        "chain": [],
+        "mix": {
+          "gain": 0,
+          "pan": 0,
+          "send": 0
+        },
+        "pd": {
+          "patch": "text 10 0 DEMO-05 - live input: OSC /cw/td/touch 0..1 -> pitch and loudness - edit freely;\nobj 10 30 r cw_td_touch;\nobj 10 55 clip 0 1;\nobj 10 80 pack f 30;\nobj 10 105 line 0 10;\nobj 10 135 expr 200 + 800*\\$f1;\nobj 10 165 osc~ 200;\nobj 160 135 sig~;\nobj 10 195 *~;\nobj 10 220 *~ 0.3;\nobj 10 250 dac~;\ntext 160 30 event: each time the hand goes up past 0.5 -> one bang -> s cw_out_tap (the app counts the bangs);\nobj 160 55 > 0.5;\nobj 160 80 change;\nobj 160 105 sel 1;\nobj 160 130 s cw_out_tap;\nconnect 1 0 2 0;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 4 0 7 0;\nconnect 6 0 8 0;\nconnect 7 0 8 1;\nconnect 8 0 9 0;\nconnect 9 0 10 0;\nconnect 9 0 10 1;\nconnect 1 0 12 0;\nconnect 12 0 13 0;\nconnect 13 0 14 0;\nconnect 14 0 15 0;\n"
+        }
+      }
+    ],
+    "ret": {
+      "chain": [],
+      "level": 1
+    },
+    "master": {
+      "gain": -2,
+      "clip": {
+        "on": false,
+        "at": 0.8
+      },
+      "limiter": {
+        "on": true,
+        "ceiling": -1,
+        "release": 0.15
+      }
+    },
+    "assets": [],
+    "loop": {
+      "from": 0,
+      "to": 122880
+    }
+  }
+}

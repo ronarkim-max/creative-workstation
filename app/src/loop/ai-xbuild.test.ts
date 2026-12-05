@@ -37,7 +37,9 @@ describe('AI-XBUILD-01 짓기 단계', () => {
   it('describeXBuild: 이어지지 않은 앱은 ready:false와 이유(지어내지 않음)', () => {
     const d = describeXBuild({ blender: true, td: false, max: false })
     expect(d.apps.find((a) => a.app === 'td')).toMatchObject({ ready: false }); expect(d.apps.find((a) => a.app === 'blender')!.ready).toBe(true)
-    expect(Object.keys(d.steps)).toEqual(['blender', 'td', 'pd', 'max']) // PD-LITE-01: 앱 안 Pd 단계 더함
+    // SPEED-SLIM-01: 단계 문법은 지을 수 있는 앱 것만(이어지지 않은 TD·Max 예시는 뺌 — 부름을 짧게) · PD-LITE-01: 앱 안 Pd 단계
+    expect(Object.keys(d.steps)).toEqual(['blender', 'pd'])
+    expect(Object.keys(describeXBuild({ blender: true, td: true, max: true }).steps)).toEqual(['blender', 'td', 'pd', 'max'])
     expect(d.apps.find((a) => a.app === 'pd')!.ready).toBe(true)
   })
   it('withXBuild parse: 앱 안 단계는 planWorld 검사 · 이어지지 않은 앱은 짓지 않고 xskipped · 앱 안 단계가 없으면 고쳐 묻기', () => {
@@ -55,5 +57,16 @@ describe('AI-XBUILD-01 짓기 단계', () => {
     expect(only.ok).toBe(false); if (!only.ok) expect(only.problems[0]).toMatch(/앱 안 노드/)
     const bad = x.parse(JSON.stringify({ summary: 's', steps: [{ add: 'expr', as: 'a' }, { td: { ops: [{ name: 'x', type: 'scriptDAT' }] } }] }), base)
     expect(bad.ok).toBe(false); if (!bad.ok) expect(bad.problems[0]).toMatch(/TouchDesigner 짓기/)
+  })
+})
+
+describe('PICK-APPS-01 사람이 뺀 앱(사용자 11-21 14:31 "맥스를 쓰라고 선택 안 했는데 … 연결이 안 됐네")', () => {
+  it('뺀 앱은 AI에게 보이는 앱 목록·꼭 넣을 앱에서 빠지고, 말도 꺼내지 말라는 규칙만', () => {
+    const d = describeXBuild({ blender: true, td: true, max: false, pd: true, off: ['max'] }, ['max', 'pd'])
+    expect(d.apps.map((a) => a.app)).toEqual(['blender', 'td', 'pd'])
+    expect(d.required).toEqual(['pd'])
+    expect(d.rules.join('\n')).toMatch(/쓰지 않기로 고른 앱: Max/)
+    expect(JSON.stringify(d.apps)).not.toMatch(/Max가 이어지지 않음/)
+    expect(describeXBuild({ blender: true, td: false, max: false, pd: true }).apps).toHaveLength(4) // 알아서(빼지 않음)는 예전 그대로
   })
 })

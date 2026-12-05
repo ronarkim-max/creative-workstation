@@ -1,6 +1,7 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { externalBlender } from '../loop/external-blender.ts'
 import { appRunStore, RUN_STATE_TEXT, type RunApp } from '../loop/app-run.ts'
+import { TdAuthRow } from './td-auth-row.tsx'
 
 const APPS: { app: RunApp; label: string }[] = [{ app: 'touchdesigner', label: 'TouchDesigner' }, { app: 'blender', label: 'Blender' }, { app: 'max', label: 'Max' }]
 
@@ -14,9 +15,13 @@ export function AppRunPanel() {
   const list = useSyncExternalStore(appRunStore.subscribe, appRunStore.get)
   const [note, setNote] = useState('')
   const outsideOn = useSyncExternalStore(externalBlender.subscribe, externalBlender.get) // BLEND-ALL-01: 따로 설치한 Blender는 켰을 때만
+  // AUTO-OPEN-01(사용자 11-21 09:26): 앱 켤 때 TD·Max도 뒤에서 켜기 — 기본 켬 · 끌 수 있음
+  const [auto, setAuto] = useState<boolean | null>(null)
+  useEffect(() => { let live = true; void c?.appAutoGet?.().then((r) => { if (live) setAuto(r.on) }).catch(() => null); return () => { live = false } }, [c])
   if (!c?.appRunStart) return <p className="muted">외부 앱을 뒤에서 켜 두기는 데스크톱 앱에서만 돼요.</p>
   return <section className="app-run" aria-label="외부 앱 뒤에서 실행">
     <h4>뒤에서 실행·연결 유지</h4>
+    {auto !== null && <label className="app-run-auto"><input type="checkbox" checked={auto} onChange={(e) => { const on = e.currentTarget.checked; setAuto(on); void c.appAutoSet?.({ on }).then((r) => setNote(r.status === 'saved' ? (on ? '다음에 앱을 켜면 TD·Max도 뒤에서 켜요' : 'TD·Max는 직접 켤 때만') : (r.detail ?? r.status))) }} /> 앱 켤 때 TD·Max도 켜기</label>}
     <ul>{APPS.filter(({ app }) => app !== 'blender' || outsideOn).map(({ app, label }) => {
       const s = list.find((x) => x.app === app), state = s?.state ?? 'off', watching = state !== 'off'
       return <li key={app} data-app={app} data-state={state}>
@@ -27,6 +32,7 @@ export function AppRunPanel() {
           : <button onClick={async () => { const r = await c.appRunStop!({ app }); setNote(r.detail ?? `${label}: ${r.status}`) }}>{label} 지키기 멈춤</button>}
       </li>
     })}</ul>
+    <TdAuthRow />
     {note && <p aria-live="polite" className="muted">{note}</p>}
   </section>
 }

@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "데모 03 — AI와 사람이 같은 작품",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-d3-particles": {
+        "id": "node-d3-particles",
+        "kind": "visual",
+        "label": "입자 무리",
+        "mock": false,
+        "effects": [
+          "stateful",
+          "reads-time"
+        ],
+        "state": [
+          {
+            "id": "particles",
+            "label": "입자 위치·방향",
+            "shape": "buffer",
+            "version": 1
+          }
+        ],
+        "ports": [
+          {
+            "id": "force",
+            "label": "Force",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Image",
+            "direction": "out",
+            "domain": "image"
+          },
+          {
+            "id": "coherence",
+            "label": "Coherence",
+            "direction": "out",
+            "domain": "control",
+            "unit": "ratio",
+            "tags": [
+              "입자 정렬도"
+            ]
+          },
+          {
+            "id": "neighbors",
+            "label": "Neighbors (관계)",
+            "direction": "out",
+            "domain": "state",
+            "tags": [
+              "이웃 그래프"
+            ]
+          },
+          {
+            "id": "steer",
+            "label": "Steer ← 위상들",
+            "direction": "in",
+            "domain": "state",
+            "accepts": "single"
+          }
+        ],
+        "params": [
+          {
+            "id": "count",
+            "label": "Count",
+            "base": 300,
+            "min": 10,
+            "max": 2000
+          },
+          {
+            "id": "speed",
+            "label": "Speed",
+            "base": 1,
+            "min": 0,
+            "max": 5
+          },
+          {
+            "id": "coupling",
+            "label": "Coupling",
+            "base": 0.1,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "noise",
+            "label": "Noise",
+            "base": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "seed",
+            "label": "Seed",
+            "base": 11,
+            "min": 0,
+            "max": 999
+          },
+          {
+            "id": "attract",
+            "label": "Attract",
+            "base": 0,
+            "min": -1,
+            "max": 1
+          },
+          {
+            "id": "lag",
+            "label": "Lag",
+            "base": 0,
+            "min": 0,
+            "max": 8
+          },
+          {
+            "id": "radius",
+            "label": "Radius",
+            "base": 1,
+            "min": 1,
+            "max": 3
+          },
+          {
+            "id": "entrain",
+            "label": "Entrain",
+            "base": 0.3,
+            "min": 0,
+            "max": 1
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-d3-fm": {
+        "id": "node-d3-fm",
+        "kind": "audio",
+        "label": "입자 소리(FM)",
+        "mock": false,
+        "effects": [
+          "reads-time"
+        ],
+        "ports": [
+          {
+            "id": "mod",
+            "label": "Mod",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "carrier",
+            "label": "Carrier",
+            "base": 220,
+            "min": 20,
+            "max": 2000,
+            "unit": "Hz"
+          },
+          {
+            "id": "index",
+            "label": "FM Index",
+            "base": 2.5,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "feedthrough": [
+          [
+            "mod",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-d3-particles",
+      "node-d3-fm"
+    ],
+    "edges": {
+      "e-d3-sim-img": {
+        "id": "e-d3-sim-img",
+        "source": {
+          "nodeId": "node-d3-particles",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "image"
+        }
+      },
+      "e-d3-sim-fm": {
+        "id": "e-d3-sim-fm",
+        "source": {
+          "nodeId": "node-d3-particles",
+          "portId": "coherence"
+        },
+        "target": {
+          "nodeId": "node-d3-fm",
+          "portId": "mod"
+        }
+      },
+      "e-d3-fm-out": {
+        "id": "e-d3-fm-out",
+        "source": {
+          "nodeId": "node-d3-fm",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      }
+    },
+    "edgeOrder": [
+      "e-d3-sim-img",
+      "e-d3-sim-fm",
+      "e-d3-fm-out"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-d3-particles": {
+        "x": 200,
+        "y": 300
+      },
+      "node-d3-fm": {
+        "x": 520,
+        "y": 420
+      }
+    }
+  }
+}

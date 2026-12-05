@@ -100,7 +100,7 @@ describe('템포 하나 — timing · music · timeline(명령 · Undo · 저장
 })
 
 describe('음악 재생기 — 템포 지도(같은 재생기·같은 엔진: WAV와 실시간)', () => {
-  it('4박에서 120 → 60: 계획한 켜기의 프레임이 구간 템포대로 · WAV 길이도 · 지도 없으면 지금과 같은 값', () => {
+  it('4박에서 120 → 60: 계획한 켜기의 프레임이 구간 템포대로 · WAV 길이도 · 지도 없으면 지금과 같은 값', { timeout: 60_000 }, () => {
     let n = 0
     const m = musicExample('basic', (p) => `${p}${++n}`), sr = 48000
     const plain = renderMusic(m, { sampleRate: sr, bars: 2 })

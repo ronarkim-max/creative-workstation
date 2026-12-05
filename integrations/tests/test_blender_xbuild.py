@@ -1,5 +1,5 @@
 """AI-XBUILD-01(사용자 11-18 22:57 "맥스랑 블렌더랑 터디랑 다 연결이 된 작품") — AI 짓기의 앱 안 Blender 부분을 **진짜 Blender**(bpy)로:
-배포본 기본 장면(솔라펑크 examples/solarpunk-branches.blend)에서 여러 구조 편집(새 물체 + 그 물체에 수정자 — 앞 편집에 기대는 것)의
+시험 장면(app/e2e/assets/blend/test-gn-scene.blend — Geometry Nodes가 있는 장면)에서 여러 구조 편집(새 물체 + 그 물체에 수정자 — 앞 편집에 기대는 것)의
 되돌리기를 **차례로** 만들고(장면은 그대로), 편집을 적용하면 스펙대로 지어지고 실제 평가가 달라지며, 되돌리기를 거꾸로 적용하면 처음 지문.
 bpy가 없으면 건너뜀(통과 아님).
 """
@@ -10,7 +10,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_blender_sidecar import HAS_BPY, run  # noqa: E402
 
-EXAMPLE = pathlib.Path(__file__).resolve().parents[1] / 'blender-embed' / 'examples' / 'solarpunk-branches.blend'
+EXAMPLE = pathlib.Path(__file__).resolve().parents[2] / 'app' / 'e2e' / 'assets' / 'blend' / 'test-gn-scene.blend'
 EDITS = [
     {'op': 'obj-add', 'kind': 'uv-sphere', 'name': 'Breath', 'location': [0, 0, 1.5], 'scale': [0.6, 0.6, 0.6]},
     {'op': 'mod-add', 'object': 'Breath', 'type': 'WAVE', 'name': 'Wave', 'props': {'height': 0.4}},

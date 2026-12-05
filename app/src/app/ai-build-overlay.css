@@ -1,6 +1,6 @@
 /* AI-BUILD-SHOW-01: '만들게 하기' 진행 카드 — 보는 화면 한가운데(어느 보기에서든 위) */
 .ai-build-card { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 60; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow: hidden auto; overflow-wrap: anywhere; box-sizing: border-box;
-  padding: 18px 20px; background: var(--panel, #15171c); color: var(--text, #e8e8ea); border: 1px solid var(--border, #33363d); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); font-size: 13px; }
+  padding: 18px 20px; background: var(--panel, var(--raised)); color: var(--text, var(--text)); border: 1px solid var(--border, var(--edge)); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); font-size: 13px; }
 .ai-build-card h2 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 10px; }
 .ai-build-card p { margin: 6px 0; white-space: pre-wrap; }
 .ai-build-step { font-variant-numeric: tabular-nums; }
@@ -10,13 +10,30 @@
 @media (prefers-reduced-motion: reduce) { .ai-build-spin { animation: none; } }
 /* AI-INTENT-01: 요청 대응표 */
 .ai-build-intent { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
-.ai-build-intent caption { text-align: left; color: var(--muted, #999); padding-bottom: 4px; }
-.ai-build-intent th, .ai-build-intent td { text-align: left; padding: 3px 6px; border-top: 1px solid rgba(255,255,255,.08); vertical-align: top; }
+.ai-build-intent caption { text-align: left; color: var(--muted, var(--muted)); padding-bottom: 4px; }
+.ai-build-intent th, .ai-build-intent td { text-align: left; padding: 3px 6px; border-top: 1px solid rgb(var(--ink-rgb) / .08); vertical-align: top; }
 .ai-build-intent tr[data-ok="false"] td:nth-child(3) { color: #ff8a80; }
 .ai-build-intent tr[data-ok="true"] td:nth-child(3) { color: #8be28b; }
 .ai-build-apps { margin: 6px 0; padding-left: 18px; font-size: 13px; }
-.ai-build-apps li[data-status="skipped"], .ai-build-apps li[data-status="failed"] { color: var(--muted, #aab); }
+.ai-build-apps li[data-status="skipped"], .ai-build-apps li[data-status="failed"] { color: var(--muted, var(--muted)); }
 /* 11-19 PC: 카드에 가로 스크롤이 생겼음 — 긴 글·표·코드도 카드 폭 안에서 줄바꿈 */
 .ai-build-card table { table-layout: fixed; width: 100%; }
 .ai-build-card td, .ai-build-card th, .ai-build-card code, .ai-build-card pre { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
 .ai-build-mcp summary { cursor: pointer; }
+.ai-build-live { margin: 4px 0; padding-left: 18px; font-size: 12px; max-height: 9em; overflow: auto; overflow-wrap: anywhere; }
+/* CM-06: Code Mode 후보 — 같은 카드 꼴(AI 짓기 카드와 같이 뜨면 아래쪽으로 비켜 섬) */
+.ai-build-card.cm-adopt { top: auto; bottom: 16px; transform: translateX(-50%); max-height: 70vh; }
+.cm-adopt-run + .cm-adopt-run, .cm-adopt-job + .cm-adopt-run { border-top: 1px solid rgb(var(--ink-rgb) / .12); margin-top: 10px; padding-top: 10px; }
+.cm-parts { border: 0; padding: 0; margin: 6px 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.ai-build-intent tr[data-status="failed"] td:nth-child(2) { color: #ff8a80; }
+.ai-build-intent tr[data-status="validated"] td:nth-child(2) { color: #8be28b; }
+/* CM-CARD-BRIEF-01: 후보는 AI 짓기 카드 안 — 한 줄 요약 + 단추가 먼저, 나머지는 접힘 */
+.cm-adopt-inline { margin: 10px 0; padding: 10px 12px; border: 1px solid rgb(var(--ink-rgb) / .16); border-radius: 8px; }
+.cm-adopt-inline .cm-adopt-run h2, .cm-adopt .cm-adopt-run h2 { font-size: 14px; margin-bottom: 4px; }
+.cm-adopt-what { font-weight: 600; }
+.cm-adopt-rest > summary, .cm-adopt-more > summary { cursor: pointer; }
+.cm-adopt-rest .cm-adopt-run { border-top: 1px solid rgb(var(--ink-rgb) / .12); margin-top: 8px; padding-top: 8px; }
+
+/* CM-CARD-MINI-01: 다 정한 후보 카드는 한 줄(결과 화면을 가리지 않게) */
+.cm-adopt-mini { position: fixed; left: 16px; bottom: 16px; z-index: 40; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; background: var(--panel, var(--raised)); color: var(--text); border: 1px solid var(--border, var(--edge)); font-size: 12px; max-width: min(560px, 70vw); }
+.cm-adopt-mini span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

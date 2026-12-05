@@ -44,4 +44,30 @@ if isinstance(_refresh_text, str) and op('/cw_probe/bridge_refresh') is None:
     _ref.text = _refresh_text
     _ref.par.start = True
     _ref.par.active = True
+# TD-PROBE-UPGRADE-01 (2026-11-22 PC): 옛 /cw_probe에는 뒤에 생긴 받는 값(WORLD-TIME-01 world_* 등)의 CHOP·받기 규칙이 없어
+# 앱이 보내도 TD가 버렸음(조수정 TD가 "built without: /cw_probe/world_beat …"). setup.py의 receive_callbacks 글을 같은 방법으로 읽어
+# 그 글로 바꾸고, 그 글의 LIMITS에 있는데 없는 Constant CHOP만 /cw_probe 안에 새로 만든다(있는 연산자·값·사람 네트워크는 그대로).
+_cb_text = None
+for _n in ast.walk(_tree):
+    if (isinstance(_n, ast.Assign) and len(_n.targets) == 1 and isinstance(_n.targets[0], ast.Attribute)
+            and isinstance(_n.targets[0].value, ast.Name) and _n.targets[0].value.id == 'callbacks'
+            and _n.targets[0].attr == 'text' and isinstance(_n.value, ast.Constant)):
+        _cb_text = _n.value.value
+_added = []
+_cb_dat = op('/cw_probe/receive_callbacks')
+if isinstance(_cb_text, str) and _cb_dat is not None:
+    compile(_cb_text, 'receive_callbacks', 'exec')
+    _limits = {}
+    for _n in ast.walk(ast.parse(_cb_text)):
+        if isinstance(_n, ast.Assign) and len(_n.targets) == 1 and isinstance(_n.targets[0], ast.Name) and _n.targets[0].id == 'LIMITS':
+            _limits = ast.literal_eval(_n.value)
+    _starts = {'motion': 1.0, 'wind': 1.0, 'particles': 1.0, 'fm': 1.0, 'world_bpm': 120.0}
+    for _addr, (_name, _top) in _limits.items():
+        if op('/cw_probe/' + _name) is None:
+            _c = op('/cw_probe').create(constantCHOP, _name)
+            _c.par.name0 = _name
+            _c.par.value0 = _starts.get(_name, 0.0)
+            _added.append(_name)
+    _cb_dat.text = _cb_text
+print('Creative Workstation: receive rules refreshed' + (' · added ' + ', '.join(_added) if _added else ' · no CHOP missing'))
 print('Creative Workstation: bridge code refreshed (' + str(len(_text)) + ' chars) and pick code (' + str(len(_pick_text)) + ' chars) from ' + _here)

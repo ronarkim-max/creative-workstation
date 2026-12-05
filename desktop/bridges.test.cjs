@@ -44,7 +44,7 @@ function loadNet(port, jsObj, handlers, posts = null) {
   const maxApi = { addHandler: (n, f) => handlers.set(n, f), outlet: (kind, text) => { if (kind === 'command') jsObj.command(text); if (kind === 'connected') jsObj.connected(text); }, post: (t) => { if (posts) posts.push(String(t)); } };
   const load = Module._load, NET = path.join(__dirname, '..', 'integrations', 'live-max', 'cw_max_net.js'), argv = process.argv[2];
   Module._load = function (request, ...rest) { return request === 'max-api' ? maxApi : load.call(this, request, ...rest); };
-  process.argv[2] = String(port);
+  process.argv[2] = String(port); process.env.CW_NET_IN_PROCESS = '1'; // MAX-REATTACH-01: 시험 프로세스에 오류 삼키기를 걸지 않음
   try { delete require.cache[require.resolve(NET)]; require(NET); } finally { Module._load = load; process.argv[2] = argv; }
 }
 // Max의 옛 [js](SpiderMonkey)처럼: 모든 객체에 watch()가 있음(Object.prototype.watch) — 2026-11-08 실제 Live에서
@@ -151,6 +151,42 @@ test('Max: 진짜 cw_max_net.js(가짜 max-api) + 진짜 cw_max_patch.js(가짜 
     assert.equal(out.status, 'rejected'); assert.match(out.detail, /outside 20\.\.2000/); assert.equal(freq.v, 330);
     const changed = await c.maxBridgeSet({ path: '/max/freq', par: 'value', value: 440, confirm: true, expect: 220 });
     assert.equal(changed.status, 'rejected'); assert.match(changed.detail, /changed in Max since the app saw it/);
+  } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
+});
+
+test('EXT-EDIT-IN-01 Max: 사람이 Max 창에서 상자를 더하고 선을 잇고(몇 번 출구 → 몇 번 입구) 끊은 것이 다음 구조에 그대로', async () => {
+  const structures = [];
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  const { list, patcher, self } = fakeMaxPatch();
+  const handlers = new Map(), jsObj = { patcher, box: self };
+  const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { File: FakeFile });
+  loadNet(7424, jsObj, handlers);
+  try {
+    jsObj.start();
+    const s0 = await until('structure', () => structures.at(-1));
+    assert.ok(!s0.ops.some((o) => o.at), '선 k가 입구 k(출구 0)면 예전 모양 그대로');
+    const osc = list.find((o) => o.maxclass === 'cycle~'), freq = list.find((o) => o.varname === 'freq');
+    // 사람이 상자 [*~]를 더하고: cycle~ 출구 0 → 입구 1, 숫자 상자 → 입구 0 · [unpack] 출구 1 → cycle~ 입구 1
+    const mul = { maxclass: '*~', rect: [200, 300, 250, 322], varname: '', patchcords: { inputs: [{ srcobject: osc, srcoutlet: 0, dstinlet: 1 }, { srcobject: freq, srcoutlet: 0, dstinlet: 0 }], outputs: [] }, getboxattr: () => null, getattr: () => null };
+    const unpack = { maxclass: 'unpack', rect: [200, 200, 250, 222], varname: 'pair', patchcords: { inputs: [], outputs: [] }, getboxattr: () => null, getattr: () => null };
+    list.push(mul, unpack);
+    osc.patchcords.inputs.push({ srcobject: unpack, srcoutlet: 1, dstinlet: 1 });
+    const s1 = await until('box added', () => structures.find((x) => x.ops.some((o) => o.path === '/max/pair')));
+    const m = s1.ops.find((o) => o.type === 'box' && o.name.startsWith('*~')) ?? s1.ops.find((o) => o.name.startsWith('*~'));
+    assert.deepEqual(m.inputs, ['/max/freq', s1.ops.find((o) => o.name.startsWith('cycle~')).path]);
+    assert.ok(!m.at, '입구 0·1에 하나씩(출구 0)이면 at 없이도 정확');
+    const cy = s1.ops.find((o) => o.name.startsWith('cycle~'));
+    assert.deepEqual(cy.inputs, ['/max/freq', '/max/pair']);
+    assert.deepEqual(cy.at, [[0, 0], [1, 1]], 'unpack의 출구 1 → cycle~ 입구 1');
+    mul.patchcords.inputs = [{ srcobject: osc, srcoutlet: 0, dstinlet: 1 }]; // 사람이 숫자 → *~ 선을 끊음
+    const s2 = await until('cord removed', () => structures.find((x) => x.ops.find((o) => o.name.startsWith('*~'))?.inputs.length === 1));
+    const m2 = s2.ops.find((o) => o.name.startsWith('*~'));
+    assert.deepEqual(m2.at, [[0, 1]], '남은 선은 입구 1(앞으로 당겨지지 않음)');
+    // 데스크톱 검사: at은 선마다 [출구, 입구] 하나 — 수가 다르거나 이상한 수면 구조 전체를 거절(TD·Max 같은 검사)
+    const { validateTdStructure } = require('./connections-picture.cjs')
+    const one = (at) => ({ v: 1, root: '/max', ops: [{ path: '/max/a', name: 'a', type: 'box', family: 'BOX', x: 0, y: 0, inputs: ['/max/b'], refs: [], pars: [], at }, { path: '/max/b', name: 'b', type: 'box', family: 'BOX', x: 0, y: 0, inputs: [], refs: [], pars: [] }] })
+    assert.deepEqual(validateTdStructure(one([[1, 2]])).ops[0].at, [[1, 2]])
+    for (const bad of [[], [[0, 1], [0, 2]], [[-1, 0]], [[0, 1.5]], [[0]], [[0, 5000]], 'x']) assert.throws(() => validateTdStructure(one(bad)), undefined, JSON.stringify(bad))
   } finally { tasks.forEach(clearInterval); handlers.get('close')?.(); c.stopMaxBridge(); }
 });
 
@@ -315,4 +351,49 @@ test('MAX-RECONNECT-STORM: 같은 포트에 다리가 둘(창 두 개·남은 �
     if (env.r === undefined) delete process.env.CW_NET_RETRY_MS; else process.env.CW_NET_RETRY_MS = env.r;
     if (env.a === undefined) delete process.env.CW_NET_ACCEPT_MS; else process.env.CW_NET_ACCEPT_MS = env.a;
   }
+});
+
+test('I119-B Max: 저장된 상자 id(obj-N)를 안정 ID로 보냄 · 이름(scripting name)을 바꾸고 다시 열어도 같음 · 저장 안 된 바뀜·겹친 자리면 보내지 않음', async () => {
+  const structures = [];
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  const open = (saved, varname) => {
+    const { freq, list, patcher, self } = fakeMaxPatch();
+    freq.varname = varname;
+    SAVED.set('C:/fake/bridge.maxpat', JSON.stringify(saved));
+    const handlers = new Map(), jsObj = { patcher, box: self };
+    const { tasks } = loadJs('cw_max_patch.js', jsObj, handlers, { File: FakeFile });
+    loadNet(7424, jsObj, handlers);
+    jsObj.start();
+    return { list, patcher, close: () => { tasks.forEach(clearInterval); handlers.get('close')?.(); } };
+  };
+  const boxes = (extra = []) => ({ patcher: { boxes: [{ box: { id: 'obj-1', maxclass: 'newobj', text: 'js cw_max_patch.js', patching_rect: [30, 175, 130, 22] } },
+    { box: { id: 'obj-7', maxclass: 'flonum', patching_rect: [30, 260, 50, 22] } }, { box: { id: 'obj-9', maxclass: 'newobj', text: 'cycle~', patching_rect: [30, 300, 50, 22] } }, ...extra] } });
+  const uidAt = (s, p) => s.ops.find((o) => o.path === p)?.uid;
+  let a = open(boxes(), 'freq');
+  try {
+    const s = await until('structure', () => structures.find((x) => uidAt(x, '/max/freq')));
+    assert.equal(uidAt(s, '/max/freq'), 'p:max:bridge#obj-7');
+    assert.equal(s.ops.find((o) => o.type === 'cycle').uid, 'p:max:bridge#obj-9');
+    assert.equal(s.ops.find((o) => o.name.startsWith('mtof')).uid, undefined, '파일에 없는 상자는 ID 없음(지어내지 않음)');
+    structures.length = 0; a.patcher.wind.dirty = true; // 저장 안 된 바뀜: 옮긴 상자가 다른 상자의 옛 자리에 있을 수 있음 → ID를 보내지 않음
+    const d = await until('dirty structure', () => structures.find((x) => x.ops.some((o) => /⟨저장 전/.test(o.name))));
+    assert.ok(d.ops.every((o) => o.uid === undefined), JSON.stringify(d.ops.map((o) => o.uid)));
+  } finally { a.close(); c.stopMaxBridge(); }
+  // 이름을 bpm으로 바꾸고 저장 → 다시 열기(새 [js]): 경로는 /max/bpm, ID는 그대로
+  structures.length = 0;
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  a = open(boxes(), 'bpm');
+  try {
+    const s = await until('structure again', () => structures.find((x) => uidAt(x, '/max/bpm')));
+    assert.equal(uidAt(s, '/max/bpm'), 'p:max:bridge#obj-7');
+    assert.ok(!s.ops.some((o) => o.path === '/max/freq'));
+  } finally { a.close(); c.stopMaxBridge(); }
+  // 같은 자리·같은 종류 상자가 파일에 둘(겹침) → 어느 것인지 몰라 ID 없음
+  structures.length = 0;
+  await c.startMaxBridge(() => {}, (s) => structures.push(s), () => {});
+  a = open(boxes([{ box: { id: 'obj-8', maxclass: 'flonum', patching_rect: [30, 260, 50, 22] } }]), 'freq');
+  try {
+    const s = await until('structure twin', () => structures.find((x) => x.ops.some((o) => o.path === '/max/freq')));
+    assert.equal(uidAt(s, '/max/freq'), undefined);
+  } finally { a.close(); c.stopMaxBridge(); }
 });

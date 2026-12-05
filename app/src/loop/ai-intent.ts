@@ -15,15 +15,8 @@ import type { Failure, Observe, PlanOutcome } from './ai-plan.ts'
 import { runOutputs } from './ai-observe.ts'
 import { controlAt } from './control-graph.ts'
 import { EXPR_PICTURE_PORT, pictureRaster } from './expr-picture.ts'
-
-/**
- * 첫 짓기에서 쓰지 않는 시연용 노드 종류(요청이 직접 부르지 않으면).
- * 'audio'(FM)는 실제 Web Audio로 소리가 나므로(PK-04) 시연용이 아니다 — 합칠 때(11-18 23:30) 목록에서 뺌: AI-XBUILD-01의 'sound' 신호(→ TD·Max)가
- * FM 노드에서 나오고, AI가 더한 FM 노드는 AI가 붙인 이름으로 보임(시드 작품의 "Audio FM (Mock)" 이름표는 시드에만). 'mapper'도 실제 계산이라 허용.
- */
-export const MOCK_DEMO_KINDS = ['source', 'visual'] as const
-const MOCK_WORDS = /mock|모의|가짜|시연|센서|sensor|노이즈|noise|\bfm\b|파티클 모션|particle motion/i
-export const requestAllowsMock = (request: string) => MOCK_WORDS.test(request)
+import { planRange } from './music-plan.ts'
+import { MUSIC_PPQ } from '../model/music.ts'
 
 export type Behaves = 'changes' | 'periodic' | 'follows'
 export interface IntentPart { part: string; by: string[]; behaves: Behaves; with?: string }
@@ -31,23 +24,22 @@ export interface IntentRow { part: string; nodes: NodeId[]; labels: string[]; be
 export type IntentOutcome = Extract<PlanOutcome, { ok: true }> & { intent?: { parts: IntentPart[]; alias: Record<string, NodeId> } }
 
 /** 첫 짓기 요청 글 끝에 붙이는 설명(AI가 대응표를 함께 답하게) */
-export function intentInstruction(allowMock: boolean): string {
+export function intentInstruction(): string {
   return [
     '꼭 지킬 것(첫 짓기):',
-    allowMock ? '' : `- 시연용 노드 종류(${MOCK_DEMO_KINDS.join(', ')})는 쓰지 마세요 — 실제 입력·계산이 아니라 시연용이에요. 시간 변화는 expr(t 사용), 소리는 expr-voice, 그림은 expr-picture·form3d·sim으로 지으세요.`,
     '- 답 JSON에 "intent" 배열을 함께 넣으세요: 요청 글을 부분으로 나눠 각 부분을 어떤 노드가 맡는지와 어떻게 움직이는지.',
     '  모양: "intent": [{"part": "<요청의 한 부분 그대로>", "by": ["$별명" 또는 노드 id], "behaves": "changes"|"periodic"|"follows", "with"?: "$다른 별명"}]',
     '  changes = 시간에 따라 변함 · periodic = 주기적으로 오르내림(숨 쉬기·맥박) · follows = with의 값이 오를 때 같이 오름.',
     '- 앱이 실제로 돌려 보고 그 노드가 정말 그렇게 움직이는지 확인해요. 결과(Result의 audio·image)에 닿아야 해요.',
+    '- 시퀀서(app_music)로 지은 트랙이 맡은 부분은 by에 그 트랙 id를 적으세요(예: "by": ["t-…"], behaves는 changes 또는 periodic) — 앱이 그 트랙이 실제로 낼 음으로 확인해요.',
   ].filter(Boolean).join('\n')
 }
 
-/** 첫 짓기에서 AI에게 보이는 노드 목록: 시연용은 빼고(요청이 부르면 MOCK라고 적어 둠) */
-export function firstBuildGraph<G extends { kinds: { kind: string; label: string }[] }>(graph: G, request: string): G {
-  const allow = requestAllowsMock(request)
-  const kinds = graph.kinds.flatMap((k) => (MOCK_DEMO_KINDS as readonly string[]).includes(k.kind) ? (allow ? [{ ...k, mock: 'MOCK — 시연용(실제 입력·계산 아님)' }] : []) : [k])
-  return { ...graph, kinds }
-}
+/**
+ * 첫 짓기에서 AI에게 보이는 노드 목록 — MOCK-REMOVE-01(사용자 11-20 23:26 "아예 우리 프로그램에서 MOCK를 삭제시켜"): 이제 그대로.
+ * 전에는 시연용(MOCK) 종류를 빼거나 'MOCK'이라고 적었다 — 시연용 종류(Particle Motion)는 노드 목록에서 없어졌고, Sensor/Noise는 정해진 잡음 식(실제 계산)이다.
+ */
+export function firstBuildGraph<G extends { kinds: { kind: string; label: string }[] }>(graph: G): G { return graph }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -70,20 +62,11 @@ export function readIntent(raw: string, outcome: Extract<PlanOutcome, { ok: true
   return { parts, alias }
 }
 
-/** 첫 짓기용 parse: 원래 parse 결과에 intent를 붙이고, 시연용 노드를 쓰면 거절(고치기 재료) */
-export function intentParse(parse: (raw: string, base: CommandState, makeId?: () => string) => PlanOutcome, request: string) {
-  const allow = requestAllowsMock(request)
+/** 첫 짓기용 parse: 원래 parse 결과에 intent를 붙임 */
+export function intentParse(parse: (raw: string, base: CommandState, makeId?: () => string) => PlanOutcome) {
   return (raw: string, base: CommandState, makeId?: () => string): PlanOutcome => {
     const o = parse(raw, base, makeId)
     if (!o.ok) return o
-    if (!allow) {
-      // 식 소리(expr-voice)도 종류가 'audio'라 종류만으로 보지 않음 — 시연용 표시(mock)가 붙은 시연 노드만
-      const bad = o.ops.filter((op) => { if (op.type !== 'node.add') return false; const n = (op as { args: { node: { kind: string; mock?: boolean } } }).args.node; return !!n.mock && (MOCK_DEMO_KINDS as readonly string[]).includes(n.kind) })
-      if (bad.length) {
-        const failures: Failure[] = bad.map((op) => { const n = (op as { args: { node: { kind: string; label: string } } }).args.node; return { code: 'mock-node' as const, text: `시연용 노드 ${n.label}(${n.kind})를 썼어요 — 요청에 없으면 쓰지 않아요`, fix: '시간 변화는 expr(t), 소리는 expr-voice, 그림은 expr-picture·form3d·sim' } })
-        return { ok: false, problems: failures.map((f) => f.text), failures }
-      }
-    }
     const intent = readIntent(raw, o)
     return intent ? { ...o, intent } as IntentOutcome : o
   }
@@ -156,6 +139,31 @@ export function nodeSeries(p: Project, seconds = 12, alt?: Map<NodeId, number[][
   return out
 }
 
+/**
+ * ARRANGE-2: 시퀀서 트랙이 맡은 부분 — 그 트랙이 **실제로 낼 음**(재생·WAV와 같은 계획기)을 1/32초 창마다 센 값(seconds초). 음이 하나도 없으면 빈 목록.
+ * by에 트랙 id(또는 "track:<id>")를 적으면 이 값으로 변함·주기를 본다(트랙 소리는 노드 그래프의 Result를 거치지 않으므로 노드 값으로는 볼 수 없음).
+ */
+export function trackSeries(p: Project, trackId: string, seconds = 12): number[] | null {
+  const m = p.music, t = m?.tracks.find((x) => x.id === trackId)
+  if (!m || !t) return null
+  const perSec = (m.bpm / 60) * MUSIC_PPQ, win = perSec / 32, n = Math.round(seconds * 32), out = new Array<number>(n).fill(0)
+  let any = false
+  for (const e of planRange(m, 0, Math.ceil(seconds * perSec), {})) if (e.kind === 'on' && e.track === trackId) { const i = Math.floor(e.tick / win); if (i >= 0 && i < n) { out[i]!++; any = true } }
+  return any ? out : []
+}
+/** 트랙의 음이 되풀이되는가: 어떤 간격(1/8초 ~ 길이의 절반)만큼 밀어도 음 자리가 (거의) 같음 — 고른 박뿐 아니라 되풀이되는 리듬 꼴도 */
+export function trackPeriodic(v: readonly number[]): boolean {
+  const total = v.reduce((a, x) => a + (x > 0 ? 1 : 0), 0)
+  if (total < 3) return false
+  for (let lag = 4; lag <= v.length / 2; lag++) {
+    let same = 0, hits = 0
+    for (let i = 0; i + lag < v.length; i++) { if ((v[i]! > 0) === (v[i + lag]! > 0)) same++; if (v[i]! > 0 && v[i + lag]! > 0) hits++ }
+    if (same >= (v.length - lag) * 0.98 && hits >= 2) return true
+  }
+  return false
+}
+const trackRef = (r: string): string => (r.startsWith('track:') ? r.slice(6) : r)
+
 /** 대응표 확인: intent의 각 부분을 맡은 노드가 실제로 그렇게 움직이는가 */
 export function checkIntent(p: Project, intent: { parts: IntentPart[]; alias: Record<string, NodeId> }, seconds = 12): IntentRow[] {
   const alt = new Map<NodeId, number[][]>(), series = nodeSeries(p, seconds, alt), nodes = p.composition.nodes
@@ -165,6 +173,16 @@ export function checkIntent(p: Project, intent: { parts: IntentPart[]; alias: Re
     const ids = part.by.map(ref).filter((x): x is NodeId => !!x && Object.hasOwn(nodes, x))
     const labels = ids.map((id) => nodes[id]!.label)
     const row = (ok: boolean, why: string, w?: NodeId): IntentRow => ({ part: part.part, nodes: ids, labels, behaves: part.behaves, ...(w ? { with: w } : {}), ok, why })
+    // ARRANGE-2: 시퀀서 트랙이 맡은 부분(노드가 아닌 것만 트랙으로 봄)
+    const tracks = part.by.filter((b) => !ref(b)).map((b) => ({ t: p.music?.tracks.find((x) => x.id === trackRef(b)), s: trackSeries(p, trackRef(b), seconds) })).filter((x): x is { t: NonNullable<typeof x.t>; s: number[] } => !!x.t && !!x.s)
+    if (!ids.length && tracks.length) {
+      const names = tracks.map((x) => `시퀀서 ${x.t.name}`), trow = (ok: boolean, why: string): IntentRow => ({ part: part.part, nodes: [], labels: names, behaves: part.behaves, ok, why })
+      const silent = tracks.filter((x) => !x.s.length)
+      if (silent.length) return trow(false, `돌려 봤지만 시퀀서 트랙 ${silent.map((x) => x.t.name).join(', ')}이(가) 처음 ${seconds}초 동안 음을 하나도 안 내요(클립이 없거나 스텝·음표가 비었거나 뮤트)`)
+      if (part.behaves === 'follows') return trow(false, '시퀀서 트랙은 changes·periodic으로만 확인해요(follows는 노드끼리)')
+      if (part.behaves === 'periodic') { const bad = tracks.filter((x) => !trackPeriodic(x.s)); return !bad.length ? trow(true, `${names.join(', ')}이(가) 되풀이되는 박으로 울려요`) : trow(false, `돌려 봤지만 시퀀서 트랙 ${bad.map((x) => x.t.name).join(', ')}의 음이 처음 ${seconds}초 안에 되풀이되지 않아요`) }
+      return trow(true, `${names.join(', ')}이(가) 처음 ${seconds}초 안에 음 ${tracks.reduce((a, x) => a + x.s.reduce((u, v) => u + v, 0), 0)}개를 내요`)
+    }
     if (!ids.length) return row(false, `맡은 노드가 없어요(${part.by.join(', ') || '비어 있음'})`)
     const have = ids.filter((id) => series.get(id)?.length)
     if (!have.length) return row(false, '돌려 봤지만 이 노드에서 나온 값이 없어요(결과에 안 닿거나 값을 안 냄)')

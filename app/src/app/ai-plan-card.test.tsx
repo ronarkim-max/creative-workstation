@@ -81,3 +81,23 @@ describe('CW-706 AI 실행 기록(run manifest)', () => {
     expect(aiRuns.get()[0]!.instruction).toBe('r64')
   })
 })
+
+describe('CW-701 계획 카드 — WORLD-LANE-TOUCH(사용자 확정 11-23 08:12)', () => {
+  it('타임라인이 잡은 값을 바꾸는 제안이면 "그 자리에 점도 생김"을 보임 · 잡히지 않은 값이면 안 보임(지어내지 않음)', async () => {
+    const { addWorldLane, setWorldLanePoint } = await import('../model/world-lanes.ts')
+    const { defaultTimeline } = await import('../model/timeline.ts')
+    const { createProposal } = await import('../model/session.ts')
+    const { resourceKey } = await import('../model/commands.ts')
+    const p = firstArtworkProject(), store = createDocumentStore(p)
+    const n = p.composition.nodes['node-mapper']!, q = n.params.find((x) => x.max > x.min)!, key = resourceKey(['param.value', n.id, q.id])
+    const mk = () => { const r = createProposal(store.getCommittedState(), transaction([{ type: 'param.set', args: { nodeId: n.id, paramId: q.id, base: q.min } }], 'AI 제안'), { readKeys: [key], scope: [key] }); if (!r.ok) throw new Error(r.error.message); return r.proposal }
+    const first = render(<AIPlanCard proposal={mk()} target={store} />)
+    expect(first.container.querySelector('[data-lane-touch]')).toBeNull()
+    first.unmount()
+    const tl = setWorldLanePoint(addWorldLane(defaultTimeline(p), { id: 'wl', node: n.id, param: q.id, min: q.min, max: q.max, points: [] }), 'wl', 0, 0.5, 'linear')
+    expect(store.dispatch(transaction([{ type: 'timeline.set', args: { timeline: tl } }], 'lane')).ok).toBe(true)
+    const { container } = render(<AIPlanCard proposal={mk()} target={store} />)
+    expect(container.querySelector('[data-lane-touch="1"]')?.textContent).toContain(`${n.label} · ${q.id}`)
+    expect(container.textContent).toContain('그 값의 타임라인 점은 따로 더함')
+  })
+})

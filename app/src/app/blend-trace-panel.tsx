@@ -16,7 +16,7 @@ import type { DocumentStore } from '../model/history.ts'
 import type { Project } from '../model/types.ts'
 import { blendSync } from './blend-client.ts'
 import { playMusicOf } from './blend-link-run.ts'
-import { blendTab } from './blend-tab.ts'
+import { blendTab, shownBlendNode } from './blend-tab.ts'
 import { pictureDiff } from './blend-view.ts'
 import { CrossChainSection } from './cross-chain-section.tsx'
 import type { TraceRecord } from '../loop/blend-trace.ts'
@@ -29,8 +29,7 @@ const num = (v: number | null | undefined) => (v === null || v === undefined ? '
 export function BlendTracePanel({ project, store }: { project: Project; store: DocumentStore }) {
   const target = useSyncExternalStore(blendTab.subscribe, blendTab.get)
   useSyncExternalStore(blendSync.subscribe, blendSync.version)
-  const ids = project.composition.nodeOrder.filter((id) => isBlendNode(project.composition.nodes[id]))
-  const nodeId = target && ids.includes(target.nodeId) ? target.nodeId : ids[ids.length - 1]
+  const nodeId = shownBlendNode(project) // PK-02: 그림과 같은 장면(고른 물체는 그 장면일 때만)
   const node = nodeId ? project.composition.nodes[nodeId] : undefined
   const live = nodeId ? blendSync.live(nodeId) : null, scene = live?.scene ?? null
   // 이 칸에서 직접 고른 물체는 결과 화면에서 새로 고르기(target.n이 바뀜) 전까지만

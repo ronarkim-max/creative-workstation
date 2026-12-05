@@ -6,6 +6,7 @@
  */
 import { expect, test } from './fixtures.ts'
 import type { Page } from '@playwright/test'
+import { openMore } from './ui-helpers.ts'
 
 type T = { transport: { applied: { target: number; actual: number }[]; missed: unknown[]; report: { meters: [string, number][]; cardinalWasm?: boolean } | null; current: { tracks: { id: string; name: string; cardinal?: { patch: string } }[] } | null }; render: (m: unknown, o: unknown) => { L: Float32Array; peak: number } }
 const probe = (page: Page) => page.evaluate(() => { const g = (globalThis as unknown as { __cwMusic: T }).__cwMusic, t = g.transport; return { applied: t.applied.slice(), missed: t.missed.length, wasm: !!t.report?.cardinalWasm, meters: t.report?.meters ?? [], tracks: t.current?.tracks.map((x) => ({ id: x.id, name: x.name, cardinal: !!x.cardinal })) ?? [] } })
@@ -45,8 +46,9 @@ test('@realtime 카디널 엔진 트랙: 켜기 → 재생(wasm 소리 · 적용
   // 내려받기를 가로채 그 내용(Blob)을 읽음(music.spec과 같은 방식) — 내보낸 WAV의 표본 = 같은 엔진으로 그린 PCM(16비트 디더 없이 같은지는 형식에 따라 다름 → 소리 있음·길이만)
   await page.evaluate(`(() => { globalThis.__cwBlobs = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { globalThis.__cwBlobs.push(b); return make(b) }
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this) } })()`)
+  await openMore(page)
   await page.getByRole('button', { name: 'WAV 내보내기' }).click()
-  await page.waitForFunction('globalThis.__cwBlobs.length >= 2')
+  await expect.poll(() => page.evaluate('globalThis.__cwBlobs.length'), { timeout: 30_000 }).toBeGreaterThanOrEqual(2) // FX-06: 내보내기가 일꾼 스레드라 바로 안 옴 — 배포본 CSP(unsafe-eval 없음)에서 문자열 waitForFunction 대신
   const out = await page.evaluate(`(async () => { const [w, j] = globalThis.__cwBlobs; return { wav: Array.from(new Uint8Array(await w.arrayBuffer())), json: await j.text() } })()`) as { wav: number[]; json: string }
   const b = Buffer.from(out.wav)
   expect(b.toString('ascii', 0, 4)).toBe('RIFF')

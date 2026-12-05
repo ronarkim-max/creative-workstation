@@ -8,9 +8,8 @@ import { aiCanvasProject } from './templates.ts'
 import { createDocumentStore } from '../model/history.ts'
 import { planFromAI, planWithRepair, describeGraph } from './ai-plan.ts'
 import { observerFor } from './ai-observe.ts'
-import { checkIntent, correlation, firstBuildGraph, intentObserver, intentParse, periodic, readIntent, requestAllowsMock, varies, type IntentRow } from './ai-intent.ts'
+import { checkIntent, correlation, firstBuildGraph, intentObserver, intentParse, periodic, readIntent, varies, type IntentRow } from './ai-intent.ts'
 
-const REQ = '느리게 숨 쉬는 3D 표면이 부풀 때마다 낮은 소리가 커지는 작품'
 const OUT = aiCanvasProject().composition.nodeOrder[0]!
 const good = (intent: unknown = [
   { part: '느리게 숨 쉬는 3D 표면', by: ['$breath', '$skin'], behaves: 'periodic' },
@@ -23,9 +22,10 @@ const good = (intent: unknown = [
   { connect: { from: '$breath.out', to: '$voice.in' } },
   { connect: { from: '$voice.out', to: `${OUT}.audio` } },
 ], intent })
+// MOCK-REMOVE-01: 예전 시연용(MOCK) 궤도 입자 종류 'visual'은 목록에서 없어짐 → 쓰면 모르는 종류로 거절·고쳐 물음
 const mocky = JSON.stringify({ summary: 'mock', steps: [
-  { add: 'source', as: 'noise' }, { add: 'form3d', as: 'skin' },
-  { connect: { from: '$noise.out', to: '$skin.pulse' } }, { connect: { from: '$skin.out', to: `${OUT}.image` } },
+  { add: 'visual', as: 'dots' }, { add: 'form3d', as: 'skin' },
+  { connect: { from: '$dots.out', to: `${OUT}.image` } },
 ], intent: [{ part: '3D 표면', by: ['$skin'], behaves: 'changes' }] })
 
 describe('AI-INTENT-01 관찰 도구', () => {
@@ -54,15 +54,13 @@ describe('AI-INTENT-01 관찰 도구', () => {
     const row = checkIntent(store.getSnapshot().document, readIntent(pitchy, o)!, 6)[1]!
     expect(row.ok).toBe(true); expect(row.why).toMatch(/상관/)
   })
-  it('요청이 부르지 않으면 시연용 종류는 AI 목록에서 빠지고, 부르면 MOCK라고 적힘', () => {
-    const g = describeGraph(aiCanvasProject())
-    const kinds = (req: string) => firstBuildGraph(g, req).kinds as { kind: string; mock?: string }[]
-    expect(kinds(REQ).map((k) => k.kind)).not.toEqual(expect.arrayContaining(['source']))
-    expect(kinds(REQ).some((k) => k.kind === 'visual')).toBe(false)
-    expect(kinds(REQ).some((k) => k.kind === 'audio')).toBe(true) // FM은 실제 소리(PK-04) — 시연용 아님
-    expect(kinds(REQ).some((k) => k.kind === 'expr-voice')).toBe(true) // 식 소리는 종류가 audio라도 실제 계산 — 남음
-    expect(requestAllowsMock('노이즈 센서로 흔들리는 그림')).toBe(true)
-    expect(kinds('노이즈 센서로 흔들리는 그림').find((k) => k.kind === 'source')?.mock).toMatch(/MOCK/)
+  it('MOCK-REMOVE-01: AI 목록에 시연용(MOCK) 종류가 없고 MOCK 표시도 없음 · 잡음은 정해진 식(실제 계산)으로 남음', () => {
+    const kinds = firstBuildGraph(describeGraph(aiCanvasProject())).kinds as { kind: string; label: string; mock?: string; markedMock?: boolean }[]
+    expect(kinds.some((k) => k.kind === 'visual')).toBe(false) // 예전 Particle Motion(MOCK)
+    expect(kinds.some((k) => k.mock !== undefined || k.markedMock !== undefined)).toBe(false)
+    expect(kinds.find((k) => k.kind === 'source')?.label).toMatch(/정해진 식/)
+    expect(kinds.some((k) => k.kind === 'audio')).toBe(true); expect(kinds.some((k) => k.kind === 'expr-voice')).toBe(true); expect(kinds.some((k) => k.kind === 'sim')).toBe(true)
+    expect(JSON.stringify(kinds)).not.toMatch(/mock/i)
   })
 })
 
@@ -72,13 +70,13 @@ describe('AI-INTENT-01 첫 짓기 반복', () => {
     let n = 0, i = 0, rows: IntentRow[] = []
     const feedbacks: (string | null)[] = []
     const r = await planWithRepair(async (fb) => { feedbacks.push(fb); return answers[Math.min(i++, answers.length - 1)]! }, base, 3, () => `ai-${++n}`,
-      intentObserver(base, observerFor(base), (x) => { rows = x }), undefined, intentParse(planFromAI, REQ))
+      intentObserver(base, observerFor(base), (x) => { rows = x }), undefined, intentParse(planFromAI))
     return { r, rows, feedbacks }
   }
-  it('시연용 노드로 답 → 거절하고 고쳐 물음 → 맞는 답은 통과 + 대응표 모두 확인됨', async () => {
+  it('없어진 시연용 종류로 답 → 거절하고 고쳐 물음 → 맞는 답은 통과 + 대응표 모두 확인됨', async () => {
     const { r, rows, feedbacks } = await run([mocky, good()])
-    expect(r.attempts[0]!.failures?.map((f) => f.code)).toContain('mock-node')
-    expect(feedbacks[1]).toMatch(/mock-node/)
+    expect(r.attempts[0]!.failures?.map((f) => f.code)).toContain('unknown-kind')
+    expect(feedbacks[1]).toMatch(/unknown-kind/)
     expect(r.stop).toBe('accepted'); expect(r.calls).toBe(2)
     expect(rows.map((x) => [x.part, x.ok])).toEqual([['느리게 숨 쉬는 3D 표면', true], ['부풀 때마다 낮은 소리가 커지는', true]])
     expect(rows[1]!.why).toMatch(/상관/)

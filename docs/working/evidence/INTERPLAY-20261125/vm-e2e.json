@@ -1,0 +1,150 @@
+{
+ "wrapper": "/tmp/cw-interplay-real-5JxgNS/bpy-python.sh",
+ "blendSha": "52cc10a6f4fbd42448bd05a9eb1a9d4e7c67f7463d125d5574b587d20cab4a0c",
+ "workSha": "4af7b17939e0cbfecc349b617488fb1f5f51051fcf7b40fc5d7773908848545c",
+ "loop3": {
+  "lo": {
+   "bright": 0.05,
+   "area": 3.488,
+   "mesh": {
+    "raw": 0.05,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   }
+  },
+  "hi": {
+   "bright": 0.95,
+   "area": 19.86,
+   "mesh": {
+    "raw": 0.95,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   }
+  },
+  "lo2": {
+   "bright": 0.05,
+   "area": 3.488,
+   "mesh": {
+    "raw": 0.05,
+    "sent": null,
+    "status": "reading",
+    "why": ""
+   }
+  }
+ },
+ "play": {
+  "samples": 136,
+  "bloomDistinct": 91,
+  "areaDistinct": 99,
+  "pdDistinct": 86,
+  "levelDistinct": 81,
+  "levelRange": [
+   0,
+   0.907246113
+  ],
+  "areaRange": [
+   2.48153,
+   34.700404
+  ],
+  "beatSpan": [
+   0,
+   39.58744671201814
+  ],
+  "seqUdp": {
+   "pulse": 46,
+   "note": 30,
+   "firstPulse": {
+    "address": "/cw/seq/ip_pulse",
+    "args": [
+     60,
+     90
+    ],
+    "at": 1795613266532
+   },
+   "firstNote": {
+    "address": "/cw/seq/ip_note",
+    "args": [
+     48,
+     107
+    ],
+    "at": 1795613266532
+   }
+  },
+  "seqOutView": {
+   "running": true,
+   "sent": {
+    "touchdesigner": 76
+   },
+   "last": {
+    "touchdesigner": "streamed-unconfirmed"
+   },
+   "errors": 0,
+   "lateMaxMs": null,
+   "leadMs": {
+    "touchdesigner": 0
+   }
+  },
+  "tdLevelWrite": {
+   "mesh": {
+    "raw": null,
+    "sent": 0.659534,
+    "status": "not-connected",
+    "why": ""
+   },
+   "trace": [
+    {
+     "value": 0.707134,
+     "status": "not-connected",
+     "program": "td-par"
+    },
+    {
+     "value": 0.688699,
+     "status": "not-connected",
+     "program": "td-par"
+    },
+    {
+     "value": 0.659534,
+     "status": "not-connected",
+     "program": "td-par"
+    }
+   ]
+  },
+  "tdBright": {
+   "raw": 0.081783354,
+   "sent": null,
+   "status": "reading",
+   "why": ""
+  },
+  "missed": 0,
+  "reportMissed": 0,
+  "pdWasm": true,
+  "stats": {
+   "sent": 106,
+   "coalesced": 431,
+   "replies": 105,
+   "staleDropped": 0,
+   "lateTimedOut": 0,
+   "errors": 0,
+   "musicSent": 105,
+   "lastRttMs": 251.59999999962747,
+   "lastAppliedSeq": 105
+  }
+ },
+ "humanEdit": {
+  "bloomMaxBefore": 0.7606952565257353,
+  "bloomMaxAfter": 0.18908612859736956,
+  "n": 35
+ },
+ "undo": {
+  "editedSha": "21c728ffbe49d1192883f7ce7ae66a1fa38741dcbb864e11e198f533216e75ee",
+  "undoSha": "4af7b17939e0cbfecc349b617488fb1f5f51051fcf7b40fc5d7773908848545c",
+  "equalsOriginalFile": true
+ },
+ "reopen": {
+  "savedSha": "21c728ffbe49d1192883f7ce7ae66a1fa38741dcbb864e11e198f533216e75ee",
+  "sameAsBeforeClose": true
+ },
+ "errors": []
+}

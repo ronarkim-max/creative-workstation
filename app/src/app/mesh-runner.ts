@@ -10,9 +10,20 @@ import { tdChannelValues } from './route-runner.ts'
 import { bridgeValues } from './bridges.ts'
 import { structureStores } from '../loop/td-structure.ts'
 import { liveInputs } from '../loop/live-input.ts'
-import { APP_FED_TAG, isMeshRead, isMeshWrite, meshStep } from '../loop/mesh.ts'
+import { APP_FED_TAG, blendKey, isMeshRead, isMeshWrite, meshDrivenPorts, meshPlan, programOf, upstreamBlendMeasures, type BlendFeed, type MeshSend as PlannedSend, type BlendDrive as BlendDriveT } from '../loop/mesh.ts'
+import { driveId, parseBlendReadKey, parseDriveId } from '../loop/mesh-embed.ts'
+import { blendBridge } from './blend-client.ts'
+import { blendLinkRun } from './blend-link-run.ts'
+import { beatsOf, bumpChain, hopsNow, meshChain, meshHistory, scheduleBeats } from './mesh-chain-run.ts'
+import { compScheduleOf } from './comp-schedule-panel.tsx'
+import { resultClock } from './result-clock.ts'
+import { blendSync, type BlendLive } from './blend-client.ts'
+import { measurePort } from '../model/blend.ts'
 import type { SimLive } from '../loop/sim-live.ts'
 import { ADAPTER_CAPS } from '../loop/adapter-caps.ts'
+import { meshTarget } from './mesh-resolve.ts'
+import { pdOut, pdSourceState, pdSourceWhy } from '../loop/pd-out.ts'
+import { DelayQueue, changed, delayPaths, type DelayPaths } from '../loop/mesh-delay.ts'
 import type { ExternalBinding, NodeId, Project } from '../model/types.ts'
 import type { ExternalResult } from './connections.ts'
 import './connections.ts'
@@ -33,7 +44,7 @@ const FRESH_MS = 2500
  * MeshNow.echo: the value read now equals what we sent there in the last ECHO_MS (most likely our own value coming back).
  * mesh.ts's first mesh never builds such a pair (LIVE-HANG); a person may — the panel can say so instead of hiding it.
  */
-export interface MeshNow { raw: number | null; sent: number | null; status: 'waiting' | 'sent' | 'not-connected' | 'refused' | 'reading' | 'no-value'; at: number; id?: string; loopback?: boolean; echo?: boolean }
+export interface MeshNow { raw: number | null; sent: number | null; status: 'waiting' | 'sent' | 'not-connected' | 'refused' | 'reading' | 'no-value' | 'unresolved'; at: number; id?: string; loopback?: boolean; echo?: boolean; /** I119-B: 미해결 이유·후보 경로(고르지 않음) · 옮겨진 대상 */ why?: string; candidates?: string[]; movedTo?: string }
 export const ECHO_MS = 1500
 
 /** the program value a binding points at (TD channels and TD values are different things: a td read is a channel, never a td-par value) */
@@ -73,10 +84,13 @@ export const meshLive = {
   subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f) } },
 }
 const publish = (next: Map<NodeId, MeshNow>) => { now = next; version++; subs.forEach((f) => f()) }
+/** 시험·진단용(다른 __cw* 와 같이) — 받기·보내기 노드의 지금 값과 보낸 기록 */
+;(globalThis as unknown as { __cwMesh?: unknown }).__cwMesh = { live: meshLive, trace: meshTrace }
 
 /** 받기 노드 하나의 지금 값(받은 그대로) — 없거나 오래되면 null */
 export function readRaw(b: ExternalBinding, t = Date.now()): number | null {
   if (b.program === 'td') { const v = tdChannelValues.get(`${b.path}\u0000${b.chan}`); return v && t - v.at < FRESH_MS ? v.value : null }
+  if (b.program === 'pd') return pdOut.get(b.path, b.chan)?.value ?? null // PD-OUT-01: 재생 중 처리기 보고의 마지막 값(멈추면 지워짐 — 지어내지 않음)
   if (b.program === 'ableton') { const v = liveInputs.rawOf(b.path, b.par); return v && v.value !== null && t - v.at < FRESH_MS ? v.value : null }
   if (b.program === 'max') {
     const s = structureStores.max.get()?.structure, bv = bridgeValues.get('max')
@@ -161,6 +175,40 @@ export async function restoreMeshWrites(program: MeshProg): Promise<unknown> {
   return r
 }
 
+/**
+ * BLEND-MAX-01(사용자 결정 11-23 ①(가)): 그물 보내기가 거슬러 닿는 내장 Blender 잰 값 포트의 지금 값(사이드카가 실제로 평가한 마지막 값).
+ * 장면을 여는 중·오류·아직 평가 전이면 그 장면 값은 없음(보내기는 쉼 — 지어내지 않음). 평가 중(busy — 재생 중 프레임마다)이면 마지막 평가 값.
+ * 실시간 화면(RT-VIEW-01)의 미리 받는 프레임 평가는 쓰지 않는다(그 답은 앞 프레임 것 · 잰 값 없음) — 열쇠·캐시를 건드리지 않음.
+ */
+export function blendMeasuresNow(doc: Project, liveOf: (id: NodeId) => BlendLive | null = (id) => blendSync.live(id)): { values: Map<string, number>; fed: NodeId[]; waiting: Map<NodeId, string> } {
+  const values = new Map<string, number>(), fed: NodeId[] = [], waiting = new Map<NodeId, string>(), scenes = new Map<NodeId, BlendLive | null>()
+  // MESH-EMBED-01: 그물이 모는 장면 입력(driveId)도 잰 값을 먹을 수 있음 — 같은 규칙
+  const targets: [NodeId, BlendFeed[]][] = [...doc.composition.nodeOrder.filter((id) => isMeshWrite(doc.composition.nodes[id])).map((id): [NodeId, BlendFeed[]] => [id, upstreamBlendMeasures(doc, id)]),
+    ...meshDrivenPorts(doc).map((d): [NodeId, BlendFeed[]] => [driveId(d.nodeId, d.port), d.blends])]
+  for (const [id, feeds] of targets) {
+    if (!feeds.length) continue
+    fed.push(id)
+    for (const f of feeds) {
+      if (!scenes.has(f.nodeId)) scenes.set(f.nodeId, liveOf(f.nodeId))
+      const l = scenes.get(f.nodeId), ok = !!l && l.evalSeq > 0 && (l.state === 'ready' || l.state === 'busy')
+      const m = ok ? l!.measures.find((x) => measurePort(x.object, x.name) === f.port) : undefined
+      if (m && Number.isFinite(m.value)) { values.set(blendKey(f), m.value); continue }
+      if (!waiting.has(id)) waiting.set(id, !l || l.evalSeq === 0 || l.state === 'opening' || l.state === 'idle' ? '내장 Blender 잰 값이 아직 안 왔어요(장면 평가 전) — 오면 보내요'
+        : l.state === 'error' ? `내장 Blender 장면 오류라 잰 값이 없어요 — 보내지 않아요(${(l.error ?? '').slice(0, 80)})`
+        : `내장 Blender 평가에 ${f.port.slice(2)} 값이 없어요 — 보내지 않아요`)
+    }
+  }
+  return { values, fed, waiting }
+}
+
+/** MESH-EMBED-01 사건 장부: 잰 값 받기 키(`장면:m:물체:값`)의 지금 값(사이드카가 실제로 평가한 마지막 값 — 없으면 null) */
+export function blendReadNow(key: string, liveOf: (id: NodeId) => BlendLive | null = (id) => blendSync.live(id)): number | null {
+  const k = parseBlendReadKey(key); if (!k) return null
+  const l = liveOf(k.scene); if (!l || l.evalSeq === 0 || (l.state !== 'ready' && l.state !== 'busy')) return null
+  const m = l.measures.find((x) => measurePort(x.object, x.name) === k.port)
+  return m && Number.isFinite(m.value) ? m.value : null
+}
+
 /** 결과 바퀴가 지금 쓰는 상태 값(고른 물체 패널과 같은 모양 — controlAt live) */
 export function simLiveValues(sim: SimLive): Map<string, number> {
   const live = new Map<string, number>()
@@ -208,26 +256,65 @@ export function useMeshRunner(sim?: SimLive) {
       for (const prog of stopped) restore(prog)
       if (!doc) return
       const raw = new Map<NodeId, number>(), next = new Map(now), t = Date.now(), loops = loopbackReads(doc)
+      const nowMs = performance.now(), tm = (nowMs - t0) / 1000 // #119-C 그물 시계(지연 기록) · 앱 단조 시계(사건 장부) — 8차: 같은 한 시각(지연된 보내기가 그 시각의 원인을 찾음)
+      const hops = hopsNow(doc)
+      // MESH-EMBED-01: 앱 안 Blender 잰 값도 다음 입력 — 사건 장부에 넣음(값이 바뀌면 관찰)
+      for (const h of hops) for (const r of h.reads) if (parseBlendReadKey(r.read)) meshChain.observe(r.read, blendReadNow(r.read), nowMs, `앱 안 Blender ${r.read.slice(r.read.indexOf(':m:') + 3)}`)
       let any = false
       for (const id of doc.composition.nodeOrder) {
         const n = doc.composition.nodes[id]
         if (!isMeshRead(n)) continue
         any = true
-        const v = readRaw(n.external, t)
-        if (v !== null) raw.set(id, v)
+        // PD-OUT-01: 앱 안 Pd 원천 — 트랙·[s cw_out_…]가 작품에 없으면 '원천 없음'(받지 않음)
+        const pst = n.external.program === 'pd' ? pdSourceState(doc, n.external.path, n.external.chan) : 'ok'
+        if (pst !== 'ok' && n.external.program === 'pd') { meshHistory.cut(id, tm); meshChain.observe(id, null, nowMs, n.label.replace(/^.*받기: /, '')); next.set(id, { raw: null, sent: null, status: 'unresolved', at: t, why: pdSourceWhy(pst, n.external.chan), candidates: [] }); continue }
+        const tg = meshTarget(n.external) // I119-B: 같은 대상인가 — 아니면 그 값을 받지 않음(다른 물체의 값을 몰래 쓰지 않음)
+        if (!tg.ok) { meshHistory.cut(id, tm); next.set(id, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'no-value' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); continue }
+        const v = readRaw(tg.b, t)
+        if (v !== null) { raw.set(id, v); meshHistory.push(id, tm, v); if (changed(prevRaw.get(id), v)) delayedChange(doc, id, tm) } else meshHistory.cut(id, tm)
+        prevRaw.set(id, v ?? NaN)
+        meshChain.observe(id, v, nowMs, n.label.replace(/^.*받기: /, ''))
         const loopback = loops.has(id)
         next.set(id, { raw: v, sent: null, status: v === null ? 'no-value' : 'reading', at: t, ...(loopback ? { loopback, echo: v !== null && isEcho(n.external, v, t) } : {}) })
       }
       const fed = !!sim && doc.composition.nodeOrder.some((id) => isMeshWrite(doc.composition.nodes[id]) && !!doc.composition.nodes[id]!.tags?.includes(APP_FED_TAG))
-      if (!any && !fed) { if (now.size) publish(new Map()); return }
-      for (const w of meshStep(doc, raw, (performance.now() - t0) / 1000, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined)) {
+      const bl = blendMeasuresNow(doc) // BLEND-MAX-01: 내장 Blender 잰 값 → 그물
+      if (!any && !fed && !bl.fed.length) { releaseDrives(doc, new Set()); if (now.size) publish(new Map()); return }
+      for (const [id, why] of bl.waiting) next.set(id, { raw: null, sent: null, status: 'no-value', at: t, why })
+      const plan = meshPlan(doc, (id, at) => meshHistory.at(id, at), tm, fed && sim ? { live: simLiveValues(sim), t: sim.lastT } : undefined, bl.values)
+      meshChain.rests = plan.rests; meshChain.gates = plan.gates
+      for (const [id, r] of plan.rests) if (!bl.waiting.has(id)) next.set(id, { raw: null, sent: null, status: 'no-value', at: t, why: r.why })
+      const due: (PlannedSend & { beats: number })[] = []
+      flushDelayed(doc, tm) // 8차: 이 바퀴 앞에 나와야 했던 지연 사건부터 순서대로(바쁘면 타이머가 늦음) · 그 뒤로 이 시각보다 앞의 사건은 받지 않음
+      for (const w of plan.sends) emitSend(doc, w, next, t, nowMs, due)
+      // MESH-EMBED-01: 앱 안 Blender 장면 입력 몰기(실시간 값 — 작품 값·Undo 기록은 그대로) · 적용 = 그 값이 들어간 사이드카 평가가 끝남
+      const driving = new Set<NodeId>(), bridge = !!blendBridge()
+      for (const d of plan.drives) emitDrive(doc, d, next, t, nowMs, driving, bridge)
+      for (const id of plan.rests.keys()) { const d = parseDriveId(id); if (d) driving.add(d.scene) } // 쉬는 입력은 마지막 값 그대로(되돌리지 않음 — 보내기와 같음)
+      releaseDrives(doc, driving)
+      const store = activeDocument.get()
+      if (due.length && store) for (const [id, why] of scheduleBeats(doc, compScheduleOf(store).sched, resultClock.now !== null, due)) { const d = due.find((x) => x.nodeId === id)!; next.set(id, { raw: null, sent: d.value, status: 'waiting', at: t, why }) }
+      meshChain.expire(nowMs); bumpChain()
+      publish(next)
+    }
+    /** 보내기 하나(바퀴 · 8차: 지연 사건 시각의 계산도 같은 길) — due: 박 예약 모음(지연 사건 계산은 박 보내기를 하지 않음: null) */
+    function emitSend(doc: Project, w: PlannedSend, next: Map<NodeId, MeshNow>, t: number, nowMs: number, due: (PlannedSend & { beats: number })[] | null) {
         const prev = last.get(w.nodeId), v = Math.round(w.value * 1e6) / 1e6
         const cur = now.get(w.nodeId)
-        next.set(w.nodeId, { raw: null, sent: v, status: cur?.status === 'sent' || cur?.status === 'not-connected' || cur?.status === 'refused' ? cur.status : 'waiting', at: t })
-        if (prev && Math.abs(prev.v - v) <= 1e-4 * Math.max(1, Math.abs(v)) && t - prev.at < 1000) continue
+        const tg = meshTarget(w.binding) // I119-B: 미해결이면 보내지 않고 이유 — 옮겨진 것(같은 ID)이 확인되면 새 경로로
+        if (!tg.ok) { next.set(w.nodeId, { raw: null, sent: null, status: tg.r.state === 'unchecked' ? 'waiting' : 'unresolved', at: t, why: tg.why, candidates: tg.candidates }); return }
+        const beats = beatsOf(doc.composition.nodes[w.nodeId])
+        if (beats > 0) { // #119-C 박에 맞춰 보내기 — 공통 시간표 예약(같은 박 = 같은 사건). 옮겨진 대상은 예약 길이 옛 경로를 써서 쉼(바로 다시 고르기)
+          if (tg.b !== w.binding) next.set(w.nodeId, { raw: null, sent: null, status: 'unresolved', at: t, why: `옮겨진 대상(${tg.b.path})은 박 예약으로 보내지 않아요 — 다시 고르기로 경로를 고친 뒤`, candidates: [tg.b.path] })
+          else due?.push({ ...w, value: Math.round(w.value * 1e6) / 1e6, beats })
+          return
+        }
+        if (tg.b !== w.binding) w.binding = tg.b
+        next.set(w.nodeId, { raw: null, sent: v, ...(tg.r.state === 'moved' ? { movedTo: tg.r.path, why: tg.r.why } : {}), status: cur?.status === 'sent' || cur?.status === 'not-connected' || cur?.status === 'refused' ? cur.status : 'waiting', at: t })
+        if (prev && Math.abs(prev.v - v) <= 1e-4 * Math.max(1, Math.abs(v)) && t - prev.at < 1000) return
         // real-app 2026-11-08: Live가 10번/초 값 바꾸기 중 멈춤(응답 없음) — 원인 확정 전까지 Live로는 4번/초까지만, 1% 넘게 바뀔 때만(1초마다는 그대로)
-        if (w.binding.program === 'ableton' && prev && t - prev.at < LIVE_MIN_MS) continue
-        if (w.binding.program === 'ableton' && prev && Math.abs(prev.v - v) < 0.01 * Math.max(1e-6, Math.abs(liveSpan(doc, w.nodeId))) && t - prev.at < 1000) continue
+        if (w.binding.program === 'ableton' && prev && t - prev.at < LIVE_MIN_MS) return
+        if (w.binding.program === 'ableton' && prev && Math.abs(prev.v - v) < 0.01 * Math.max(1e-6, Math.abs(liveSpan(doc, w.nodeId))) && t - prev.at < 1000) return
         last.set(w.nodeId, { v, at: t })
         if (w.binding.program === 'ableton') { wroteLive = true; noteMeshWrite('ableton', w.binding.path, 'par' in w.binding ? w.binding.par : '') }
         if (w.binding.program === 'max') { wroteMax = true; noteMeshWrite('max', w.binding.path, 'par' in w.binding ? w.binding.par : '') }
@@ -235,12 +322,66 @@ export function useMeshRunner(sim?: SimLive) {
         // (liveWrites/maxWrites stats.trace). The id goes over the wire to Live·Max (requests/PK-03 #1, approved 2026-11-09).
         const tr = meshTrace.add({ nodeId: w.nodeId, key: targetKey(w.binding), program: w.binding.program, path: w.binding.path, par: 'par' in w.binding ? w.binding.par : '', value: v, at: t })
         next.set(w.nodeId, { ...next.get(w.nodeId)!, id: tr.id })
+        // #119-C 다단 사건: 바뀐 값만(1초 되보냄은 관찰할 변화가 없음) · 그 값에 쓰인 받기의 사건을 이어받음
+        const step = meshChain.repeats(w.nodeId, v) ? null : meshChain.send(w.nodeId, programOf(w.binding), v, nowMs, w.from ?? [], { traceId: tr.id, fromAt: msOf(w.fromAt) })
         const p = send(w.binding, v, tr.id)
-        if (!p) { tr.status = 'not-connected'; next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t, id: tr.id }); continue }
-        void p.then((r) => { tr.status = r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused'; const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: tr.status })) })
-          .catch(() => { tr.status = 'refused'; const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: 'refused' })) })
+        if (!p) { tr.status = 'not-connected'; if (step) meshChain.result(step, 'not-connected', nowMs, '안 이어짐(보내는 길 없음)'); next.set(w.nodeId, { raw: null, sent: v, status: 'not-connected', at: t, id: tr.id }); return }
+        void p.then((r) => { tr.status = r.status === 'sent' || r.status === 'applied' ? 'sent' : r.status === 'not-connected' ? 'not-connected' : 'refused'; if (step) { meshChain.result(step, r.status, performance.now(), r.detail); bumpChain() } const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: tr.status })) })
+          .catch(() => { tr.status = 'refused'; if (step) meshChain.result(step, 'refused', performance.now(), '보내기 실패'); const e = now.get(w.nodeId); if (e) publish(new Map(now).set(w.nodeId, { ...e, status: 'refused' })) })
+    }
+    function emitDrive(doc: Project, d: BlendDriveT, next: Map<NodeId, MeshNow>, t: number, nowMs: number, driving: Set<NodeId>, bridge: boolean) {
+        const id = driveId(d.nodeId, d.port), v = Math.round(d.value * 1e6) / 1e6, prev = last.get(id), cur = now.get(id)
+        driving.add(d.nodeId)
+        if (!bridge) { next.set(id, { raw: null, sent: v, status: 'not-connected', at: t, why: '이 실행본에는 내장 Blender가 없어요(데스크톱 앱에서만)' }); return }
+        next.set(id, { raw: null, sent: v, status: cur?.status === 'sent' ? 'sent' : 'waiting', at: t, ...(cur?.id ? { id: cur.id } : {}) })
+        if (prev && Math.abs(prev.v - v) <= 1e-4 * Math.max(1, Math.abs(v))) return // 같은 값은 다시 몰지 않음(평가 한 바퀴씩 들기 때문 — 1초 되보냄 없음)
+        last.set(id, { v, at: t })
+        const step = meshChain.repeats(id, v) ? null : meshChain.send(id, 'blender', v, nowMs, d.from ?? [], { fromAt: msOf(d.fromAt) })
+        void blendSync.driveEval(doc, d.nodeId, new Map([[d.port, v]])).then((r) => {
+          if (r && step) meshChain.result(step, 'applied', performance.now())
+          if (step) bumpChain()
+          const e = now.get(id); if (e) publish(new Map(now).set(id, { ...e, status: r ? 'sent' : 'waiting', ...(r ? {} : { why: '앱 안 Blender가 아직 이 값으로 평가하지 못했어요(여는 중·늦은 답·오류)' }) }))
+        })
+    }
+    // 8차 지연 사건(loop/mesh-delay): 받기 값이 바뀐 때 + 길의 지연 = 그 값이 나와야 할 그물 시각 → 그때 그 시각으로 계산해 지연된 보내기만 보냄
+    const dq = new DelayQueue(), prevRaw = new Map<NodeId, number>()
+    let paths: { doc: Project; p: DelayPaths } | null = null
+    const pathsOf = (doc: Project) => (paths?.doc === doc ? paths.p : (paths = { doc, p: delayPaths(doc) }).p)
+    const timers = new Set<number>()
+    /** 장부 원인 시각: 받기를 읽은 그물 시각(초) → 앱 시계(ms) */
+    const msOf = (fa?: Record<NodeId, number>) => fa && Object.fromEntries(Object.entries(fa).map(([k, x]) => [k, t0 + x * 1000]))
+    function delayedChange(doc: Project, read: NodeId, tm: number) {
+      for (const lag of pathsOf(doc).lags.get(read) ?? []) {
+        const at = tm + lag
+        if (!dq.add(at)) continue
+        const h = window.setTimeout(() => { timers.delete(h); const d = activeDocument.get()?.getSnapshot().document; if (d) flushDelayed(d, (performance.now() - t0) / 1000) }, Math.max(0, (at - (performance.now() - t0) / 1000) * 1000))
+        timers.add(h)
       }
-      publish(next)
+    }
+    function flushDelayed(doc: Project, upTo: number) {
+      const ts = dq.take(upTo)
+      if (!ts.length) return
+      const ws = pathsOf(doc).writes, bl = blendMeasuresNow(doc)
+      for (const at of ts) {
+        const next = new Map(now), t = Date.now(), nowMs = performance.now()
+        const plan = meshPlan(doc, (id, x) => meshHistory.at(id, x), at, undefined, bl.values)
+        for (const w of plan.sends) if (ws.has(w.nodeId) && !beatsOf(doc.composition.nodes[w.nodeId])) emitSend(doc, w, next, t, nowMs, null)
+        const driving = new Set<NodeId>(), bridge = !!blendBridge()
+        for (const d of plan.drives) if (ws.has(driveId(d.nodeId, d.port))) emitDrive(doc, d, next, t, nowMs, driving, bridge)
+        bumpChain(); publish(next)
+      }
+    }
+    // MESH-EMBED-01: 그물이 더는 몰지 않는 장면(잇기를 끊음·실행 취소·다른 작품)은 실시간 값을 떼고 작품 값으로 — 음악 잇기가 같은 장면을 모는 중이면 그쪽에 맡김
+    const drivenScenes = new Set<NodeId>()
+    function releaseDrives(doc: Project, driving: ReadonlySet<NodeId>) {
+      for (const sc of [...drivenScenes]) {
+        if (driving.has(sc)) continue
+        drivenScenes.delete(sc)
+        for (const k of [...last.keys()]) if (k.startsWith(`blend:${sc}#`)) last.delete(k)
+        const v = blendLinkRun.getView()
+        if (doc.composition.nodes[sc] && !(v.running && v.nodeId === sc)) blendSync.release(doc, sc)
+      }
+      for (const sc of driving) drivenScenes.add(sc)
     }
     const timer = window.setInterval(tick, 1000 / MESH_HZ)
     // AUTOMATION-WRITE-01: 그물이 Live에 쓰는 동안 2초마다 다리의 쓰기 기록(읽기만)을 받아 거절 이유를 판에 보임
@@ -251,7 +392,7 @@ export function useMeshRunner(sim?: SimLive) {
       void c.abletonLiveWrites({ action: 'stats' }).then((r) => { if (r?.data) noteLiveStats(r.data) }).catch(() => undefined).finally(() => { asking = false })
     }, 2000)
     return () => {
-      window.clearInterval(timer); window.clearInterval(stats)
+      window.clearInterval(timer); window.clearInterval(stats); for (const h of timers) window.clearTimeout(h); timers.clear(); dq.clear()
       // app closing (useMeshRunner lives for the whole app): same rule as a stopped mesh
       if (wroteLive) restore('ableton')
       if (wroteMax) restore('max')

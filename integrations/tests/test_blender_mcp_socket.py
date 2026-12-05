@@ -149,6 +149,14 @@ class McpSocketRealBlender(unittest.TestCase):
         self.assertEqual(rv['hash'], before)
         self.assertEqual(rv['hash'], rv['expected'])
         self.assertNotIn('AI_Cube', [o['name'] for o in ask({'type': 'get_scene_info', 'params': {}})['result']['objects']])
+        # D1(12-02): 설치한 Blender Lab MCP 1.0.3의 말({"type": "execute"} + \0)로도 같은 진짜 장면에 바로 답함(예전: 답 없음 → 허브 120초)
+        from test_blender_mcp_socket_lab import lab_send_code
+        t0 = time.time()
+        lab = lab_send_code("import bpy\nprint('lab', len(bpy.data.objects))", port=PORT, timeout=30)
+        self.assertLess(time.time() - t0, 10)
+        self.assertEqual(lab['status'], 'ok', lab)
+        self.assertIn('lab ', lab['result']['result'])
+        self.assertEqual(lab_send_code("import os", port=PORT)['status'], 'error')
         # 저장 대상은 여전히 앱의 사본(되돌린 장면을 사본에 저장할 수 있음)
         self.assertTrue(car.req({'id': 8, 'gen': g, 'type': 'save', 'path': self.copy})['ok'])
         # ⑥ 끄면 닫힘

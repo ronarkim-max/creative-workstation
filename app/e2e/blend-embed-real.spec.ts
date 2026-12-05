@@ -26,8 +26,8 @@ test.beforeAll(() => {
   test.skip(!ELECTRON_DIR || !BPY, 'CW_ELECTRON_LINUX_DIR(Electron)과 CW_BLENDER_SIDECAR(bpy가 깔린 Python)이 있어야 돎')
   test.setTimeout(300_000)
   root = mkdtempSync(join(tmpdir(), 'cw-blend-real-'))
-  appDir = join(root, 'resources', 'app'); home = join(root, 'home'); delayFile = join(root, 'delay-ms.txt')
-  mkdirSync(appDir, { recursive: true }); mkdirSync(home)
+  appDir = join(root, 'resources', 'app'); delayFile = join(root, 'delay-ms.txt')
+  mkdirSync(appDir, { recursive: true })
   for (const f of readdirSync(join(REPO, 'desktop'))) if ((f.endsWith('.cjs') && !f.includes('.test.')) || f === 'package.json') cpSync(join(REPO, 'desktop', f), join(appDir, f))
   cpSync(join(REPO, 'integrations'), join(root, 'integrations'), { recursive: true, filter: (s) => !s.includes('__pycache__') && !s.endsWith('/tests') })
   // UI: 지금 코드로 빌드(상대 경로) + 배포 스크립트와 같은 CSP(tools/package-windows.sh에서 그대로 읽음)
@@ -43,15 +43,30 @@ test.beforeAll(() => {
   out.wrapper = wrapper
 })
 
+// PROFILE-FRESH-01(DEV_CHECKS FLAKY-CAUSES-04): 시험마다 새 사용자 폴더 — 앞 시험의 보기 기억·자동 저장이 뒤 시험에 섞이지 않게(한 시험 안 다시 켜기는 같은 폴더)
+test.beforeEach(() => { if (root) home = mkdtempSync(join(root, 'home-')) })
+
 async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await _electron.launch({ executablePath: join(ELECTRON_DIR!, 'electron'),
     args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', appDir],
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '', CW_BLENDER_SIDECAR: out.wrapper as string } as Record<string, string> })
+    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, '.config'), NODE_OPTIONS: '', CW_BLENDER_SIDECAR: out.wrapper as string, CW_TEST_BLEND: here('./assets/blend/test-gn-scene.blend') } as Record<string, string> })
+  // 시험 장면 입구(사용자 목록에 없음 — test-scenes.ts 열쇠)를 켬: 첫 창이 뜨기 전에
+  await app.context().addInitScript(() => { try { localStorage.setItem('cw.testScenes.v1', '1') } catch { /* 저장소 없음 */ } })
   const page = await app.firstWindow()
+  if (await page.evaluate(() => localStorage.getItem('cw.testScenes.v1')) !== '1') { await page.evaluate(() => localStorage.setItem('cw.testScenes.v1', '1')); await page.reload() } // 첫 창이 초기 스크립트보다 먼저 떴을 때
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900) })
   return { app, page }
 }
+/** 장면 카메라 틀 · 칸 크기 · 캔버스 자리를 한 번에(TRACE-SIZE-01) */
+const place = (page: Page) => page.evaluate(() => {
+  type El = { getAttribute(n: string): string | null; getBoundingClientRect(): { x: number; y: number; width: number; height: number } } // e2e 형식엔 DOM이 없음
+  const doc = (globalThis as unknown as { document: { querySelector(s: string): El | null } }).document
+  const st = doc.querySelector('section.blend-stage'), r = doc.querySelector('[data-testid="blend-viewport"]')?.getBoundingClientRect()
+  return { frame: st?.getAttribute('data-blend-frame') ?? '', size: st?.getAttribute('data-blend-size') ?? '', canvas: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : '', box: r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null }
+})
 const stage = (page: Page) => page.locator('section.blend-stage')
+// 평가 시간 글 — 같은 칸에 'TD로:' 상태 글(blend-td-note, FX-13)도 role=status라 글로 고름
+const evalStatus = (page: Page) => stage(page).getByRole('status').filter({ hasText: /실제 평가/ })
 const hash = async (page: Page) => (await stage(page).getAttribute('data-blend-mesh-hash'))!
 async function evalAfter(page: Page, seq: string) {
   await expect(stage(page)).not.toHaveAttribute('data-blend-eval', seq, { timeout: 30_000 })
@@ -68,13 +83,13 @@ const probe = (page: Page) => page.evaluate(() => {
     fm: fm(t.current), running: v.running as boolean, inputs: Object.values(v.inputs) as number[], outputs: Object.values(v.outputs) as { measured: number; value: number }[], stats: v.stats, now: performance.now() }
 })
 
-test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값·연결 편집 → Undo/Redo → 박 → Spread → 면적 → FM 지수 → 3D를 늦춰도 오디오 놓침 0 → 저장·앱 다시 켜 열기 → 렌더 → 사람 파일 가져오기 → #111 다른 .blend는 다른 근거', async () => {
-  const exampleFile = join(root, 'integrations', 'blender-embed', 'examples', 'solarpunk-branches.blend'), exampleSha = sha(exampleFile)
+test('#112 진짜 종단: 시험 장면(가져오기 길) → 물체 클릭 → GN 값·연결 편집 → Undo/Redo → 박 → Spread → 면적 → FM 지수 → 3D를 늦춰도 오디오 놓침 0 → 저장·앱 다시 켜 열기 → 렌더 → 사람 파일 가져오기 → #111 다른 .blend는 다른 근거', async () => {
+  const exampleFile = here('./assets/blend/test-gn-scene.blend'), exampleSha = sha(exampleFile)
   let { app, page } = await launch()
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
 
-  // ── 1) 시작 카드의 예제(배포본 예제 장면을 가져오기와 같은 길로: 앱 관리 사본 → 내장 Blender가 읽음)
-  const exampleBtn = page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' })
+  // ── 1) 시작 카드의 시험 장면 입구(시험 자산 .blend를 가져오기와 같은 길로: 앱 관리 사본 → 내장 Blender가 읽음)
+  const exampleBtn = page.getByRole('button', { name: '내장 Blender 시험 장면' })
   await expect(exampleBtn).toBeEnabled({ timeout: 30_000 })
   const t0 = Date.now()
   await exampleBtn.click()
@@ -85,7 +100,7 @@ test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값�
   expect(sha(join(managed, `${exampleSha}.blend`))).toBe(exampleSha)
   let seq = (await stage(page).getAttribute('data-blend-eval'))!
   const h0 = await hash(page)
-  await expect(stage(page).getByRole('status')).toContainText(/실제 평가 [\d.]+ms/)
+  await expect(evalStatus(page)).toContainText(/실제 평가 [\d.]+ms/)
 
   // ── 2) 결과 화면의 물체 클릭 → 세부 수정 → 실제 GN 그룹
   const vp = page.getByTestId('blend-viewport'), box = (await vp.boundingBox())!
@@ -174,9 +189,9 @@ test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값�
   await music.getByRole('button', { name: '음악 편집 닫기' }).click()
 
   // ── 8) 저장 → 앱을 끄고 다시 켜 열기 → 편집·잇기·결과가 돌아옴 · 원본 지문 같음
-  const saved = join(root, 'solarpunk-work.json')
+  const saved = join(root, 'gn-work.json')
   // 저장 창(운영체제)은 시험이 못 누름 — 사람이 그 창에서 고를 자리만 정해 줌(앱의 내려받기 처리는 그대로 돈 뒤 이 자리로 저장)
-  await app.evaluate(({ session }, p) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(p) }) }, saved)
+  await app.evaluate(({ session, dialog }, p) => { session.defaultSession.on('will-download', (_e: unknown, item: { setSavePath(p: string): void }) => { item.setSavePath(p) }); dialog.showSaveDialog = (async () => ({ canceled: false, filePath: p })) as unknown as typeof dialog.showSaveDialog }, saved) // SAVE-WIN-01
   await expect(gn.locator('header[role="status"]')).toHaveAttribute('data-blend-state', 'ready', { timeout: 30_000 }) // 멈춘 뒤 장면도 작품 값으로 돌아옴
   await expect.poll(() => area(page), { timeout: 30_000 }).toBeCloseTo(a1, 4)
   await page.locator('button.save-button').click() // 구조 보기(도구가 늘 보임)에서 저장
@@ -211,26 +226,26 @@ test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값�
   const renders = readdirSync(join(managed, 'renders')); expect(renders).toHaveLength(1); expect(renders[0]).toMatch(/^render-.+\.png$/)
 
   // ── 10) 사람이 고른 .blend 가져오기(운영체제 열기 창 — 시험은 그 창의 답만 정함): 원본은 읽기만 · 사본으로
-  const orig = join(root, 'my-files', 'solar-a.blend'); mkdirSync(join(root, 'my-files')); cpSync(here('./assets/blend/solar-a.blend'), orig)
+  const orig = join(root, 'my-files', 'gn-a.blend'); mkdirSync(join(root, 'my-files')); cpSync(here('./assets/blend/gn-a.blend'), orig)
   const origSha = sha(orig), origM = statSync(orig).mtimeMs
   await app.evaluate(({ dialog }, p) => { (dialog as unknown as { showOpenDialog: unknown }).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }) }, orig)
   const row = page.getByRole('button', { name: 'Blender 장면 가져오기(.blend)' })
   if (!(await row.isVisible().catch(() => false))) { await page.getByRole('navigation', { name: '구조 고르기' }).getByRole('button').first().click(); if (!(await row.isVisible().catch(() => false))) await page.getByText('외부 프로그램 연결 · Max / TouchDesigner / Blender').click() }
   await row.click()
   await expect(page.getByText(/가져왔어요/)).toBeVisible({ timeout: 60_000 })
-  expect(sha(orig)).toBe(origSha); expect(statSync(orig).mtimeMs).toBe(origM); expect(readdirSync(join(root, 'my-files'))).toEqual(['solar-a.blend'])
+  expect(sha(orig)).toBe(origSha); expect(statSync(orig).mtimeMs).toBe(origM); expect(readdirSync(join(root, 'my-files'))).toEqual(['gn-a.blend'])
   expect(readdirSync(managed).filter((f) => f.endsWith('.blend')).sort()).toEqual([`${exampleSha}.blend`, `${origSha}.blend`].sort())
   await page.getByRole('button', { name: '결과', exact: true }).click()
-  await expect(stage(page)).toContainText('solar-a.blend', { timeout: 30_000 })
+  await expect(stage(page)).toContainText('gn-a.blend', { timeout: 30_000 })
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 30_000 })
   const hA = await hash(page); expect(hA).not.toBe(h1)
-  // 파일 안 Python은 돌지 않음(solar-a에는 자동 실행 글 블록이 있음 — 돌았으면 AUTOEXEC_RAN 물체가 생김)
+  // 파일 안 Python은 돌지 않음(gn-a에는 자동 실행 글 블록이 있음 — 돌았으면 AUTOEXEC_RAN 물체가 생김)
   await expect(stage(page).getByRole('button', { name: 'AUTOEXEC_RAN' })).toHaveCount(0)
 
-  // ── 11) #111 첨부: 같은 요청(같은 분석 길)에 solar-a와 solar-b → 근거가 다름. 따로 켠 실행기라 편집 중인 장면은 그대로
+  // ── 11) #111 첨부: 같은 요청(같은 분석 길)에 gn-a와 gn-b → 근거가 다름. 따로 켠 실행기라 편집 중인 장면은 그대로
   const b = await rolldown({ input: here('../src/app/blend-real-test-entry.ts'), platform: 'browser', logLevel: 'warn' })
   const code = ((await b.generate({ format: 'iife' })).output.find((o) => o.type === 'chunk') as { code: string }).code; await b.close()
-  const files = { a: [...readFileSync(here('./assets/blend/solar-a.blend'))], b: [...readFileSync(here('./assets/blend/solar-b.blend'))] }
+  const files = { a: [...readFileSync(here('./assets/blend/gn-a.blend'))], b: [...readFileSync(here('./assets/blend/gn-b.blend'))] }
   const ref = await page.evaluate(async ({ code, files }) => {
     type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
     new Function(code)()
@@ -241,7 +256,7 @@ test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값�
       const r = await api.analyzeRef(new Blob([new Uint8Array(bytes)]), a, new AbortController().signal, { blend: api.blendReadAttachment })
       return { state: r.state, why: r.why ?? null, ms: performance.now() - t, evidence: (r.evidence ?? []).map((e: Any) => ({ feature: e.feature, grade: e.grade, value: { summary: e.summary, data: e.data } })) }
     }
-    return { a: await one('solar-a.blend', files.a), b: await one('solar-b.blend', files.b) }
+    return { a: await one('gn-a.blend', files.a), b: await one('gn-b.blend', files.b) }
   }, { code, files }).catch((e) => ({ error: String(e) }))
   expect(ref).not.toHaveProperty('error')
   const R = ref as { a: { state: string; ms: number; evidence: { feature: string; grade: string; value: unknown }[] }; b: { state: string; ms: number; evidence: { feature: string; grade: string; value: unknown }[] } }
@@ -256,7 +271,7 @@ test('#112 진짜 종단: 예제(가져오기 길) → 물체 클릭 → GN 값�
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready'); expect(await hash(page)).toBe(hA) // 분석이 편집 중인 장면을 건드리지 않음
   expect(readdirSync(join(managed, 'analyze'))).toEqual([]) // 분석용 임시 사본은 지움
 
-  Object.assign(out, { exampleSha, userFileSha: origSha, evalMs: Number(/실제 평가 ([\d.]+)ms/.exec(await stage(page).getByRole('status').innerText())![1]) })
+  Object.assign(out, { exampleSha, userFileSha: origSha, evalMs: Number(/실제 평가 ([\d.]+)ms/.exec(await evalStatus(page).innerText())![1]) })
   writeFileSync(here('../.check/blend-real-numbers.json'), JSON.stringify(out, null, 1))
   console.log('BLEND-REAL', JSON.stringify(out))
   expect(errors).toEqual([])
@@ -273,7 +288,7 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
   const numbers: Record<string, unknown> = {}
   const { app, page } = await launch()
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
-  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await page.getByRole('button', { name: '내장 Blender 시험 장면' }).click()
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
   const h0 = await hash(page)
   await stage(page).getByRole('group', { name: '물체 고르기(키보드)' }).getByRole('button', { name: 'Branches' }).click()
@@ -335,13 +350,18 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
     await page.getByRole('button', { name: '결과', exact: true }).click()
     await expect(stage(page)).toContainText(`${name}.blend`, { timeout: 60_000 })
     await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 60_000 })
-    const vp = page.getByTestId('blend-viewport')
     for (const p of truth[name]!.picks) {
-      await stage(page).getByRole('combobox', { name: '뷰포트 시점' }).selectOption(p.camera)
+      await stage(page).getByRole('listbox', { name: '뷰포트 시점' }).selectOption(p.camera)
       await expect(stage(page)).toHaveAttribute('data-blend-view', p.camera)
-      const [fx, fy, fw, fh] = (await stage(page).getAttribute('data-blend-frame'))!.split(',').map(Number) as [number, number, number, number]
-      const box = (await vp.boundingBox())!
-      await page.mouse.click(box.x + (fx + p.x * fw) / 360 * box.width, box.y + (fy + p.y * fh) / 240 * box.height)
+      // TRACE-SIZE-01(DEV_CHECKS FLAKY-CAUSES-04): 틀·크기·캔버스를 한 번에, 칸 크기가 캔버스에 맞춰진 뒤 읽음(따로 읽으면 부하 때 옛 틀 + 새 크기). 판정 그대로
+      await expect.poll(async () => { const q = await place(page); return q.frame !== '' && q.size === q.canvas }, { message: `${name} ${p.camera}: 3D 칸 크기 = 캔버스`, timeout: 10_000 }).toBe(true)
+      const q = await place(page), box = q.box!
+      const [fx, fy, fw, fh] = q.frame.split(',').map(Number) as [number, number, number, number]
+      const [vw, vh] = q.size.split('x').map(Number) as [number, number] // AI-SHOW-BLEND-01: 큰 화면이면 칸 크기가 그림 크기
+      await page.mouse.click(box.x + (fx + p.x * fw) / vw * box.width, box.y + (fy + p.y * fh) / vh * box.height)
+      // TRACE-RACE-01: 누른 뒤 React가 다음 그리기에서 속성을 바꿈 — 부하 때 바로 읽으면 앞 값(빈 칸)을 읽었음. 정답 값이 될 때까지 기다린 뒤 읽음(판정은 그대로 정확히 같아야 함)
+      await expect(stage(page)).toHaveAttribute('data-blend-chosen', p.expect ?? '', { timeout: 5_000 }).catch(() => undefined)
+      await expect(stage(page)).toHaveAttribute('data-blend-source', p.source ?? '', { timeout: 2_000 }).catch(() => undefined)
       const got = (await stage(page).getAttribute('data-blend-chosen')) ?? '', source = (await stage(page).getAttribute('data-blend-source')) ?? ''
       picks.push({ scene: name, camera: p.camera, why: p.why, expect: p.expect, got, source, ok: got === (p.expect ?? '') && source === (p.source ?? '') })
     }
@@ -370,7 +390,7 @@ test('TRACE-01 진짜 종단: 물체 → 원인 사슬·등급 → 꺼 보기(3D
 
 /**
  * CHAIN-01(노션 6절 "프로그램 경계를 넘어 결과 하나의 전체 인과 사슬") 진짜 종단: 묶인 앱 + 진짜 Blender(bpy) + 같은 음악 엔진(한 마디 렌더).
- * 솔라펑크 예제에서 소리 값 하나(FM 변조 지수)를 고르면 소리 ← 잇기(Blender→르네트) ← 가지 면적 ← GN ← Spread ← 잇기(르네트→Blender) ← 킥 ← 그 박의 칸.
+ * 시험 장면에서 소리 값 하나(FM 변조 지수)를 고르면 소리 ← 잇기(Blender→르네트) ← 가지 면적 ← GN ← Spread ← 잇기(르네트→Blender) ← 킥 ← 그 박의 칸.
  * 고리마다 꺼 보며 재기(스텝·트랙·잇기는 음악 사본 · 노드·입력은 사이드카 한 요청) → 측정 · 작품·메시·편집 기록 그대로 → 기록하기 · 실행 취소.
  * 등급: e2e-real-electron + real-blender(bpy, Linux) + real-audio-engine(오프라인 렌더). Windows 배포본 blender.exe로 돈 것은 아님.
  */
@@ -378,7 +398,7 @@ test('CHAIN-01 진짜 종단: 소리 값 하나 → 경계를 넘는 원인 사�
   const numbers: Record<string, unknown> = {}
   const { app, page } = await launch()
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message))
-  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await page.getByRole('button', { name: '내장 Blender 시험 장면' }).click()
   await expect(stage(page)).toHaveAttribute('data-blend-state', 'ready', { timeout: 90_000 })
   const h0 = await hash(page)
   await stage(page).getByRole('group', { name: '물체 고르기(키보드)' }).getByRole('button', { name: 'Branches' }).click()

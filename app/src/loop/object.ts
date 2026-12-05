@@ -13,6 +13,7 @@ import type { TraceFrame } from './trace.ts'
 import { isShape, plugFactor } from './fragment.ts'
 import { simSelectionValid, type SimSelection } from './sim-live.ts'
 import { formSelectionValid, type FormSelection } from './form3d.ts'
+import { pushPickValid, type PushPick } from './push-pick.ts'
 
 export const PARTICLE_NODE = 'node-particle-motion'
 
@@ -23,10 +24,12 @@ export interface ObjectSelection {
   sim?: SimSelection[]
   /** PD-03: 실제 3D 형태에서 고른 자리(노드·메시 열쇠·꼭짓점). 고른 형태 = 그 노드 */
   form?: FormSelection[]
+  /** #118: 입자 밀어내기 장에서 고른 입자 하나(노드·열쇠·세대·안정 id·고른 순간 값). 고른 것 = 그 노드 */
+  push?: PushPick[]
 }
 export const emptySelection = (): ObjectSelection => ({ particles: [], shapes: [] })
 export const simCount = (s: ObjectSelection) => (s.sim ?? []).reduce((n, x) => n + x.indices.length, 0)
-export const selectionSize = (s: ObjectSelection) => s.particles.length + s.shapes.length + simCount(s) + (s.form?.length ?? 0)
+export const selectionSize = (s: ObjectSelection) => s.particles.length + s.shapes.length + simCount(s) + (s.form?.length ?? 0) + (s.push?.length ?? 0)
 
 const frac = (v: number) => ((v % 1) + 1) % 1
 
@@ -81,7 +84,11 @@ export function mergeSelection(a: ObjectSelection, b: ObjectSelection, additive:
   const form = new Map((a.form ?? []).map((x) => [x.nodeId, x]))
   for (const x of b.form ?? []) { if (form.has(x.nodeId)) form.delete(x.nodeId); else form.set(x.nodeId, x) }
   const formList = [...form.values()]
-  return { particles: toggle(a.particles, b.particles), shapes: toggle(a.shapes, b.shapes), ...(simList.length ? { sim: simList } : {}), ...(formList.length ? { form: formList } : {}) }
+  // #118 밀어내기 입자: (노드·세대·id)마다 하나 — 같은 것을 다시 고르면 빼기
+  const push = new Map((a.push ?? []).map((x) => [`${x.nodeId}|${x.gen}|${x.id}`, x]))
+  for (const x of b.push ?? []) { const k = `${x.nodeId}|${x.gen}|${x.id}`; if (push.has(k)) push.delete(k); else push.set(k, x) }
+  const pushList = [...push.values()]
+  return { particles: toggle(a.particles, b.particles), shapes: toggle(a.shapes, b.shapes), ...(simList.length ? { sim: simList } : {}), ...(formList.length ? { form: formList } : {}), ...(pushList.length ? { push: pushList } : {}) }
 }
 
 /**
@@ -128,7 +135,8 @@ export function rulesFor(project: Project, sel: ObjectSelection): RuleView {
   // 실제 입자: 만든 곳은 그 시뮬레이션 노드(고를 때 열쇠가 지금과 같을 때만 — 다르면 다른 입자라 버림)
   const simProducers = [...new Set((sel.sim ?? []).filter((x) => simSelectionValid(project, x)).map((x) => x.nodeId))]
   const formProducers = [...new Set((sel.form ?? []).filter((x) => formSelectionValid(project, x)).map((x) => x.nodeId))]
-  const producers = [...(sel.particles.length && nodes[PARTICLE_NODE] ? [PARTICLE_NODE] : []), ...simProducers, ...formProducers, ...sel.shapes.filter((id) => nodes[id])]
+  const pushProducers = [...new Set((sel.push ?? []).filter((x) => pushPickValid(project, x)).map((x) => x.nodeId))]
+  const producers = [...(sel.particles.length && nodes[PARTICLE_NODE] ? [PARTICLE_NODE] : []), ...simProducers, ...formProducers, ...pushProducers, ...sel.shapes.filter((id) => nodes[id])]
   const rule = upstreamOf(project, producers)
   const connected: RuleView['connected'] = []
   for (const eid of edgeOrder) {
@@ -179,6 +187,7 @@ export function describeSelection(sel: ObjectSelection): string {
   if (simCount(sel)) parts.push(`실제 입자 ${simCount(sel)}개`)
   if (sel.shapes.length) parts.push(sel.shapes.length === 1 ? '3D 물체' : `3D 물체 ${sel.shapes.length}개`)
   if (sel.form?.length) parts.push(sel.form.length === 1 ? '3D 형태의 한 자리' : `3D 형태 ${sel.form.length}개`)
+  if (sel.push?.length) parts.push(sel.push.length === 1 ? `밀어내기 입자 #${sel.push[0]!.id}` : `밀어내기 입자 ${sel.push.length}개`)
   return parts.join(' + ') || '없음'
 }
 

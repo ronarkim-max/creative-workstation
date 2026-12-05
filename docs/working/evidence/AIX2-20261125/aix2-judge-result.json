@@ -1,0 +1,68 @@
+{
+ "envelope": {
+  "sr": 44100,
+  "bits": 16,
+  "ch": 2,
+  "start": 7041,
+  "errEnv": 0.0022370561180201642,
+  "tolEnv": 0.011368386058850623,
+  "passEnv": true,
+  "peakAt": 88,
+  "peakWant": 88.2,
+  "passPeak": true,
+  "zeroAt": 17947,
+  "zeroWant": 17948.7,
+  "passZero": false,
+  "glideFrom": 0.999969482421875,
+  "glideStart": 7425,
+  "glideAfterEnvSamples": 384,
+  "errGlide": 0.000029770208864854375,
+  "tolGlide": 0.00018166609091553284,
+  "passGlide": true,
+  "maxVsPd": 0.002237081527709961,
+  "tolVsPd": 0.011368386058850623,
+  "passVsPd": true
+ },
+ "feedback": {
+  "sr": 44100,
+  "bits": 16,
+  "onsets": [
+   8375,
+   9773,
+   11171,
+   12569,
+   13967
+  ],
+  "gaps": [
+   1398,
+   1398,
+   1398,
+   1398
+  ],
+  "gapWant": 1397.97,
+  "passGaps": true,
+  "amps": [
+   0.999969482421875,
+   0.5,
+   0.25,
+   0.125,
+   0.0625
+  ],
+  "ampWant": [
+   1,
+   0.5,
+   0.25,
+   0.125,
+   0.0625
+  ],
+  "passAmps": true,
+  "pdGaps": [
+   1398,
+   1398,
+   1398,
+   1398
+  ],
+  "pulseLenMax": 64,
+  "pulseLenPd": 64
+ }
+}

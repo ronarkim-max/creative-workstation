@@ -1,0 +1,7 @@
+/* LIB-PROJECTS-01: 라이브러리 맨 위 '프로젝트'(예시 작품) */
+.library-projects { border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); padding: 6px 0 8px; margin-bottom: 6px; }
+.library-projects h3 { font-size: 12px; margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.library-projects h3 .muted { font-weight: normal; font-size: 11px; }
+.library-projects ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.library-projects .library-project { width: 100%; text-align: left; display: grid; gap: 2px; padding: 6px 8px; }
+.library-projects .library-project .muted { font-size: 11px; }

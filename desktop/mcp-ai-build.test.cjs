@@ -56,8 +56,49 @@ test('mcpBuildAI: 렌더러 입력을 다시 검사(틀린 목록은 보내기 �
   assert.equal(r.status, 'rejected'); assert.equal(r.mcp, 'no-bridge'); assert.match(r.detail, /^TouchDesigner 다리 안 붙음 — TouchDesigner 켜기$/);
   // 11-19 PC: Max 9가 켜져 있어도 '이어져 있지 않아요(Max 켜기)'만 나왔음 — 구조 다리 패치를 열어야 이어짐 → 그 패치 경로까지 한 줄로
   const mx = await c.mcpEnsure('max');
-  assert.equal(mx.ok, false); assert.match(mx.detail, /^Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 .*live-max[\\/]creative_workstation_bridge\.maxpat 열기$/);
+  assert.equal(mx.ok, false); assert.match(mx.detail, /^Max 다리 안 붙음 — Max가 켜져 있으면 creative_workstation_max_mcp 창의 \[script start\] 상자를 누르거나\(편집 중이면 Ctrl\+클릭\) 그 창을 닫고 다시 지어요 · 꺼져 있으면 'Max 켜기' 또는 Max에서 .*live-max[\\/]creative_workstation_max_mcp\.maxpat 열기$/);
   const ready = c.mcpReady();
   assert.equal(typeof ready.uv, 'boolean'); assert.equal(ready.hub.running, false); assert.ok('td' in ready.apps && 'max' in ready.apps);
   c.stopMcp();
+});
+
+test('FC-15 maxNamesThere: 패치에 같은 varname이 있으면 그 이름을 돌려줌(Max 짓기가 덮지 않게) · 못 물으면 ok:false', async () => {
+  const { maxNamesThere } = require('./connections-mcp.cjs');
+  const hub = (answer) => ({ request: async (body) => { assert.equal(body.tool, 'get_objects_in_patch'); return answer; } });
+  const text = JSON.stringify({ objects: [{ varname: 'ai_ab12cd_b1' }, { varname: 'human_osc' }] });
+  assert.deepEqual(await maxNamesThere(hub({ ok: true, text }), ['ai_ab12cd_rx', 'ai_ab12cd_b1']), { ok: true, there: ['ai_ab12cd_b1'] });
+  assert.deepEqual(await maxNamesThere(hub({ ok: true, text }), ['ai_zz99zz_b1']), { ok: true, there: [] });
+  assert.equal((await maxNamesThere(hub({ ok: false, error: 'down' }), ['x'])).ok, false);
+});
+
+test('FX-MAX-2PATCH maxRemoveVerified: Max가 지웠다 해도 패치를 다시 읽어 남아 있으면 결과 불명(기록 그대로) · 다 지워졌으면 applied · 다시 못 읽으면 불명', async () => {
+  const { maxRemoveVerified, maxVerify } = require('./connections-mcp.cjs');
+  const names = ['ai_ab12cd_rx', 'ai_ab12cd_route', 'ai_ab12cd_b1'];
+  const patch = (left) => JSON.stringify({ boxes: left.map((v) => ({ varname: v })) });
+  const hub = (removeAns, objectsAns) => { const calls = []; return { calls, request: async (q) => { calls.push(q); return q.remove ? removeAns : objectsAns; } }; };
+  // PC 실측 모양: removed 3 of 4라 했지만 화면 패치에 다 남음
+  let h = hub({ ok: true, text: 'removed 3 of 4 objects' }, { ok: true, text: patch(names) });
+  let r = await maxRemoveVerified(h, names);
+  assert.equal(r.status, 'unknown'); assert.match(r.detail, /아직 남은 물체 3개/); assert.match(r.detail, /기록 그대로/);
+  assert.deepEqual(h.calls.map((c) => c.remove ? 'remove' : c.tool), ['remove', 'get_objects_in_patch']);
+  h = hub({ ok: true, text: 'removed 3 of 3 objects' }, { ok: true, text: patch(['ai_zz99zz_b1']) });
+  assert.equal((await maxRemoveVerified(h, names)).status, 'applied');
+  h = hub({ ok: true, text: 'removed' }, { ok: false, error: 'down' });
+  assert.equal((await maxRemoveVerified(h, names)).status, 'unknown');
+  // 검토 P1: 다시 읽은 답이 구조가 아니면(빈 글·오류 글·boxes 없음·따옴표 이스케이프 글) '지워짐'으로 보지 않음
+  for (const bad of ['', '{"error":"no patch"}', '{"lines":[]}', JSON.stringify(JSON.stringify({ boxes: [] })), 'not json']) {
+    h = hub({ ok: false, isError: true, text: 'removed 0 of 2' }, { ok: true, text: bad });
+    assert.equal((await maxRemoveVerified(h, names)).status, 'unknown', `다시 읽기 답 ${JSON.stringify(bad)}`);
+  }
+  h = hub({ ok: true, text: 'removed 3 of 3' }, { ok: true, text: JSON.stringify({ boxes: [{ box: { maxclass: 'newobj', id: 'ai_ab12cd_rx' } }] }) });
+  assert.equal((await maxRemoveVerified(h, names)).status, 'unknown'); // id로만 남은 것도 남은 것
+  // 확인되면 applied 상세에 Max의 'removed n of m'를 남기지 않음(앱 classifyMaxBuild가 뒤집지 않게)
+  h = hub({ ok: true, text: 'removed 3 of 4 objects' }, { ok: true, text: patch([]) });
+  r = await maxRemoveVerified(h, names); assert.equal(r.status, 'applied'); assert.doesNotMatch(r.detail, /removed \d+ of \d+/); assert.match(r.detail, /에이전트가 답한 패치만/);
+  // 짓기 쪽: 지었다는데 패치에 하나가 없으면 불명
+  h = hub(null, { ok: true, text: patch(['ai_ab12cd_rx', 'ai_ab12cd_route']) });
+  const v = await maxVerify(h, names, 'there', { text: 'ok' });
+  assert.equal(v.status, 'unknown'); assert.match(v.detail, /안 보이는 물체 1개\(ai_ab12cd_b1\)/);
+  h = hub(null, { ok: true, text: patch(names) });
+  assert.equal(await maxVerify(h, names, 'there', { text: 'ok' }), null);
 });

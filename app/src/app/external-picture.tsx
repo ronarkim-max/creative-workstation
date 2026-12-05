@@ -185,7 +185,7 @@ function sourceFor(key: PictureKey): Source {
  * 프레임이 오는 동안 이 그림이 MOCK을 덮고(front일 때), 끊기면(1.5초) 다시 기다린다. 그림 풀기가 앞 장보다
  * 늦으면 새 장은 버린다(쌓지 않음).
  */
-export function ExternalPictureLayer({ which, layer, onShowing, own = '임시 MOCK' }: { which: PictureKey; layer: LayerStyle; onShowing?: (key: PictureKey, showing: boolean) => void; /** 외부 화면이 없을 때 지금 보이는 앱 그림이 무엇인가(PD-01: 실제 3D·입자 계산이면 MOCK이라고 하지 않음) */ own?: string }) {
+export function ExternalPictureLayer({ which, layer, onShowing, own = '앱 그림 없음' }: { which: PictureKey; layer: LayerStyle; onShowing?: (key: PictureKey, showing: boolean) => void; /** 외부 화면이 없을 때 지금 보이는 앱 그림이 무엇인가(test-scenes ownPictureOf) */ own?: string }) {
   const front = layer.visible
   const clearEdges = useRef(layer.clearEdges)
   useEffect(() => { clearEdges.current = layer.clearEdges }, [layer.clearEdges])

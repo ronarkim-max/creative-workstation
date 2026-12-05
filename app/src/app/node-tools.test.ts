@@ -6,7 +6,7 @@ import { transaction } from './editing.ts'
 import { parseProject, serializeProject } from '../model/session.ts'
 
 describe('structure construction', () => {
-  it.each(['source', 'mapper', 'audio', 'visual', 'output'] as const)('adds a valid independent %s through history', kind => {
+  it.each(['source', 'mapper', 'audio', 'sim', 'output'] as const)('adds a valid independent %s through history', kind => {
     const project = createSeedProject(), before = structuredClone(project), store = createDocumentStore(project)
     const op = buildNodeAdd(project, kind, 'new-node')
     expect(store.dispatch(transaction([op], 'add')).ok).toBe(true)
@@ -16,7 +16,7 @@ describe('structure construction', () => {
     expect(store.undo().ok).toBe(true)
     expect(store.getSnapshot().document).toEqual(before)
     expect(store.redo().ok).toBe(true)
-    expect(store.getSnapshot().document.composition.nodes['new-node']?.kind).toBe(kind)
+    expect(store.getSnapshot().document.composition.nodes['new-node']?.kind).toBe(kind === 'sim' ? 'visual' : kind)
   })
   it('NODE-ADD-OVERLAP: 새 노드는 지금 노드들 아래 빈 줄에 놓여 어느 노드와도 같은 자리가 아니다', () => {
     const project = createSeedProject()
@@ -58,7 +58,7 @@ describe('structure construction', () => {
       expect(() => buildNodeAdd(project, 'mapper', id)).toThrow()
       expect(() => buildNodeClone(project, 'node-mapper', id)).toThrow()
     }
-    expect(() => buildNodeAdd(project, 'delay' as CatalogKind, 'new')).toThrow()
+    expect(() => buildNodeAdd(project, 'no-such-kind' as CatalogKind, 'new')).toThrow()
     expect(() => buildNodeClone(project, '__proto__', 'new')).toThrow()
     expect(() => buildNodeClone(project, 'missing', 'new')).toThrow()
   })

@@ -1,0 +1,416 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "소리 시험 — 앱·Pd·Max",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-st-fm": {
+        "id": "node-st-fm",
+        "kind": "audio",
+        "label": "FM 시험음",
+        "mock": false,
+        "effects": [
+          "reads-time"
+        ],
+        "ports": [
+          {
+            "id": "mod",
+            "label": "Mod",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "single"
+          },
+          {
+            "id": "motion",
+            "label": "Motion",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Audio",
+            "direction": "out",
+            "domain": "audio"
+          }
+        ],
+        "params": [
+          {
+            "id": "carrier",
+            "label": "Carrier",
+            "base": 220,
+            "min": 20,
+            "max": 2000,
+            "unit": "Hz"
+          },
+          {
+            "id": "index",
+            "label": "FM Index",
+            "base": 2.5,
+            "min": 0,
+            "max": 10
+          }
+        ],
+        "feedthrough": [
+          [
+            "mod",
+            "out"
+          ],
+          [
+            "motion",
+            "out"
+          ]
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-st-fm"
+    ],
+    "edges": {
+      "e-st-fm-result": {
+        "id": "e-st-fm-result",
+        "source": {
+          "nodeId": "node-st-fm",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-result",
+          "portId": "audio"
+        }
+      }
+    },
+    "edgeOrder": [
+      "e-st-fm-result"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-st-fm": {
+        "x": 500,
+        "y": 400
+      }
+    }
+  },
+  "music": {
+    "v": 1,
+    "bpm": 100,
+    "seed": 1293,
+    "bars": 4,
+    "tracks": [
+      {
+        "id": "st-t2",
+        "name": "핑(앱 소리 → Max)",
+        "color": 0,
+        "length": 8,
+        "div": "1/8",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "st-s10",
+            "state": "on",
+            "pitches": [
+              72
+            ],
+            "velocity": 110
+          },
+          {
+            "id": "st-s11",
+            "state": "on",
+            "pitches": [
+              74
+            ]
+          },
+          {
+            "id": "st-s12",
+            "state": "on",
+            "pitches": [
+              76
+            ]
+          },
+          {
+            "id": "st-s13",
+            "state": "on",
+            "pitches": [
+              79
+            ]
+          },
+          {
+            "id": "st-s14",
+            "state": "on",
+            "pitches": [
+              81
+            ],
+            "velocity": 100
+          },
+          {
+            "id": "st-s15",
+            "state": "on",
+            "pitches": [
+              79
+            ]
+          },
+          {
+            "id": "st-s16",
+            "state": "on",
+            "pitches": [
+              76
+            ]
+          },
+          {
+            "id": "st-s17",
+            "state": "on",
+            "pitches": [
+              74
+            ]
+          },
+          {
+            "id": "st-sb",
+            "state": "off"
+          },
+          {
+            "id": "st-sc",
+            "state": "off"
+          },
+          {
+            "id": "st-sd",
+            "state": "off"
+          },
+          {
+            "id": "st-se",
+            "state": "off"
+          },
+          {
+            "id": "st-sf",
+            "state": "off"
+          },
+          {
+            "id": "st-sg",
+            "state": "off"
+          },
+          {
+            "id": "st-sh",
+            "state": "off"
+          },
+          {
+            "id": "st-si",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "st-m1",
+            "type": "supersaw",
+            "bypass": false,
+            "params": {
+              "count": 5,
+              "detune": 18,
+              "width": 0.7,
+              "aa": 1,
+              "attack": 0.01,
+              "decay": 0.4,
+              "sustain": 0.7,
+              "release": 0.3,
+              "gain": 0.45,
+              "velSens": 0.8,
+              "voices": 6
+            }
+          }
+        ],
+        "mix": {
+          "gain": -6,
+          "pan": -0.2,
+          "send": 0
+        }
+      },
+      {
+        "id": "st-tj",
+        "name": "Pd 사인",
+        "color": 1,
+        "length": 4,
+        "div": "1/4",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "st-s18",
+            "state": "on",
+            "pitches": [
+              48
+            ],
+            "gate": 0.6
+          },
+          {
+            "id": "st-s19",
+            "state": "on",
+            "pitches": [
+              55
+            ],
+            "gate": 0.6
+          },
+          {
+            "id": "st-s1a",
+            "state": "on",
+            "pitches": [
+              52
+            ],
+            "gate": 0.6
+          },
+          {
+            "id": "st-s1b",
+            "state": "on",
+            "pitches": [
+              55
+            ],
+            "gate": 0.6
+          },
+          {
+            "id": "st-so",
+            "state": "off"
+          },
+          {
+            "id": "st-sp",
+            "state": "off"
+          },
+          {
+            "id": "st-sq",
+            "state": "off"
+          },
+          {
+            "id": "st-sr",
+            "state": "off"
+          },
+          {
+            "id": "st-ss",
+            "state": "off"
+          },
+          {
+            "id": "st-st",
+            "state": "off"
+          },
+          {
+            "id": "st-su",
+            "state": "off"
+          },
+          {
+            "id": "st-sv",
+            "state": "off"
+          },
+          {
+            "id": "st-sw",
+            "state": "off"
+          },
+          {
+            "id": "st-sx",
+            "state": "off"
+          },
+          {
+            "id": "st-sy",
+            "state": "off"
+          },
+          {
+            "id": "st-sz",
+            "state": "off"
+          }
+        ],
+        "chain": [],
+        "mix": {
+          "gain": 0,
+          "pan": 0.2,
+          "send": 0
+        },
+        "pd": {
+          "patch": "obj 20 20 r cw_pitch;\nobj 20 50 mtof;\nobj 20 80 osc~;\nobj 120 80 *~ 0.5;\nobj 120 50 * 2;\nobj 200 80 osc~;\nobj 20 130 +~;\nobj 20 160 *~;\nobj 220 20 r cw_gate;\nobj 220 50 * 0.25;\nmsg 220 80 \\$1 15;\nobj 220 110 line~;\nobj 20 200 dac~;\nconnect 0 0 1 0;\nconnect 1 0 2 0;\nconnect 1 0 4 0;\nconnect 4 0 5 0;\nconnect 5 0 3 0;\nconnect 2 0 6 0;\nconnect 3 0 6 1;\nconnect 6 0 7 0;\nconnect 8 0 9 0;\nconnect 9 0 10 0;\nconnect 10 0 11 0;\nconnect 11 0 7 1;\nconnect 7 0 12 0;\nconnect 7 0 12 1;"
+        }
+      }
+    ],
+    "ret": {
+      "chain": [],
+      "level": 1
+    },
+    "master": {
+      "gain": -2,
+      "clip": {
+        "on": false,
+        "at": 0.8
+      },
+      "limiter": {
+        "on": true,
+        "ceiling": -1,
+        "release": 0.15
+      }
+    },
+    "assets": [],
+    "outs": [
+      {
+        "id": "st-out1c",
+        "track": "st-t2",
+        "what": "note",
+        "app": "max",
+        "name": "st_ping",
+        "min": 0,
+        "max": 1,
+        "on": true
+      }
+    ]
+  },
+  "timeline": {
+    "tempo": [
+      {
+        "atBeat": 0,
+        "bpm": 100
+      }
+    ],
+    "beatsPerBar": 4,
+    "loop": {
+      "startBeat": 0,
+      "lengthBeats": 16
+    },
+    "leader": "app-result",
+    "tempoOwner": "app"
+  }
+}

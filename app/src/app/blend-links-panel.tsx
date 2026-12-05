@@ -1,4 +1,5 @@
 import { LinkPerformancePanel } from './link-performance-panel.tsx'
+import { BAND_LABELS, BAND_NAMES, bandBlendLabel } from '../loop/sound-bands.ts'
 import { outValueLabel } from '../model/music-seqtypes.ts'
 import { BlendMomentsBox } from './blend-moments-panel.tsx'
 /**
@@ -9,6 +10,7 @@ import { BlendMomentsBox } from './blend-moments-panel.tsx'
  */
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import { beatAnimation } from '../loop/beat-animation.ts'
+import { musicBeatsPerBar } from '../model/timeline.ts' // FX-10: 박 애니메이션 한 번 = 작품 박자의 마디
 import { moduleDef } from '../model/music-modules.ts'
 import { BEAT_MATERIALS, BLEND_LIMITS, BLEND_MEASURES, isBlendNode, MEASURE_LABEL, type BlendLinkSpec, type BlendRangeMap } from '../model/blend.ts'
 import type { DocumentStore } from '../model/history.ts'
@@ -17,6 +19,8 @@ import { MUSIC_PPQ } from '../model/music.ts'
 import { musicTransport } from './music-shared.ts'
 import { blendTab } from './blend-tab.ts'
 import { blendLinkRun, playMusicOf, usableLinks } from './blend-link-run.ts'
+import { blendSync } from './blend-client.ts'
+import { graphDrivenInputs } from '../loop/mesh-embed.ts'
 
 let putN = 0
 const fmt = (v: number | undefined) => (v === undefined ? '—' : Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(3))
@@ -30,9 +34,9 @@ function Range({ label, map, k1, k2, onSet }: { label: string; map: BlendRangeMa
 
 type BeatSource = Extract<BlendLinkSpec['inputs'][number]['source'], { kind: 'step-envelope' }>
 
-function BeatExport({ music, source, linkId, idle }: { music: ReturnType<typeof playMusicOf>; source: BeatSource; linkId: string; idle: boolean }) {
+function BeatExport({ music, source, linkId, idle, bpb }: { music: ReturnType<typeof playMusicOf>; source: BeatSource; linkId: string; idle: boolean; bpb: number }) {
   const [open, setOpen] = useState(false)
-  const animation = useMemo(() => open ? beatAnimation(music, linkId, source) : null, [open, music, linkId, source])
+  const animation = useMemo(() => open ? beatAnimation(music, linkId, source, bpb) : null, [open, music, linkId, source, bpb])
   return <details onToggle={(e) => setOpen(e.currentTarget.open)}><summary>박을 SVG 애니메이션으로 변환</summary>
     {animation && <>
       <p>{animation.summary}</p>
@@ -68,15 +72,23 @@ function BeatControls({ source, onSet }: { source: BeatSource; onSet: (source: B
   </label>)}</>
 }
 
+/** I119-B: 잇는 순간의 Blender 소켓 identifier(장면이 그 이름의 입력을 하나만 가질 때만 — 다시 열 때 이름보다 먼저 봄) */
+function gnInputId(scene: { groups: { name: string; interface: { name: string; dir: string; id?: string }[] }[] } | null | undefined, group: string, input: string): { inputId?: string } {
+  const xs = scene?.groups.find((g) => g.name === group)?.interface.filter((i) => i.dir === 'in' && i.name === input) ?? []
+  return xs.length === 1 && xs[0]!.id ? { inputId: xs[0]!.id } : {}
+}
 export function BlendLinksPanel({ project, store }: { project: Project; store: DocumentStore }) {
   const view = useSyncExternalStore(blendLinkRun.subscribe, blendLinkRun.getView)
+  useSyncExternalStore(blendSync.subscribe, blendSync.version) // I119-B: 장면을 다시 읽으면 잇기 대조도 다시
   const selected = useSyncExternalStore(blendTab.subscribe, blendTab.get)?.nodeId
   const id = selected && isBlendNode(project.composition.nodes[selected]) ? selected
     : [...project.composition.nodeOrder].reverse().find((n) => isBlendNode(project.composition.nodes[n]))
   const node = id ? project.composition.nodes[id] : undefined
   const music = useMemo(() => playMusicOf(project), [project])
   if (!id || !isBlendNode(node)) return null
-  const links = node.blend.links ?? { inputs: [], outputs: [] }, { idle } = usableLinks(node, music)
+  const scene = blendSync.live(id)?.scene // I119-B: 읽은 장면과 대조(미해결이면 그 줄이 쉬고 이유)
+  const links = node.blend.links ?? { inputs: [], outputs: [] }, { idle } = usableLinks(node, music, scene)
+  const twice = graphDrivenInputs(project, id!) // AIX-3: 그래프 선도 모는 입력
   const put = (next: BlendLinkSpec, label: string) => { store.dispatch({ id: `blend-links-${++putN}`, label, origin: 'user', ops: [{ type: 'blend.links', args: { nodeId: id, links: next.inputs.length + next.outputs.length ? next : null } }] }) }
   const trackName = (tid: string) => (tid === 'ret' ? '리턴' : music.tracks.find((t) => t.id === tid)?.name ?? '(없는 트랙)')
   const modName = (tid: string, mid: string) => (tid === 'ret' ? music.ret.chain : music.tracks.find((t) => t.id === tid)?.chain)?.find((m) => m.id === mid)?.type ?? '(없는 모듈)'
@@ -100,13 +112,14 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
       const seqOut = pick.startsWith('out:') ? music.outs?.find((o) => `out:${o.id}` === pick) : undefined // SEQ-OUT-01: 시퀀서 출력(Blender)
       const exposed = node.blend.exposed.find((x) => x.param === values.get('input'))
       const param = node.params.find((p) => p.id === exposed?.param)
-      if ((!track && !seqOut) || !exposed || !param) return
-      const source = seqOut ? { kind: 'value' as const, label: outValueLabel(seqOut) } : { kind: 'step-envelope' as const, trackId: track!.id }
-      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
+      const band = BAND_NAMES.find((n) => pick === bandBlendLabel(n)) // BAND-LINK-01: 소리 크기·대역 → 3D(값 0..1)
+      if ((!track && !seqOut && !band) || !exposed || !param) return
+      const source = band ? { kind: 'value' as const, label: bandBlendLabel(band) } : seqOut ? { kind: 'value' as const, label: outValueLabel(seqOut) } : { kind: 'step-envelope' as const, trackId: track!.id }
+      put({ ...links, inputs: [...links.inputs, { id: crypto.randomUUID(), source, ref: exposed.ref, input: exposed.input, ...gnInputId(scene, exposed.ref.group, exposed.input), map: { inMin: 0, inMax: 1, outMin: param.min, outMax: param.max } }] }, band ? `소리 ${BAND_LABELS[band]} → 3D` : seqOut ? `Seq out ${seqOut.name} → 3D` : '박을 3D 입력에 잇기')
     }}>
-      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}{(music.outs ?? []).filter((o) => o.app === 'blender').map((o) => <option key={o.id} value={`out:${o.id}`}>Seq out · {o.name}</option>)}</select></label>
+      <label>박 트랙 <select name="track">{music.tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}{(music.outs ?? []).filter((o) => o.app === 'blender').map((o) => <option key={o.id} value={`out:${o.id}`}>Seq out · {o.name}</option>)}{BAND_NAMES.map((n) => <option key={n} value={bandBlendLabel(n)}>소리 · {BAND_LABELS[n]}</option>)}</select></label>
       <label>3D 입력 <select name="input">{node.blend.exposed.map((x) => <option key={x.param} value={x.param}>{x.ref.object} · {x.input}</option>)}</select></label>
-      <button disabled={!music.tracks.length || !node.blend.exposed.length || links.inputs.length >= BLEND_LIMITS.links}>박 → 3D 잇기</button>
+      <button disabled={!node.blend.exposed.length || links.inputs.length >= BLEND_LIMITS.links} title="박 트랙·시퀀서 출력·소리 크기/대역(앱이 스피커로 내는 소리를 잼 — 그 대역이 커지면 3D 값이 커져요)">박 → 3D 잇기</button>
     </form>
     <form onSubmit={(e) => {
       e.preventDefault()
@@ -130,7 +143,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
           save={score => put({ ...links, inputs: links.inputs.map(x => x.id === l.id && x.source.kind === 'step-envelope' ? { ...x, source: { ...x.source, score } } : x) }, '연결 연주 기록 변경')} />}
         {l.source.kind === 'step-envelope' && <BeatControls source={l.source} onSet={(source, label) =>
           put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, label)} />}
-        {l.source.kind === 'step-envelope' && !l.source.score?.areaMix && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} />}
+        {l.source.kind === 'step-envelope' && !l.source.score?.areaMix && (!l.source.material || l.source.material === 'envelope') && <BeatExport music={music} source={l.source} linkId={l.id} idle={!!idle[l.id]} bpb={musicBeatsPerBar(project)} />}
         {l.source.kind === 'step-envelope' && <button disabled={!l.source.gateLoop && (!live || !view.running || !blendLinkRun.captureGateLoop(l.id, Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)))}
           onClick={() => {
             const beat = Math.floor(musicTransport.heardTick() * (l.source.kind === 'step-envelope' ? l.source.rate ?? 1 : 1) / MUSIC_PPQ)
@@ -144,6 +157,7 @@ export function BlendLinksPanel({ project, store }: { project: Project; store: D
             }
             put({ ...links, inputs: links.inputs.map((x) => x.id === l.id ? { ...x, source } : x) }, '확률 연결의 네 박 반복 변경')
           }}>{l.source.gateLoop ? `반복 해제 (${l.source.gateLoop.map((v) => v ? '●' : '○').join(' ')})` : '박 규칙의 직전 네 박 패턴 반복'}</button>}
+        {twice.has(`${l.ref.object}\u0000${l.input}`) && <span role="note" data-blend-twice={l.id} title="그물·하나로 잇기(그래프 선)도 이 입력을 몰아요 — 두 값 중 나중에 온 것이 이겨요(동작은 그대로 · 한쪽을 지우거나 쉬게 하면 하나만 몰아요)">⚠ 그래프 선도 이 입력을 몰아요 — 나중 값이 이김</span>}
         <span role="status" aria-label={`${l.input} 지금 보낸 값`}>{idle[l.id] ? `쉼 · ${idle[l.id]}` : `지금 ${fmt(live ? view.inputs[l.id] : undefined)}`}</span>
         <button aria-label={`잇기 지우기: ${l.input}`} onClick={() => put({ ...links, inputs: links.inputs.filter((x) => x.id !== l.id) }, `잇기 지우기: ${l.input}`)}>지우기</button>
       </li>)}

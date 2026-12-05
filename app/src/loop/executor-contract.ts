@@ -1,7 +1,7 @@
 /**
  * PK-04 공통 실행 계약(BUILD_SPEC §7~9 — AI 제안 [P], ADR-01 "둘 다 살리고 작품별 계산 주인을 나눔"의 구현 해석).
  * **저장 형식을 바꾸지 않는다**(v3 그대로): 지금 그래프(노드 종류·외부 잇기·effects·mock·tags)에서 **읽어 내는** 설명이다.
- * 한 작품이 앱 안에서만 도는지(W1) 외부 프로그램들이 계산하는지(세계수·MESH)를 같은 모양으로 말하되,
+ * 한 작품이 앱 안에서만 도는지(W1) 외부 프로그램들이 계산하는지(MESH 등)를 같은 모양으로 말하되,
  * 누가 실제로 계산하는가(owner)·근거 등급·빠진 값(0을 지어내지 않고 null + 이유)·같은 계산 두 번·주인 없는 보내기·고리를 드러낸다.
  *
  * ASSUMPTION(Claude, 2026-11-09 — 스펙 §7 "안전한 vNext 초안"을 지금 코드에 맞춘 것, 사용자 승인 아님):
@@ -13,6 +13,7 @@ import type { EffectKind, ExternalBinding, GraphNode, NodeId, Project } from '..
 import type { TdStructure } from './td-structure.ts'
 import { controlSupport, zeroDelayCycleEdges } from './control-graph.ts'
 import { isSimNode } from './particles.ts'
+import { isPushNode } from './push-node.ts'
 import { isFormNode } from './form3d.ts'
 import { isExprPicture } from './expr-picture.ts'
 import { isExprVoice } from './expr-voice.ts'
@@ -74,7 +75,7 @@ export interface Observed {
 }
 
 export function engineOfBinding(b: ExternalBinding): EngineId {
-  return b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program
+  return b.program === 'td' || b.program === 'td-par' ? 'td' : b.program === 'ableton' ? 'live' : b.program === 'pd' ? 'app-audio' : b.program // PD-OUT-01: 앱 안 Pd는 음악 처리기(앱 소리 스레드)
 }
 function ownerOf(n: GraphNode, structure?: TdStructure | null): { owner: OwnerRef; role: Role; time: TimeDomain; binding?: BindingDuty } {
   // PK-04 6차(EXTERNAL-BASE-01, 11-16 "mock가 존재하면 안되니까 … 외부 워크스테이션에 기반"): MOCK 표시는 **주인을 정하지 않는다** —
@@ -100,7 +101,7 @@ function ownerOf(n: GraphNode, structure?: TdStructure | null): { owner: OwnerRe
 function appRunPath(p: Project, id: NodeId, n: GraphNode): { ok: true } | { ok: false; why: string } {
   if (n.kind === 'output' || n.kind === 'mapping') return { ok: true }
   if (n.kind === 'audio') return isFmNode(n) || isExprVoice(n) ? { ok: true } : { ok: false, why: '이 소리 노드는 앱 소리 엔진이 계산하는 종류(FM·식 소리)가 아니에요' }
-  if (n.kind === 'visual') return isSimNode(n) || isFormNode(n) || isExprPicture(n) ? { ok: true } : { ok: false, why: '이 그림 노드는 앱 결과 화면이 계산하는 종류(입자·3D 형태·식 그림)가 아니에요' }
+  if (n.kind === 'visual') return isSimNode(n) || isPushNode(n) || isFormNode(n) || isExprPicture(n) ? { ok: true } : { ok: false, why: '이 그림 노드는 앱 결과 화면이 계산하는 종류(입자·밀어내기 장·3D 형태·식 그림)가 아니에요' }
   const c = controlSupport(p, id)
   return c.ok ? { ok: true } : { ok: false, why: c.reason }
 }
@@ -178,7 +179,7 @@ export function executionContract(p: Project, observed: Observed = {}): Executio
  * 값을 보내 그 프로그램이 직접 계산하게 함 ② 같은 식·같은 입력의 앱 노드가 둘.
  * ①은 5차(Codex 4차 "중복 계산 판정 오탐")에서 **그래프로 확인할 수 있는 만큼** 좁힘: 그 보내기가 옮긴 계산과 같은 값에서 나올 때만 —
  * 보내기가 옮긴 계산의 뒤에 있거나(앱이 계산한 것을 그 프로그램에 다시 보냄) 둘이 같은 앞 노드를 거슬러 공유할 때. 전에는 그 프로그램으로 가는
- * 보내기가 **하나라도** 있으면 알렸다 — 세계수(Max·Blender로 보냄)에 입력 없이 들인 Max 규칙·Blender 원리 노드도 "두 번"으로 잡혔다(오탐).
+ * 보내기가 **하나라도** 있으면 알렸다 — 외부 작품(Max·Blender로 보냄)에 입력 없이 들인 Max 규칙·Blender 원리 노드도 "두 번"으로 잡혔다(오탐).
  * 그 보내기가 실제로 그 프로그램 안의 같은 계산의 입력 상자인지는 그래프만으로 모름 → 여전히 단정하지 않고 "그럴 수 있음".
  */
 function duplicates(p: Project): ContractIssue[] {

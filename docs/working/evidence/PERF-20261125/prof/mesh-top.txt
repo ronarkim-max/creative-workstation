@@ -1,0 +1,27 @@
+.check/perf-prof/mesh.cpuprofile · 표본 15739 · 약 5.6s
+— 자기 시간 위
+ 27.5%  (익명) app/tools/perf/perf-map.perf.ts:308
+ 21.1%  (garbage collector) :0
+ 19.4%  (익명) app/tools/perf/perf-map.perf.ts:298
+ 12.1%  (익명) app/tools/perf/perf-map.perf.ts:276
+  4.3%  structuredClone node:internal/worker/js_transferable:112
+  4.2%  write node:buffer:688
+  3.6%  base64Write :0
+  3.4%  fromB64 desktop/blend-store.cjs:210
+  2.7%  (익명) app/tools/perf/perf-map.perf.ts:283
+  0.8%  (익명) app/tools/perf/perf-map.perf.ts:307
+  0.5%  base64Slice :0
+  0.1%  (익명) desktop/blend-store.cjs:196
+  0.0%  compileForInternalLoader node:internal/bootstrap/realm:385
+  0.0%  memoryUsage :0
+  0.0%  sample app/tools/perf/stats.ts:19
+  0.0%  createUnsafeBuffer node:internal/buffer:1082
+  0.0%  compileFunction :0
+  0.0%  slice node:buffer:689
+  0.0%  createFromString node:buffer:478
+  0.0%  typedMeshes desktop/blend-store.cjs:194
+— 포함 시간 위(제품 파일만)
+ 11.4%  typedMeshes desktop/blend-store.cjs:194
+ 11.4%  (익명) desktop/blend-store.cjs:196
+ 11.3%  fromB64 desktop/blend-store.cjs:210
+  0.1%  (익명) desktop/blend-store.cjs:1

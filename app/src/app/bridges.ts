@@ -5,6 +5,7 @@
  */
 import { useEffect } from 'react'
 import { structureStores } from '../loop/td-structure.ts'
+import { carryMaxUids } from '../loop/target-resolve.ts'
 import { appNotice } from './app-notice.ts'
 import type { CreativeConnections } from './connections.ts'
 import { liveInputs, liveInputTargets } from '../loop/live-input.ts'
@@ -33,10 +34,12 @@ export function useBridges(): void {
     const c = window.creativeConnections, offs: (() => void)[] = []
     const wire = (k: BridgeKey, start?: () => Promise<unknown>, onStructure?: CreativeConnections['onAbletonStructure'], onValues?: CreativeConnections['onAbletonValues'], onState?: CreativeConnections['onAbletonState']) => {
       if (!start) return
-      offs.push(onStructure?.((s) => structureStores[k].set(s)) ?? (() => {}))
+      // USER_ACTION_QUEUE 101: Max 상자를 지워 경로가 밀려도 저장된 id(obj-N)가 같은 상자를 같은 대상으로(carryMaxUids) — 다리가 다시 붙으면 앞 스냅숏을 잊음
+      let carry = false
+      offs.push(onStructure?.((s) => { structureStores[k].set(k === 'max' && carry ? carryMaxUids(structureStores.max.get()?.structure, s) : s); carry = true }) ?? (() => {}))
       offs.push(onValues?.((v) => { now[k] = { ...now[k], values: v, at: Date.now() }; emit() }) ?? (() => {}))
       offs.push(onState?.((st) => {
-        if (st === 'connected' || st === 'waiting') { now[k] = { ...now[k], state: st, connects: now[k].connects + (st === 'connected' ? 1 : 0) }; emit(); if (st === 'connected') appNotice(`${NAME[k]}에 연결됐어요 — 뒤에서 연결 유지 · 편집은 구조 화면의 "${NAME[k]} 실제 구조 · 세부 수정"`) }
+        if (st === 'connected' || st === 'waiting') { carry = false; now[k] = { ...now[k], state: st, connects: now[k].connects + (st === 'connected' ? 1 : 0) }; emit(); if (st === 'connected') appNotice(`${NAME[k]}에 연결됐어요 — 뒤에서 연결 유지 · 편집은 구조 화면의 "${NAME[k]} 실제 구조 · 세부 수정"`) }
         else appNotice(st.startsWith('refused:wrong-program') ? `${NAME[k]} 포트로 다른 프로그램(${st.slice(22)})이 붙으려 해서 받지 않았어요 — Live에서 지운 옛 CW Bridge 장치가 아직 살아 있으면 Live 세트를 새로 열면 사라져요` : st.startsWith('refused:malformed') ? `${NAME[k]}에서 온 메시지 모양이 틀려 그 연결을 끊었어요(${st.slice(18)}) — 다시 붙으면 이어져요` : `${NAME[k]} 포트로 받지 않은 연결이 왔어요(${st.slice(8)}) — ${NAME[k]} 쪽 연결 파일이 옛것이거나 다른 프로그램`)
       }) ?? (() => {}))
       now[k] = { ...now[k], state: 'waiting' }; emit()

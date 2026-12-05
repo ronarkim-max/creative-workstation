@@ -2,8 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { SIGNAL_CHANNELS, SIGNAL_ORDER, type MotionStreamer, type StreamStatus } from '../loop/stream.ts'
 
 /** UI-REDESIGN-01: 보이는 이름은 짧게(전체 이름은 접근 이름·툴팁). MOCK는 배지로 남김(정직한 표시) */
-const SHORT: Record<string, { name: string; mock?: boolean }> = {
-  motion: { name: 'Motion' }, wind: { name: 'Wind', mock: true }, particles: { name: 'Particles' }, fm: { name: 'FM' },
+const SHORT: Record<string, { name: string }> = {
+  motion: { name: 'Motion' }, wind: { name: 'Wind' }, particles: { name: 'Particles' }, fm: { name: 'FM' },
   hesitate: { name: 'Hesitate' }, sound: { name: 'Sound' }, swarm: { name: 'Swarm' }, surface: { name: 'Surface' },
 }
 
@@ -34,12 +34,13 @@ export function MotionStreamControl({ streamer }: { streamer: MotionStreamer }) 
 /** 3단계: 무엇을 보낼지 고르기. 채널마다 TD /cw_probe 안의 같은 이름 CHOP으로 들어간다(설치 스크립트가 만듦). */
 function ChannelPicker({ streamer }: { streamer: MotionStreamer }) {
   const channels = useSyncExternalStore(streamer.subscribe, streamer.getChannels)
-  return <fieldset className="stream-channels" aria-label="TouchDesigner로 보낼 것">
+  // STREAM-FOLD-01: 고르기 칸은 접어 둠 — 펼친 채로 결과 화면 왼쪽을 덮어 3D 장면의 물체를 누를 수 없었음(TRACE-01 진짜 종단에서 드러남)
+  return <details className="stream-pick"><summary title="TouchDesigner로 보낼 값 고르기">보낼 값 · {channels.map((c) => SHORT[c]?.name ?? c).join(', ')}</summary><fieldset className="stream-channels" aria-label="TouchDesigner로 보낼 것">
     <legend>보낼 값</legend>
     {SIGNAL_ORDER.map((c) => <label key={c} className="stream-chip" title={`${SIGNAL_CHANNELS[c].label} · ${SIGNAL_CHANNELS[c].address}`}>
       <input type="checkbox" aria-label={`${SIGNAL_CHANNELS[c].label} ${SIGNAL_CHANNELS[c].address}`} checked={channels.includes(c)} disabled={channels.length === 1 && channels[0] === c}
         onChange={(e) => streamer.setChannels(e.target.checked ? [...channels, c] : channels.filter((x) => x !== c))} />
-      {SHORT[c]?.name ?? SIGNAL_CHANNELS[c].label}{SHORT[c]?.mock && <span className="badge-mock">MOCK</span>}
+      {SHORT[c]?.name ?? SIGNAL_CHANNELS[c].label}
     </label>)}
-  </fieldset>
+  </fieldset></details>
 }

@@ -47,6 +47,7 @@ import argparse
 import atexit
 import json
 import math
+import random
 import re
 import select
 import socket
@@ -296,6 +297,22 @@ def _par_value(v):
     return str(getattr(v, 'name', v))[:256]
 
 
+# I119-B: ids that let the app find the same thing after a rename. An object only has ID.session_uid (this Blender process;
+# it keeps counting up across File > Open, a new process starts again) -> sent as a SESSION id 's:<this bridge load>:<uid>'.
+# A modifier has persistent_uid, saved in the .blend (unique within its object; a duplicated object copies it) -> 'p:bmod:<uid>'.
+_UID_SCOPE = 's:bl%x%08x:' % (int(time.time() * 1000), random.getrandbits(32))
+
+
+def _session_id(obj, suffix=''):
+    uid = getattr(obj, 'session_uid', None)
+    return {'uid': '%s%d%s' % (_UID_SCOPE, uid, suffix)} if isinstance(uid, int) and not isinstance(uid, bool) else {}
+
+
+def _modifier_id(mod):
+    uid = getattr(mod, 'persistent_uid', None)
+    return {'uid': 'p:bmod:%d' % uid} if isinstance(uid, int) and not isinstance(uid, bool) else {}
+
+
 def blender_snapshot(scene, index=None):
     '''Read-only snapshot of the scene's real generating structure (VISUAL-01-Q prep): objects, parents,
     modifier stacks in order (their editable RNA properties) and driver expressions with the objects they
@@ -360,7 +377,7 @@ def blender_snapshot(scene, index=None):
         if motion:
             motion_path = path_for(obj.name, MOTION_SEGMENT)
             ops.append({'path': motion_path, 'name': ('%s motion' % obj.name)[:128], 'type': 'ACTION', 'family': 'ANIM',
-                        'x': -220.0, 'y': -260.0 * row, 'inputs': [], 'refs': [], 'pars': motion})
+                        'x': -220.0, 'y': -260.0 * row, 'inputs': [], 'refs': [], 'pars': motion, **_session_id(obj, '-motion')})
             if len(refs) < 32:
                 refs.append(motion_path)
         # TEAR-SEPARATE-01: the light itself (strength, colour) is its own step too, so it can be torn without where it stands
@@ -368,11 +385,11 @@ def blender_snapshot(scene, index=None):
         if light:
             light_path = path_for(obj.name, LIGHT_SEGMENT)
             ops.append({'path': light_path, 'name': ('%s light' % obj.name)[:128], 'type': re.sub(r'\W', '_', str(obj.data.type))[:64] or 'LIGHT', 'family': 'LIGHT',
-                        'x': -220.0, 'y': -260.0 * row - 110.0, 'inputs': [], 'refs': [], 'pars': light})
+                        'x': -220.0, 'y': -260.0 * row - 110.0, 'inputs': [], 'refs': [], 'pars': light, **_session_id(obj, '-light')})
             if len(refs) < 32:
                 refs.append(light_path)
         ops.append({'path': path, 'name': obj.name[:128], 'type': re.sub(r'\W', '_', obj.type) or 'OBJECT', 'family': 'OBJ',
-                    'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80]})
+                    'x': 0.0, 'y': -260.0 * row, 'inputs': inputs, 'refs': refs, 'pars': pars[:80], **_session_id(obj)})
         previous = path
         for col, mod in enumerate(list(obj.modifiers)[:16]):
             mpath = path_for(obj.name, mod.name)
@@ -387,7 +404,7 @@ def blender_snapshot(scene, index=None):
                 if len(mpars) >= 40:
                     break
             ops.append({'path': mpath, 'name': mod.name[:128], 'type': re.sub(r'\W', '_', mod.type) or 'MODIFIER', 'family': 'MOD',
-                        'x': 220.0 * (col + 1), 'y': -260.0 * row, 'inputs': [previous], 'refs': [], 'pars': mpars})
+                        'x': 220.0 * (col + 1), 'y': -260.0 * row, 'inputs': [previous], 'refs': [], 'pars': mpars, **_modifier_id(mod)})
             previous = mpath
         finals.append(previous)
     root = path_for(scene.name)
@@ -1175,6 +1192,27 @@ def _object_access(obj):
     return 'ADAPTER_ADDRESSABLE', True, None
 
 
+def _instancer(inst):
+    '''The object that MADE this instance (collection-instance empty, Geometry Nodes / particle host), original data.
+    Real Blender (checked with bpy 5.3.0, PK-06 2026-11-22): DepsgraphObjectInstance.parent is the instancer;
+    .instance_object is the object being instanced (e.g. KitCube inside the collection) — NOT the maker. Reading
+    instance_object made a collection instance answer "KitCube made by KitCube" and lose the empty that placed it.'''
+    maker = getattr(inst, 'parent', None)
+    return getattr(maker, 'original', maker) if maker is not None else None
+
+
+def _stored_object(obj, paths):
+    '''True when obj is a real object of the file (not a temporary evaluated one): in the structure the app has, or in bpy.data
+    under the same session uid.'''
+    if paths['obj'].get(obj.name):
+        return True
+    try:
+        stored = bpy.data.objects.get(obj.name)
+    except Exception:  # noqa: BLE001 - no data block list: only the structure counts
+        return False
+    return stored is not None and _uid(stored) == _uid(obj)
+
+
 def _cast(depsgraph, rec, origin, direction):
     '''Every visible instance of the depsgraph, in its local space. Returns (hits nearest first, shapes we cannot pick that
     the ray passes, truncated). The instance data is copied inside the loop (Blender reuses it while iterating).'''
@@ -1206,7 +1244,7 @@ def _cast(depsgraph, rec, origin, direction):
         corners = getattr(ob, 'bound_box', None)
         if corners is not None and not _box_hit(corners, local_origin, local_direction):
             continue
-        host = getattr(getattr(inst, 'instance_object', None), 'original', None) if is_instance else None
+        host = _instancer(inst) if is_instance else None
         try:
             found, location, normal, face = ob.ray_cast(local_origin, local_direction)
         except (RuntimeError, TypeError, ValueError, AttributeError):
@@ -1317,9 +1355,11 @@ def pick_in_frame(rec, u, v, scene, depsgraph, paths, edits, shape_rev, now):
                 'distance': round(hit['distance'], 6), 'matrix': hit['matrix'], 'basis': basis}
     if hit['instance']:
         host = hit['host']
-        # A geometry instance (no object of its own) answers original = the object that made it (ASSUMPTION A-PK06-API). If a real
-        # Blender gives some other temporary object carrying the maker's name, it is still not a source object: never invent one.
-        source = obj if host is None or (_uid(obj) != _uid(host) and obj.name != host.name and paths['obj'].get(obj.name)) else None
+        # A geometry instance (no object of its own) answers original = the object that made it (A-PK06-API — seen in real bpy 5.3.0:
+        # Object Info without 'As Instance' gives the GN host itself). Such a shape has no source object: never invent one.
+        # A source is a real stored object: one in the scene's structure, or one only in bpy.data (a collection that is not in the
+        # scene and is shown only through collection instances — then its path is None, said, not made up).
+        source = obj if host is None or (_uid(obj) != _uid(host) and obj.name != host.name and _stored_object(obj, paths)) else None
         hit_info['instance'] = {'host': getattr(host, 'name', None), 'hostPath': obj_path(host) if host is not None else None,
                                 'source': getattr(source, 'name', None), 'sourcePath': obj_path(source) if source is not None else None,
                                 'persistentId': hit['pid'], 'randomId': hit['rid']}
@@ -1730,7 +1770,7 @@ def analyze_blend(data, scene, depsgraph, paths, opts=None):
                 reply['limits']['instances'] = PICK_INSTANCES
                 break
             if getattr(inst, 'is_instance', False):
-                host = getattr(getattr(inst, 'instance_object', None), 'original', None)
+                host = _instancer(inst)
                 key = getattr(host, 'name', None)
                 if key:
                     instances[key] = instances.get(key, 0) + 1

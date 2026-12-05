@@ -2,14 +2,15 @@
  * 트랙 체인·믹서·센드 리턴(MUSIC-V1 · 기본 명세 3절 "모듈 체인"). 음표 효과 → 음원 → 소리 효과 → 믹서(조절 신호는 끝에 — 신호가 아니라 값 보내기).
  * 모듈 넣기·위아래·빼기·바이패스·초기화, 값(막대 + 숫자 — 같은 값·같은 명령), 샘플 고르기/가져오기/다시 연결, 조절 대상, 팔로워 원본 트랙.
  */
+import { PdFxNote } from './pd-fx-note.tsx'
 import { AskAIButton } from './ai-collab-host.tsx'
 import { musicModuleContext } from '../loop/ai-collab.ts'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { BUILTIN_LABEL, BUILTIN_SAMPLES, addFileAsset, pruneAssets, insertModule, moveModule, removeModule, resetModule, setBypass, setModuleFields, setMaster, setModuleParam, updateTrack, takeBuiltin, type BuiltinSample } from '../model/music-edit.ts'
 import { MODULES, fromUnit, moduleDef, toUnit, type ModuleParamDef } from '../model/music-modules.ts'
 import { masterSettings, type MusicModule, type MusicTrack } from '../model/music.ts'
 import { readWav, sha256Hex } from '../loop/music-wav.ts'
-import { sessionSamples } from './music-transport.ts'
+import { keepSample, sampleStore, sampleWhy, sessionSamples } from './music-sample-store.ts'
 import { MusicHealthLine } from './music-health.tsx'
 import { AudioProbeButton } from './audio-probe-button.tsx'
 import { newMusicId, type MusicApi } from './music-shared.ts'
@@ -30,14 +31,19 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
   const [tgt, setTgt] = useState('')
   const { music, apply } = api
   const asset = m.sample ? music.assets.find((a) => a.id === m.sample) : undefined
+  useSyncExternalStore(sampleStore.subscribe, sampleStore.version) // FX-05: 사본에서 다시 연결되면 '없음' 표시를 바로 지움
   const missing = asset?.kind === 'file' && !sessionSamples.has(asset.file!.sha256)
   const importWav = async (file: File | undefined, reconnect: boolean) => {
     if (!file) return
     try {
       const bytes = new Uint8Array(await file.arrayBuffer()), pcm = readWav(bytes), sha = await sha256Hex(bytes)
       if (reconnect && asset?.file && asset.file.sha256 !== sha) api.notify(`다른 파일이에요(지문이 다름) — 이 파일로 바꿔 연결했어요: ${file.name}`)
-      sessionSamples.set(sha, pcm)
-      apply((mm) => { const r = addFileAsset(mm, { name: file.name, bytes: bytes.byteLength, sha256: sha }, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, `샘플 가져오기 · ${file.name}`)
+      // FX-05: 원본은 읽기만 하고 앱 관리 사본(지문 이름)으로 — 다음에 열면 저절로 다시 연결. 사본을 못 만들어도 이 세션에서는 소리 남(까닭을 알림)
+      const kept = await keepSample(file, bytes, sha, pcm)
+      if (kept.where === 'none') api.notify(`샘플 사본을 못 만들었어요(이 세션에서만 소리 남 — 다시 열면 다시 연결해야 해요): ${kept.why ?? ''}`)
+      else if (kept.unremembered) api.notify(`샘플 사본은 남겼어요 — ${kept.unremembered}(사본이 없어지면 원래 자리에서 저절로 못 들여요, 다시 연결)`)
+      const seconds = (pcm.ch[0]?.length ?? 0) / pcm.rate
+      apply((mm) => { const r = addFileAsset(mm, { name: file.name, bytes: bytes.byteLength, sha256: sha, ...(kept.path ? { path: kept.path } : {}), seconds }, newMusicId); return pruneAssets(setModuleFields(r.music, tid, m.id, { sample: r.assetId })) }, `샘플 가져오기 · ${file.name}`)
     } catch (e) { api.notify(`WAV를 못 읽었어요: ${e instanceof Error ? e.message : String(e)} — 작품은 그대로예요`) }
   }
   const targetables = chain.flatMap((x) => { const d = moduleDef(x.type); return d && x.id !== m.id && d.role !== 'note' ? d.params.filter((p) => !p.choices).map((p) => ({ x, p, d })) : [] })
@@ -59,7 +65,7 @@ function ModuleCard({ api, owner, m, chain, tracks }: { api: MusicApi; owner: Mu
         {music.assets.filter((a) => a.kind === 'file').map((a) => <option key={a.id} value={`a:${a.id}`}>{a.name}{sessionSamples.has(a.file!.sha256) ? '' : ' (없음)'}</option>)}
       </select></label>
       <label className="music-file">WAV 가져오기<input type="file" accept=".wav,audio/wav,audio/x-wav" aria-label={`${def.label} WAV 가져오기`} onChange={(e) => { void importWav(e.target.files?.[0], false); e.target.value = '' }} /></label>
-      {missing && <span className="music-warn" role="note">파일이 이 세션에 없어요: {asset!.file!.name} <label className="music-file">다시 연결<input type="file" accept=".wav,audio/wav" aria-label={`${asset!.file!.name} 다시 연결`} onChange={(e) => { void importWav(e.target.files?.[0], true); e.target.value = '' }} /></label></span>}
+      {missing && <span className="music-warn" role="note">파일이 이 세션에 없어요: {asset!.file!.name}{sampleWhy.has(asset!.file!.sha256) ? ` (${sampleWhy.get(asset!.file!.sha256)})` : ''} <label className="music-file">다시 연결<input type="file" accept=".wav,audio/wav" aria-label={`${asset!.file!.name} 다시 연결`} onChange={(e) => { void importWav(e.target.files?.[0], true); e.target.value = '' }} /></label></span>}
     </div>}
     {def.source && <label>읽을 트랙<select aria-label={`${def.label} 원본 트랙`} value={m.source ?? ''} onChange={(e) => apply((mm) => setModuleFields(mm, tid, m.id, { source: e.target.value || undefined }), '팔로워 원본')}><option value="">없음</option>{tracks.filter((t) => owner === 'ret' || t.id !== owner.id).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
     <div className="music-params knob-grid">{def.params.map((p) => <ParamRow key={p.id} p={p} label={`${tname} ${def.label} ${p.label}`} value={m.params[p.id] ?? p.def} onChange={(v) => apply((mm) => setModuleParam(mm, tid, m.id, p.id, v), `${def.label} ${p.label}`)} />)}</div>
@@ -80,6 +86,7 @@ export function ChainPanel({ api, track: t }: { api: MusicApi; track: MusicTrack
   const [addRet, setAddRet] = useState('delay')
   return <section className="music-chain" aria-label={`${t.name} 체인`}>
     <h3>{t.name}<span className="music-h-sub"> · 체인</span></h3>
+    <PdFxNote api={api} track={t} />
     <div className="music-add"><select aria-label="넣을 모듈" value={add} onChange={(e) => setAdd(e.target.value)}>{(['note', 'inst', 'fx', 'mod'] as const).map((r) => <optgroup key={r} label={ROLE_LABEL[r]}>{MODULES.filter((d) => d.role === r).map((d) => <option key={d.type} value={d.type}>{d.label} ({d.tier})</option>)}</optgroup>)}</select>
       <button onClick={() => apply((m) => insertModule(m, t.id, add, newMusicId).music, `모듈 넣기 · ${moduleDef(add)?.label}`)}>모듈 넣기</button></div>
     {t.chain.map((m) => <ModuleCard key={m.id} api={api} owner={t} m={m} chain={t.chain} tracks={music.tracks} />)}

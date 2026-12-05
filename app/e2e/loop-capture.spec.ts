@@ -22,11 +22,11 @@ test('보조: 우클릭 메뉴로 시간 통째로 잡기 → 라이브러리 �
   await stage.click({ button: 'right', position: { x: 300, y: 200 } })
   await menu.getByRole('menuitem', { name: '방금 5초 통째로 잡기' }).click()
   await expect(page.getByRole('status').filter({ hasText: '잡았어요' })).toBeVisible()
-  // 기록이 결과를 그대로 담는가(2026-11-06, 결함 M2를 어떤 시험도 못 잡던 빈 곳): 결과의 빠르기 = 기본 빠르기 × 바람(꽂은 것 없음)
-  // → 프레임마다 빠르기/바람이 같은 값이고, 바람은 실제로 변한다(빠르기를 상수로 기록하면 여기서 실패)
+  // 기록이 결과를 그대로 담는가(2026-11-06, 결함 M2를 어떤 시험도 못 잡던 빈 곳). MOCK-REMOVE-01: 궤도 입자 빠르기 = 기본 빠르기(1) × (0.25 + 1.5 × force),
+  // force = 바람 × Mapper 세기(연결대로) → 프레임마다 (빠르기 − 0.25)/바람이 같은 값이고, 바람은 실제로 변한다(빠르기를 상수로 기록하면 여기서 실패)
   await expect.poll(async () => (await storedLibrary(page)) !== null).toBe(true)
   const rec = (JSON.parse((await storedLibrary(page)) ?? '{}') as { items: { record: { wind: number[]; speed: number[] } }[] }).items[0]!.record
-  const ratios = rec.speed.map((v, i) => v / rec.wind[i]!).filter(Number.isFinite)
+  const ratios = rec.speed.map((v, i) => (v - 0.25) / rec.wind[i]!).filter(Number.isFinite)
   expect(ratios.length).toBeGreaterThan(20)
   expect(Math.max(...rec.wind) - Math.min(...rec.wind)).toBeGreaterThan(0.05)
   expect(Math.max(...ratios) - Math.min(...ratios)).toBeLessThan(0.01 * Math.max(...ratios))
@@ -99,7 +99,7 @@ test('물체 고르기: 끌어서 영역·Shift 더하기·말로·Esc, 만드�
   await expect(panel.getByRole('button', { name: 'Mapper', exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Sensor/Noise', exact: true })).toBeVisible()
   // 같이 움직이는 소리: 보여 주되 자동으로 넣지 않는다
-  const sound = panel.getByRole('checkbox', { name: 'Audio FM (Mock)' })
+  const sound = panel.getByRole('checkbox', { name: 'Audio FM' })
   await expect(sound).not.toBeChecked()
   await page.screenshot({ path: 'test-results/loop-object.png' })
 
@@ -205,7 +205,7 @@ test('잡은 것의 움직이는 방식을 끌어다 놓으면 3D 물체가 그�
   // 구조 화면에도 같은 구조가 보인다(결과와 구조는 같은 작품)
   await page.getByRole('button', { name: '구조', exact: true }).click()
   await expect(page.locator('.react-flow__node')).toHaveCount(8)
-  await expect(page.getByRole('button', { name: '3D Shape (Mock)', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '3D Shape', exact: true })).toBeVisible()
 })
 
 test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 순간부터 돌고 원래 작품과 나란히 비교된다', { tag: '@core' }, async ({ page }) => {
@@ -224,7 +224,7 @@ test('잡은 순간에서 "여기서부터 다시"를 하면 새 버전이 그 �
   await expect(lines).toContainText('복원하지 않는 것')
   await item.click({ button: 'right' })
   await page.getByRole('menuitem', { name: '여기서부터 다시 (새 버전)' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '새 버전' })).toContainText('결정적 재생(MOCK)')
+  await expect(page.getByRole('status').filter({ hasText: '새 버전' })).toContainText('결정적 재생')
   await expect(page.getByRole('status').filter({ hasText: '새 버전' })).toContainText('외부 프로그램·실제 소리 상태는 복원 안 함')
   const left = page.getByRole('region', { name: '원래 작품' }), right = page.getByRole('region', { name: '다시 돌린 버전' })
   await expect(left).toBeVisible(); await expect(right).toBeVisible()

@@ -6,9 +6,13 @@
  *  - 옛 작품(시간축 없음)은 지금처럼: timing·music 각자, 이 파일의 규칙이 끼어들지 않음.
  * 화면·장치에 기대지 않음(시험됨).
  */
-import { current } from 'immer'
+import { current, isDraft } from 'immer'
 import { emptyMusic, musicChangedKeys, musicProblems, type MusicSection } from './music.ts'
 import type { CompTimeline, LeaderKind, Project, TempoPoint, Timing } from './types.ts'
+import { worldLanesProblem } from './world-lanes.ts'
+import { keepPdSource, musicPdProblems } from './pd-defs.ts'
+import { refreshPdPlans } from './pd-island-plan.ts'
+import { remapPolicies } from './pd-island-policy.ts'
 
 export const LEADERS: readonly LeaderKind[] = ['app-result', 'app-audio', 'td', 'blender', 'live', 'max', 'free']
 export const MAX_TEMPO_POINTS = 64
@@ -18,7 +22,9 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 /** 시간축 검사(저장 형식·명령이 같은 규칙) — 문제 글 하나 또는 null */
 export function timelineProblem(v: unknown): string | null {
   if (!isRec(v)) return 'timeline must be an object'
-  if (Object.keys(v).sort().join() !== 'beatsPerBar,leader,loop,tempo,tempoOwner') return 'timeline needs exactly tempo, beatsPerBar, loop, leader, tempoOwner'
+  // WORLD-TIME-01: 값 레인(lanes)은 선택 칸 — 있으면 world-lanes.ts 규칙으로 검사
+  if (Object.keys(v).filter((k) => k !== 'lanes').sort().join() !== 'beatsPerBar,leader,loop,tempo,tempoOwner') return 'timeline needs exactly tempo, beatsPerBar, loop, leader, tempoOwner (+ optional lanes)'
+  if (v.lanes !== undefined) { const bad = worldLanesProblem(v.lanes); if (bad) return bad }
   if (!Array.isArray(v.tempo) || v.tempo.length < 1 || v.tempo.length > MAX_TEMPO_POINTS) return `tempo needs 1..${MAX_TEMPO_POINTS} points`
   let prev = -1
   for (const [i, p] of v.tempo.entries()) {
@@ -83,6 +89,9 @@ export function beatGrid(timing: Timing, when: 'beat' | 'bar', now: number, temp
   return { every: when === 'bar' ? beat * bpb : beat, offset: beatToSeconds(tempo, seg.atBeat) + ((anchorBeat - seg.atBeat) * 60) / bpm }
 }
 
+/** FX-10: 음악이 따를 작품 박자(마디당 박) — 시간축 → timing → 4(예전 4/4) */
+export function musicBeatsPerBar(p: Pick<Project, 'timeline' | 'timing'>): number { return p.timeline?.beatsPerBar ?? p.timing?.beatsPerBar ?? 4 }
+
 /** 지금 작품에서 시간축 새로 만들기(템포·마디당 박은 timing → music → 120/4 순) */
 export function defaultTimeline(p: Project): CompTimeline {
   const bpm = p.timing?.bpm ?? p.music?.bpm ?? 120
@@ -139,11 +148,18 @@ export function applyTempoOp(draft: Project, op: TempoOp): TempoApplied {
     draft.timing = { on: t.on, bpm: t.bpm, beatsPerBar: t.beatsPerBar }
     if (draft.timeline) { touchTimeline(); draft.timeline.tempo[0]!.bpm = t.bpm; draft.timeline.beatsPerBar = t.beatsPerBar; setMusicBpm(t.bpm) }
   } else if (op.type === 'music.set') {
-    const m = op.args.music
-    if (m !== null) { const problems = musicProblems(m); if (problems.length) return { problem: `music: ${problems.slice(0, 3).join(' · ')}` } }
+    let m = op.args.music
     const before = draft.music
+    if (m !== null && before) { // D1: .pd 정본이 있는 트랙을 평평한 글만으로 덮지 않음(pd-defs keepPdSource)
+      const k = keepPdSource((isDraft(before) ? current(before) : before).tracks, m.tracks)
+      if ('problem' in k) return { problem: k.problem }
+      if (k.tracks.some((t, i) => t !== m!.tracks[i])) m = { ...m, tracks: k.tracks }
+    }
+    if (m !== null && before) { const pb = (isDraft(before) ? current(before) : before).tracks, r = remapPolicies(pb, m.tracks); if (r !== m.tracks) m = { ...m, tracks: r } } // 검토 3차 3: 상자를 지우면 섬 정책 번호도 같은 칸 안에서 당김
+    if (m !== null) { const r = refreshPdPlans(m.tracks); if (r !== m.tracks) m = { ...m, tracks: r } } // RUE P3 D2: 편집 뒤 섬 계획을 같은 명령 안에서 다시 검증(못 하면 stale → 원래 track)
+    if (m !== null) { const problems = [...musicProblems(m), ...musicPdProblems(m)]; if (problems.length) return { problem: `music: ${problems.slice(0, 3).join(' · ')}` } }
     reads.push(['music', 'section'])
-    for (const k of musicChangedKeys(before ? current(before) : undefined, m ?? undefined)) writes.push(['music', k])
+    for (const k of musicChangedKeys(before ? (isDraft(before) ? current(before) : before) : undefined, m ?? undefined)) writes.push(['music', k])
     writes.push(['music', 'section'])
     if (m === null) delete draft.music
     else draft.music = clone(m)
@@ -168,7 +184,7 @@ export function parseTempoOp(type: TempoOp['type'], arg: (k: string) => unknown,
   }
   if (type === 'music.set') {
     const music = arg('music')
-    if (music !== null) { const problems = musicProblems(music); if (problems.length) return { problem: `${at}.args.music: ${problems.slice(0, 3).join(' · ')}` } }
+    if (music !== null) { const problems = [...musicProblems(music), ...musicPdProblems(music)]; if (problems.length) return { problem: `${at}.args.music: ${problems.slice(0, 3).join(' · ')}` } }
     return { op: { type, args: { music: music as MusicSection | null } } }
   }
   const tl = arg('timeline')

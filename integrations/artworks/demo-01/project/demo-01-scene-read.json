@@ -1,0 +1,74 @@
+{
+ "file": {
+  "name": "demo-01.blend",
+  "sha256": "dc0f57d9f1b5bb1c921d93eb1dff58ac09c669da5737d58d795c194d0bd4c40d",
+  "blenderVersion": "5.3.0"
+ },
+ "objects": [
+  {
+   "name": "Tower",
+   "type": "MESH",
+   "modifiers": [
+    {
+     "name": "GeometryNodes",
+     "type": "NODES",
+     "group": "D1_Tower"
+    }
+   ]
+  },
+  {
+   "name": "Plinth",
+   "type": "MESH",
+   "modifiers": []
+  },
+  {
+   "name": "Key",
+   "type": "LIGHT",
+   "modifiers": []
+  },
+  {
+   "name": "Camera",
+   "type": "CAMERA",
+   "modifiers": []
+  },
+  {
+   "name": "CamTarget",
+   "type": "EMPTY",
+   "modifiers": []
+  }
+ ],
+ "groups": [
+  {
+   "name": "D1_Tower",
+   "interface": [
+    {
+     "name": "Geometry",
+     "index": 0,
+     "type": "NodeSocketGeometry",
+     "dir": "out",
+     "id": "Socket_0"
+    },
+    {
+     "name": "Sides",
+     "index": 0,
+     "type": "NodeSocketInt",
+     "dir": "in",
+     "id": "Socket_1",
+     "value": 6,
+     "min": 3,
+     "max": 32
+    },
+    {
+     "name": "Height",
+     "index": 1,
+     "type": "NodeSocketFloat",
+     "dir": "in",
+     "id": "Socket_2",
+     "value": 2,
+     "min": 0.5,
+     "max": 4
+    }
+   ]
+  }
+ ]
+}

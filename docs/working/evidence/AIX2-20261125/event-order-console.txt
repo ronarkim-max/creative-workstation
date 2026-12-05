@@ -1,0 +1,9 @@
+B: 1
+C: 1
+A: 1
+LOW: 1
+HIGH: 1
+END: bang
+SUM: 2
+SUM: 4
+SUM: 6

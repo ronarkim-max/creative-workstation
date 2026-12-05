@@ -5,6 +5,7 @@
  */
 import { expect, test } from './fixtures.ts'
 import type { Page } from '@playwright/test'
+import { openMore } from './ui-helpers.ts'
 
 interface Sent { n: number; tick: number; kind: string; track: string; note?: string; step: string; cycle: number; hit: number; pitch?: number; frame: number; epoch: number; value?: number; param?: string }
 interface Applied { note: string; target: number; actual: number; epoch: number }
@@ -198,6 +199,7 @@ test('@realtime 시작 마디: 2마디부터 재생 — 계획은 그 마디부�
   await page.getByLabel('FM 베이스 발음 방식').selectOption('gate')
   await page.getByLabel('FM 베이스 길이').fill('32') // 2마디 길이 트랙: 모두 켠 Gate = 0틱부터 2마디 내내 한 음
   for (let i = 1; i <= 32; i++) await cell(page, 'FM 베이스', i).click()
+  await openMore(page)
   await page.getByLabel('시작 마디').fill('2')
   await page.getByRole('button', { name: '재생' }).click()
   await expect.poll(async () => (await probe(page)).applied.length, { timeout: 10_000 }).toBeGreaterThan(2)

@@ -17,6 +17,7 @@ test('STREAM-PICKER-REACH(real-app 1.10): 꽂힌 것이 없어도 TD로 보낼 �
   await page.goto('/?start=example')
   await expect(page.getByRole('complementary', { name: '꽂힌 것' })).toHaveCount(0)
   const box = page.getByRole('complementary', { name: 'TouchDesigner로 보내기' })
+  await box.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01: 접힌 고르기 칸을 펼침
   const pick = box.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
   await pick.getByRole('checkbox', { name: /바람/ }).check()
   await pick.getByRole('checkbox', { name: /3D 물체 움직임/ }).uncheck()
@@ -249,6 +250,7 @@ test('3단계 여러 신호 보내기: 보낼 것을 고르면(바람·입자·�
   await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
   const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await plugs.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01: 접힌 고르기 칸을 펼침
   const pick = plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
   await expect(pick.getByRole('checkbox', { name: /3D 물체 움직임/ })).toBeChecked()
   await expect(pick.getByRole('checkbox', { name: /3D 물체 움직임/ })).toBeDisabled() // 하나는 남아야 함
@@ -289,6 +291,7 @@ test('UCR-SLICE-01 두 실제 출력이 같은 구조를 따른다: TD로 보내
   const drawer = page.getByRole('complementary', { name: '라이브러리' })
   await drawer.locator('.library-item').first().dragTo(stage, { targetPosition: { x: 300, y: 300 } })
   const plugs = page.getByRole('complementary', { name: '꽂힌 것' })
+  await plugs.locator('details.stream-pick').evaluate((d) => { (d as unknown as { open: boolean }).open = true }) // STREAM-FOLD-01: 접힌 고르기 칸을 펼침
   const pick = plugs.getByRole('group', { name: 'TouchDesigner로 보낼 것' })
   await pick.getByRole('checkbox', { name: /바람/ }).check()
   await pick.getByRole('checkbox', { name: /실제 소리 변조 지수/ }).check()
@@ -347,7 +350,7 @@ test('EXT-LINK-ANY(R3): 외부와 주고받을 값을 Mapper가 아닌 아무 �
   await expect(pick).toBeDisabled() // 잇는 중에는 대상을 못 바꿈
   const sent = (await osc()).length
   await page.evaluate(() => (globalThis as unknown as { __tdValue: (v: number) => void }).__tdValue(0.7))
-  await page.getByRole('button', { name: 'Audio FM (Mock)', exact: true }).click()
+  await page.getByRole('button', { name: 'Audio FM', exact: true }).click()
   await page.getByText('상세 매개변수').click()
   await expect(page.getByRole('spinbutton', { name: 'FM Index 값' })).toHaveValue('7') // 0.7 → 0~10 범위의 7
   await expect(page.getByText(/TouchDesigner에서 받음 · 0\.70/)).toBeVisible()

@@ -26,7 +26,7 @@ var ALIAS = { p: 'patcher', t: 'trigger', b: 'bangbang', s: 'send', r: 'receive'
 var savedCache = { at: -1, texts: null };
 function savedTexts() {
   if (savedCache.at === n && savedCache.texts) return savedCache.texts;
-  var texts = {}, path = '';
+  var texts = {}, ids = {}, path = '';
   try { path = String(this.patcher.filepath || ''); } catch (e) {}
   if (path) try {
     var f = new File(path, 'read'), chunks = [], total = 0; stats.fileReads++;
@@ -34,11 +34,26 @@ function savedTexts() {
       while (f.position < f.eof && total < 4000000) { var c = f.readstring(16000); if (!c) break; chunks.push(c); total += c.length; }
       f.close();
       var boxes = (JSON.parse(chunks.join('')).patcher || {}).boxes || [];
-      for (var i = 0; i < boxes.length; i++) { var b = boxes[i].box || {}, r = b.patching_rect || []; if (typeof b.text === 'string') texts[Math.round(r[0]) + ',' + Math.round(r[1])] = b.text; }
+      for (var i = 0; i < boxes.length; i++) {
+        var b = boxes[i].box || {}, r = b.patching_rect || [];
+        if (typeof b.text === 'string') texts[Math.round(r[0]) + ',' + Math.round(r[1])] = b.text;
+        // I119-B: the box id Max saves in the file ("obj-12") stays when the box gets another scripting name or is moved and saved again
+        if (typeof b.id === 'string' && /^[\w-]{1,32}$/.test(b.id)) { var k = Math.round(r[0]) + ',' + Math.round(r[1]); (ids[k] = ids[k] || []).push({ id: b.id, maxclass: String(b.maxclass || ''), head: typeof b.text === 'string' ? b.text.split(' ')[0] : '' }); }
+      }
     }
-  } catch (e) { texts = {}; }
-  savedCache = { at: n, texts: texts };
+  } catch (e) { texts = {}; ids = {}; }
+  savedCache = { at: n, texts: texts, ids: ids, file: word(String(path).replace(/^.*[\/\\]/, '').replace(/\.maxpat$/i, ''), '') };
   return texts;
+}
+/** I119-B: this box's saved id as 'p:max:<patch file>#<id>' — only when the patch has no unsaved changes (a moved, unsaved box could
+ *  stand where another saved box was: then no id rather than a wrong one) and exactly one saved box of that class stands there. */
+function savedId(o) {
+  if (dirty.call(this)) return null;
+  savedTexts.call(this);
+  var r = o.rect || [], at = (savedCache.ids || {})[Math.round(r[0]) + ',' + Math.round(r[1])] || [], same = [];
+  // the file says 'newobj' for an object box; [js] says its class (cycle~) — the same test as textOf
+  for (var i = 0; i < at.length; i++) if (at[i].maxclass === o.maxclass || (at[i].maxclass === 'newobj' && (ALIAS[at[i].head] || at[i].head) === o.maxclass)) same.push(at[i].id);
+  return same.length === 1 && savedCache.file ? 'p:max:' + savedCache.file + '#' + same[0] : null;
 }
 function dirty() { try { return !!this.patcher.wind.dirty; } catch (e) { return true; } } // unknown = treat as maybe changed
 function textOf(o) {
@@ -67,15 +82,27 @@ function snapshot() {
   var key = function (o) { return o.maxclass + '@' + String(o.rect); };
   for (var k = 0; k < list.length; k++) byKey[key(list[k].o)] = list[k].path;
   for (var k = 0; k < list.length && ops.length < 400; k++) {
-    var o = list[k].o, inputs = [], r = o.rect || [0, 0, 0, 0];
+    var o = list[k].o, inputs = [], at = [], plain = true, r = o.rect || [0, 0, 0, 0];
     try {
-      var cords = o.patchcords && o.patchcords.inputs ? o.patchcords.inputs : [];
-      for (var c = 0; c < cords.length && inputs.length < 32; c++) { var from = byKey[key(cords[c].srcobject)]; if (from && inputs.indexOf(from) < 0) inputs.push(from); }
+      // EXT-EDIT-IN-01: a cord = (from, its outlet, this box's inlet) — a person's cord into inlet 1 or from outlet 1 shows as that, and two
+      // cords from one box (into two inlets) both show. Sorted by inlet then outlet; 'at' is sent only when it is not "cord k into inlet k from outlet 0".
+      var cords = o.patchcords && o.patchcords.inputs ? o.patchcords.inputs : [], got = [];
+      for (var c = 0; c < cords.length && got.length < 32; c++) {
+        var from = byKey[key(cords[c].srcobject)], so = Math.max(0, Math.floor(Number(cords[c].srcoutlet) || 0)), di = Math.max(0, Math.floor(Number(cords[c].dstinlet) || 0));
+        if (!from) continue;
+        var dup = false; for (var d = 0; d < got.length; d++) if (got[d][0] === from && got[d][1] === so && got[d][2] === di) dup = true;
+        if (!dup) got.push([from, Math.min(so, 1023), Math.min(di, 1023)]);
+      }
+      got.sort(function (a, b) { return a[2] - b[2] || a[1] - b[1]; });
+      for (var c = 0; c < got.length; c++) { inputs.push(got[c][0]); at.push([got[c][1], got[c][2]]); if (got[c][1] !== 0 || got[c][2] !== c) plain = false; }
     } catch (e) {}
     var pars = [];
     if (UI[o.maxclass]) { var v = num(o.getvalueof()); if (v !== null) pars.push({ name: 'value', label: '값', value: v, mode: 'constant' }); }
     var text = textOf.call(this, o);
-    ops.push({ path: list[k].path, name: clean(text, o.maxclass), type: word(String(text).split(' ')[0], 'box'), family: 'BOX', x: (num(r[0]) || 0) * 3, y: -(num(r[1]) || 0) * 4, /* 앱 구조 화면의 노드는 패치 상자보다 크고 위가 +y(TD 방식) — 패치 모양 그대로 펼침 */ inputs: inputs, refs: [], pars: pars });
+    var entry = { path: list[k].path, name: clean(text, o.maxclass), type: word(String(text).split(' ')[0], 'box'), family: 'BOX', x: (num(r[0]) || 0) * 3, y: -(num(r[1]) || 0) * 4, /* 앱 구조 화면의 노드는 패치 상자보다 크고 위가 +y(TD 방식) — 패치 모양 그대로 펼침 */ inputs: inputs, refs: [], pars: pars };
+    if (!plain) entry.at = at;
+    var uid = savedId.call(this, o); if (uid) entry.uid = uid;
+    ops.push(entry);
   }
   return { v: 1, root: '/max', ops: ops };
 }
@@ -95,7 +122,7 @@ function tick() {
   var t0 = Date.now();
   if (lastTickAt) { tickGap.push(t0 - lastTickAt); if (tickGap.length > TICK_RING) tickGap.shift(); }
   lastTickAt = t0;
-  tellPort();
+  tellPort.call(this);
   var list = objects.call(this); // once per tick: the queued writes and the values below use the same object list
   flushWrites.call(this, list);
   var regular = n++ % 10 === 0, forced = !regular && (last === '' || (structureDue && t0 - lastSnapAt >= SNAP_MIN_MS) || (editDue && t0 - lastSnapAt >= EDIT_SNAP_MIN_MS));
@@ -243,10 +270,49 @@ function connected(v) {
   if (!v) dropPending('disconnected'); // PK-03: a late value must not reach the patch after the app is gone
   if (!v && mcpOurs) { try { mcp.call(this, 'stop'); } catch (e) { /* the agent is gone already */ } } // 앱이 켤 때만
 }
-/** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 붙기 전까지 1초마다 다시 알림 */
-function tellPort() { if (n % 10 === 1) outlet(0, 'port', 7424); } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
+/** node.script가 늦게 켜지면 첫 'port'를 못 받으므로 1초마다 다시 알림 · 'hb' = 이 [js]는 'alive'를 알아들음(MAX-REATTACH-01) */
+function tellPort() { if (n % 10 === 1) { outlet(0, 'port', 7424, 'hb'); watchNet.call(this); } } // 앱에 (다시) 붙으면 구조를 곧바로 다시 보냄
+
+// MAX-REATTACH-01 (PC 2026-11-22): 다시 붙기 고리는 node.script(cw_max_net.js) 프로세스 안에 있어, 그 프로세스가 멈추면 Max를 끄거나 패치를
+// 닫았다 열기 전에는 앱에 영영 다시 붙지 않았다(앱이 '패치 열기'를 해도 이미 열린 패치라 Max가 다시 읽지 않음). 이 [js]는 계속 살아 있으므로
+// 여기서 지킨다: 그 프로세스가 2초마다 보내는 'alive'가 NET_DEAD_MS 넘게 끊기면 그 상자에 script stop → (0.5초 뒤) script start.
+// 한 번이라도 'alive'를 들었으면 NET_DEAD_MS, 한 번도 못 들었으면 NET_NEVER_MS(MAX-REOPEN-01 — 예전에는 들은 뒤에만 지켜, 처음부터 죽은 다리는 영영 안 켜졌음),
+// 다시 켜기 사이는 30초부터 두 배씩 최대 5분(폭주 막기), 다시 살아나면 처음으로. 앱의 MCP 에이전트 상자(cw_mcp_node)는 건드리지 않는다.
+// 시험만 CW_NET_TIMES = [죽음, 첫 간격, 최대 간격](ms)로 줄인다(Max에는 그 이름이 없음 — typeof로 안전하게)
+var NET_T = typeof CW_NET_TIMES !== 'undefined' && CW_NET_TIMES ? CW_NET_TIMES : [10000, 30000, 300000];
+var NET_DEAD_MS = NET_T[0], NET_RESTART_MIN_MS = NET_T[1], NET_RESTART_MAX_MS = NET_T[2], NET_NEVER_MS = NET_T[3] || NET_DEAD_MS * 2;
+var net = { seenAt: 0, restarts: 0, nextOkAt: 0, startAt: 0, bornAt: 0 };
+function alive() { net.seenAt = Date.now(); net.restarts = 0; net.nextOkAt = 0; }
+/** 이 패치의 다리 node.script: 이름 'node'(만든 패치) 또는 cw_mcp_node가 아닌 node.script가 하나뿐일 때 그것(둘 이상이면 고르지 않음 — 짐작하지 않음) */
+function netBox() {
+  var named = null, others = [];
+  try { named = this.patcher.getnamed('node'); } catch (e) { named = null; }
+  if (named && named.maxclass === 'node.script') return named;
+  this.patcher.apply(function (o) { if (o.maxclass === 'node.script' && o.varname !== 'cw_mcp_node') others.push(o); });
+  return others.length === 1 ? others[0] : null;
+}
+function watchNet() {
+  var t = Date.now();
+  if (net.startAt) {
+    if (t < net.startAt) return;
+    // 켠 때부터 셈: 새 프로세스가 켜지고 첫 alive를 보낼 시간(NET_DEAD_MS)과 다음 다시 켜기까지의 간격
+    var b0 = netBox.call(this); net.startAt = 0; net.seenAt = t;
+    net.nextOkAt = t + Math.min(NET_RESTART_MAX_MS, NET_RESTART_MIN_MS * Math.pow(2, net.restarts - 1));
+    if (b0) b0.message('script', 'start');
+    return;
+  }
+  // MAX-REOPEN-01(PC 11-24): 다리 프로그램이 처음부터 한 번도 'alive'를 안 보낸 때(켜지다 죽음 · 멈춘 채 패치만 열림)도 지킨다 —
+  // 이 [js]가 켜진 뒤 NET_NEVER_MS 동안 한 번도 못 들으면 다시 켬(같은 늘어나는 간격). 같은 설치의 cw_max_net.js는 'hb'를 들으면 늘 alive를 보냄.
+  var since = net.seenAt || net.bornAt;
+  if (!since || t - since < (net.seenAt ? NET_DEAD_MS : NET_NEVER_MS) || t < net.nextOkAt) return;
+  var b = netBox.call(this); if (!b) return;
+  net.restarts++;
+  net.startAt = t + 500;
+  if (typeof post === 'function') post('CW: 다리 프로그램(node.script cw_max_net.js)이 ' + Math.round((t - since) / 1000) + '초 동안 ' + (net.seenAt ? '답이 없어' : '한 번도 답하지 않아') + ' 다시 켭니다(' + net.restarts + '번째)\n');
+  b.message('script', 'stop');
+}
 function msg_float(v) { if (isFinite(v)) level = v; }
 function msg_int(v) { msg_float(v); }
 function loadbang() { start(); }
-function start() { outlet(0, 'port', 7424); if (task) task.cancel(); task = new Task(tick, this); task.interval = 100; task.repeat(); }
+function start() { if (!net.bornAt) net.bornAt = Date.now(); outlet(0, 'port', 7424); if (task) task.cancel(); task = new Task(tick, this); task.interval = 100; task.repeat(); }
 function stop() { if (task) task.cancel(); task = null; }

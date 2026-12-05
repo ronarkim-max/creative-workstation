@@ -1,3 +1,4 @@
+import { playingAt } from '../model/music-arrange.ts'
 import { cueAt, type LinkScore } from '../model/link-performance.ts'
 /**
  * BLEND-EMBED-01(GitHub #112) 갈래 C — 내장 Blender 장면과 다른 매체를 **양방향으로 잇는 계층**(앱 쪽, 사이드카와는 blend-sidecar.ts 계약으로만 이야기함).
@@ -35,8 +36,12 @@ export function mapRange(v: number, m: RangeMap): number {
  * 틱은 들리는 위치(MusicTransport.heardTick) 기준 · 트랙 길이로 돌아감 · 꺼진(off) 스텝·뮤트는 무시 · accent는 1, on은 track velocity 비율.
  */
 export function stepEnvelope(music: MusicSection, trackId: string, tick: number, decayTicks = MUSIC_PPQ / 2): number {
-  const t = music.tracks.find((x) => x.id === trackId)
-  if (!t || t.mute || t.length <= 0) return 0
+  const t0 = music.tracks.find((x) => x.id === trackId)
+  if (!t0 || t0.mute) return 0
+  // ARRANGE-01: 편곡한 트랙은 그 틱에 울리는 클립의 내용·클립 안 위치(클립 밖이면 0 — 소리와 같은 규칙)
+  const now = playingAt(t0, tick)
+  if (!now || now.track.length <= 0) return 0
+  const t = now.track; tick = now.local
   const st = DIV_TICKS[t.div], loop = st * t.length
   const at = ((tick % loop) + loop) % loop
   let best = 0
@@ -57,7 +62,7 @@ export function stepEnvelope(music: MusicSection, trackId: string, tick: number,
 export type ControlSource =
   | { kind: 'step-envelope'; trackId: string; score?: LinkScore; material?: BeatMaterial; decayTicks?: number; chance?: number; fadeBeats?: number; rate?: number; gateLoop?: boolean[] }
   | { kind: 'value'; label: string } // 오디오 레벨·LFO 등 앱이 0..1로 넘겨 주는 값
-export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; map: RangeMap }
+export interface BlendInputLink { id: string; source: ControlSource; ref: GnRef; input: string; /** I119-B: Blender 소켓 identifier */ inputId?: string; map: RangeMap }
 export interface BlendOutputLink { id: string; measure: Measure['name']; object: string; target: { trackId: string | 'ret'; moduleId: string; param: string }; map: RangeMap }
 /** The four stored switches are indexed by absolute beat modulo four. */
 export function gateAtBeat(seed: number, linkId: string, src: Extract<ControlSource, { kind: 'step-envelope' }>, beat: number): boolean {
@@ -67,8 +72,11 @@ export function gateAtBeat(seed: number, linkId: string, src: Extract<ControlSou
 /** Step-grid relationships before probability and fade. Units are expressed in local beats. */
 export function beatMaterial(music: MusicSection, source: Extract<ControlSource, { kind: 'step-envelope' }>, tick: number) {
   if (!source.material || source.material === 'envelope') return stepEnvelope(music, source.trackId, tick, source.decayTicks)
-  const track = music.tracks.find(t => t.id === source.trackId)
-  if (!track || track.mute || !track.length) return 0
+  const track0 = music.tracks.find(t => t.id === source.trackId)
+  if (!track0 || track0.mute) return 0
+  const now = playingAt(track0, tick) // ARRANGE-01
+  if (!now || !now.track.length) return 0
+  const track = now.track; tick = now.local
   const stepTicks = DIV_TICKS[track.div], pos = Math.floor(tick / stepTicks) % track.length
   const velocity = (i: number) => {
     const s = track.steps[(i + track.length) % track.length]
@@ -269,6 +277,24 @@ export class BlendLink {
       this.stats.musicSent++; this.stats.lastAppliedSeq = r.gen.seq
       this.d.onMusicParam(o.target, mapRange(m.value, o.map), m)
     }
+  }
+  /**
+   * SEMPORT-05(코드로 — 있는 잇기의 결함): 이 잇기가 보낸 평가가 아니어도(그물·사람 편집·타임라인이 장면을 몬 평가) 사이드카가 **실제로 평가한** 대표 값을
+   * 나오는 잇기(3D → 음악·Pd)로 보낸다. 전에는 들어가는 잇기가 보낸 평가의 답에서만 나와, 장면을 다른 길이 움직이면 3D → Pd가 멈춰 있었다(진짜 bpy e2e로 찾음).
+   * 같은 받는 곳은 musicMinIntervalMs마다 한 번(onReply와 같은 규칙) · 값이 없거나 수가 아니면 보내지 않음(지어내지 않음).
+   */
+  feedEvaluated(measures: readonly Measure[]): number {
+    const now = this.d.nowMs(); let sent = 0
+    for (const o of this.links.outputs) {
+      const m = measures.find((x) => x.name === o.measure && x.object === o.object)
+      if (!m || !Number.isFinite(m.value)) continue
+      const key = `${o.target.trackId}:${o.target.moduleId}:${o.target.param}`
+      if (now - (this.lastMusicAt.get(key) ?? -Infinity) < this.musicMinIntervalMs) continue
+      this.lastMusicAt.set(key, now)
+      this.stats.musicSent++; sent++
+      this.d.onMusicParam(o.target, mapRange(m.value, o.map), m)
+    }
+    return sent
   }
   /** 왕복으로 추정한 실행 시각 오차(±RTT/2) — 공통 시간표 외부 실행기와 같은 근거. 없으면 null(지어내지 않음) */
   estimatedErrorMs(): number | null { return this.stats.lastRttMs === null ? null : this.stats.lastRttMs / 2 }

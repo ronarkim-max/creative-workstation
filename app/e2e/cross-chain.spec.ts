@@ -31,6 +31,7 @@ test('CHAIN-01: 잇기 만들기 → 결과에서 거꾸로 경계를 넘는 사
   await stage(page).getByRole('button', { name: '세부 수정' }).click()
   // 사람이 잇기를 만듦: 첫 트랙의 박 → Spread · Tree 높이 → 첫 음악 조절값
   const lk = page.getByRole('region', { name: '내장 Blender 장면과 음악 잇기' })
+  await expect(lk.locator('select[name="track"] option', { hasText: '소리 · 고음(2–10 kHz)' })).toHaveCount(1) // BAND-LINK-01: 소리 크기·대역도 3D 잇기 원천
   await lk.getByRole('button', { name: '박 → 3D 잇기' }).click()
   await lk.getByRole('button', { name: '3D → 음악 잇기' }).click()
   const ch = page.getByRole('group', { name: '결과에서 거꾸로 — 경계를 넘는 원인 사슬' })

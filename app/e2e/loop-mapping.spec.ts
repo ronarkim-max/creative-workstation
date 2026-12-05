@@ -46,6 +46,12 @@ test('MAP-01/02 Mapping 펼치기: 곡선 모양·점 끌기·키보드·관찰�
   // 관찰한 범위(0.2~0.8)로 맞추기 → 0.5는 가운데(t=0.5) → 0.3 그대로, 0.8은 끝 → 2
   await ed.getByRole('button', { name: /관찰한 범위로 맞추기 \(0\.200~0\.800\)/ }).click()
   await expect(ed.getByLabel('Mapping Wave · Height inMin')).toHaveValue('0.2')
+  // CW-903(11-22): 범위 칸도 공통 숫자 칸과 같은 뜻 — 숫자 아님 = 반영 안 하고 이유 · Esc = 취소 · 화살표 = 0.1씩(반영)
+  const inMin = ed.getByRole('spinbutton', { name: 'Mapping Wave · Height inMin' })
+  await inMin.click(); await page.keyboard.press('Control+a'); await page.keyboard.type('abc'); await page.keyboard.press('Enter')
+  await expect(inMin).toHaveValue('0.2'); await expect(ed.getByTestId('number-field-why')).toContainText('숫자가 아니에요')
+  await page.keyboard.press('Control+a'); await page.keyboard.type('0.5'); await page.keyboard.press('Escape'); await expect(inMin).toHaveValue('0.2')
+  await page.keyboard.press('ArrowUp'); await expect(inMin).toHaveValue('0.3'); await page.keyboard.press('ArrowDown'); await expect(inMin).toHaveValue('0.2')
   await send(0.8); await expect.poll(last).toBeCloseTo(2)
   // 키보드로 두 번째 점을 Shift+↑(+0.1) → 0.5(t) 위치 출력이 올라감
   await ed.getByRole('slider', { name: 'Mapping Wave · Height 점 2' }).focus(); await page.keyboard.press('Shift+ArrowUp')

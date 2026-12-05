@@ -9,6 +9,8 @@ import type { DocumentStore } from '../model/history.ts'
 import type { Proposal } from '../model/session.ts'
 import { aiRuns, boundaryLines, type AIRun } from '../loop/ai-run-log.ts'
 import { opLines } from '../loop/ai-op-lines.ts'
+import { paramSets } from '../loop/lane-touch.ts'
+import { holdingLane } from '../model/world-lanes.ts'
 
 export function AIPlanCard({ proposal, target, runId }: { proposal: Proposal; target: DocumentStore; runId?: string | null }) {
   const runs = useSyncExternalStore(aiRuns.subscribe, aiRuns.get)
@@ -18,13 +20,17 @@ export function AIPlanCard({ proposal, target, runId }: { proposal: Proposal; ta
   for (const op of proposal.transaction.ops) if (op.type === 'node.add') nodes[op.args.node.id] = op.args.node // 이 제안이 더하는 노드도 이름으로
   const name = (id: string) => nodes[id]?.label ?? id
   const changes = opLines(proposal.transaction.ops, name)
+  // WORLD-LANE-TOUCH(사용자 확정 11-23 08:12): 적용하면 타임라인이 잡은 값마다 그 자리에 점도 생김 — 계획에 보이지 않으면 '이 밖은 못 바꿈'이 틀린 말이 됨
+  const tl = now.document.timeline
+  const held = paramSets(proposal.transaction.ops).filter((s) => holdingLane(tl, s.nodeId, s.paramId)).map((s) => `${name(s.nodeId)} · ${s.paramId}`)
   const behind = now.committedRevision - proposal.baseRevision
   return <section className="ai-plan-card" aria-label="AI 변경 전 계획">
     <h4>변경 전 계획</h4>
-    <ul className="ai-plan-changes" aria-label="작품 그래프 변화">{changes.map((c, i) => <li key={i}>{c}</li>)}</ul>
+    <ul className="ai-plan-changes" aria-label="작품 그래프 변화">{changes.map((c, i) => <li key={i}>{c}</li>)}
+      {held.length > 0 && <li data-lane-touch={held.length}>타임라인: {held.join(', ')} — 타임라인이 잡은 값이라 적용하는 때의 재생 막대 자리에 점도 생겨요(같은 칸 · 레인이 값을 덮지 않게)</li>}</ul>
     <p className="ai-plan-rev">기준 수정 {proposal.baseRevision} · 지금 수정 {now.committedRevision}{behind > 0 ? ` — 그 뒤 ${behind}번 바뀜: 적용할 때 같은 곳을 사람이 고쳤는지 다시 검사(겹치면 덮어쓰지 않고 확인을 물음)` : ' — 그 뒤 바뀐 것 없음'}</p>
     <details className="ai-plan-keys"><summary>읽는 곳 {proposal.readKeys.length}개 · 쓰는 곳 {proposal.writeKeys.length}개</summary>
-      <p>쓰는 곳(이 밖은 못 바꿈):</p><ul aria-label="쓰는 곳">{proposal.writeKeys.map((k) => <li key={k}><code>{k}</code></li>)}</ul>
+      <p>쓰는 곳(이 밖은 못 바꿈{held.length > 0 ? ' — 그 값의 타임라인 점은 따로 더함' : ''}):</p><ul aria-label="쓰는 곳">{proposal.writeKeys.map((k) => <li key={k}><code>{k}</code></li>)}</ul>
       <p>읽는 곳(적용 전 다시 대조):</p><ul aria-label="읽는 곳">{proposal.readKeys.slice(0, 40).map((k) => <li key={k}><code>{k}</code></li>)}{proposal.readKeys.length > 40 && <li>…외 {proposal.readKeys.length - 40}개</li>}</ul>
     </details>
     <ul className="ai-plan-boundary" aria-label="비용·권한 경계">{boundaryLines(run?.boundary ?? null).map((l) => <li key={l}>{l}</li>)}

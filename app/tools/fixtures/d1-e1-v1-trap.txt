@@ -1,0 +1,18 @@
+obj 10 10 r go;
+obj 10 40 pd cw-sub1;
+__send pd-cw-sub1 obj 10 10 inlet;
+__send pd-cw-sub1 obj 10 40 print user;
+__send pd-cw-sub1 connect 0 0 1 0;
+obj 100 40 pd cw-sub1;
+__send pd-cw-sub1 obj 10 10 inlet;
+__send pd-cw-sub1 obj 10 40 print dupA;
+__send pd-cw-sub1 connect 0 0 1 0;
+__send pd-cw-sub1 rename dup;
+obj 200 40 pd cw-sub2;
+__send pd-cw-sub2 obj 10 10 inlet;
+__send pd-cw-sub2 obj 10 40 print dupB;
+__send pd-cw-sub2 connect 0 0 1 0;
+__send pd-cw-sub2 rename dup;
+connect 0 0 1 0;
+connect 0 0 2 0;
+connect 0 0 3 0;

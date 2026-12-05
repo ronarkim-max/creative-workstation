@@ -24,3 +24,13 @@
 - 화면 낱말(Step/MIDI · Grid · Bars · Q · Dup · Del · Vel · Import/Export · CV lanes · Outputs · Target · Out only)과 자리 — 포크 T 디자인 개편 규칙(짧은 낱말·원어 용어)에 맞춤.
 - 피아노롤 기본 음역 48..71(▲▼로 옥타브), 그리기 기본 세기 100, Grid Off일 때 기본 길이 240틱.
 - 출력 주소 `/cw/seq/<이름>`(영문 소문자·숫자·_), Max 포트 7405(AI-XBUILD-01과 같은 신호 포트), TD 7401.
+
+## FX-11 시퀀서 출력 → 앱 안 Pd(2026-11-26 · 사용자 13:3x "모두 코드로")
+- 재현(고치기 전 실패): `e2e/seq-out-pd.spec.ts` — 출력 앱 Pd를 고르고 재생해도 'Pd: 결합 대기', Pd 패치의 `[r cw_seq_…]`에 값이 안 옴(데스크톱 seq 다리가 'no-adapter'로 0개).
+- 고침: 'Pd' 출력은 데스크톱으로 보내지 않고 **기존 Pd 다리**(`musicTransport.pdSend` → 처리기 `pd-send` → 그 트랙 Pd의 `[r 이름]` — 3D 면적 → Pd 잇기와 같은 길)로 작품의 모든 앱 안 Pd 트랙에(`app/seq-out-pd.ts`). 받는 이름 `[r cw_seq_<출력 이름>]` · note는 세기 `[r cw_seq_<이름>_vel]`을 먼저, 음 `[r cw_seq_<이름>]`을 나중에(Pd 관례 — 방아쇠 값을 마지막에, 스킬 pure-data '오른쪽에서 왼쪽' 원칙) · Pd 트랙이 없으면 보내지 않고 "앱 안 Pd 트랙이 없어요". 화면 표시 = `앱 안 Pd [r cw_seq_<이름>]`.
+- 시험: 단위 `src/app/seq-out-pd.test.ts` 2 · e2e `e2e/seq-out-pd.spec.ts`(진짜 Pd wasm: Gate 0/1·Note 음·세기가 Pd를 거쳐 `[s cw_out_…]`로 돌아옴 · 보낸 수 > 0).
+- 한계(정직하게): 시각은 다른 앱 출력과 같은 10 ms 화면 타이머 · 들리는 틱 기준 — Pd 트랙 소리와 샘플 단위로 맞지 않음(C-40과 같은 한계). WAV 내보내기에는 이 값이 안 들어감(FX-12 실시간 녹음으로 남김). 바깥(따로 켠) Pd 프로그램으로 FUDI를 보내는 길은 아직 없음(데스크톱 'no-adapter' 그대로).
+
+### FX-11 검토 11-26 뒤
+- `musicTransport.pdSend`가 처리기에 실제로 보냈는지 돌려줌(처리기 없음·수 아님 → false) · `pdSeqAdapter`는 실제로 넘긴 메시지만 셈(`sent`) — Pd 트랙이 있어도 처리기가 없으면 `no-processor`·보낸 수 0(예전: `ok`·목록 전체를 셈) · 출력 칸 보낸 수 = `sent`.
+- args 뜻 시험: 실제 `SeqOutPlayer`가 만든 음 켬 `[음, round(세기×127)]`·끔 `[음, 0]` → Pd에는 `cw_seq_<이름>_vel` 먼저, `cw_seq_<이름>` 나중. 시험 `src/app/seq-out-pd.test.ts` 4(옛 코드 3 실패) · e2e `seq-out-pd.spec.ts`(진짜 Pd wasm — Pd가 받은 값이 돌아옴) 통과.

@@ -40,5 +40,10 @@ for (const dir of dirs) {
 const list = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
 const out = ['Creative Workstation — 제3자 고지 (THIRD PARTY NOTICES)', `패키지 ${list.length}개`, '']
 for (const p of list) out.push('='.repeat(72), `${p.name} ${p.version} — ${p.license}`, '-'.repeat(72), p.text ?? '(라이선스 파일 없음 — 확인 필요)', '')
+// PD-LIBS-01: 앱 안 Pure Data 엔진(pd-lite.wasm — Pure Data·libpd·cyclone·ELSE를 C에서 함께 지음)의 고지. npm 패키지가 아니라 위 목록에 안 잡힌다.
+// 글은 engine/puredata-lite/libs/notices.py가 고정 커밋 소스의 라이선스 파일에서 만든 것(저장소에 둠 — 빌드가 같이 갱신).
+const pdNotices = join(here, '..', 'engine', 'puredata-lite', 'libs', 'THIRD_PARTY_NOTICES.txt')
+if (existsSync(pdNotices)) out.push('', readFileSync(pdNotices, 'utf8').trim(), '')
+else { out.push('', '(앱 안 Pd 엔진 고지 파일 없음 — 확인 필요: engine/puredata-lite/libs/THIRD_PARTY_NOTICES.txt)'); process.exitCode = 1 }
 process.stdout.write(out.join('\n') + '\n')
 if (list.some((p) => !p.text)) process.exitCode = 1

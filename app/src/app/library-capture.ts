@@ -8,7 +8,7 @@ import type { SimLive } from '../loop/sim-live.ts'
 import { GAP_SECONDS, SAMPLE_INTERVAL, type TraceRecorder } from '../loop/trace.ts'
 import { tearTrajectory } from '../loop/trajectory.ts'
 import type { DocumentStore } from '../model/history.ts'
-import { serializeProject } from '../model/session.ts'
+import { serializeProject } from '../model/format.ts' // EXT-STATE-01: 라이브러리 기록에는 바깥 앱 사본을 덧붙이지 않음
 import type { FmVoice } from './audio-engine.ts'
 import { upstream } from './view.ts'
 

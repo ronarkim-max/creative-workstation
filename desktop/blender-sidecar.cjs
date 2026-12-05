@@ -18,8 +18,8 @@
  */
 const path = require('node:path');
 
-const TYPES = Object.freeze(['open', 'close', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert', 'mcp']); // close = AI-FIRST-SCENE-01(앱이 연 사본을 닫음 — 다시 켜져도 다시 열지 않음) · mcp = AI-MCP-01(Blender MCP 소켓·기록·되돌리기 — 켜기·끄기·명령은 앱 본체만, 화면은 status·log·revert만) // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
-const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000 });
+const TYPES = Object.freeze(['open', 'close', 'read', 'edit', 'evaluate', 'render', 'save', 'ping', 'trace', 'state', 'invert', 'mcp', 'frame', 'tracks', 'bake', 'mesh']); // mesh = D8-B·C(물체 하나의 실제 기본 메시 읽기 · 위상 연산 미리 시험 — 장면은 안 바뀜) // tracks·bake = RT-VIEW-01(실시간 화면 — 애니메이션 표본 · 절차 질감 굽기, docs/working/RT_VIEW_CONTRACT_20261122.md) // frame = WORLD-TIME-01(월드 타임라인 → 장면 프레임 · 보는 자리) // close = AI-FIRST-SCENE-01(앱이 연 사본을 닫음 — 다시 켜져도 다시 열지 않음) · mcp = AI-MCP-01(Blender MCP 소켓·기록·되돌리기 — 켜기·끄기·명령은 앱 본체만, 화면은 status·log·revert만) // invert = BLEND-ALL-01(구조 편집의 되돌리기를 지금 장면에서 — 장면은 안 바뀜) · trace = TRACE-01(읽기 · 꺼 보기는 한 요청 안에서 되돌림) · state = MOMENT-01(장면 상태 전체 — path가 있으면 그 파일을 읽기만)
+const TIMEOUT_MS = Object.freeze({ mcp: 150_000, boot: 60_000, open: 60_000, read: 30_000, edit: 15_000, evaluate: 60_000, render: 600_000, save: 60_000, ping: 10_000, trace: 60_000, frame: 15_000, tracks: 180_000, bake: 900_000 });
 const MAX_RESTART = 3, RESTART_WINDOW_MS = 120_000, MAX_QUEUE = 64;
 const SCRIPT = 'blender_sidecar.py';
 
@@ -47,7 +47,8 @@ function fail(id, gen, code, error) { return { id, gen: gen ?? null, ok: false, 
 
 /** 화면이 보낸 요청을 검사해 고친 사본으로. 안 되면 { error } */
 /** AI-MCP-01: 화면이 보낼 수 있는 mcp 동작 · 앱 본체(internal)만 보낼 수 있는 것 */
-const MCP_SCREEN = Object.freeze(['status', 'log', 'revert']), MCP_INTERNAL = Object.freeze(['start', 'stop', 'command']);
+// CMO-BTX: 화면은 채택한 run 체크포인트만 되돌림(restore — only_kept를 관리자가 강제) · pin·keep·unpin(run 시작·채택·정리)은 앱 본체만
+const MCP_SCREEN = Object.freeze(['status', 'log', 'revert', 'restore']), MCP_INTERNAL = Object.freeze(['start', 'stop', 'command', 'pin', 'keep', 'unpin']);
 function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {}) {
   if (!req || typeof req !== 'object') return { error: '요청이 객체가 아님' };
   if (!TYPES.includes(req.type)) return { error: `모르는 요청: ${String(req.type)}` };
@@ -63,13 +64,21 @@ function vetRequest(req, { lastOpen, written }, exists, { internal = false } = {
     if (!abs(req.out, '.png')) return { error: 'render: 절대 경로 .png가 필요해요' };
     if (exists(req.out) && !written.has(path.resolve(req.out))) return { error: 'render: 이미 있는 다른 파일은 덮어쓰지 않아요' };
     if (!Number.isInteger(req.width) || !Number.isInteger(req.height)) return { error: 'render: width·height(정수)' };
+    if (req.engine !== undefined && !['WORKBENCH', 'EEVEE', 'CYCLES'].includes(req.engine)) return { error: 'render: engine은 WORKBENCH·EEVEE·CYCLES' }; // BLEND-QUALITY-01
+    if (req.frame !== undefined && !Number.isInteger(req.frame)) return { error: 'render: frame은 정수(애니메이션 렌더 — TIDE-ANIM-01)' };
   }
   if ((req.type === 'edit' || req.type === 'invert') && !Array.isArray(req.edits)) return { error: `${req.type}: edits 목록이 필요해요` };
+  if (req.type === 'frame' && !(typeof req.seconds === 'number' && Number.isFinite(req.seconds) && req.seconds >= 0) && !Number.isInteger(req.frame)) return { error: 'frame: seconds(0 이상) 또는 frame(정수)' };
   if (req.type === 'trace' && !['object', 'pick', 'ablate'].includes(req.what)) return { error: 'trace: what은 object·pick·ablate' };
+  if (req.type === 'tracks' && req.frames !== undefined && !(Array.isArray(req.frames) && req.frames.length === 2 && req.frames.every(Number.isInteger) && req.frames[0] <= req.frames[1])) return { error: 'tracks: frames [a, b](정수)' };
+  if (req.type === 'bake' && !(typeof req.dir === 'string' && path.isAbsolute(req.dir) && !req.dir.includes('\0'))) return { error: 'bake: dir(절대 경로 — 앱 관리 폴더)' };
+  if (req.type === 'mesh' && !(typeof req.object === 'string' && req.object.length > 0 && req.object.length <= 200)) return { error: 'mesh: object(물체 이름)' };
   if (req.type === 'state' && req.path !== undefined && !abs(req.path, '.blend')) return { error: 'state: path는 절대 경로 .blend(읽기만)' };
   if (req.type === 'mcp') {
-    if (!MCP_SCREEN.includes(req.action) && !MCP_INTERNAL.includes(req.action)) return { error: 'mcp: action은 status·log·revert(·앱 본체만 start·stop·command)' };
+    if (!MCP_SCREEN.includes(req.action) && !MCP_INTERNAL.includes(req.action)) return { error: 'mcp: action은 status·log·revert·restore(·앱 본체만 start·stop·command·pin·keep·unpin)' };
     if (MCP_INTERNAL.includes(req.action) && !internal) return { error: `mcp ${req.action}은 앱 본체만 해요(화면은 코드·포트를 보내지 못함)` };
+    if (['restore', 'keep', 'unpin'].includes(req.action) && !(Number.isInteger(req.pin) && req.pin > 0)) return { error: `mcp ${req.action}: pin(번호)이 필요해요` };
+    if (req.action === 'restore' && !internal) return { req: { ...JSON.parse(JSON.stringify(req)), only_kept: true } }; // 화면 = 채택한 run 되돌리기(Ctrl+Z)만
   }
   return { req: JSON.parse(JSON.stringify(req)) };
 }
@@ -177,9 +186,26 @@ function createBlenderSidecar({ env = {}, platform = process.platform, resources
   }
 
   let busy = false;
+  /**
+   * SIDECAR-LANE-01(PC P59 실측 — 조수정 재생 중 잇기 왕복 가운데 4.3~5.0 s, 기준 < 4 s): 실행기는 하나라 실시간 화면(blend-rt-run.ts)의
+   * tracks 조각(≈0.67 s)·지오메트리 프레임(≈0.17 s)이 잇기 edit·evaluate 앞에 줄을 섰다. 그 요청은 gen.work가 '<노드>:rt'인 **읽기**(장면·맞춤 프레임을 바꾸지 않음 —
+   * blend-rt-run.ts 머리말)라, 기다리는 다른 요청이 있으면 그것부터 보낸다. 같은 줄 안은 온 차례 · 도는 요청은 끊지 않음 · 다른 요청끼리의 차례는 그대로.
+   * 맨 뒤 줄: 저절로 그리는 그림(render · out 'view-…' = blend-client의 keep:false — 멈출 때 Solid·EEVEE · FX-13 TD용 한 장, PC에서 9~16 s)은
+   * 기다리는 :rt 읽기보다도 뒤(사람이 누른 최종 렌더·애니메이션 렌더는 그대로 앞 줄). 도는 그림은 끊지 못함 — 그동안 끌기는 기다림(남은 한계).
+   * ASSUMPTION(SIDECAR-LANE-01): 앞에 선 :rt 읽기가 뒤에 온 편집 뒤에 돌면 그 답은 조금 더 새 장면 값으로 계산된다(열쇠는 보낼 때 것) — 재생 중엔 열쇠가 바퀴마다 바뀌어 다시 쓰이지 않음.
+   */
+  const laneOf = (req) => {
+    if (req && req.type === 'render' && path.basename(String(req.out || '')).startsWith('view-')) return 2;
+    return req && req.gen && typeof req.gen.work === 'string' && req.gen.work.endsWith(':rt') ? 1 : 0;
+  };
+  function nextJob() {
+    let best = 0, lane = 3;
+    for (let i = 0; i < queue.length && lane > 0; i++) { const l = laneOf(queue[i].req); if (l < lane) { lane = l; best = i; } }
+    return best;
+  }
   function pump() {
     if (busy || current || !queue.length || state === 'failed') return;
-    busy = true; const job = queue.shift();
+    busy = true; const job = queue.splice(nextJob(), 1)[0];
     current = { ...job, wire: -2, timer: null }; // 켜는 중 자리 잡기
     send(job).finally(() => { busy = false; pump(); });
   }
