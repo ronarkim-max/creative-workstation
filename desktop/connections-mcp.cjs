@@ -350,9 +350,19 @@ async function mcpEnsure(target) {
     const open = await agentPortWait(10000);
     if (!open) return { ok: false, agent: false, detail: 'Max MCP 에이전트(127.0.0.1:5002)가 안 켜져 있어요 — Max에 creative_workstation_max_mcp.maxpat이 열려 있지 않음' };
   }
+  // TD-MCP-WAIT-01(PC 12-05 23:25: TD는 켜져 있고 그림도 오는데 AI 짓기 시작에 "td: ConnectError" — 'mcp start'가 TDMCP를 켠 직후라 아직 13316을 안 엶):
+  // TDMCP 서버가 실제로 열릴 때까지 잠깐 기다림(처음 tox를 불러오면 몇 초 걸림) · 끝내 안 열리면 이유를 돌려줌(죽은 서버를 붙이지 않음)
+  if (target === 'td') {
+    const url = process.env.CW_TDMCP_URL || 'http://127.0.0.1:13316/mcp';
+    const port = Number((/:(\d+)(?:\/|$)/.exec(url) || [])[1] || 13316);
+    if (!(await tdPortWait(port, 25000))) return { ok: false, detail: `TouchDesigner MCP(TDMCP, 127.0.0.1:${port})가 25초 안에 안 열렸어요 — TD의 /TDMCP Active를 켜 보거나 TD를 다시 켜 주세요${on.detail ? ` · ${String(on.detail).slice(0, 120)}` : ''}` };
+  }
   return { ok: true };
 }
+let tdPortWait = (port, ms) => require('./max-agent.cjs').waitPort(port, ms);
+/** 시험용 */
+function setTdPortWait(f) { tdPortWait = f || ((port, ms) => require('./max-agent.cjs').waitPort(port, ms)); }
 let agentPortWait = (ms) => require('./max-agent.cjs').waitPort(5002, ms);
 /** 시험용: 에이전트 포트 기다리기를 바꿈 */
 function setAgentPortWait(f) { agentPortWait = f || ((ms) => require('./max-agent.cjs').waitPort(5002, ms)); }
-module.exports = { maxNamesThere, maxVerify, maxRemoveVerified, setAgentPortWait, hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+module.exports = { maxNamesThere, maxVerify, maxRemoveVerified, setAgentPortWait, setTdPortWait, hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

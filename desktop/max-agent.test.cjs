@@ -61,3 +61,18 @@ test('mcpEnsure(max): 다리가 붙어도 5002가 닫혀 있으면 ok가 아님(
     assert.deepEqual(await c.mcpEnsure('max'), { ok: true })
   } finally { maxBridge.request = orig; c.setAgentPortWait(null) }
 })
+
+test('TD-MCP-WAIT-01 mcpEnsure(td): 다리가 붙어도 TDMCP(13316)가 안 열리면 ok가 아님(이유) · 열리면 ok', async () => {
+  const c = require('./connections-mcp.cjs'), { tdPicture } = require('./connections-td.cjs')
+  const orig = tdPicture.request
+  tdPicture.request = async () => ({ status: 'applied', detail: 'TDMCP on port 13316' })
+  const asked = []
+  try {
+    c.setTdPortWait(async (port, ms) => { asked.push([port, ms]); return false })
+    const r = await c.mcpEnsure('td')
+    assert.equal(r.ok, false); assert.match(r.detail, /TDMCP, 127\.0\.0\.1:13316\)가 25초 안에 안 열렸어요/)
+    assert.deepEqual(asked, [[13316, 25000]])
+    c.setTdPortWait(async () => true)
+    assert.deepEqual(await c.mcpEnsure('td'), { ok: true })
+  } finally { tdPicture.request = orig; c.setTdPortWait(null) }
+})
