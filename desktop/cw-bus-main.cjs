@@ -8,7 +8,9 @@ function wire({ ipcMain, assertTrustedFrame, win, car }) {
   bus = createBus({
     blender: async (set) => {
       const c = car();
-      if (!c || c.status().state !== 'ready') return { ok: false, error: 'Blender 안 켜짐' }; // 버스가 Blender를 켜지 않음
+      const st = c ? c.status() : null;
+      if (!st || st.state !== 'ready') return { ok: false, error: 'Blender 안 켜짐' }; // 버스가 Blender를 켜지 않음
+      if (st.pending > 0 && !Object.keys(set).length) return { ok: true, out: {} }; // 다른 일(AI 짓기·재생) 중이면 읽기만 하는 바퀴는 건너뜀
       nextId = nextId >= 2000000000 ? 900000000 : nextId + 1;
       return c.request({ id: nextId, gen: { work: 'cw-bus', seq: 0 }, type: 'bus', set });
     },

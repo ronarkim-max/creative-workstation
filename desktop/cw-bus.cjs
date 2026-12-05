@@ -57,6 +57,7 @@ function createBus({ dgram = require('node:dgram'), blender = null, toScreen = (
       if (!NAME.test(name) || typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > MAX_ABS) { counts.dropped++; continue; }
       if (!values.has(name) && values.size >= MAX_NAMES) { counts.dropped++; continue; }
       const cur = values.get(name);
+      if (cur && cur.from !== from) { counts.dropped++; continue; } // 한 이름 = 처음 보낸 프로그램 하나(두 프로그램이 같은 이름을 쓰면 되먹임 고리가 생김 — 검토 반영)
       if (cur && Math.abs(cur.value - v) < 1e-6) continue;
       values.set(name, { value: v, from });
       for (const p of PROGRAMS) if (p !== from) dirty.get(p).add(name); // 보낸 곳에는 되돌려 보내지 않음(제 값이 되먹어 도는 고리 없음)
@@ -117,7 +118,7 @@ const BUS_RULES = [
   'SHARED VALUE BUS (every program can drive every other — USE IT so the parts form ONE living system, not separate pieces): pick short names (lowercase, e.g. growth, bloom, wriggle) and send each value from the program that computes it; every other program receives it within ~0.1 s.',
   'Send — TouchDesigner: OSC /cw/bus/<name> (one float) to 127.0.0.1:7430 (oscoutCHOP or oscoutDAT) · Max: [udpsend 127.0.0.1 7432] with /cw/bus/<name> <float> · Pure Data: [s cw_out_<name>] · Blender: a custom property cw_out_<name> on the scene or an object (keyframes or a driver may drive it).',
   'Receive — TouchDesigner: ONE oscinCHOP on port 7431 (channels cw/bus/<name>) · Max: [udpreceive 7405] -> [route /cw/bus/<name>] · Pure Data: [r cw_bus_<name>] · Blender: a driver variable reading scene["cw_bus_<name>"] (SINGLE_PROP, id_type SCENE, data_path \'["cw_bus_<name>"]\') — create the scene property first with a default value.',
-  'A program never receives its own value back. Use the bus whenever the request says one thing follows, drives, reacts to or changes another.',
+  'Each name has ONE sender (the first program that sends it owns it; others are ignored) and a program never receives its own value back. Use the bus whenever the request says one thing follows, drives, reacts to or changes another.',
 ].join(' ');
 
 module.exports = { createBus, encodeBus, decodeBus, BUS_RULES, BUS_TD_IN, BUS_MAX_IN, BUS_TD_OUT, BUS_MAX_OUT, NAME };

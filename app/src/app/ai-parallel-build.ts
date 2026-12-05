@@ -105,7 +105,8 @@ export function partsFinish(): void {
     const s = aiBuild.get()
     if (s.status === 'failed') { done = true; return true }
     if (s.status !== 'applied') return false
-    done = true; aiBuild.set({ ...s, apps: [...(s.apps ?? []).filter((a) => !rows.some((r) => r.app === a.app)), ...rows] })
+    const mine = new Set([...rows.map((r) => r.app), ...(cur?.apps ?? []).map((a) => NAME[a])]) // ONE-AGENT-01: 한 AI 줄이 그 프로그램들의 옛 줄을 바꿈(검토 반영)
+    done = true; aiBuild.set({ ...s, apps: [...(s.apps ?? []).filter((a) => !mine.has(a.app)), ...rows] })
     return true
   }
   if (!put()) off = aiBuild.subscribe(() => { if (put()) off?.() })

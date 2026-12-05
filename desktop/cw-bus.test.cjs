@@ -59,3 +59,12 @@ test('진짜 UDP: TD가 7430으로 보낸 값이 Max(7405)로 가고 TD(7431)로
 test('AI 규칙: 네 프로그램 보내기·받기 방법이 모두 적혀 있음', () => {
   for (const w of ['7430', '7431', '7432', '[udpreceive 7405]', '[s cw_out_<name>]', '[r cw_bus_<name>]', 'scene["cw_bus_<name>"]', 'cw_out_<name>']) assert.ok(BUS_RULES.includes(w), w);
 });
+
+test('검토 반영: 한 이름 = 처음 보낸 프로그램 하나(다른 프로그램이 같은 이름을 쓰면 버림 — 되먹임 고리 없음)', () => {
+  const bus = createBus({ dgram: { createSocket: () => ({ on() {}, bind() {}, send() {}, close() {} }) }, setInterval: () => 0, clearInterval: () => {} });
+  bus.start();
+  assert.deepEqual(bus.put({ x: 1 }, 'td'), ['x']);
+  assert.deepEqual(bus.put({ x: 2 }, 'blender'), []);
+  assert.deepEqual(bus.put({ x: 3 }, 'td'), ['x']);
+  bus.stop();
+});

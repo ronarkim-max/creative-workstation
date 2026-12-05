@@ -97,3 +97,16 @@ test('ONE-AGENT-01: app all = 한 부름이 고른 프로그램 모두(prepare a
   await assert.rejects(parts.ask({ app: 'all', apps: [], request: 'x', deepMs: 600000 }), /apps/);
   await assert.rejects(parts.ask({ app: 'td', apps: ['td'], request: 'x', deepMs: 600000 }), /apps/);
 });
+
+test('검토 반영: 한 AI 짓기에서 Max 약속이 빠지면 확인 실패로(조용히 통과 안 함)', async () => {
+  const parts = createParts({
+    runner: () => async () => ({ message: { content: JSON.stringify({ needed: true, summary: 's', built: [], checks: [{ part: '붉게', signal: 'band_low', measure: 'red', expect: 'up' }] }) } }),
+    prepare: async () => ({ used: true, finish: async () => ({ writes: {} }) }),
+    measure: async (c) => ({ ok: true, results: c.map((x) => ({ ok: true, part: x.part, text: 'ok' })) }),
+    maxCheck: async () => { throw new Error('부르면 안 됨'); },
+    now: () => 0, stoppedText: STOP,
+  });
+  const r = await parts.ask({ app: 'all', apps: ['td', 'max'], request: 'x', deepMs: 60000 });
+  assert.equal(r.verify.ok, false);
+  assert.ok(r.verify.results.some((x) => x.part === 'Max 설계' && !x.ok));
+});

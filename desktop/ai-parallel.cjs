@@ -213,6 +213,12 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
     if (list.includes('max') && maxCheck) { const c = list.length > 1 ? j.checks.filter((x) => x && x.path !== undefined) : j.checks; if (c.length) groups.push([maxCheck, c]); }
     if (!groups.length) return { needed: true, ok: false, noChecks: true, results: [], why: '설계 부분마다 잴 약속(checks)이 답에 없어요 — 보이는 그림이 설계대로인지 확인 못 함' };
     let ok = true; const results = [], whys = [];
+    // 검토 반영: 한 AI 짓기에서 TD·Max 중 약속이 빠진 쪽·어느 쪽도 아닌 약속은 조용히 통과시키지 않음
+    if (list.length > 1) {
+      for (const [p, key, f] of [['td', 'signal', measure], ['max', 'path', maxCheck]]) if (list.includes(p) && f && !j.checks.some((x) => x && x[key] !== undefined)) { ok = false; results.push({ ok: false, part: `${NAMES[p]} 설계`, text: '잴 약속(checks)이 없어 확인 못 함' }); }
+      const odd = j.checks.filter((x) => !x || (x.signal === undefined && x.path === undefined)).length;
+      if (odd) { ok = false; results.push({ ok: false, part: '약속 모양', text: `프로그램을 알 수 없는 약속 ${odd}개(signal도 path도 없음)` }); }
+    }
     for (const [f, c] of groups) {
       const r = await f(c).catch((e) => ({ ok: false, why: e.message, results: [] }));
       const rs = r.results || [];
