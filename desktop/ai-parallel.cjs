@@ -30,11 +30,20 @@ const CONTRACT = [
   'Anything the request says moves, flashes, pulses or sounds MUST really change over time when you finish — a static picture or a silent patch is a failure; check it by reading a value twice at different times when the tools allow.',
 ].join(' ');
 const PER_APP = Object.freeze({
-  blender: 'Blender: build in the open scene with blender_execute_code in small pieces (objects, materials, modifiers or Geometry Nodes); name new objects CW_*; keep it light enough to evaluate fast.',
+  blender: 'Blender: build in the open scene with blender_execute_code in small pieces (objects, materials, modifiers or Geometry Nodes); name new objects CW_*; keep it fast to evaluate (no heavy modifier stacks on the whole set) — but a rich look is the goal, not a minimal one: up to a few hundred thousand faces is fine.',
   td: "TouchDesigner: build inside /cw_ai with td_build; read app signals with op('/cw_probe/<signal>')['<signal>'] — when the request has a beat or song, follow the sequencer with op('/cw_probe/seq_beat')['seq_beat'] / op('/cw_probe/seq_note')['seq_note'] instead of your own LFO or absTime beat; end the chain in a TOP (td_build shows the last TOP that feeds nothing — or the one you name with show — on the app result screen); drive the motion with an expression (absTime.seconds or a /cw_probe signal), not a fixed value.",
   pd: 'Pure Data: call pd_init first, then build a patch that listens to [r cw_area] / [r cw_pitch] / [r cw_gate] (and the sequencer link [r cw_seq_beat] / [r cw_seq_note]) and makes sound through [dac~].',
   max: 'Max: build with the max_* tools in our patch (varname starting cwai_), listening to the signal sound — when the request has a beat or song, take it from the sequencer: [udpreceive 7405] -> [route /cw/seq/beat /cw/seq/note] (beat 1 on each hit, note 0..1 → e.g. [scale 0. 1. 28 52] -> [mtof]); no own [metro] for that beat.',
 });
+// BLENDER-QUALITY-01(PC 12-05: '파란 하늘 위 무지개 파편 1000개 십자가' → 평평한 단색 삼각형 덩어리 · 담당에게 간 지시는 '가볍게' 한 줄뿐이었음 · 사용자: "전에 수정(조수정)은 리얼하고 좋았는데 왜 이 정도뿐") — 설치된 blender-* 스킬의 핵심만 담당에게 직접 줌(앱 안 AI는 그 스킬을 못 봄)
+const BLENDER_QUALITY = [
+  'LOOK QUALITY (a flat result is a failure even when every count is right): the person judges the picture, so build for a finished render, not a minimal proof.',
+  'Intent, not the literal words: when the request describes a perception ("hard to read depth, texture or distance", "dreamlike", "chaotic"), reach it with art direction — color, scale, overlap, atmosphere, odd angles — while the pieces still have real shading and form. NEVER get there by removing lighting (flat unlit emission looks like a 2D sticker).',
+  'FORM: no plain triangles or boxes. Make every piece individually irregular (random vertex displacement, bevel/solidify, cuts, thin slivers next to chunky shards); sizes follow a power law (a few very large, many small); random rotation and spread; the overall mass keeps the silhouette the request names (e.g. a cross) with pieces breaking out of it. Make the subject BIG in the frame: build at a believable large scale and frame the camera so it fills most of the picture.',
+  'MATERIAL: Principled BSDF with real shading — per-piece color (Attribute or object-random node into base color; for a rainbow use hue spread across the whole spectrum with full saturation), roughness varied 0.15–0.6, some metallic or coated pieces, fine noise or bump detail; emission only a small glow (strength <= 0.3) on top of shading, never as the only look.',
+  'LIGHT AND WORLD: set the World to the described sky (blue sky gradient or a Sky Texture), add a sun light (strength 3-10 with AgX/Filmic view transform) at 30-50 degrees plus a weaker fill from the other side so shadows are soft and the pieces read as solid objects; make sure the pieces catch highlights.',
+  'CAMERA: use the scene camera, 35-50 mm, slight low angle, subject centered and large; keep the whole mass in frame. After building, read back the real counts and the bounding box and confirm the camera sees it.',
+].join(' ');
 const { SIGNALS: TD_SIGNALS, MEASURES: TD_MEASURES } = require('./td-measure.cjs');
 /** DESIGN-VERIFY-01: TD 담당에게 — 보이는 그림만이 결과 · 설계 부분마다 잴 약속 · 스스로 td_measure로 재고 고친 뒤에만 답 */
 const TD_VERIFY = [
@@ -51,7 +60,7 @@ function partSystem(app) {
     `You are ONE of several agents building ONE artwork for Renat Table at the same time. You build ONLY in ${NAMES[app]}, through the MCP tools you have. Other agents build the app's own nodes and the other programs right now — do not wait for them and do not build their parts.`,
     CONTRACT,
     PER_APP[app],
-    ...(app === 'td' ? [TD_VERIFY] : app === 'max' ? [MAX_VERIFY] : []),
+    ...(app === 'td' ? [TD_VERIFY] : app === 'max' ? [MAX_VERIFY] : app === 'blender' ? [BLENDER_QUALITY] : []),
     `If the request does not need ${NAMES[app]}, build nothing and answer at once with needed:false. Otherwise build something specific to the request, check it once (read back, fix errors — never repeat the same failing call), then answer.`,
     'built: short lines of what really exists now in the program. summary: one or two sentences. Every line must be true. Write built and summary in Korean (the person reads Korean); keep object/operator names as they are.',
   ].join('\n');

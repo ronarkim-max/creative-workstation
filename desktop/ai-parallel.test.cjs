@@ -193,3 +193,11 @@ test('DESIGN-VERIFY-05: 첫 몫이 시간 초과면 남겨 둔 몫으로 마저 
   const s = await mk(STOPPED_TEXT).ask({ app: 'td', request: 'x', deepMs: 300000 });
   assert.equal(asked.length, 1); assert.equal(s.status, 'error');
 });
+
+test('BLENDER-QUALITY-01: Blender part gets look-quality rules (not "keep it light"), other apps do not', () => {
+  const { partSystem } = require('./ai-parallel.cjs');
+  const b = partSystem('blender');
+  assert.match(b, /LOOK QUALITY/); assert.match(b, /Principled BSDF/); assert.match(b, /sun light/); assert.match(b, /NEVER get there by removing lighting/);
+  assert.doesNotMatch(b, /keep it light enough to evaluate fast/);
+  for (const app of ['td', 'pd', 'max']) assert.doesNotMatch(partSystem(app), /LOOK QUALITY/);
+});
