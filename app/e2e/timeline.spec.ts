@@ -45,9 +45,9 @@ test('RESULT-TIMELINE-01: 평소 숨김 → 아래쪽으로 마우스면 나타�
   await slider.fill('100'); await slider.blur()
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __sets: { par: string; value: number }[] }).__sets.slice(0, 2))).toEqual([
     { path: '/cw_probe/tree_ctrl', par: 'const5value', value: 100, confirm: true }, { path: '/cw_probe/tree_ctrl', par: 'const6value', value: 1, confirm: true }])
-  await expect(timeline.locator('output')).toHaveText('1:40 / 2:00 · 세계수') // 옮긴 자리(TD가 새 시간을 보낼 때까지 옛 값으로 안 돌아감)
+  await expect(timeline.locator('output')).toHaveText('1:40 / 2:00 · 다 자람') // 옮긴 자리(TD가 새 시간을 보낼 때까지 옛 값으로 안 돌아감)
   await page.evaluate(() => (globalThis as unknown as { __v: (v: unknown) => void }).__v([100.4]))
-  await expect(timeline.locator('output')).toHaveText('1:40 / 2:00 · 세계수')
+  await expect(timeline.locator('output')).toHaveText('1:40 / 2:00 · 다 자람')
   await timeline.getByRole('button', { name: '작품 시간 멈추기' }).click()
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as { __sets: unknown[] }).__sets.at(-1))).toEqual({ path: '/cw_probe/tree_ctrl', par: 'const3value', value: 0, confirm: true })
   await expect(timeline.getByRole('button', { name: '작품 시간 재생' })).toBeVisible()

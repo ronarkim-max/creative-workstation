@@ -7,6 +7,7 @@
 import { expect, test } from './fixtures.ts'
 import { savedProjectBytes } from './save.ts'
 import type { Page } from '@playwright/test'
+import { openMore } from './ui-helpers.ts'
 
 type Probe = { transport: { applied: { note: string; target: number; actual: number }[]; missed: unknown[]; report: { voices: number; missed: number; meters: [string, number][] } | null; state: string; epoch: number } }
 const probe = (page: Page) => page.evaluate(() => { const t = (globalThis as unknown as { __cwMusic: Probe }).__cwMusic.transport; return { applied: t.applied.slice(), missed: t.missed.length, report: t.report, state: t.state, epoch: t.epoch } })
@@ -117,14 +118,16 @@ test('키보드: 방향키 이동 · Space 켜기 · A 강세 · Shift 범위 ·
 test('WAV 내보내기: 루프 길이 그대로의 스테레오 WAV + 이벤트 로그(계획 = 실제 적용 프레임) · 배포본에서도', async ({ page }) => {
   await page.goto('/?start=example')
   await openMusic(page)
+  await openMore(page)
   await page.getByLabel('예시', { exact: true }).selectOption({ label: '원샷 드럼 + FM 베이스' })
   await page.getByRole('button', { name: '예시 넣기' }).click()
   await page.getByLabel('마디 수').fill('2')
   // 내려받기를 가로채 그 내용(Blob)을 읽음 — 브라우저·묶인 앱 같은 방식(저장 창은 건너뜀)
   await page.evaluate(`(() => { globalThis.__cwBlobs = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { globalThis.__cwBlobs.push(b); return make(b) }
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this) } })()`)
+  await openMore(page)
   await page.getByRole('button', { name: 'WAV 내보내기' }).click()
-  await page.waitForFunction('globalThis.__cwBlobs.length >= 2')
+  await expect.poll(() => page.evaluate('globalThis.__cwBlobs.length'), { timeout: 30_000 }).toBeGreaterThanOrEqual(2) // FX-06: 내보내기가 일꾼 스레드라 바로 안 옴 — 배포본 CSP(unsafe-eval 없음)에서 문자열 waitForFunction 대신
   const out = await page.evaluate(`(async () => { const [w, j] = globalThis.__cwBlobs; return { wav: Array.from(new Uint8Array(await w.arrayBuffer())), json: await j.text(), type: w.type } })()`) as { wav: number[]; json: string; type: string }
   const b = Buffer.from(out.wav)
   expect(out.type).toBe('audio/wav')

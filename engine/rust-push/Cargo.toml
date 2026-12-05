@@ -1,0 +1,16 @@
+[package]
+name = "cw-push"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "RUST-PUSH-01: Renat Table 입자 밀어내기 장 CPU 단계(push-field.ts stepPushCpu)의 Rust 판 — f32 연산(JS는 Math.fround로 같은 것을 흉내)"
+license = "UNLICENSED"
+
+[lib]
+crate-type = ["rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

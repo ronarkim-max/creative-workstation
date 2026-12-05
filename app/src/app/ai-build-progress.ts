@@ -5,8 +5,8 @@
  */
 import type { IntentRow } from '../loop/ai-intent.ts'
 
-export type BuildPhase = 'scene' | 'asking' | 'checking' | 'repairing' | 'observing' | 'building'
-export const PHASE_TEXT: Record<BuildPhase, string> = { scene: '3D 장면 여는 중', asking: 'AI에게 묻는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
+export type BuildPhase = 'apps' | 'attach' | 'scene' | 'asking' | 'checking' | 'repairing' | 'observing' | 'building'
+export const PHASE_TEXT: Record<BuildPhase, string> = { apps: '고른 프로그램이 붙는지 확인 중', attach: '붙인 파일 준비 중(영상 장면·소리 측정)', scene: '3D 장면 여는 중', asking: 'AI가 생각하며 짓는 중', checking: '받은 답 검사 중', repairing: '문제를 알려 주고 다시 묻는 중', observing: '지은 것을 돌려 보는 중', building: 'Blender·TouchDesigner·Max에 짓는 중' }
 
 export type BuildState =
   | { status: 'idle' }
@@ -17,7 +17,9 @@ export type BuildState =
       apps?: AppBuilt[]; mcp?: string; undoOutside?: () => Promise<string> }
   | { status: 'failed'; ai: string; calls: number; ms: number; reason: string; stopped: boolean }
 
-export interface AppBuilt { app: string; status: 'built' | 'skipped' | 'failed' | 'unknown'; text: string }
+/** partial(PC-PART-01) = 끝 답은 못 받았지만 그 앱 MCP로 실제로 고친 것이 남음 */
+/** unmet(DESIGN-VERIFY-01) = 지었지만 앱이 보이는 결과를 재 보니 설계대로 안 나옴(측정 글은 text) */
+export interface AppBuilt { app: string; status: 'built' | 'partial' | 'unmet' | 'skipped' | 'failed' | 'unknown'; text: string }
 let state: BuildState = { status: 'idle' }
 /** AI-INTENT-01: 마지막으로 돌려 본 요청 대응표(요청 부분 → 만든 것 · 확인됨/안 됨). 새로 시작하면 비움 */
 let rows: readonly IntentRow[] = []
@@ -28,14 +30,18 @@ let stopHook: (() => void) | null = null
 let sceneLine: string | null = null
 /** 11-19 PC: 첫 짓기를 시작한 때의 작품(참조)·시각 — 카드의 '실행 취소(빈 작품으로)'가 그 사이 생긴 칸(앱 안 Pd MCP 문장 등)까지 되돌림 */
 let start: { doc: unknown; at: number } | null = null
+/** LIVE-BUILD-01: 짓는 동안 바로 생긴 것(앱 안 노드 등) — 카드에 최근 것부터 몇 줄 · 새로 시작·닫으면 비움 */
+let liveLines: readonly string[] = []
 
 export const aiBuild = {
   get: (): BuildState => state,
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
-  set(next: BuildState) { if ((next.status === 'running' && state.status !== 'running') || next.status === 'idle') { rows = []; sceneLine = null } state = next; emit() },
+  set(next: BuildState) { if ((next.status === 'running' && state.status !== 'running') || next.status === 'idle') { rows = []; sceneLine = null; liveLines = [] } state = next; emit() },
   scene: (): string | null => sceneLine,
   setScene(text: string | null) { sceneLine = text; emit() },
   rows: (): readonly IntentRow[] => rows,
+  live: (): readonly string[] => liveLines,
+  addLive(text: string) { liveLines = [...liveLines, text.slice(0, 160)].slice(-8); emit() },
   markStart(doc: unknown) { start = { doc, at: Date.now() } },
   start: () => start,
   setRows(next: readonly IntentRow[]) { rows = next; emit() },
@@ -45,5 +51,5 @@ export const aiBuild = {
   onStop(f: (() => void) | null) { stopHook = f },
   /** 사람이 '멈추기' — 한 번만 */
   stop() { if (state.status !== 'running' || state.stopping) return; state = { ...state, stopping: true }; emit(); stopHook?.() },
-  close() { state = { status: 'idle' }; rows = []; sceneLine = null; emit() },
+  close() { state = { status: 'idle' }; rows = []; sceneLine = null; liveLines = []; emit() },
 }

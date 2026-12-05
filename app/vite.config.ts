@@ -64,6 +64,8 @@ export const PACKAGED_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), cwWorklets(), cwWasmB64()],
+  // RUST-ON-01: 다시 돌려 보기 스레드(replay-worker → SimLive → particles-rs)도 Rust wasm(?b64)을 싣는다 — 스레드 묶음은 위 plugins를 안 씀(없으면 빌드 실패)
+  worker: { plugins: () => [cwWasmB64()] },
   build: {
     // PK-01(Windows 실행본 시험에서 찾음): 작은 글꼴 조각을 data: URL로 넣으면 데스크톱 CSP(font-src 'self')가 막는다.
     // CSP를 넓히지 않고 글꼴은 늘 파일로 둔다(다른 작은 파일은 Vite 기본대로).

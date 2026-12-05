@@ -72,7 +72,7 @@ const parOf = (b: ExternalBinding) => ('par' in b ? b.par : null)
 export const ADAPTER_CAPS: Record<BindingProgram, AdapterCap> = {
   // TD CHOP 채널: tdWatch로 채널 값을 받기만. tdSet은 연산자의 값 이름(par)을 받지 채널은 받지 않음 — 채널에 쓰는 길 없음
   td: {
-    read: 'TD 채널 값(tdWatch → onTdValues)', write: null,
+    read: 'TD 채널 값(tdWatch → onTdValues) · TD-BACK-01: 경로 /cw/td는 TD가 보낸 이름 붙은 값(tdBackListen → onTdBack, 7414)', write: null,
     shape: () => 'TD CHOP 채널은 TD가 계산한 출력이라 받기만 해요(쓰는 길은 연산자 값 — td-par)',
     inStructure: () => 'TD CHOP 채널은 받기만 해요',
   },
@@ -128,6 +128,8 @@ export const ADAPTER_CAPS: Record<BindingProgram, AdapterCap> = {
   // MIDI·마이크: 앱이 받기만(midi-input · mic-input). 쓰는 연결이 없다
   midi: { read: 'MIDI 노브(Web MIDI)', write: null, shape: () => 'MIDI 입력은 받기만 해요', inStructure: () => 'MIDI 입력은 받기만 해요' },
   mic: { read: '마이크에서 뽑은 숫자(세기·음높이)', write: null, shape: () => '마이크 입력은 받기만 해요', inStructure: () => '마이크 입력은 받기만 해요' },
+  // PD-OUT-01: 앱 안 Pd [s cw_out_…] 값 — 음악 처리기 보고(trackOut)로 받기만. Pd에 쓰는 길은 [r 이름](embedded-pd)이라 이 묶음으로는 안 씀
+  pd: { read: '앱 안 Pd 트랙의 [s cw_out_…] 값(음악 처리기 보고 trackOut — 재생 중)', write: null, shape: () => 'Pd [s cw_out_…] 값은 받기만 해요(Pd로 보내는 길은 [r 이름])', inStructure: () => 'Pd [s cw_out_…] 값은 받기만 해요' },
 }
 
 /** why: 쓸 수 없는 이유 — 또는 ok인데 basis 'shape'이면 구조로 확인 못 한 까닭 */

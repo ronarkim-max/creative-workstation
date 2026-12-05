@@ -1,4 +1,4 @@
-import { applyPatches, freeze, type Patch } from 'immer'
+import { applyPatches, freeze, produceWithPatches, type Patch } from 'immer'
 import {
   executeTransaction,
   type CommandEntry,
@@ -12,6 +12,8 @@ import {
   type TransactionOrigin,
 } from './commands.ts'
 import type { NodeId, Project, Selection, WorkspaceState } from './types.ts'
+import { jsonEqual } from './json-equal.ts'
+import { planRevert, reconcile, type RevertPlan } from './selective-revert.ts'
 
 export const DEFAULT_HISTORY_LIMIT = 200
 export const DEFAULT_CHANGE_LOG_LIMIT = 2000
@@ -71,6 +73,8 @@ export interface HistoryEntry {
   readonly coalesceSignature: string
   readonly timestamp: number
   readonly mergedCount: number
+  /** D7 선택적 되돌리기 칸이면 그 칸이 되돌린 과거 트랜잭션들(model/selective-revert.ts) */
+  readonly reverts?: readonly string[]
 }
 
 export interface HistoryView {
@@ -123,7 +127,14 @@ export interface DocumentStore {
   updateGesture(tx: Transaction): StoreResult<{ document: Project }>
   commitGesture(meta?: SelectionMeta): StoreResult<{ entry: HistoryEntry | null }>
   cancelGesture(): StoreResult
+  /**
+   * D7 선택적 되돌리기: 과거 트랜잭션(들)의 안전한 역변경을 **새 트랜잭션 한 칸**으로(그것도 Ctrl+Z 가능). 뒤 변경과 부딪히면 넣지 않고 이유·선택지.
+   * 미리 보기만: dryRun.
+   */
+  revert(targetIds: readonly string[], options: RevertOptions): RevertResult
 }
+export interface RevertOptions { id: string; label: string; origin: TransactionOrigin; includeLater?: boolean; dryRun?: boolean }
+export type RevertResult = { ok: true; entry: HistoryEntry | null; targets: readonly string[] } | { ok: false; error: StoreError; plan?: Exclude<RevertPlan, { ok: true }> }
 
 export interface WorkspaceStore {
   getSnapshot(): WorkspaceState
@@ -180,18 +191,7 @@ const freezeIds = (ids: readonly NodeId[] | undefined): readonly NodeId[] | unde
 const signatureOf = (origin: string, ops: readonly Op[], writeKeys: readonly string[]): string =>
   JSON.stringify([origin, ops.map((op) => op.type), [...writeKeys].sort()])
 
-/** JSON-semantics structural equality: record key order and undefined-valued keys are ignored. */
-export function jsonEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
-  if (Array.isArray(a) !== Array.isArray(b)) return false
-  const ra = a as Record<string, unknown>
-  const rb = b as Record<string, unknown>
-  const keys = (r: Record<string, unknown>) => Object.keys(r).filter((k) => r[k] !== undefined)
-  const ka = keys(ra)
-  if (ka.length !== keys(rb).length) return false
-  return ka.every((k) => Object.hasOwn(rb, k) && jsonEqual(ra[k], rb[k]))
-}
+export { jsonEqual } from './json-equal.ts'
 
 function makeEntry(
   cmd: CommandEntry,
@@ -455,6 +455,24 @@ export function createDocumentStore(initial: Project, config: DocumentStoreOptio
       gesture = null
       publish()
       return { ok: true }
+    },
+
+    revert(targetIds, o) {
+      if (gesture) return GESTURE_ACTIVE()
+      if (typeof o.id !== 'string' || !o.id || past.some((e) => e.transactionId === o.id)) return fail('invalid-transaction', 'Revert needs a new unique id.')
+      const plan = planRevert(past, committed.document, targetIds, { includeLater: !!o.includeLater })
+      if (!plan.ok) return { ok: false, error: { code: plan.code === 'conflict' ? 'history-mismatch' : plan.code === 'not-found' ? 'not-found' : 'history-mismatch', message: plan.why }, plan }
+      if (o.dryRun) return { ok: true, entry: null, targets: plan.targets }
+      const [after, patches, inversePatches] = produceWithPatches(committed.document, (d: Project) => { reconcile(d as unknown as Record<string, unknown>, plan.document as unknown as Record<string, unknown>) })
+      const entry = freeze({
+        transactionId: o.id, label: o.label, origin: o.origin, ops: freeze([]), patches, inversePatches,
+        revisionBefore: committed.revision, revisionAfter: committed.revision + 1, beforeDocument: committed.document, afterDocument: after,
+        readKeys: freeze([...plan.readKeys]), writeKeys: freeze([...plan.writeKeys]), selectionBefore: undefined, selectionAfter: undefined,
+        coalesceKey: undefined, coalesceSignature: signatureOf(o.origin, [], plan.writeKeys), timestamp: now(), mergedCount: 1, reverts: freeze([...plan.targets]),
+      }, true) as HistoryEntry
+      record(entry, false)
+      coalesceOpen = false
+      return { ok: true, entry, targets: plan.targets }
     },
   }
 }

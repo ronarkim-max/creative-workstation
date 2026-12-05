@@ -7,7 +7,7 @@
  * PK-17: 같은 자리에서(새 패널 없음) 도구가 **받는 것·만드는 것·확인된 정도**를 펼쳐 보고, 쓰기 전 **미리 보기**(값 규칙·범위 맞추기·외부 프로그램·판 고정·전후 값),
  * 다른 작품에서 같은 절차를 다시 했으면 **시연으로 더하기**(규칙 확인 → 새 판). 쓰기는 미리 본 그대로 한 트랜잭션(실행 취소 한 칸).
  */
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { DocumentStore, HistoryEntry } from '../model/history.ts'
 import type { useLibrary } from './library-hooks.ts'
 import { MAX_SKILLS, unlinkSkill } from '../loop/library.ts'
@@ -17,6 +17,7 @@ import { pinStatus, previewSkill, skillTransaction, trialOf, withEvidence, type 
 import { rangeText } from '../loop/port-map.ts'
 import { PrincipleArchive } from './principle-archive.tsx'
 import { PrincipleMapPanel } from './principle-map-panel.tsx'
+import { useSansLayout } from './sans-layout.ts'
 import { mapOfProject } from '../loop/principle-map.ts'
 
 /** 외부 프로그램 상태: 데스크톱 연결이 없으면 붙어 있지 않음, 있으면 모름(미리 보기가 막고 사람이 "없이 더하기"를 고름) */
@@ -33,6 +34,9 @@ const STATE = { draft: '초안(시험 안 됨)', tested: '시험 통과 · 등�
  */
 export function SkillTools({ store, library, selectedId, onError, onNotice, onPendingState }: { store: DocumentStore; library: ReturnType<typeof useLibrary>; selectedId: string | null; onError: (m: string) => void; onNotice: (m: string) => void; onPendingState?: (m: SkillPreview['stateFor'], entry: HistoryEntry) => void }) {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  // PERF-WORKER-01: 원리 지도는 작품 문서가 바뀔 때만 다시 읽음(전에는 이 칸이 다시 그려질 때마다 — 같은 문서면 같은 답)
+  const analysed = useSansLayout(snap.document) // FX-17: 끌기(자리만 바뀜) 동안 원리 지도를 다시 안 셈
+  const principleMap = useMemo(() => mapOfProject(analysed), [analysed])
   const past = store.getHistory().past
   const [count, setCount] = useState(1), [pick, setPick] = useState(''), [chosen, setChosen] = useState<Bindings>({}), [showTrash, setShowTrash] = useState(false), [query, setQuery] = useState('')
   const [choices, setChoices] = useState<ApplyChoices>({}), [preview, setPreview] = useState<SkillPreview | null>(null)
@@ -109,7 +113,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
         return <>
           {s.state === 'tested' && <button onClick={() => setOne(s.id, (x) => registerSkill(x, 'user'))} title="사람만 등록해요(AI가 만든 초안도). 시험은 기록할 때 작품에서만 — 장치·외부 프로그램은 시험 안 함">등록</button>}
           {s.state === 'draft' && <span className="muted" role="status">시험 실패: {s.test?.message ?? '시험 안 됨'}</span>}
-          {s.roles.map((r) => { const c = cands(s)[r.role]!, b = bindingsFor(s)[r.role]; return <label key={r.role}>{r.role} {r.kind}<select aria-label={`도구 역할 ${r.role}에 쓸 노드`} value={b} onChange={(e) => setChosen({ ...chosen, [r.role]: e.target.value })}>{c.length ? c.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">맞는 노드 없음</option>}</select></label> })}
+          {s.roles.map((r) => { const c = cands(s)[r.role]!, b = bindingsFor(s)[r.role]; return <label key={r.role}>{r.role} {r.pd ? `Pd 원천 [send ${r.pd.chan}]` : r.kind}<select aria-label={r.pd ? `도구 역할 ${r.role}에 쓸 Pd 트랙` : `도구 역할 ${r.role}에 쓸 노드`} value={b} onChange={(e) => setChosen({ ...chosen, [r.role]: e.target.value })}>{c.length ? c.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">맞는 노드 없음</option>}</select></label> })}
           <button onClick={() => setPreview(previewOf(s))} title="작품을 바꾸지 않고: 역할·값 규칙·범위 맞추기·외부 프로그램·판·전후 값">미리 보기</button>
           <button disabled={s.state !== 'registered'} onClick={use} title="역할마다 고른 노드에 이 도구를 씀 — 미리 본 그대로 한 트랜잭션, 실행 취소 한 칸">이 작품에 쓰기</button>
           <button onClick={() => addDemo(s)} title="같은 절차를 이 작품에서 다시 했으면 그 변경을 이 도구의 시연으로 — 값이 '그대로'인지 '범위 안 같은 자리'인지 시연끼리 맞춰 봄">시연으로 더하기</button>
@@ -124,7 +128,7 @@ export function SkillTools({ store, library, selectedId, onError, onNotice, onPe
     {trash.length > 0 && <><button aria-expanded={showTrash} onClick={() => setShowTrash((x) => !x)}>휴지통 {trash.length}</button>
       {showTrash && <ul aria-label="도구 휴지통">{trash.map((s) => <li key={s.id}>{s.name} <button onClick={() => setOne(s.id, restoreSkill)}>되살리기</button><button onClick={() => { library.commit(unlinkSkill({ ...library.state, skills: all.filter((x) => x.id !== s.id) }, s.id)); onNotice(`완전히 지웠어요 · ${s.name}`) }}>완전히 지우기</button></li>)}</ul>}</>}
     <PrincipleArchive library={library} onNotice={onNotice} onError={onError} />
-    <PrincipleMapPanel map={mapOfProject(snap.document)} project={snap.document} />
+    <PrincipleMapPanel map={principleMap} project={analysed} />
   </section>
 }
 

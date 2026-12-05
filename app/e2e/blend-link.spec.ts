@@ -1,6 +1,6 @@
 /**
  * BLEND-EMBED-01(#112) 갈래 C — "3D 계산이 늦어져도 오디오가 계속 도는지"(사용자 11-17 08:52 · 이슈 완료 조건 3)를 진짜 Chromium·진짜 음악 엔진(AudioWorklet MusicPlayer)에서.
- * 솔라펑크 가지 예제: 시퀀서 킥 박 → GN 'Spread' → (사이드카) 평가 면적 → 베이스 FM 변조 지수(연주 값 — transport.update에 사본).
+ * 박 ↔ 면적 잇기(beat-area-example): 시퀀서 킥 박 → GN 'Spread' → (사이드카) 평가 면적 → 베이스 FM 변조 지수(연주 값 — transport.update에 사본).
  * 사이드카는 **느린 가짜**(평가마다 2초 늦게 · 시험 전용 — 실제 Blender 아님): 실제 Blender 종단은 사이드카 갈래 A·메인의 Windows 실측.
  * 등급: e2e-real-audio + fake-sidecar.
  */
@@ -23,7 +23,7 @@ test('@realtime #112 C: 음악 재생 중 3D 평가가 2초씩 늦어도 오디�
     type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
     const g = globalThis as Any, api = g.__blendLink, t = g.__cwMusic.transport
     let n = 0
-    const { music, links } = api.solarpunkExample((p: string) => `${p}-${++n}`)
+    const { music, links } = api.beatAreaExample((p: string) => `${p}-${++n}`)
     await t.play(music, 0)
     const side = api.fakeSlowSidecar({ delayMs: (r: Any) => (r.type === 'evaluate' ? 2000 : 30) })
     const overrides = new Map()

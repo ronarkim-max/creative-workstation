@@ -65,7 +65,7 @@ export function projectMeshes(meshes: readonly EvaluatedMesh[], w: number, h: nu
   const view = (x: number, y: number, z: number) => { // Blender: z가 위
     const dx = (x - c[0]!) / r, dy = (y - c[1]!) / r, dz = (z - c[2]!) / r
     const rx = dx * Math.cos(yaw) - dy * Math.sin(yaw), ry = dx * Math.sin(yaw) + dy * Math.cos(yaw)
-    const up = dz * Math.cos(pitch) - ry * Math.sin(pitch), depth = dz * Math.sin(pitch) + ry * Math.cos(pitch)
+    const up = dz * Math.cos(pitch) + ry * Math.sin(pitch), depth = -dz * Math.sin(pitch) + ry * Math.cos(pitch) // BLEND-QUALITY-01: 위에서 25° 내려다봄(예전엔 아래에서 올려다봐 밑면이 보였음 — 일반 Blender 보기처럼)
     return [rx, up, depth] as const
   }
   const s = Math.min(w, h) * 0.36, out: ScreenTri[] = []
@@ -118,6 +118,18 @@ export function meshHash(meshes: readonly EvaluatedMesh[]): string {
   return h.toString(16)
 }
 
+/**
+ * MAT-NODES-01: 재질의 지문 — 3D 화면이 쓰는 재질 값(메시마다) + 읽은 셰이더 노드 트리 전체(값·연결·설정·꺼짐).
+ * 메시 지문(meshHash)은 점 자리만 보므로, 재질만 바뀌었을 때 옛 Blender 그림을 계속 덮어 두지 않으려면 이것도 봐야 한다.
+ */
+export function materialKey(meshes: readonly EvaluatedMesh[], matTrees?: readonly unknown[]): string {
+  let h = 2166136261
+  const eat = (s: string) => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0 } }
+  for (const m of meshes) eat(JSON.stringify((m as { material?: unknown }).material ?? null))
+  if (matTrees?.length) eat(JSON.stringify(matTrees))
+  return h.toString(16)
+}
+
 
 /**
  * TRACE-01 그림 차이: 두 평가 메시를 **같은 시점·같은 맞춤**으로 그렸을 때 화면 격자 칸 중 달라진 칸(맨 앞 물체가 다르거나 깊이가 다름)의 비율.
@@ -159,4 +171,9 @@ export function pixelAt(meshes: readonly EvaluatedMesh[], cam: BlendCamera | und
     if (Math.abs(den) > 1e-12) { const u = ((b[1] - c[1]) * (px - c[0]) + (c[0] - b[0]) * (py - c[1])) / den, v = ((c[1] - a[1]) * (px - c[0]) + (a[0] - c[0]) * (py - c[1])) / den; z = u * t.z[0] + v * t.z[1] + (1 - u - v) * t.z[2] }
   }
   return { object: t.object, depth: z }
+}
+
+/** RT-Q4: 뷰포트 시점 목록의 카메라 항목 글 = 접근성 이름(한 덩어리 글 — agent-desktop select가 이 이름 그대로 찾음) */
+export function cameraLabel(c: Pick<BlendCamera, 'name' | 'active' | 'type'>): string {
+  return `${c.name}${c.active ? ' · 장면 카메라' : ''}${c.type === 'ORTHO' ? ' · 직교' : ''}`
 }

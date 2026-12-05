@@ -4,10 +4,12 @@
  * "명령은 받아들였는데 저장·다시 열기는 안 되는 작품"이 생기지 않게 한다. session.ts는 같은 이름을 다시 내보낸다.
  */
 import { timelineProblem } from './timeline.ts'
+import { extStateProblem } from './ext-state.ts'
 import { wekProblem } from './wek.ts'
 import { blendProblem } from './blend.ts'
 import { freeze } from 'immer'
 import { musicProblems } from './music.ts'
+import { musicPdProblems } from './pd-defs.ts'
 import { layerProblem } from './image-layers.ts'
 import { externalNodeId, migrateLinksIntoGraph, routeEdgeIds } from './links.ts'
 import { EFFECT_KINDS, VALUE_SHAPES, type ExternalLinks, type Project } from './types.ts'
@@ -139,7 +141,7 @@ function checkPort(value: unknown, path: string): void {
   oneOf(port.direction, `${path}.direction`, ['in', 'out'])
   if (!isInput) return
   oneOf(port.accepts, `${path}.accepts`, ['single', 'multi'])
-  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'event-merge', 'audio-sum', 'image-layers'])
+  if (port.combine !== undefined) oneOf(port.combine, `${path}.combine`, ['control-sum', 'control-max', 'control-priority', 'event-merge', 'audio-sum', 'image-layers'])
 }
 
 function checkNode(value: unknown, path: string): void {
@@ -169,9 +171,10 @@ function checkNode(value: unknown, path: string): void {
   })
   if (node.external !== undefined) {
     const at = `${path}.external`, b = record(node.external, at)
-    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par', 'midi', 'mic'])
-    const e = b.program === 'td' ? fields(b, at, ['program', 'path', 'chan']) : fields(b, at, ['program', 'path', 'par', 'label'])
-    for (const k of Object.keys(e)) text(e[k], `${at}.${k}`)
+    oneOf(b.program, `${at}.program`, ['td', 'blender', 'ableton', 'max', 'td-par', 'midi', 'mic', 'pd'])
+    const e = b.program === 'td' || b.program === 'pd' ? fields(b, at, ['program', 'path', 'chan'], b.program === 'pd' ? ['expect', 'events'] : ['expect']) : fields(b, at, ['program', 'path', 'par', 'label'], ['expect'])
+    for (const k of Object.keys(e)) if (k !== 'expect') text(e[k], `${at}.${k}`)
+    if (e.expect !== undefined) { const x = fields(e.expect, `${at}.expect`, [], ['uid', 'type', 'family', 'valueType']); for (const k of Object.keys(x)) text(x[k], `${at}.expect.${k}`) } // I119-B
   }
   if (node.mapping !== undefined) checkRouteSettings(record(node.mapping, `${path}.mapping`), `${path}.mapping`, false)
   if (node.material !== undefined) {
@@ -301,7 +304,7 @@ function checkShape(data: unknown): Project {
     throw formatError('unsupported-schema', `Unsupported schemaVersion ${String(JSON.stringify(data.schemaVersion))}; expected 3 (or 2, migrated).`)
   }
   const v2 = data.schemaVersion === 2
-  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing', 'music', 'timeline'])
+  const root = fields(data, '$', ['schemaVersion', 'id', 'name', 'composition', 'layout'], v2 ? ['links'] : ['pictures', 'timing', 'music', 'timeline', 'external'])
   text(root.id, '$.id')
   text(root.name, '$.name')
   const comp = fields(root.composition, '$.composition', ['nodes', 'nodeOrder', 'edges', 'edgeOrder'])
@@ -344,10 +347,11 @@ function checkShape(data: unknown): Project {
     if (typeof t.beatsPerBar !== 'number' || !Number.isInteger(t.beatsPerBar) || t.beatsPerBar < 1 || t.beatsPerBar > 32) shapeError('$.timing.beatsPerBar', 'expected an integer 1..32')
   }
   if (!v2 && root.music !== undefined) {
-    const problems = musicProblems(root.music)
+    const problems = [...musicProblems(root.music), ...musicPdProblems(root.music)]
     if (problems.length) shapeError('$.music', problems.slice(0, 5).join(' · '))
   }
   if (!v2 && root.timeline !== undefined) { const bad = timelineProblem(root.timeline); if (bad) shapeError('$.timeline', bad) }
+  if (!v2 && root.external !== undefined) { const bad = extStateProblem(root.external); if (bad) shapeError('$.external', bad) } // EXT-STATE-01
   if (!v2) return data as unknown as Project
   // v2 → v3: 같은 내용, 잇기만 그래프로(새 객체)
   const { links, ...rest } = JSON.parse(JSON.stringify(data)) as Record<string, unknown> & { links?: ExternalLinks }

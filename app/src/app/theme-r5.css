@@ -1,0 +1,123 @@
+/* =====================================================================================
+   UX-R5-01 테마 — 5차 디자인 판(사용자 승인 2026-11-20 09:06) · docs/working/UX_REDESIGN_R5_20261120.md
+   맨 마지막에 읽힘(main.tsx). 어두운 판 = 기본, 밝은 판 = :root[data-theme=light].
+   CSS 안의 색 고정값은 변수로 바꿨다(--ink-rgb = 선·채움의 바탕색 · --base-rgb = 반투명 판 바탕).
+   ===================================================================================== */
+
+:root, :root[data-theme=dark] {
+  --bg: #141518;
+  --surface: #1b1c20;
+  --raised: #212226;
+  --raised-2: #2a2b30;
+  --edge: #33353a;
+  --text: #ececee;
+  --text-hi: #ffffff;
+  --muted: #9a9ca3;
+  --faint: #6c6f76;
+  --focus: #f4f4f7;
+  --ink-rgb: 255 255 255;
+  --base-rgb: 20 21 24;
+  --line: rgb(255 255 255 / .07);
+  --line-strong: rgb(255 255 255 / .12);
+  --line-loud: rgb(255 255 255 / .22);
+  --line-hard: rgb(255 255 255 / .1);
+  --fill-1: rgb(255 255 255 / .05);
+  --fill-2: rgb(255 255 255 / .085);
+  --fill-3: rgb(255 255 255 / .12);
+  --material: rgb(27 28 32 / .94);
+  --surface-head: #1b1c20;
+  --accent: #5b8cff;
+  --accent-soft: rgb(91 140 255 / .16);
+  --on-accent: #ffffff;
+  --ring: 0 0 0 2px rgb(91 140 255 / .9);
+  --danger: #ff6b6b;
+  --ok: #3ccf7a;
+  --warn: #f2b13a;
+  --mock: #f2b13a;
+  --shadow-float: 0 0 0 1px rgb(255 255 255 / .12), 0 10px 30px rgb(0 0 0 / .5);
+  --screen: #16171a;
+  --grid: #24262b;
+  /* 신호 색(랙 단자·케이블 · 5차 판) */
+  --sig-audio: #2cc7c4; --sig-cv: #6b93ff; --sig-pitch: #a888ff; --sig-gate: #f2b13a; --sig-clock: #f27ab6; --sig-hot: #ff6b6b;
+  /* 매체 색(뜻은 그대로) */
+  --m-audio: #2cc7c4; --m-image: #a888ff; --m-3d: #5aa9ff; --m-light: #f2b13a; --m-control: #f27ab6; --m-event: #b9e86a;
+  --r-x: 3px;
+  color-scheme: dark;
+}
+
+:root[data-theme=light] {
+  --bg: #f4f4f2;
+  --surface: #ffffff;
+  --raised: #f7f7f5;
+  --raised-2: #ececea;
+  --edge: #d9d9d6;
+  --text: #1b1c1e;
+  --text-hi: #000000;
+  --muted: #62656b;
+  --faint: #8f9298;
+  --focus: #1b1c1e;
+  --ink-rgb: 27 28 30;
+  --base-rgb: 255 255 255;
+  --line: rgb(27 28 30 / .09);
+  --line-strong: rgb(27 28 30 / .15);
+  --line-loud: rgb(27 28 30 / .26);
+  --line-hard: rgb(27 28 30 / .13);
+  --fill-1: rgb(27 28 30 / .035);
+  --fill-2: rgb(27 28 30 / .06);
+  --fill-3: rgb(27 28 30 / .09);
+  --material: rgb(255 255 255 / .96);
+  --surface-head: #ffffff;
+  --accent: #3a6ff0;
+  --accent-soft: rgb(58 111 240 / .12);
+  --on-accent: #ffffff;
+  --ring: 0 0 0 2px rgb(58 111 240 / .8);
+  --danger: #d93a3f;
+  --ok: #1f9d55;
+  --warn: #b97800;
+  --mock: #b97800;
+  --shadow-float: 0 0 0 1px rgb(27 28 30 / .12), 0 10px 30px rgb(0 0 0 / .12);
+  --screen: #f7f7f5;
+  --grid: #ececea;
+  --sig-audio: #0fa3a3; --sig-cv: #3a6ff0; --sig-pitch: #8a5cf0; --sig-gate: #d98a00; --sig-clock: #e0569b; --sig-hot: #e5484d;
+  --m-audio: #0f9a9a; --m-image: #8a5cf0; --m-3d: #2f7fe0; --m-light: #c98500; --m-control: #e0457f; --m-event: #5f9e12;
+  color-scheme: light;
+}
+
+html, body { background: var(--bg); color: var(--text); }
+
+/* 기본 단추: 눌러도 되는 것이 분명하게 — 1px 선 + 판 색 */
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)), :root .workstation .file-control {
+  background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+:root .workstation button:where(:not(.resize-edge, .dock-size, .free-panel-resize, .react-flow__controls-button)):hover:not(:disabled) { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-loud); }
+:root .workstation button.primary, :root .start-card button.primary { background: var(--text); color: var(--bg); box-shadow: inset 0 0 0 1px var(--text); }
+:root .workstation button:disabled { opacity: .45; }
+:root .workstation input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not(.knob-input),
+:root .workstation select, :root .workstation textarea { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+
+/* 위 막대 */
+:root .workspace-toolbar { background: var(--surface); border-bottom: 1px solid var(--edge); }
+.theme-toggle { color: var(--muted); }
+.theme-toggle:hover { color: var(--text); }
+
+/* 분절 버튼(보기 전환): 고른 칸 = 잉크색 판 */
+:root .workstation .segmented { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root .workstation .segmented button[aria-pressed="true"] { background: transparent; color: var(--bg); box-shadow: none; }
+:root .workstation .segmented .segmented-thumb { background: var(--text); }
+
+/* 떠 있는 것 */
+.context-menu, .cmdk-overlay [cmdk-root], .hint-tooltip { background: var(--material); color: var(--text); box-shadow: var(--shadow-float); }
+
+/* 스크롤 막대 */
+* { scrollbar-color: var(--line-loud) transparent; }
+
+/* 노드 판(React Flow): 두 테마 모두 우리 토큰 */
+.react-flow.dark, .react-flow.light {
+  --xy-background-color-default: var(--screen);
+  --xy-edge-stroke-default: var(--faint); --xy-edge-stroke-selected-default: var(--text);
+  --xy-connectionline-stroke-default: var(--muted);
+  --xy-background-pattern-dots-color-default: var(--edge); --xy-background-pattern-lines-color-default: var(--grid);
+  --xy-node-color-default: var(--text); --xy-node-border-default: 1px solid var(--edge); --xy-node-background-color-default: var(--surface);
+  --xy-minimap-background-color-default: var(--surface); --xy-minimap-node-background-color-default: var(--raised-2);
+  --xy-attribution-background-color-default: transparent;
+}

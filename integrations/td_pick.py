@@ -544,6 +544,19 @@ def experiment(base, find, root, chain, target, u, v, name):
                         p.expr = _REF.sub(lambda m: 'op(' + repr(made[_abs(folder, m.group(1))].name if _abs(folder, m.group(1)) in made else _abs(folder, m.group(1))) + ')', p.expr)
                 except Exception:
                     pass
+            # FAKE-TD-NET-01: a Select OP reads by path (TD does not wire across networks, so the person's picture reaches
+            # /cw_probe only through one). A copied Select must read the COPY of a copied step, or bypassing that step in
+            # the copy would change nothing and the share would wrongly read 0. Steps not copied are still read as originals.
+            for ref_name in _OP_REF_PARS:
+                ref_par = _par(o, ref_name)
+                if ref_par is None or _mode_of(ref_par) != 'constant':
+                    continue
+                read = _val(o, ref_name, None)
+                if getattr(read, 'path', None) in made:
+                    try:
+                        getattr(copy.par, ref_name).val = made[read.path].path
+                    except Exception:
+                        pass
         out = made[root]
         original = sample(find(root), u, v)
         before = sample(out, u, v)
@@ -565,6 +578,14 @@ def experiment(base, find, root, chain, target, u, v, name):
                 'delta': round(luma(before) - luma(after), 4), 'copyMatches': fits, 'copied': len(made), 'read': len(readers)}
     finally:
         comp.destroy()
+
+
+_OP_REF_PARS = ('top', 'chop', 'sop', 'dat')  # Select TOP/CHOP/SOP/DAT: the operator read by path
+
+
+def _mode_of(par):
+    mode = str(getattr(par, 'mode', '')).lower()
+    return next((n for n in ('expression', 'export', 'bind') if n in mode), 'constant')
 
 
 def _abs(folder, name):

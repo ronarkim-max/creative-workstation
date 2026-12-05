@@ -1,37 +1,7 @@
 import type { EdgeId, NodeId, Project } from '../model/types.ts'
-import { MOCK_FIXED_NODES, plan } from '../loop/plan.ts'
-import { mapperGain } from '../loop/control-graph.ts'
+import { plan, type Plan } from '../loop/plan.ts'
 
-export interface MockResult {
-  amount: number
-  speed: number
-  count: number
-  audioLevel: number
-  carrier: number
-}
-
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
-
-/** 안정 노드 ID + 파라미터 ID로 base 값을 읽는다. 노드/파라미터가 없거나 비정상 값이면 fallback. */
-const base = (project: Project, nodeId: NodeId, paramId: string, fallback: number): number => {
-  const v = project.composition.nodes[nodeId]?.params.find((p) => p.id === paramId)?.base
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
-}
-
-/** MOCK 시각화 값만 계산한다. 실제 오디오/DSP가 아니다. */
-export function deriveMock(project: Project): MockResult {
-  // mock math: control = Mapper 세기(control-graph의 mapperGain, 실제 소리와 같은 식); speed = baseSpeed*(0.25 + 1.5*control); audioLevel = control
-  // MOCK 그림은 연결을 따르지 않고 고정 이름 node-mapper를 읽는다(plan에 'MOCK, 이름으로 읽음'으로 보임, A6에서 제거)
-  const control = project.composition.nodes['node-mapper'] ? mapperGain(project, 'node-mapper') : 0
-  const baseSpeed = clamp(base(project, 'node-particle-motion', 'speed', 1), 0, 5)
-  return {
-    amount: control,
-    speed: clamp(baseSpeed * (0.25 + 1.5 * control), 0, 5),
-    count: Math.round(clamp(base(project, 'node-particle-motion', 'count', 400), 10, 2000)),
-    audioLevel: clamp(control, 0, 1),
-    carrier: clamp(base(project, 'node-audio-fm', 'carrier', 220), 20, 2000),
-  }
-}
+export { ORBIT_NODE, orbitOnResult, orbitSpeedAt, deriveOrbit, type OrbitResult } from '../loop/orbit.ts'
 
 /** 실제 그래프 역방향 탐색. 시작 노드 포함, 순서는 nodeOrder/edgeOrder 기준(결정적), 방문 집합으로 순환 종료. */
 export function upstream(project: Project, nodeId: string): { nodeIds: string[]; edgeIds: string[] } {
@@ -59,17 +29,14 @@ export function upstream(project: Project, nodeId: string): { nodeIds: string[];
 }
 
 /**
- * Q-06 (품질 감사 P1): 결과 화면이 실제로 읽는 노드와 그 방식. 여기 없는 노드는 구조에 있어도 결과에 반영되지 않는다
- * (지어서 반영하지 않음 — 구조 화면에 "결과에 아직 반영 안 됨"으로 보인다). 계산은 UCR-DESIGN-01의 `plan`(GUI·CLI 공통) 하나.
- *  - 'fixed': MOCK 결과가 고정된 노드 이름으로만 값을 읽음(연결과 상관없이)
- *  - 'wired': 연결대로 읽음(결과에 이어진 FM 소리 노드와 그 조절 Mapper, 3D 물체, 꽂은 움직임)
+ * Q-06 (품질 감사 P1): 결과 화면이 실제로 읽는 노드. 여기 없는 노드는 구조에 있어도 결과에 반영되지 않는다
+ * (구조 화면에 "결과에 아직 반영 안 됨"으로 보인다). 계산은 UCR-DESIGN-01의 `plan`(GUI·CLI 공통) 하나.
+ * MOCK-REMOVE-01: 전에는 'fixed'(고정 이름으로 읽음)도 있었다 — 이제 모두 연결대로('wired').
  */
-export function resultCoverage(project: Project): Map<NodeId, 'fixed' | 'wired'> {
-  const out = new Map<NodeId, 'fixed' | 'wired'>()
-  for (const n of plan(project).nodes) {
-    if (n.origin !== 'graph' || n.executors.length === 0) continue
-    const onlyMock = n.executors.length === 1 && n.executors[0] === 'mock-visual'
-    out.set(n.id, onlyMock && (MOCK_FIXED_NODES as readonly string[]).includes(n.id) ? 'fixed' : 'wired')
-  }
+export function resultCoverage(project: Project): Map<NodeId, 'wired'> { return coverageOf(plan(project)) }
+/** 이미 만든 실행 계획에서(구조 화면이 plan을 한 번만 돌리고 같이 씀 — PERF-GRAPH-01) */
+export function coverageOf(pl: Plan): Map<NodeId, 'wired'> {
+  const out = new Map<NodeId, 'wired'>()
+  for (const n of pl.nodes) if (n.origin === 'graph' && n.executors.length > 0) out.set(n.id, 'wired')
   return out
 }

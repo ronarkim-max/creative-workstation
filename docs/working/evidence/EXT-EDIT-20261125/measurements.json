@@ -1,0 +1,828 @@
+{
+ "blender": "ready blend-embed-1 5.3.0",
+ "scene": "LINK-PERFORMANCE-20261118/scene.blend.gz + human_edit.py prepare",
+ "work": "LINK-PERFORMANCE-20261118/2400-beats.json",
+ "rows": [
+  {
+   "kind": "gn-node-add-link",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-add",
+     "where": "CW_Branches · Math",
+     "adopted": true
+    },
+    {
+     "kind": "link-add",
+     "where": "CW_Branches · Math.Value → LeafGrow.Value",
+     "adopted": true
+    },
+    {
+     "kind": "link-add",
+     "where": "CW_Branches · Separate XYZ.X → Math.Value",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-add": {
+     "total": 1,
+     "adopted": 1
+    },
+    "link-add": {
+     "total": 2,
+     "adopted": 2
+    }
+   },
+   "adoptedOps": 3,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "gn-node-remove",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-remove",
+     "where": "CW_Branches · Lift",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-remove": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "gn-node-mute",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-mute",
+     "where": "CW_Branches · LeafGrow",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-mute": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "gn-node-setting",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-setting",
+     "where": "CW_Branches · LeafGrow · operation",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-setting": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "gn-node-move",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-move",
+     "where": "CW_Branches · Grid",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-move": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "modifier-add",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "modifier-add",
+     "where": "Branches · Subdivision",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "modifier-add": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "modifier-prop",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "modifier-prop",
+     "where": "Fast · Subdiv",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "modifier-prop": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "modifier-remove",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "modifier-remove",
+     "where": "Fast · Subdiv",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "modifier-remove": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "modifier-order",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "modifier-order",
+     "where": "Fast · Subdiv",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "modifier-order": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "modifier-toggle",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "modifier-toggle",
+     "where": "Fast · GeometryNodes",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "modifier-toggle": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "material-swap",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "material",
+     "where": "Branches · 칸 0",
+     "adopted": true
+    },
+    {
+     "kind": "material",
+     "where": "Fast · 칸 0",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "material": {
+     "total": 2,
+     "adopted": 2
+    }
+   },
+   "adoptedOps": 2,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "mat-node-input",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-input",
+     "where": "재질 Bark · Principled BSDF.Base Color",
+     "adopted": true
+    },
+    {
+     "kind": "node-input",
+     "where": "재질 Bark · Principled BSDF.Roughness",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-input": {
+     "total": 2,
+     "adopted": 2
+    }
+   },
+   "adoptedOps": 2,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "mat-node-add-link",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-add",
+     "where": "재질 Bark · Noise Texture",
+     "adopted": true
+    },
+    {
+     "kind": "link-add",
+     "where": "재질 Bark · Noise Texture.Color → Principled BSDF.Base Color",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-add": {
+     "total": 1,
+     "adopted": 1
+    },
+    "link-add": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 2,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "mat-node-setting",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-setting",
+     "where": "재질 Bark · Principled BSDF · distribution",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-setting": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "object-add-cube",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "object-add",
+     "where": "Cube",
+     "adopted": true
+    },
+    {
+     "kind": "modifier-add",
+     "where": "Cube · Bevel",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "object-add": {
+     "total": 1,
+     "adopted": 1
+    },
+    "modifier-add": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 2,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "object-add-empty",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "object-add",
+     "where": "Empty",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "object-add": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "object-remove-added",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "object-remove",
+     "where": "AppMarker",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "object-remove": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "visibility",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "visibility",
+     "where": "Fast",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "visibility": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "parent",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "parent",
+     "where": "Fast",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "parent": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "keys-location",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "animation",
+     "where": "물체 Branches · location[2]",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "animation": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 1,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "keys-material",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "node-input",
+     "where": "재질 Bark · Principled BSDF.Roughness",
+     "adopted": true
+    },
+    {
+     "kind": "animation",
+     "where": "재질 Bark · nodes[\"Principled BSDF\"].inputs[2].default_value[0]",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "node-input": {
+     "total": 1,
+     "adopted": 1
+    },
+    "animation": {
+     "total": 1,
+     "adopted": 1
+    }
+   },
+   "adoptedOps": 2,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "several",
+   "expected": "adopt",
+   "changes": [
+    {
+     "kind": "transform",
+     "where": "Fast · location",
+     "adopted": true
+    },
+    {
+     "kind": "modifier-prop",
+     "where": "Fast · Subdiv",
+     "adopted": true
+    },
+    {
+     "kind": "node-add",
+     "where": "CW_Branches · Math",
+     "adopted": true
+    },
+    {
+     "kind": "link-add",
+     "where": "CW_Branches · Math.Value → LeafGrow.Value",
+     "adopted": true
+    },
+    {
+     "kind": "link-add",
+     "where": "CW_Branches · Separate XYZ.X → Math.Value",
+     "adopted": true
+    },
+    {
+     "kind": "node-add",
+     "where": "재질 Bark · Noise Texture",
+     "adopted": true
+    },
+    {
+     "kind": "link-add",
+     "where": "재질 Bark · Noise Texture.Color → Principled BSDF.Base Color",
+     "adopted": true
+    }
+   ],
+   "tally": {
+    "transform": {
+     "total": 1,
+     "adopted": 1
+    },
+    "modifier-prop": {
+     "total": 1,
+     "adopted": 1
+    },
+    "node-add": {
+     "total": 2,
+     "adopted": 2
+    },
+    "link-add": {
+     "total": 3,
+     "adopted": 3
+    }
+   },
+   "adoptedOps": 7,
+   "left": 0,
+   "afterAdoptSameAsBlender": true,
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "mesh-edit",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "mesh-edit",
+     "where": "Branches",
+     "adopted": false,
+     "why": "메시 점·면을 직접 고친 것(Edit Mode)은 옮길 편집이 없어 옮기지 않음"
+    },
+    {
+     "kind": "mesh-edit",
+     "where": "Fast",
+     "adopted": false,
+     "why": "메시 점·면을 직접 고친 것(Edit Mode)은 옮길 편집이 없어 옮기지 않음"
+    }
+   ],
+   "tally": {
+    "mesh-edit": {
+     "total": 2,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 0,
+   "left": 2,
+   "everyLeftHasReason": true,
+   "sceneUntouched": true
+  },
+  {
+   "kind": "object-add-edited-mesh",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "object-add",
+     "where": "Cube",
+     "adopted": false,
+     "why": "이 메시는 앱이 만들 수 있는 기본 도형과 점이 달라 옮기지 않음(메시 자료를 지어내지 않음)"
+    }
+   ],
+   "tally": {
+    "object-add": {
+     "total": 1,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 0,
+   "left": 1,
+   "everyLeftHasReason": true,
+   "sceneUntouched": true
+  },
+  {
+   "kind": "object-remove-original",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "object-remove",
+     "where": "Fast",
+     "adopted": false,
+     "why": "앱이 더하지 않은 물체를 지우면 메시 자료를 정확히 되살릴 수 없어 옮기지 않음(앱이 더한 기본 도형만)"
+    }
+   ],
+   "tally": {
+    "object-remove": {
+     "total": 1,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 0,
+   "left": 1,
+   "everyLeftHasReason": true,
+   "sceneUntouched": true
+  },
+  {
+   "kind": "material-new",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "material",
+     "where": "Branches · 칸 0",
+     "adopted": false,
+     "why": "새 재질 데이터(Lichen)는 지금 장면에 없어 옮기지 않음"
+    },
+    {
+     "kind": "material",
+     "where": "Fast · 칸 0",
+     "adopted": false,
+     "why": "새 재질 데이터(Lichen)는 지금 장면에 없어 옮기지 않음"
+    },
+    {
+     "kind": "material-data",
+     "where": "재질 Lichen",
+     "adopted": false,
+     "why": "새 재질 데이터(또는 그 안쪽 그룹)는 옮기지 않음"
+    }
+   ],
+   "tally": {
+    "material": {
+     "total": 2,
+     "adopted": 0
+    },
+    "material-data": {
+     "total": 1,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 0,
+   "left": 3,
+   "everyLeftHasReason": true,
+   "sceneUntouched": true
+  },
+  {
+   "kind": "gn-zone-add",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "node-add",
+     "where": "CW_Branches · Repeat Input",
+     "adopted": false,
+     "why": "이 종류(GeometryNodeRepeatInput) 노드는 앱 편집으로 더하지 않음(영역·그룹 노드·그룹 입출력 · 재질의 이미지·램프·곡선)"
+    }
+   ],
+   "tally": {
+    "node-add": {
+     "total": 1,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 0,
+   "left": 1,
+   "everyLeftHasReason": true,
+   "sceneUntouched": true
+  },
+  {
+   "kind": "driver",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "transform",
+     "where": "Fast · rotation",
+     "adopted": true
+    },
+    {
+     "kind": "driver",
+     "where": "object Fast · rotation_euler[2]",
+     "adopted": false,
+     "why": "드라이버(식·변수)는 옮기지 않음 — 식은 그대로 두고 알림"
+    }
+   ],
+   "tally": {
+    "transform": {
+     "total": 1,
+     "adopted": 1
+    },
+    "driver": {
+     "total": 1,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 1,
+   "left": 1,
+   "afterAdoptSameAsBlender": false,
+   "stillDifferent": [
+    "driver object Fast · rotation_euler[2]"
+   ],
+   "measureDiffVsBlender": 0,
+   "undoSameAsBefore": true,
+   "undoDocumentSame": true,
+   "everyLeftHasReason": true
+  },
+  {
+   "kind": "light-add",
+   "expected": "refuse",
+   "changes": [
+    {
+     "kind": "object-add",
+     "where": "Point",
+     "adopted": false,
+     "why": "이 종류(LIGHT) 물체는 앱 편집으로 만들 수 없어 옮기지 않음"
+    }
+   ],
+   "tally": {
+    "object-add": {
+     "total": 1,
+     "adopted": 0
+    }
+   },
+   "adoptedOps": 0,
+   "left": 1,
+   "everyLeftHasReason": true,
+   "sceneUntouched": true
+  }
+ ],
+ "totals": {
+  "kinds": 29,
+  "adoptKinds": 22,
+  "adoptedFully": 22,
+  "adoptedMaxMeasureDiff": 0,
+  "undoBack": 22,
+  "refuseKinds": 7,
+  "refusedWithReason": 7
+ }
+}

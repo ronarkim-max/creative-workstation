@@ -13,6 +13,7 @@ import type { NodeId, Project } from '../model/types.ts'
 import type { ObjectSelection } from './object.ts'
 import { particlePos, shapeLayout } from './object.ts'
 import type { SimLive } from './sim-live.ts'
+import { pickPushCpu } from './push-pick.ts'
 import { SHELL, formLayout, project3d, shellDir, vertexWorld, type FormSceneView } from './form3d.ts'
 
 export const AMBIG_PX = 6
@@ -20,7 +21,7 @@ export const AMBIG_PX = 6
 export interface PickCandidate {
   /** 같은 목록 안에서 유일한 열쇠 */
   key: string
-  kind: 'shape' | 'particle' | 'sim' | 'surface'
+  kind: 'shape' | 'particle' | 'sim' | 'surface' | 'push'
   /** 사람이 읽는 이름(종류 · 번호) */
   label: string
   /** 그것을 만든 노드 */
@@ -51,6 +52,9 @@ export function candidates2D(project: Project, count: number, phase: number, sim
     for (const [id, { sim: s, key }] of sim.entries) for (let i = 0; i < s.count; i++) { const d = Math.hypot(s.x[i]! * width - x, s.y[i]! * height - y); if (d <= bd) { bd = d; best = { id, key, i } } }
     if (best) out.push({ key: `sim:${best.id}:${best.i}`, kind: 'sim', label: `실제 입자 #${best.i}`, nodeId: best.id, nodeLabel: nodeLabel(project, best.id), dist: bd, sel: { particles: [], shapes: [], sim: [{ nodeId: best.id, key: best.key, indices: [best.i] }] } })
   }
+  // #118 밀어내기 입자(CPU 길 — 장부에 배열이 있을 때만. GPU 길은 그 조각을 비동기로 읽어 따로 고름 — 목록에 안 섞음, ASSUMPTION I118-PICK-ORDER)
+  const pp = sim ? pickPushCpu(sim, project, x, y, width, height, radiusPx) : null
+  if (pp) out.push({ key: `push:${pp.pick.nodeId}:${pp.pick.id}`, kind: 'push', label: `밀어내기 입자 #${pp.pick.id}`, nodeId: pp.pick.nodeId, nodeLabel: nodeLabel(project, pp.pick.nodeId), dist: pp.dist, sel: { particles: [], shapes: [], push: [pp.pick] } })
   return out
 }
 

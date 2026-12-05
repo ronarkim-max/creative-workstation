@@ -1,0 +1,19 @@
+[package]
+name = "cw-form3d"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "RUST-FORM-01: Renat Table 3D 형태 표면 단계(form3d.ts SurfaceForm.step)의 Rust 판 — 같은 순서·같은 연산(실험, 기본은 JS)"
+license = "UNLICENSED"
+
+[lib]
+crate-type = ["rlib"]  # wasm은 build-wasm.sh가 cdylib로
+
+[dependencies]
+cw-particles = { path = "../rust-particles" }  # fdlibm 옮긴 판(네이티브 시험) · 같은 ABI 꼴
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

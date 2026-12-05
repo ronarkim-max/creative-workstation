@@ -30,7 +30,7 @@ describe('pull 병합(3-way)', () => {
     const { base, ours, theirs } = setup()
     const items = mergePlan(base, D(ours), D(theirs))
     expect(items.map((i) => `${i.kind}:${i.label}:${i.conflict}`).sort()).toEqual([
-      'edge-remove:Mapper.out → Audio FM (Mock).mod:false', 'node-add:Sensor 2:false', 'param:Audio FM (Mock) · ' + base.composition.nodes['node-audio-fm']!.params[0]!.label + ':true', 'param:Mapper · Amount:false',
+      'edge-remove:Mapper.out → Audio FM.mod:false', 'node-add:Sensor 2:false', 'param:Audio FM · ' + base.composition.nodes['node-audio-fm']!.params[0]!.label + ':true', 'param:Mapper · Amount:false',
     ].sort())
   })
   it('기본(충돌은 원래 유지)으로 합치면 자동 항목만 들어가고 원래 값은 그대로, 실행 취소 1번', () => {

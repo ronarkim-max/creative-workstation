@@ -10,7 +10,7 @@ import type { GraphNode, MotionMaterial, Project } from '../model/types.ts'
 import { seededRandom } from './signal.ts'
 import type { LibraryItem } from './library.ts'
 
-export const SHAPE_KIND_LABEL = '3D Shape (Mock)'
+export const SHAPE_KIND_LABEL = '3D Shape'
 export const FRAGMENT_PARAMS = { strength: 'strength', novelty: 'novelty', on: 'on' } as const
 
 export const isFragment = (n: GraphNode | undefined): n is GraphNode & { material: MotionMaterial } => !!n && n.kind === 'source' && n.material?.kind === 'motion'
@@ -42,7 +42,7 @@ export function motionFromItem(item: LibraryItem): MotionMaterial {
 
 export function shapeNode(id: string): GraphNode {
   return {
-    id, kind: 'visual', label: SHAPE_KIND_LABEL, mock: true,
+    id, kind: 'visual', label: SHAPE_KIND_LABEL, mock: false,
     ports: [
       { id: 'motion', label: 'Motion', direction: 'in', domain: 'control', accepts: 'multi', combine: 'control-sum' },
       { id: 'out', label: 'Image', direction: 'out', domain: 'image' },
@@ -61,7 +61,7 @@ const clampTo = (v: number, lo: number, hi: number, fallback: number) => Number.
 
 export function fragmentNode(id: string, material: MotionMaterial, settings?: Partial<PlugSettings>): GraphNode {
   return {
-    id, kind: 'source', label: `움직임: ${material.sourceName}`.slice(0, 120), mock: true,
+    id, kind: 'source', label: `움직임: ${material.sourceName}`.slice(0, 120), mock: false,
     ports: [{ id: 'motion', label: 'Motion', direction: 'out', domain: 'control' }],
     params: [
       { id: FRAGMENT_PARAMS.strength, label: '세기', base: clampTo(settings?.strength ?? 1, 0, 2, 1), min: 0, max: 2 },

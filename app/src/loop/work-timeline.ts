@@ -1,6 +1,6 @@
 /**
  * RESULT-TIMELINE-01(사용자 2026-11-08 "결과 창에 타임라인" · 답 "평소엔 숨김, 필요할 때 나타남"): 결과 창에서 작품 시간을 고르기.
- * 작품 시간은 그 프로그램이 센다(세계수 시험 = TD tree_clock, tree_ctrl의 playing·rate·seek·seekid). 앱은 그 값만 바꾼다 — 같은 시계를 앱이 따로 세지 않음(DEDUP).
+ * 작품 시간은 그 프로그램이 센다(TD의 tree_clock, tree_ctrl의 playing·rate·seek·seekid). 앱은 그 값만 바꾼다 — 같은 시계를 앱이 따로 세지 않음(DEDUP).
  * 이 파일은 받은 실제 구조에서 시계 자리를 찾고, 보낼 값을 만든다(화면 없이 시험됨).
  */
 import type { TdOp, TdStructure } from './td-structure.ts'
@@ -38,7 +38,7 @@ export function findWorkClock(s: TdStructure | null): WorkClock | null {
   return { ctrlPath: ctrl.path, clockPath: clock.path, par, cycle: Math.max(1, constValue(ctrl, idx.cycle!, 120)), playing: constValue(ctrl, idx.playing!, 0) >= 0.5, seekid: constValue(ctrl, idx.seekid!, 0) }
 }
 
-/** 세계수 시험의 자람 곡선(tree_td.py tree_base growth와 같은 식) — 단계 이름 표시용 */
+/** 자람 곡선(TD 쪽 시계 작품이 쓰는 식과 같음) — 단계 이름 표시용 */
 export function growthAt(t: number, cycle: number): number {
   const p = ((t % cycle) + cycle) % cycle / cycle
   if (p >= 0.92) return Math.max(0, 1 - (p - 0.92) / 0.08) ** 2
@@ -46,7 +46,7 @@ export function growthAt(t: number, cycle: number): number {
   return (u * u * (3 - 2 * u)) ** 1.6
 }
 export const STAGES = [
-  { label: '씨앗', from: 0 }, { label: '새싹', from: 0.12 }, { label: '나무', from: 0.45 }, { label: '세계수', from: 0.8 }, { label: '시듦', from: 0.92 },
+  { label: '씨앗', from: 0 }, { label: '새싹', from: 0.12 }, { label: '나무', from: 0.45 }, { label: '다 자람', from: 0.8 }, { label: '시듦', from: 0.92 },
 ] as const
 export function stageAt(t: number, cycle: number): string {
   const p = ((t % cycle) + cycle) % cycle / cycle

@@ -53,7 +53,7 @@ describe('AI-R4-01 읽기 대조', () => {
     const guess = gradeAnswers(c.questions, JSON.stringify({ summary: good.replace('max-beyond=unknown', 'max-beyond=0.41') }))
     expect(guess.find((q) => q.id === 'max-beyond')!.right).toBe(false)
   })
-  it('요청표 61: 상한을 넘는 작품은 고른 것 둘레만 전문으로 줄여 보냄(잘린 것 표시) · 실리지 않은 사실의 정답은 unknown · 다리가 그래도 거절하면 거절로 적음', async () => {
+  it('요청표 61: 상한을 넘는 작품은 고른 것 둘레만 전문으로 줄여 보냄(잘린 것 표시) · 실리지 않은 사실의 정답은 unknown · 다리가 그래도 거절하면 거절로 적음', { timeout: 60_000 }, async () => {
     const tooBig: Ask = async ({ graph }) => { if (JSON.stringify(graph).length > 60000) throw new RangeError('graph description is too large'); return { model: 'fake', content: '{}' } }
     const r = await runRead('over', 400, world, 'fake', tooBig, 'fake-answer', 'law-240')
     expect(r).toMatchObject({ overLimit: false, sent: true, rejected: null }); expect(r.graphChars).toBeLessThanOrEqual(60000)

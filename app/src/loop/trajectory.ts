@@ -40,6 +40,8 @@ import { probeProject, probeValues, type PortProbe } from './port-run.ts'
 import { isSimNode, simSettings } from './particles.ts'
 import { isFormNode } from './form3d.ts'
 import { isOscNode } from './oscillators.ts'
+import { isPushNode } from './push-node.ts'
+import { pushAtOf, pushRecord } from './push-traj.ts'
 import { isExprVoice, renderExprVoice } from './expr-voice.ts'
 import { exprParsed } from '../model/expr.ts'
 import type { AudioTapStore, ExprVoiceState } from './audio-selection.ts'
@@ -67,7 +69,7 @@ export interface SocketTrack { key: string; nodeId: NodeId; portId: string; labe
 export interface ExternalTrack { nodeId: NodeId; label: string; values: (number | null)[]; js?: string }
 /** 상태 슬롯 하나의 그 순간 기록(STATE-01 슬롯 판 · 열쇠 · 숨은 상태) — 반올림 없음 */
 export interface StateRecord {
-  nodeId: NodeId; slot: string; kind: 'sim' | 'form' | 'osc' | 'expr'
+  nodeId: NodeId; slot: string; kind: 'sim' | 'form' | 'osc' | 'expr' | 'push'
   slotVersion: number; key: string; seed?: number; clockId: 'result'; t: number
   data: number[][]; scalars: Record<string, number>; rounding: 0
   /** 담지 못한 숨은 상태(있으면 그 노드는 같은 출력을 보장 못 함 — 비교가 말함) */
@@ -120,7 +122,7 @@ export interface FragmentTrajectory {
   hash: string
 }
 
-const statefulKind = (n: GraphNode | undefined): StateRecord['kind'] | null => isSimNode(n) ? 'sim' : isFormNode(n) ? 'form' : isOscNode(n) ? 'osc' : isStatefulExpr(n) ? 'expr' : null
+const statefulKind = (n: GraphNode | undefined): StateRecord['kind'] | null => isPushNode(n) ? 'push' : isSimNode(n) ? 'sim' : isFormNode(n) ? 'form' : isOscNode(n) ? 'osc' : isStatefulExpr(n) ? 'expr' : null
 const slotOf = (n: GraphNode, fallback: string) => { const s = n.state?.[0]; return { slot: s?.id ?? fallback, version: s?.version ?? 0 } }
 
 /** 지금 장부의 그 노드들 상태를 **반올림 없이** 꺼낸다(숨은 상태는 hidden에) */
@@ -129,6 +131,7 @@ export function captureState(book: SimLive, p: Project, ids: Iterable<NodeId> = 
   for (const id of ids) {
     const n = p.composition.nodes[id], kind = statefulKind(n)
     if (!n || !kind) continue
+    if (kind === 'push') { const r = pushRecord(book, n, id, t); if (r) out.push(r); continue }
     if (kind === 'sim') {
       const e = book.entries.get(id); if (!e) continue
       const st = simSettings(n), { slot, version } = slotOf(n, 'particles')
@@ -189,6 +192,7 @@ export class TrajectoryRecorder implements StepRecorder {
     for (const [id, e] of book.entries) now.set(id, e.sim)
     for (const [id, e] of book.forms) now.set(id, e.form)
     for (const [id, e] of book.oscs) now.set(id, e.osc)
+    for (const [id, e] of book.pushes) now.set(id, e.life)
     for (const [id, o] of now) { const was = this.objs.get(id); if (was !== o) { fresh = true; if (was) this.invalidations.push({ seq: tick.seq, t: tick.t, nodeId: id, why: '상태가 처음부터 다시 생김(멈춤·다시 시작·열쇠 변경)' }) } }
     for (const id of this.objs.keys()) if (!now.has(id)) this.invalidations.push({ seq: tick.seq, t: tick.t, nodeId: id, why: '상태 노드가 결과에서 빠짐' })
     this.objs = now
@@ -409,7 +413,7 @@ export function trajectoryProblems(v: unknown): string[] {
   tracks('소켓 기록', o.sockets, (x) => isStr(x.nodeId) && isStr(x.portId) && ['recorded', 'reconstructed', 'not-available'].includes(x.status as string))
   tracks('바깥 입력 기록', o.externals, (x) => isStr(x.nodeId))
   tracks('원래 출력', o.outputs, (x) => isStr(x.key) && isStr(x.nodeId))
-  const stateOk = (arr: unknown) => Array.isArray(arr) && arr.every((s) => typeof s === 'object' && s !== null && isStr((s as StateRecord).nodeId) && ['sim', 'form', 'osc', 'expr'].includes((s as StateRecord).kind) && isStr((s as StateRecord).key) && Array.isArray((s as StateRecord).data) && (s as StateRecord).data.every((a) => Array.isArray(a) && a.every(isNum)) && typeof (s as StateRecord).scalars === 'object' && Object.values((s as StateRecord).scalars ?? {}).every(isNum) && Array.isArray((s as StateRecord).hidden))
+  const stateOk = (arr: unknown) => Array.isArray(arr) && arr.every((s) => typeof s === 'object' && s !== null && isStr((s as StateRecord).nodeId) && ['sim', 'form', 'osc', 'expr', 'push'].includes((s as StateRecord).kind) && isStr((s as StateRecord).key) && Array.isArray((s as StateRecord).data) && (s as StateRecord).data.every((a) => Array.isArray(a) && a.every(isNum)) && typeof (s as StateRecord).scalars === 'object' && Object.values((s as StateRecord).scalars ?? {}).every(isNum) && Array.isArray((s as StateRecord).hidden))
   if (!stateOk(o.state)) out.push('상태 기록이 깨짐')
   if (o.end !== undefined) { const e = o.end as { t?: unknown; state?: unknown } | null; if (!e || typeof e !== 'object' || !isNum(e.t) || !stateOk(e.state)) out.push('뜯은 순간 상태 기록이 깨짐') }
   const frag = o.fragment as { nodes?: unknown; fingerprint?: unknown } | undefined
@@ -533,6 +537,7 @@ function* replaySteps(traj: FragmentTrajectory, ruleJson: string, closure: Pick<
     warnings.push(n?.js && jsOk(e.nodeId, n.js.source) ? `${e.label}: 자유 코드는 다시 실행하지 않고 그때 실제로 나간 값(기록)으로 돌림 — ${shape}` : `${e.label}: 자유 코드 글이 바뀌어(또는 없어) 기록된 값을 쓸 수 없음 — 0으로(다시 계산하지 않음 · ${shape})`)
   }
   book.prepare(project)
+  book.pushAt = pushAtOf(traj, () => k)
   const budget = { left: opts.rngBudget ?? RNG_BUDGET }
   const stateRes: TrajectoryReplay['state'] = []
   const useState = edits.useState !== false

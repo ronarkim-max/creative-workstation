@@ -1,6 +1,6 @@
 /**
- * 음악 소리 엔진(MUSIC-V1). **바깥을 가져오지 않는 함수 하나** — 실시간 처리기(cw-music, AudioWorklet)는 이 함수의 글(toString)을 그대로 싣고,
- * WAV 내보내기·시험(Node)은 이 함수를 그대로 부른다 → 듣는 소리와 내보내는 소리가 같은 코드.
+ * 음악 소리 엔진(MUSIC-V1). 실시간 처리기(cw-music, AudioWorklet)와 WAV 내보내기·시험(Node)이 이 함수를 그대로 부른다 → 듣는 소리와 내보내는 소리가 같은 코드.
+ * 박 원점·템포는 그 프레임에(music-timing.ts).
  *
  * 입력:
  *  - graph(g): 트랙·모듈·믹서(app/music-graph.ts가 작품에서 만든 숫자 표). 바꾸면 같은 트랙·같은 모듈 ID의 상태(보이스·지연선)는 이어 씀.
@@ -18,16 +18,19 @@
  *  설정은 graph(g).masterCfg. 주지 않으면(옛 호출) 예전처럼 늘 부드러운 한계(0.8부터 1.0으로 접힘 — 리미터가 아니라 클리퍼). 넘친 샘플 수를 보고.
  *  앱 듣기 보호(볼륨 상한·리미터)는 실시간 길에서 따로 지난다.
  */
+import { musicAhead } from './music-ahead.ts'
 import { musicFx } from './music-fx.ts'
+import { blamp4, blep, blep4 } from './music-osc-aa.ts'
 import { rackExtras } from './rack-extras.ts'
+import { pdIo } from './music-pd-io.ts'
+import { segTimeline } from './music-timing.ts'
 
 // oxlint-disable-next-line max-lines-per-function
 // oxlint-disable-next-line no-explicit-any
 export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: number) => any) | null, makeMaster?: ((sr: number) => any) | null, makeDrive?: () => any) {
   const RK = makeRack ? makeRack(sampleRate) : null
   const MS = makeMaster ? makeMaster(sampleRate) : null
-  // 드라이브 커널(ADAA·반대역 오버샘플링 — drive-dsp.ts의 driveDsp). 랙처럼 밖에서 넘겨받음(이 함수는 바깥을 가져오지 않음).
-  // 실시간(cw-music)·WAV(renderMusic) 두 길은 반드시 넘김(시험이 확인). 넘기지 않고 부르면(일부 단위 시험) 드라이브는 예전 식(ADAA 끔·1×)으로만 돎.
+  // 드라이브 커널(ADAA·반대역 오버샘플링 — drive-dsp.ts의 driveDsp). 랙처럼 밖에서 넘겨받음. 실시간·WAV 두 길은 반드시 넘김(시험이 확인) — 안 넘기면 예전 식(ADAA 끔·1×).
   const DR = makeDrive ? makeDrive() : null
   const SR = sampleRate, TAU = Math.PI * 2, PPQ = 3840
   /** 조절 신호(LFO·엔벨로프·S&H·팔로워)·믹서 덩어리 길이(프레임) — 절대 프레임 격자. 처리기 블록과 무관(MUSIC-PRO 1) */
@@ -36,6 +39,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   const SUB = 32, RAMP_T = 0.005 // 조절 격자(프레임) · 값 램프 시간 상수(초)
   /** 박자 나눔(LFO 동기·딜레이 박자) — 블록마다 배열을 새로 만들지 않게 한 번만 */
   const DIVS = [4, 2, 1, 0.5, 0.25, 0.125, 2 / 3, 1 / 3, 1 / 6, 1.5, 0.75]
+  const IO = pdIo((id) => samples.get(id) ?? null, (f) => seg.tick / PPQ + ((f - seg.frame) * bpm) / (60 * SR), () => bpm / (60 * SR)) // RUE P1-io: 트랙 소리 → Pd [adc~] · Pd [dac~ 3..] · D3 녹음 자산
   const FX = musicFx(SR, DR) // 체인 효과(필터·VCA·드라이브·딜레이·리버브) — music-fx.ts(파일 크기 상한 · 책임별 나눔)
   /** 모듈 상태: 조절원(LFO·엔벨로프·S&H·팔로워)은 여기, 체인 효과는 music-fx */
   const fxState = (type: string) => {
@@ -45,9 +49,9 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     if (type === 'follower') return { env: 0, val: 0 }
     return FX.fxState(type)
   }
-  const renderFx = (m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) => FX.renderFx(m, L, R, o, n, bpm)
+  const renderFx = (m: Mod, L: Float32Array, R: Float32Array, o: number, n: number) => FX.renderFx(m, L, R, o, n, bpm, frame + o)
   // ------------------------------------------------------------ 큐(고정 크기 · 프레임 순)
-  type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number }
+  type Ev = { f: number; k: number; tr: number; id: number; g: number; p: number; v: number; m: number; pi: number; val: number; own: number; rnd: number; seq: number; d: number }
   const q: Ev[] = []
   let seq = 0, frame = 0
   const stats = { missed: 0, late: 0, overflow: 0, stale: 0, clipped: 0, applied: 0 }
@@ -62,17 +66,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   const mtof = (p: number) => 440 * Math.pow(2, (p - 69) / 12)
   const toUnit = (v: number, lo: number, hi: number, log: number) => (hi === lo ? 0 : log && lo > 0 ? Math.log(v / lo) / Math.log(hi / lo) : (v - lo) / (hi - lo))
   const fromUnit = (u: number, lo: number, hi: number, log: number) => { const x = clamp(u, 0, 1); return log && lo > 0 ? lo * Math.pow(hi / lo, x) : lo + x * (hi - lo) }
-  const blep = (t: number, dt: number) => { if (t < dt) { const x = t / dt; return x + x - x * x - 1 } if (t > 1 - dt) { const x = (t - 1) / dt; return x * x + x + x + 1 } return 0 }
-  // 4차 B-spline PolyBLEP·BLAMP(4샘플 폭 — 불연속 앞뒤 2샘플). 식: 3차(4차 = 차수+1) B-spline B(x)를 적분한 띠 제한 계단 − 이상 계단의 잔차.
-  // B(x) = 2/3 − x² + |x|³/2 (|x|<1), (2−|x|)³/6 (1≤|x|<2). 잔차 R(x) = ∫B − H(x)는 홀함수, R(−x) = g(x) (x∈[0,2)):
-  // g(x) = 1/2 − 2x/3 + x³/3 − x⁴/8 (x<1), (2−x)⁴/24. 이를 한 번 더 적분한 BLAMP 잔차 Q(x)는 짝함수:
-  // h(x) = 7/30 − x/2 + x²/3 − x⁴/12 + x⁵/40 (x<1), (2−x)⁵/120. 근거: Välimäki·Pekonen·Nam, JASA 131(1) 2012(B-spline PolyBLEP NI=4) ·
-  // Esqueda·Välimäki·Bilbao, DAFx 2016(BLAMP). 식은 직접 유도 — 개발 때 수치로 검산(g′ = −B, h′ = −g, x=1에서 g=1/24·h=1/120로 이어짐, x=2에서 0). 출력 성질은 loop/music-osc-aa.test.ts.
-  // blep4는 예전 blep와 같은 부호·배율(= 2R: 톱니의 −2 계단을 빼는 꼴)이라 그대로 바꿔 끼움.
-  const g4 = (x: number) => (x < 1 ? 0.5 - (2 * x) / 3 + (x * x * x) / 3 - (x * x * x * x) / 8 : ((2 - x) * (2 - x) * (2 - x) * (2 - x)) / 24)
-  const h4 = (x: number) => { if (x < 1) { const x2 = x * x; return 7 / 30 - x / 2 + x2 / 3 - (x2 * x2) / 12 + (x2 * x2 * x) / 40 } const u = 2 - x; return (u * u * u * u * u) / 120 }
-  const blep4 = (t: number, dt: number) => { let r = 0; const w = dt + dt; if (t < w) r -= 2 * g4(t / dt); if (t > 1 - w) r += 2 * g4((1 - t) / dt); return r }
-  const blamp4 = (t: number, dt: number) => { let r = 0; const w = dt + dt; if (t < w) r += h4(t / dt); if (t > 1 - w) r += h4((1 - t) / dt); return r }
   let rngState = 0x9e3779b9
   const rng = () => { rngState ^= rngState << 13; rngState ^= rngState >>> 17; rngState ^= rngState << 5; return ((rngState >>> 0) / 4294967296) * 2 - 1 }
 
@@ -101,12 +94,14 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     eff: number[]; lock: number[]; lockOwn: number[]; modSum: number[]; it: number[]; smU: number[]; ramp: number[]; tgt: number[]; sample: string; targets: { mi: number; pi: number; amount: number }[]; source: number
     voices: any[]; st: any; out: number; outPrev: number
   }
-  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
+  type Track = { id: string; slot: number; mods: Mod[]; inst: Mod | null; rack: any; gain: number; gainCur: number; pan: number; send: number; audible: boolean; micMute: boolean; micFed: boolean; micGate: boolean; L: Float32Array; R: Float32Array; peak: number; peakPrev: number; pkGrid: number; held: number }
+  const MRC = new Float64Array([NaN, NaN]) // 마스터·리턴 글라이드(닫힘 let 실수는 수 상자)
   let tracks: Track[] = [], ret: Mod[] = [], retLevel = 1, master = 1, bpm = 120, seg = { tick: 0, frame: 0 }
-  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128)
+  const TL = segTimeline(), syncT = (f: number) => { const x = TL.at(f); seg = x; bpm = x.bpm } // STIME-01 music-timing.ts
+  let busL = new Float32Array(128), busR = new Float32Array(128), sendL = new Float32Array(128), sendR = new Float32Array(128), bypL = new Float32Array(128), bypR = new Float32Array(128), mxL = new Float64Array(128), mxR = new Float64Array(128)
   let bufferGrows = 0
   /** 내부 블록 버퍼를 n 이상으로(커질 때만 새로 — 그 횟수를 셈). 처리기는 시작할 때 renderQuantumSize로 미리 부름 */
-  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } } }
+  const ensure = (n: number) => { if (busL.length < n) { bufferGrows++; busL = new Float32Array(n); busR = new Float32Array(n); sendL = new Float32Array(n); sendR = new Float32Array(n); bypL = new Float32Array(n); bypR = new Float32Array(n); mxL = new Float64Array(n); mxR = new Float64Array(n); for (const t of tracks) { t.L = new Float32Array(n); t.R = new Float32Array(n) } IO.size(n) } }
   const P = (m: Mod, name: string) => { const i = m.names.indexOf(name); return i < 0 ? 0 : m.eff[i]! }
 
   function newVoice(type: string) {
@@ -141,20 +136,26 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     for (const t of tracks) { oldT.set(t.id, t); for (const m of t.mods) old.set(m.id, m) }
     for (const m of ret) old.set(m.id, m)
     const n = busL.length
+    let flushRet = false
     tracks = g.tracks.map((t: any, slot: number) => {
       const p = oldT.get(t.id)
-      const mods = t.chain.map((x: any) => buildMod(x, old))
-      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
+      // D3 M1: 마이크 문 — 막힌 트랙(micGate)은 이 블록부터 0(램프 없이) · 허락 뒤 거두면 리턴(딜레이·잔향) 꼬리도 비움 · 막힌 채 마이크 길에서 빠지면(reset) 그 트랙 Pd·효과를 새로 지어 속 원음을 비움
+      //   (만든 뒤 칸을 다시 쓰지 않고 처음부터 정함 — 고쳐 쓰면 V8이 그 칸을 바뀌는 값으로 보아 소리 길에서 할당이 생김: pd-io-alloc)
+      const gate = t.micGate === true, reset = !gate && !!p && p.micGate && t.micFed !== true
+      if (gate && p && p.micFed && !p.micGate && p.send > 0) flushRet = true
+      const mods = t.chain.map((x: any) => buildMod(x, reset ? new Map() : old))
+      const tr: Track = { id: t.id, slot, mods, inst: null, rack: t.rack && RK ? RK.build(t.rack, p && !reset ? p.rack : null, (id: string) => samples.get(id) ?? null) : null, gain: t.gain, gainCur: gate || reset ? 0 : p ? p.gainCur : t.audible ? t.gain : 0, pan: t.pan, send: t.send, audible: !!t.audible && !gate, micMute: t.micMute === true, micFed: t.micFed === true, micGate: gate, L: p ? p.L : new Float32Array(n), R: p ? p.R : new Float32Array(n), peak: 0, peakPrev: p ? p.peakPrev : 0, pkGrid: p ? p.pkGrid : 0, held: p ? p.held : 0 }
       tr.inst = mods.find((m: Mod, i: number) => t.chain[i].role === 'inst' && !m.bypass) ?? null
       // 바이패스된 음원 · 들리지 않게 된 트랙: 걸린 음을 놓음
       for (const m of mods) if ((m.bypass || !tr.audible) && m.voices.length) for (const v of m.voices) if (v.on) v.env.stage = 5
       return tr
     })
-    ret = g.ret.chain.map((x: any) => buildMod(x, old)); retLevel = g.ret.level; master = g.master; bpm = g.bpm
+    IO.plan(tracks, n)
+    ret = g.ret.chain.map((x: any) => buildMod(x, flushRet ? new Map() : old)); retLevel = g.ret.level; master = g.master; if (MRC[0] !== MRC[0]) { MRC[0] = master; MRC[1] = retLevel }
     for (const t of tracks) for (const m of t.mods) { smooth(m, 0); computeEff(m) } // 고르는 값·정수는 바로 · 연속 값은 램프 시작(아직 움직이지 않음)
     for (const m of ret) { smooth(m, 0); computeEff(m) }
     if (MS) MS.set(g.masterCfg ?? { clipOn: true, clipAt: 0.8, clipW: 0.2, limOn: false })
-    if (g.seg) seg = g.seg
+    TL.set({ ...(g.seg ?? seg), bpm: g.bpm }, frame); syncT(frame)
     // 지워진 트랙 슬롯을 가리키던 이벤트는 버림(트랙 ID → 새 슬롯)
     const slotOf = new Map<string, number>(tracks.map((t) => [t.id, t.slot]))
     const remap: number[] = (g.prevIds || []).map((id: string) => slotOf.get(id) ?? -1)
@@ -165,7 +166,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function events(list: any[]) {
     for (const x of list) {
       if (q.length >= QCAP) { stats.overflow++; continue }
-      const e: Ev = { f: x.f, k: x.k, tr: x.tr, id: x.id ?? -1, g: x.g ?? -1, p: x.p ?? 60, v: x.v ?? 1, m: x.m ?? -1, pi: x.pi ?? -1, val: x.val ?? 0, own: x.own ?? -1, rnd: x.rnd ?? 0, seq: seq++ }
+      const e: Ev = { f: x.f, k: x.k, tr: x.tr, id: x.id ?? -1, g: x.g ?? -1, p: x.p ?? 60, v: x.v ?? 1, m: x.m ?? -1, pi: x.pi ?? -1, val: x.val ?? 0, own: x.own ?? -1, rnd: x.rnd ?? 0, seq: seq++, d: 0 }
       let lo = 0, hi = q.length
       while (lo < hi) { const mid = (lo + hi) >> 1; if (ord(q[mid]!, e) <= 0) lo = mid + 1; else hi = mid }
       q.splice(lo, 0, e)
@@ -178,7 +179,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     q.length = w
   }
   function stop() {
-    q.length = 0
+    q.length = 0; TL.clear()
     for (const t of tracks) {
       for (const m of t.mods) {
         for (const v of m.voices) if (v.on) v.env.stage = 5
@@ -200,7 +201,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       else if (m.type === 'lfo' && P(m, 'reset') > 0.5) m.st.ph = P(m, 'phase')
     }
     t.held++
-    if (t.rack) { if (t.audible) RK.noteOn(t.rack, e.id, e.p, e.v); return }
+    if (t.rack) { if (t.audible && !e.d) RK.noteOn(t.rack, e.id, e.p, e.v); return }
     const inst = t.inst
     if (!inst || !t.audible) return
     if (inst.type === 'sampler') {
@@ -237,10 +238,10 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     }
     void at
   }
-  function noteOff(t: Track, id: number) {
+  function noteOff(t: Track, id: number, d = 0) {
     t.held = Math.max(0, t.held - 1)
     for (const m of t.mods) if (m.type === 'env' && !m.bypass) { m.st.gates = Math.max(0, m.st.gates - 1); if (m.st.gates === 0 && P(m, 'mode') > 0.5) m.st.e.stage = 4 }
-    if (t.rack) { RK.noteOff(t.rack, id); return }
+    if (t.rack) { if (!d) RK.noteOff(t.rack, id); return }
     const inst = t.inst
     if (!inst) return
     for (const v of inst.voices) if (v.on && v.id === id && v.gate) {
@@ -297,7 +298,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       if (late) { stats.missed++; if (missedN < LOG_MAX) { missedBuf[missedN++] = e.id; missedBuf[missedN++] = e.f; missedBuf[missedN++] = frame } return }
       noteOn(t, e, frame)
       stats.applied++; if (appliedN < LOG_MAX * 3) { appliedBuf[appliedN++] = e.id; appliedBuf[appliedN++] = e.f; appliedBuf[appliedN++] = curFrame }
-    } else if (e.k === 0) noteOff(t, e.id)
+    } else if (e.k === 0) noteOff(t, e.id, e.d)
     else if (e.k === 2) applyLock(t, e, true)
     else if (e.k === 1) applyLock(t, e, false)
     if (late && e.k !== 3) stats.late++
@@ -462,19 +463,19 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     renderFx(m, L, R, o, n)
     for (let i = o; i < o + n; i++) { L[i] = L[i]! + bypL[i]!; R[i] = R[i]! + bypR[i]! }
   }
-  const rackTr = { beat0: 0, dBeat: 0, bpm: 120, frame0: 0 }
+  const AH = musicAhead(q, () => tracks), rackTr = { beat0: 0, dBeat: 0, bpm: 120, frame0: 0, ahead: AH.ahead, x: null as Float32Array[] | null }
   function renderSpan(o: number, n: number) {
     for (const t of tracks) {
       const L = t.L, R = t.R
-      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; RK.process(t.rack, L, R, o, n, rackTr); continue }
-      for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 }
-      if (t.inst) renderInst(t.inst, L, R, o, n)
+      if (t.rack) { const f0 = frame + o, beat0 = seg.tick / PPQ + ((f0 - seg.frame) * bpm) / (60 * SR); rackTr.beat0 = beat0; rackTr.dBeat = bpm / (60 * SR); rackTr.bpm = bpm; rackTr.frame0 = f0; AH.st.slot = t.slot; rackTr.x = IO.x(t.rack); RK.process(t.rack, L, R, o, n, rackTr); if (t.rack.engine !== 'pd' || !t.rack.fx) continue } // RUE P1-io: Pd 트랙 소리는 효과 줄을 지남(표지 fx — 옛 작품은 예전대로 빠짐)
+      else { for (let i = o; i < o + n; i++) { L[i] = 0; R[i] = 0 } if (t.inst) renderInst(t.inst, L, R, o, n) }
       for (const m of t.mods) {
         if (m.type !== 'filter' && m.type !== 'vca' && m.type !== 'drive' && m.type !== 'delay' && m.type !== 'reverb') continue
         if (!m.bypass) { renderFx(m, L, R, o, n); continue }
         if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, L, R, o, n) // 바이패스: 입력은 그대로 지나고, 이미 들어간 꼬리는 끝까지(뮤트와 다름)
       }
     }
+    IO.capture(tracks, o, n, frame + o) // D3: 박 자리는 '@mic-rec' 원천이 있을 때만 셈(블록마다 실수 넘기기 = 할당 — pd-msg-gc ②)
   }
   /**
    * 조절 신호·믹서·리턴·마스터는 **절대 프레임 격자(MOD_GRID)** 덩어리로 돈다(MUSIC-PRO 1): 처리기 블록 크기(64·128·256·renderQuantumSize)나
@@ -495,19 +496,22 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   /** gridStart: 이 덩어리가 격자 칸 처음(여기서만 조절 신호를 한 칸만큼 갱신) · gridEnd: 칸 끝(트랙 피크를 팔로워에 넘김) — 처리기 블록 경계로 칸이 쪼개져도 같은 계산 */
   function chunk(outL: Float32Array, outR: Float32Array, c: number, k: number, gridStart: boolean, gridEnd: boolean) {
     const end = c + k
-    if (gridStart) modBlock(frame + c, MOD_GRID)
+    syncT(frame + c); if (gridStart) modBlock(frame + c, MOD_GRID)
     let o = c, qh = 0
     while (o < end) {
       // 이 덩어리 안에서 다음 이벤트까지 그리기
       let until = end
       spanLeft = MOD_GRID - (((frame + o) % MOD_GRID) + MOD_GRID) % MOD_GRID // 락 램프가 이 프레임부터 칸 끝까지
       while (qh < q.length && q[qh]!.f < frame + o + 1) { const e = q[qh++]!; curFrame = frame + o; apply(e, e.f < frame) }
+      AH.st.next = qh
       if (qh < q.length) { const nf = q[qh]!.f - frame; if (nf < end) until = Math.max(o + 1, nf) }
-      renderSpan(o, until - o)
+      const nt = TL.next() - frame; if (nt > o && nt < until) until = nt
+      syncT(frame + o); renderSpan(o, until - o)
       o = until
     }
     // 꺼낸 이벤트를 한 번에 앞으로 당김(shift를 이벤트마다 하지 않음 — 배열 크기만 줄어듦, 새로 만들지 않음)
     if (qh > 0) { q.copyWithin(0, qh); q.length -= qh; qh = 0 }
+    AH.st.next = 0
     // 믹서 → 센드 → 리턴 → 마스터
     for (let i = c; i < end; i++) { busL[i] = 0; busR[i] = 0; sendL[i] = 0; sendR[i] = 0 }
     for (const t of tracks) {
@@ -518,7 +522,8 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
         const l = t.L[i]! * t.gainCur * gl, r = t.R[i]! * t.gainCur * gr
         busL[i] = busL[i]! + l; busR[i] = busR[i]! + r
         sendL[i] = sendL[i]! + l * t.send; sendR[i] = sendR[i]! + r * t.send
-        const a = Math.abs(l) > Math.abs(r) ? Math.abs(l) : Math.abs(r); if (a > pk) pk = a
+        const ml = t.micMute ? t.L[i]! * t.gain * gl : l, mr = t.micMute ? t.R[i]! * t.gain * gr : r // D3: 모니터링 꺼짐 = 스피커 0이지만 미터는 마이크 길을 셈(화면이 '모니터링 꺼짐'으로 구별)
+        const a = Math.abs(ml) > Math.abs(mr) ? Math.abs(ml) : Math.abs(mr); if (a > pk) pk = a
       }
       t.pkGrid = pk; if (gridEnd) t.peakPrev = pk; if (pk > t.peak) t.peak = pk
     }
@@ -527,14 +532,15 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
       else if (m.type === 'delay' || m.type === 'reverb') tailOnly(m, sendL, sendR, c, k)
     }
     for (let i = c; i < end; i++) {
-      let l = (busL[i]! + (ret.length ? sendL[i]! * retLevel : 0)) * master, r = (busR[i]! + (ret.length ? sendR[i]! * retLevel : 0)) * master
+      FX.glideMR(MRC, master, retLevel) // ZIP-01: 마스터·리턴 값이 바뀌면 5 ms 한 극(트랙 음량과 같음)
+      let l = (busL[i]! + (ret.length ? sendL[i]! * MRC[1]! : 0)) * MRC[0]!, r = (busR[i]! + (ret.length ? sendR[i]! * MRC[1]! : 0)) * MRC[0]!
       if (!Number.isFinite(l)) l = 0; if (!Number.isFinite(r)) r = 0
-      if (MS) { MS.step(l, r); outL[i] = MS.io.l; outR[i] = MS.io.r; continue }
+      if (MS) { mxL[i] = l; mxR[i] = r; continue }
       outL[i] = lim(l); outR[i] = lim(r)
     }
+    if (MS) MS.run(mxL, mxR, c, end, outL, outR) // 마스터는 덩어리째(float64 그대로 — 표본마다 부르면 실수 인자가 수 상자)
   }
-  /** 마스터 뒤 부드러운 한계(0.8부터 1.0으로 접힘) — 넘친 샘플 수를 셈. 샘플마다 클로저를 만들지 않게 밖에 둠 */
-  function lim(x: number) { const a = Math.abs(x); if (a <= 0.8) return x; stats.clipped++; return Math.sign(x) * (0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2)) }
+  const lim = (x: number) => FX.lim(x, stats) // 마스터 뒤 부드러운 한계 — music-fx
   function setSample(id: string, rate: number, ch: Float32Array[]) { const s = { rate, ch, len: ch[0]?.length ?? 0 }; samples.set(id, s); if (RK) for (const t of tracks) if (t.rack) RK.refreshSample(t.rack, id, s) }
   function dropSample(id: string) { samples.delete(id) }
   function report() {
@@ -544,7 +550,7 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
     r.voices = voices
     if (probeT >= 0 && tracks[probeT] && tracks[probeT]!.rack) (r as any).probe = RK.readProbe(tracks[probeT]!.rack)
     if (MS) { const m = MS.read(); (r as any).clipped = m.clipped; (r as any).master = m }
-    const tOut = RX.out(); if (tOut) (r as any).trackOut = tOut
+    RX.into(r)
     appliedN = 0; missedN = 0
     return r
   }
@@ -555,6 +561,6 @@ export function musicDsp(sampleRate: number, epoch: number, makeRack?: ((sr: num
   function paramOf(trackId: string, moduleId: string, name: string) { const t = tracks.find((x) => x.id === trackId); const m = t?.mods.find((x) => x.id === moduleId); return m ? P(m, name) : NaN }
   void rng
   function prepare(n: number) { ensure(Math.max(n | 0, 8)) }
-  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
+  return { graph, events, cancel, stop, process, prepare, get latency() { return MS ? MS.latency : 0 }, get truePeakAll() { return MS ? MS.truePeakAll : 0 }, get bufferGrows() { return bufferGrows }, setSample, dropSample, appIn: IO.app, micIn: IO.mic, report, activeVoices, paramOf, setProbe, probeOf, rackParam, rackMessage, epoch, get frame() { return frame }, set frame(f: number) { frame = f } }
 }
 export type MusicDsp = ReturnType<typeof musicDsp>

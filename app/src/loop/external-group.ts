@@ -17,7 +17,7 @@
  *    절반만 된 작품을 남기지도, 사람이 보지 않은 채 나머지를 마저 쓰지도 않는다 — 원래 상태가 더 안전한 쪽).
  */
 
-export type StepEngine = 'td' | 'blender' | 'max' | 'live' | 'embedded-blender' | 'internal'
+export type StepEngine = 'td' | 'blender' | 'max' | 'live' | 'embedded-blender' | 'internal' | 'cm-blender' | 'cm-ext' // cm-ext = CMO-CAPS Code Mode가 Max·TD에 더해 채택한 것(데스크톱이 runId로 지움) · cm-blender = CM-03 Code Mode가 앱 안 Blender 사본에 쓴 것(사이드카 실행 전 장면 사본 → mcp revert)
 /** 값 바꾸기 한 걸음. where = 그 프로그램 안의 자리(경로·이름) — 어댑터가 읽는다. */
 export interface GroupStep { id: string; engine: StepEngine; label: string; where: Record<string, unknown>; before: unknown; after: unknown }
 export type StepState =
@@ -43,6 +43,8 @@ export interface Group {
   phase: GroupPhase
   /** 앞으로 가다 멈춘 걸음(실패·모름) */
   stopAt?: number
+  /** UNDO-GROUP-01: 실행 취소 때 사람·다른 쪽이 그새 바꿔 우리가 덮지 않은 걸음 — 다시 실행해도 이 걸음은 보내지 않는다(사람 몫) */
+  left?: number[]
   log: { at: number; text: string }[]
 }
 export type Answer = 'applied' | 'refused' | 'conflict' | 'unknown'
@@ -160,6 +162,24 @@ export function redoGroup(g: Group, ports: Ports, save: Save = () => undefined):
 }
 
 /**
+ * UNDO-GROUP-01: 다시 실행(화면의 Ctrl+Shift+Z·다시 실행 단추)을 끝까지 되돌린 묶음(undone)뿐 아니라 일부만 되돌린 묶음(needs-person —
+ * 실행 취소 때 사람이 그새 바꾼 걸음이 있었음)과 다시 실행이 실패해 원래대로 돌아간 묶음(rolled-back)에서도 한다.
+ *  - 원래 값으로 돌아간 걸음(undone·not-applied·refused·conflict·pending)만 다시 보낸다(같은 CAS — 그새 바뀌었으면 멈추고 거꾸로).
+ *  - 우리 값이 그대로 남은 걸음(undo-refused)은 됨으로, 되돌리기 답이 없던 걸음(undo-unknown)은 모름으로(다음 실행 취소 때 먼저 봄).
+ *  - 사람이 그새 바꿔 덮지 않은 걸음(undo-conflict)은 left에 적고 다시 실행에서도 보내지 않는다(사람 작업 보호 — 이유는 log).
+ */
+export function redoAny(g: Group, ports: Ports, save: Save = () => undefined): Promise<Group> {
+  if (g.phase !== 'undone' && g.phase !== 'needs-person' && g.phase !== 'rolled-back') return Promise.resolve(g)
+  const left = new Set(g.left ?? [])
+  g.state.forEach((s, i) => { if (s === 'undo-conflict') left.add(i) })
+  g.state = g.state.map((s, i): StepState => (left.has(i) ? 'conflict' : s === 'undo-refused' || s === 'applied' ? 'applied' : s === 'undo-unknown' || s === 'unknown' ? 'unknown' : 'pending'))
+  if (left.size) g.left = [...left].sort((a, b) => a - b)
+  g.phase = 'running'; delete g.stopAt
+  g.log.push({ at: Date.now(), text: left.size ? `다시 실행 — 사람이 바꾼 ${left.size}걸음은 빼고(${[...left].map((i) => g.steps[i]!.label).join(', ')})` : '다시 실행' }); save(g)
+  return runGroup(g, ports, save)
+}
+
+/**
  * 앱을 다시 켠 뒤: 끝나지 않은 묶음(running·rolling-back·undoing)을 찾아 되돌린다. 보내는 중이던 걸음은 "됐는지 모름"이다.
  * 그 프로그램 연결이 아직 없으면 그 묶음은 그대로 두고 다음 recover에서 다시(돌려줌의 waiting).
  */
@@ -191,4 +211,20 @@ export class GroupJournal {
     if (Array.isArray(list)) for (const g of list) if (g && typeof g.id === 'string' && Array.isArray(g.steps) && Array.isArray(g.state) && g.steps.length === g.state.length) j.byId.set(g.id, g as Group)
     return j
   }
+}
+
+/**
+ * D7 상태 말(명세 D7 3절 prepared/committed/rolled-back/unknown/partial)을 이 묶음 상태에 맞춤 — 새 상태 기계가 아니라 이름 맞추기.
+ * 작품 기록 칸(DocumentStore)은 늘 committed(넣기 전 검사로 원자적). 외부 묶음은 걸음 상태로:
+ *  - 답을 모르는 걸음(sending·unknown·undoing·undo-unknown)이 있으면 unknown(성공으로 치지 않음)
+ *  - 끝났지만 사람 몫으로 남긴 걸음(needs-person · 다시 실행에서 뺀 left)이 있으면 partial
+ */
+export type TxStatus = 'prepared' | 'committed' | 'rolled-back' | 'unknown' | 'partial'
+const UNSURE: ReadonlySet<StepState> = new Set(['sending', 'unknown', 'undoing', 'undo-unknown'])
+export function groupTxStatus(g: Group): TxStatus {
+  if (g.state.some((s) => UNSURE.has(s))) return 'unknown'
+  if (g.phase === 'committed') return g.left?.length ? 'partial' : 'committed'
+  if (g.phase === 'rolled-back' || g.phase === 'undone') return 'rolled-back'
+  if (g.phase === 'needs-person') return 'partial'
+  return 'prepared' // running·rolling-back·undoing 중 답을 기다리는 걸음 없음
 }

@@ -58,7 +58,7 @@ test('IMAGE-LAYERS-01: 줄무늬 + 동그라미 두 식 그림 → 결과에 레
   await page.getByText('연결 편집 · 키보드 대안').click()
   await connectToResult(page, '줄무늬', true) // 입자 연결을 바꿔 끼움(기존 규칙)
   // 식 그림만 보려는 작품: MOCK 입자 노드를 지움(점이 샘플을 덮지 않게)
-  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: 'Particle Motion (Mock)', exact: true }).click()
+  await page.getByRole('complementary', { name: '작품 구성' }).getByRole('button', { name: 'Particle Motion', exact: true }).click()
   await page.getByRole('button', { name: '선택 노드 삭제', exact: true }).click()
   await addPicture(page, '동그라미', CIRCLE)
   await connectToResult(page, '동그라미', false) // 교체 끔 → 레이어로 더함

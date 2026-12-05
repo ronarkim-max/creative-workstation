@@ -28,6 +28,7 @@ async function launch(dir) {
   for (const d of ['profile', 'library', 'out']) mkdirSync(join(dir, d), { recursive: true })
   const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${join(dir, 'profile')}`, '--autoplay-policy=no-user-gesture-required'], env: { ...process.env, CW_DEVICE_LOG: join(dir, 'out'), CW_WIN_KIT_LIBRARY: join(dir, 'library') }, timeout: 90_000 })
   const page = await app.firstWindow(); page.setDefaultTimeout(20_000)
+  if (await page.evaluate(() => localStorage.getItem('cw.testScenes.v1')) !== '1') { await page.evaluate(() => localStorage.setItem('cw.testScenes.v1', '1')); await page.reload() } // 시험 장면 입구(사용자 목록에 없음) · 장면 파일은 환경 변수 CW_TEST_BLEND(test-gn-scene.blend 경로)로 줌
   const errors = []; page.on('pageerror', (e) => errors.push(mask(e.message).slice(0, 200)))
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(1440, 900); w.show(); w.focus() })
   await page.getByRole('region', { name: '시작' }).waitFor({ state: 'visible', timeout: 60_000 }).catch(() => {})
@@ -45,7 +46,7 @@ const pin = async (page) => { const b = page.getByRole('button', { name: '도구
 const view = (page, name) => page.getByRole('button', { name, exact: true }).click({ timeout: 10_000 })
 const blendExample = async (page) => {
   const stage = page.locator('section.blend-stage')
-  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await page.getByRole('button', { name: '내장 Blender 시험 장면' }).click()
   await poll(() => stage.getAttribute('data-blend-state'), (v) => v === 'ready', 180_000)
   const vp = page.getByTestId('blend-viewport'), box = await vp.boundingBox()
   for (const [fx, fy] of [[0.5, 0.5], [0.45, 0.55], [0.55, 0.45], [0.4, 0.6], [0.6, 0.4], [0.5, 0.6], [0.5, 0.4]]) { await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy); if (await stage.getByText('고른 물체: Branches').isVisible().catch(() => false)) break }

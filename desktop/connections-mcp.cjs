@@ -8,8 +8,20 @@ const { maxBridge } = require('./connections-live-max.cjs');
 
 // ---- BACKGROUND-BUILD-01 (사용자 2026-11-08 19:16): 앱이 MCP로 뒤에서 짓기 — 화면을 누르지 않음 ----
 const mcpHubModule = require('./mcp-hub.cjs');
-let mcpHub = null;
-const theHub = () => (mcpHub ??= mcpHubModule.createHub());
+let mcpHub = null, tdAuthStore = null;
+const theHub = () => (mcpHub ??= mcpHubModule.createHub({ auth: tdAuthStore }));
+/** TD-TOKEN-01: 데스크톱 본체가 암호화 저장소(desktop/td-auth.cjs)를 한 번 넘김 — 허브를 띄우기 전에 */
+function setTdAuthStore(store) { tdAuthStore = store || null; }
+/** TD-TOKEN-01 화면: {action:'status'} = 기억 상태 · {action:'forget'} = 'TD 허가 지우기'. 토큰 값은 답에 없음 */
+function tdAuth(input) {
+  const action = input && typeof input === 'object' ? input.action : undefined;
+  if (action !== 'status' && action !== 'forget') return { status: 'rejected', detail: "action은 'status' 또는 'forget'" };
+  if (action === 'forget') {
+    const had = mcpHub ? mcpHub.forgetTd() : (tdAuthStore ? tdAuthStore.forget() : false);
+    return { status: 'applied', detail: had ? 'TD 허가를 지웠어요 — 다음 연결 때 한 번 다시 허가해요' : '지울 TD 허가가 없었어요', ...(tdAuthStore ? tdAuthStore.status() : { mode: 'memory', text: '' }) };
+  }
+  return { status: 'ok', ...(tdAuthStore ? tdAuthStore.status() : { mode: 'memory', text: 'TD 허가는 메모리에만(앱을 켤 때마다 한 번 허가)' }) };
+}
 /** 짓기 대상: 다리(MCP 서버를 켜고 끔) · 허브의 서버 이름 · 코드 실행 도구 이름과 인자 이름. TD는 처음 한 번 TD 안 동의 창을 사람이 누른다. */
 const MCP_TARGETS = Object.freeze({
   // picture: after a build, check a NEW frame arrived (PK-02) · recover: the bridge knows {picture:'reset'|'status'}
@@ -19,13 +31,16 @@ const MCP_TARGETS = Object.freeze({
 });
 /**
  * 다리가 안 붙었을 때 사람이 할 일 한 줄(11-19 PC 실측: Max가 켜져 있고 다른 패치가 열려 있는데 "Max 켜기"라고만 나와 무엇을 열지 몰랐음).
- * Max 다리는 integrations\live-max\creative_workstation_bridge.maxpat(앱의 'Max 켜기'가 이 패치를 엶 — 켜진 Max에도 열림). 그 패치가 Max 안 MCP도 켠다.
+ * Max 다리는 integrations\live-max\creative_workstation_max_mcp.maxpat(MAX-AGENT-01: 다리 + MCP 에이전트 · 앱의 'Max 켜기'가 이 패치를 엶 — 켜진 Max에도 열림).
+ * 예전에 가리키던 creative_workstation_bridge.maxpat에는 에이전트가 없어 Max MCP가 붙지 못했다.
  */
 function notConnected(t) {
   if (t.server !== 'max') return `${t.name} 다리 안 붙음 — ${t.name} 켜기`;
   const dir = mcpHubModule.integrationsDir();
-  const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_bridge.maxpat') : 'integrations\\live-max\\creative_workstation_bridge.maxpat';
-  return `Max 다리 안 붙음 — 'Max 켜기' 또는 Max에서 ${patch} 열기`;
+  const patch = dir ? require('node:path').join(dir, 'live-max', 'creative_workstation_max_mcp.maxpat') : 'integrations\\live-max\\creative_workstation_max_mcp.maxpat';
+  // MAX-REATTACH-01(PC 11-22): Max가 켜져 있고 패치 창도 열려 있는데 그 안의 다리 프로그램(node.script)만 멈춘 때 — 앱이 '패치 열기'를 해도
+  // 이미 열린 패치라 Max가 다시 읽지 않으므로 사람이 할 일을 먼저 적는다(깨우기가 120자로 자르므로 앞쪽에)
+  return `Max 다리 안 붙음 — Max가 켜져 있으면 creative_workstation_max_mcp 창의 [script start] 상자를 누르거나(편집 중이면 Ctrl+클릭) 그 창을 닫고 다시 지어요 · 꺼져 있으면 'Max 켜기' 또는 Max에서 ${patch} 열기`;
 }
 /** 앱에 들어 있는 짓기 파일 하나를 그 프로그램의 MCP로 실행. 렌더러는 이름만 고른다(코드를 보내지 못함). */
 async function mcpBuild(input) {
@@ -188,6 +203,44 @@ async function mcpUndo(input) {
   if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, build: input.build };
   return { status: 'rejected', detail: String(r.error || r.text || '').slice(0, 2000), ms, build: input.build };
 }
+/** Max 패치에 이 이름 물체가 이미 있나(get_objects_in_patch 글에서 varname) — 사람이 고친 것·지우다 남은 것을 덮지 않으려고 */
+async function maxNamesThere(hub, varnames) {
+  const now = await hub.request({ server: 'max', tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
+  if (!now.ok || now.isError) return { ok: false, why: String(now.error || now.text || '').slice(0, 1500) };
+  return { ok: true, there: varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || ''))) };
+}
+/**
+ * FX-MAX-2PATCH(사용자 '코드로' 12-04): Max가 보낸 '지었다/지웠다' 답을 그대로 믿지 않고 패치를 다시 읽어 맞춘다.
+ * PC 실측: 지운 뒤 'removed 3 of 4'였는데 화면 패치에는 4개가 그대로(에이전트 패치가 둘 열려 있음) — 답과 패치가 다르면 결과 불명(기록 그대로).
+ */
+async function maxVerify(hub, names, want, r) {
+  const now = await hub.request({ server: 'max', tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
+  const said = String((r && (r.text || r.error)) || '').replace(/removed (\d+) of (\d+)/g, '지움 $1/$2').slice(0, 400);
+  // 검토 P1: 구조(boxes 목록)를 실제로 읽었을 때만 믿음 — 빈 글·오류 글·모양이 다른 답이면 확인 안 됨(결과 불명)
+  let there = null;
+  if (now.ok && !now.isError) {
+    try {
+      const j = JSON.parse(String(now.text || ''));
+      if (j && typeof j === 'object' && !Array.isArray(j) && j.error === undefined && Array.isArray(j.boxes)) {
+        const vs = j.boxes.map((b) => (b && typeof b === 'object' && b.box && typeof b.box === 'object' ? b.box : b));
+        if (vs.every((b) => b && typeof b === 'object')) there = new Set(vs.flatMap((b) => [b.varname, b.id]).filter((v) => typeof v === 'string')); // 검토 2차 참고: varname 또는 id
+      }
+    } catch { there = null; }
+  }
+  if (!there) return { status: 'unknown', detail: `그 뒤 Max 패치 구조를 다시 읽지 못해 확인 안 됨(${String(now.error || now.text || '').slice(0, 160)}) · 기록 그대로 · Max 답: ${said}` };
+  const wrong = want === 'gone' ? names.filter((n) => there.has(n)) : names.filter((n) => !there.has(n));
+  if (!wrong.length) return null;
+  const what = want === 'gone' ? '아직 남은 물체' : '안 보이는 물체';
+  return { status: 'unknown', detail: `Max 답과 패치가 달라요 — ${what} ${wrong.length}개(${wrong.slice(0, 6).join(', ')}${wrong.length > 6 ? ' …' : ''}) · 에이전트가 든 Max 패치가 둘 이상 열려 있으면 다른 패치로 갔을 수 있어요(하나만 남기고 다시) · 기록 그대로 · Max 답: ${said}` };
+}
+/** 우리 이름 물체 지우기 + 다시 읽어 맞추기 */
+async function maxRemoveVerified(hub, names) {
+  const r = await hub.request({ server: 'max', remove: names, timeout: 30 }, 300000);
+  const bad = await maxVerify(hub, names, 'gone', r);
+  if (bad) return bad;
+  // 검토 P2·3: 다시 읽기는 같은 에이전트가 답한 패치뿐(다른 Max 패치는 못 봄) · Max의 'removed n of m' 글은 남기지 않음(패치로 확인했으니)
+  return { status: 'applied', detail: `우리 물체 ${names.length}개가 에이전트 패치에서 없어진 것을 다시 읽어 확인함(에이전트가 답한 패치만 봄)${r.ok && !r.isError ? '' : ' · Max는 오류라 답함'}` };
+}
 /** Max: 짓기 파일 = 구조 도구 순서. 이미 같은 이름의 물체가 있으면 짓지 않는다(사람이 고친 것을 덮지 않음). */
 async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   let plan;
@@ -195,9 +248,9 @@ async function mcpBuildSteps(t, text, on, started, build, op = {}) {
   if (!plan || !Array.isArray(plan.steps) || !Array.isArray(plan.varnames)) return { status: 'rejected', detail: '짓기 파일 모양이 달라요', build };
   if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500)); // node.script가 켜질 시간
   const hub = theHub();
-  const now = await hub.request({ server: t.server, tool: 'get_objects_in_patch', args: {}, timeout: 20 }, 60000);
-  if (!now.ok || now.isError) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${String(now.error || now.text || '').slice(0, 1500)} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
-  const there = plan.varnames.filter((v) => new RegExp(`["']varname["']\\s*:\\s*["']${v.replace(/[^\w]/g, '')}["']`).test(String(now.text || '')));
+  const now = await maxNamesThere(hub, plan.varnames);
+  if (!now.ok) return { status: 'rejected', detail: `${t.name} MCP에 못 붙었어요: ${now.why} · MCP 켜기: ${on.status} ${on.detail || ''}`, ms: Date.now() - started, build };
+  const there = now.there;
   if (there.length) return { status: 'rejected', detail: `이미 지은 물체가 있어요(${there.slice(0, 6).join(', ')}${there.length > 6 ? ' …' : ''}) — 덮지 않아요. 새 기본 패치에서 다시 짓거나 그 물체를 직접 지운 뒤에`, ms: Date.now() - started, build };
   const r = await hub.request({ server: t.server, steps: plan.steps, timeout: 30, ...op }, 900000);
   if (!r.ok && r.unknown) return { status: 'unknown', detail: `${r.done ?? 0}단계까지 지음 · 그다음은 됐는지 몰라요 · ${String(r.error || '').slice(0, 3000)}`, ms: Date.now() - started, build };
@@ -221,9 +274,16 @@ async function mcpBuildAI(input) {
   const started = Date.now();
   if (max) {
     if (on.status === 'applied' && !/left as it was/.test(String(on.detail || ''))) await new Promise((r) => setTimeout(r, 2500));
+    const now = await maxNamesThere(theHub(), max.varnames); // FC-15: 같은 이름이 남아 있으면 덮지 않음(다시 하기·지우다 남은 것)
+    if (!now.ok) return { status: 'rejected', detail: `Max MCP에 못 붙었어요: ${now.why}`, ms: Date.now() - started, varnames: max.varnames };
+    if (now.there.length) return { status: 'rejected', detail: `이미 같은 이름 물체가 있어요(${now.there.slice(0, 6).join(', ')}${now.there.length > 6 ? ' …' : ''}) — 덮지 않아요. Max에서 지운 뒤 다시 해 주세요`, ms: Date.now() - started, varnames: max.varnames };
     const r = await theHub().request({ server: 'max', steps: max.steps, timeout: 30, ...op }, 600000);
     const ms = Date.now() - started;
-    if (r.ok && !r.isError) return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요`, ms, varnames: max.varnames };
+    if (r.ok && !r.isError) {
+      const bad = await maxVerify(theHub(), max.varnames, 'there', r); // FX-MAX-2PATCH: 지었다는 답을 패치로 맞춤
+      if (bad) return { ...bad, ms: Date.now() - started, varnames: max.varnames };
+      return { status: 'applied', detail: `Max MCP로 물체 ${max.varnames.length}개·선을 지었어요(에이전트 패치를 다시 읽어 확인함)`, ms, varnames: max.varnames };
+    }
     if (r.unknown) return { status: 'unknown', detail: String(r.error || '').slice(0, 2000), ms, varnames: max.varnames };
     return { status: 'rejected', detail: `Max MCP: ${String(r.error || r.text || '').slice(0, 2000)}${on.status !== 'applied' ? ` · MCP 켜기: ${on.status} ${on.detail || ''}` : ''}`, ms, varnames: max.varnames };
   }
@@ -245,7 +305,7 @@ async function mcpUndoAI(input) {
   if (input.target === 'max') {
     const names = (Array.isArray(input.varnames) ? input.varnames : []).filter((v) => typeof v === 'string' && v.startsWith(`ai_${input.tag}_`) && /^[\w]{1,64}$/.test(v)).slice(0, 60);
     if (!names.length) return { status: 'rejected', detail: '지울 우리 물체 이름이 없어요' };
-    r = await theHub().request({ server: 'max', remove: names, timeout: 30 }, 300000);
+    return maxRemoveVerified(theHub(), names); // FX-MAX-2PATCH
   } else {
     r = await theHub().request({ server: 'td', tool: t.tool, args: { [t.arg]: aiBuild.tdUndoCode(input.tag) }, timeout: 60 }, 120000);
   }
@@ -263,7 +323,7 @@ function mcpReady(a) {
   return {
     status: mcpHub && mcpHub.status().running ? 'ok' : 'off', // CW-207: 모든 IPC 답에 상태(허브가 안 떴으면 off)
     hub: mcpHub ? mcpHub.status() : { running: false, ready: false, lastError: '', notice: '' },
-    uv: !!mcpHubModule.findUv(), integrations: !!mcpHubModule.integrationsDir(),
+    uv: !!mcpHubModule.hubCommand(mcpHubModule.blenderServerDir(), 'mcp_hub.py'), integrations: !!mcpHubModule.integrationsDir(),
     servers: { blender: fs.existsSync(mcpHubModule.blenderServerDir()), max: fs.existsSync(maxDir), td: 'TD 안(TDMCP — TD가 이어져야 켬)' },
     apps: { td: linked(health(MCP_TARGETS.td.bridge)), max: linked(health(MCP_TARGETS.max.bridge)) },
   };
@@ -284,6 +344,25 @@ async function mcpEnsure(target) {
   if (!t) return { ok: false, detail: `${target} MCP는 아직 이어지지 않았어요` };
   const on = await t.bridge().request({ v: 1, mcp: 'start' }, 8000);
   if (on.status === 'not-connected') return { ok: false, detail: notConnected(t) };
+  // MAX-AGENT-01: 다리가 붙어도 Max MCP 에이전트(127.0.0.1:5002)가 없으면 server.py가 바로 끝남("Connection closed") —
+  // 열렸는지 확인하고, 닫혀 있으면 죽은 서버를 붙이지 않고 이유를 돌려줌(agent: false → 깨우기가 에이전트 패치를 엶)
+  if (target === 'max') {
+    const open = await agentPortWait(10000);
+    if (!open) return { ok: false, agent: false, detail: 'Max MCP 에이전트(127.0.0.1:5002)가 안 켜져 있어요 — Max에 creative_workstation_max_mcp.maxpat이 열려 있지 않음' };
+  }
+  // TD-MCP-WAIT-01(PC 12-05 23:25: TD는 켜져 있고 그림도 오는데 AI 짓기 시작에 "td: ConnectError" — 'mcp start'가 TDMCP를 켠 직후라 아직 13316을 안 엶):
+  // TDMCP 서버가 실제로 열릴 때까지 잠깐 기다림(처음 tox를 불러오면 몇 초 걸림) · 끝내 안 열리면 이유를 돌려줌(죽은 서버를 붙이지 않음)
+  if (target === 'td') {
+    const url = process.env.CW_TDMCP_URL || 'http://127.0.0.1:13316/mcp';
+    const port = Number((/:(\d+)(?:\/|$)/.exec(url) || [])[1] || 13316);
+    if (!(await tdPortWait(port, 25000))) return { ok: false, detail: `TouchDesigner MCP(TDMCP, 127.0.0.1:${port})가 25초 안에 안 열렸어요 — TD의 /TDMCP Active를 켜 보거나 TD를 다시 켜 주세요${on.detail ? ` · ${String(on.detail).slice(0, 120)}` : ''}` };
+  }
   return { ok: true };
 }
-module.exports = { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };
+let tdPortWait = (port, ms) => require('./max-agent.cjs').waitPort(port, ms);
+/** 시험용 */
+function setTdPortWait(f) { tdPortWait = f || ((port, ms) => require('./max-agent.cjs').waitPort(port, ms)); }
+let agentPortWait = (ms) => require('./max-agent.cjs').waitPort(5002, ms);
+/** 시험용: 에이전트 포트 기다리기를 바꿈 */
+function setAgentPortWait(f) { agentPortWait = f || ((ms) => require('./max-agent.cjs').waitPort(5002, ms)); }
+module.exports = { maxNamesThere, maxVerify, maxRemoveVerified, setAgentPortWait, setTdPortWait, hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze };

@@ -52,7 +52,7 @@ describe('CW-306 바람 → 입자 → 소리 (한 작품)', () => {
     const pl = plan(p), ex = (id: string) => pl.nodes.find((n) => n.id === id)!.executors
     expect(ex(SIM)).toEqual(expect.arrayContaining(['sim', 'web-audio']))
     expect(ex('node-sensor-noise')).toEqual(['sim']) // 바람은 입자를 움직이고, 소리에는 입자 **상태**를 거쳐서만 닿음(같은 순간 직접 연결 아님 — 그렇게 말함)
-    expect(ex('node-mapper')).not.toContain('mock-visual') // MOCK 입자 노드가 없으니 MOCK 그림도 없음
+    expect(ex('node-mapper')).not.toContain('orbit') // MOCK 입자 노드가 없으니 MOCK 그림도 없음
     expect(supportLine(p.composition.nodes[SIM]!, ex(SIM))).toBe('visual · 실제 입자 시뮬레이션 · 정렬도가 실제 소리 조절')
     expect(pl.nodes.find((n) => n.id === SIM)!.replay!.grade).toBe('needs-state')
   })

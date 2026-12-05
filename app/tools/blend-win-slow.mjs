@@ -18,13 +18,14 @@ let app
 try {
   app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${join(WORK, 'profile')}`, '--autoplay-policy=no-user-gesture-required'], env: { ...process.env, CW_DEVICE_LOG: join(WORK, 'out'), CW_WIN_KIT_LIBRARY: join(WORK, 'library') }, timeout: 90_000 })
   const page = await app.firstWindow(); page.setDefaultTimeout(20_000)
+  if (await page.evaluate(() => localStorage.getItem('cw.testScenes.v1')) !== '1') { await page.evaluate(() => localStorage.setItem('cw.testScenes.v1', '1')); await page.reload() } // 시험 장면 입구(사용자 목록에 없음) · 장면 파일은 환경 변수 CW_TEST_BLEND(test-gn-scene.blend 경로)로 줌
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setContentSize(1440, 900); w.show(); w.focus() })
   const stage = page.locator('section.blend-stage'), gn = page.getByRole('region', { name: '내장 Blender Geometry Nodes 편집' })
   const probe = () => page.evaluate(() => { const g = globalThis, t = g.__cwMusic.transport, v = g.__cwBlendLink.now(), r = t.report ?? {}
     return { state: t.state, applied: t.applied.length, missed: t.missed.length, rMissed: r.missed ?? -1, rLate: r.late ?? -1, rOverflow: r.overflow ?? -1, stats: v.stats, running: v.running, now: performance.now() } })
   // 평가 시간 글은 결과 화면(뷰포트)에만 있음 — 구조 보기에서는 못 읽을 수 있어 null(그때는 값 하나 바꾼 뒤 다시 ready까지의 벽시계로 봄)
   const evalMs = async () => { const t = await stage.getByRole('status').first().innerText({ timeout: 1500 }).catch(() => '') || await gn.innerText({ timeout: 1500 }).catch(() => ''); const m = /실제 평가 ([\d.]+)ms/.exec(t); return m ? Number(m[1]) : null }
-  await page.getByRole('button', { name: '내장 Blender 예제 · 솔라펑크 가지' }).click()
+  await page.getByRole('button', { name: '내장 Blender 시험 장면' }).click()
   await poll(() => stage.getAttribute('data-blend-state'), (v) => v === 'ready', 180_000)
   const vp = page.getByTestId('blend-viewport'), box = await vp.boundingBox()
   for (const [fx, fy] of [[0.5, 0.5], [0.45, 0.55], [0.55, 0.45], [0.4, 0.6], [0.6, 0.4], [0.5, 0.6], [0.5, 0.4]]) { await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy); if (await stage.getByText('고른 물체: Branches').isVisible().catch(() => false)) break }

@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDocumentStore, type DocumentStore } from '../model/history.ts'
 import { createSeedProject } from '../model/seed.ts'
 import { isBlendNode, type BlendLinkSpec } from '../model/blend.ts'
-import { solarpunkExample, SOLARPUNK_SCENE_SHAPE } from '../loop/solarpunk-example.ts'
+import { beatAreaExample, GN_SCENE_SHAPE } from '../loop/beat-area-example.ts'
 import { blendSceneNode } from '../model/blend.ts'
 import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
 import { blendSync, importBlendScene } from './blend-client.ts'
-import { solarpunkOps } from './blend-example.ts'
+import { beatAreaOps } from './blend-example.ts'
 import { blendLinkRun, usableLinks, playMusicOf } from './blend-link-run.ts'
 import { musicTransport } from './music-shared.ts'
 
@@ -26,7 +26,7 @@ async function work(): Promise<{ store: DocumentStore; id: string; links: BlendL
   const store = createDocumentStore(createSeedProject())
   let links!: BlendLinkSpec
   const r = await importBlendScene(store, undefined, { prepare: (node) => {
-    const ex = solarpunkExample(newId)
+    const ex = beatAreaExample(newId)
     links = { inputs: [{ ...ex.links.inputs[0]!, ref, input: 'Spread', map: { inMin: 0, inMax: 1, outMin: 0.2, outMax: 1.2 } }], outputs: [{ ...ex.links.outputs[0]!, measure: 'bbox-height', object: 'Tree', map: { inMin: 0, inMax: 2, outMin: 1, outMax: 9 } }] }
     return [{ type: 'music.set', args: { music: ex.music } }, { type: 'blend.links', args: { nodeId: node.id, links } }]
   } })
@@ -97,14 +97,29 @@ describe('blend link runner', () => {
     store.undo(); blendLinkRun.setProject(store.getSnapshot().document); expect(blendLinkRun.view.nodeId).toBe(id)
   })
 
-  it('solarpunkOps: builds music + links only when the read scene really has Branches / CW_Branches / Spread / area', () => {
-    const sc = SOLARPUNK_SCENE_SHAPE, g = sc.groups[0]!
+  it('I119-B: 읽은 장면과 대조 — 같은 소켓 ID면 이름이 바뀌어도 새 이름으로 · 같은 이름이 다른 소켓이면 그 줄만 쉬고 미해결(고르지 않음)', async () => {
+    const { store, id, links } = await work()
+    const node = store.getSnapshot().document.composition.nodes[id]!
+    if (!isBlendNode(node)) throw new Error('no blend')
+    const withId: BlendLinkSpec = { ...links, inputs: [{ ...links.inputs[0]!, inputId: 'Socket_2' }] }
+    const n2 = { ...node, blend: { ...node.blend, links: withId } }, music = playMusicOf(store.getSnapshot().document)
+    const scene = (name: string, sid: string) => ({ groups: [{ name: 'Branch', nodes: [], links: [], interface: [{ id: sid, name, index: 0, type: 'NodeSocketFloat', dir: 'in' as const }] }] }) as unknown as Parameters<typeof usableLinks>[2]
+    const moved = usableLinks(n2, music, scene('Opening', 'Socket_2'))
+    expect(moved.links.inputs[0]?.input).toBe('Opening')
+    expect(moved.idle[links.inputs[0]!.id]).toBeUndefined()
+    const other = usableLinks(n2, music, scene('Spread', 'Socket_9'))
+    expect(other.links.inputs).toEqual([])
+    expect(other.idle[links.inputs[0]!.id]).toMatch(/^미해결 — .*다른 소켓/)
+    expect(usableLinks(n2, music, null).links.inputs[0]?.input).toBe('Spread') // 장면을 아직 안 읽었으면 예전처럼
+  })
+  it('beatAreaOps: builds music + links only when the read scene really has Branches / CW_Branches / Spread / area', () => {
+    const sc = GN_SCENE_SHAPE, g = sc.groups[0]!
     const node = blendSceneNode('n', { copy: 'a.blend', source: { name: 'a.blend', sha256: 'a'.repeat(64) }, blenderVersion: '5.3.0' }, [{ ref: { object: 'Branches', modifier: 'GeometryNodes', group: 'CW_Branches' }, iface: g.interface }], ['Branches'])
     if (!isBlendNode(node)) throw new Error('no blend')
-    const ops = solarpunkOps(node, sc, newId)
+    const ops = beatAreaOps(node, sc, newId)
     expect(ops.map((o) => o.type)).toEqual(['music.set', 'blend.links'])
-    expect(() => solarpunkOps(node, { ...sc, objects: [] }, newId)).toThrow(/Branches/)
+    expect(() => beatAreaOps(node, { ...sc, objects: [] }, newId)).toThrow(/Branches/)
     const noInput = blendSceneNode('n', node.blend.asset, [{ ref: { object: 'Branches', modifier: 'GeometryNodes', group: 'CW_Branches' }, iface: [] }], ['Branches'])
-    expect(() => solarpunkOps(noInput as typeof node, sc, newId)).toThrow(/Spread/)
+    expect(() => beatAreaOps(noInput as typeof node, sc, newId)).toThrow(/Spread/)
   })
 })

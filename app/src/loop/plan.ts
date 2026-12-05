@@ -5,7 +5,7 @@
  * 저장 형식은 그대로 두고(되돌리기 쉬움), **읽는 쪽을 하나로** 만든다: 두 갈래를 하나의 인과 그래프로 펼치고,
  * 노드마다 실제로 누가 실행하는지(executor)를 붙인다. 구조 화면 표시·GUI·CLI(`tools/cw.ts plan`)가 모두 이 함수를 쓴다.
  *
- * 정직성: executor 'mock-visual'은 실제 렌더러가 아니라 MOCK 그림이 고정된 노드 이름으로 값을 읽는 것(연결과 무관).
+ * 정직성: executor 'orbit'은 앱이 그리는 궤도 입자·상자 그림 — 연결대로 읽음(MOCK-REMOVE-01 전에는 'mock-visual' = 고정 이름으로 읽는 MOCK 그림).
  * 'web-audio'만 우리 앱 안의 실제 출력. 'td'·'blender'는 외부 프로그램이 실행(앱은 중계).
  * 지어서 반영하지 않는다 — 계산이 모르는 노드는 실행자 없음(결과에 반영 안 됨).
  */
@@ -19,9 +19,12 @@ import { resultPictureIds } from './expr-picture.ts'
 import { replayOf, type Replay } from '../model/replay.ts'
 import { resultSimIds } from './particles.ts'
 import { fieldSource, resultFormIds } from './form3d.ts'
-import { liveFormIds, liveSimIds } from './sim-live.ts'
+import { ORBIT_NODE, orbitOnResult } from './orbit.ts'
+import { liveFormIds, livePushIds, liveSimIds } from './sim-live.ts'
+import { PUSH_INPUTS, directResultPushIds } from './push-node.ts'
+import { withGraphScope } from '../model/graph-index.ts'
 
-export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'picture' | 'mock-visual' | 'td' | 'blender' | 'relay'
+export type Executor = 'result' | 'web-audio' | 'sim' | 'form' | 'state' | 'picture' | 'orbit' | 'td' | 'blender' | 'relay'
 /** 'graph' = 작품 연결 · 'app-relay' = 앱이 값을 받아 보냄(잇기) · 'td-input' = Blender 화면이 TD 안 우리 단계로 */
 export type PlanEdgeKind = 'graph' | 'app-relay' | 'td-input'
 
@@ -40,13 +43,13 @@ export interface PlanNode {
 export interface PlanEdge { from: string; to: string; kind: PlanEdgeKind; on: boolean; ref: string }
 export interface Plan { nodes: PlanNode[]; edges: PlanEdge[] }
 
-/** MOCK 그림이 이름으로 읽는 노드(view.ts deriveMock·result-stage). A6(MOCK 제거) 때 함께 사라진다. */
-export const MOCK_FIXED_NODES = ['node-sensor-noise', 'node-mapper', 'node-particle-motion'] as const
 
 export const BLENDER_PICTURE = 'blender:picture'
 export const TD_FROM_BLENDER = 'td:/cw_probe/from_blender'
 
-export function plan(project: Project): Plan {
+/** 작품은 읽기만 — 계산 동안 구성 색인·0-지연 판정을 한 번만(Q-PERF-1 withGraphScope) */
+export function plan(project: Project): Plan { return withGraphScope(() => planIn(project)) }
+function planIn(project: Project): Plan {
   const { nodes, edges, edgeOrder, nodeOrder } = project.composition
   const exec = new Map<string, { executors: Executor[]; why: string[] }>()
   const set = (id: string, executor: Executor, why: string, add = false) => {
@@ -59,7 +62,9 @@ export function plan(project: Project): Plan {
   for (const id of nodeOrder) if (nodes[id]?.kind === 'output') set(id, 'result', '결과(Result) 출력')
   // 실제 소리: 결과의 소리 입력에 바로 이어진 FM 노드(작품 순서, 최대 MAX_VOICES) — fmVoices와 같은 규칙
   const audioIn = (e: (typeof edges)[string]) => { const t = nodes[e.target.nodeId]; return t?.kind === 'output' && t.ports.some((p) => p.id === e.target.portId && p.domain === 'audio') }
-  const voiced = nodeOrder.filter((id) => isFmNode(nodes[id]) && edgeOrder.some((eid) => { const e = edges[eid]; return !!e && e.source.nodeId === id && audioIn(e) }))
+  // Q-PERF-2: 노드마다 연결 전체를 훑던 것(노드 × 연결)을 한 번 훑은 집합으로 — 같은 답(작품 순서 그대로 nodeOrder로 거름)
+  const toAudio = new Set<string>(); for (const eid of edgeOrder) { const e = edges[eid]; if (e && audioIn(e)) toAudio.add(e.source.nodeId) }
+  const voiced = nodeOrder.filter((id) => isFmNode(nodes[id]) && toAudio.has(id))
   const overVoice = new Set(voiced.slice(MAX_VOICES))
   voiced.slice(0, MAX_VOICES).forEach((id) => set(id, 'web-audio', '결과의 소리 입력에 이어짐 → 실제 소리(Web Audio)'))
   // 실제 소리의 조절(mod) 입력 위쪽: 연결대로 계산되는 것(control-graph.ts와 같은 규칙), 계산 못 하는 것은 이유
@@ -85,6 +90,12 @@ export function plan(project: Project): Plan {
     set(id, 'sim', drawnSims.has(id) ? '결과의 그림 입력에 이어짐 → 실제 입자 시뮬레이션(CPU, 상태 있음)' : '결과에 (소리 등으로) 닿음 → 실제 입자 시뮬레이션이 상태를 계산(그림에는 안 그림)')
     const tr = traceControl(project, id, 'force')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', '실제 입자 시뮬레이션의 force 입력 위쪽(연결대로 계산)')
+  }
+  // #118: 입자 밀어내기 장 — 결과 화면이 WebGPU로 계산·그림(못 쓰면 CPU, 상한·이유를 화면에 말함) · 조절 입력 위쪽은 연결대로
+  const drawnPush = new Set(directResultPushIds(project))
+  for (const id of livePushIds(project)) {
+    set(id, 'sim', drawnPush.has(id) ? '결과의 그림 입력에 이어짐 → 입자 밀어내기 장(WebGPU 계산·그리기, 못 쓰면 CPU 대체)' : '결과에 (소리 등으로) 닿음 → 입자 밀어내기 장이 상태를 계산(그림에는 안 그림)')
+    for (const port of PUSH_INPUTS) { const tr = traceControl(project, id, port); for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'sim', `입자 밀어내기 장의 ${port} 입력 위쪽(연결대로 계산)`) }
   }
   // PD-01: 결과 그림 입력에 이어진 실제 3D 형태와, 그 조절 입력(push·pulse·twist) 위쪽 · field에 이어진 입자
   // PK-10-plan-form-reach: 그림에 안 이어도 (소리 등으로) 결과에 닿는 형태는 SimLive가 돌린다(liveFormIds) — 같은 판정으로 표시(거짓 "반영 안 됨" 없앰)
@@ -120,11 +131,15 @@ export function plan(project: Project): Plan {
     const tr = traceControl(project, id, 'in')
     for (const n of tr.nodes) if (n !== id && !tr.unsupported.has(n)) set(n, 'state', '상태 식의 입력 위쪽(연결대로 계산)')
   }
-  // MOCK 그림은 MOCK 입자 노드(node-particle-motion)가 있을 때만 그려진다 — 없으면 바람·Mapper도 MOCK 그림이 읽지 않는다(CW-306에서 찾은 거짓 표시)
-  if (nodes['node-particle-motion']) for (const id of MOCK_FIXED_NODES) if (nodes[id]) set(id, 'mock-visual', 'MOCK 그림이 이 노드 이름으로 값을 읽음(연결과 상관없음)')
+  // MOCK-REMOVE-01: 궤도 입자는 결과 그림 입력에 이어졌을 때만 그려지고, 그 force 입력 위쪽을 연결대로 읽는다(view.ts deriveOrbit와 같은 규칙)
+  if (orbitOnResult(project)) {
+    set(ORBIT_NODE, 'orbit', '결과의 그림 입력에 이어짐 → 앱이 그리는 궤도 입자(정해진 궤도 식 · 빠르기 = force 입력)')
+    const tr = traceControl(project, ORBIT_NODE, 'force')
+    for (const n of tr.nodes) if (n !== ORBIT_NODE && !tr.unsupported.has(n)) set(n, 'orbit', '궤도 입자의 force 입력 위쪽(연결대로 계산)')
+  }
   for (const id of nodeOrder) {
     const n = nodes[id]
-    if (n?.kind === 'visual' && n.ports.some((p) => p.id === 'motion') && n.params.some((p) => p.id === 'spin')) set(id, 'mock-visual', 'MOCK 3D 물체(모두 그림)')
+    if (n?.kind === 'visual' && n.ports.some((p) => p.id === 'motion') && n.params.some((p) => p.id === 'spin')) set(id, 'orbit', '앱이 그리는 3D 상자(꽂은 움직임으로 돎)')
   }
   // 외부 잇기(v3: 그래프 안): TD 채널 노드 → 잇기 노드(앱이 중계) → Blender 값 노드. 잇기로 온전히 이어진 것만(linksOf와 같은 규칙)
   const links = linksOf(project)
@@ -173,28 +188,27 @@ export function planText(p: Plan): string {
   return lines.join('\n')
 }
 
-export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', form: '실제 3D 형태', state: '상태 식(결과 바퀴가 이어서 계산)', picture: '실제 식 그림(픽셀마다 계산 · WebGL)', 'mock-visual': 'MOCK 그림', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
+export const EXECUTOR_LABEL: Record<Executor, string> = { result: '결과 출력', 'web-audio': '실제 소리(Web Audio)', sim: '실제 입자 시뮬레이션', form: '실제 3D 형태', state: '상태 식(결과 바퀴가 이어서 계산)', picture: '실제 식 그림(픽셀마다 계산 · WebGL)', orbit: '앱 그림(궤도 입자·상자)', td: 'TouchDesigner', blender: 'Blender', relay: '앱 중계(잇기)' }
 
 /**
  * CW-208: 구조 화면 노드 머리 한 줄 — 무엇이 이 노드를 **실제로** 실행하나(plan과 같은 계산, GUI·CLI 공통).
- * 전에는 노드의 mock 표시만 봐서, 실제 소리를 조절하는 Mapper도 "Mock"이라고 보였다(실제를 MOCK처럼 — 덜 말함).
- * 같은 노드라도 소리는 실제·그림은 MOCK일 수 있어 둘 다 말한다.
+ * MOCK-REMOVE-01: 모든 길이 실제 계산 — 같은 노드가 소리와 앱 그림을 함께 조절하면 둘 다 말한다.
  */
 export function supportLine(m: Pick<GraphNode, 'kind' | 'mock' | 'external'>, executors: readonly Executor[]): string {
-  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
+  if (m.kind === 'external') return `${({ td: 'TouchDesigner', 'td-par': 'TouchDesigner', blender: 'Blender', ableton: 'Ableton Live', max: 'Max', midi: 'MIDI 장치', mic: '마이크', pd: 'Pure Data(앱 안)' } as const)[m.external?.program ?? 'blender']} · 실제 프로그램 값`
   if (m.kind === 'mapping') return '잇기 · 앱 중계'
-  if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 실제인지는 들어오는 노드가 말함(소리는 실제, 그림은 MOCK일 수 있음)
-  const sound = executors.includes('web-audio'), picture = executors.includes('mock-visual')
+  if (m.kind === 'output' && executors.includes('result')) return `${m.kind} · 결과 출력` // 무엇이 그리고 울리는지는 들어오는 노드가 말함
+  const sound = executors.includes('web-audio'), picture = executors.includes('orbit')
   if (m.kind === 'audio' && sound) return `${m.kind} · 실제 소리(Web Audio)`
   const sim = executors.includes('sim')
   const form = executors.includes('form')
   if (m.kind === 'visual' && form && !sim) return `${m.kind} · 실제 3D 형태${sound ? ' · 출렁임이 실제 소리 조절' : ''}`
   if (m.kind === 'visual' && sim) return `${m.kind} · 실제 입자 시뮬레이션${sound ? ' · 정렬도가 실제 소리 조절' : ''}`
-  if (form && !sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 3D 형태' : '실제 3D 형태 조절에 쓰임'}`
-  if (sim && !sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 입자 시뮬레이션' : '실제 입자 시뮬레이션 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
-  if (sound) return `${m.kind} · ${m.kind === 'source' && m.mock ? 'Mock 신호 → 실제 소리 조절' : '실제 소리 조절에 쓰임'}${picture ? ' · 그림은 Mock' : ''}`
-  if (picture) return `${m.kind} · Mock`
-  return `${m.kind} · ${m.mock ? 'Mock' : '실제'}`
+  if (form && !sim && !sound) return `${m.kind} · 실제 3D 형태 조절에 쓰임`
+  if (sim && !sound) return `${m.kind} · 실제 입자 시뮬레이션 조절에 쓰임${picture ? ' · 앱 그림도' : ''}`
+  if (sound) return `${m.kind} · 실제 소리 조절에 쓰임${picture ? ' · 앱 그림도' : ''}`
+  if (picture) return `${m.kind} · ${m.kind === 'visual' ? '앱 그림' : '앱 그림 조절에 쓰임'}`
+  return `${m.kind} · 실제`
 }
 
 /**

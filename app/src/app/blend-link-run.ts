@@ -10,15 +10,19 @@
  * 소리 처리기는 이 계층을 기다리지 않는다: 3D 답이 늦으면 음악은 받은 마지막 값으로 계속 돈다.
  * 잇기 줄이 가리키는 것(노출 입력·출력 포트·트랙·모듈)이 작품에 없으면 그 줄만 쉬고 이유를 보인다(지어내지 않음).
  */
+import { soundBands } from './sound-bands-run.ts'
+import { BAND_NAMES, bandBlendLabel } from '../loop/sound-bands.ts'
 import { PD_LINK_MODULE, PD_RECEIVE_NAME } from '../model/music-pd.ts'
+import { playMusicOf } from '../loop/play-music.ts'
 import { BlendLink, mapRange, musicPerformCopy, type BlendLinks, type BlendLinkStats, type BlendOutputLink } from '../loop/blend-link.ts'
 import { seqOutRun } from './seq-out-run.ts'
 import type { SidecarReply, SidecarRequest } from '../loop/blend-sidecar.ts'
 import { isBlendNode, measurePort, type BlendSpec } from '../model/blend.ts'
 import type { MusicSection } from '../model/music.ts'
-import { musicOrEmpty, musicTempoMap } from '../model/timeline.ts'
 import type { GraphNode, NodeId, Project } from '../model/types.ts'
 import { blendSync } from './blend-client.ts'
+import { resolveGnInput } from '../loop/target-resolve.ts'
+import type { BlendScene } from '../loop/blend-sidecar.ts'
 import { musicTransport } from './music-shared.ts'
 
 type Override = { trackId: string; moduleId: string; param: string; value: number }
@@ -36,23 +40,22 @@ export interface BlendLinkView {
 }
 const EMPTY: BlendLinkView = { nodeId: null, running: false, inputs: {}, outputs: {}, idle: {}, stats: null, estimatedErrorMs: null }
 
-/** 작품의 재생용 음악(음악 편집 화면과 같은 식 — 시간축이 있으면 그 템포 지도) */
-export function playMusicOf(p: Pick<Project, 'music' | 'timeline'>): MusicSection {
-  const m = musicOrEmpty({ music: p.music, timeline: p.timeline })
-  if (!p.timeline) return m
-  const withTempo = { ...m, tempoMap: musicTempoMap({ timeline: p.timeline }) }
-  return withTempo
-}
+/** 작품의 재생용 음악 — 정본은 loop/play-music.ts(음악 편집 화면·WAV와 같은 식) */
+export { playMusicOf }
 
 /** 잇기 줄 가운데 지금 작품에서 실제로 돌릴 수 있는 것만 + 못 돌리는 이유 */
-export function usableLinks(node: GraphNode & { blend: BlendSpec }, music: MusicSection): { links: BlendLinks; idle: Record<string, string>; paramOf: Map<string, string> } {
+export function usableLinks(node: GraphNode & { blend: BlendSpec }, music: MusicSection, scene?: BlendScene | null): { links: BlendLinks; idle: Record<string, string>; paramOf: Map<string, string> } {
   const all = node.blend.links ?? { inputs: [], outputs: [] }, idle: Record<string, string> = {}, paramOf = new Map<string, string>()
-  const inputs = all.inputs.filter((l) => {
+  const inputs = all.inputs.flatMap((l) => {
     const x = node.blend.exposed.find((e) => e.input === l.input && e.ref.object === l.ref.object && e.ref.modifier === l.ref.modifier && e.ref.group === l.ref.group)
-    if (!x) { idle[l.id] = `이 장면에 노출 입력 '${l.input}'(${l.ref.object})이 없어요`; return false }
-    if (l.source.kind === 'step-envelope') { const id = l.source.trackId; if (!music.tracks.some((t) => t.id === id)) { idle[l.id] = '그 시퀀서 트랙이 없어요'; return false } }
-    paramOf.set(`${l.ref.object}\u0000${l.ref.modifier}\u0000${l.input}`, x.param)
-    return true
+    if (!x) { idle[l.id] = `이 장면에 노출 입력 '${l.input}'(${l.ref.object})이 없어요`; return [] }
+    if (l.source.kind === 'step-envelope') { const id = l.source.trackId; if (!music.tracks.some((t) => t.id === id)) { idle[l.id] = '그 시퀀서 트랙이 없어요'; return [] } }
+    // I119-B: 읽은 장면과 대조 — 같은 소켓 ID면 이름이 바뀌어도 그 입력으로, 모호하거나 다른 소켓이면 쉬고 이유(고르지 않음)
+    const r = resolveGnInput(l, scene)
+    if (r.state === 'unresolved') { idle[l.id] = `미해결 — ${r.why}${r.candidates.length ? ` · 후보 ${r.candidates.join(', ')}` : ''} · 잇기를 다시 고르세요`; return [] }
+    const input = r.state === 'moved' ? r.input : l.input
+    paramOf.set(`${l.ref.object}\u0000${l.ref.modifier}\u0000${input}`, x.param)
+    return [input === l.input ? l : { ...l, input }]
   })
   const outputs = all.outputs.filter((o) => {
     if (!node.ports.some((p) => p.direction === 'out' && p.id === measurePort(o.object, o.measure))) { idle[o.id] = `이 장면에 출력 '${measurePort(o.object, o.measure)}'이 없어요`; return false }
@@ -80,9 +83,12 @@ class BlendLinkRun {
   private overrides = new Map<string, Override>()
   private timer: ReturnType<typeof setInterval> | null = null
   private unsub: (() => void) | null = null
+  private unsubScene: (() => void) | null = null
+  private sceneSeen: BlendScene | null = null
   private listeners = new Set<() => void>()
   private lastEmit = 0
   view: BlendLinkView = EMPTY
+  private seenEval = -1
   private quiet: Partial<BlendLinkView> = {}
 
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
@@ -106,7 +112,7 @@ class BlendLinkRun {
     const id = [...p.composition.nodeOrder].reverse().find((n) => { const x = p.composition.nodes[n]; return isBlendNode(x) && !!x.blend.links && x.blend.links.inputs.length + x.blend.links.outputs.length > 0 }) ?? null
     const node = id ? p.composition.nodes[id] : undefined
     if (!id || !isBlendNode(node)) { if (this.key) this.clear(); return }
-    const u = usableLinks(node, this.base!)
+    const u = usableLinks(node, this.base!, blendSync.live(id)?.scene)
     const key = id + '\u0000' + JSON.stringify(u.links)
     this.paramOf = u.paramOf
     if (key !== this.key) {
@@ -123,6 +129,9 @@ class BlendLinkRun {
       this.set({ nodeId: id, idle: u.idle, inputs: {}, outputs: {}, stats: { ...this.link.stats }, estimatedErrorMs: null })
     } else if (JSON.stringify(u.idle) !== JSON.stringify(this.view.idle)) this.set({ idle: u.idle })
     this.unsub ??= musicTransport.subscribe(() => this.watch())
+    // I119-B: 장면을 (다시) 읽으면 잇기를 다시 대조 — 장면 객체가 바뀔 때만
+    this.sceneSeen = blendSync.live(id)?.scene ?? null
+    this.unsubScene ??= blendSync.subscribe(() => { const sc = this.nodeId ? blendSync.live(this.nodeId)?.scene ?? null : null; if (sc !== this.sceneSeen && this.project) this.setProject(this.project) })
     this.watch()
   }
   private clear() {
@@ -130,7 +139,7 @@ class BlendLinkRun {
     this.key = ''; this.nodeId = null; this.link = null; this.links = { inputs: [], outputs: [] }; this.overrides.clear(); this.staged.clear()
     this.set({ ...EMPTY })
   }
-  dispose() { this.clear(); this.unsub?.(); this.unsub = null; this.project = null; this.base = null }
+  dispose() { this.clear(); this.unsub?.(); this.unsub = null; this.unsubScene?.(); this.unsubScene = null; this.project = null; this.base = null }
 
   private watch() {
     const want = !!this.link && musicTransport.state === 'playing'
@@ -153,7 +162,11 @@ class BlendLinkRun {
     const link = this.link, base = this.base; if (!link || !base) return
     link.feedMusic(base, musicTransport.heardTick())
     for (const [label, v] of seqOutRun.blenderValues()) link.feedValue(label, v) // SEQ-OUT-01: 시퀀서 출력(Blender) — 라벨 seq:<출력 ID>
+    { const b = soundBands.values(); for (const n of BAND_NAMES) link.feedValue(bandBlendLabel(n), b[n]) } // BAND-LINK-01: 소리 크기·대역 — 라벨 band:<이름>
     link.tick()
+    // SEMPORT-05: 다른 길이 몬 평가(그물 Pd → 장면 입력 등)의 실제 값도 나오는 잇기로 — 새 평가가 있을 때만
+    const lv = this.nodeId ? blendSync.live(this.nodeId) : null
+    if (lv && lv.evalSeq !== this.seenEval && (lv.state === 'ready' || lv.state === 'busy')) { this.seenEval = lv.evalSeq; if (this.links.outputs.length) link.feedEvaluated(lv.measures) }
     this.set({ stats: { ...link.stats }, estimatedErrorMs: link.estimatedErrorMs() }, false)
   }
 

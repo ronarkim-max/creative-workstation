@@ -32,8 +32,8 @@ describe('Q-06 실제 소리의 조절 입력을 연결대로 계산', () => {
     expect(tr.unsupported.size).toBe(0)
     // plan(구조 화면 표시)도 같은 규칙: 끼운 단계가 실제 소리에 반영됨
     const ex = Object.fromEntries(plan(p).nodes.map((n) => [n.id, n.executors]))
-    expect(ex['d1']).toEqual(['web-audio'])
-    expect(ex['m2']).toEqual(['web-audio'])
+    expect(ex['d1']).toEqual(['web-audio', 'orbit']) // MOCK-REMOVE-01: 같은 Mapper가 궤도 입자 force로도 이어짐(연결대로)
+    expect(ex['m2']).toEqual(['web-audio', 'orbit'])
   })
 
   it('새로 붙인 센서는 자기 Seed·Rate의 바람, 계산 못 하는 종류는 지어내지 않고 0 + 이유', () => {

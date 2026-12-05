@@ -1,4 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { MaxBoxMaker } from './max-box-maker.tsx'
+import { ExtObserved } from './ext-observed.tsx'
 import { editTabs, type EditTab } from '../loop/edit-tabs.ts'
 import { appRunStore, RUN_STATE_TEXT } from '../loop/app-run.ts'
 import { structureStores, structureTabRequest, type StructureSource } from '../loop/td-structure.ts'
@@ -10,12 +12,13 @@ import { CombinedView, TdStructureView } from './td-structure-view.tsx'
 import { BridgeLive, LiveClipMaker, LiveGrooveTaker, LiveInputTaker, MaxRuleTaker } from './structure-live-takers.tsx'
 import { PrincipleTaker } from './principle-taker.tsx'
 import { MaxpatFileTaker, maxFileTab } from './maxpat-file-taker.tsx'
-import { BlendGnEditor } from './blend-gn-editor.tsx'
+import { BlendGraphs } from './blend-mat-editor.tsx'
 import { BlendStructPanel } from './blend-struct-panel.tsx'
 import { BlendLinksPanel } from './blend-links-panel.tsx'
 import { BlendTracePanel } from './blend-trace-panel.tsx'
 import { blendTab } from './blend-tab.ts'
 import { isBlendNode } from '../model/blend.ts'
+import { OneGraphView } from './one-graph-view.tsx'
 
 /**
  * 구조 자리(td-structure-view.tsx에서 나눔 — 파일 크기 상한). APP-RUN-01(사용자 2026-11-16 07:41):
@@ -26,12 +29,13 @@ const TAB_LABELS: Record<EditTab, string> = { td: 'TouchDesigner 실제 구조',
 
 /** 구조 자리: 우리 구조와 외부 프로그램의 실제 구조를 같은 자리에서 바꿔 본다. 받은 구조가 없으면 탭도 없다.
  *  APP-RUN-01(2026-11-16): 외부 앱 편집 탭은 '세부 수정'(결과 요소의 단추·아래 띠)을 누른 것만 열림 · 닫아도 앱 실행·연결은 그대로(띠에 '연결 유지'). */
-export function StructureArea({ ours, onTear, project, store, onPrinciple }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; onPrinciple?: (rec: KnowledgeRecord) => void; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore }) {
+export function StructureArea({ ours, onTear, project, store, onPrinciple, selectedId, onSelect, onError }: { ours: ReactNode; onTear?: (item: ExternalItem) => string | null; onPrinciple?: (rec: KnowledgeRecord) => void; /** PD-08A: 지금 작품(Live 클립 만들기) */ project?: Project; /** PD-08A S1: Live 리듬 노드를 작품에 넣기 */ store?: DocumentStore
+  /** ONE-GRAPH-UI: 하나로 보기의 선택 연동(우리 앱 노드) */ selectedId?: string | null; onSelect?: (id: string) => void; onError?: (m: string) => void }) {
   const td = useSyncExternalStore(structureStores.td.subscribe, structureStores.td.get)
   const blender = useSyncExternalStore(structureStores.blender.subscribe, structureStores.blender.get)
   const ableton = useSyncExternalStore(structureStores.ableton.subscribe, structureStores.ableton.get)
   const maxp = useSyncExternalStore(structureStores.max.subscribe, structureStores.max.get)
-  const [tab, setTab] = useState<'ours' | 'combined' | 'maxfile' | 'blend' | StructureSource>('ours')
+  const [tab, setTab] = useState<'ours' | 'one' | 'combined' | 'maxfile' | 'blend' | StructureSource>('ours')
   const opened = useSyncExternalStore(editTabs.subscribe, editTabs.get)
   useSyncExternalStore(appRunStore.subscribe, appRunStore.get)
   // 결과 화면의 "이 화면을 만드는 실제 구조 보기" 요청이 오면 그 탭으로
@@ -63,6 +67,7 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
   return <div className="structure-area">
     <nav className="structure-tabs" aria-label="구조 고르기">
       <button aria-pressed={tab === 'ours'} onClick={() => choose('ours')}>우리 구조</button>
+      {store && project && <button aria-pressed={tab === 'one'} data-testid="structure-tab-one" onClick={() => choose('one')} title="우리 앱 · TouchDesigner · Max · Blender · Pd · Live 구조를 한 캔버스에 — 프로그램 사이 연결까지 보고 끌어서 바꿔요(따로 보기 탭은 그대로)">하나로</button>}
       {tabBtn('td')}{tabBtn('blender')}{tabBtn('ableton')}{tabBtn('max')}
       {store && <button aria-pressed={tab === 'maxfile'} onClick={() => choose('maxfile')} title="Max 패치 파일(.maxpat)에서 생성 관계를 읽어 작품에 넣기 — Max가 켜져 있지 않아도 돼요">Max 파일</button>}
       {tabBtn('combined')}
@@ -75,11 +80,12 @@ export function StructureArea({ ours, onTear, project, store, onPrinciple }: { o
       })}
     </div>
     <div className="structure-area-body" hidden={tab !== 'ours'}>{ours}</div>
+    {tab === 'one' && store && project && <div className="structure-area-body"><OneGraphView project={project} store={store} selectedId={selectedId} onSelect={onSelect} onError={onError} /></div>}
     {tab === 'maxfile' && store && <div className="structure-area-body"><MaxpatFileTaker store={store} onPrinciple={onPrinciple} /></div>}
-    {tab === 'blend' && hasBlend && store && project && <div className="structure-area-body"><BlendGnEditor project={project} store={store} /><BlendStructPanel project={project} store={store} /><BlendLinksPanel project={project} store={store} /><BlendTracePanel project={project} store={store} /></div>}
+    {tab === 'blend' && hasBlend && store && project && <div className="structure-area-body"><BlendGraphs project={project} store={store} /><BlendStructPanel project={project} store={store} /><BlendLinksPanel project={project} store={store} /><BlendTracePanel project={project} store={store} /></div>}
     {tab === 'combined' && shown('combined') && <div className="structure-area-body"><CombinedView /></div>}
-    {(tab === 'td' || tab === 'blender') && shown(tab) && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
-    {(tab === 'ableton' || tab === 'max') && shown(tab) && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /></div>}
+    {(tab === 'td' || tab === 'blender') && shown(tab) && <div className="structure-area-body">{store && <PrincipleTaker key={`principle-${tab}`} source={tab} store={store} onPrinciple={onPrinciple} />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /><ExtObserved source={tab} /></div>}
+    {(tab === 'ableton' || tab === 'max') && shown(tab) && <div className="structure-area-body"><BridgeLive k={tab} />{tab === 'ableton' && project && ableton && <LiveClipMaker project={project} ops={ableton.structure.ops} />}{tab === 'ableton' && project && ableton && store && <LiveGrooveTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'ableton' && project && ableton && store && <LiveInputTaker project={project} ops={ableton.structure.ops} store={store} />}{tab === 'max' && maxp && store && project && <MaxRuleTaker ops={maxp.structure.ops} store={store} project={project} />}{tab === 'max' && maxp && <MaxBoxMaker />}<TdStructureView key={tab} source={tab} onTear={onTear} want={want} /><ExtObserved source={tab} /></div>}
   </div>
 }
 

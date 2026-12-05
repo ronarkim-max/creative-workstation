@@ -4,6 +4,8 @@ import { createSeedProject } from '../model/seed.ts'
 import { serializeProject } from '../model/format.ts'
 import { AUTOSAVE_KEY } from './recovery.ts'
 import { MAX_ITEMS } from '../loop/library.ts'
+import probeSource from './win-probe.ts?raw'
+import e2eReachSource from '../../e2e/reach.ts?raw'
 
 // WIN-KIT-01: 화면 쪽 측정 — 재기만 하고 아무것도 고치지 않음
 
@@ -57,6 +59,38 @@ describe('WIN-KIT-01 win-probe', () => {
       vi.restoreAllMocks()
       vi.unstubAllGlobals()
     }
+  })
+  it('REACH-RATIO-01 맹점 ②: 사각형 3×3 격자 중 절반 이상 닿아야 통과 — 가운데만 닿으면 가려짐 · 가운데만 덮이면 통과', () => {
+    const panel = document.createElement('div')
+    panel.className = 'workstation'
+    panel.innerHTML = '<button>고르기</button><div class="cover"></div>'
+    const button = panel.querySelector('button')!, coverEl = panel.querySelector('.cover')!
+    document.body.append(panel)
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 60))
+    for (const el of [panel, document.body, document.documentElement]) vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 120, 60))
+    const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+    const center = (x: number, y: number) => x === 60 && y === 30
+    vi.stubGlobal('SVGGeometryElement', class {})
+    button.scrollIntoView = vi.fn()
+    try {
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number, y: number) => (center(x, y) ? button : coverEl) })
+      const r = reachProblems(panel)
+      expect(r).toEqual(['가려짐: button "고르기" ← div.cover (1/9점)'])
+      Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number, y: number) => (center(x, y) ? coverEl : button) })
+      expect(reachProblems(panel)).toEqual([])
+    } finally {
+      if (original) Object.defineProperty(document, 'elementFromPoint', original)
+      else Reflect.deleteProperty(document, 'elementFromPoint')
+      panel.remove()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('REACH-RULE: 앱 안 점검(win-probe.ts)과 e2e 점검(e2e/reach.ts)의 규칙 글이 똑같음 — 한쪽만 고쳐 PC 실측과 e2e가 다른 기준이 되지 않게', () => {
+    const rule = (s: string, path: string) => { const m = /\/\/ REACH-RULE:BEGIN[\s\S]*?\/\/ REACH-RULE:END/.exec(s); expect(m, path).not.toBeNull(); return m![0].split('\n').map((l) => l.trim()).join('\n') }
+    const a = rule(probeSource, 'win-probe.ts'), b = rule(e2eReachSource, 'e2e/reach.ts')
+    expect(a).toBe(b)
+    expect(a).toContain('MIN_SHARE = 0.5')
   })
   it('frameStats: 분위수·끊김(한 장 넘게 건너뜀)·비율', () => {
     const s = frameStats([...Array(95).fill(16.7), 40, 40, 40, 40, 100], 1000 / 60)

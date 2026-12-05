@@ -48,7 +48,7 @@ function loadNet(port, jsObj, handlers) {
   const maxApi = { addHandler: (n, f) => handlers.set(n, f), outlet: (kind, text) => { if (kind === 'command') jsObj.command(text); if (kind === 'connected') jsObj.connected(text); }, post: () => {} };
   const load = Module._load, NET = path.join(ROOT, 'integrations', 'live-max', 'cw_max_net.js'), argv = process.argv[2];
   Module._load = function (request, ...rest) { return request === 'max-api' ? maxApi : load.call(this, request, ...rest); };
-  process.argv[2] = String(port);
+  process.argv[2] = String(port); process.env.CW_NET_IN_PROCESS = '1'; // MAX-REATTACH-01: 시험 프로세스에 오류 삼키기를 걸지 않음
   try { delete require.cache[require.resolve(NET)]; require(NET); } finally { Module._load = load; process.argv[2] = argv; }
 }
 const SM_PROTO = Object.create(Object.prototype, { watch: { value: function watch() {}, enumerable: false } });

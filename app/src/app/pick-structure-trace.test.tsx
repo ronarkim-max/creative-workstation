@@ -68,7 +68,7 @@ describe('R0-PICK-TRACE-01 결과에서 고른 Blender 물체 → 구조에서 �
     expect(params()).not.toBeNull()
     expect(within(params()!).getByText('/Front')).toBeInTheDocument()
     expect(params()).toHaveTextContent('Location X')
-    expect(params()!.querySelector('input')).toHaveValue(1.25)
+    expect(params()!.querySelector('input')).toHaveValue('1.25') // CW-903 11-22: 값 칸이 공통 숫자 칸(글 칸 · spinbutton)이 되어 값은 글
     expect(params()).not.toHaveTextContent('-7.5') // 다른 물체(Back)의 값이 아님
   })
 
@@ -81,7 +81,7 @@ describe('R0-PICK-TRACE-01 결과에서 고른 Blender 물체 → 구조에서 �
     fireEvent.click(screen.getByRole('button', { name: '결과' }))
     showInStructure(screen.getByTestId('blender-pick'), '/Back')
     expect(within(params()!).getByText('/Back')).toBeInTheDocument()
-    expect(params()!.querySelector('input')).toHaveValue(-7.5)
+    expect(params()!.querySelector('input')).toHaveValue('-7.5')
     // 같은 경로를 한 번 더(요청마다 번호가 바뀜)
     const before = structureTabRequest.get()!.n
     fireEvent.click(screen.getByRole('button', { name: '결과' }))
@@ -118,7 +118,7 @@ describe('R0-PICK-TRACE-01 결과에서 고른 Blender 물체 → 구조에서 �
     expect(structure()).not.toHaveTextContent('-7.5')
     act(() => { structureStores.blender.set(scene(FRONT, BACK)) })
     expect(within(params()!).getByText('/Front')).toBeInTheDocument()
-    expect(params()!.querySelector('input')).toHaveValue(1.25)
+    expect(params()!.querySelector('input')).toHaveValue('1.25') // CW-903 11-22: 값 칸이 공통 숫자 칸(글 칸 · spinbutton)이 되어 값은 글
   })
 
   it('PT02: 기다리던 경로가 오기 전에 사람이 다른 것을 고르거나 탭을 바꾸면 그 요청은 버린다(나중에 선택을 빼앗지 않음)', async () => {

@@ -1,12 +1,12 @@
-import { MUSIC_PPQ } from '../model/music.ts'
+import { MUSIC_PPQ, ticksPerBar } from '../model/music.ts'
 import type { PlayMusic } from './music-player.ts'
 import { performanceValue, type ControlSource } from './blend-link.ts'
 
 type BeatSource = Extract<ControlSource, { kind: 'step-envelope' }>
 
 /** Bake one pass of the project's beat envelope, before its 3D range mapping. */
-export function beatAnimation(music: PlayMusic, linkId: string, source: BeatSource) {
-  const beats = music.bars * 4
+export function beatAnimation(music: PlayMusic, linkId: string, source: BeatSource, beatsPerBar = 4) {
+  const beats = music.bars * (ticksPerBar(beatsPerBar) / MUSIC_PPQ) // FX-10: 작품 박자의 마디(안 주면 예전 4/4)
   const subdivisions = 32
   const intervals = beats * subdivisions
   const radii: number[] = []

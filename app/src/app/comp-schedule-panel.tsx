@@ -4,6 +4,7 @@
  *  시간축이 있으면 이것이 작품 템포 하나(장면 막대 박자·음악 BPM이 0박 템포를 따라감). 없으면 옛 작품처럼(leader는 이번 실행에서만).
  * S3: Blender·Ableton Live·Max 실행기도 같은 줄에(기존 다리 공개 함수만).
  */
+import { loopToBeats, worldLoop, worldLoopOps } from '../model/world-loop.ts'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { DocumentStore } from '../model/history.ts'
 import type { CompTimeline, LeaderKind } from '../model/types.ts'
@@ -15,6 +16,7 @@ import { schedEngine } from './sched-audio.ts'
 import { bridgeValues } from './bridges.ts'
 import { transaction } from './editing.ts'
 import { NumberField } from './number-field.tsx'
+import { LatCompRows } from './lat-comp-panel.tsx'
 
 const apps = new WeakMap<DocumentStore, CompScheduleApp>()
 let tdOn = false, blenderOn = false
@@ -66,6 +68,13 @@ export function CompSchedulePanel({ store }: { store: DocumentStore }) {
     const r = store.dispatch(transaction([{ type: 'timeline.set', args: { timeline: next } }], label))
     setErr(r.ok ? '' : r.error.message)
   }
+  // STIME-01: 반복 = 작품의 되풀이 구간 하나(편곡·월드 타임라인과 같은 것 — model/world-loop.ts)
+  const wl = loopToBeats(worldLoop(store.getSnapshot().document))
+  const setLoop = (l: CompTimeline['loop'], label: string) => {
+    const ops = worldLoopOps(store.getSnapshot().document, l && { from: Math.round(l.startBeat * 3840), to: Math.round((l.startBeat + l.lengthBeats) * 3840) }, 'timeline')
+    if (!ops.length) return
+    const r = store.dispatch(transaction(ops, label)); setErr(r.ok ? '' : r.error.message)
+  }
   const edit = (f: (t: CompTimeline) => void, label: string) => { if (!tl) return; const next = JSON.parse(JSON.stringify(tl)) as CompTimeline; f(next); saveTl(next, label) }
   const setLeader = (k: LeaderKind) => {
     if (tl) edit((t) => { t.leader = k }, `박자를 이끄는 쪽: ${LEADER_LABEL[k]}`) // 작품에 저장(Undo 한 칸)
@@ -86,8 +95,8 @@ export function CompSchedulePanel({ store }: { store: DocumentStore }) {
         </li>)}</ul>
         <button onClick={() => edit((t) => { const last = t.tempo[t.tempo.length - 1]!; t.tempo.push({ atBeat: last.atBeat + 4 * t.beatsPerBar, bpm: last.bpm }) }, '템포 바뀌는 점 더하기')}>템포 바뀌는 점 더하기</button>
         {' '}<NumberField style={NF} label="시간축 마디당 박" min={1} max={32} integer value={tl.beatsPerBar} onCommit={(v) => edit((t) => { t.beatsPerBar = v }, `마디당 ${v}박`)} />박/마디
-        {' '}<label><input type="checkbox" aria-label="반복" checked={!!tl.loop} onChange={(e) => edit((t) => { t.loop = e.target.checked ? { startBeat: 0, lengthBeats: 4 * t.beatsPerBar } : null }, e.target.checked ? '반복 켜기' : '반복 끄기')} />반복</label>
-        {tl.loop && <> <NumberField style={NF} label="반복 시작 박" min={0} max={1e6} step={0.25} value={tl.loop.startBeat} onCommit={(v) => edit((t) => { t.loop!.startBeat = v }, `반복 시작 ${v}박`)} /> <NumberField style={NF} label="반복 길이 박" min={0.25} max={1e5} step={0.25} value={tl.loop.lengthBeats} onCommit={(v) => edit((t) => { t.loop!.lengthBeats = v }, `반복 길이 ${v}박`)} />박</>}
+        {' '}<label><input type="checkbox" aria-label="반복" checked={!!wl} onChange={(e) => setLoop(e.target.checked ? { startBeat: 0, lengthBeats: 4 * tl.beatsPerBar } : null, e.target.checked ? '반복 켜기' : '반복 끄기')} />반복</label>
+        {wl && <> <NumberField style={NF} label="반복 시작 박" min={0} max={1e6} step={0.25} value={wl.startBeat} onCommit={(v) => setLoop({ ...wl, startBeat: v }, `반복 시작 ${v}박`)} /> <NumberField style={NF} label="반복 길이 박" min={0.25} max={1e5} step={0.25} value={wl.lengthBeats} onCommit={(v) => setLoop({ ...wl, lengthBeats: v }, `반복 길이 ${v}박`)} />박</>}
         {' '}<label>템포 주인 <select aria-label="템포 주인" value={tl.tempoOwner} onChange={(e) => edit((t) => { t.tempoOwner = e.target.value as 'app' | 'live' }, `템포 주인: ${e.target.value === 'live' ? 'Ableton Live' : '이 작품'}`)}>
           <option value="app">이 작품(Live 템포에 쓰지 않음)</option><option value="live">Ableton Live(작품이 Live 템포를 따라감)</option>
         </select></label>
@@ -96,6 +105,7 @@ export function CompSchedulePanel({ store }: { store: DocumentStore }) {
       </div>}
     {err && <p role="alert">{err}</p>}
     <ul aria-label="실행기 상태">{s.executors().map((e) => <li key={e.id}>{DOMAIN_LABEL[e.domain]} · {e.id} · {STATE_TEXT[e.state()]} · 시각 {e.capability.reportsActualTime === 'exact' ? '실제' : e.capability.reportsActualTime === 'observed' ? '추정(확인 왕복)' : '모름'}</li>)}</ul>
+    <LatCompRows />
     {lines.length > 0 && <ul aria-label="공통 시간표 알림">{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
     <p className="muted">허용 오차: 앱 소리끼리 1샘플 · 앱 그림 33ms · 외부 앱 ±20ms — 확인 못 하면 "정확도 모름"으로 계속. 박으로 예약한 것은 템포가 바뀌면 그 박으로 다시 맞춤(이미 보낸 외부 명령은 취소 못 함). 이미 나온 소리·외부 앱에 생긴 일은 Undo로 되돌아가지 않아요. Max 시각은 〔미확인 — 실측 전〕.</p>
   </section>

@@ -6,6 +6,7 @@ import { isBlendNode } from '../model/blend.ts'
 import { installFakeBlend } from '../test/fake-blend-sidecar.ts'
 import { blendAvailability, blendSync, dispatchBlendEdit, dispatchStructEdit, importBlendScene } from './blend-client.ts'
 import { meshHash, pickObject, projectMeshes } from './blend-view.ts'
+import { shownBlendNode } from './blend-tab.ts'
 
 type Fake = { log: { type: string; edits?: unknown[] }[] }
 const fake = () => (globalThis as unknown as { __fakeBlend: Fake }).__fakeBlend
@@ -37,6 +38,20 @@ describe('blend client', () => {
     expect(live.state).toBe('ready'); expect(live.shaMatches).toBe(true); expect(live.scene?.missing).toEqual(['textures/bark.png'])
     expect(live.meshes[0]!.indices).toHaveLength(18)
     store.undo(); expect(store.getSnapshot().document.composition.nodes[id]).toBeUndefined()
+  })
+
+  it('LIVE-BUILD-01 refresh: 쉴 때만 다시 읽고 평가(다시 열지 않음 — 그사이 MCP로 고친 장면 보존) · 도는 중이면 건너뜀 · nextGen은 세대를 올림', async () => {
+    const { id } = await imported()
+    const before = fake().log.length, seq0 = blendSync.live(id)!.evalSeq
+    expect(blendSync.refresh(id)).toBe(true)
+    expect(blendSync.refresh(id)).toBe(false) // 도는 중
+    await blendSync.idle(id)
+    const sent = fake().log.slice(before).map((r) => r.type)
+    expect(sent).toEqual(['read', 'evaluate'])
+    expect(blendSync.live(id)!.evalSeq).toBe(seq0 + 1)
+    expect(blendSync.refresh('node-none')).toBe(false)
+    const g1 = blendSync.nextGen(id)!, g2 = blendSync.nextGen(id)!
+    expect(g2.seq).toBeGreaterThan(g1.seq); expect(g1.work).toBe(id)
   })
 
   it('value edit, unlink, then Undo×2 sends exact inverses in reverse and the mesh comes back', async () => {
@@ -92,7 +107,7 @@ describe('blend client', () => {
     expect(fake().log.filter((r) => r.type === 'open').length).toBeGreaterThanOrEqual(2)
     const rendering = blendSync.render(id)
     const next = blendSync.driveEval(store.getSnapshot().document, id, new Map([['gn:Tree:Spread', 0.6]]))
-    expect(await rendering).toMatch(/^data:image\/png/)
+    expect((await rendering)?.url).toMatch(/^data:image\/png/)
     expect(await next).not.toBeNull()
     expect(await blendSync.driveEval(store.getSnapshot().document, id, new Map([['gn:Tree:Spread', 0.7]]))).not.toBeNull()
     expect(blendSync.live(id)?.stale).toBe(1)
@@ -100,6 +115,23 @@ describe('blend client', () => {
     dispatchBlendEdit(store, id, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 3 }, { op: 'set-input', ref, node: 'Grid', socket: 0, value: 2 }, 'edit')
     blendSync.update(store.getSnapshot().document)
     expect(await outdated).toBeNull()
+    await settle(id)
+  })
+
+  it('BLEND-QUALITY-01: 저절로 보기(keep=false)는 view- 이름 · 엔진·시점을 실어 보내고, 구조 보기의 최종 렌더 칸은 건드리지 않음 · 렌더가 나가 있으면 busy', async () => {
+    const { id } = await imported()
+    expect(blendSync.busy(id)).toBe(false)
+    const p = blendSync.render(id, 1920, 1080, { engine: 'WORKBENCH', samples: 8, fit: { c: [0, 0, 0], r: 2 }, keep: false })
+    expect(blendSync.busy(id)).toBe(true) // 다른 렌더를 끊지 않게 저절로 보기는 쉼
+    const shot = await p
+    expect(shot).toMatchObject({ width: 1920, height: 1080, engine: 'BLENDER_WORKBENCH', view: 'Camera', gpu: 'SOFTWARE' }) // 실제로 그린 엔진(사이드카 답) 그대로
+    const req = fake().log.filter((r) => r.type === 'render').at(-1) as unknown as { out: string; engine: string; fit: unknown; width: number }
+    expect(req).toMatchObject({ engine: 'WORKBENCH', fit: { c: [0, 0, 0], r: 2 }, width: 1920 }); expect(req.out).toMatch(/^view-/)
+    expect(blendSync.live(id)!.render).toBeNull()
+    expect(blendSync.busy(id)).toBe(false)
+    const kept = await blendSync.render(id, 960, 540, { engine: 'CYCLES', samples: 128 })
+    expect(blendSync.live(id)!.render?.url).toBe(kept!.url)
+    expect((fake().log.filter((r) => r.type === 'render').at(-1) as unknown as { out: string }).out).toMatch(/^render-/)
     await settle(id)
   })
 
@@ -146,6 +178,25 @@ describe('blend client', () => {
     expect(sent[0]!.type).toBe('open')
     expect((sent.filter((r) => r.type === 'edit').flatMap((r) => r.edits ?? []) as { op: string; node?: string }[]).filter((e) => e.op === 'set-input').map((e) => e.node)).toEqual(['Grid', 'Set Position'])
     expect(meshHash(back.meshes)).not.toBe(edited)
+  })
+
+  it('PK-02: 둘째 장면 가져오기를 실행 취소하면 남은(보이는) 장면이 제 사본을 다시 열고 주인이 됨 · 그림·구조가 보는 장면 = 마지막 장면 노드', async () => {
+    const { store, id } = await imported()
+    expect(shownBlendNode(store.getSnapshot().document)).toBe(id)
+    await new Promise((r) => setTimeout(r, 2))
+    const second = await importBlendScene(store); if (second.ok !== true) throw new Error('import 2')
+    await sync(store, second.nodeId)
+    expect(shownBlendNode(store.getSnapshot().document)).toBe(second.nodeId); expect(blendSync.owner()).toBe(second.nodeId)
+    const before = fake().log.length
+    store.undo()
+    expect(shownBlendNode(store.getSnapshot().document)).toBe(id)
+    blendSync.update(store.getSnapshot().document)
+    for (let i = 0; i < 200 && blendSync.owner() !== id; i++) await new Promise((r) => setTimeout(r, 5))
+    await settle(id)
+    const sent = fake().log.slice(before)
+    expect(sent.map((r) => r.type)).toContain('open') // 고치기 전: 아무것도 안 보냄(빠진 둘째 사본이 열린 채 · 주인 없음)
+    expect(sent.some((r) => r.type === 'close')).toBe(false) // 남은 장면이 있으니 닫지 않음
+    expect(blendSync.owner()).toBe(id); expect(blendSync.live(id)?.state).toBe('ready')
   })
 
   it('blendAvailability maps the desktop manager status to what the screen shows (off = usable, none = missing with the reason)', () => {

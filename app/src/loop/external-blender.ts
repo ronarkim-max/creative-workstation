@@ -23,5 +23,4 @@ export const externalBlender = {
 }
 
 export const EXTERNAL_BLENDER_OFF_TEXT = '3D는 앱에 든 Blender로 해요 — 따로 설치한 Blender는 켜지 않고 붙지도 않아요(사용자 결정 11-18)'
-/** BLEND-ALL-01(사용자 11-18 22:07): 따로 설치한 Blender는 기본 꺼짐 — 이 예제의 Blender 부분은 아직 내장 Blender로 옮기지 못함(정직하게 알림) */
-export const BLENDER_OUTSIDE_MISSING = 'Blender 구조를 못 받았어요 — 따로 설치한 Blender는 기본으로 꺼져 있어요(외부 연결의 "따로 설치한 Blender도 쓰기"를 켜면 이 Blender 부분이 붙어요 · 이 부분은 아직 앱에 든 Blender로 옮기지 못했어요)'
+// MESH-EMBED-01(11-25): 그물의 Blender 몫은 이제 앱 안 Blender 장면(loop/mesh-embed.ts) — 예전 '아직 옮기지 못했어요' 글(BLENDER_OUTSIDE_MISSING)은 뺌

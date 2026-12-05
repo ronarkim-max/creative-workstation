@@ -5,6 +5,7 @@
  *  - 정직: 10번/초 값이라 0.1초 안팎 어긋남. 박자 위상 공유(Link)·Arrangement 위치 소유가 아니다. 세션 클립이 0박부터 시작한다고 보지 않는다(리듬 노드와 맞는 것은 클립이 마디에 맞춰 시작했을 때).
  */
 import { bridgeValues } from './bridges.ts'
+import { beatsToSeconds, worldClock } from '../loop/world-clock.ts'
 
 let on = false
 const subs = new Set<() => void>()
@@ -31,4 +32,20 @@ export function nextClock(current: number, dt: number, target: number | null): {
   const ahead = current + dt, gap = target - ahead
   if (Math.abs(gap) > 0.25) return { clock: target, jumped: true }
   return { clock: ahead + gap * 0.2, jumped: false }
+}
+
+/**
+ * STIME-01(가이드 P0-02 · WORLD-TIME-01의 ASSUMPTION WORLD-RESULT-CLOCK을 끝냄): 결과 계산 시계(입자 장·FM·식 소리·값 레인·SimLive)를 월드 시간에 묶음.
+ * 월드 시계(= 음악 재생기의 들리는 자리)가 재생 중이면 결과 시계 = 월드 초 그대로(옮기기·되풀이 처음으로 = 결과도 그 초로) · 멈추면 그 초에서 제 빠르기로 계속(결과 화면은 늘 돎).
+ * Live 따라가기를 켰고 Live가 재생 중이면 그것이 먼저(사람이 고른 것).
+ */
+export function worldClockTarget(): number | null {
+  const r = worldClock.peek()
+  return r.playing ? beatsToSeconds(worldClock.tempo(), r.beats) : null
+}
+export function resultClockStep(current: number, dt: number): { clock: number; jumped: boolean } {
+  const live = liveClockTarget()
+  if (live !== null) return nextClock(current, dt, live)
+  const w = worldClockTarget()
+  return w === null ? { clock: current + dt, jumped: false } : { clock: w, jumped: Math.abs(w - (current + dt)) > 0.25 }
 }

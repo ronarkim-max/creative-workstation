@@ -51,30 +51,35 @@ export function gpuName(): string | null {
   } catch { return null }
 }
 
-/** 가린 것의 이름(태그.클래스). SVG의 className은 글이 아니라 SVGAnimatedString이라 class 속성으로 읽는다 — 실측(2026-11-17)에서 "path.[object SVGAnimatedString]"으로 찍혀 무엇이 가렸는지 알 수 없었음 */
+/** 가린 것의 이름(태그.클래스) — reachProblems 안에서는 같은 식을 글로 둠(REACH-RULE 블록은 e2e와 글이 같아야 해서).  SVG의 className은 글이 아니라 SVGAnimatedString이라 class 속성으로 읽는다 — 실측(2026-11-17)에서 "path.[object SVGAnimatedString]"으로 찍혀 무엇이 가렸는지 알 수 없었음 */
 export function coverLabel(at: Pick<Element, 'tagName' | 'getAttribute'>): string {
   return `${at.tagName.toLowerCase()}.${(at.getAttribute('class') ?? '').slice(0, 30)}`
 }
 
 /**
- * 보이는 조작(단추·입력·고르기 칸·펼침)마다 화면 안에 있고 가려지지 않는가 — e2e/pk19-access.spec.ts reachProblems와 같은 규칙
+ * 보이는 조작(단추·입력·고르기 칸·펼침)마다 화면 안에 있고 가려지지 않는가 — e2e/reach.ts reachProblems와 같은 규칙(글이 같음)
  * (칸 안에서 스크롤로 밀려 있으면 꺼내 본 뒤 원래대로 돌려 놓음). 조작 이름은 시험 기록에 앞 40자만(화면 글).
  */
 export function reachProblems(root: ParentNode = document): string[] {
+  // REACH-RULE:BEGIN — 여기부터 REACH-RULE:END까지 글은 src/app/win-probe.ts와 e2e/reach.ts가 똑같아야 한다(win-probe.test.ts가 비교 — 한쪽만 고치면 실패)
   const out: string[] = []
-  const shown = (el: Element) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]') && !(el.closest('details:not([open])') && !el.matches('summary')) }
+  const shown = (el: Element) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && !el.closest('[hidden]') && !(el.matches('summary') ? el.parentElement?.parentElement?.closest('details:not([open])') : el.closest('details:not([open])')) }
   const name = (el: Element) => `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
-  // 누를 자리: 보통 조작은 사각형 가운데 한 점. 선(SVG 도형 — 구조 보기의 굽은 연결선)은 사각형 가운데가 선 위가 아니라서
-  // 선 위의 실제 점 9개(길이의 10%~90%)를 본다 — 실측(2026-11-17 PC)에서 가운데에 놓인 다른 선·노드가 "가려짐"으로 잡혔음(REACH-LINE-01)
+  // 누를 자리: 선(SVG 도형 — 구조 보기의 굽은 연결선)은 선 위의 실제 점(REACH-LINE-01 — 사각형 가운데는 선 위가 아님), 보통 조작은 사각형 안 격자.
+  // REACH-RATIO-01(2026-11-22): 옛 규칙의 맹점 둘(R4_TALLY 7절) — ① 선은 9점 중 한 점만 닿아도 통과 ② 사각형은 가운데 한 점만 봄 →
+  // 선은 길이 5%~95%의 19점, 사각형은 3×3 격자(1/6·1/2·5/6)로 보고, 그 조작에 닿는 점이 **절반 이상**이어야 통과. 화면·칸 밖 점은 닿지 않는 점으로 셈.
+  const MIN_SHARE = 0.5
   const spots = (el: Element): [number, number][] => {
-    const geo = el instanceof SVGGeometryElement ? [el] : el instanceof SVGElement ? [...el.querySelectorAll<SVGGeometryElement>('path, line, polyline')] : []
-    const out: [number, number][] = []
+    const geo = (el instanceof SVGGeometryElement ? [el] : el instanceof SVGElement ? [...el.querySelectorAll('path, line, polyline')] : []) as SVGGeometryElement[]
+    const pts: [number, number][] = []
     for (const g of geo) {
       const len = g.getTotalLength(), m = g.getScreenCTM(); if (!m || !(len > 0)) continue
-      for (let k = 1; k <= 9; k++) { const q = g.getPointAtLength(len * k / 10).matrixTransform(m); out.push([q.x, q.y]) }
+      for (let k = 1; k <= 19; k++) { const q = g.getPointAtLength(len * k / 20).matrixTransform(m); pts.push([q.x, q.y]) }
     }
-    if (out.length) return out
-    const r = el.getBoundingClientRect(); return [[r.left + r.width / 2, r.top + r.height / 2]]
+    if (pts.length) return pts
+    const r = el.getBoundingClientRect()
+    for (const fy of [1 / 6, 1 / 2, 5 / 6]) for (const fx of [1 / 6, 1 / 2, 5 / 6]) pts.push([r.left + r.width * fx, r.top + r.height * fy])
+    return pts
   }
   const outside = (el: Element, [cx, cy]: [number, number]) => {
     if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) return true
@@ -86,16 +91,18 @@ export function reachProblems(root: ParentNode = document): string[] {
   }
   const clipped = (el: Element) => spots(el).every((s) => outside(el, s))
   const hit = (el: Element) => {
-    let cover: Element | null = null
-    for (const s of spots(el)) {
+    const pts = spots(el)
+    let ok = 0, cover: Element | null = null
+    for (const s of pts) {
       if (outside(el, s)) continue
       const at = document.elementFromPoint(s[0], s[1])
       if (!at) continue
-      if (at === el || el.contains(at)) return null
-      if (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at)) return null
+      if (at === el || el.contains(at) || (el instanceof HTMLInputElement && el.type === 'file' && el.closest('label')?.contains(at))) { ok++; continue } // 파일 칸은 이름표가 대신 받음
       cover ??= at
     }
-    return cover ? coverLabel(cover) : '누를 수 있는 점 없음'
+    if (ok >= pts.length * MIN_SHARE) return null
+    const share = `${ok}/${pts.length}점`
+    return cover ? `${cover.tagName.toLowerCase()}.${(cover.getAttribute('class') ?? '').slice(0, 30)} (${share})` : `누를 수 있는 점 없음 (${share})`
   }
   const els = [...root.querySelectorAll('.workstation :is(button, input, select, textarea, summary, [role=button], [role=slider], [tabindex="0"])')].filter(shown)
   const saved = new Map<Element, [number, number]>()
@@ -106,12 +113,13 @@ export function reachProblems(root: ParentNode = document): string[] {
       if (clipped(el)) { out.push(`닿을 수 없음: ${name(el)}`); continue }
     }
     let by = hit(el)
-    // 가운데만 보이고 반쯤 잘린 조작(칸 아래 경계의 크기 조절 띠 밑 — 실측 2026-11-17 "법칙이 다른 후보 만들기")도 스크롤로 밀려 있는 것: 꺼내 본 뒤에도 가려져 있어야 '가려짐'
+    // 반쯤 잘린 조작(칸 아래 경계의 크기 조절 띠 밑 — 실측 2026-11-17 "법칙이 다른 후보 만들기")도 스크롤로 밀려 있는 것: 꺼내 본 뒤에도 가려져 있어야 '가려짐'
     if (by) { for (let p = el.parentElement; p; p = p.parentElement) if (!saved.has(p)) saved.set(p, [p.scrollTop, p.scrollLeft]); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); by = hit(el) }
     if (by) out.push(`가려짐: ${name(el)} ← ${by}`)
   }
   for (const [p, [t, l]] of saved) { p.scrollTop = t; p.scrollLeft = l }
   return out
+  // REACH-RULE:END
 }
 
 /** 결과 그림 캔버스의 실제 화소 크기 ÷ (화면 크기 × 배율) — 1에서 멀면 고르기 좌표·선명도가 배율을 따르지 않음 */

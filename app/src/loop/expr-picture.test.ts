@@ -92,8 +92,8 @@ describe('노드 · 명령 · 저장', () => {
     if (!r.ok) throw new Error(r.error.message)
     return r.state.document
   }
-  it('목록에 있고(템플릿) 영상 종류의 식 그림 노드다 — 영상 입자 노드는 그대로 식 그림이 아니다', () => {
-    expect(isExprPicture(template('expr-picture'))).toBe(true); expect(isExprPicture(template('visual'))).toBe(false); expect(isExprPicture(exprNode())).toBe(false)
+  it('목록에 있고(템플릿) 영상 종류의 식 그림 노드다 — 입자 시뮬레이션 노드는 식 그림이 아니다', () => {
+    expect(isExprPicture(template('expr-picture'))).toBe(true); expect(isExprPicture(template('sim'))).toBe(false); expect(isExprPicture(exprNode())).toBe(false)
     const n = exprPictureNode(); expect(n.kind).toBe('visual'); expect(n.ports.find((q) => q.id === 'out')?.domain).toBe('image'); expect(n.ports.find((q) => q.id === 'in')?.domain).toBe('control')
   })
   it('식 바꾸기: 영상 노드는 u·v를 받고, 조절 식 노드는 거절한다(Undo가 되는 같은 명령)', () => {

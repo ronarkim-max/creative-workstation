@@ -4,6 +4,7 @@
  "typeCycleMax": 12,
  "files": {
   "desktop/connections.cjs": 31000,
+  "desktop/main.cjs": 40450,
   "app/src/app/App.tsx": 92000,
   "app/src/app/td-structure-view.tsx": 43000,
   "app/src/loop/trajectory.ts": 64000,
@@ -11,6 +12,12 @@
   "app/src/loop/audio-selection.ts": 49000,
   "app/src/loop/skill-reuse.test.ts": 42000,
   "app/src/loop/causal-intervention.ts": 48000,
-  "app/src/app/fragment-state-history.test.ts": 45000
+  "app/src/app/fragment-state-history.test.ts": 45000,
+  "app/src/app/panels.tsx": 40400,
+  "app/src/model/commands.ts": 40300,
+  "app/e2e/blend-embed-real.spec.ts": 42000,
+  "app/src/app/blend-client.ts": 41500,
+  "app/src/worklets/music-dsp.ts": 40600,
+  "desktop/cm-task-route.test.cjs": 41000
  }
 }

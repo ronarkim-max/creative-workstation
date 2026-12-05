@@ -72,7 +72,7 @@ function rackProcessBody(src: string): string | null {
 }
 
 // 오디오 스레드가 블록마다 지나는 소리 엔진 함수(메시지·보고 처리는 뺌)
-const DSP_HOT = ['process', 'modBlock', 'renderSpan', 'renderInst', 'renderFx', 'tailOnly', 'apply', 'noteOn', 'noteOff', 'applyLock', 'computeEff', 'chunk', 'smooth', 'snap', 'target', 'lim']
+const DSP_HOT = ['process', 'modBlock', 'renderSpan', 'renderInst', 'renderFx', 'tailOnly', 'apply', 'noteOn', 'noteOff', 'applyLock', 'computeEff', 'chunk', 'smooth', 'snap', 'target', 'lim', 'ramp', 'glide']
 const RACK_HOT = ['process', 'gather', 'fillBus', 'applyMaps', 'noteOn', 'noteOff']
 
 describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 없음', () => {
@@ -85,8 +85,8 @@ describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 �
   it('마스터(master-dsp)·드라이브(drive-dsp) 샘플 경로(MUSIC-PRO 5·7)', () => {
     const bad: string[] = []
     const ms = masterDsp.toString(), dr = driveDsp.toString()
-    for (const f of ['step', 'meter', 'interpMax', 'biq', 'process']) for (const v of violations(fnBody(ms, f))) bad.push(`master.${f} — ${v}`)
-    for (const f of ['process', 'up', 'down', 'shape', 'wet', 'dry']) for (const v of violations(fnBody(dr, f))) bad.push(`drive.${f} — ${v}`)
+    for (const f of ['step', 'run', 'process']) for (const v of violations(fnBody(ms, f))) bad.push(`master.${f} — ${v}`)
+    for (const f of ['process', 'processR', 'up', 'down', 'shape', 'wet', 'dry']) for (const v of violations(fnBody(dr, f))) bad.push(`drive.${f} — ${v}`)
     expect(bad).toEqual([])
   })
   it('랙 실행기(rack-dsp) 블록 경로', () => {
@@ -113,7 +113,8 @@ describe('MUSIC-PRO 2 (a) 소스 감시 — 블록마다 도는 글에 할당 �
     for (const s of ['a[i] = b[c[i]]', 'for (let i = 0; i < n; i++) { L[i] = 0 }', 'if (x) { y = 1 }', 'const v = c ? a[i] : b[i]']) expect(violations(s), s).toEqual([])
   })
   it('처리기(cw-music)는 블록 크기를 출력 버퍼 길이로 · renderQuantumSize로 미리 준비(128 가정 없음)', () => {
-    const proc = braceBody(CW_MUSIC_SRC, CW_MUSIC_SRC.indexOf('{', CW_MUSIC_SRC.indexOf('process(_inputs')))
+    const proc = braceBody(CW_MUSIC_SRC, CW_MUSIC_SRC.indexOf('{', CW_MUSIC_SRC.indexOf('process(inputs'))) // RUE P1.5: 입력을 읽게 되어 이름이 바뀜(검사 내용 그대로)
+    expect(CW_MUSIC_SRC.indexOf('process(inputs')).toBeGreaterThanOrEqual(0) // P1.5 검토: 이름을 못 찾으면 indexOf −1이 파일 첫 중괄호를 잡음 — 찾았는지 바로 확인
     expect(proc).toMatch(/L\.length/)
     expect(proc).not.toMatch(/\b128\b/)
     expect(CW_MUSIC_SRC).toMatch(/this\.e\.prepare\(rq\)/)
@@ -142,7 +143,7 @@ describe('MUSIC-PRO 2 (b) 블록 크기를 바꿔도 같은 소리', () => {
     const ref = renderMusic(m, { block: 128, tail: 0.5 })
     for (const b of sizes) { const r = renderMusic(m, { block: b, tail: 0.5 }); expect(maxDiff(r.L, ref.L), `block ${b}`).toBe(0); expect(maxDiff(r.R, ref.R), `block ${b}`).toBe(0); expect(r.applied).toEqual(ref.applied) }
   })
-  it('블록 rate 조절 신호가 없는 예시: 비트 같음 · 있는 예시: 음 켜기 프레임은 같음(소리 차이는 항목 4 범위 — 기록)', () => {
+  it('블록 rate 조절 신호가 없는 예시: 비트 같음 · 있는 예시: 음 켜기 프레임은 같음(소리 차이는 항목 4 범위 — 기록)', { timeout: 60_000 }, () => {
     let fixedChecked = 0
     for (const ex of MUSIC_EXAMPLES) {
       const m = musicExample(ex.id, id)

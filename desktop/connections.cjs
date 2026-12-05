@@ -14,7 +14,7 @@ let chosenModel = AI.model, chosenByPerson = false;
 let roleResolver = null;
 const setRoleResolver = (f) => { roleResolver = typeof f === 'function' ? f : null; };
 // AI-DEFAULT-CLAUDE(사용자 11-19 18:01 "클로드가 아니라 올라마가 기본으로 뜨는데 여기 텀에는 올라마가 없어서 안되는데"): 사람이 고르지 않았으면
-// 이 컴퓨터에 Claude Code가 있을 때 기본은 Claude Code(구독 · 종량제 아님), 없을 때만 Ollama 기본 이름. cliAvailable은 아래에서 정의(함수 선언이라 부를 때는 있음).
+// Claude Code가 있으면 기본은 Claude Code(구독), 없을 때만 Ollama 기본 이름(cliAvailable은 아래 함수 선언).
 const effectiveModel = () => (chosenByPerson ? chosenModel : (cliModels().some((m) => m.name === 'cli:claude') ? 'cli:claude' : chosenModel));
 const defaultModel = () => ({ chosen: effectiveModel(), byPerson: chosenByPerson });
 const modelFor = (role) => (roleResolver && roleResolver(role, defaultModel())) || effectiveModel();
@@ -133,49 +133,25 @@ function subscriptionOnlyEnv(env) {
 }
 // AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해"): Claude 부름마다 MCP를 붙인다 — 준비·기록·되돌리기는 ai-mcp-cli.cjs
 const aiMcpCli = require('./ai-mcp-cli.cjs');
-const { setAiMcp, aiMcpLast, aiMcpUndo, noArgs } = aiMcpCli;
-async function runCli(id, body) {
-  const mcp = await aiMcpCli.prepareFor(id);
-  try { return await runCliOnce(id, body, mcp && mcp.used ? mcp : null); }
+const { setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, noArgs } = aiMcpCli;
+async function runCli(id, body, opts) {
+  const mcp = await aiMcpCli.prepareFor(id, opts, body);
+  try { return await runCliOnce(id, body, mcp && mcp.used ? mcp : null, opts); }
   finally { if (mcp) { try { await mcp.finish(); } catch { /* 기록만 못 남김 */ } } }
 }
-function runCliOnce(id, body, mcp) {
-  const { spawn } = require('node:child_process'), os = require('node:os'), fsx = require('node:fs'), pathx = require('node:path');
-  const dir = fsx.mkdtempSync(pathx.join(os.tmpdir(), 'cw-ai-'));
-  const sys = body.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
-  const user = body.messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n\n');
-  const prompt = `${sys}${mcp ? `\n\n${mcp.note}` : ''}\n\nAnswer with ONLY one JSON object (no prose, no code fence) that matches this JSON Schema:\n${JSON.stringify(body.format)}\n\nRequest:\n${user}\n`;
-  const out = pathx.join(dir, 'last.txt');
-  const args = id === 'cli:claude' ? aiMcpCli.claudeArgs(mcp) : ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--output-last-message', out, '-'];
-  return new Promise((resolve, reject) => {
-    // Windows는 .cmd(npm이 까는 claude·codex)를 셸로만 실행 — 셸은 인자를 따옴표로 묶지 않으므로 빈칸 있는 경로(사용자 이름에 빈칸)는 묶는다
-    const win = PROC.platform === 'win32', q = (a) => (win && /[\s&()^|<>"]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
-    const child = spawn(win ? q(CLI_MODELS[id].bin) : CLI_MODELS[id].bin, win ? args.map(q) : args, { cwd: dir, shell: win, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], env: subscriptionOnlyEnv(PROC.env) });
-    let stdout = '', stderr = '', done = false;
-    const finish = (err, v) => { if (done) return; done = true; clearTimeout(timer); if (stopCurrent === stop) stopCurrent = null; try { fsx.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더 */ } if (err) reject(err); else resolve(v); };
-    const limit = mcp ? aiMcpCli.CLI_MCP_TIMEOUT_MS : CLI_TIMEOUT_MS;
-    const timer = setTimeout(() => { child.kill(); finish(new Error(`${CLI_MODELS[id].label}가 ${limit / 1000}초 안에 답하지 않았어요`)); }, limit);
-    const stop = () => { child.kill(); finish(new Error(STOPPED_TEXT)); }; stopCurrent = stop;
-    child.stdout.on('data', (d) => { stdout += d; if (stdout.length > AI.maxBytes * 4) { child.kill(); finish(new Error('AI 답이 너무 커요')); } });
-    child.stderr.on('data', (d) => { stderr += d; if (stderr.length > 65536) stderr = stderr.slice(-65536); });
-    child.on('error', (e) => finish(new Error(`${CLI_MODELS[id].label}를 실행할 수 없어요: ${e.message}`)));
-    child.on('close', (code) => {
-      let text = stdout;
-      if (id === 'cli:codex') { try { text = fsx.readFileSync(out, 'utf8'); } catch { /* 표준 출력으로 */ } }
-      if (code !== 0 && !text.trim()) return finish(new Error(`${CLI_MODELS[id].label} 실패(끝 코드 ${code}): ${stderr.trim().slice(-300)}`));
-      try { finish(null, { message: { content: extractJson(text) } }); } catch (e) { finish(new Error(`${e.message} — 답 앞부분: ${text.trim().slice(0, 200)}`)); }
-    });
-    child.stdin.end(prompt);
-  });
-}
-
 // AI-BUILD-STOP-01(사용자 11-18 21:58 "중간에 멈추고서 수정할 수 있게"): 지금 도는 AI 부름 하나를 사람이 끊는다 — CLI는 자식 프로세스 끝냄, Ollama는 요청 끊음
 const STOPPED_TEXT = 'AI 부르기를 사람이 멈췄어요';
 let stopCurrent = null;
-function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const f = stopCurrent; if (!f) return { status: 'off', stopped: false }; f(); return { status: 'stopped', stopped: true }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
-function postLocalAI(body) {
+// 부르기 한 번은 cli-run.cjs(크기 상한 — 그대로 옮김 + AI-DEEP-01·AI-ATTACH-01)
+const stops = { set: (f) => { stopCurrent = f; }, clear: (f) => { if (stopCurrent === f) stopCurrent = null; } };
+const runCliOnce = require('./cli-run.cjs').createCliRun({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, stops, aiMcpCli, CLI_TIMEOUT_MS });
+// SPEED-PAR-01: 프로그램별 동시 부름(ai-parallel.cjs) · DESIGN-VERIFY-01·02 앱이 다시 확인(part-verify.cjs)
+const parts = require('./part-verify.cjs').makeParts({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, aiMcpCli, CLI_TIMEOUT_MS, attachFor: (l) => attachStore.forCall(l), hub: (b, ms) => hubRequest(b, ms) });
+const askLocalAIPart = (i) => parts.ask(i);
+function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const n = parts.stopAll(), f = stopCurrent; if (f) f(); return f || n ? { status: 'stopped', stopped: true } : { status: 'off', stopped: false }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
+function postLocalAI(body, opts) {
   const asked = typeof body.model === 'string' ? body.model : effectiveModel();
-  if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body);
+  if (Object.hasOwn(CLI_MODELS, asked)) return runCli(asked, body, opts);
   const payload = Buffer.from(JSON.stringify(body), 'utf8');
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -284,10 +260,14 @@ const PLAN_SCHEMA = {
   type: 'object',
   properties: {
     summary: { type: 'string', maxLength: 1000 },
-    steps: { type: 'array', minItems: 1, maxItems: 24, items: { type: 'object' } },
+    steps: { type: 'array', minItems: 1, maxItems: 64, items: { type: 'object' } },
   },
   required: ['summary', 'steps'],
 };
+// AI-CHAT-01(사용자 11-21 08:53 "클로드랑 채팅하고 대화하면서 작품 만드는 거"): 대화 한 번 = 답 글(reply) + 바꿀 것(steps, 없으면 빈 목록)
+const CHAT_SCHEMA = { type: 'object', properties: { reply: { type: 'string', maxLength: 4000 }, summary: { type: 'string', maxLength: 1000 }, steps: { type: 'array', minItems: 0, maxItems: 64, items: { type: 'object' } } }, required: ['reply', 'summary', 'steps'] };
+// LIVE-BUILD-01: 첫 짓기(deep)는 MCP app_apply_steps로 이미 넣은 뒤라 남은 단계가 없을 수 있음 → 빈 목록도 됨(화면이 '실시간으로 넣은 것이 있을 때만' 받음)
+const DEEP_SCHEMA = { ...PLAN_SCHEMA, properties: { ...PLAN_SCHEMA.properties, steps: { ...PLAN_SCHEMA.properties.steps, minItems: 0 } } };
 const { PLAN_SYSTEM_PROMPT } = require('./plan-prompt.cjs'); // 구조 계획 지시문(파일 크기 상한 — 내용 그대로 옮김)
 /**
  * CW-701 비용·권한 경계(사용자 11-16 "깃허브에 설계된대로" — 마스터 플랜 CW-701 수용 조건 "비용/권한 경계를 제시"):
@@ -304,28 +284,37 @@ function aiBoundary(model) {
     writes: 'none-until-human-applies',
   });
 }
-let planBusy = false;
+let planBusy = false, attachStore = null;
+const setAttachStore = (a) => { attachStore = a; };
 async function askLocalAIPlan(input) {
   if (planBusy || aiBusy) throw new Error('A local AI request is already running');
   // CW-707: 사람이 한 번 고른 구독 CLI로만 다시 시도(자동 아님 · 고른 모델은 그대로)
-  const { retryWith, ...rest } = isPlainObject(input) ? input : {};
+  const { retryWith, deep, deepMs, attachments, chat, apps: picked, parallel, ...rest } = isPlainObject(input) ? input : {};
+  if (chat !== undefined && chat !== true) throw new TypeError('chat must be true or absent');
   if (retryWith !== undefined && retryWith !== 'cli:claude' && retryWith !== 'cli:codex') throw new RangeError('retryWith must be cli:claude or cli:codex');
+  if (deep !== undefined && deep !== true) throw new TypeError('deep must be true or absent');
+  if (deepMs !== undefined && (!deep || !Number.isInteger(deepMs) || deepMs < 60000 || deepMs > 2700000)) throw new RangeError('deepMs: deep와 함께 60000..2700000'); // AI-TIME-5MIN-01
+  if (parallel !== undefined && (parallel !== true || !deep)) throw new TypeError('parallel: deep와 함께 true만'); // SPEED-PAR-01
   exactKeys(rest, ['instruction', 'graph', 'feedback'], 'AI plan request');
-  const instruction = boundedString(input.instruction, 2000, 'instruction');
-  const feedback = input.feedback === null ? null : boundedString(input.feedback, 4000, 'feedback');
+  // AI-DEEP-01: 첫 짓기(deep)는 긴 지시·긴 되묻기(이전 답 포함)를 받음 · AI-ATTACH-01: 첨부는 앱 관리 폴더의 이름만
+  const instruction = boundedString(input.instruction, deep || chat ? 8000 : 2000, 'instruction');
+  const feedback = input.feedback === null ? null : boundedString(input.feedback, deep ? 40000 : 4000, 'feedback');
+  if (attachments !== undefined && !attachStore) throw new Error('이 실행본은 첨부를 못 받아요');
+  const attach = attachments === undefined ? null : attachStore.forCall(attachments);
+  const apps = require('./ai-apps.cjs').normalizeApps(picked); // PICK-APPS-01
   const graph = JSON.stringify(input.graph);
   if (graph.length > 60000) throw new RangeError('graph description is too large');
   planBusy = true;
   try {
     const model = retryWith ?? modelFor('plan');
     const reply = await postLocalAI({
-      model, stream: false, format: PLAN_SCHEMA, keep_alive: '2m',
+      model, stream: false, format: chat ? CHAT_SCHEMA : deep ? DEEP_SCHEMA : PLAN_SCHEMA, keep_alive: '2m',
       ...thinkingOptions(model, 2048),
       messages: [
         { role: 'system', content: PLAN_SYSTEM_PROMPT },
         { role: 'user', content: JSON.stringify({ instruction, graph: input.graph, ...(feedback ? { problemsWithYourLastAnswer: feedback } : {}) }) },
       ],
-    });
+    }, deep || attach || apps ? { deep: !!deep, attach, ...(deepMs ? { deepMs } : {}), ...(apps ? { apps } : {}), ...(parallel ? { parallel } : {}) } : undefined);
     const content = isPlainObject(reply) && isPlainObject(reply.message) ? reply.message.content : undefined;
     if (typeof content !== 'string') throw new Error('Local AI reply has no message content');
     return { model, content, boundary: aiBoundary(model) };
@@ -435,15 +424,15 @@ const { startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet
 const { startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd } = require('./connections-blender.cjs');
 const { startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxBridgeWrites, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT } = require('./connections-live-max.cjs');
 const { layaClassify, layaHealth } = require('./connections-laya.cjs');
-const { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
+const { hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze } = require('./connections-mcp.cjs');
 
 module.exports = {
   thinkingOptions,
   subscriptionOnlyEnv, PAID_API_ENV, aiBoundary, layaClassify, layaHealth, postLocalAI, setRoleResolver, modelFor, defaultModel,
-  hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
+  hubRequest, mcpEnsure, mcpBuild, mcpUndo, mcpBuildAI, mcpUndoAI, mcpReady, mcpStatus, tdAuth, setTdAuthStore, stopMcp, pictureAfterBuild, describePictureStatus, setPictureWaits, blenderPictureStatus, blenderPick, blenderAnalyze, tdAnalyze, maxBridgeWrites,
   localModels, cliModels, setLocalModel, extractJson, CLI_MODELS,
   startAbleton, stopAbleton, abletonSet, abletonLiveWrites, abletonClip, abletonReadClip, abletonWatch, abletonNote, saveRender, abletonAudioClip, abletonArrangementClip, startMaxBridge, stopMaxBridge, maxBridgeSet, maxNewPatch, setMaxOpener, maxRulePatch, ABLETON_PORT, MAX_BRIDGE_PORT,
-  askLocalAI, askLocalAIRoutes, askLocalAIPlan, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
+  askLocalAI, askLocalAIRoutes, askLocalAIPlan, askLocalAIPart, setAttachStore, cancelLocalAI, STOPPED_TEXT, setAiMcp, aiMcpLast, aiMcpUndo, aiAppsCheck, sendOsc, streamMotion, streamSignals, closeMotionStream, startTdLink, stopTdLink, startMaxLink, stopMaxLink, blenderRequest,
   startBlenderLink, stopBlenderLink, encodeOsc, decodeOscFloat, decodeJsonUnitValue,
   startTdPicture, stopTdPicture, tdWatch, tdView, tdPick, tdQuality, tdSet, tdPlug, tdUnplug, tdBranch, tdUnbranch, startBlenderPicture, stopBlenderPicture, appToTd, blenderSet, blenderPlug, blenderUnplug, blenderBranch, blenderUnbranch, blenderToTd, forwardBlenderToTd, FrameParser, PICTURE, validateTdStructure,
   setLinkToken, checkHello, makePictureServer,

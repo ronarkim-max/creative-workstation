@@ -36,8 +36,8 @@ function randomTransform(project: Project, r: () => number, tag: string): void {
     const useDelay = r() < 0.4
     const id = `node-${tag}-step-${i}`
     const node: GraphNode = useDelay
-      ? { id, kind: 'delay', label: `Delay ${i + 1}`, mock: true, ports: [{ id: 'in', label: 'In', direction: 'in', domain: 'control', accepts: 'single' }, { id: 'out', label: 'Out', direction: 'out', domain: 'control' }], params: [], feedthrough: [], delay: { amount: 1 + Math.floor(r() * 8), unit: 'control-ticks' } }
-      : { id, kind: 'mapper', label: `Mapper ${i + 2}`, mock: true, ports: [{ id: 'in', label: 'Signal', direction: 'in', domain: 'control', accepts: 'single' }, { id: 'out', label: 'Control', direction: 'out', domain: 'control' }], params: [{ id: 'amount', label: 'Amount', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }
+      ? { id, kind: 'delay', label: `Delay ${i + 1}`, mock: false, ports: [{ id: 'in', label: 'In', direction: 'in', domain: 'control', accepts: 'single' }, { id: 'out', label: 'Out', direction: 'out', domain: 'control' }], params: [], feedthrough: [], delay: { amount: 1 + Math.floor(r() * 8), unit: 'control-ticks' } }
+      : { id, kind: 'mapper', label: `Mapper ${i + 2}`, mock: false, ports: [{ id: 'in', label: 'Signal', direction: 'in', domain: 'control', accepts: 'single' }, { id: 'out', label: 'Control', direction: 'out', domain: 'control' }], params: [{ id: 'amount', label: 'Amount', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }
     c.nodes[id] = node
     c.nodeOrder.splice(c.nodeOrder.indexOf('node-mapper'), 0, id)
     project.layout.nodes[id] = { x: 130 + i * 70, y: 220 + i * 60 }
@@ -93,7 +93,7 @@ function randomTopology(project: Project, seed: number, tag: string): Topology {
   if (pick !== 'chain' && (!hasFm || !hasMapper)) pick = 'chain'
   if (pick === 'branch') {
     const id = `node-${tag}-sound-map`
-    addNode(project, { id, kind: 'mapper', label: 'Mapper (소리)', mock: true, ports: [ctlIn('in'), ctlOut], params: [{ id: 'amount', label: 'Amount', base: Math.round(between(r, 0.2, 1) * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }, 400, 0)
+    addNode(project, { id, kind: 'mapper', label: 'Mapper (소리)', mock: false, ports: [ctlIn('in'), ctlOut], params: [{ id: 'amount', label: 'Amount', base: Math.round(between(r, 0.2, 1) * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }, 400, 0)
     const c = project.composition
     for (const eid of [...c.edgeOrder]) { const e = c.edges[eid]; if (e && e.target.nodeId === 'node-audio-fm' && e.target.portId === 'mod') { delete c.edges[eid]; c.edgeOrder = c.edgeOrder.filter((x) => x !== eid) } }
     addEdge(project, `edge-${tag}-sensor-soundmap`, 'node-sensor-noise', id, 'in')
@@ -111,7 +111,7 @@ function randomTopology(project: Project, seed: number, tag: string): Topology {
     growNetwork(project, r, tag)
   } else if (pick === 'feedback') {
     const id = `node-${tag}-echo`
-    addNode(project, { id, kind: 'delay', label: 'Delay (되먹임)', mock: true, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 3 + Math.floor(r() * 13), unit: 'control-ticks' } }, 260, 260)
+    addNode(project, { id, kind: 'delay', label: 'Delay (되먹임)', mock: false, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 3 + Math.floor(r() * 13), unit: 'control-ticks' } }, 260, 260)
     makeMulti(n['node-mapper'], 'in')
     addEdge(project, `edge-${tag}-mapper-echo`, 'node-mapper', id, 'in')
     addEdge(project, `edge-${tag}-echo-mapper`, id, 'node-mapper', 'in')
@@ -143,8 +143,8 @@ function growNetwork(project: Project, r: () => number, tag: string): void {
   for (let i = 0; i < ops; i++) {
     const id = `node-${tag}-g-op-${i}`, delay = r() < 0.35, two = !delay && r() < 0.45
     const node: GraphNode = delay
-      ? { id, kind: 'delay', label: `Delay ${i + 1}`, mock: true, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 1 + Math.floor(r() * 16), unit: 'control-ticks' } }
-      : { id, kind: 'mapper', label: `Mapper g${i + 1}`, mock: true, ports: [ctlIn('in', two), ctlOut], params: [{ id: 'amount', label: 'Amount', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: Math.round(between(r, -0.5, 0.5) * 1000) / 1000 || 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }
+      ? { id, kind: 'delay', label: `Delay ${i + 1}`, mock: false, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 1 + Math.floor(r() * 16), unit: 'control-ticks' } }
+      : { id, kind: 'mapper', label: `Mapper g${i + 1}`, mock: false, ports: [ctlIn('in', two), ctlOut], params: [{ id: 'amount', label: 'Amount', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }, { id: 'offset', label: 'Offset', base: Math.round(between(r, -0.5, 0.5) * 1000) / 1000 || 0, min: -1, max: 1 }, { id: 'smoothing', label: 'Smoothing', base: Math.round(r() * 1000) / 1000, min: 0, max: 1 }], feedthrough: [['in', 'out']] }
     addNode(project, node, 260 + i * 200, -300 - (i % 2) * 160)
     const sources = two ? [pick(outputs), pick(outputs)].filter((v, k, a) => a.indexOf(v) === k) : [pick(outputs)]
     sources.forEach((src, k) => { addEdge(project, `edge-${tag}-g-${i}-${k}`, src, id, 'in'); used.add(src) })
@@ -154,7 +154,7 @@ function growNetwork(project: Project, r: () => number, tag: string): void {
   const mappers = made.filter((id) => n[id]!.kind === 'mapper')
   if (mappers.length >= 2 && r() < 0.4) {
     const from = mappers[mappers.length - 1]!, to = mappers[0]!, echo = `node-${tag}-g-echo`
-    addNode(project, { id: echo, kind: 'delay', label: 'Delay (되먹임)', mock: true, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 2 + Math.floor(r() * 14), unit: 'control-ticks' } }, 260 + ops * 200, -460)
+    addNode(project, { id: echo, kind: 'delay', label: 'Delay (되먹임)', mock: false, ports: [ctlIn('in'), ctlOut], params: [], feedthrough: [], delay: { amount: 2 + Math.floor(r() * 14), unit: 'control-ticks' } }, 260 + ops * 200, -460)
     addEdge(project, `edge-${tag}-g-fb-in`, from, echo, 'in')
     makeMulti(n[to], 'in')
     addEdge(project, `edge-${tag}-g-fb-out`, echo, to, 'in')

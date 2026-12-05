@@ -66,4 +66,12 @@ function syncBridgeHome(o) {
   return out;
 }
 
-module.exports = { syncBridgeHome, bridgeHome, TD_FILES, TD_PASTE_LINE, MANIFEST };
+// 부팅 때(main.cjs): 실행본·저장소 어느 쪽이든 integrations 폴더를 찾아 고정 자리에 맞춤 — 실패는 기록만(앱은 뜸)
+function syncAtBoot(desktopDir, log) {
+  try {
+    const dir = [path.join(desktopDir, '..', '..', 'integrations'), path.join(desktopDir, '..', 'integrations')].find((d) => fs.existsSync(d));
+    if (dir) log('bridge-home', syncBridgeHome({ srcDir: dir }).files);
+  } catch (e) { log('bridge-home', { error: String(e && e.message) }); }
+}
+
+module.exports = { syncBridgeHome, syncAtBoot, bridgeHome, TD_FILES, TD_PASTE_LINE, MANIFEST };

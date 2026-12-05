@@ -12,7 +12,7 @@
  * 상태는 색만이 아니라 글자·모양으로도(접근성). 셀 이름은 예전과 같은 앞부분("<트랙> <n>번 스텝: <상태>")을 지키고 뒤에만 덧붙임.
  */
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
-import { DIV_TICKS, MUSIC_PPQ, TICKS_PER_BAR, type MusicTrack } from '../model/music.ts'
+import { DIV_TICKS, MUSIC_PPQ, ticksPerBar, type MusicTrack } from '../model/music.ts'
 import { cellLabel, condGlyph } from './music-seq-view.ts'
 
 /** 셀 폭은 시간에 비례(16분 = 34px) — 트랙마다 분할·길이가 달라도 같은 시각이 같은 가로 위치(Bitwig처럼 시간 축 공유). 너무 좁거나 넓지 않게 자름 */
@@ -20,6 +20,8 @@ const cellPx = (dur: number) => Math.max(18, Math.min(136, Math.round((dur / 960
 
 export interface SeqRowProps {
   track: MusicTrack
+  /** FX-10: 작품 박자(마디 눈금) — 없으면 4/4 */
+  beatsPerBar?: number
   index: number
   selIdx: number[] | null
   chainHere: boolean
@@ -30,7 +32,8 @@ export interface SeqRowProps {
   onKey: (e: ReactKeyboardEvent, i: number) => void
 }
 
-export function SeqRow({ track: t, selIdx, chainHere, head, focusable, onDown, onEnter, onKey }: SeqRowProps) {
+export function SeqRow({ track: t, beatsPerBar, selIdx, chainHere, head, focusable, onDown, onEnter, onKey }: SeqRowProps) {
+  const TPB = ticksPerBar(beatsPerBar)
   const dur = DIV_TICKS[t.div]
   const nSel = selIdx?.length ?? 0
   return (
@@ -47,14 +50,14 @@ export function SeqRow({ track: t, selIdx, chainHere, head, focusable, onDown, o
         {t.steps.slice(0, t.length).map((s, i) => {
           const selected = !!selIdx?.includes(i)
           const at = i * dur
-          const bar = at % TICKS_PER_BAR === 0, beat = !bar && at % MUSIC_PPQ === 0
+          const bar = at % TPB === 0, beat = !bar && at % MUSIC_PPQ === 0
           const beatNo = Math.floor(at / MUSIC_PPQ)
           const on = s.state !== 'off'
           const vel = Math.max(1, Math.min(127, s.velocity ?? t.velocity)) / 127
           return <button key={s.id} data-step={i} data-state={s.state} data-bar={bar || undefined} data-beat={beat || undefined} data-shade={beatNo % 2 || undefined}
             aria-pressed={on} data-sel={selected || undefined} aria-label={cellLabel(t, s, i, selected)} className="music-cell seq-cell" tabIndex={focusable(i) ? 0 : -1}
             onPointerDown={(e) => onDown(e, i)} onPointerEnter={() => onEnter(i)} onKeyDown={(e) => onKey(e, i)}>
-            {bar && <span className="seq-ruler" aria-hidden="true">{Math.floor(at / TICKS_PER_BAR) + 1}</span>}
+            {bar && <span className="seq-ruler" aria-hidden="true">{Math.floor(at / TPB) + 1}</span>}
             {s.prob !== undefined && s.prob < 1 && <span className="seq-g seq-prob" aria-hidden="true" style={{ width: `${Math.round(s.prob * 100)}%` }} />}
             {s.locks?.length ? <span className="seq-g seq-lock" aria-hidden="true">{s.lockOnly && !on ? '◇' : '◆'}</span> : null}
             {s.cond && <span className="seq-g seq-cond" aria-hidden="true">{condGlyph(s.cond)}</span>}

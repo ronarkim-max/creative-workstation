@@ -10,15 +10,16 @@ import { parseExpr } from '../model/expr.ts'
 const byId = (id: string) => MANUAL.find((e) => e.id === id)!.body
 
 describe('CW-008 매뉴얼 진실성', () => {
-  it('노드 편집: 소리·조절 노드는 실제 소리 계산에 쓰이고 나머지는 Mock이라고 말한다(전엔 "실행하지 않는다")', () => {
+  it('노드 편집: 소리·조절 노드는 실제 소리 계산에 쓰임 · MOCK-REMOVE-01: Mock이라는 말이 없고 잡음은 정해진 식이라고 말함', () => {
     const body = byId('nodes')
     expect(body).not.toContain('실행하지 않습니다')
     expect(body).toContain('실제 소리')
-    expect(body).toContain('Mock')
+    expect(body).not.toMatch(/mock/i); expect(body).toContain('정해진 식')
   })
-  it('결과 보기: 실제 소리는 "소리 켜기" 뒤, 외부 그림이 없을 때만 Mock', () => {
+  it('결과 보기: 실제 소리는 "소리 켜기" 뒤 · 그릴 것이 없으면 비워 둠(가짜 그림 없음 — MOCK-REMOVE-01)', () => {
     expect(byId('result')).toContain('실제 소리(Web Audio)')
-    expect(byId('result')).toContain('Mock')
+    expect(byId('result')).not.toMatch(/mock/i); expect(byId('result')).toContain('가짜 그림 없음')
+    expect(MANUAL.map((e) => e.body).join(' ')).not.toMatch(/\bmock\b/i)
   })
   // ---- R1~R4에서 늘어난 기능(2026-11-14 대조): 매뉴얼의 말이 코드의 상수·글과 맞는지
   it('노드 편집: 실제로 계산되는 종류(입자·3D 형태·발진기·식·식 소리·식 그림·자유 코드)를 말하고, "나머지는 Mock"이라고 뭉뚱그리지 않는다', () => {

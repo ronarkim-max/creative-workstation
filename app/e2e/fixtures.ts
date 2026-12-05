@@ -64,6 +64,9 @@ export const test = base.extend<{ coverage: void; outsideBlender: boolean }>({
     // 사용자에게 보이는 화면(입구 꺼짐)은 e2e/external-examples.spec.ts가 열쇠를 지운 뒤 따로 본다.
     await page.addInitScript(() => { try { localStorage.setItem('cw.testScenes.v1', '1') } catch { /* 저장소 없음 */ } })
     if (virtualClock && !info.tags.includes('@realtime')) await page.clock.install()
+    // FX-15(W1 11-26): CW_PW_CPU_THROTTLE=N(예: 8)이면 화면 쪽 CPU를 N배 느리게(Chromium CDP) — 부하에 흔들리는 시험을 부하 없이도 재현·확인하려고. 평소에는 안 켬.
+    const throttle = Number(process.env.CW_PW_CPU_THROTTLE)
+    if (throttle > 1 && !PACKAGED) { const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle }) }
     if (!on) { await use(); return }
     await page.coverage.startJSCoverage({ resetOnNavigation: false })
     const started = Date.now()

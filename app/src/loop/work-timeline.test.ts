@@ -23,8 +23,8 @@ describe('RESULT-TIMELINE-01 작품 시계', () => {
     expect(findWorkClock({ ...td(), ops: td().ops.slice(0, 1) } as TdStructure)).toBeNull()
     expect(findWorkClock(td([{ name: 'const5value', value: 0, mode: 'expression' }]))).toBeNull()
   })
-  it('단계 이름과 자람 곡선(tree_td.py와 같은 식)', () => {
-    expect(stageAt(0, 120)).toBe('씨앗'); expect(stageAt(30, 120)).toBe('새싹'); expect(stageAt(70, 120)).toBe('나무'); expect(stageAt(100, 120)).toBe('세계수'); expect(stageAt(115, 120)).toBe('시듦')
+  it('단계 이름과 자람 곡선(TD 쪽 시계 작품과 같은 식)', () => {
+    expect(stageAt(0, 120)).toBe('씨앗'); expect(stageAt(30, 120)).toBe('새싹'); expect(stageAt(70, 120)).toBe('나무'); expect(stageAt(100, 120)).toBe('다 자람'); expect(stageAt(115, 120)).toBe('시듦')
     expect(growthAt(0, 120)).toBe(0); expect(growthAt(96, 120)).toBeCloseTo(1, 9); expect(growthAt(119.99, 120)).toBeLessThan(0.01)
   })
 })

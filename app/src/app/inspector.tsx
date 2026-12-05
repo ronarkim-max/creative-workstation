@@ -1,30 +1,42 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { EventOpsField } from './event-ops-field.tsx'
 import { ImageLayersPanel } from './image-layers-ui.tsx'
 import { isJsBox } from '../loop/js-box.ts'
 import { isExprPicture, pictureProblem } from '../loop/expr-picture.ts'
 import { JsBoxEditor } from './js-box-editor.tsx'
 import { WekEditor } from './wek-editor.tsx'
+import { LawTransferSection } from './law-transfer-ui.tsx'
 import { isWekNode } from '../loop/wek-learn.ts'
 import { BarKnob, RingKnob, useValueDrag } from './param-controls.tsx'
 import { knobStyle } from './knob-style.ts'
 import { mediumOf } from './medium.ts'
 import { soundEffectOf } from '../loop/control-graph.ts'
-import { replayedSoundEffect } from '../loop/sim-live.ts'
+import { useReplayedSoundEffect } from './replay-offload.ts'
+import { useSansLayout } from './sans-layout.ts'
+import { planOf } from './plan-memo.ts'
 import { parseExpr } from '../model/expr.ts'
 import { soundingFmIds } from '../loop/fm.ts'
 import { causeProbe } from './cause-probe.ts'
-import { EXECUTOR_LABEL, influence, plan } from '../loop/plan.ts'
+import { EXECUTOR_LABEL, influence } from '../loop/plan.ts'
 import type { GraphNode, Param, Project } from '../model/types.ts'
 import type { DocumentStore } from '../model/history.ts'
 import { transaction } from './editing.ts'
 import { stepParameterDraft } from './parameter-step.ts'
+import { laneFocus, paramSetOps, useLaneHold, type LaneHold } from './world-lane-touch.ts'
 interface ParamProps { node: GraphNode; param: Param; store: DocumentStore; onError: (message: string) => void }
-function Parameter({ node, param, store, onError }: ParamProps) {
+/** WORLD-TIME-4: 타임라인이 잡은 값이면 노브·숫자가 '지금 자리의 타임라인 값'을 보임(손으로 고치면 그 자리에 점 — world-lane-touch.ts) */
+function Parameter(props: ParamProps) {
+  const doc = useSyncExternalStore(props.store.subscribe, () => props.store.getSnapshot().document)
+  const hold = useLaneHold(doc, props.node.id, props.param.id)
+  const live = hold?.holding && hold.value !== null ? { ...props.param, base: Math.min(props.param.max, Math.max(props.param.min, hold.value)) } : props.param
+  return <ParameterBody {...props} param={live} hold={hold} />
+}
+function ParameterBody({ node, param, store, onError, hold }: ParamProps & { hold: LaneHold | null }) {
   const [draft, setDraft] = useState(String(param.base))
   // 바깥에서 값이 바뀌면(실행 취소·AI·다른 화면) 입력 칸도 따라감 — 효과 대신 렌더 중에 맞춰 한 번 더 그리는 일을 없앰
   const [seen, setSeen] = useState(param.base)
   if (!Object.is(seen, param.base)) { setSeen(param.base); setDraft(String(param.base)) }
-  const tx = (base: number) => transaction([{ type: 'param.set', args: { nodeId: node.id, paramId: param.id, base } }], `${param.label} 변경`)
+  const tx = (base: number) => transaction(paramSetOps(store, node.id, param.id, base), `${param.label} 변경`)
   const numeric = () => {
     if (!draft.trim() || !Number.isFinite(Number(draft))) { onError('유효한 숫자를 입력해 주세요.'); setDraft(String(param.base)); return }
     if (Number(draft) === param.base) return
@@ -38,7 +50,7 @@ function Parameter({ node, param, store, onError }: ParamProps) {
   const numberRef = useRef<HTMLInputElement>(null)
   const ratio = param.max > param.min ? (param.base - param.min) / (param.max - param.min) : 0
   const typing = () => { const el = numberRef.current; if (!el) return; el.focus(); el.select() }
-  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>
+  return <div className="parameter" data-knob={style}><label htmlFor={`number-${node.id}-${param.id}`}>{param.label}<span>{param.unit ?? '기본값'}</span></label>{hold && <button type="button" className="lane-badge" data-testid="lane-badge" data-holding={hold.holding} onClick={() => laneFocus.go(node.id, param.id)} title={hold.holding ? '월드 타임라인의 값 레인이 이 값을 시간에 따라 움직여요 — 여기 보이는 값은 지금 자리의 타임라인 값. 손으로 고치면 재생 막대 자리에 점이 들어가요(레인을 쉬게 하면 손 값 그대로). 누르면 그 레인으로 가요.' : hold.lane.off ? '이 값의 레인이 쉬는 중 — 손으로 정한 값 그대로예요. 누르면 그 레인으로 가요.' : '이 값의 레인에 점이 없어요 — 손으로 정한 값 그대로예요. 누르면 그 레인으로 가요.'}>⏱ {hold.holding ? '타임라인 값' : hold.lane.off ? '쉬는 레인' : '레인(점 없음)'}</button>}
     <div className="param-controls"><span className={`knob knob-${style}`} data-active={knob.active || undefined} title="위아래·좌우로 끌기 · Shift 미세 · Alt 크게 · Esc 취소 · 키보드 ↑↓←→"
       onPointerDown={(e) => { knob.onPointerDown(e); (e.currentTarget.querySelector('input') as HTMLInputElement | null)?.focus({ preventScroll: true }) }} {...knob.handlers}>
       {style === 'ring' ? <RingKnob ratio={ratio} active={knob.active} /> : <BarKnob ratio={ratio} active={knob.active} />}
@@ -71,7 +83,7 @@ function Parameter({ node, param, store, onError }: ParamProps) {
 }
 /** Q-20: 이 노드를 실제로 누가 읽고, 결과까지 어떤 길로 가는지(plan 그대로) */
 function Reach({ project, nodeId }: { project: Project; nodeId: string }) {
-  const p = useMemo(() => plan(project), [project])
+  const p = useMemo(() => planOf(project), [project])
   const r = influence(p, nodeId), name = new Map(p.nodes.map((n) => [n.id, n.label]))
   return <div className="inspector-reach" data-reach={r.executors.join(' ') || 'none'}>
     <p><strong>읽는 곳</strong> {r.executors.length ? r.executors.map((x, i) => `${EXECUTOR_LABEL[x]}${r.why[i] ? ` — ${r.why[i]}` : ''}`).join(' · ') : `없음 — ${r.why[0] ?? '결과에 아직 반영 안 됨'}`}</p>
@@ -85,11 +97,14 @@ function Cause({ project, nodeId }: { project: Project; nodeId: string }) {
   const off = useSyncExternalStore(causeProbe.subscribe, causeProbe.get)
   const e = useMemo(() => soundEffectOf(project, nodeId, soundingFmIds(project)), [project, nodeId])
   // CW-503: 상태(입자)를 거치면 처음부터 다시 돌려 비교(근사 — 화면과 간격이 달라 똑같은 상태는 아님). 바깥 입력이 길에 있으면 다시 돌릴 수 없음(null)
-  const replayed = useMemo(() => e.viaState ? replayedSoundEffect(project, nodeId, soundingFmIds(project)) : null, [e.viaState, project, nodeId])
+  // PERF-WORKER-01: 그 계산은 다른 줄(Worker)에서 — 답이 올 때까지 앞 답을 흐리게(계산 중이라고 말함). 스레드가 없으면 전처럼 여기서 바로
+  const voices = useMemo(() => e.viaState ? soundingFmIds(project) : null, [e.viaState, project])
+  const { state: rs, stale } = useReplayedSoundEffect(project, nodeId, voices)
+  const pending = rs?.status === 'pending', shown = rs?.status === 'done' ? rs : stale?.status === 'done' ? stale : null, replayed = shown?.status === 'done' ? shown.result : null
   if (!e.reaches) return null
   const pct = Math.round(e.change * 100), on = off.has(nodeId)
   return <div className="inspector-cause" data-testid="inspector-cause" data-change={e.change.toFixed(4)}>
-    {e.viaState ? replayed ? <p data-grade="replayed-approx"><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="상태를 가진 노드(입자·상태 식)를 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사</span></p>
+    {e.viaState ? pending && !shown ? <p data-replay="pending"><strong>빼면 소리가</strong> <span className="muted">처음부터 다시 돌려 보는 중…(다른 줄에서 계산 — 화면은 그대로 움직여요)</span></p> : replayed ? <p data-grade="replayed-approx" data-replay={pending ? 'stale' : 'done'} style={pending ? { opacity: 0.6 } : undefined}><strong>빼면 소리가</strong> {replayed.silentWithout ? '조절이 0이 됨' : `조절이 평균 ${Math.round(replayed.change * 100)}% 달라짐`} <span className="muted" title="상태를 가진 노드(입자·상태 식)를 처음부터 다시 돌려 비교 — 화면에서 돈 것과 바퀴 간격이 달라 똑같은 상태는 아님">· 다시 돌려 본 근사{pending ? ' · 바뀐 작품으로 다시 계산 중' : ''}</span></p>
       : <p><strong>빼면 소리가</strong> 바깥 입력(장치 값)을 거쳐 닿아서 다시 계산할 수 없어요 — "잠깐 꺼 보기"로 실제 소리에서 들어 보세요</p> :
     <p><strong>빼면 소리가</strong> {e.silentWithout ? '조절이 0이 됨(이 노드 없이는 변조가 사라짐)' : pct === 0 ? '지금 값으로는 그대로(값을 바꾸면 달라질 수 있음)' : `조절이 평균 ${pct}% 달라짐`} <span className="muted" title="실제 소리 엔진과 같은 계산으로 0.5~8초를 비교 — 추정 아님">· 계산</span></p>}
     <button aria-pressed={on} onClick={() => causeProbe.toggle(nodeId)} title="실제 소리에서 이 노드만 잠깐 0으로 — 작품은 바뀌지 않아요(다시 누르면 돌아옴)">{on ? '다시 켜기' : '잠깐 꺼 보기'}</button>
@@ -115,6 +130,7 @@ function CodeEditor({ nodeId, source, store, onError, picture = false }: { nodeI
 interface Props { project: Project; store: DocumentStore; selectedId: string | null; onError: (message: string) => void }
 export function Inspector({ project, store, selectedId, onError }: Props) {
   const [pinned, setPinned] = useState<string | null>(null)
+  const analysed = useSansLayout(project) // FX-17: 끌기(자리만 바뀜) 동안 Reach(plan)·Cause(소리 영향)를 다시 안 셈
   const id = pinned ?? selectedId, node = id ? project.composition.nodes[id] : undefined
   const move = (axis: 'x' | 'y', value: string) => {
     if (!node) return
@@ -123,15 +139,17 @@ export function Inspector({ project, store, selectedId, onError }: Props) {
     const r = store.dispatch(transaction([{ type: 'node.move', args: { nodeId: node.id, ...position, [axis]: Number(value) } }], '노드 좌표 변경')); if (!r.ok) onError(r.error.message)
   }
   return <aside className="inspector" aria-label="Inspector" data-medium={node ? mediumOf(node) : undefined}><div className="panel-heading"><h2>Inspector</h2><button aria-pressed={pinned !== null} disabled={!id} onClick={() => setPinned(pinned ? null : selectedId)}>{pinned ? 'Pinned · 해제' : 'Follow · 고정'}</button></div>
-    {!node ? <p className="inspector-empty">{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '대상을 고르세요'}</p> : <><h3><span className="kind-dot" aria-hidden="true" />{node.label}</h3><p className="muted inspector-kind">{node.kind}{node.mock ? ' · Mock 노드' : ''}</p>
-      <Reach project={project} nodeId={node.id} />
-      <Cause project={project} nodeId={node.id} />
+    {!node ? <p className="inspector-empty">{pinned ? '고정한 노드가 삭제됐습니다. 고정을 해제하세요.' : '대상을 고르세요'}</p> : <><h3><span className="kind-dot" aria-hidden="true" />{node.label}</h3><p className="muted inspector-kind">{node.kind}</p>
+      <Reach project={analysed} nodeId={node.id} />
+      <Cause project={analysed} nodeId={node.id} />
       <label>이름<input key={`${node.id}/${node.label}`} aria-label="노드 이름" defaultValue={node.label} onBlur={e => { if (e.target.value === node.label) return; const r = store.dispatch(transaction([{ type: 'node.rename', args: { nodeId: node.id, label: e.target.value } }], '노드 이름 변경')); if (!r.ok) onError(r.error.message) }} /></label>
       {isJsBox(node) && <JsBoxEditor key={`${node.id}/${node.js.source}`} nodeId={node.id} source={node.js.source} store={store} onError={onError} />}
       {isWekNode(node) && <WekEditor node={node} project={project} store={store} onError={onError} />}
       <ImageLayersPanel project={project} node={node} store={store} onError={onError} />
       {node.code && <CodeEditor key={`${node.id}/${node.code.source}`} nodeId={node.id} source={node.code.source} store={store} onError={onError} picture={isExprPicture(node)} />}
+      {node.code?.lang === 'expr' && node.kind === 'mapper' && <LawTransferSection key={node.id} project={project} store={store} nodeId={node.id} onError={onError} />}
       {node.params.slice(0, 1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
+      <EventOpsField node={node} store={store} onError={onError} />
       <details><summary>상세 매개변수</summary>{node.params.slice(1).map(param => <Parameter key={`${node.id}/${param.id}`} node={node} param={param} store={store} onError={onError} />)}
         {node.kind === 'mapper' && !node.code && !node.js && !node.wek && <p>Curve: 선형 · 모의 고정값<br /><small>곡선 편집은 아직 미구현입니다.</small></p>}
         <div className="control-row">{(['x', 'y'] as const).map(axis => <label key={axis}>{axis.toUpperCase()} 좌표<input aria-label={`${axis.toUpperCase()} 좌표`} type="number" key={`${node.id}/${axis}/${project.layout.nodes[node.id]?.[axis]}`} defaultValue={project.layout.nodes[node.id]?.[axis]} onBlur={e => { if (Number(e.target.value) !== project.layout.nodes[node.id]?.[axis]) move(axis, e.target.value) }} /></label>)}</div></details>

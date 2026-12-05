@@ -1,0 +1,6 @@
+/* PICK-APPS-01: 쓸 프로그램 고르기 · 짓기 전 묻기 */
+.ai-apps-pick { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; border: 1px solid var(--line, #333); border-radius: 6px; padding: 4px 8px; margin: 6px 0; font-size: 12px; }
+.ai-apps-pick legend { padding: 0 4px; font-size: 11px; opacity: 0.8; }
+.ai-apps-pick label { display: inline-flex; gap: 4px; align-items: center; }
+.ai-apps-ask { border: 1px solid var(--warn, #c90); border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
+.ai-apps-ask ul { margin: 4px 0; padding-left: 18px; }

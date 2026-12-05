@@ -73,7 +73,7 @@ test('짓기 뒤 장이 안 오면 reset 한 번 → 다시 오면 recovered(같
 });
 
 test('reset 뒤에도 안 오면 status로 정확한 이유(그리기 실패 메시지 그대로)', async () => {
-  const status = { session: 1, connected: true, framesSent: 3, framesDrawn: 3, scene: 'CW_Tree', picture: { fails: 4, error: "ReferenceError('StructRNA of type Scene has been removed')", retry_in: 5 }, timer: { fails: 0 }, structure: { fails: 0 } };
+  const status = { session: 1, connected: true, framesSent: 3, framesDrawn: 3, scene: 'CW_Probe', picture: { fails: 4, error: "ReferenceError('StructRNA of type Scene has been removed')", retry_in: 5 }, timer: { fails: 0 }, structure: { fails: 0 } };
   const t = await setup((j, sock) => sock.write(ack(j.ack, j.picture === 'status' ? status : { picture: { fails: 0 } })));
   t.sock.write(raw()); await wait(50);
   const r = await pictureAfterBuild(t.pic, t.pic.health(), { recover: true, ...fast });

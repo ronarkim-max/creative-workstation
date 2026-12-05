@@ -1,3 +1,4 @@
+import type { TaskRouteView } from './ai-route-report.ts'
 import type { AppRunStatus, RunApp, RunState } from '../loop/app-run.ts'
 import type { AiModelsStatus, AiRole, AiRoleState } from '../loop/ai-models.ts'
 /** PK-02: 짓기 뒤 결과 화면에 그 짓기의 새 장이 들어왔나(앞뒤 장 번호) — 안 왔으면 정확한 이유 */
@@ -11,19 +12,39 @@ export interface AIAnswer { model: string; summary: string; changes: { nodeId: s
 export type { AppRunStatus, RunApp, RunState }
 /** 내장 Blender 실행기 상태 — 'restarted'(onBlendState만): 멈췄다 다시 켜 사본을 다시 엶 → 저장 안 한 편집을 다시 보내야 함 */
 export interface BlendSidecarStatus { state: 'missing' | 'off' | 'starting' | 'ready' | 'crashed' | 'restarted' | 'failed'; kind: 'embedded' | 'bpy-python' | 'none'; detail: string; blenderVersion: string; opened: string | null; restarts: number; queued: number }
+/** AUTOSAVE-DISK-01: 데스크톱 자동 저장 파일 답 */
+export type AutosaveDiskResult = { status: 'written'; file: string } | { status: 'ok'; text: string; file: string; broken: number } | { status: 'none'; broken: number } | { status: 'too-big'; bytes: number; max: number } | { status: 'rejected' | 'error'; detail: string }
+/** FX-02: 버전(실험 갈래) 기록도 같은 디스크 길로 */
+export type AutosaveSlot = 'autosave' | 'previous' | 'versions' | 'previous-versions'
+
+/** FX-05 샘플 사본 답(desktop/sample-store.cjs) */
+export type SampleStoreResult = { status: 'kept'; sha256: string; bytes: number; path?: string; remembered?: boolean; why?: string } | { status: 'ok'; from: 'copy' | 'source'; bytes: Uint8Array } | { status: 'dropped'; removed?: number; why?: string } | { status: 'changed' | 'missing' | 'rejected' | 'too-big' | 'error'; why: string }
 export interface CreativeConnections {
+  /** LIB-PROJECTS-01: 앱에 든 예시 작품(라이브러리 '프로젝트') — 화면은 id만 · 여는 글과 장면 사본 가져온 결과(blend-near와 같은 꼴) */
+  exampleList?(): Promise<{ status: 'ok'; items: { id: string; name: string; about: string }[] }>
+  exampleOpen?(id: string): Promise<{ status: 'ok'; name: string; text: string; near: import('./blend-bridge.ts').BlendNearReply | null } | { status: 'error'; why: string }>
   askLocalAI(input: { instruction: string; parameters: AIParameter[] }): Promise<AIAnswer>
   /** COMBINE-01: 로컬 AI가 TD 채널 → Blender 값 잇기를 번호로만 제안(사람이 검토 후 적용). */
   askLocalAIRoutes?(input: { instruction: string; channels: AIRouteChannel[]; targets: AIRouteTarget[] }): Promise<AIRouteAnswer>
   /** CW-702: 구조 제안 — 답 글(JSON)을 그대로. 검사는 앱(loop/ai-plan.ts)이 한다 */
   /** boundary(CW-701): 이 답을 만든 길의 비용·권한 경계 — 예전 실행본엔 없음 */
-  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex' }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  /** PICK-APPS-01: 고른 앱이 지금 붙는지(긴 부름 전 빠른 확인 · 안 붙은 TD·Max는 그 앱만 깨움) */
+  aiAppsCheck?(apps?: ('music' | 'blender' | 'td' | 'pd' | 'max')[]): Promise<{ status: string; apps: Partial<Record<'music' | 'blender' | 'td' | 'pd' | 'max', { ok: boolean; why: string }>> }>
+  /** SPEED-PAR-01: 프로그램 하나(Blender·TD·Pd·Max)만 짓는 Claude 부름 — 첫 짓기가 프로그램마다 동시에 */
+  askLocalAIPart?(input: { app: 'blender' | 'td' | 'pd' | 'max' | 'all'; request: string; deepMs: number; totalMs?: number; apps?: ('blender' | 'td' | 'pd' | 'max')[]; attachments?: { id: string }[] }): Promise<{ status: 'done' | 'off' | 'error'; app: 'blender' | 'td' | 'pd' | 'max' | 'all'; content?: string; why?: string; writes?: Record<string, number>; /** PK-18: 짓는 도중 앱 안 Blender 실행기가 멈춰 사라진 쓰기 */ lost?: Record<string, number>; /** DESIGN-VERIFY-01: 앱이 보이는 결과를 잰 것 */ verify?: unknown }>
+  askLocalAIPlan?(input: { instruction: string; graph: unknown; feedback: string | null; /** CW-707: 사람이 누른 한 번만 구독 CLI로 */ retryWith?: 'cli:claude' | 'cli:codex'; /** AI-DEEP-01: 첫 짓기 — 가장 깊은 생각·긴 시간 */ deep?: true; /** AI-TIME-5MIN-01: 첫 짓기에 줄 시간(ms · 60초~45분) */ deepMs?: number; /** SPEED-PAR-01: 바깥 프로그램은 다른 부름들이 동시에 — 이 부름은 앱 안만 */ parallel?: true; /** AI-CHAT-01: 대화 — 답 글(reply) + 바꿀 것(없어도 됨) */ chat?: true; /** AI-ATTACH-01: 첨부(앱 관리 폴더의 이름) */ attachments?: { id: string; note?: string }[]; /** PICK-APPS-01: 사람이 고른 바깥 앱(없으면 Claude가 알아서) · SEQ-LINK-01: music = 앱 안 시퀀서 */ apps?: ('music' | 'blender' | 'td' | 'pd' | 'max')[] }): Promise<{ model: string; content: string; boundary?: import('../loop/ai-run-log.ts').AIBoundary }>
+  /** AI-ATTACH-01: 열기 창 → 사본(원본은 읽기만) */
+  attachPick?(): Promise<{ status: 'ok' | 'cancel' | 'error'; items: { id: string; name: string; kind: 'image' | 'video' | 'audio' | 'blend' | 'text' | 'project' | 'other'; bytes: number; frames: number; note: string }[]; skipped?: string[] }>
+  /** AI-ATTACH-01: 장면 뽑기용으로 사본 읽기(그림·영상·소리만) */
+  attachRead?(arg: { id: string }): Promise<Uint8Array>
+  /** AI-ATTACH-01: 뽑은 장면(PNG)·측정 글을 사본 옆에 */
+  attachDerived?(arg: { id: string; frames: Uint8Array[]; note?: string }): Promise<{ status: 'ok'; frames: number }>
   /** AI-BUILD-STOP-01: 지금 도는 AI 부름 하나를 끊음(CLI 자식 프로세스 끝냄 · Ollama 요청 끊음) — 예전 실행본엔 없음 */
   cancelLocalAI?(): Promise<{ status?: string; stopped: boolean }>
   /** AI-MCP-01: 마지막 AI 부름이 MCP로 한 일(쓸 수 있던 프로그램·이유·도구 호출·바깥에 쓴 것) */
   aiMcpLast?(): Promise<AiMcpReport>
   /** AI-MCP-01: 그 부름이 바깥(앱 안 Blender·TD·Max)에 지은 것을 되돌림 */
-  aiMcpUndo?(): Promise<{ status: string; ok: boolean; detail: string }>
+  aiMcpUndo?(): Promise<{ status: string; ok: boolean; detail: string; /** UNDO-WHY-01: 일부만 됨 */ partial?: boolean; /** UNDO-WHY-01: 앱마다 결과 */ parts?: { app: string; ok: boolean; text: string }[] }>
   sendOsc(input: { target: 'max' | 'touchdesigner'; value: number }): Promise<{ status: 'sent-unconfirmed'; target: string; value: number }>
   /** 움직임 실시간 내보내기(OSC /cw/motion). 옛 실행본에는 없을 수 있다. */
   streamMotion?(input: { target: 'touchdesigner'; value: number }): Promise<{ status: 'streamed-unconfirmed'; target: string; value: number }>
@@ -43,16 +64,38 @@ export interface CreativeConnections {
   /** APP-RUN-01: 외부 앱을 최소화 창으로 켜 두고 연결을 지킴(편집 탭과 무관) — desktop/app-runner.cjs */
   appRunStart?(input: { app: RunApp }): Promise<{ status: 'launching' | 'attached' | 'already' | 'not-installed' | 'failed'; state: RunState }>
   appRunStop?(input: { app: RunApp }): Promise<{ status: 'stopped-watching' | 'off'; detail?: string }>
+  /** TD-TOKEN-01: TD 허가 기억 상태·지우기(값은 오지 않음) */
+  tdAuth?(input: { action: 'status' | 'forget' }): Promise<{ status: string; mode: string; text: string; detail?: string }>
   appRunStatus?(): Promise<AppRunStatus[]>
+  /** AUTO-OPEN-01: 앱 켤 때 TD·Max도 켜기(기본 켬) */
+  appAutoGet?(): Promise<{ on: boolean }>
+  /** RT-TDR-01: 앱을 켤 때의 CW_RT_OFF·CW_RT_FORCE 글(실시간 3D 시험·진단 — app/src/app/blend-rt-debug.ts) */
+  rtDebug?(): Promise<{ off: string; force: string }>
+  soakConfig?(): Promise<import('../loop/soak-analyze.ts').SoakConfig | null> // SOAK-01
+  soakWrite?(input: object): Promise<{ logged: boolean; file?: string; appMem?: number | null }> // SOAK-01
+  appAutoSet?(input: { on: boolean }): Promise<{ status: 'saved' | 'rejected'; on?: boolean; detail?: string }>
   /** BLEND-EMBED-01(#112): 내장 Blender 실행기 — 요청·답 형식은 ../loop/blend-sidecar.ts. 없으면 status.state = 'missing' */
   blendStatus?(): Promise<BlendSidecarStatus>
   blendRequest?(input: import('../loop/blend-sidecar.ts').SidecarRequest): Promise<import('../loop/blend-sidecar.ts').SidecarReply>
   blendReset?(): Promise<BlendSidecarStatus>
+  /** D8-CKPT-LIFE: 메시 체크포인트 수명주기(desktop/blend-mesh-gc.cjs) — 참조(refs·complete)는 화면이 가진 것(app/src/app/mesh-refs.ts) · 경로는 데스크톱만 */
+  blendMeshGc?(input: { action: 'status' | 'purge'; refs: string[]; complete: boolean } | { action: 'quarantine'; refs: string[]; complete: boolean; files: { name: string; stamp: string }[] } | { action: 'restore'; batch?: string }): Promise<import('./blend-mesh-gc-types.ts').MeshGcReply>
   onBlendState?(callback: (state: BlendSidecarStatus & { reopened?: string }) => void): () => void
   /** PD-LITE-01: 앱 안 Pd — FUDI 다리(127.0.0.1:3000, AI 부름 동안만)가 받은 문장 · AI MCP가 묻는 것과 그 답(pd-bridge.ts가 처리) */
   onPdFudi?(callback: (batch: { statements: string[]; source: string }) => void): () => void
-  onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert'; mark?: number }) => void): () => void
+  /** LIVE-BUILD-01: AI의 MCP 도구(app_read_work·app_apply_steps)가 앱 안 작품에 묻는 것 — 화면이 같은 검사로 넣고 답함 */
+  onAppWorkAsk?(callback: (q: { id: number; op: 'ready' | 'read' | 'apply' | 'recipe' | 'music'; steps?: unknown[]; ops?: unknown[]; name?: string; params?: { law?: string; voice?: string; picture?: string } }) => void): () => void
+  appWorkAnswer?(answer: { id: number; ok: boolean; text?: string; error?: string }): Promise<{ status: 'ok' | 'ignored' }>
+  /** CM-06: Code Mode 후보(미리 보기·되돌림)를 기존 AI 카드로 · 사람의 채택·부분 채택·되돌리기(cm-adopt.ts) */
+  onCmRun?(callback: (x: import('./cm-adopt.ts').CmPush) => void): () => void
+  cmAdopt?(a: import('./cm-adopt.ts').CmAct): Promise<import('./cm-adopt.ts').CmActResult>
+  /** D5: AI 길(Auto·Direct·Code Mode) + 다음 부름 한 번 전환(next) → 데스크톱(cm-setting.cjs) · 답 = 지금 상태. 옛 모양 {on}도 받음 */
+  codeModeSet?(on: boolean, mode?: 'auto' | 'direct' | 'code-mode', next?: { mode: 'direct' | 'code-mode'; from?: string; fromRoute?: string } | null): Promise<{ on: boolean; mode?: 'auto' | 'direct' | 'code-mode'; next?: 'direct' | 'code-mode' | null; env: 'off' | 'hybrid-read' | 'hybrid-write'; effective: { hybrid: boolean; write: boolean } }>
+  onPdAsk?(callback: (q: { id: number; op: 'mark' | 'graph' | 'revert' | 'patch' | 'probe' | 'set'; mark?: number; patch?: string; expect?: string; label?: string }) => void): () => void
   pdAnswer?(answer: { id: number; ok: boolean; error?: string; [k: string]: unknown }): Promise<{ status: 'ok' }>
+  saveDownload?(name: string, bytes: Uint8Array): Promise<{ ok: boolean; path?: string; canceled?: boolean; saved?: string; /** D8-CKPT-LIFE: 저장은 됐지만 메시 기록 장부를 못 씀 */ warning?: string }> // SAVE-WIN-01
+  /** AIX-1: Max 패치(.maxpat 글) → 앱 안 Pd FUDI 글 + 의미 계약(SEMPORT) — 앱에는 넣지 않음 */
+  pdPortMaxpat?(maxpat: string): Promise<PdPortAnswer>
   onAppRunState?(callback: (list: AppRunStatus[]) => void): () => void
   /** 연결이 끊겨 화면이 그 앱의 서버(그림·다리)를 다시 듣게 할 때 */
   onAppRunReconnect?(callback: (app: RunApp) => void): () => void
@@ -132,6 +175,15 @@ export interface CreativeConnections {
   tdWatch?(input: { channels: { path: string; chan: string }[] }): Promise<{ status: 'sent' | 'not-connected'; count: number }>
   /** 지켜보는 채널 값(요청 순서, 없으면 null), 초당 최대 30번 */
   onTdValues?(callback: (values: (number | null)[]) => void): () => void
+  /** TD-BACK-01: TD가 계산한 이름 붙은 값(/cw/td/<이름>, 데스크톱 127.0.0.1:7414) 받기를 켜고 끔. 켜야만 소켓이 열림 */
+  tdBackListen?(input: { on: boolean }): Promise<{ status: string; port: number; listening: boolean; names: string[]; received: number; dropped: number }>
+  /** TD-BACK-01: 받은 값 묶음 {이름: 값}(최대 30번/초, 같은 이름은 마지막 값) */
+  onTdBack?(callback: (batch: Record<string, number>) => void): () => void
+  /** CW-BUS-01: 모든 프로그램 값 버스(앱 안 Pd 몫) */
+  busStart?(): Promise<unknown>
+  busPut?(batch: Record<string, number>): Promise<{ took: string[] }>
+  busStatus?(): Promise<{ running: boolean; names: number; lastError: string; values: Record<string, { value: number; from: string }> }>
+  onBus?(callback: (batch: Record<string, number>) => void): () => void
   /** TD 값 하나 바꾸기(TD-WRITE): 스냅숏에 있는 OP의 일반 값만, 숫자·켜기/끄기만. 식은 TD가 거절. */
   /** confirm: true = 사람이 한 번 바꾸기(TD 답을 기다림, EXT-ACK-01). 없으면 잇기의 흐르는 값(보내고 끝). */
   tdSet?(input: { path: string; par: string; value: number | boolean; confirm?: true; expect?: number | boolean }): Promise<ExternalResult>
@@ -175,11 +227,19 @@ export interface CreativeConnections {
   blenderBranch?(input: { id: string; root: string; ops: import('../loop/td-structure.ts').TdOp[] }): Promise<{ status: 'sent' | 'not-connected' }>
   blenderUnbranch?(input: { id: string }): Promise<ExternalResult>
   /** COMBINE-01: Blender 화면을 TD 안 우리 from_blender 단계로 보낼지. 돌려주는 값: 지금 상태와 보낸/버린 장 수. */
-  blenderToTd?(input: { on: boolean }): Promise<{ on: boolean; sent: number; dropped: number }>
+  blenderToTd?(input: { on: boolean; /** EMBED-TO-TD-01: 내장 Blender 장면의 새 렌더(아래 줄부터 RGBA, 16..1280) — 바깥 Blender 그림과 같은 길로 TD from_blender에 */ picture?: { width: number; height: number; rgba: Uint8Array } }): Promise<{ on: boolean; sent: number; dropped: number; /** picture를 줬을 때만 */ status?: 'sent' | 'busy' | 'not-connected' | 'off' | 'external' }>
   /** FOUR-01: 앱 결과 그림(아래 줄부터 RGBA)을 TD의 from_app으로(가장 새 것만) */
   appToTd?(input: { width: number; height: number; rgba: Uint8Array }): Promise<{ status: 'sent' | 'busy' | 'not-connected'; sent: number; dropped: number }>
   /** DEVICE-KIT-01: 실기기 시험 기록(CW_DEVICE_LOG)에 화면 쪽 판정을 남김. 기록이 꺼졌으면 { logged: false } — ping: true는 켜졌는지만 물음 */
   deviceNote?(input: object): Promise<{ logged: boolean }>
+  /** CRASH-REC-01: 방금 앱 화면이 죽어 main이 다시 띄운 것이면 그 까닭(한 번 알리면 지움) · 아니면 null */
+  crashNote?(): Promise<{ reason: string; exitCode: number | null; at: number; times: number } | null>
+  /** CRASH-REC-01: 자동 저장을 쓴 직후 이 컴퓨터 저장소를 디스크로 바로 내림(앱이 강제로 꺼져도 남게) */
+  flushAutosave?(): Promise<{ flushed: boolean }>
+  /** AUTOSAVE-DISK-01(요청표 97): 자동 저장·직전 작업을 앱 데이터 폴더 파일로도(최근 몇 개 돌려 씀 · 작품 파일은 안 건드림) */
+  autosaveDisk?(input: { action: 'write'; slot: AutosaveSlot; at: number; text: string } | { action: 'read'; slot: AutosaveSlot }): Promise<AutosaveDiskResult>
+  /** FX-05(사용자 11-26 "앱 관리 사본"): 가져온 WAV의 지문 이름 사본(userData/samples) — keep = 원본은 읽기만 해 사본으로(원래 경로는 preload가 File에서 읽음) · load = 사본 → 원래 경로(지문 확인) → 없음 */
+  sample?(input: { action: 'keep'; sha256: string; bytes: Uint8Array } | { action: 'load'; sha256: string; path?: string } | { action: 'drop'; sha256: string }, file?: File): Promise<SampleStoreResult>
   /** WIN-KIT-01 · CW-204: 대량 라이브러리 글을 따로 만든 시험 저장소에 쓰고 다시 읽은 시간(시험 기록 + 시험 라이브러리 폴더가 없으면 { status: 'off' }) */
   winKitBulk?(json: string): Promise<{ status: 'measured' | 'write-failed' | 'off'; writeMs?: number; readMs?: number; bytes?: number; files?: number; diskBytes?: number; missing?: number | null; json?: string | null; detail?: string; message?: string }>
   /** TD 화면 품질: low 320×180·15장, mid 640×360·30장, high 1280×720·30장(우리 송신기와 out_small만). */
@@ -212,12 +272,28 @@ export interface ExternalResult { status: 'applied' | 'rejected' | 'unknown' | '
 /** AI-MCP-01(사용자 11-18 23:06 "항상 MCP를 사용하게 해") — desktop/ai-mcp.cjs 기록 모양 */
 export interface AiMcpReport {
   status?: string
+  /** PD-INTEG: AI가 Pd 거래(pd_apply·pd_run_code)를 넣은 뒤 진짜 Pd 소리로 잰 의도·건강 검사 한 줄(최근 3) — desktop/pd-app-tx.cjs */
+  pdVerify?: string[]
+  /** 설치한 Pd MCP 번호 맞추기 실패('번호 맞추기 실패 — 이유') — 성공이면 없음 */
+  pdResync?: string
   used: boolean
   why?: string
   at?: number
-  servers?: Record<string, { ok: boolean; why: string; route: string }>
+  /** off = 이번 부름에서 뺀 것(사람이 뺐거나 동시 짓기에서 다른 부름이 맡음) — 카드에 안 씀(PC-CARD-01) */
+  servers?: Record<string, { ok: boolean; why: string; route: string; off?: boolean; /** PK-18: 이 부름 중 실행기가 멈춤(그 뜻 한 줄) */ down?: string }>
   calls?: number
   tools?: { name: string; ok: boolean; route?: string }[]
-  writes?: { blender: number; max: number; td: number }
+  writes?: { blender: number; max: number; td: number; pd?: number }
+  /** PK-18: 짓는 도중 실행기가 멈춰 사라진 쓰기(writes에는 안 셈) */
+  lost?: { blender?: number }
+  /** 되돌리기를 한 번 해 봄(다 됐는지는 undoResult) */
   undone?: boolean
+  /** UNDO-WHY-01: 되돌리기 결과 — ok = 다 됨 · partial = 일부만 · text = 앱마다 글(거절 이유 포함) */
+  undoResult?: { ok: boolean; partial: boolean; text: string }
+  /** D5: 이 부름의 TaskRoute(desktop/cm-task-route.cjs — 실행 기록, 작품 Undo 아님) */
+  route?: TaskRouteView
 }
+
+/** AIX-1: 변환기 답(desktop/pd-main.cjs cw:pd-port-maxpat) */
+export type PdPortLevel = 'exact' | 'conditional' | 'approximate' | 'unsupported'
+export type PdPortAnswer = { ok: false; why: string } | { ok: true; fudi: string; semantic: { overall: PdPortLevel; overall_ko: string; count: Record<PdPortLevel, number>; notExact: { at: string; aspect: string; max?: string; pd?: string; level: PdPortLevel; why: string }[] }; unconverted: { at: string; max: string; why: string }[]; droppedCords: number; rules: { id: string; level: PdPortLevel; conditions: string[] }[]; /** 11-26: 모드별 전체 등급 — fudi = 이 글(앱 안 Pd) · ops = .pd/Pd MCP 넣기(하위 패치를 지음) */ modes?: { ops: PdPortLevel; fudi?: PdPortLevel } }

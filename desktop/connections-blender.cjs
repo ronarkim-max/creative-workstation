@@ -13,11 +13,27 @@ const blenderPicture = makePictureServer(BLENDER_PICTURE_PORT, 'Blender');
  * when TD keeps up (latest only). Counts are kept for the app's status line.
  */
 const blenderToTdState = { on: true, sent: 0, dropped: 0 };
+/**
+ * EMBED-TO-TD-01 (2026-11-22, 코드로 고침): `picture` = the app's EMBEDDED Blender scene's newest real render (the sidecar's
+ * picture the result card shows — Solid/EEVEE preview or final Cycles), already in the CWR1 layout (uint16 w, h + RGBA rows
+ * bottom-up). It goes through the very same forwarding as the external bridge's frames (same on/off, latest-only, same counters).
+ * ASSUMPTION(EMBED-TO-TD-01): while the external Blender bridge is streaming (health 'ready'), its live frames keep TD's
+ * from_blender and the embedded picture is not sent (status 'external') — the two would overwrite each other every frame.
+ */
 function blenderToTd(input) {
-  exactKeys(input, ['on'], 'Blender to TD');
+  exactKeys(input, Object.hasOwn(input ?? {}, 'picture') ? ['on', 'picture'] : ['on'], 'Blender to TD');
   if (typeof input.on !== 'boolean') throw new TypeError('on must be true or false');
+  const raw = Object.hasOwn(input, 'picture') ? checkRaw(input.picture) : null;
   blenderToTdState.on = input.on;
-  return { on: blenderToTdState.on, sent: blenderToTdState.sent, dropped: blenderToTdState.dropped };
+  const status = raw === null ? undefined : !input.on ? 'off' : blenderPicture.health().state === 'ready' ? 'external' : forwardBlenderToTd(raw);
+  return { on: blenderToTdState.on, sent: blenderToTdState.sent, dropped: blenderToTdState.dropped, ...(status ? { status } : {}) };
+}
+function checkRaw(p) {
+  exactKeys(p, ['width', 'height', 'rgba'], 'Blender picture');
+  const { width, height, rgba } = p;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < PICTURE.rawMin || height < PICTURE.rawMin || width > PICTURE.rawMax || height > PICTURE.rawMax) throw new RangeError('picture size must be 16..1280');
+  if (!(rgba instanceof Uint8Array) || rgba.length !== width * height * 4) throw new TypeError('rgba must be width*height*4 bytes');
+  return { width, height, rgba: Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength) };
 }
 function forwardBlenderToTd(raw) {
   if (!blenderToTdState.on) return 'off';

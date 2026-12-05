@@ -1,0 +1,2034 @@
+{
+  "schemaVersion": 3,
+  "id": "seed-sensor-mapper-two-media",
+  "name": "공명 나선 — Interplay",
+  "composition": {
+    "nodes": {
+      "node-result": {
+        "id": "node-result",
+        "kind": "output",
+        "label": "Result",
+        "mock": false,
+        "effects": [
+          "device-output"
+        ],
+        "ports": [
+          {
+            "id": "audio",
+            "label": "Audio",
+            "direction": "in",
+            "domain": "audio",
+            "accepts": "multi",
+            "combine": "audio-sum"
+          },
+          {
+            "id": "image",
+            "label": "Image",
+            "direction": "in",
+            "domain": "image",
+            "accepts": "single"
+          }
+        ],
+        "params": [],
+        "feedthrough": []
+      },
+      "node-blend-52cc10a6-interplay": {
+        "id": "node-blend-52cc10a6-interplay",
+        "kind": "visual",
+        "label": "내장 Blender 장면 · interplay.blend",
+        "mock": false,
+        "effects": [
+          "external-read",
+          "external-write"
+        ],
+        "tags": [
+          "Blender",
+          "내장",
+          "Geometry Nodes"
+        ],
+        "ports": [
+          {
+            "id": "gn:Helix:Twist",
+            "label": "Twist (Helix)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Helix:Bloom",
+            "label": "Bloom (Helix)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "gn:Helix:Phase",
+            "label": "Phase (Helix)",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "m:Helix:area",
+            "label": "Helix 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Helix:bbox-height",
+            "label": "Helix 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Helix:location-z",
+            "label": "Helix 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Helix:vertex-count",
+            "label": "Helix 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Floor:area",
+            "label": "Floor 면적",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Floor:bbox-height",
+            "label": "Floor 높이",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Floor:location-z",
+            "label": "Floor 위치 z",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "m:Floor:vertex-count",
+            "label": "Floor 정점 수",
+            "direction": "out",
+            "domain": "control",
+            "tags": [
+              "3D 계산 값"
+            ]
+          },
+          {
+            "id": "image",
+            "label": "평가 메시",
+            "direction": "out",
+            "domain": "image"
+          }
+        ],
+        "params": [
+          {
+            "id": "gn:Helix:Twist",
+            "label": "Helix · Twist",
+            "base": 3,
+            "min": 1,
+            "max": 9
+          },
+          {
+            "id": "gn:Helix:Bloom",
+            "label": "Helix · Bloom",
+            "base": 0.25,
+            "min": 0,
+            "max": 1
+          },
+          {
+            "id": "gn:Helix:Phase",
+            "label": "Helix · Phase",
+            "base": 0,
+            "min": 0,
+            "max": 1
+          }
+        ],
+        "feedthrough": [],
+        "blend": {
+          "asset": {
+            "copy": "52cc10a6f4fbd42448bd05a9eb1a9d4e7c67f7463d125d5574b587d20cab4a0c.blend",
+            "source": {
+              "name": "interplay.blend",
+              "sha256": "52cc10a6f4fbd42448bd05a9eb1a9d4e7c67f7463d125d5574b587d20cab4a0c"
+            },
+            "blenderVersion": "5.3.0"
+          },
+          "edits": [],
+          "exposed": [
+            {
+              "param": "gn:Helix:Twist",
+              "ref": {
+                "object": "Helix",
+                "modifier": "GeometryNodes",
+                "group": "IP_Helix"
+              },
+              "input": "Twist"
+            },
+            {
+              "param": "gn:Helix:Bloom",
+              "ref": {
+                "object": "Helix",
+                "modifier": "GeometryNodes",
+                "group": "IP_Helix"
+              },
+              "input": "Bloom"
+            },
+            {
+              "param": "gn:Helix:Phase",
+              "ref": {
+                "object": "Helix",
+                "modifier": "GeometryNodes",
+                "group": "IP_Helix"
+              },
+              "input": "Phase"
+            }
+          ],
+          "links": {
+            "inputs": [
+              {
+                "id": "ip-pulse-bloom",
+                "source": {
+                  "kind": "step-envelope",
+                  "trackId": "ip-t2",
+                  "decayTicks": 1920
+                },
+                "ref": {
+                  "object": "Helix",
+                  "modifier": "GeometryNodes",
+                  "group": "IP_Helix"
+                },
+                "input": "Bloom",
+                "map": {
+                  "inMin": 0,
+                  "inMax": 1,
+                  "outMin": 0.12,
+                  "outMax": 0.95
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "id": "ip-area-pd",
+                "measure": "area",
+                "object": "Helix",
+                "target": {
+                  "trackId": "ip-t12",
+                  "moduleId": "pd",
+                  "param": "cw_area"
+                },
+                "map": {
+                  "inMin": 4,
+                  "inMax": 30,
+                  "outMin": 0,
+                  "outMax": 1,
+                  "curve": 0.5
+                }
+              }
+            ]
+          }
+        }
+      },
+      "node-ip-pd-level": {
+        "id": "node-ip-pd-level",
+        "kind": "source",
+        "label": "앱 안 Pd에서 받기: cw_out_level · 소리 크기",
+        "mock": false,
+        "effects": [
+          "external-read"
+        ],
+        "tags": [
+          "mesh",
+          "read"
+        ],
+        "external": {
+          "program": "pd",
+          "path": "/pd/ip-t12",
+          "chan": "cw_out_level"
+        },
+        "ports": [
+          {
+            "id": "value",
+            "label": "값",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "lo",
+            "label": "이 값을 0으로",
+            "base": 0,
+            "min": -1,
+            "max": 2
+          },
+          {
+            "id": "hi",
+            "label": "이 값을 1로",
+            "base": 1,
+            "min": -1,
+            "max": 2
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-ip-law-level": {
+        "id": "node-ip-law-level",
+        "kind": "mapper",
+        "label": "Pd 소리 크기 → TD(그대로)",
+        "mock": false,
+        "effects": [
+          "pure"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "x"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Value",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      },
+      "node-ip-td-level": {
+        "id": "node-ip-td-level",
+        "kind": "external",
+        "label": "TouchDesigner로 보내기: TD · 소리 크기(value0)",
+        "mock": false,
+        "effects": [
+          "external-write"
+        ],
+        "tags": [
+          "mesh",
+          "write"
+        ],
+        "external": {
+          "program": "td-par",
+          "path": "/interplay/from_app",
+          "par": "value0",
+          "label": "level"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "값",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          }
+        ],
+        "params": []
+      },
+      "node-ip-td-bright": {
+        "id": "node-ip-td-bright",
+        "kind": "source",
+        "label": "TouchDesigner에서 받기: brightness (TD가 계산해 보냄 · /cw/td)",
+        "mock": false,
+        "effects": [
+          "external-read"
+        ],
+        "tags": [
+          "mesh",
+          "read",
+          "td-back"
+        ],
+        "external": {
+          "program": "td",
+          "path": "/cw/td",
+          "chan": "brightness"
+        },
+        "ports": [
+          {
+            "id": "value",
+            "label": "값",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [
+          {
+            "id": "lo",
+            "label": "이 값을 0으로",
+            "base": 0,
+            "min": -1,
+            "max": 2
+          },
+          {
+            "id": "hi",
+            "label": "이 값을 1로",
+            "base": 1,
+            "min": -1,
+            "max": 2
+          }
+        ],
+        "feedthrough": []
+      },
+      "node-ip-law-twist": {
+        "id": "node-ip-law-twist",
+        "kind": "mapper",
+        "label": "TD 밝기 → 나선 감김(1..9)",
+        "mock": false,
+        "effects": [
+          "pure"
+        ],
+        "code": {
+          "lang": "expr",
+          "source": "1 + 8 * x"
+        },
+        "ports": [
+          {
+            "id": "in",
+            "label": "x",
+            "direction": "in",
+            "domain": "control",
+            "accepts": "multi",
+            "combine": "control-sum"
+          },
+          {
+            "id": "out",
+            "label": "Value",
+            "direction": "out",
+            "domain": "control"
+          }
+        ],
+        "params": [],
+        "feedthrough": [
+          [
+            "in",
+            "out"
+          ]
+        ]
+      }
+    },
+    "nodeOrder": [
+      "node-result",
+      "node-blend-52cc10a6-interplay",
+      "node-ip-pd-level",
+      "node-ip-law-level",
+      "node-ip-td-level",
+      "node-ip-td-bright",
+      "node-ip-law-twist"
+    ],
+    "edges": {
+      "e-ip-pd-law": {
+        "id": "e-ip-pd-law",
+        "source": {
+          "nodeId": "node-ip-pd-level",
+          "portId": "value"
+        },
+        "target": {
+          "nodeId": "node-ip-law-level",
+          "portId": "in"
+        }
+      },
+      "e-ip-law-td": {
+        "id": "e-ip-law-td",
+        "source": {
+          "nodeId": "node-ip-law-level",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-ip-td-level",
+          "portId": "in"
+        }
+      },
+      "e-ip-td-law": {
+        "id": "e-ip-td-law",
+        "source": {
+          "nodeId": "node-ip-td-bright",
+          "portId": "value"
+        },
+        "target": {
+          "nodeId": "node-ip-law-twist",
+          "portId": "in"
+        }
+      },
+      "e-ip-law-twist": {
+        "id": "e-ip-law-twist",
+        "source": {
+          "nodeId": "node-ip-law-twist",
+          "portId": "out"
+        },
+        "target": {
+          "nodeId": "node-blend-52cc10a6-interplay",
+          "portId": "gn:Helix:Twist"
+        }
+      }
+    },
+    "edgeOrder": [
+      "e-ip-pd-law",
+      "e-ip-law-td",
+      "e-ip-td-law",
+      "e-ip-law-twist"
+    ]
+  },
+  "layout": {
+    "nodes": {
+      "node-result": {
+        "x": 900,
+        "y": 400
+      },
+      "node-blend-52cc10a6-interplay": {
+        "x": 80,
+        "y": 1200
+      },
+      "node-ip-pd-level": {
+        "x": 40,
+        "y": 1500
+      },
+      "node-ip-law-level": {
+        "x": 320,
+        "y": 1500
+      },
+      "node-ip-td-level": {
+        "x": 620,
+        "y": 1500
+      },
+      "node-ip-td-bright": {
+        "x": 40,
+        "y": 1700
+      },
+      "node-ip-law-twist": {
+        "x": 320,
+        "y": 1700
+      }
+    }
+  },
+  "music": {
+    "v": 1,
+    "bpm": 96,
+    "seed": 7802,
+    "bars": 32,
+    "tracks": [
+      {
+        "id": "ip-t2",
+        "name": "맥박",
+        "color": 0,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 48,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "ip-s3",
+            "state": "off"
+          },
+          {
+            "id": "ip-s4",
+            "state": "off"
+          },
+          {
+            "id": "ip-s5",
+            "state": "off"
+          },
+          {
+            "id": "ip-s6",
+            "state": "off"
+          },
+          {
+            "id": "ip-s7",
+            "state": "off"
+          },
+          {
+            "id": "ip-s8",
+            "state": "off"
+          },
+          {
+            "id": "ip-s9",
+            "state": "off"
+          },
+          {
+            "id": "ip-sa",
+            "state": "off"
+          },
+          {
+            "id": "ip-sb",
+            "state": "off"
+          },
+          {
+            "id": "ip-sc",
+            "state": "off"
+          },
+          {
+            "id": "ip-sd",
+            "state": "off"
+          },
+          {
+            "id": "ip-se",
+            "state": "off"
+          },
+          {
+            "id": "ip-sf",
+            "state": "off"
+          },
+          {
+            "id": "ip-sg",
+            "state": "off"
+          },
+          {
+            "id": "ip-sh",
+            "state": "off"
+          },
+          {
+            "id": "ip-si",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "ip-m1",
+            "type": "fmperc",
+            "bypass": false,
+            "params": {
+              "ratio": 2.4,
+              "index": 3.2,
+              "ampDecay": 0.22,
+              "idxDecay": 0.04,
+              "drop": 4,
+              "dropTime": 0.02,
+              "noise": 0.05,
+              "noiseDecay": 0.05,
+              "gain": 0.45,
+              "velSens": 0.8,
+              "voices": 4
+            }
+          }
+        ],
+        "mix": {
+          "gain": -4,
+          "pan": -0.1,
+          "send": 0.3
+        },
+        "arr": [
+          {
+            "id": "ip-c1z",
+            "start": 0,
+            "length": 122880,
+            "loop": true,
+            "steps": {
+              "length": 16,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "ip-s1j",
+                  "state": "on",
+                  "pitches": [
+                    60
+                  ],
+                  "velocity": 90
+                },
+                {
+                  "id": "ip-s1k",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1l",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1m",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1n",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1o",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1p",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1q",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1r",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1s",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1t",
+                  "state": "on",
+                  "pitches": [
+                    67
+                  ],
+                  "prob": 0.6,
+                  "velocity": 60
+                },
+                {
+                  "id": "ip-s1u",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1v",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1w",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1x",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s1y",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "I 펼침 — 드문 맥박"
+          },
+          {
+            "id": "ip-c2g",
+            "start": 122880,
+            "length": 122880,
+            "loop": true,
+            "steps": {
+              "length": 16,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "ip-s20",
+                  "state": "on",
+                  "pitches": [
+                    60
+                  ],
+                  "velocity": 110
+                },
+                {
+                  "id": "ip-s21",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s22",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s23",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s24",
+                  "state": "on",
+                  "pitches": [
+                    64
+                  ],
+                  "velocity": 80
+                },
+                {
+                  "id": "ip-s25",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s26",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s27",
+                  "state": "on",
+                  "pitches": [
+                    67
+                  ],
+                  "prob": 0.7,
+                  "offset": 0.18
+                },
+                {
+                  "id": "ip-s28",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s29",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2a",
+                  "state": "on",
+                  "pitches": [
+                    72
+                  ],
+                  "prob": 0.8
+                },
+                {
+                  "id": "ip-s2b",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2c",
+                  "state": "on",
+                  "pitches": [
+                    64
+                  ],
+                  "velocity": 90
+                },
+                {
+                  "id": "ip-s2d",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2e",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2f",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "II 솟음 — 맥박이 짙어짐"
+          },
+          {
+            "id": "ip-c2x",
+            "start": 245760,
+            "length": 122880,
+            "loop": true,
+            "steps": {
+              "length": 16,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "ip-s2h",
+                  "state": "on",
+                  "pitches": [
+                    60
+                  ],
+                  "velocity": 120
+                },
+                {
+                  "id": "ip-s2i",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2j",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2k",
+                  "state": "on",
+                  "pitches": [
+                    70
+                  ],
+                  "prob": 0.75,
+                  "offset": 0.25
+                },
+                {
+                  "id": "ip-s2l",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2m",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2n",
+                  "state": "on",
+                  "pitches": [
+                    63
+                  ],
+                  "velocity": 100
+                },
+                {
+                  "id": "ip-s2o",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2p",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2q",
+                  "state": "on",
+                  "pitches": [
+                    74
+                  ],
+                  "prob": 0.6
+                },
+                {
+                  "id": "ip-s2r",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2s",
+                  "state": "on",
+                  "pitches": [
+                    67
+                  ],
+                  "offset": -0.2,
+                  "velocity": 95
+                },
+                {
+                  "id": "ip-s2t",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2u",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s2v",
+                  "state": "on",
+                  "pitches": [
+                    72
+                  ],
+                  "prob": 0.55
+                },
+                {
+                  "id": "ip-s2w",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "III 흔들림 — 엇박"
+          },
+          {
+            "id": "ip-c3u",
+            "start": 368640,
+            "length": 122880,
+            "loop": true,
+            "steps": {
+              "length": 32,
+              "div": "1/16",
+              "steps": [
+                {
+                  "id": "ip-s2y",
+                  "state": "on",
+                  "pitches": [
+                    55
+                  ],
+                  "velocity": 80
+                },
+                {
+                  "id": "ip-s2z",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s30",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s31",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s32",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s33",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s34",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s35",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s36",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s37",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s38",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s39",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3a",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3b",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3c",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3d",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3e",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3f",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3g",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3h",
+                  "state": "on",
+                  "pitches": [
+                    62
+                  ],
+                  "prob": 0.5,
+                  "velocity": 50
+                },
+                {
+                  "id": "ip-s3i",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3j",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3k",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3l",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3m",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3n",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3o",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3p",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3q",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3r",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3s",
+                  "state": "off"
+                },
+                {
+                  "id": "ip-s3t",
+                  "state": "off"
+                }
+              ]
+            },
+            "name": "IV 가라앉음"
+          }
+        ]
+      },
+      {
+        "id": "ip-tl",
+        "name": "배경 화음",
+        "color": 1,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "ip-sm",
+            "state": "off"
+          },
+          {
+            "id": "ip-sn",
+            "state": "off"
+          },
+          {
+            "id": "ip-so",
+            "state": "off"
+          },
+          {
+            "id": "ip-sp",
+            "state": "off"
+          },
+          {
+            "id": "ip-sq",
+            "state": "off"
+          },
+          {
+            "id": "ip-sr",
+            "state": "off"
+          },
+          {
+            "id": "ip-ss",
+            "state": "off"
+          },
+          {
+            "id": "ip-st",
+            "state": "off"
+          },
+          {
+            "id": "ip-su",
+            "state": "off"
+          },
+          {
+            "id": "ip-sv",
+            "state": "off"
+          },
+          {
+            "id": "ip-sw",
+            "state": "off"
+          },
+          {
+            "id": "ip-sx",
+            "state": "off"
+          },
+          {
+            "id": "ip-sy",
+            "state": "off"
+          },
+          {
+            "id": "ip-sz",
+            "state": "off"
+          },
+          {
+            "id": "ip-s10",
+            "state": "off"
+          },
+          {
+            "id": "ip-s11",
+            "state": "off"
+          }
+        ],
+        "chain": [
+          {
+            "id": "ip-mj",
+            "type": "osc",
+            "bypass": false,
+            "params": {
+              "wave": 1,
+              "pw": 0.5,
+              "tune": 0,
+              "fine": 0,
+              "aa": 1,
+              "attack": 2.5,
+              "decay": 2,
+              "sustain": 0.8,
+              "release": 4,
+              "gain": 0.18,
+              "velSens": 0.8,
+              "voices": 6
+            }
+          },
+          {
+            "id": "ip-mk",
+            "type": "filter",
+            "bypass": false,
+            "params": {
+              "mode": 0,
+              "cutoff": 2000,
+              "q": 0.707
+            }
+          }
+        ],
+        "mix": {
+          "gain": -8,
+          "pan": 0.1,
+          "send": 0.35
+        },
+        "arr": [
+          {
+            "id": "ip-c3z",
+            "start": 0,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "ip-n3v",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 50,
+                  "vel": 50
+                },
+                {
+                  "id": "ip-n3w",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 57,
+                  "vel": 44
+                },
+                {
+                  "id": "ip-n3x",
+                  "tick": 122880,
+                  "dur": 115200,
+                  "pitch": 53,
+                  "vel": 54
+                },
+                {
+                  "id": "ip-n3y",
+                  "tick": 122880,
+                  "dur": 115200,
+                  "pitch": 60,
+                  "vel": 48
+                }
+              ]
+            },
+            "name": "I–II 화음"
+          },
+          {
+            "id": "ip-c44",
+            "start": 245760,
+            "length": 245760,
+            "loop": true,
+            "midi": {
+              "length": 245760,
+              "notes": [
+                {
+                  "id": "ip-n40",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 49,
+                  "vel": 62
+                },
+                {
+                  "id": "ip-n41",
+                  "tick": 0,
+                  "dur": 115200,
+                  "pitch": 56,
+                  "vel": 56
+                },
+                {
+                  "id": "ip-n42",
+                  "tick": 122880,
+                  "dur": 115200,
+                  "pitch": 45,
+                  "vel": 46
+                },
+                {
+                  "id": "ip-n43",
+                  "tick": 122880,
+                  "dur": 115200,
+                  "pitch": 52,
+                  "vel": 40
+                }
+              ]
+            },
+            "name": "III–IV 화음"
+          }
+        ]
+      },
+      {
+        "id": "ip-t12",
+        "name": "Pd 공명 나선",
+        "color": 2,
+        "length": 16,
+        "div": "1/16",
+        "offset": 0,
+        "pitch": 60,
+        "velocity": 100,
+        "gate": 0.5,
+        "mode": "pulse",
+        "mute": false,
+        "solo": false,
+        "steps": [
+          {
+            "id": "ip-s13",
+            "state": "off"
+          },
+          {
+            "id": "ip-s14",
+            "state": "off"
+          },
+          {
+            "id": "ip-s15",
+            "state": "off"
+          },
+          {
+            "id": "ip-s16",
+            "state": "off"
+          },
+          {
+            "id": "ip-s17",
+            "state": "off"
+          },
+          {
+            "id": "ip-s18",
+            "state": "off"
+          },
+          {
+            "id": "ip-s19",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1a",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1b",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1c",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1d",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1e",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1f",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1g",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1h",
+            "state": "off"
+          },
+          {
+            "id": "ip-s1i",
+            "state": "off"
+          }
+        ],
+        "chain": [],
+        "mix": {
+          "gain": -2,
+          "pan": 0,
+          "send": 0.15
+        },
+        "arr": [
+          {
+            "id": "ip-c4g",
+            "start": 0,
+            "length": 122880,
+            "loop": true,
+            "midi": {
+              "length": 122880,
+              "notes": [
+                {
+                  "id": "ip-n45",
+                  "tick": 0,
+                  "dur": 1536,
+                  "pitch": 48,
+                  "vel": 107
+                },
+                {
+                  "id": "ip-n46",
+                  "tick": 15360,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 98
+                },
+                {
+                  "id": "ip-n47",
+                  "tick": 30720,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 75
+                },
+                {
+                  "id": "ip-n48",
+                  "tick": 46080,
+                  "dur": 1536,
+                  "pitch": 48,
+                  "vel": 106
+                },
+                {
+                  "id": "ip-n49",
+                  "tick": 61440,
+                  "dur": 1536,
+                  "pitch": 50,
+                  "vel": 81
+                },
+                {
+                  "id": "ip-n4a",
+                  "tick": 76800,
+                  "dur": 1536,
+                  "pitch": 48,
+                  "vel": 80
+                },
+                {
+                  "id": "ip-n4b",
+                  "tick": 92160,
+                  "dur": 1536,
+                  "pitch": 45,
+                  "vel": 79
+                },
+                {
+                  "id": "ip-n4c",
+                  "tick": 101760,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 97
+                },
+                {
+                  "id": "ip-n4d",
+                  "tick": 105600,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 109
+                },
+                {
+                  "id": "ip-n4e",
+                  "tick": 107520,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 105
+                },
+                {
+                  "id": "ip-n4f",
+                  "tick": 119040,
+                  "dur": 1536,
+                  "pitch": 50,
+                  "vel": 99
+                }
+              ]
+            },
+            "name": "I Pd — 낮고 드묾"
+          },
+          {
+            "id": "ip-c54",
+            "start": 122880,
+            "length": 122880,
+            "loop": true,
+            "midi": {
+              "length": 122880,
+              "notes": [
+                {
+                  "id": "ip-n4h",
+                  "tick": 0,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 102
+                },
+                {
+                  "id": "ip-n4i",
+                  "tick": 15360,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 90
+                },
+                {
+                  "id": "ip-n4j",
+                  "tick": 19200,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 105
+                },
+                {
+                  "id": "ip-n4k",
+                  "tick": 26880,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 102
+                },
+                {
+                  "id": "ip-n4l",
+                  "tick": 30720,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 80
+                },
+                {
+                  "id": "ip-n4m",
+                  "tick": 36480,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 88
+                },
+                {
+                  "id": "ip-n4n",
+                  "tick": 38400,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 61
+                },
+                {
+                  "id": "ip-n4o",
+                  "tick": 40320,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 104
+                },
+                {
+                  "id": "ip-n4p",
+                  "tick": 46080,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 100
+                },
+                {
+                  "id": "ip-n4q",
+                  "tick": 48000,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 70
+                },
+                {
+                  "id": "ip-n4r",
+                  "tick": 49920,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 67
+                },
+                {
+                  "id": "ip-n4s",
+                  "tick": 55680,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 79
+                },
+                {
+                  "id": "ip-n4t",
+                  "tick": 59520,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 103
+                },
+                {
+                  "id": "ip-n4u",
+                  "tick": 61440,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 84
+                },
+                {
+                  "id": "ip-n4v",
+                  "tick": 71040,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 85
+                },
+                {
+                  "id": "ip-n4w",
+                  "tick": 76800,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 96
+                },
+                {
+                  "id": "ip-n4x",
+                  "tick": 86400,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 109
+                },
+                {
+                  "id": "ip-n4y",
+                  "tick": 92160,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 73
+                },
+                {
+                  "id": "ip-n4z",
+                  "tick": 94080,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 74
+                },
+                {
+                  "id": "ip-n50",
+                  "tick": 97920,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 79
+                },
+                {
+                  "id": "ip-n51",
+                  "tick": 107520,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 108
+                },
+                {
+                  "id": "ip-n52",
+                  "tick": 115200,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 108
+                },
+                {
+                  "id": "ip-n53",
+                  "tick": 119040,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 103
+                }
+              ]
+            },
+            "name": "II Pd — 오름"
+          },
+          {
+            "id": "ip-c62",
+            "start": 245760,
+            "length": 122880,
+            "loop": true,
+            "midi": {
+              "length": 122880,
+              "notes": [
+                {
+                  "id": "ip-n55",
+                  "tick": 0,
+                  "dur": 1536,
+                  "pitch": 67,
+                  "vel": 89
+                },
+                {
+                  "id": "ip-n56",
+                  "tick": 1920,
+                  "dur": 1536,
+                  "pitch": 67,
+                  "vel": 94
+                },
+                {
+                  "id": "ip-n57",
+                  "tick": 9600,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 80
+                },
+                {
+                  "id": "ip-n58",
+                  "tick": 15360,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 83
+                },
+                {
+                  "id": "ip-n59",
+                  "tick": 21120,
+                  "dur": 1536,
+                  "pitch": 72,
+                  "vel": 97
+                },
+                {
+                  "id": "ip-n5a",
+                  "tick": 26880,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 61
+                },
+                {
+                  "id": "ip-n5b",
+                  "tick": 28800,
+                  "dur": 1536,
+                  "pitch": 72,
+                  "vel": 93
+                },
+                {
+                  "id": "ip-n5c",
+                  "tick": 30720,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 80
+                },
+                {
+                  "id": "ip-n5d",
+                  "tick": 32640,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 66
+                },
+                {
+                  "id": "ip-n5e",
+                  "tick": 38400,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 98
+                },
+                {
+                  "id": "ip-n5f",
+                  "tick": 40320,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 107
+                },
+                {
+                  "id": "ip-n5g",
+                  "tick": 46080,
+                  "dur": 1536,
+                  "pitch": 69,
+                  "vel": 104
+                },
+                {
+                  "id": "ip-n5h",
+                  "tick": 48000,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 104
+                },
+                {
+                  "id": "ip-n5i",
+                  "tick": 49920,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 95
+                },
+                {
+                  "id": "ip-n5j",
+                  "tick": 53760,
+                  "dur": 1536,
+                  "pitch": 72,
+                  "vel": 100
+                },
+                {
+                  "id": "ip-n5k",
+                  "tick": 57600,
+                  "dur": 1536,
+                  "pitch": 67,
+                  "vel": 96
+                },
+                {
+                  "id": "ip-n5l",
+                  "tick": 61440,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 94
+                },
+                {
+                  "id": "ip-n5m",
+                  "tick": 65280,
+                  "dur": 1536,
+                  "pitch": 69,
+                  "vel": 91
+                },
+                {
+                  "id": "ip-n5n",
+                  "tick": 69120,
+                  "dur": 1536,
+                  "pitch": 72,
+                  "vel": 82
+                },
+                {
+                  "id": "ip-n5o",
+                  "tick": 72960,
+                  "dur": 1536,
+                  "pitch": 72,
+                  "vel": 92
+                },
+                {
+                  "id": "ip-n5p",
+                  "tick": 76800,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 64
+                },
+                {
+                  "id": "ip-n5q",
+                  "tick": 80640,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 89
+                },
+                {
+                  "id": "ip-n5r",
+                  "tick": 82560,
+                  "dur": 1536,
+                  "pitch": 69,
+                  "vel": 90
+                },
+                {
+                  "id": "ip-n5s",
+                  "tick": 88320,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 80
+                },
+                {
+                  "id": "ip-n5t",
+                  "tick": 92160,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 109
+                },
+                {
+                  "id": "ip-n5u",
+                  "tick": 94080,
+                  "dur": 1536,
+                  "pitch": 60,
+                  "vel": 103
+                },
+                {
+                  "id": "ip-n5v",
+                  "tick": 96000,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 88
+                },
+                {
+                  "id": "ip-n5w",
+                  "tick": 99840,
+                  "dur": 1536,
+                  "pitch": 67,
+                  "vel": 90
+                },
+                {
+                  "id": "ip-n5x",
+                  "tick": 101760,
+                  "dur": 1536,
+                  "pitch": 69,
+                  "vel": 61
+                },
+                {
+                  "id": "ip-n5y",
+                  "tick": 103680,
+                  "dur": 1536,
+                  "pitch": 64,
+                  "vel": 62
+                },
+                {
+                  "id": "ip-n5z",
+                  "tick": 105600,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 67
+                },
+                {
+                  "id": "ip-n60",
+                  "tick": 107520,
+                  "dur": 1536,
+                  "pitch": 62,
+                  "vel": 102
+                },
+                {
+                  "id": "ip-n61",
+                  "tick": 115200,
+                  "dur": 1536,
+                  "pitch": 72,
+                  "vel": 85
+                }
+              ]
+            },
+            "name": "III Pd — 흩날림"
+          },
+          {
+            "id": "ip-c6e",
+            "start": 368640,
+            "length": 122880,
+            "loop": true,
+            "midi": {
+              "length": 122880,
+              "notes": [
+                {
+                  "id": "ip-n63",
+                  "tick": 0,
+                  "dur": 1536,
+                  "pitch": 45,
+                  "vel": 78
+                },
+                {
+                  "id": "ip-n64",
+                  "tick": 15360,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 76
+                },
+                {
+                  "id": "ip-n65",
+                  "tick": 30720,
+                  "dur": 1536,
+                  "pitch": 48,
+                  "vel": 82
+                },
+                {
+                  "id": "ip-n66",
+                  "tick": 40320,
+                  "dur": 1536,
+                  "pitch": 45,
+                  "vel": 69
+                },
+                {
+                  "id": "ip-n67",
+                  "tick": 46080,
+                  "dur": 1536,
+                  "pitch": 48,
+                  "vel": 109
+                },
+                {
+                  "id": "ip-n68",
+                  "tick": 55680,
+                  "dur": 1536,
+                  "pitch": 55,
+                  "vel": 70
+                },
+                {
+                  "id": "ip-n69",
+                  "tick": 61440,
+                  "dur": 1536,
+                  "pitch": 45,
+                  "vel": 80
+                },
+                {
+                  "id": "ip-n6a",
+                  "tick": 76800,
+                  "dur": 1536,
+                  "pitch": 45,
+                  "vel": 65
+                },
+                {
+                  "id": "ip-n6b",
+                  "tick": 92160,
+                  "dur": 1536,
+                  "pitch": 57,
+                  "vel": 65
+                },
+                {
+                  "id": "ip-n6c",
+                  "tick": 107520,
+                  "dur": 1536,
+                  "pitch": 45,
+                  "vel": 107
+                },
+                {
+                  "id": "ip-n6d",
+                  "tick": 109440,
+                  "dur": 1536,
+                  "pitch": 52,
+                  "vel": 109
+                }
+              ]
+            },
+            "name": "IV Pd — 남음"
+          }
+        ],
+        "pd": {
+          "patch": "text 10 0 INTERPLAY - resonant helix - Renat Table Pd track - built by build_interplay_pd.py;\ntext 10 20 1 3D to sound: r cw_area = Blender Helix area 0..1 - edit the numbers in these boxes directly;\nobj 10 40 r cw_area;\nobj 10 65 clip 0 1;\nobj 10 90 pack f 120;\nobj 10 115 line 0 20;\nobj 10 145 expr 1 + 2.5*\\$f1;\nobj 140 145 expr 1.5 + 6*\\$f1;\nobj 270 145 expr 300 + 5200*\\$f1;\nobj 400 145 s cw_out_bright;\ntext 10 180 4 song to Pd: notes of this Pd track from the app sequencer;\nobj 10 200 r cw_pitch;\nobj 10 225 mtof;\nobj 10 250 t f f;\nobj 120 280 * 1;\nobj 10 280 sig~;\nobj 120 310 osc~;\nobj 220 280 *;\nobj 220 310 sig~;\nobj 120 340 *~;\nobj 10 370 +~;\nobj 10 400 osc~;\nobj 360 200 r cw_gate;\nobj 460 200 r cw_vel;\nobj 460 225 / 127;\nobj 460 250 f 0.8;\nobj 360 225 sel 0;\nmsg 460 280 \\$1 6 \\,  0.35 220 6;\nmsg 360 280 0 900;\nobj 360 310 vline~;\nobj 10 430 *~;\nobj 10 460 lop~ 1200;\ntext 600 180 world beat: a short metallic tick each beat;\nobj 600 200 r cw_beat;\nobj 600 225 i;\nobj 600 250 change -1;\nmsg 600 280 0.25 \\,  0 120;\nobj 600 310 vline~;\nobj 720 310 osc~ 2637;\nobj 600 340 *~;\nobj 10 500 +~;\nobj 10 515 *~ 0.5;\nobj 10 530 clip~ -0.9 0.9;\nobj 10 560 dac~;\ntext 300 500 2 sound to outside: level 0..1 -> s cw_out_level (app links it to TD and Blender);\nobj 300 530 env~ 1024;\nobj 300 555 expr max(0 \\,  min(1 \\,  (\\$f1 - 45) / 50));\nobj 300 580 f;\nobj 300 605 s cw_out_level;\nconnect 2 0 3 0;\nconnect 3 0 4 0;\nconnect 4 0 5 0;\nconnect 5 0 6 0;\nconnect 5 0 7 0;\nconnect 5 0 8 0;\nconnect 5 0 9 0;\nconnect 11 0 12 0;\nconnect 12 0 13 0;\nconnect 13 0 14 0;\nconnect 6 0 14 1;\nconnect 13 1 15 0;\nconnect 14 0 16 0;\nconnect 14 0 17 0;\nconnect 7 0 17 1;\nconnect 17 0 18 0;\nconnect 16 0 19 0;\nconnect 18 0 19 1;\nconnect 15 0 20 0;\nconnect 19 0 20 1;\nconnect 20 0 21 0;\nconnect 23 0 24 0;\nconnect 24 0 25 1;\nconnect 22 0 26 0;\nconnect 26 1 25 0;\nconnect 25 0 27 0;\nconnect 26 0 28 0;\nconnect 27 0 29 0;\nconnect 28 0 29 0;\nconnect 21 0 30 0;\nconnect 29 0 30 1;\nconnect 30 0 31 0;\nconnect 8 0 31 1;\nconnect 33 0 34 0;\nconnect 34 0 35 0;\nconnect 35 0 36 0;\nconnect 36 0 37 0;\nconnect 38 0 39 0;\nconnect 37 0 39 1;\nconnect 31 0 40 0;\nconnect 39 0 40 1;\nconnect 40 0 41 0;\nconnect 41 0 42 0;\nconnect 42 0 43 0;\nconnect 42 0 43 1;\nconnect 42 0 45 0;\nconnect 45 0 46 0;\nconnect 46 0 47 0;\nconnect 47 0 48 0;\n"
+        }
+      }
+    ],
+    "ret": {
+      "chain": [],
+      "level": 1
+    },
+    "master": {
+      "gain": -2,
+      "clip": {
+        "on": false,
+        "at": 0.8
+      },
+      "limiter": {
+        "on": true,
+        "ceiling": -1,
+        "release": 0.15
+      }
+    },
+    "assets": [],
+    "outs": [
+      {
+        "id": "ip-out6f",
+        "track": "ip-t2",
+        "what": "note",
+        "app": "touchdesigner",
+        "name": "ip_pulse",
+        "min": 0,
+        "max": 1,
+        "on": true
+      },
+      {
+        "id": "ip-out6g",
+        "track": "ip-t12",
+        "what": "note",
+        "app": "touchdesigner",
+        "name": "ip_note",
+        "min": 0,
+        "max": 1,
+        "on": true
+      }
+    ]
+  },
+  "timeline": {
+    "tempo": [
+      {
+        "atBeat": 0,
+        "bpm": 96
+      }
+    ],
+    "beatsPerBar": 4,
+    "loop": {
+      "startBeat": 0,
+      "lengthBeats": 128
+    },
+    "leader": "app-result",
+    "tempoOwner": "app"
+  }
+}

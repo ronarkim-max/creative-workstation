@@ -54,7 +54,7 @@ test('꽂을 3D 물체 고르기: 3D 물체가 둘이면 놓은 자리의 물체
   await expect(canvas).toHaveAttribute('data-shape-count', '1')
   // 구조에서 3D 물체를 복제해 둘로
   await page.getByRole('button', { name: '구조', exact: true }).click()
-  await page.getByRole('button', { name: '3D Shape (Mock)', exact: true }).click()
+  await page.getByRole('button', { name: '3D Shape', exact: true }).click()
   await page.getByRole('button', { name: '선택 노드 복제' }).click()
   await page.getByRole('button', { name: '결과', exact: true }).click()
   await expect(canvas).toHaveAttribute('data-shape-count', '2')
@@ -96,7 +96,7 @@ test('뜯은 규칙 붙이기: 물체를 뜯을 때 담은 만드는 규칙을 �
   // Q-06: 붙인 노드는 결과가 아직 읽지 않음을 정직하게 표시(원래 노드는 표시 없음)
   await expect(page.locator('.react-flow__node .coverage-badge')).toHaveCount(3)
   await expect(page.locator('.react-flow__node', { hasText: 'Mapper · 붙임' })).toContainText('결과에 아직 반영 안 됨')
-  await expect(page.locator('.react-flow__node', { hasText: 'Audio FM (Mock)' }).first()).toContainText('실제 소리(Web Audio)')
+  await expect(page.locator('.react-flow__node', { hasText: 'Audio FM' }).first()).toContainText('실제 소리(Web Audio)')
   await page.screenshot({ path: 'test-results/paste-rule.png' })
   await expect(page.getByRole('button', { name: '실행 취소' })).toHaveAttribute('title', /규칙 붙이기/)
   await page.getByRole('button', { name: '실행 취소' }).click()
