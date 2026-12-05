@@ -549,6 +549,12 @@
 ## 2026-11-01 확정 — T03 모델 의미
 - MODEL-20261031-001의 기존 5개는 2026-11-01 USER_APPROVED로 전환했다. 작품/배치/작업공간 분리, 편집 가능한 v0 미지원 순환, 검증 가능한 상태/시간 경계(v0 Delay), single 입력 명시 교체, multi 입력 명시 결합 정책. 단일 호환 입력 pass-through 및 v0 control 합/event 시간순 merge의 Mock 범위 포함. 승인 원문과 상세는 DECISION_REQUESTS 및 Issue #1 댓글6554921115. T03-1 착수 승인, T03 전체 구현 완료나 새 설치/병합 승인은 아님.
 
+### 12-05 V1-SETUP-02 (사용자 21:22 "설치 프로그램부터 … 다른 컴퓨터에 깔아도 쓸 수 있게")
+- 설치 프로그램 = 앱 + 앱 안 Blender + 예시 작품 + **MCP 키트**(uv·Python 3.12·Blender/Max/Pd MCP 서버 소스·오프라인 wheel). 설치 때 `%USERPROFILE%\Documents\Creative-Workstation\mcp`에 없는 서버만 넣고 .venv를 인터넷 없이 만듦(이미 되는 서버는 그대로 · 깨진 .venv는 옆으로 치움, 지우지 않음).
+- 앱: 허브를 서버 .venv Python으로 바로 띄움(없거나 바탕 Python이 사라졌으면 uv run) · uv는 CW_UV → 설치 키트 `_tools\uv.exe` → PATH 순.
+- 싣지 않음: TDMCP.tox(Derivative 공유 라이선스 — 설치 때 공식 GitHub 릴리스 1.1.56을 받아 sha256 확인) · Claude Code(본인 로그인, 없으면 winget 설치를 물음) · TouchDesigner/Max(본인 라이선스).
+- 독립 검토 반영: Documents 경로를 앱과 같게(OneDrive 문서 폴더 아님) · 서버마다 실패를 따로 · 끊긴 Python 복사 복구 · TLS1.2·시간 제한 · winget 동의 인자 · 시험 설치의 캐시 격리.
+
 ## 보류/미확정
 - UCR 전체 스레드/프로세스 구조 및 스택과 성능 SLA, 통합 모델별 실제 배치/벤치마크, 실제 원본 Max/TD 프로젝트 호환, 세부 Extraction UX, 고급 이식·융합 UI, 노드/조각의 최종 데이터 형식.
 - 일부 '다음에 D안 확정할까?' 질문에 사용자가 응답하지 않은 것은 **승인한 것으로 간주하지 않는다**.
