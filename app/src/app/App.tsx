@@ -15,6 +15,7 @@ import { FourPanel } from './four-panel.tsx'
 import { MeshPanel, MeshRestoreNotice } from './mesh-panel.tsx'
 import { useMeshRunner } from './mesh-runner.ts'
 import { useTdBack } from './td-back-run.ts'
+import { useCwBus } from './cw-bus-run.ts'
 import { meshChoice, meshOps, type MeshChoice } from '../loop/mesh.ts'
 import { meshInputsNow } from './mesh-start.ts'
 import { chooseFour, fourProgramOps, type FourChoice } from '../loop/four-program.ts'
@@ -647,6 +648,7 @@ function WorkspaceApp() {
   useRouteRunner() // COMBINE-01 ②: TD 값 → Blender 중계
   useMeshRunner(simLive) // MESH-01: 네 프로그램 그물(받기 → 법칙 → 보내기)
   useTdBack() // TD-BACK-01: TD가 계산한 값 → 받기 노드·Pd
+  useCwBus() // CW-BUS-01
   // COMBINE-01: 기억한 'Blender 화면을 TD 안으로' 설정을 데스크톱에 알림(패널이 닫혀 있어도, 앱을 켤 때·바꿀 때마다)
   useEffect(() => { activeDocument.set(store) }, [store])
   useEffect(() => blendTab.onView(setView), []) // #112 '세부 수정' → 구조 보기

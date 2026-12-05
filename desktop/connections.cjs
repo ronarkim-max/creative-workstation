@@ -146,7 +146,7 @@ let stopCurrent = null;
 const stops = { set: (f) => { stopCurrent = f; }, clear: (f) => { if (stopCurrent === f) stopCurrent = null; } };
 const runCliOnce = require('./cli-run.cjs').createCliRun({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, stops, aiMcpCli, CLI_TIMEOUT_MS });
 // SPEED-PAR-01: 프로그램별 동시 부름(ai-parallel.cjs) · DESIGN-VERIFY-01·02 앱이 다시 확인(part-verify.cjs)
-const parts = require('./part-verify.cjs').makeParts({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, aiMcpCli, CLI_TIMEOUT_MS, hub: (b, ms) => hubRequest(b, ms) });
+const parts = require('./part-verify.cjs').makeParts({ PROC, CLI_MODELS, maxBytes: AI.maxBytes, extractJson, subscriptionOnlyEnv, STOPPED_TEXT, aiMcpCli, CLI_TIMEOUT_MS, attachFor: (l) => attachStore.forCall(l), hub: (b, ms) => hubRequest(b, ms) });
 const askLocalAIPart = (i) => parts.ask(i);
 function cancelLocalAI(a) { noArgs('cancelLocalAI', a); const n = parts.stopAll(), f = stopCurrent; if (f) f(); return f || n ? { status: 'stopped', stopped: true } : { status: 'off', stopped: false }; } // status: CW-207 신뢰 경계 시험(모든 IPC 답에 상태)
 function postLocalAI(body, opts) {

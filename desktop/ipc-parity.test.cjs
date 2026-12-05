@@ -43,8 +43,8 @@ function mainTable() {
   const src = fs.readFileSync(path.join(__dirname, 'main.cjs'), 'utf8');
   vm.runInContext(src, vm.createContext({ setTimeout, clearTimeout, Date, require: (n) => (n === 'electron' ? electron : n === './connections.cjs' ? connections : require(n)), __dirname, URL, process: { platform: 'win32' } }));
   // 보내는 채널: 글자 그대로 + `cw:${name}-…` 틀(name은 그 틀을 도는 프로그램 이름들 — 아래 PROGRAMS)
-  // + main이 여는 setup 파일이 기본값으로 정한 보내기 채널(main.cjs 크기 상한 — CM-06 cm-adopt-main.cjs는 app-work-main이 엶)
-  const setupSrc = ['cm-adopt-main.cjs'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
+  // + main이 여는 setup 파일이 기본값으로 정한 보내기 채널(main.cjs 크기 상한 — CM-06 cm-adopt-main.cjs는 app-work-main이 엶 · CW-BUS-01 cw-bus-main.cjs)
+  const setupSrc = ['cm-adopt-main.cjs', 'cw-bus-main.cjs'].map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
   const sent = new Set([...`${src}\n${setupSrc}`.matchAll(/'(cw:[a-z0-9-]+)'/g)].map((m) => m[1]).filter((c) => !(c in handled)));
   for (const m of src.matchAll(/`cw:\$\{name\}-([a-z0-9-]+)`/g)) for (const p of PROGRAMS) sent.add(`cw:${p}-${m[1]}`);
   return { handled: Object.keys(handled), sent };

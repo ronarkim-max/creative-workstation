@@ -46,7 +46,7 @@ function claudeArgsFor(base, mcp, opts) {
   const args = base(mcp);
   if (!opts || (!opts.deep && !opts.attach)) return args;
   const out = [...args];
-  if (opts.deep) out.push('--effort', opts.part ? 'medium' : effortFor(opts.deepMs)); // SPEED-PAR-01: 프로그램별 부름은 medium
+  if (opts.deep) out.push('--effort', opts.part && !opts.whole ? 'medium' : effortFor(opts.deepMs)); // SPEED-PAR-01: 프로그램별 부름은 medium · ONE-AGENT-01 한 AI 짓기는 깊게
   if (opts.attach) {
     out.push('--restricted', '--tools', READ_TOOLS);
     const i = out.indexOf('--allowedTools');

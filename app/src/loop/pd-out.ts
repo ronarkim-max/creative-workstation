@@ -88,6 +88,8 @@ export const pdOut = {
     if (changed) bump()
   },
   get(path: string, chan: string) { return values.get(key(path, chan)) ?? null },
+  /** CW-BUS-01: 지금 쥔 값 모두(이름 → 마지막 값 — 같은 이름이 여러 트랙에 있으면 나중 것) */
+  byName(): Map<string, number> { const m = new Map<string, number>(); for (const [k, v] of values) m.set(k.slice(k.indexOf('\u0000') + 1), v.value); return m },
   /** RUE P1-msg: 그 트랙(경로)의 사건 중 커서 (gen, seq)보다 뒤인 것(사건·수를 차례대로 합침) · chan을 주면 그 [s 이름]만 */
   events(path: string, since?: { gen: number; seq: number } | null, chan?: string): PdOutEvent[] { const l = evLog.get(path); return l ? l.since(since).filter((e) => !chan || e.name === chan) : [] },
   /** 소리 스레드 칸이 넘쳐 버린 수(drop 사건 · fdrop 수) · 메인이 오래돼 밀어낸 수(evicted 사건 · fevicted 수) · 이름을 몰라 '?'로 둔 사건(unnamed) · 이름 없이 온 기호(symOver) · 1000자 넘어 잘린 기호(symCut) · 보고 상한으로 줄인 수 사건(fcut 합 · cut 이름별) */

@@ -1,11 +1,13 @@
 /** SPEED-PAR-01 프로그램별 동시 부름(화면 쪽) — 가짜 데스크톱. 등급: unit. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { aiBuild } from './ai-build-progress.ts'
-import { partsAp, partsBuilt, partsDone, partsFinish, partsReady, partsReset, partsStart, readPart } from './ai-parallel-build.ts'
+import { ONE_AGENT, partsAp, partsBuilt, partsDone, partsFinish, partsReady, partsReset, partsStart, readPart } from './ai-parallel-build.ts'
 
 type W = { creativeConnections?: unknown }
 const setBridge = (b: unknown) => { (window as unknown as W).creativeConnections = b }
-afterEach(() => { partsReset(); setBridge(undefined); aiBuild.close() })
+// ONE-AGENT-01: 아래 시험 대부분은 프로그램마다 따로 부르는 길(남아 있음) — 기본(한 AI)은 끝 시험
+beforeEach(() => { ONE_AGENT.on = false })
+afterEach(() => { partsReset(); setBridge(undefined); aiBuild.close(); ONE_AGENT.on = true })
 
 describe('SPEED-PAR-01 ai-parallel-build', () => {
   it('데스크톱에 부름이 없으면 예전 길(한 부름) 그대로', () => {
@@ -90,5 +92,17 @@ describe('SPEED-PAR-01 ai-parallel-build', () => {
     partsReset(); asked.length = 0
     expect(partsStart('x', { apps: ['pd'] }, 0, 45, () => 0)).toBe(true); await partsDone()
     expect(asked[0]!.totalMs).toBeUndefined()
+  })
+  it('ONE-AGENT-01(기본): 한 AI가 고른 프로그램 모두를 한 부름으로(app all + apps) · 붙인 파일도 함께 · 카드 한 줄', async () => {
+    ONE_AGENT.on = true
+    const asked: Record<string, unknown>[] = []
+    setBridge({ askLocalAIPart: async (q: Record<string, unknown>) => { asked.push(q); return { status: 'done', app: 'all', content: JSON.stringify({ needed: true, summary: 's', built: ['Blender: CW_x', 'TouchDesigner: n'] }), writes: { blender: 2, td: 1 } } } })
+    aiBuild.set({ status: 'running', ai: 'Claude', attempt: 1, phase: 'asking', startedAt: 0, request: 'x', stopping: false })
+    expect(partsStart('꽃', { apps: ['blender', 'td', 'pd'] }, 0, 45, () => 0, [{ id: 'a1' }, { id: 'a2' }])).toBe(true)
+    await partsDone()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ app: 'all', apps: ['blender', 'td', 'pd'], attachments: [{ id: 'a1' }, { id: 'a2' }] })
+    expect(aiBuild.live().some((l) => l.startsWith('한 AI(Blender·TouchDesigner·Pure Data): 짓는 중(한 작품으로'))).toBe(true)
+    expect(partsBuilt()).toBe(1)
   })
 })

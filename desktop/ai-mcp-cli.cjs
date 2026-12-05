@@ -15,9 +15,9 @@ async function prepareFor(id, opts, body) {
   try { return await aiMcp.prepare({ ...(opts && opts.apps !== undefined ? { apps: opts.apps } : {}), request }); } catch (e) { note = { used: false, why: `MCP를 준비하지 못했어요: ${e.message}` }; return null; }
 }
 /** SPEED-PAR-01: 프로그램 하나만 짓는 부름의 다리 — 그 앱의 MCP 도구만(앱 안 작품 도구 없음) · 본래 부름의 기록(note)은 건드리지 않음 */
-async function prepareParts({ app }) {
+async function prepareParts({ app, apps }) {
   if (!aiMcp) return { used: false, why: 'MCP 다리가 없어요' };
-  return aiMcp.prepare({ apps: [app], withApp: false });
+  return aiMcp.prepare({ apps: app === 'all' ? apps : [app], withApp: false }); // ONE-AGENT-01: 한 AI = 고른 프로그램 모두
 }
 /** PICK-APPS-01: 긴 부름 전에 고른 앱이 붙는지 빨리 봄 — { status, apps: { blender: {ok, why}, … } } */
 async function aiAppsCheck(apps) {

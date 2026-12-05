@@ -5,12 +5,14 @@ const verifiers = (hub) => ({
   measure: (checks) => require('./td-measure.cjs').tdMeasure(hub, checks),
   maxCheck: (checks) => require('./max-verify.cjs').maxVerifyDesign(hub, checks),
 });
-function makeParts({ hub, aiMcpCli, STOPPED_TEXT, ...cli }) {
+function makeParts({ hub, aiMcpCli, STOPPED_TEXT, attachFor = null, ...cli }) {
   return require('./ai-parallel.cjs').createParts({
     runner: (st) => require('./cli-run.cjs').createCliRun({ ...cli, STOPPED_TEXT, stops: st, aiMcpCli }),
     prepare: (o) => aiMcpCli.prepareParts(o),
     ...verifiers(hub),
     stoppedText: STOPPED_TEXT,
+    attachFor, // ONE-AGENT-01: 붙인 파일을 프로그램 담당에게도
+    onStart: () => require('./cw-bus-main.cjs').startBus(), // CW-BUS-01
   });
 }
 module.exports = { makeParts, verifiers };

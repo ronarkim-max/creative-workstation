@@ -29,6 +29,7 @@ const CONTRACT = [
   `SEQUENCER LINK: ${require('./ai-apps.cjs').SEQ_LISTEN}`,
   // QUALITY-FIRST-01(사용자 12-05 23:40 "기본적으로 최대한 퀄리티를 높이는 쪽으로"): 모든 담당에게
   'QUALITY FIRST: the person wants the best artwork you can make, not a minimal proof that the parts exist. Prefer rich, finished, detailed results (form, material, light, motion, sound design) over the fastest valid build; spend your time on how it looks and sounds once the structure works.',
+  require('./cw-bus.cjs').BUS_RULES, // CW-BUS-01
   'Anything the request says moves, flashes, pulses or sounds MUST really change over time when you finish — a static picture or a silent patch is a failure; check it by reading a value twice at different times when the tools allow.',
 ].join(' ');
 const PER_APP = Object.freeze({
@@ -69,6 +70,26 @@ function partSystem(app, request = '') {
     'built: short lines of what really exists now in the program. summary: one or two sentences. Every line must be true. Write built and summary in Korean (the person reads Korean); keep object/operator names as they are.',
   ].join('\n');
 }
+/**
+ * ONE-AGENT-01(사용자 12-05 23:58 "혼자서 다 처리하면 안 되는 거야? 그래야지 좀 더 연속성이 있을 것 같은데" → 23:59 "그렇게해"): 한 AI가 고른 프로그램 모두를
+ * 한 작품으로 설계·짓기(같은 형태·움직임·시간 · 버스로 서로 영향). 프로그램별 규칙·검사·스킬은 그대로 모두 실음(스킬은 프로그램 수로 나눈 몫).
+ */
+function wholeSystem(apps, request = '') {
+  const per = Math.floor(require('./ai-skills.cjs').MAX_CHARS * 1.5 / Math.max(1, apps.length));
+  const skills = apps.map((a) => require('./ai-skills.cjs').skillText(a, request, { maxChars: per })).filter(Boolean);
+  return [
+    `You are the ONE agent building this WHOLE artwork for Renat Table, in ${apps.map((a) => NAMES[a]).join(', ')}, through the MCP tools you have (another agent builds only the app's own nodes and music sequencer). Design it as ONE continuous piece first — the same forms, motion, timing and story across every program — then build each program's part, and wire them together through the SHARED VALUE BUS so each program really drives the others where the request implies it.`,
+    CONTRACT,
+    ...apps.map((a) => PER_APP[a]),
+    ...(apps.includes('blender') ? [BLENDER_QUALITY] : []),
+    ...(apps.includes('td') ? [TD_VERIFY] : []),
+    ...(apps.includes('max') ? [MAX_VERIFY] : []),
+    ...(apps.includes('td') && apps.includes('max') ? ['CHECKS for both: TouchDesigner entries have "signal"+"measure"+"expect"; Max entries have "path".'] : []),
+    'Build every program the request needs (answer needed:false only if it needs none of them). Check each part (read back, fix errors — never repeat the same failing call), then answer.',
+    ...skills,
+    'built: short lines of what really exists now, each line starting with the program name (Blender:, TouchDesigner:, Pure Data:, Max:). summary: one or two sentences. Every line must be true. Write built and summary in Korean (the person reads Korean); keep object/operator names as they are.',
+  ].join('\n');
+}
 function partNote(ms) {
   const m = Math.max(1, Math.round(ms / 60000));
   return `Time: you have ${m} minute${m > 1 ? 's' : ''}; answer the JSON within about ${Math.max(1, m - 1)} minute${m > 2 ? 's' : ''}. The app stops you at ${m} minutes; what you built stays.`;
@@ -99,43 +120,51 @@ function refineText(n, verify) {
     ...(fails.length ? ['The app measured these as not matching the design yet — fix them first:', ...fails] : []),
   ].join('\n');
 }
-function createParts({ runner, prepare, measure = null, maxCheck = null, now = Date.now, stoppedText = null }) {
+function createParts({ runner, prepare, measure = null, maxCheck = null, now = Date.now, stoppedText = null, attachFor = null, onStart = null }) {
   const stopped = (e) => !!stoppedText && e && e.message === stoppedText;
   const live = new Set();
   const run = runner({ set: (f) => live.add(f), clear: (f) => live.delete(f) });
   async function ask(input) {
     const o = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-    const extra = Object.keys(o).filter((k) => !['app', 'request', 'deepMs', 'totalMs'].includes(k));
+    const extra = Object.keys(o).filter((k) => !['app', 'request', 'deepMs', 'totalMs', 'apps', 'attachments'].includes(k));
     if (extra.length) throw new TypeError(`AI part request: 모르는 칸 ${extra.join(',')}`);
-    if (!APPS.includes(o.app)) throw new RangeError('app must be blender, td, pd or max');
+    const whole = o.app === 'all';
+    if (!APPS.includes(o.app) && !whole) throw new RangeError('app must be blender, td, pd, max or all');
+    if (whole && !(Array.isArray(o.apps) && o.apps.length >= 1 && o.apps.every((a) => APPS.includes(a)) && new Set(o.apps).size === o.apps.length)) throw new RangeError('apps: blender·td·pd·max 중 1개 이상(all일 때)');
+    if (!whole && o.apps !== undefined) throw new RangeError('apps는 app:"all"일 때만');
+    const apps = whole ? APPS.filter((a) => o.apps.includes(a)) : [o.app];
     if (typeof o.request !== 'string' || !o.request.trim() || o.request.length > 8000) throw new RangeError('request: 1..8000자');
     if (!Number.isInteger(o.deepMs) || o.deepMs < 60000 || o.deepMs > CALL_MAX_MS) throw new RangeError('deepMs: 60000..2700000');
     if (o.totalMs !== undefined && (!Number.isInteger(o.totalMs) || o.totalMs < o.deepMs || o.totalMs > TOTAL_MAX_MS)) throw new RangeError('totalMs: deepMs..21600000');
-    const mcp = await prepare({ app: o.app }).catch((e) => ({ used: false, why: e.message }));
+    if (onStart) { try { onStart(); } catch { /* 버스 못 켬 — 짓기는 계속 */ } } // CW-BUS-01: 프로그램을 지을 때 버스를 켬
+    let attach = null; // ONE-AGENT-01: 붙인 사진·파일을 프로그램 담당에게도(사용자 23:58 "모두한테 가야지")
+    if (o.attachments !== undefined) { if (!attachFor) throw new Error('이 실행본은 첨부를 못 받아요'); attach = attachFor(o.attachments); }
+    const mcp = await prepare(whole ? { app: 'all', apps } : { app: o.app }).catch((e) => ({ used: false, why: e.message }));
     if (!mcp || !mcp.used) return { status: 'off', app: o.app, why: String((mcp && mcp.why) || 'MCP를 못 붙였어요').slice(0, 300) };
     let report = null;
     const t0 = now();
     try {
-      const messages = [{ role: 'system', content: partSystem(o.app, o.request) }, { role: 'user', content: JSON.stringify({ request: o.request }) }];
+      const messages = [{ role: 'system', content: whole ? wholeSystem(apps, o.request) : partSystem(o.app, o.request) }, { role: 'user', content: JSON.stringify({ request: o.request }) }];
       // DESIGN-VERIFY-03(PC P82: TD가 시간을 거의 다 써서 고쳐 묻기를 못 함 → 검은 화면 그대로 '설계대로 안 됨'): 앱이 다시 잴 프로그램은 첫 부름에 시간을 다 주지 않고
       // 고쳐 짓기 몫(남은 시간의 35% · 최소 REPAIR_MIN_MS+30초)을 남겨 둠 — 다 맞으면 그냥 일찍 끝남
-      const verifying = (o.app === 'td' && measure) || (o.app === 'max' && maxCheck);
+      const verifying = (apps.includes('td') && !!measure) || (apps.includes('max') && !!maxCheck);
+      const opt = (ms) => ({ deep: true, deepMs: ms, part: partNote(ms), ...(whole ? { whole: true } : {}), ...(attach ? { attach } : {}) });
       const firstMs = verifying ? Math.max(60000, o.deepMs - Math.max(REPAIR_MIN_MS + 30000, Math.round(o.deepMs * 0.35))) : o.deepMs;
       let reply;
-      try { reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: firstMs, part: partNote(firstMs) }); } catch (e) {
+      try { reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, opt(firstMs)); } catch (e) {
         // DESIGN-VERIFY-05(PC P84: TD가 첫 몫 3분 안에 끝 답을 못 냄 → 잴 것도 없이 '일부 지음'): 시간 초과(사람 멈춤 아님)이고 남겨 둔 몫이 있으면
         // 그 몫으로 '마저 끝내기' 부름 하나(지은 것은 그대로 남아 있음 · checks를 내고 재고 고친 뒤 답) — 이 길은 고쳐 묻기 몫을 쓴 것으로 셈
         const left = o.deepMs - (now() - t0);
         if (!verifying || stopped(e) || !/안에 답하지/.test(String(e && e.message)) || left < REPAIR_MIN_MS) throw e;
         messages.push({ role: 'user', content: 'Your time for the first pass ran out; what you built is still in the program. Read it, finish the design, give "checks", verify (TouchDesigner: td_measure · Max: read the patch), fix, and answer the JSON now.' });
         const ms = Math.max(60000, left - 15000);
-        reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: ms, part: partNote(ms) });
+        reply = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, opt(ms));
         reply.continued = true;
       }
       // DESIGN-VERIFY-01: TD는 답을 믿지 않고 앱이 보이는 그림을 다시 잼 → 설계가 안 맞으면 측정 숫자를 붙여 한 번 더 부름(시간이 남을 때만) → 다시 잼
       let verify = null;
       if (verifying) {
-        verify = await verifyTd(reply.message.content, o.app);
+        verify = await verifyTd(reply.message.content, whole ? apps : o.app);
         const left = o.deepMs - (now() - t0);
         // 검토 반영: 고쳐 묻기는 설계가 안 맞다고 **잰** 때(또는 잴 약속이 없을 때)만 — 재기 쪽 문제(TD 끊김·신호 없음)로 부름을 더 쓰지 않음
         const designFail = verify && verify.needed && !verify.ok && (verify.noChecks || ((verify.results || []).length > 0 && verify.results.some((x) => !x.ok)));
@@ -143,8 +172,8 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
           messages.push({ role: 'assistant', content: reply.message.content }, { role: 'user', content: repairText(verify.results, verify.why) });
           const ms = Math.max(60000, left - 15000);
           // 새 CLI 부름 하나(앞 대화·측정 숫자를 이어 붙임 · 같은 MCP 다리) — 고쳐 묻기는 한 번만 · 사람이 멈추면 '멈춤' 그대로
-          const again = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, { deep: true, deepMs: ms, part: partNote(ms) }).catch((e) => { if (stopped(e)) throw e; return null; });
-          if (again) { reply = again; verify = { ...(await verifyTd(reply.message.content, o.app)), repaired: true }; } else verify = { ...verify, repairFailed: true };
+          const again = await run('cli:claude', { format: PART_SCHEMA, messages }, mcp, opt(ms)).catch((e) => { if (stopped(e)) throw e; return null; });
+          if (again) { reply = again; verify = { ...(await verifyTd(reply.message.content, whole ? apps : o.app)), repaired: true }; } else verify = { ...verify, repairFailed: true };
         }
       }
       // LONG-BUILD-01: 다듬기 차례
@@ -155,17 +184,17 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
         if (!j || j.needed === false) break;
         const ms = Math.min(CALL_MAX_MS, total - (now() - t0) - 15000);
         const msgs = [messages[0], messages[1], { role: 'assistant', content: reply.message.content }, { role: 'user', content: refineText(rounds + 1, verify) }];
-        const next = await run('cli:claude', { format: PART_SCHEMA, messages: msgs }, mcp, { deep: true, deepMs: ms, part: partNote(ms) }).catch((e) => {
+        const next = await run('cli:claude', { format: PART_SCHEMA, messages: msgs }, mcp, opt(ms)).catch((e) => {
           if (stopped(e)) stoppedInRound = true; else if (LIMIT_RX.test(String(e && e.message))) limitHit = true;
           return null;
         });
         if (!next) break; // 한 차례가 안 되면(한도·멈춤·오류) 앞 차례 결과로 끝냄
         rounds++; reply = next;
-        if (verifying) verify = { ...(await verifyTd(reply.message.content, o.app)), ...(verify && verify.repaired ? { repaired: true } : {}) };
+        if (verifying) verify = { ...(await verifyTd(reply.message.content, whole ? apps : o.app)), ...(verify && verify.repaired ? { repaired: true } : {}) };
         if (stoppedInRound) break;
       }
       report = await mcp.finish().catch(() => null);
-      return { status: 'done', app: o.app, content: reply.message.content, ...(rounds ? { rounds } : {}), ...(limitHit ? { limitHit: true } : {}), ...(stoppedInRound ? { stoppedEarly: true } : {}), writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}), ...(verify && verify.needed ? { verify: { ok: verify.ok, kind: o.app === 'max' ? 'structure' : 'measured', results: verify.results || [], ...(verify.why ? { why: verify.why } : {}), ...(verify.repaired ? { repaired: true } : {}), ...(verify.repairFailed ? { repairFailed: true } : {}), ...(reply.continued ? { continued: true } : {}) } } : {}) };
+      return { status: 'done', app: o.app, content: reply.message.content, ...(rounds ? { rounds } : {}), ...(limitHit ? { limitHit: true } : {}), ...(stoppedInRound ? { stoppedEarly: true } : {}), writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}), ...(verify && verify.needed ? { verify: { ok: verify.ok, kind: apps.includes('td') ? 'measured' : 'structure', results: verify.results || [], ...(verify.why ? { why: verify.why } : {}), ...(verify.repaired ? { repaired: true } : {}), ...(verify.repairFailed ? { repairFailed: true } : {}), ...(reply.continued ? { continued: true } : {}) } } : {}) };
     } catch (e) {
       report = await mcp.finish().catch(() => null);
       return { status: 'error', app: o.app, why: String(e.message).slice(0, 300), writes: (report && report.writes) || {}, ...(report && report.lost ? { lost: report.lost } : {}) };
@@ -177,13 +206,23 @@ function createParts({ runner, prepare, measure = null, maxCheck = null, now = D
     try { j = JSON.parse(content); } catch { /* 아래 */ }
     if (!j || j.needed === false) return { needed: false, ok: true };
     if (!Array.isArray(j.checks) || !j.checks.length) return { needed: true, ok: false, noChecks: true, results: [], why: '설계 부분마다 잴 약속(checks)이 답에 없어요 — 보이는 그림이 설계대로인지 확인 못 함' };
-    const r = await (app === 'max' ? maxCheck : measure)(j.checks).catch((e) => ({ ok: false, why: e.message, results: [] }));
-    const results = r.results || [];
-    return { needed: true, ok: !!r.ok && results.length > 0 && results.every((x) => x.ok), results, ...(r.why ? { why: r.why } : {}) };
+    // ONE-AGENT-01: 한 AI 짓기면 약속을 나눔 — path = Max 구조 · signal = TD 재기
+    const list = Array.isArray(app) ? app : [app];
+    const groups = [];
+    if (list.includes('td') && measure) { const c = list.length > 1 ? j.checks.filter((x) => x && x.signal !== undefined) : j.checks; if (c.length) groups.push([measure, c]); }
+    if (list.includes('max') && maxCheck) { const c = list.length > 1 ? j.checks.filter((x) => x && x.path !== undefined) : j.checks; if (c.length) groups.push([maxCheck, c]); }
+    if (!groups.length) return { needed: true, ok: false, noChecks: true, results: [], why: '설계 부분마다 잴 약속(checks)이 답에 없어요 — 보이는 그림이 설계대로인지 확인 못 함' };
+    let ok = true; const results = [], whys = [];
+    for (const [f, c] of groups) {
+      const r = await f(c).catch((e) => ({ ok: false, why: e.message, results: [] }));
+      const rs = r.results || [];
+      ok = ok && !!r.ok && rs.length > 0 && rs.every((x) => x.ok); results.push(...rs); if (r.why) whys.push(r.why);
+    }
+    return { needed: true, ok, results, ...(whys.length ? { why: whys.join(' · ') } : {}) };
   }
   /** 도는 부름을 모두 끊음 — 끊은 수 */
   function stopAll() { const fs = [...live]; for (const f of fs) f(); return fs.length; }
   return { ask, stopAll, running: () => live.size };
 }
 
-module.exports = { createParts, partSystem, partNote, repairText, refineText, PART_SCHEMA, APPS, LIMIT_RX };
+module.exports = { createParts, partSystem, wholeSystem, partNote, repairText, refineText, PART_SCHEMA, APPS, LIMIT_RX };

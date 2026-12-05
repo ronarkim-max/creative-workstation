@@ -379,8 +379,8 @@ const getBlendCar = () => (blendCar ??= (() => {
   return car;
 })());
 ipcMain.handle('cw:blend-status', (event) => { assertTrustedFrame(event); return getBlendCar().status(); });
+require('./cw-bus-main.cjs').wire({ ipcMain, assertTrustedFrame, win: () => mainWindow, car: getBlendCar }); // CW-BUS-01
 // AI-MCP-01(11-18 "항상 MCP"): Claude 부름마다 MCP 다리
-// 프록시는 PATH의 node로(없으면 이 실행 파일을 node로 — 시험용 묶음만)
 {
   const { createAiMcp, lazyCar } = require('./ai-mcp.cjs');
   const findNode = () => {

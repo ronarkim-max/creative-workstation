@@ -73,3 +73,27 @@ test('SKILL-AUTO-01: 스킬 폴더가 없으면 조용히 빈 글(짓기는 그�
   assert.equal(skills.skillText('blender', 'x', { dir: null }), '');
   assert.equal(skills.skillText('blender', 'x', { dir: '/nope', read: () => { throw new Error('x'); } }), '');
 });
+
+test('ONE-AGENT-01: app all = 한 부름이 고른 프로그램 모두(prepare apps) · 지시문에 모두의 규칙·버스·스킬 · 붙인 파일이 부름에 · TD+Max 약속을 나눠 확인', async () => {
+  const { wholeSystem } = require('./ai-parallel.cjs');
+  let clock = 0; const calls = [], prepared = [], measured = [], structured = [];
+  const parts = createParts({
+    runner: () => async (id, body, mcp, opts) => { calls.push({ sys: body.messages[0].content, opts }); clock += 60000; return { message: { content: JSON.stringify({ needed: true, summary: 's', built: ['Blender: x'], checks: [{ part: '붉게', signal: 'band_low', measure: 'red', expect: 'up' }, { part: '소리', path: ['cwai_a', 'cwai_b'] }] }) } }; },
+    prepare: async (o) => { prepared.push(o); return { used: true, finish: async () => ({ writes: { blender: 3, td: 2 } }) }; },
+    measure: async (c) => { measured.push(c); return { ok: true, results: c.map((x) => ({ ok: true, part: x.part, text: 'ok' })) }; },
+    maxCheck: async (c) => { structured.push(c); return { ok: true, results: c.map((x) => ({ ok: true, part: x.part, text: 'ok' })) }; },
+    attachFor: (l) => ({ count: l.length, stage: () => 'ATTACHED' }), now: () => clock, stoppedText: STOP,
+  });
+  const r = await parts.ask({ app: 'all', apps: ['td', 'blender', 'max'], request: '꽃이 피는 물체', deepMs: 2700000, attachments: [{ id: 'x' }] });
+  assert.equal(r.status, 'done');
+  assert.deepEqual(prepared, [{ app: 'all', apps: ['blender', 'td', 'max'] }]);
+  assert.equal(calls.length, 1); assert.equal(calls[0].opts.whole, true); assert.equal(calls[0].opts.attach.count, 1);
+  const sys = calls[0].sys;
+  for (const w of ['ONE agent building this WHOLE artwork', 'SHARED VALUE BUS', 'LOOK QUALITY', 'td_measure', 'by STRUCTURE', '### skill: blender-lighting-lookdev', '### skill: td-fundamentals', '### skill: max-msp-reference']) assert.ok(sys.includes(w), w);
+  assert.doesNotMatch(sys, /### skill: pure-data/);
+  assert.deepEqual(measured[0].map((x) => x.part), ['붉게']); assert.deepEqual(structured[0].map((x) => x.part), ['소리']);
+  assert.equal(r.verify.ok, true); assert.equal(r.verify.kind, 'measured');
+  assert.equal(typeof wholeSystem(['pd'], 'x'), 'string');
+  await assert.rejects(parts.ask({ app: 'all', apps: [], request: 'x', deepMs: 600000 }), /apps/);
+  await assert.rejects(parts.ask({ app: 'td', apps: ['td'], request: 'x', deepMs: 600000 }), /apps/);
+});

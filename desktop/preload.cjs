@@ -116,6 +116,15 @@ contextBridge.exposeInMainWorld('creativeConnections', Object.freeze({
     ipcRenderer.on('cw:td-back', handler);
     return () => ipcRenderer.removeListener('cw:td-back', handler);
   },
+  // CW-BUS-01: 모든 프로그램이 이름 붙은 값을 주고받는 버스 — 화면은 앱 안 Pd 몫(받기 cw:bus · 보내기 [s cw_out_…])
+  busStart: () => ipcRenderer.invoke('cw:bus-start'),
+  busPut: batch => ipcRenderer.invoke('cw:bus-put', batch),
+  busStatus: () => ipcRenderer.invoke('cw:bus-status'),
+  onBus: callback => {
+    const handler = (_event, batch) => callback(batch);
+    ipcRenderer.on('cw:bus', handler);
+    return () => ipcRenderer.removeListener('cw:bus', handler);
+  },
   tdQuality: payload => ipcRenderer.invoke('cw:td-quality', payload),
   tdSet: payload => ipcRenderer.invoke('cw:td-set', payload),
   tdPlug: payload => ipcRenderer.invoke('cw:td-plug', payload),

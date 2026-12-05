@@ -47,14 +47,14 @@ function pick(app, request) {
   return chosen.slice(0, MAX_PICKED).map((s) => s.name);
 }
 /** 지시문에 붙일 글(없으면 '') — read는 시험용 */
-function skillText(app, request, { dir = skillsDir(), read = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+function skillText(app, request, { dir = skillsDir(), read = (f) => fs.readFileSync(f, 'utf8'), maxChars = MAX_CHARS } = {}) {
   if (!dir) return '';
   const parts = [];
   let used = 0;
   for (const name of pick(app, request)) {
     let t;
     try { t = body(read(path.join(dir, name, 'SKILL.md'))); } catch { continue; }
-    const room = MAX_CHARS - used;
+    const room = maxChars - used;
     if (room < 2000) break;
     if (t.length > room) t = `${t.slice(0, room - 40)}\n…(잘림)`;
     parts.push(`### skill: ${name}\n${t}`);

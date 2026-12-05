@@ -36,6 +36,7 @@ import math
 import os
 import sys
 import time
+import re
 
 import bpy
 
@@ -53,6 +54,9 @@ MAX_TRIS = 400_000          # evaluated triangles per reply (whole scene) — be
 MAX_LINE = 64 * 1024 * 1024
 SOCKET_VALUE_TYPES = ('VALUE', 'INT', 'BOOLEAN', 'VECTOR', 'RGBA', 'ROTATION')
 MAX_MAT_TREES = 60          # material node trees per read (beyond this the reply says how many were skipped)
+
+
+BUS_NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}$')  # CW-BUS-01: same name rule as the app bus
 
 
 def _out(obj):
@@ -1574,6 +1578,42 @@ class Sidecar:
         return body
 
     # ---------- loop
+    # ---------- CW-BUS-01: the shared value bus (every program influences every other)
+    def bus(self, req):
+        """Set scene custom properties cw_bus_<name> from the app's bus, then read every cw_out_<name> custom property
+        (on the scene or on any object, after evaluation — so a driver or keyframe that writes cw_out_* is read live).
+        Build your Blender part to READ scene['cw_bus_<name>'] in drivers and to WRITE cw_out_<name> for the others."""
+        scene = self.scene_obj()
+        got = req.get('set') if isinstance(req.get('set'), dict) else {}
+        n = 0
+        for k, v in list(got.items())[:64]:
+            if isinstance(k, str) and BUS_NAME.match(k) and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) <= 1e6:
+                scene['cw_bus_' + k] = float(v)
+                n += 1
+        if n:
+            scene.update_tag()
+            for ob in scene.objects:
+                if ob.animation_data and ob.animation_data.drivers:
+                    ob.update_tag()
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        out = {}
+
+        def take(idb):
+            for key in idb.keys():
+                if isinstance(key, str) and key.startswith('cw_out_') and BUS_NAME.match(key[7:]) and len(out) < 64:
+                    try:
+                        v = float(idb[key])
+                    except (TypeError, ValueError):
+                        continue
+                    if math.isfinite(v):
+                        out[key[7:]] = v
+        take(scene.evaluated_get(dg))
+        for ob in scene.objects:
+            if ob.keys():
+                take(ob.evaluated_get(dg))
+        return {'type': 'bus', 'set': n, 'out': out}
+
     def handle(self, req):
         rid, gen = req.get('id'), req.get('gen')
         kind = req.get('type')
@@ -1582,10 +1622,10 @@ class Sidecar:
                 raise Fail('bad-request', 'id 없음')
             self._check_gen(req, kind)
             fn = {'open': self.open, 'close': self.close, 'read': self.read, 'edit': self.edit, 'evaluate': self.evaluate, 'render': self.render, 'trace': self.trace, 'frame': self.frame,
-                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mesh': lambda r: mx.read(r), 'mcp': self.mcp, 'tracks': self.tracks, 'bake': self.bake, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
+                  'save': self.save, 'state': self.state, 'invert': self.invert, 'mesh': lambda r: mx.read(r), 'mcp': self.mcp, 'bus': self.bus, 'tracks': self.tracks, 'bake': self.bake, 'ping': lambda _r: {'type': 'done', 'note': 'pong %s %s' % (VERSION, bpy.app.version_string)}}.get(kind)
             if fn is None:
                 raise Fail('bad-request', '모르는 요청: %s' % kind)
-            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake', 'mesh') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log', 'pin', 'restore'))) and self.opened is None:
+            if (kind in ('read', 'edit', 'evaluate', 'render', 'save', 'trace', 'state', 'invert', 'frame', 'tracks', 'bake', 'mesh', 'bus') or (kind == 'mcp' and req.get('action') in ('command', 'revert', 'log', 'pin', 'restore'))) and self.opened is None:
                 raise Fail('bad-request', '먼저 open')
             fr = req.get('frame') if kind == 'evaluate' else None
             if isinstance(fr, int) and not isinstance(fr, bool) and -1048574 <= fr <= 1048574:

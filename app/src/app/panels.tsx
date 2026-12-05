@@ -169,9 +169,9 @@ export function WorkPanels({ store, original, experiment, selectedId, onExperime
       // AI-ATTACH-01: 붙인 파일 준비가 끝난 뒤 부름
       const att = first ? attachments.forBuild() : []
       if (first && att.length) { aiBuild.step({ phase: 'attach' }); await attachments.settle() }
-      // LIVE-BUILD-01(11-21 09:20): 장면을 먼저 작품에 넣고(끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣음 — 검사는 지금 판에
+      // LIVE-BUILD-01(11-21 09:20): 장면을 먼저 작품에 넣고(끊겨도 남음) 짓는 동안 AI가 앱 노드를 바로 넣음
       let ap: { apps?: AppKey[] } | null = {} // PICK-APPS-01(ai-apps.tsx)
-      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); ap = await precheckApps(bridge); if (!ap) { stopped = true; throw new Error('AI 부르기를 사람이 멈췄어요') } endLive = beginLiveWork(store, placeFirstScene(store)); partsStart(text, ap, t1); aiBuild.step({ phase: 'asking' }) }
+      if (first) { const fs = await ensureFirstScene(); aiBuild.setScene(fs.text); ap = await precheckApps(bridge); if (!ap) { stopped = true; throw new Error('AI 부르기를 사람이 멈췄어요') } endLive = beginLiveWork(store, placeFirstScene(store)); partsStart(text, ap, t1, undefined, undefined, att); aiBuild.step({ phase: 'asking' }) }
       const mk = (b: typeof base) => buildRequest(b, evidence, worldNow(), webglCompiler(), focus, first ? partsReady(xReadyNow()) : undefined, first?.request)
       const lv = first ? liveFirstRequest(store, mk, (rows) => aiBuild.setRows(rows)) : null, req = lv ? lv.first : mk(base), fitNote = fitLine(req.fit)
       // AI-INTENT-01(사용자 11-18 22:57): 첫 짓기 — 요청 부분 → 노드 대응표를 돌려 보고 확인
